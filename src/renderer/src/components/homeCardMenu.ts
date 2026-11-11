@@ -7,8 +7,6 @@ import type { MenuItem } from './Menu'
 /** Card protection as Home knows it: locked = black card; unlocked = password + key present this session. */
 export type HomeCardProtectState = 'unprotected' | 'locked' | 'unlocked'
 
-const UNLOCK_FIRST = 'Unlock the project first.'
-
 export interface HomeCardMenuHandlers {
   onReveal: () => void
   onRemove: () => void
@@ -25,43 +23,23 @@ export function homeCardMenuItems(protect: HomeCardProtectState, h: HomeCardMenu
     {
       label: 'Rename…',
       disabled: protect === 'locked',
-      title: protect === 'locked' ? UNLOCK_FIRST : 'Rename the project file (Enter saves, Esc cancels)',
       onSelect: h.onRename
     }
   ]
+  // No row tooltips: a hover tip would cover the rows below it (UIREVIEW 2026-11-10); labels are self-explanatory.
   if (protect === 'unprotected') {
-    items.push({
-      label: 'Add password…',
-      title: 'Protect this project with a password',
-      onSelect: h.onAddPassword
-    })
+    items.push({ label: 'Add password…', onSelect: h.onAddPassword })
   } else {
     items.push(
-      {
-        label: 'Change password…',
-        disabled: protect === 'locked',
-        title: protect === 'locked' ? UNLOCK_FIRST : 'Change the project password',
-        onSelect: h.onChangePassword
-      },
-      {
-        label: 'Remove password…',
-        disabled: protect === 'locked',
-        title: protect === 'locked' ? UNLOCK_FIRST : 'Remove the project password',
-        onSelect: h.onRemovePassword
-      }
+      { label: 'Change password…', disabled: protect === 'locked', onSelect: h.onChangePassword },
+      { label: 'Remove password…', disabled: protect === 'locked', onSelect: h.onRemovePassword }
     )
-    if (protect === 'unlocked') {
-      items.push({
-        label: 'Lock now',
-        title: 'Autosave, then forget the project until its password is entered',
-        onSelect: h.onLockNow
-      })
-    }
+    if (protect === 'unlocked') items.push({ label: 'Lock now', onSelect: h.onLockNow })
   }
   items.push(
     { separator: true, label: '' },
     { label: 'Reveal in folder', onSelect: h.onReveal },
-    { label: 'Remove from Home', title: 'The project file is not deleted', onSelect: h.onRemove }
+    { label: 'Remove from Home', onSelect: h.onRemove }
   )
   return items
 }

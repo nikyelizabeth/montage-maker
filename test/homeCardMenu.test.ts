@@ -27,6 +27,12 @@ test('unprotected menu: Rename, Add password, Reveal, Remove — no Lock now / C
   assert.ok(!labels.includes('Change password…'))
 })
 
+test('no menu row has a tooltip (it would cover the rows below)', () => {
+  for (const p of ['unprotected', 'unlocked', 'locked'] as const) {
+    for (const it of homeCardMenuItems(p, handlers)) assert.equal(it.title, undefined, `${p}: ${it.label}`)
+  }
+})
+
 test('unlocked protected menu: Change / Remove password + Lock now', () => {
   const items = homeCardMenuItems('unlocked', handlers)
   const labels = items.map((i) => i.label)

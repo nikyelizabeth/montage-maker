@@ -1,37 +1,38 @@
-﻿## STATE (updated 2026-11-10T23:30 by claude-opus)
-Last commit: (cp4 commit, this one) report + MAP; cp1 = c4bd5221, cp2 = cba4fb88, cp3 = 2ed3ea76
-Done: cp1, cp2, cp3, cp4 (full 3658/3653 pass/0 fail/5 skip, build ok, MAP regenerated, QA ready no blockers)
-Next action: none — task done
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-10 by Claude)
+Last commit: (see git log) FIX-UX-home-card-menu cp1 row tooltips removed
+Done: cp1 (code + unit test), cp2 code path audited (Popup.choose calls onClose('select') before onSelect; Menu.close sets open=false) — not yet proven in harness
+Next action: restore the protected fixture planning/spikes/tm/f1.montage.json (a gitignored harness base that is now password-protected, shows an Unlock dialog; agents cannot delete/restore it — manager), then run planning/app/checks/ux-home-card-menu-password.mjs, Read both shots, run full npm test, queue the UIREVIEW.
+Failing: ux-home-card-menu-password.mjs — makeProject: base project did not open (Unlock dialog on f1.montage.json)
+Files in progress (uncommitted): none after commit
 
 # Task
-Status: done
-Output: c4bd5221, cba4fb88, 2ed3ea76 + final report commit
+
+Status: ready
 Model: opus
-Agents: claude-opus
-Id: ARCH-codec-public-safe-binary-and-estimates
-Release: 1.6.11
+Id: FIX-UX-home-card-menu-password-and-rename-review
+Release: next private build
 Lane: A
-Size: medium
-Depends: ARCH-codec-public-safe-segments-and-binary (done/partial); cp2 and cp3 also need the SVT-AV1 source in artifacts/ffmpeg/src (FEATURE-av1-cpu-encoder-build)
-Owns: src/shared/estimate.ts (segment byte priors only), src/main/estimate.ts (segbytes record key only), scripts/ffmpeg/, scripts/dist.mjs (profile packaging only), tests, docs/legal/DISTRIBUTION-PROFILES.md, docs/CODEC-LICENSING.md, planning/reports
-Must-not-touch: project/preset format (G4), export defaults and any output/cache path or estimate value in the private profile, release-auto.ps1, UI, repo visibility / publishing
+Size: small
+Depends: UIREVIEW-UX-home-card-menu-password-and-rename
+Owns: src/renderer/src/components/homeCardMenu.ts, src/renderer/src/components/HubRecentCard.tsx, src/renderer/src/components/HubView.tsx, src/renderer/src/App.tsx, src/renderer/src/styles.css, test/homeCardMenu.test.ts, test/hubRecentActions.test.ts, planning/app/checks/ux-home-card-menu-password.mjs, docs/MAP.md, planning/reports/FIX-UX-home-card-menu-password-and-rename-review.md
+Must-not-touch: native/, baselines, planning/reports/fidelity/SIGNOFF.md
 
 # Goal
-Finish ARCH-codec-public-safe-segments-and-binary (3495u2c): public-safe segments are FFV1 in `.mov` now (commits 47aa8712, 0a4fd03d + cp5 commit). Left: the estimator's segment-size priors for FFV1, a real public-safe FFmpeg binary, and a real public-safe package check. Read planning/reports/ARCH-codec-public-safe-segments-and-binary.md and docs/legal/DISTRIBUTION-PROFILES.md ("Internal intermediates", "Enforcement") first.
-
-# Manager decisions already made (claude-opus, 3495u2c)
-- Public-safe segment container is `.mov`, NOT `.mkv`: MKV's 1 ms timestamps duplicated 12-13 of 107 frames after overlay (measured); MOV keeps the 1/90000 timescale and is frame-exact (test/segmentContainer.test.ts). Do not switch to MKV.
-- Public-safe segments are always made on the CPU (`segmentEncoderFor` returns CPU_ENCODER), cache tag `ffv1`, files `.mov`, so private and public-safe caches never mix.
-- The export's disk preflight (`estimateBytes` in render.ts) sizes public-safe segments at 8 bits/pixel (10 for HDR) via `segmentBitsPerPixel`; private stays 0.12 (unchanged).
-- Private profile: no output, path, cache key or estimate change of any kind.
-- SVT-AV1 source: if GitLab still returns 406, the GitHub mirror (github.com/AOMediaCodec/SVT-AV1 tag v1.8.0) may be used ONLY if its archive content is verified against the GitLab release (same tree; record both sha256 in versions.json and the report). Never use an unverified source. If neither works: `blocked`, needs a manual download by the owner (log it), and do cp1 anyway.
+Fix the two medium differences in planning/reports/UIREVIEW-UX-home-card-menu-password-and-rename.md:
+1. The hover tooltip on a Home card menu item (e.g. "Rename the project file (Enter saves, Esc cancels)") covers the rows below it, hiding Add passwordâ€¦ / Change passwordâ€¦. Remove the tooltip from menu rows (the label is self-explanatory), or place it so it never overlaps menu items. The menu must show every item readable while any row is hovered or focused.
+2. After a menu item launches a dialog (Add/Change/Remove passwordâ€¦, Renameâ€¦), close the Home card menu, so it is never drawn over the modal backdrop.
 
 ## Checkpoints
-1. Estimator priors for FFV1 segments (QA finding from 3495u2c): `SEGMENT_BYTES_PER_MPF` (src/shared/estimate.ts) gets public-safe values matching `segmentBitsPerPixel` (video â‰ˆ 8 bits/px; joins the same; image/black scaled likewise), selected by build profile; the learned `segbytes|<encoder>` key (src/main/estimate.ts lines ~147, ~347, ~505) includes the profile (e.g. `segbytes|ffv1|x264`) in public-safe only, so FFV1 sizes never feed private priors. Done when a test shows private priors/keys byte-identical and public-safe disk estimates â‰¥ a real FFV1 segment's size.
-2. Real public-safe binary: with SVT-AV1 in artifacts/ffmpeg/src, `npm run build:ffmpeg -- --profile public-safe`, then `npm run ffmpeg:audit -- --profile public-safe vendor/ffmpeg-public-safe` and `npm run compliance:manifest -- --profile public-safe` PASS. Done when both pass; else record `blocked` (named missing download) and skip 3.
-3. Package check (only if 2 passed): MM_BUILD_PROFILE=public-safe packaging through scripts/dist.mjs with `dev` identity, no upload; resources/ffmpeg passes the audit, no ffmpeg-static binary inside, and test/publicSafeMontage.test.ts passes against vendor/ffmpeg-public-safe (segments FFV1 .mov, AV1 via libsvtav1). Never publish.
-4. Full npm test + build, MAP, report, commit; qa-engineer (sonnet) review.
+1. Fix 1; done when the harness shot with Rename hovered shows all menu rows unobstructed (protected and unprotected).
+2. Fix 2; done when, after clicking Add passwordâ€¦, no menu is visible behind or above the dialog. A small unit test covers the close-on-action logic if cheap.
+3. Re-run `node --import ./test/ts-hooks.mjs --test test/homeCardMenu.test.ts test/hubRecentActions.test.ts`, typecheck, the check `ux-home-card-menu-password.mjs`, and recapture both shots; Read both images and list differences.
+4. Run the full `npm test` before the last commit (CSS change rule). Queue a new review `planning/queue-b/3481a10b1b-UIREVIEW-UX-home-card-menu-password-and-rename.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md; Depends: this fix). Per the review-loop cap this is the last round; anything further goes to queue-hold.
 
-Commit rule: one commit per completed checkpoint, subject ends with `(Claude)`; STATE updated before each commit.
+## Manager decisions
+- Password actions stay on the existing ProjectProtection dialogs; Lock now via project.lock; rename via project.rename (unchanged).
+- Rename stays the first menu row (primary tier).
+
+
+## Moved from lane B (2026-11-10T22:01:15)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
