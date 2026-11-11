@@ -1,13 +1,14 @@
-﻿## STATE (updated 2026-11-11T14:15Z by claude-opus)
-Last commit: (cp1 commit) ARCH-render-graph-and-planner cp1
-Done: cp1 prototype benchmark (graph-bench.test.mjs, 15 rows, all bit-exact) + planner prototype (planner.test.mjs 8/8)
-Next action: cp2 write planning/design/RENDER-ARCHITECTURE.md + ADR-004-render-graph.md from the results; cp3 queue promoted build tasks + report
+﻿## STATE (updated 2026-11-11T14:30Z by claude-opus)
+Last commit: (this commit) ARCH-render-graph-and-planner cp2+cp3 design, ADR-004, build tasks, report
+Done: cp1 prototype (ea23a125); cp2 RENDER-ARCHITECTURE.md + ADR-004; cp3 queue/3514na + 3514nb + report
+Next action: none (task done); next queued task
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: ea23a125, (cp2+cp3 commit)
 Model: opus
 Agents: claude-opus
 Id: ARCH-render-graph-and-planner
