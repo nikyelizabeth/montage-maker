@@ -266,7 +266,7 @@ Alpha: Chromium keeps alpha for PNG RGBA (128) and **VP9 yuva420p WebM (129)**. 
 preview proxy, so the alpha path is confirmed. FFmpeg's own native VP9 decoder drops the VP9 alpha (255,
 `yuv420p`). The alpha VP9 clip is drawn with the **BT.601** matrix in Chromium (6.8 vs 13.8 for 709),
 while every opaque HD file is drawn as BT.709. Alpha-proxy previews may show a small colour shift against
-opaque clips. This needs a check against the export (follow-up 3514ec2). CineForm RGBA, ProRes 4444,
+opaque clips. Checked against the export in §8b (3514ec2): the alpha proxy is correct; the untagged SDR export is the one that shifts. CineForm RGBA, ProRes 4444,
 UT Video RGBA and qtrle keep alpha in FFmpeg (129). VLC's snapshot does not keep alpha.
 
 **What this means for the app (renderer playback paths, Grep of src/renderer):**
@@ -288,10 +288,44 @@ UT Video RGBA and qtrle keep alpha in FFmpeg (129). VLC's snapshot does not keep
 | HandBrake | **could not automate**: only the GUI (`HandBrake.exe`) is installed, no `HandBrakeCLI`. HandBrake decodes through FFmpeg's libavcodec, so it should open what FFmpeg opens, but this is not tested |
 | Premiere Pro | not installed |
 
+## 8b. Alpha proxy vs export colour (3514ec2 CP4, measured 2026-11-11)
+
+```
+npm run codec:interop -- --alpha-matrix --dir <dir> [--bg 0xc08040 --tag alpha-matrix-bg-c08040]
+```
+
+Script: `planning/app/checks/codec-interop-alpha.mjs`. Raw: `planning/reports/codec-interop-alpha-matrix.md` and
+`codec-interop-alpha-matrix-bg-c08040.md`. Source: a 1280x720 testsrc2 frame with 50% alpha, lossless RGBA (qtrle).
+Proxy: the exact `proxies.ts make()` alpha args. Preview: Chromium canvas filled with the background, then the proxy
+`<video>` drawn over it. Export: FFmpeg `overlay=format=rgb` (as `overlays.ts`), then `format=yuv420p` + libx264,
+untagged (as SDR exports are today). Truth: the same RGB overlay before any YUV step. Metric: 64x36 area average,
+mean abs RGB diff 0-255 against the truth (floor ~0.5, see the 709-tagged row). Electron 45.2.3 / Chromium 156.
+
+| Compared (background 0x4060a0 / 0xc08040) | Mean diff (max) |
+|---|---|
+| Preview: app alpha proxy over background vs truth | **0.99 (7) / 0.98 (7)** |
+| Export as shipped (untagged x264) shown in Chromium vs truth | **7.56 (21) / 7.54 (22)** |
+| **Preview vs export, same frame, both in Chromium** | **8.09 (21) / 8.08 (22)** |
+| Export decoded by FFmpeg with BT.601 / BT.709 vs truth | 4.94 / 10.12 — 4.74 / 10.26 (max 58-62 at 4:2:0 colour edges) |
+| Candidate: alpha proxy converted + tagged BT.709, preview vs truth | 2.11 (9) / 1.79 (9) |
+| Reference: export converted + tagged BT.709 shown in Chromium vs truth | **0.51 (4) / 0.41 (3)** |
+| App opaque x264 proxy of an RGB source vs truth | **8.36 (40) / 8.36 (40)** |
+
+**Finding:** the alpha proxy is *not* the problem. swscale converts RGB→YUV with BT.601 and Chromium draws untagged
+VP9-alpha with BT.601, so they cancel (0.99). Chromium draws untagged **H.264** as BT.709, so the untagged SDR export
+of an RGB composite, and the opaque x264 proxy of an RGB source, are shifted by ~8 on average and up to 21-40 per
+channel on saturated colours: visible side by side. Preview and export of the same alpha composite differ by ~8.
+Tagging the alpha proxy BT.709 does not fix it (9.11 vs the export). The fix is to convert with the BT.709 matrix and
+tag BT.709 for SDR exports and x264 proxies that pass through RGB: proposed as
+`planning/replan/proposed-tasks/FIX-sdr-colour-matrix-rgb-sources.md` (not changed here).
+Not measured: BT.709-tagged YUV camera sources through the export graph (FFmpeg may keep their matrix), and other
+players on untagged exports.
+
 ## 9. Chromium without proprietary codecs (Electron's no-proprietary `ffmpeg.dll`)
 
-**Not tested (blocked).** The no-proprietary `ffmpeg-v45.2.3-win32-x64.zip` is not in the local Electron
-cache (`%LOCALAPPDATA%\electron\Cache` has no ffmpeg zip) and this session had no web access. Installing it
+**Not tested (blocked, again in 3514ec2 on 2026-11-11: no fetch tool, `curl` refused).** The no-proprietary
+`ffmpeg-v45.2.3-win32-x64.zip` is not in the local Electron cache (`%LOCALAPPDATA%\electron\Cache` has no ffmpeg zip)
+and neither session had web access. Needs a session with web access, or the owner placing the zip in `%TEMP%`. Installing it
 needs a download from the Electron GitHub releases (not the npm registry). The test is ready to run:
 put that `ffmpeg.dll` into an isolated copy of `node_modules/electron/dist` and run
 `npm run codec:interop -- --dir <dir> --no-vlc --electron <copy>\electron.exe --tag electron45-noprop`.

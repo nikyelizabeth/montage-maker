@@ -12,8 +12,11 @@ import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync, re
 import os from 'node:os'
 import path from 'node:path'
 
+// 3514ec2 CP4: `--alpha-matrix` runs the alpha-proxy preview-vs-export colour check instead (codec-interop-alpha.mjs).
+if (process.argv.includes('--alpha-matrix')) { await import('./codec-interop-alpha.mjs'); process.exit(0) }
+
 const root = process.cwd()
-const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d }
+const arg =(k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d }
 const flag = (k) => process.argv.includes(`--${k}`)
 const dir = arg('dir', null) ? path.resolve(arg('dir', null)) : null
 if (!dir) { console.error('--dir <dir> required'); process.exit(1) }
