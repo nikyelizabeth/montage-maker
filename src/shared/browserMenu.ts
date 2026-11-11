@@ -46,6 +46,7 @@ export type MenuId =
   | 'link:home'
   | 'link:bm-bar'
   | 'link:bm-list'
+  | 'link:add-home'
   | 'media:newtab'
   | 'media:download'
   | 'media:library'
@@ -54,6 +55,7 @@ export type MenuId =
   | 'page:home'
   | 'page:bm-bar'
   | 'page:bm-list'
+  | 'page:add-home'
   | 'back'
   | 'forward'
   | 'reload'
@@ -118,11 +120,17 @@ export function buildMenu(i: MenuInput): MenuEntry[] {
       item('link:copy', 'Copy link address'),
       item('link:home', 'Set link as home page'),
       item('link:bm-bar', 'Bookmark link: show on bookmarks bar'),
-      item('link:bm-list', 'Bookmark link: bookmarks list only')
+      item('link:bm-list', 'Bookmark link: bookmarks list only'),
+      item('link:add-home', 'Add link to Home')
     ])
   }
   if (!linkOk && checkUrl(i.pageUrl).ok) {
-    add([item('page:home', 'Set this page as home page'), item('page:bm-bar', 'Bookmark this page: show on bookmarks bar'), item('page:bm-list', 'Bookmark this page: bookmarks list only')])
+    add([
+      item('page:home', 'Set this page as home page'),
+      item('page:bm-bar', 'Bookmark this page: show on bookmarks bar'),
+      item('page:bm-list', 'Bookmark this page: bookmarks list only'),
+      item('page:add-home', 'Add to Home')
+    ])
   }
   const std: MenuEntry[] = [item('back', 'Back', i.canBack), item('forward', 'Forward', i.canForward), item('reload', 'Reload'), item('page:tabwindow', 'Move this tab to new window')]
   add(std)
@@ -135,6 +143,8 @@ export type BrowserMenuEvent =
   | { type: 'message'; text: string }
   /** Open the media dialog for items of a tab: 'download' only when the first-use notice has still to be accepted. */
   | ({ type: 'media' } & MediaDialogRequest)
+  /** Add a browser bookmark as a Home tile (layout lives in the renderer). */
+  | { type: 'add-home'; tile: { id: string; url: string; title: string; faviconKey?: string } }
 
 /** What the media dialog (right-click menu, or the Media on this page sidebar) needs to know about what it was opened for. */
 export interface MediaDialogRequest {

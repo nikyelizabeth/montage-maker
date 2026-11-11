@@ -182,6 +182,12 @@ const api = {
   deleteProjectPreview: (project: string): Promise<void> => ipcRenderer.invoke('homePreview:delete', project),
   /** True while planning/QUIET exists (soak); Home must not hover-play. */
   homePreviewQuiet: (): Promise<boolean> => ipcRenderer.invoke('homePreview:quiet'),
+  /** Home custom background: pick/store under sealed thumbs; read as data URL; never for login/lock. */
+  homeBgPick: (source: 'computer' | 'library'): Promise<{ ok: true; cacheKey: string; source: 'computer' | 'library' } | { ok: false; error?: string }> =>
+    ipcRenderer.invoke('homeBg:pick', source),
+  homeBgRead: (cacheKey: string): Promise<string | null> => ipcRenderer.invoke('homeBg:read', cacheKey),
+  homeBgDelete: (cacheKey: string): Promise<void> => ipcRenderer.invoke('homeBg:delete', cacheKey),
+  homeBgClearAll: (): Promise<void> => ipcRenderer.invoke('homeBg:clearAll'),
   saveCapture: (image: Uint8Array): Promise<string | null> => ipcRenderer.invoke('media:saveCapture', image),
   saveNotesText: (text: string): Promise<string | null> => ipcRenderer.invoke('notes:saveText', text),
   saveMarkerList:(kind: 'csv' | 'txt', text: string): Promise<string | null> => ipcRenderer.invoke('markers:saveList', kind, text),

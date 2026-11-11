@@ -11,6 +11,7 @@ import { logSecurityEvent } from './security'
 import { isGuestRole } from './profileContext'
 import { randomUUID } from 'node:crypto'
 import { remoteThumb } from './pageThumb'
+import { fetchAndSealHomeFavicon, readHomeFaviconDataUrl } from './homeFavicon'
 import {
   addBlocked,
   addBookmark,
@@ -165,6 +166,8 @@ interface Tab {
   media: { scan: MediaItem[]; net: MediaItem[]; rev: number; gen: number; scanning: boolean; page: number; thumbs: Map<string, ThumbResult>; fetching: Set<string> }
   /** Opened in a Private Browsing window: own in-memory session, never recorded in history, no password saving. */
   private: boolean
+  /** Favicon URLs from the page (for Home bookmark tiles); cleared on navigation. */
+  faviconUrls: string[]
 }
 
 let hooks: BrowserHooks | null = null
@@ -461,7 +464,7 @@ function openTab(url: string, activate = true, winId = MAIN_WINDOW): Tab | null 
       session: browserSession(isPrivateWin(winId))
     }
   })
-  const tab: Tab = { private: isPrivateWin(winId), id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false, page: 0, thumbs: new Map(), fetching: new Set() } }
+  const tab: Tab = { private: isPrivateWin(winId), id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false, page: 0, thumbs: new Map(), fetching: new Set() }, faviconUrls: [] }
   tabs.set(tab.id, tab)
   wins = addTab(wins, winId, tab.id, activate)
   win.contentView.addChildView(view)
@@ -510,9 +513,13 @@ function wire(tab: Tab): void {
   wc.on('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isSameDocument) {
       clearMedia(tab)
+      tab.faviconUrls = []
       navigatingAway(tab)
       void probe(tab)
     }
+  })
+  wc.on('page-favicon-updated', (_e, favicons) => {
+    tab.faviconUrls = (Array.isArray(favicons) ? favicons : []).filter((u) => typeof u === 'string' && /^https?:/i.test(u)).slice(0, 4)
   })
   wc.on('page-title-updated', (_e, title) => {
     tab.title = title.slice(0, 200)
@@ -1222,6 +1229,25 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
     case 'page:bm-list':
       if (page.ok) bookmark(page.url, tab.title || page.url, id === 'page:bm-bar')
       break
+    case 'link:add-home':
+    case 'page:add-home': {
+      const r = id === 'link:add-home' ? link : page
+      if (!r.ok) break
+      const title = id === 'link:add-home' ? click.linkText || r.url : tab.title || r.url
+      const existing = findBookmark(d.bookmarks, r.url)
+      let bmId = existing?.id
+      if (!existing) {
+        bmId = randomUUID()
+        d.bookmarks = addBookmark(d.bookmarks, { id: bmId, title, url: r.url, showOnBar: false }, d.folders)
+        touch()
+        push()
+      }
+      const favicons = id === 'page:add-home' ? tab.faviconUrls : []
+      const faviconKey = (await fetchAndSealHomeFavicon(browserSession(tab.private), r.url, favicons)) ?? undefined
+      sendMenu(tab, { type: 'add-home', tile: { id: bmId!, url: r.url, title: existing?.title || title, faviconKey } })
+      say('Added to Home.')
+      break
+    }
     case 'media:newtab':
       if (src.ok) opened(src.url)
       break
@@ -1693,6 +1719,22 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       return { ok: true }
     case 'bookmarkList':
       return { ok: true, bookmarks: d.bookmarks, folders: d.folders }
+    /** Add an existing bookmark to Home: seal favicon via Browser session; renderer applies the layout tile. */
+    case 'addToHome': {
+      const id = str(p['id'], 64)
+      const bm = d.bookmarks.find((b) => b.id === id)
+      if (!bm) return { ok: false, error: 'That bookmark was not found.' }
+      const tab = [...tabs.values()].find((t) => t.url === bm.url)
+      const faviconKey =
+        (await fetchAndSealHomeFavicon(browserSession(tab?.private ?? false), bm.url, tab?.faviconUrls ?? [])) ?? undefined
+      return { ok: true, tile: { id: bm.id, url: bm.url, title: bm.title || bm.url, faviconKey } }
+    }
+    case 'homeFaviconRead': {
+      const key = str(p['key'], 64)
+      if (!key) return { ok: false, dataUrl: null }
+      const dataUrl = await readHomeFaviconDataUrl(key)
+      return { ok: !!dataUrl, dataUrl }
+    }
     // --- Saved passwords (D5) ---
     case 'pwSave':
     case 'pwNever':

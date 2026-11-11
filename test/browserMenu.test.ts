@@ -25,22 +25,24 @@ const entry = (i: Partial<MenuInput>, id: MenuId) => buildMenu({ ...base, ...i }
 
 test('no target: page items and the standard items only', () => {
   assert.equal(menuTarget(base), 'none')
-  assert.deepEqual(ids({}), ['page:home', 'page:bm-bar', 'page:bm-list', 'back', 'forward', 'reload', 'page:tabwindow', 'copy', 'selectAll'])
+  assert.deepEqual(ids({}), ['page:home', 'page:bm-bar', 'page:bm-list', 'page:add-home', 'back', 'forward', 'reload', 'page:tabwindow', 'copy', 'selectAll'])
   assert.equal(entry({}, 'back')?.enabled, true)
   assert.equal(entry({}, 'forward')?.enabled, false)
   assert.equal(entry({}, 'copy')?.enabled, false)
+  assert.equal(entry({}, 'page:add-home')?.label, 'Add to Home')
 })
 
 test('link: open, download, copy, home page and the two bookmark choices', () => {
   const m = ids({ linkUrl: 'https://example.com/a.html' })
   assert.equal(menuTarget({ ...base, linkUrl: 'https://example.com/a.html' }), 'link')
-  for (const id of ['link:newtab', 'link:newwindow', 'link:download', 'link:copy', 'link:home', 'link:bm-bar', 'link:bm-list'] as MenuId[]) assert.ok(m.includes(id), id)
+  for (const id of ['link:newtab', 'link:newwindow', 'link:download', 'link:copy', 'link:home', 'link:bm-bar', 'link:bm-list', 'link:add-home'] as MenuId[]) assert.ok(m.includes(id), id)
   assert.ok(!m.includes('page:home'))
   // A page is not a file: the download item is there but disabled with a reason; a media file enables it.
   const page = entry({ linkUrl: 'https://example.com/a.html' }, 'link:download')!
   assert.equal(page.enabled, false)
   assert.match(entryLabel(page), /Only video, audio and image files/)
   assert.equal(entry({ linkUrl: 'https://example.com/clip.mp4' }, 'link:download')?.enabled, true)
+  assert.equal(entry({ linkUrl: 'https://example.com/a.html' }, 'link:add-home')?.label, 'Add link to Home')
 })
 
 test('non-web links get no link items', () => {

@@ -35,4 +35,4 @@ Quick, Standard and Advanced share the same shortcut map. Nothing is hidden by l
 
 ## Evidence
 
-Release 1.6.11 / UX-shortcut-presets-and-editor / harness `planning/app/checks/ux-shortcut-editor.mjs` (Mirage shot at 1440×900).
+Release 1.6.11 / FIX-UX-shortcut-presets-and-editor-review / harness `planning/app/checks/ux-shortcut-editor.mjs` (Mirage shot at 1366×768; “?” help popover).

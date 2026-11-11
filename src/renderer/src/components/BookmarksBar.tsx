@@ -3,6 +3,7 @@ import { barBookmarks, barFit, listOnlyBookmarks, siteOf, type Bookmark } from '
 import { ContextMenu } from './ContextMenu'
 import { Button } from '../ui'
 import type { MenuItem } from './Menu'
+import { addBrowserBookmarkToHome } from '../store/homeBookmarks'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
 
@@ -23,7 +24,7 @@ function Fav({ url }: { url: string }): React.JSX.Element {
 
 /**
  * The bookmarks bar under the address bar: bookmarks set to show on it, in list order. What does not fit goes behind a
- * "»" button; the others are in the "All bookmarks" menu at the end; a bookmark can be dragged to a new place; right-click gives Open, Open in new tab, Edit, Move to list only, Delete.
+ * "»" button; the others are in the "All bookmarks" menu at the end; a bookmark can be dragged to a new place; right-click gives Open, Open in new tab, Edit, Add to Home, Move to list only, Delete.
  */
 export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { bookmarks: Bookmark[]; act: Act; onOpen: (url: string) => void; onNewTab: (url: string) => void; onEdit: (id: string) => void }): React.JSX.Element {
   const bar = barBookmarks(bookmarks)
@@ -50,13 +51,23 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
 
   const shown = bar.slice(0, fit)
   const more = bar.slice(fit)
+  const addToHome = (b: Bookmark): void => {
+    void addBrowserBookmarkToHome({ id: b.id, url: b.url, title: b.title || b.url })
+  }
   const itemsFor = (b: Bookmark): MenuItem[] => [
     { label: 'Open', onSelect: () => onOpen(b.url) },
     { label: 'Open in new tab', onSelect: () => onNewTab(b.url) },
     { label: 'Edit…', onSelect: () => onEdit(b.id) },
+    { label: 'Add to Home', onSelect: () => addToHome(b) },
     { label: 'Move to bookmarks list only', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: false } }) },
     { label: 'Delete', onSelect: () => void act('bookmarkRemove', { id: b.id }) }
   ]
+  const panelItems = (list: Bookmark[]): MenuItem[] =>
+    list.map((b) => ({
+      label: b.title,
+      onSelect: () => onOpen(b.url),
+      items: [{ label: 'Add to Home', onSelect: () => addToHome(b) }]
+    }))
   const button = (b: Bookmark, live: boolean): React.JSX.Element => (
     <button
       key={b.id}
@@ -114,7 +125,7 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
           title="More bookmarks"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
-            setMenu({ x: r.left, y: r.bottom, items: more.map((b) => ({ label: b.title, onSelect: () => onOpen(b.url) })), overlayKind: 'bookmarks-panel' })
+            setMenu({ x: r.left, y: r.bottom, items: panelItems(more), overlayKind: 'bookmarks-panel' })
           }}
         >
           »
@@ -129,7 +140,7 @@ export function BookmarksBar({ bookmarks, act, onOpen, onNewTab, onEdit }: { boo
           title="Bookmarks that are not on the bar"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
-            setMenu({ x: r.left, y: r.bottom, items: rest.map((b) => ({ label: b.title, onSelect: () => onOpen(b.url) })), overlayKind: 'bookmarks-panel' })
+            setMenu({ x: r.left, y: r.bottom, items: panelItems(rest), overlayKind: 'bookmarks-panel' })
           }}
         >
           <span className="bm-title">All bookmarks ▾</span>

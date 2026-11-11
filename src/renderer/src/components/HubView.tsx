@@ -3,14 +3,42 @@ import { commandById } from '../../../shared/commands'
 import { RECENT_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { Icon } from './icons'
-import { Button, Checkbox } from '../ui'
+import { Button, Checkbox, Select, Slider } from '../ui'
 import type { RecentMeta } from '../../../shared/recentMeta'
 import { FLAGS, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
 import { favouritesFirst } from '../../../shared/hubFavourites'
-import { HOME_PRESETS, HOME_SECTION_LABEL, moveSection, repairHomeLayout, toggleSectionHidden, type HomeLayout, type HomePresetId, type HomeSectionId } from '../../../shared/homeLayout'
-import { setHomeLayout, useHomeLayout } from '../store/homeLayout'
+import {
+  HOME_BOX_LABEL,
+  HOME_PRESETS,
+  HOME_SECTION_LABEL,
+  HOME_SIDE_BOXES,
+  addBookmarkToHome,
+  applyHomePreset,
+  homeBookmarkLabel,
+  isBoxHidden,
+  moveBox,
+  moveBookmark,
+  moveSection,
+  removeBookmarkFromHome,
+  reorderBox,
+  reorderBookmark,
+  reorderSection,
+  repairHomeLayout,
+  resetHomeLayout,
+  showBox,
+  toggleBoxHidden,
+  toggleSectionHidden,
+  visibleCreateBoxes,
+  visibleSideBoxes,
+  visibleToolsBoxes,
+  type HomeBookmarkTile,
+  type HomeLayout,
+  type HomePresetId,
+  type HomeSectionId
+} from '../../../shared/homeLayout'
+import { canUndoHomeLayout, setHomeLayout, undoHomeLayout, useHomeLayout } from '../store/homeLayout'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import { toggleHubFavourite, useHubFavourites } from '../store/hubFavourites'
 import {
@@ -21,6 +49,13 @@ import {
   useHomeLibraryCandidates,
   useHomeProjectFiles
 } from '../store/homeProjects'
+import {
+  clearAllHomeBackgroundCaches,
+  deleteHomeBackgroundCache,
+  pickHomeBackground,
+  readHomeBackground
+} from '../store/homeBackground'
+import { listBrowserBookmarks, openBrowserUrl, useHomeBookmarkFavicon, type BrowserBookmarkRow } from '../store/homeBookmarks'
 import { HubRecentCard, RecentThumb } from './HubRecentCard'
 
 export { RecentThumb }
@@ -67,6 +102,9 @@ const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
 const extOf = (f: string): string => baseName(f).split('.').pop()?.toLowerCase() ?? ''
 const stem = (f: string): string => baseName(f).replace(/\.montage\.json$/i, '').replace(/\.[^.]+$/, '')
 
+const DRAG_SECTION = 'application/x-mm-home-section'
+const DRAG_BOX = 'application/x-mm-home-box'
+
 /** Live clock for the status strip (the minute is enough; no timer faster than that). */
 function useNow(): Date {
   const [now, setNow] = useState(() => new Date())
@@ -84,9 +122,8 @@ const CREATE_CARD: Record<string, { label: string; hint: string }> = {
   'new-combined': { label: 'Music Video', hint: 'Song + video' },
   'new-video': { label: 'Video', hint: 'Montage, edit' }
 }
-const CREATE_ORDER = ['new-music', 'new-combined', 'new-video']
 
-/** Customize mode: presets, move up/down and show/hide per section. Hidden sections stay reachable through menus and Ctrl K. */
+/** Customize mode: presets, drag reorder, hide tray, background, bookmarks. */
 function CustomizePanel({
   layout,
   onChange,
@@ -94,40 +131,323 @@ function CustomizePanel({
   libraryCandidates,
   hidden,
   onRestore,
-  onAddFromComputer
+  onAddFromComputer,
+  profile,
+  onOpenBookmark
 }: {
   layout: HomeLayout
-  onChange: (l: HomeLayout) => void
+  onChange: (l: HomeLayout, undoable?: boolean) => void
   onDone: () => void
   libraryCandidates: readonly string[]
   hidden: readonly string[]
   onRestore: (file: string) => void
   onAddFromComputer?: () => void
+  profile: string | null | undefined
+  onOpenBookmark: (url: string) => void
 }): React.JSX.Element {
   const [addOpen, setAddOpen] = useState(false)
-  const stem = (f: string): string => (f.split(/[\\/]/).pop() ?? f).replace(/\.montage\.json$/i, '').replace(/\.[^.]+$/, '')
+  const [bmList, setBmList] = useState<BrowserBookmarkRow[] | null>(null)
+  const [bgBusy, setBgBusy] = useState(false)
+  const [bgError, setBgError] = useState<string | null>(null)
+  const stemOf = (f: string): string => (f.split(/[\\/]/).pop() ?? f).replace(/\.montage\.json$/i, '').replace(/\.[^.]+$/, '')
   const hiddenSet = new Set(hidden)
+  const canUndo = canUndoHomeLayout(profile)
+
+  const hiddenTray: { id: string; label: string; kind: 'section' | 'box' | 'bookmark' }[] = [
+    ...layout.hidden.map((id) => ({ id, label: HOME_SECTION_LABEL[id], kind: 'section' as const })),
+    ...layout.hiddenBoxes.map((id) => ({
+      id,
+      label: id.startsWith('bm:')
+        ? homeBookmarkLabel(layout.bookmarks.find((b) => b.id === id.slice(3)) ?? { id: id.slice(3), url: '', title: id })
+        : HOME_BOX_LABEL[id] ?? id,
+      kind: (id.startsWith('bm:') ? 'bookmark' : 'box') as 'box' | 'bookmark'
+    }))
+  ]
+
+  useEffect(() => {
+    if (!addOpen) return
+    void listBrowserBookmarks()
+      .then(setBmList)
+      .catch(() => setBmList([]))
+  }, [addOpen])
+
+  const pickBg = async (source: 'computer' | 'library'): Promise<void> => {
+    setBgBusy(true)
+    setBgError(null)
+    try {
+      const r = await pickHomeBackground(source)
+      if (!r.ok) {
+        if (r.error) setBgError(r.error)
+        return
+      }
+      const prevKey = layout.background.cacheKey
+      onChange({
+        ...layout,
+        background: {
+          ...layout.background,
+          source: r.source,
+          cacheKey: r.cacheKey,
+          libraryId: undefined
+        }
+      })
+      if (prevKey && prevKey !== r.cacheKey) void deleteHomeBackgroundCache(prevKey).catch(() => {})
+    } catch (e) {
+      setBgError(e instanceof Error ? e.message : 'Could not set background.')
+    } finally {
+      setBgBusy(false)
+    }
+  }
+
+  const resetBg = (): void => {
+    const prevKey = layout.background.cacheKey
+    onChange({
+      ...layout,
+      background: { source: 'default', fit: 'fill', dim: 40, blur: 0 }
+    })
+    if (prevKey) void deleteHomeBackgroundCache(prevKey).catch(() => {})
+  }
+
+  const resetAll = (): void => {
+    if (!window.confirm('Reset Home layout? Sections, hidden boxes, bookmarks on Home and the background go back to defaults.')) return
+    const prevKey = layout.background.cacheKey
+    onChange(resetHomeLayout(), false)
+    if (prevKey) void deleteHomeBackgroundCache(prevKey).catch(() => {})
+    void clearAllHomeBackgroundCaches().catch(() => {})
+  }
+
   return (
     <section className="hub-customize" aria-label="Customize Home" data-hub="customize-panel" style={{ order: -1 }}>
       <div className="hub-section-head">
         <h2>Customize Home</h2>
-        <Button data-hub="customize-done" onClick={onDone}>Done</Button>
+        <div className="hub-customize-actions">
+          <Button data-hub="customize-undo" disabled={!canUndo} title="Undo last move" onClick={() => undoHomeLayout(profile)}>
+            Undo
+          </Button>
+          <Button data-hub="customize-reset" title="Restore default Home layout" onClick={resetAll}>
+            Reset Home layout
+          </Button>
+          <Button data-hub="customize-done" onClick={onDone}>
+            Done
+          </Button>
+        </div>
       </div>
       <div className="hub-sort" role="group" aria-label="Presets">
         <span className="muted small">Preset</span>
         {(Object.keys(HOME_PRESETS) as HomePresetId[]).map((p) => (
-          <Button key={p} data-hub-preset={p} onClick={() => onChange(repairHomeLayout(HOME_PRESETS[p].layout))}>{HOME_PRESETS[p].label}</Button>
+          <Button key={p} data-hub-preset={p} onClick={() => onChange(applyHomePreset(layout, p))}>
+            {HOME_PRESETS[p].label}
+          </Button>
         ))}
       </div>
+      <p className="muted small">Drag a category or tile to reorder. Hide with the eye; restore from Hidden. Keyboard: focus a tile, then Ctrl+Arrow.</p>
       <ul className="hub-customize-list">
         {layout.order.map((id, i) => (
-          <li key={id}>
-            <Checkbox label={HOME_SECTION_LABEL[id]} testId={`hub-show-${id}`} checked={!layout.hidden.includes(id)} onChange={() => onChange(toggleSectionHidden(layout, id))} />
-            <Button disabled={i === 0} title={`Move ${HOME_SECTION_LABEL[id]} up`} onClick={() => onChange(moveSection(layout, id, -1))}>↑</Button>
-            <Button disabled={i === layout.order.length - 1} title={`Move ${HOME_SECTION_LABEL[id]} down`} onClick={() => onChange(moveSection(layout, id, 1))}>↓</Button>
+          <li
+            key={id}
+            draggable
+            data-hub-section={id}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(DRAG_SECTION, id)
+              e.dataTransfer.effectAllowed = 'move'
+            }}
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes(DRAG_SECTION)) e.preventDefault()
+            }}
+            onDrop={(e) => {
+              const from = e.dataTransfer.getData(DRAG_SECTION) as HomeSectionId
+              if (!from || from === id) return
+              e.preventDefault()
+              onChange(reorderSection(layout, from, i))
+            }}
+          >
+            <span className="hub-drag-handle" aria-hidden>
+              ⋮⋮
+            </span>
+            <Checkbox
+              label={HOME_SECTION_LABEL[id]}
+              testId={`hub-show-${id}`}
+              checked={!layout.hidden.includes(id)}
+              onChange={() => onChange(toggleSectionHidden(layout, id))}
+            />
+            <Button
+              data-hub={`hide-section-${id}`}
+              title={layout.hidden.includes(id) ? `Show ${HOME_SECTION_LABEL[id]}` : `Hide ${HOME_SECTION_LABEL[id]}`}
+              onClick={() => onChange(toggleSectionHidden(layout, id))}
+            >
+              {layout.hidden.includes(id) ? 'Show' : 'Hide'}
+            </Button>
+            <Button disabled={i === 0} title={`Move ${HOME_SECTION_LABEL[id]} up`} onClick={() => onChange(moveSection(layout, id, -1))}>
+              ↑
+            </Button>
+            <Button
+              disabled={i === layout.order.length - 1}
+              title={`Move ${HOME_SECTION_LABEL[id]} down`}
+              onClick={() => onChange(moveSection(layout, id, 1))}
+            >
+              ↓
+            </Button>
           </li>
         ))}
       </ul>
+
+      <div className="hub-customize-boxes" data-hub="customize-boxes">
+        <h3>Tiles</h3>
+        <div className="hub-customize-box-groups">
+          {(
+            [
+              ['create', layout.createOrder],
+              ['tools', layout.toolsOrder]
+            ] as const
+          ).map(([section, order]) => (
+            <div key={section} className="hub-customize-box-group">
+              <span className="muted small">{HOME_SECTION_LABEL[section]}</span>
+              <ul>
+                {order.map((id, i) => (
+                  <li
+                    key={id}
+                    draggable
+                    data-hub-box={id}
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (!e.ctrlKey) return
+                      if (e.key === 'ArrowUp') {
+                        e.preventDefault()
+                        onChange(moveBox(layout, section, id, -1))
+                      } else if (e.key === 'ArrowDown') {
+                        e.preventDefault()
+                        onChange(moveBox(layout, section, id, 1))
+                      }
+                    }}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData(DRAG_BOX, JSON.stringify({ section, id }))
+                      e.dataTransfer.effectAllowed = 'move'
+                    }}
+                    onDragOver={(e) => {
+                      if (e.dataTransfer.types.includes(DRAG_BOX)) e.preventDefault()
+                    }}
+                    onDrop={(e) => {
+                      let payload: { section: 'create' | 'tools'; id: string } | null = null
+                      try {
+                        payload = JSON.parse(e.dataTransfer.getData(DRAG_BOX)) as { section: 'create' | 'tools'; id: string }
+                      } catch {
+                        return
+                      }
+                      if (!payload || payload.section !== section || payload.id === id) return
+                      e.preventDefault()
+                      onChange(reorderBox(layout, section, payload.id, i))
+                    }}
+                  >
+                    <span className="hub-drag-handle" aria-hidden>
+                      ⋮⋮
+                    </span>
+                    <span className={isBoxHidden(layout, id) ? 'muted' : undefined}>{HOME_BOX_LABEL[id] ?? id}</span>
+                    <Button title={isBoxHidden(layout, id) ? 'Show tile' : 'Hide tile'} onClick={() => onChange(toggleBoxHidden(layout, id))}>
+                      {isBoxHidden(layout, id) ? 'Show' : 'Hide'}
+                    </Button>
+                    <Button disabled={i === 0} onClick={() => onChange(moveBox(layout, section, id, -1))}>
+                      ↑
+                    </Button>
+                    <Button disabled={i === order.length - 1} onClick={() => onChange(moveBox(layout, section, id, 1))}>
+                      ↓
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div className="hub-customize-box-group">
+            <span className="muted small">Sidebar</span>
+            <ul>
+              {HOME_SIDE_BOXES.map((id) => (
+                <li key={id} data-hub-box={id}>
+                  <span className={isBoxHidden(layout, id) ? 'muted' : undefined}>{HOME_BOX_LABEL[id]}</span>
+                  <Button title={isBoxHidden(layout, id) ? 'Show' : 'Hide'} onClick={() => onChange(toggleBoxHidden(layout, id))}>
+                    {isBoxHidden(layout, id) ? 'Show' : 'Hide'}
+                  </Button>
+                </li>
+              ))}
+              <li data-hub-box="continue">
+                <span className={isBoxHidden(layout, 'continue') ? 'muted' : undefined}>{HOME_BOX_LABEL.continue}</span>
+                <Button title={isBoxHidden(layout, 'continue') ? 'Show' : 'Hide'} onClick={() => onChange(toggleBoxHidden(layout, 'continue'))}>
+                  {isBoxHidden(layout, 'continue') ? 'Show' : 'Hide'}
+                </Button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      {hiddenTray.length > 0 && (
+        <div className="hub-customize-hidden" data-hub="customize-hidden">
+          <h3>Hidden</h3>
+          <p className="muted small">Nothing was deleted — show again in one click.</p>
+          <ul>
+            {hiddenTray.map((item) => (
+              <li key={`${item.kind}:${item.id}`}>
+                <span>{item.label}</span>
+                <Button
+                  data-hub="hidden-restore"
+                  onClick={() => {
+                    if (item.kind === 'section') onChange(toggleSectionHidden(layout, item.id as HomeSectionId))
+                    else onChange(showBox(layout, item.id))
+                  }}
+                >
+                  Show
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="hub-customize-bg" data-hub="customize-background">
+        <h3>Background</h3>
+        <div className="hub-customize-bg-row">
+          <Button data-hub="home-bg-computer" disabled={bgBusy} onClick={() => void pickBg('computer')}>
+            From computer…
+          </Button>
+          <Button data-hub="home-bg-library" disabled={bgBusy} onClick={() => void pickBg('library')}>
+            From library…
+          </Button>
+          <Button data-hub="home-bg-reset" disabled={layout.background.source === 'default'} onClick={resetBg}>
+            Reset to default
+          </Button>
+        </div>
+        {layout.background.source !== 'default' && (
+          <div className="hub-customize-bg-opts">
+            <Select
+              label="Fit"
+              value={layout.background.fit}
+              options={[
+                { value: 'fill', label: 'Fill' },
+                { value: 'fit', label: 'Fit' },
+                { value: 'center', label: 'Center' }
+              ]}
+              onChange={(fit) => onChange({ ...layout, background: { ...layout.background, fit } })}
+            />
+            <Slider
+              label="Dim"
+              min={0}
+              max={100}
+              value={layout.background.dim}
+              onChange={(dim) => onChange({ ...layout, background: { ...layout.background, dim } })}
+            />
+            <Slider
+              label="Blur"
+              min={0}
+              max={40}
+              value={layout.background.blur}
+              onChange={(blur) => onChange({ ...layout, background: { ...layout.background, blur } })}
+            />
+          </div>
+        )}
+        {bgError && (
+          <p className="muted small" data-hub="home-bg-error" role="status">
+            {bgError}
+          </p>
+        )}
+      </div>
+
       <div className="hub-customize-projects" data-hub="customize-projects">
         <h3>Projects</h3>
         <p className="muted small">Add a project tile to Home without deleting anything on disk.</p>
@@ -153,8 +473,34 @@ function CustomizePanel({
                             setAddOpen(false)
                           }}
                         >
-                          {stem(f)}
+                          {stemOf(f)}
                           {hiddenSet.has(f) ? ' (restore)' : ''}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div className="hub-customize-add-group">
+                <span className="muted small">From bookmarks</span>
+                {bmList === null ? (
+                  <p className="muted small">Loading…</p>
+                ) : bmList.length === 0 ? (
+                  <p className="muted small">No bookmarks yet.</p>
+                ) : (
+                  <ul className="hub-customize-lib" data-hub="home-add-bookmarks">
+                    {bmList.map((b) => (
+                      <li key={b.id}>
+                        <Button
+                          data-hub="home-add-bookmark"
+                          title={b.url}
+                          onClick={() => {
+                            onChange(addBookmarkToHome(layout, { id: b.id, url: b.url, title: b.title || b.url }))
+                            setAddOpen(false)
+                          }}
+                        >
+                          {b.title || b.url}
+                          {layout.bookmarks.some((t) => t.id === b.id) ? ' (on Home)' : ''}
                         </Button>
                       </li>
                     ))}
@@ -173,6 +519,62 @@ function CustomizePanel({
             </div>
           )}
         </div>
+        {layout.bookmarks.length > 0 && (
+          <ul className="hub-customize-lib" data-hub="home-bookmark-tiles">
+            {layout.bookmarks.map((b, i) => (
+              <li
+                key={b.id}
+                draggable
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (!e.ctrlKey) return
+                  if (e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    onChange(moveBookmark(layout, b.id, -1))
+                  } else if (e.key === 'ArrowDown') {
+                    e.preventDefault()
+                    onChange(moveBookmark(layout, b.id, 1))
+                  }
+                }}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(DRAG_BOX, JSON.stringify({ section: 'bookmarks', id: b.id }))
+                  e.dataTransfer.effectAllowed = 'move'
+                }}
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes(DRAG_BOX)) e.preventDefault()
+                }}
+                onDrop={(e) => {
+                  let payload: { section: string; id: string } | null = null
+                  try {
+                    payload = JSON.parse(e.dataTransfer.getData(DRAG_BOX)) as { section: string; id: string }
+                  } catch {
+                    return
+                  }
+                  if (!payload || payload.section !== 'bookmarks' || payload.id === b.id) return
+                  e.preventDefault()
+                  onChange(reorderBookmark(layout, payload.id, i))
+                }}
+              >
+                <Button kind="ghost" onClick={() => onOpenBookmark(b.url)}>
+                  {homeBookmarkLabel(b)}
+                </Button>
+                <Button
+                  data-hub="home-bm-remove"
+                  title="Remove from Home (keeps the bookmark)"
+                  onClick={() => onChange(removeBookmarkFromHome(layout, b.id))}
+                >
+                  Remove from Home
+                </Button>
+                <Button disabled={i === 0} onClick={() => onChange(moveBookmark(layout, b.id, -1))}>
+                  ↑
+                </Button>
+                <Button disabled={i === layout.bookmarks.length - 1} onClick={() => onChange(moveBookmark(layout, b.id, 1))}>
+                  ↓
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   )
@@ -184,6 +586,46 @@ export function daypartFor(hour: number): 'morning' | 'day' | 'evening' | 'night
   if (hour >= 11 && hour < 17) return 'day'
   if (hour >= 17 && hour < 21) return 'evening'
   return 'night'
+}
+
+function useHomeBgUrl(cacheKey: string | undefined): string | null {
+  const [url, setUrl] = useState<string | null>(null)
+  useEffect(() => {
+    if (!cacheKey) {
+      setUrl(null)
+      return
+    }
+    let cancelled = false
+    void readHomeBackground(cacheKey).then((u) => {
+      if (!cancelled) setUrl(u)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [cacheKey])
+  return url
+}
+
+/** Letter chip, or sealed favicon when a Home tile has faviconKey (never on login/lock). */
+function HomeBookmarkFav({ tile }: { tile: HomeBookmarkTile }): React.JSX.Element {
+  const src = useHomeBookmarkFavicon(tile.faviconKey)
+  const letter = (homeBookmarkLabel(tile).trim()[0] || '?').toUpperCase()
+  if (src) {
+    return (
+      <img
+        className="hub-bookmark-fav"
+        src={src}
+        alt=""
+        /* design-check-allow: favicon bitmap fills the existing letter chip box */
+        style={{ objectFit: 'cover', padding: 0 }}
+      />
+    )
+  }
+  return (
+    <span className="hub-bookmark-fav" aria-hidden>
+      {letter}
+    </span>
+  )
 }
 
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
@@ -213,9 +655,8 @@ export function HubView({
   // A tile whose command is not in the registry yet is not shown (no inert buttons).
   const tiles = hubTiles(FLAGS).filter((t) => commandById(t.command))
   const byId = (id: string): HubTile | undefined => tiles.find((t) => t.id === id)
-  const create = CREATE_ORDER.map(byId).filter((t): t is HubTile => !!t)
   const open = byId('open')
-  const tools = tiles.filter((t) => t.group === 'tools')
+  const toolsById = Object.fromEntries(tiles.filter((t) => t.group === 'tools').map((t) => [t.id, t])) as Record<string, HubTile>
   const files = useHomeProjectFiles(userName, recent, 8)
   const hidden = useHomeHidden(userName)
   const libraryCandidates = useHomeLibraryCandidates(userName, recent)
@@ -231,186 +672,286 @@ export function HubView({
   const greeting = greetingFor(now.getHours())
   const date = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()
   const clock = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
+  const bgUrl = useHomeBgUrl(layout.background.source === 'default' ? undefined : layout.background.cacheKey)
+  const sideVisible = new Set(visibleSideBoxes(layout))
+  const createIds = visibleCreateBoxes(layout)
+  const toolIds = visibleToolsBoxes(layout)
+
+  const openBookmark = (url: string): void => {
+    onCommand('workspace.browser')
+    void openBrowserUrl(url)
+  }
+
+  const applyLayout = (l: HomeLayout, undoable = true): void => {
+    setHomeLayout(userName, repairHomeLayout(l), { undoable })
+  }
+
+  const bgStyle: React.CSSProperties | undefined =
+    bgUrl && layout.background.source !== 'default'
+      ? {
+          backgroundImage: `linear-gradient(rgba(0,0,0,${layout.background.dim / 100}), rgba(0,0,0,${layout.background.dim / 100})), url(${bgUrl})`,
+          backgroundSize: layout.background.fit === 'fit' ? 'contain' : layout.background.fit === 'center' ? 'auto' : 'cover',
+          backgroundPosition: 'center',
+          backgroundRepeat: 'no-repeat',
+          ['--hub-bg-blur' as string]: `${layout.background.blur}px`
+        }
+      : undefined
+
   return (
-    <main className="hub-view" aria-label="Home" data-daypart={daypartFor(now.getHours())}>
+    <main
+      className={`hub-view${bgUrl ? ' hub-view--custom-bg' : ''}`}
+      aria-label="Home"
+      data-daypart={daypartFor(now.getHours())}
+      data-hub-bg={layout.background.source}
+      style={bgStyle}
+    >
       <div className="hub-main">
-      <header className="hub-head">
-        <div>
-          <h1 className="hub-title">{userName ? `${greeting}, ${userName}` : greeting}</h1>
-          <p className="muted hub-sub">Pick up where you left off, or start something new.</p>
-        </div>
-        <div className="hub-head-right">
-          <div className="hub-clock" aria-label="Date and time" data-hub="clock">
-            <span className="hub-clock-date">{date}</span>
-            <span className="hub-clock-time">{clock}</span>
+        <header className="hub-head">
+          <div>
+            <h1 className="hub-title">{userName ? `${greeting}, ${userName}` : greeting}</h1>
+            <p className="muted hub-sub">Pick up where you left off, or start something new.</p>
           </div>
-        </div>
-      </header>
-      {running + waiting > 0 && (
-        <section className="hub-jobs-strip" aria-label="Background jobs" data-hub="jobs-strip">
-          <span>
-            <strong>{running}</strong> running{waiting > 0 ? `, ${waiting} waiting` : ''}
-          </span>
-          <Button data-hub="jobs-open" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
-            Show jobs
-          </Button>
-        </section>
-      )}
-      {customizing && (
-        <CustomizePanel
-          layout={layout}
-          onChange={(l) => setHomeLayout(userName, l)}
-          onDone={() => setHomeCustomizing(false)}
-          libraryCandidates={libraryCandidates}
-          hidden={hidden}
-          onRestore={(f) => {
-            restoreProjectToHome(userName, f)
-            addProjectToHome(userName, f)
-          }}
-          onAddFromComputer={onAddFromComputer}
-        />
-      )}
-      {continueName !== null && (
-        <section className="hub-continue-card" aria-label="Continue where you left off" style={place('continue')}>
-          {continueCover ? <img className="hub-continue-cover" src={continueCover} alt="" /> : <span className="hub-continue-cover hub-continue-strip" aria-hidden />}
-          <div className="hub-continue-body">
-            <span className="hub-kicker">Continue where you left off</span>
-            <strong className="hub-continue-name">{continueName}</strong>
-            <span className="muted small">The project that is open in the workspace</span>
-            <div className="hub-continue-sections" aria-hidden>
-              {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} />)}
-            </div>
-            <div className="hub-continue-actions">
-              <Button kind="primary" data-hub="continue" title="Go back to the project that is open" onClick={onContinue}>
-                Resume
-              </Button>
+          <div className="hub-head-right">
+            <div className="hub-clock" aria-label="Date and time" data-hub="clock">
+              <span className="hub-clock-date">{date}</span>
+              <span className="hub-clock-time">{clock}</span>
             </div>
           </div>
-        </section>
-      )}
-      <section className="hub-section" aria-label="Create" style={place('create')}>
-        <h2>Create</h2>
-        <div className="hub-create">
-          {create.map((t) => {
-            const mode = CREATE_ACCENT[t.id] ?? 'video'
-            const info = CREATE_CARD[t.id] ?? { label: t.label, hint: t.hint }
-            return (
-              <button /* qa-ui-allow: studio card tile (icon + accent border), a layout surface not a plain button */
-                key={t.id}
-                className="hub-create-card"
-                data-hub={t.id}
-                title={t.hint}
-                style={{ '--hub-from': STUDIO_ACCENT[mode].from, '--hub-to': STUDIO_ACCENT[mode].to } as React.CSSProperties}
-                onClick={() => onCommand(t.command)}
-              >
-                <span className="hub-create-icon"><Icon name={mode} size={20} /></span>
-                <span className="hub-tile-label">{info.label}</span>
-                <span className="muted small">{info.hint}</span>
-              </button>
-            )
-          })}
-          {open && (
-            <button className="hub-create-card hub-create-open" data-hub={open.id} title={open.hint} onClick={() => onCommand(open.command)}>
-              <span className="hub-tile-label">Open project…</span>
-              <span className="muted small">A saved project</span>
-            </button>
-          )}
-        </div>
-      </section>
-      <section className="hub-section" aria-label="Recent projects" style={place('recent')}>
-        <div className="hub-section-head">
-          <h2>Recent projects</h2>
-          {files.length > 1 && (
-            <div className="hub-sort" role="group" aria-label="Sort recent projects">
-              <span className="muted small">Sort</span>
-              {(['recent', 'name', 'type'] as const).map((s) => (
-                <Button key={s} selected={sort === s} data-hub-sort={s} onClick={() => setSort(s)}>
-                  {SORT_LABEL[s]}
-                </Button>
-              ))}
-              <Button selected={onlyFavs} data-hub="favourites-filter" title="Show only favourites" onClick={() => setOnlyFavs((v) => !v)}>
-                ★ Favourites
-              </Button>
-            </div>
-          )}
-        </div>
-        {files.length === 0 ? (
-          <EmptyState model={RECENT_EMPTY} compact handlers={{ new: () => onCommand('file.new'), open: () => onCommand('file.open') }} />
-        ) : (
-          <ul className="hub-recent">
-            {shown.map((f) => (
-              <HubRecentCard
-                key={f}
-                file={f}
-                recentMeta={recentMeta}
-                cover={covers[f]}
-                playUrl={playUrls[f]}
-                locked={locked.has(f)}
-                coversLoading={coversLoading}
-                homeHoverPref={homeHoverPreview}
-                quiet={quiet}
-                onOpen={onOpenRecent}
-                onReveal={onRevealRecent}
-                onRemoveFromHome={(file) => removeProjectFromHome(userName, file)}
-                favourite={favs.includes(f)}
-                onToggleFavourite={() => toggleHubFavourite(userName, f)}
-              />
-            ))}
-          </ul>
+        </header>
+        {running + waiting > 0 && (
+          <section className="hub-jobs-strip" aria-label="Background jobs" data-hub="jobs-strip">
+            <span>
+              <strong>{running}</strong> running{waiting > 0 ? `, ${waiting} waiting` : ''}
+            </span>
+            <Button data-hub="jobs-open" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
+              Show jobs
+            </Button>
+          </section>
         )}
-      </section>
-      <section className="hub-section" aria-label="Tools" style={place('tools')}>
-        <h2>Tools</h2>
-        <p className="muted small">These work without a project.</p>
-        <div className="hub-tiles">
-          {tools.map((t) => (
-            <button key={t.id} className="hub-tile" data-hub={t.id} title={t.hint} onClick={() => onCommand(t.command)}>
-              <span className="hub-tile-label">{t.label}</span>
-              <span className="muted small">{t.hint}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-      </div>
-      <aside className="hub-side" aria-label="Home sidebar" data-hub="sidebar">
-        <section className="hub-side-card" aria-label="Jobs">
-          <h2>Jobs</h2>
-          {running + waiting > 0 ? (
-            <ul className="hub-job-rows" data-hub="side-job-rows">
-              {jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').slice(0, 3).map((j, i) => (
-                <li key={i} data-hub="side-job-row">
-                  <span className="hub-job-name">{j.title ?? 'Job'}</span>
-                  <span className="muted small">{j.status === 'running' && j.percent != null ? `${j.percent}%` : j.status}</span>
-                  {j.status === 'running' && j.percent != null && (
-                    <div className="progress hub-job-bar" role="progressbar" aria-label={`${j.title ?? 'Job'} progress`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={j.percent}>
-                      <div style={{ width: `${j.percent}%` }} />
-                    </div>
-                  )}
-                </li>
+        {customizing && (
+          <CustomizePanel
+            layout={layout}
+            onChange={applyLayout}
+            onDone={() => setHomeCustomizing(false)}
+            libraryCandidates={libraryCandidates}
+            hidden={hidden}
+            onRestore={(f) => {
+              restoreProjectToHome(userName, f)
+              addProjectToHome(userName, f)
+            }}
+            onAddFromComputer={onAddFromComputer}
+            profile={userName}
+            onOpenBookmark={openBookmark}
+          />
+        )}
+        {continueName !== null && !isBoxHidden(layout, 'continue') && (
+          <section className="hub-continue-card" aria-label="Continue where you left off" style={place('continue')}>
+            {continueCover ? <img className="hub-continue-cover" src={continueCover} alt="" /> : <span className="hub-continue-cover hub-continue-strip" aria-hidden />}
+            <div className="hub-continue-body">
+              <span className="hub-kicker">Continue where you left off</span>
+              <strong className="hub-continue-name">{continueName}</strong>
+              <span className="muted small">The project that is open in the workspace</span>
+              <div className="hub-continue-sections" aria-hidden>
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <span key={i} />
+                ))}
+              </div>
+              <div className="hub-continue-actions">
+                <Button kind="primary" data-hub="continue" title="Go back to the project that is open" onClick={onContinue}>
+                  Resume
+                </Button>
+              </div>
+            </div>
+          </section>
+        )}
+        <section className="hub-section" aria-label="Create" style={place('create')}>
+          <h2>Create</h2>
+          <div className="hub-create">
+            {createIds.map((id) => {
+              if (id === 'open') {
+                if (!open) return null
+                return (
+                  <button /* qa-ui-allow: Open project card tile (layout surface) */
+                    key={id}
+                    className="hub-create-card hub-create-open"
+                    data-hub={open.id}
+                    title={open.hint}
+                    onClick={() => onCommand(open.command)}
+                  >
+                    <span className="hub-tile-label">Open project…</span>
+                    <span className="muted small">A saved project</span>
+                  </button>
+                )
+              }
+              const t = byId(id)
+              if (!t) return null
+              const mode = CREATE_ACCENT[t.id] ?? 'video'
+              const info = CREATE_CARD[t.id] ?? { label: t.label, hint: t.hint }
+              return (
+                <button /* qa-ui-allow: studio card tile (icon + accent border), a layout surface not a plain button */
+                  key={t.id}
+                  className="hub-create-card"
+                  data-hub={t.id}
+                  title={t.hint}
+                  style={{ '--hub-from': STUDIO_ACCENT[mode].from, '--hub-to': STUDIO_ACCENT[mode].to } as React.CSSProperties}
+                  onClick={() => onCommand(t.command)}
+                >
+                  <span className="hub-create-icon">
+                    <Icon name={mode} size={20} />
+                  </span>
+                  <span className="hub-tile-label">{info.label}</span>
+                  <span className="muted small">{info.hint}</span>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+        <section className="hub-section" aria-label="Recent projects" style={place('recent')}>
+          <div className="hub-section-head">
+            <h2>Recent projects</h2>
+            {files.length > 1 && (
+              <div className="hub-sort" role="group" aria-label="Sort recent projects">
+                <span className="muted small">Sort</span>
+                {(['recent', 'name', 'type'] as const).map((s) => (
+                  <Button key={s} selected={sort === s} data-hub-sort={s} onClick={() => setSort(s)}>
+                    {SORT_LABEL[s]}
+                  </Button>
+                ))}
+                <Button selected={onlyFavs} data-hub="favourites-filter" title="Show only favourites" onClick={() => setOnlyFavs((v) => !v)}>
+                  ★ Favourites
+                </Button>
+              </div>
+            )}
+          </div>
+          {files.length === 0 ? (
+            <EmptyState model={RECENT_EMPTY} compact handlers={{ new: () => onCommand('file.new'), open: () => onCommand('file.open') }} />
+          ) : (
+            <ul className="hub-recent">
+              {shown.map((f) => (
+                <HubRecentCard
+                  key={f}
+                  file={f}
+                  recentMeta={recentMeta}
+                  cover={covers[f]}
+                  playUrl={playUrls[f]}
+                  locked={locked.has(f)}
+                  coversLoading={coversLoading}
+                  homeHoverPref={homeHoverPreview}
+                  quiet={quiet}
+                  onOpen={onOpenRecent}
+                  onReveal={onRevealRecent}
+                  onRemoveFromHome={(file) => removeProjectFromHome(userName, file)}
+                  favourite={favs.includes(f)}
+                  onToggleFavourite={() => toggleHubFavourite(userName, f)}
+                />
               ))}
             </ul>
-          ) : (
-            <p className="muted small">No background jobs</p>
           )}
-          <Button data-hub="side-jobs" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
-            Open Jobs
-          </Button>
         </section>
-        <section className="hub-side-card" aria-label="What's new">
-          <h2>What's new</h2>
-          <p className="muted small">See this version and check for updates.</p>
-          <Button data-hub="side-whatsnew" title="About this version" onClick={() => onCommand('help.about')}>
-            About this version
-          </Button>
+        <section className="hub-section" aria-label="Tools" style={place('tools')}>
+          <h2>Tools</h2>
+          <p className="muted small">These work without a project.</p>
+          <div className="hub-tiles">
+            {toolIds.map((id) => {
+              const t = toolsById[id]
+              if (!t) return null
+              return (
+                <button /* qa-ui-allow: Tools hub tile (layout surface) */
+                  key={t.id}
+                  className="hub-tile"
+                  data-hub={t.id}
+                  title={t.hint}
+                  onClick={() => onCommand(t.command)}
+                >
+                  <span className="hub-tile-label">{t.label}</span>
+                  <span className="muted small">{t.hint}</span>
+                </button>
+              )
+            })}
+          </div>
         </section>
-        <section className="hub-side-card" aria-label="Library">
-          <h2>Library</h2>
-          <p className="muted small">Your imported media and assets.</p>
-          <Button data-hub="side-library" title="Open the Library workspace" onClick={() => onCommand('workspace.library')}>
-            Open Library
-          </Button>
+        <section className="hub-section" aria-label="Bookmarks" style={place('bookmarks')} data-hub="bookmarks">
+          <h2>Bookmarks</h2>
+          {layout.bookmarks.filter((b) => !isBoxHidden(layout, `bm:${b.id}`)).length === 0 ? (
+            <p className="muted small">Add bookmarks from Customize → Add → From bookmarks.</p>
+          ) : (
+            <div className="hub-tiles hub-bookmark-tiles">
+              {layout.bookmarks
+                .filter((b) => !isBoxHidden(layout, `bm:${b.id}`))
+                .map((b: HomeBookmarkTile) => (
+                  <button /* qa-ui-allow: Home bookmark tile (layout surface) */
+                    key={b.id}
+                    className="hub-tile hub-bookmark-tile"
+                    data-hub="home-bookmark"
+                    title={b.url}
+                    onClick={() => openBookmark(b.url)}
+                  >
+                    <HomeBookmarkFav tile={b} />
+                    <span className="hub-tile-label">{homeBookmarkLabel(b)}</span>
+                    <span className="muted small">{b.url}</span>
+                  </button>
+                ))}
+            </div>
+          )}
         </section>
-        <span className="hub-watermark" aria-hidden>MONTAGE MIRAGE</span>
+      </div>
+      <aside className="hub-side" aria-label="Home sidebar" data-hub="sidebar">
+        {sideVisible.has('side:jobs') && (
+          <section className="hub-side-card" aria-label="Jobs">
+            <h2>Jobs</h2>
+            {running + waiting > 0 ? (
+              <ul className="hub-job-rows" data-hub="side-job-rows">
+                {jobs
+                  .filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused')
+                  .slice(0, 3)
+                  .map((j, i) => (
+                    <li key={i} data-hub="side-job-row">
+                      <span className="hub-job-name">{j.title ?? 'Job'}</span>
+                      <span className="muted small">{j.status === 'running' && j.percent != null ? `${j.percent}%` : j.status}</span>
+                      {j.status === 'running' && j.percent != null && (
+                        <div
+                          className="progress hub-job-bar"
+                          role="progressbar"
+                          aria-label={`${j.title ?? 'Job'} progress`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={j.percent}
+                        >
+                          <div style={{ width: `${j.percent}%` }} />
+                        </div>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+            ) : (
+              <p className="muted small">No background jobs</p>
+            )}
+            <Button data-hub="side-jobs" title="Go to the Jobs workspace" onClick={() => onCommand('workspace.jobs')}>
+              Open Jobs
+            </Button>
+          </section>
+        )}
+        {sideVisible.has('side:whatsnew') && (
+          <section className="hub-side-card" aria-label="What's new">
+            <h2>What's new</h2>
+            <p className="muted small">See this version and check for updates.</p>
+            <Button data-hub="side-whatsnew" title="About this version" onClick={() => onCommand('help.about')}>
+              About this version
+            </Button>
+          </section>
+        )}
+        {sideVisible.has('side:library') && (
+          <section className="hub-side-card" aria-label="Library">
+            <h2>Library</h2>
+            <p className="muted small">Your imported media and assets.</p>
+            <Button data-hub="side-library" title="Open the Library workspace" onClick={() => onCommand('workspace.library')}>
+              Open Library
+            </Button>
+          </section>
+        )}
+        <span className="hub-watermark" aria-hidden>
+          MONTAGE MIRAGE
+        </span>
       </aside>
     </main>
   )

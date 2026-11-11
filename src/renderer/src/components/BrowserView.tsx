@@ -18,6 +18,7 @@ import type { LockMode } from '../../../shared/types'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
+import { addBrowserBookmarkToHome, applyBookmarkTileToHome, listBrowserBookmarks } from '../store/homeBookmarks'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
 /** Tooltip tail of a toolbar box button while its box is open (the button is pressed; clicking again closes the box). */
@@ -215,6 +216,7 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
                       y: e.clientY,
                       items: [
                         { label: 'Open', onSelect: () => onOpen(b.url) },
+                        { label: 'Add to Home', onSelect: () => void addBrowserBookmarkToHome({ id: b.id, url: b.url, title: b.title || b.url }) },
                         b.showOnBar
                           ? { label: 'Move to bookmarks list only', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: false } }) }
                           : { label: 'Show on bookmarks bar', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: true } }) }
@@ -717,9 +719,10 @@ function useBrowserState(setSnap: (s: BrowserSnapshot) => void, setNote: (t: str
     // A refused read (decoy session) shows an ordinary blank Browser, not a loading screen.
     void window.api.browser.get().then((s) => live && setSnap(s), () => live && setSnap(blankBrowserSnapshot()))
     const off = window.api.browser.onState((s) => setSnap(s))
-    // Choices from the page's right-click menu that need this panel: a message, or the media dialog.
+    // Choices from the page's right-click menu that need this panel: a message, Add to Home, or the media dialog.
     const offMenu = window.api.browser.onMenu((e) => {
       if (e.type === 'message') setNote(e.text)
+      else if (e.type === 'add-home') void applyBookmarkTileToHome(e.tile)
       else setMediaEv(e)
     })
     return () => {
@@ -932,7 +935,32 @@ export function BrowserView(): React.JSX.Element {
             label={bookmarked ? 'Remove bookmark' : 'Bookmark this page'}
             aria-pressed={bookmarked}
             disabled={!tab?.url}
+            title={bookmarked ? 'Bookmark (right-click: Add to Home)' : 'Bookmark this page'}
             onClick={() => void act('bookmark', { id: tab?.id })}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              if (!tab?.url) return
+              const existing = data.bookmarks.find((b) => b.url === tab.url)
+              const items: MenuItem[] = existing
+                ? [
+                    { label: 'Add to Home', onSelect: () => void addBrowserBookmarkToHome({ id: existing.id, url: existing.url, title: existing.title || existing.url }) },
+                    { label: 'Remove bookmark', onSelect: () => void act('bookmark', { id: tab.id }) }
+                  ]
+                : [
+                    {
+                      label: 'Bookmark and add to Home',
+                      onSelect: () => {
+                        void (async () => {
+                          await act('bookmark', { id: tab.id })
+                          const rows = await listBrowserBookmarks()
+                          const bm = rows.find((b) => b.url === tab.url)
+                          if (bm) await addBrowserBookmarkToHome({ id: bm.id, url: bm.url, title: bm.title || bm.url })
+                        })()
+                      }
+                    }
+                  ]
+              setTabMenu({ x: e.clientX, y: e.clientY, items })
+            }}
           >
             <Icon name="star" />
           </IconButton>

@@ -16,7 +16,7 @@ import {
   subscribeKeymap,
   type KeymapState
 } from '../store/keymap'
-import { Button, Dialog, SearchField, Select, TextArea, TextField } from '../ui'
+import { Button, Dialog, Popover, SearchField, Select, TextArea, TextField } from '../ui'
 
 function eventToAcceleratorText(e: React.KeyboardEvent, platform: AccPlatform): string | null {
   if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return null
@@ -153,7 +153,16 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
             options={presetOptions}
             onChange={onPreset}
           />
-          <SearchField label="Search shortcuts" value={query} onChange={setQuery} placeholder="Search by name or key" testId="shortcuts-search" />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'end', minWidth: 0 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <SearchField label="Search shortcuts" value={query} onChange={setQuery} placeholder="Search by name or key" testId="shortcuts-search" />
+            </div>
+            <Popover label="About keyboard shortcuts" trigger="?">
+              <p className="muted small" data-testid="shortcuts-help-pop" style={{ margin: 8, maxWidth: 280 }}>
+                A preset swaps the key layout. Your changes stay on this profile. Import is refused if keys conflict.
+              </p>
+            </Popover>
+          </div>
         </div>
         {conflicts.length > 0 && (
           <div className="shortcuts-editor-conflicts" data-testid="shortcuts-conflicts" role="status">
@@ -186,14 +195,15 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
           </div>
         )}
         <div style={{ maxHeight: '50vh', overflow: 'auto' }} data-testid="shortcuts-list">
-          {filtered.map((g) => (
-            <section key={g.category}>
-              <h3>{g.category}</h3>
+          {filtered.map((g, gi) => (
+            <section key={g.category} style={{ marginTop: gi === 0 ? 0 : 14 }} data-testid={`shortcuts-group-${g.category}`}>
+              <h3 style={{ margin: '0 0 6px' }}>{g.category}</h3>
               <table className="shortcuts-editor-table" style={{ width: '100%', tableLayout: 'fixed' }}>
                 <tbody>
                   {g.rows.map((r) => {
                     const def = byId.get(r.id) as CommandDef | undefined
                     const capturing = captureId === r.id
+                    const canReset = !!(def && state.overlay[r.id] !== undefined)
                     return (
                       <tr key={r.id} data-conflict={conflictIds.has(r.id) ? 'true' : undefined}>
                         <td>{r.label}</td>
@@ -219,12 +229,22 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
                           )}
                           {!r.keys.length && !capturing && <span className="hint">None</span>}
                         </td>
-                        <td style={{ width: 140, textAlign: 'right' }}>
-                          <Button kind="ghost" data-testid={`shortcuts-edit-${r.id}`} onClick={() => setCaptureId(r.id)} disabled={!!captureId && !capturing}>
+                        <td style={{ width: 148, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                          <Button
+                            kind="ghost"
+                            data-testid={`shortcuts-edit-${r.id}`}
+                            aria-label={`Set shortcut for ${r.label}`}
+                            onClick={() => setCaptureId(r.id)}
+                            disabled={!!captureId && !capturing}
+                          >
                             Set
                           </Button>
-                          {def && state.overlay[r.id] !== undefined && (
-                            <Button kind="ghost" data-testid={`shortcuts-reset-${r.id}`} onClick={() => onResetCommand(r.id)}>
+                          {canReset ? (
+                            <Button kind="ghost" data-testid={`shortcuts-reset-${r.id}`} aria-label={`Reset shortcut for ${r.label}`} onClick={() => onResetCommand(r.id)}>
+                              Reset
+                            </Button>
+                          ) : (
+                            <Button kind="ghost" disabled tabIndex={-1} aria-hidden style={{ visibility: 'hidden' }}>
                               Reset
                             </Button>
                           )}
@@ -238,9 +258,6 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
           ))}
           {!filtered.length && <p className="hint">No shortcuts match “{query.trim()}”.</p>}
         </div>
-        <p className="hint">
-          Presets rename layouts only (neutral names). Changes stay on this profile. Import refuses maps with conflicts.
-        </p>
       </div>
     </Dialog>
   )

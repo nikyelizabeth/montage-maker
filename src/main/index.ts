@@ -78,6 +78,7 @@ import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customT
 import { frameStrip } from './frameStrip'
 import { embedCover, projectCover, resetProjectCover, setProjectCover } from './covers'
 import { deleteProjectPreview, resolveProjectPreview, schedulePreviewRefresh, storeMusicWorkspaceStill } from './projectPreviews'
+import { clearAllHomeBackgrounds, deleteHomeBackground, readHomeBackgroundDataUrl, storeHomeBackgroundFromFile } from './homeBackground'
 import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
 import {
@@ -1962,6 +1963,26 @@ function registerIpc(): void {
       return false
     }
   })
+  // Home custom background (sealed thumbs cache; never on login/lock).
+  handle('homeBg:pick', async (_e, source: unknown) => {
+    const fromLibrary = source === 'library'
+    const lib = fromLibrary ? libraryDir() : undefined
+    const res = await dialog.showOpenDialog(win!, {
+      title: fromLibrary ? 'Choose a Home background from the library folder' : 'Choose a Home background',
+      defaultPath: lib,
+      properties: ['openFile'],
+      filters: [
+        { name: 'Pictures and video frames', extensions: ['png', 'jpg', 'jpeg', 'webp', 'heic', 'heif', 'mp4', 'mov', 'webm', 'mkv', 'm4v'] }
+      ]
+    })
+    if (res.canceled || !res.filePaths[0]) return { ok: false as const }
+    const stored = await storeHomeBackgroundFromFile(res.filePaths[0])
+    if ('error' in stored) return { ok: false as const, error: stored.error }
+    return { ok: true as const, cacheKey: stored.cacheKey, source: fromLibrary ? ('library' as const) : ('computer' as const) }
+  })
+  handle('homeBg:read', (_e, cacheKey: unknown) => (typeof cacheKey === 'string' ? readHomeBackgroundDataUrl(cacheKey) : null))
+  handle('homeBg:delete', (_e, cacheKey: unknown) => (typeof cacheKey === 'string' ? deleteHomeBackground(cacheKey) : undefined))
+  handle('homeBg:clearAll', () => clearAllHomeBackgrounds())
   handle('media:saveCapture', async (_e, image: Uint8Array) => {
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save the preview frame as a picture',
