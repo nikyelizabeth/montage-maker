@@ -20,6 +20,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'workspace', title: 'Workspace and windows', keywords: 'layout restore default detached windows place automatically toolbar tools reset panels monitor' },
   { id: 'help', title: 'Help and previews', keywords: 'tooltips tips hover preview play delay explanations info' },
   { id: 'projects', title: 'Projects and backups', keywords: 'recent projects clear list automatic backups keep restore' },
+  { id: 'security', title: 'Security', keywords: 'lock open projects when the app locks password protected project padlock' },
   { id: 'updates', title: 'Updates', keywords: 'update version check download install release development channel rollback previous build' },
   { id: 'labs', title: 'Labs', keywords: 'labs experimental flags unfinished private-dev development profile risk' },
   { id: 'background', title: 'Background work', keywords: 'close window tray hide hidden jobs exports conversions downloads keep awake sleep locked queue' },

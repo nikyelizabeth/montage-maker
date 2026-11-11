@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { normalizeAi, normalizeIndexing } from '../src/shared/ai'
@@ -89,4 +89,12 @@ test('loadSettings 1.6.8: smart indexing, folders, collision and unknown fields 
   // the default mode is stored as absent, any other saved mode is kept
   assert.equal(s.ui.workspaceMode, parseWorkspaceMode('pro') === parseWorkspaceMode(undefined) ? undefined : 'pro')
   assert.deepEqual(s.someFutureField, { kept: true })
+  // UX-project-lock: existing profiles without the key migrate to ON
+  assert.equal(s.lockOpenProjectsWhenAppLocks, true)
+  // Explicit false is kept
+  const dir = process.env.MM_STUB_USERDATA!
+  writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ ...read('settings-1.6.8.json'), lockOpenProjectsWhenAppLocks: false }))
+  const off = await loadSettings()
+  assert.ok(off)
+  assert.equal(off.lockOpenProjectsWhenAppLocks, false)
 })

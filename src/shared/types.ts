@@ -650,6 +650,11 @@ export interface AppSettings {
   autosaveSeconds?: number
   /** New projects ask for a password of their own. */
   protectNewProjects?: boolean
+  /**
+   * Preferences → Security: lock open password-protected projects when the app locks.
+   * Absent / true = ON (default for new and existing profiles). Explicit false = OFF.
+   */
+  lockOpenProjectsWhenAppLocks?: boolean
   /** What a new export does when its file exists; unset adds a number. */
   exportCollision?: 'number' | 'replace'
   /** First-run setup progress and choices (never passwords). */

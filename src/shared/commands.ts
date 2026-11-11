@@ -102,7 +102,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('file.export', 'Export video…', 'File', 'App.setRendering', 'Open the export dialog', { needs: ['unlocked'], shortLabel: 'Export video' }),
   // Security: project password (App.tsx projectItems)
   def('project.unlock', 'Unlock project…', 'Security', 'App.setUnlockAsk(session)', 'Enter the project password', { needs: ['unlocked', 'project-locked'] }),
-  def('project.lock', 'Lock project', 'Security', 'App.lockProject', 'Autosave, then forget the project until its password is entered', { needs: ['unlocked', 'project-protected'] }),
+  def('project.lock', 'Lock project', 'Security', 'App.lockProjectAndGoHome', 'Autosave, forget the project until its password is entered, and return to Home (app stays unlocked)', { shortcut: 'Mod+Alt+L', needs: ['unlocked', 'project-protected'] }),
   def('project.changePassword', 'Change project password…', 'Security', 'App.setProjectDialog(change)', 'Change the project password', { needs: ['unlocked', 'project-protected'] }),
   def('project.recovery', 'Recovery key…', 'Security', 'App.setProjectDialog(recovery)', 'Create or replace the project recovery key', { needs: ['unlocked', 'project-protected'] }),
   def('project.removePassword', 'Remove project password…', 'Security', 'App.setProjectDialog(remove)', 'Remove the project password', { needs: ['unlocked', 'project-protected'] }),

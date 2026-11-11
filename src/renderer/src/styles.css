@@ -494,6 +494,35 @@ h3:first-child {
 .studio-bar .studio-switch button { padding: 3px 14px; }
 .studio-bar .save-status { justify-content: center; }
 .studio-bar .project-name { font-weight: 600; font-size: var(--font-md); }
+/* Tiny project-lock: left of the title; outline padlock, distinct from the app Lock. */
+.studio-bar .project-lock-btn.ui-btn,
+.header .project-lock-btn.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0;
+  margin-right: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  flex-shrink: 0;
+  box-shadow: none;
+}
+.studio-bar .project-lock-btn.ui-btn:hover:not(:disabled),
+.header .project-lock-btn.ui-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--hover-strong);
+}
+.studio-bar .project-lock-btn .icon,
+.header .project-lock-btn .icon {
+  width: 12px;
+  height: 12px;
+}
 .studio-bar .page-tabs { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
 .studio-bar .page-tabs button { border: 0; background: transparent; border-radius: 6px; padding: 4px 14px; }
 .studio-bar .page-tabs button:hover:not(:disabled) { background: var(--hover-strong); }

@@ -15,6 +15,7 @@ test('search finds settings by title, keyword and several words', () => {
   assert.ok(matchSettingsSections('backup').includes('projects'))
   assert.ok(matchSettingsSections('tooltip').includes('help'))
   assert.ok(matchSettingsSections('locked').includes('browser'))
+  assert.ok(matchSettingsSections('lock open projects').includes('security'))
   assert.deepEqual(matchSettingsSections('keep awake'), ['background'])
   assert.deepEqual(matchSettingsSections('zzzz'), [])
 })

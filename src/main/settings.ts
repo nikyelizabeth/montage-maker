@@ -27,6 +27,7 @@ import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceM
 import { normalizeKnownLibraries } from '../shared/knownLibraries'
 import { parseKeymapState } from '../shared/keymap'
 import { cleanBrowserDownload } from '../shared/extract'
+import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLock } from '../shared/lockOpenProjectsWhenAppLocks'
 import {
   DEFAULT_ADVANCED_LAYOUT,
   DEFAULT_LIBRARY_PREFS,
@@ -46,7 +47,9 @@ export function defaultSettings(): AppSettings {
     taskConcurrency: 2,
     convertPresets: [],
     convert: { ...DEFAULT_CONVERT },
-    performance: { ...DEFAULT_PERFORMANCE }
+    performance: { ...DEFAULT_PERFORMANCE },
+    // Default ON: new profiles lock open protected projects when the app locks.
+    lockOpenProjectsWhenAppLocks: true
   }
 }
 
@@ -194,6 +197,8 @@ export async function loadSettings(): Promise<AppSettings | null> {
     preparation: ['basic', 'balanced', 'editing', 'pause'].includes(saved.preparation as string) ? saved.preparation : undefined,
     folders: normalizeFolders(saved.folders),
     protectNewProjects: saved.protectNewProjects === true ? true : undefined,
+    // Absent on existing profiles → ON (migration). Only explicit false stays off.
+    lockOpenProjectsWhenAppLocks: lockProjectsOnAppLock(saved.lockOpenProjectsWhenAppLocks),
     exportCollision: saved.exportCollision === 'replace' ? 'replace' : undefined,
     background: normalizeBackground(saved.background, isEncrypted())
   }

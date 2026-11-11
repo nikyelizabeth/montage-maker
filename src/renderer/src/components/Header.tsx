@@ -88,6 +88,12 @@ interface Props {
   exportTitle: string
   lockTitle: string
   onLock: () => void
+  /**
+   * Tiny project-lock (studio bar, left of the title): password-protected + unlocked only.
+   * Distinct from the app Lock; locks this project and returns Home.
+   */
+  showProjectLock?: boolean
+  onLockProject?: () => void
   /** The profile's display name (Home's avatar / account menu). */
   userName?: string | null
   /** Guest session: account menu disables Security. */
@@ -261,6 +267,19 @@ export function Header(p: Props): React.JSX.Element {
   const studioBarOn = montage && p.mode === 'advanced'
   const nameBlock = showName && (
     <div ref={nameBox} className={`save-status ${p.status}`} title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
+      {p.showProjectLock && p.onLockProject && (
+        <Button
+          kind="ghost"
+          className="project-lock-btn"
+          data-testid="project-lock-btn"
+          title="Lock this project"
+          aria-label="Lock this project"
+          aria-keyshortcuts="Control+Alt+L"
+          onClick={p.onLockProject}
+        >
+          <Icon name="lock" size={12} />
+        </Button>
+      )}
       {editing ? (
         <NameEdit name={p.projectName} onRename={p.onRename} onDone={() => setEditing(false)} />
       ) : (

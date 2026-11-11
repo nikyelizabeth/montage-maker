@@ -36,6 +36,7 @@ const SECTION_SUMMARY: Record<string, string> = {
   workspace: 'Layout, detached windows and toolbar',
   help: 'Tooltips and hover previews',
   projects: 'Recents, autosave and backups',
+  security: 'App lock and password-protected projects',
   updates: 'Checks, downloads and install on close',
   labs: 'Experimental private-dev flags',
   background: 'Tray, awake and locked queue',
@@ -58,6 +59,9 @@ interface Props {
   autosaveSeconds: number
   onAutosaveSeconds: (seconds: number) => void
   onBackupKeep: (n: number) => void
+  /** Preferences → Security: lock open protected projects when the app locks (default ON). */
+  lockOpenProjectsWhenAppLocks: boolean
+  onLockOpenProjectsWhenAppLocks: (on: boolean) => void
   onClose: () => void
 }
 
@@ -119,7 +123,22 @@ function Group({
   )
 }
 
-export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, autosaveSeconds, onAutosaveSeconds, onClose }: Props): React.JSX.Element {
+export function PreferencesDialog({
+  ui,
+  onChange,
+  onRestoreWorkspace,
+  background: bg,
+  onBackground,
+  encrypted,
+  onCloudEnabled,
+  backupKeep,
+  onBackupKeep,
+  autosaveSeconds,
+  onAutosaveSeconds,
+  lockOpenProjectsWhenAppLocks,
+  onLockOpenProjectsWhenAppLocks,
+  onClose
+}: Props): React.JSX.Element {
   const [query, setQuery] = useState('')
   const show = matchSettingsSections(query)
   const searching = query.trim().length > 0
@@ -335,6 +354,16 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           />
         </label>
         <p className="hint">File → Restore from backup… lists them; restoring always makes a new copy and never overwrites your project.</p>
+        </Group>
+        <Group id="security" show={show} searching={searching}>
+        <PrefsBooleanRow
+          testId="lock-open-projects-when-app-locks-pref"
+          label="Lock open projects when the app locks"
+          title="When you lock the app, also lock every open password-protected project (same as Lock this project). Off: the toolbar Lock only locks the app."
+          checked={lockOpenProjectsWhenAppLocks}
+          onChange={onLockOpenProjectsWhenAppLocks}
+        />
+        <p className="hint">On by default. A tiny padlock next to the project title still locks only that project and returns to Home without locking the app.</p>
         </Group>
         <Group id="updates" show={show} searching={searching}>
           <UpdateSettingsSection />

@@ -1258,7 +1258,7 @@
     ]
   },
   "project.lock": {
-    "shortcut": null,
+    "shortcut": "Mod+Alt+L",
     "also": [],
     "scope": "global",
     "local": false,

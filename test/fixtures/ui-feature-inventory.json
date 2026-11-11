@@ -3,7 +3,7 @@
   "counts": {
     "commands": 219,
     "menuEntries": 173,
-    "withShortcut": 91,
+    "withShortcut": 92,
     "localShortcuts": 86,
     "commandSearchOnly": 48,
     "dynamicMenus": 2,
@@ -1722,7 +1722,7 @@
       "menus": [
         "Edit > Security > Lock project"
       ],
-      "shortcut": null,
+      "shortcut": "Mod+Alt+L",
       "also": [],
       "scope": "global",
       "local": false,
@@ -1732,7 +1732,7 @@
       ],
       "commandSearch": true,
       "nativeMenu": true,
-      "handler": "App.lockProject",
+      "handler": "App.lockProjectAndGoHome",
       "owner": "settings",
       "tiers": {
         "video": "advanced",
@@ -1755,6 +1755,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Edit > Security > Lock project",
       "secondaryAccess": [
+        "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [],

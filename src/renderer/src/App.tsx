@@ -176,6 +176,7 @@ import {
 import { displayTitle } from '../../shared/titles'
 import { startProjectLifetime } from './store/projectLifetime'
 import { projectNameOf, projectNameProblem, renamedRecent, samePath } from '../../shared/projectName'
+import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLockPref } from '../../shared/lockOpenProjectsWhenAppLocks'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { setAdvancedMode } from './store/editorMode'
 import { addTitle, forgetProtectedText } from './store/texts'
@@ -748,8 +749,26 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const lockNow = useCallback(() => {
-    if (security?.mode === 'off') setShowSecurity(true)
-    else void window.api.security.lock()
+    if (security?.mode === 'off') {
+      setShowSecurity(true)
+      return
+    }
+    // Preferences → Security: lock open protected projects before the app lock (default ON).
+    void (async () => {
+      if (lockProjectsOnAppLockPref(settingsRef.current?.lockOpenProjectsWhenAppLocks)) {
+        const s = store.getState()
+        if (s.protection && !projectLockRef.current) {
+          try {
+            await window.api.project.lock(s.protection.id)
+            setHomeCoversEpoch((n) => n + 1)
+          } catch (err) {
+            setNotice(`Couldn't lock the project: ${(err as Error).message}`)
+            return
+          }
+        }
+      }
+      void window.api.security.lock()
+    })()
   }, [security?.mode])
   // "Security settings…" in the Browser's settings box opens Settings > Security on its Browser tab.
   useEffect(() => {
@@ -1555,6 +1574,28 @@ export default function App(): React.JSX.Element {
   }, [])
 
   /**
+   * Tiny project-lock / project.lock: lock this protected project, clear the workspace, return Home.
+   * The app and other projects stay unlocked (existing project:lock IPC only).
+   */
+  const lockProjectAndGoHome = useCallback(async () => {
+    const p = store.getState().protection
+    if (!p || projectLockRef.current) return
+    try {
+      await window.api.project.lock(p.id)
+      projectLoaded.current = true
+      projectLockRef.current = null
+      setProjectLock(null)
+      store.load(store.emptyProject(settingsRef.current!.render), null)
+      setSelectedPanel(0)
+      await window.api.setSession(sessionOf(store.getState())).catch(() => {})
+      setHomeCoversEpoch((n) => n + 1)
+      setAtHome(true)
+    } catch (err) {
+      setNotice(`Couldn't lock the project: ${(err as Error).message}`)
+    }
+  }, [])
+
+  /**
    * Home card ⋯ actions: load THAT project into the store without enterEditor (stay on Home),
    * then open the existing ProjectProtection dialog / rename / lock path. documentLifetime
    * requires the open document to match the file being protected.
@@ -1955,7 +1996,7 @@ export default function App(): React.JSX.Element {
         if (projectLock) setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })
       }
     },
-    'project.lock': { run: () => void lockProject() },
+    'project.lock': { run: () => void lockProjectAndGoHome() },
     'project.changePassword': { run: () => setProjectDialog('change') },
     'project.recovery': { run: () => setProjectDialog('recovery'), label: () => (doc.protection?.recovery ? 'Replace recovery key…' : 'Create recovery key…') },
     'project.removePassword': { run: () => setProjectDialog('remove') },
@@ -2191,6 +2232,8 @@ export default function App(): React.JSX.Element {
         exportTitle={montageExport.exportTitle}
         lockTitle={appLockTitle(security.mode)}
         onLock={lockNow}
+        showProjectLock={!!doc.protection && !projectLock}
+        onLockProject={() => void lockProjectAndGoHome()}
         userName={profile?.displayName ?? null}
         guest={guest === true}
         unlocked={unlocked}
@@ -2691,6 +2734,8 @@ export default function App(): React.JSX.Element {
           onBackupKeep={(backupKeep) => patchSettings({ backupKeep })}
           autosaveSeconds={autosaveSecondsFor(settings.autosaveSeconds)}
           onAutosaveSeconds={(autosaveSeconds) => patchSettings({ autosaveSeconds })}
+          lockOpenProjectsWhenAppLocks={lockProjectsOnAppLockPref(settings.lockOpenProjectsWhenAppLocks)}
+          onLockOpenProjectsWhenAppLocks={(on) => patchSettings({ lockOpenProjectsWhenAppLocks: on })}
           onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_ADVANCED_LAYOUT }))}
           onClose={() => setShowPrefs(false)}
