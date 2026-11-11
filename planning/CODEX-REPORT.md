@@ -1,12 +1,11 @@
-# CODEX-REPORT: UX-export-estimate-why-this-strategy
+# CODEX-REPORT: UIREVIEW-UX-export-estimate-why-this-strategy
 
 Agent: claude-opus
 Result: done
+Verdict: PASS
 
-Journey status: no journey stage regressed; Video / Music Video export after a music-only change now shows "How it’s made: Reused picture" (reason behind the "i") in Estimate details, with a short time.
+Journey status: Video / Music Video export after a sound-only change shows "How it’s made: Reused picture" with the reason in the "i" popover; first export shows "Rendered". No regression.
 
-Full report: planning/reports/UX-export-estimate-why-this-strategy.md.
+Independent review of the Export window's strategy row against planning/designs/concept/ExportV2.png and all 7 theme shots (1366x768; hc + popover also 1440x900). No high or medium differences; 4 low notes (no copy/two-output shot, no keyboard-focus shot, studio/hardware near-identical to mirage by design, pre-existing long paragraphs in Estimate details). No fix task queued. No product code changed; no tests run (review only).
 
-Tests: exportEstimateStrategy 4/4; typecheck clean; full npm test 3761 tests, 3758 pass, 0 fail, 3 skipped; build ok; in-app check 7/7 at 1366x768 and 1440x900 (all 7 themes shot).
-
-Follow-up: 3514nab1-UIREVIEW-UX-export-estimate-why-this-strategy.md (already queued).
+Full report: planning/reports/UIREVIEW-UX-export-estimate-why-this-strategy.md
