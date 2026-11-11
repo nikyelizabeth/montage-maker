@@ -103,6 +103,19 @@ test('inventory: no registered command is missing from the fixture', () => {
   assert.deepEqual(fresh, [], 'new commands: run `npm run ui:inventory` and commit the fixture')
 })
 
+test('U2: the Music File menu has no two top-level rows that read just "Export"', () => {
+  const music = contexts[3]
+  const file = MENU_MODEL.find((m) => m.id === 'file')!
+  const visible = (n: MenuNode): boolean =>
+    'command' in n ? commandState(commandById(n.command)!, music).visible : 'submenu' in n ? n.items.some(visible) : false
+  const rows = file.items.filter(visible).map((n) => ('command' in n ? commandById(n.command)!.label : 'submenu' in n ? n.submenu : ''))
+  const exportRows = rows.filter((l) => /\bExport\b/.test(l))
+  assert.ok(exportRows.length >= 2, `Music File menu export rows: ${exportRows.join(' | ')}`)
+  const bare = exportRows.filter((l) => l.replace(/[…▸.\s]/g, '') === 'Export')
+  assert.ok(bare.length <= 1, `look-alike Export rows: ${exportRows.join(' | ')}`)
+  assert.equal(commandById('file.export')!.label, 'Export video…')
+})
+
 test('F8: music editing commands stay in Music / Music Video Ctrl K; Video hides them', () => {
   const video = contexts[0]
   const music = { ...base, studio: 'music' as const }

@@ -1605,11 +1605,11 @@
     },
     {
       "id": "file.export",
-      "label": "Export…",
+      "label": "Export video…",
       "shortLabel": "Export video",
       "category": "File",
       "menus": [
-        "File > Export…"
+        "File > Export video…"
       ],
       "shortcut": null,
       "also": [],

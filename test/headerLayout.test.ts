@@ -11,6 +11,8 @@ import {
   studioBarLayout,
   HEADER_WIDTHS,
   RIGHT_HIDE_ORDER,
+  STUDIO_BAR_ACTION_ORDER,
+  studioBarActions,
   type HeaderLayoutInput,
   type HeaderWorkspace,
   type StudioBarStudio
@@ -35,6 +37,43 @@ test('menu row stays the full bar at 1024+ wide when the studio switcher is not 
     const l = headerLayout(base({ width, menus: 9, studioSwitch: false }))
     assert.equal(l.menu, 'full', `width ${width}`)
   }
+})
+
+test('U1: Quick|Advanced sits before the estimate and Export in Quick, Advanced and Music Video at 1366 and 1920', () => {
+  assert.deepEqual([...STUDIO_BAR_ACTION_ORDER], ['mode', 'estimate', 'export', 'more', 'assistant'])
+  const before = (order: string[], a: string, b: string): void => {
+    if (order.includes(a) && order.includes(b)) assert.ok(order.indexOf(a) < order.indexOf(b), `${a} before ${b} in ${order.join(',')}`)
+  }
+  for (const width of [1366, 1920]) {
+    const q = headerLayout(base({ width, mode: 'quick' }))
+    const quick = studioBarActions({
+      mode: q.right.includes('mode'),
+      estimate: q.right.includes('estimate'),
+      export: q.right.includes('export'),
+      more: q.rightOverflow.length > 0,
+      assistant: q.right.includes('assistant')
+    })
+    const bars = [['video quick', quick]] as [string, string[]][]
+    for (const studio of ['video', 'combined'] as const) {
+      const l = studioBarLayout({ width, studio, assistant: true, nameWidth: 180 })
+      bars.push([`${studio} advanced`, studioBarActions({ mode: l.mode, estimate: l.estimate, export: l.exportBtn, more: l.overflow.length > 0, assistant: l.assistant })])
+    }
+    for (const [name, order] of bars) {
+      assert.ok(order.includes('export'), `${name} @${width}: Export drawn`)
+      before(order, 'mode', 'estimate')
+      before(order, 'mode', 'export')
+      before(order, 'estimate', 'export')
+      // Export is the last primary action: only More and AI may follow it.
+      assert.ok(order.slice(order.indexOf('export') + 1).every((a) => a === 'more' || a === 'assistant'), `${name} @${width}: ${order.join(',')}`)
+    }
+    // Video Quick and Video Advanced both show the switch at these widths, in the same place relative to Export.
+    const adv = bars[1][1]
+    assert.equal(quick.indexOf('export') - quick.indexOf('mode'), adv.indexOf('export') - adv.indexOf('mode'), `@${width}`)
+  }
+  // Both bar components draw from the shared order (no hand-placed switch after Export).
+  const src = readFileSync('src/renderer/src/components/HeaderStudioBars.tsx', 'utf8')
+  assert.equal(src.match(/renderStudioBarActions\(/g)?.length, 3)
+  assert.ok(!src.includes('{p.barFit.mode && p.modeSwitch}'))
 })
 
 test('right cluster per workspace (F9: Undo only on montage)', () => {

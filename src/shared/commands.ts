@@ -99,7 +99,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('file.restoreBackup', 'Restore from backup…', 'File', 'App.setBackupAsk', 'List the automatic backups of this project and restore one as a new copy', { needs: ['unlocked'] }),
   def('file.versionHistory', 'Version history…', 'File', 'App.setSnapshotsAsk', 'Name a version of this project or restore an earlier one; the current project is kept as a version first', { needs: ['unlocked'] }),
   def('file.saveUnencrypted', 'Save unencrypted copy…', 'File', 'App.saveProject(plain)', 'Save a normal project file that opens without encryption', { needs: ['unlocked', 'project-writable', 'project-secured'] }),
-  def('file.export', 'Export…', 'File', 'App.setRendering', 'Open the export dialog', { needs: ['unlocked'], shortLabel: 'Export video' }),
+  def('file.export', 'Export video…', 'File', 'App.setRendering', 'Open the export dialog', { needs: ['unlocked'], shortLabel: 'Export video' }),
   // Security: project password (App.tsx projectItems)
   def('project.unlock', 'Unlock project…', 'Security', 'App.setUnlockAsk(session)', 'Enter the project password', { needs: ['unlocked', 'project-locked'] }),
   def('project.lock', 'Lock project', 'Security', 'App.lockProject', 'Autosave, then forget the project until its password is entered', { needs: ['unlocked', 'project-protected'] }),

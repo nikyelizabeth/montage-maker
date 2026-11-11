@@ -272,6 +272,19 @@ export function rightItems(workspace: HeaderWorkspace, assistant: boolean): Righ
   return out
 }
 
+/**
+ * U1 (3490z1): the studio-bar action cluster is drawn in this order in Quick, Advanced and Music Video, so the
+ * Quick|Advanced switch never changes sides when clicked: switch, estimate, Export (last primary action), More, AI.
+ * Give-way may move the switch into More, but it never draws anywhere else.
+ */
+export const STUDIO_BAR_ACTION_ORDER = ['mode', 'estimate', 'export', 'more', 'assistant'] as const
+export type StudioBarAction = (typeof STUDIO_BAR_ACTION_ORDER)[number]
+
+/** Drawn studio-bar actions in drawing order (pure; both bar components render from this). */
+export function studioBarActions(shown: Partial<Record<StudioBarAction, boolean>>): StudioBarAction[] {
+  return STUDIO_BAR_ACTION_ORDER.filter((a) => !!shown[a])
+}
+
 const sum = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0)
 
 export function headerLayout(inp: HeaderLayoutInput): HeaderLayout {

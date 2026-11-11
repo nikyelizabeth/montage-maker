@@ -1,33 +1,40 @@
-﻿# Task
+﻿## STATE (updated 2026-11-10 by claude-opus)
+Last commit: (this commit) U1+U2 studio-bar action order + "Export video…" label
+Done: U1 (code+test), U2 (code+test)
+Next action: L3 Library first-run alignment, L1/L2 harness fixes, then harness shots (ux-audit-shots 1366x768, ux-combined-bar-fit, arch-b2-slice), full npm test + build, report.
+Failing: none
+Files in progress (uncommitted): none (pre-existing dirty planning/* files from entry are not mine)
 
-Status: done
+# Task
+
+Status: ready
 Model: opus
-Id: UIREVIEW-UX-home-today-card
-Release: 1.6.11
+Agents: claude-opus
+Id: FIX-ux-audit-fix-batch (3490a-3490g)-review
+Release: 1.6.10
 Lane: A
 Size: small
-Depends: UX-home-today-card
-Owns: planning/reports/UIREVIEW-UX-home-today-card.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: UIREVIEW-ux-audit-fix-batch (3490a-3490g)
+Owns: src/shared/headerLayout.ts, src/renderer/src/components/Header.tsx, src/renderer/src/components/HeaderStudioBars.tsx, src/shared/menuModel.ts, src/shared/commands.ts (labels/shortLabel only), src/renderer/src/components/MediaLibrary* (Library first-run layout only), src/renderer/src/styles.css (studio-bar / library empty-state rules only), test/headerLayout.test.ts, test/uiReachability.test.ts, test/commands.test.ts, test/fixtures/ui-feature-inventory.json, planning/app/checks/ux-combined-bar-fit.mjs, planning/app/checks/ux-audit-shots.mjs, planning/design/DESIGN-DECISIONS.md, planning/reports
+Must-not-touch: native/, any baseline in test/ui/baselines, planning/reports/fidelity/SIGNOFF.md, command ids, keyboard shortcuts (F1/OP-1 is a separate task)
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Home Today card + Storage card.
-Targets: planning/designs/concept/HomeV3.png (Today strip) and HomeV7.png (storage + mode badges).
-Evidence: planning/reports/fidelity/home-today-v3.png, planning/app/shots/fixtures/home-today-card.png, home-storage-card.png and planning/reports/UX-home-today-card.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-today-card.mjs`.
+Fix the differences found by planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md (read its Table 2). Bounded: studio-bar order, one Music File-menu label, Library first-run alignment, two harness corrections. No new controls, no feature removed (owner rule: reorganise, never hide).
 
-UX check (owner philosophy 2026-11-08): beyond matching the board, also judge duplicate controls, look-alike buttons, priority tiers, unclear labels, command registry / Ctrl K, next step obviousness, clutter, 1366 usability, keyboard/focus. Builder deviations OK only if Flexible-tier and recorded; Protected-tier deviations are high.
+## Platform fit
+Reuses: headerLayout give-way (`studioBarLayout`, `RIGHT_HIDE_ORDER`), command registry labels (`shortLabel`), menuModel contexts. Registers: nothing new. Specialised: none. Tests: headerLayout, uiReachability, commands. New shared pattern: no.
 
 ## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot yourself (Read the images). Check standing owner rules (menu row; Music Video naming; AI button + estimate; honest UI; tokens).
-2. Write planning/reports/UIREVIEW-UX-home-today-card.md: verdict PASS or FAIL, difference table (element | board | app | difference | severity). List MISSING with stated reason separately.
-3. If any high or medium difference: write ONE fix task `planning/queue-b/3554h1a-FIX-UIREVIEW-UX-home-today-card.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: B, Owns from parent builder, Depends: UIREVIEW-UX-home-today-card) listing every difference + done-when (re-shoot + Read both + compare), and that a new review `3554h1b-UIREVIEW-...` must follow. Then set Status: done.
-4. If PASS: set Status: done. Manager writes SIGNOFF.
-Never change product code. Commit the report (`git add -f`).
+1. **U1 (medium) Quick/Advanced switch in ONE place.** Today: Video Quick puts it left of the estimate chip (after the tool icons); Video Advanced and Music Video (1920) put it after "Export video", before AI; Music Video 1366 puts it in More. Make the order identical in Quick and Advanced on every studio bar that has the switch: `â€¦ tools | Quick|Advanced | estimate | Export video | (More) | AI` (Export stays the last primary action before More/AI). Give-way at small widths may still move it into More, but it must never change sides. Done when: `test/headerLayout.test.ts` has a case asserting the same relative order (mode before estimate before export) for montage Quick, montage Advanced and combined at 1366 and 1920; harness `ux-combined-bar-fit.mjs` and `arch-b2-slice.mjs` ALL PASS; re-shoot `ux-audit-shots.mjs 1366x768` and Read video-quick.png and video-advanced.png side by side: the switch is in the same x-region in both.
+2. **U2 (medium) Music Studio File menu: one clear export per output.** In Music context, the `file.export` row reads "Export videoâ€¦" (use its existing `shortLabel`/a context label; no new command), so it no longer looks like the "Export â–¸" submenu (Mix as audio fileâ€¦, Export MIDIâ€¦). Video context keeps "Exportâ€¦". Safest decision if both labels cannot be context-specific: label it "Export videoâ€¦" everywhere (Video bar button already says "Export video"). Done when: `test/uiReachability.test.ts` (or commands.test.ts) asserts no two top-level rows of the Music File menu share the visible word "Export" without a qualifier; re-shoot Music File menu and Read it.
+3. **L3 (low) Library first run:** the "Libraries â–¾" button sits alone at the top-left of the empty area; align it with the create card (same column, above the card) or the page header. Done when: re-shot `ux-audit-1366x768-library.png` read and aligned.
+4. **L1 (low) harness truth:** `ux-combined-bar-fit.mjs` loads a Music Video project WITH a music track (as arch-b2-slice does) before asserting `transport`, or asserts `transport` only if the transport is visible (non-zero rect). Done when: the musicvideo shot shows the transport the JSON claims.
+5. **L2 (low) harness label:** `ux-audit-shots.mjs` Split stop uses the current pill item name (Media Tools / Split / Trim) so it reaches the page (`"r": "ok"`).
+6. typecheck + the three test files; full `npm test` + `npm run build` before the last commit (CSS rule); report with a difference table (element | review | app | fixed) after Reading both the review's shots and your new ones in Mirage, Light and High contrast (all-themes gate: also glance Studio, Hardware, Gray, Pink for the bar). Commit with `git add -f` for planning files.
 
-## Manager decisions
-- Parent builder (cursor) shipped Today + Storage; Round 4 / mode badges are in 3554h2 (not failures if listed MISSING with reason).
+A new review `3490z2-UIREVIEW-ux-audit-fix-batch (3490a-3490g)-2.md` follows this task (already queued). Review-loop cap: that is the last round; anything left goes to queue-hold for visual polish v5.
 
-
-## Moved from lane B (2026-11-10T19:33:01)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+## Manager decisions (made by the reviewer, claude-opus)
+- Quick/Advanced position: before the estimate chip in every mode (Quick's current place), because Export must remain the last primary action and the estimate chip must sit right before Export (owner rule 2026-11-08 14:53).
+- Music File menu: relabel, do not remove or move `file.export` (owner: never remove a feature for looks).
+- F1/OP-1 (Ctrl K) is NOT part of this task; it was reported to the manager separately.

@@ -2,7 +2,7 @@ import { Fragment } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
 import { BrandMark } from './BrandMark'
 import type { EditorMode, Project } from '../../../shared/types'
-import type { StudioBarLayout } from '../../../shared/headerLayout'
+import { studioBarActions, type StudioBarAction, type StudioBarLayout } from '../../../shared/headerLayout'
 import { studioDescriptor } from '../../../shared/studioRegistry'
 import { runCommand } from '../store/commands'
 import type { NavFlags } from '../../../shared/navModel'
@@ -225,6 +225,17 @@ export function HeaderAiButton({ shown, open, onClick }: AiButtonProps): React.J
   )
 }
 
+/** U1: draw the action cluster in the one shared order (switch, estimate, Export, More, AI) on every studio bar. */
+function renderStudioBarActions(shown: Record<StudioBarAction, boolean>, nodes: Record<StudioBarAction, React.ReactNode>): React.JSX.Element {
+  return (
+    <>
+      {studioBarActions(shown).map((a) => (
+        <Fragment key={a}>{nodes[a]}</Fragment>
+      ))}
+    </>
+  )
+}
+
 /** F9: visible Undo/Redo next to the project name on studio bars; clicks go through the registry. */
 export function HeaderUndoRedo(p: { undoLabel: string | null; redoLabel: string | null }): React.JSX.Element {
   return (
@@ -294,19 +305,24 @@ export function HeaderMontageStudioBar(p: {
       )}
       <div className="header-spacer" />
       <HeaderJobsChip active={p.active} jobs={p.jobs} onJobs={() => p.onView('jobs')} />
-      {p.barFit.estimate && (
-        <span className="studio-estimate" data-testid="studio-estimate">
-          <ToolbarEstimate project={p.project} verb="export" short={p.width < 1440} onOpen={p.onEstimate} />
-        </span>
+      {renderStudioBarActions(
+        { mode: p.barFit.mode, estimate: p.barFit.estimate, export: p.barFit.exportBtn, more: p.barMore.length > 0, assistant: p.barFit.assistant },
+        {
+          mode: p.modeSwitch,
+          estimate: (
+            <span className="studio-estimate" data-testid="studio-estimate">
+              <ToolbarEstimate project={p.project} verb="export" short={p.width < 1440} onOpen={p.onEstimate} />
+            </span>
+          ),
+          export: (
+            <Button kind="primary" className="studio-export-btn" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-video-btn" onClick={() => void runCommand(exportCommand)}>
+              Export video
+            </Button>
+          ),
+          more: <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={p.barMore} align="right" />,
+          assistant: p.aiButton
+        }
       )}
-      {p.barFit.exportBtn && (
-        <Button kind="primary" className="studio-export-btn" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-video-btn" onClick={() => void runCommand(exportCommand)}>
-          Export video
-        </Button>
-      )}
-      {p.barFit.mode && p.modeSwitch}
-      {p.barMore.length > 0 && <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={p.barMore} align="right" />}
-      {p.barFit.assistant && p.aiButton}
     </div>
   )
 }
@@ -442,15 +458,20 @@ export function HeaderWorkspaceStudioBar(p: {
       <HeaderJobsChip active={p.active} jobs={p.jobs} onJobs={() => p.onView('jobs')} />
       {p.layoutToolsRow === 2 && p.layoutToolsLen > 0 && <span className="header-divider" aria-hidden />}
       {p.toolRow}
-      {p.showMode && <HeaderModeSwitch mode={p.mode} onMode={p.onMode} />}
-      {p.estimate}
-      {p.montage && (
-        <button className="export-btn" data-testid="export-video-btn" disabled={p.exportDisabled} title={p.exportTitle} onClick={() => void runCommand('file.export')}>
-          Export video
-        </button>
+      {renderStudioBarActions(
+        { mode: p.showMode, estimate: !!p.estimate, export: p.montage, more: p.more.length > 0, assistant: p.showAssistant },
+        {
+          mode: <HeaderModeSwitch mode={p.mode} onMode={p.onMode} />,
+          estimate: p.estimate,
+          export: (
+            <button className="export-btn" data-testid="export-video-btn" disabled={p.exportDisabled} title={p.exportTitle} onClick={() => void runCommand('file.export')}>
+              Export video
+            </button>
+          ),
+          more: <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={p.more} align="right" />,
+          assistant: p.aiButton
+        }
       )}
-      {p.more.length > 0 && <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={p.more} align="right" />}
-      {p.showAssistant && p.aiButton}
     </div>
   )
 }
