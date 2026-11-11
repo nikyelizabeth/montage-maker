@@ -1,38 +1,33 @@
-﻿## STATE (updated 2026-11-11 by claude)
-Last commit: see git log (FIX-UIREVIEW-UX-home-today-card)
-Done: CP1-CP5 (Today after Recent, one Clean-up button + bar, disabled contrast, harness shots, full npm test 3757/3754/0)
-Next action: none; 3554h1b-UIREVIEW follow-up queued
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
 Model: opus
-Id: FIX-UIREVIEW-UX-home-today-card
+Id: UIREVIEW-UX-home-today-round4
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: UIREVIEW-UX-home-today-card
-Owns: src/renderer/components/HubView.tsx, src/renderer/store/homeStorage.ts, src/renderer/store/todaySteps.ts, src/renderer/styles.css (Home Today/Storage selectors only), src/shared/homeLayout.ts, test/homeTodayCard.test.ts, test/homeLayout.test.ts, planning/app/checks/ux-home-today-card.mjs, planning/reports/FIX-UIREVIEW-UX-home-today-card.md
-Must-not-touch: native/, planning/reports/fidelity/SIGNOFF.md, any baseline, other studios
+Depends: UX-home-today-round4
+Owns: planning/reports/UIREVIEW-UX-home-today-round4.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-# Goal
-Fix the medium differences from planning/reports/UIREVIEW-UX-home-today-card.md (read it first). Boards: planning/designs/concept/HomeV3.png, HomeV7.png.
+## Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Home Round 4 (week summary, resume-at, health badges, pinned tools).
+Targets: planning/designs/concept/HomeV7.png.
+Evidence: planning/reports/fidelity/home-today-round4-v7.png, planning/app/shots/fixtures/home-today-round4.png and planning/reports/UX-home-today-round4.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-today-round4.mjs`.
+
+UX check (owner philosophy): duplicate controls; wrong priority tier; unclear labels; actions not in command registry; next step not obvious; 1366 usability; keyboard/focus. Mode badges intentionally hidden until modes exist â€” treat as MISSING with reason, not a visual FAIL, unless the builder showed a fake mode badge.
 
 ## Checkpoints
-1. Today position: place the Today card directly under Recent projects (before Tools) in the default layout (registry order; keep hide/reorder via Customize; existing saved layouts keep their order â€” no migration of user layouts, only the default). Done when: at 1440x900 and 1366x768 the whole Today card (3 rows) is visible without scrolling in the harness shot; homeLayout test covers new default order.
-2. Storage card: show a proportion bar (proxies / cache / old renders, token colours) and a one-line total; replace the three Clear buttons with ONE primary "Clean up N safely..." button that opens the existing confirm listing the three categories (reuse storage.clear; never source media); keep "Storage details..." as a secondary link. Disabled when total is 0 B. Done when: confirm still required, test covers the single-action path.
-3. Disabled button contrast: Clear/Clean-up disabled state readable in Mirage, Light, HC themes (tokens only). Done when: shots in 3 themes Read.
-4. Re-shoot with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-today-card.mjs`, Read both board and app shots, write a difference table in the report.
-5. Run typecheck, the touched tests, and full `npm test` before the last commit (CSS change).
-
-A new review `3554h1b-UIREVIEW-FIX-UIREVIEW-UX-home-today-card.md` must follow (one fix round cap: remaining differences go to queue-hold).
+1. Read HomeV7.png and the app shot yourself (Read the images). Check standing owner rules (menu row; Music Video naming; honest UI; tokens).
+2. Write planning/reports/UIREVIEW-UX-home-today-round4.md: verdict PASS or FAIL, difference table (element | board | app | difference | severity). List MISSING with stated reason separately.
+3. If any high or medium difference: write ONE fix task `planning/queue-b/3554h21a-FIX-UIREVIEW-UX-home-today-round4.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: B, Owns from parent builder UX-home-today-round4, Depends: UIREVIEW-UX-home-today-round4) listing every difference + done-when (re-shoot + Read both + compare), and that a new review `3554h21b-UIREVIEW-...` must follow. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
 ## Manager decisions
-- Item 4 of the review (duplicate Jobs/Library cards vs tiles) is left to the registry dedupe pass, not this task.
+- Builder (cursor): never invent weekly/health numbers; modes hidden until real; resume/week/pins in UI prefs only.
 
 
-## Moved from lane B (2026-11-11T06:22:18)
+## Moved from lane B (2026-11-11T06:22:19)
 Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
 
