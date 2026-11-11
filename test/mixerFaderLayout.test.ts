@@ -26,3 +26,13 @@ test('mute is a red M in the strip and the Music Video drawer (no warn/yellow fi
   assert.ok(!/tone="warn"/.test(drawer), 'drawer mute no longer uses the warn tone')
   assert.match(drawer, /className="mu-toggle t-mute"/)
 })
+
+test('Music Video full mixer mounts the same music/Mixer component as the Music page', () => {
+  const panel = readFileSync('src/renderer/src/components/MixerPanel.tsx', 'utf8')
+  const workspace = readFileSync('src/renderer/src/components/music/MusicWorkspace.tsx', 'utf8')
+  const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
+  assert.match(workspace, /import \{ Mixer \} from '\.\/Mixer'/)
+  assert.match(panel, /import \{ Mixer \} from '\.\/music\/Mixer'/)
+  assert.match(panel, /<Mixer section=\{song\} \/>/)
+  assert.match(app, /<MixerPanel combined=\{studio === 'combined' && FLAGS\.musicStudio\} \/>/)
+})

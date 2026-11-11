@@ -2514,7 +2514,7 @@ export default function App(): React.JSX.Element {
           />
         ))}
 
-      {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel />}
+      {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel combined={studio === 'combined' && FLAGS.musicStudio} />}
       {added && !added.open && (
         <div className="recovery-bar added-bar" role="status">
           <span>

@@ -6587,6 +6587,9 @@ input.narrow {
   border-radius: 8px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); /* design-check-allow: legacy literal with no token yet */
 }
+.mixer-panel.with-song:not(.windowed) {
+  width: min(960px, calc(100vw - 16px));
+}
 .mixer-panel.windowed {
   position: static;
   width: auto;

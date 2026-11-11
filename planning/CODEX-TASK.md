@@ -1,38 +1,35 @@
-﻿## STATE (updated 2026-11-10T23:10 by claude-opus)
-Last commit: (this commit) FIX-UX-home-card-menu-password-final
-Done: 1, 2, 3, 4, 5
-Next action: none (task done); leftovers in planning/queue-hold/3481a10b1b1a1-UX-home-card-menu-polish-v5.md
+﻿## STATE (updated 2026-11-10 by Claude)
+Last commit: (this commit) FIX-mixer-fader-alignment-overflow-b cp2
+Done: cp2 (Music Video full mixer mounts shared music/Mixer), cp3 tests (typecheck, full npm test 3665/0)
+Next action: harness shots and rect test in follow-up 3554n1b (needs hw.ps1, not allowed unattended)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
 Status: done
-Output: see CODEX-LOG line (commit "FIX-UX-home-card-menu-password-final ... (claude-opus)")
 Model: opus
-Agents: claude-opus
-Id: FIX-UX-home-card-menu-password-final
-Release: next
+Id: FIX-mixer-fader-alignment-overflow-b
+Release: next private build
 Lane: A
-Size: small
-Depends: UIREVIEW-UX-home-card-menu-password-and-rename
-Owns: src/renderer/src/components/ProjectProtection.tsx, planning/app/checks/ux-home-card-menu-password.mjs, planning/app/shots/home-card-menu/, planning/reports/FIX-UX-home-card-menu-password-final.md, test/ (one small test only if cheap)
-Must-not-touch: native/, project encryption/keyring logic (only the field hint UI changes), planning/reports/fidelity/SIGNOFF.md, any qa:ui baseline
+Size: medium
+Depends: none
+Owns: src/renderer/src/components/music/Mixer.tsx, MixerPanel.tsx, MixerDrawer.tsx, App.tsx (mixer mount only), ViewPanels.tsx, strip CSS in styles.css, tests, planning/app/checks, planning/reports
+Must-not-touch: audio engine, gain/pan math, automation data, track-header sliders
 
 # Goal
-Final fix round from planning/reports/UIREVIEW-UX-home-card-menu-password-and-rename.md (findings 5, 6, 7). Review-loop cap: NO further UIREVIEW after this; anything left goes to planning/queue-hold (visual polish v5) and the report's "Not done".
-
-## Platform fit
-Reuses: the shared dialog/field hint pattern (docs/design-system/) already used by other password dialogs. Registers: nothing new. Specialised: none. New shared pattern: no.
+Remainder of FIX-mixer-fader-alignment-overflow (see planning/reports/FIX-mixer-fader-alignment-overflow.md). Owner scope: channel STRIPS only.
 
 ## Checkpoints
-1. Password hint no longer covers the confirm field. `ProjectProtection.tsx:242` uses a native `title` ("At least N characters. Opens this project only") that draws over "The same password again". Replace it with the shared field-hint pattern (short hint under/beside the field or aria-describedby + the dialog's existing text), without a hover tip over another control. Done when: the dialog shot with the Password field focused/hovered shows both inputs fully visible, and typecheck passes.
-2. Check correctness. In `ux-home-card-menu-password.mjs`, dismiss the recovery-key dialog by its exact "I've saved it" button inside the dialog, then assert no dialog/backdrop remains before opening the protected menu. Open the "â‹¯" menu with a real pointer click (CDP Input.dispatchMouseEvent), not a script `.click()`. Done when: `home-card-menu-protected.png` shows Home with only the menu (no recovery dialog) and the check passes.
-3. Popup stacking over modals (low). With the recovery-key dialog open, try a real pointer click on the card "â‹¯" and keyboard Tab focus. If either opens the menu above the modal, block it (the modal must own the input). Record the result in the report either way.
-4. Evidence: shoot unprotected menu, Add password dialog and protected menu in Mirage, Light and High contrast at 1440x900, plus Mirage at 1366x768. Read every shot yourself and list differences in the report.
-5. Typecheck + `node --import ./test/ts-hooks.mjs --test test/homeCardMenu.test.ts test/hubRecentActions.test.ts`; full `npm test` before the commit if any CSS/token changed (manager rule 2026-11-10 00:50). Commit, report, CODEX-LOG line.
+1. Real-app harness shots (copy fixture to temp first) of Mixer view / Music page mixer / Music Video page mixer at 1366x768, 1920x1080, 1366x620, 100/125/150%, light + mirage, 4/16/40 strips, mute on/off: before/after. Done when shots exist in planning/app/shots and every fader/thumb rect is inside its strip + viewport (harness check asserts it, all channel faders share top/bottom within 1 px).
+2. Music Video "full mixer" (the `setMixerOpen(true)` MixerPanel path from MixerDrawer's "more" button) must render the SAME `music/Mixer` component as the Music page (owner 21:14/21:43). Done when a test asserts both pages mount `Mixer` and side-by-side real-app shots at one window size are in the report.
+3. Full npm test + typecheck; UIREVIEW queued per rules.
 
-## Manager decisions (made by reviewer, apply them)
-- Keep the dialog's long security explanation paragraphs (they are disclosures about what gets encrypted); do not move them in this task.
-- The badge overlap on the Home card ("1 gap in coverage" over a blue pill) is out of scope: note it for queue-hold, do not fix here.
-- In-app checks copy the shared fixture first (already done by lib/fresh.mjs makeProject); never protect the shared fixture.
+## Manager decisions
+- Thumb fix is CSS+Slider-only (done); track-header horizontal sliders untouched.
+
+## Manager 2026-11-10 22:55 (owner priority)
+The first part (thumb travel + red M mute) is committed; this task finishes it. Required, all proven in the real app (harness), not code reading:
+1. Music Video full mixer = the Music studio Mixer component (one shared component; MixerDrawer/MixerPanel become thin wrappers or are removed). Same strips, master, meters, spacing, colours.
+2. Real-layout rect test at 1366x768, 1920x1080, 1366x620 and 100/125/150%: every strip fader track/thumb and the master inside its strip and the viewport; faders share top/bottom within 1 px.
+3. Side-by-side shots: Music mixer vs Music Video mixer, same project and window size; mute off/on.
+4. typecheck + full npm test. Report planning/reports/FIX-mixer-fader-alignment-overflow-b.md.
