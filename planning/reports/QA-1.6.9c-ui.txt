@@ -1,0 +1,6 @@
+
+> montage-maker@1.6.8 qa:ui
+> node scripts/qa-ui/run.mjs --matrix=pr --shards=1
+
+hw-lock: waiting for lane B (check planning/app/checks/browser-real-clicks.mjs)
+qa:ui: harness running 60 s, 673 screenshots so far (limit 90 min)

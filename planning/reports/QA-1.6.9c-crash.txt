@@ -1,0 +1,21 @@
+
+> montage-maker@1.6.8 drill:crash
+> node --import ./test/ts-hooks.mjs scripts/drill/run.ts
+
+crash drill: fixed seeds 1..12 (12 per scenario per mode)
+project-save: 32 ops, 25 cases
+journal: 16 ops, 25 cases
+recording: 24 ops, 25 cases
+render-output: 11 ops, 25 cases
+library-backup: 24 ops, 25 cases
+library-create: 17 ops, 25 cases
+data-migration: 31 ops, 25 cases
+
+175 cases, 168 crashes injected, 0 failures, 21s
+  project-save: 32 ops, 25 cases
+  journal: 16 ops, 25 cases
+  recording: 24 ops, 25 cases
+  render-output: 11 ops, 25 cases
+  library-backup: 24 ops, 25 cases
+  library-create: 17 ops, 25 cases
+  data-migration: 31 ops, 25 cases
