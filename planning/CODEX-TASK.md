@@ -1,40 +1,43 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) DAW-ASIO1 spec + opt-in ASIO build
-Done: 1 spec, 2 opt-in build + guard test, 3 UI string kept; full npm test, build, MAP
-Next action: none (task done; 3513 already queued)
-Failing: none
+Last commit: 2f385732 UIREVIEW-FIX-track-group-headers-music-same-as-video: PASS, no high/medium differences; report (claude-opus)
+Done: none (waiting)
+Next action: once planning/mockups/export-normal-advanced/SIGNOFF.md has a manager PASS verdict, start checkpoint 1 (split ExportSetup into ExportAdvanced + view switch).
+Failing: none (no code run; dependency not met: SIGNOFF verdict _pending_)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: DAW-ASIO1-plan-and-opt-in-build
-Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
+Id: UX-export-normal-and-advanced-build
+Release: 1.6.10
 Lane: A
-Size: medium
-Depends: none
-Owns: native/audio-service/CMakeLists.txt (ASIO option only), scripts/build-native.mjs (env pass-through), docs/spec/2026-11-09-asio-integration.md (new), .gitignore, tests (build-config guard), planning/reports
-Must-not-touch: WASAPI paths (must keep working), release-auto.ps1, any public build/publish step
+Size: large
+Depends: UX-export-normal-and-advanced (manager held it 2026-11-10 ~17:30; its spec + boards + exportGoals.ts are committed) AND a PASS verdict in planning/mockups/export-normal-advanced/SIGNOFF.md. If either is missing, stop with Result: waiting.
+Owns: src/renderer/src/components/ExportSetup.tsx (+ new ExportNormal.tsx / ExportAdvanced.tsx / ExportSummary.tsx), src/renderer/src/components/RenderDialog.tsx (mount only), src/renderer/src/components/music/RenderMixDialog.tsx (Music goals route only), src/shared/exportGoals.ts, src/renderer/src/store/exportRequest.ts, src/shared/types.ts (optional `exportView` app-settings key only), i18n strings, styles for the new components (shared tokens/components), test/exportGoals.test.ts + new renderer tests, planning/app/checks (one export check), docs/help export page, planning/reports, planning/mockups/export-normal-advanced/
+Must-not-touch: ExportRequest / RenderRequest wire format, RenderSettings field meanings, saved presets (load unchanged), export defaults, render pipeline (src/main render/encode, ffmpeg args), native/, entry-point commands and shortcuts
+Overlap-ok: no
 
 # Goal
-Owner 2026-11-09 12:57: signed+submitted the Steinberg ASIO SDK 2.3.4 PROPRIETARY agreement; awaiting countersignature (planning/legal/ASIO-STATUS.md, CURRENT-RULES). Internal ASIO integration is allowed; NO public distribution of an ASIO-enabled build until planning/legal/ASIO-EXECUTED exists.
-1. Spec (docs/spec/2026-11-09-asio-integration.md): JUCE ASIO configuration, device-type selection model (ASIO vs WASAPI shared/exclusive), buffer-size/sample-rate negotiation with the driver, channel mapping, latency reporting (driver input/output latency + measured round trip), clock/sample-rate change and driver reset handling, driver control panel, multi-client limits, failure fallback to WASAPI, test plan + driver compatibility matrix (null/ASIO4ALL/FlexASIO if installed, vendor drivers when the owner has them).
-2. Opt-in build: CMake option MM_ENABLE_ASIO (default OFF) â†’ JUCE_ASIO=1 only when env MM_ENABLE_ASIO=1 AND MM_ASIO_SDK_DIR (owner's SDK: native\third_party\ASIO-SDK_2.3.4_2025-10-15\ASIOSDK (common = ...\ASIOSDK\common) inside montage-maker-dev, git-ignored (manager added the .gitignore rule 2026-11-09; never commit it)) points to the SDK's `common` folder. JUCE_ASIO stays 0 otherwise (default and release). The SDK is never copied into the repo; add a .gitignore guard for asiosdk*/ and a unit test that fails if any ASIO SDK header (asio.h, iasiodrv.h, asio.cpp) is tracked. If MM_ASIO_SDK_DIR is not set on this PC, note it in the report as "Manager: owner to provide SDK path" and finish the rest.
-3. Keep the UI string "ASIO: not available in this build" for builds without ASIO.
-Done: default build unchanged (JUCE_ASIO=0), opt-in build compiles when the SDK path exists, tests, report. Queue 3513 only if missing.
+Build the Export dialog redesign specified in planning/design/EXPORT-DIALOG.md (read it whole, it is short) to the boards in planning/mockups/export-normal-advanced/ (01-normal.html, 02-advanced.html; open with ?theme=&width=&studio=&variant=). One window, Normal | Advanced over the SAME settings.
 
-## Platform fit
-- Reuses: JUCE AudioDeviceManager, existing device-setup dialog
-- Registers: none
-- Specialised: Windows only
-- Tests: build-config guard test, SDK-not-committed test, native build both ways if SDK present
-- New shared pattern?: no
-- Workflow: audio device setup
-- Priority tier: Secondary (Settings â€º Audio)
-- Map: none
-- Deviations from the board: none
+# Manager decisions already made (by 3511b, do not reopen)
+1. Capabilities come from `goalCapabilities(hardware.formatTests, testing, { audioRender, codecs: exportCodecs() })` (src/shared/exportGoals.ts), which already resolves every format through the 3495u2 backend registry (`formatBackends`, default context = build profile, Windows, no probe). Pass `backends: { profile, os, present }` only if the renderer already has the main process's probed encoder set; do not add a new IPC for it in this task.
+2. Advanced controls without pipeline support (rate control, bitrate, keyframes, profile/level, chroma, scaling filter, pixel aspect, loudness normalise, true peak, captions/chapters, video metadata, preset import/export) are NOT rendered. No disabled fakes.
+3. Video-only projects: "Audio only" is a reason line, never a card; the audio service is never started by the dialog.
+4. View memory = optional app-settings key `exportView` ('normal' default); Quick UI mode opens Normal; switch always visible, same header place in both views.
+5. Same as last time = re-apply current `project.render` + last exportRequest draft; My presets = existing `ExportPreset` list.
+6. Picking a goal = `videoRecipePatch()` as ONE undo step "Export settings"; Custom detection = `recognizeVideoGoal()` with the last user selection as hint.
 
-## Manager note (2026-11-09 13:06)
-SDK is at native\third_party\ASIO-SDK_2.3.4_2025-10-15\ASIOSDK (verified by manager: common\asio.h, iasiodrv.h, host\asiodrivers.*, Usage Guidelines PDF, Logo Artwork). .gitignore now has `native/third_party/ASIO-SDK*/` â€” FIRST run `git check-ignore -v native/third_party/ASIO-SDK_2.3.4_2025-10-15/ASIOSDK/common/asio.h` and `git status --porcelain native/third_party` and confirm nothing under it is tracked or staged. The folder also holds the owner's signed agreement PDF ("Steinberg ASIO Licensing Agreement(2) (1).pdf"): never open, quote, copy or commit it.
+# Platform fit
+Reuses: ExportChecks, ExportEstimatePanel, AudioQualityPicker, BatchFields, OutputDestination, AfterExportPicker, shared Button/Segmented/Popover components and tokens. Registers: no new commands (file.export, music.exportWav unchanged). Specialised: Music goal set + Length control. Tests: below. New shared pattern? Goal cards = segmented toggle group; if no shared component fits, add it to the component library first.
+
+# Checkpoints (commit each; subject ends with "(Claude)")
+1. Split ExportSetup into ExportAdvanced (today's controls regrouped into the 10 sections; Music 5) + the view switch; behaviour identical. Done when: existing export tests pass unchanged (`node --import ./test/ts-hooks.mjs --test test/exportRequest.test.ts test/exportGoals.test.ts` plus every test that Greps for ExportSetup/RenderDialog/exportFormats) + typecheck.
+2. ExportNormal + ExportSummary: goal cards, Where/Size/Quality, summary + Why this? popover, Custom chip + Reset, unavailable/checking lines, quick picks. Done when: new renderer test covers goal pick -> settings patch, Advanced change -> Custom chip, Reset -> recognised goal, preset load in both views, view memory; `test/exportGoals.test.ts` still 10/10+.
+3. Music route: music.exportWav opens the same window with Audio only / Stems / Mix mapped onto RenderRequest (container, bitDepth, dither, kbps, stems). Done when: a test shows each Music goal produces the same RenderRequest RenderMixDialog produced for those choices before.
+4. A11y + themes: keyboard path from the spec, aria roles; harness shots of Normal + Advanced in all 7 themes at 1366x768 and 1920x1080 (Video, Music, Music Video) via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/<export check>.mjs`. Done when: Read every board + shot, difference table in the report, side-by-sides via `npm run fidelity:compose`.
+5. Help page (docs/help export page) with real shots + UI-FEATURE-INVENTORY entries; full `npm test` + `npm run build` before the last commit (CSS change rule). Done when: both green, quoted in planning/reports/UX-export-normal-and-advanced-build.md; Status: done.
+
+A UI review task follows: planning/queue/3511c1-UIREVIEW-UX-export-normal-and-advanced-build.md (already queued).
