@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-11T13:55Z by claude-opus)
-Last commit: (this commit) RESEARCH-in-app-scrub-latency-frame-cache cp1
-Done: CP1 (scrub-latency-video.json: <video> 540p/1080p p95 4.5-5.1 ms all patterns)
-Next action: commit CP2 (scrub-latency-mmfc.json, already measured in the same run), then CP3 decision row, CP4 headroom x3.
+Last commit: (this commit) RESEARCH-in-app-scrub-latency-frame-cache cp2 (cp1 = 9f612d8)
+Done: CP1 (<video> 540p/1080p p95 4.5-5.1 ms), CP2 (MMFC yuv420p 1080p p95 27-32 ms, rgba 1080p p95 47-51 ms)
+Next action: CP3 decision row in docs/benchmarks/media-cache-intermediate.md (answer: no, 6.5x slower), then CP4 headroom x3.
 Failing: none
-Files in progress (uncommitted): planning/reports/scrub-latency-mmfc.json, planning/reports/scrub-latency.md
+Files in progress (uncommitted): none
 
 # Task
 
