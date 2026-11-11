@@ -31,6 +31,10 @@ import { Button, SegmentedControl, Tabs } from '../ui'
 import { Section } from './Section'
 import { InInspector } from './InspectorGroup'
 import { Icon } from './icons'
+import { InfoTip } from './InfoTip'
+
+const MONTAGE_TIP =
+  'Whole-video settings live in the sections below (layout, timing, effects, sound, notes, export). Rename the project from the title bar. Export opens the existing export settings.'
 
 interface Head {
   name: string
@@ -254,6 +258,13 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
     }
   }
 
+  // SegmentedControl has no aria-keyshortcuts prop; set it on the tab buttons after paint.
+  useLayoutEffect(() => {
+    if (!studio) return
+    document.querySelector<HTMLElement>('[data-testid="properties-mode-montage"]')?.setAttribute('aria-keyshortcuts', 'Control+1')
+    document.querySelector<HTMLElement>('[data-testid="properties-mode-selection"]')?.setAttribute('aria-keyshortcuts', 'Control+2')
+  }, [studio, mode])
+
   return (
     <InInspector.Provider value={true}>
     <div
@@ -321,9 +332,6 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
               }
             }}
           />
-          <span className="inspector-kind" title={montage ? 'Properties that apply to the whole video' : 'What the Inspector is showing for the selection'}>
-            {montage ? 'Montage' : reg.kindLabel(kind)}
-          </span>
           <button className="icon-btn" aria-label="Reset the Inspector view" title="Collapse sections, clear the search and pins. No project setting changes." onClick={() => change((p) => ({ ...resetInspectorView(), modeByStudio: p.modeByStudio }), true)}>
             ⟲
           </button>
@@ -359,23 +367,21 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
         {overview && (
           <div className="inspector-overview">
             {montage && (
-              <dl className="inspector-summary" aria-label="Montage summary">
-                <dt>Name</dt>
-                <dd>{head.projectName}</dd>
-                <dt>Format</dt>
-                <dd>{head.format}</dd>
-                <dt>Length</dt>
-                <dd>{head.length}</dd>
-                <dt>Scenes</dt>
-                <dd>{head.scenes}</dd>
-                <dt>Tracks</dt>
-                <dd>{head.tracks}</dd>
-              </dl>
-            )}
-            {montage && (
-              <p className="muted">
-                Whole-video settings live in the sections below (layout, timing, effects, sound, notes, export). Rename the project from the title bar. Export opens the existing export settings.
-              </p>
+              <div className="inspector-summary-wrap" data-testid="properties-montage-summary">
+                <dl className="inspector-summary" aria-label="Montage summary">
+                  <dt>Name</dt>
+                  <dd>{head.projectName}</dd>
+                  <dt>Format</dt>
+                  <dd>{head.format}</dd>
+                  <dt>Length</dt>
+                  <dd>{head.length}</dd>
+                  <dt>Scenes</dt>
+                  <dd>{head.scenes}</dd>
+                  <dt>Tracks</dt>
+                  <dd>{head.tracks}</dd>
+                </dl>
+                <InfoTip topic="Montage properties">{MONTAGE_TIP}</InfoTip>
+              </div>
             )}
             {!montage && hasSelection && <strong>{`${reg.kindLabel(kind)} overview`}</strong>}
             <details className="inspector-all" open={!montage}>

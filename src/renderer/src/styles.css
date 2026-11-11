@@ -10196,6 +10196,8 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .inspector-mode { flex: none; }
 .inspector-mode .ui-tab { min-height: 0; padding: 4px 10px; font-size: var(--font-sm); gap: 4px; }
 .inspector-empty-selection { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 8px; }
+.inspector-summary-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 0 8px; }
+.inspector-summary-wrap .inspector-summary { margin-bottom: 0; width: 100%; }
 .inspector-head { display: flex; align-items: center; gap: 6px; flex: none; }
 .inspector-title { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
 .inspector-title .icon { flex: none; opacity: 0.85; }
@@ -10208,7 +10210,7 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .inspector-summary dd { margin: 0; text-align: right; font-size: var(--font-sm); }
 .inspector-all > summary { cursor: pointer; font-size: var(--font-sm); font-weight: 600; padding: 3px 0; }
 .inspector-search { flex: 1; min-width: 0; }
-.inspector-kind { flex: none; font-size: var(--font-xs); opacity: 0.75; border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; white-space: nowrap; }
+/* Scope chip removed (FIX-UIREVIEW-UX-properties-montage-vs-selection-tabs): header + mode tabs already state scope. */
 /* The strip itself is the library Tabs; this only makes it compact and wrapping for the narrow Inspector. */
 .inspector-tabs { flex-wrap: wrap; gap: 2px; flex: none; border-bottom: 1px solid var(--border); }
 .inspector-tabs .ui-tab { min-height: 0; padding: 3px 9px; font-size: var(--font-sm); }
