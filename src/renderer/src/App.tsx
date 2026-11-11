@@ -175,7 +175,7 @@ import {
 } from './components/ProjectProtection'
 import { displayTitle } from '../../shared/titles'
 import { startProjectLifetime } from './store/projectLifetime'
-import { projectNameOf, projectNameProblem, renamedRecent } from '../../shared/projectName'
+import { projectNameOf, projectNameProblem, renamedRecent, samePath } from '../../shared/projectName'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { setAdvancedMode } from './store/editorMode'
 import { addTitle, forgetProtectedText } from './store/texts'
@@ -560,6 +560,8 @@ export default function App(): React.JSX.Element {
   const [recentPlayUrls, setRecentPlayUrls] = useState<Record<string, string>>({})
   const [lockedHomeFiles, setLockedHomeFiles] = useState<string[]>([])
   const [homeQuiet, setHomeQuiet] = useState(false)
+  /** Bumped after Home card protect/lock/rename so locked cards refresh immediately. */
+  const [homeCoversEpoch, setHomeCoversEpoch] = useState(0)
   const recentKey = settings?.ui.recent.join('|') ?? ''
   const recentMetaKey = JSON.stringify(settings?.ui.recentMeta ?? {})
   const [coversLoading, setCoversLoading] = useState(true)
@@ -601,7 +603,7 @@ export default function App(): React.JSX.Element {
     return () => {
       live = false
     }
-  }, [recentKey, recentMetaKey, doc.filePath, projectLock, settings?.ui.recentMeta])
+  }, [recentKey, recentMetaKey, doc.filePath, projectLock, settings?.ui.recentMeta, homeCoversEpoch])
   useEffect(() => {
     void window.api.homePreviewQuiet().then((q) => setHomeQuiet(!!q)).catch(() => setHomeQuiet(false))
   }, [view])
@@ -1546,10 +1548,105 @@ export default function App(): React.JSX.Element {
     if (!p) return
     try {
       await window.api.project.lock(p.id)
+      setHomeCoversEpoch((n) => n + 1)
     } catch (err) {
       setNotice(`Couldn't lock the project: ${(err as Error).message}`)
     }
   }, [])
+
+  /**
+   * Home card ⋯ actions: load THAT project into the store without enterEditor (stay on Home),
+   * then open the existing ProjectProtection dialog / rename / lock path. documentLifetime
+   * requires the open document to match the file being protected.
+   */
+  const loadHomeTarget = useCallback(
+    async (file: string): Promise<'ok' | 'locked' | 'error'> => {
+      const cur = store.getState().filePath
+      if (cur && samePath(cur, file) && !projectLockRef.current) return 'ok'
+      if (cur && samePath(cur, file) && projectLockRef.current) {
+        setUnlockAsk({ kind: 'session', recovery: projectLockRef.current.recovery })
+        return 'locked'
+      }
+      const res = await window.api.openRecent(file)
+      if ('error' in res) {
+        setNotice(res.error)
+        const ui = settingsRef.current?.ui
+        if (ui && res.gone) patchSettings({ ui: { ...ui, recent: ui.recent.filter((f) => f !== file) } })
+        return 'error'
+      }
+      if ('locked' in res) {
+        setUnlockAsk({ kind: 'file', filePath: res.locked.filePath, recovery: res.locked.recovery })
+        return 'locked'
+      }
+      loadProject(res)
+      addRecent(file)
+      return 'ok'
+    },
+    [loadProject, addRecent, patchSettings]
+  )
+
+  const homePasswordDialog = useCallback(
+    (file: string, mode: 'protect' | 'change' | 'remove') => {
+      const run = (): void => {
+        void (async () => {
+          const r = await loadHomeTarget(file)
+          if (r !== 'ok') return
+          const prot = store.getState().protection
+          if (mode === 'protect') {
+            if (prot) {
+              setNotice('That project already has a password.')
+              return
+            }
+            setProjectDialog('protect')
+            return
+          }
+          if (!prot) {
+            setNotice('That project does not have a password.')
+            return
+          }
+          setProjectDialog(mode)
+        })()
+      }
+      const cur = store.getState().filePath
+      if (cur && samePath(cur, file) && !projectLockRef.current) run()
+      else guard('opening another project', run)
+    },
+    [loadHomeTarget, guard]
+  )
+
+  const homeRenameRecent = useCallback(
+    async (file: string, name: string): Promise<{ error: string; suggestion?: string } | null> => {
+      const problem = projectNameProblem(name)
+      if (problem) return { error: problem }
+      const cur = store.getState().filePath
+      if (cur && samePath(cur, file)) {
+        if (projectLockRef.current) return { error: 'This project is locked. Unlock it first.' }
+        return renameProject(name)
+      }
+      const s = store.getState()
+      const unsaved = s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
+      if (unsaved) return { error: 'Save or close the open project first, then rename this one.' }
+      const r = await loadHomeTarget(file)
+      if (r === 'locked') return { error: 'This project is locked. Unlock it first.' }
+      if (r !== 'ok') return { error: 'Could not open that project to rename it.' }
+      const out = await renameProject(name)
+      setHomeCoversEpoch((n) => n + 1)
+      return out
+    },
+    [loadHomeTarget, renameProject]
+  )
+
+  const homeLockNow = useCallback(
+    (file: string) => {
+      const s = store.getState()
+      if (!s.filePath || !samePath(s.filePath, file) || !s.protection || projectLockRef.current) {
+        setNotice('Open that protected project first, then use Lock now.')
+        return
+      }
+      void lockProject()
+    },
+    [lockProject]
+  )
 
   /**
    * The demo project: a new, unsaved project with generated sample media. Unsaved work is asked about
@@ -2107,6 +2204,8 @@ export default function App(): React.JSX.Element {
           covers={recentCovers}
           playUrls={recentPlayUrls}
           lockedFiles={lockedHomeFiles}
+          openProtected={!!doc.protection}
+          openLocked={!!projectLock}
           coversLoading={coversLoading}
           homeHoverPreview={settings.ui.homeHoverPreview}
           allowPreviewsWhileLocked={settings.ui.showBrowserPreviewsWhileLocked === true}
@@ -2114,6 +2213,11 @@ export default function App(): React.JSX.Element {
           onOpenRecent={openRecent}
           onRevealRecent={(f) => void window.api.showItem(f)}
           onAddFromComputer={() => void runCommand('file.open')}
+          onRenameRecent={homeRenameRecent}
+          onAddPassword={(f) => homePasswordDialog(f, 'protect')}
+          onChangePassword={(f) => homePasswordDialog(f, 'change')}
+          onRemovePassword={(f) => homePasswordDialog(f, 'remove')}
+          onLockNow={homeLockNow}
           continueName={hubContinueName(doc.filePath, doc.dirty, media.length, audio.length, projectName)}
           continueFile={doc.filePath}
           continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
@@ -2751,7 +2855,10 @@ export default function App(): React.JSX.Element {
         <ProtectProjectDialog
           filePath={doc.filePath}
           external={new Set(externalSources(project).map((m) => m.path.toLowerCase())).size}
-          onProtected={async (record) => { if (!await protectedNow(record, documentSerial)) throw new Error('Project protection could not be confirmed for this document. Keep the original project and check it before continuing.') }}
+          onProtected={async (record) => {
+            if (!await protectedNow(record, documentSerial)) throw new Error('Project protection could not be confirmed for this document. Keep the original project and check it before continuing.')
+            setHomeCoversEpoch((n) => n + 1)
+          }}
           onClose={() => setProjectDialog(null)}
         />
       )}
@@ -2770,6 +2877,7 @@ export default function App(): React.JSX.Element {
           onChanged={async (record) => {
             if (!await protectedNow(record, documentSerial)) return
             setProjectDialog(null)
+            setHomeCoversEpoch((n) => n + 1)
             setNotice('Project password changed.')
           }}
           onCancel={() => setProjectDialog(null)}
@@ -2786,6 +2894,7 @@ export default function App(): React.JSX.Element {
           onRemoved={async () => {
             if (!await protectedNow(null, documentSerial)) return
             setProjectDialog(null)
+            setHomeCoversEpoch((n) => n + 1)
             setNotice('The project no longer has its own password.')
           }}
           onCancel={() => setProjectDialog(null)}

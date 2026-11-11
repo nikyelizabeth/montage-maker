@@ -14,8 +14,8 @@ const css = readFileSync('src/renderer/src/styles.css', 'utf8')
 test('recent cards have an action row with Open and a more menu', () => {
   assert.match(card, /data-hub="recent-actions"/)
   assert.match(card, /data-hub="recent-open"/)
-  assert.match(card, /label: 'Reveal in folder'/)
-  assert.match(card, /label: 'Remove from Home'/)
+  assert.match(card, /homeCardMenuItems/)
+  assert.match(card, /ContextMenu/)
   assert.doesNotMatch(card, /label: 'Duplicate/)
 })
 
@@ -23,6 +23,9 @@ test('Remove from Home asks once and does not delete the file', () => {
   assert.match(card, /REMOVE_FROM_HOME_CONFIRM/)
   assert.match(card, /ConfirmDialog/)
   assert.match(hub, /removeProjectFromHome/)
+  assert.match(hub, /onRenameRecent/)
+  assert.match(hub, /onAddPassword/)
+  assert.match(hub, /onLockNow/)
 })
 
 test('the actions show on hover and keyboard focus', () => {

@@ -1,18 +1,21 @@
 /**
  * One Home recent/pinned project card: still preview, hover play (music / music video),
- * context menu Remove from Home (UX-home-project-card-previews).
+ * ⋯ / context menu (password, rename, lock, Remove from Home).
  */
 import { useEffect, useRef, useState } from 'react'
 import { RECENT_KIND_LABEL, recentKind, recentMetaLine, type RecentMeta } from '../../../shared/recentMeta'
 import { HOME_HOVER_DELAY_MS, homeHoverAllowed, type HomePreviewKind } from '../../../shared/projectPreview'
 import { REMOVE_FROM_HOME_CONFIRM } from '../../../shared/homeProjects'
+import { projectNameProblem } from '../../../shared/projectName'
 import type { WorkspaceMode } from '../../../shared/workspaceMode'
 import { homeHoverController, type HoverTarget } from '../hover/hoverPreview'
 import { getMonitor, monitorGain } from '../preview/monitor'
 import { mediaUrl } from '../util'
 import { Button, IconButton } from '../ui'
 import { Menu } from './Menu'
+import { ContextMenu } from './ContextMenu'
 import { ConfirmDialog } from './JobsCleanup'
+import { homeCardMenuItems, homeCardProtectState, type HomeCardProtectState } from './homeCardMenu'
 
 const KIND_COLOR: Record<WorkspaceMode, string> = { music: 'var(--accent-2)', combined: 'var(--brand-text-violet)', video: 'var(--hub-video-chip)' }
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
@@ -30,12 +33,23 @@ export interface HubRecentCardProps {
   cover?: string
   playUrl?: string | null
   locked?: boolean
+  /** Absolute path of the project open in this window (Continue), if any. */
+  openFile?: string | null
+  /** True when the open project has its own password and is unlocked here. */
+  openProtected?: boolean
+  /** True when the open project is locked in this window. */
+  openLocked?: boolean
   coversLoading: boolean
   homeHoverPref: 'on' | 'off' | undefined
   quiet: boolean
   onOpen: (file: string) => void
   onReveal: (file: string) => void
   onRemoveFromHome: (file: string) => void
+  onRename: (file: string, name: string) => Promise<{ error: string; suggestion?: string } | null>
+  onAddPassword: (file: string) => void
+  onChangePassword: (file: string) => void
+  onRemovePassword: (file: string) => void
+  onLockNow: (file: string) => void
   favourite: boolean
   onToggleFavourite: () => void
   /** Real health from a Today/next-step snapshot; omitted when the project was never inspected. */
@@ -48,19 +62,34 @@ export function HubRecentCard({
   cover,
   playUrl,
   locked = false,
+  openFile = null,
+  openProtected = false,
+  openLocked = false,
   coversLoading,
   homeHoverPref,
   quiet,
   onOpen,
   onReveal,
   onRemoveFromHome,
+  onRename,
+  onAddPassword,
+  onChangePassword,
+  onRemovePassword,
+  onLockNow,
   favourite,
   onToggleFavourite,
   health
 }: HubRecentCardProps): React.JSX.Element {
   const kind = recentKind(recentMeta, file) as HomePreviewKind
+  const protect: HomeCardProtectState = homeCardProtectState({ locked, file, openFile, openProtected, openLocked })
   const [recording, setRecording] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null)
+  const [renaming, setRenaming] = useState(false)
+  const [renameText, setRenameText] = useState(stem(file))
+  const [renameProblem, setRenameProblem] = useState<string | null>(null)
+  const [renameBusy, setRenameBusy] = useState(false)
+  const renameRef = useRef<HTMLInputElement>(null)
   const [playing, setPlaying] = useState(false)
   const mediaRef = useRef<HTMLVideoElement | HTMLAudioElement | null>(null)
   const targetRef = useRef<HoverTarget | null>(null)
@@ -112,6 +141,12 @@ export function HubRecentCard({
     }
   }, [playUrl])
 
+  useEffect(() => {
+    if (!renaming) return
+    renameRef.current?.focus()
+    renameRef.current?.select()
+  }, [renaming])
+
   const onEnter = (): void => {
     if (!allowHover || !targetRef.current) return
     homeHoverController(HOME_HOVER_DELAY_MS).enter(targetRef.current)
@@ -120,12 +155,64 @@ export function HubRecentCard({
     if (targetRef.current) homeHoverController(HOME_HOVER_DELAY_MS).stop(targetRef.current)
   }
 
-  const openMenu = (): void => setConfirmRemove(true)
+  const startRename = (): void => {
+    if (protect === 'locked') return
+    setRenameText(stem(file))
+    setRenameProblem(null)
+    setRenaming(true)
+  }
+
+  const cancelRename = (): void => {
+    setRenaming(false)
+    setRenameProblem(null)
+    setRenameBusy(false)
+  }
+
+  const commitRename = async (): Promise<void> => {
+    if (renameBusy) return
+    const next = renameText.trim()
+    if (next === stem(file)) {
+      cancelRename()
+      return
+    }
+    const local = projectNameProblem(next)
+    if (local) {
+      setRenameProblem(local)
+      renameRef.current?.focus()
+      return
+    }
+    setRenameBusy(true)
+    const res = await onRename(file, next).catch((err: Error) => ({ error: err.message }))
+    setRenameBusy(false)
+    if (res) {
+      setRenameProblem(res.error)
+      renameRef.current?.focus()
+      return
+    }
+    cancelRename()
+  }
+
+  const menuHandlers = {
+    onReveal: () => onReveal(file),
+    onRemove: () => setConfirmRemove(true),
+    onRename: startRename,
+    onAddPassword: () => onAddPassword(file),
+    onChangePassword: () => onChangePassword(file),
+    onRemovePassword: () => onRemovePassword(file),
+    onLockNow: () => onLockNow(file)
+  }
+  const menuItems = homeCardMenuItems(protect, menuHandlers)
+
+  const openContext = (e: { clientX: number; clientY: number; preventDefault: () => void }): void => {
+    e.preventDefault()
+    setCtx({ x: e.clientX, y: e.clientY })
+  }
 
   const onCardKeyDown = (e: React.KeyboardEvent): void => {
     if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
       e.preventDefault()
-      openMenu()
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+      setCtx({ x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) })
     }
   }
 
@@ -133,7 +220,7 @@ export function HubRecentCard({
   const src = playUrl ? (playUrl.startsWith('data:') || playUrl.startsWith('media:') || playUrl.startsWith('blob:') ? playUrl : mediaUrl(playUrl)) : null
 
   return (
-    <li className="hub-recent-item" data-hub-locked={locked ? '1' : undefined}>
+    <li className="hub-recent-item" data-hub-locked={locked ? '1' : undefined} data-hub-protect={protect}>
       <button /* qa-ui-allow: Home project card tile (preview + meta), a layout surface not a plain button */
         className={`hub-recent-card${locked ? ' hub-recent-locked' : ''}`}
         data-hub="recent"
@@ -141,10 +228,7 @@ export function HubRecentCard({
         onClick={() => onOpen(file)}
         onPointerEnter={onEnter}
         onPointerLeave={onLeave}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          openMenu()
-        }}
+        onContextMenu={openContext}
         onKeyDown={onCardKeyDown}
       >
         <span className="hub-recent-frame">
@@ -164,10 +248,47 @@ export function HubRecentCard({
               {health.tone === 'ok' ? `✓ ${health.label}` : `⚠ ${health.label}`}
             </span>
           )}
+          {(protect === 'locked' || protect === 'unlocked') && (
+            <span className="hub-lock-badge" data-hub="lock-badge" title={protect === 'locked' ? 'Locked' : 'Password protected'}>
+              {protect === 'locked' ? 'Locked' : 'Protected'}
+            </span>
+          )}
         </span>
-        <span className="hub-recent-name">{stem(file)}</span>
+        {!renaming && <span className="hub-recent-name">{stem(file)}</span>}
         <span className="hub-recent-meta">{recentMetaLine(recentMeta, file, Date.now())}</span>
       </button>
+      {renaming && (
+        <span className="name-edit hub-recent-rename" data-hub="recent-rename">
+          <input /* qa-ui-allow: inline Rename… on Home project card title */
+            ref={renameRef}
+            className="project-name-input"
+            aria-label="Project name"
+            aria-invalid={!!renameProblem}
+            value={renameText}
+            readOnly={renameBusy}
+            size={Math.max(8, Math.min(40, renameText.length + 1))}
+            onChange={(e) => {
+              setRenameText(e.target.value)
+              setRenameProblem(null)
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                void commitRename()
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                cancelRename()
+              }
+            }}
+            onBlur={(e) => {
+              if (e.relatedTarget instanceof HTMLElement && e.relatedTarget.closest('.hub-recent-rename')) return
+              if (!renameBusy) cancelRename()
+            }}
+          />
+          {renameProblem && <span className="muted small">{renameProblem}</span>}
+        </span>
+      )}
       <div className="hub-recent-actions" data-hub="recent-actions">
         <Button kind="primary" data-hub="recent-open" title={`Open ${stem(file)}`} onClick={() => onOpen(file)}>
           Open
@@ -178,10 +299,7 @@ export function HubRecentCard({
           title="More actions"
           align="right"
           label="⋯"
-          items={[
-            { label: 'Reveal in folder', onSelect: () => onReveal(file) },
-            { label: 'Remove from Home', title: 'The project file is not deleted', onSelect: () => setConfirmRemove(true) }
-          ]}
+          items={menuItems}
         />
       </div>
       <IconButton
@@ -193,6 +311,7 @@ export function HubRecentCard({
       >
         {favourite ? '★' : '☆'}
       </IconButton>
+      {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={menuItems} onClose={() => setCtx(null)} />}
       {confirmRemove && (
         <ConfirmDialog
           title="Remove from Home"

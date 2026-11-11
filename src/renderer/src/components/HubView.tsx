@@ -98,11 +98,21 @@ interface Props {
   playUrls?: Readonly<Record<string, string>>
   /** Password-locked projects (plain black card; no preview / hover). */
   lockedFiles?: ReadonlySet<string> | readonly string[]
+  /** Open project has its own password (unlocked in this window). */
+  openProtected?: boolean
+  /** Open project is locked in this window. */
+  openLocked?: boolean
   onOpenRecent: (file: string) => void
   /** Shows the project file in Explorer. */
   onRevealRecent: (file: string) => void
   /** Opens a project file from disk and pins it to Home (existing import/open path). */
   onAddFromComputer?: () => void
+  /** Inline rename via the existing project.rename path. */
+  onRenameRecent: (file: string, name: string) => Promise<{ error: string; suggestion?: string } | null>
+  onAddPassword: (file: string) => void
+  onChangePassword: (file: string) => void
+  onRemovePassword: (file: string) => void
+  onLockNow: (file: string) => void
   /** A project is open in the workspace: offers Continue. */
   continueName: string | null
   /** Absolute path of the open project (for resume position lookup). */
@@ -806,9 +816,16 @@ export function HubView({
   covers,
   playUrls = {},
   lockedFiles,
+  openProtected = false,
+  openLocked = false,
   onOpenRecent,
   onRevealRecent,
   onAddFromComputer,
+  onRenameRecent,
+  onAddPassword,
+  onChangePassword,
+  onRemovePassword,
+  onLockNow,
   continueName,
   continueFile = null,
   continueCover = null,
@@ -1046,12 +1063,20 @@ export function HubView({
                     cover={covers[f]}
                     playUrl={playUrls[f]}
                     locked={locked.has(f)}
+                    openFile={continueFile}
+                    openProtected={openProtected}
+                    openLocked={openLocked}
                     coversLoading={coversLoading}
                     homeHoverPref={homeHoverPreview}
                     quiet={quiet}
                     onOpen={onOpenRecent}
                     onReveal={onRevealRecent}
                     onRemoveFromHome={(file) => removeProjectFromHome(userName, file)}
+                    onRename={onRenameRecent}
+                    onAddPassword={onAddPassword}
+                    onChangePassword={onChangePassword}
+                    onRemovePassword={onRemovePassword}
+                    onLockNow={onLockNow}
                     favourite={favs.includes(f)}
                     onToggleFavourite={() => toggleHubFavourite(userName, f)}
                     health={health}
