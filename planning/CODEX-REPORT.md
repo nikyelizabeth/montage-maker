@@ -1,16 +1,17 @@
-# CODEX-REPORT: PROTO-live-frame-sharing-spout
+# CODEX-REPORT: DAW-GAP-MT1-meter-engine
 
 Agent: claude-opus
 Result: done
 
-Journey status: no journey stage changes (prototype + design only; shipped app untouched).
+Journey status: no journey stage changes (native engine + protocol only; no UI consumer yet — MT2).
 
-Clean-room Spout2-protocol sender/receiver prototype (planning/app/checks/spout-proto/, D3D11, separate processes) measured on RTX 4080:
-1080p60 and 2160p60, direct and via the Electron NT-handle bridge, 360 frames each, 0 gaps, 0 bad stamps; GPU share copy 0.01 ms (1080p) /
-~0.05 ms (4K) per frame; latency median 1.3-1.6 ms (p95 <= 2.8 ms). CPU readback baseline 1.48 ms (1080p) / 7.60 ms (4K) per frame.
-Test: spout-bench.test.mjs tests 1 pass 1 fail 0. OBS receive untested (OBS installed without Spout2 plugin; nothing installed).
-
-Design: planning/design/LIVE-FRAME-SHARING.md (helper process `mm-frame-share`, vendor SpoutDX, privacy defaults, audio options, NDI/virtual camera/Syphon relation).
-Recommended slot: 1.7.0 Live Studio core. Licence row C9 in docs/legal/LICENCE-ACTIONS.md.
-Follow-up (gated, new helper process): planning/queue-gated/3514pb-FEATURE-share-picture-spout.md.
-Full report: planning/reports/PROTO-live-frame-sharing-spout.md.
+Own-code BS.1770-4 / EBU R128 meter (native/audio-service/src/Loudness.h: M/S/I/LRA, 4x true peak) fed by a lock-free master
+tap (MeterTap.h; the audio thread only copies its output, whole blocks dropped and counted under back-pressure). Protocol 11:
+loudnessTap / loudnessRead / loudnessReset and `loudness` in the meters event.
+Tech 3341 cases 1-5 max error 0.055 LU (also 44.1/96/192 kHz), Tech 3342 LRA cases 1-4 error 0.000 LU, true peak 10 cases max
+0.006 dB; FFmpeg ebur128 cross-check meets the same expectations. QUIET soak 120 s @128: analysis off 0 misses / 0 overruns,
+analysis on 0 / 0, 0 tap drops.
+Tests: npm test 3782 (3779 pass, 0 fail, 3 skipped); test:native 83 (82 pass, 0 fail, 1 skipped); test:rt and test:loudness
+ALL PASSED; typecheck, build, build:native ok.
+Manager: delete planning/QUIET (finished; move was refused).
+Full report: planning/reports/DAW-GAP-MT1-meter-engine.md.

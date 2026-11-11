@@ -3,6 +3,7 @@
 //   mm-rt-test.exe soak <s>   paced run of <s> seconds at 4 buffer sizes; prints xrun (deadline miss) and CPU numbers
 // A global operator new counts allocations made while a "real-time" guard is active: render() must make none.
 #include "../src/OfflineRender.h"
+#include "../src/Loudness.h"
 #include "../src/RtEngine.h"
 #include "../src/RtThread.h"
 
@@ -528,6 +529,7 @@ private:
 // step > 1 ms during which the thread ran < 20 % of the time), spin-running (a long step with the thread running: should not
 // happen), catch-up (no wait at all: the block was already due because an earlier block started late). `affinity=last` pins the pacer thread to the last logical CPU, `affinity=not0` to every CPU but CPU 0.
 static bool gGaps = false;
+static bool gLoudness = false; // DAW-GAP-MT1: soak/soakbuf with the master tap on and a loudness analyser thread draining it
 static const char* gAffinity = nullptr;
 #ifdef _WIN32
 struct GapRecord { double atS, lateUs, wakeLateUs, stepUs, stepRanUs; int cpuBefore, cpuAfter; const char* cls; };
@@ -616,6 +618,25 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
         pacer.lock (e);
         std::atomic<bool> stopP { false };
         std::thread prod ([&] { int i = 0; while (! stopP) { ParamUpdate u; u.gain = 0.4f + 0.1f * (float) (i++ % 5); c.setTrack ("t3", u); std::this_thread::sleep_for (std::chrono::milliseconds (10)); } });
+        // DAW-GAP-MT1 `loudness`: the audio thread copies its output into the tap; this thread drains it every 20 ms into the
+        // BS.1770 meter, as the service's control thread does (there every tick, at least every 100 ms).
+        mmloud::Meter loud; loud.prepare (sr);
+        uint64_t loudFrames = 0;
+        std::thread analyser;
+        if (gLoudness)
+        {
+            e.enableMasterTap (true);
+            analyser = std::thread ([&] {
+                std::vector<float> buf (2 * 8192);
+                for (;;)
+                {
+                    const bool last = stopP.load();
+                    for (int n; (n = e.masterTap.read (buf.data(), 8192)) > 0;) { loud.process (buf.data(), n); loudFrames += (uint64_t) n; }
+                    if (last) break;
+                    std::this_thread::sleep_for (std::chrono::milliseconds (20));
+                }
+            });
+        }
         std::vector<float> l ((size_t) bs), r ((size_t) bs);
         const double period = (double) bs / sr;
         const long long total = (long long) (seconds * sr / bs);
@@ -733,9 +754,18 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
             if (std::chrono::steady_clock::now() > nextDue) ++misses;
         }
         stopP = true; prod.join();
+        if (analyser.joinable()) analyser.join();
         const auto s = e.stats();
         std::printf ("SOAK %4d frames: %d s, 16 tracks sine + loop: deadline misses (xruns) %lld, callback overruns %llu, cpu avg %.2f%%, cpu peak %.2f%%, late commands %llu\n",
                      bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
+        if (gLoudness)
+        {
+            const auto lr = loud.read();
+            std::printf ("SOAKLOUD %4d frames: analysis on: %llu frames analysed, tap drops %llu blocks (%llu frames), integrated %.2f LUFS, short-term %.2f LUFS, LRA %.2f LU, true peak %.2f dBTP\n",
+                         bs, (unsigned long long) loudFrames, (unsigned long long) e.masterTap.drops.load(), (unsigned long long) e.masterTap.droppedFrames.load(),
+                         lr.integrated, lr.shortTerm, lr.lra, mmloud::dbOf (std::max (lr.truePeak[0], lr.truePeak[1])));
+        }
+        else std::printf ("SOAKLOUD %4d frames: analysis off\n", bs);
         std::printf ("SOAKRAM %4d frames: working set start %.1f MB, max %.1f MB, end %.1f MB\n", bs, ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
         printStalls ("SOAKSTALL", e);
 #ifdef _WIN32
@@ -1803,7 +1833,7 @@ int main (int argc, char** argv)
 {
     // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: long soaks show progress, a crash still shows how far the run got
-    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0` (soak/soakbuf only).
+    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0`, `loudness` (soak/soakbuf only).
     bool rtSetup = true;
     while (argc >= 3)
     {
@@ -1812,6 +1842,7 @@ int main (int argc, char** argv)
         else if (last.rfind ("spin", 0) == 0 && last.size() > 4) gSpinUs = std::atol (last.c_str() + 4);
         else if (last == "pacer=event") gEventPacer = true;
         else if (last == "gaps") gGaps = true;
+        else if (last == "loudness") gLoudness = true;
         else if (last == "affinity=last") gAffinity = "last";
         else if (last == "affinity=not0") gAffinity = "not0";
         else break;

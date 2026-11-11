@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) DAW-GAP-MT1 cp3 (cp1+cp2 = c20b1bd3)
-Done: cp1 (own code, DEPENDENCIES + THIRD-PARTY-AUDIO rows), cp2 (Loudness.h M/S/I/LRA/TP + MeterTap.h master tap; mm-loudness-test ALL PASSED), cp3 (protocol 11 loudnessTap/Read/Reset, `loudness` in meters, drops counted; audioLoudnessNative flood test passes)
-Next action: cp4 QUIET soak analysis-on @128 (mm-rt-test soakbuf option `loudness`), then full npm test + build, report.
+Last commit: (this commit) DAW-GAP-MT1 cp4 + report (cp1+cp2 = c20b1bd3, cp3 = d9f2be4b)
+Done: cp1, cp2, cp3, cp4 (QUIET soak 120 s @128: off 0 misses/0 overruns, on 0/0, 0 tap drops); ffmpeg cross-check; report planning/reports/DAW-GAP-MT1-meter-engine.md
+Next action: none (task done). Manager: move stale planning/QUIET to planning/_to_delete/.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task (PROPOSED â€” not queued; 3495z / manager promote)
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-GAP-MT1-meter-engine
