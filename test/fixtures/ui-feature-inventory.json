@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 222,
-    "menuEntries": 176,
+    "commands": 223,
+    "menuEntries": 177,
     "withShortcut": 92,
     "localShortcuts": 86,
     "commandSearchOnly": 48,
@@ -1699,6 +1699,43 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Export > Timeline for other editors…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "file.sendTimeline",
+      "label": "Send timeline to…",
+      "shortLabel": "Send timeline",
+      "category": "File",
+      "menus": [
+        "File > Export > Send timeline to…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setSendTimeline",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Export > Send timeline to…",
       "secondaryAccess": [
         "Ctrl K"
       ],

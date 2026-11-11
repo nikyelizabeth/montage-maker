@@ -317,6 +317,11 @@ const api = {
   /** Timeline interchange: main asks where to save (.otio / .xml / .edl) and refuses protected projects. */
   exportTimeline: (p: Project, protectedBy: string | null, name: string, preferred?: 'otio' | 'edl' | 'fcpxml'): Promise<unknown> =>
     ipcRenderer.invoke('interchange:export', p, protectedBy, name, preferred ?? null),
+  /** Editors found on this computer (ids and names only). */
+  timelineApps: (): Promise<unknown> => ipcRenderer.invoke('interchange:apps'),
+  /** Saves the timeline for one of `timelineApps`, starts it and shows the file. */
+  sendTimeline: (p: Project, protectedBy: string | null, name: string, appId: string): Promise<unknown> =>
+    ipcRenderer.invoke('interchange:send', p, protectedBy, name, appId),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
   sampleExport: (p: Project, request: ExportRequest | null): Promise<SampleReply> => ipcRenderer.invoke('estimate:sample', p, request),
   cancelSample: (): Promise<void> => ipcRenderer.invoke('estimate:cancelSample'),

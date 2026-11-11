@@ -102,7 +102,8 @@ import { focusClipField, focusPanLaw } from './components/music/focusFields'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
-import { exportTimelineFile } from './store/timelineInterchange'
+import { exportTimelineFile, sendTimelineTo } from './store/timelineInterchange'
+import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { PluginBrowser } from './components/music/PluginBrowser'
@@ -334,6 +335,7 @@ export default function App(): React.JSX.Element {
   const [showPlugins, setShowPlugins] = useState(false)
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
+  const [sendTimeline, setSendTimeline] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -1999,6 +2001,7 @@ export default function App(): React.JSX.Element {
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
     'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
     'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
+    'file.sendTimeline': { run: () => setSendTimeline(true) },
     // Keys for these live in the Arrangement (local); App bindings are the menu + Command Search path to the same edit.
     'music.splitClip': { run: () => noticeIfRefused(runClipEdit('split')) },
     'music.deleteClips': { run: () => noticeIfRefused(runDeleteSelectedClips()) },
@@ -2871,6 +2874,15 @@ export default function App(): React.JSX.Element {
         />
       )}
       {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
+      {sendTimeline && (
+        <SendTimelineDialog
+          onClose={() => setSendTimeline(false)}
+          onPick={(a) => {
+            setSendTimeline(false)
+            void sendTimelineTo(a.id).then((o) => o && setMidiFile({ title: `Send timeline to ${a.name}`, outcome: o }))
+          }}
+        />
+      )}
       {showAudioSetup && (
         <UiDialog
           title="Audio device setup"

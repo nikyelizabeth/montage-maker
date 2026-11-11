@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11T00:00 by claude-opus)
-Last commit: (this commit) FEATURE-timeline-interchange cp2 (cp1 = 9a682ef5)
-Done: CP1 (model + writers), CP2 (`interchange:export` IPC, preload `exportTimeline`, command `file.exportTimeline` in File › Export, result via MidiFileDialog; fixtures: command map doc, shortcut snapshot, ui inventory)
-Next action: CP3 — "Send to…" detection of installed editors (Resolve, Premiere, Media Encoder, HandBrake) + launch with the saved timeline.
+Last commit: (this commit) FEATURE-timeline-interchange cp3 (cp1 = 9a682ef5, cp2 = 3878733d)
+Done: CP1 (model + writers), CP2 (`interchange:export`, `file.exportTimeline`), CP3 (`sendTo.ts` detection, `interchange:apps`/`interchange:send`, `file.sendTimeline` + SendTimelineDialog; encoders detected but not offered yet)
+Next action: CP4 — docs/help page (translates / doesn't table), AAF SDK + Pro Tools Scripting SDK evaluation, full npm test + build, report, follow-up queue file (round-trip import in Resolve, harness shots + UIREVIEW, encoders/CineForm intermediate).
 Failing: none
 Files in progress (uncommitted): none
 

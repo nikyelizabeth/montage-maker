@@ -4,6 +4,7 @@ import { buildInterchange, defaultTimelineName, formatForFile } from '../src/mai
 import { interchangeTimeline } from '../src/main/interchange/model'
 import { markerColour, writeOtio } from '../src/main/interchange/otio'
 import { fcpXmlLimits } from '../src/main/interchange/fcpxml'
+import { findSendApps, isSendAppId } from '../src/main/interchange/sendTo'
 import { rateOf, timecode, toFrames } from '../src/main/interchange/time'
 import type { Arrangement, ClipInstance } from '../src/shared/montage/model'
 import { normalizePanels } from '../src/shared/project'
@@ -210,6 +211,31 @@ test('save dialog: extension picks the format, names are made safe', () => {
   assert.equal(formatForFile('C:/x.y/Cut'), 'otio')
   assert.equal(defaultTimelineName('My: "cut"?'), 'My cut')
   assert.equal(defaultTimelineName(null), 'Montage')
+})
+
+test('send to: finds Resolve, the newest Premiere / Media Encoder and HandBrake in Program Files', () => {
+  const PF = 'C:\\Program Files'
+  const files = new Set([
+    `${PF}\\Blackmagic Design\\DaVinci Resolve\\Resolve.exe`,
+    `${PF}\\Adobe\\Adobe Premiere Pro 2024\\Adobe Premiere Pro.exe`,
+    `${PF}\\Adobe\\Adobe Premiere Pro 2025\\Adobe Premiere Pro.exe`,
+    `${PF}\\Adobe\\Adobe Media Encoder 2024\\Adobe Media Encoder.exe`,
+    `${PF}\\HandBrake\\HandBrake.exe`
+  ])
+  const fs = {
+    exists: (p: string) => files.has(p),
+    list: (d: string) => (d === `${PF}\\Adobe` ? ['Adobe Photoshop 2023', 'Adobe Premiere Pro 2024', 'Adobe Premiere Pro 2025', 'Adobe Media Encoder 2024'] : [])
+  }
+  const apps = findSendApps({ ProgramFiles: PF }, fs)
+  assert.deepEqual(apps.map((a) => [a.id, a.kind, a.format ?? null]), [
+    ['resolve', 'editor', 'otio'],
+    ['premiere', 'editor', 'fcpxml'],
+    ['mediaEncoder', 'encoder', null],
+    ['handbrake', 'encoder', null]
+  ])
+  assert.equal(apps[1].exe, `${PF}\\Adobe\\Adobe Premiere Pro 2025\\Adobe Premiere Pro.exe`)
+  assert.deepEqual(findSendApps({ ProgramFiles: 'D:\\None' }, { exists: () => false, list: () => [] }), [])
+  assert.ok(isSendAppId('resolve') && !isSendAppId('C:\\evil.exe'))
 })
 
 test('marker colours map to the nearest OTIO colour', () => {

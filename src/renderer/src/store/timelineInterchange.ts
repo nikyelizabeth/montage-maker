@@ -2,9 +2,9 @@ import type { MidiFileOutcome } from './midiFiles'
 import { getState } from './project'
 
 /**
- * File > Export > Timeline for other editors… (FEATURE-timeline-interchange). Main shows the save
- * dialog, picks OTIO / FCP 7 XML / EDL from the chosen extension and writes the file; this lists what
- * the format doesn't carry so nothing is dropped silently. `null` = cancelled.
+ * File > Export > Timeline for other editors… and Send timeline to… (FEATURE-timeline-interchange).
+ * Main shows the save dialog, picks OTIO / FCP 7 XML / EDL from the chosen extension and writes the
+ * file; this lists what the format doesn't carry so nothing is dropped silently. `null` = cancelled.
  */
 type Reply = {
   ok?: boolean
@@ -14,14 +14,25 @@ type Reply = {
   notTranslated?: string[]
   offline?: { protected: number; missing: number; removed: number }
   tracks?: { video: number; audio: number }
+  app?: string
+  importHint?: string
+}
+
+export interface TimelineApp {
+  id: string
+  name: string
+  importHint?: string
 }
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 
-export async function exportTimelineFile(): Promise<MidiFileOutcome | null> {
+function current(): { project: ReturnType<typeof getState>['project']; protectedBy: string | null; name: string } {
   const { project, protection, filePath } = getState()
   const name = (filePath ?? '').split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'Montage'
-  const r = (await window.api.exportTimeline(project, protection?.id ?? null, name)) as Reply | undefined
+  return { project, protectedBy: protection?.id ?? null, name }
+}
+
+function outcome(r: Reply | undefined): MidiFileOutcome | null {
   if (r?.cancelled) return null
   if (!r?.ok) return { ok: false, message: r?.error ?? "The timeline couldn't be saved.", warnings: [] }
   const warnings = [...(r.notTranslated ?? [])]
@@ -31,9 +42,24 @@ export async function exportTimelineFile(): Promise<MidiFileOutcome | null> {
   if (off?.removed) warnings.push(`${plural(off.removed, 'clip')} whose file was removed from the project`)
   const file = (r.file ?? '').split(/[\\/]/).pop()
   const t = r.tracks
-  return {
-    ok: true,
-    message: `Saved ${file}${t ? ` (${plural(t.video, 'video track')}, ${plural(t.audio, 'sound track')})` : ''}. Open it in your editor; the media files are linked where they are now.`,
-    warnings
-  }
+  const saved = `Saved ${file}${t ? ` (${plural(t.video, 'video track')}, ${plural(t.audio, 'sound track')})` : ''}.`
+  const next = r.app
+    ? ` ${r.app} is starting: choose ${r.importHint ?? 'Import'} there and pick this file (it is shown in Explorer).`
+    : ' Open it in your editor; the media files are linked where they are now.'
+  return { ok: true, message: saved + next, warnings }
+}
+
+export async function exportTimelineFile(): Promise<MidiFileOutcome | null> {
+  const c = current()
+  return outcome((await window.api.exportTimeline(c.project, c.protectedBy, c.name)) as Reply | undefined)
+}
+
+export async function timelineApps(): Promise<TimelineApp[]> {
+  const list = (await window.api.timelineApps()) as unknown
+  return Array.isArray(list) ? (list as TimelineApp[]).filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string') : []
+}
+
+export async function sendTimelineTo(appId: string): Promise<MidiFileOutcome | null> {
+  const c = current()
+  return outcome((await window.api.sendTimeline(c.project, c.protectedBy, c.name, appId)) as Reply | undefined)
 }

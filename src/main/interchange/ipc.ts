@@ -6,8 +6,11 @@
  *    (.otio / .xml / .edl) picks the format. Refused for password-protected projects and while app
  *    encryption is on (the file is plain text and lists file names), as for MIDI export.
  */
+import { spawn } from 'node:child_process'
+import { existsSync, readdirSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
-import { app, BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
+import { findSendApps, isSendAppId, type SendApp } from './sendTo'
 import { normalizeProject } from '../../shared/montage/migrate'
 import { testHooksOn } from '../../shared/testHooks'
 import type { Project } from '../../shared/types'
@@ -32,8 +35,23 @@ export interface TimelineExportReply {
   tracks?: { video: number; audio: number }
 }
 
-export function registerInterchangeIpc(handle: Handle): void {
-  handle('interchange:export', async (e, raw: unknown, protectedBy: unknown, name: unknown, preferred: unknown): Promise<TimelineExportReply> => {
+/** Installed apps, looked up once per run (installs rarely change while the app is open). */
+let apps: SendApp[] | null = null
+function sendApps(): SendApp[] {
+  apps ??= findSendApps(process.env, {
+    exists: (p) => existsSync(p),
+    list: (dir) => {
+      try {
+        return readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+      } catch {
+        return []
+      }
+    }
+  })
+  return apps
+}
+
+async function saveTimeline(e: unknown, raw: unknown, protectedBy: unknown, name: unknown, preferred: unknown, title: string): Promise<TimelineExportReply> {
     if (protectedBy || activeAudioProtectionDomain()) return { ok: false, error: PROTECTED_TIMELINE_REFUSAL }
     let project: Project
     try {
@@ -49,7 +67,7 @@ export function registerInterchangeIpc(handle: Handle): void {
     if (hooks() && process.env['MM_TEST_SAVE_TIMELINE']) file = process.env['MM_TEST_SAVE_TIMELINE']
     else {
       const res = await dialog.showSaveDialog(win(e)!, {
-        title: 'Export timeline for other editors',
+        title,
         defaultPath: `${base}.${INTERCHANGE_FORMATS[first].ext}`,
         filters: order.map((f) => ({ name: INTERCHANGE_FORMATS[f].label, extensions: [INTERCHANGE_FORMATS[f].ext] }))
       })
@@ -66,5 +84,41 @@ export function registerInterchangeIpc(handle: Handle): void {
       return { ok: false, error: `The timeline couldn't be saved: ${(err as Error).message}` }
     }
     return { ok: true, file, format, notTranslated: r.notTranslated, offline: r.offline, tracks: r.tracks }
+}
+
+export function registerInterchangeIpc(handle: Handle): void {
+  handle('interchange:export', (e, raw: unknown, protectedBy: unknown, name: unknown, preferred: unknown) =>
+    saveTimeline(e, raw, protectedBy, name, preferred, 'Export timeline for other editors')
+  )
+  /** Editors found on this computer: ids and names only (the program paths stay here). */
+  handle('interchange:apps', () =>
+    sendApps()
+      .filter((a) => a.kind === 'editor')
+      .map((a) => ({ id: a.id, name: a.name, format: a.format, importHint: a.importHint }))
+  )
+  /** Saves the timeline in the editor's best format, starts the editor and shows the file in Explorer. */
+  handle('interchange:send', async (e, raw: unknown, protectedBy: unknown, name: unknown, appId: unknown): Promise<TimelineExportReply & { app?: string; importHint?: string }> => {
+    const target = isSendAppId(appId) ? sendApps().find((a) => a.id === appId && a.kind === 'editor') : undefined
+    if (!target) return { ok: false, error: "That editor wasn't found on this computer." }
+    const r = await saveTimeline(e, raw, protectedBy, name, target.format, `Save the timeline for ${target.name}`)
+    if (!r.ok || !r.file) return r
+    // The in-app harness never starts other programs or opens Explorer.
+    if (hooks()) return { ...r, app: target.name, importHint: target.importHint }
+    const started = await new Promise<string | null>((resolve) => {
+      try {
+        // Started with no arguments: these editors import a timeline from their own menu, not from the command line.
+        const child = spawn(target.exe, [], { detached: true, stdio: 'ignore' })
+        child.once('error', (err) => resolve(err.message))
+        child.once('spawn', () => {
+          child.unref()
+          resolve(null)
+        })
+      } catch (err) {
+        resolve((err as Error).message)
+      }
+    })
+    shell.showItemInFolder(r.file)
+    if (started) return { ...r, ok: false, error: `The timeline was saved, but ${target.name} couldn't be started: ${started}` }
+    return { ...r, app: target.name, importHint: target.importHint }
   })
 }

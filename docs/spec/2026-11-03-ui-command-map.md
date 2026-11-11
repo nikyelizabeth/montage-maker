@@ -53,6 +53,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | File | Save unencrypted copy… | `file.saveUnencrypted` | `saveProject('plain')`, only when encrypted or protected |
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
 | File | Export > Timeline for other editors… (OTIO / FCP 7 XML / EDL; refused for protected projects and while encryption is on) | `file.exportTimeline` | `App.exportTimelineFile`: `store/timelineInterchange.exportTimelineFile` (`interchange:export`, main shows the dialog; `src/main/interchange/`) |
+| File | Export > Send timeline to… (DaVinci Resolve / Premiere Pro when installed; refused for protected projects) | `file.sendTimeline` | `App.setSendTimeline` → `SendTimelineDialog` (`interchange:apps`) → `store/timelineInterchange.sendTimelineTo` (`interchange:send`: save, start the editor, show the file) |
 | File / Account menu | Save and exit | `account.saveAndExit` | `App.guard('before exiting', window.close)` — dirty-project prompt first; on save failure stays open |
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
 | Edit | Undo history… (E7; opens the History panel; Edit also has Undo ▸ / Redo ▸ dynamic lists of the last ~15 named steps) | `edit.history` | `setHistoryOpen(true)`; jump via `store.jumpTo` / `jumpHistory` |

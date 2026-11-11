@@ -40,7 +40,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('file.export'),
       { submenu: 'Import', items: [c('music.importMidi')] }, // empty (so left out) while the musicStudio flag is off
-      { submenu: 'Export', items: [c('file.exportTimeline'), c('music.exportWav'), c('music.exportMidi')] } // music rows left out while the musicStudio flag is off
+      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi')] } // music rows left out while the musicStudio flag is off
     ]
   },
   {
