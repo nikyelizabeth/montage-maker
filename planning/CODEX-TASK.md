@@ -1,39 +1,32 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) DAW-ASIO2b cp4 + report; before: e1f0de9c cp1, 5ba5cd91 cp2 + cp3 pure
-Done: cp1, cp2, cp3 pure, cp4 (harness 31/31 x 2 sizes), cp5 report + log
-Next action: none here (Status done, Result partial). Follow-up queue/3513ba-DAW-ASIO2c-roundtrip-action-and-channel-choice.md; UI review queue/3513b1 runs next. Manager: move planning/QUIET (marked ENDED).
+Last commit: see CODEX-LOG (UIREVIEW-DAW-ASIO2b-settings-audio report commit)
+Done: 1, 2, 3 (verdict FAIL, 4 medium + 9 low; fix task queue/3513b1a written)
+Next action: none in this task; runner promotes 3513b1a-FIX-DAW-ASIO2b-settings-audio-review.md
 Failing: none
-Files in progress (uncommitted): none of this task's (runner's planning/ paths stay dirty, not ours)
+Files in progress (uncommitted): none (pre-existing dirty planning/ files from runner/manager left untouched)
 
 # Task
 
 Status: done
-Output: 5ba5cd91, e1f0de9c, final commit "DAW-ASIO2b cp4"
 Model: opus
 Agents: claude-opus
-Id: DAW-ASIO2b-real-driver-roundtrip-channels-shots
+Id: UIREVIEW-DAW-ASIO2b-settings-audio
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-ASIO2-device-buffer-latency (3513, partial: report planning/reports/DAW-ASIO2-device-buffer-latency.md)
-Owns: native/audio-service/src/DeviceSession.h, native/audio-service/src/Main.cpp (ASIO paths only), native/audio-service/test/device_test.cpp, src/shared/audioDevices.ts, src/main/audioDevices.ts, src/renderer/src/components/music/AudioDeviceSetup.tsx, src/renderer/src/store/audioDriverSettings.ts, test/asioDevices.test.ts, test/native/audioAsioNative.test.ts, docs/spec/2026-11-09-asio-integration.md, docs/help/music/devices.md (+ images), planning/app/checks, planning/reports
-Must-not-touch: WASAPI behaviour (parity), release/publish scripts, saved project format (G4), RtEngine render path, release builds' JUCE_ASIO=0
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/asioDevices.test.ts test/native/audioDeviceSessionNative.test.ts test/native/audioAsioNative.test.ts; full npm test + npm run test:native + npm run build before the last commit
+Size: small
+Depends: DAW-ASIO2b-real-driver-roundtrip-channels-shots
+Owns: planning/reports/UIREVIEW-DAW-ASIO2b-settings-audio.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Finish the parts of DAW-ASIO2 (spec docs/spec/2026-11-09-asio-integration.md Â§4, Â§5, Â§10, Â§11) that need the real driver or UI evidence. Internal only: never publish/share an ASIO build (planning/legal/ASIO-STATUS.md).
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Settings â€º Audio (Audio Device Setup) after DAW-ASIO2/2b: Driver list (ASIO "not available in this build" in the default build), the ASIO fallback notice with "Use WASAPI", "Driver settingsâ€¦", "Dropouts per minute", channel names and the round-trip row.
+Targets: no mockup board exists for this screen; judge against docs/spec/ux-guidelines.md, the shared components (docs/design-system/) and the rest of Settings.
+Evidence: the shots listed in planning/reports/DAW-ASIO2b-real-driver-roundtrip-channels-shots.md (every theme, 1366x768 and 1440x900). If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>`.
 
-# Checkpoints
-1. Real driver open (QUIET mode, owner's Focusrite Scarlett Solo 3rd gen, driver "Focusrite USB ASIO"): build the internal service into %TEMP%\mm-asio-build (cmake -DMM_ENABLE_ASIO=ON -DMM_ASIO_SDK_DIR=<repo>/native/third_party/ASIO-SDK_2.3.4_2025-10-15/ASIOSDK/common; never into native/audio-service/build), run test/native/audioAsioNative.test.ts with MM_ASIO_OPEN=1 at the driver's CURRENT rate and preferred buffer (no device-setting change), then add an open/tone/close + 60 s xrun count test. Done when: the matrix row "Focusrite USB ASIO" has opens / reported latency / xruns per minute from a real run, or "untested" with the reason. Driver version: ask the owner or read it from the driver's settings window; never install/change drivers.
-2. Channel names (Â§4): listDevices for the OPEN ASIO driver returns input/output channel names (JUCE getInputChannelNames/getOutputChannelNames, max 32, max 64 chars each); Settings â€º Audio shows them for ASIO (shared Select, existing bitmask rules; first two outputs + first input default). Done when: a fake-device native test + a TS parse test pass.
-3. Measured round trip (Â§5): an explicit "Measure round tripâ€¦" action (secondary tier) that plays a short impulse, records it through a physical loopback cable the person connects, cross-correlates, and stores the result per profile + backend + driver + buffer + rate; recording compensation prefers it over the reported value; shown as "Measured" vs "Reported". Without a loopback the action reports "no loopback signal found" and stores nothing. Done when: pure correlation/storage tests pass with synthetic delayed impulses (0, 37, 480 samples, noise) and the null-device path measures the injected delay; a real loopback measurement is "untested" unless the owner connects a cable.
-4. Shots (Read them): Settings â€º Audio in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768 and 1440x900 for WASAPI (default build) and, with a test-hook state, the ASIO fallback notice + "Use WASAPI" and "Driver settingsâ€¦" rows. Store under planning/app/shots/asio2b-*.png; help image for the fallback notice. Done when: the shots are listed in the report with a difference table (no board exists for this screen: compare against docs/spec/ux-guidelines.md and the existing Settings â€º Audio).
-5. Report + log; queue/3513b1 UI review runs next.
-
-# Manager decisions (already made in DAW-ASIO2)
-- Listing NEVER loads an ASIO driver (ASIO4ALL v2 crashes its host with an access violation on load on this PC). Rates/sizes/channels come only from the open driver.
-- A driver that crashed the engine is skipped for the rest of the session (in memory only); persisting that across restarts would need a profile setting: not done; decide in this task only if cheap and validated.
-- The saved choice stays "asio" after a fallback (spec Â§9); "Use WASAPI" switches for good.
-- The Win32 message queue is pumped only while an ASIO device is open (JUCE reset timer + driver); WASAPI sessions never pump.
-- `audio.backend` = the existing saved device choice's `backend` field (per profile, validated against BACKEND_IDS); no new setting key.
-- Recording compensation already uses the driver-reported input+output latency (src/shared/music/recording.ts); the measured value replaces it only when present.
+UX check (owner philosophy 2026-11-08): duplicate controls; look-alike buttons with different behaviour; wrong priority tier (Driver settings and Measure round trip are Secondary); unclear labels; long explanation text in the working UI (owner 2026-11-08 02:29: help behind "?"/tooltips/help pages); every theme readable (all-themes gate); keyboard/focus; 1366x768 usability.
+## Checkpoints
+1. Read EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, honest UI: no control that does nothing, tokens/typography, all-themes gate).
+2. Write planning/reports/UIREVIEW-DAW-ASIO2b-settings-audio.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high/medium/low).
+3. If any high or medium difference: write ONE fix task `planning/queue/3513b1a-FIX-DAW-ASIO2b-settings-audio-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3513b, Depends: UIREVIEW-DAW-ASIO2b-settings-audio) listing every difference with the done-when (re-shoot + Read + compare). Review-loop cap: at most one fix round (CURRENT-RULES 2026-11-10 04:20). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
