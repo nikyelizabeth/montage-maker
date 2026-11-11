@@ -17,7 +17,8 @@ Source: `docs/CODEC-LICENSING.md` “Product encode/decode/container paths” pl
 | `libx264` | export, proxies, extract, demo, hardware fallback, split | **x264** |
 | `libx265` | HEVC export / HDR / split | **x265** |
 | `libvpx-vp9` / `libvpx` | WebM export, alpha proxies, split VP8 | **libvpx** |
-| `libaom-av1` | split CPU AV1 fallback (product AV1 export prefers `av1_nvenc`) | **libaom** (parity) |
+| `libsvtav1` | CPU AV1 export (owner decision 2026-11-10; used when `av1_nvenc` is not available) | **SVT-AV1** 1.8.0 (BSD-3-Clause-Clear + AOMedia Patent License 1.0; GPL-compatible) |
+| `libaom-av1` | last-resort CPU AV1 export fallback if SVT-AV1 is missing; split CPU AV1 | **libaom** (BSD-2-Clause + AOMedia Patent License 1.0) |
 | `prores_ks` | Edit master (MOV) | native |
 | `h264_nvenc` / `hevc_nvenc` / `av1_nvenc` | hardware encode | **ffnvcodec** headers + driver |
 | `h264_qsv` | Intel Quick Sync | **libvpl** (+ driver) |
@@ -114,6 +115,7 @@ Intent: `--enable-gpl --enable-version3`, static Windows executables, only the e
 --enable-libx265
 --enable-libvpx
 --enable-libaom
+--enable-libsvtav1
 --enable-libopus
 --enable-libmp3lame
 --enable-libvorbis

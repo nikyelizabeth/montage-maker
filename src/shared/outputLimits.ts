@@ -91,7 +91,7 @@ export interface OutputCheck {
 }
 
 /** What the chosen format and encoder can do at this size and frame rate. */
-export function checkOutput(f: ExportFormat, enc: EncoderKind, W: number, H: number, fps: number, cpuCodec = f.video !== 'av1'): OutputCheck {
+export function checkOutput(f: ExportFormat, enc: EncoderKind, W: number, H: number, fps: number, cpuCodec = true): OutputCheck {
   const notes: string[] = []
   const max = encoderMaxSide(f.video, enc)
   let sizeProblem: string | null = null

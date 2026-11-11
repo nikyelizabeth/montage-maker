@@ -73,8 +73,8 @@ test('encoder limits: hardware H.264 stops at 4096, HEVC/AV1 and the CPU go to 8
     assert.equal(checkOutput(exportFormat(id), 'nvenc', 8192, 4320, 30).sizeProblem, null, id)
     assert.equal(checkOutput(exportFormat(id), 'nvenc', 5120, 1440, 240).sizeProblem, null, id)
   }
-  // AV1 has no CPU encoder here.
-  assert.equal(checkOutput(exportFormat('mp4-av1'), 'nvenc', 5120, 1440, 60).cpuCanDo, false)
+  // AV1 has a CPU encoder (SVT-AV1) since the AV1 CPU option.
+  assert.equal(checkOutput(exportFormat('mp4-av1'), 'nvenc', 5120, 1440, 60).cpuCanDo, true)
 })
 
 test('rate and level limits: 5120×1440@240 fits the top levels; bigger pictures or rates get a note', () => {

@@ -234,6 +234,30 @@ build_libaom() {
   mark_done "${id}"
 }
 
+build_svt_av1() {
+  local id=svt-av1
+  if is_done "${id}"; then echo "skip ${id}"; return 0; fi
+  local dir
+  dir="$(extract_lib "${id}")"
+  echo "==> build ${id}"
+  (
+    cd "${dir}"
+    rm -rf out
+    # Encoder library only (no apps, no decoder, no tests); static, like the other libraries.
+    cmake -G "Ninja" \
+      -DCMAKE_INSTALL_PREFIX="${PREFIX}" \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_SHARED_LIBS=OFF \
+      -DBUILD_APPS=OFF \
+      -DBUILD_DEC=OFF \
+      -DBUILD_TESTING=OFF \
+      -S . -B out
+    cmake --build out --parallel "${JOBS}"
+    cmake --install out
+  )
+  mark_done "${id}"
+}
+
 build_opus() {
   local id=opus
   if is_done "${id}"; then echo "skip ${id}"; return 0; fi
@@ -388,6 +412,7 @@ build_x264
 build_x265
 build_libvpx
 build_libaom
+build_svt_av1
 build_opus
 build_lame
 build_libogg

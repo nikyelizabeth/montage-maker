@@ -213,6 +213,8 @@ const ENCODE: Record<string, [number, number]> = {
   'hevc:x264': [0.06, 0],
   'hevc:nvenc': [0.0006, 0.0012],
   'av1:nvenc': [0.0006, 0.0015],
+  /** SVT-AV1 preset 6–8: slower than x264, roughly x265 speed. */
+  'av1:x264': [0.07, 0],
   'prores:x264': [0.008, 0],
   'vp9:x264': [0.05, 0]
 }

@@ -640,7 +640,7 @@ export function defaultExportName(d = new Date()): string {
 
 /**
  * The final encoder for a format. MP4 H.264 is decided exactly as before; other formats use the job's
- * NVIDIA encoder when that combination passed its test, otherwise the CPU (AV1 has no CPU encoder).
+ * NVIDIA encoder when that combination passed its test, otherwise the CPU (AV1: SVT-AV1, libaom as fallback).
  */
 async function formatEncoder(fmt: ExportFormat, planned: EncoderRef, resolution?: string, hdr?: HdrSettings | null): Promise<EncoderRef> {
   if (fmt.id === DEFAULT_FORMAT) return fitEncoder(fmt.video, isBlocked(planned) ? CPU_ENCODER : planned, resolution)

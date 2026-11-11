@@ -8,7 +8,7 @@ import { readAppJson, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
 import { CPU_ENCODER, type CodecTest, type EncoderRef, type GpuInfo, type GpuVendor, type HardwareInfo } from '../shared/perf'
 import { codecEncoders, EXPORT_FORMATS, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
-import { audioOut, containerArgs, formatEncodeArgs, PROBE_NAMES, qsvDeviceArgs } from './encoders'
+import { audioOut, containerArgs, formatEncodeArgs, PROBE_NAMES, qsvDeviceArgs, setAv1CpuEncoder } from './encoders'
 import { defaultAudio, MIX_SOURCE, probeCodec } from '../shared/audioQuality'
 
 /**
@@ -370,7 +370,7 @@ async function runTests(gpus: GpuInfo[], gpuQueryFailed: boolean, fake: Set<stri
 // ---------- export format tests ----------
 
 /** Bump when the format test encodes change, so cached results are redone. */
-const FORMAT_TESTS_VERSION = 1
+const FORMAT_TESTS_VERSION = 2
 let formatTesting: Promise<void> | null = null
 
 /** Encodes 1 s of picture and sound in one format with one encoder and checks what came out. */
@@ -417,7 +417,14 @@ async function runFormatTests(tests: CodecTest[]): Promise<FormatTest[]> {
             : tests.filter((t) => t.role === 'encode' && t.kind === kind && t.ok).map((t) => ({ kind, testId: t.id, device: t.device, gpuName: null }))
         for (const e of refs) {
           tried++
-          const r = await formatTest(dir, f, e)
+          let r = await formatTest(dir, f, e)
+          if (!r.ok && f.video === 'av1' && kind === 'x264') {
+            // No SVT-AV1 in this FFmpeg build: try libaom as the last fallback, and keep SVT-AV1 if that fails too.
+            setAv1CpuEncoder('libaom-av1')
+            const alt = await formatTest(dir, f, e)
+            if (alt.ok) r = alt
+            else setAv1CpuEncoder('libsvtav1')
+          }
           out.push({ id: formatTestId(f.id, e.testId), format: f.id, encoder: kind, testId: e.testId, device: e.device, ...r })
           update({ formatTests: [...out] })
         }

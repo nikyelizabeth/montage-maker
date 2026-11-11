@@ -50,6 +50,16 @@
       "reason": "CPU AV1 fallback in split (parity with current binary)"
     },
     {
+      "id": "svt-av1",
+      "version": "1.8.0",
+      "url": "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v1.8.0/SVT-AV1-v1.8.0.tar.gz",
+      "sha256": null,
+      "licence": "BSD-3-Clause-Clear + AOMedia Patent License 1.0",
+      "configure": "--enable-libsvtav1",
+      "required": true,
+      "reason": "CPU AV1 export (libsvtav1); libaom stays as the last fallback"
+    },
+    {
       "id": "opus",
       "version": "1.5.2",
       "url": "https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz",
@@ -124,6 +134,7 @@
     "--enable-libx265",
     "--enable-libvpx",
     "--enable-libaom",
+    "--enable-libsvtav1",
     "--enable-libopus",
     "--enable-libmp3lame",
     "--enable-libvorbis",

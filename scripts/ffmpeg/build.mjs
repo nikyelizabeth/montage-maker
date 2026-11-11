@@ -101,7 +101,8 @@ async function download(url, dest, expectSha) {
     }
   }
   console.log(`download ${url}`)
-  const res = await fetch(url, { redirect: 'follow' })
+  // Some hosts (GitLab) refuse the default Node user agent with 406.
+  const res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'montage-mirage-ffmpeg-build/1.0 (curl-compatible)', Accept: '*/*' } })
   if (!res.ok || !res.body) {
     throw new Error(`download failed ${res.status} ${url}`)
   }

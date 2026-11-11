@@ -12,7 +12,7 @@ Audit2026-11-06 (CL-1/2). **Needs owner/legal review** before distribution decis
 | Self-built `ffprobe.exe` (3495f2) | **Same** 6.1.1-montage-mirage tree as ffmpeg.exe | Probe executable; corresponding source is the same archive |
 | ffmpeg-static / ffprobe-static npm | Dev/fallback only when self-built binaries are absent | Must not be the packaged identity after 3495f2 |
 
-Self-built binaries report `--enable-gpl --enable-version3` with libx264/libx265/libvpx/libaom/libopus/libmp3lame/libvorbis/libzimg and hardware hooks (ffnvcodec/nvenc/nvdec/cuvid, amf, libvpl, dxva2, d3d11va). Minimal enable list is in [legal/FFMPEG-COMPLIANCE.md](legal/FFMPEG-COMPLIANCE.md) and `scripts/ffmpeg/versions.json`. Corresponding source: `npm run ffmpeg:source` → attach archive per [LEGAL-ffmpeg-source-asset.md](../planning/reports/LEGAL-ffmpeg-source-asset.md). Other-platform binaries require independent inspection before release.
+Self-built binaries report `--enable-gpl --enable-version3` with libx264/libx265/libvpx/libaom/libsvtav1/libopus/libmp3lame/libvorbis/libzimg and hardware hooks (ffnvcodec/nvenc/nvdec/cuvid, amf, libvpl, dxva2, d3d11va). Minimal enable list is in [legal/FFMPEG-COMPLIANCE.md](legal/FFMPEG-COMPLIANCE.md) and `scripts/ffmpeg/versions.json`. Corresponding source: `npm run ffmpeg:source` → attach archive per [LEGAL-ffmpeg-source-asset.md](../planning/reports/LEGAL-ffmpeg-source-asset.md). Other-platform binaries require independent inspection before release.
 
 ## Product encode/decode/container paths
 
@@ -20,7 +20,7 @@ Self-built binaries report `--enable-gpl --enable-version3` with libx264/libx265
 |---|---|---|
 | H.264, MP4/MKV; proxy/segment/internal animation |Software libx264; hardware h264_nvenc/h264_qsv/h264_amf in main/encoderArgs.ts, encoders.ts, proxies/render/convert paths; opaque animated WebP conversion uses x264 |Current default behavior unchanged; intermediate encodes count too |
 | HEVC, MP4/MKV; HDR |Software libx265; hevc_nvenc where selected; main/encoderArgs.ts HDR tags/profile behavior |No new QSV/AMF HEVC route inferred from build capability |
-| AV1, MP4 |Product export uses av1_nvenc; libaom is compiled but no offered CPU AV1 export in shared/exportFormats.ts |Do not expose a software fallback merely because binary lists it |
+| AV1, MP4 |Product export uses av1_nvenc when it passes its test, otherwise CPU libsvtav1 (SVT-AV1 1.8.0, BSD-3-Clause-Clear + AOMedia Patent License 1.0), with libaom-av1 (BSD-2-Clause + AOM patent licence) only as the last fallback; main/encoderArgs.ts `av1CpuArgs`. Owner decision 2026-11-10 ("AV1 should have a CPU option") |Both libraries are GPL-compatible for the GPL FFmpeg build; no purchase, no new GPL code. AV1 patents stay a distribution question (3495f3 inventory); do not present AV1 as legally risk-free |
 | VP9, WebM |libvpx-vp9 CPU; Opus audio; convert/export/encoderArgs |8-bit product path; HDR restriction remains |
 | ProRes, MOV |FFmpeg prores_ks CPU, selected422 profiles/10-bit; encoderArgs/exportFormats |An encoder name/vendor tag is not Apple product certification |
 | AAC, MP4/M4A/MKV |FFmpeg native aac, main/convert/mix and shared/audioQuality.ts |Distinct copyright build obligations and codec patent questions |

@@ -3,6 +3,7 @@ import type { HdrSettings } from '../shared/color'
 import { hdrKeyPart, hdrMetaFor, hdrOutTags, x265OutParams } from './hdr'
 import {
   AV1_NVENC_CQ,
+  AV1_SVT_CRF,
   H264_AMF_QP,
   H264_NVENC_CQ,
   H264_QSV_QUALITY,
@@ -90,6 +91,25 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
   }
 }
 
+/** The CPU AV1 encoder in use: SVT-AV1, or libaom when the FFmpeg build has no SVT-AV1 (set by the format test). */
+export type Av1CpuEncoder = 'libsvtav1' | 'libaom-av1'
+let av1CpuEncoder: Av1CpuEncoder = 'libsvtav1'
+export const setAv1CpuEncoder = (name: Av1CpuEncoder): void => {
+  av1CpuEncoder = name
+}
+export const getAv1CpuEncoder = (): Av1CpuEncoder => av1CpuEncoder
+
+/**
+ * CPU AV1: SVT-AV1 preset 8 (fast) or 6 (quality), CRF from the quality level, 10-bit for HDR; libaom (cpu-used 6, row-mt)
+ * only as the last fallback.
+ */
+export function av1CpuArgs(o: EncodeOptions, pixFmt: string, tags: string[] = [], name: Av1CpuEncoder = av1CpuEncoder): string[] {
+  const crf = String(AV1_SVT_CRF[o.quality])
+  if (name === 'libaom-av1') return ['-c:v', 'libaom-av1', '-crf', crf, '-b:v', '0', '-cpu-used', '6', '-row-mt', '1', '-threads', String(o.threads), '-pix_fmt', pixFmt, ...tags]
+  const preset = o.preset === 'veryfast' ? '8' : '6'
+  return ['-c:v', 'libsvtav1', '-preset', preset, '-crf', crf, '-pix_fmt', pixFmt, '-svtav1-params', `lp=${o.threads}`, ...tags]
+}
+
 /**
  * The final encode for an export format. H.264 uses `videoEncodeArgs` unchanged. HEVC and AV1 use
  * NVENC when it was chosen; HEVC otherwise uses x265, ProRes and VP9 always use the CPU.
@@ -118,6 +138,7 @@ export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOption
         codec: ['-c:v', 'libx265', '-preset', o.preset === 'veryfast' ? 'fast' : 'medium', '-crf', String(X265_CRF[q]), '-pix_fmt', 'yuv420p', '-x265-params', `log-level=error:pools=${threads}`]
       }
     case 'av1':
+      if (e.kind !== 'nvenc') return { pre: [], filterSuffix: '', codec: av1CpuArgs(o, 'yuv420p') }
       return {
         pre: ['-threads', threads],
         filterSuffix: '',
@@ -163,6 +184,7 @@ function hdrFormatArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, h: HdrS
         ]
       }
     case 'av1':
+      if (e.kind !== 'nvenc') return { pre: [], filterSuffix: '', codec: av1CpuArgs(o, 'yuv420p10le', tags) }
       return {
         pre: ['-threads', threads],
         filterSuffix: '',
@@ -196,7 +218,7 @@ export function audioOut(q: AudioQuality): { file: string; args: string[] } {
  */
 export function forcedIdrArgs(codec: string[]): string[] {
   const name = codec[codec.indexOf('-c:v') + 1] ?? ''
-  if (/^(libx264|libx265|h264_nvenc|hevc_nvenc|av1_nvenc)$/.test(name)) return ['-forced-idr', '1']
+  if (/^(libx264|libx265|libsvtav1|h264_nvenc|hevc_nvenc|av1_nvenc)$/.test(name)) return ['-forced-idr', '1']
   return name === 'h264_qsv' ? ['-forced_idr', '1'] : []
 }
 

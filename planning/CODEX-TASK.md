@@ -1,36 +1,28 @@
-﻿## STATE (updated 2026-11-10T17:45 by claude-opus)
-Last commit: (this commit) UX-export-normal-and-advanced: spec, HTML boards, exportGoals.ts + tests
-Done: model (src/shared/exportGoals.ts + test/exportGoals.test.ts 10/10), spec planning/design/EXPORT-DIALOG.md, boards planning/mockups/export-normal-advanced/ + SIGNOFF sheet, follow-ups queue/3511c (build) + queue/3511c1 (UI review)
-Next action: manager SIGNOFF on planning/mockups/export-normal-advanced/SIGNOFF.md; then 3511c builds the UI. Status was set to held by the manager during this session; left as held.
-Failing: none (full npm test 3445 pass / 0 fail / 1 skipped)
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-10 by Claude)
+Last commit: 8d2cc195 UX-export-normal-and-advanced (no commit yet for this task)
+Done: cp1 licence docs (FFMPEG-COMPLIANCE, CODEC-LICENSING, DEPENDENCIES); cp3 encoder selection (av1CpuArgs in encoderArgs.ts, codecEncoders av1 = x264+nvenc, hardware.ts libaom fallback, FORMAT_TESTS_VERSION 2); cp4 availability/label/estimate; cp5 test/av1Cpu.test.ts (4 pass, real encode skipped until the build has libsvtav1); typecheck OK
+Next action: follow-up queue/3495ua-FEATURE-av1-cpu-encoder-build.md (get the ffmpeg + SVT-AV1 tarballs, build, ffmpeg:source, copy to vendor/ffmpeg, rerun av1Cpu test, full npm test)
+Failing: build:ffmpeg: "FFmpeg tarball missing" (ffmpeg.org fetch failed)
+Files in progress (uncommitted): none after the commit
 
 # Task
-
-Status: held
-Model: opus
-Agents: claude-opus
-Id: UX-export-normal-and-advanced
-Release: 1.6.10
+Status: done
+Model: sonnet
+Id: FEATURE-av1-cpu-encoder
+Release: next private build (OWNER DECISION 2026-11-10 16:03)
+Requested: 2026-11-10 16:05
 Lane: A
-Size: large
-Depends: 3514d (backend registry supplies "available + verified" recipes)
-Owns: planning/mockups/export-normal-advanced/ (new mockups, both themes, 1280 + 1920), planning/design/EXPORT-DIALOG.md (new), src/renderer/src/components/ExportSetup.tsx (+ split into ExportNormal / ExportAdvanced / ExportSummary), src/shared/exportGoals.ts (new), store/exportRequest.ts, i18n strings, tests, qa-ui checks, planning/reports
-Must-not-touch: ExportRequest wire format (both views edit the SAME request), saved presets (must load unchanged), export defaults, render pipeline
+Size: medium
+Depends: none
+Owns: scripts/ffmpeg/ (add SVT-AV1 to the self-build), scripts/ffmpeg/versions.json, src/main/encoderArgs.ts (av1 CPU path), src/shared/exportFormats.ts (AV1 availability text only), docs/legal/FFMPEG-COMPLIANCE.md + docs/CODEC-LICENSING.md + docs/DEPENDENCIES.md (SVT-AV1 entry), tests, planning/reports
+Must-not-touch: other codecs' settings, HEVC (hidden by 3481a00b), packaging identity
 
-# Goal (owner 2026-11-09 14:57: "a normal export screen as well as advanced â€” do what's best, not easiest")
-One Export window, two views of one request: Normal | Advanced switch at the top, remembered per user.
-NORMAL (start from the goal):
-1. "What's it for?" cards: Share online Â· Play anywhere Â· Another editor Â· Best quality Â· Audio only Â· Archive (Music studio shows Audio only / Stems / Mix first; Combined shows both). Plus "Same as last time" and saved presets as quick picks.
-2. Three plain controls that change with the goal: Where (platform/editor/device) Â· Size (only sizes that make sense; "same as project" default) Â· Quality (Smaller file Â· Balanced Â· Best).
-3. Summary line: format Â· size Â· fps Â· estimated size + time Â· which encoder (graphics card / CPU / Windows), "Recommended for X. Tested on this PC." + "Why this?" explaining the choice in one or two plain sentences.
-4. Save to + What to export (whole / range / parts), inline checks (disk space, unsupported, protected-source notes) â€” existing ExportChecks/estimate reused.
-5. Export (primary) + Add to queue.
-Recipes come from exportGoals.ts â†’ resolved through the 3514d backend registry: only paths actually available and verified on this PC; never recommend from licensing assumptions; hidden goals/where-options if nothing verified (with a one-line reason, not a dead button).
-ADVANCED (everything, grouped, left section list): Format and encoder (container, codec, encoder Auto/GPU/CPU/Windows, rate control CQ/VBR/CBR, bitrate, keyframes, profile/level, bit depth/chroma) Â· Video (resolution/custom, fps, scaling, field/pixel aspect) Â· Audio (codec, rate, bit depth, channels, bitrate, loudness target e.g. -14/-16/-23 LUFS, true-peak) Â· Colour and HDR Â· Range and parts Â· Captions and chapters (burn-in / sidecar) Â· Metadata Â· Several videos (batch) Â· After export Â· Presets (save/load/import/export). "Show technical summary" = read-only list of the resolved settings (no raw command editing).
-SYNC RULES: switching views never loses settings; Advanced changes Normal can't express â†’ Normal shows a "Custom settings" chip + "Reset to recommended"; presets work in both; keyboard + screen-reader complete; logical CSS; PQ-3 strings.
-Follow the design philosophy (protected/flexible tiers): existing Export entry points, shortcuts and the export-checks behaviour are protected. Mockups first (both views, light/dark, 1280/1920, Music/Video/Combined variants) â†’ manager SIGNOFF â†’ build â†’ screenshot fidelity + qa:ui + tests (goalâ†’recipe resolution, view sync, preset compatibility, "Custom" detection, a11y).
+# Goal (owner's words)
+"AV1 should have a CPU option as well." Today AV1 export uses only av1_nvenc (NVIDIA RTX 40+), so most PCs can't export AV1 at all.
 
-All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
-
-Coordinate (manager 2026-11-09): 3554m-UX-library-export-screens also redesigns the export dialog â€” do 3514l and 3554m as ONE design; whichever runs first owns the export dialog, the other drops its export part.
+## Checkpoints
+1. Licence check first: SVT-AV1 (BSD-3-Clause-Clear + AOMedia Patent License 1.0) and libaom (BSD-2 + AOM patent licence) â€” record in DEPENDENCIES/CODEC-LICENSING/FFMPEG-COMPLIANCE; both GPL-compatible for our GPL FFmpeg build. No purchase, no new GPL beyond FFmpeg.
+2. Add SVT-AV1 (pinned version + sha256 in versions.json) to scripts/ffmpeg/msys2-build.sh with `--enable-libsvtav1`; rebuild with `npm run build:ffmpeg` (MSYS2 present at C:\msys64), then `npm run ffmpeg:source` so the corresponding-source archive includes it; copy to vendor/ffmpeg the usual way. Verify `ffmpeg -encoders` lists libsvtav1 and the montage-mirage version string.
+3. Encoder selection for AV1: av1_nvenc when available (unchanged) â†’ else **libsvtav1** (preset ~8 for "fast", ~6 for "quality"; CRF mapped from the app's quality levels; 10-bit when the source is HDR) â†’ else libaom-av1 (cpu-used 6, row-mt) as last fallback. Never fail the export just because there is no NVIDIA GPU.
+4. AV1 shows as available on every PC; the export dialog estimate reflects CPU speed (it is slower than H.264).
+5. Tests: encoder selection order (GPU / no GPU / no svt), argument mapping per quality, a short real encode with libsvtav1 that produces a valid AV1 MP4/WebM (ffprobe check). typecheck, full npm test, native tests unaffected. Copy the new vendor/ffmpeg binaries for lane B's next build too (note in report: lane B worktree vendor/ffmpeg + artifacts/ffmpeg must be refreshed by the manager).

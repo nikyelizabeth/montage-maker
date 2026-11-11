@@ -45,7 +45,7 @@ export const EXPORT_FORMATS: ExportFormat[] = [
   { id: 'mkv-h264', label: 'MKV · H.264 + AAC', container: 'mkv', ext: '.mkv', video: 'h264', audio: 'aac', note: 'Same picture as MP4 in a Matroska file.' },
   { id: 'mkv-hevc', label: 'MKV · HEVC + AAC', container: 'mkv', ext: '.mkv', video: 'hevc', audio: 'aac', note: 'HEVC in a Matroska file.' },
   { id: 'webm-vp9', label: 'WebM · VP9 + Opus', container: 'webm', ext: '.webm', video: 'vp9', audio: 'opus', note: 'For the web. Encoded on the CPU, which is slow.' },
-  { id: 'mp4-av1', label: 'MP4 · AV1 + AAC', container: 'mp4', ext: '.mp4', video: 'av1', audio: 'aac', note: 'Smallest files; needs a recent player. Encoded on the NVIDIA graphics card.' }
+  { id: 'mp4-av1', label: 'MP4 · AV1 + AAC', container: 'mp4', ext: '.mp4', video: 'av1', audio: 'aac', note: 'Smallest files; needs a recent player. Uses an NVIDIA RTX 40 card when there is one, otherwise the CPU (slower).' }
 ]
 
 /**
@@ -129,7 +129,7 @@ export const hdrOf = (s: Pick<RenderSettings, 'hdr'>): HdrSettings | null => cle
 
 /**
  * Why this format can't carry the HDR setting, or null when it can. HEVC (HLG, PQ) and Edit master / prores_ks (HLG, PQ) work;
- * AV1 only as HLG (its only encoder here is NVENC, which writes no HDR10 metadata); H.264 and VP9 are 8-bit here.
+ * AV1 only as HLG (NVENC writes no HDR10 metadata and the CPU path is not set up for it); H.264 and VP9 are 8-bit here.
  */
 export function hdrRefusal(f: ExportFormat, h: HdrSettings): string | null {
   switch (f.video) {
@@ -138,13 +138,13 @@ export function hdrRefusal(f: ExportFormat, h: HdrSettings): string | null {
     case 'vp9':
       return "WebM VP9 can't be used for HDR yet. Choose HEVC, AV1 or Edit master."
     case 'av1':
-      return h.transfer === 'pq' ? 'AV1 on the graphics card can only make HLG HDR (it writes no HDR10 data). Choose HLG, HEVC or Edit master.' : null
+      return h.transfer === 'pq' ? 'AV1 can only make HLG HDR here (it writes no HDR10 data). Choose HLG, HEVC or Edit master.' : null
     default:
       return null
   }
 }
 
-/** Which encoders can make each video codec. AV1 has no CPU encoder here (too slow to offer). */
+/** Which encoders can make each video codec. AV1: NVENC (RTX 40+) when it passes its test, otherwise the CPU (SVT-AV1, then libaom). */
 export function codecEncoders(video: VideoCodecId): EncoderKind[] {
   switch (video) {
     case 'h264':
@@ -152,7 +152,7 @@ export function codecEncoders(video: VideoCodecId): EncoderKind[] {
     case 'hevc':
       return ['x264', 'nvenc']
     case 'av1':
-      return ['nvenc']
+      return ['x264', 'nvenc']
     default:
       return ['x264']
   }
@@ -162,7 +162,7 @@ export function codecEncoders(video: VideoCodecId): EncoderKind[] {
 export function formatEncoderLabel(f: ExportFormat, e: EncoderRef): string {
   if (f.video === 'h264') return encoderLabel(e)
   const name = { hevc: 'HEVC', av1: 'AV1', prores: 'Edit master', vp9: 'VP9' }[f.video]
-  if (e.kind === 'x264') return `CPU (${f.video === 'hevc' ? 'x265' : name})`
+  if (e.kind === 'x264') return `CPU (${f.video === 'hevc' ? 'x265' : f.video === 'av1' ? 'SVT-AV1' : name})`
   return `${encoderLabel(e).replace(/^(NVIDIA NVENC|Intel Quick Sync|AMD AMF)/, `$1 (${name})`)}`
 }
 
@@ -176,6 +176,8 @@ export const X265_CRF: Record<OutputQuality, number> = { high: 20, standard: 22,
 export const HEVC_NVENC_CQ: Record<OutputQuality, number> = { high: 25, standard: 27, small: 30 }
 export const VP9_CRF: Record<OutputQuality, number> = { high: 28, standard: 31, small: 35 }
 export const AV1_NVENC_CQ: Record<OutputQuality, number> = { high: 28, standard: 31, small: 35 }
+/** SVT-AV1 CRF (0–63) for the CPU path; libaom uses the same numbers. */
+export const AV1_SVT_CRF: Record<OutputQuality, number> = { high: 27, standard: 32, small: 37 }
 /** prores_ks profiles used by export quality: 1 = LT, 2 = Standard, 3 = HQ (internal numbers unchanged). */
 export const PRORES_PROFILE: Record<OutputQuality, number> = { high: 3, standard: 2, small: 1 }
 /**
@@ -207,7 +209,7 @@ export function qualityDetail(f: ExportFormat, q: OutputQuality, enc: EncoderKin
     case 'vp9':
       return `VP9 CRF ${VP9_CRF[q]}`
     case 'av1':
-      return `NVENC AV1 CQ ${AV1_NVENC_CQ[q]}`
+      return enc === 'nvenc' ? `NVENC AV1 CQ ${AV1_NVENC_CQ[q]}` : `SVT-AV1 CRF ${AV1_SVT_CRF[q]}`
     case 'prores':
       return EDIT_MASTER_QUALITY_DETAIL[PRORES_PROFILE[q]]
   }
