@@ -7,12 +7,12 @@ process.env.MM_BUILD_PROFILE = 'public-safe'
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import type { MediaItem } from '../src/shared/types'
-import { FFMPEG, FFPROBE } from '../src/main/ffmpeg'
+import { FFMPEG as APP_FFMPEG, FFPROBE as APP_FFPROBE } from '../src/main/ffmpeg'
 import { containerArgs, formatEncodeArgs, pickAv1CpuEncoder, segmentCacheTag, segmentEncodeArgs, segmentExt, setAv1CpuEncoder } from '../src/main/encoderArgs'
 import { segmentPicture } from '../src/main/segmentGraph'
 import { joinGraph } from '../src/main/graphs'
@@ -21,6 +21,13 @@ import { exportFormat, resolveBuildProfile } from '../src/shared/exportFormats'
 import { CPU_ENCODER } from '../src/shared/perf'
 import { scenePlans } from './sceneFixture'
 
+// Run against the real public-safe binary when it has been built (npm run build:ffmpeg -- --profile public-safe stages
+// it in vendor/ffmpeg-public-safe); otherwise the app's usual FFmpeg (the AV1/VP9 checks still prove the arguments).
+const psDir = path.join(import.meta.dirname, '..', 'vendor', 'ffmpeg-public-safe')
+const PUBLIC_SAFE_BIN = existsSync(path.join(psDir, 'ffmpeg.exe')) && existsSync(path.join(psDir, 'ffprobe.exe'))
+const FFMPEG = PUBLIC_SAFE_BIN ? path.join(psDir, 'ffmpeg.exe') : APP_FFMPEG
+const FFPROBE = PUBLIC_SAFE_BIN ? path.join(psDir, 'ffprobe.exe') : APP_FFPROBE
+console.log(`FFmpeg under test: ${FFMPEG}`)
 const fps = 30
 const lookBase = { fit: 'contain' as const, focusX: 0.5, focusY: 0.5, letterbox: 'color' as const, background: '#000000' }
 const video = (p: string): MediaItem => ({ id: p, path: p, name: 'v', kind: 'video', naturalDuration: 2, width: 320, height: 180, durationOverride: null, filter: 'inherit', panels: [] })
@@ -48,6 +55,12 @@ test('MM_BUILD_PROFILE=public-safe selects FFV1 .mov segments', () => {
   assert.equal(segmentExt(), '.mov')
   assert.equal(segmentEncodeArgs(CPU_ENCODER, 2, null).codec[1], 'ffv1')
   assert.equal(segmentCacheTag(CPU_ENCODER, null), 'ffv1')
+})
+
+test('real public-safe binary: AV1 via libsvtav1, FFV1 present, no GPL encoder inside', { skip: !PUBLIC_SAFE_BIN && 'vendor/ffmpeg-public-safe not built' }, () => {
+  assert.equal(av1, 'libsvtav1')
+  assert.ok(present.has('ffv1'))
+  for (const gpl of ['libx264', 'libx265', 'libx264rgb']) assert.ok(!present.has(gpl), `${gpl} is inside the public-safe binary`)
 })
 
 for (const id of ['mp4-av1', 'webm-vp9'] as const) {

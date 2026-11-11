@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10T23:30 by claude-opus)
-Last commit: (cp1 commit, this one) estimator FFV1 segment priors + segbytes|ffv1 key
-Done: cp1
-Next action: cp2 — check artifacts/ffmpeg/src for SVT-AV1 v1.8.0 source, then build:ffmpeg --profile public-safe + audit + compliance manifest
+Last commit: (cp2 commit, this one) real public-safe FFmpeg binary; cp1 = c4bd5221
+Done: cp1, cp2 (build ok, ffmpeg:audit PASS 20 encoders, compliance:manifest PASS, publicSafeMontage vs vendor/ffmpeg-public-safe 4/4)
+Next action: cp3 — MM_BUILD_PROFILE=public-safe packaging via scripts/dist.mjs (dev identity, no upload), audit resources/ffmpeg, no ffmpeg-static inside
 Failing: none
 Files in progress (uncommitted): none
 
