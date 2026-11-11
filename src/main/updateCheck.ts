@@ -422,13 +422,17 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       const ver = typeof version === 'string' ? version.replace(/^v/, '').trim() : ''
       if (!ver || !belongsTo('development', ver)) return { ok: false, blockers: [], view: view() }
       if (ver === d.version.replace(/^v/, '')) return { ok: false, blockers: [], view: view() }
-      if (previousBuilds.length > 0 && !previousBuilds.some((b) => b.version.replace(/^v/, '') === ver)) {
-        return { ok: false, blockers: [], view: view() }
-      }
+      // FIX-REVIEW-1.6.9 cp3: only a build on the fetched Development list may be installed (an empty list refuses),
+      // and what is offered/downloaded comes from that listed build, not from the renderer's string.
+      const build = previousBuilds.find((b) => b.version.replace(/^v/, '').trim() === ver)
+      if (!build) return { ok: false, blockers: [], view: view() }
       if (status.state === 'downloading') return { ok: false, blockers: [], view: view() }
+      const resolved = build.version.replace(/^v/, '').trim()
       const target: AvailableUpdate = {
-        version: ver,
-        notes: `Explicit rollback to ${ver} (never automatic).`
+        version: resolved,
+        ...(build.name ? { name: build.name } : {}),
+        ...(build.publishedAt ? { date: build.publishedAt } : {}),
+        notes: `Explicit rollback to ${resolved} (never automatic).`
       }
       offered = target
       status = { state: 'available', ...target }

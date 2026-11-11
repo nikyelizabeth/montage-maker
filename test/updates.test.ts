@@ -576,6 +576,46 @@ test('checker: installPrevious downloads then installs only on Development feed'
   assert.deepEqual(stableCalls, [])
 })
 
+test('checker: installPrevious refuses when the previous-builds list is empty; offer comes from the listed build', async () => {
+  const calls: string[] = []
+  const empty = make(
+    {
+      checkForUpdates: async () => ({ isUpdateAvailable: false, updateInfo: { version: '1.6.9-dev.3', prerelease: true } }),
+      downloadUpdate: async () => void calls.push('download'),
+      quitAndInstall: () => void calls.push('install')
+    },
+    { feed: 'development' },
+    'stable',
+    {},
+    [],
+    { version: '1.6.9-dev.3', loadPreviousBuilds: () => [] }
+  )
+  await empty.c.load()
+  assert.equal((await empty.c.installPrevious('1.6.9-dev.2', false)).ok, false)
+  assert.deepEqual(calls, [])
+
+  const seen: string[] = []
+  const listed = make(
+    {
+      checkForUpdates: async () => ({ isUpdateAvailable: false, updateInfo: { version: '1.6.9-dev.3', prerelease: true } }),
+      downloadUpdate: async () => void seen.push('download'),
+      quitAndInstall: () => void seen.push('install')
+    },
+    { feed: 'development' },
+    'stable',
+    {},
+    [],
+    { version: '1.6.9-dev.3', loadPreviousBuilds: () => [{ version: 'v1.6.9-dev.2', name: 'Dev build 2', publishedAt: '2026-11-09' }] }
+  )
+  await listed.c.load()
+  const r = await listed.c.installPrevious(' 1.6.9-dev.2', false)
+  assert.equal(r.ok, true)
+  const s = listed.c.view().status
+  assert.ok('version' in s)
+  assert.equal(s.version, '1.6.9-dev.2')
+  assert.deepEqual(seen, ['download', 'install'])
+})
+
 function mockFeedUpdater(): FeedConfigurable & { feeds: Record<string, unknown>[] } {
   const feeds: Record<string, unknown>[] = []
   return {
