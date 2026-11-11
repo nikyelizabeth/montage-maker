@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import { freemem } from 'node:os'
 import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { mediaStat } from './protectedPaths'
 import path from 'node:path'
@@ -9,7 +10,8 @@ import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, resolveBuildProfile, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
 import { encoderMaxSide } from '../shared/outputLimits'
 import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
-import { emptyClasses, PART_WORKERS, SEG_KINDS, type BatchWorkload, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
+import { emptyClasses, PART_WORKERS, SEG_KINDS, sharedMemMB, shareFits, variantFilter, type BatchWorkload, type DeliverableVariant, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
+import { sharedOutputArgs } from './sharedOutputs'
 import { keyframeExpr, partSamples } from '../shared/parts'
 import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
@@ -164,6 +166,19 @@ export interface BatchHooks {
    * composed or encoded), `made` encoded and kept it, `fallback` couldn't use it and took the single-pass path.
    */
   onPicture?: (how: 'remux' | 'made' | 'fallback') => void
+  /**
+   * More versions of the same picture (3514nb): each is the finished picture with its own per-output filter,
+   * same encoder, quality and sound, written to `out`. Single-scene montages without equal parts only. When the
+   * memory guard allows (and the encoder is the CPU), one FFmpeg composes once and feeds every encoder;
+   * otherwise, or when that fails, they are made one after another after the main file.
+   */
+  versions?: { out: string; variant: DeliverableVariant }[]
+  /** A version was written, checked and given its name (`index` into `versions`). */
+  onVersion?: (index: number) => Promise<void> | void
+  /** How the versions were made: `shared` in one pass with the main file, `separate` one after another. */
+  onShared?: (how: 'shared' | 'separate', reason?: string) => void
+  /** Free memory (MB) for the memory guard; the computer's free memory when absent. */
+  freeMemMB?: number
 }
 
 export interface BatchStats {
@@ -582,6 +597,38 @@ function composeArgs(
     '-t', sec(duration),
     ...(sink ?? [...containerArgs(fmt), out])
   ]
+}
+
+/**
+ * Several versions of the finished single-scene picture from one compose (3514nb): the same graph as `composeArgs`
+ * builds for the finished file (panels, overlays, cut), split once, each branch with its own per-output filter and
+ * encoder, the mix copied into every file. One output with no filter gives exactly `composeArgs`' arguments.
+ */
+function sharedComposeArgs(
+  sc: ScenePlan,
+  laneFiles: Map<number, string>,
+  audioFile: string | null,
+  s: RenderSettings,
+  outs: { out: string; filter: string }[],
+  enc: EncoderRef,
+  threads: number,
+  overlays: OverlayPlan | null,
+  cut: Cut | undefined
+): string[] {
+  const fmt = formatOf(s)
+  const duration = (cut ? cut.f1 - cut.f0 : sc.frames) / s.fps
+  const raw = sceneGraph(sc, laneFiles, s)
+  const lanes = raw.inputs.length / 2
+  const inputs = overlays ? [...raw.inputs, ...overlays.inputs] : raw.inputs
+  const graph = overlays ? `${raw.graph.replace(/\[v\]$/, '[vbase]')};${overlays.graph('[vbase]', '[v]', lanes, hdrOf(s))}` : raw.graph
+  const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads }, true, hdrOf(s))
+  const r = sharedOutputArgs(withCut(graph, cut), outs.map((o) => ({ ...o, enc: e })), {
+    fps: s.fps,
+    duration: sec(duration),
+    audioInput: audioFile ? lanes + (overlays ? overlays.count : 0) : null,
+    container: containerArgs(fmt)
+  })
+  return [...r.pre, ...inputs, ...(audioFile ? ['-i', audioFile] : []), '-filter_complex', r.graph, ...r.outputs]
 }
 
 /** Scene composites are joined without re-encoding: MP4 (or MOV for ProRes) with a fine timescale, Matroska for VP9. */
@@ -1498,11 +1545,16 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
    * turns it off (today's single-pass path, used by the parity check).
    */
   const pictureOn = keepsPicture(fmt, !!split) && !hooks.onTiming && !hooks.referenceOut && !(readsProtectedContent(project0) && !hooks.privateDir)
+  /** More versions of this picture (3514nb); `sharedDone`: they were written by the main file's compose. */
+  const versions = hooks.versions ?? []
+  if (versions.length && (split || sceneCount !== 1)) throw new Error('Several versions of one picture are made only for single-scene montages without equal parts.')
+  let sharedDone = false
 
   const [W, H] = parseResolution(s.resolution)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
   await mkdir(dirs.cache, { recursive: true })
   await markOutputDir(path.dirname(outFile))
+  for (const d of new Set(versions.map((v) => path.dirname(v.out)))) if (d !== path.dirname(outFile)) await markOutputDir(d)
 
   const plan = hooks.plan
   let workload: BatchWorkload | null = null
@@ -1940,6 +1992,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       return ok ? 'made' : 'fallback'
     }
     let compose: (enc: EncoderRef) => Promise<void>
+    /** The encoder the main file was finally made with (versions made one after another use it too). */
+    let usedEnc: EncoderRef | null = null
+    /** One version on its own: the single-scene compose with that version's per-output filter, into `tmp`. */
+    let versionPass: ((enc: EncoderRef, v: { out: string; variant: DeliverableVariant }, tmp: string) => Promise<void>) | null = null
     if (sceneCount === 1) {
       const sc = scenes[0]
       // Lanes are joined only when the picture is composed (a cached picture stream doesn't need them).
@@ -1959,8 +2015,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         if (hooks.referenceOut) await runFfmpeg(composeArgs(sc, lanes, null, s, hooks.referenceOut, null, plan.composeThreads), { signal })
       }
       /** One compose + encode pass; `args` gets the encoder's threads and the joined lanes. */
-      const encode = async (enc: EncoderRef, args: (threads: number, lanes: Map<number, string>) => string[]): Promise<void> => {
-        const want = encodeWant(enc)
+      const encode = async (enc: EncoderRef, args: (threads: number, lanes: Map<number, string>) => string[], memMB?: number): Promise<void> => {
+        const want = memMB ? { ...encodeWant(enc), memMB } : encodeWant(enc)
         const lanes = await lanesOf()
         await scheduler.run(
           want,
@@ -1975,11 +2031,45 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           signal
         )
       }
+      versionPass = (enc, v, tmp) =>
+        encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, [{ out: tmp, filter: variantFilter(v.variant, W, H) }], enc, threads, overlays, cut))
+      /** The main file and every version from one compose; false (nothing left behind) when it can't or fails. */
+      const shared = async (enc: EncoderRef): Promise<boolean> => {
+        const n = versions.length + 1
+        if (enc.kind !== 'x264') {
+          hooks.onShared?.('separate', 'The graphics card encoder makes one version at a time.')
+          return false
+        }
+        if (!shareFits(n, W * H, hooks.freeMemMB ?? freemem() / 1048576)) {
+          hooks.onShared?.('separate', 'Not enough free memory to make the versions together.')
+          return false
+        }
+        const outs = [{ out: part, filter: '' }, ...versions.map((v) => ({ out: partFile(v.out), filter: variantFilter(v.variant, W, H) }))]
+        try {
+          for (const o of outs) await rm(o.out, { force: true })
+          await encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, outs, enc, threads, overlays, cut), Math.max(encodeWant(enc).memMB ?? 0, sharedMemMB(n, W * H)))
+          await validate()
+          for (const o of outs.slice(1)) await validate(o.out, outLen, outFrames)
+          hooks.onShared?.('shared')
+          return true
+        } catch (err) {
+          for (const o of outs) await rm(o.out, { force: true }).catch(() => {})
+          if (signal.aborted) throw err
+          hooks.onShared?.('separate', shortReason(err))
+          return false
+        }
+      }
       compose = async (enc) => {
         const c0 = Date.now()
         const mux0 = muxMs
         setPhase('compose', 0)
         report('compose', 0.85)
+        usedEnc = enc
+        if (versions.length && !sharedDone && (await shared(enc))) {
+          sharedDone = true
+          composeMs += Date.now() - c0
+          return
+        }
         if (split) await clearPieces()
         const tag = segmentCacheTag(enc, hdrOf(s)) || 'x264'
         const how = pictureOn
@@ -2216,21 +2306,42 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     } else {
       // Timeline markers become chapters (a copy pass; a failure only costs the chapters, never the video).
       const chapters = chapterMetadata(arrangement.markers, cut ? cut.f0 / s.fps : 0, outLen)
-      if (chapters) {
+      const addChapters = async (file: string): Promise<void> => {
+        if (!chapters) return
         const meta = path.join(work, 'chapters.txt')
-        const chaptered = partFile(part)
+        const chaptered = partFile(file)
         try {
           await writeFile(meta, chapters)
-          await runFfmpeg(['-i', part, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(fmt), chaptered], { signal })
-          await rename(chaptered, part)
+          await runFfmpeg(['-i', file, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(fmt), chaptered], { signal })
+          await rename(chaptered, file)
         } catch (err) {
           await rm(chaptered, { force: true }).catch(() => {})
           if (signal.aborted) throw err
           hooks.onWarning?.('The markers could not be written as chapters; the video is complete without them.')
         }
       }
+      await addChapters(part)
       if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
       await rename(part, outFile)
+      // Versions (3514nb): already written and checked by the shared compose, or now one after another.
+      for (let i = 0; i < versions.length; i++) {
+        const v = versions[i]
+        const tmp = partFile(v.out)
+        try {
+          if (!sharedDone) {
+            await hooks.waitIfPaused()
+            await rm(tmp, { force: true })
+            await versionPass!(usedEnc ?? finalEnc, v, tmp)
+            await validate(tmp, outLen, outFrames)
+          }
+          await addChapters(tmp)
+          await rename(tmp, v.out)
+        } catch (err) {
+          await rm(tmp, { force: true }).catch(() => {})
+          throw err
+        }
+        await hooks.onVersion?.(i)
+      }
     }
     finished = true
     if (stats) {
@@ -2241,7 +2352,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     report('done', 1, outLen)
   } finally {
     // An unfinished file never stays behind under the part name (a stopped or failed export starts it over).
-    if (!finished) await rm(part, { force: true }).catch(() => {})
+    if (!finished) {
+      await rm(part, { force: true }).catch(() => {})
+      for (const v of versions) await rm(partFile(v.out), { force: true }).catch(() => {})
+    }
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }

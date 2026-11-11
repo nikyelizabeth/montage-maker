@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11T07:20 by claude-opus)
-Last commit: (this commit) cp1+cp3 pure helpers
-Done: cp1 (groupDeliverables), cp3 pure (sharedStrategy/shareFits/sharedMemMB, ExportStrategy 'shared' + label 'Made together')
-Next action: cp2 shared compose in render.ts (sharedComposeArgs + renderBatch hook `variants`, fallback one after another) with decoded-MD5 test test/renderSharedCompose.test.ts
+Last commit: (this commit) cp2 shared compose
+Done: cp1 (groupDeliverables), cp3 pure (sharedStrategy/shareFits/sharedMemMB, ExportStrategy 'shared' + label 'Made together'), cp2 (src/main/sharedOutputs.ts, render.ts sharedComposeArgs + BatchHooks.versions/onVersion/onShared/freeMemMB; test/renderSharedCompose.test.ts 3/3)
+Next action: cp4 re-measure bench (render-proto/shared-bench.test.mjs with product args), full npm test + build, MAP, report, follow-up 3514nbb (jobs plumbing + Export window versions UI) + 3514nbb1 UIREVIEW
 Failing: none
 Files in progress (uncommitted): none
 
