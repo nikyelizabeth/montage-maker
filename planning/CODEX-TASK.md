@@ -1,28 +1,32 @@
-﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (this commit) FIX-port-lane-b-updates-hunks
-Done: port of updates.ts, UpdatesDialog.tsx, store/updates.ts, updates tests, allowlist shrink
-Next action: none (runner keeps develop's version of the two files via merge-b/TAKE-DEVELOP)
+﻿## STATE (updated 2026-11-10 by claude-opus)
+Last commit: (this commit) FIX-UX-music-commands-studio-scope-review
+Done: CP1 (Media has Import MIDI after Add audio; test that it is hidden in Video), CP2 (harness: palette closed + no tooltip asserted, ALL PASS, shots read), CP3 (ui:inventory, docs:map, full npm test 3418/3419 pass + 1 skipped, build OK)
+Next action: none. The re-review queue/3500a9-UIREVIEW-UX-music-commands-studio-scope-2-waiting.md can run now.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none from this task (dirty planning/ paths that were already modified on entry are left as they were)
 
 # Task
+
 Status: done
-Model: sonnet
-Id: FIX-port-lane-b-updates-hunks
-Release: process (unblocks the lane B -> develop merge)
-Requested: 2026-11-10 15:10 (manager; merge-b/CONFLICT-f72d5c0d25.md)
+Model: opus
+Agents: claude-opus
+Id: FIX-UX-music-commands-studio-scope-review
+Release: 1.6.9
 Lane: A
-Overlap-ok: yes
 Size: small
-Depends: none
-Owns: src/main/updates.ts, src/renderer/src/components/UpdatesDialog.tsx, their tests, planning/reports
-Must-not-touch: every other file; update feed URLs/repo names, signature/verification logic semantics
+Depends: UIREVIEW-UX-music-commands-studio-scope
+Owns: src/shared/menuModel.ts, src/shared/commands.ts, test/uiReachability.test.ts, test/commands.test.ts, planning/app/checks/ux-music-commands-studio-scope.mjs, planning/app/shots/ux-music-commands-studio-scope, planning/reports/FIX-UX-music-commands-studio-scope-review.md
+Must-not-touch: native/, planning/reports/fidelity/SIGNOFF.md, any baseline
+Output: see git log "FIX-UX-music-commands-studio-scope-review"
 
 # Goal
-Lane B's batch conflicts only in `src/main/updates.ts` and `src/renderer/src/components/UpdatesDialog.tsx`: lane A changed them on develop (PQ5 Linux/macOS publish tasks) while lane B changed them for the dev-build channel (3482b/3482c: Development/Stable private feeds, Labs, Install a previous build). Port lane B's hunks onto develop's versions (same method as 3495y/3495z), keeping develop's PQ5 changes; then the runner keeps develop's version for these two files (merge-b/TAKE-DEVELOP).
+Fix the medium difference from planning/reports/UIREVIEW-UX-music-commands-studio-scope.md: Music Studio's Media menu must show Import MIDI… next to Add audio…, as the F8 task intended. Today `music.importMidi` is only in File › Import.
 
-## Steps
-1. `git diff $(git merge-base develop lane-b) lane-b -- <file>` for both files = lane B's change. Apply onto develop's file, verbatim where possible, adapting only where develop's PQ5 code differs (note each adaptation).
-2. Lane B's tests for these (test/*update*/*devbuild*/*channel* on lane-b) must pass against the result: copy any lane-b-only test files for these two modules into develop unchanged.
-3. Never weaken update signature/hash verification or the "Stable private never offered dev builds unless opted in" rule.
-4. typecheck + full npm test; commit "FIX-port-lane-b-updates-hunks"; report planning/reports/FIX-port-lane-b-updates-hunks.md.
+## Checkpoints
+1. Add `c('music.importMidi')` to the Media menu in `src/shared/menuModel.ts` after `music.addAudio`. The existing `studio:music+combined` need hides it in Video. Keep it in File › Import too (several access points to one registry command are fine). Done when: `npm run typecheck` and `node --import ./test/ts-hooks.mjs --test test/uiReachability.test.ts test/commands.test.ts` pass, with a test that Media contains music.importMidi and that it is hidden in Video.
+2. Re-shoot the menu shots (music-media-menu, music-view-menu, combined-command-search) with the Ctrl K palette closed before opening a menu and with the pointer placed so the tooltip does not cover rows. Update the harness check so it asserts Import MIDI… inside the Media menu. Done when: the check prints ALL PASS and you have Read the new PNGs.
+3. Run `npm run ui:inventory` and `npm run docs:map`, and commit.
+
+## Manager decisions
+- Import MIDI stays in File › Import as well.
+- A new review `3490e1b-UIREVIEW-UX-music-commands-studio-scope` must follow this fix (the review-loop cap allows this one fix round only).

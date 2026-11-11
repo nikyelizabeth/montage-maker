@@ -113,6 +113,17 @@ test('UX-music-add-audio-visible (F6/F7): Media has Add audio; Edit has Music cl
   assert.ok(menu('edit').includes('music.panLaw'))
 })
 
+test('FIX-UX-music-commands-studio-scope-review: Media has Import MIDI after Add audio (also in File › Import); hidden in Video, shown in Music and Music Video', () => {
+  const media = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'media'))
+  assert.equal(media.indexOf('music.importMidi'), media.indexOf('music.addAudio') + 1)
+  assert.ok(menuCommandIds(MENU_MODEL.filter((m) => m.id === 'file')).includes('music.importMidi'))
+  for (const id of ['music.importMidi', 'music.addAudio']) {
+    assert.equal(state(id, { musicStudio: true, studio: 'video' }).visible, false, `${id} hidden in Video`)
+    assert.equal(state(id, { musicStudio: true, studio: 'music' }).visible, true, `${id} shown in Music`)
+    assert.equal(state(id, { musicStudio: true, studio: 'combined' }).visible, true, `${id} shown in Music Video`)
+  }
+})
+
 test('shortcut list is generated from the registry, formatted per platform, with no duplicates', () => {
   const win = shortcutGroups('win32')
   const rows = win.flatMap((g) => g.rows)

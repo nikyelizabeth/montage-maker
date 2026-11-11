@@ -1,10 +1,9 @@
-# CODEX-REPORT: MX5-strip-inserts-sends-gr
+# CODEX-REPORT: FIX-UX-music-commands-studio-scope-review
 
-Agent: claude
-Result: partial (checkpoint 0 done: stereo width reference maths + 6/6 fixtures; the remainder is split into queued follow-ups)
-Full report: planning/reports/MX5-strip-inserts-sends-gr.md
+Agent: claude-opus
+Result: done
+Full report: planning/reports/FIX-UX-music-commands-studio-scope-review.md
 
-Journey status: unchanged (no mixer behaviour changed).
-Done: src/shared/music/stereoWidth.ts (mid/side width 0..2, polarity before width, validation), test/stereoWidth.test.ts 6/6 pass, typecheck clean.
-Follow-ups: planning/queue/MX5a-strip-gain-reduction-meters.md (Sonnet), planning/queue/MX5c-strip-insert-send-slots-ui.md (Opus) + MX5c1 UIREVIEW, planning/queue-gated/MX5b-strip-stereo-width-model-native.md (G4 gate, Sonnet).
-Commits: see CODEX-LOG line.
+Journey: Music Studio import still passes. Import MIDI… is in Music › Media right after Add audio…, and also in File › Import and Ctrl K. Video hides it.
+Tests: full `npm test` 3419 tests, 3418 pass, 0 fail, 1 skipped. Typecheck clean, build OK, harness check ALL PASS (shots read).
+Follow-up: the re-review planning/queue/3500a9-UIREVIEW-UX-music-commands-studio-scope-2-waiting.md (its dependency is now done).
