@@ -16,7 +16,7 @@ Overlap-ok: no
 Build the Export dialog redesign specified in planning/design/EXPORT-DIALOG.md (read it whole, it is short) to the boards in planning/mockups/export-normal-advanced/ (01-normal.html, 02-advanced.html; open with ?theme=&width=&studio=&variant=). One window, Normal | Advanced over the SAME settings.
 
 # Manager decisions already made (by 3511b, do not reopen)
-1. 3514d is superseded/not queued: capabilities come from `goalCapabilities(hardware.formatTests, testing, { audioRender, codecs: exportCodecs() })` (src/shared/exportGoals.ts). A future registry only replaces that call.
+1. Capabilities come from `goalCapabilities(hardware.formatTests, testing, { audioRender, codecs: exportCodecs() })` (src/shared/exportGoals.ts), which already resolves every format through the 3495u2 backend registry (`formatBackends`, default context = build profile, Windows, no probe). Pass `backends: { profile, os, present }` only if the renderer already has the main process's probed encoder set; do not add a new IPC for it in this task.
 2. Advanced controls without pipeline support (rate control, bitrate, keyframes, profile/level, chroma, scaling filter, pixel aspect, loudness normalise, true peak, captions/chapters, video metadata, preset import/export) are NOT rendered. No disabled fakes.
 3. Video-only projects: "Audio only" is a reason line, never a card; the audio service is never started by the dialog.
 4. View memory = optional app-settings key `exportView` ('normal' default); Quick UI mode opens Normal; switch always visible, same header place in both views.

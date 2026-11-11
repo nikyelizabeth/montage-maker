@@ -1,7 +1,16 @@
 # UX-export-normal-and-advanced (3511b) — report
 
 Agent: claude-opus
-Result: partial — design stage + goal model done; the build is follow-up `planning/queue/3511c-UX-export-normal-and-advanced-build.md` (+ review `3511c1-UIREVIEW-UX-export-normal-and-advanced-build.md`).
+Result: done — design stage + goal model (session 1) and backend-registry wiring (session 2) done; the UI build is the already-queued follow-up `planning/queue/3511c-UX-export-normal-and-advanced-build.md` (+ review `3511c1-UIREVIEW-UX-export-normal-and-advanced-build.md`), which waits for a PASS SIGNOFF.
+
+## Session 2 (2026-11-11): resolve goals through the 3495u2 backend registry
+The task was re-promoted with `Depends: 3495u2` (the codec backend registry, now done). What changed:
+- `src/shared/exportGoals.ts`: `goalCapabilities()` offers a format only when the build profile's codec switch allows it AND `formatBackends(f, ctx)` resolves both its video and audio codec to an implemented backend allowed in that profile on that OS and present on this machine. The registry's reason becomes the one-line reason ("H.264 isn't included in this build.", "…no encoder for it was found on this computer."). New optional `backends: { profile, os, present }`; default = active build profile, Windows, no probe (so private builds behave exactly as before; checked by test).
+- Public-safe Windows has no H.264/HEVC/AAC/Edit master, so without a fallback almost every goal would vanish. **Codec decision:** WebM · VP9 + Opus added as the LAST fallback only where it really works (YouTube, Computer, Best quality, Archive), with its own "why" sentence; Vertical/Square/Phone/TV/Another editor stay hidden with the reason (WebM is not reliable there). Private builds never reach the VP9 fallback while H.264 is offered and verified/assumed.
+- Fallback wording is now honest about the cause: "… isn't included in this build" vs "… isn't ready on this PC" (`VideoRecipe.fallbackNotInBuild`).
+- No ExportRequest/RenderRequest/preset/default/pipeline change; renderer does not use the module yet (3511c). Spec `planning/design/EXPORT-DIALOG.md` and 3511c manager decision 1 updated.
+- Tests (real output): `node --import ./test/ts-hooks.mjs --test test/exportGoals.test.ts test/codecBackends.test.ts` → `ℹ tests 31 · ℹ pass 31 · ℹ fail 0` (exportGoals 12: one expectation rewritten — the old "public-safe falls back to H.264" was wrong under the registry; 2 new registry tests). `npm run typecheck`: clean. Full `npm test`: `ℹ tests 3689 · ℹ pass 3686 · ℹ fail 0 · ℹ cancelled 0 · ℹ skipped 3`. `npm run build`: ok. `npm run docs:map` + `docs:map:check`: "docs/MAP.md is current."
+- Touched modules: core `src/shared/exportGoals.ts`, tests, docs/MAP.md, planning (spec, report, 3511c, task, log). No UI changed, so no screenshots/board comparison this session.
 
 ## Journey status
 No journey stage changed: no product UI changed in this task. Export journey still works as before (existing dialog untouched).

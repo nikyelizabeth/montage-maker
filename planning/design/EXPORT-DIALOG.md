@@ -32,7 +32,7 @@ Order, top to bottom (1280×800 fits without scrolling in Video; Music Video scr
 - Preference lists fall back in order (TV / Best / Archive prefer HEVC, then H.264); the fallback is named in "Why this?".
 - A destination with no usable format is **not offered**; a goal with no usable destination is **removed from the card grid** and listed once under it: "Not offered here: **Another editor**: this PC hasn't passed a test export of Edit master (MOV). Run the test again". While the PC is still being tested the card says "Checking this PC…" (not clickable).
 - Audio goals need the music engine (`audioRender`); video-only projects never start the audio service, so Video shows "Audio only" as a one-line reason, not a card.
-- When 3514d's backend registry lands it only has to supply a `GoalCapabilities` value; the goal model does not change.
+- Backend registry (3495u2, `src/shared/codecBackends.ts`) is wired in: `goalCapabilities(..., { backends })` offers a format only when its video AND audio codec resolve to an implemented backend allowed in the build profile on this OS and present on this machine (`formatBackends`); the registry's reason is the one-line reason. Default context = active build profile, Windows, no probe; the main process may pass its probed encoder set. Public-safe Windows has no H.264/HEVC/AAC/Edit master, so YouTube / Computer / Best quality / Archive fall back to a verified WebM · VP9 (with its own "why" sentence and "isn't included in this build" wording); Vertical, Square, Phone, TV and Another editor are hidden with the reason.
 
 ### Sync rules
 

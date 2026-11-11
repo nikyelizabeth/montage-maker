@@ -9,8 +9,10 @@
  * Both views edit the SAME settings: a recipe becomes a patch of existing RenderSettings fields (format,
  * resolution, fps, quality) or of the existing audio RenderRequest fields; no new wire fields.
  *
- * When the 3514d backend registry lands it only has to produce a GoalCapabilities value; this module does not change.
+ * Offered = allowed by the build profile AND resolvable through the codec backend registry (codecBackends.ts, 3495u2);
+ * verified = this PC's test encode passed. Swapping a backend never changes a goal or a saved setting.
  */
+import type { ResolveContext } from './codecBackends'
 import { MP3_KBPS, type RenderBitDepth, type RenderContainer, type StemMode } from './audioRender'
 import { cleanAudio } from './audioQuality'
 import {
@@ -20,8 +22,10 @@ import {
   exportCodecs,
   exportFormat,
   formatAvailability,
+  formatBackends,
   hdrOf,
   offeredExportFormats,
+  resolveBuildProfile,
   resolveExportFormatId,
   type ExportCodecCapabilities,
   type ExportFormatId,
@@ -98,7 +102,7 @@ export const VIDEO_GOALS: Record<VideoGoalId, VideoGoal> = {
     label: 'Share online',
     blurb: 'YouTube, Shorts, Reels and other sites',
     where: [
-      { id: 'youtube', label: 'YouTube', size: 'project', fps: 'project', formats: ['mp4-h264'], quality: 'balanced', lufs: -14, why: 'H.264 MP4 uploads everywhere and YouTube re-encodes it anyway.' },
+      { id: 'youtube', label: 'YouTube', size: 'project', fps: 'project', formats: ['mp4-h264', 'webm-vp9'], quality: 'balanced', lufs: -14, why: 'H.264 MP4 uploads everywhere and YouTube re-encodes it anyway.' },
       { id: 'vertical', label: 'Shorts · TikTok · Reels (9:16)', size: '1080x1920', fps: 'project', formats: ['mp4-h264'], quality: 'balanced', lufs: -14, why: 'Vertical 1080×1920 fills a phone screen; H.264 is accepted by every short-video site.' },
       { id: 'square', label: 'Square post (1:1)', size: '1080x1080', fps: 'project', formats: ['mp4-h264'], quality: 'balanced', lufs: -14, why: 'Square 1080×1080 suits feed posts; H.264 is accepted everywhere.' }
     ]
@@ -109,7 +113,7 @@ export const VIDEO_GOALS: Record<VideoGoalId, VideoGoal> = {
     label: 'Play anywhere',
     blurb: 'Phones, TVs and computers',
     where: [
-      { id: 'computer', label: 'Computer', size: 'project', fps: 'project', formats: ['mp4-h264'], quality: 'balanced', why: 'H.264 MP4 plays on almost every computer without extra software.' },
+      { id: 'computer', label: 'Computer', size: 'project', fps: 'project', formats: ['mp4-h264', 'webm-vp9'], quality: 'balanced', why: 'H.264 MP4 plays on almost every computer without extra software.' },
       { id: 'phone', label: 'Phone or tablet', size: '1920x1080', fps: 'project', formats: ['mp4-h264'], quality: 'smaller', why: 'Full HD H.264 plays on every phone and keeps the file small to copy.' },
       { id: 'tv', label: 'TV', size: 'project', fps: 'project', formats: ['mp4-hevc', 'mp4-h264'], quality: 'best', lufs: -23, why: 'Smart TVs play HEVC at high quality; TV loudness is about −23 LUFS.' }
     ]
@@ -129,7 +133,7 @@ export const VIDEO_GOALS: Record<VideoGoalId, VideoGoal> = {
     label: 'Best quality',
     blurb: 'Highest quality you can still play',
     where: [
-      { id: 'delivery', label: 'Playable file', size: 'project', fps: 'project', formats: ['mp4-hevc', 'mp4-h264'], quality: 'best', why: 'HEVC keeps more detail than H.264 at the same size; the file still plays on most devices.' }
+      { id: 'delivery', label: 'Playable file', size: 'project', fps: 'project', formats: ['mp4-hevc', 'mp4-h264', 'webm-vp9'], quality: 'best', why: 'HEVC keeps more detail than H.264 at the same size; the file still plays on most devices.' }
     ]
   },
   archive: {
@@ -138,7 +142,7 @@ export const VIDEO_GOALS: Record<VideoGoalId, VideoGoal> = {
     label: 'Archive',
     blurb: 'Keep a high-quality copy for later',
     where: [
-      { id: 'keep', label: 'Long-term copy', size: 'project', fps: 'project', formats: ['mkv-hevc', 'mp4-hevc', 'mkv-h264', 'mp4-h264'], quality: 'best', why: 'High quality in an open container; HEVC when this PC can make it, so the copy stays small.' }
+      { id: 'keep', label: 'Long-term copy', size: 'project', fps: 'project', formats: ['mkv-hevc', 'mp4-hevc', 'mkv-h264', 'mp4-h264', 'webm-vp9'], quality: 'best', why: 'High quality in an open container; HEVC when this PC can make it, so the copy stays small.' }
     ]
   }
 }
@@ -209,24 +213,37 @@ export interface GoalCapabilities {
   videoAudioOnly: boolean
 }
 
-/** Build the capabilities from what the app already knows: the build profile and this PC's format test encodes. */
+/** Registry context for goal resolution: profile, OS and the encoders really present (null = not probed yet). */
+export type GoalBackendContext = Pick<ResolveContext, 'profile' | 'os' | 'present'>
+
+/**
+ * Build the capabilities from what the app already knows: the backend registry (3495u2: a format is offered only when
+ * its video AND audio codec resolve to an implemented backend allowed in this build profile on this OS and present on
+ * this machine), the build profile's codec switches, and this PC's format test encodes.
+ * `backends` defaults to the active build profile on Windows with no encoder probe (the app is Windows-first; the main
+ * process passes its probed context when it has one).
+ */
 export function goalCapabilities(
   tests: FormatTest[] | undefined,
   testing: boolean,
-  opts: { audioRender: boolean; codecs?: ExportCodecCapabilities }
+  opts: { audioRender: boolean; codecs?: ExportCodecCapabilities; backends?: GoalBackendContext }
 ): GoalCapabilities {
-  const offered = new Set(offeredExportFormats(opts.codecs ?? exportCodecs()).map((f) => f.id))
+  const codecs = opts.codecs ?? exportCodecs()
+  const ctx: GoalBackendContext = opts.backends ?? { profile: opts.codecs ? (codecs.hevcEncode ? 'private' : 'public-safe') : resolveBuildProfile(), os: 'win', present: null }
+  const offered = new Set(offeredExportFormats(codecs).map((f) => f.id))
   const formats = {} as Record<ExportFormatId, FormatCapability>
   for (const f of EXPORT_FORMATS) {
     const a = formatAvailability(f, tests, testing)
     const verified = a.ok && a.encoders.length > 0
+    const b = formatBackends(f, ctx)
+    const missing = !offered.has(f.id) ? 'Not included in this build.' : (b.video.reason ?? b.audio.reason)
     formats[f.id] = {
-      offered: offered.has(f.id),
+      offered: missing === null,
       verified,
       assumed: !verified && a.ok && f.id === DEFAULT_FORMAT,
       checking: a.checking,
       encoders: [...new Set(a.encoders.map((t) => t.encoder))],
-      reason: offered.has(f.id) ? a.reason : 'Not included in this build.'
+      reason: missing ?? a.reason
     }
   }
   return { formats, audioRender: opts.audioRender, videoAudioOnly: false }
@@ -253,6 +270,8 @@ export interface VideoRecipe {
   tested: boolean
   /** The preferred format that was skipped because it is not offered or verified. */
   fallbackFrom?: ExportFormatId
+  /** The skipped format is not part of this build (vs. not ready on this PC). */
+  fallbackNotInBuild?: boolean
   lufs?: number
   why: string
 }
@@ -280,15 +299,20 @@ export interface ProjectShape {
 
 const NO_FORMAT = "This PC hasn't passed a test export for this yet."
 
-function pickFormat(w: VideoWhere, caps: GoalCapabilities): { id: ExportFormatId; fallbackFrom?: ExportFormatId } | { reason: string } {
+function pickFormat(w: VideoWhere, caps: GoalCapabilities): { id: ExportFormatId; fallbackFrom?: ExportFormatId; fallbackInBuild?: boolean } | { reason: string } {
   const first = w.formats[0]
-  for (const id of w.formats) if (usable(caps.formats[id])) return id === first ? { id } : { id, fallbackFrom: first }
+  for (const id of w.formats) if (usable(caps.formats[id])) return id === first ? { id } : { id, fallbackFrom: first, fallbackInBuild: caps.formats[first].offered }
   if (w.formats.some((id) => caps.formats[id].checking)) return { reason: 'Still checking what this PC can export.' }
   const c = caps.formats[first]
   return { reason: c.offered ? (c.reason ?? NO_FORMAT) : 'Not included in this build.' }
 }
 
-const encoderPlace = (c: FormatCapability, allowGpu: boolean): EncoderPlace => (allowGpu && c.encoders.some((e) => e !== 'x264') ? 'gpu' : 'cpu')
+/** When a goal falls back to a format whose reason differs from the destination's first choice, say why this one. */
+const FALLBACK_WHY: Partial<Record<ExportFormatId, string>> = {
+  'webm-vp9': 'WebM · VP9 is an open format that web browsers, YouTube and most computer players accept.'
+}
+
+const encoderPlace =(c: FormatCapability, allowGpu: boolean): EncoderPlace => (allowGpu && c.encoders.some((e) => e !== 'x264') ? 'gpu' : 'cpu')
 
 export function resolveVideoGoal(
   goal: VideoGoalId,
@@ -315,9 +339,12 @@ export function resolveVideoGoal(
     outputQuality: GOAL_TO_OUTPUT_QUALITY[q],
     encoder: encoderPlace(c, opts.allowGpu !== false),
     tested: c.verified,
-    why: w.why
+    why: (f.fallbackFrom && FALLBACK_WHY[f.id]) || w.why
   }
-  if (f.fallbackFrom) recipe.fallbackFrom = f.fallbackFrom
+  if (f.fallbackFrom) {
+    recipe.fallbackFrom = f.fallbackFrom
+    if (f.fallbackInBuild === false) recipe.fallbackNotInBuild = true
+  }
   if (w.lufs !== undefined) recipe.lufs = w.lufs
   return { ok: true, recipe }
 }
@@ -465,7 +492,7 @@ export function audioSummary(r: AudioRecipe): string {
 export function whyThis(r: ExportRecipe): string {
   if (r.kind === 'audio') return r.why
   const parts = [r.why]
-  if (r.fallbackFrom) parts.push(`${exportFormat(r.fallbackFrom).label.split(' + ')[0]} isn't ready on this PC, so ${exportFormat(r.format).label.split(' + ')[0]} is used.`)
+  if (r.fallbackFrom) parts.push(`${exportFormat(r.fallbackFrom).label.split(' + ')[0]} ${r.fallbackNotInBuild ? "isn't included in this build" : "isn't ready on this PC"}, so ${exportFormat(r.format).label.split(' + ')[0]} is used.`)
   parts.push(r.tested ? `Tested on this PC (${ENCODER_WORDS[r.encoder]}).` : 'Not tested on this PC yet; the app has always made this format.')
   return parts.join(' ')
 }

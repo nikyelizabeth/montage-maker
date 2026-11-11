@@ -1,14 +1,12 @@
-# CODEX-REPORT: FIX-UX-login-keypad-auto-unlock-setting-review
+# CODEX-REPORT: UX-export-normal-and-advanced (3511b, session 2)
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/FIX-UX-login-keypad-auto-unlock-setting-review.md
 
-Journey: no journey stage changed. Settings › Security › Lock uses one control type, and the keypad and lock behaviour are unchanged. Harness 39/39. Full npm test: 3687 tests, 3684 pass, 0 fail, 3 skipped. Build OK.
+Journey status: unchanged (no UI changed; the export dialog is untouched until 3511c builds it).
 
-- cp1 "Lock when the window is minimized" is now the shared Switch (testId lock-on-minimize); it saves true, then false (harness)
-- cp2 both switches are explained by the shared Tooltip on hover and keyboard focus; no title= (unit test + focus shot)
-- cp3 Switch OFF track contrast -> planning/queue-hold/UI-switch-off-contrast.md (shared component not restyled)
-- cp4 new legacy-PIN wording in the tooltip
-- cp5 help image security-lock-pin-keypad.png in settings/accessibility.md
-- cp6 Lock tab shot and read in all 7 themes
+What: the export goal model (`src/shared/exportGoals.ts`) now resolves every format through the 3495u2 codec backend registry, so the Normal view will only recommend paths this build and this machine can really make. Public-safe builds fall back to verified WebM VP9 where it truly works (YouTube, Computer, Best quality, Archive); other goals are hidden with the registry's one-line reason. Details, decisions and test output: planning/reports/UX-export-normal-and-advanced.md (section "Session 2").
+
+Tests: exportGoals + codecBackends 31/31; typecheck clean; full `npm test` 3689 tests / 3686 pass / 0 fail / 3 skip; `npm run build` ok; MAP current.
+
+Follow-ups: planning/queue/3511c (UI build, needs PASS in planning/mockups/export-normal-advanced/SIGNOFF.md) + 3511c1 review — already queued, manager decision 1 updated.

@@ -1,37 +1,36 @@
-﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) FIX-UX-login-keypad-auto-unlock-setting-review cp1-6
-Done: cp1, cp2, cp3, cp4, cp5, cp6
-Next action: none — task done; Switch OFF contrast parked in planning/queue-hold/UI-switch-off-contrast.md
+﻿## STATE (updated 2026-11-11T08:40-08:00 by claude-opus)
+Last commit: 8d2cc195 UX-export-normal-and-advanced: goal model exportGoals.ts + spec + boards (this session's commit follows)
+Done: design stage (spec, boards, exportGoals.ts, 2026-11-10); registry wiring: goalCapabilities resolves through the 3495u2 codec backend registry + VP9 public-safe fallbacks (2026-11-11)
+Next action: none in this task; the UI build is planning/queue/3511c (waits for a PASS in planning/mockups/export-normal-advanced/SIGNOFF.md)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: see the commit with subject "FIX-UX-login-keypad-auto-unlock-setting-review" (claude-opus)
 Model: opus
 Agents: claude-opus
-Id: FIX-UX-login-keypad-auto-unlock-setting-review
-Release: next private build
+Id: UX-export-normal-and-advanced
+Release: 1.6.10
 Lane: A
-Size: small
-Depends: UIREVIEW-UX-login-keypad-auto-unlock-setting
-Owns: src/renderer/src/components/SecretPad.tsx, src/renderer/src/components/pinEntry.ts, src/renderer/src/components/LockScreen.tsx, the Preferences â†’ Security settings section (Lock tab: the "Lock when the window is minimized" row and the "PIN keypad" switch row only â€” src/renderer/src/components/SecurityDialog.tsx), src/shared/types.ts (SecurityState: optional pinLength / setting field only), src/main/security.ts (store/expose PIN length metadata only â€” never the PIN, never verification/limiter changes), src/shared/helpTopics.ts, docs/help/settings/ (security/accessibility page text + images), test/pinEntry*.test.ts, test/a11yKeyboard.test.tsx, test/security*.test.ts (new cases only), planning/app/checks/ux-login-keypad.mjs, planning/app/shots/ux-login-keypad-*, planning/reports/FIX-UX-login-keypad-auto-unlock-setting-review.md, docs/MAP.md
-Must-not-touch: PIN hashing/key wrapping, attempt counting, lockout/delay rules, hidden-profile rules, native/, the shared ui/Toggle.tsx Switch visuals (see item 3), any test/ui baseline, planning/reports/fidelity/SIGNOFF.md
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/a11yKeyboard.test.tsx test/browserLock.test.tsx test/architectureScaffolding.test.ts + any test you touch; full npm test before the last commit (settings UI change); `npm run build` then `node planning/app/checks/ux-login-keypad.mjs` (must stay all passed).
+Size: large
+Depends: 3495u2 (was 3514d) (backend registry supplies "available + verified" recipes)
+Owns: planning/mockups/export-normal-advanced/ (new mockups, both themes, 1280 + 1920), planning/design/EXPORT-DIALOG.md (new), src/renderer/src/components/ExportSetup.tsx (+ split into ExportNormal / ExportAdvanced / ExportSummary), src/shared/exportGoals.ts (new), store/exportRequest.ts, i18n strings, tests, qa-ui checks, planning/reports
+Must-not-touch: ExportRequest wire format (both views edit the SAME request), saved presets (must load unchanged), export defaults, render pipeline
 
-# Goal
-Fix the two medium differences from planning/reports/UIREVIEW-UX-login-keypad-auto-unlock-setting.md in Settings â€º Security â€º Lock, plus the cheap low items. No behaviour change of the keypad or the lock.
+# Goal (owner 2026-11-09 14:57: "a normal export screen as well as advanced â€” do what's best, not easiest")
+One Export window, two views of one request: Normal | Advanced switch at the top, remembered per user.
+NORMAL (start from the goal):
+1. "What's it for?" cards: Share online Â· Play anywhere Â· Another editor Â· Best quality Â· Audio only Â· Archive (Music studio shows Audio only / Stems / Mix first; Combined shows both). Plus "Same as last time" and saved presets as quick picks.
+2. Three plain controls that change with the goal: Where (platform/editor/device) Â· Size (only sizes that make sense; "same as project" default) Â· Quality (Smaller file Â· Balanced Â· Best).
+3. Summary line: format Â· size Â· fps Â· estimated size + time Â· which encoder (graphics card / CPU / Windows), "Recommended for X. Tested on this PC." + "Why this?" explaining the choice in one or two plain sentences.
+4. Save to + What to export (whole / range / parts), inline checks (disk space, unsupported, protected-source notes) â€” existing ExportChecks/estimate reused.
+5. Export (primary) + Add to queue.
+Recipes come from exportGoals.ts â†’ resolved through the 3514d backend registry: only paths actually available and verified on this PC; never recommend from licensing assumptions; hidden goals/where-options if nothing verified (with a one-line reason, not a dead button).
+ADVANCED (everything, grouped, left section list): Format and encoder (container, codec, encoder Auto/GPU/CPU/Windows, rate control CQ/VBR/CBR, bitrate, keyframes, profile/level, bit depth/chroma) Â· Video (resolution/custom, fps, scaling, field/pixel aspect) Â· Audio (codec, rate, bit depth, channels, bitrate, loudness target e.g. -14/-16/-23 LUFS, true-peak) Â· Colour and HDR Â· Range and parts Â· Captions and chapters (burn-in / sidecar) Â· Metadata Â· Several videos (batch) Â· After export Â· Presets (save/load/import/export). "Show technical summary" = read-only list of the resolved settings (no raw command editing).
+SYNC RULES: switching views never loses settings; Advanced changes Normal can't express â†’ Normal shows a "Custom settings" chip + "Reset to recommended"; presets work in both; keyboard + screen-reader complete; logical CSS; PQ-3 strings.
+Follow the design philosophy (protected/flexible tiers): existing Export entry points, shortcuts and the export-checks behaviour are protected. Mockups first (both views, light/dark, 1280/1920, Music/Video/Combined variants) â†’ manager SIGNOFF â†’ build â†’ screenshot fidelity + qa:ui + tests (goalâ†’recipe resolution, view sync, preset compatibility, "Custom" detection, a11y).
 
-## Checkpoints
-1. **One control type for immediate settings (medium, review #1).** Replace the raw checkbox "Lock when the window is minimized" (SecurityDialog.tsx LockTab) with the shared `Switch` from `ui/Toggle.tsx`, same label, same saved option (`setToggle({ lockOnMinimize })`), add `testId="lock-on-minimize"`. Keep the UI-layer `window.api` ratchet count unchanged (architectureScaffolding test). Done when: the harness shot `ux-login-keypad-security-lock-switch-mirage-1366.png` shows two switches in the same style; a harness line asserts both rows are `role=switch`, and clicking the minimize switch saves `lockOnMinimize` true then false; Read the new shot and the old one side by side.
-2. **Tooltip component, not `title=` alone (medium, review #2).** Both switch rows explain themselves through the shared `Tooltip` (ui/Popup.tsx) or the `hint` prop of `Switch` if a tooltip cannot wrap it cleanly â€” never `title=` alone; text visible on keyboard focus. Done when: a11yKeyboard (or a small new test) shows the explanation is reachable on focus; harness shot with keyboard focus on the PIN-keypad switch shows the tooltip in Mirage (Read it).
-3. **OFF state contrast (low, review #3).** Do NOT restyle the shared Switch here (shared component; Must-not-touch). If the OFF track is still faint in the new Mirage OFF shot, write a one-line queue-hold note `planning/queue-hold/UI-switch-off-contrast.md` (shared Switch OFF track contrast in dark themes) instead. Done when: either the note exists or the report says why not needed.
-4. **Tooltip wording (low, review #4).** Change the legacy sentence to: "A PIN set by an older version needs âœ“ once; after that it unlocks automatically." Done when: harness/test reads the new text.
-5. **Help image (low, review #5).** Copy the new Security â€º Lock shot into help with `npm run help:shot -- planning/app/shots/ux-login-keypad-security-lock-switch-mirage-1366.png docs/help/settings/images/security-lock-pin-keypad.png` and reference it next to the auto-unlock text in docs/help/settings/accessibility.md (and the security help page if one exists). Done when: help.test.ts passes and the image is referenced.
-6. Re-shoot Mirage, Light, High contrast (and every other theme for the Lock tab: pink, gray, studio, hardware â€” all-themes gate), Read every new shot, report table element | review | now | fixed. Status done; no second UIREVIEW (review-loop cap) â€” remaining polish goes to queue-hold.
+All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
 
-## Manager decisions (reviewer, already made)
-- Switch (not Checkbox) for both rows: design-system README:49 says immediate settings use Switch.
-- Shared Switch visuals are not changed in this task (shared component used everywhere; separate queue-hold item if needed).
-- No change to where the setting is stored, its default (ON), or the keypad behaviour; âœ“ stays visible in both modes.
+Coordinate (manager 2026-11-09): 3554m-UX-library-export-screens also redesigns the export dialog â€” do 3514l and 3554m as ONE design; whichever runs first owns the export dialog, the other drops its export part.
