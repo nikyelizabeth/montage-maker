@@ -56,6 +56,9 @@ Shared vs separate: wall −35 %, CPU −29 %; decoded video+audio MD5 identical
   with the UI that is the only caller; doing it here would be dead plumbing across unowned shared types.
 - Captioned version not built (needs a captions source); variant union stays open.
 - Memory guard uses `os.freemem()` at compose time (or `hooks.freeMemMB`).
+- Note for the manager: planning/CODEX-LOG.md was already shortened in the working tree when this session started (457 older lines
+  removed, not by this task). The report commit ccbd4d2d included that shortening along with this task's log line, because unstaging it
+  (`git restore --staged`) was refused. The removed lines are still in git history (`git show ccbd4d2d^:planning/CODEX-LOG.md`).
 
 ## Follow-ups
 - planning/queue/3514nbb-UX-export-several-versions.md (request + jobs + estimate + Export window "Also make" + help + in-app check).
