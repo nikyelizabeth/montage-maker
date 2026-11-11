@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-10T17:20 by claude-opus)
-Last commit: (cp1, this commit) codec backend registry + build profiles + packaging audit
-Done: cp1 (src/shared/codecBackends.ts registry/resolver/audit/inventory/per-OS table; exportFormats workflowCategory+formatBackends; encoderArgs av1CpuOrder from registry; scripts/ffmpeg profiles.json/profiles.mjs/audit.mjs, build.mjs+msys2-build.sh --profile, dist.mjs public-safe audit gate; test/codecBackends.test.ts 15/15)
-Next action: cp2 docs/legal/DISTRIBUTION-PROFILES.md (per-OS table), report, follow-up queue file, full npm test + build, final commit.
-Failing: none
+﻿## STATE (updated 2026-11-10T18:05 by claude-opus)
+Last commit: (cp2, this commit) docs/legal/DISTRIBUTION-PROFILES.md, report, follow-ups 3495u2a/3495u2b; cp1 = 3cb72829
+Done: cp1 registry/resolver/profiles/audit; cp2 docs + doc-coverage test (codecBackends 16/16), full npm test (3470/3473, 1 pre-existing fail), build ok
+Next action: none in this task; remaining work is planning/queue/3495u2b (packaging, probe, intermediates, harness, manifest).
+Failing: none (encoderGolden AV1 rows fixed by lane B 30e63ab9; 3495u2a cancelled)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: ARCH-codec-backends-and-build-profiles

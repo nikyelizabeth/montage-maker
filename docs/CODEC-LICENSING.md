@@ -77,6 +77,8 @@ Pool pages state their own claimed coverage; this audit does not determine paten
 | B retain separate GPL build with complete obligations handled |Preserves current software quality/fallback/format behavior; requires exact component/source/notice/distribution analysis |Verified build provenance/corresponding sources/offer and packaging/EULA review; process separation alone is not approval |
 | C evaluate AV1/VP9/Opus/FLAC-oriented defaults while retaining compatibility options |Potentially different speed/quality/device compatibility; current AV1 export needs NVENC, VP9 CPU slower; ecosystem patent claims still require review |Same QB fixtures/settings, VMAF/SSIM/PSNR, audio null/LUFS, colour/HDR/alpha/channel metadata, wall time/resources/power, decoder-device compatibility and capture/live latency/soak |
 
+**Build profiles (2026-11-10):** the codec backend registry (`src/shared/codecBackends.ts`) and the build-time profiles `private` (unchanged full build, current defaults) and `public-safe` (allow-listed encoders only, enforced by `npm run ffmpeg:audit` and the packaging gate) are described in [legal/DISTRIBUTION-PROFILES.md](legal/DISTRIBUTION-PROFILES.md). The public-safe allow-list is an engineering starting point, not clearance; it changes only by owner decision after legal review.
+
 Do not change defaults or the FFmpeg build for licensing reasons without the owner's recorded decision. Capture/Live may evaluate GPU/OS encoders with software safety fallback under CL/EG gates; no assumption of automatic platform patent coverage. Owner decides before paid distribution; commercial PLAN1.9.1 has the codec/legal gate. A benchmark recommendation requires actual measurements, not this document.
 
 ## JUCE interaction and maintenance

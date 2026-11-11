@@ -1,0 +1,94 @@
+# Codec backends and distribution profiles
+
+Status: engineering design, 2026-11-10 (task ARCH-codec-backends-and-build-profiles). Not legal advice; patent columns are engineering status from the legal review packet ([LEGAL-REVIEW-PACKET.md](LEGAL-REVIEW-PACKET.md)), never a clearance conclusion.
+
+## Why
+
+Owner 2026-11-09 13:50: keep every codec in the source with switches, but a switch that only hides a UI option does **not** change what is distributed — an encoder still inside the shipped `ffmpeg.exe` is still distributed. So the choice is made at two levels:
+
+1. **Build time — distribution profile.** Decides which encoders are physically inside the shipped binaries.
+2. **Run time — backend registry.** The user picks a *format* (H.264 MP4, AV1, Edit master …); the registry picks the *implementation* that is allowed in this build, exists on this OS and is really present on this machine.
+
+Projects and presets store only the format id, never the backend, so swapping a backend never changes a project or preset.
+
+## Profiles
+
+| Profile | Used for | FFmpeg build | Defaults |
+|---|---|---|---|
+| `private` (the internal profile) | owner, tester, dev and private milestone builds | `scripts/ffmpeg/versions.json` flags unchanged (GPL, x264, x265, prores_ks …) | exactly as before this task |
+| `public-safe` (the public profile) | any future public build — inactive until the owner authorises public release | same scripts, `--profile public-safe`: drops `--enable-gpl`, `--enable-libx264`, `--enable-libx265`, `--enable-libmp3lame`; adds `--disable-encoders` and one `--enable-encoder=` per allow-listed encoder | only what the allow-list contains |
+
+The runtime profile is `MM_BUILD_PROFILE` (`public-safe`, anything else = `private`), already used by the HEVC hide flag (`exportCodecs().hevcEncode`).
+
+**Public-safe allow-list (starting point).** "All off except royalty-free + owner-approved": AV1 (SVT-AV1, libaom), VP9/VP8 (libvpx), Opus, Vorbis, FLAC, PCM, FFV1, PNG, and pass-through utilities (raw frames, `-f null`, text subtitles). Owner-approved additions so far: on **Linux**, H.264 through the GPU (NVENC, VAAPI) and AV1 through VAAPI (owner 2026-11-10 16:21). HEVC and Edit master stay off in public-safe unless OS-provided **and** counsel confirms. Everything else (x264, x265, AAC, MP3, prores_ks, Media Foundation, VideoToolbox, Windows GPU encoders) is off pending legal review. The list changes only by an owner decision after legal review: edit `src/shared/codecBackends.ts` **and** `scripts/ffmpeg/profiles.json` (the test `test/codecBackends.test.ts` fails when they disagree).
+
+## Enforcement
+
+- `npm run build:ffmpeg -- --profile public-safe` builds into `artifacts/ffmpeg/public-safe/bin`, audits the result and stages it in `vendor/ffmpeg-public-safe` only when the audit passes. The default (`private`) path and output are unchanged.
+- `npm run ffmpeg:audit -- --profile public-safe [--os win] <ffmpeg.exe or folder>… [--optional <path>]` lists the encoders inside each binary (`ffmpeg -encoders`, `-buildconf`) and exits 1 on any encoder off the allow-list or a forbidden configure flag (`--enable-gpl`, `--enable-nonfree`, `--enable-libx264`, `--enable-libx265`).
+- `scripts/dist.mjs` runs that audit before packaging whenever `MM_BUILD_PROFILE=public-safe`, over `vendor/ffmpeg` and `node_modules/ffmpeg-static` (both ship today). Private, dev and stable packaging are unchanged.
+- Verified 2026-11-10 on this PC: both shipped binaries fail public-safe (vendor FFmpeg: 185 disallowed encoders + GPL flags; ffmpeg-static: 200 + GPL flags), so a public-safe package cannot be made from today's binaries — as intended.
+
+## Layered model
+
+core (bundled FFmpeg encoders) → OS (Media Foundation, VideoToolbox, AudioToolbox) → hardware (NVENC, Quick Sync, AMF, VAAPI) → licensed native (future ProRes/DNx agreements) → optional external (user-installed FFmpeg) → interchange (3514g) → optional cloud (only if contractually covered). Each backend records layer, delivery (bundled / OS-provided / driver-provided / user-installed), copyright licence class of what we ship, patent status, implementation status and the profiles/OSes it is allowed in.
+
+Resolution order: the encoder kind the user's performance settings chose (CPU, NVENC, Quick Sync, AMF) first, then the CPU path; among backends of one kind the registry rank decides (OS-provided VideoToolbox ranks first on macOS once implemented). A missing capability returns a plain reason ("H.264 isn't included in this build.", "… no encoder for it was found on this computer.").
+
+## Per-OS capability table
+
+`P` = allowed in private; `P+S` = private and public-safe; `-` = does not exist on that OS. "planned" backends are registered (so the table and audit are complete) but not wired into the export pipeline yet.
+
+| Encoder | Format | Layer | Requires | Licence (shipped part) | Patent status | Status | Windows | macOS | Linux |
+|---|---|---|---|---|---|---|---|---|---|
+| libx264 | H.264 | core | - | GPL | pending review | implemented | P | P | P |
+| h264_nvenc | H.264 | hardware | NVIDIA GPU | driver wrapper | pending review | implemented | P | - | P+S |
+| h264_qsv | H.264 | hardware | Intel Quick Sync | driver wrapper | pending review | implemented | P | - | - |
+| h264_amf | H.264 | hardware | AMD AMF | driver wrapper | pending review | implemented | P | - | - |
+| h264_mf | H.264 | OS | Media Foundation encoder | OS wrapper | pending review | planned | P | - | - |
+| h264_videotoolbox | H.264 | OS | VideoToolbox | OS wrapper | pending review | planned | - | P | - |
+| h264_vaapi | H.264 | hardware | Intel/AMD VAAPI | driver wrapper | pending review | planned | - | - | P+S |
+| libx265 | HEVC | core | - | GPL | restricted | implemented | P | P | P |
+| hevc_nvenc | HEVC | hardware | NVIDIA HEVC NVENC | driver wrapper | restricted | implemented | P | - | P |
+| hevc_mf | HEVC | OS | user's HEVC Video Extensions | OS wrapper | restricted | planned | P | - | - |
+| hevc_videotoolbox | HEVC | OS | VideoToolbox | OS wrapper | restricted | planned | - | P | - |
+| hevc_vaapi | HEVC | hardware | Intel/AMD VAAPI HEVC | driver wrapper | restricted | planned | - | - | P |
+| libsvtav1 | AV1 | core | - | BSD | royalty-free | implemented | P+S | P+S | P+S |
+| libaom-av1 | AV1 | core | - | BSD | royalty-free | implemented | P+S | P+S | P+S |
+| av1_nvenc | AV1 | hardware | NVIDIA RTX 40+ | driver wrapper | royalty-free | implemented | P | - | P |
+| av1_vaapi | AV1 | hardware | Intel Arc / AMD RDNA3 | driver wrapper | royalty-free | planned | - | - | P+S |
+| libvpx-vp9 | VP9 | core | - | BSD | royalty-free | implemented | P+S | P+S | P+S |
+| libvpx | VP8 (internal) | core | - | BSD | royalty-free | implemented | P+S | P+S | P+S |
+| prores_ks | Edit master | core | - | LGPL | pending review | implemented | P | P | P |
+| prores_videotoolbox | Edit master | OS | Apple Silicon | OS wrapper | pending review | planned | - | P | - |
+| dnxhd | DNxHR | core | - | LGPL | pending review | planned | P | P | P |
+| ffv1 | FFV1 lossless | core | - | LGPL | royalty-free | planned | P+S | P+S | P+S |
+| mpeg4 | MPEG-4 (internal) | core | - | LGPL | pending review | implemented | P | P | P |
+| mjpeg | Motion JPEG (internal) | core | - | LGPL | pending review | implemented | P | P | P |
+| png | PNG (internal) | core | - | LGPL | royalty-free | implemented | P+S | P+S | P+S |
+| gif | GIF (internal) | core | - | LGPL | pending review | implemented | P | P | P |
+| aac | AAC | core | - | LGPL | pending review | implemented | P | P | P |
+| aac_mf | AAC | OS | Media Foundation AAC | OS wrapper | pending review | planned | P | - | - |
+| aac_at | AAC | OS | AudioToolbox | OS wrapper | pending review | planned | - | P | - |
+| libopus | Opus | core | - | BSD | royalty-free | implemented | P+S | P+S | P+S |
+| libmp3lame | MP3 | core | - | LGPL | pending review | implemented | P | P | P |
+| libvorbis | Vorbis (internal) | core | - | BSD | royalty-free | implemented | P+S | P+S | P+S |
+| alac | Apple Lossless (internal) | core | - | LGPL | pending review | implemented | P | P | P |
+| flac | FLAC | core | - | LGPL | royalty-free | implemented | P+S | P+S | P+S |
+| pcm_s16le, pcm_s24le, pcm_s32le, pcm_f32le, pcm_s16be, pcm_s24be | PCM | core | - | LGPL | not applicable | implemented | P+S | P+S | P+S |
+| rawvideo, wrapped_avframe, vnull, anull | raw / null (internal) | core | - | LGPL | not applicable | implemented | P+S | P+S | P+S |
+| ass | text subtitles (internal) | core | - | LGPL | not applicable | implemented | P+S | P+S | P+S |
+
+macOS and Linux columns are covered by unit tests with fake capability probes only; no Mac/Linux hardware or build exists here (real-device checks pending).
+
+## Internal intermediates
+
+Every internal encoder use is listed in `INTERNAL_ENCODER_USES` (`src/shared/codecBackends.ts`) with its public-profile route, and a test fails when code uses an encoder the registry does not know. Main routes for a future public build: lossless/segment intermediates `libx264` → `ffv1` (same output after the final encode), stills `mjpeg` → `png`, split keep-format `alac` → `flac`; proxies, extracted clips, benchmark and MPEG-4 keep-format need an owner decision. Nothing is rerouted yet: the private profile is unchanged.
+
+## Workflow categories
+
+Export formats carry a label-only category (`workflowCategory()`): **Delivery export** (H.264, HEVC, AV1, VP9), **Edit master** (Edit master MOV; DNxHR reserved), **Lossless master** (FFV1, reserved). The backend behind each stays swappable.
+
+## Still open (follow-up task 3495u2a)
+
+Packaging per profile in electron-builder (ship `vendor/ffmpeg-public-safe`, drop `ffmpeg-static` — see 3514eb), baking the profile into a packaged app, wiring planned backends (Media Foundation, FFV1 intermediates, lossless export), export harness per backend, and the per-build compliance manifest in CI (mandatory before the first public release).

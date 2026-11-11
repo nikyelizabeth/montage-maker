@@ -178,7 +178,13 @@ test('capability table covers Windows, macOS and Linux for every backend', () =>
   assert.equal(rows.find((r) => r.encoder === 'libsvtav1')!.byOs.linux, 'private+public-safe')
 })
 
-const vendorFfmpeg = join(root, 'vendor/ffmpeg/ffmpeg.exe')
+test('docs/legal/DISTRIBUTION-PROFILES.md lists every registered encoder', () => {
+  const doc = readFileSync(join(root, 'docs/legal/DISTRIBUTION-PROFILES.md'), 'utf8')
+  const missing = CODEC_BACKENDS.map((b) => b.encoder).filter((e) => !new RegExp(`(^|[|, ]\\s*)${e.replace(/[-_]/g, '[-_]')}(\\s*[|,])`, 'm').test(doc))
+  assert.deepEqual(missing, [])
+})
+
+const vendorFfmpeg =join(root, 'vendor/ffmpeg/ffmpeg.exe')
 test('real binary on this PC: private build passes private, fails public-safe (libx264 inside)', { skip: !existsSync(vendorFfmpeg) && 'no vendor/ffmpeg/ffmpeg.exe' }, () => {
   const text = execFileSync(vendorFfmpeg, ['-hide_banner', '-encoders'], { encoding: 'utf8', windowsHide: true })
   const list = parseEncoderList(text)
