@@ -1,13 +1,11 @@
-# CODEX-REPORT: RESEARCH-codec-alternatives-feasibility
+# CODEX-REPORT: UIREVIEW-ux-audit-fix-batch (3490a-3490g)
 
 Agent: claude-opus
-Result: partial (follow-ups 3514eb, 3514ec queued)
-Full report: planning/reports/RESEARCH-codec-alternatives-feasibility.md
+Result: done (verdict FAIL: 0 high, 2 medium, 4 low; fix 3490z1 + re-review 3490z2 queued)
+Full report: planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md
 
-Journey: no creator journey changed (research only, no product code).
-Delivered: docs/legal/CODEC-ALTERNATIVES.md (packaged-binary audit, backend fit, 25-row decision matrix, ranked recommendation, counsel questions), docs/benchmarks/codec-alternatives-1.6.10.md (6 benchmark sets, real runs), `npm run codec:audit` / `npm run codec:bench`.
-Top finding: every packaged Windows build still ships three unused FFmpeg builds (gyan 6.1.1 with Media Foundation encoders, ffprobe 4.0.2 x64+ia32, ~191 MB) through build.asarUnpack -> 3514eb.
-Recommendation: (1) 3514eb drop unused binaries; (2) royalty-free-implementation masters DNxHR/FFV1/image sequence (+CineForm), proposed task in planning/replan/proposed-tasks/; (3) re-queue 3514d backend registry + build-time profile, with OpenH264 and Media Foundation as optional backends pending counsel.
-Not done -> 3514ec: primary-source licence quotes (no web access this session), editor import tests, Chromium/no-proprietary ffmpeg.dll test, long quiet-PC runs.
-Tests: no src/test changes; no typecheck/test run needed. All benchmark commands' real output in planning/reports/codec-bench-*.md.
-Manager: re-queue 3514d (superseded, never landed); F3 FFmpeg configure line contains a local user path (lane B build owner).
+Journey: no product code changed. Studio bars, menus and Library first run of Video / Music / Music Video were re-shot fresh on develop 910069b5 (build + 3 harness runs, all PASS) and read.
+Audit fixes F2–F9, F13 (plus F7, F10): all fixed on develop.
+Medium: U1 Quick/Advanced switch jumps sides between Quick (before estimate) and Advanced (after Export); U2 Music File menu has "Export…" (video export) next to "Export ▸" (mix/MIDI).
+Low: two harness truth/label issues, Library "Libraries ▾" button placement, Music Video empty state hides the video.
+Manager: F1/OP-1 not done (Ctrl K does not open Command Search; commands.ts:236 still binds Mod+K to Blade) and no queued task found — please queue it (HIGH, honest UI).

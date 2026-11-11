@@ -1,38 +1,43 @@
-﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: d6a83868 FIX-UX-music-commands-studio-scope-review: test Media > Import MIDI after Add audio (hidden in Video); harness asserts palette closed + no tooltip on menu shots, ALL PASS; shots, report (claude-opus)
-Done: CP1 (Media has Import MIDI after Add audio; test that it is hidden in Video), CP2 (harness: palette closed + no tooltip asserted, ALL PASS, shots read), CP3 (ui:inventory, docs:map, full npm test 3418/3419 pass + 1 skipped, build OK)
-Next action: none. Promoted a THIRD time (2026-11-10, after 7679bb9f) although d6a83868 completed it and c5572f29 closed it; menuModel.ts:148 still has music.importMidi after music.addAudio, uiReachability + commands re-run 29/29 pass, Status set to done again. Manager: please remove this file from the held/queue set so the runner stops re-promoting it. The re-review queue/3500a9-UIREVIEW-UX-music-commands-studio-scope-2-waiting.md can run now.
+﻿## STATE (updated 2026-11-10 (review done) by claude-opus)
+Last commit: 910069b5 FIX-UX-music-commands-studio-scope-review: promoted a third time ... (claude-opus) (this task's commit follows)
+Done: CP1 (fresh build + ux-audit-shots 1366, ux-combined-bar-fit, arch-b2-slice all PASS; shots read), CP2 report (verdict FAIL: 2 medium U1/U2, 4 low), CP3 fix task queue/3490z1 + re-review queue/3490z2 written
+Next action: none for this task; 3490z1 fix then 3490z2 re-review.
 Failing: none
-Files in progress (uncommitted): none from this task (dirty planning/ paths that were already modified on entry are left as they were)
+Files in progress (uncommitted): none (pre-existing dirty planning/*, docs/MAP.md, test/fixtures/ui-feature-inventory.json left alone)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-UX-music-commands-studio-scope-review
+Id: UIREVIEW-ux-audit-fix-batch (3490a-3490g)
 Release: 1.6.9
 Lane: A
 Size: small
-Depends: UIREVIEW-UX-music-commands-studio-scope
-Owns: src/shared/menuModel.ts, src/shared/commands.ts, test/uiReachability.test.ts, test/commands.test.ts, planning/app/checks/ux-music-commands-studio-scope.mjs, planning/app/shots/ux-music-commands-studio-scope, planning/reports/FIX-UX-music-commands-studio-scope-review.md
-Must-not-touch: native/, planning/reports/fidelity/SIGNOFF.md, any baseline
-Output: d6a83868
+Depends: 3490e1, 3490f1 (UIREVIEWs of 3490e/3490f) and the lane B merge of 3490c-3490g into develop (manager 2026-11-10 07:55: do not activate before; Opus was looping "still waiting")
+Owns: planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the medium difference from planning/reports/UIREVIEW-UX-music-commands-studio-scope.md: Music Studio's Media menu must show Import MIDI… next to Add audio…, as the F8 task intended. Today `music.importMidi` is only in File › Import.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: every screen touched by the UX-audit fix batch 3490aâ€“3490g (Music Video bar at 1366, one transport and one edit toolbar per studio, Music add-audio + menus, command scoping, Undo/Redo placement, Library first run). Check each fix against its audit finding (planning/reports/ux/UX-AUDIT-2026-11.md) AND that nothing else regressed.
+Targets: the audit findings F2â€“F9, F13 and their evidence shots; boards VideoEditorV3.png, MainV3.png, LibraryV*.png for intent.
+Evidence: planning/reports/fidelity/music-arrange.png, music-mix.png and the shots listed in planning/reports/ux-audit-fix-batch (3490a-3490g).md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (mirage/light/hc; 1440x900 and 1366x768).
 
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls on the same screen; look-alike buttons with different behaviour; control in the wrong priority tier (primary action buried, rare action prominent); unclear labels/icons/tooltips; actions not in the command registry or missing shortcut/menu/Ctrl K access; next step not obvious; clutter vs wasted space; small-window (1366x768) usability; keyboard/focus. Builder deviations from the board are OK only if Flexible-tier and recorded with a reason; a deviation touching the Protected tier is high severity. High/medium usability findings go in the fix task like visual ones.
 ## Checkpoints
-1. Add `c('music.importMidi')` to the Media menu in `src/shared/menuModel.ts` after `music.addAudio`. The existing `studio:music+combined` need hides it in Video. Keep it in File › Import too (several access points to one registry command are fine). Done when: `npm run typecheck` and `node --import ./test/ts-hooks.mjs --test test/uiReachability.test.ts test/commands.test.ts` pass, with a test that Media contains music.importMidi and that it is hidden in Video.
-2. Re-shoot the menu shots (music-media-menu, music-view-menu, combined-command-search) with the Ctrl K palette closed before opening a menu and with the pointer placed so the tooltip does not cover rows. Update the harness check so it asserts Import MIDI… inside the Media menu. Done when: the check prints ALL PASS and you have Read the new PNGs.
-3. Run `npm run ui:inventory` and `npm run docs:map`, and commit.
+1. Read EVERY target board PNG and EVERY app shot yourself (Read the images; do not rely on the builder's report). Also check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row File Edit View Media AI Tools Window Help; "Music Video" naming; AI button + estimate chip; honest UI: no control that does nothing; tokens/typography).
+2. Write planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md: verdict PASS or FAIL, then a table: element | board | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling; low = pixel-level). List MISSING items with their stated reason separately (they are not failures if the builder's reason is a real missing backing feature).
+3. If any high or medium difference: write ONE fix task `planning/queue/3490z1-FIX-ux-audit-fix-batch (3490a-3490g)-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-ux-audit-fix-batch (3490a-3490g)) listing every difference with the board region to match, the done-when (re-shoot + Read both images + compare), and a line that a new review `3490z2-UIREVIEW-...` must follow it (copy this file's structure). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
-## Manager decisions
-- Import MIDI stays in File › Import as well.
-- A new review `3490e1b-UIREVIEW-UX-music-commands-studio-scope` must follow this fix (the review-loop cap allows this one fix round only).
+All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
+
+Depends (manager 2026-11-09 22:55): 3490aâ€“h now run in lane B (Cursor); wait until all are merged into develop before reviewing.
+
+## Manager 2026-11-10 01:42
+Moved out of 1.6.9 (owner SPEED: versions are checkpoints): runs after lane B 3490a-h merge, without holding the 1.6.9 private release.
 
 
-## Runner 2026-11-10T16:08:47: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+## Runner 2026-11-10T13:23:25: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
 
-
-## Manager 2026-11-10 16:18: lane B batch merged at 15:53 (develop has 3490e) — dependency met.
