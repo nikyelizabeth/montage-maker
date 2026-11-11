@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) FIX-UX-music-commands-studio-scope-review
+Last commit: d6a83868 FIX-UX-music-commands-studio-scope-review: test Media > Import MIDI after Add audio (hidden in Video); harness asserts palette closed + no tooltip on menu shots, ALL PASS; shots, report (claude-opus)
 Done: CP1 (Media has Import MIDI after Add audio; test that it is hidden in Video), CP2 (harness: palette closed + no tooltip asserted, ALL PASS, shots read), CP3 (ui:inventory, docs:map, full npm test 3418/3419 pass + 1 skipped, build OK)
-Next action: none. The re-review queue/3500a9-UIREVIEW-UX-music-commands-studio-scope-2-waiting.md can run now.
+Next action: none. The task was promoted again after d6a83868 had completed it; the later session re-ran uiReachability + commands tests (29/29 pass) and set Status back to done. The re-review queue/3500a9-UIREVIEW-UX-music-commands-studio-scope-2-waiting.md can run now.
 Failing: none
 Files in progress (uncommitted): none from this task (dirty planning/ paths that were already modified on entry are left as they were)
 
@@ -17,7 +17,7 @@ Size: small
 Depends: UIREVIEW-UX-music-commands-studio-scope
 Owns: src/shared/menuModel.ts, src/shared/commands.ts, test/uiReachability.test.ts, test/commands.test.ts, planning/app/checks/ux-music-commands-studio-scope.mjs, planning/app/shots/ux-music-commands-studio-scope, planning/reports/FIX-UX-music-commands-studio-scope-review.md
 Must-not-touch: native/, planning/reports/fidelity/SIGNOFF.md, any baseline
-Output: see git log "FIX-UX-music-commands-studio-scope-review"
+Output: d6a83868
 
 # Goal
 Fix the medium difference from planning/reports/UIREVIEW-UX-music-commands-studio-scope.md: Music Studio's Media menu must show Import MIDI… next to Add audio…, as the F8 task intended. Today `music.importMidi` is only in File › Import.
