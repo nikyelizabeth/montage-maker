@@ -1,22 +1,35 @@
-﻿## STATE (updated 2026-11-11T15:50Z by claude-opus)
-Last commit: (this commit) PROTO-live-frame-sharing-spout: prototype + measurements + design + licence row + gated follow-up
-Done: prototype built + measured (1080p/4K 60, direct + NT-handle bridge, CPU readback), design LIVE-FRAME-SHARING.md, docs/legal C9, report, follow-up 3514pb (queue-gated)
-Next action: none (task done); 3514pb waits for the manager's helper-process gate
+﻿## STATE (updated 2026-11-11 by claude-opus)
+Last commit: (this commit) DAW-GAP-MT1 cp1+cp2
+Done: cp1 (own code, DEPENDENCIES + THIRD-PARTY-AUDIO rows), cp2 (Loudness.h M/S/I/LRA/TP + MeterTap.h master tap; mm-loudness-test ALL PASSED)
+Next action: cp3 protocol (loudnessTap/loudnessRead, protocol 11, `loudness` in meters event, drops), then cp4 QUIET soak analysis-on @128.
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
+# Task (PROPOSED â€” not queued; 3495z / manager promote)
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: PROTO-live-frame-sharing-spout
-Release: 1.6.11
+Id: DAW-GAP-MT1-meter-engine
+Release: 1.6.11 late **or** 1.6.12 start (proposal: land tap+LUFS/TP core before mastering UI)
 Lane: A
-Size: medium
-Depends: 3514n design (render interface)
-Owns: planning/design/LIVE-FRAME-SHARING.md (new), native prototype under planning/app/checks/spout-proto/ (not shipped), docs/legal entry, planning/reports
-Must-not-touch: shipped app
+Size: large
+Depends: existing peak/RMS meter rings; DAW-GAPS Â§2 licence decision (permissive in-process)
+Owns: native/audio-service metering/analysis (new files ok), protocol meter payload, test vectors, docs/THIRD-PARTY-AUDIO.md / DEPENDENCIES.md
+Must-not-touch: GPL libebur128 linked into mm-audio-service without owner licence review; UI scopes (MT2)
+Tests: BS.1770 / EBU Tech 3341 fixtures within published tolerance; RT soak analysis-on; typecheck; test:native
 
 # Goal
-Owner 2026-11-09 15:15: share Mirage's live picture with OBS / Resolume / TouchDesigner etc. without encoding â€” Spout2 on Windows (BSD-2, verify), Syphon on Mac later. Prototype: send the preview/program output as a Spout sender from the GPU compositor (no CPU copy where possible), measure latency/GPU cost at 1080p/4K 60, receive in OBS (Spout plugin) if installed (install nothing; record what's untested). Audio: plan a synced path (WASAPI loopback / virtual device / NDI later under its licence rules) â€” document options. Deliver design + measured results + recommended release slot (Live Studio). Also note NDI (already planned with licence rules) and how it relates.
+Lock-free **tap** from master (optional track): RT never runs LUFS/FFT. Off-RT compute **LUFS** M/S/I, **true peak** (â‰¥4Ã— OS), **LRA**. Cross-check offline with ffmpeg ebur128; do not claim bit-identity with ffmpeg.
+
+## Checkpoints
+1. Licence pick + vendor/own code recorded. Done when DEPENDENCIES/THIRD-PARTY-AUDIO rows exist.
+2. Tap + LUFS/TP/LRA on fixtures (published vectors). Done when table of caseâ†’error in report.
+3. Protocol events for UI; back-pressure drops counted (like meterDrops). Done when flood test stable.
+4. Short QUIET soak analysis-on @128 â€” miss/overrun not worse than baseline (quote).
+
+## Manager / owner decisions from plan
+- Prefer permissive in-process live meters; ffmpeg for QA/Library only.
+
+## Manager 2026-11-10 04:00
+Placed from planning/replan/PLACEMENT-PLAN.md (start-now, version-independent).

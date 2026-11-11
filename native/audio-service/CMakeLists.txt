@@ -85,6 +85,17 @@ set_target_properties(mm_dsp_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-dsp-test")
 
+# Loudness / true-peak analysis + master tap (DAW-GAP-MT1): plain C++17, synthesised EBU Tech 3341/3342 cases.
+# Run: build/Release/mm-loudness-test.exe
+add_executable(mm_loudness_test test/loudness_test.cpp)
+target_include_directories(mm_loudness_test PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_loudness_test PRIVATE Threads::Threads)
+set_target_properties(mm_loudness_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-loudness-test")
+
 # Recording core tests (DAW-C2): plain C++17, simulated input. Run: build/Release/mm-rec-test.exe
 add_executable(mm_rec_test test/rec_test.cpp)
 target_include_directories(mm_rec_test PRIVATE src)

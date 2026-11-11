@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "Dsp.h"
+#include "MeterTap.h"
 
 namespace mmrt
 {
@@ -566,6 +567,12 @@ public:
         return r;
     }
 
+    // DAW-GAP-MT1: copy of the final master output (after the master chain, the output guard and DC removal: what the device
+    // receives) for off-thread loudness/true-peak analysis. Off by default; the audio thread then only does one relaxed load.
+    MeterTap masterTap;
+    // Control thread: switch the tap on/off (the ring is allocated and locked like the other real-time buffers on first use).
+    void enableMasterTap (bool on) { masterTap.enable (on, memoryHook); }
+
     // Not while driven.
     void setSampleRate (double sr) { rate = sr; }
     double sampleRate() const { return rate; }
@@ -661,6 +668,7 @@ public:
             renderBlock (outL + off, outR + off, m);
             off += m;
         }
+        masterTap.write (outL, outR, n); // DAW-GAP-MT1: copy only; the analysis runs on the control thread
         const auto ns = (uint64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now() - t0).count();
         const double budget = std::max (1.0, (double) n * 1.0e9 / rate * budgetScale.load (std::memory_order_relaxed));
         busyNs.fetch_add (ns, std::memory_order_relaxed);

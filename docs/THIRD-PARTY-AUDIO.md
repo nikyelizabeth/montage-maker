@@ -15,6 +15,9 @@ Living list for the DAW work. Source for all rows: `planning/roadmap/AUDIO-LICEN
 | cpal (not chosen) | not fetched | Believed Apache-2.0 / MIT; **unverified** | not fetched | n/a | No | None |
 | CLAP (later format) | not fetched | Believed MIT; **unverified** | not fetched | Verify before adding | No | Unknown |
 | LV2 (later format, Linux) | not fetched | Believed ISC; **unverified** | not fetched | Verify before adding | No | Unknown |
+| Loudness / true-peak meter (DAW-GAP-MT1) | own code, 2026-11-11 | Proprietary (Montage Mirage); algorithms from ITU-R BS.1770-4, EBU R128 / Tech 3341 / Tech 3342 (public standards, no code taken) | n/a | None | Yes (in `mm-audio-service`) | None |
+| libebur128 (not used) | n/a | Believed MIT; **unverified**, not fetched | not fetched | n/a (own implementation chosen; no GPL code involved) | No | None |
+| FFmpeg `ebur128` filter (QA only) | bundled FFmpeg | as the bundled FFmpeg (see CODEC-LICENSING) | n/a | Used only as an offline cross-check, never linked into the audio service | No (separate process) | Covered by the FFmpeg notice |
 
 Transitive dependencies of the chosen option (JUCE service): VST3 SDK (MIT); optional ASIO SDK (pending); operating-system libraries (WASAPI/MM on Windows; CoreAudio/CoreMIDI on macOS; ALSA, optionally JACK, on Linux). Versions are filled in when B1 vendors the sources. Audio encoders (MP3, AAC, FLAC) are not decided and not listed.
 
