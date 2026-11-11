@@ -200,7 +200,7 @@ try {
     // First-run "What should we call you?" prompt of the throw-away profile: answer it so it does not cover the dialog.
     await evalIn(sp, `for (let n = 0; n < 3; n++) { const c = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Continue'); if (!c) break; const i = c.closest('[role=dialog], .modal, dialog')?.querySelector('input'); if (i) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Nicole'); i.dispatchEvent(new Event('input', { bubbles: true })) } await new Promise((r) => setTimeout(r, 150)); c.click(); await new Promise((r) => setTimeout(r, 600)) } return 1`)
     await wait(500)
-    for (const theme of ['mirage', 'light', 'hc']) {
+    for (const theme of ['mirage', 'light', 'hc', 'pink', 'gray', 'studio', 'hardware']) {
       await evalIn(sp, `const d = document.documentElement.dataset; delete d.skin; delete d.contrast; d.theme = 'dark'; ${THEME_SET[theme]} window.dispatchEvent(new CustomEvent('mm-open-security', { detail: 'browser' })); return 1`)
       await wait(1200)
       await evalIn(sp, `const b = [...document.querySelectorAll('.security .tabs button')].find((x) => x.textContent.trim() === 'Lock'); b?.click(); return !!b`)
@@ -223,6 +223,23 @@ try {
         await wait(800)
         const on = await evalIn(sp, `return (await window.api.security.get()).autoUnlockPin`)
         log('Security › Lock: clicking the switch saves OFF, clicking again saves ON', off === false && on === true, { off, on, shot: sOff })
+        // FIX-UX-login-keypad-auto-unlock-setting-review: both immediate settings are shared Switches, explained by the shared Tooltip (no title=).
+        const rows = await evalIn(sp, `return [...document.querySelectorAll('.security [role=switch]')].map((b) => ({ id: b.dataset.testid, cls: b.className, title: b.closest('[title]')?.getAttribute('title') ?? null }))`)
+        log('Security › Lock: "Lock when minimized" and "PIN keypad" rows are both role=switch in the same style, no title=', rows.length === 2 && rows[0].id === 'lock-on-minimize' && rows[1].id === 'auto-unlock-pin' && rows.every((r) => r.cls.startsWith('ui-switch') && r.title === null) && !(await evalIn(sp, `return !!document.querySelector('.security input[type=checkbox]')`)), rows)
+        const mn = `document.querySelector('[data-testid="lock-on-minimize"]')`
+        await evalIn(sp, `${mn}.click(); return 1`)
+        await wait(800)
+        const m1 = await evalIn(sp, `return (await window.api.security.get()).lockOnMinimize`)
+        await evalIn(sp, `${mn}.click(); return 1`)
+        await wait(800)
+        const m2 = await evalIn(sp, `return (await window.api.security.get()).lockOnMinimize`)
+        log('Security › Lock: clicking the minimize switch saves lockOnMinimize true, then false', m1 === true && m2 === false, { m1, m2 })
+        // Real keyboard: focus the minimize switch, Tab over the inactivity select to the PIN-keypad switch.
+        await evalIn(sp, `${mn}.focus(); document.activeElement?.blur(); ${mn}.focus(); return 1`)
+        for (let n = 0; n < 2; n++) { await key(sp, 'keyDown', 'Tab', 'Tab', 9); await key(sp, 'keyUp', 'Tab', 'Tab', 9); await wait(200) }
+        await wait(400)
+        const tip = await evalIn(sp, `const t = document.querySelector('[role=tooltip]'); const r = t?.getBoundingClientRect(); return { focus: document.activeElement?.dataset.testid ?? null, text: t?.textContent ?? null, inside: !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }`)
+        log('Security › Lock: keyboard focus on the PIN-keypad switch shows the tooltip with the new wording', tip.focus === 'auto-unlock-pin' && /A PIN set by an older version needs ✓ once; after that it unlocks automatically\./.test(tip.text ?? '') && tip.inside, { ...tip, shot: await shot(sp, `security-lock-tooltip-focus-${theme}-1366`) })
       }
       await evalIn(sp, `const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Done'); b?.click(); return !!b`)
       await wait(800)

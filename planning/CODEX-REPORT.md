@@ -1,17 +1,14 @@
-# CODEX-REPORT: FIX-REVIEW-1.6.9-followups
+# CODEX-REPORT: FIX-UX-login-keypad-auto-unlock-setting-review
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/FIX-REVIEW-1.6.9-followups.md
+Full report: planning/reports/FIX-UX-login-keypad-auto-unlock-setting-review.md
 
-Journey: no journey stage changed (no UI change); full npm test 3686 tests / 3683 pass / 0 fail / 3 skip, build OK.
+Journey: no journey stage changed. Settings › Security › Lock uses one control type, and the keypad and lock behaviour are unchanged. Harness 39/39. Full npm test: 3687 tests, 3684 pass, 0 fail, 3 skipped. Build OK.
 
-- cp1 combine undo refused after a Library switch; unknown source still refused (combineGuard.ts, real tests) — 3f39a79f
-- cp2 turning encryption on seals plain snapshots and rolling backups, copy-over-delete with verified read-back — b94d34bc
-- cp3 installPrevious refuses off-list versions and an empty list; offer comes from the listed build — 7a1bb5e9
-- cp4 starter template names/hints via the i18n catalogue — 57117f31
-- cp5 already done by DAW-CARRY-5c (9c8cdce8); viewIntentPolicy 5/5 verified, no change
-- cp6 exported FLAC has its exact duration (STREAMINFO patched before the sink; plain + encrypted) — a8a7c784
-- cp7 DEFERRED-FEATURES rows (PQ-5 native Linux/macOS, MM_CI_MACOS) + CI first-run note in queue-hold PROC-ci-first-green-runs
-
-Follow-ups (small, not queued): NewMusicDialog should call availableTemplates(appLocale()); encryption-off does not unseal snapshots/rolling copies.
+- cp1 "Lock when the window is minimized" is now the shared Switch (testId lock-on-minimize); it saves true, then false (harness)
+- cp2 both switches are explained by the shared Tooltip on hover and keyboard focus; no title= (unit test + focus shot)
+- cp3 Switch OFF track contrast -> planning/queue-hold/UI-switch-off-contrast.md (shared component not restyled)
+- cp4 new legacy-PIN wording in the tooltip
+- cp5 help image security-lock-pin-keypad.png in settings/accessibility.md
+- cp6 Lock tab shot and read in all 7 themes

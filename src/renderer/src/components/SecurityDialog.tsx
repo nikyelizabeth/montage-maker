@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Dialog } from '../ui/Dialog'
 import { Switch } from '../ui/Toggle'
+import { Tooltip } from '../ui/Popup'
 import { ActivityTab, AccessTab, DecoyTab, OverviewTab } from './SecurityExtras'
 import { BrowserSecurityTab } from './BrowserSecurity'
 import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
@@ -29,6 +30,9 @@ const TAB_LABELS: Record<Tab, string> = {
   decoy: 'Decoy',
   activity: 'Activity'
 }
+export const LOCK_ON_MINIMIZE_TIP = 'Locks the app whenever its window is minimised. Has no effect until a PIN or password is set'
+export const AUTO_UNLOCK_PIN_TIP =
+  'On: the lock screen and the Browser unlock as soon as the last digit is typed. Off: press ✓ or Enter. A PIN set by an older version needs ✓ once; after that it unlocks automatically.'
 const IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
 const ATTEMPT_CHOICES = [0, 1, 2, 3, 5, 8, 10, 15, 20]
 const MODE_LABELS: Record<LockMode, string> = { off: 'No lock', pin: 'PIN', password: 'Password' }
@@ -308,15 +312,14 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
       </form>
 
       <h3>Auto-lock</h3>
-      <label className="check">
-        <input
-          type="checkbox"
+      <Tooltip text={LOCK_ON_MINIMIZE_TIP}>
+        <Switch
+          label="Lock when the window is minimized"
           checked={state.lockOnMinimize}
-          title="Locks the app whenever its window is minimised. Has no effect until a PIN or password is set"
-          onChange={(e) => setToggle({ lockOnMinimize: e.target.checked })}
+          testId="lock-on-minimize"
+          onChange={(on) => setToggle({ lockOnMinimize: on })}
         />
-        Lock when the window is minimized
-      </label>
+      </Tooltip>
       <label className="field">
         <span>Lock after inactivity</span>
         <select
@@ -337,13 +340,14 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
       {state.mode === 'pin' && (
         <>
           <h3>PIN keypad</h3>
-          <Switch
-            label="Unlock automatically when the PIN is complete"
-            checked={state.autoUnlockPin !== false}
-            testId="auto-unlock-pin"
-            title="On: the lock screen and the Browser unlock as soon as the last digit is typed. Off: press ✓ or Enter. A PIN set by an older version works this way after its next unlock"
-            onChange={(on) => setToggle({ autoUnlockPin: on })}
-          />
+          <Tooltip text={AUTO_UNLOCK_PIN_TIP}>
+            <Switch
+              label="Unlock automatically when the PIN is complete"
+              checked={state.autoUnlockPin !== false}
+              testId="auto-unlock-pin"
+              onChange={(on) => setToggle({ autoUnlockPin: on })}
+            />
+          </Tooltip>
         </>
       )}
     </>
