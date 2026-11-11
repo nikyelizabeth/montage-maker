@@ -2,6 +2,7 @@ import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQualit
 import { resolveBackend, type BuildProfileId, type Resolution, type ResolveContext, type WorkflowCategory } from './codecBackends'
 import { cleanHdr, type HdrSettings } from './color'
 import { backgroundSoundOn } from './montage/audio'
+import type { DeliverableVariant } from './estimate'
 import type { EffectScopes } from './montage/effects'
 import { gutterPx, panelRects, parseResolution } from './montage/layouts'
 import { partSuffix, type PartSplit } from './parts'
@@ -332,6 +333,56 @@ export interface ExportRequest {
   collision: 'number' | 'replace'
   /** `range` scope: one file, or the whole montage or the range cut into equal parts. */
   split?: PartSplit
+  /**
+   * More versions of the same picture, written next to the main file (3514nbb): a smaller copy, a vertical
+   * 9:16 crop. Only for the whole of a single-scene montage made as one file (`versionsProblem`).
+   */
+  versions?: DeliverableVariant[]
+}
+
+/** The "Also make" choices of the Export window. */
+export const VERSION_720P: DeliverableVariant = { kind: 'scale', height: 720 }
+export const VERSION_VERTICAL: DeliverableVariant = { kind: 'vertical' }
+
+/** Added to the main file's name for a version: " (720p)", " (vertical)". */
+export function versionSuffix(v: DeliverableVariant): string {
+  return v.kind === 'scale' ? ` (${v.height}p)` : v.kind === 'vertical' ? ' (vertical)' : ''
+}
+
+const sameVariant = (a: DeliverableVariant, b: DeliverableVariant): boolean => a.kind === b.kind && (a.kind !== 'scale' || a.height === (b as { height: number }).height)
+
+/** Versions read from outside (IPC, saved jobs): known kinds only, no main, no repeats, at most 4. */
+export function cleanVersions(v: unknown): DeliverableVariant[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out: DeliverableVariant[] = []
+  for (const x of v.slice(0, 8) as { kind?: unknown; height?: unknown }[]) {
+    const d: DeliverableVariant | null =
+      x?.kind === 'vertical'
+        ? { kind: 'vertical' }
+        : x?.kind === 'scale' && typeof x.height === 'number' && Number.isInteger(x.height) && x.height >= 144 && x.height <= 4320
+          ? { kind: 'scale', height: x.height }
+          : null
+    if (d && !out.some((o) => sameVariant(o, d)) && out.length < 4) out.push(d)
+  }
+  return out.length ? out : undefined
+}
+
+/** Why this version can't be made of a `W`x`H` picture (null: it can). */
+export function variantProblem(v: DeliverableVariant, W: number, H: number): string | null {
+  if (v.kind === 'scale' && v.height >= H) return `The video is already ${H} pixels high or smaller.`
+  if (v.kind === 'vertical' && W * 16 <= H * 9) return 'The video is already vertical.'
+  return null
+}
+
+/**
+ * Why extra versions can't be made with this request (null: they can). They are made from the one picture of a
+ * single-scene montage: the whole montage, one file, no equal parts.
+ */
+export function versionsProblem(p: Pick<Project, 'arrangement' | 'render'>, req: Pick<ExportRequest, 'scope' | 'split'>): string | null {
+  if (req.scope !== 'full') return 'Other versions are made only when the whole montage is exported as one file.'
+  if (Math.max(1, Math.floor(p.render.batchCount)) > 1) return 'Other versions are made only when the export makes one video.'
+  if (p.arrangement.scenes.length !== 1) return 'Other versions are made only for a montage with one layout and no inserted scenes.'
+  return null
 }
 
 /** Number of equal parts the request makes (0: not split). */
@@ -368,6 +419,7 @@ export function exportSuffixes(req: ExportRequest, batchCount: number): string[]
   if (parts) return Array.from({ length: parts }, (_, i) => partSuffix(i, parts))
   if (req.scope === 'range') return ['']
   const n = Math.max(1, Math.floor(batchCount))
+  if (n === 1 && req.versions?.length) return ['', ...req.versions.map(versionSuffix)]
   return n > 1 ? Array.from({ length: n }, (_, i) => `_${i + 1}`) : ['']
 }
 

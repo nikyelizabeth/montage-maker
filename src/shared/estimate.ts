@@ -224,6 +224,48 @@ export function sharedStrategy(n: number, pixels: number, freeMB: number): { str
   return { strategy: 'full', reason: `The ${n} versions are made one after another: there is not enough free memory to make them together.` }
 }
 
+/** Row label of a version in the estimate ("720p copy", "Vertical 9:16"). */
+export function variantLabel(v: DeliverableVariant): string {
+  return v.kind === 'scale' ? `${v.height}p copy` : v.kind === 'vertical' ? 'Vertical 9:16' : 'Video'
+}
+
+/**
+ * Estimate rows for the versions made with the main file `main` of a `W`x`H` picture (3514nbb). Sizes scale with
+ * each version's pixels (`variantSize`, the sound stays); time is one more encoder when made together, about another
+ * compose when made one after another. `main` takes the shared strategy when they are made together (render.ts
+ * tries that first); a graphics card encoder makes them one after another.
+ */
+export function versionRows(
+  main: BatchEstimate,
+  versions: readonly DeliverableVariant[],
+  W: number,
+  H: number,
+  freeMB: number,
+  hardware: boolean
+): { main: BatchEstimate; rows: BatchEstimate[] } {
+  if (!versions.length) return { main, rows: [] }
+  const plan = hardware
+    ? { strategy: 'full' as const, reason: 'The graphics card encoder makes one version at a time.' }
+    : sharedStrategy(versions.length + 1, W * H, freeMB)
+  const together = plan.strategy === 'shared'
+  const scale = (r: Range, k: number, plus = 0): Range => ({ low: r.low * k + plus, mid: r.mid * k + plus, high: r.high * k + plus })
+  const rows = versions.map((v): BatchEstimate => {
+    const { width, height } = variantSize(v, W, H)
+    const k = (width * height) / Math.max(1, W * H)
+    const video = scale(main.size.videoBytes, k)
+    return {
+      label: variantLabel(v),
+      time: scale(main.time, together ? 0.5 * Math.max(0.25, k) : Math.max(0.5, k)),
+      stages: [],
+      size: { ...main.size, ...scale(video, 1, main.size.audioBytes), videoBytes: video },
+      segments: { total: 0, cached: 0, shared: 0, fresh: 0 },
+      composites: { total: 0, cached: 0 },
+      ...plan
+    }
+  })
+  return { main: together ? { ...main, ...plan } : main, rows }
+}
+
 /**
  * The cheapest way to an identical file and one plain sentence for the Export window:
  * `copy` cached scenes joined by stream copy, `remux` the cached picture with the sound, `full` the picture is rendered

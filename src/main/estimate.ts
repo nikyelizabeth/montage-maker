@@ -47,11 +47,13 @@ import {
   type Range,
   type Role,
   type SpaceItem,
-  type Volume
+  type Volume,
+  versionRows
 } from '../shared/estimate'
+import { parseResolution } from '../shared/montage/layouts'
 import { audioSummary } from '../shared/audioQuality'
 import { exportAudio, exportRange, formatEncoderLabel, formatOf, hdrOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
-import type { RenderPart } from '../shared/jobs'
+import type { RenderPart, RenderVersion } from '../shared/jobs'
 import { hardwareKey, type BenchmarkResult, type Budget, type OutputQuality } from '../shared/perf'
 import type { Project } from '../shared/types'
 
@@ -263,6 +265,8 @@ export interface SnapshotBatch {
   out?: string
   panel?: PanelFile
   parts?: RenderPart[]
+  /** More versions of this picture, written with the main file (3514nbb). */
+  versions?: RenderVersion[]
 }
 
 export interface ExportSnapshot {
@@ -364,6 +368,15 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
       ...exportStrategy(w)
     })
   }
+  // Versions of the first video (3514nbb): one row each, after it; their files count on the output drive.
+  const versions = snap.batches[0]?.versions ?? []
+  if (versions.length && batches[0]) {
+    const [W, H] = parseResolution(project.render.resolution)
+    const v = versionRows(batches[0], versions.map((x) => x.variant), W, H, getHardware().freeRamBytes / 1048576, finalEnc.encoder.kind !== 'x264')
+    batches[0] = v.main
+    batches.push(...v.rows)
+    for (const r of v.rows) spaceItems.push([{ role: 'output', label: r.label, bytes: { low: r.size.low, mid: r.size.mid, high: r.size.high } }])
+  }
 
   // Drives: the same volume reached through different paths counts once.
   const dirs: Record<Role, string> = { output: snap.outputDir, work: workRoot(), cache: renderCacheDir() }
@@ -421,14 +434,14 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const est: ExportEstimate = {
     snapshot: snap.id,
     at: Date.now(),
-    durations: workloads.map((w) => w.outFrames / w.fps),
+    durations: [...workloads.map((w) => w.outFrames / w.fps), ...versions.map(() => (w0 ? w0.outFrames / w0.fps : 0))],
     W: w0?.W ?? 0,
     H: w0?.H ?? 0,
     fps: project.render.fps,
     formatLabel: `${fmt.label.replace(/ \+ .*$/, '')} + ${audioSummary(exportAudio(project.render))}`,
     encoderLabel: formatEncoderLabel(fmt, finalEnc.encoder),
     qualityDetail: qualityDetail(fmt, project.render.quality ?? 'standard', finalEnc.encoder.kind),
-    outputs: snap.batches.map((b) => (b.out ? path.basename(b.out) : '')),
+    outputs: [...snap.batches.map((b) => (b.out ? path.basename(b.out) : '')), ...versions.map((x) => path.basename(x.out))],
     batches,
     time,
     basis,

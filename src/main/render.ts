@@ -179,6 +179,13 @@ export interface BatchHooks {
   onShared?: (how: 'shared' | 'separate', reason?: string) => void
   /** Free memory (MB) for the memory guard; the computer's free memory when absent. */
   freeMemMB?: number
+  /**
+   * Resume with `versions` (3514nbb): the main file is already finished, so only the versions are made (together
+   * when the memory guard allows, else one after another) and `outFile` is left as it is.
+   */
+  skipMain?: boolean
+  /** The main file was checked and given its name (before any version made one after another). */
+  onMain?: () => Promise<void> | void
 }
 
 export interface BatchStats {
@@ -1549,6 +1556,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const versions = hooks.versions ?? []
   if (versions.length && (split || sceneCount !== 1)) throw new Error('Several versions of one picture are made only for single-scene montages without equal parts.')
   let sharedDone = false
+  /** Resume: only the versions are made (the main file is finished). */
+  const skipMain = !!hooks.skipMain && versions.length > 0
 
   const [W, H] = parseResolution(s.resolution)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
@@ -2035,7 +2044,9 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, [{ out: tmp, filter: variantFilter(v.variant, W, H) }], enc, threads, overlays, cut))
       /** The main file and every version from one compose; false (nothing left behind) when it can't or fails. */
       const shared = async (enc: EncoderRef): Promise<boolean> => {
-        const n = versions.length + 1
+        const n = versions.length + (skipMain ? 0 : 1)
+        // A resume left with one version just makes it.
+        if (n < 2) return false
         if (enc.kind !== 'x264') {
           hooks.onShared?.('separate', 'The graphics card encoder makes one version at a time.')
           return false
@@ -2044,12 +2055,13 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           hooks.onShared?.('separate', 'Not enough free memory to make the versions together.')
           return false
         }
-        const outs = [{ out: part, filter: '' }, ...versions.map((v) => ({ out: partFile(v.out), filter: variantFilter(v.variant, W, H) }))]
+        const vOuts = versions.map((v) => ({ out: partFile(v.out), filter: variantFilter(v.variant, W, H) }))
+        const outs = skipMain ? vOuts : [{ out: part, filter: '' }, ...vOuts]
         try {
           for (const o of outs) await rm(o.out, { force: true })
           await encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, outs, enc, threads, overlays, cut), Math.max(encodeWant(enc).memMB ?? 0, sharedMemMB(n, W * H)))
-          await validate()
-          for (const o of outs.slice(1)) await validate(o.out, outLen, outFrames)
+          if (!skipMain) await validate()
+          for (const o of vOuts) await validate(o.out, outLen, outFrames)
           hooks.onShared?.('shared')
           return true
         } catch (err) {
@@ -2070,6 +2082,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           composeMs += Date.now() - c0
           return
         }
+        // Resume: the main file is finished; the versions are made one after another below.
+        if (skipMain) return
         if (split) await clearPieces()
         const tag = segmentCacheTag(enc, hdrOf(s)) || 'x264'
         const how = pictureOn
@@ -2320,9 +2334,12 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           hooks.onWarning?.('The markers could not be written as chapters; the video is complete without them.')
         }
       }
-      await addChapters(part)
-      if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
-      await rename(part, outFile)
+      if (!skipMain) {
+        await addChapters(part)
+        if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
+        await rename(part, outFile)
+        await hooks.onMain?.()
+      }
       // Versions (3514nb): already written and checked by the shared compose, or now one after another.
       for (let i = 0; i < versions.length; i++) {
         const v = versions[i]
