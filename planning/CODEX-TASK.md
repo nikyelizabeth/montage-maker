@@ -1,29 +1,31 @@
-﻿## STATE (updated 2026-11-11 by claude)
-Last commit: 1e79254f docs: record native enumeration timeout repair state and log (Claude)
-Done: checkpoints 1-3 (report planning/reports/QA-1.6.9d.md, Result partial; follow-ups 3498a, 3498a1 queued)
-Next action: none for this task; runner promotes 3498a-FIX-QA-1.6.9d-browser-clicks-nightly-triage.
-Failing: qa:ui pr high browser real OS clicks; nightly 459 visual rows blocking
+﻿## STATE (updated 2026-11-11T16:00 by claude-opus)
+Last commit: (this commit) 1.6.10 review: REVIEW-1.6.10 report, follow-up 3511z0a
+Done: review of MX5-strip-inserts-sends-gr (haiku) and PQ5-linux-package-publish (partial on sonnet); traceability check; report planning/reports/REVIEW-1.6.10.md
+Next action: none in this task; remainder is planning/queue/3511z0a-FIX-REVIEW-1.6.10-followups.md
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
+
 Status: done
-Model: sonnet
-Id: QA-1.6.9d
-Release: 1.6.9
-Lane: A
-Size: medium
-Depends: FIX-QA-1.6.9c-health-native, FIX-browser-header-clicks-dead-real-mouse
-Owns: planning/reports, planning/CODEX-LOG.md, planning/CODEX-TASK.md, docs/FLAKY.md
-Must-not-touch: product source, native source, security policy, test/ui/baselines
-Tests: typecheck, npm test, build, build:native, test:native, audit:release, drill:restore, drill:crash, bench:budgets, qa:ui, health:check
+Model: opus
+Agents: claude-opus
+Id: REVIEW-1.6.10
 
-## Checkpoints
-1. Verify dependencies integrated and consult QA-1.6.9c-validation.md and QA-1.6.9b.md. Done when current commit and unresolved/untested items are recorded.
-2. Run the listed command set; native and app checks use shared hardware locking. Run full pr UI matrix serially and the binding nightly all-theme gate serially; wait in-session for all commands. Done when actual outputs are preserved; no static/smoke substitute or unexplained baseline refresh.
-3. Obtain independent qa-engineer review, write report with journey status, verbatim failures/counts, open critical/high and untested list. Done only when health passes, UI blocking zero, native passes with prior failure diagnosed, and no critical/high remains. Otherwise create bounded repair and fresh QA follow-ups before PREP. Update STATE before validated checkpoint commits, subjects ending in agent name.
+## Goal
+Read-only review of the haiku-model tasks of release 1.6.10 before the QA gate. Current haiku tasks: MX5-strip-inserts-sends-gr (3551). Re-check this list when the task runs: any task in 1.6.10 that was switched to haiku or came back partial on sonnet is added.
 
-## Manager decisions
-Codex decisions carried forward: prior UI matrix never completed (cancelled while waiting for lane B), native WASAPI assertion failed, two health regressions remain; no inherited pass. Keep missing/unmeasured benchmarks and Scarlett Solo 3rd gen coverage explicit. No gate weakening or public distribution authorized.
+## Scope
+- For each haiku task: check its acceptance criteria match the addendum text it copies, its tests are deterministic, and its security notes do not weaken the plugin or Library-key rules.
+- Check the mapping in `docs/roadmap/DAW-TRACEABILITY-2026-11-04.md` for 1.6.10 is complete.
+- Write findings to `planning/reports/REVIEW-1.6.10.md`; fix nothing in product code.
 
-## Manager 2026-11-11 13:42
-qa:ui needs the hardware lock: before qa:ui write planning/QUIET ("QA-1.6.9d qa:ui"), wait for planning/LANE-B-IDLE (poll 30 s, up to 40 min), run qa:ui, then write "FINISHED - QA-1.6.9d <date>" into QUIET. Real-plugin tests are now opt-in (do not enable them).
+## Acceptance
+Verdict per haiku task (pass / needs change), with the specific line. Blockers listed first.
+
+## Rules
+- Read-only; no product code changes. Never touch the stable 1.2.0 checkout or real user data.
+- Commit rule: this task writes a review file only; no commit unless a docs file changes, then "1.6.10 review: REVIEW-1.6.10 ...".
+
+
+Release split (owner 2026-11-06 02:21, smaller releases): 1.6.10 = plugin scanning, hosting, state/missing recovery, plugin editor windows (DAW-E2..E5), mixer strip inserts/sends/GR/phase/width (MX-5), Linux safeStorage guard + Linux and macOS packaging/publishing (PQ-5, 3552-3554). Gate only these; DAW-E6..E10, MU-2 and MX-2 moved to 1.6.11.

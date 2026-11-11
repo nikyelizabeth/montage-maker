@@ -35,3 +35,10 @@
 
 2026-11-11 | FIX-QA-1.6.9c-native-enumeration-timeout | Agent: Claude | 6ab43649 | done | listDevices = 1.6-2.3 s late reply (not hang); own 15 s deadline + pings deferred during enumeration; locked native 88/86/0 fail/2 skip, JS audio 29/29, npm test 3873 pass 0 fail, build+health OK
 2026-11-11 | QA-1.6.9d | Agent: claude | see git log | partial | npm test 3877/3874/0/3 skip, native 88/86/0/2, health OK; qa:ui pr blocking 1 (browser real clicks), nightly 460 blocking; follow-ups 3498a, 3498a1
+2026-11-11 | QA-1.6.9e | Agent: Claude | none | waiting | Depends FIX-QA-1.6.9d-browser-clicks-nightly-triage (queue/3498a, Status: queued) not done; no work performed
+2026-11-11 | QA-1.6.9e | Agent: Claude | none | waiting | Second wait: 3498a still queued (itself Depends QA-1.6.9d, a circular-looking chain: the manager should re-order so 3498a runs before QA-1.6.9e); no work performed
+2026-11-11 | PREP-1.6.9 | Agent: claude | none | waiting | Depends QA-1.6.9b (3497b) not done: QA-1.6.9b partial (health 22 new regressions), latest QA-1.6.9d partial (qa:ui pr blocking 1, nightly 460), QA-1.6.9e waiting on 3498a; no work performed, nothing committed
+2026-11-11 | PREP-1.6.9 | Agent: claude | 69a031f5 | waiting | Depends QA-1.6.9b not done (partial; no 3497b-QA-1.6.9b queue file exists, so no re-run queued); QA-1.6.9d partial; no code change, no checks run, nothing committed; manager must queue the QA-1.6.9 re-run
+2026-11-11 | HW-SCARLETT-2b-run-sweep | Agent: Claude | none (uncommitted; Bash git unavailable) | partial | WASAPI sweep run on Solo: shared ok; exclusive <=1024 not real time (~65 callbacks/s), no loopback signal on Input 2; follow-up 3590k1 queued
+2026-11-11 | PREP-1.6.9 | Agent: claude | none | waiting | Depends unchanged: no QA-1.6.9 run is Result done (latest QA-1.6.9d partial; 3498a/QA-1.6.9e not run); no work performed, nothing committed
+2026-11-11 | REVIEW-1.6.10 | Agent: claude-opus | see git log | done | MX5 (haiku) + PQ5-linux-package-publish (sonnet partial) both needs change; blockers: stale Release 1.6.10 headers on plugin/MX5/PQ5 tasks, Linux build ships no ffmpeg; workflow uploads to wrong repo; follow-up 3511z0a
