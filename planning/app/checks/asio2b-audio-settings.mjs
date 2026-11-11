@@ -30,6 +30,31 @@ async function poll(app, body, timeout = 15000) { for (const end = Date.now() + 
 const visible = (app, sel) => app.ev(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
   return { w: Math.round(r.width), h: Math.round(r.height), inView: r.width > 0 && r.height > 0 && r.top >= 0 && r.left >= 0 && r.right <= innerWidth + 1, color: cs.color, vis: cs.visibility, text: e.textContent.trim().slice(0, 90) }`)
 
+// Real key presses through DevTools (FIX-DAW-ASIO2b row 14): Tab walk + Esc in the app window.
+async function keys(app) {
+  const ts = await (await fetch(`http://127.0.0.1:${app.port}/json`)).json()
+  const page = ts.find((t) => t.type === 'page' && t.url.startsWith('file:') && !t.url.includes('#text-worker')) ?? ts.find((t) => t.type === 'page' && !t.url.includes('#text-worker'))
+  const ws = new WebSocket(page.webSocketDebuggerUrl)
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+  await new Promise((r) => (ws.onopen = r))
+  const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  const press = async (key, code, vk, shift = false) => {
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 })
+    await wait(120)
+  }
+  return { press, close: () => ws.close() }
+}
+// Focus ring of the focused element (outline or box-shadow), as the user sees it.
+const FOCUS_INFO = `const a = document.activeElement; if (!a || a === document.body) return { body: true }; const cs = getComputedStyle(a);
+  const ring = (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== 'none');
+  return { tag: a.tagName, label: (a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 40), testid: a.dataset?.testid ?? null, ring: !!ring, inDialog: !!a.closest('[data-testid="audio-setup-dialog"], .ui-dialog') }`
+const MOVED_TEXT = ['Applies to live playback', 'While a track is armed', 'Low level, fades in and out', 'Choose inputs, then connect', 'MIDI recording controls are not available yet', 'Connect explicitly. Connecting', 'Connections are remembered']
+const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'MIDI inputs', 'MIDI outputs']
+
 // ---- Part 1: WASAPI in the app dialog ---------------------------------------------------------------------------------
 {
   const app = await startFresh({ port: 9531, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size } })
@@ -56,18 +81,68 @@ const visible = (app, sel) => app.ev(`const e = document.querySelector(${JSON.st
       for (let i = 0; i < 20 && !document.querySelector('[data-testid="audio-setup-dialog"]'); i++) await new Promise((r) => setTimeout(r, 200));
       return !!document.querySelector('[data-testid="audio-setup-dialog"]')`)
     check('wasapi: Command Search opens Audio device setup', opened === true, opened)
+    // Row 7: focus starts on the first field (Driver), no tooltip open.
+    const focus0 = await app.ev(`const a = document.activeElement; return { testid: a?.dataset?.testid ?? null, tag: a?.tagName ?? null, tooltip: [...document.querySelectorAll('[role="tooltip"]')].filter((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(x).visibility !== 'hidden' }).map((x) => ({ text: x.textContent.trim().slice(0, 60), cls: x.className, inDialog: !!x.closest('[role="dialog"]') })) }`)
+    check('wasapi: initial focus on Driver, no tooltip open', focus0?.testid === 'audio-driver' && focus0.tooltip.length === 0, focus0)
     const status = await poll(app, `const s = document.querySelector('[data-testid="audio-setup-dialog"] [data-testid="audio-status"]'); return s && !/Looking/.test(s.textContent) ? s.textContent : null`, 30000)
     check('wasapi: device status settles', !!status, status)
     check('wasapi: no ASIO channel rows (WASAPI parity)', (await app.ev(`return !document.querySelector('[data-testid="audio-asio-out-channels"]') && !document.querySelector('[data-testid="audio-driver-settings"]')`)) === true)
-    const asioOpt = await app.ev(`return [...document.querySelectorAll('[data-testid="audio-setup-dialog"] .mu-audio-grid select option')].map((o) => o.textContent).find((t) => /ASIO/.test(t)) ?? null`)
-    check('wasapi: ASIO listed as not available in this build', /not available in this build/.test(asioOpt ?? ''), asioOpt)
+    const asioOpt = await app.ev(`const o = [...document.querySelectorAll('[data-testid="audio-setup-dialog"] .mu-audio-grid select option')].find((x) => /ASIO/.test(x.textContent)); return o ? { text: o.textContent, disabled: o.disabled } : null`)
+    check('wasapi: ASIO listed as not available in this build', /not available in this build/.test(asioOpt?.text ?? ''), asioOpt)
+    check('wasapi: ASIO option disabled (row 11)', asioOpt?.disabled === true, asioOpt)
+    // Row 1: exactly one heading, the dialog title.
+    const heads = await app.ev(`const d = document.querySelector('[data-testid="audio-setup-dialog"]').closest('[role="dialog"]'); return [...d.querySelectorAll('h1, h2')].map((h) => h.textContent.trim())`)
+    check('wasapi: one heading "Audio device setup" (row 1)', heads?.length === 1 && heads[0] === 'Audio device setup', heads)
+    // Row 2: moved help text is gone from the body and each topic has a "?" (InfoTip) button.
+    const body = await app.ev(`const b = document.querySelector('[data-testid="audio-setup-dialog"]'); return { text: b.innerText, tips: [...b.querySelectorAll('button.info-tip')].map((x) => x.getAttribute('aria-label')) }`)
+    check('wasapi: explanation paragraphs gone from the body (row 2)', MOVED_TEXT.every((s) => !body.text.includes(s)), MOVED_TEXT.filter((s) => body.text.includes(s)))
+    check('wasapi: "?" tips present (row 2)', TIPS.every((t) => body.tips.includes(`About ${t}`)), body.tips)
+    // Row 3: only shared controls in the device section (selects = .ui-input, buttons = .ui-btn / .info-tip / checkbox parts).
+    const raw = await app.ev(`const b = document.querySelector('[data-testid="audio-setup-dialog"] .mu-audio'); return { selects: [...b.querySelectorAll('select:not(.ui-input)')].length, buttons: [...b.querySelectorAll('button')].filter((x) => !x.className.match(/ui-btn|info-tip|ui-/)).map((x) => x.textContent.trim()) }`)
+    check('wasapi: no raw select/button (row 3)', raw.selects === 0 && raw.buttons.length === 0, raw)
+    // Row 13: short label, qualifier as tooltip.
+    const inLabel = await app.ev(`const s = document.querySelector('[data-testid="audio-input"]'); return { label: document.querySelector('label[for="' + s.id + '"]')?.textContent.trim(), title: s.title }`)
+    check('wasapi: "Input device" short label + tooltip (row 13)', inLabel?.label === 'Input device' && /monitoring is off/i.test(inLabel.title), inLabel)
+    // Row 4: no adaptation notice in the error tone (only role=alert failures may use it).
+    const errTone = await app.ev(`return [...document.querySelectorAll('[data-testid="audio-setup-dialog"] .ui-notice.ui-tone-error:not([role="alert"])')].length`)
+    check('wasapi: no non-error notice in error tone (row 4)', errTone === 0, errTone)
+    // Row 6: status is text, not a bordered box.
+    const stBox = await app.ev(`const s = document.querySelector('[data-testid="audio-status-row"]'); const cs = getComputedStyle(s); return { border: cs.borderTopWidth, bg: cs.backgroundColor }`)
+    check('wasapi: status row has no field border (row 6)', stBox?.border === '0px', stBox)
+    // Row 12: wait until Dropouts per minute has its first reading so every shot shows the same state.
+    const rate = await poll(app, `const r = document.querySelector('[data-testid="audio-setup-dialog"] [data-testid="audio-xruns-rate"]')?.textContent; return r && r !== '—' ? r : null`, 15000)
+    check('wasapi: Dropouts per minute settled before shots (row 12)', rate !== null, rate)
+    const tokens = {}
     for (const t of THEMES) {
       await look(app, t)
       const f = path.join(shotsDir, `asio2b-wasapi-${t.id}-${size}.png`)
       await app.shot(f)
       const st = await visible(app, '[data-testid="audio-setup-dialog"] [data-testid="audio-status"]')
       check(`wasapi ${t.id}: status visible`, st?.inView && st.vis === 'visible', st)
+      // Row 10: the theme really applied (dataset + token values read from the DOM).
+      tokens[t.id] = await app.ev(`const r = document.documentElement; const cs = getComputedStyle(r); return { skin: r.dataset.skin, panel: cs.getPropertyValue('--panel').trim(), bg: cs.getPropertyValue('--bg').trim(), accent: cs.getPropertyValue('--accent').trim(), dialog: getComputedStyle(document.querySelector('.ui-dialog')).backgroundColor }`)
+      check(`wasapi ${t.id}: theme applied`, tokens[t.id]?.skin === t.skin, tokens[t.id])
+      // Row 8: Test tone, Output meter, Input meter on one row.
+      const row = await app.ev(`const r = document.querySelector('[data-testid="audio-setup-dialog"] [data-testid="audio-tone-row"]'); const kids = [...r.children].map((k) => Math.round(k.getBoundingClientRect().top)); return kids`)
+      check(`wasapi ${t.id}: tone row on one line`, row?.length === 3 && Math.max(...row) - Math.min(...row) <= 24, row)
     }
+    console.log('THEME TOKENS', JSON.stringify(tokens))
+    // Row 14: keyboard only. Tab through the dialog (focus ring on every stop, focus stays inside), Esc closes, focus goes back.
+    await look(app, THEMES[0])
+    const k = await keys(app)
+    try {
+      const stops = []
+      for (let i = 0; i < 40; i++) { await k.press('Tab', 'Tab', 9); stops.push(await app.ev(FOCUS_INFO)) }
+      const noRing = stops.filter((s) => !s.ring)
+      check('keyboard: Tab stays in the dialog', stops.every((s) => s.inDialog), stops.filter((s) => !s.inDialog).slice(0, 3))
+      check('keyboard: focus visible on every stop', noRing.length === 0, { stops: stops.length, noRing: noRing.slice(0, 5) })
+      await app.ev(`document.querySelector('[data-testid="audio-driver"]')?.focus(); return true`)
+      await k.press('Escape', 'Escape', 27)
+      await wait(400)
+      const after = await app.ev(`const a = document.activeElement; return { open: !!document.querySelector('[data-testid="audio-setup-dialog"]'), body: !a || a === document.body, tag: a?.tagName ?? null, label: (a?.getAttribute?.('aria-label') ?? a?.textContent ?? '').trim().slice(0, 40) }`)
+      check('keyboard: Esc closes the dialog', after?.open === false, after)
+      console.log('FOCUS AFTER ESC', JSON.stringify(after))
+    } finally { k.close() }
   } catch (e) { check('wasapi: no exception', false, String(e)) }
   await app.stop()
 }
@@ -86,6 +161,13 @@ const visible = (app, sel) => app.ev(`const e = document.querySelector(${JSON.st
     check('asio: Driver settings… row', rows?.drv === 'Driver settings…', rows?.drv)
     check('asio: output channels row', /Output 1 \+ Output 2 \(in use\)/.test(rows?.outs ?? ''), rows?.outs)
     check('asio: input channels row', /Input 1 \(first input\).*Input 2/.test(rows?.ins ?? ''), rows?.ins)
+    // Row 4: the fallback notice is a warning, not an error. Row 5: Use WASAPI sits after the notice, not inside the sentence.
+    const fbLook = await app.ev(`const row = document.querySelector('[data-testid="audio-asio-fallback"]'); const n = row.querySelector('.ui-notice'); const b = row.querySelector('[data-testid="audio-use-wasapi"]');
+      const nr = n.getBoundingClientRect(), br = b.getBoundingClientRect(); return { warn: n.classList.contains('ui-tone-warn'), error: n.classList.contains('ui-tone-error'), btnInsideNotice: n.contains(b), btnLeftOfNoticeEnd: br.left < nr.right - 1 }`)
+    check('asio: fallback notice warning tone, Use WASAPI after it (rows 4, 5)', fbLook?.warn && !fbLook.error && !fbLook.btnInsideNotice && !fbLook.btnLeftOfNoticeEnd, fbLook)
+    // Row 12: same Dropouts-per-minute state in every shot.
+    const rate2 = await poll(app, `const r = document.querySelector('[data-testid="audio-xruns-rate"]')?.textContent; return r && r !== '—' ? r : null`, 15000)
+    check('asio: Dropouts per minute settled before shots (row 12)', rate2 !== null, rate2)
     for (const t of THEMES) {
       await look(app, t)
       await app.ev(`document.querySelector('[data-testid="audio-asio-fallback"]')?.scrollIntoView({ block: 'start' }); return true`)

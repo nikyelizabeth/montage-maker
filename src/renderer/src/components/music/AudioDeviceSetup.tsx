@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, ErrorNotice, Select } from '../../ui'
+import { Button, Checkbox, ErrorNotice, Notice, Select } from '../../ui'
+import { InfoTip } from '../InfoTip'
 import { openAsioDriverSettings } from '../../store/audioDriverSettings'
 import {
   BACKEND_LABEL,
@@ -68,6 +69,12 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   const [diag, setDiag] = useState('')
   const [copied, setCopied] = useState(false)
   const seq = useRef(0)
+  const root = useRef<HTMLElement>(null)
+  // Inside a dialog, focus starts on the first field (Driver), not on a button with a tooltip (UI review row 7). Child effects run
+  // before the Dialog's own focus effect, which then keeps this focus. The test page (no dialog) is left alone.
+  useEffect(() => {
+    if (root.current?.closest('[role="dialog"]')) root.current.querySelector<HTMLElement>('[data-testid="audio-driver"]')?.focus()
+  }, [])
   const [recPreset, setRecPreset] = useState<RecordingPreset>({ ...DEFAULT_RECORDING_PRESET })
   // DAW-ASIO2: dropouts per minute, from the xrun counter read every 5 s over the last minute.
   const [xrunRate, setXrunRate] = useState<number | null>(null)
@@ -343,83 +350,101 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         : `Closed${state.reason ? `: ${state.reason}` : ''}`
 
   return (
-    <section className="mu-audio" aria-label="Audio Device Setup">
-      <header className="mu-audio-head">
-        <h2>Audio Device Setup</h2>
-        <button type="button" onClick={() => void refresh()} title="List the devices again">Refresh devices</button>
-      </header>
-
-      <div className={`mu-audio-status s-${state.state}`} role="status" aria-live="polite" data-testid="audio-status">
-        {loading ? 'Looking for audio devices…' : statusText}
-        {state.state === 'disconnected' && outputId && <button type="button" onClick={() => void apply(choice())}>Reconnect</button>}
+    <section className="mu-audio" aria-label="Audio device setup" ref={root}>
+      {/* One title: the dialog's "Audio device setup" (UI review row 1). Status text and Refresh share one row. */}
+      <div className={`mu-audio-status s-${state.state}`} data-testid="audio-status-row">
+        <span className="mu-audio-status-text" role="status" aria-live="polite" data-testid="audio-status">
+          {loading ? 'Looking for audio devices…' : statusText}
+        </span>
+        {state.state === 'disconnected' && outputId && <Button kind="secondary" onClick={() => void apply(choice())}>Reconnect</Button>}
+        <Button kind="secondary" onClick={() => void refresh()} title="List the devices again" data-testid="audio-refresh">Refresh devices</Button>
       </div>
-      {state.sampleRateChangedTo ? <p className="mu-audio-warn" role="note">The driver changed the sample rate to {state.sampleRateChangedTo} Hz.</p> : null}
+      {/* Adaptations ("we used another value, your choice is kept") are warnings, not errors (row 4); real failures use ErrorNotice. */}
+      {state.sampleRateChangedTo ? <Notice tone="warn">The driver changed the sample rate to {state.sampleRateChangedTo} Hz.</Notice> : null}
       {state.asioFallback ? (
-        <p className="mu-audio-warn" role="note" data-testid="audio-asio-fallback">
-          {state.asioFallback} <Button kind="secondary" onClick={() => void onBackend('wasapi-shared')} data-testid="audio-use-wasapi">Use WASAPI</Button>
-        </p>
+        <div className="mu-audio-notice-row" data-testid="audio-asio-fallback">
+          <Notice tone="warn">{state.asioFallback}</Notice>
+          <Button kind="secondary" onClick={() => void onBackend('wasapi-shared')} data-testid="audio-use-wasapi">Use WASAPI</Button>
+        </div>
       ) : null}
-      {notices.map((n) => <p key={n} className="mu-audio-warn" role="note">{n}</p>)}
+      {notices.map((n) => <Notice key={n} tone="warn" testId="audio-adapt-notice">{n}</Notice>)}
       {error && <ErrorNotice error={error} />}
 
       <div className="mu-audio-grid">
-        <label>Driver
-          <select value={backend} onChange={(e) => void onBackend(e.target.value as BackendId)}>
-            {(backends.length ? backends : [{ id: 'wasapi-shared' as const, label: BACKEND_LABEL['wasapi-shared'], available: true }]).map((b) => (
-              <option key={b.id} value={b.id} disabled={!b.available}>{b.label}{b.available ? '' : ` (${b.reason ?? 'not available'})`}</option>
-            ))}
-          </select>
-        </label>
-        <label>Output device
-          <select value={outputId} onChange={(e) => onOutput(e.target.value)} disabled={!list || list.outputs.length === 0}>
-            {!list || list.outputs.length === 0 ? <option value="">No output devices</option> : null}
-            {list?.outputs.map((d) => <option key={d.id} value={d.id}>{d.name}{d.isDefault ? ' (system default)' : ''}</option>)}
-          </select>
-        </label>
-        <label>Input device (list only; monitor off)
-          <select value={inputId} onChange={(e) => onInput(e.target.value)} disabled={!list}>
-            <option value="">None</option>
-            {list?.inputs.map((d) => <option key={d.id} value={d.id}>{d.name}{d.isDefault ? ' (system default)' : ''}</option>)}
-          </select>
-        </label>
-        <label>Sample rate
-          <select value={sampleRate} onChange={(e) => onRate(Number(e.target.value))}>
-            {rates.map((r) => <option key={r} value={r}>{r} Hz</option>)}
-          </select>
-        </label>
-        <label>Buffer size
-          <select value={bufferFrames} onChange={(e) => onBuffer(Number(e.target.value))}>
-            {buffers.map((b) => <option key={b} value={b}>{b} frames</option>)}
-          </select>
-        </label>
-      </div>
-      {bufferWarn && <p className="mu-audio-warn" role="note" data-testid="audio-buffer-note">{bufferWarn}</p>}
-      {sampleRate >= 176400 && <p className="mu-note" role="note" data-testid="audio-highrate-note">{sampleRate} Hz uses about 4 times the CPU, memory and disk space of 48000 Hz. Use it only when you need it.</p>}
-
-      <div className="mu-audio-grid">
         <Select
-          label="Preview conversion quality"
-          value={srcQuality}
-          options={[{ value: 'highest', label: 'Highest (default)' }, { value: 'fast', label: 'Fast (lighter on the CPU)' }]}
-          onChange={saveSrcQuality}
-          testId="audio-src-quality"
+          label="Driver"
+          value={backend}
+          options={(backends.length ? backends : [{ id: 'wasapi-shared' as const, label: BACKEND_LABEL['wasapi-shared'], available: true }]).map((b) => ({
+            value: b.id,
+            label: `${b.label}${b.available ? '' : ` (${b.reason ?? 'not available'})`}`,
+            disabled: !b.available
+          }))}
+          onChange={(v) => void onBackend(v)}
+          testId="audio-driver"
+        />
+        <Select
+          label="Output device"
+          value={outputId}
+          options={!list || list.outputs.length === 0 ? [{ value: '', label: 'No output devices' }] : list.outputs.map((d) => ({ value: d.id, label: `${d.name}${d.isDefault ? ' (system default)' : ''}` }))}
+          onChange={onOutput}
+          disabled={!list || list.outputs.length === 0}
+          testId="audio-output"
+        />
+        <Select
+          label="Input device"
+          title="List only: monitoring is off, nothing from this input is played back."
+          value={inputId}
+          options={[{ value: '', label: 'None' }, ...(list?.inputs.map((d) => ({ value: d.id, label: `${d.name}${d.isDefault ? ' (system default)' : ''}` })) ?? [])]}
+          onChange={onInput}
+          disabled={!list}
+          testId="audio-input"
+        />
+        <Select
+          label="Sample rate"
+          value={String(sampleRate)}
+          options={rates.map((r) => ({ value: String(r), label: `${r} Hz` }))}
+          onChange={(v) => onRate(Number(v))}
+          testId="audio-rate"
+        />
+        <Select
+          label="Buffer size"
+          value={String(bufferFrames)}
+          options={buffers.map((b) => ({ value: String(b), label: `${b} frames` }))}
+          onChange={(v) => onBuffer(Number(v))}
+          testId="audio-buffer-size"
         />
       </div>
-      <p className="mu-note">Applies to live playback of files whose sample rate differs from the project. Export, bounce and freeze always use Highest.</p>
+      {bufferWarn && <Notice tone="warn" testId="audio-buffer-note">{bufferWarn}</Notice>}
+      {sampleRate >= 176400 && <Notice tone="neutral" testId="audio-highrate-note">{sampleRate} Hz uses about 4 times the CPU, memory and disk space of 48000 Hz. Use it only when you need it.</Notice>}
+
+      <div className="mu-audio-grid">
+        <div className="mu-audio-field">
+          <Select
+            label="Preview conversion quality"
+            value={srcQuality}
+            options={[{ value: 'highest', label: 'Highest (default)' }, { value: 'fast', label: 'Fast (lighter on the CPU)' }]}
+            onChange={saveSrcQuality}
+            testId="audio-src-quality"
+          />
+          <InfoTip topic="Preview conversion quality">Applies to live playback of files whose sample rate differs from the project. Export, bounce and freeze always use Highest.</InfoTip>
+        </div>
+      </div>
 
       <div className="mu-audio-grid" data-testid="audio-rec-preset">
         <Checkbox label="Use low-latency buffer while recording" checked={recPreset.enabled} onChange={(enabled) => saveRecPreset({ ...recPreset, enabled })} testId="audio-rec-preset-on" />
-        <Select
-          label="Recording buffer"
-          value={String(presetFrames)}
-          options={presetBuffers.map((b) => ({ value: String(b), label: `${b} frames` }))}
-          onChange={(v) => saveRecPreset({ ...recPreset, frames: Number(v) })}
-          disabled={!recPreset.enabled}
-          testId="audio-rec-preset-size"
-        />
+        <div className="mu-audio-field">
+          <Select
+            label="Recording buffer"
+            value={String(presetFrames)}
+            options={presetBuffers.map((b) => ({ value: String(b), label: `${b} frames` }))}
+            onChange={(v) => saveRecPreset({ ...recPreset, frames: Number(v) })}
+            disabled={!recPreset.enabled}
+            testId="audio-rec-preset-size"
+          />
+          <InfoTip topic="Recording buffer">While a track is armed or monitoring (never during a take) the device switches to this size, then returns to the normal size after recording.</InfoTip>
+        </div>
       </div>
-      <p className="mu-note">While a track is armed or monitoring (never during a take) the device switches to this size, then returns to the normal size after recording.</p>
-      {presetWarn && <p className="mu-audio-warn" role="note" data-testid="audio-rec-preset-note">{presetWarn}</p>}
+      {presetWarn && <Notice tone="warn" testId="audio-rec-preset-note">{presetWarn}</Notice>}
 
       <dl className="mu-audio-facts">
         <dt>Actual buffer</dt>
@@ -451,19 +476,24 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         </div>
       ) : null}
 
-      <div className="mu-audio-test">
-        <button type="button" onClick={() => void tone()} disabled={!open} aria-pressed={state.tone}>{state.tone ? 'Stop test tone' : 'Test tone'}</button>
-        <span className="mu-note">Low level, fades in and out, stops by itself after 3 seconds.</span>
-        <label className="mu-audio-meter">Output <LevelMeter kind="peak" db={toDb(meters.outputPeak)} label="Output" /></label>
-        <label className="mu-audio-meter">Input (monitor off) <LevelMeter kind="peak" db={toDb(meters.inputPeak)} label="Input" /></label>
-        {p.testHooks && (
-          <span className="mu-audio-hooks">
-            <button type="button" onClick={() => void window.api.audio.debugUnplug(false)}>Simulate unplug</button>
-            <button type="button" onClick={() => void window.api.audio.debugUnplug(true)}>Simulate replug</button>
-            <Button kind="secondary" onClick={previewAsio} data-testid="audio-preview-asio">Preview ASIO state</Button>
-          </span>
-        )}
+      {/* One deliberate grid at every width: [Test tone + ?] [Output meter] [Input meter] (row 8). */}
+      <div className="mu-audio-tone" data-testid="audio-tone-row">
+        <span className="mu-audio-field">
+          <Button kind="secondary" onClick={() => void tone()} disabled={!open} selected={state.tone} data-testid="audio-test-tone">{state.tone ? 'Stop test tone' : 'Test tone'}</Button>
+          <InfoTip topic="Test tone">Low level, fades in and out, stops by itself after 3 seconds.</InfoTip>
+        </span>
+        <span className="mu-audio-meter"><span className="ui-label">Output</span><LevelMeter kind="peak" db={toDb(meters.outputPeak)} label="Output" /></span>
+        <span className="mu-audio-meter" title="Monitoring is off: the meter shows the input level, nothing is played back.">
+          <span className="ui-label">Input</span><LevelMeter kind="peak" db={toDb(meters.inputPeak)} label="Input" />
+        </span>
       </div>
+      {p.testHooks && (
+        <div className="mu-audio-hooks">
+          <Button kind="secondary" onClick={() => void window.api.audio.debugUnplug(false)}>Simulate unplug</Button>
+          <Button kind="secondary" onClick={() => void window.api.audio.debugUnplug(true)}>Simulate replug</Button>
+          <Button kind="secondary" onClick={previewAsio} data-testid="audio-preview-asio">Preview ASIO state</Button>
+        </div>
+      )}
 
       <MidiInputsSetup />
       <MidiOutputsSetup />
@@ -478,7 +508,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
 
       <h3>Diagnostics</h3>
       <textarea className="mu-audio-diag" readOnly rows={10} value={diag} aria-label="Diagnostics text" />
-      <div><button type="button" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy diagnostics'}</button> <span className="mu-note">No file paths, project names or profile names.</span></div>
+      <div className="mu-audio-field"><Button kind="secondary" onClick={() => void copy()}>{copied ? 'Copied' : 'Copy diagnostics'}</Button> <span className="mu-note">No file paths, project names or profile names.</span></div>
     </section>
   )
 }

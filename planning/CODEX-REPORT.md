@@ -1,15 +1,14 @@
-# CODEX-REPORT: UIREVIEW-DAW-ASIO2b-settings-audio
+# CODEX-REPORT: FIX-DAW-ASIO2b-settings-audio-review
 
 Agent: claude-opus
-Result: done (verdict FAIL; fix task planning/queue/3513b1a-FIX-DAW-ASIO2b-settings-audio-review.md)
+Result: done (single fix round; leftovers in planning/queue-hold/3513b1b-POLISH-audio-setup-v5.md; manager sign-off, no new UIREVIEW)
 
-Journey status: no journey changed (review only; no product code, tests or baselines touched).
+Journey status: no journey stage changed or regressed (UI-only; same settings, engine requests and saved values).
 
-Full review: planning/reports/UIREVIEW-DAW-ASIO2b-settings-audio.md (all 42 asio2b shots read: 7 themes x 1366x768 + 1440x900, real dialog + ASIO test page).
+Full report: planning/reports/FIX-DAW-ASIO2b-settings-audio-review.md (difference table rows 1-14, shots read, deviations).
 
-Medium differences (4): duplicate dialog heading ("Audio device setup" + "Audio Device Setup"); explanation paragraphs permanently in the dialog body (owner 2026-11-08 02:29); raw native select/button instead of shared Select/Button; buffer-adaptation and ASIO-fallback notices in the error tone.
-Low differences (9): Use WASAPI wraps inside the sentence; status line looks like a text field; tooltip open on initial focus; 1440 meter wrap; "..." instead of "…"; Studio/Hardware dialog shots identical to Mirage (unverified theme apply); ASIO rows only shown on the test page; nondeterministic "Dropouts per minute"; long parenthetical labels.
-Passes: honest UI (no Measure round-trip button before it works), Driver settings… is Secondary and ASIO-only, menu row present, all 7 themes readable, 1366x768 fits.
+Fixed: one heading; explanations behind "i" InfoTips (+ help page); shared Select/Button throughout incl. MIDI panels; adaptation/fallback notices in warning tone; Use WASAPI after the notice; status as text with Refresh on the same row; initial focus on Driver with no tooltip; one Test tone/meter row; deterministic Dropouts per minute; short "Input device"/"Input" labels with tooltip; keyboard Tab walk + Esc checked.
+Recorded: "Driver settings…" already uses U+2026; Studio/Hardware themes are applied (token values in report); ASIO state inside the real dialog not shot (would need a product test-hook path outside Owns).
 
-Tests: none run (review-only task, no code changed).
-Deviations: the working tree had runner/manager-modified planning/ files on entry; left untouched and not committed.
+Tests: typecheck clean; harness asio2b-audio-settings 60/60 at 1366x768 and 60/60 at 1440x900; full npm test 3735 tests / 3732 pass / 0 fail / 3 skipped; build ok; MAP regenerated.
+Deviations: MidiInputsSetup.tsx, MidiOutputsSetup.tsx and the audio block of styles.css edited outside Owns (named by the task rows). Working tree had runner/manager-modified planning/ files on entry; left untouched and not committed.

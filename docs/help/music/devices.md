@@ -18,6 +18,20 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 3. For MIDI development controls, select named inputs/outputs and choose **Connect selected inputs/outputs** explicitly. **Refresh MIDI devices** updates discovery; **Disconnect** closes the chosen ports. Missing saved ports do not silently connect another device.
 4. Dedicate output ports to this app: MIDI cancellation/Stop/close attempts all-channel sustain/all-notes/all-sound reset. Do not share a port with another active performance that must keep sounding.
 
+## Explanations in the setup window
+
+The setup window keeps explanations out of the way: point at (or Tab to) the small **i** button next to a setting to read it; click it to keep it open, Esc closes it. The same texts are here:
+
+- **Input device**: the input is listed only; monitoring is off, nothing from the input is played back (point at the field or at the **Input** meter for this hint).
+- **Test tone** (i): low level, fades in and out, stops by itself after 3 seconds.
+- **Preview conversion quality** (i) and **Recording buffer** (i): see the sections above and below.
+- **MIDI inputs** (i): choose inputs, then connect explicitly. Connecting does not start recording. Missing or interrupted inputs stay disconnected until you reconnect them. MIDI recording controls are not available yet; input activity alone never creates a recording.
+- **MIDI outputs** (i): connect explicitly. Connecting, disconnecting or stopping playback releases sustain and silences all 16 channels on these outputs; use dedicated ports for this project. Connections are remembered but never reopened automatically. Track routing and MIDI recording controls are not available yet.
+
+Notices such as "does not offer a 512-frame buffer; using 480 frames. Your saved choice is kept." are shown as yellow warnings: the app adapted and nothing is wrong with your settings. Real failures (a device that cannot be opened) are shown as errors.
+
+![Audio device setup: status line with Refresh devices, a buffer notice, the device fields and the i buttons](images/audio-device-setup.png)
+
 ## If the audio device is unplugged
 
 - In the Music Studio the status line reads **Audio: unavailable.** with the reason.

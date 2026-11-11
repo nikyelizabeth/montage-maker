@@ -9819,11 +9819,21 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-audio h2 { font-size: 1.25em; margin: 0; }
 .mu-audio h3 { font-size: 1em; margin: 10px 0 0; }
 .mu-audio-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.mu-audio-status { padding: 6px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--panel); display: flex; gap: 10px; align-items: center; }
-.mu-audio-status.s-open { border-color: var(--accent); }
-.mu-audio-status.s-disconnected { border-color: var(--danger, var(--accent)); }
-.mu-audio-warn { margin: 0; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); }
-.mu-audio-error { margin: 0; padding: 6px 10px; border-left: 3px solid var(--danger, var(--accent)); color: var(--text); background: var(--panel); }
+/* Status is read-only text on the title row (no field look-alike), Refresh at its end (FIX-DAW-ASIO2b review rows 1, 6). */
+.mu-audio-status { display: flex; gap: 10px; align-items: center; min-height: 32px; }
+.mu-audio-status-text { flex: 1; font-variant-numeric: tabular-nums; color: var(--text); }
+.mu-audio-status.s-open .mu-audio-status-text::before { content: '●'; color: var(--ok, var(--accent)); margin-right: 6px; }
+.mu-audio-status.s-disconnected .mu-audio-status-text { color: var(--danger, var(--accent)); }
+.mu-audio-notice-row { display: flex; gap: 10px; align-items: center; }
+.mu-audio-notice-row > .ui-notice { flex: 1; }
+.mu-audio-field { display: flex; gap: 6px; align-items: flex-end; }
+.mu-audio-field > .ui-textfield { flex: 1; min-width: 0; }
+.mu-audio-field > .info-tip { margin-bottom: 6px; }
+.mu-audio-tone { display: grid; grid-template-columns: max-content 1fr 1fr; gap: 8px 14px; align-items: end; }
+.mu-audio-tone .mu-audio-meter { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mu-audio h3 .info-tip { vertical-align: middle; }
+.mu-audio .mu-row, .mu-audio-hooks { display: flex; flex-wrap: wrap; gap: 6px; }
+.mu-audio-grid > .ui-field { align-self: end; min-height: 32px; display: flex; align-items: center; }
 .mu-audio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; }
 .mu-audio-grid label, .mu-audio-test label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); }
 .mu-audio-grid select { color: var(--text); }
