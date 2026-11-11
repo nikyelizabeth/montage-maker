@@ -1,12 +1,12 @@
-# CODEX-REPORT: UX-export-normal-and-advanced-build
+# CODEX-REPORT: FIX-UX-export-normal-and-advanced-review
 
 Agent: claude-opus
-Result: done (UI review 3511c1-UIREVIEW-UX-export-normal-and-advanced-build already queued)
+Result: done (last UI review queued: planning/queue/3511c1b-UIREVIEW-FIX-UX-export-normal-and-advanced-review.md)
 
-Journey status: export journeys (Video export, Music mix, Music Video export) unchanged end to end: same entry points, same ExportRequest / audio RenderRequest (test/exportMusicRoute proves every Music goal sends the old dialog's request), same presets and defaults. Music harness journeys now click Advanced before driving the mix controls.
+Journey status: export journeys (Video export, Music mix, Music Video export) unchanged end to end: same entry points, same ExportRequest / RenderRequest, presets and defaults. Layout fix round only.
 
-Full report: planning/reports/UX-export-normal-and-advanced-build.md (difference table, side-by-sides in planning/reports/fidelity/export-*.png).
+Fixed (4 medium review findings): export window fixed height so the Normal|Advanced switch never moves (harness measures window coordinates now); estimate is one footer line "≈ size · time · free" with Estimate details opening the breakdown (disk-space warnings stay visible); Normal summary carries ≈ size · time; Advanced starts with nav + pane, Quick choice removed, Before you export below; Music footer Cancel then primary.
 
-Summary: one Export window with a Normal | Advanced switch in the header (same place in both views, remembered in app setting exportView, Quick opens Normal). Normal: goal cards (shared ChoiceCards), Where / Size / Quality, live summary + Why this?, Custom settings + Reset, not-offered reasons + re-test, Same as last time, My presets; a pick is one undo step "Export settings". Advanced: sectioned controls + read-only technical summary; not-built controls never rendered. "Mix as audio file" is the Music view of the same window (Audio only / Stems / Mix). SIGNOFF notes a-d addressed.
+Evidence: typecheck clean; export tests 40/40; full npm test 3728 tests / 3725 pass / 0 fail / 3 skip; build ok; harness ux-export-normal-advanced 36/36 at 1366x768 and 36/36 at 1920x1080 (7 themes, 84 shots); 5 side-by-sides recomposed and read.
 
-Tests: full suite 3726 / 3723 pass / 0 fail / 3 skipped; typecheck clean; build ok; lint:boundaries ratchet ok; MAP regenerated; harness ux-export-normal-advanced 22/22 at 1366x768 and 1920x1080 (84 shots, 7 themes).
+Full report: planning/reports/FIX-UX-export-normal-and-advanced-review.md.
