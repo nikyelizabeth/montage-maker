@@ -29,6 +29,7 @@ import {
 } from './launcher'
 import path from 'node:path'
 import { BRAND_NAME } from '../shared/brand'
+import { loginLookCss } from './loginLook'
 import { MAX_SHOWN, adminChoiceHtml, handingOverHtml, parsePickerUrl, pickerHtml, signupFormHtml, userFormHtml } from './pickerPage'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager } from './profileManager'
@@ -197,9 +198,18 @@ function chooseInWindow(
     const start = back ? profileWindowStart(back.placement, screen.getAllDisplays().map((d) => d.workArea)) : null
     // Real launches (not a return from a profile window, not under test hooks) show the splash for at least SPLASH_MIN_MS;
     // the picker window is painted hidden meanwhile, then revealed over it and the splash fades out.
-    const splash = !back && !testHooksOn(process.env, app.isPackaged) ? startSplash() : null
+    const hooks = testHooksOn(process.env, app.isPackaged)
+    const splash = !back && !hooks ? startSplash() : null
+    // Harness only (test hooks on): MM_TEST_PICKER_SIZE=WxH opens the chooser at that size, to check the hand-over at several sizes.
+    const testSize = hooks ? /^(\d{3,4})x(\d{3,4})$/.exec(process.env.MM_TEST_PICKER_SIZE ?? '') : null
+    const wa = screen.getPrimaryDisplay().workArea
+    const firstBounds = testSize
+      ? { x: wa.x + Math.max(0, Math.round((wa.width - Number(testSize[1])) / 2)), y: wa.y + Math.max(0, Math.round((wa.height - Number(testSize[2])) / 2)), width: Math.min(Number(testSize[1]), wa.width), height: Math.min(Number(testSize[2]), wa.height) }
+      : pickerWindowBounds(wa)
+    // The app's own stylesheet for the chooser and the hand-over page (one CSS source with the lock screen).
+    const look = loginLookCss(path.join(__dirname, '../renderer/assets'))
     const w = createPickerWindow(
-      start ? { x: start.x, y: start.y, width: start.width, height: start.height } : pickerWindowBounds(screen.getPrimaryDisplay().workArea),
+      start ? { x: start.x, y: start.y, width: start.width, height: start.height } : firstBounds,
       BRAND_NAME,
       windowBackground(),
       {
@@ -213,12 +223,12 @@ function chooseInWindow(
     const show = (html: string): void => void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
     let busy = false
     const home = (notice: string | null = null): void =>
-      show(pickerHtml(shown, { offerAuto, add: extras.add, guest: extras.guest, version: app.getVersion(), notice }))
+      show(pickerHtml(shown, { offerAuto, add: extras.add, guest: extras.guest, version: app.getVersion(), notice, look }))
     // One hand-off at a time: the window shows the chosen profile while its process starts; failure returns to the tiles with the message.
     const go = (entry: { displayName: string; avatar?: string } | null, run: () => Promise<string | null>, onError: (msg: string) => void): void => {
       if (busy) return
       busy = true
-      show(handingOverHtml(entry, app.getVersion()))
+      show(handingOverHtml(entry, app.getVersion(), look))
       void run()
         .catch(() => 'The profile could not be started.')
         .then((err) => {

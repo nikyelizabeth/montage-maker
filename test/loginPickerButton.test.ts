@@ -11,7 +11,7 @@ test('picker: tiles only, no PIN entry, and a pill button for username + passwor
   const page = pickerHtml(shown, { offerAuto: false, guest: true })
   assert.equal((page.match(/<a class="tile/g) ?? []).length, 3, 'two profiles + Guest')
   assert.doesNotMatch(page, /type="password"|keypad|pin-dots/, 'nothing is typed on the picker')
-  const btn = page.match(/<a class="pill" id="user-sign-in" href="([^"]+)">([^<]+)<\/a>/)
+  const btn = page.match(/<a class="pk-pill" id="user-sign-in" href="([^"]+)">([^<]+)<\/a>/)
   assert.ok(btn, 'the username button is drawn as a pill')
   assert.equal(btn![1], USER_FORM_URL)
   assert.equal(btn![2], 'Sign in with username and password')

@@ -2457,6 +2457,24 @@ button.link:hover {
   text-align: center;
   gap: var(--space-3);
 }
+/* Everything under the avatar and name (banners, entry, actions). Its min-height reserves the PIN keypad's height, so the
+   picker's hand-over page (the same stylesheet, an empty .login-pad-body) puts the avatar and name exactly where the keypad
+   screen does (FIX-seamless-handoff-review). */
+.login-pad-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: inherit;
+  width: 100%;
+  /* PIN keypad: 4 key rows and 3 row gaps (the .pin-entry clamps below) + label, dots, message line, unlock and two rows of
+     action pills ("Sign in a different way" wraps the pills to a second row). Measured with fix-seamless-handoff.mjs. */
+  --login-pad-rows: calc(4 * clamp(52px, 8.4vh, 72px) + 3 * clamp(6px, 1.5vh, 14px)); /* design-check-allow: same clamps as the keypad */
+  min-height: calc(var(--login-pad-rows) + var(--login-pad-rest)); /* design-check-allow: keypad height reserve */
+  --login-pad-rest: 182px; /* design-check-allow: measured keypad remainder */
+}
+@media (max-height: 800px) {
+  .login-pad-body { --login-pad-rest: 174px; } /* design-check-allow: measured keypad remainder (short windows) */
+}
 .lock-box.login-card.login-bare .login-who {
   flex-direction: column;
   align-items: center;

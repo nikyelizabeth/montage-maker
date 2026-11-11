@@ -152,6 +152,9 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
           </span>
           <span className="login-card-kind">{state.mode === 'off' ? 'Open profile' : 'Protected profile'}</span>
         </div>
+        {/* Reserves the keypad's height (styles.css .login-pad-body): the picker's hand-over page draws the same empty box, so the
+            avatar and name do not move when the keypad replaces "Opening…" (FIX-seamless-handoff-review). */}
+        <div className="login-pad-body">
         {state.passwordRequired && !state.lockedOut && (
           <div className="lock-banner" data-notice="password-required">
             It has been a while since you last signed in with your password, so please enter it now. Your PIN works again afterwards.
@@ -214,6 +217,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
           <Button className="login-pill" data-action="home" title="Back to the home page. The app stays locked." onClick={onHome}>
             Switch user / Home
           </Button>
+        </div>
         </div>
       </div>
       <LoginFooter />

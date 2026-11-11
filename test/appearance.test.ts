@@ -204,7 +204,8 @@ test('locked-profile neutrality: unreadable settings give the neutral default wh
   // The profile chooser is drawn before any profile is open: no profile data in it.
   const picker = src('main/pickerPage.ts')
   assert.ok(!/ui\.appearance|getAppearance|readSettings|loadSettings/.test(picker), 'picker never reads a profile appearance')
-  assert.ok(picker.includes('prefers-color-scheme:light'))
+  // It shows the neutral pre-unlock appearance, exactly like a locked profile's own lock screen (no Windows light/dark switch).
+  assert.ok(picker.includes('DEFAULT_APPEARANCE') && !picker.includes('prefers-color-scheme:light'))
 })
 
 test('detached windows, the title bar and the native theme follow the same choice', () => {

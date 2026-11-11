@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-10T21:30 by claude-opus)
-Last commit: (this commit) UIREVIEW-FIX-seamless-picker-to-keypad-handoff: verdict FAIL, fix task 3495a21a queued
-Done: 1, 2, 3
-Next action: none — fix task planning/queue/3495a21a-FIX-seamless-handoff-review.md (then review 3495a21b)
-Failing: none (review only, no product code)
+﻿## STATE (updated 2026-11-10 by claude-opus)
+Last commit: (this task's commit) FIX-seamless-handoff-review
+Done: 1, 2, 3, 4, 5 (report planning/reports/FIX-seamless-handoff-review.md), review 3495a21b queued
+Next action: none in this task; independent review 3495a21b-UIREVIEW-FIX-seamless-handoff-review runs next.
+Failing: none (full npm test 3615/3610 pass/0 fail/5 skip; harness after --paths 15/15, 1440x900/light/hc 12/12)
 Files in progress (uncommitted): none
 
 # Task
@@ -10,30 +10,41 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-FIX-seamless-picker-to-keypad-handoff
+Id: FIX-seamless-handoff-review
 Release: next private build (owner bug report 2026-11-10 19:20, dev-5)
 Lane: A
-Size: small
-Depends: FIX-seamless-picker-to-keypad-handoff
-Owns: planning/reports/UIREVIEW-FIX-seamless-picker-to-keypad-handoff.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Overlap-ok: yes
+Size: medium
+Depends: UIREVIEW-FIX-seamless-picker-to-keypad-handoff
+Owns: src/main/pickerRole.ts, src/main (profile-process window creation/show ordering + splash hand-off only), src/main/ipcGuard.ts (window helpers only), src/main/pickerPage.ts, LockScreen.tsx + login CSS (pad entrance animation + shared login look only), src/main/splashHtml.ts, picker renderer components/CSS (shared login look), planning/app/checks/ (harness checks), tests, planning/reports
+Must-not-touch: process-per-profile isolation (picker and each profile stay separate processes), unlock/PIN/key logic, encryption, profile storage, hidden-profile rules, planning/reports/fidelity/SIGNOFF.md, any baseline
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Flow: picker (profile tiles) -> click a profile -> "Openingâ€¦" hand-over page in the same picker window -> the profile's keypad window appears in place (same bounds/state), picker window hidden after it.
-Targets: planning/designs/concept/Login.png (and the owner's design: "keypad hidden until you click on a profile"; ONE login screen, no visible window swap).
-Evidence: planning/app/shots/seamless-handoff-after-0-picker.png, seamless-handoff-after-0b-handover.png, seamless-handoff-after-1-keypad.png, the window samples planning/app/shots/seamless-handoff-after-samples.json and planning/reports/FIX-seamless-picker-to-keypad-handoff.md. Re-run the flow with `node planning/app/checks/fix-seamless-handoff.mjs review` after `npm run build` if you need fresh evidence (isolated %TEMP% data, background windows).
+Fix every high/medium difference from planning/reports/UIREVIEW-FIX-seamless-picker-to-keypad-handoff.md (verdict FAIL) so the picker -> "Openingâ€¦" -> keypad swap reads as ONE screen: at the swap only the keypad fades in; brand, avatar, name, fonts, footer and background stay put.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): judge in a second table whether the hand-over reads as one screen (brand/avatar/name position jump between hand-over page and keypad, theme or background change, caption buttons/title bar change, taskbar change), whether "Openingâ€¦" is shown long enough to be noticed and not too long, error path (profile cannot start: message on the tile page, picker stays), and the way back (Choose another profile / Switch user: picker opens in the profile window's place).
+Differences to fix (measured on 1100x700 shots seamless-handoff-after-0b-handover.png vs -1-keypad.png):
+1. Brand lockup grows ~45 % at the swap (hand-over mark â‰ˆ30 px, xâ‰ˆ449-653; keypad mark â‰ˆ44 px, xâ‰ˆ430-667). medium
+2. Avatar jumps ~17 px (centre yâ‰ˆ138 -> â‰ˆ155). medium
+3. Name moves ~13 px (yâ‰ˆ188 -> â‰ˆ201), changes font/weight and gains the lock icon. medium
+4. Picker + hand-over pages render in the system font, keypad in the app font (wordmark, captions, footer). medium
+5. Background tint shifts: hand-over blue-violet/grey field, keypad magenta/red-tinted field. medium
+6. Picker page's stacked wordmark uses a heavy + thin system font with a wide line gap (board: one geometric face, tight). medium (same root as 4)
+7. Themes: picker sets themeSource from the theme's light/dark base and its page has only dark + light palettes, so High contrast / Pink / Hardware / Gray / Studio likely show a Mirage-dark picker then a skinned keypad. No non-Mirage evidence exists. medium
+8. Error path (profile cannot start -> message on the tile page, picker stays) and the way back (Choose another profile / Switch user -> picker in place) have no harness evidence. medium
+Low (fix if cheap): footer 7 px shift + "Theme" item missing on the hand-over page; selected tile border violet vs board pink.
 
 ## Checkpoints
-1. Read the board PNG and EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (PIN keypad stays; no Private Browsing before unlock; hidden profiles never shown; brand A1 mark + wordmark; all-themes rule: at least Mirage + Light + High contrast for the picker page and keypad). Done when: both images of each pair were read and compared.
-2. Write planning/reports/UIREVIEW-FIX-seamless-picker-to-keypad-handoff.md: verdict PASS or FAIL, then a table: element | board/intent | app | difference | severity (high = visible jump/flash/second window; medium = noticeable styling or offset; low = pixel-level). Done when the report exists and is committed (git add -f).
-3. If any high or medium difference: write ONE fix task `planning/queue/3495a21a-FIX-seamless-handoff-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-FIX-seamless-picker-to-keypad-handoff) listing every difference, the done-when (re-run the check + Read both images + compare), and that a new review `3495a21b-UIREVIEW-...` must follow it (review-loop cap: at most one fix round, then queue-hold). Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task.
+1. Shared look: hand-over page uses the keypad's lockup size/position, avatar centre, name position/weight/lock icon, font and footer from the same CSS source as the lock screen (owner addition 2: one shared component/CSS, no duplicate styles). Done when: at 1100x700 and 1440x900 the lockup, avatar centre and name differ by â‰¤ 2 px between hand-over and keypad shots (measure in the harness via element rects, not by eye).
+2. Background + font: picker and hand-over page background matches the keypad's within a small colour tolerance; app font everywhere. Done when: fix-seamless-handoff.mjs asserts the background colour tolerance (sample several points) and the computed font-family of the name equals the keypad's; PASS.
+3. Themes: picker/hand-over follow the same skin the keypad shows (or both use the same neutral pre-unlock skin; pick the safest, record "Codex decision"). Done when: picker, hand-over and keypad shots exist in Mirage, Light and High contrast and the tolerance check passes in each.
+4. Evidence for the error path (forced start failure -> notice on the tiles, picker window stays) and the way back (Choose another profile -> picker window at the profile window's rect, no gap). Done when: the harness has both cases with shots + window samples, PASS.
+5. Re-run `node planning/app/checks/fix-seamless-handoff.mjs after` (all checks PASS), Read the board PNG and every new shot, and write the difference table (element | board | app | fixed/MISSING-with-reason) in planning/reports/FIX-seamless-handoff-review.md. typecheck, relevant tests, full npm test + build before the last commit (CSS rule 2026-11-10 00:50).
 
-## Manager decisions (already made by the builder, do not re-open)
-- Separate processes stay: the picker hands over its window placement (numbers only) over the existing one-shot hand-off pipe; the profile process opens hidden at that place and says "shown" on a pipe the picker holds; only then the picker window is hidden.
-- The picker uses the editor's integrated title bar and the neutral pre-unlock appearance (Mirage), so it no longer follows the Windows light/dark setting: one look before and after the swap.
-- The picker window opens at the editor minimum size (1100x700) centred in the work area (was 820x620), because the profile window cannot be smaller than that.
-- Known, recorded: the hand-over page's avatar sits ~15-20 px above the keypad's at 1100x700 (layout approximated in static CSS).
+## Then
+Queue the independent review `planning/queue/3495a21b-UIREVIEW-FIX-seamless-handoff-review.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md). Review-loop cap: this is the ONE fix round â€” any further differences go to queue-hold (visual polish), not another fix task.
+
+## Manager decisions (already made, do not re-open)
+- Separate processes stay; placement is numbers only over the one-shot hand-off pipe; the picker hides only after the profile says "shown" (from the parent task).
+- Window mechanics already pass (0 gap samples, Â±0 px rect, 66 ms overlap, one AppUserModelId): do not redesign them; this round is about content and evidence.
+- Keypad stays hidden until a profile is clicked (owner design); PIN keypad stays; no Private Browsing before unlock; hidden profiles never shown.
+- Reviewer decision: the 17 px avatar jump is medium, not low (focal element moves at the swap).

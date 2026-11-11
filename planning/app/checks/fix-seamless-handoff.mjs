@@ -4,7 +4,12 @@
 //   - a window gap (no visible app window) of more than one sample after the click,
 //   - the profile window's bounds differing from the picker window's by more than 1 px, or its maximized state differing,
 //   - more than one taskbar-eligible app window outside the swap moment, or the profile not on its keypad stage.
-// Run after `npm run build`: node planning/app/checks/fix-seamless-handoff.mjs <label>
+// FIX-seamless-handoff-review adds: the hand-over page vs the keypad screen by element rects (lockup, mark, avatar centre, name,
+// status line, footer: <= 2 px), the name/wordmark computed font (same family, fonts loaded), the background colour at fixed points
+// (picker, hand-over and keypad within a small tolerance), and with --paths the way back (Choose another profile -> picker in place,
+// no gap) and the error path (start refused -> notice on the tiles, picker stays).
+// Run after `npm run build`: node planning/app/checks/fix-seamless-handoff.mjs <label> [--size=1440x900] [--look=mirage|light|hc] [--paths]
+//   --look=light emulates Windows light mode, --look=hc emulates Windows high contrast (forced colours) on every page.
 // Isolated folders under %TEMP%\mm-sh-* only. Background windows (no focus stealing).
 import '../../../test/ts-hooks.mjs'
 import { spawn, spawnSync, execFileSync } from 'node:child_process'
@@ -13,7 +18,15 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 
-const label = process.argv[2] || 'run'
+const argv = process.argv.slice(2)
+const opt = (k) => argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? null
+const size = opt('size')
+const look = opt('look') ?? 'mirage'
+const withPaths = argv.includes('--paths')
+const label = [argv.find((a) => !a.startsWith('--')) || 'run', size, look === 'mirage' ? null : look].filter(Boolean).join('-')
+const sharp = (await import('sharp')).default
+const EMULATE = { mirage: [], light: [{ name: 'prefers-color-scheme', value: 'light' }], hc: [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-contrast', value: 'more' }] }[look]
+if (!EMULATE) throw new Error('--look must be mirage, light or hc')
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const out = []
 const log = (name, pass, detail) => { out.push({ name, pass }); console.log(pass ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) }
@@ -59,7 +72,7 @@ async function portOf(dir, ms = 60000) {
   }
   return null
 }
-const targets = async (port) => (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(2000) })).json()).filter((t) => t.type === 'page' && !t.url.includes('#text-worker'))
+const targets = async (port) => (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(2000) })).json()).filter((t) => t.type === 'page' && !t.url.includes('#text-worker') && !/^https?:/.test(t.url))
 function cdp(wsUrl) {
   const ws = new WebSocket(wsUrl)
   let id = 0
@@ -72,6 +85,44 @@ function cdp(wsUrl) {
 async function withPage(port, fn) { const p = (await targets(port))[0]; if (!p) throw new Error('no page'); const c = cdp(p.webSocketDebuggerUrl); try { return await fn(c.send) } finally { c.close() } }
 const evalIn = (port, body) => withPage(port, async (send) => (await send('Runtime.evaluate', { expression: `(async () => {\n${body}\n})()`, awaitPromise: true, returnByValue: true })).result?.result?.value)
 const shot = (port, name) => withPage(port, async (send) => { await send('Page.enable'); const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true }); const f = path.join(shotsDir, `seamless-handoff-${label}-${name}.png`); fs.writeFileSync(f, Buffer.from(s.result.data, 'base64')); return f })
+// A session that stays open (media emulation lasts as long as the session), on the window's page target.
+async function session(port) {
+  const p = (await targets(port))[0]
+  if (!p) throw new Error('no page')
+  const c = cdp(p.webSocketDebuggerUrl)
+  if (EMULATE.length) await c.send('Emulation.setEmulatedMedia', { features: EMULATE })
+  const ev = async (body) => (await c.send('Runtime.evaluate', { expression: `(async () => {\n${body}\n})()`, awaitPromise: true, returnByValue: true })).result?.result?.value
+  const snap = async (name) => { const s = await c.send('Page.captureScreenshot', { format: 'png', fromSurface: true }); const f = path.join(shotsDir, `seamless-handoff-${label}-${name}.png`); fs.writeFileSync(f, Buffer.from(s.result.data, 'base64')); return f }
+  return { send: c.send, ev, snap, close: c.close }
+}
+// Element rects and fonts of the login look; works on the picker's hand-over page and on the profile's keypad screen (same classes).
+const MEASURE = `
+await document.fonts.ready
+const q = (s) => document.querySelector(s)
+const r = (s) => { const e = q(s); if (!e) return null; const b = e.getBoundingClientRect(); return { x: +b.x.toFixed(1), y: +b.y.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1) } }
+const cs = (s, p) => { const e = q(s); return e ? getComputedStyle(e)[p] : null }
+const pb = q('.login-pad-body')
+let natural = null
+if (pb) { const old = pb.style.minHeight; pb.style.minHeight = '0px'; natural = +pb.getBoundingClientRect().height.toFixed(1); pb.style.minHeight = old }
+return {
+  vw: innerWidth, vh: innerHeight, stage: q('[data-login-stage]')?.getAttribute('data-login-stage') ?? q('[data-picker-stage]')?.getAttribute('data-picker-stage') ?? null,
+  lockup: r('.login-brand-compact .brand-lockup'), mark: r('.login-brand-compact .brand-mark'), wordmark: r('.login-brand-compact .brand-wordmark'),
+  avatar: r('.login-who .profile-avatar'), title: r('.login-who .login-card-title'), kind: r('.login-who .login-card-kind'),
+  card: r('.login-card'), padBody: r('.login-pad-body'), padBodyNatural: natural, footer: r('.login-footer'), actions: r('.login-actions'), pill: r('.login-actions .login-pill'),
+  nameFont: cs('.login-who .login-card-title', 'fontFamily'), nameWeight: cs('.login-who .login-card-title', 'fontWeight'), nameSize: cs('.login-who .login-card-title', 'fontSize'),
+  wordFont: cs('.login-brand .brand-wordmark', 'fontFamily'), footerFont: cs('.login-footer', 'fontFamily'),
+  interLoaded: document.fonts.check('600 18px Inter'), groteskLoaded: document.fonts.check('700 13px "Space Grotesk"'),
+  avatarText: q('.login-who .profile-avatar')?.textContent ?? null
+}`
+const centre = (b) => b && { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+// Background colour at fixed points away from the content (relative to the page size).
+const BG_POINTS = [[0.05, 0.12], [0.95, 0.12], [0.05, 0.5], [0.95, 0.5], [0.2, 0.75], [0.8, 0.75], [0.25, 0.3], [0.75, 0.3]]
+async function bgSamples(file) {
+  const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true })
+  return BG_POINTS.map(([fx, fy]) => { const x = Math.round(fx * (info.width - 1)), y = Math.round(fy * (info.height - 1)); const i = (y * info.width + x) * info.channels; return [data[i], data[i + 1], data[i + 2]] })
+}
+const maxDiff = (a, b) => Math.max(...a.flatMap((p, i) => p.map((v, k) => Math.abs(v - b[i][k]))))
+const BG_TOL = 6
 const procs = () => {
   const j = execFileSync('powershell', ['-NoProfile', '-Command', `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'electron.exe' -and ($_.CommandLine -like '*--mm-profile=*' -or $_.CommandLine -like '*--mm-picker*') -and $_.CommandLine -notlike '*--type=*' } | ForEach-Object { [pscustomobject]@{ pid = $_.ProcessId; kind = $(if ($_.CommandLine -like '*--mm-picker*') { 'picker' } else { 'profile' }) } } | ConvertTo-Json -Compress`], { encoding: 'utf8' }).trim()
   if (!j) return []
@@ -153,8 +204,9 @@ try {
   if (!sp) throw new Error('setup profile has no devtools port')
   for (let i = 0; i < 60; i++) { try { if ((await evalIn(sp, 'return typeof window.api?.getSettings')) === 'function') break } catch { /* not up */ } await wait(1000) }
   await wait(1500)
-  await evalIn(sp, `for (let i = 0; i < 6; i++) { const b = [...document.querySelectorAll('.modal button, [role="dialog"] button')].find((x) => /^(Finish later|Skip|Not now|Close)/i.test(x.textContent.trim())); if (!b) break; b.click(); await new Promise((r) => setTimeout(r, 600)); } return 1`)
-  console.log('setPrimary:', JSON.stringify(await evalIn(sp, `await window.api.profile.set({ displayName: 'Nicole', autoOpen: false }); return await window.api.security.setPrimary('', 'pin', '7391')`)))
+  await evalIn(sp, `for (let i = 0; i < 8; i++) { const b = [...document.querySelectorAll('button')].find((x) => /^(Skip setup|Finish later|Skip|Not now|Close)$/i.test(x.textContent.trim())); if (!b) break; b.click(); await new Promise((r) => setTimeout(r, 700)); } return 1`)
+  console.log('setup targets:', JSON.stringify((await targets(sp)).map((t) => t.url.slice(0, 80))))
+  console.log('setPrimary:', JSON.stringify(await withPage(sp, async (send) => (await send('Runtime.evaluate', { expression: `(async () => { try { await window.api.profile.set({ displayName: 'Nicole', autoOpen: false }); return JSON.stringify(await window.api.security.setPrimary('', 'pin', '7391')) } catch (e) { return 'ERR ' + String(e) } })()`, awaitPromise: true, returnByValue: true })).result)))
   await wait(1500)
   spawnSync('taskkill', ['/PID', String(setup.pid), '/T', '/F'], { stdio: 'ignore' })
   killOrphans()
@@ -165,11 +217,14 @@ try {
   fs.mkdirSync(pickerDir, { recursive: true })
   fs.rmSync(portFile(pickerDir), { force: true })
   fs.rmSync(portFile(meLoc), { force: true })
-  const picker = spawn(electron, ['.', '--mm-picker'], { cwd: repo, env, stdio: 'ignore' })
+  const picker = spawn(electron, ['.', '--mm-picker'], { cwd: repo, env: { ...env, ...(size ? { MM_TEST_PICKER_SIZE: size } : {}) }, stdio: 'ignore' })
   const pp = await portOf(pickerDir)
   if (!pp) throw new Error('picker has no devtools port')
-  await wait(2500)
-  const pickerShot = await shot(pp, '0-picker')
+  await wait(1500)
+  const pks = await session(pp)
+  await wait(1000)
+  const pickerShot = await pks.snap('0-picker')
+  const pickerLook = await pks.ev(MEASURE)
   const sampler = startSampler(9000)
   await wait(1200)
   const clickAt = Date.now()
@@ -184,9 +239,11 @@ try {
     const [x1, y1, x2, , , y3] = b.result.model.content
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: (x1 + x2) / 2, y: (y1 + y3) / 2, button: 'left', clickCount: 1 })
   })
-  await wait(250)
-  const handoverShot = await shot(pp, '0b-handover').catch((e) => 'none: ' + String(e).slice(0, 80))
-  console.log('handover shot:', typeof handoverShot === 'string' ? path.basename(handoverShot) : handoverShot)
+  await wait(320)
+  const handover = await pks.ev(MEASURE).catch((e) => ({ error: String(e).slice(0, 80) }))
+  const handoverShot = await pks.snap('0b-handover').catch((e) => 'none: ' + String(e).slice(0, 80))
+  console.log('handover shot:', path.basename(String(handoverShot)), 'measured:', JSON.stringify(handover))
+  pks.close()
   await sampler.done
   const ps = procs()
   const pickerPid = picker.pid
@@ -231,15 +288,88 @@ try {
   // 3) the screen in the profile window: the keypad stage, no second chooser.
   const cp = await portOf(meLoc, 15000)
   if (cp) {
-    const screen = await evalIn(cp, `return { stage: document.querySelector('[data-login-stage]')?.getAttribute('data-login-stage') ?? null, choose: !!document.querySelector('.login-choose') }`)
-    const s = await shot(cp, '1-keypad')
+    const ks = await session(cp)
+    await wait(900)
+    const screen = await ks.ev(`return { stage: document.querySelector('[data-login-stage]')?.getAttribute('data-login-stage') ?? null, choose: !!document.querySelector('.login-choose') }`)
+    const keypad = await ks.ev(MEASURE)
+    const s = await ks.snap('1-keypad')
+    console.log('keypad measured:', JSON.stringify(keypad))
     log('profile window shows the keypad stage (no second chooser)', screen?.stage === 'pad' && !screen.choose, { ...screen, shot: path.basename(s) })
+    // Checkpoint 1: the hand-over page puts brand, avatar, name, status line and footer where the keypad screen does (<= 2 px).
+    const d = (a, b) => (a && b ? Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) : Infinity)
+    const dy = (a, b) => (a && b ? Math.abs(a.y - b.y) : Infinity)
+    const dd = (a, b) => (a && b ? Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y), Math.abs(a.w - b.w), Math.abs(a.h - b.h)) : Infinity)
+    const h = handover ?? {}
+    const geo = {
+      lockup: dd(h.lockup, keypad.lockup), mark: dd(h.mark, keypad.mark), wordmark: dd(h.wordmark, keypad.wordmark),
+      avatarCentre: d(centre(h.avatar), centre(keypad.avatar)), avatarSize: Math.abs((h.avatar?.w ?? 0) - (keypad.avatar?.w ?? 99)),
+      nameCentre: d(centre(h.title), centre(keypad.title)), statusLine: dy(h.kind, keypad.kind), footer: dy(h.footer, keypad.footer)
+    }
+    log('hand-over vs keypad: lockup, mark, wordmark, avatar centre/size, name, status line and footer within 2 px', Object.values(geo).every((v) => v <= 2), { size: `${keypad.vw}x${keypad.vh}`, geo, padBodyNatural: keypad.padBodyNatural, padBody: keypad.padBody?.h })
+    log('hand-over vs keypad: same name font (family, weight, size), wordmark and footer font; app fonts loaded on both', !!(h.nameFont && h.nameFont === keypad.nameFont && h.nameWeight === keypad.nameWeight && h.nameSize === keypad.nameSize && h.wordFont === keypad.wordFont && h.footerFont === keypad.footerFont && h.interLoaded && h.groteskLoaded && keypad.interLoaded && keypad.groteskLoaded), { handover: [h.nameFont, h.nameWeight, h.nameSize, h.wordFont, h.interLoaded, h.groteskLoaded], keypad: [keypad.nameFont, keypad.nameWeight, keypad.nameSize, keypad.wordFont, keypad.interLoaded, keypad.groteskLoaded] })
+    log('picker page uses the app fonts too (wordmark, footer)', pickerLook?.footerFont === keypad.footerFont && pickerLook?.interLoaded && pickerLook?.groteskLoaded, { picker: [pickerLook?.footerFont, pickerLook?.interLoaded, pickerLook?.groteskLoaded] })
+    log('same initials on the hand-over and the keypad avatar', h.avatarText === keypad.avatarText, { handover: h.avatarText, keypad: keypad.avatarText })
+    // Checkpoint 2: background colour at fixed points, picker / hand-over / keypad.
+    if (typeof handoverShot === 'string' && !handoverShot.startsWith('none')) {
+      const [bp, bh, bk] = await Promise.all([bgSamples(pickerShot), bgSamples(handoverShot), bgSamples(s)])
+      log(`background: picker and hand-over match the keypad at ${BG_POINTS.length} points (max channel difference <= ${BG_TOL})`, maxDiff(bp, bk) <= BG_TOL && maxDiff(bh, bk) <= BG_TOL, { look, pickerVsKeypad: maxDiff(bp, bk), handoverVsKeypad: maxDiff(bh, bk), keypad: bk.slice(0, 3), handover: bh.slice(0, 3), picker: bp.slice(0, 3) })
+    } else log('background compared', false, { handoverShot })
+    if (withPaths) await paths(ks, cp)
+    ks.close()
   } else {
     const found = fs.readdirSync(root, { recursive: true }).filter((f) => String(f).endsWith('DevToolsActivePort'))
     log('profile window shows the keypad stage (no second chooser)', false, { note: 'no devtools port for the handed-off profile process', portFiles: found, procs: procs() })
   }
   console.log('shots:', path.basename(pickerShot))
 } catch (e) { log('harness error', false, String(e?.stack ?? e)) }
+
+// The way back (Choose another profile -> a new picker at the profile window's place, no gap) and the error path
+// (a start the picker refuses -> its message on the tiles, the picker window stays and no profile window appears).
+async function paths(ks, profilePort) {
+  const pickerDir = path.join(regRoot, 'picker-data')
+  const before = procs()
+  const profilePid = before.find((p) => p.kind === 'profile')?.pid ?? null
+  fs.rmSync(portFile(pickerDir), { force: true })
+  const sampler = startSampler(8000)
+  await wait(800)
+  const clickAt = Date.now()
+  const clicked = await ks.ev(`const b = document.querySelector('[data-action="other-profile"]'); if (!b) return false; b.click(); return true`).catch(() => 'gone')
+  await sampler.done
+  const shown = (w) => w.vis && !w.cl && !w.min && w.w > 300
+  const rows = sampler.lines.map((x) => ({ t: x.t - clickAt, wins: x.w.filter(shown) }))
+  const prof = rows.filter((r) => r.t < 0).at(-1)?.wins.find((w) => w.pid === profilePid)
+  const after = rows.filter((r) => r.t >= 0)
+  let run = 0, maxRun = 0
+  for (const r of after) { run = r.wins.length ? 0 : run + 1; maxRun = Math.max(maxRun, run) }
+  const back = after.find((r) => r.wins.some((w) => w.pid !== profilePid))?.wins.find((w) => w.pid !== profilePid)
+  const profileGone = after.some((r) => !r.wins.some((w) => w.pid === profilePid))
+  console.log('way back: clicked', clicked, 'profile window', JSON.stringify(prof), 'picker window', JSON.stringify(back))
+  fs.writeFileSync(path.join(shotsDir, `seamless-handoff-${label}-back-samples.json`), JSON.stringify({ clickAt, profilePid, rows }, null, 0))
+  log('way back: "Choose another profile" opens the picker at the profile window\'s place (±1 px), no gap, profile window goes', clicked === true && !!prof && !!back && Math.abs(prof.x - back.x) <= 1 && Math.abs(prof.y - back.y) <= 1 && Math.abs(prof.w - back.w) <= 1 && Math.abs(prof.ht - back.ht) <= 1 && maxRun <= 1 && profileGone, { profile: prof && [prof.x, prof.y, prof.w, prof.ht], picker: back && [back.x, back.y, back.w, back.ht], longestGapRun: maxRun, samplesAfter: after.length, profileGone })
+  const bp = await portOf(pickerDir, 15000)
+  if (!bp) return log('way back: picker page reachable', false, { note: 'no devtools port for the new picker' })
+  const ps = await session(bp)
+  await wait(800)
+  const stage = await ps.ev(`return document.querySelector('[data-picker-stage]')?.getAttribute('data-picker-stage') ?? null`)
+  const backShot = await ps.snap('2-back-picker')
+  log('way back: the picker shows its tiles', stage === 'tiles', { stage, shot: path.basename(backShot) })
+  // Error path: Guest is turned off after the tiles were drawn, then the Guest tile is clicked: the start is refused.
+  await writeAccountSettings(regRoot, { selfSignup: false, guest: false })
+  const s2 = startSampler(3500)
+  await wait(600)
+  const t0 = Date.now()
+  await ps.ev(`document.querySelector('#guest-account')?.click(); return 1`)
+  await wait(1500)
+  const notice = await ps.ev(`const n = document.querySelector('[data-picker-notice]'); return n ? { text: n.textContent, role: n.getAttribute('role'), stage: document.querySelector('[data-picker-stage]')?.getAttribute('data-picker-stage') } : null`)
+  const errShot = await ps.snap('3-error-notice')
+  await s2.done
+  const pickerPid = procs().find((p) => p.kind === 'picker')?.pid ?? null
+  const rows2 = s2.lines.filter((x) => x.t >= t0).map((x) => x.w.filter(shown))
+  const pickerAlways = rows2.length > 20 && rows2.every((ws) => ws.some((w) => w.pid === pickerPid))
+  const otherWindow = rows2.some((ws) => ws.some((w) => w.pid !== pickerPid))
+  log('error path: refused start shows its message on the tiles (role=alert), the picker window stays, no other window', !!notice && /turned off/i.test(notice.text) && notice.role === 'alert' && notice.stage === 'tiles' && pickerAlways && !otherWindow, { notice, samples: rows2.length, pickerAlways, otherWindow, shot: path.basename(errShot) })
+  ps.close()
+}
 killOrphans()
 const failed = out.filter((o) => !o.pass).length
 console.log(failed ? `RESULT ${label}: ${failed} FAILED of ${out.length}` : `RESULT ${label}: all ${out.length} passed`)

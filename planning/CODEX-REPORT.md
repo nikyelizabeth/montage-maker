@@ -1,14 +1,18 @@
-# CODEX-REPORT: FIX-ux-audit-fix-batch (3490a-3490g)-review
+# CODEX-REPORT: FIX-seamless-handoff-review
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/FIX-ux-audit-fix-batch (3490a-3490g)-review.md
+Full report: planning/reports/FIX-seamless-handoff-review.md
 
-Journey: no regression. Studio bars (Video Quick/Advanced, Music, Music Video) and the Library first run work at 1366; Export, AI and Undo/Redo stay visible.
+Journey status: profile sign-in (picker -> click -> keypad) works; at the swap brand, avatar, name, status line, fonts, background
+and footer are identical (0 px, colour difference 0) at 1100x700 and 1440x900, in Mirage, Windows light and Windows high contrast;
+only the keypad fades in. Way back and error path now harness-verified (PASS).
 
-- U1: one shared studio-bar action order (Quick|Advanced, estimate, Export, More, AI); the switch no longer jumps sides.
-- U2: `file.export` reads "Export video…", so the Music File menu shows "Export video…" / "Import ▸" / "Export ▸".
-- L1/L2/L3: bar-fit harness loads a song and asserts visible transport + order; ux-audit Split stop reaches "Split / Trim"; Library switcher centred above the create card.
+What: the picker's chooser and hand-over page now use the renderer's own built stylesheet (fonts inlined as data:, src/main/loginLook.ts)
+and the lock screen's class names; both processes use the neutral pre-unlock look; the keypad body reserves the PIN keypad's height
+(.login-pad-body) so the hand-over page can put avatar and name exactly where the keypad screen does.
 
-Tests: typecheck clean; headerLayout+uiReachability+commands 45/45; full npm test 3605 tests, 3600 pass, 0 fail, 5 skip; build OK. Harness: ux-combined-bar-fit ALL PASS, arch-b2-slice ALL PASS, ux-audit-shots 1366x768 all stops ok.
-Open: a harness-only Browser-page pill issue (see full report) for the 3490z2 reviewer. Not re-shot: the Studio, Hardware, Gray and Pink themes (DOM order + label only).
+Tests: typecheck clean; full npm test 3615 tests / 3610 pass / 0 fail / 5 skipped; build ok; harness: after --paths 15/15,
+after-1440x900 12/12, after-light 12/12, after-hc 12/12. MAP regenerated.
+
+Follow-up: planning/queue/3495a21b-UIREVIEW-FIX-seamless-handoff-review.md (independent review; review-loop cap applies).

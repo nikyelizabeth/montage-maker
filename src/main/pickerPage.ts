@@ -2,9 +2,8 @@
 // main process intercepts (will-navigate), where <n> indexes the list that was drawn. Only visible profiles are
 // listed; the profile's own process shows its lock screen (nothing is typed here, plan 2.2 / 13 P7).
 import type { VisibleEntry } from '../shared/profiles'
-import { THEME } from '../shared/theme'
-import { ACCENT_COLORS, SURFACES } from '../shared/appearance'
-import { avatarHue } from '../shared/profile'
+import { ACCENT_COLORS, DEFAULT_APPEARANCE, SKIN_SURFACES, resolveSkin, skinBase } from '../shared/appearance'
+import { avatarHue, initials } from '../shared/profile'
 import { CHROME_H } from '../shared/chrome'
 
 export const PICK_SCHEME = 'mm-pick://'
@@ -26,12 +25,16 @@ const initial = (name: string): string => esc([...name.trim()][0]?.toUpperCase()
 export const USER_FORM_URL = 'mm-user://form'
 export const USER_GO_URL = 'mm-user://go'
 
-// Same tokens as the main window (renderer styles.css). The profile chooser shows before any profile is open, so it uses the
-// neutral default (Follow system, purple) and never a profile's own appearance.
-const L = SURFACES.light
-const LA = ACCENT_COLORS.light.purple
-const BASE_CSS = `:root{color-scheme:dark;--bg:${THEME.bg};--panel:${THEME.panel};--panel2:${THEME.panel2};--line:${THEME.border};--fg:${THEME.text};--muted:${THEME.muted};--acc:${THEME.accent};--acc2:${THEME.accent2};--danger:${THEME.danger}}
-@media (prefers-color-scheme:light){:root{color-scheme:light;--bg:${L.bg};--panel:${L.panel};--panel2:${L.panel2};--line:${L.border};--fg:${L.text};--muted:${L.muted};--acc:${LA.accent};--acc2:${LA.accent2};--danger:${L.danger}}}
+// The profile chooser shows before any profile is open, so it uses the neutral pre-unlock appearance (DEFAULT_APPEARANCE: the
+// Mirage skin with the Mirage accent) — the same one a locked profile's own lock screen shows (main/appearanceState.ts) — and
+// never a profile's own appearance. The Windows light/dark setting changes neither, so the swap to the keypad shows no theme jump.
+const PRE_SKIN = resolveSkin(DEFAULT_APPEARANCE.theme, true)
+const PRE_BASE = skinBase(PRE_SKIN)
+const S = SKIN_SURFACES[PRE_SKIN]
+const A = ACCENT_COLORS[PRE_BASE][DEFAULT_APPEARANCE.accent]
+/** <html> attributes the renderer's applyAppearance() writes for the pre-unlock appearance; the app's stylesheet keys its tokens on them. */
+export const PRE_UNLOCK_HTML_ATTRS = `lang="en" data-theme="${PRE_BASE}" data-skin="${PRE_SKIN}" data-accent="${DEFAULT_APPEARANCE.accent}" data-daw="mirage"`
+const BASE_CSS = `:root{color-scheme:${PRE_BASE};--bg:${S.bg};--panel:${S.panel};--panel2:${S.panel2};--line:${S.border};--fg:${S.text};--muted:${S.muted};--acc:${A.accent};--acc2:${A.accent2};--danger:${S.danger}}
 html,body{background:var(--bg)}
 body{margin:0;color:var(--fg);font:14px/1.4 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:20px}
 h1{font-size:22px;font-weight:600;margin:0}
@@ -108,92 +111,102 @@ const PILL_CSS = `.pill{display:inline-block;font:inherit;padding:8px 18px;borde
 .pill:hover{background:color-mix(in srgb,var(--fg) 18%,transparent)}
 .pill:focus-visible{outline:2px solid var(--acc);outline-offset:2px}`
 
-// The chooser looks like the app's lock screen / Login.png (renderer styles.css .login-*): same tokens, copied as plain values because
-// this page has no scripts. The page stays a `data:` document with the strict CSP; only HTML/CSS strings are used.
-const LOGIN_CSS = `body{background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--acc) 14%,var(--bg)),var(--bg) 70%);display:grid;grid-template-rows:1fr auto;gap:0;justify-content:stretch;align-items:stretch;position:relative;overflow-x:hidden;overflow-y:auto;--brand-a:#ff4f9a;--brand-b:#9b7bff;--radius-lg:12px}
-.wm{position:absolute;inset:0;display:grid;place-content:center;opacity:.06;pointer-events:none;overflow:hidden}
-main{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
-.brand{display:flex;flex-direction:column;align-items:center;gap:14px}
-.wordmark{display:flex;flex-direction:column;align-items:center;gap:.2em;font-size:32px;letter-spacing:.3em;margin-right:-.3em;font-weight:700}
-.wordmark .m2{font-weight:400;background:linear-gradient(90deg,var(--brand-a),var(--brand-b));-webkit-background-clip:text;background-clip:text;color:transparent}
-.choose{margin:0;color:var(--muted);font-size:14px}
-.tiles{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:760px;margin:0;padding:0}
-a.tile{box-sizing:border-box;width:132px;padding:16px 8px 14px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:4px;text-decoration:none;color:var(--fg)}
-a.tile:hover{background:var(--panel2)}
-a.tile.selected{border:2px solid var(--acc);padding:15px 7px 13px}
-a.tile:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.av{width:72px;height:72px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:600;color:#fff;background:linear-gradient(135deg,var(--c),color-mix(in srgb,var(--c),var(--acc2) 45%))}
-.av.guest{--c:var(--muted)}
-.nm{font-weight:600;text-align:center;overflow-wrap:anywhere}.sub{font-size:12px;color:var(--muted)}
-.add{padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--fg);text-decoration:none}
-.add:hover,.add:focus-visible{border-color:var(--acc);outline:none}
-.links{display:flex;flex-direction:column;align-items:center;gap:10px}
-${PILL_CSS}
-.auto{font-size:13px;margin:0;max-width:520px;text-align:center}.auto a{color:var(--acc2)}
-.notice{margin:0;max-width:520px;text-align:center;font-size:13px;color:var(--danger)}
-footer{position:relative;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;color:var(--muted);font-size:11px;padding:0 16px 16px}
-.th-l{display:none}@media (prefers-color-scheme:light){.th-l{display:inline}.th-d{display:none}}`
+/*
+ * The chooser and the hand-over page are drawn with the app's OWN stylesheet (`look`: the renderer's built CSS with its fonts inlined,
+ * main/loginLook.ts) and the lock screen's own class names (LockScreen.tsx, LoginParts.tsx, BrandMark.tsx), so brand, fonts, tokens,
+ * background, avatar and name come from one CSS source and sit exactly where the keypad screen puts them. The page stays a `data:`
+ * document without script under a strict CSP; only HTML/CSS strings are used. Only picker-specific bits (links instead of buttons,
+ * the drag strip, the notice) get the few local rules below.
+ */
+const LOCAL_CSS = `.drag{position:fixed;top:0;left:0;right:0;height:${CHROME_H}px;-webkit-app-region:drag;z-index:1001}
+a.login-profile{color:var(--text);text-decoration:none;cursor:pointer;box-sizing:border-box}
+a.login-profile:hover{background:var(--panel-2)}
+a.login-profile:focus-visible,.pk-add:focus-visible,.pk-pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1.login-choose{font-weight:400}
+.login-profiles{flex-wrap:wrap;max-width:760px}
+.pk-add{padding:8px 16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--panel-2);color:var(--text);text-decoration:none}
+.pk-add:hover{border-color:var(--accent)}
+.pk-links{display:flex;flex-direction:column;align-items:center;gap:10px}
+.pk-pill{display:inline-block;padding:var(--space-4) var(--space-6);border-radius:var(--radius-pill);border:1px solid color-mix(in srgb,var(--text) 22%,transparent);background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text);text-decoration:none;cursor:pointer}
+.pk-pill:hover{background:color-mix(in srgb,var(--text) 18%,transparent)}
+.auto{font-size:var(--font-md);margin:0;max-width:520px;text-align:center}.auto a{color:var(--accent-2)}
+.notice{margin:0;max-width:520px;text-align:center;font-size:var(--font-md);color:var(--danger)}
+[data-picker-stage="handover"] .login-who{animation:pk-who-in var(--motion-slow,.18s) var(--ease-out,ease-out) both}
+@keyframes pk-who-in{from{opacity:0}to{opacity:1}}`
 
-/** The A1 Sharp Peaks mark (full optical size) as inline SVG, so the page needs no image and no script. */
-function brandSvg(size: number, decorative = true): string {
+/** The A1 Sharp Peaks mark as inline SVG (same optical sizes as BrandMark.tsx), so the page needs no image and no script. */
+function brandSvg(size: number, cls = ''): string {
+  // Ids are unique within a page (each page draws every size at most once) and the same on every call.
+  const id = `m${size}`
   const peaks = 'M5 36 L19 6 L32 27 L45 6 L59 36'
-  const st = 'fill="none" stroke="url(#bg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"'
-  const bands = [[44, 2.4, 0.66], [48.2, 2.4, 0.46], [52.4, 2.4, 0.3], [56.6, 2.4, 0.18]]
-  const clips = bands.map(([y, h], i) => `<clipPath id="bc${i}"><rect x="0" y="${y}" width="64" height="${h}"/></clipPath>`).join('')
-  const refl = bands.map(([, , o], i) => `<g clip-path="url(#bc${i})" opacity="${o}"><path d="${peaks}" transform="matrix(1 0 0 -0.5 2.5 62)" ${st}/></g>`).join('')
-  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64"${decorative ? ' aria-hidden="true"' : ''} focusable="false"><defs><linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>${clips}</defs><path d="${peaks}" ${st}/>${refl}</svg>`
+  const full = size > 48
+  const sw = full ? 7.5 : 8.5
+  const st = `fill="none" stroke="url(#${id})" stroke-width="${sw}" stroke-linejoin="miter" stroke-miterlimit="12"`
+  const bands = full ? [[44, 2.4, 0.66], [48.2, 2.4, 0.46], [52.4, 2.4, 0.3], [56.6, 2.4, 0.18]] : [[44, 3.2, 0.6], [49.6, 3.2, 0.32]]
+  const clips = bands.map(([y, h], i) => `<clipPath id="${id}c${i}"><rect x="0" y="${y}" width="64" height="${h}"/></clipPath>`).join('')
+  const refl = bands.map(([, , o], i) => `<g clip-path="url(#${id}c${i})" opacity="${o}"><path d="${peaks}" transform="matrix(1 0 0 -0.5 2.5 62)" ${st}/></g>`).join('')
+  return `<svg${cls ? ` class="${cls}"` : ''} width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>${clips}</defs><path d="${peaks}" ${st}/>${refl}</svg>`
 }
 
-export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: boolean; add?: 'create' | 'admin'; guest?: boolean; version?: string; notice?: string | null }): string {
+/** Mark + wordmark with the classes of BrandLockup (BrandMark.tsx). */
+const lockup = (size: number, variant: 'inline' | 'stacked'): string =>
+  `<span class="brand-lockup brand-lockup-${variant}">${brandSvg(size, 'brand-mark')}<span class="brand-wordmark brand-wordmark-${variant}" aria-hidden="true"><span class="brand-wordmark-montage">MONTAGE</span><span class="brand-wordmark-mirage">MIRAGE</span></span></span>`
+
+/** Initials avatar exactly as ProfileAvatar.tsx draws it (large, gradient), so the face does not change at the swap. */
+const initialsAvatar = (name: string, guest = false): string =>
+  `<span class="profile-avatar large gradient${guest ? ' guest' : ''}" aria-hidden="true" style="--avatar-color:${guest ? 'var(--muted)' : `hsl(${avatarHue(name)} 55% 42%)`}">${guest ? 'G' : esc(initials(name))}</span>`
+
+/** Footer as LoginFooter (LoginParts.tsx) shows it before unlock. */
+const footer = (version?: string): string =>
+  `<div class="login-footer"><span>${version ? `Version ${esc(version)}` : 'Montage Mirage'}</span><span aria-hidden="true">·</span><span>Profiles are encrypted on this device</span><span aria-hidden="true">·</span><span>Theme: Mirage</span></div>`
+
+const LOCK_ICON = '<svg class="icon" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3 7h10v7H3z"/></svg>'
+
+const page = (look: string, body: string): string =>
+  `<!doctype html><html ${PRE_UNLOCK_HTML_ATTRS}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
+${look}
+${LOCAL_CSS}
+</style></head><body>${DRAG}${body}</body></html>`
+
+export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: boolean; add?: 'create' | 'admin'; guest?: boolean; version?: string; notice?: string | null; look?: string }): string {
   const notice = opts.notice ? `<p class="notice" role="alert" data-picker-notice>${esc(opts.notice)}</p>` : ''
   const profiles = shown
     .map((e, i) => {
       const src = avatarSrc(e.avatar)
-      const face = src ? `<img class="av" src="${src}" alt="">` : `<span class="av" style="--c:hsl(${avatarHue(e.displayName)} 55% 42%)" aria-hidden="true">${initial(e.displayName)}</span>`
+      const face = src ? `<img class="profile-avatar large" src="${src}" alt="" style="object-fit:cover">` : initialsAvatar(e.displayName)
       // Only the last-used real profile is selected/focused by default; Guest never is.
-      return `<a class="tile${i === 0 ? ' selected' : ''}" href="${PICK_SCHEME}${i}"${i === 0 ? ' autofocus' : ''}>${face}<span class="nm">${esc(e.displayName)}</span><span class="sub">${i === 0 ? 'Last used' : 'Profile'}</span></a>`
+      return `<li><a class="tile login-profile${i === 0 ? ' selected' : ''}" href="${PICK_SCHEME}${i}"${i === 0 ? ' autofocus' : ''}>${face}<span class="login-profile-name">${esc(e.displayName)}</span><span class="login-profile-kind">${i === 0 ? 'Last used' : 'Profile'}</span></a></li>`
     })
     .join('')
-  const guestTile = opts.guest ? `<a class="tile" id="guest-account" href="${GUEST_URL}"><span class="av guest" aria-hidden="true">G</span><span class="nm">Guest</span><span class="sub">Nothing is kept</span></a>` : ''
+  const guestTile = opts.guest ? `<li><a class="tile login-profile login-guest" id="guest-account" href="${GUEST_URL}">${initialsAvatar('Guest', true)}<span class="login-profile-name">Guest</span><span class="login-profile-kind">Nothing is kept</span></a></li>` : ''
   // "+ Add profile" only where it can lead somewhere: open sign-up, or an administrator is on the list to approve.
   const canAdd = opts.add === 'create' || (opts.add === 'admin' && shown.some((e) => e.isAdmin))
-  const addBtn = canAdd ? `<a class="add" id="add-account" href="${ADD_START_URL}" title="${opts.add === 'create' ? 'Create an account: no PIN needed' : 'Asks an administrator'}">+ Add profile</a>` : ''
+  const addBtn = canAdd ? `<a class="pk-add login-add" id="add-account" href="${ADD_START_URL}" title="${opts.add === 'create' ? 'Create an account: no PIN needed' : 'Asks an administrator'}">+ Add profile</a>` : ''
   // Owner 2026-11-10: a real pill button for hidden (and unlisted) profiles; it opens the username + password form and never hints at them.
-  const links = `<a class="pill" id="user-sign-in" href="${USER_FORM_URL}">Sign in with username and password</a>` + (opts.offerAuto ? `<p class="auto"><a href="${AUTO_URL}">Open this profile automatically next time</a></p>` : '')
-  const ver = opts.version ? `Version ${esc(opts.version)}` : 'Montage Mirage'
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
-${BASE_CSS}
-${LOGIN_CSS}
-</style></head><body>${DRAG}<div class="wm" aria-hidden="true">${brandSvg(640)}</div><main><div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(72)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1 class="choose" style="font-weight:400">Choose a profile</h1>${notice}<div class="tiles">${profiles}${guestTile}</div>${addBtn}<div class="links">${links}</div></main><footer><span>${ver}</span><span aria-hidden="true">·</span><span>Profiles are encrypted on this device</span><span aria-hidden="true">·</span><span>Theme: <span class="th-d">Mirage</span><span class="th-l">Light</span></span></footer></body></html>`
+  const links = `<a class="pk-pill" id="user-sign-in" href="${USER_FORM_URL}">Sign in with username and password</a>` + (opts.offerAuto ? `<p class="auto"><a href="${AUTO_URL}">Open this profile automatically next time</a></p>` : '')
+  // Same structure as the lock screen's tiles stage (LockScreen.tsx, data-login-stage="tiles").
+  return page(
+    opts.look ?? '',
+    `<div class="lock-screen login-screen login-stage-tiles" data-picker-stage="tiles"><div class="login-watermark" aria-hidden="true">${brandSvg(640)}</div><div class="login-top"><div class="login-brand" role="img" aria-label="Montage Mirage">${lockup(72, 'stacked')}</div><h1 class="login-choose">Choose a profile</h1>${notice}<ul class="login-profiles" aria-label="Profiles">${profiles}${guestTile}</ul>${addBtn}<div class="pk-links">${links}</div></div>${footer(opts.version)}</div>`
+  )
 }
 
 /**
- * Shown in the picker window while the chosen profile's process starts (it stays up until that window is painted on top of it):
- * the tiles give way to the chosen avatar and name where the lock screen's keypad card puts them, so the swap to the keypad is in place.
- * Same background, watermark and footer as the chooser; nothing about the profile beyond what its tile already showed.
+ * Shown in the picker window while the chosen profile's process starts (it stays up until that window is painted on top of it).
+ * It IS the lock screen's keypad stage without the keypad (LockScreen.tsx, data-login-stage="pad"): same stylesheet, same classes,
+ * same compact lockup, avatar, name with lock icon and footer; the empty `.login-pad-body` reserves the keypad's height (styles.css),
+ * so at the swap only the keypad fades in. "Opening…" sits in the line where the keypad screen says "Protected profile".
+ * Nothing about the profile beyond what its tile already showed (no avatar image: the keypad screen draws initials).
  */
-export function handingOverHtml(entry: { displayName: string; avatar?: string } | null, version?: string): string {
-  const src = entry ? avatarSrc(entry.avatar) : null
-  const face = !entry
-    ? ''
-    : src
-      ? `<img class="av" src="${src}" alt="">`
-      : `<span class="av" style="--c:hsl(${avatarHue(entry.displayName)} 55% 42%)" aria-hidden="true">${initial(entry.displayName)}</span>`
-  const ver = version ? `Version ${esc(version)}` : 'Montage Mirage'
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
-${BASE_CSS}
-${LOGIN_CSS}
-main{justify-content:center;gap:clamp(6px,1.6vh,16px)}
-.lockup{display:flex;align-items:center;gap:8px}
-.lockup .wordmark{flex-direction:row;font-size:13px;gap:.5em;letter-spacing:.3em}
-.who{display:flex;flex-direction:column;align-items:center;gap:8px;animation:in .18s ease-out both}
-.who .av{width:clamp(56px,8.5vh,84px);height:clamp(56px,8.5vh,84px);font-size:28px}
-.who .nm{font-size:18px}
-.opening{color:var(--muted);font-size:13px}
-.pad-space{height:clamp(300px,52vh,400px)}
-@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.who{animation:none}}
-</style></head><body>${DRAG}<div class="wm" aria-hidden="true">${brandSvg(640)}</div><main data-picker-stage="handover"><div class="lockup" role="img" aria-label="Montage Mirage">${brandSvg(32)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><div class="who">${face}${entry ? `<span class="nm">${esc(entry.displayName)}</span>` : ''}<span class="opening" role="status">Opening…</span></div><div class="pad-space" aria-hidden="true"></div></main><footer><span>${ver}</span><span aria-hidden="true">·</span><span>Profiles are encrypted on this device</span></footer></body></html>`
+export function handingOverHtml(entry: { displayName: string; avatar?: string } | null, version?: string, look = ''): string {
+  const guest = entry?.displayName === 'Guest' && !entry.avatar
+  const who = entry
+    ? `${initialsAvatar(entry.displayName, guest)}<span class="login-card-title"><span aria-hidden="true" class="login-lock-icon">${LOCK_ICON}</span> ${esc(entry.displayName)}</span>`
+    : ''
+  return page(
+    look,
+    `<div class="lock-screen login-screen login-stage-pad" data-picker-stage="handover"><div class="login-watermark" aria-hidden="true">${brandSvg(640)}</div><div class="login-top"><div class="login-brand login-brand-compact" role="img" aria-label="Montage Mirage">${lockup(32, 'inline')}</div></div><div class="lock-box login-card login-bare"><div class="login-card-head login-who">${who}<span class="login-card-kind" role="status">Opening…</span></div><div class="login-pad-body" aria-hidden="true"></div></div>${footer(version)}</div>`
+  )
 }
 
 export type PickerAction =
