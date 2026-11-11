@@ -14,7 +14,7 @@ People who already have a profile or projects see a short intro once, never the 
 
 ## Replay the intro
 
-Choose **Help → Replay intro** (or find it with Command Search, **Ctrl+Shift+P**). Replaying does not change whether Setup counts as finished.
+Choose **Help → Replay intro** (or find it with Command Search, **Ctrl+K**). Replaying does not change whether Setup counts as finished.
 
 ## What opens on start
 

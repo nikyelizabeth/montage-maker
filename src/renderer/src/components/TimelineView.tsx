@@ -2898,8 +2898,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       else if (t.locked) return false
       else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
       else removeText(t.id)
-    } else if (k === 'k' && ctrl) {
-      // Ctrl+K: blade at the playhead on the selected clips; Ctrl+Shift+K: across all panels.
+    } else if (ctrl && (k === 'b' || (k === 'k' && shift))) {
+      // Ctrl+B (Ctrl+K before OP-1): blade at the playhead on the selected clips; Ctrl+Shift+K: across all panels.
       if (shift) splitAt(playhead.current, 'all')
       else if (getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
       else splitAt(playhead.current)
@@ -2936,7 +2936,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const menuActs = useRef<Record<string, () => void>>({})
   menuActs.current = {
     'timeline.split': () => void editKey('s', false),
-    'timeline.bladeSelected': () => void editKey('k', true),
+    'timeline.bladeSelected': () => void editKey('b', true),
     'timeline.bladeAll': () => void editKey('k', true, true),
     'timeline.bladeTool': () => void editKey('c', false),
     'timeline.selectRight': () => void selectFromPlayhead(playhead.current, 1, false),

@@ -19,7 +19,8 @@ Changes stay on this profile (local to the app data for this install). They do n
 | Action | How |
 | --- | --- |
 | Open the editor | Help → Keyboard shortcuts |
-| Command Search | Ctrl+Shift+P (Default preset) |
+| Command Search | Ctrl+K, also Ctrl+Shift+P (Default preset) |
+| Blade at playhead (timeline) | Ctrl+B (was Ctrl+K before 1.6.10) |
 
 ## Limits and troubleshooting
 

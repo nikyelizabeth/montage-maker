@@ -24,7 +24,7 @@ Type in the **Search settings** box at the top of Edit > Preferences (for exampl
 
 ## Command search
 
-Press **Ctrl+Shift+P** (or **Help → Command Search…**) to find a command by name; shortcuts are shown beside each entry.
+Press **Ctrl+K** (or Ctrl+Shift+P, or **Help → Command Search…**) to find a command by name; shortcuts are shown beside each entry.
 
 ![Command search in the Mirage theme](images/command-search-mirage.png)
 

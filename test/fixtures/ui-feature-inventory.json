@@ -5963,8 +5963,10 @@
       "menus": [
         "Help > Command Search…"
       ],
-      "shortcut": "Mod+Shift+P",
-      "also": [],
+      "shortcut": "Mod+K",
+      "also": [
+        "Mod+Shift+P"
+      ],
       "scope": "global",
       "local": false,
       "needs": [
@@ -7133,7 +7135,7 @@
       "menus": [
         "Edit > Trim > Blade at playhead (selected clips)"
       ],
-      "shortcut": "Mod+K",
+      "shortcut": "Mod+B",
       "also": [],
       "scope": "global",
       "local": true,

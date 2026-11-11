@@ -1017,8 +1017,10 @@
     ]
   },
   "search.open": {
-    "shortcut": "Mod+Shift+P",
-    "also": [],
+    "shortcut": "Mod+K",
+    "also": [
+      "Mod+Shift+P"
+    ],
     "scope": "global",
     "local": false,
     "menu": [
@@ -1236,7 +1238,7 @@
     ]
   },
   "timeline.bladeSelected": {
-    "shortcut": "Mod+K",
+    "shortcut": "Mod+B",
     "also": [],
     "scope": "global",
     "local": true,

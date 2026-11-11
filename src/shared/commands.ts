@@ -206,7 +206,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // Help (App.tsx settingsItems, TopBar tutorial)
   def('help.tutorial', 'Tutorial', 'Help', 'App.setShowTutorial', 'Open the tutorial', { shortcut: 'F1', needs: ['unlocked'] }),
   def('help.whatsNew', "What's new…", 'Help', 'App.setShowWhatsNew', 'The new features in this release, with a demo project that shows them (opened as an unsaved copy)', { needs: ['unlocked'] }),
-  def('search.open', 'Command Search…', 'Help', 'App.setShowSearch', 'Find any command by name', { shortcut: 'Mod+Shift+P', needs: ['unlocked'] }),
+  def('search.open', 'Command Search…', 'Help', 'App.setShowSearch', 'Find any command by name', { shortcut: 'Mod+K', also: ['Mod+Shift+P'], needs: ['unlocked'] }),
   def('help.shortcuts','Keyboard shortcuts', 'Help', 'App.setShowShortcuts', 'List every keyboard shortcut', { needs: ['unlocked'] }),
   def('help.setup','Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),
   def('help.replayIntro','Replay intro', 'Help', 'App.setShowIntro', 'Show the short introduction again; it changes nothing', { needs: ['unlocked'] }),
@@ -233,7 +233,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('playback.faster', 'Faster', 'Playback', 'PreviewPlayer transport.setRate(stepRate +1)', 'Faster preview (not the export)', { needs: ['unlocked', 'workspace:montage'] }),
   def('playback.normal', 'Normal speed', 'Playback', 'PreviewPlayer transport.setRate(1)', 'Back to normal speed', { needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.split', 'Split at playhead', 'Timeline', 'TimelineView.editKey(s)', 'Split the selected item at the playhead', { shortcut: 'S', local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Split' }),
-  def('timeline.bladeSelected', 'Blade at playhead (selected clips)', 'Timeline', 'TimelineView.editKey(Mod+K)', 'Split the selected clips at the playhead (every clip under it when none is selected)', { shortcut: 'Mod+K', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.bladeSelected', 'Blade at playhead (selected clips)', 'Timeline', 'TimelineView.editKey(Mod+B)', 'Split the selected clips at the playhead (every clip under it when none is selected)', { shortcut: 'Mod+B', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.bladeAll', 'Blade across all panels', 'Timeline', 'TimelineView.editKey(Mod+Shift+K)', 'Split every clip under the playhead, in all panels, as one undo step', { shortcut: 'Mod+Shift+K', local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Blade all' }),
   def('timeline.handoffSend', 'Edit audio in Music Studio', 'Timeline', 'TimelineView.soundtrackMenu', 'Send the selected soundtrack piece to a linked Music Studio clip (the original audio is kept)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.handoffUse', 'Use edited audio from Music Studio', 'Timeline', 'TimelineView.soundtrackMenu', 'Bounce the linked Music Studio clip back into the soundtrack piece (undoable)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
