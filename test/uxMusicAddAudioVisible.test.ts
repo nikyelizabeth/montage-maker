@@ -55,12 +55,17 @@ test('F6: empty song hint is a ? popover and Add audio runs music.addAudio', () 
   assert.ok(!/use “Add audio…” \(or drop/.test(src), 'long empty-song paragraph removed')
 })
 
-test('F6: arrangement empty lanes and track ⋯ call music.addAudio', () => {
+test('F6: arrangement no longer embeds Add audio in the track list (owner: right-click Add track)', () => {
   const src = readFileSync(new URL('../src/renderer/src/components/music/Arrangement.tsx', import.meta.url), 'utf8')
-  assert.match(src, /data-testid="arr-lane-add-audio"/)
-  assert.match(src, /data-testid="arr-track-menu"/)
-  assert.match(src, /data-testid="arr-track-add-audio"/)
-  assert.equal([...src.matchAll(/runCommand\('music\.addAudio'\)/g)].length >= 2, true)
+  assert.equal(/data-testid="arr-lane-add-audio"/.test(src), false)
+  assert.equal(/data-testid="arr-track-add-audio"/.test(src), false)
+  assert.equal(/data-testid="arr-track-menu"/.test(src), false)
+  assert.equal(/runCommand\('music\.addAudio'\)/.test(src), false)
+  // Empty song CTA and Media menu still expose music.addAudio (other tests); toolbar keeps green Add track.
+  assert.match(src, /AddTrackButton/)
+  assert.match(src, /openAddTrackContext/)
+  const btn = readFileSync(new URL('../src/renderer/src/components/music/AddTrackButton.tsx', import.meta.url), 'utf8')
+  assert.match(btn, /data-testid="arr-add-track"/)
 })
 
 test('F7: music.deleteClips is wired through App and musicEdits.runDeleteSelectedClips', () => {

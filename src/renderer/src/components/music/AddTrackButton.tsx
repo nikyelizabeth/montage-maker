@@ -7,7 +7,7 @@ import { isViewWindow } from '../../store/project'
 
 /**
  * Green (primary/accent) "+ Add track" control shared by Music and Music Video.
- * Opens Audio / MIDI-Instrument / Group / Return and runs existing musicCommand ops.
+ * Opens Audio / MIDI / Drum / Bus / Return and runs existing musicCommand ops.
  */
 export function AddTrackButton({
   section,
@@ -24,7 +24,7 @@ export function AddTrackButton({
       <Button
         kind="primary"
         data-testid="arr-add-track"
-        title="Add a track (Audio, MIDI-Instrument, Group or Return)"
+        title="Add a track (Audio, MIDI / Instrument, Drum / Pads, Bus or Return)"
         aria-haspopup="menu"
         aria-expanded={!!menu}
         onClick={(e) => {

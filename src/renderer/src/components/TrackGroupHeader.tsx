@@ -3,7 +3,8 @@ import { Button } from '../ui/Button'
 
 /**
  * Collapsible section / purpose-group header for timeline track lists.
- * Matches Preferences category toggles (chevron + title + optional count; aria-expanded).
+ * Matches the Video canvas group header (GROUP_HEADER_H = 14px, 11px / weight 600,
+ * chevron + left title · count) — small text with an arrow, not a tall prefs/panel bar.
  * Alt+click on a section header expands or collapses all of its groups.
  */
 export function TrackGroupHeader({
@@ -28,10 +29,14 @@ export function TrackGroupHeader({
   const id = controlsId ?? autoId
   const label = count > 0 ? `${title} · ${count}` : title
   return (
-    <div className={`track-group-head track-group-head-${level}`} data-testid={`track-group-head-${level}`} data-group-title={title}>
+    <div
+      className={`track-group-head track-group-head-${level}`}
+      data-testid={`track-group-head-${level}`}
+      data-group-title={title}
+    >
       <Button
         kind="ghost"
-        className="prefs-group-toggle track-group-toggle"
+        className="track-group-toggle"
         data-testid="track-group-toggle"
         aria-expanded={expanded}
         aria-controls={id}
@@ -49,12 +54,10 @@ export function TrackGroupHeader({
           onToggle()
         }}
       >
-        <span className="prefs-group-chevron" aria-hidden="true">
+        <span className="track-group-chevron" aria-hidden="true">
           {expanded ? '▾' : '▸'}
         </span>
-        <span className="prefs-group-titles">
-          <span className="prefs-group-title track-group-title">{label}</span>
-        </span>
+        <span className="track-group-title">{label}</span>
       </Button>
       {/* Region id target for aria-controls; content is rendered by the caller when expanded. */}
       <span id={id} hidden />

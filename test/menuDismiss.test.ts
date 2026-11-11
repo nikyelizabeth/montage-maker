@@ -227,12 +227,13 @@ test('attachMenuDismiss: outside click, Esc, blur, scroll, idle (fake timers), s
   b.dispose()
 })
 
-test('audio track ⋯ menu uses DetailsMenu + shared dismiss', () => {
+test('arrangement Add track context menu + mixer ⋯ use shared dismiss', () => {
+  // Owner FIX-add-track-via-right-click: track-list ⋯ / Add audio removed; right-click uses ContextMenu → Popup.
   const arr = readFileSync(new URL('../src/renderer/src/components/music/Arrangement.tsx', import.meta.url), 'utf8')
-  assert.match(arr, /DetailsMenu/)
-  assert.match(arr, /data-testid="arr-track-menu"/)
-  assert.match(arr, /from '\.\.\/\.\.\/ui\/DetailsMenu'/)
-  assert.doesNotMatch(arr, /<details className="mx-menu arr-track-menu"/)
+  assert.doesNotMatch(arr, /DetailsMenu/)
+  assert.doesNotMatch(arr, /data-testid="arr-track-menu"/)
+  assert.match(arr, /ContextMenu/)
+  assert.match(arr, /openAddTrackContext/)
 
   const details = readFileSync(new URL('../src/renderer/src/ui/DetailsMenu.tsx', import.meta.url), 'utf8')
   assert.match(details, /useMenuDismiss/)

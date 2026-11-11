@@ -975,18 +975,110 @@ h3:first-child {
 .arr-scroll.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .arr-plane { position: relative; }
 .arr-row { display: flex; border-bottom: 1px solid var(--border); position: relative; }
-/* UX-timeline-track-groups-collapsible: purpose-group headers reuse prefs-group-toggle look. */
-.track-group-row { min-height: var(--hit-target-min); background: var(--panel-2, var(--panel, var(--bg))); }
-.track-group-sticky { align-items: stretch; padding: 0; }
+/* UX-timeline-track-groups-collapsible / FIX-track-group-headers-music-same-as-video:
+   Music / Music Video purpose headers match Video canvas GROUP_HEADER_H (14px, 11px / 600),
+   not dock-panel section-toggle (~30px) or Preferences category toggle. Collapsed = one thin line. */
+.track-group-row {
+  position: relative;
+  z-index: 0;
+  min-height: 0;
+  height: auto;
+  background: var(--panel-2, var(--panel, var(--bg)));
+}
+.track-group-row.is-collapsed { min-height: 0; height: 14px; }
+.track-group-sticky { align-items: stretch; padding: 0; position: relative; z-index: 0; }
 .track-group-sticky .track-group-head { width: 100%; }
-.track-group-toggle { min-height: var(--hit-target-min); padding: var(--space-2); }
-.track-group-head-section .track-group-title { font-weight: 700; }
-.track-group-head-group .track-group-title { font-weight: 600; font-size: var(--font-sm); }
-.track-group-lane-pad { min-height: var(--hit-target-min); background: var(--panel-2, transparent); }
-.track-group-summary { background: var(--panel, var(--bg)); }
-.track-group-summary-label { color: var(--muted); font-size: var(--font-xs); padding-left: 6px; }
+.arr-head.track-group-sticky {
+  height: 14px;
+  min-height: 14px;
+  max-height: 14px;
+  padding: 0;
+  align-items: stretch;
+  font-size: var(--font-xs);
+  flex-wrap: nowrap;
+  row-gap: 0;
+}
+.track-group-head {
+  width: 100%;
+  height: 14px;
+  min-height: 14px;
+  max-height: 14px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  gap: 0;
+}
+/* Defeat .ui-btn hit-target and .arr-head button 24px min — match Video canvas 14px line. */
+.arr-head.track-group-sticky .track-group-toggle.ui-btn,
+.track-group-toggle.ui-btn {
+  width: 100%;
+  flex: 1 1 auto;
+  cursor: pointer;
+  min-width: 0;
+  min-height: 0;
+  height: 14px;
+  max-height: 14px;
+  padding: 0 4px;
+  gap: 4px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  justify-content: flex-start;
+  align-items: center;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--text);
+}
+.arr-head.track-group-sticky .track-group-toggle.ui-btn:hover:not(:disabled),
+.track-group-toggle.ui-btn:hover:not(:disabled) {
+  background: var(--state-hover);
+  border-color: transparent;
+}
+.arrangement[data-linked='true'] .arr-head.track-group-sticky {
+  padding: 0;
+  font-size: var(--font-xs);
+  height: 14px;
+  min-height: 14px;
+  max-height: 14px;
+}
+.arrangement[data-linked='true'] .arr-head.track-group-sticky button.track-group-toggle.ui-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 14px;
+  max-height: 14px;
+  padding: 0 4px;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  line-height: 14px;
+}
+.track-group-chevron {
+  flex: none;
+  width: 10px;
+  font-size: var(--font-xs);
+  line-height: 14px;
+  color: var(--muted);
+}
+.track-group-title {
+  font-size: var(--font-xs);
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track-group-head-section .track-group-title { font-weight: 600; }
+.track-group-head-group .track-group-title { font-weight: 600; }
+.track-group-lane-pad {
+  position: relative;
+  min-height: 0;
+  align-self: stretch;
+  background: var(--panel-2, transparent);
+}
 .track-group-summary-clip {
-  position: absolute; top: 3px; bottom: 3px; border-radius: 2px;
+  position: absolute; top: 2px; bottom: 2px; border-radius: 2px;
   background: color-mix(in srgb, var(--clip-tint, var(--accent)) 70%, transparent);
   pointer-events: none;
 }
@@ -1017,7 +1109,18 @@ h3:first-child {
 .arr-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.25; pointer-events: none; }
 .arr-loop[data-enabled='true'] { opacity: 0.45; }
 .arr-lane { position: relative; flex: none; }
-/* UX-music-add-audio-visible (F6): empty audio lane CTA + track-header ⋯ (reuse mx-menu tokens). */
+/* FIX-add-track-via-right-click: empty track list hint (no in-lane Add audio buttons). */
+.arr-add-track-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 12px 16px;
+  color: var(--muted);
+  font-size: var(--font-sm, 12px);
+  user-select: none;
+}
+/* UX-music-add-audio-visible (F6): empty audio lane shell (CTA removed; right-click adds tracks). */
 .arr-lane-empty { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .arr-lane-empty .ui-btn { pointer-events: auto; }
 .arr-track-menu { position: relative; flex: none; width: auto; }

@@ -1,13 +1,14 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { patchCombinedAxis, useCombinedAxis } from '../../store/combinedAxis'
 import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayheadLink'
 import { useTimelineView } from '../../store/timelineView'
 import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
-import { DetailsMenu } from '../../ui/DetailsMenu'
-import { runCommand } from '../../store/commands'
 import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
+import { ContextMenu } from '../ContextMenu'
+import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../../store/musicAddTrack'
+import type { MenuItem } from '../Menu'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
 import { noteRects, trackIconGlyph } from '../../../../shared/musicUi'
 import { TempoMap } from '../../../../shared/music/timebase'
@@ -44,7 +45,6 @@ import { Playhead as PlayheadMark, usePlayheadScrub, LoopRange, InOutFlag, Marke
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, pruneHeights, setTrackHeight, setTrackPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
 import {
-  GROUP_SUMMARY_LANE_H,
   expandForTrack,
   groupMusicTracks,
   isCollapsed,
@@ -229,7 +229,32 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const previewRef = useRef<Preview | null>(null)
   const [over, setOver] = useState(false)
   const [note, setNote] = useState('')
+  /** Right-click Add track ▸ (owner FIX-add-track-via-right-click); insert below afterTrackId when set. */
+  const [addTrackMenu, setAddTrackMenu] = useState<{ x: number; y: number; afterTrackId?: string | null } | null>(null)
   const [overviewOn, setOverviewOn] = useState(readArrangementOverviewPref)
+  const openAddTrackContext = (e: ReactMouseEvent, afterTrackId?: string | null): void => {
+    if (inView) return
+    e.preventDefault()
+    e.stopPropagation()
+    setAddTrackMenu({ x: e.clientX, y: e.clientY, afterTrackId })
+  }
+  const addTrackMenuItems = useMemo((): MenuItem[] => {
+    if (!addTrackMenu) return []
+    const after = addTrackMenu.afterTrackId
+    return [
+      {
+        label: 'Add track',
+        items: DAW_ADD_TRACK_CHOICES.map((c) => ({
+          label: c.label,
+          title: c.title,
+          onSelect: () => {
+            const why = runDawAddTrack(section, c.id, { afterTrackId: after })
+            if (why) setNote(why)
+          }
+        }))
+      }
+    ]
+  }, [addTrackMenu, section])
   const loop = useMusicLoop()
   const scroller = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -553,8 +578,27 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
               setHoverPx(x >= 0 ? x : null)
             }}
             onPointerLeave={() => setHoverPx(null)}
+            onContextMenu={(e) => {
+              // Empty track-list space (not a track/group row): append at end of section.
+              if ((e.target as HTMLElement).closest('[data-testid="music-lane"], [data-testid="music-group-row"], [data-testid="music-section-row"]')) return
+              openAddTrackContext(e, null)
+            }}
           >
-            <div className="arr-row track-group-row" data-testid="music-section-row" style={{ height: 'auto' }}>
+            <div
+              className={`arr-row track-group-row${musicSectionOpen ? '' : ' is-collapsed'}`}
+              data-testid="music-section-row"
+              data-collapsed={musicSectionOpen ? 'false' : 'true'}
+              style={{ height: 'auto' }}
+              onContextMenu={(e) => openAddTrackContext(e, null)}
+              onDragOver={
+                musicSectionOpen
+                  ? undefined
+                  : (e) => {
+                      arrangementDragOver(e, inView, setOver)
+                      editGroups({ collapsed: groupsView.collapsed.filter((k) => k !== sectionKey('music')) })
+                    }
+              }
+            >
               <div className="arr-head track-group-sticky" style={{ width: HEADER_W }}>
                 <TrackGroupHeader
                   level="section"
@@ -567,33 +611,28 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   }
                 />
               </div>
-              <div className="arr-lane track-group-lane-pad" style={{ width }} />
+              <div className="arr-lane track-group-lane-pad" style={{ width }} data-testid={musicSectionOpen ? undefined : 'music-section-summary'}>
+                {!musicSectionOpen
+                  ? section.tracks.flatMap((t, ti) =>
+                      (t.clips ?? []).map((c) => (
+                        <div
+                          key={c.id}
+                          className="arr-clip track-group-summary-clip"
+                          style={{ left: sampleToPx(c.start, sr, pps), width: Math.max(2, sampleToPx(c.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
+                          title={t.name}
+                        />
+                      ))
+                    )
+                  : null}
+              </div>
             </div>
-            {!musicSectionOpen ? (
+            {!musicSectionOpen ? null : section.tracks.length === 0 ? (
               <div
-                className="arr-row music-lane track-group-summary"
-                data-testid="music-section-summary"
-                style={{ height: GROUP_SUMMARY_LANE_H }}
-                onDragOver={(e) => {
-                  arrangementDragOver(e, inView, setOver)
-                  if (!musicSectionOpen) editGroups({ collapsed: groupsView.collapsed.filter((k) => k !== sectionKey('music')) })
-                }}
+                className="arr-add-track-hint"
+                data-testid="arr-add-track-hint"
+                onContextMenu={(e) => openAddTrackContext(e, null)}
               >
-                <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
-                  <span className="track-group-summary-label">Music · {section.tracks.length}</span>
-                </div>
-                <div className="arr-lane" style={{ width }}>
-                  {section.tracks.flatMap((t, ti) =>
-                    (t.clips ?? []).map((c) => (
-                      <div
-                        key={c.id}
-                        className="arr-clip track-group-summary-clip"
-                        style={{ left: sampleToPx(c.start, sr, pps), width: Math.max(2, sampleToPx(c.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
-                        title={t.name}
-                      />
-                    ))
-                  )}
-                </div>
+                Right-click to add a track
               </div>
             ) : (
               trackGroups.map((grp) => {
@@ -602,7 +641,22 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <Fragment key={grp.id}>
                     {/* The only purpose group repeats the section header (same count): no second header row while it is open. */}
                     {trackGroups.length === 1 && groupOpen ? null : (
-                    <div className="arr-row track-group-row" data-testid="music-group-row" data-group={grp.id} style={{ height: 'auto' }}>
+                    <div
+                      className={`arr-row track-group-row${groupOpen ? '' : ' is-collapsed'}`}
+                      data-testid="music-group-row"
+                      data-group={grp.id}
+                      data-collapsed={groupOpen ? 'false' : 'true'}
+                      style={{ height: 'auto' }}
+                      onContextMenu={(e) => openAddTrackContext(e, grp.tracks[grp.tracks.length - 1]?.id ?? null)}
+                      onDragOver={
+                        groupOpen
+                          ? undefined
+                          : (e) => {
+                              arrangementDragOver(e, inView, setOver)
+                              editGroups(expandForTrack(groupsView, grp.tracks[0]?.type ?? 'other'))
+                            }
+                      }
+                    >
                       <div className="arr-head track-group-sticky" style={{ width: HEADER_W }}>
                         <TrackGroupHeader
                           level="group"
@@ -612,43 +666,36 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                           onToggle={() => editGroups(toggleCollapsed(groupsView, musicGroupKey(grp.id as MusicGroupId)))}
                         />
                       </div>
-                      <div className="arr-lane track-group-lane-pad" style={{ width }} />
+                      <div className="arr-lane track-group-lane-pad" style={{ width }} data-testid={groupOpen ? undefined : 'music-group-summary'}>
+                        {!groupOpen
+                          ? grp.tracks.flatMap((t) => {
+                              const ti = trackIndexById.get(t.id) ?? 0
+                              return (t.clips ?? []).map((c) => (
+                                <div
+                                  key={c.id}
+                                  className="arr-clip track-group-summary-clip"
+                                  style={{ left: sampleToPx(c.start, sr, pps), width: Math.max(2, sampleToPx(c.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
+                                  title={t.name}
+                                />
+                              ))
+                            })
+                          : null}
+                      </div>
                     </div>
                     )}
-                    {!groupOpen ? (
-                      <div
-                        className="arr-row music-lane track-group-summary"
-                        data-testid="music-group-summary"
-                        data-group={grp.id}
-                        style={{ height: GROUP_SUMMARY_LANE_H }}
-                        onDragOver={(e) => {
-                          arrangementDragOver(e, inView, setOver)
-                          editGroups(expandForTrack(groupsView, grp.tracks[0]?.type ?? 'other'))
-                        }}
-                      >
-                        <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
-                          <span className="track-group-summary-label">{grp.label} · {grp.tracks.length}</span>
-                        </div>
-                        <div className="arr-lane" style={{ width }}>
-                          {grp.tracks.flatMap((t) => {
-                            const ti = trackIndexById.get(t.id) ?? 0
-                            return (t.clips ?? []).map((c) => (
-                              <div
-                                key={c.id}
-                                className="arr-clip track-group-summary-clip"
-                                style={{ left: sampleToPx(c.start, sr, pps), width: Math.max(2, sampleToPx(c.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
-                                title={t.name}
-                              />
-                            ))
-                          })}
-                        </div>
-                      </div>
-                    ) : (
+                    {!groupOpen ? null : (
                       grp.tracks.map((t) => {
                         const ti = trackIndexById.get(t.id) ?? 0
                         return (
               <Fragment key={t.id}>
-              <div className="arr-row music-lane" data-testid="music-lane" style={{ height: laneHs[ti] }} data-height={laneHs[ti]} data-compact={isCompact(laneHs[ti])}>
+              <div
+                className="arr-row music-lane"
+                data-testid="music-lane"
+                style={{ height: laneHs[ti] }}
+                data-height={laneHs[ti]}
+                data-compact={isCompact(laneHs[ti])}
+                onContextMenu={(e) => openAddTrackContext(e, t.id)}
+              >
                 <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
                   <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}<span className="arr-track-type" data-testid="arr-track-type">{t.type}</span>
@@ -661,15 +708,6 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   </button>
                   {!inView && arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
-                  {t.type === 'audio' && !inView && (
-                    <DetailsMenu className="mx-menu arr-track-menu" data-testid="arr-track-menu" summaryLabel={`Track menu of ${t.name}`} summaryTitle="Track actions">
-                      <div className="mx-tools" role="group" aria-label={`${t.name} track actions`}>
-                        <Button kind="secondary" data-testid="arr-track-add-audio" title="Choose audio files and place them at the playhead" onClick={() => void runCommand('music.addAudio')}>
-                          Add audio…
-                        </Button>
-                      </div>
-                    </DetailsMenu>
-                  )}
                   <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕
                   </button>
@@ -695,12 +733,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   />
                 </div>
                 <div className="arr-lane" style={{ width }} onPointerDown={() => setSelected([])}>
-                  {t.type === 'audio' && !inView && (t.clips ?? []).length === 0 && (
-                    <div className="arr-lane-empty" data-testid="arr-lane-empty">
-                      <Button kind="secondary" data-testid="arr-lane-add-audio" title="Choose audio files and place them at the playhead" onClick={(e) => { e.stopPropagation(); void runCommand('music.addAudio') }}>
-                        Add audio…
-                      </Button>
-                    </div>
+                  {t.type === 'audio' && (t.clips ?? []).length === 0 && (
+                    <div className="arr-lane-empty" data-testid="arr-lane-empty" aria-hidden="true" />
                   )}
                   {linked && (section.markers?.length ?? 0) > 0 && (
                     <div className="arr-sec-tints" aria-hidden="true" data-testid="arr-sec-tints">
@@ -805,6 +839,14 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         <div className="music-lanes-note" role="status" data-testid="music-lanes-note">
           {note}
         </div>
+      )}
+      {addTrackMenu && (
+        <ContextMenu
+          x={addTrackMenu.x}
+          y={addTrackMenu.y}
+          onClose={() => setAddTrackMenu(null)}
+          items={addTrackMenuItems}
+        />
       )}
     </div>
   )
