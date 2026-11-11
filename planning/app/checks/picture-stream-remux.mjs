@@ -38,6 +38,15 @@ for (const [k, hz] of [['A', 440], ['B', 660]]) {
   execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:sample_rate=48000:duration=6`, '-ac', '2', mixes[k]], { windowsHide: true })
 }
 const outDir = app.path('export')
+/** Page code: `project`'s scene twice (two scenes, 6 s) when `multi`. */
+const twoScenes = (multi) => `if (${multi}) {
+  const a = project.arrangement;
+  const sc = a.scenes[0];
+  const b = JSON.parse(JSON.stringify(sc));
+  b.id = sc.id + '-b'; b.start = sc.start + sc.duration;
+  b.panels = b.panels.map((p) => ({ ...p, id: p.id + 'b', clips: p.clips.map((c) => ({ ...c, id: c.id + 'b' })) }));
+  a.scenes = [sc, b]; a.duration = sc.duration * 2; a.mediaDuration = a.duration;
+}`
 /** `multi`: the scene twice (6 s, two scenes) exported as the range 0.5-5.0 s: the multi-scene path with a cut. */
 async function exportWith(mix, name, multi = false) {
   const track = { id: 'pst-' + name, path: mix, name: path.basename(mix), duration: 6 }
@@ -48,14 +57,7 @@ const s = await window.api.getSettings();
 await window.api.setSettings({ ...s, outputDir: ${JSON.stringify(outDir)} });
 const project = JSON.parse(JSON.stringify(window.__mmPreview.project));
 project.audio = [${JSON.stringify(track)}];
-if (${multi}) {
-  const a = project.arrangement;
-  const sc = a.scenes[0];
-  const b = JSON.parse(JSON.stringify(sc));
-  b.id = sc.id + '-b'; b.start = sc.start + sc.duration;
-  b.panels = b.panels.map((p) => ({ ...p, id: p.id + 'b', clips: p.clips.map((c) => ({ ...c, id: c.id + 'b' })) }));
-  a.scenes = [sc, b]; a.duration = sc.duration * 2; a.mediaDuration = a.duration;
-}
+${twoScenes(multi)}
 const id = await window.api.addRenderJob(project, [], ${JSON.stringify(request)});
 let job = null;
 for (let i = 0; i < 600; i++) {
@@ -67,6 +69,19 @@ return { status: job?.status ?? null, error: job?.error ?? null, file: job?.outp
   const ms = Date.now() - t0
   if (res.status !== 'done' || !res.file) throw new Error(`Export ${name} did not finish: ${JSON.stringify(res)}`)
   return { file: res.file, ms }
+}
+
+/** The Export window's estimate for the project with `mix`: the first output's strategy and reason (cp4). */
+async function planOf(mix, multi = false) {
+  const track = { id: 'pst-plan', path: mix, name: path.basename(mix), duration: 6 }
+  const request = multi ? { scope: 'range', range: { start: 0.5, end: 5 }, name: 'plan', collision: 'replace' } : { scope: 'all', name: 'plan', collision: 'replace' }
+  return app.ev(`
+const project = JSON.parse(JSON.stringify(window.__mmPreview.project));
+project.audio = [${JSON.stringify(track)}];
+${twoScenes(multi)}
+const r = await window.api.estimateExport(project, ${JSON.stringify(request)}, 4242);
+const b = r.estimate?.batches?.[0];
+return b ? { strategy: b.strategy, reason: b.reason, stages: b.stages.map((s) => s.stage + ':' + s.mid.toFixed(2)) } : { error: r.error ?? (r.stale ? 'stale' : 'none') };`, 60000)
 }
 
 const timings = {}
@@ -94,6 +109,8 @@ try {
   opts.env.MM_PICTURE_STREAM = '1'
   await app.open(file)
   const before = listCache()
+  const plan0 = await planOf(mixes.A)
+  check('estimate before the first picture-stream export: full', plan0.strategy === 'full' && /new or changed/.test(plan0.reason ?? ''), plan0)
   const mA = await exportWith(mixes.A, 'picture-A')
   timings.madeA = mA.ms
   const afterMade = listCache()
@@ -103,6 +120,8 @@ try {
   check('mix A: decoded video equals today\'s path', same(md5(mA.file, 'v'), md5(lA.file, 'v')), md5(mA.file, 'v').length)
   check('mix A: decoded audio equals today\'s path', same(md5(mA.file, 'a'), md5(lA.file, 'a')), md5(mA.file, 'a').length)
 
+  const plan1 = await planOf(mixes.B)
+  check('estimate after it, only the sound changed: remux with its reason', plan1.strategy === 'remux' && /nothing is re-encoded/.test(plan1.reason ?? ''), plan1)
   const rB = await exportWith(mixes.B, 'picture-B')
   timings.remuxB = rB.ms
   const afterRemux = listCache()
@@ -122,6 +141,8 @@ try {
   check('2 scenes + range, mix A: a second picture stream kept', pics2.length === 2, pics2)
   check('2 scenes + range, mix A: frames ' + md5(mmA.file, 'v').length + ', decoded video equals today\'s path', same(md5(mmA.file, 'v'), md5(lmA.file, 'v')))
   check('2 scenes + range, mix A: decoded audio equals today\'s path', same(md5(mmA.file, 'a'), md5(lmA.file, 'a')))
+  const plan2 = await planOf(mixes.B, true)
+  check('estimate, 2 scenes + range after its picture stream: remux', plan2.strategy === 'remux', plan2)
   const mmB = await exportWith(mixes.B, 'picture-multi-B', true)
   timings.remuxMultiB = mmB.ms
   const afterMultiRemux = listCache()

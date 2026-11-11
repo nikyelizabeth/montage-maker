@@ -1,19 +1,35 @@
 {
- "at": "2026-11-11T14:21:41.295Z",
+ "at": "2026-11-11T14:27:05.400Z",
  "timings": {
-  "legacyA": 1247,
-  "legacyB": 941,
-  "legacyMultiB": 841,
-  "madeA": 1060,
-  "remuxB": 438,
-  "madeMultiA": 937,
-  "remuxMultiB": 323
+  "legacyA": 1471,
+  "legacyB": 954,
+  "legacyMultiB": 855,
+  "madeA": 954,
+  "remuxB": 330,
+  "madeMultiA": 1055,
+  "remuxMultiB": 327
  },
  "results": [
   {
    "name": "run 1 (MM_PICTURE_STREAM=0) writes no picture stream",
    "pass": true,
    "detail": 3
+  },
+  {
+   "name": "estimate before the first picture-stream export: full",
+   "pass": true,
+   "detail": {
+    "strategy": "full",
+    "reason": "The picture is new or changed, so the video is rendered.",
+    "stages": [
+     "prepare:0.00",
+     "assemble:0.07",
+     "audio:0.21",
+     "overlays:0.00",
+     "compose:0.57",
+     "finalize:0.27"
+    ]
+   }
   },
   {
    "name": "mix A: exactly one picture stream kept in the render cache",
@@ -37,6 +53,22 @@
    "detail": 141
   },
   {
+   "name": "estimate after it, only the sound changed: remux with its reason",
+   "pass": true,
+   "detail": {
+    "strategy": "remux",
+    "reason": "The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded.",
+    "stages": [
+     "prepare:0.00",
+     "assemble:0.00",
+     "audio:0.21",
+     "overlays:0.00",
+     "compose:0.00",
+     "finalize:0.30"
+    ]
+   }
+  },
+  {
    "name": "mix B (only the sound changed): no new or rewritten cache file, the same picture stream",
    "pass": true,
    "detail": []
@@ -57,13 +89,13 @@
    "name": "mix B export (remux) is faster than today's export of the same edit",
    "pass": true,
    "detail": {
-    "legacyA": 1247,
-    "legacyB": 941,
-    "legacyMultiB": 841,
-    "madeA": 1060,
-    "remuxB": 438,
-    "madeMultiA": 937,
-    "remuxMultiB": 323
+    "legacyA": 1471,
+    "legacyB": 954,
+    "legacyMultiB": 855,
+    "madeA": 954,
+    "remuxB": 330,
+    "madeMultiA": 1055,
+    "remuxMultiB": 327
    }
   },
   {
@@ -83,6 +115,22 @@
    "pass": true
   },
   {
+   "name": "estimate, 2 scenes + range after its picture stream: remux",
+   "pass": true,
+   "detail": {
+    "strategy": "remux",
+    "reason": "The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded.",
+    "stages": [
+     "prepare:0.00",
+     "assemble:0.00",
+     "audio:0.23",
+     "overlays:0.00",
+     "compose:0.00",
+     "finalize:0.31"
+    ]
+   }
+  },
+  {
    "name": "2 scenes + range, mix B: remuxed (no new or rewritten cache file)",
    "pass": true,
    "detail": []
@@ -95,8 +143,8 @@
    "name": "2 scenes + range, mix B remux is faster than today's",
    "pass": true,
    "detail": {
-    "remux": 323,
-    "legacy": 841
+    "remux": 327,
+    "legacy": 855
    }
   }
  ]

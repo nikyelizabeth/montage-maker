@@ -734,6 +734,41 @@ function sceneKeyOf(sc: ScenePlan, s: RenderSettings, W: number, H: number, tag:
   ])
 }
 
+/**
+ * Cache file of an export's picture stream (3514na), the same for the export and its estimate. `sceneKeys`: the scene's
+ * key ('single') or the composites' cache names ('scenes'); `overlays`: `overlaysKey` of the drawn overlays.
+ */
+function pictureFileOf(
+  mode: 'single' | 'scenes',
+  sceneKeys: string[],
+  overlays: string | null,
+  cut: Cut | undefined,
+  frames: number,
+  s: RenderSettings,
+  fmt: ExportFormat,
+  enc: EncoderRef
+): string {
+  const [W, H] = parseResolution(s.resolution)
+  const key = pictureKey({
+    mode,
+    scenes: sceneKeys,
+    overlays,
+    cut: cut ?? null,
+    frames,
+    fps: s.fps,
+    width: W,
+    height: H,
+    format: fmt,
+    encoder: encoderTag(enc.kind, formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: 1 }, false, hdrOf(s)).codec),
+    quality: s.quality ?? 'standard',
+    hdrMeta: s.hdr?.transfer === 'pq' ? (s.hdr.meta ?? null) : null
+  })
+  return pictureFileName(key, compositeExt(fmt))
+}
+
+/** The picture-stream cache is on (`MM_PICTURE_STREAM=0` turns it off) and this output can keep one. */
+const keepsPicture = (fmt: ExportFormat, split: boolean): boolean => !split && !!pictureFamily(fmt) && process.env.MM_PICTURE_STREAM !== '0'
+
 /** One cached picture-only file of a multi-scene montage: a scene (maybe trimmed for transitions) or a scene transition. */
 interface CompositePlan {
   file: string
@@ -1012,7 +1047,23 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const lanePx = (sc: ScenePlan): number => sc.lanes.reduce((n, p) => n + (p.segments[0] ? p.segments[0].look.cw * p.segments[0].look.ch : 0), 0) / 1e6 + (sc.bg ? px : 0)
   const inputsOf = (sc: ScenePlan): number => sc.lanes.length + (sc.bg ? 1 : 0)
   let joinedMpf = 0
-  if (arrangement.scenes.length === 1) {
+  // Picture-stream cache (3514na): the same file name the export uses. Overlays are keyed by their drawn images, which
+  // only the export makes, so with overlays this can't be checked here and the full render is planned (never a false remux).
+  let picture: BatchWorkload['picture']
+  if (keepsPicture(fmt, !!ctx.parts) && (arrangement.scenes.length === 1 || hasOverlays || cut)) {
+    const name = hasOverlays
+      ? null
+      : arrangement.scenes.length === 1
+        ? pictureFileOf('single', [sceneKeyOf(scenes[0], s, W, H, segmentCacheTag(ctx.finalEncoder, hdrOf(s)) || 'x264', fmt)], null, cut, outFrames, s, fmt, ctx.finalEncoder)
+        : pictureFileOf('scenes', compositePlan(arrangement, scenes, s, fmt, ctx.finalEncoder).map((c) => path.basename(c.file)), null, cut, outFrames, s, fmt, ctx.finalEncoder)
+    picture = name && have(name) ? 'cached' : 'new'
+    if (name && picture === 'new') ctx.produced.add(name)
+  }
+  if (picture === 'cached') {
+    // A remux: no panel stream joined, nothing composed or encoded; the picture is copied with the sound.
+    compose.composites = 0
+    joinedMpf = outFrames * px
+  } else if (arrangement.scenes.length === 1) {
     const sc = scenes[0]
     laneScenes.add(sc)
     const frames = cut ? cut.f1 : montageFrames
@@ -1124,7 +1175,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     segments: { total: unique.size, cached, shared, fresh, blurred, filtered, filterMpf, ...(hdrMpf ? { hdrMpf } : {}), shapedMpf, maskMpf, codecs, allMpf },
     lanes: { files: laneFiles, entries: laneEntries, mpfByKind: laneMpf, maxSegments, maxMpf },
     compose,
-    final: arrangement.scenes.length === 1 ? 'single' : hasOverlays || cut || ctx.parts ? 'reencode' : 'copy',
+    final: picture === 'cached' ? 'copy' : arrangement.scenes.length === 1 ? 'single' : hasOverlays || cut || ctx.parts ? 'reencode' : 'copy',
     ...(ctx.parts ? { parts: ctx.parts } : {}),
     joinedMpf,
     overlays: {
@@ -1138,7 +1189,8 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       presetMpf
     },
     ...(backgrounds.segments ? { backgrounds } : {}),
-    audio
+    audio,
+    ...(picture ? { picture } : {})
   }
 }
 
@@ -1445,13 +1497,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
    * (it times real encodes), nor for protected content without its own private folder. `MM_PICTURE_STREAM=0`
    * turns it off (today's single-pass path, used by the parity check).
    */
-  const pictureOn =
-    !split &&
-    !!pictureFamily(fmt) &&
-    !hooks.onTiming &&
-    !hooks.referenceOut &&
-    process.env.MM_PICTURE_STREAM !== '0' &&
-    !(readsProtectedContent(project0) && !hooks.privateDir)
+  const pictureOn = keepsPicture(fmt, !!split) && !hooks.onTiming && !hooks.referenceOut && !(readsProtectedContent(project0) && !hooks.privateDir)
 
   const [W, H] = parseResolution(s.resolution)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
@@ -1836,29 +1882,16 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     /** Time spent muxing a picture stream with the sound (counted as finalize, not compose). */
     let muxMs = 0
     const outFrames = cut ? cut.f1 - cut.f0 : totalFrames0
-    /** Key of the finished picture for this encoder (scene keys / composite names in `scenes`). */
-    const pictureKeyFor = (mode: 'single' | 'scenes', sceneKeys: string[], enc: EncoderRef): string =>
-      pictureKey({
-        mode,
-        scenes: sceneKeys,
-        overlays: overlayKey,
-        cut: cut ?? null,
-        frames: outFrames,
-        fps: s.fps,
-        width: W,
-        height: H,
-        format: fmt,
-        encoder: encoderTag(enc.kind, formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: 1 }, false, hdrOf(s)).codec),
-        quality: s.quality ?? 'standard',
-        hdrMeta: s.hdr?.transfer === 'pq' ? (s.hdr.meta ?? null) : null
-      })
+    /** Cache file name of the finished picture for this encoder (scene key / composite names in `sceneKeys`). */
+    const pictureNameFor = (mode: 'single' | 'scenes', sceneKeys: string[], enc: EncoderRef): string =>
+      pictureFileOf(mode, sceneKeys, overlayKey, cut, outFrames, s, fmt, enc)
     /**
-     * The finished file from the picture stream `key`: a cached one is stream-copied with the sound (remux);
+     * The finished file from the picture stream `name`: a cached one is stream-copied with the sound (remux);
      * otherwise `make` encodes it picture-only to a part file, which is checked frame for frame, kept, then muxed.
      * `fallback`: it couldn't be used (wrong frame count, mux or validation failed); the caller takes the single-pass path.
      */
-    const viaPicture = async (key: string, make: (tmp: string) => Promise<void>): Promise<'remux' | 'made' | 'fallback'> => {
-      const file = path.join(dirs.cache, pictureFileName(key, compositeExt(fmt)))
+    const viaPicture = async (name: string, make: (tmp: string) => Promise<void>): Promise<'remux' | 'made' | 'fallback'> => {
+      const file = path.join(dirs.cache, name)
       const mux = async (): Promise<boolean> => {
         const m0 = Date.now()
         setPhase('finalize', 0)
@@ -1950,7 +1983,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         if (split) await clearPieces()
         const tag = segmentCacheTag(enc, hdrOf(s)) || 'x264'
         const how = pictureOn
-          ? await viaPicture(pictureKeyFor('single', [sceneKeyOf(sc, s, W, H, tag, fmt)], enc), (tmp) =>
+          ? await viaPicture(pictureNameFor('single', [sceneKeyOf(sc, s, W, H, tag, fmt)], enc), (tmp) =>
               encode(enc, (threads, lanes) => composeArgs(sc, lanes, null, s, tmp, enc, threads, false, undefined, overlays, cut))
             )
           : 'off'
@@ -1973,7 +2006,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         // Overlays or a range mean one more encode over the joined scenes: that encode is the picture stream.
         // (`build` and `viaPicture` count their own compose and finalize time.)
         if (pictureOn && (overlays || cut)) {
-          const how = await viaPicture(pictureKeyFor('scenes', plans.map((c) => path.basename(c.file)), enc), (tmp) => build(plans, enc, tmp))
+          const how = await viaPicture(pictureNameFor('scenes', plans.map((c) => path.basename(c.file)), enc), (tmp) => build(plans, enc, tmp))
           if (how !== 'fallback') return
         }
         await build(plans, enc, null)

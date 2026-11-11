@@ -25,6 +25,7 @@ import {
   dominantBasis,
   ESTIMATE_PIPELINE,
   ESTIMATE_RATES,
+  exportStrategy,
   factorFor,
   fileSize,
   fixedSeconds,
@@ -359,7 +360,8 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
       stages,
       size,
       segments: { total: w.segments.total, cached: w.segments.cached, shared: w.segments.shared, fresh },
-      composites: { total: w.compose.composites, cached: w.compose.cached }
+      composites: { total: w.compose.composites, cached: w.compose.cached },
+      ...exportStrategy(w)
     })
   }
 

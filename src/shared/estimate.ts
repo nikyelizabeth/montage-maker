@@ -135,6 +135,28 @@ export interface BatchWorkload {
   backgrounds?: { segments: number; fresh: number; mpf: number; srcMpf: number; stills: number; filterMpf: number; joinMpf: number; presetMpf: number; padMpf?: number; stackMpf?: number }
   /** `measure`: loudness normalization reads the summed mix once more before the master pass. */
   audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number; measure?: boolean }
+  /**
+   * Picture-stream cache (3514na): `cached` the finished picture is in the render cache (the file is a remux of it
+   * with the sound), `new` it is encoded and kept. Unset: this output keeps none (MKV/WebM, equal parts, joined scenes copied).
+   */
+  picture?: 'cached' | 'new'
+}
+
+/** How an output is made (render planner, RENDER-ARCHITECTURE.md §5). */
+export type ExportStrategy = 'copy' | 'remux' | 'full'
+
+/**
+ * The cheapest way to an identical file and one plain sentence for the Export window:
+ * `copy` cached scenes joined by stream copy, `remux` the cached picture with the sound, `full` the picture is rendered
+ * (cached clips and scenes still count).
+ */
+export function exportStrategy(w: Pick<BatchWorkload, 'picture' | 'final' | 'parts' | 'multiScene' | 'compose' | 'segments'>): { strategy: ExportStrategy; reason: string } {
+  if (w.picture === 'cached') return { strategy: 'remux', reason: 'The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded.' }
+  const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)
+  if (w.multiScene && w.final === 'copy' && !w.parts && w.compose.cached === w.compose.composites && !fresh) {
+    return { strategy: 'copy', reason: 'Every scene is already rendered: they are joined and copied, nothing is re-encoded.' }
+  }
+  return { strategy: 'full', reason: 'The picture is new or changed, so the video is rendered.' }
 }
 
 /** How the job runs: limits fixed by the performance plan. */
@@ -358,7 +380,9 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       stage: 'compose',
       key: `compose|${w.video}|${w.finalEncoder}`,
       seconds,
-      detail: !c.passes
+      detail: w.picture === 'cached'
+        ? 'The finished picture is reused from the cache: nothing to compose or encode.'
+        : !c.passes
         ? `All ${plural(c.composites, 'scene')} are already composed (reused from the cache).`
         : w.multiScene
           ? `${plural(c.composites - c.cached, 'scene')} of ${c.composites} to compose and encode${c.cached ? ` (${c.cached} reused)` : ''}`
@@ -374,7 +398,9 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     if (w.final === 'copy') {
       const bytes = (w.joinedMpf * videoBpp(w, null).mid) / 8 * 1e6
       seconds += R.copyOverhead * 2 + (bytes * 2) / R.copyBps
-      detail = 'Joining the scenes and adding the sound without re-encoding, then checking the file.'
+      detail = w.picture === 'cached'
+        ? 'Adding the sound to the cached picture without re-encoding, then checking the file.'
+        : 'Joining the scenes and adding the sound without re-encoding, then checking the file.'
     } else if (w.final === 'reencode') {
       const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
       const cores = usableCores(m.cores, m.composeThreads)
@@ -384,6 +410,11 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       detail = w.parts
         ? 'Joining the scenes, then one more encode with a keyframe at every part boundary.'
         : 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
+    }
+    if (w.picture === 'new') {
+      // The picture is encoded on its own (kept in the cache), then copied into the file with the sound.
+      seconds += R.copyOverhead + ((outMpf * videoBpp(w, null).mid * 1e6) / 8) * 2 / R.copyBps
+      detail = `${detail} The picture is kept for quick re-exports.`
     }
     if (w.parts) {
       // Each part: its sound encoded and muxed with its picture (copied), then checked; a few at a time.
@@ -655,6 +686,8 @@ export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Facto
     items.push({ role: 'work', label: 'Overlay and text images', bytes: { low: n * per * 0.2, mid: n * per * 0.5, high: n * per + 1e6 } })
   }
   if (w.multiScene) items.push({ role: 'work', label: 'Joined scenes', bytes: scale(bpp, (w.joinedMpf * 1e6) / 8) })
+  // The finished picture is kept in the cache (about the video's size) so a sound-only change is a quick remux.
+  if (w.picture === 'new') items.push({ role: 'cache', label: 'Picture stream (kept for quick re-exports)', bytes: size.videoBytes })
   if (w.parts) {
     // The picture cut into parts waits in the work folder (with the sound as 32-bit float) until every part is muxed.
     const wav = (w.outFrames / w.fps) * 48000 * 2 * 4
@@ -794,6 +827,9 @@ export interface BatchEstimate {
   size: SizeEstimate
   segments: { total: number; cached: number; shared: number; fresh: number }
   composites: { total: number; cached: number }
+  /** How this output is made (`exportStrategy`) and why, in one plain sentence. */
+  strategy: ExportStrategy
+  reason: string
 }
 
 /** A step that can be added to an export later (e.g. upscaling), with its own measured time and space. */

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) cp2+cp3 picture stream + remux (render.ts), in-app check 16/16
-Done: cp1, cp2, cp3
-Next action: cp4 planner strategy/reason in ExportEstimate (src/shared/estimate.ts + describeBatch) + estimate test; then cp5 re-measure, full npm test, build, MAP, report.
+Last commit: (this commit) cp4 planner strategy + reason, picture stream in batchSpace; in-app check 19/19
+Done: cp1, cp2, cp3, cp4
+Next action: cp5: UI follow-up queue files (Export window "Why this?" reason + UIREVIEW), re-measure graph-bench, full npm test, build, MAP, report, log.
 Failing: none
 Files in progress (uncommitted): none
 
