@@ -201,6 +201,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('window.rememberPopouts', 'Remember pop-outs', 'Window', 'App.setUi(rememberPopouts)', 'Bring pop-out windows back at the next start', { needs: ['unlocked'] }),
   // Tools (App.tsx settingsItems)
   def('perf.open', 'Performance…', 'Tools', 'App.setShowPerf', 'Hardware, encoders and how much of the computer jobs may use', { needs: ['unlocked'] }),
+  def('home.pinTools', 'Pin tools to Home…', 'Tools', 'App.openPage(home)+focus(tool-pin)', 'Go to Home and choose which tools stay first (star on each tool)', { needs: ['unlocked'] }),
   def('storage.open', 'Storage and cache…', 'Tools', 'App.setShowStorage', 'Disk space used by caches and backups', { needs: ['unlocked'] }),
   // Media (App.importPaths, the same call MediaLibrary's Add buttons make)
   def('media.importFiles', 'Import files…', 'Media', 'App.importPaths(pickFiles)', 'Choose photos, GIFs and videos to add to the end of this project\'s media', { needs: ['unlocked', 'project-writable', 'studio:not-music'], shortLabel: 'Import' }),

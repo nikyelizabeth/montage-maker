@@ -19,6 +19,7 @@ import { FLAGS, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
 import { favouritesFirst } from '../../../shared/hubFavourites'
+import { InfoTip } from './InfoTip'
 import { pinsFirst } from '../../../shared/hubToolPins'
 import { healthFromNextStep } from '../../../shared/projectHealth'
 import { resumeActionLabel, resumeStatusLine } from '../../../shared/resumePosition'
@@ -758,7 +759,9 @@ function HubStorageCard({ onCommand }: { onCommand: (id: string) => void }): Rea
   }
   return (
     <section className="hub-side-card" aria-label="Storage" data-hub="side-storage">
-      <h2>Storage</h2>
+      <h2>
+        Storage <InfoTip topic="Storage clean-up">Clean-up never deletes source media or project files.</InfoTip>
+      </h2>
       {!info ? (
         <p className="muted small">Reading sizes…</p>
       ) : (
@@ -785,7 +788,6 @@ function HubStorageCard({ onCommand }: { onCommand: (id: string) => void }): Rea
           </Button>
         </>
       )}
-      <p className="muted small">Clean-up never deletes source media or project files.</p>
       <Button data-hub="side-storage-more" title="Open the full Storage dialog" onClick={() => onCommand('storage.open')}>
         Storage details…
       </Button>
@@ -927,7 +929,8 @@ export function HubView({
   const bgUrl = useHomeBgUrl(layout.background.source === 'default' ? undefined : layout.background.cacheKey)
   const sideVisible = new Set(visibleSideBoxes(layout))
   const createIds = visibleCreateBoxes(layout)
-  const toolIds = pinsFirst(visibleToolsBoxes(layout), toolPins)
+  // Library and Jobs open from their right-column cards (one entry point each), so no duplicate tile here.
+  const toolIds = pinsFirst(visibleToolsBoxes(layout), toolPins).filter((id) => id !== 'library' && id !== 'jobs')
   const todayRows = useTodaySteps(userName, recent, todayLive)
   const todayByFile = new Map(todayRows.map((r) => [r.file, r]))
   const resumePos = useResumePosition(userName, continueFile)
@@ -1180,21 +1183,10 @@ export function HubView({
           )}
         </section>
         <section className="hub-section" aria-label="Tools" style={place('tools')}>
-          <h2>Tools</h2>
-          <p className="muted small">These work without a project. Pin favourites to keep them first.</p>
-          {toolPins.length > 0 && (
-            <div className="hub-pinned-tools" data-hub="pinned-tools" aria-label="Pinned tools">
-              {toolPins.map((id) => {
-                const t = toolsById[id]
-                if (!t || isBoxHidden(layout, id)) return null
-                return (
-                  <Button key={`pin-${id}`} data-hub="pinned-tool" data-tool={id} title={t.hint} onClick={() => onCommand(t.command)}>
-                    ★ {t.label}
-                  </Button>
-                )
-              })}
-            </div>
-          )}
+          <h2>
+            Tools{' '}
+            <InfoTip topic="Tools">These work without a project. Pin favourites with the star to keep them first.</InfoTip>
+          </h2>
           <div className="hub-tiles">
             {toolIds.map((id) => {
               const t = toolsById[id]

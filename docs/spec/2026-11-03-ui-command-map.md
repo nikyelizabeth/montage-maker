@@ -72,6 +72,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | AI | Assistant | `ai.openAssistant` | `setShowAssistant`; only with the `assistant` capability |
 | Tools | Convert, Split/Trim, Browser, Background jobs | `workspace.convert`, `workspace.split`, `workspace.browser`, `workspace.jobs` | `setView` |
 | Tools | Performance…, Storage and cache… | `perf.open`, `storage.open` | `setShowPerf`, `setShowStorage` |
+| (Command Search) | Pin tools to Home… | `home.pinTools` | `openPage('home')`, then focus the first tool star; the star calls the one `toggleHubToolPin` store function |
 | Security | Lock now | `security.lockNow` | `lockNow` (Ctrl+L) |
 | Security | Security…, Profile… | `security.open`, `profile.open` | `setShowSecurity`, `setShowProfile` |
 | Security | Project password items | `project.unlock`, `project.lock`, `project.protect`, `project.changePassword`, `project.recovery`, `project.removePassword`, `project.collect` | the `projectItems` closures (`setUnlockAsk`, `lockProject`, `setProjectDialog(...)`); the same state conditions as today |

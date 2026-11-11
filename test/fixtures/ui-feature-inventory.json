@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 223,
+    "commands": 224,
     "menuEntries": 177,
     "withShortcut": 92,
     "localShortcuts": 86,
-    "commandSearchOnly": 48,
+    "commandSearchOnly": 49,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -5753,6 +5753,50 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Tools > Performance…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "home.pinTools",
+      "label": "Pin tools to Home…",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.openPage(home)+focus(tool-pin)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],

@@ -987,6 +987,13 @@
       "Tools"
     ]
   },
+  "home.pinTools": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "storage.open": {
     "shortcut": null,
     "also": [],

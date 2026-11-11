@@ -2177,6 +2177,12 @@ export default function App(): React.JSX.Element {
     },
     'perf.open': { run: () => setShowPerf(true) },
     'storage.open': { run: () => setShowStorage(true) },
+    'home.pinTools': {
+      run: () => {
+        openPage('home')
+        window.setTimeout(() => document.querySelector<HTMLElement>('[data-hub="tool-pin"]')?.focus(), 120)
+      }
+    },
     'ai.openAssistant': { run: () => setShowAssistant((v) => !v) },
     'notifications.open': {
       run: () => {

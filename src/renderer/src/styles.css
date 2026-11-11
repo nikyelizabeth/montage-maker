@@ -9985,8 +9985,8 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 @media (max-width: 1100px) { .hub-view { grid-template-columns: minmax(0, 1fr); } .hub-side { position: static; } }
 .hub-title { margin: 0; font-size: 22px; } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
 .hub-section h2 { margin: 0 0 8px; font-size: var(--font-md); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, var(--text)); }
-.hub-tiles { display: flex; flex-wrap: wrap; gap: 10px; }
-.hub-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 190px; max-width: 260px; padding: 12px 14px; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
+.hub-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.hub-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; width: 100%; box-sizing: border-box; padding: 12px 14px; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
 .hub-tile:hover { border-color: var(--accent); background: var(--accent-soft); }
 .hub-tile-label { font-weight: 600; }
 .hub-recent { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
@@ -9994,7 +9994,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-recent-item:hover { border-color: var(--accent); }
 .hub-recent-item span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-recent-blank { display: block; flex: none; background: linear-gradient(135deg, var(--accent-soft), var(--panel-2)); border-radius: 4px; }
-.hub-recent-placeholder { display: flex; align-items: center; justify-content: center; background: var(--panel-2); background-image: none; color: var(--muted); }
+.hub-recent-placeholder { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--accent-soft), var(--panel-2)); color: var(--muted); }
 .hub-continue-sections { display: flex; gap: 3px; width: 100%; margin-top: 8px; }
 .hub-continue-sections > span { flex: 1; height: 6px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); opacity: 0.45; }
 .hub-continue-sections > span:nth-child(2n) { opacity: 0.25; }

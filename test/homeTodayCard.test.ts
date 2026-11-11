@@ -44,7 +44,11 @@ test('HubView: Today + week + resume + health + pinned tools surfaces', () => {
   assert.match(hub, /data-hub="week"/)
   assert.match(hub, /data-hub="continue-at"/)
   assert.match(hub, /data-hub="health-badge"/)
-  assert.match(hub, /data-hub="pinned-tools"/)
+  // Round 4 fix: no separate pinned strip (pinned tools sort first in the one grid); help text sits behind an InfoTip.
+  assert.doesNotMatch(hub, /data-hub="pinned-tools"/)
+  assert.match(hub, /pinsFirst\(visibleToolsBoxes\(layout\), toolPins\)/)
+  assert.match(hub, /<InfoTip topic="Tools">/)
+  assert.doesNotMatch(hub, /<p className="muted small">(These work without a project|Clean-up never deletes)/)
   assert.match(hub, /data-hub="tool-pin"/)
   assert.doesNotMatch(hub, /data-hub="mode-badge"/)
   // One safe clean-up action: a single confirm listing the categories, then the existing clear per kind.

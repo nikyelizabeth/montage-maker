@@ -6,17 +6,19 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 219
-- menuEntries: 173
+- commands: 224
+- menuEntries: 177
 - withShortcut: 92
 - localShortcuts: 86
-- commandSearchOnly: 48
-- dynamicMenus: 2
+- commandSearchOnly: 49
+- dynamicMenus: 4
 - keyConflictsSameScope: 6
 
 ## Dynamic menu sections (resolved in the renderer)
 
 - File > <recent>
+- Edit > <undoSteps>
+- Edit > <redoSteps>
 - View > <presets>
 
 ## Commands by category
@@ -39,6 +41,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Version history… | file.versionHistory | File > Version history… |  | global | unlocked | shared | A | Menu: File > Version history… |
 | Save unencrypted copy… | file.saveUnencrypted | File > Save unencrypted copy… |  | global | unlocked, project-writable, project-secured | shared | R | Menu: File > Save unencrypted copy… |
 | Export video… | file.export | File > Export video… |  | global | unlocked | shared | P | Video / Music Video studio bar primary button |
+| Timeline for other editors… | file.exportTimeline | File > Export > Timeline for other editors… |  | global | unlocked, workspace:montage | shared | A | Menu: File > Export > Timeline for other editors… |
+| Send timeline to… | file.sendTimeline | File > Export > Send timeline to… |  | global | unlocked, workspace:montage | shared | A | Menu: File > Export > Send timeline to… |
 | Save and exit | account.saveAndExit | Ctrl K only |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
 | Mix as audio file… | music.exportWav | File > Export > Mix as audio file… |  | global | unlocked, studio:music+combined | music | P | Music studio bar estimate chip |
 | Import MIDI… | music.importMidi | File > Import > Import MIDI…; Media > Import MIDI… |  | global | unlocked, studio:music+combined, project-writable | music | S | Menu: File > Import > Import MIDI… |
@@ -65,6 +69,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Jobs | workspace.jobs | Tools > Jobs |  | global | unlocked | tools | S | Studio bar page pill |
 | Browser | workspace.browser | Tools > Browser > Browser |  | global | unlocked | browser | S | Studio bar page pill |
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
+| Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked | settings | R | Menu: Tools > Storage and cache… |
 
 ### Edit
@@ -75,6 +80,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Library: Favourite selection | library.favorite | Ctrl K only |  | global | unlocked | shared | S | Library action bar |
 | Undo | edit.undo | Edit > Undo | `Ctrl+Z` | global | unlocked | shared | P | Quick / page bar |
 | Redo | edit.redo | Edit > Redo | `Ctrl+Y` `Ctrl+Shift+Z` | global | unlocked | shared | P | Quick / page bar |
+| Undo history… | edit.history | Edit > Undo history… |  | global | unlocked | shared | S | Edit › Undo history… |
 | Preferences… | prefs.open | Edit > Preferences… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
 | Add audio… | music.addAudio | Media > Add audio… |  | global | unlocked, studio:music+combined, project-writable | music | P | Menu: Media > Add audio… |
 | Mute selected track | music.muteTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
@@ -254,7 +260,8 @@ New features must be added to the registry (so they appear here, in menus and in
 
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
 |---|---|---|---|---|---|---|---|---|
-| Tutorial | help.tutorial | Help > Tutorial | `F1` | global | unlocked | shared | A | Menu: Help > Tutorial |
+| Notifications | notifications.open | Help > Notifications |  | global | unlocked | shared | S | Top bar bell |
+| Help | help.tutorial | Help > Help | `F1` | global | unlocked | shared | A | Menu: Help > Help |
 | What's new… | help.whatsNew | Help > What's new… |  | global | unlocked | shared | A | Menu: Help > What's new… |
 | Command Search… | search.open | Help > Command Search… | `Ctrl+K` `Ctrl+Shift+P` | global | unlocked | shared | P | Top bar (menu row) |
 | Keyboard shortcuts | help.shortcuts | Help > Keyboard shortcuts |  | global | unlocked | shared | A | Menu: Help > Keyboard shortcuts |
@@ -297,7 +304,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 48 of 219 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 49 of 224 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -337,6 +344,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - piano.lengthen (Lengthen MIDI notes)
   - piano.selectAll (Select all MIDI notes)
   - view.focusMode (Focus mode)
+  - home.pinTools (Pin tools to Home…)
   - section.text (Text)
   - section.effects (Effects)
   - section.notes (Project notes)
@@ -362,4 +370,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Made together / Rendered, reason behind its i); "Also make" under What to export, both views (Smaller 720p copy, Vertical 9:16 crop; whole single-scene montage as one video only; files "name (720p)", "name (vertical)"); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
