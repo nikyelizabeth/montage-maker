@@ -23,7 +23,8 @@ music-to-picture playback without hurting the audio engine)? Writing our own H.2
   CRC) fetches any 1080p frame in 4 ms (yuv420p) / 18 ms (RGBA) median, forwards, backwards and random alike. FFmpeg
   per-process fetches of the current proxy take ~45 ms after subtracting process start-up. The methods differ, and the
   app's real scrub path (Chromium `<video>` seek) was not measured, so this is **not** yet a "measurable win" under the
-  manager's Stage 2 rule. Follow-up 3514kb measures it in the app.
+  manager's Stage 2 rule. **3514kb measured it in the app (section 6): the `<video>` proxy shows the new frame in ~3 ms
+  (p95 ≤ 5.1 ms), and MMFC is ~6.5× slower at p95. A frame cache for scrubbing is not justified.**
 - **The measured win is in the export graph, not a format:** for 16 panels sharing one source, scaling once before the
   split cuts CPU 3.3× (2.39 s → 0.73 s), and a decoded loop-segment cache cuts it ~20× against decoding the same loop
   per panel (1.77 s → 0.09 s; peak RSS 909 → 84 MB). Proposed to the render-graph planner (3514n) in
@@ -170,6 +171,37 @@ and repeat it (`loop` filter / segment cache) instead of re-decoding; (c) the sa
 offset frames costs memory: about 3.1 MB per held 1080p 4:2:0 frame (a 3.75 s spread = ~350 MB). Scaling before the split
 keeps that small (here 91 MB).
 
+## 6. In-app scrub latency: `<video>` proxy vs MMFC frame cache (3514kb, 2026-11-11)
+Run: `npm run cache:bench -- --part scrub` (planning/app/checks/scrub-latency.mjs). Isolated app (lib/fresh.mjs), 8 s
+1080p30 testsrc2 + noise 6, 3 rounds; forward / backward step 30 steps per round, random 12 seeded positions per round,
+2 s backward drag = 60 targets at 30/s without waiting. Shown in a 960×540 overlay in the app window. Not QUIET → indicative;
+two full runs agreed within ~3 ms. Data: planning/reports/scrub-latency-video.json, scrub-latency-mmfc.json, scrub-latency.md.
+- `<video>`: H.264 made with the exact `proxies.ts` args (PROXY_SHORT 540, and 1080 for the 1080p row). Timed from
+  `currentTime =` to `requestVideoFrameCallback`.
+- MMFC: zstd-1 per frame + index + crc32 (the 3514k prototype). Each request is served by a harness-only 127.0.0.1 server
+  (read + CRC + decompress, nothing cached) → `fetch` → draw (yuv420p: `VideoFrame` I420 + `drawImage`; rgba:
+  `putImageData`) → first `requestAnimationFrame` after the draw. CSP is bypassed only in the harness session.
+
+| Path (ms, median / p95) | forward step | backward step | random seek | drag (shown %) |
+|---|---|---|---|---|
+| `<video>` H.264 proxy 540p | 3.1 / 4.8 | 3.1 / 5.1 | 2.7 / 5.0 | 3.1 / 4.8 (100 %) |
+| `<video>` H.264 1080p | 2.9 / 4.9 | **3.0 / 4.9** | 2.9 / 4.5 | 3.5 / 5.1 (100 %) |
+| MMFC yuv420p 540p | 6.9 / 26.9 | 6.7 / 26.8 | 6.7 / 22.7 | 8.2 / 28.8 (100 %) |
+| MMFC yuv420p 1080p | 14.1 / 32.4 | **11.6 / 31.9** | 11.6 / 27.2 | 12.6 / 30.1 (100 %) |
+| MMFC rgba 540p | 13.5 / 29.5 | 14.7 / 35.6 | 11.4 / 28.0 | 13.4 / 33.5 (100 %) |
+| MMFC rgba 1080p | 32.3 / 48.3 | 32.0 / 50.6 | 32.5 / 46.7 | 32.0 / 50.0 (100 %) |
+
+Every shown frame was the requested frame. The only misses: 2 of 36 random `<video>` seeks per size timed out, and both
+were repeat targets (the frame already on screen, so no new frame is presented).
+Where MMFC time goes at 1080p yuv420p: server read + CRC + zstd ≈ 3 ms, loopback transfer of 3.1 MB ≈ 7–8 ms, draw ≈ 1 ms,
+plus the wait for the next rendering step. The decompress step alone takes about as long as the whole `<video>` path
+(Chromium decodes the H.264 proxy in hardware and shows the new frame within ~3 ms, backward steps included). A zero-copy IPC
+transport would cut the transfer time but not the decompress time, so a ≥ 2× win is out of reach even with a faster transport.
+
+**Decision row — "MMFC beats `<video>` proxy p95 backward-step latency by ≥ 2× at 1080p": NO.** `<video>` 4.9 ms vs best
+MMFC 31.9 ms. MMFC is about 6.5× *slower*, and slower in every pattern and size. → **Stage 2 frame cache not justified**
+for scrubbing. No Stage 2 build tasks are proposed.
+
 ## Side finding (not a product bug)
 `xstack` in this FFmpeg build crashes (exit 0xC0000374, heap corruption) when a 4:2:0 tile starts at an odd y offset
 with odd-height tiles (13+ tiles of 240×135; 12 pass). The app is not exposed: `src/shared/montage/layouts.ts` keeps
@@ -193,8 +225,9 @@ Native editing speed does not depend on which H.264/HEVC/AAC implementation is l
 to MJPEG/UT Video and the frame cache uses no patent-pool codec.
 
 **Manager rule check:** Stage 2 is approved only on a measurable scrub/seek or audio-headroom win. Headroom: none.
-Scrub/seek: not proven in the app (different methods). → **Stage 2 build tasks are NOT queued.** 3514kb measures the
-in-app scrub path. The export-graph win (section 5) goes to the render-graph planner as a proposal.
+Scrub/seek: measured in the app by 3514kb (section 6): the `<video>` proxy is ~6.5× faster at p95 →
+**Stage 2 frame cache not justified; no Stage 2 build tasks.** The export-graph win (section 5) goes to the render-graph
+planner as a proposal.
 
 ## Stage 3 — a real "Mirage Intermediate" format
 **Not justified.** Section 1 shows existing formats meet every requirement. The prototype's advantages (in-process frame
@@ -228,13 +261,14 @@ resume state), it should wrap existing codecs. That would go to the owner as a b
 - JPEG XL: libjxl not in build. Basis Universal / KTX2: no encoder installed.
 - GPU use and GPU memory: no GPU-decoded candidate was available.
 - 4K, HDR (PQ/HLG) round trips, 12/16-bit beyond CineForm 12-bit and EXR half: not run this session.
-- Real disk bandwidth (reads were OS-cached). In-app `<video>` seek latency. Real-device 16-panel headroom.
+- Real disk bandwidth (reads were OS-cached). Real-device 16-panel headroom. (In-app `<video>` seek latency: measured
+  in section 6.)
   QUIET-mode repeat.
 
 ## Promotion rule outcome (owner 14:54: "enters the roadmap only if it measurably beats an existing solution")
 | Candidate | Beats current in a real workflow? | Outcome |
 |---|---|---|
-| MMFC zstd frame cache | frame fetch 4–18 ms in-process vs ≥ 45 ms per CLI fetch; app scrub unmeasured | **measure in app (3514kb)** |
+| MMFC zstd frame cache | in the app (3514kb, section 6): 1080p backward-step p95 31.9 ms vs 4.9 ms for the `<video>` proxy | **not justified for scrub; not built** |
 | Shared scale + loop segment cache (export graph) | 3.3× / 20× less CPU, 10× less RSS (section 5) | **propose to 3514n render graph** |
 | MJPEG proxy | best non-H.264 multi-panel decode; larger files | keep as the licensing fallback for proxies |
 | UT Video / FFV1 / CineForm / DNxHR / VC-2 / EXR / QOI / AV1 all-intra / J2K | no win over current preview; useful as intermediates | no new roadmap item |
