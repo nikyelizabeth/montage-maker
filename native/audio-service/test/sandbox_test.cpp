@@ -55,7 +55,8 @@ struct Env {
 struct RunResult { DWORD exit = 0; BrokerStats stats; std::wstring err; };
 
 static RunResult run(const Env& env, const std::wstring& mode, const std::wstring& arg, bool sandboxed,
-                     uint64_t memMb = 2048, bool listLeaked = false, bool allowChild = false) {
+                     uint64_t memMb = 2048, bool listLeaked = false, bool allowChild = false,
+                     bool internet = false, bool lpac = true) {
     RunResult rr;
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, FALSE};
     HANDLE childRead = nullptr, parentWrite = nullptr, parentRead = nullptr, childWrite = nullptr;
@@ -69,6 +70,8 @@ static RunResult run(const Env& env, const std::wstring& mode, const std::wstrin
     r.containerName = env.container;
     r.memoryLimitMb = memMb;
     r.allowChildProcesses = allowChild;
+    r.internetClient = internet;
+    r.lessPrivileged = lpac;
     r.inherit = {childRead, childWrite};
     if (listLeaked) r.inherit.push_back(env.leaked);
     Launched l;
@@ -176,6 +179,32 @@ int wmain() {
         check(r.exit == B, "T3 sandboxed loopback connect blocked", ex(r));
     }
     { auto r = run(env, L"net", port, false); check(r.exit == W, "T3 control: trusted connect works", ex(r)); }
+    {
+        // Network-allowed launch modes (RH-2b): can the token create a socket at all, and is loopback still blocked?
+        // No outside host is contacted: socket() only, and connect() to the listener this test opened on 127.0.0.1.
+        struct Mode { const char* name; bool internet, lpac; } modes[] = {
+            {"LPAC no capabilities", false, true}, {"LPAC + internetClient", true, true}, {"AppContainer + internetClient", true, false}};
+        for (const auto& m : modes) {
+            auto s = run(env, L"socket", L"", true, 2048, false, false, m.internet, m.lpac);
+            auto n = run(env, L"net", port, true, 2048, false, false, m.internet, m.lpac);
+            std::printf("INFO T3 %s: socket() %s (%s), loopback connect %s (%s)\n", m.name,
+                        s.exit == W ? "works" : s.exit == B ? "refused" : "?", ex(s).c_str(),
+                        n.exit == W ? "REACHED" : n.exit == B ? "blocked" : "?", ex(n).c_str());
+        }
+        // Measured 2026-11-11 (build 26300): LPAC refuses socket() even with internetClient, so a network allow runs as a
+        // plain AppContainer + internetClient (policy.ts launchPolicy lessPrivileged=false). That mode reaches loopback
+        // (documented gap, threat model T3); the other boundaries must still hold in it.
+        auto lp = run(env, L"socket", L"", true, 2048, false, false, true, true);
+        check(lp.exit == B, "T3 LPAC + internetClient cannot create a socket (network allow needs plain AppContainer)", ex(lp));
+        auto sk = run(env, L"socket", L"", true, 2048, false, false, true, false);
+        check(sk.exit == W, "T3 network-allowed mode (AppContainer + internetClient) can create a socket", ex(sk));
+        auto rd = run(env, L"read", secretFile, true, 2048, false, false, true, false);
+        check(rd.exit == B, "T1 network-allowed mode: read of secret file blocked", ex(rd));
+        auto op = run(env, L"open-parent", pid, true, 2048, false, false, true, false);
+        check(op.exit == B, "T6 network-allowed mode: OpenProcess(host) blocked", ex(op));
+        auto sp = run(env, L"spawn", L"", true, 2048, false, false, true, false);
+        check(sp.exit == B, "T4 network-allowed mode: child process blocked", ex(sp));
+    }
     // T4 child processes.
     { auto r = run(env, L"spawn", L"", true); check(r.exit == B, "T4 sandboxed child process blocked", ex(r)); }
     { auto r = run(env, L"spawn", L"", false, 2048, false, true); check(r.exit == W, "T4 control: trusted with children allowed spawns", ex(r)); }
@@ -198,6 +227,55 @@ int wmain() {
         Launched l; std::wstring e; check(!launch(bad, l, e), "launcher refuses sandboxed + child processes");
         bad.allowChildProcesses = false; bad.containerName = L"bad name!"; check(!launch(bad, l, e), "launcher refuses bad container name");
         bad.containerName = env.container; bad.inherit = {GetCurrentProcess()}; check(!launch(bad, l, e), "launcher refuses non-inheritable handle list entry");
+    }
+    // Binary integrity (RH-2b): the launcher hashes the host exe it is about to map and refuses on mismatch.
+    {
+        std::wstring abc = work + L"\\abc.txt";
+        writeFileText(abc, "abc");
+        check(sha256File(abc) == L"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256File matches the FIPS 180-2 'abc' vector", narrow(sha256File(abc)));
+        std::wstring good = sha256File(env.probe);
+        std::wstring tampered = bin + L"\\mm-sandbox-probe-tampered.exe";
+        bool copied = CopyFileW(env.probe.c_str(), tampered.c_str(), FALSE) != FALSE;
+        // Flip one byte in the DOS stub text ("This program cannot be run..."): the exe still runs, only its hash changes.
+        bool flipped = false;
+        HANDLE t = CreateFileW(tampered.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (t != INVALID_HANDLE_VALUE) {
+            BYTE b = 0; DWORD n = 0; LARGE_INTEGER off{}; off.QuadPart = 0x60;
+            if (SetFilePointerEx(t, off, nullptr, FILE_BEGIN) && ReadFile(t, &b, 1, &n, nullptr) && n == 1) {
+                b ^= 0x20;
+                flipped = SetFilePointerEx(t, off, nullptr, FILE_BEGIN) && WriteFile(t, &b, 1, &n, nullptr) && n == 1;
+            }
+            CloseHandle(t);
+        }
+        check(copied && flipped && isSha256Hex(good) && sha256File(tampered) != good, "tampered copy prepared (one byte flipped, hash differs)");
+        auto noop = [&](const std::wstring& exe, const std::wstring& hash, std::wstring& e) {
+            LaunchRequest q; q.exePath = exe; q.commandLine = L"\"" + exe + L"\" 0 0 noop"; q.containerName = env.container; q.expectedSha256 = hash;
+            Launched l; DWORD code = 0xFFFF;
+            if (launch(q, l, e)) { WaitForSingleObject(l.process, 10000); GetExitCodeProcess(l.process, &code); CloseHandle(l.process); CloseHandle(l.job); }
+            return code;
+        };
+        std::wstring e;
+        DWORD c = noop(env.probe, good, e); check(c == 0, "launches when the host exe hash matches", "exit " + std::to_string(c) + " " + narrow(e));
+        std::wstring upper = good; for (auto& ch : upper) ch = (wchar_t)towupper(ch);
+        e.clear(); c = noop(env.probe, upper, e);
+        check(c == 0, "hash compare is case-insensitive", "exit " + std::to_string(c) + " " + narrow(e));
+        e.clear(); c = noop(tampered, good, e); check(c == 0xFFFF && e.find(L"does not match") != std::wstring::npos, "launcher refuses a host exe whose hash differs", narrow(e));
+        e.clear(); c = noop(tampered, L"", e); check(c == 0, "control: the tampered exe itself runs without a hash check", "exit " + std::to_string(c) + " " + narrow(e));
+        e.clear(); c = noop(env.probe, L"not-a-hash", e); check(c == 0xFFFF, "launcher refuses a malformed expected hash", narrow(e));
+        e.clear(); c = noop(bin + L"\\missing.exe", good, e); check(c == 0xFFFF, "launcher refuses when the host exe cannot be hashed", narrow(e));
+    }
+    // Stale containers (RH-2b): remembered names not kept are deleted; kept and foreign names are left alone.
+    {
+        std::wstring stale = L"MontageMirage.SandboxTest.Stale", keep = L"MontageMirage.SandboxTest.Keep", e;
+        PSID s1 = containerSid(stale, e), s2 = containerSid(keep, e);
+        if (s1) FreeSid(s1);
+        if (s2) FreeSid(s2);
+        check(s1 && s2 && containerExists(stale) && containerExists(keep), "stale/keep test containers created", narrow(e));
+        auto removed = removeStaleContainers({stale, keep, L"Other.App.Container"}, {keep});
+        check(removed.size() == 1 && removed[0] == stale, "removeStaleContainers deletes only remembered names not kept", std::to_string(removed.size()));
+        check(!containerExists(stale) && containerExists(keep), "stale container gone, kept container still there");
+        removeContainer(keep);
+        check(!containerExists(keep), "containerExists reports a deleted profile as gone");
     }
 
     closesocket(ls); WSACleanup();

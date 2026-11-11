@@ -6,6 +6,8 @@ import {
   TRUSTED_WARNING, allowNetwork, brokerAllows, containerNameFor, effectiveProjectPolicy, elevateToTrusted, grantFolder,
   isPathInside, launchPolicy, loadDecision, networkAllowed, newSubject, normalizeWinPath, recordCrash, recordViolation,
   releaseQuarantine, revokeFolder, revokeNetwork, setBlocked, updateBinary, type LoadContext,
+  MAX_KNOWN_CONTAINERS, MAX_ROOTS_PER_SUBJECT, MAX_STORE_CHARS, MAX_SUBJECTS, normalizeStore, normalizeSubjects,
+  rememberContainerNames, staleContainerNames,
 } from '../src/shared/sandbox/policy'
 
 const DENY = ['C:\\Users\\u\\AppData\\Roaming\\Montage Maker Dev', 'D:\\Projects\\Song']
@@ -56,11 +58,114 @@ test('network allow: per plugin, bound to the binary, revocable, never in protec
   const d = loadDecision(on, ctx())
   assert.ok(d.load)
   assert.deepEqual(d.launch.capabilities, ['internetClient'])
+  // Measured: LPAC cannot create a socket even with internetClient, so network-allowed runs as plain AppContainer.
+  assert.equal(d.launch.lessPrivileged, false)
+  const off = loadDecision(plug(), ctx())
+  assert.ok(off.load)
+  assert.equal(off.launch.lessPrivileged, true)
   assert.equal(networkAllowed(updateBinary(on, 'h2')), false, 'updated binary asks again')
   assert.equal(networkAllowed(revokeNetwork(on)), false)
   const p = loadDecision(on, ctx({ protectedProject: true, projectPolicy: 'sandboxed-only' }))
   assert.ok(p.load)
   assert.deepEqual(p.launch.capabilities, [])
+  assert.equal(p.launch.lessPrivileged, true, 'protected project: offline LPAC even with an allow')
+  const t = loadDecision(elevateToTrusted(on, TRUSTED_WARNING), ctx())
+  assert.ok(t.load)
+  assert.equal(t.launch.lessPrivileged, false)
+  assert.deepEqual(t.launch.capabilities, [])
+})
+
+test('stale containers: an update makes the old hash name stale, an uninstall makes its name stale', () => {
+  const a = plug()
+  const b = newSubject({ id: 'vst3:acme.delay', kind: 'vst3', name: 'Delay', binaryHash: 'd1' })
+  let known = rememberContainerNames([a, b], [])
+  assert.equal(known.length, 2)
+  assert.deepEqual(staleContainerNames([a, b], known), [])
+  // Update: Verb gets a new binary.
+  const a2 = updateBinary(a, 'h2')
+  known = rememberContainerNames([a2, b], known)
+  assert.equal(known.length, 3)
+  assert.deepEqual(staleContainerNames([a2, b], known), [containerNameFor(a.id, 'h1')])
+  // Uninstall: Delay is gone.
+  assert.deepEqual(staleContainerNames([a2], known).sort(), [containerNameFor(a.id, 'h1'), containerNameFor(b.id, 'd1')].sort())
+  // Blocked / quarantined subjects keep their container (their storage holds the plugin's settings).
+  assert.deepEqual(staleContainerNames([setBlocked(a2), recordCrash(b, 'x', 't')], known), [containerNameFor(a.id, 'h1')])
+  // Foreign / malformed names are never offered for deletion.
+  assert.deepEqual(staleContainerNames([], ['Other.App', 'MontageMirage.bad name', '']), [])
+})
+
+test('remembered container names are bounded and never forget a live container', () => {
+  const live = plug()
+  const many = Array.from({ length: MAX_KNOWN_CONTAINERS + 50 }, (_, i) => `MontageMirage.Plugin.old${i}`)
+  const r = rememberContainerNames([live], many)
+  assert.equal(r.length, MAX_KNOWN_CONTAINERS)
+  assert.ok(r.includes(containerNameFor(live.id, live.binaryHash)))
+  assert.ok(r.includes(`MontageMirage.Plugin.old${MAX_KNOWN_CONTAINERS + 49}`), 'newest remembered kept')
+})
+
+test('stored subjects: valid entries round-trip, unknown fields kept', () => {
+  const s = JSON.parse(JSON.stringify({ ...grantFolder(allowNetwork(plug()), 'E:\\Samples', DENY), vendor: 'Acme', futureField: { x: 1 } }))
+  const store = normalizeStore(JSON.stringify({ version: 1, subjects: [s], knownContainers: ['MontageMirage.Plugin.0123456789abcdef'], ui: { sort: 'name' } }))
+  assert.equal(store.version, 1)
+  assert.deepEqual(store.subjects, [s])
+  assert.deepEqual(store.knownContainers, ['MontageMirage.Plugin.0123456789abcdef'])
+  assert.deepEqual(store.ui, { sort: 'name' })
+  assert.deepEqual(normalizeSubjects([s]), [s])
+})
+
+test('stored subjects: malformed entries are dropped or fall back to Sandboxed defaults', () => {
+  const out = normalizeSubjects([
+    null, 7, 'x', [], {},
+    { id: 'no-hash', kind: 'vst3' },
+    { id: 'bad-kind', kind: 'dll', binaryHash: 'h' },
+    { id: '', kind: 'vst3', binaryHash: 'h' },
+    { id: 'ok', kind: 'ofx', binaryHash: 'h', trust: 'TRUSTED', network: 'yes', dataRoots: 'C:\\x', grants: [5, 'relative', 'E:\\', 'E:\\ok\\..\\ok2'], quarantine: null, memoryLimitMb: 1e12, name: 42 },
+    { id: 'ok', kind: 'vst3', binaryHash: 'dup' },
+  ])
+  assert.equal(out.length, 1)
+  const s = out[0]
+  assert.equal(s.trust, 'sandboxed', 'unknown trust string never becomes Trusted')
+  assert.equal(s.network, null)
+  assert.deepEqual(s.dataRoots, [])
+  assert.deepEqual(s.grants, ['e:\\ok2'], 'drive root and non-path grants dropped')
+  assert.equal(s.memoryLimitMb, 16384)
+  assert.equal(s.name, 'ok')
+  assert.equal(s.kind, 'ofx', 'first entry for a duplicated id wins')
+  assert.deepEqual(normalizeSubjects('not json'), [])
+  assert.deepEqual(normalizeSubjects({ subjects: 'nope' }), [])
+  assert.deepEqual(normalizeStore(undefined), { version: 1, subjects: [], knownContainers: [] })
+})
+
+test('stored subjects: hostile input never upgrades trust or keeps a foreign network allow', () => {
+  const [q, n, b, p] = normalizeSubjects([
+    { id: 'q', kind: 'vst3', binaryHash: 'h', trust: 'trusted', quarantine: { reason: 'unknown' } },
+    { id: 'n', kind: 'vst3', binaryHash: 'h2', network: { binaryHash: 'h1' } },
+    { id: 'b', kind: 'vst3', binaryHash: 'h', trust: 'blocked', network: {} },
+    JSON.parse('{"id":"p","kind":"vst3","binaryHash":"h","__proto__":{"trust":"trusted"}}'),
+  ])
+  assert.ok(q.quarantine, 'an unreadable quarantine record stays a quarantine')
+  assert.equal(loadDecision(q, ctx()).load, false)
+  assert.equal(n.network, null, 'allow for another binary dropped')
+  assert.equal(b.trust, 'blocked')
+  assert.equal(b.network, null, 'allow without a hash dropped')
+  assert.equal(p.trust, 'sandboxed')
+  assert.equal(Object.getPrototypeOf(p), Object.prototype, 'no prototype pollution')
+  assert.equal(({} as Record<string, unknown>).trust, undefined)
+})
+
+test('stored subjects: oversized input is bounded', () => {
+  assert.deepEqual(normalizeSubjects(' '.repeat(MAX_STORE_CHARS + 1)), [])
+  const many = Array.from({ length: MAX_SUBJECTS + 10 }, (_, i) => ({ id: `p${i}`, kind: 'vst3', binaryHash: 'h' }))
+  assert.equal(normalizeSubjects(many).length, MAX_SUBJECTS)
+  const roots = Array.from({ length: MAX_ROOTS_PER_SUBJECT + 10 }, (_, i) => `E:\\s\\${i}`)
+  const [s] = normalizeSubjects([{ id: 'r', kind: 'vst3', binaryHash: 'h', grants: roots, dataRoots: roots }])
+  assert.equal(s.grants.length, MAX_ROOTS_PER_SUBJECT)
+  assert.equal(s.dataRoots.length, MAX_ROOTS_PER_SUBJECT)
+  const [long] = normalizeSubjects([{ id: 'l', kind: 'vst3', binaryHash: 'h', name: 'x'.repeat(5000), vendor: 'v'.repeat(5000) }])
+  assert.equal(long.name, 'l')
+  assert.equal(long.vendor, undefined)
+  assert.deepEqual(normalizeSubjects([{ id: 'x'.repeat(5000), kind: 'vst3', binaryHash: 'h' }]), [])
+  assert.deepEqual(normalizeSubjects([{ id: 'y', kind: 'vst3', binaryHash: 'h'.repeat(200) }]), [])
 })
 
 test('protected projects: sandboxed-only by default, built-in-only refuses all, any is not allowed', () => {

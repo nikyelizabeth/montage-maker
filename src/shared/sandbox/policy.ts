@@ -111,6 +111,13 @@ export interface LaunchPolicy {
   /** AppContainer name (sandboxed only); stable per subject id, <= 64 chars, [A-Za-z0-9.]. */
   containerName: string | null
   capabilities: Array<'internetClient'>
+  /**
+   * Less-Privileged AppContainer (sandboxed only). Measured 2026-11-11 (mm-sandbox-test, Windows 11 build 26300): an
+   * LPAC token cannot even create a socket, with or without internetClient, so a network-allowed plugin runs as a plain
+   * AppContainer + internetClient. That mode also reaches 127.0.0.1 listeners (threat model T3 gap); files, host
+   * process, children and memory stay contained. Offline sandboxed plugins always run LPAC.
+   */
+  lessPrivileged: boolean
   grantRoots: string[]
   denyRoots: string[]
   memoryLimitMb: number
@@ -145,6 +152,7 @@ export function launchPolicy(s: SandboxSubject, ctx: LoadContext): LaunchPolicy 
     sandboxed,
     containerName: sandboxed ? containerNameFor(s.id, s.binaryHash) : null,
     capabilities: sandboxed && net ? ['internetClient'] : [],
+    lessPrivileged: sandboxed && !net,
     grantRoots,
     denyRoots,
     memoryLimitMb: clampMemory(s.memoryLimitMb),
@@ -170,6 +178,129 @@ export function containerNameFor(id: string, binaryHash: string): string {
     h = (h * 0x100000001b3n) & 0xffffffffffffffffn
   }
   return `MontageMirage.Plugin.${h.toString(16).padStart(16, '0')}`
+}
+
+// ---- Stale containers ----
+// Windows cannot list one app's AppContainer profiles, so the store remembers every container name it launched
+// (`knownContainers`). Names of current subjects are kept whatever their trust or quarantine state (their container
+// storage holds the plugin's settings); everything else is stale: an older binary hash (update) or a removed plugin.
+
+export const MAX_KNOWN_CONTAINERS = 4096
+const CONTAINER_NAME = /^MontageMirage\.[A-Za-z0-9.]{1,50}$/
+
+/** Remembered names that no current subject uses; pass them to the native removeStaleContainers. */
+export function staleContainerNames(subjects: SandboxSubject[], previousNames: string[]): string[] {
+  const keep = new Set(subjects.map((s) => containerNameFor(s.id, s.binaryHash)))
+  return uniq(previousNames.filter((n) => CONTAINER_NAME.test(n) && !keep.has(n)))
+}
+
+/** The list to persist BEFORE a launch: previous names plus every current subject's name (so nothing leaks unremembered). */
+export function rememberContainerNames(subjects: SandboxSubject[], previousNames: string[]): string[] {
+  const all = uniq([...previousNames.filter((n) => CONTAINER_NAME.test(n)), ...subjects.map((s) => containerNameFor(s.id, s.binaryHash))])
+  // Over the cap: keep current subjects' names first (never forget a live container), then the newest remembered.
+  if (all.length <= MAX_KNOWN_CONTAINERS) return all
+  const live = new Set(subjects.map((s) => containerNameFor(s.id, s.binaryHash)))
+  const old = all.filter((n) => !live.has(n))
+  return [...old.slice(Math.max(0, old.length - (MAX_KNOWN_CONTAINERS - live.size))), ...live].slice(-MAX_KNOWN_CONTAINERS)
+}
+
+// ---- Persisted store (hostile/corrupt input) ----
+// Format: { version: 1, subjects: SandboxSubject[], knownContainers: string[], ...unknown fields kept }.
+// Rules: bounded sizes; an entry without a usable id, kind or binary hash is dropped; any other bad field falls back to
+// the Sandboxed default for that field; trust is never upgraded (only the exact string 'trusted' gives Trusted, an
+// unreadable quarantine record stays a quarantine); a network allow is kept only when it names the current binary hash.
+
+export const MAX_STORE_CHARS = 8 * 1024 * 1024
+export const MAX_SUBJECTS = 4096
+export const MAX_ROOTS_PER_SUBJECT = 256
+const MAX_TEXT = 1024
+const KINDS: readonly SandboxSubjectKind[] = ['vst3', 'ofx', 'extension', 'browser-source']
+const KNOWN_FIELDS = new Set(['id', 'kind', 'name', 'vendor', 'signer', 'binaryHash', 'trust', 'network', 'dataRoots', 'grants', 'quarantine', 'memoryLimitMb'])
+
+export interface SandboxStore {
+  version: 1
+  subjects: SandboxSubject[]
+  knownContainers: string[]
+  [extra: string]: unknown
+}
+
+function isObj(v: unknown): v is Record<string, unknown> { return typeof v === 'object' && v !== null && !Array.isArray(v) }
+function text(v: unknown): string | undefined { return typeof v === 'string' && v.length > 0 && v.length <= MAX_TEXT && !v.includes('\0') ? v : undefined }
+function roots(v: unknown, grants: boolean): string[] {
+  if (!Array.isArray(v)) return []
+  const out = v.slice(0, MAX_ROOTS_PER_SUBJECT)
+    .map((p) => (typeof p === 'string' ? normalizeWinPath(p) : null))
+    .filter((p): p is string => p !== null && !(grants && isDriveRoot(p)))
+  return uniq(out)
+}
+
+function normalizeSubject(raw: unknown): SandboxSubject | null {
+  if (!isObj(raw)) return null
+  const id = text(raw.id)
+  const binaryHash = typeof raw.binaryHash === 'string' && raw.binaryHash.length <= 128 && /^[\x21-\x7e]+$/.test(raw.binaryHash) ? raw.binaryHash : undefined
+  const kind = KINDS.find((k) => k === raw.kind)
+  if (!id || !binaryHash || !kind) return null
+  const extra: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(raw)) if (!KNOWN_FIELDS.has(k) && k !== '__proto__') extra[k] = v
+  const trust: TrustLevel = raw.trust === 'trusted' ? 'trusted' : raw.trust === 'blocked' ? 'blocked' : 'sandboxed'
+  const net = isObj(raw.network) && raw.network.binaryHash === binaryHash ? { binaryHash } : null
+  let quarantine: Quarantine | null = null
+  if (raw.quarantine !== null && raw.quarantine !== undefined) {
+    const q = raw.quarantine
+    quarantine = isObj(q) && (q.reason === 'crash' || q.reason === 'violation')
+      ? { reason: q.reason, at: text(q.at) ?? '', detail: text(q.detail) ?? '' }
+      : { reason: 'violation', at: '', detail: 'unreadable quarantine record' }
+  }
+  const s: SandboxSubject = {
+    ...extra,
+    id,
+    kind,
+    name: text(raw.name) ?? id,
+    vendor: text(raw.vendor),
+    signer: text(raw.signer),
+    binaryHash,
+    trust,
+    network: net,
+    dataRoots: roots(raw.dataRoots, false),
+    grants: roots(raw.grants, true),
+    quarantine,
+    memoryLimitMb: typeof raw.memoryLimitMb === 'number' ? clampMemory(raw.memoryLimitMb) : DEFAULT_MEMORY_LIMIT_MB,
+  }
+  if (s.vendor === undefined) delete s.vendor
+  if (s.signer === undefined) delete s.signer
+  return s
+}
+
+/** Subjects from a stored array or store object (or its JSON text). Duplicated ids: the first entry wins. */
+export function normalizeSubjects(json: unknown): SandboxSubject[] {
+  const data = parseBounded(json)
+  const list = Array.isArray(data) ? data : isObj(data) && Array.isArray(data.subjects) ? data.subjects : []
+  const seen = new Set<string>()
+  const out: SandboxSubject[] = []
+  for (const raw of list.slice(0, MAX_SUBJECTS)) {
+    const s = normalizeSubject(raw)
+    if (!s || seen.has(s.id)) continue
+    seen.add(s.id)
+    out.push(s)
+  }
+  return out
+}
+
+/** Whole store; unknown top-level fields are kept. Garbage in = an empty store (every plugin is re-found as Sandboxed). */
+export function normalizeStore(json: unknown): SandboxStore {
+  const data = parseBounded(json)
+  const extra: Record<string, unknown> = {}
+  if (isObj(data)) for (const [k, v] of Object.entries(data)) if (k !== 'version' && k !== 'subjects' && k !== 'knownContainers' && k !== '__proto__') extra[k] = v
+  const known = isObj(data) && Array.isArray(data.knownContainers)
+    ? uniq(data.knownContainers.slice(0, MAX_KNOWN_CONTAINERS).filter((n): n is string => typeof n === 'string' && CONTAINER_NAME.test(n)))
+    : []
+  return { ...extra, version: 1, subjects: normalizeSubjects(data), knownContainers: known }
+}
+
+function parseBounded(json: unknown): unknown {
+  if (typeof json !== 'string') return json
+  if (json.length > MAX_STORE_CHARS) return null
+  try { return JSON.parse(json) } catch { return null }
 }
 
 /**

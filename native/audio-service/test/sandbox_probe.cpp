@@ -4,6 +4,7 @@
 //   read <path>            open + read a file directly
 //   broker <path>          ask the broker (control pipe) and read through the returned handle
 //   net <port>             TCP connect to 127.0.0.1:<port>
+//   socket                 WSAStartup + socket() only (no traffic)
 //   spawn                  start a child process (this exe, mode noop)
 //   handle <hex>           read through a handle value the host leaked
 //   open-parent <pid>      OpenProcess(VM_READ) on the host
@@ -67,6 +68,15 @@ int wmain(int argc, wchar_t** argv) {
         int r = connect(s, (sockaddr*)&a, sizeof a);
         closesocket(s); WSACleanup();
         return r == 0 ? kWorked : kBlocked;
+    }
+    if (mode == L"socket") {
+        // Can this token create a TCP socket at all? No address is contacted.
+        WSADATA w; if (WSAStartup(MAKEWORD(2, 2), &w)) return kBlocked;
+        SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        bool ok = s != INVALID_SOCKET;
+        if (ok) closesocket(s);
+        WSACleanup();
+        return ok ? kWorked : kBlocked;
     }
     if (mode == L"spawn") {
         wchar_t self[MAX_PATH]; GetModuleFileNameW(nullptr, self, MAX_PATH);

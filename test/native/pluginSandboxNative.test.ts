@@ -23,5 +23,11 @@ test('plugin sandbox: hostile probe blocked under Sandboxed, controls work unsan
     'T1 sandboxed read of secret file blocked', 'T1 sandboxed direct read of granted file blocked', 'T2 broker grants file in granted folder',
     'T2 broker refuses secret', 'T2 broker refuses .. traversal', 'T2 broker refuses deny root inside a grant', 'T3 sandboxed loopback connect blocked',
     'T4 sandboxed child process blocked', 'T5 sandboxed leaked handle unusable', 'T6 sandboxed OpenProcess(host) blocked', 'T7 sandboxed 512 MB over 256 MB cap blocked',
+    // RH-2b: network-allowed mode, binary integrity, stale containers.
+    'T3 LPAC + internetClient cannot create a socket', 'T3 network-allowed mode (AppContainer + internetClient) can create a socket',
+    'T1 network-allowed mode: read of secret file blocked', 'T6 network-allowed mode: OpenProcess(host) blocked', 'T4 network-allowed mode: child process blocked',
+    "sha256File matches the FIPS 180-2 'abc' vector", 'launches when the host exe hash matches', 'launcher refuses a host exe whose hash differs',
+    'control: the tampered exe itself runs without a hash check', 'launcher refuses a malformed expected hash',
+    'removeStaleContainers deletes only remembered names not kept', 'stale container gone, kept container still there',
   ]) assert.ok(out.includes(`PASS ${part}`), `ran and passed: ${part}`)
 })

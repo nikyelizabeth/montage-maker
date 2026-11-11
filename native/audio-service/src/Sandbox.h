@@ -19,6 +19,10 @@
 #include <userenv.h>
 #include <objbase.h>
 #include <netfw.h>
+#include <bcrypt.h>
+#ifdef _MSC_VER
+#pragma comment(lib, "bcrypt.lib")  // every includer (plugin host, supervisor, tests) links BCrypt for sha256File
+#endif
 
 #include <cstdint>
 #include <cwctype>
@@ -48,6 +52,10 @@ struct LaunchRequest {
     // (not to ALL RESTRICTED APPLICATION PACKAGES or this container's SID) are refused.
     bool lessPrivileged = true;
     std::vector<HANDLE> inherit;       // the only handles the child may inherit (must be inheritable)
+    // SHA-256 of the host exe (64 hex chars, any case) as registered at approval time. Non-empty = the exe is opened
+    // deny-write/deny-delete, hashed through that handle and kept locked until the process exists; any mismatch or
+    // malformed value refuses the launch (closes swap-after-approval). Empty = not checked (test-only callers).
+    std::wstring expectedSha256;
 };
 
 struct Launched {
@@ -57,6 +65,48 @@ struct Launched {
 };
 
 inline std::wstring lastErr(const wchar_t* what, DWORD e = GetLastError()) { return std::wstring(what) + L" failed (" + std::to_wstring(e) + L")"; }
+inline std::wstring lower(std::wstring s) { for (auto& c : s) c = (wchar_t)towlower(c); return s; }
+
+// SHA-256 (BCrypt, lower-case hex) of everything readable from an open file handle, from offset 0. Empty on error.
+inline std::wstring sha256Handle(HANDLE h) {
+    LARGE_INTEGER zero{};
+    if (!SetFilePointerEx(h, zero, nullptr, FILE_BEGIN)) return L"";
+    BCRYPT_ALG_HANDLE alg = nullptr; BCRYPT_HASH_HANDLE hash = nullptr;
+    if (!BCRYPT_SUCCESS(BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0))) return L"";
+    std::wstring out;
+    if (BCRYPT_SUCCESS(BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0))) {
+        std::vector<BYTE> buf(1 << 16);
+        bool ok = true;
+        for (;;) {
+            DWORD got = 0;
+            if (!ReadFile(h, buf.data(), (DWORD)buf.size(), &got, nullptr)) { ok = false; break; }
+            if (got == 0) break;
+            if (!BCRYPT_SUCCESS(BCryptHashData(hash, buf.data(), got, 0))) { ok = false; break; }
+        }
+        BYTE digest[32];
+        if (ok && BCRYPT_SUCCESS(BCryptFinishHash(hash, digest, sizeof digest, 0))) {
+            static const wchar_t* hx = L"0123456789abcdef";
+            for (BYTE b : digest) { out += hx[b >> 4]; out += hx[b & 15]; }
+        }
+        BCryptDestroyHash(hash);
+    }
+    BCryptCloseAlgorithmProvider(alg, 0);
+    return out;
+}
+
+inline std::wstring sha256File(const std::wstring& path) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return L"";
+    std::wstring s = sha256Handle(h);
+    CloseHandle(h);
+    return s;
+}
+
+inline bool isSha256Hex(const std::wstring& s) {
+    if (s.size() != 64) return false;
+    for (wchar_t c : s) if (!iswxdigit(c)) return false;
+    return true;
+}
 
 // AppContainer SID for a container name; creates the profile when missing. Caller frees with FreeSid.
 inline PSID containerSid(const std::wstring& name, std::wstring& err) {
@@ -70,6 +120,34 @@ inline PSID containerSid(const std::wstring& name, std::wstring& err) {
 }
 
 inline void removeContainer(const std::wstring& name) { DeleteAppContainerProfile(name.c_str()); }
+
+// Windows cannot enumerate one app's AppContainer profiles, so the policy store remembers every container name it ever
+// launched (policy.ts staleContainerNames). Deletes each remembered name that is not in `keep`; only names in Mirage's
+// own "MontageMirage." namespace are ever touched. Returns the names it deleted (or that were already gone).
+inline std::vector<std::wstring> removeStaleContainers(const std::vector<std::wstring>& remembered, const std::vector<std::wstring>& keep) {
+    std::vector<std::wstring> removed;
+    for (const auto& n : remembered) {
+        if (n.rfind(L"MontageMirage.", 0) != 0 || n.size() > 64) continue;
+        bool kept = false;
+        for (const auto& k : keep) if (k == n) { kept = true; break; }
+        if (kept) continue;
+        HRESULT hr = DeleteAppContainerProfile(n.c_str());
+        if (SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) || hr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)) removed.push_back(n);
+    }
+    return removed;
+}
+
+// True when a profile with this name exists (derives the SID and checks the profile folder resolves).
+inline bool containerExists(const std::wstring& name) {
+    PSID sid = nullptr;
+    if (FAILED(DeriveAppContainerSidFromAppContainerName(name.c_str(), &sid)) || !sid) return false;
+    LPWSTR sidStr = nullptr; PWSTR folder = nullptr;
+    bool ok = ConvertSidToStringSidW(sid, &sidStr) && SUCCEEDED(GetAppContainerFolderPath(sidStr, &folder));
+    if (folder) CoTaskMemFree(folder);
+    if (sidStr) LocalFree(sidStr);
+    FreeSid(sid);
+    return ok;
+}
 
 // Read+execute for one container SID on a Mirage-owned directory (inherited by its files). Never call on user folders.
 inline bool grantContainerReadExecute(const std::wstring& dir, PSID sid, std::wstring& err) {
@@ -122,6 +200,17 @@ inline bool launch(const LaunchRequest& r, Launched& out, std::wstring& err) {
     for (HANDLE h : r.inherit) {
         DWORD f = 0;
         if (!h || !GetHandleInformation(h, &f) || !(f & HANDLE_FLAG_INHERIT)) { err = L"handle list entry is not an inheritable handle"; return false; }
+    }
+    // Binary integrity: the lock handle (share READ only: no writer, no rename/delete) is held until CreateProcess
+    // returned, so the image that is mapped is the one that was hashed.
+    struct Lock { HANDLE h = INVALID_HANDLE_VALUE; ~Lock() { if (h != INVALID_HANDLE_VALUE) CloseHandle(h); } } exeLock;
+    if (!r.expectedSha256.empty()) {
+        if (!isSha256Hex(r.expectedSha256)) { err = L"expected host hash is not a SHA-256 hex string"; return false; }
+        exeLock.h = CreateFileW(r.exePath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (exeLock.h == INVALID_HANDLE_VALUE) { err = lastErr(L"open host exe for hashing"); return false; }
+        std::wstring got = sha256Handle(exeLock.h);
+        if (got.empty()) { err = L"hashing the host exe failed"; return false; }
+        if (got != lower(r.expectedSha256)) { err = L"host exe hash does not match the approved binary"; return false; }
     }
 
     PSID sid = nullptr;
@@ -234,8 +323,6 @@ struct BrokerPolicy {
     std::vector<std::wstring> grantRoots;  // absolute "X:\..." folders
     std::vector<std::wstring> denyRoots;   // checked first
 };
-
-inline std::wstring lower(std::wstring s) { for (auto& c : s) c = (wchar_t)towlower(c); return s; }
 
 // "X:\a\b" form of the final path of an open handle, lower-cased; empty if not a local drive path.
 inline std::wstring finalPathOf(HANDLE h) {

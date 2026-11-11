@@ -1,17 +1,15 @@
-# CODEX-REPORT: DAW-GAP-MT1-meter-engine
+# CODEX-REPORT: RH-2b-sandbox-hash-network-cleanup
 
 Agent: claude-opus
 Result: done
 
-Journey status: no journey stage changes (native engine + protocol only; no UI consumer yet — MT2).
+Journey status: no journey stage changes (native launcher + shared policy only; nothing in the app launches plugins yet).
 
-Own-code BS.1770-4 / EBU R128 meter (native/audio-service/src/Loudness.h: M/S/I/LRA, 4x true peak) fed by a lock-free master
-tap (MeterTap.h; the audio thread only copies its output, whole blocks dropped and counted under back-pressure). Protocol 11:
-loudnessTap / loudnessRead / loudnessReset and `loudness` in the meters event.
-Tech 3341 cases 1-5 max error 0.055 LU (also 44.1/96/192 kHz), Tech 3342 LRA cases 1-4 error 0.000 LU, true peak 10 cases max
-0.006 dB; FFmpeg ebur128 cross-check meets the same expectations. QUIET soak 120 s @128: analysis off 0 misses / 0 overruns,
-analysis on 0 / 0, 0 tap drops.
-Tests: npm test 3782 (3779 pass, 0 fail, 3 skipped); test:native 83 (82 pass, 0 fail, 1 skipped); test:rt and test:loudness
-ALL PASSED; typecheck, build, build:native ok.
-Manager: delete planning/QUIET (finished; move was refused).
-Full report: planning/reports/DAW-GAP-MT1-meter-engine.md.
+Plugin sandbox gaps closed: host-exe SHA-256 check in `launch` (BCrypt, exe locked deny-write until the process exists, mismatch refused);
+network allow measured — LPAC cannot create sockets even with internetClient, so network-allowed plugins run plain AppContainer +
+internetClient (`LaunchPolicy.lessPrivileged`), which reaches loopback (documented gap, follow-up 3519c) while file/child/host-process
+containment holds (asserted); stale container cleanup (`staleContainerNames`/`rememberContainerNames` + native `removeStaleContainers`);
+hostile-input store normaliser (`normalizeStore`/`normalizeSubjects`).
+Tests: policy 16/16; mm-sandbox-test ALL PASSED; npm test 3789 (3786 pass, 0 fail, 3 skipped); test:native 83 (82 pass, 0 fail,
+1 skipped); typecheck, build, build:native ok; MAP regenerated.
+Full report: planning/reports/RH-2b-sandbox-hash-network-cleanup.md.
