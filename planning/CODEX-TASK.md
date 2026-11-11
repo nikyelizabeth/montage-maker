@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-11T13:15Z by claude-opus)
-Last commit: de835140 (this task's commit follows: real-device Scarlett runs + report)
+Last commit: 521d7c2c RESEARCH-codec-sources-noprop-dll-scarlett: item 39 on the real Scarlett ... partial (Claude)
 Done: CP1 real-device part (NOT quiet), CP4 report; CP1 QUIET repeat, CP2, CP3 blocked -> 3514ec3c
 Next action: none in this task; follow-up planning/queue/3514ec3c-RESEARCH-codec-sources-noprop-dll-quiet-scarlett.md
 Failing: none
