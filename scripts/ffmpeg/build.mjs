@@ -17,7 +17,7 @@ import {
   writeFileSync,
   rmSync
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
@@ -112,7 +112,7 @@ async function download(url, dest, expectSha) {
   }
   console.log(`download ${url}`)
   // Some hosts (GitLab) refuse the default Node user agent with 406.
-  const res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'montage-mirage-ffmpeg-build/1.0 (curl-compatible)', Accept: '*/*' } })
+  const res = await fetch(url, { redirect: 'follow', headers: { 'User-Agent': 'curl/8.5.0', Accept: '*/*' } })
   if (!res.ok || !res.body) {
     throw new Error(`download failed ${res.status} ${url}`)
   }
@@ -176,7 +176,8 @@ function extractFfmpeg(versions, downloads) {
   }
   mkdirSync(srcDir, { recursive: true })
   // Prefer tar.exe (Windows 10+) for .tar.xz
-  const r = spawnSync('tar', ['-xf', ff.path, '-C', srcDir], { encoding: 'utf8', windowsHide: true })
+  // Run inside srcDir with a bare file name: GNU tar (Git/MSYS) reads "C:\..." as a remote host.
+  const r = spawnSync('tar', ['-xf', basename(ff.path)], { cwd: srcDir, encoding: 'utf8', windowsHide: true })
   if (r.status !== 0) {
     console.error(r.stderr || r.stdout || 'tar extract failed')
     return false
