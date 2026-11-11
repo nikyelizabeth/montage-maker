@@ -11,10 +11,12 @@ import type { WorkspaceMode } from '../../../shared/workspaceMode'
 import { homeHoverController, type HoverTarget } from '../hover/hoverPreview'
 import { getMonitor, monitorGain } from '../preview/monitor'
 import { mediaUrl } from '../util'
-import { Button, IconButton } from '../ui'
+import { Button, IconButton, Tooltip } from '../ui'
+import { Icon } from './icons'
 import { Menu } from './Menu'
 import { ContextMenu } from './ContextMenu'
 import { ConfirmDialog } from './JobsCleanup'
+import { packHomeCardBadges, type HomeCardBadge } from './homeCardBadges'
 import { homeCardMenuItems, homeCardProtectState, type HomeCardProtectState } from './homeCardMenu'
 
 const KIND_COLOR: Record<WorkspaceMode, string> = { music: 'var(--accent-2)', combined: 'var(--brand-text-violet)', video: 'var(--hub-video-chip)' }
@@ -22,10 +24,29 @@ const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
 /** Display / rename title: project files without extension; other paths keep a simple stem. */
 const stem = (f: string): string => (/\.(montage\.)?json$/i.test(baseName(f)) ? projectNameOf(f) : baseName(f).replace(/\.[^.]+$/, ''))
 
-/** Cover of a recent project: the picture, a skeleton while covers are still being read, else the plain tile. */
-export function RecentThumb({ cover, loading }: { cover?: string; loading: boolean }): React.JSX.Element {
+/**
+ * Cover of a recent project: the picture when known; locked stays plain black; unlocked without a cover
+ * gets a neutral placeholder with the project-type icon (never a blank black box).
+ */
+export function RecentThumb({
+  cover,
+  loading,
+  kind = 'video',
+  locked = false
+}: {
+  cover?: string
+  loading: boolean
+  kind?: WorkspaceMode
+  locked?: boolean
+}): React.JSX.Element {
+  if (locked) return <span className="hub-recent-thumb hub-recent-blank" aria-hidden />
   if (cover) return <img className="hub-recent-thumb" src={cover} alt="" />
-  return <span className={`hub-recent-thumb hub-recent-blank${loading ? ' hub-recent-loading' : ''}`} aria-hidden />
+  if (loading) return <span className="hub-recent-thumb hub-recent-blank hub-recent-loading" aria-hidden />
+  return (
+    <span className="hub-recent-thumb hub-recent-blank hub-recent-placeholder" aria-hidden data-hub="preview-placeholder">
+      <Icon name={kind} size={28} />
+    </span>
+  )
 }
 
 export interface HubRecentCardProps {
@@ -222,6 +243,25 @@ export function HubRecentCard({
   const still = locked ? undefined : cover
   const src = playUrl ? (playUrl.startsWith('data:') || playUrl.startsWith('media:') || playUrl.startsWith('blob:') ? playUrl : mediaUrl(playUrl)) : null
 
+  const kindLabel = /\.montage\.json$/i.test(file)
+    ? RECENT_KIND_LABEL[kind]
+    : baseName(file).split('.').pop()?.toUpperCase() ?? ''
+  const badges: HomeCardBadge[] = []
+  if (kindLabel) badges.push({ id: 'kind', label: kindLabel, tone: 'kind' })
+  if (health) {
+    const healthLabel = health.tone === 'ok' ? `✓ ${health.label}` : `⚠ ${health.label}`
+    badges.push({ id: 'health', label: healthLabel, title: health.label, tone: health.tone })
+  }
+  if (protect === 'locked' || protect === 'unlocked') {
+    badges.push({
+      id: 'lock',
+      label: protect === 'locked' ? 'Locked' : 'Protected',
+      title: protect === 'locked' ? 'Locked' : 'Password protected',
+      tone: 'lock'
+    })
+  }
+  const packed = packHomeCardBadges(badges, 2)
+
   return (
     <li className="hub-recent-item" data-hub-locked={locked ? '1' : undefined} data-hub-protect={protect}>
       <button /* qa-ui-allow: Home project card tile (preview + meta), a layout surface not a plain button */
@@ -235,7 +275,7 @@ export function HubRecentCard({
         onKeyDown={onCardKeyDown}
       >
         <span className="hub-recent-frame">
-          <RecentThumb cover={still} loading={!locked && coversLoading} />
+          <RecentThumb cover={still} loading={!locked && coversLoading} kind={kind} locked={locked} />
           {src && (
             kind === 'combined' ? (
               <video ref={(n) => { mediaRef.current = n }} className={`hub-recent-play${playing ? ' on' : ''}`} src={src} muted={false} playsInline preload="none" aria-hidden />
@@ -243,19 +283,43 @@ export function HubRecentCard({
               <audio ref={(n) => { mediaRef.current = n }} src={src} preload="none" aria-hidden />
             )
           )}
-          <span className="hub-kind-badge" style={{ '--hub-kind': KIND_COLOR[recentKind(recentMeta, file)] } as React.CSSProperties}>
-            {/\.montage\.json$/i.test(file) ? RECENT_KIND_LABEL[recentKind(recentMeta, file)] : baseName(file).split('.').pop()?.toUpperCase() ?? ''}
+          <span className="hub-recent-badges" data-hub="badge-row" style={{ '--hub-kind': KIND_COLOR[kind] } as React.CSSProperties}>
+            {packed.visible.map((b) => {
+              const tip = b.title ?? b.label
+              const cls =
+                b.tone === 'kind'
+                  ? 'hub-card-badge hub-kind-badge'
+                  : b.tone === 'lock'
+                    ? 'hub-card-badge hub-lock-badge'
+                    : `hub-card-badge hub-health-badge tone-${b.tone}`
+              const chip = (
+                <span
+                  className={cls}
+                  data-hub={b.tone === 'kind' ? 'kind-badge' : b.tone === 'lock' ? 'lock-badge' : 'health-badge'}
+                  data-tone={b.tone === 'ok' || b.tone === 'warn' || b.tone === 'info' ? b.tone : undefined}
+                  title={tip}
+                >
+                  {b.label}
+                </span>
+              )
+              return tip.length > 18 ? (
+                <Tooltip key={b.id} text={tip}>
+                  {chip}
+                </Tooltip>
+              ) : (
+                <span key={b.id} className="hub-card-badge-wrap">
+                  {chip}
+                </span>
+              )
+            })}
+            {packed.moreLabel && packed.moreTitle && (
+              <Tooltip text={packed.moreTitle}>
+                <span className="hub-card-badge hub-badge-more" data-hub="badge-more" title={packed.moreTitle}>
+                  {packed.moreLabel}
+                </span>
+              </Tooltip>
+            )}
           </span>
-          {health && (
-            <span className={`hub-health-badge tone-${health.tone}`} data-hub="health-badge" data-tone={health.tone}>
-              {health.tone === 'ok' ? `✓ ${health.label}` : `⚠ ${health.label}`}
-            </span>
-          )}
-          {(protect === 'locked' || protect === 'unlocked') && (
-            <span className="hub-lock-badge" data-hub="lock-badge" title={protect === 'locked' ? 'Locked' : 'Password protected'}>
-              {protect === 'locked' ? 'Locked' : 'Protected'}
-            </span>
-          )}
         </span>
         {!renaming && <span className="hub-recent-name">{stem(file)}</span>}
         <span className="hub-recent-meta">{recentMetaLine(recentMeta, file, Date.now())}</span>
