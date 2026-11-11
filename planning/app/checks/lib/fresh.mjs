@@ -164,8 +164,13 @@ export async function startFresh(opts = {}) {
       await send('Page.bringToFront')
       // The real OS cursor may rest over the window (hover): park a synthetic pointer outside the content first.
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
-      await wait(500)
+      // A run with MM_TEST_WINDOW_SIZE + MM_TEST_DPR pins the viewport for the shot: at a fractional scale the OS window frame rounds the content size
+      // (2057x1158 or 2052x1157 for 1366x768@150, expected 2049x1152), so the shot size drifted per machine/placement.
+      const pin = /^(\d+)x(\d+)$/.exec(opts.env?.MM_TEST_WINDOW_SIZE ?? '') && Number(opts.env?.MM_TEST_DPR) > 0 ? [0, ...opts.env.MM_TEST_WINDOW_SIZE.split('x'), opts.env.MM_TEST_DPR] : null
+      if (pin) await send('Emulation.setDeviceMetricsOverride', { width: Number(pin[1]), height: Number(pin[2]), deviceScaleFactor: Number(pin[3]), mobile: false })
+      await wait(pin ? 700 : 500)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+      if (pin) await send('Emulation.clearDeviceMetricsOverride')
       writeFileSync(file, Buffer.from(s.result.data, 'base64'))
       return file
     }, 20000)

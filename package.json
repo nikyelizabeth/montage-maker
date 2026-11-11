@@ -17,6 +17,7 @@
     "qa:ui:2": "node scripts/qa-ui/run.mjs --shard=2/4",
     "qa:ui:3": "node scripts/qa-ui/run.mjs --shard=3/4",
     "qa:ui:4": "node scripts/qa-ui/run.mjs --shard=4/4",
+    "qa:ui:size": "node scripts/qa-ui/png-size.mjs",
     "test:changed": "node scripts/test-changed.mjs",
     "drill:crash": "node --import ./test/ts-hooks.mjs scripts/drill/run.ts",
     "drill:restore": "node --import ./test/ts-hooks.mjs --test test/restoreDrill.test.ts",
