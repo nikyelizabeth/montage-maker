@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-11 by Claude)
-Last commit: (this commit) FIX-QA-1.6.9-qa-ui-source-blockers CP1-4
-Done: CP1 (aria-label + CSS initial; axe rows gone), CP2 (top bar fits at 1366@100, 12 rows refreshed), CP3 (design:check 0 excess), CP4 (player reached via nav tab), full npm test 3863 tests / 0 fail
-Next action: restore stray baselines (node planning/app/restore-baselines.mjs), run pr matrix without update (run_in_background + wait-qa-ui), fix any remaining row, write report, set Status
-Failing: pr matrix earlier had 1 layout row (uiScale 150 needed Accessibility tab; now under Appearance, harness regex fixed, not yet re-run)
-Files in progress (uncommitted): test/ui/baselines (stray rewrites from the full --update-baselines run)
+Last commit: 0065743a FIX-QA-1.6.9-qa-ui-source-blockers baselines
+Done: CP1-CP5; qa:ui pr PASS blocking 0; full npm test 0 fail
+Next action: none (task done); QA-1.6.9b can re-run
+Failing: none blocking (2 medium music-left-panel visual rows 1366@100, pre-existing)
+Files in progress (uncommitted): none of mine
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: FIX-QA-1.6.9-qa-ui-source-blockers
 Release: 1.6.9
