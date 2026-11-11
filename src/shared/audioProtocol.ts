@@ -20,8 +20,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
  * Version7 adds retry-safe MIDI input leases/acknowledgements; version6 peers retain prior requests.
  * Version9 (DAW-ASIO2) adds `deviceControlPanel` (the open ASIO driver's own settings window).
+ * Version10 (DAW-ASIO2c) adds `measureRoundTrip` (§5) and the optional `outputChannelStart` of `openDevice` (§4).
  */
-export const PROTOCOL_VERSION = 9
+export const PROTOCOL_VERSION = 10
+/** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
+export const ROUND_TRIP_CHUNK_FRAMES = 8000
+/** Test hook: the largest simulated cable delay of `openNullDevice` (`loopbackDelayFrames`). */
+export const MAX_LOOPBACK_DELAY_FRAMES = 4096
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -72,6 +77,11 @@ export type AudioRequest =
   | { type: 'debugUnplug'; id: number; plugged: boolean }
   /** DAW-ASIO2 (v9): shows the open ASIO driver's settings window; the device is re-read afterwards. */
   | { type: 'deviceControlPanel'; id: number }
+  /**
+   * DAW-ASIO2c (v10): without `offset` plays the round-trip impulse once on the open output pair and records input 1 for
+   * impulse + 1 s, then replies with the first chunk; with `offset` returns a further chunk of that last recording.
+   */
+  | { type: 'measureRoundTrip'; id: number; offset?: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
   | ({ type: 'transport'; id: number } & TransportAction)
@@ -92,7 +102,8 @@ export type AudioRequest =
   /** Rate of `transportState` events while playing; 0 = off. Default 30. Coalesced in the service; never touches the audio thread. */
   | { type: 'setTransportReports'; id: number; hz: number }
   /** Device-free clock: no audio device is opened; a fixed-rate clock drives the engine (silent). `manual` (test hooks only) = it only moves with `advanceNull`. */
-  | { type: 'openNullDevice'; id: number; sampleRate: number; bufferFrames: number; manual?: boolean }
+  /** `loopbackDelayFrames` (test hooks only, DAW-ASIO2c): input 1 = output 1 delayed by that many frames for measureRoundTrip. */
+  | { type: 'openNullDevice'; id: number; sampleRate: number; bufferFrames: number; manual?: boolean; loopbackDelayFrames?: number }
   /** Test hook (`--test-hooks`, manual null clock): advance the clock by `frames`, exactly. */
   | { type: 'advanceNull'; id: number; frames: number }
   /** Offline mix to a file: shape fixed now, implemented by DAW-B8 (the service answers "not implemented"). */
@@ -233,7 +244,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
 const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
 /** DAW-D16b: longest real-time bounce the service arms (30 minutes at the highest rate). */
@@ -382,12 +393,13 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   selfTest: [],
   listBackends: [],
   listDevices: ['backend'],
-  openDevice: ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames'],
+  openDevice: ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames', 'outputChannelStart'],
   closeDevice: [],
   getDeviceState: [],
   testTone: ['on'],
   debugUnplug: ['plugged'],
   deviceControlPanel: [],
+  measureRoundTrip: ['offset'],
   setGraph: ['graph'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
   setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo'],
@@ -399,7 +411,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   getTransportState: [],
   setClockMaster: ['master'],
   setTransportReports: ['hz'],
-  openNullDevice: ['sampleRate', 'bufferFrames', 'manual'],
+  openNullDevice: ['sampleRate', 'bufferFrames', 'manual', 'loopbackDelayFrames'],
   advanceNull: ['frames'],
   renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events', 'instruments'],
   getSecurity: [],
@@ -585,7 +597,10 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'openNullDevice':
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
       if (!BUFFER_SIZES.includes(m['bufferFrames'] as never)) return bad('unsupported buffer size')
+      if (m['loopbackDelayFrames'] !== undefined && !whole(m['loopbackDelayFrames'], 0, MAX_LOOPBACK_DELAY_FRAMES)) return bad('loopback delay out of range')
       return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
+    case 'measureRoundTrip':
+      return m['offset'] === undefined || whole(m['offset'], 0, 192_000 + 64 + 4096) ? null : bad('offset out of range')
     case 'advanceNull':
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
     case 'renderOffline':

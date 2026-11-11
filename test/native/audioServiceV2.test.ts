@@ -945,6 +945,83 @@ test('null device (manual clock): position advances exactly, for any buffer size
   assert.deepEqual(positions, [14801, 14801, 14801], 'same result for every buffer size')
 })
 
+// DAW-ASIO2c §5: the round trip is measured by the real service path (impulse out, input 1 recorded on the audio thread) and
+// correlated in main with findRoundTrip. The null device's test-hook cable returns the impulse after exactly the injected delay.
+async function readRoundTrip(c: Raw): Promise<{ rate: number; samples: Float32Array }> {
+  const first = await c.req({ type: 'measureRoundTrip' })
+  assert.ok(first.ok, first.error ?? '')
+  const total = Number(first.result!['frames'])
+  const out = new Float32Array(total)
+  let r = first.result!
+  for (;;) {
+    const off = Number(r['offset']), n = Number(r['count'])
+    const bytes = Buffer.from(String(r['data']), 'base64')
+    assert.equal(bytes.length, n * 4)
+    out.set(new Float32Array(bytes.buffer, bytes.byteOffset, n), off)
+    if (off + n >= total || n === 0) break
+    const next = await c.req({ type: 'measureRoundTrip', offset: off + n })
+    assert.ok(next.ok, next.error ?? '')
+    r = next.result!
+  }
+  return { rate: Number(first.result!['sampleRate']), samples: out }
+}
+
+test('measureRoundTrip (DAW-ASIO2c): null device with a simulated cable measures exactly the injected delay; no cable = no loopback', { skip }, async () => {
+  const { findRoundTrip, makeImpulse, NO_LOOPBACK } = await import('../../src/shared/audioRoundTrip')
+  const impulse = makeImpulse(64)
+  for (const delay of [0, 37, 480]) {
+    const c = await new Raw().start(['--test-hooks'])
+    try {
+      await c.hello(PROTOCOL_VERSION)
+      assert.ok((await c.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true, loopbackDelayFrames: delay })).ok)
+      const { rate, samples } = await readRoundTrip(c)
+      assert.equal(rate, 48000)
+      assert.equal(samples.length, 48000 + 64, 'impulse + 1 s')
+      let maxDiff = 0
+      for (let i = 0; i < 64; i++) maxDiff = Math.max(maxDiff, Math.abs(samples[delay + i]! - impulse[i]!))
+      assert.ok(maxDiff < 1e-6, `native impulse = makeImpulse(64) (max diff ${maxDiff})`)
+      const r = findRoundTrip(impulse, samples)
+      assert.deepEqual(r.ok ? r.samples : r, delay)
+    } finally {
+      await c.close()
+    }
+  }
+  const c = await new Raw().start(['--test-hooks'])
+  try {
+    await c.hello(PROTOCOL_VERSION)
+    const none = await c.req({ type: 'measureRoundTrip' })
+    assert.ok(!none.ok && /no device or clock is open/.test(String(none.error)))
+    assert.ok(!(await c.req({ type: 'measureRoundTrip', offset: 0 })).ok, 'nothing recorded yet')
+    assert.ok((await c.req({ type: 'openNullDevice', sampleRate: 44100, bufferFrames: 512, manual: true })).ok)
+    const { samples } = await readRoundTrip(c)
+    assert.equal(samples.length, 44100 + 64)
+    assert.equal(samples.every((x) => x === 0), true, 'no cable: silence comes back')
+    assert.deepEqual(findRoundTrip(impulse, samples), { ok: false, error: NO_LOOPBACK })
+  } finally {
+    await c.close()
+  }
+  const plain = await new Raw().start()
+  try {
+    await plain.hello(PROTOCOL_VERSION)
+    const o = await plain.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, loopbackDelayFrames: 10 })
+    assert.ok(!o.ok && /test hooks are off/.test(String(o.error)), 'the simulated cable is a test hook')
+    // Paced null clock (product path, real time): the measurement waits for the audio thread; silence -> no loopback.
+    assert.ok((await plain.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    const { samples } = await readRoundTrip(plain)
+    assert.equal(samples.length, 48000 + 64)
+    assert.deepEqual(findRoundTrip(impulse, samples), { ok: false, error: NO_LOOPBACK })
+    const v9 = await new Raw().start()
+    try {
+      await v9.hello(9)
+      assert.match(String((await v9.req({ type: 'measureRoundTrip' })).error), /needs protocol 10/)
+    } finally {
+      await v9.close()
+    }
+  } finally {
+    await plain.close()
+  }
+})
+
 test('manual null clock and advanceNull need --test-hooks; a null clock cannot be opened over a running one without reset', { skip }, async () => {
   const c = await new Raw().start()
   try {

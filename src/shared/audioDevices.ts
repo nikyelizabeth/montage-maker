@@ -81,6 +81,23 @@ export interface DeviceChoice {
   inputId?: string
   sampleRate: number
   bufferFrames: number
+  /** DAW-ASIO2c §4: first channel of the output stereo pair (even; ASIO only). Absent = 0 (the first pair). */
+  outputChannelStart?: number
+}
+
+/** Largest output pair start (the service lists at most 32 channel names). */
+export const MAX_OUTPUT_CHANNEL_START = 30
+
+/** True for a valid saved/requested output pair start: an even index 0..30, and non-zero only on ASIO. */
+export function validOutputChannelStart(v: unknown, backend: BackendId): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_OUTPUT_CHANNEL_START && v % 2 === 0 && (v === 0 || backend === 'asio')
+}
+
+/** Stereo pairs of the OPEN driver's output channel names for Settings › Audio ("Out 1 / Out 2"); a last odd channel stands alone. */
+export function outputPairs(names: readonly string[]): { start: number; label: string }[] {
+  const out: { start: number; label: string }[] = []
+  for (let i = 0; i < names.length && i <= MAX_OUTPUT_CHANNEL_START; i += 2) out.push({ start: i, label: i + 1 < names.length ? `${names[i]} / ${names[i + 1]}` : names[i]! })
+  return out
 }
 
 export type DeviceStateName = 'closed' | 'open' | 'disconnected'
@@ -105,6 +122,8 @@ export interface DeviceState {
   controlPanel?: boolean
   /** DAW-ASIO2 §9: set by main when an ASIO driver failed and WASAPI was opened instead; the saved choice stays ASIO. */
   asioFallback?: string
+  /** DAW-ASIO2c §4: first channel of the open output pair (0 = first pair). */
+  outputChannelStart?: number
 }
 
 export const CLOSED_STATE: DeviceState = { state: 'closed', sampleRate: 0, bufferFrames: 0, xruns: 0, outputLatencyMs: null, inputLatencyMs: null, tone: false }
@@ -202,15 +221,17 @@ export const xrunsSince = (start: number, now: number): number => Math.max(0, no
 /** Validates an open request. Unknown fields are rejected. `reported` = the sizes the chosen output device reported. */
 export function validateChoice(v: unknown, reported?: readonly number[] | 'any'): Checked<DeviceChoice> {
   if (!isPlain(v)) return bad('choice is not an object')
-  const allowed = ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames']
+  const allowed = ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames', 'outputChannelStart']
   if (Object.keys(v).some((k) => !allowed.includes(k))) return bad('unexpected field')
   if (!isBackendId(v['backend'])) return bad('unknown backend')
   if (!validDeviceId(v['outputId'])) return bad('bad output device id')
   if (v['inputId'] !== undefined && !validDeviceId(v['inputId'])) return bad('bad input device id')
   if (typeof v['sampleRate'] !== 'number' || !SAMPLE_RATES.includes(v['sampleRate'])) return bad('unsupported sample rate')
   if (!validBufferSize(v['bufferFrames'], reported)) return bad('unsupported buffer size')
+  if (v['outputChannelStart'] !== undefined && !validOutputChannelStart(v['outputChannelStart'], v['backend'])) return bad('output channel start must be an even channel index (ASIO only)')
   const out: DeviceChoice = { backend: v['backend'], outputId: v['outputId'], sampleRate: v['sampleRate'], bufferFrames: v['bufferFrames'] }
   if (typeof v['inputId'] === 'string') out.inputId = v['inputId']
+  if (typeof v['outputChannelStart'] === 'number' && v['outputChannelStart'] > 0) out.outputChannelStart = v['outputChannelStart']
   return { ok: true, value: out }
 }
 
@@ -278,7 +299,9 @@ export function resolveChoice(saved: DeviceChoice | undefined, backends: Backend
     usedFallback = true
     notices.push(`${out.name} does not offer a ${was}-frame buffer; using ${bufferFrames} frames. Your saved choice is kept.`)
   }
-  return { choice: { backend, outputId: out.id, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames }, notices, usedFallback }
+  // §4: the saved output pair is kept for the same ASIO driver; the driver refuses a pair it does not have at open.
+  const pair = saved && saved.backend === backend && saved.outputId === out.id && saved.outputChannelStart ? { outputChannelStart: saved.outputChannelStart } : {}
+  return { choice: { backend, outputId: out.id, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames, ...pair }, notices, usedFallback }
 }
 
 /** Defensive read of a `deviceState` event or `getDeviceState` result. */
@@ -302,6 +325,7 @@ export function parseDeviceState(v: unknown): DeviceState {
   if (typeof v['reason'] === 'string') out.reason = v['reason'].slice(0, 120)
   if (typeof v['sampleRateChangedTo'] === 'number' && Number.isFinite(v['sampleRateChangedTo'])) out.sampleRateChangedTo = v['sampleRateChangedTo']
   if (v['controlPanel'] === true) out.controlPanel = true
+  if (typeof v['outputChannelStart'] === 'number' && Number.isInteger(v['outputChannelStart']) && v['outputChannelStart'] >= 0 && v['outputChannelStart'] <= MAX_OUTPUT_CHANNEL_START) out.outputChannelStart = v['outputChannelStart']
   if (typeof v['asioFallback'] === 'string') out.asioFallback = v['asioFallback'].slice(0, 240)
   return out
 }

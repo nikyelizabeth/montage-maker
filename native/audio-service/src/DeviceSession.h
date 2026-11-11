@@ -8,6 +8,8 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <thread>
+#include <vector>
 
 namespace mmdev
 {
@@ -154,4 +156,88 @@ inline juce::String resetReason (bool restarted, const Snapshot& was, const Snap
     if (now.inLatency != was.inLatency || now.outLatency != was.outLatency) return "driver reset: latency changed";
     return "driver reset";
 }
+
+// §4 channel choice (DAW-ASIO2c): the open output pair. `start` is the first channel of a stereo pair (even, ASIO only,
+// below the driver's output channel count); a driver with one channel left at `start` opens that one. Empty error = ok.
+inline juce::String outputPair (int start, int outputCount, juce::BigInteger& outs)
+{
+    outs.clear();
+    if (outputCount < 1) return "the output device has no channels";
+    if (start < 0 || (start % 2) != 0 || start >= outputCount) return "output channel pair not available on this driver";
+    outs.setRange (start, std::min (2, outputCount - start), true);
+    return {};
+}
+
+// §5 measured round trip (DAW-ASIO2c). The impulse is makeImpulse(64) of src/shared/audioRoundTrip.ts, computed by the same
+// formula (double, stored as float); test/native/audioServiceV2.test.ts compares the recorded impulse with the TS one.
+constexpr int kImpulseLength = 64;
+constexpr int kRoundTripTail = 4096; // frames allowed past impulse + 1 s
+constexpr int kMaxLoopbackDelay = 4096; // test hook: simulated cable on the null device
+
+inline void roundTripImpulse (float (&out)[kImpulseLength])
+{
+    const double pi = 3.14159265358979323846;
+    for (int i = 0; i < kImpulseLength; ++i)
+    {
+        const double w = 0.5 - 0.5 * std::cos ((2.0 * pi * i) / (kImpulseLength - 1));
+        const uint32_t h = (uint32_t) ((uint64_t) i * 2654435761ull);
+        const double sign = (h % 3u) == 0u ? -1.0 : 1.0;
+        out[i] = (float) (0.5 * w * sign);
+    }
+}
+
+// One measurement: plays the impulse once on the open output pair and records input channel 1 for impulse + 1 s.
+// Control thread: prepare() (allocates; only while idle), arm(), finished(), disarm(). Audio thread: begin()/step()/end() —
+// atomics and writes into the preallocated buffers only (no locks, IPC, disk or allocation). disarm() waits for a running
+// callback to leave step() so buffers are never touched by both threads.
+class RoundTripCapture
+{
+public:
+    // `loopbackDelay` >= 0 (test hook, null device only): input 1 is output 1 delayed by that many frames (a simulated cable).
+    void prepare (int frames, int loopbackDelay)
+    {
+        roundTripImpulse (imp);
+        total = std::max (kImpulseLength, frames);
+        rec.assign ((size_t) total, 0.0f);
+        loop = std::max (-1, std::min (kMaxLoopbackDelay, loopbackDelay));
+        played.assign (loop >= 0 ? (size_t) total : 0, 0.0f);
+        pos = 0;
+        done.store (false, std::memory_order_relaxed);
+    }
+    void arm() noexcept { armed.store (true, std::memory_order_seq_cst); }
+    bool finished() const noexcept { return done.load (std::memory_order_acquire); }
+    void disarm() noexcept
+    {
+        armed.store (false, std::memory_order_seq_cst);
+        while (busy.load (std::memory_order_seq_cst)) std::this_thread::yield();
+    }
+    const std::vector<float>& recording() const noexcept { return rec; }
+    int frames() const noexcept { return total; }
+
+    // Audio thread, once per callback: true while a measurement runs (then step() is called for every frame, end() after).
+    bool begin() noexcept
+    {
+        busy.store (true, std::memory_order_seq_cst);
+        if (armed.load (std::memory_order_seq_cst) && ! done.load (std::memory_order_relaxed)) return true;
+        busy.store (false, std::memory_order_release);
+        return false;
+    }
+    // Records one input frame (channel 1) and returns the sample to play on outputs 1 + 2 (the impulse, then silence).
+    float step (float input) noexcept
+    {
+        if (pos >= total) return 0.0f;
+        const float o = pos < kImpulseLength ? imp[pos] : 0.0f;
+        if (loop >= 0) { played[(size_t) pos] = o; input = pos >= loop ? played[(size_t) (pos - loop)] : 0.0f; }
+        rec[(size_t) pos] = input;
+        if (++pos == total) done.store (true, std::memory_order_release);
+        return o;
+    }
+    void end() noexcept { busy.store (false, std::memory_order_release); }
+
+private:
+    float imp[kImpulseLength] = {};
+    std::vector<float> rec, played;
+    int total = 0, pos = 0, loop = -1;
+    std::atomic<bool> armed { false }, busy { false }, done { false };
+};
 } // namespace mmdev

@@ -48,7 +48,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 9;
+constexpr int kProtocolVersion = 10;
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -88,6 +88,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "measureRoundTrip") return 10;
     if (t == "deviceControlPanel") return 9;
     if (t == "bounceArm" || t == "bounceRead") return 8;
     if (t == "midiInputLease" || t == "midiInputAck" || t == "instrumentPrepare" || t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return 7;
@@ -377,6 +378,7 @@ struct Choice
 {
     juce::String backend, outputId, inputId;
     int sampleRate = 0, bufferFrames = 0;
+    int outputChannelStart = 0; // DAW-ASIO2c §4: first channel of the output pair (ASIO only; 0 elsewhere)
 };
 
 struct Request
@@ -400,6 +402,8 @@ struct Request
     juce::String backend;
     bool flag = false;
     Choice choice;
+    int loopbackDelay = -1;     // openNullDevice test hook (DAW-ASIO2c): simulated cable, -1 = none
+    int64_t roundTripOffset = -1; // measureRoundTrip: -1 = measure now, else read the last recording from this frame
     // DAW-B3
     mmrt::GraphSpec graph;
     int64_t atSample = -1;
@@ -451,7 +455,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return "";
     if (t == "hello") return "version";
     if (t == "listDevices") return "backend";
-    if (t == "openDevice") return "backend,outputId,inputId,sampleRate,bufferFrames";
+    if (t == "openDevice") return "backend,outputId,inputId,sampleRate,bufferFrames,outputChannelStart";
     if (t == "testTone") return "on";
     if (t == "debugUnplug") return "plugged";
     if (t == "setGraph") return "graph";
@@ -462,7 +466,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "renderBlocks") return "sampleRate,frames,blockSize";
     if (t == "setClockMaster") return "master";
     if (t == "setTransportReports") return "hz";
-    if (t == "openNullDevice") return "sampleRate,bufferFrames,manual";
+    if (t == "openNullDevice") return "sampleRate,bufferFrames,manual,loopbackDelayFrames";
+    if (t == "measureRoundTrip") return "offset"; // DAW-ASIO2c (protocol 10)
     if (t == "advanceNull") return "frames";
     if (t == "renderOffline") return "sampleRate,startSample,lengthSamples,format,bitDepth,dither,seed,events,instruments";
     if (t == "loadClip") return "handle,sampleRate,frames";
@@ -828,6 +833,16 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! intIn (obj->getProperty ("bufferFrames"), 1, 100000, i) || std::find (std::begin (kBufferSizes), std::end (kBufferSizes), (int) i) == std::end (kBufferSizes)) { error = "unsupported buffer size"; return false; }
         out.bufferFrames = (int) i;
         if (obj->hasProperty ("manual")) { if (! obj->getProperty ("manual").isBool()) { error = "bad manual flag"; return false; } out.manual = (bool) obj->getProperty ("manual"); }
+        if (obj->hasProperty ("loopbackDelayFrames"))
+        {
+            if (! intIn (obj->getProperty ("loopbackDelayFrames"), 0, mmdev::kMaxLoopbackDelay, i)) { error = "loopback delay out of range"; return false; }
+            out.loopbackDelay = (int) i;
+        }
+        return true;
+    }
+    if (t == "measureRoundTrip")
+    {
+        if (obj->hasProperty ("offset") && ! intIn (obj->getProperty ("offset"), 0, 192000 + mmdev::kImpulseLength + mmdev::kRoundTripTail, out.roundTripOffset)) { error = "offset out of range"; return false; }
         return true;
     }
     if (t == "advanceNull")
@@ -1009,6 +1024,13 @@ bool validateRequest (const juce::var& v, Request& out, juce::String& error)
         out.choice.inputId = obj->hasProperty ("inputId") ? obj->getProperty ("inputId").toString() : juce::String();
         out.choice.sampleRate = (int) (double) sr;
         out.choice.bufferFrames = (int) (double) bf;
+        if (obj->hasProperty ("outputChannelStart")) // DAW-ASIO2c §4: even, below 32 (the driver's count is checked at open)
+        {
+            int64_t s = 0;
+            if (! intIn (obj->getProperty ("outputChannelStart"), 0, mmdev::kMaxChannelNames - 2, s) || (s % 2) != 0) { error = "output channel start must be an even channel index"; return false; }
+            if (s != 0 && out.choice.backend != "asio") { error = "choosing output channels is ASIO only"; return false; }
+            out.choice.outputChannelStart = (int) s;
+        }
     }
     else if (! validateEngineRequest (obj, t, out, error))
         return false;
@@ -1623,11 +1645,65 @@ public:
             rt->setDriven (false);
         }
         nullOpen = nullManual = nullFallback = false;
+        nullLoopback = -1;
     }
 
-    void startNull (int rate, int bufferFrames, bool manualClock, bool fallback)
+    // ---- DAW-ASIO2c §5: measured round trip. Plays the impulse once on the open output pair and records input 1 for impulse
+    // + 1 s (RoundTripCapture: lock-free on the audio thread). Main correlates the recording (findRoundTrip in audioRoundTrip.ts).
+    // Control thread only; it waits here (a manual null clock is advanced by this thread instead). ----
+    std::string measureRoundTrip()
+    {
+        if (! isOpen() && ! nullOpen) return "no device or clock is open";
+        if (rec.isRecording()) return "recording is running";
+        const int rate = isOpen() ? lastSr : nullRate;
+        roundTrip.disarm();
+        roundTrip.prepare (mmdev::kImpulseLength + rate, isNull() ? nullLoopback : -1);
+        roundTripRate = rate;
+        roundTripValid = false;
+        roundTrip.arm();
+        if (isNullManual()) advance (roundTrip.frames() + std::max (nullBuf, 1));
+        else
+        {
+            const auto deadline = juce::Time::getMillisecondCounter() + 2500u + (uint32_t) (1000.0 * roundTrip.frames() / std::max (1, rate));
+            while (! roundTrip.finished() && juce::Time::getMillisecondCounter() < deadline)
+            {
+                Sleep (5);
+                if (needsMessagePump())
+                {
+                    MSG m;
+                    for (int i = 0; i < 64 && PeekMessageW (&m, nullptr, 0, 0, PM_REMOVE); ++i)
+                        if (m.message != WM_QUIT) { TranslateMessage (&m); DispatchMessageW (&m); }
+                }
+            }
+        }
+        const bool ok = roundTrip.finished();
+        roundTrip.disarm();
+        if (! ok) return "the device did not run the measurement (no audio callbacks)";
+        roundTripValid = true;
+        return {};
+    }
+
+    // Up to 8000 frames of the last recording from `offset` (a reply stays under the 64 KiB JSON limit), float32 base64.
+    juce::var roundTripChunk (int64_t offset)
+    {
+        auto o = makeObject();
+        const auto& r = roundTrip.recording();
+        const int64_t total = roundTripValid ? (int64_t) roundTrip.frames() : 0;
+        const int64_t from = std::min (std::max<int64_t> (0, offset), total);
+        const int64_t take = std::min<int64_t> (8000, total - from);
+        put (o, "frames", (juce::int64) total);
+        put (o, "sampleRate", roundTripRate);
+        put (o, "offset", (juce::int64) from);
+        put (o, "count", (juce::int64) take);
+        put (o, "data", take > 0 ? juce::Base64::toBase64 (r.data() + from, (size_t) take * 4) : juce::String()); // little-endian float32
+        return o;
+    }
+    bool hasRoundTrip() const { return roundTripValid; }
+
+    void startNull (int rate, int bufferFrames, bool manualClock, bool fallback, int loopbackDelay = -1)
     {
         stopNull();
+        nullLoopback = fallback ? -1 : loopbackDelay;
         nullRate = rate;
         nullBuf = bufferFrames;
         nullManual = manualClock;
@@ -1871,7 +1947,8 @@ public:
         // discrete channels. Verified headless with the null device only; real multichannel hardware is untested.
         const int nIn = c.inputId.isNotEmpty() ? std::min (mmrec::kMaxDeviceInputs, d->getInputChannelNames().size()) : 0;
         if (nOut < 1) return "the output device has no channels";
-        outs.setRange (0, nOut, true);
+        if (asio) { if (const auto e = mmdev::outputPair (c.outputChannelStart, d->getOutputChannelNames().size(), outs); e.isNotEmpty()) return e; } // §4
+        else outs.setRange (0, nOut, true); // WASAPI: unchanged (first pair)
         if (nIn > 0) ins.setRange (0, nIn, true);
         juce::String note;
         if (asio)
@@ -2018,6 +2095,8 @@ public:
             if (il > 0 && choice.inputId.isNotEmpty()) put (s, "inputLatencyMs", std::round (il * 10000.0 / sr) / 10.0);
             if (lastSr != choice.sampleRate) put (s, "sampleRateChangedTo", lastSr);
             if (openAsioDevice() != nullptr && device->hasControlPanel()) put (s, "controlPanel", true);
+            // DAW-ASIO2c §4: the first channel of the open output pair (the active output bitmask's lowest bit).
+            put (s, "outputChannelStart", std::max (0, device->getActiveOutputChannels().findNextSetBit (0)));
         }
         put (s, "tone", toneOn.load());
         put (s, "nullClock", nullOpen);
@@ -2191,6 +2270,10 @@ public:
         int off = 0;
         const int nInRec = std::min (nIn, mmrec::kMaxDeviceInputs);
         const float* inOff[mmrec::kMaxDeviceInputs];
+        // DAW-ASIO2c §5: while a round-trip measurement runs, outputs 1 + 2 carry only the impulse (mix, monitor and tone are
+        // muted so nothing else reaches the loopback cable) and input 1 is recorded. Atomics + preallocated buffers only.
+        const bool measuring = roundTrip.begin();
+        const float* in0 = nIn > 0 ? in[0] : nullptr;
         const auto midiCallbackNs = hostNowNs();
         midiOutputAnchor.publish ((int64_t) midi.outputClock(), midiCallbackNs, true);
         midiAnchorValid.store (true, std::memory_order_release);
@@ -2220,7 +2303,8 @@ public:
                 const float t = toneGain > 0.0f ? toneGain * (float) std::sin (phase) : 0.0f;
                 phase += inc;
                 if (phase > 2.0 * juce::MathConstants<double>::pi) phase -= 2.0 * juce::MathConstants<double>::pi;
-                const float l = mixL[i] + t, r = mixR[i] + t;
+                float l = mixL[i] + t, r = mixR[i] + t;
+                if (measuring) l = r = roundTrip.step (in0 != nullptr ? in0[off + i] : 0.0f);
                 for (int c = 0; c < nOut; ++c)
                 {
                     if (out[c] == nullptr) continue;
@@ -2231,6 +2315,7 @@ public:
             }
             off += m;
         }
+        if (measuring) roundTrip.end();
         if (op > outPeak.load()) outPeak = op;
         // Position report for the control thread: three relaxed atomic stores, no waiting (seqlock, see RtEngine.h).
         clockSnap.publish (rt->publishedPlayhead(), hostNowNs(), rt->publishedPlaying());
@@ -2280,6 +2365,10 @@ private:
     std::atomic<int> nullInCh { 0 };
     std::atomic<bool> nullInRestart { false };
     int64_t nullInPos = 0; // written only by the thread that drives the null clock
+    int nullLoopback = -1; // DAW-ASIO2c test hook: simulated cable delay for measureRoundTrip (-1 = none: silence comes back)
+    mmdev::RoundTripCapture roundTrip;
+    int roundTripRate = 0;
+    bool roundTripValid = false;
     int devIn = 0;
     std::thread recWriter;
     std::atomic<bool> recWriterStop { false };
@@ -3052,14 +3141,23 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "openNullDevice")
         {
-            if (req.manual && ! engine.testHooks) reply = replyError (req.id, "test hooks are off");
+            if ((req.manual || req.loopbackDelay >= 0) && ! engine.testHooks) reply = replyError (req.id, "test hooks are off");
             else if (engine.isOpen()) reply = replyError (req.id, "a device is open");
             else if (const auto retired = retireInstruments(); ! retired.empty()) reply = replyError (req.id, retired);
             else
             {
-                engine.startNull (req.sampleRate, req.bufferFrames, req.manual, false);
+                engine.startNull (req.sampleRate, req.bufferFrames, req.manual, false, req.loopbackDelay);
                 reply = replyOk (req.id, engine.state());
             }
+        }
+        else if (req.type == "measureRoundTrip") // DAW-ASIO2c §5: no offset = measure now; offset = read the last recording
+        {
+            if (req.roundTripOffset < 0)
+            {
+                const auto e = engine.measureRoundTrip();
+                reply = e.empty() ? replyOk (req.id, engine.roundTripChunk (0)) : replyError (req.id, e);
+            }
+            else reply = engine.hasRoundTrip() ? replyOk (req.id, engine.roundTripChunk (req.roundTripOffset)) : replyError (req.id, "no round-trip recording");
         }
         else if (req.type == "advanceNull")
         {

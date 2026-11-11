@@ -1,56 +1,42 @@
-﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) FIX-DAW-ASIO2b-settings-audio-review
-Done: 1, 2, 3, 4, 5, 6, 7, 8, 9 (no change needed), 10 (recorded), 11 (partial: DOM assertion; dialog shot not possible within Owns), 12, 13, 14
-Next action: none; leftovers in planning/queue-hold/3513b1b-POLISH-audio-setup-v5.md; manager sign-off
+﻿## STATE (updated 2026-11-11T00:00 by claude-opus)
+Last commit: (this commit) DAW-ASIO2c cp1
+Done: cp1 (native measureRoundTrip v10 + null loopback hook, exact 0/37/480); cp5 native+TS validation part (outputChannelStart, outputPair mask, fake-device test)
+Next action: cp2 main `audio:measureRoundTrip` + storage in profile settings, then cp3 compensation, cp4 UI, cp5 UI select
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: FIX-DAW-ASIO2b-settings-audio-review
+Id: DAW-ASIO2c-roundtrip-action-and-channel-choice
 Release: 1.6.11
 Lane: A
 Size: medium
-Depends: UIREVIEW-DAW-ASIO2b-settings-audio
-Owns: native/audio-service/src/DeviceSession.h, native/audio-service/src/Main.cpp (ASIO paths only), native/audio-service/test/device_test.cpp, src/shared/audioDevices.ts, src/main/audioDevices.ts, src/renderer/src/components/music/AudioDeviceSetup.tsx, src/renderer/src/store/audioDriverSettings.ts, test/asioDevices.test.ts, test/native/audioAsioNative.test.ts, docs/spec/2026-11-09-asio-integration.md, docs/help/music/devices.md (+ images), planning/app/checks, planning/reports
-Must-not-touch: WASAPI behaviour (parity), release/publish scripts, saved project format (G4), RtEngine render path, release builds' JUCE_ASIO=0, any baseline, planning/reports/fidelity/SIGNOFF.md
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/asioDevices.test.ts (+ any renderer test that covers AudioDeviceSetup); harness `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/asio2b-audio-settings.mjs` at 1366x768 and 1440x900; full npm test + npm run build before the last commit (CSS/token rule, manager 2026-11-10 00:50)
+Depends: DAW-ASIO2b-real-driver-roundtrip-channels-shots (3513b, done as partial: report planning/reports/DAW-ASIO2b-real-driver-roundtrip-channels-shots.md)
+Owns: native/audio-service/src/Main.cpp (device/null-device paths only), native/audio-service/src/DeviceSession.h, native/audio-service/test/device_test.cpp, src/shared/audioProtocol.ts (one new request), src/shared/audioDevices.ts, src/shared/audioRoundTrip.ts, src/shared/music/recording.ts (compensation source only), src/main/audioDevices.ts, src/main/audioIpc.ts + src/preload/index.ts (one route), src/renderer/src/components/music/AudioDeviceSetup.tsx, test/audioRoundTrip.test.ts, test/asioDevices.test.ts, test/recording.test.ts, test/audioProtocolV2.test.ts, test/native/audioAsioNative.test.ts, test/native/audioServiceV2.test.ts, docs/spec/2026-11-09-asio-integration.md, docs/help/music/devices.md (+ images), planning/app/checks, planning/reports
+Must-not-touch: WASAPI open path behaviour (parity), RtEngine render path, release/publish scripts, saved PROJECT format (G4), release builds' JUCE_ASIO=0
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/audioRoundTrip.test.ts test/asioDevices.test.ts test/recording.test.ts test/audioProtocolV2.test.ts; test/native/audioServiceV2.test.ts + audioAsioNative.test.ts + audioDeviceSessionNative.test.ts; full npm test + npm run test:native + npm run build before the last commit
 
 # Goal
-Fix the differences found by UIREVIEW-DAW-ASIO2b-settings-audio (report: planning/reports/UIREVIEW-DAW-ASIO2b-settings-audio.md) in Music studio â€º Audio device setup. No behaviour change: same settings, same engine requests, same saved values. This is the single fix round (review-loop cap, CURRENT-RULES 2026-11-10 04:20): what is left afterwards goes to queue-hold (visual polish v5), not another review.
+Finish spec Â§5 (measured round trip as a real action) and the Â§4 channel CHOICE that DAW-ASIO2b left as facts only. Internal ASIO stays internal (planning/legal/ASIO-STATUS.md).
 
-## Platform fit
-- Reuses: shared Select, Button, help "?" popover / tooltip, notice/status components and tokens from docs/design-system/.
-- Registers: nothing new (no new commands).
-- Specialised: audio device facts list stays specific to this dialog.
-- Tests: asio2b-audio-settings harness (31 assertions) must stay green; add assertions for rows 1, 2, 7.
-- New shared pattern?: no. If a needed shared control is missing, stop and record it in the report (do not build a one-off).
+# Checkpoints
+1. Native capture request (protocol 10, `measureRoundTrip`, no fields): with an open device (any backend) the service plays `makeImpulse()` (same 64-sample pattern as src/shared/audioRoundTrip.ts; put the pattern in one place native can read, e.g. a constant table checked by a test) on output 1+2 once, records input channel 1 for impulse + 1 s, and replies with the recorded samples (float, max 1 s + 4096 frames at the open rate) or an error. RT thread: only lock-free writes into a preallocated buffer; no IPC/disk/locks on the audio thread. Done when: test/native/audioServiceV2.test.ts (null device with a test-hook injected loopback delay, e.g. `--test-hooks` + `loopbackDelayFrames` on openNullDevice) gets the recording back and `findRoundTrip` measures exactly the injected delay (0, 37, 480); without the hook the null device returns silence â†’ "no loopback signal found".
+2. Main + storage: `audio:measureRoundTrip` runs the request, calls `findRoundTrip`, stores with `storeRoundTrip` in the PROFILE's app settings (key `audio.roundTrips`, normalized with `normalizeRoundTrips`; settings field, not project format) keyed by backend + driver + buffer + rate; failure stores nothing. Never during an open take (refuse with a clear message). Done when: a DeviceController test with a scripted service stores on success, stores nothing on "no loopback", refuses during a take.
+3. Compensation: recording uses `compensationSource(findMeasured(...), reported)`; latencyIndicator label shows "Measured" or "Reported". Done when: test/recording.test.ts covers both + none.
+4. UI: Settings â€º Audio "Round-trip latency" row shows "Measured: X ms (date)" or "Reported: X ms" or "not measured"; secondary-tier button "Measure round tripâ€¦" (shared Button) with a short ? popover: "Connect output 1 to input 1 with a cable, turn monitoring off, then measure." Error text "No loopback signal found. Connect output 1 to input 1 and try again." Done when: harness check (extend planning/app/checks/asio2b-audio-settings.mjs) clicks it on the null/WASAPI device, sees the honest no-loopback message, every theme at 1366x768 shot and read.
+5. Channel choice (Â§4): `openDevice` optional `outputChannelStart` (even index, ASIO only, < channel count) and saved-choice field of the same name (per profile, validated; absent = 0); Settings â€º Audio "Output channels" becomes a shared Select of stereo pairs from the open driver's names (default first pair). Inputs stay "all inputs open, first input = recording default". Done when: fake-device native test opens the chosen pair (active output bitmask), TS validation test refuses odd/out-of-range values, WASAPI unchanged (parity test).
+6. Real hardware: if the owner connected a loopback cable on the Scarlett Solo 3rd gen, run the measurement in QUIET mode via a new `npm run test:asio:real` variant; else write "untested (no loopback cable)" in the matrix. Report + log; queue the UI review `3513ba1-UIREVIEW-DAW-ASIO2c-settings-audio.md` (template planning/templates/UIREVIEW-TEMPLATE.md).
 
-## Checkpoints (each: re-shoot with the existing harness, Read the new shots yourself, compare with the old shot, fill the table in the report)
-1. **Duplicate heading (medium).** Keep one title "Audio device setup" (sentence case). Remove the in-body "Audio Device Setup" heading (or, if the dialog title lives outside Owns, keep the dialog title and drop the in-body one). Move "Refresh devices" to the title row or the status row. Done when: shots show exactly one heading; harness asserts one heading.
-2. **Explanation paragraphs (medium).** Owner 2026-11-08 02:29. Move to a "?" popover/tooltip on the related control (or the help page docs/help/music/devices.md): "Applies to live playback ...", "While a track is armed or monitoring ...", Test tone sentence, MIDI Inputs/Outputs paragraphs, "MIDI recording controls are not available yet ...". Status/notice messages stay. Done when: no paragraph longer than one short line remains in the dialog body; each moved text reachable via "?"/tooltip or the help page; harness asserts the "?" exists and the text is gone from the body.
-3. **Shared controls (medium).** Replace raw `<select>` (Driver, Output device, Input device, Sample rate, Buffer size, Preview conversion quality, Recording buffer) and raw buttons (Refresh devices, Test tone, Driver settingsâ€¦, Use WASAPI, MIDI Connect/Disconnect/Refresh) with the shared Select/Button. Keep ids/labels/aria so existing tests and the "ASIO (not available in this build)" disabled option still work. Done when: shots in all 7 themes show design-system controls; disabled Recording buffer still visibly disabled; typecheck + asioDevices tests + harness pass.
-4. **Notice severity (medium).** Buffer-adaptation notice and ASIO fallback notice use the shared warning/info tone, not the error band. Real failures (device lost, open failed with no fallback) keep the error tone. Done when: shots in all 7 themes show warning tone for both notices and text contrast stays readable (HC included).
-5. **Use WASAPI placement (low).** Action button aligned at the end of the notice (or own row), not inside the sentence. Done when: no wrap through the button at 1366 and 1440.
-6. **Status line (low).** "Open: 48000 Hz, 480 frames" as status text/chip, not an input-looking bordered box. Done when: shot shows no text-field look-alike.
-7. **Initial focus (low).** On open, focus goes to the first field (Driver) or the dialog container; no tooltip open on open. Done when: shots show no tooltip on open; harness asserts document.activeElement on open.
-8. **Test tone row wrap (low).** Test tone, Output meter, Input meter laid out consistently at 1366 and 1440 (one row, or a deliberate two-row grid). Done when: both sizes show aligned meters.
-9. **Ellipsis (low).** "Driver settingsâ€¦" with "â€¦". Done when: shot + harness text check.
-10. **Studio/Hardware themes (low).** Verify the harness applies Studio and Hardware before the shot (compare a token value in the DOM). If they intentionally share Mirage dialog tokens, record that in the report; otherwise fix the harness. Done when: report states which, with the DOM value.
-11. **Evidence gap (low).** Add one shot of the real dialog with the ASIO preview state if the dialog can take the test hook without exposing it to users; otherwise record why not. Add a check (DOM text or opened Select listbox shot) showing the "ASIO (not available in this build)" option. Done when: shot/assertion listed in the report.
-12. **Deterministic Dropouts per minute (low).** Harness waits for/fixes the same state before every shot so all themes show the same value. Done when: all new shots agree.
-13. **Long labels (low).** "Input device (list only; monitor off)" -> "Input device" with the qualifier in a tooltip/"?"; same for "Input (monitor off)". Done when: shots show the short label; tooltip text present.
-14. **Keyboard (1 check).** Keyboard-only: Tab through the dialog, focus visible on every control, Esc closes, focus returns to the opener. Done when: harness asserts it at 1366x768.
+# Manager decisions (already made in DAW-ASIO2b)
+- Correlation, storage and the Measured-over-Reported rule are pure and tested (src/shared/audioRoundTrip.ts, test/audioRoundTrip.test.ts 5/5): reuse them, do not re-implement.
+- Round-trip results live in the profile's settings (not the project): no G4 format change.
+- Channel names exist only for the OPEN ASIO driver (listing never loads a driver: ASIO4ALL v2 crashes its host).
+- The ASIO test-hook preview (`Preview ASIO state`, AudioSetupPage test page only) is renderer-only and stays test-only.
+- Real Focusrite USB ASIO baseline (DAW-ASIO2b, QUIET): 44100 Hz / 512 frames, reported 24.1 + 24.1 ms, 0 xruns in 60 s. Never change the driver's rate/buffer in tests; open at its current setting.
+- Agents cannot move files: a QUIET file is ended by writing "ENDED" into it and listing it under "Manager: move" in the report.
 
-## Report
-planning/reports/FIX-DAW-ASIO2b-settings-audio-review.md: difference table (row | before | after | fixed / MISSING-with-reason), shots read (all 7 themes Ã— 1366x768 and 1440x900), test output verbatim. Update docs/help/music/devices.md (+ images via `npm run help:shot`) where text moved to help. No new UIREVIEW after this fix (cap); manager signs off.
-
-## Manager decisions (made by the reviewer, UIREVIEW-DAW-ASIO2b-settings-audio)
-- Verdict FAIL on 4 medium items (1-4); low items are included so the single fix round closes them.
-- Help text moves behind "?"/tooltip/help page, never deleted (keep data/meaning, safest option).
-- Shared Select/Button are required by CURRENT-RULES 2026-11-07 05:05; if a variant is missing in the library, record it, do not create a one-off.
-- No behaviour, saved-value or engine change in this task; 3513ba (round-trip action + channel choice) stays a separate task and builds on the fixed layout.
-- If a styles change is unavoidable outside Owns (shared notice/select tokens), use existing classes first; any out-of-Owns edit is listed under Deviations.
+# Platform fit
+Reuses: shared Button/Select/popover, audioRoundTrip.ts, DeviceController, protocol validators. Registers: none new (Measure is a secondary-tier action inside Settings â€º Audio; if a command is added, register it in src/shared/commands.ts). Specialised: none. New shared pattern: no.

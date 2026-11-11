@@ -188,6 +188,67 @@ void channelNames()
     check (capped[31] == "Line 32", "order kept up to the cap");
     check (mmdev::channelNameList ({}).isEmpty(), "no channels -> empty list");
 }
+
+// DAW-ASIO2c §4: the chosen stereo pair is the active output bitmask the driver is opened with.
+void outputChannelChoice()
+{
+    std::printf ("output channel choice\n");
+    struct Fake4 : FakeAsio
+    {
+        juce::BigInteger openedOuts;
+        juce::StringArray getOutputChannelNames() override { return { "Out 1", "Out 2", "Line 3", "Line 4", "SPDIF L" }; }
+        juce::String open (const juce::BigInteger& i, const juce::BigInteger& o, double sr, int buf) override { openedOuts = o; return FakeAsio::open (i, o, sr, buf); }
+    } d;
+    juce::BigInteger outs;
+    check (mmdev::outputPair (0, d.getOutputChannelNames().size(), outs).isEmpty() && outs.toInteger() == 0b11, "default: first pair");
+    check (mmdev::outputPair (2, d.getOutputChannelNames().size(), outs).isEmpty() && outs.toInteger() == 0b1100, "pair 3/4 -> bits 2 and 3");
+    check (mmdev::openNegotiated (d, 3, outs, 48000, 256, 0, 0).error.isEmpty() && d.openedOuts.toInteger() == 0b1100, "driver opened with the chosen pair");
+    d.close();
+    check (mmdev::outputPair (4, d.getOutputChannelNames().size(), outs).isEmpty() && outs.toInteger() == 0b10000, "a last single channel opens alone");
+    check (mmdev::outputPair (1, 5, outs).isNotEmpty(), "odd start refused");
+    check (mmdev::outputPair (6, 5, outs).isNotEmpty(), "start beyond the driver's channels refused");
+    check (mmdev::outputPair (-2, 5, outs).isNotEmpty(), "negative start refused");
+    check (mmdev::outputPair (0, 0, outs).isNotEmpty(), "no channels refused");
+}
+
+// DAW-ASIO2c §5: the capture plays the impulse once and records input 1; with the simulated cable the impulse comes back at the delay.
+void roundTripCapture()
+{
+    std::printf ("round-trip capture\n");
+    float imp[mmdev::kImpulseLength];
+    mmdev::roundTripImpulse (imp);
+    check (std::abs (imp[0]) < 1e-9f && std::abs (imp[mmdev::kImpulseLength - 1]) < 1e-6f, "raised-cosine window starts and ends at 0");
+    for (int delay : { 0, 37, 480 })
+    {
+        mmdev::RoundTripCapture c;
+        c.prepare (mmdev::kImpulseLength + 1000, delay);
+        check (! c.begin(), "idle until armed");
+        c.arm();
+        std::vector<float> played;
+        int blocks = 0;
+        while (! c.finished() && blocks < 100)
+        {
+            check (c.begin(), "armed -> running");
+            for (int i = 0; i < 256; ++i) played.push_back (c.step (0.25f)); // real input ignored while the cable is simulated
+            c.end();
+            ++blocks;
+        }
+        check (c.finished() && c.frames() == mmdev::kImpulseLength + 1000, "finishes after impulse + tail");
+        check (! c.begin(), "finished -> not running");
+        bool same = true;
+        for (int i = 0; i < mmdev::kImpulseLength; ++i) same = same && played[(size_t) i] == imp[i] && c.recording()[(size_t) (i + delay)] == imp[i];
+        check (same, "impulse played once and recorded at the injected delay");
+        check (played[(size_t) mmdev::kImpulseLength] == 0.0f && c.recording()[0] == (delay == 0 ? imp[0] : 0.0f), "silence around it");
+        c.disarm();
+    }
+    mmdev::RoundTripCapture live;
+    live.prepare (100, -1);
+    live.arm();
+    live.begin();
+    for (int i = 0; i < 100; ++i) live.step ((float) i);
+    live.end();
+    check (live.finished() && live.recording()[99] == 99.0f, "without the hook the real input 1 is recorded");
+}
 } // namespace
 
 #if MM_ASIO_BUILD
@@ -245,6 +306,8 @@ int main (int argc, char** argv)
     openAndRevert();
     driverReset();
     channelNames();
+    outputChannelChoice();
+    roundTripCapture();
     if (failures == 0) std::printf ("ALL PASSED\n");
     return failures == 0 ? 0 : 1;
 }

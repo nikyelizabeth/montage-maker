@@ -19,7 +19,7 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 9)
+  assert.equal(PROTOCOL_VERSION, 10)
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
@@ -28,7 +28,19 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(negotiateVersion(7), 7)
   assert.equal(negotiateVersion(8), 8)
   assert.equal(negotiateVersion(9), 9)
-  assert.equal(negotiateVersion(10), 9)
+  assert.equal(negotiateVersion(10), 10)
+  assert.equal(negotiateVersion(11), 10)
+  // DAW-ASIO2c (v10): measureRoundTrip (optional read offset) and the null device's simulated loopback cable.
+  assert.equal(requiredVersion('measureRoundTrip'), 10)
+  assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1 }).ok, true)
+  assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1, offset: 8000 }).ok, true)
+  assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1, offset: -1 }).ok, false)
+  assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1, frames: 5 }).ok, false)
+  assert.equal(validateRequest({ type: 'openNullDevice', id: 1, sampleRate: 48000, bufferFrames: 256, manual: true, loopbackDelayFrames: 37 }).ok, true)
+  assert.equal(validateRequest({ type: 'openNullDevice', id: 1, sampleRate: 48000, bufferFrames: 256, loopbackDelayFrames: 5000 }).ok, false)
+  assert.equal(validateRequest({ type: 'openDevice', id: 1, backend: 'asio', outputId: 'X', sampleRate: 48000, bufferFrames: 256, outputChannelStart: 2 }).ok, true)
+  assert.equal(validateRequest({ type: 'openDevice', id: 1, backend: 'asio', outputId: 'X', sampleRate: 48000, bufferFrames: 256, outputChannelStart: 3 }).ok, false)
+  assert.equal(validateRequest({ type: 'openDevice', id: 1, backend: 'wasapi-shared', outputId: 'X', sampleRate: 48000, bufferFrames: 256, outputChannelStart: 2 }).ok, false)
   for (const t of ['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead']) assert.equal(requiredVersion(t), 5)
   assert.equal(negotiateVersion(7, 2), 2) // a v2 service
   for (const t of ['renderPull', 'renderCancel', 'captureStart', 'captureRead']) assert.equal(requiredVersion(t), 4)
