@@ -21,3 +21,6 @@ None run (no code changed).
 
 ## Follow-ups
 None. The UIREVIEW task 3511c1 stays dependent on this build.
+
+## Session 2 (2026-11-11, claude-opus)
+Re-checked `SIGNOFF.md`: line 25 still reads `| Verdict | _pending_ (PASS / PASS-with-notes / FAIL) |`. Dependency still not met. Nothing new, so no code work and no follow-up file. This is the second `waiting` on this task, so the runner moves it to queue-hold (rule 2026-11-10 12:18). The manager re-queues it once SIGNOFF has a PASS.

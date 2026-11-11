@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: 2f385732 UIREVIEW-FIX-track-group-headers-music-same-as-video: PASS, no high/medium differences; report (claude-opus)
-Done: none (waiting)
+Last commit: a850c459 UX-export-normal-and-advanced-build: waiting - SIGNOFF.md verdict still pending (claude-opus)
+Done: none (waiting, 2nd session: SIGNOFF.md Verdict still _pending_)
 Next action: once planning/mockups/export-normal-advanced/SIGNOFF.md has a manager PASS verdict, start checkpoint 1 (split ExportSetup into ExportAdvanced + view switch).
 Failing: none (no code run; dependency not met: SIGNOFF verdict _pending_)
 Files in progress (uncommitted): none
