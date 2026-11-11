@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10T17:30 by claude-opus)
-Last commit: (this commit) cp3 lossless temp FFV1 (segments deferred: FFV1 not muxable in .mp4 segment chain; follow-up)
-Done: cp2 (842056fa), cp3 partial (lossless temp only)
-Next action: cp1 packaging per profile in scripts/dist.mjs (vendor/ffmpeg-public-safe, refuse ffmpeg-static, bake profile)
+Last commit: (this commit) cp1 packaging per profile (real public-safe binary blocked: SVT-AV1 download 406)
+Done: cp2 (842056fa), cp3 partial (8c379d40, lossless temp only), cp1 (routing + bake; real binary blocked)
+Next action: cp5 compliance manifest (npm run compliance:manifest), then cp4 export harness per backend
 Failing: none
 Files in progress (uncommitted): none
 

@@ -9,8 +9,10 @@
 // Nothing is uploaded unless a GH_TOKEN is set and `--upload` is passed. See docs/RELEASING.md /
 // docs/DEV-BUILDS.md. A token is never read from, or written to, any file in the repository.
 import { execSync } from 'node:child_process'
-import { existsSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, writeFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { buildConfigFor, distProfile, ffmpegDirFor, FORBIDDEN_PUBLIC_SAFE_PATHS } from './ffmpeg/dist-profile.mjs'
 
 const modeArg = process.argv[2]
 const mode = modeArg === 'stable' ? 'stable' : modeArg === 'private-dev' ? 'private-dev' : 'dev'
@@ -90,11 +92,34 @@ const outDir = mode === 'dev' ? 'dist-dev' : 'dist'
 // A packaged token fails the build. Checked on what gets bundled (out/, package.json) and on the unpacked app; with
 // --upload the app is packaged and checked first without publishing, and only then built again to publish.
 run('node scripts/check-no-tokens.mjs out package.json')
-// Public-safe distribution profile (ARCH-codec-backends-and-build-profiles): every FFmpeg binary that would ship must
-// contain only allow-listed encoders, or packaging stops. Private/stable/dev builds are unchanged.
-if (process.env.MM_BUILD_PROFILE === 'public-safe') {
-  run('node scripts/ffmpeg/audit.mjs --profile public-safe --os win vendor/ffmpeg --optional node_modules/ffmpeg-static')
+// Distribution profile (ARCH-codec-backends-packaging-and-wiring, docs/legal/DISTRIBUTION-PROFILES.md). private:
+// package.json "build" unchanged. public-safe: ships vendor/ffmpeg-public-safe (must exist and pass the encoder audit),
+// leaves out the ffmpeg-static/ffprobe-static binaries, and the profile is baked into the bundle (electron.vite.config
+// define __MM_BUILD_PROFILE__) so the packaged app needs no env var. Packaging stops on any failure.
+const profile = distProfile(process.env)
+let configArg = ''
+if (profile === 'public-safe') {
+  const dir = ffmpegDirFor(profile)
+  if (!existsSync(join(dir, 'ffmpeg.exe')) || !existsSync(join(dir, 'ffprobe.exe'))) {
+    console.error(`public-safe: ${dir}\\ffmpeg.exe and ffprobe.exe are missing. Build them with npm run build:ffmpeg -- --profile public-safe. Nothing was packaged.`)
+    process.exit(1)
+  }
+  run(`node scripts/ffmpeg/audit.mjs --profile public-safe --os win ${dir}`)
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
+  const cfgFile = join(mkdtempSync(join(tmpdir(), 'mm-eb-')), 'electron-builder.public-safe.json')
+  writeFileSync(cfgFile, JSON.stringify(buildConfigFor(pkg.build, profile), null, 2))
+  configArg = ` --config ${JSON.stringify(cfgFile)}`
 }
-run(`npx electron-builder --win --publish never${identity}${signing}`)
+run(`npx electron-builder --win --publish never${configArg}${identity}${signing}`)
 run(`node scripts/check-no-tokens.mjs ${outDir}/win-unpacked`)
-if (upload) run(`npx electron-builder --win --publish always${identity}${signing}`)
+if (profile === 'public-safe') {
+  // What really shipped: the packaged FFmpeg passes the audit and no npm static FFmpeg binary is inside.
+  const resources = join(outDir, 'win-unpacked', 'resources')
+  run(`node scripts/ffmpeg/audit.mjs --profile public-safe --os win ${join(resources, 'ffmpeg')}`)
+  const leaked = FORBIDDEN_PUBLIC_SAFE_PATHS.filter((p) => existsSync(join(resources, p)))
+  if (leaked.length) {
+    console.error(`public-safe: the package still contains ${leaked.join(', ')}. Not published.`)
+    process.exit(1)
+  }
+}
+if (upload) run(`npx electron-builder --win --publish always${configArg}${identity}${signing}`)
