@@ -1,0 +1,95 @@
+<!doctype html>
+<!-- UX-login-keypad-iphone-style mockup. Query: ?state=launch|pad|user|wrong&theme=mirage|light
+     launch = profile tiles only (no keypad) + "Sign in with username and password" pill
+     pad    = after clicking a profile: avatar + name, PIN dots, round frosted keypad on the background, pill buttons
+     wrong  = pad after a wrong PIN (dots shake, message)
+     user   = username + password form (hidden profiles; same verification path as today) -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Login keypad mockup</title>
+<style>
+:root{--brand-a:#ff4f9a;--brand-b:#9b7bff;--bg:#0d0f16;--text:#eef0f6;--muted:#9aa0b4;--accent:#9b7bff;--accent-2:#c4b3ff;--panel:#171a24;--border:#2a2f40;
+  --key-bg:rgba(255,255,255,.14);--key-border:rgba(255,255,255,.22);--key-press:rgba(255,255,255,.38);--pill-bg:rgba(255,255,255,.10)}
+[data-theme=light]{--bg:#f4f5fa;--text:#191c26;--muted:#5d6377;--accent:#7a55f0;--accent-2:#6a45e0;--panel:#fff;--border:#d6d9e4;
+  --key-bg:rgba(20,22,40,.07);--key-border:rgba(20,22,40,.16);--key-press:rgba(20,22,40,.20);--pill-bg:rgba(20,22,40,.06)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.4 'Segoe UI',system-ui,sans-serif;color:var(--text);
+  background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--accent) 14%,var(--bg)),var(--bg) 70%);
+  display:grid;grid-template-rows:22px 1fr auto;overflow:hidden;position:relative}
+.menu{display:flex;gap:14px;padding:2px 10px;font-size:12px;color:var(--muted)}
+.wm{position:absolute;inset:0;display:grid;place-content:center;opacity:.06;pointer-events:none}
+main{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:12px}
+.wordmark{display:flex;flex-direction:column;align-items:center;font-size:28px;letter-spacing:.3em;margin-right:-.3em;font-weight:700}
+.wordmark .m2{font-weight:400;background:linear-gradient(90deg,var(--brand-a),var(--brand-b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.choose{margin:0;color:var(--muted)}
+.tiles{display:flex;gap:12px}
+.tile{width:132px;padding:16px 8px 14px;border:1px solid var(--border);border-radius:12px;background:var(--panel);display:flex;flex-direction:column;align-items:center;gap:4px}
+.tile.sel{border:2px solid var(--accent)}
+.av{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:600;color:#fff;background:linear-gradient(135deg,#c2477e,#9b7bff)}
+.av.g{background:linear-gradient(135deg,#6d7287,#9b7bff)}
+.nm{font-weight:600}.sub{font-size:12px;color:var(--muted)}
+.pill{font:inherit;padding:8px 18px;border-radius:999px;border:1px solid var(--key-border);background:var(--pill-bg);color:var(--text);backdrop-filter:blur(12px)}
+.who{display:flex;flex-direction:column;align-items:center;gap:6px}
+.who .av{width:clamp(64px,9vh,88px);height:clamp(64px,9vh,88px);font-size:30px}
+main{gap:clamp(6px,1.4vh,14px)}
+.who .nm{font-size:18px}
+.lbl{color:var(--muted);font-size:13px}
+.dots{display:flex;gap:16px;margin:4px 0 8px}
+.dots span{width:13px;height:13px;border-radius:50%;border:2px solid var(--text)}
+.dots span.f{background:var(--text)}
+.wrong .dots{transform:translateX(-6px)}
+.msg{min-height:1.4em;color:#ff7a8a;font-size:13px}
+.keypad{--k:clamp(56px,8.6vh,76px);display:grid;grid-template-columns:repeat(3,var(--k));gap:clamp(8px,1.6vh,16px) 22px}
+.key{width:var(--k);height:var(--k);border-radius:50%;border:1px solid var(--key-border);background:var(--key-bg);backdrop-filter:blur(12px);
+  color:var(--text);font:300 28px/1 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.key small{font-size:9px;letter-spacing:.18em;font-weight:600;margin-top:2px;color:var(--muted)}
+.key.press{background:var(--key-press)}
+.key.ctl{background:transparent;border-color:transparent;font-size:22px}
+.key.ok{background:linear-gradient(135deg,var(--brand-a),var(--brand-b));border-color:transparent;color:#10131a;font-weight:700}
+.actions{display:flex;gap:10px;margin-top:6px}
+form{display:flex;flex-direction:column;gap:10px;width:320px}
+input{font:inherit;padding:11px 14px;border-radius:999px;border:1px solid var(--key-border);background:var(--key-bg);color:var(--text)}
+.go{font:inherit;font-weight:700;padding:11px;border:0;border-radius:999px;background:linear-gradient(90deg,var(--brand-a),var(--brand-b));color:#10131a}
+h1{margin:0;font-size:20px;font-weight:600}
+footer{position:relative;display:flex;gap:14px;justify-content:center;color:var(--muted);font-size:11px;padding:0 0 14px}
+</style>
+</head>
+<body>
+<div class="menu"><span>File</span><span>Edit</span><span>View</span><span>Media</span><span>AI</span><span>Tools</span><span>Window</span><span>Help</span></div>
+<div class="wm" aria-hidden="true"><svg width="640" height="640" viewBox="0 0 64 64"><defs><linearGradient id="g0" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient></defs><path d="M5 36 L19 6 L32 27 L45 6 L59 36" fill="none" stroke="url(#g0)" stroke-width="7.5"/></svg></div>
+<main id="main"></main>
+<footer><span>Version 1.6.10</span><span>·</span><span>Profiles are encrypted on this device</span><span>·</span><span id="th">Theme: Mirage</span></footer>
+<script>
+const q = new URLSearchParams(location.search)
+const state = q.get('state') || 'launch'
+const theme = q.get('theme') || 'mirage'
+if (theme === 'light') { document.documentElement.dataset.theme = 'light'; document.getElementById('th').textContent = 'Theme: Light' }
+const brand = `<div class="brand"><svg width="64" height="64" viewBox="0 0 64 64"><defs><linearGradient id="g1" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient></defs><path d="M5 36 L19 6 L32 27 L45 6 L59 36" fill="none" stroke="url(#g1)" stroke-width="7.5"/></svg><span class="wordmark"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div>`
+const keys = [['1',''],['2','ABC'],['3','DEF'],['4','GHI'],['5','JKL'],['6','MNO'],['7','PQRS'],['8','TUV'],['9','WXYZ']]
+const mark = brand.replace(/<span class="wordmark">.*?<\/span><\/span>/, '').replace('width="64" height="64"', 'width="40" height="40"')
+const pad = (filled, wrong) => `${mark}
+<div class="who"><span class="av">N</span><span class="nm">Nicole</span><span class="lbl">Enter your PIN</span></div>
+<div class="${wrong ? 'wrong' : ''}"><div class="dots">${[0,1,2,3].map((i) => `<span class="${i < filled ? 'f' : ''}"></span>`).join('')}</div></div>
+<div class="msg">${wrong ? 'Wrong PIN.' : ''}</div>
+<div class="keypad">${keys.map(([d, l], i) => `<span class="key${!wrong && i === 4 ? ' press' : ''}">${d}<small>${l || '&nbsp;'}</small></span>`).join('')}
+<span class="key ctl" title="Delete">⌫</span><span class="key">0<small>&nbsp;</small></span><span class="key ok">✓</span></div>
+<div class="actions"><span class="pill">Sign in a different way</span><span class="pill">Switch user / Home</span></div>`
+const M = {
+  launch: `${brand}<p class="choose">Choose a profile</p>
+<div class="tiles"><div class="tile sel"><span class="av">N</span><span class="nm">Nicole</span><span class="sub">Last used</span></div>
+<div class="tile"><span class="av" style="background:linear-gradient(135deg,#3f8a6a,#9b7bff)">A</span><span class="nm">Ann</span><span class="sub">Profile</span></div>
+<div class="tile"><span class="av g">G</span><span class="nm">Guest</span><span class="sub">Nothing is kept</span></div></div>
+<span class="pill">Sign in with username and password</span>`,
+  pad: pad(2, false),
+  wrong: pad(0, true),
+  user: `${brand}<h1>Sign in with username and password</h1>
+<form><input placeholder="Username"><input type="password" placeholder="Password" value="xxxxxxxxxx"><button class="go" type="button">Continue</button></form>
+<span class="pill">Back</span>`
+}
+document.getElementById('main').innerHTML = M[state] || M.launch
+</script>
+</body>
+</html>

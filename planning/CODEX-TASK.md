@@ -1,28 +1,31 @@
-﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: 8d2cc195 UX-export-normal-and-advanced (no commit yet for this task)
-Done: cp1 licence docs (FFMPEG-COMPLIANCE, CODEC-LICENSING, DEPENDENCIES); cp3 encoder selection (av1CpuArgs in encoderArgs.ts, codecEncoders av1 = x264+nvenc, hardware.ts libaom fallback, FORMAT_TESTS_VERSION 2); cp4 availability/label/estimate; cp5 test/av1Cpu.test.ts (4 pass, real encode skipped until the build has libsvtav1); typecheck OK
-Next action: follow-up queue/3495ua-FEATURE-av1-cpu-encoder-build.md (get the ffmpeg + SVT-AV1 tarballs, build, ffmpeg:source, copy to vendor/ffmpeg, rerun av1Cpu test, full npm test)
-Failing: build:ffmpeg: "FFmpeg tarball missing" (ffmpeg.org fetch failed)
-Files in progress (uncommitted): none after the commit
+﻿## STATE (updated 2026-11-10T18:10 by claude-opus)
+Last commit: 681d74e0 (before this task)
+Done: 1 (mockup + PNGs, `npm run mockup:shoot`)
+Next action: checkpoints 2-5 — LockScreen stages (tiles first on in-session lock), iPhone keypad CSS, pill buttons; picker "Sign in with username and password" button.
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
-Status: done
-Model: sonnet
-Id: FEATURE-av1-cpu-encoder
-Release: next private build (OWNER DECISION 2026-11-10 16:03)
-Requested: 2026-11-10 16:05
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: UX-login-keypad-iphone-style
+Release: next private build (owner request 2026-11-10 17:21)
+Requested: 2026-11-10 17:23
 Lane: A
+Overlap-ok: yes
 Size: medium
-Depends: none
-Owns: scripts/ffmpeg/ (add SVT-AV1 to the self-build), scripts/ffmpeg/versions.json, src/main/encoderArgs.ts (av1 CPU path), src/shared/exportFormats.ts (AV1 availability text only), docs/legal/FFMPEG-COMPLIANCE.md + docs/CODEC-LICENSING.md + docs/DEPENDENCIES.md (SVT-AV1 entry), tests, planning/reports
-Must-not-touch: other codecs' settings, HEVC (hidden by 3481a00b), packaging identity
+Depends: FIX-double-login-repro-in-app (3495a; same screens â€” run right after it)
+Owns: LockScreen*.tsx / login + profile chooser components, PIN keypad component, their CSS, planning/mockups/login-keypad/ (new), tests, test/ui/baselines (login/lock only), planning/design/DESIGN-DECISIONS.md, planning/reports
+Must-not-touch: unlock/PIN/password verification logic, key derivation, encryption, profile storage, hidden-profile entry semantics (UI entry point only)
 
 # Goal (owner's words)
-"AV1 should have a CPU option as well." Today AV1 export uses only av1_nvenc (NVIDIA RTX 40+), so most PCs can't export AV1 at all.
+"When Montage opens, the keypad should be hidden until you click on a profile. There should be a button to sign in with username and password if it is a hidden profile. The keypad still doesn't look like what I want: the buttons should be circles, there should be no background behind it, kind of like an iPhone, the buttons should be semi-opaque, and the dots should still show. 'Sign in a different way' and 'Switch user / Home' should be buttons."
 
 ## Checkpoints
-1. Licence check first: SVT-AV1 (BSD-3-Clause-Clear + AOMedia Patent License 1.0) and libaom (BSD-2 + AOM patent licence) â€” record in DEPENDENCIES/CODEC-LICENSING/FFMPEG-COMPLIANCE; both GPL-compatible for our GPL FFmpeg build. No purchase, no new GPL beyond FFmpeg.
-2. Add SVT-AV1 (pinned version + sha256 in versions.json) to scripts/ffmpeg/msys2-build.sh with `--enable-libsvtav1`; rebuild with `npm run build:ffmpeg` (MSYS2 present at C:\msys64), then `npm run ffmpeg:source` so the corresponding-source archive includes it; copy to vendor/ffmpeg the usual way. Verify `ffmpeg -encoders` lists libsvtav1 and the montage-mirage version string.
-3. Encoder selection for AV1: av1_nvenc when available (unchanged) â†’ else **libsvtav1** (preset ~8 for "fast", ~6 for "quality"; CRF mapped from the app's quality levels; 10-bit when the source is HDR) â†’ else libaom-av1 (cpu-used 6, row-mt) as last fallback. Never fail the export just because there is no NVIDIA GPU.
-4. AV1 shows as available on every PC; the export dialog estimate reflects CPU speed (it is slower than H.264).
-5. Tests: encoder selection order (GPU / no GPU / no svt), argument mapping per quality, a short real encode with libsvtav1 that produces a valid AV1 MP4/WebM (ffprobe check). typecheck, full npm test, native tests unaffected. Copy the new vendor/ffmpeg binaries for lane B's next build too (note in report: lane B worktree vendor/ffmpeg + artifacts/ffmpeg must be refreshed by the manager).
+1. **Mockup first:** planning/mockups/login-keypad/login-keypad.html (+ PNG screenshots, light + mirage, 1366x768 and 1920x1080): (a) launch state â€” profile tiles only, no keypad; (b) after clicking a profile â€” keypad shown; (c) "Sign in with username and password" flow. Follows the app's mirage background/branding.
+2. **Launch state:** only the visible profile tiles (+ Guest) and a **"Sign in with username and password"** button (for hidden profiles: opens a username + password form; never lists or hints at hidden profiles; same verification path as today's hidden-profile entry). No keypad until a profile is clicked.
+3. **Keypad (iPhone-style):** appears after a profile is clicked (with that profile's avatar + name above). Round digit buttons (equal circles, 3Ã—4 grid with 0 centred), **no panel/card background behind the keypad** (sits directly on the login background), buttons **semi-opaque** (frosted, e.g. white/black at ~15â€“25% with subtle border, readable in light + mirage), press state brightens; letters under digits optional. **PIN dots** row above the keypad stays visible and fills as digits are typed; wrong PIN shakes the dots. Keyboard typing works too; Backspace/Delete removes a digit.
+4. **Buttons, not links:** "Sign in a different way" and "Switch user / Home" become real buttons (pill buttons, semi-opaque to match), keyboard focusable, placed under the keypad.
+5. Accessibility: each key has an aria-label; focus ring visible; reduced-motion respected.
+6. Tests: keypad hidden on launch and shown after profile click; hidden profiles never listed; username/password route uses the existing verification; PIN dots count; buttons are <button>. typecheck, full npm test; qa:ui baselines for login/lock only; before/after shots + the mockup in planning/reports/UX-login-keypad-iphone-style.md.
