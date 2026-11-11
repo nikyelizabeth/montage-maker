@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10T17:30 by claude-opus)
-Last commit: (this commit) cp1 packaging per profile (real public-safe binary blocked: SVT-AV1 download 406)
-Done: cp2 (842056fa), cp3 partial (8c379d40, lossless temp only), cp1 (routing + bake; real binary blocked)
-Next action: cp5 compliance manifest (npm run compliance:manifest), then cp4 export harness per backend
+Last commit: (this commit) cp5 compliance manifest
+Done: cp2 (842056fa), cp3 partial (8c379d40, lossless temp only), cp1 (485b5d23; real binary blocked), cp5
+Next action: cp4 export harness per backend (test/exportBackends.test.ts), then cp6 full test/build/MAP/report
 Failing: none
 Files in progress (uncommitted): none
 
