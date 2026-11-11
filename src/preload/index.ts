@@ -718,6 +718,7 @@ const api = {
     open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),
     close: (): Promise<unknown> => ipcRenderer.invoke('audio:close'),
     tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
+    controlPanel: (): Promise<unknown> => ipcRenderer.invoke('audio:controlPanel'),
     /** Saved choice, what would be opened now (with fallback notices), and the live state. */
     setup: (): Promise<unknown> => ipcRenderer.invoke('audio:setup'),
     savePrefs: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:savePrefs', choice),

@@ -83,6 +83,10 @@ export interface DeviceState {
   reason?: string
   /** Set when the driver runs at another rate than requested. */
   sampleRateChangedTo?: number
+  /** DAW-ASIO2: the open ASIO driver has its own settings window ("Driver settings…"). */
+  controlPanel?: boolean
+  /** DAW-ASIO2 §9: set by main when an ASIO driver failed and WASAPI was opened instead; the saved choice stays ASIO. */
+  asioFallback?: string
 }
 
 export const CLOSED_STATE: DeviceState = { state: 'closed', sampleRate: 0, bufferFrames: 0, xruns: 0, outputLatencyMs: null, inputLatencyMs: null, tone: false }
@@ -279,7 +283,38 @@ export function parseDeviceState(v: unknown): DeviceState {
   if (validDeviceId(v['inputId'])) out.inputId = v['inputId']
   if (typeof v['reason'] === 'string') out.reason = v['reason'].slice(0, 120)
   if (typeof v['sampleRateChangedTo'] === 'number' && Number.isFinite(v['sampleRateChangedTo'])) out.sampleRateChangedTo = v['sampleRateChangedTo']
+  if (v['controlPanel'] === true) out.controlPanel = true
+  if (typeof v['asioFallback'] === 'string') out.asioFallback = v['asioFallback'].slice(0, 240)
   return out
+}
+
+/**
+ * DAW-ASIO2 §9: the WASAPI setup to open when an ASIO driver fails to open or disappears. The last WASAPI setup that worked
+ * is preferred, else the system default output at the ASIO rate/buffer (nearest the device offers). Input is kept only when
+ * that same input exists. Null when there is no WASAPI output at all. The saved choice is never changed here.
+ */
+export function asioFallbackChoice(failed: DeviceChoice, lastWasapi: DeviceChoice | undefined, wasapi: DeviceList | null): { choice: DeviceChoice; notice: string } | null {
+  if (!wasapi || wasapi.backend !== 'wasapi-shared' || wasapi.outputs.length === 0) return null
+  const base: DeviceChoice = lastWasapi && lastWasapi.backend === 'wasapi-shared' ? lastWasapi : { backend: 'wasapi-shared', outputId: '', sampleRate: failed.sampleRate, bufferFrames: failed.bufferFrames }
+  const out = wasapi.outputs.find((d) => d.id === base.outputId) ?? wasapi.outputs.find((d) => d.isDefault) ?? wasapi.outputs[0]!
+  const sampleRate = out.sampleRates.length && !out.sampleRates.includes(base.sampleRate) ? nearest(out.sampleRates, base.sampleRate) : base.sampleRate
+  const bufferFrames = out.bufferSizes.length && !out.bufferSizes.includes(base.bufferFrames) ? nearestBuffer(selectableBuffers(out.bufferSizes), base.bufferFrames) : base.bufferFrames
+  const inputId = base.inputId && wasapi.inputs.some((d) => d.id === base.inputId) ? base.inputId : undefined
+  const notice = `The ASIO driver "${failed.outputId}" could not be used; using ${BACKEND_LABEL['wasapi-shared']} with ${out.name}. ASIO stays your saved choice and is tried again next time.`
+  return { choice: { backend: 'wasapi-shared', outputId: out.id, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames }, notice }
+}
+
+/** True when an ASIO open error is a driver failure (fall back to WASAPI), not "not built / no driver / bad pairing". */
+export const asioErrorFallsBack = (error: string): boolean => !/not available in this build|no ASIO driver installed|choose the same driver|unknown backend|bad (output|input) device id|unsupported/i.test(error)
+
+/** Dropouts per minute over the samples seen in the last `windowMs` (xrun counter readings with their time). */
+export function xrunsPerMinute(samples: readonly { t: number; xruns: number }[], now: number, windowMs = 60_000): number | null {
+  const recent = samples.filter((s) => now - s.t <= windowMs)
+  if (recent.length < 2) return null
+  const first = recent[0]!, last = recent[recent.length - 1]!
+  const span = last.t - first.t
+  if (span < 5_000) return null
+  return Math.round((Math.max(0, last.xruns - first.xruns) * 60_000) / span * 10) / 10
 }
 
 export const latencyLabel = (ms: number | null): string => (ms === null ? 'not reported' : `${ms.toFixed(1)} ms`)
@@ -295,7 +330,7 @@ export interface PlatformRow {
 export const PLATFORM_TABLE: readonly PlatformRow[] = [
   { platform: 'Windows', backend: 'WASAPI (shared)', support: 'tested', note: 'Default. Driver and mixer set the rate.' },
   { platform: 'Windows', backend: 'WASAPI (exclusive)', support: 'untested', note: 'Built; low latency; the device may refuse it while another app uses it.' },
-  { platform: 'Windows', backend: 'ASIO', support: 'not in this build', note: 'Needs the Steinberg ASIO licence agreement, which is not signed.' },
+  { platform: 'Windows', backend: 'ASIO', support: 'not in this build', note: 'Internal test builds only until the Steinberg ASIO agreement is countersigned. Uses the interface’s own ASIO driver.' },
   { platform: 'macOS', backend: 'CoreAudio', support: 'untested', note: 'Planned. Not built or run.' },
   { platform: 'Linux', backend: 'ALSA', support: 'untested', note: 'Planned. Not built or run.' },
   { platform: 'Linux', backend: 'JACK', support: 'untested', note: 'Planned. Not built or run.' },

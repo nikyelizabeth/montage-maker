@@ -28,6 +28,7 @@
 #include "MidiOutputManager.h"
 #include "SourceHost.h"
 #include "CrashHandler.h"
+#include "DeviceSession.h"
 
 #include <algorithm>
 #include <atomic>
@@ -47,7 +48,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 8;
+constexpr int kProtocolVersion = 9;
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -63,7 +64,7 @@ struct BackendDef { const char* id; const char* label; bool available; const cha
 const BackendDef kBackends[] = {
     { "wasapi-shared",    "WASAPI (shared)",    true,  "" },
     { "wasapi-exclusive", "WASAPI (exclusive)", true,  "" },
-    { "asio",             "ASIO",               false, "not available in this build: the Steinberg ASIO licence agreement is not signed" },
+    { "asio",             "ASIO",               false, mmdev::kAsioNotBuilt }, // real status: backendStatus() (DAW-ASIO2)
     { "coreaudio",        "CoreAudio",          false, "macOS only; planned, untested" },
     { "alsa",             "ALSA",               false, "Linux only; planned, untested" },
     { "jack",             "JACK",               false, "Linux only; planned, untested" },
@@ -87,6 +88,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "deviceControlPanel") return 9;
     if (t == "bounceArm" || t == "bounceRead") return 8;
     if (t == "midiInputLease" || t == "midiInputAck" || t == "instrumentPrepare" || t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return 7;
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
@@ -482,6 +484,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
+    if (t == "deviceControlPanel") return ""; // DAW-ASIO2 (protocol 9)
     return nullptr;
 }
 
@@ -1016,7 +1019,24 @@ std::unique_ptr<juce::AudioIODeviceType> makeType (const juce::String& backend)
 {
     if (backend == "wasapi-shared")    return std::unique_ptr<juce::AudioIODeviceType> (juce::AudioIODeviceType::createAudioIODeviceType_WASAPI (juce::WASAPIDeviceMode::shared));
     if (backend == "wasapi-exclusive") return std::unique_ptr<juce::AudioIODeviceType> (juce::AudioIODeviceType::createAudioIODeviceType_WASAPI (juce::WASAPIDeviceMode::exclusive));
+   #if MM_ASIO_BUILD
+    if (backend == "asio") return std::unique_ptr<juce::AudioIODeviceType> (juce::AudioIODeviceType::createAudioIODeviceType_ASIO());
+   #endif
     return nullptr;
+}
+
+// DAW-ASIO2 §2: `asio` is available only in an MM_ASIO_BUILD with at least one installed driver; every other backend keeps
+// its fixed kBackends entry.
+mmdev::BackendStatus backendStatus (const BackendDef& b)
+{
+    if (juce::String (b.id) != "asio") return { b.available, b.reason };
+   #if MM_ASIO_BUILD
+    int drivers = 0;
+    if (auto t = makeType ("asio")) { t->scanForDevices(); drivers = t->getDeviceNames (false).size(); }
+    return mmdev::asioStatus (true, drivers);
+   #else
+    return mmdev::asioStatus (false, 0);
+   #endif
 }
 
 juce::var describeDevices()
@@ -1054,8 +1074,9 @@ juce::var describeBackends()
         auto o = makeObject();
         put (o, "id", b.id);
         put (o, "label", b.label);
-        put (o, "available", b.available);
-        if (! b.available) put (o, "reason", b.reason);
+        const auto st = backendStatus (b);
+        put (o, "available", st.available);
+        if (! st.available) put (o, "reason", st.reason);
         list.add (o);
     }
     auto r = makeObject();
@@ -1064,14 +1085,18 @@ juce::var describeBackends()
 }
 
 // Lists devices of one backend. Output devices are asked for their supported rates and buffer sizes.
-juce::var describeBackendDevices (const juce::String& backend, juce::String& error)
+// DAW-ASIO2 §8: only one ASIO driver can be loaded per process, and a bad driver can crash its host while loading (seen:
+// ASIO4ALL v2 on the dev PC, access violation). So listing NEVER loads an ASIO driver: names come from the registry, and
+// channels/rates/buffer sizes are reported only for the driver that is open (`openAsio`), i.e. after the person chose it.
+juce::var describeBackendDevices (const juce::String& backend, juce::String& error, juce::AudioIODevice* openAsio = nullptr)
 {
     const auto* def = findBackend (backend);
     if (def == nullptr) { error = "unknown backend"; return {}; }
-    if (! def->available) { error = def->reason; return {}; }
+    if (const auto st = backendStatus (*def); ! st.available) { error = st.reason; return {}; }
     auto type = makeType (backend);
     if (type == nullptr) { error = "backend not built"; return {}; }
     type->scanForDevices();
+    const bool asio = backend == "asio";
 
     auto build = [&] (bool input)
     {
@@ -1086,7 +1111,14 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
             put (o, "isDefault", i == def2);
             int channels = 0;
             juce::Array<juce::var> rates, buffers;
-            std::unique_ptr<juce::AudioIODevice> dev (input ? type->createDevice ({}, names[i]) : type->createDevice (names[i], {}));
+            std::unique_ptr<juce::AudioIODevice> owned;
+            juce::AudioIODevice* dev = nullptr;
+            if (asio) dev = openAsio != nullptr && openAsio->getName() == names[i] ? openAsio : nullptr;
+            else
+            {
+                owned.reset (input ? type->createDevice ({}, names[i]) : type->createDevice (names[i], {}));
+                dev = owned.get();
+            }
             if (dev != nullptr)
             {
                 channels = (input ? dev->getInputChannelNames() : dev->getOutputChannelNames()).size();
@@ -1810,19 +1842,25 @@ public:
         return ok;
     }
 
-    juce::String open (const Choice& c, const juce::String& reason)
+    // `wantRate`/`wantBuffer` (ASIO only, after a driver reset): open at what the driver now runs instead of c's values,
+    // while `choice` keeps the session's rate so the mismatch is reported (sampleRateChangedTo).
+    juce::String open (const Choice& c, const juce::String& reason, int wantRate = 0, int wantBuffer = 0)
     {
+        const bool asio = c.backend == "asio";
+        const int lastGoodRate = asio && asioGood ? lastSr : 0, lastGoodBuffer = asio && asioGood && device != nullptr ? device->getCurrentBufferSizeSamples() : 0;
         close (false);
         const auto* def = findBackend (c.backend);
         if (def == nullptr) return "unknown backend";
-        if (! def->available) return def->reason;
+        if (const auto st = backendStatus (*def); ! st.available) return st.reason;
+        if (asio) if (const auto e = mmdev::asioPairRule (c.outputId, c.inputId); e.isNotEmpty()) return e;
         auto t = makeType (c.backend);
         if (t == nullptr) return "backend not built";
         t->scanForDevices();
         if (! t->getDeviceNames (false).contains (c.outputId)) return "output device not found";
         if (c.inputId.isNotEmpty() && ! t->getDeviceNames (true).contains (c.inputId)) return "input device not found";
-        std::unique_ptr<juce::AudioIODevice> d (t->createDevice (c.outputId, c.inputId));
-        if (d == nullptr) return "could not create the device";
+        // ASIO: one driver for both directions; with input off JUCE still loads it by the output name.
+        std::unique_ptr<juce::AudioIODevice> d (t->createDevice (c.outputId, asio ? c.outputId : c.inputId));
+        if (d == nullptr) return asio ? mmdev::asioOpenError (c.outputId, "could not load the driver") : juce::String ("could not create the device");
         juce::BigInteger ins, outs;
         const int nOut = std::min (2, d->getOutputChannelNames().size());
         // DAW-C11: every input channel the device offers (up to the recorder's limit) is opened, so multichannel interfaces can record
@@ -1831,8 +1869,21 @@ public:
         if (nOut < 1) return "the output device has no channels";
         outs.setRange (0, nOut, true);
         if (nIn > 0) ins.setRange (0, nIn, true);
-        const auto err = d->open (ins, outs, (double) c.sampleRate, c.bufferFrames);
-        if (err.isNotEmpty()) return err.substring (0, 160);
+        juce::String note;
+        if (asio)
+        {
+            // §3: only what the driver reports; a refused request reverts to the last working setup with the driver's text.
+            const auto r = mmdev::openNegotiated (*d, ins, outs, wantRate > 0 ? wantRate : c.sampleRate, wantBuffer > 0 ? wantBuffer : c.bufferFrames, lastGoodRate, lastGoodBuffer);
+            if (r.error.isNotEmpty() && ! r.reverted) { asioGood = false; return mmdev::asioOpenError (c.outputId, r.error).substring (0, 160); }
+            if (r.reverted) note = ("the driver refused that setup (" + r.error.trim().substring (0, 60) + "); kept the last working one").substring (0, 120);
+            else if (r.used.bufferChanged && wantBuffer == 0) note = "the driver does not offer a " + juce::String (c.bufferFrames) + "-frame buffer; using " + juce::String (r.used.buffer);
+        }
+        else
+        {
+            const auto err = d->open (ins, outs, (double) c.sampleRate, c.bufferFrames);
+            if (err.isNotEmpty()) return err.substring (0, 160);
+        }
+        asioGood = asio;
         choice = c;
         type = std::move (t);
         device = std::move (d);
@@ -1849,7 +1900,52 @@ public:
         rt->setSampleRate ((double) lastSr);
         rt->setDriven (true); // from here the device callback is the only consumer of the command queue
         device->start (this);
-        lastReason = reason;
+        lastReason = note.isNotEmpty() ? note : reason;
+        if (asio) { resetWatch.arm(); asioSnap = mmdev::snapshot (*device); }
+        return {};
+    }
+
+    juce::AudioIODevice* openAsioDevice() const { return device != nullptr && choice.backend == "asio" ? device.get() : nullptr; }
+    // The ASIO driver and JUCE's ASIO reset timer need the Win32 message queue of this (the creating) thread pumped.
+    bool needsMessagePump() const { return openAsioDevice() != nullptr; }
+
+    // §6: called each tick while an ASIO device is open. A driver-initiated restart (JUCE already re-opened it on the message
+    // thread) is re-done through open() so the engine rate, driven flag and meters follow; transport stops (no IPC/disk/lock
+    // on the audio thread: the stop is a queued command). Returns true when the device state changed.
+    bool checkAsioReset()
+    {
+        if (openAsioDevice() == nullptr) return false;
+        const bool restarted = resetWatch.takeRestart();
+        const auto now = mmdev::snapshot (*device);
+        const auto why = mmdev::resetReason (restarted, asioSnap, now);
+        if (why.isEmpty()) return false;
+        if (ctl != nullptr && rt->publishedPlaying()) ctl->stop();
+        const auto c = choice;
+        const auto err = open (c, why, now.rate, now.buffer);
+        if (err.isNotEmpty()) { markDisconnected ("driver reset failed: " + err.substring (0, 100)); return true; }
+        lastReason = why;
+        auto d = makeObject();
+        put (d, "reason", why);
+        put (d, "sampleRate", lastSr);
+        put (d, "bufferFrames", device->getCurrentBufferSizeSamples());
+        put (d, "recording", rec.isRecording());
+        outbox.push_back (eventMsg ("deviceReset", d));
+        return true;
+    }
+
+    // §7: the ASIO driver's own settings window (modal, message thread). A change made there re-opens the device so the
+    // buffer sizes/rates/latencies are re-read.
+    juce::String showControlPanel()
+    {
+        auto* d = openAsioDevice();
+        if (d == nullptr) return "driver settings are only available for an open ASIO device";
+        if (! d->hasControlPanel()) return "this driver has no settings window";
+        const bool changed = d->showControlPanel();
+        if (! changed && ! resetWatch.takeRestart()) return {};
+        const auto c = choice;
+        const auto snap = mmdev::snapshot (*d);
+        const auto err = open (c, "driver settings changed", snap.rate, d->getDefaultBufferSize());
+        if (err.isNotEmpty()) markDisconnected ("driver settings: " + err.substring (0, 100));
         return {};
     }
 
@@ -1917,6 +2013,7 @@ public:
             if (ol > 0) put (s, "outputLatencyMs", std::round (ol * 10000.0 / sr) / 10.0);
             if (il > 0 && choice.inputId.isNotEmpty()) put (s, "inputLatencyMs", std::round (il * 10000.0 / sr) / 10.0);
             if (lastSr != choice.sampleRate) put (s, "sampleRateChangedTo", lastSr);
+            if (openAsioDevice() != nullptr && device->hasControlPanel()) put (s, "controlPanel", true);
         }
         put (s, "tone", toneOn.load());
         put (s, "nullClock", nullOpen);
@@ -1959,7 +2056,7 @@ public:
         const auto midiNow = juce::Time::getMillisecondCounterHiRes();
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
-        bool changed = false;
+        bool changed = checkAsioReset(); // ASIO only; WASAPI never enters it
         if (device != nullptr)
         {
             if (tone() && now - toneStarted > 3000) { toneOn = false; changed = true; }
@@ -2059,7 +2156,7 @@ public:
         phase = 0.0;
         rtThreadId.store (0, std::memory_order_relaxed); // a new device thread (even one reusing an old id) is raised again
     }
-    void audioDeviceStopped() override {}
+    void audioDeviceStopped() override { resetWatch.onStopped(); } // atomic counter only (DAW-ASIO2 §6)
     void audioDeviceError (const juce::String&) override { errorFlag = true; }
 
     void audioDeviceIOCallbackWithContext (const float* const* in, int nIn, float* const* out, int nOut, int n, const juce::AudioIODeviceCallbackContext&) override
@@ -2194,6 +2291,11 @@ private:
     bool haveChoice = false, disconnected = false;
     juce::String lastReason;
     int lastSr = 0, lastXruns = 0, xrunsBase = 0;
+    // DAW-ASIO2: driver-initiated restarts (audioDeviceStopped counter), the setup last seen, and whether the open ASIO setup
+    // is a known-good one to revert to.
+    mmdev::ResetWatch resetWatch;
+    mmdev::Snapshot asioSnap;
+    bool asioGood = false;
     uint32_t lastScan = 0, lastMeter = 0, lastStats = 0, toneStarted = 0;
     std::atomic<bool> errorFlag { false }, toneOn { false };
     std::atomic<float> outPeak { 0.0f }, inPeak { 0.0f };
@@ -2456,6 +2558,12 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         if (avail == 0)
         {
             Sleep (10);
+            if (engine.needsMessagePump()) // DAW-ASIO2: ASIO only; WASAPI sessions never pump (unchanged)
+            {
+                MSG m;
+                for (int i = 0; i < 64 && PeekMessageW (&m, nullptr, 0, 0, PM_REMOVE); ++i)
+                    if (m.message != WM_QUIT) { TranslateMessage (&m); DispatchMessageW (&m); }
+            }
             engine.tick (h);
             continue;
         }
@@ -2562,7 +2670,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         else if (req.type == "listDevices")
         {
             juce::String e;
-            auto r = describeBackendDevices (req.backend, e);
+            auto r = describeBackendDevices (req.backend, e, engine.openAsioDevice());
             reply = e.isNotEmpty() ? replyError (req.id, e) : replyOk (req.id, r);
         }
         else if (req.type == "openDevice")
@@ -2585,6 +2693,12 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "getDeviceState")
             reply = replyOk (req.id, engine.state());
+        else if (req.type == "deviceControlPanel")
+        {
+            const auto retired = engine.openAsioDevice() != nullptr ? retireInstruments() : std::string(); // settings may change the rate
+            const auto e = retired.empty() ? engine.showControlPanel() : juce::String (retired);
+            reply = e.isNotEmpty() ? replyError (req.id, e) : replyOk (req.id, engine.state());
+        }
         else if (req.type == "testTone")
         {
             if (! engine.isOpen()) reply = replyError (req.id, "no device is open");
@@ -3149,7 +3263,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
 
         if (! sendJson (h, reply)) break;
-        if (req.type == "openDevice" || req.type == "closeDevice" || req.type == "testTone" || req.type == "debugUnplug" || req.type == "openNullDevice")
+        if (req.type == "openDevice" || req.type == "closeDevice" || req.type == "testTone" || req.type == "debugUnplug" || req.type == "openNullDevice" || req.type == "deviceControlPanel")
             if (! sendJson (h, eventMsg ("deviceState", engine.state()))) break;
         if (! engine.flush (h)) break; // deviceLost / deviceRestored raised while handling the request
         if (shutdown) break;

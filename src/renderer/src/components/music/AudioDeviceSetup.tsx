@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Checkbox, ErrorNotice, Select } from '../../ui'
+import { Button, Checkbox, ErrorNotice, Select } from '../../ui'
+import { openAsioDriverSettings } from '../../store/audioDriverSettings'
 import {
   BACKEND_LABEL,
   CLOSED_STATE,
@@ -19,6 +20,7 @@ import {
   normalizeDevicePrefs,
   type RecordingPreset,
   parseDeviceState,
+  xrunsPerMinute,
   type BackendId,
   type BackendInfo,
   type DeviceChoice,
@@ -66,6 +68,25 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   const [copied, setCopied] = useState(false)
   const seq = useRef(0)
   const [recPreset, setRecPreset] = useState<RecordingPreset>({ ...DEFAULT_RECORDING_PRESET })
+  // DAW-ASIO2: dropouts per minute, from the xrun counter read every 5 s over the last minute.
+  const [xrunRate, setXrunRate] = useState<number | null>(null)
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const xrunSamples = useRef<{ t: number; xruns: number }[]>([])
+  useEffect(() => {
+    const id = setInterval(() => {
+      const s = stateRef.current
+      const now = Date.now()
+      if (s.state !== 'open') {
+        xrunSamples.current = []
+        setXrunRate(null)
+        return
+      }
+      xrunSamples.current = [...xrunSamples.current.filter((x) => now - x.t <= 60_000), { t: now, xruns: s.xruns }]
+      setXrunRate(xrunsPerMinute(xrunSamples.current, now))
+    }, 5000)
+    return () => clearInterval(id)
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -199,12 +220,15 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         setState({ ...CLOSED_STATE, reason: String(r.error ?? '').slice(0, 120) })
         return
       }
-      setState(parseDeviceState(r['value']))
+      const st = parseDeviceState(r['value'])
+      setState(st)
       setNotices([])
       await window.api.audio.savePrefs(c) // only what the person picked is saved
+      // ASIO drivers report their sizes/rates only once open (listing never loads a driver): re-read the list.
+      if (st.backend === 'asio') await fetchList('asio', true)
       void loadDiag(c.backend)
     },
-    [loadDiag]
+    [loadDiag, fetchList]
   )
 
   const choice = (over: Partial<DeviceChoice> = {}): DeviceChoice => ({
@@ -257,6 +281,16 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
     if (r.ok === false) setError(String(r.error ?? 'Could not play the test tone.'))
     else setState(parseDeviceState(r['value']))
   }
+  const driverSettings = async (): Promise<void> => {
+    setError('')
+    const r = asReply(await openAsioDriverSettings())
+    if (r.ok === false) setError(String(r.error ?? 'Could not open the driver settings.'))
+    else {
+      const st = parseDeviceState(r['value'])
+      setState(st)
+      if (st.backend) await fetchList(st.backend, true) // the driver may now offer other sizes/rates
+    }
+  }
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(diag)
@@ -295,6 +329,11 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         {state.state === 'disconnected' && outputId && <button type="button" onClick={() => void apply(choice())}>Reconnect</button>}
       </div>
       {state.sampleRateChangedTo ? <p className="mu-audio-warn" role="note">The driver changed the sample rate to {state.sampleRateChangedTo} Hz.</p> : null}
+      {state.asioFallback ? (
+        <p className="mu-audio-warn" role="note" data-testid="audio-asio-fallback">
+          {state.asioFallback} <Button kind="secondary" onClick={() => void onBackend('wasapi-shared')} data-testid="audio-use-wasapi">Use WASAPI</Button>
+        </p>
+      ) : null}
       {notices.map((n) => <p key={n} className="mu-audio-warn" role="note">{n}</p>)}
       {error && <ErrorNotice error={error} />}
 
@@ -361,13 +400,19 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         <dt>Actual buffer</dt>
         <dd data-testid="audio-buffer">
           {open ? `${state.bufferFrames} frames` : '—'}
-          {open && state.bufferFrames !== bufferFrames ? <span className="mu-note"> (the driver chose this; shared mode fixes the buffer size)</span> : null}
+          {open && state.bufferFrames !== bufferFrames ? <span className="mu-note"> {state.backend === 'wasapi-shared' ? '(the driver chose this; shared mode fixes the buffer size)' : '(the driver chose this)'}</span> : null}
         </dd>
         <dt>Reported output latency</dt><dd data-testid="audio-latency">{open ? latencyLabel(state.outputLatencyMs) : '—'}</dd>
         <dt>Reported input latency</dt><dd>{open && state.inputId ? latencyLabel(state.inputLatencyMs) : '—'}</dd>
         <dt>Round-trip latency</dt><dd>not measured</dd>
         <dt>Dropouts (xruns)</dt><dd data-testid="audio-xruns">{open ? state.xruns : '—'}</dd>
+        <dt>Dropouts per minute</dt><dd data-testid="audio-xruns-rate">{open && xrunRate !== null ? xrunRate : '—'}</dd>
       </dl>
+      {open && state.backend === 'asio' && state.controlPanel ? (
+        <div className="mu-audio-test">
+          <Button kind="secondary" onClick={() => void driverSettings()} data-testid="audio-driver-settings">Driver settings…</Button>
+        </div>
+      ) : null}
 
       <div className="mu-audio-test">
         <button type="button" onClick={() => void tone()} disabled={!open} aria-pressed={state.tone}>{state.tone ? 'Stop test tone' : 'Test tone'}</button>

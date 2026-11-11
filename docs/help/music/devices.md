@@ -14,6 +14,7 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 
      ![The recording buffer setting in Audio Device Setup](images/rec-preset-setting.png)
    - A take reports the dropouts (xruns) counted since it started, not the device's lifetime total.
+   - **Dropouts per minute** shows how many dropouts happened over the last minute while the device is open (it appears after about 10 seconds). A steady number above 0 means the buffer is too small for the project: choose a larger buffer.
 3. For MIDI development controls, select named inputs/outputs and choose **Connect selected inputs/outputs** explicitly. **Refresh MIDI devices** updates discovery; **Disconnect** closes the chosen ports. Missing saved ports do not silently connect another device.
 4. Dedicate output ports to this app: MIDI cancellation/Stop/close attempts all-channel sustain/all-notes/all-sound reset. Do not share a port with another active performance that must keep sounding.
 
@@ -37,7 +38,13 @@ No dedicated device-setup shortcut is registered. Use the working menu/control; 
 
 ## Limits and troubleshooting
 
-Windows WASAPI has recorded service tests. ASIO is not enabled in the current native build; do not assume the label of another backend means it ships here. Physical MIDI timing/loopback and macOS/Linux are untested. Driver acceptance of a reset is not proof a physical synth received it. There is no automatic reconnect or silent port fallback; reconnect deliberately after device/lock changes.
+Windows WASAPI has recorded service tests. ASIO is not enabled in the builds you can install: the **Driver** list shows ASIO as "not available in this build". In internal test builds only (until the Steinberg ASIO agreement is countersigned), ASIO adds:
+- one ASIO driver for both input and output; buffer sizes and sample rates are the ones the driver reports once it is open;
+- **Driver settings…** opens the driver's own settings window; the device is read again when you close it;
+- if the driver fails to open (for example another application is using it) or disappears, the app switches to WASAPI (shared) and says so. ASIO stays your saved choice and is tried again next time; **Use WASAPI** switches for good. A driver that stops the audio engine is not loaded again until you restart the app.
+- when the driver resets itself (you changed its buffer or rate, or its clock changed), playback stops and the device is opened again with the new setting.
+
+Do not assume the label of another backend means it ships here. Physical MIDI timing/loopback and macOS/Linux are untested. Driver acceptance of a reset is not proof a physical synth received it. There is no automatic reconnect or silent port fallback; reconnect deliberately after device/lock changes.
 
 Protected preferences are encrypted and real ports close at lock/decoy transitions. A locked profile cannot use real-profile MIDI settings. If no device appears, verify OS availability and Refresh; do not install a driver or accept a licence just to dismiss an error without the owner's normal setup decision. Device setup does not complete MIDI instrument/piano-roll features.
 

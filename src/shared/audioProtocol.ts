@@ -19,8 +19,9 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
  * Version7 adds retry-safe MIDI input leases/acknowledgements; version6 peers retain prior requests.
+ * Version9 (DAW-ASIO2) adds `deviceControlPanel` (the open ASIO driver's own settings window).
  */
-export const PROTOCOL_VERSION = 8
+export const PROTOCOL_VERSION = 9
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -69,6 +70,8 @@ export type AudioRequest =
   | { type: 'testTone'; id: number; on: boolean }
   /** Test hook only: the service accepts it just when started with `--test-hooks`. Simulates removing/re-plugging the output. */
   | { type: 'debugUnplug'; id: number; plugged: boolean }
+  /** DAW-ASIO2 (v9): shows the open ASIO driver's settings window; the device is re-read afterwards. */
+  | { type: 'deviceControlPanel'; id: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
   | ({ type: 'transport'; id: number } & TransportAction)
@@ -230,7 +233,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
 const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
 /** DAW-D16b: longest real-time bounce the service arms (30 minutes at the highest rate). */
@@ -312,7 +315,7 @@ export type AudioReply =
   | { type: 'reply'; id: number; ok: false; error: string }
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'clipAck' | 'recStatus'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -384,6 +387,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   getDeviceState: [],
   testTone: ['on'],
   debugUnplug: ['plugged'],
+  deviceControlPanel: [],
   setGraph: ['graph'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
   setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo'],
@@ -443,7 +447,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   tunerTap: ['on'],
   tunerRead: ['frames']
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck', 'recStatus'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]

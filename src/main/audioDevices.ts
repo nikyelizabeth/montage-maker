@@ -6,6 +6,8 @@
  */
 import {
   CLOSED_STATE,
+  asioErrorFallsBack,
+  asioFallbackChoice,
   buildDiagnostics,
   isBackendId,
   parseDeviceState,
@@ -31,7 +33,8 @@ const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'obje
 
 function parseDevice(v: unknown): DeviceInfo | null {
   if (!isPlain(v) || typeof v['id'] !== 'string' || typeof v['name'] !== 'string') return null
-  const nums = (x: unknown): number[] => (Array.isArray(x) ? x.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 16) : [])
+  // ASIO drivers report every granular size (Focusrite USB ASIO: 64 sizes, FL Studio ASIO: 240), so up to 512 are kept.
+  const nums = (x: unknown): number[] => (Array.isArray(x) ? x.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 512) : [])
   return {
     id: v['id'].slice(0, 128),
     name: v['name'].slice(0, 128),
@@ -99,8 +102,14 @@ export class DeviceController {
   /** Feeds a service event in (wired by the owner of the AudioService). */
   handleEvent(name: string, data: Record<string, unknown>): void {
     if (name !== 'deviceState') return
-    this.current = parseDeviceState(data)
+    const s = parseDeviceState(data)
+    // The WASAPI device opened by a fallback keeps its notice until the person opens something themselves.
+    this.current = this.fallbackNotice && s.backend === 'wasapi-shared' ? { ...s, asioFallback: this.fallbackNotice } : s
     this.onState?.(this.current)
+    if (s.state === 'disconnected' && s.backend === 'asio' && this.lastAsio && !this.fallingBack && this.allowAutoFallback()) {
+      this.fallingBack = true
+      void this.fallbackFromAsio(this.lastAsio, s.reason ?? 'the ASIO driver stopped').finally(() => (this.fallingBack = false))
+    }
   }
 
   async backends(refresh = false): Promise<Result<BackendInfo[]>> {
@@ -129,11 +138,61 @@ export class DeviceController {
     const c = validateChoice(raw, listed)
     if (!c.ok) return fail(c.error)
     const { backend, outputId, inputId, sampleRate, bufferFrames } = c.value
+    // A driver that crashed the engine in this session is not loaded again (the service restarts after a crash).
+    if (backend === 'asio' && this.crashedAsio.has(outputId)) {
+      const fb = await this.fallbackFromAsio(c.value, 'this ASIO driver stopped the audio engine earlier in this session')
+      if (fb) return fb
+      return fail('This ASIO driver stopped the audio engine earlier in this session; choose another driver or WASAPI.')
+    }
     const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames })
     if (!r.ok) {
+      if (backend === 'asio' && /engine stopped/i.test(r.error)) this.crashedAsio.add(outputId)
+      if (backend === 'asio' && asioErrorFallsBack(r.error)) {
+        const fb = await this.fallbackFromAsio(c.value, r.error)
+        if (fb) return fb
+      }
       this.current = { ...CLOSED_STATE, reason: r.error.slice(0, 120) }
       return r
     }
+    this.fallbackNotice = null
+    if (backend === 'wasapi-shared') this.lastWasapi = c.value
+    if (backend === 'asio') this.lastAsio = c.value
+    this.current = parseDeviceState(r.value)
+    return { ok: true, value: this.current }
+  }
+
+  // DAW-ASIO2 §9: an ASIO driver that fails to open or disappears is replaced by WASAPI (shared): the last WASAPI setup that
+  // worked, else the system default. The saved choice stays ASIO (main saves only what the person picks), so the next start
+  // tries ASIO again; the notice offers "Use WASAPI" to switch for good.
+  private lastWasapi: DeviceChoice | undefined
+  private lastAsio: DeviceChoice | undefined
+  private fallbackNotice: string | null = null
+  private fallingBack = false
+  private crashedAsio = new Set<string>()
+  /** Main sets this: false while a take is open, so an automatic fallback never closes the device mid-take. */
+  allowAutoFallback: () => boolean = () => true
+
+  private async fallbackFromAsio(failed: DeviceChoice, reason: string): Promise<Result<DeviceState> | null> {
+    const list = await this.devices('wasapi-shared', true)
+    if (!list.ok) return null
+    const plan = asioFallbackChoice(failed, this.lastWasapi, list.value)
+    if (!plan) return null
+    const { backend, outputId, inputId, sampleRate, bufferFrames } = plan.choice
+    const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames })
+    if (!r.ok) return null
+    this.lastWasapi = plan.choice
+    this.fallbackNotice = `${plan.notice} Reason: ${reason.slice(0, 120)}`
+    this.current = { ...parseDeviceState(r.value), asioFallback: this.fallbackNotice }
+    this.notices = [this.fallbackNotice]
+    this.onState?.(this.current)
+    return { ok: true, value: this.current }
+  }
+
+  /** §7: the open ASIO driver's own settings window. The service re-opens the device when something changed there. */
+  async controlPanel(): Promise<Result<DeviceState>> {
+    if (this.current.state !== 'open' || this.current.backend !== 'asio') return fail('Driver settings are only available for an open ASIO device.')
+    const r = await this.call({ type: 'deviceControlPanel' })
+    if (!r.ok) return r
     this.current = parseDeviceState(r.value)
     return { ok: true, value: this.current }
   }

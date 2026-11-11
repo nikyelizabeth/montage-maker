@@ -111,9 +111,32 @@ Backend ids already exist in `src/shared/audioDevices.ts` (`BACKEND_IDS`) and `n
 
 Fill in during 3513 with the installed driver version; never install or change drivers/firmware without owner approval.
 
-| Driver | Installed on dev PC | Opens | Buffers/rates | Latency reported vs measured | Reset handling | Notes |
+Filled 2026-11-11 (DAW-ASIO2) by `test/native/audioAsioNative.test.ts` with the internal build (`mm-device-test asio-probe
+<driver>`, one process per driver: the driver is loaded to read its lists, never opened/started, no setting changed). Driver
+versions were not read (registry queries are refused in agent sessions): the owner reads them in the hardware session.
+
+| Driver | Installed on dev PC | Loads | Buffers/rates reported | Latency reported vs measured | Reset handling | Notes |
 |---|---|---|---|---|---|---|
-| Focusrite USB ASIO (Scarlett Solo 3rd gen) | check in 3513 | untested | untested | untested | untested | official QA device |
-| ASIO4ALL | check in 3513 | untested | untested | untested | untested | wrapper over WDM; only if already installed |
-| FlexASIO | check in 3513 | untested | untested | untested | untested | wrapper over WASAPI; only if already installed |
+| Focusrite USB ASIO (Scarlett Solo 3rd gen) | yes | yes, 2 out / 2 in | 16–1024 (step 16), preferred 512; 44.1–192 kHz | not opened yet (hardware session) | fake-device tested only | official QA device |
+| Realtek ASIO | yes | yes, 2/2 | one size only, and it changed between runs (1024, then 496); 44.1–192 kHz | not opened | — | onboard audio; fixed-size driver |
+| FL Studio ASIO | yes | yes, 2/2 | 256–4096 (step 16), preferred 512; 22.05–192 kHz | not opened | — | wrapper (Image-Line) |
+| ASIO4ALL v2 | yes | **crashes the host process** (access violation 0xC0000005) while loading | — | — | — | why listing never loads a driver (§8); opening it kills the service once, then the session skips it and falls back to WASAPI |
+| Focusrite Thunderbolt ASIO, Ableton Move, Ableton Push, KATANA, Maschine MK3 | yes | yes, 0 channels | none (device not connected) | — | — | registered, hardware absent |
+| FlexASIO | no | — | — | — | — | not installed; not installed by us (owner rule) |
 | No driver | n/a | n/a | n/a | n/a | n/a | `asio` shows "no ASIO driver installed" |
+
+## 12. Implementation (DAW-ASIO2, 2026-11-11)
+
+- `native/audio-service/src/DeviceSession.h`: availability (§2), ASIO in/out pairing, negotiation from driver-reported lists
+  and revert to the last working setup (§3), restart watch + reset reason (§6). Tested against a fake ASIO-like device in
+  `test/device_test.cpp` (`mm-device-test`, `test/native/audioDeviceSessionNative.test.ts`).
+- `Main.cpp` (ASIO only; WASAPI paths unchanged): `asio` type behind `MM_ASIO_BUILD`; listing never loads an ASIO driver
+  (names from the registry; channels/rates/sizes only for the open driver); on a driver restart the control thread re-opens
+  through the normal open path, stops the transport (queued command) and sends `deviceReset` + `deviceState`; the Win32
+  message queue is pumped only while an ASIO device is open (JUCE's reset timer and the driver need it); protocol 9
+  `deviceControlPanel` (§7) re-opens after a change.
+- Main (`src/main/audioDevices.ts`): §9 fallback to WASAPI (shared) on a driver failure or disappearance (never during an open
+  take); the saved choice stays ASIO; a driver that crashed the engine is skipped for the rest of the session.
+- Settings › Audio: "Driver settings…" (open ASIO driver only), the fallback notice with "Use WASAPI", dropouts per minute.
+- Not done yet (follow-up): measured round trip (loopback impulse test, §5 — no loopback test exists in the app yet),
+  channel names in the UI (§4), real-driver open/soak on the Scarlett in QUIET mode (§10), every-theme shots + UI review.

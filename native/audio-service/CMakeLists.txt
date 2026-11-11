@@ -261,6 +261,22 @@ add_library(mm_synth_api_check OBJECT test/synth_api_test.cpp)
 target_include_directories(mm_synth_api_check PRIVATE src ../third_party/JUCE/modules)
 target_compile_definitions(mm_synth_api_check PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 JUCE_STANDALONE_APPLICATION=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 
+# DAW-ASIO2: device-session rules (src/DeviceSession.h) against a fake ASIO-like device. No driver, no SDK, ASIO off.
+juce_add_console_app(mm_device_test PRODUCT_NAME "mm-device-test")
+target_sources(mm_device_test PRIVATE test/device_test.cpp)
+target_include_directories(mm_device_test PRIVATE src)
+target_compile_definitions(mm_device_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ASIO=${MM_JUCE_ASIO} JUCE_DIRECTSOUND=0)
+if(MM_ENABLE_ASIO)
+    # Internal opt-in only: adds the read-only `asio-probe` mode (lists drivers, never opens one). Never published.
+    target_compile_definitions(mm_device_test PRIVATE JUCE_ASIO_USE_EXTERNAL_SDK=1 MM_ASIO_BUILD=1)
+    target_include_directories(mm_device_test PRIVATE "${MM_ASIO_SDK_DIR}")
+endif()
+target_link_libraries(mm_device_test PRIVATE juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_devices juce::juce_recommended_config_flags)
+set_target_properties(mm_device_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-device-test")
+
 # HW-SCARLETT-1: read-only WASAPI IsFormatSupported / mix / period probe (no JUCE, no RtEngine).
 add_executable(mm_wasapi_format_probe test/wasapi_format_probe.cpp)
 if(WIN32)

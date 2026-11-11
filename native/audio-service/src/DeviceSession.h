@@ -1,0 +1,141 @@
+// DAW-ASIO2 (docs/spec/2026-11-09-asio-integration.md §2-§9): device-session rules shared by mm-audio-service and
+// mm-device-test. Control thread only, except ResetWatch::onStopped/onStarted (audio or message thread: atomics only).
+// Applied to the `asio` backend only; WASAPI keeps its existing open path unchanged.
+#pragma once
+
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+
+namespace mmdev
+{
+// §2 backend availability. "not available in this build" stays the wording for default/release builds.
+constexpr const char* kAsioNotBuilt = "not available in this build (ASIO is enabled in internal builds only)";
+constexpr const char* kAsioNoDriver = "no ASIO driver installed";
+
+struct BackendStatus { bool available; juce::String reason; };
+
+inline BackendStatus asioStatus (bool asioBuild, int driverCount)
+{
+    if (! asioBuild) return { false, kAsioNotBuilt };
+    if (driverCount < 1) return { false, kAsioNoDriver };
+    return { true, {} };
+}
+
+// §2: an ASIO driver is one device; input and output must be the same driver (or input off).
+inline juce::String asioPairRule (const juce::String& outputId, const juce::String& inputId)
+{
+    if (inputId.isEmpty() || inputId == outputId) return {};
+    return "ASIO uses one driver for input and output: choose the same driver for both";
+}
+
+// §8: single-client drivers fail in ASIOInit/createBuffers when another application holds them.
+inline juce::String asioOpenError (const juce::String& driver, const juce::String& err)
+{
+    juce::String s = "The ASIO driver \"" + driver.substring (0, 60) + "\" is in use by another application or failed to open";
+    if (err.trim().isNotEmpty()) s << " (" << err.trim().substring (0, 80) << ")";
+    return s;
+}
+
+// §3: offer only what the driver reports. The requested rate is kept when listed; otherwise the driver's current rate
+// (if listed), else the nearest listed rate. The requested buffer is kept when listed; otherwise the driver's preferred
+// buffer (if listed), else the nearest listed size. Sizes outside 16..16384 are never chosen. Empty lists keep the request.
+struct Negotiated { int rate = 0; int buffer = 0; bool rateChanged = false; bool bufferChanged = false; };
+
+inline Negotiated negotiate (const juce::Array<double>& rates, const juce::Array<int>& buffers, double currentRate, int preferredBuffer,
+                             int wantRate, int wantBuffer)
+{
+    Negotiated n { wantRate, wantBuffer, false, false };
+    juce::Array<int> r, b;
+    for (auto x : rates) if (x > 0 && x == std::floor (x)) r.addIfNotAlreadyThere ((int) x);
+    for (auto x : buffers) if (x >= 16 && x <= 16384) b.addIfNotAlreadyThere (x);
+    auto nearest = [] (const juce::Array<int>& list, int want)
+    {
+        int best = list[0];
+        for (auto x : list) if (std::abs (x - want) < std::abs (best - want) || (std::abs (x - want) == std::abs (best - want) && x < best)) best = x;
+        return best;
+    };
+    if (! r.isEmpty() && ! r.contains (wantRate))
+    {
+        const int cur = (int) std::lround (currentRate);
+        n.rate = r.contains (cur) ? cur : nearest (r, wantRate);
+        n.rateChanged = true;
+    }
+    if (! b.isEmpty() && ! b.contains (wantBuffer))
+    {
+        n.buffer = b.contains (preferredBuffer) ? preferredBuffer : nearest (b, wantBuffer);
+        n.bufferChanged = true;
+    }
+    return n;
+}
+
+inline Negotiated negotiate (juce::AudioIODevice& d, int wantRate, int wantBuffer)
+{
+    return negotiate (d.getAvailableSampleRates(), d.getAvailableBufferSizes(), d.getCurrentSampleRate(), d.getDefaultBufferSize(), wantRate, wantBuffer);
+}
+
+// §3: opens `d` with the negotiated setup. When the driver refuses it and a last working rate/buffer is known, that setup is
+// opened instead (`reverted`), and `error` keeps the driver's text so the user sees why. `error` without `reverted` = not open.
+struct OpenResult { juce::String error; Negotiated used; bool reverted = false; };
+
+inline OpenResult openNegotiated (juce::AudioIODevice& d, const juce::BigInteger& ins, const juce::BigInteger& outs, int wantRate, int wantBuffer,
+                                  int lastRate, int lastBuffer)
+{
+    const auto n = negotiate (d, wantRate, wantBuffer);
+    const auto err = d.open (ins, outs, (double) n.rate, n.buffer);
+    if (err.isEmpty()) return { {}, n, false };
+    if (lastRate > 0 && lastBuffer > 0 && (lastRate != n.rate || lastBuffer != n.buffer))
+    {
+        d.close();
+        if (d.open (ins, outs, (double) lastRate, lastBuffer).isEmpty())
+            return { err, { lastRate, lastBuffer, lastRate != wantRate, lastBuffer != wantBuffer }, true };
+    }
+    d.close();
+    return { err, n, false };
+}
+
+// §6: what the control thread compares each tick to notice a driver-initiated restart or a changed setup.
+struct Snapshot
+{
+    int rate = 0, buffer = 0, inLatency = 0, outLatency = 0;
+    bool operator== (const Snapshot& o) const { return rate == o.rate && buffer == o.buffer && inLatency == o.inLatency && outLatency == o.outLatency; }
+    bool operator!= (const Snapshot& o) const { return ! (*this == o); }
+};
+
+inline Snapshot snapshot (juce::AudioIODevice& d)
+{
+    return { (int) std::lround (d.getCurrentSampleRate()), d.getCurrentBufferSizeSamples(), std::max (0, d.getInputLatencyInSamples()), std::max (0, d.getOutputLatencyInSamples()) };
+}
+
+// Counts audioDeviceStopped calls. JUCE's ASIO device restarts itself on kAsioResetRequest / kAsioBufferSizeChange /
+// kAsioResyncRequest / rate change (stop -> close -> open -> start on the message thread); our own close also stops, so the
+// owner re-arms after every open/close it does itself. Anything counted after that is a driver-initiated restart.
+class ResetWatch
+{
+public:
+    void onStopped() noexcept { stops.fetch_add (1, std::memory_order_relaxed); }
+    void arm() noexcept { seen = stops.load (std::memory_order_relaxed); }
+    bool takeRestart() noexcept
+    {
+        const auto s = stops.load (std::memory_order_relaxed);
+        if (s == seen) return false;
+        seen = s;
+        return true;
+    }
+private:
+    std::atomic<uint32_t> stops { 0 };
+    uint32_t seen = 0;
+};
+
+// Why the control thread re-opens after a reset, for the deviceState reason. Empty = nothing to do.
+inline juce::String resetReason (bool restarted, const Snapshot& was, const Snapshot& now)
+{
+    if (! restarted && was == now) return {};
+    if (now.rate != was.rate) return "driver reset: sample rate changed to " + juce::String (now.rate) + " Hz";
+    if (now.buffer != was.buffer) return "driver reset: buffer size changed to " + juce::String (now.buffer) + " frames";
+    if (now.inLatency != was.inLatency || now.outLatency != was.outLatency) return "driver reset: latency changed";
+    return "driver reset";
+}
+} // namespace mmdev

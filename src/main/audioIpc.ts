@@ -55,8 +55,8 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
       if (e.name === 'deviceState') {
-        ctl?.handleEvent('deviceState', e.data)
-        broadcast('audio:state', ctl?.state)
+        if (ctl) ctl.handleEvent('deviceState', e.data) // broadcasts through ctl.onState
+        else broadcast('audio:state', undefined)
       } else if (e.name === 'meters') {
         const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
         broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']) })
@@ -73,6 +73,9 @@ function controller(): { c: DeviceController } | { error: string } {
   if (svc !== ctlFor || !ctl) {
     ctlFor = svc
     ctl = new DeviceController(svc, 'JUCE native service')
+    // DAW-ASIO2 §9: an ASIO driver that disappears falls back to WASAPI, but never while a take is open.
+    ctl.allowAutoFallback = () => !rec?.hasOpenTake
+    ctl.onState = (s) => broadcast('audio:state', s)
   }
   return { c: ctl }
 }
@@ -511,6 +514,11 @@ export function registerAudioIpc(handle: Handle): void {
     return c.close()
   }))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
+  // DAW-ASIO2 §7: the ASIO driver's own settings window; refused while a take is open (a change there re-opens the device).
+  handle('audio:controlPanel', wrap(async (c) => {
+    if (rec?.hasOpenTake) return takeOpen
+    return c.controlPanel()
+  }))
   // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
   // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.
   // DAW-D18b: `{ realtime: true }` opens the paced null clock instead (runs at wall time, same test inputs) for busy-UI capture soaks.
