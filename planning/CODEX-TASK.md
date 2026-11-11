@@ -1,36 +1,36 @@
-﻿## STATE (updated 2026-11-10T22:10 by claude-opus)
-Last commit: (this commit) UIREVIEW-UX-login-keypad-iphone-style-2: PASS
-Done: 1, 2, 3, 4
-Next action: none; task done (polish in queue-hold/3495b1b-POLISH-v5-login-keypad.md; manager writes SIGNOFF)
+﻿## STATE (updated 2026-11-10T23:30 by claude-opus)
+Last commit: (cp1 commit, this one) estimator FFV1 segment priors + segbytes|ffv1 key
+Done: cp1
+Next action: cp2 — check artifacts/ffmpeg/src for SVT-AV1 v1.8.0 source, then build:ffmpeg --profile public-safe + audit + compliance manifest
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
-Status: done
-Output: see CODEX-LOG line (UIREVIEW-UX-login-keypad-iphone-style-2 commit)
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-UX-login-keypad-iphone-style-2
-Release: next private build (owner request 2026-11-10 17:21)
+Id: ARCH-codec-public-safe-binary-and-estimates
+Release: 1.6.11
 Lane: A
-Size: small
-Depends: FIX-UX-login-keypad-iphone-style-review
-Owns: planning/reports/UIREVIEW-UX-login-keypad-iphone-style-2.md, planning/reports/fidelity (review images only), planning/queue-hold (one polish file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: ARCH-codec-public-safe-segments-and-binary (done/partial); cp2 and cp3 also need the SVT-AV1 source in artifacts/ffmpeg/src (FEATURE-av1-cpu-encoder-build)
+Owns: src/shared/estimate.ts (segment byte priors only), src/main/estimate.ts (segbytes record key only), scripts/ffmpeg/, scripts/dist.mjs (profile packaging only), tests, docs/legal/DISTRIBUTION-PROFILES.md, docs/CODEC-LICENSING.md, planning/reports
+Must-not-touch: project/preset format (G4), export defaults and any output/cache path or estimate value in the private profile, release-auto.ps1, UI, repo visibility / publishing
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: login/lock keypad after a profile click (launch picker, username form, pad, wrong PIN, in-session lock).
-Targets: `planning/mockups/login-keypad/login-keypad-{launch,pad,wrong,user}-{mirage,light}-{1366x768,1920x1080}.png`.
-Evidence: `planning/app/shots/ux-login-keypad-*.png` (pad + wrong in mirage, light, hc, pink, gray, studio, hardware at 1366; pad mirage/light 1920; `pad-keyboard-focus-mirage-1366`), side-by-sides `planning/reports/fidelity/FIX-login-keypad-{pad,wrong}-{mirage,light}-1366.png`, builder report `planning/reports/FIX-UX-login-keypad-iphone-style-review.md`, previous review `planning/reports/UIREVIEW-UX-login-keypad-iphone-style.md`. If a needed shot is missing, run `node planning/app/checks/ux-login-keypad.mjs` after `npm run build` (isolated data under %TEMP%).
+Finish ARCH-codec-public-safe-segments-and-binary (3495u2c): public-safe segments are FFV1 in `.mov` now (commits 47aa8712, 0a4fd03d + cp5 commit). Left: the estimator's segment-size priors for FFV1, a real public-safe FFmpeg binary, and a real public-safe package check. Read planning/reports/ARCH-codec-public-safe-segments-and-binary.md and docs/legal/DISTRIBUTION-PROFILES.md ("Internal intermediates", "Enforcement") first.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour ("Other profiles" vs "Switch user / Home"); priority tier; unclear labels; next step obvious; small-window (1366x768) usability; keyboard/focus (ring only after Tab); every theme readable (all-themes gate, owner 2026-11-09 15:03).
+# Manager decisions already made (claude-opus, 3495u2c)
+- Public-safe segment container is `.mov`, NOT `.mkv`: MKV's 1 ms timestamps duplicated 12-13 of 107 frames after overlay (measured); MOV keeps the 1/90000 timescale and is frame-exact (test/segmentContainer.test.ts). Do not switch to MKV.
+- Public-safe segments are always made on the CPU (`segmentEncoderFor` returns CPU_ENCODER), cache tag `ffv1`, files `.mov`, so private and public-safe caches never mix.
+- The export's disk preflight (`estimateBytes` in render.ts) sizes public-safe segments at 8 bits/pixel (10 for HDR) via `segmentBitsPerPixel`; private stays 0.12 (unchanged).
+- Private profile: no output, path, cache key or estimate change of any kind.
+- SVT-AV1 source: if GitLab still returns 406, the GitHub mirror (github.com/AOMediaCodec/SVT-AV1 tag v1.8.0) may be used ONLY if its archive content is verified against the GitLab release (same tree; record both sha256 in versions.json and the report). Never use an unverified source. If neither works: `blocked`, needs a manual download by the owner (log it), and do cp1 anyway.
 
 ## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot yourself (Read the images). Check the standing owner rules that apply: no menu row on Login/lock; PIN keypad stays; no Private Browsing before unlock; hidden profiles never shown; brand lockup.
-2. Write planning/reports/UIREVIEW-UX-login-keypad-iphone-style-2.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity, and the UX table. Confirm each of the 4 medium findings of the first review is fixed or not.
-3. **Review-loop cap (manager 2026-11-10 04:20): this is the second review; do NOT queue another fix task.** Any remaining difference (any severity) goes into ONE file `planning/queue-hold/3495b1b-POLISH-v5-login-keypad.md` (visual polish v5) with the board region and done-when per item. Then set Status: done.
-4. Never change product code in this task. Commit the report (git add -f). The manager writes the SIGNOFF line.
+1. Estimator priors for FFV1 segments (QA finding from 3495u2c): `SEGMENT_BYTES_PER_MPF` (src/shared/estimate.ts) gets public-safe values matching `segmentBitsPerPixel` (video â‰ˆ 8 bits/px; joins the same; image/black scaled likewise), selected by build profile; the learned `segbytes|<encoder>` key (src/main/estimate.ts lines ~147, ~347, ~505) includes the profile (e.g. `segbytes|ffv1|x264`) in public-safe only, so FFV1 sizes never feed private priors. Done when a test shows private priors/keys byte-identical and public-safe disk estimates â‰¥ a real FFV1 segment's size.
+2. Real public-safe binary: with SVT-AV1 in artifacts/ffmpeg/src, `npm run build:ffmpeg -- --profile public-safe`, then `npm run ffmpeg:audit -- --profile public-safe vendor/ffmpeg-public-safe` and `npm run compliance:manifest -- --profile public-safe` PASS. Done when both pass; else record `blocked` (named missing download) and skip 3.
+3. Package check (only if 2 passed): MM_BUILD_PROFILE=public-safe packaging through scripts/dist.mjs with `dev` identity, no upload; resources/ffmpeg passes the audit, no ffmpeg-static binary inside, and test/publicSafeMontage.test.ts passes against vendor/ffmpeg-public-safe (segments FFV1 .mov, AV1 via libsvtav1). Never publish.
+4. Full npm test + build, MAP, report, commit; qa-engineer (sonnet) review.
 
-## Manager note 2026-11-10 21:55
-The manager fixed scripts/ffmpeg/msys2-build.sh (SVT-AV1 cmake: add -DCMAKE_POLICY_VERSION_MINIMUM=3.5, same as x265/libaom; CMake 4.x rejects SVT-AV1's bundled cpuinfo). Include that one-line change in your commit as-is ("build(ffmpeg): SVT-AV1 cmake policy minimum"). Do not change anything else in that file.
+Commit rule: one commit per completed checkpoint, subject ends with `(Claude)`; STATE updated before each commit.

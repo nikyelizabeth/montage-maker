@@ -33,7 +33,8 @@ import {
   partKeyframeFactor,
   priorVideoBytes,
   SEG_KINDS,
-  SEGMENT_BYTES_PER_MPF,
+  segBytesKey,
+  segmentBytesPerMpf,
   sizeKey,
   volumeNeeds,
   type BatchEstimate,
@@ -129,6 +130,12 @@ async function addRecords(list: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg'
  * against what the built-in rates predicted for the same workload, plus file and segment sizes.
  * Stages that switched encoder part-way are left out; very short stages say little and are skipped.
  */
+/** Prior bytes of the batch's newly prepared segments, for this build profile (public-safe: FFV1 sizes). */
+function freshSegmentBytes(w: BatchWorkload): number {
+  const per = segmentBytesPerMpf()
+  return SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * per[k], 0)
+}
+
 export async function recordStats(stats: BatchStats, plan: Budget, source: PerfRecord['source'] = 'export', ref?: string): Promise<void> {
   const w = stats.workload
   const records: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg' | 'pipeline'>[] = []
@@ -143,8 +150,8 @@ export async function recordStats(stats: BatchStats, plan: Budget, source: PerfR
   }
   const video = stats.outputBytes - (w.audio.mode === 'none' ? 0 : (audioBps(w) * (w.outFrames / w.fps)) / 8)
   if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ ...tag, key: sizeKey(w), prior: priorVideoBytes(w), actual: video / partKeyframeFactor(w).mid })
-  const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
-  if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ ...tag, key: `segbytes|${w.segEncoder}`, prior: fresh, actual: stats.segmentBytes })
+  const fresh = freshSegmentBytes(w)
+  if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ ...tag, key: segBytesKey(w.segEncoder), prior: fresh, actual: stats.segmentBytes })
   await addRecords(records)
 }
 
@@ -343,8 +350,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     const usesGpu = w.finalEncoder !== 'x264'
     const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), usesGpu)
     const size = fileSize(w, sizeF)
-    const segPrior = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
-    const segF = factorFor(records, env, `segbytes|${w.segEncoder}`, segPrior, w.segEncoder !== 'x264')
+    const segF = factorFor(records, env, segBytesKey(w.segEncoder), freshSegmentBytes(w), w.segEncoder !== 'x264')
     spaceItems.push(batchSpace(w, size, segF, sizeF))
     const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)
     batches.push({
@@ -501,8 +507,7 @@ export async function workloadSpace(w: BatchWorkload, ref?: string): Promise<Spa
   const env = environment()
   const records = usable(await loadHistory(), ref)
   const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), w.finalEncoder !== 'x264')
-  const segPrior = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
-  const segF = factorFor(records, env, `segbytes|${w.segEncoder}`, segPrior, w.segEncoder !== 'x264')
+  const segF = factorFor(records, env, segBytesKey(w.segEncoder), freshSegmentBytes(w), w.segEncoder !== 'x264')
   return batchSpace(w, fileSize(w, sizeF), segF, sizeF)
 }
 

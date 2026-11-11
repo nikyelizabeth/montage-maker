@@ -1,5 +1,5 @@
 import type { AudioCodecId, Container, ExportFormatId, VideoCodecId } from './exportFormats'
-import { PRORES_PROFILE } from './exportFormats'
+import { PRORES_PROFILE, resolveBuildProfile, type BuildProfileId } from './exportFormats'
 import type { EncoderKind, OutputQuality } from './perf'
 
 /**
@@ -297,7 +297,8 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
   }
   // Panel streams: copied together from segments, no re-encoding.
   {
-    const bytes = SEG_KINDS.reduce((n, k) => n + w.lanes.mpfByKind[k] * SEGMENT_BYTES_PER_MPF[k], 0)
+    const per = segmentBytesPerMpf()
+    const bytes = SEG_KINDS.reduce((n, k) => n + w.lanes.mpfByKind[k] * per[k], 0)
     const chunks = w.lanes.maxSegments > 500 ? 2 : 1
     out.push({
       stage: 'assemble',
@@ -520,6 +521,18 @@ export const audioBps = (w: Pick<BatchWorkload, 'audioCodec' | 'audioBps'>): num
 const CONTAINER_OVERHEAD: Record<Container, number> = { mp4: 0.004, mov: 0.004, mkv: 0.006, webm: 0.006 }
 /** Bytes per megapixel-frame of a prepared segment (x264 CRF 18 veryfast or NVENC, panel size). */
 export const SEGMENT_BYTES_PER_MPF: Record<SegKind, number> = { video: 0.12e6 / 8, gif: 0.1e6 / 8, image: 0.03e6 / 8, imagePipe: 0.03e6 / 8, black: 0.0005e6 / 8, join: 0.1e6 / 8 }
+/**
+ * Public-safe segments are lossless FFV1 (`segmentBitsPerPixel` = 8 bits/px). FFV1 is intra-only, so a still photo
+ * costs as much per frame as moving video (no temporal saving like x264's): every picture kind gets 8 bits/px; black
+ * frames compress to almost nothing in FFV1 too, so black stays scaled like the private table (×66.7).
+ */
+export const SEGMENT_BYTES_PER_MPF_PUBLIC_SAFE: Record<SegKind, number> = { video: 8e6 / 8, gif: 8e6 / 8, image: 8e6 / 8, imagePipe: 8e6 / 8, black: (0.0005e6 / 8) * (8 / 0.12), join: 8e6 / 8 }
+/** Segment byte priors for the build profile; private is exactly `SEGMENT_BYTES_PER_MPF`. */
+export const segmentBytesPerMpf = (profile: BuildProfileId = resolveBuildProfile()): Record<SegKind, number> =>
+  profile === 'public-safe' ? SEGMENT_BYTES_PER_MPF_PUBLIC_SAFE : SEGMENT_BYTES_PER_MPF
+/** Learned segment-size key. Public-safe gets its own `segbytes|ffv1|…` so FFV1 sizes never feed private priors. */
+export const segBytesKey = (segEncoder: string, profile: BuildProfileId = resolveBuildProfile()): string =>
+  profile === 'public-safe' ? `segbytes|ffv1|${segEncoder}` : `segbytes|${segEncoder}`
 
 export interface Range {
   low: number
@@ -604,7 +617,8 @@ export interface SpaceItem {
 /** Extra bytes one output needs while it renders, by where they go. Peak per role, not a running total. */
 export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Factor | null, compositeBytes: Factor | null): SpaceItem[] {
   const seg = (mpf: Record<SegKind, number>): Range => {
-    const base = SEG_KINDS.reduce((n, k) => n + mpf[k] * SEGMENT_BYTES_PER_MPF[k], 0)
+    const per = segmentBytesPerMpf()
+    const base = SEG_KINDS.reduce((n, k) => n + mpf[k] * per[k], 0)
     const f = segBytes && segBytes.basis !== 'rough' ? segBytes : { low: 0.4, mid: 1, high: 2.5 }
     return { low: base * f.low, mid: base * f.mid, high: base * f.high }
   }
