@@ -1,15 +1,16 @@
 ﻿## STATE (updated 2026-11-11T00:00 by claude-opus)
-Last commit: (this commit) FEATURE-timeline-interchange cp3 (cp1 = 9a682ef5, cp2 = 3878733d)
-Done: CP1 (model + writers), CP2 (`interchange:export`, `file.exportTimeline`), CP3 (`sendTo.ts` detection, `interchange:apps`/`interchange:send`, `file.sendTimeline` + SendTimelineDialog; encoders detected but not offered yet)
-Next action: CP4 — docs/help page (translates / doesn't table), AAF SDK + Pro Tools Scripting SDK evaluation, full npm test + build, report, follow-up queue file (round-trip import in Resolve, harness shots + UIREVIEW, encoders/CineForm intermediate).
+Last commit: (this commit) FEATURE-timeline-interchange cp4 (cp1 9a682ef5, cp2 3878733d, cp3 2f01b025)
+Done: CP1, CP2, CP3, CP4 (help page, AAF/Pro Tools evaluation, DEFERRED rows, report, follow-ups 3514gb + 3514gb1)
+Next action: none in this task; remainder is planning/queue/3514gb-FEATURE-timeline-interchange-roundtrip-and-shots.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
+Output: 9a682ef5, 3878733d, 2f01b025 + cp4 docs commit
 Id: FEATURE-timeline-interchange-otio-send-to
 Release: 1.6.11
 Lane: A
