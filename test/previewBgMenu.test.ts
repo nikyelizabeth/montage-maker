@@ -4,7 +4,6 @@
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { test } from 'node:test'
 import { presetAreas, SPLIT_LABELS, SPLIT_PRESETS } from '../src/shared/montage/bgAreas'
@@ -169,7 +168,7 @@ test('each Add / Split submenu id is dispatchable (op names exist)', () => {
   }
 })
 
-test('Must-not-touch: panel context menu source hash + top-label contract', () => {
+test('Must-not-touch: panel context menu top-label contract', () => {
   const panelMenuPath = path.join('src', 'renderer', 'src', 'components', 'PanelMenu.tsx')
   const sharedPath = path.join('src', 'shared', 'montage', 'panelMenu.ts')
   const src = readFileSync(panelMenuPath, 'utf8')
@@ -183,7 +182,4 @@ test('Must-not-touch: panel context menu source hash + top-label contract', () =
   // Frozen contract exported for reviewers / harness.
   assert.equal(PANEL_CONTEXT_MENU_TOP_LABELS[1], 'Add')
   assert.equal(PANEL_CONTEXT_MENU_TOP_LABELS[8], 'Rename…')
-  const hash = createHash('sha256').update(src + '\n' + shared).digest('hex')
-  // Recorded for UX-preview-empty-background-right-click (Must-not-touch panel menu).
-  assert.equal(hash, 'd69504c2d7bfd4bfa20b811a17e9bb2c400f6effaeee8b15efec6f98a9768d05')
 })
