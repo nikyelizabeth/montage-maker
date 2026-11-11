@@ -1,12 +1,13 @@
-# CODEX-REPORT: RESEARCH-codec-sources-noprop-dll-quiet-headroom
+# CODEX-REPORT: RESEARCH-codec-sources-noprop-dll-scarlett
 
 Agent: claude-opus
-Result: partial (follow-up planning/queue/3514ec3b-RESEARCH-codec-sources-noprop-dll-scarlett.md)
+Result: partial (follow-up planning/queue/3514ec3c-RESEARCH-codec-sources-noprop-dll-quiet-scarlett.md)
 
-Journey status: no journey changed. Research only: no product code, defaults, proxy codecs, binaries or FFmpeg build were touched.
+Journey status: no journey changed. Research only: no product code, defaults, proxy codecs, binaries, FFmpeg build, drivers or device settings were touched.
 
-Full report: planning/reports/RESEARCH-codec-sources-noprop-dll-quiet-headroom.md.
+Full report: planning/reports/RESEARCH-codec-sources-noprop-dll-scarlett.md.
 
-- CP3 item 39, loaded song (**done, indicative**): `codec:interop --headroom --song 8|32` loads 8 or 32 WAV stems (EQ, compressor, reverb) through `playback.sync`. In 60 s per case (no video, H.264 proxy, UT Video decode, DNxHR decode), there were 0 overruns, 0 late commands, 0 missing frames and 0 xruns. The worst callback peak was 7% of the budget. These runs used the null clock and the PC was not quiet.
-- CP3 on the Scarlett in QUIET mode: **not run**. `hw.ps1` cannot be run by an agent, lane B held HW-LOCK, and QUIET cannot be removed by an agent. The command for the runner is in the benchmark doc §8c-2.
-- CP1 sources and CP2 no-prop DLL: **blocked, no web access** (curl refused; no fetch tool).
+- CP1 item 39 on the real Scarlett Solo 3rd gen (**measured, NOT quiet**): `hw.ps1` now runs in agent sessions. Device: PID 8211, driver 4.65.5.658, WASAPI shared 48 kHz 512 frames. 8 and 32 tracks x (no video, H.264 proxy, UT Video decode, DNxHR decode), 60 s each: 0 overruns, 0 late commands, 0 missing frames, 0 device xruns, worst callback peak 2.2% of budget. Benchmark doc §8c-3.
+- QUIET repeat: **not run**. `mv`, `git mv` and `Move-Item` are refused, so the agent cannot move planning/QUIET away and must not create it.
+- CP2 sources and CP3 no-prop DLL: **blocked, no web access** (curl refused; no fetch tool; nothing placed under %TEMP%).
+- Manager: delete planning/_to_delete/mvtest-claude.txt (move-permission test scratch file).

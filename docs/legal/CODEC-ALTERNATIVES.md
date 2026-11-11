@@ -214,7 +214,13 @@ prediction. Resolve/AME imports: still "could not automate" (no desktop control 
 with EQ/compressor/reverb loaded through the Music Studio's `playback.sync`; 0 overruns, 0 late commands, 0 xruns in every
 case, worst callback peak 7% of the budget; null clock, not quiet, indicative). The Scarlett/QUIET run and the two
 web-access items (§7 quotes, no-proprietary `ffmpeg.dll`) are still blocked in agent sessions (no fetch tool, `curl`
-refused, `hw.ps1` not runnable) and move to **3514ec3b**. No ranking or recommendation changes. Original list:
+refused, `hw.ps1` not runnable) and move to **3514ec3b**. No ranking or recommendation changes.
+
+3514ec3b status (2026-11-11): **item 39 measured on the real Scarlett Solo 3rd gen** (benchmark doc §8c-3: WASAPI shared,
+48 kHz, 512 frames, driver 4.65.5.658; 8 and 32 tracks x 4 preview cases, 60 s each: 0 overruns, 0 late commands, 0 missing
+frames, 0 device xruns, worst callback peak 2.2% of the budget; NOT quiet, lane B active). Only the QUIET repeat is left
+(the agent cannot move planning/QUIET away). §7 quotes and the no-proprietary `ffmpeg.dll` test stay blocked (no fetch tool,
+`curl` refused, nothing placed under %TEMP%) and move to **3514ec3c**. No ranking or recommendation changes. Original list:
 
 Primary-source licence quotes with dates (items 1, 3, 13, 16, 20, 21, 27, 31, 35, 46); editor import tests
 (Resolve, AME, HandBrake, VLC installed; Premiere not installed); Chromium playback test of each output and

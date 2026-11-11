@@ -377,12 +377,44 @@ Reading (indicative): with a real 8- or 32-track mix streaming from disk, no cas
 decode beside it); peaks are single worst callbacks, so they move with scheduler noise on a busy PC and do not rank the
 decoders. The renderer had one rAF gap > 50 ms per H.264 run (the `<video>` start), as in 8c.
 
-Still open for item 39 (follow-up 3514ec3b): the Scarlett Solo 3rd gen (WASAPI shared, 512 frames) instead of the null
-clock, in QUIET mode. The script supports it (`--real-device Focusrite [--real-backend wasapi-shared] [--real-buffer 512]`,
-device opened through `audio.devices` + `audio.open` as combined-e2e-journey does); this session could not run it:
-`powershell -File planning/hw.ps1` is not an allowed agent command, lane B held `planning/HW-LOCK`, and `planning/QUIET`
-cannot be created by an agent that cannot move it away again. Command for the runner/manager:
-`powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codec-headroom.mjs --seconds 60 --song 8 --real-device Focusrite --tag headroom-song8-60s-scarlett-quiet`
+### 8c-3. Same songs on the Scarlett Solo 3rd gen (3514ec3b, measured 2026-11-11, **real device, NOT quiet**)
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codec-headroom.mjs --seconds 60 --song 8  --real-device Focusrite --tag headroom-song8-60s-scarlett-notquiet
+powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codec-headroom.mjs --seconds 60 --song 32 --real-device Focusrite --tag headroom-song32-60s-scarlett-notquiet
+```
+
+Device (read-only `hw.ps1 devices`, 2026-11-11 04:55 PT): "Scarlett Solo USB", `USB\VID_1235&PID_8211` (PID 0x8211 =
+Scarlett Solo **3rd gen**), Focusrite USB driver **4.65.5.658** (driver date 2020-06-01); output endpoint
+"Speakers (Focusrite Usb Audio)", opened **WASAPI shared, 48 kHz, 512-frame request** through `audio.devices` + `audio.open`.
+No device, driver or firmware setting was changed (shared mode uses the device's current Windows format). Both runs held
+`planning/HW-LOCK` via hw.ps1 (the first waited for lane B's harness check to release it). Meta: `quiet: false`,
+`clock: real device "Focusrite" (wasapi-shared, 512 frames)`, i9-10900K, 20 threads. All stems `loaded` in every case.
+Raw: `planning/reports/codec-headroom-song{8,32}-60s-scarlett-notquiet.{md,json}`.
+
+| Song | Case (60 s each) | Played s | callbackOverruns | lateCommands | missingFrames | xruns | cpuPeak (of budget) | rAF gaps > 50 ms | worst rAF gap | `<video>` frames / dropped |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 8 tracks | none | 60.00 | 0 | 0 | 0 | 0 | 0.0090 | 0 / 14904 | 5 ms | - |
+| 8 tracks | H.264 720p proxy in a `<video>` | 60.01 | 0 | 0 | 0 | 0 | 0.0037 | 1 / 14893 | 71 ms | 1867 / 0 |
+| 8 tracks | UT Video 720p FFmpeg decode | 59.98 | 0 | 0 | 0 | 0 | 0.0072 | 0 / 14908 | 5 ms | - |
+| 8 tracks | DNxHR SQ 720p FFmpeg decode | 60.03 | 0 | 0 | 0 | 0 | 0.0136 | 0 / 14845 | 13 ms | - |
+| 32 tracks | none | 60.02 | 0 | 0 | 0 | 0 | 0 (see note) | 0 / 14906 | 6 ms | - |
+| 32 tracks | H.264 720p proxy in a `<video>` | 59.98 | 0 | 0 | 0 | 0 | 0.0149 | 1 / 14897 | 67 ms | 1868 / 1 |
+| 32 tracks | UT Video 720p FFmpeg decode | 59.97 | 0 | 0 | 0 | 0 | 0.0184 | 0 / 14906 | 5 ms | - |
+| 32 tracks | DNxHR SQ 720p FFmpeg decode | 60.04 | 0 | 0 | 0 | 0 | 0.0217 | 0 / 14906 | 10 ms | - |
+
+Reading (indicative, real device): on the real Scarlett clock the result matches the null clock — no block lost in any case
+(0 overruns, 0 late commands, 0 missing frames, 0 device xruns), ~6646 device callbacks per 60 s, worst callback peak 2.2% of
+the budget (32 tracks + DNxHR decode). One rAF gap > 50 ms per H.264 run (the `<video>` start), as before. Note: the
+32-track "none" row reports cpuPeak 0 in the stop reply although 6646 blocks of a 32-track mix ran; the cause was not
+investigated (likely how the peak is sampled/reset, not a zero-cost callback) — treat that cell as "not measured". Lane B was running
+harness checks during these runs, so this is **NOT a quiet result** and does not rank the decoders.
+
+Still open for item 39: the same two commands with `planning/QUIET` present (tags `...-scarlett-quiet`). This agent session
+can now run `hw.ps1 check` and `hw.ps1 devices`, but `mv`, `git mv` and `Move-Item` are all refused, so it cannot move
+`planning/QUIET` to `planning/_to_delete/` afterwards and therefore must not create it (manager rule). The runner/manager
+(or a session allowed to move files) creates QUIET, waits for `planning/LANE-B-IDLE`, runs the two commands with tag
+`headroom-song{8,32}-60s-scarlett-quiet`, and moves QUIET away.
 
 ## 9. Chromium without proprietary codecs (Electron's no-proprietary `ffmpeg.dll`)
 
