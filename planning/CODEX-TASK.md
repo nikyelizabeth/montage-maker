@@ -1,33 +1,34 @@
-﻿## STATE (updated 2026-11-10 by claude)
-Last commit: (this commit) FIX-UIREVIEW-UX-timeline-track-groups-collapsible
-Done: 1, 2, 3, 4 (all checkpoints)
-Next action: none; review 3481a12b1b is queued.
-Failing: none
-Files in progress (uncommitted): none
+﻿# Task
 
-# Task
 Status: done
 Model: opus
-Id: FIX-UIREVIEW-UX-timeline-track-groups-collapsible
+Id: UIREVIEW-UX-home-card-menu-password-and-rename
 Release: next private build
 Lane: A
 Size: small
-Depends: UIREVIEW-UX-timeline-track-groups-collapsible
-Owns: src/renderer/src/components/TimelineView.tsx, src/renderer/src/components/timelineViewPointerDown.ts, src/renderer/src/components/TrackGroupHeader.tsx, src/renderer/src/components/music/Arrangement.tsx, src/renderer/src/styles.css, src/shared/trackGroups.ts, test/trackGroups.test.ts, planning/app/checks/ux-track-groups.mjs, planning/reports/FIX-UIREVIEW-UX-timeline-track-groups-collapsible.md, planning/reports/UX-timeline-track-groups-collapsible
-Must-not-touch: native/, planning/reports/fidelity/SIGNOFF.md, any baseline unless a manager-signed row
+Depends: UX-home-card-menu-password-and-rename
+Owns: planning/reports/UIREVIEW-UX-home-card-menu-password-and-rename.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the medium findings in planning/reports/UIREVIEW-UX-timeline-track-groups-collapsible.md.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Home project card â‹¯ / right-click menu (Add passwordâ€¦ / Change passwordâ€¦ / Remove passwordâ€¦ / Lock now / Renameâ€¦).
+Targets: no dedicated concept board â€” judge against owner wording in the parent task + existing Home card / ProjectProtection dialog patterns.
+Evidence: planning/app/shots/home-card-menu/home-card-menu-unprotected.png, home-card-menu-protected.png and planning/reports/UX-home-card-menu-password-and-rename.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-card-menu-password.mjs`.
+
+UX check (owner philosophy): duplicate controls; wrong priority tier; unclear labels; actions not through existing ProjectProtection / rename / lock paths; locked-card black rule; menu discoverability on â‹¯ and right-click.
 
 ## Checkpoints
-1. Video timeline group label: raise to a legible size/contrast using shared tokens (match Music header typography), larger chevron hit target, hover state, and keyboard access (focusable alternative or Ctrl K commands "Collapse/Expand all timeline groups" registered in src/shared/commands.ts, with tooltip mentioning Alt+click). Done when: label legible in Mirage + Light shots; command appears in Ctrl K; typecheck + test/trackGroups.test.ts pass.
-2. Make the harness really collapse the Video group (drive via the new command or store, not DOM click) and re-shoot video-collapsed-mirage/light so they visibly differ from expanded. Done when: the two collapsed PNGs differ from the expanded ones, read both and list in report.
-3. (Cheap, in scope) When a purpose group is the only group in a Music section, hide the redundant nested header row or merge it into the section header. Done when: Music expanded shot shows one header row; arrangementView tests pass.
-4. Full `npm test` before last commit (CSS change rule).
-
-## Required follow-up
-Queue `3481a12b1b-UIREVIEW-UX-timeline-track-groups-collapsible-2.md` (Opus review, template planning/templates/UIREVIEW-TEMPLATE.md). Remaining low items go to queue-hold polish v5.
+1. Read EVERY app shot yourself (Read the images). Check standing owner rules (menu row; Private Browsing wording N/A here; honest UI).
+2. Write planning/reports/UIREVIEW-UX-home-card-menu-password-and-rename.md: verdict PASS or FAIL, difference table (element | expected | app | difference | severity).
+3. If any high or medium difference: write ONE fix task `planning/queue-b/3481a10b1a-FIX-UX-home-card-menu-password-and-rename-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: B, Owns copied from the parent builder task, Depends: this UIREVIEW) and require a new review `3481a10b1b-UIREVIEW-...` after it. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
 ## Manager decisions
-1. Grouping stays view-only; collapse state stays in mm.trackGroups.* localStorage.
-2. One fix round only (review-loop cap).
+- Builder kept password IPC inside existing ProjectProtection dialogs; Lock now via project.lock; rename via project.rename.
+- Protected+unlocked detection uses open Continue project + locked-preview set (no new main probe API).
+
+
+## Moved from lane B (2026-11-10T21:22:54)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
