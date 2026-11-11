@@ -6,7 +6,7 @@
 // Pass: decoded video and audio MD5s of run 2 equal run 1 for each mix, exactly one picture_ file in the render cache, no new
 // segment/scene file and the picture file unchanged by the remux; the remux export is much faster.
 import { execFileSync } from 'node:child_process'
-import { readdirSync, statSync, writeFileSync } from 'node:fs'
+import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { shotsDir, startFresh } from './lib/fresh.mjs'
 
@@ -22,6 +22,10 @@ const md5 = (file, stream) =>
     .split(/\r?\n/).filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').pop().trim())
 const same = (a, b) => a.length > 0 && a.length === b.length && a.every((x, i) => x === b[i])
 
+// --big (cp5 re-measure): 16 photo panels (4x4), 1920x1080, 20 s scene (40 s with two scenes, range 0.5 s .. 2*SCENE-1 s).
+const BIG = process.argv.includes('--big')
+const SCENE = BIG ? 20 : 3
+const RANGE = { start: 0.5, end: SCENE * 2 - 1 }
 const opts = { port: 9417, env: { MM_PICTURE_STREAM: '0' } }
 const app = await startFresh(opts)
 const cache = path.join(app.data, 'render-cache')
@@ -35,7 +39,7 @@ const listCache = () => {
 const mixes = {}
 for (const [k, hz] of [['A', 440], ['B', 660]]) {
   mixes[k] = app.path(`mix${k}.wav`)
-  execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:sample_rate=48000:duration=6`, '-ac', '2', mixes[k]], { windowsHide: true })
+  execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${hz}:sample_rate=48000:duration=${SCENE * 2}`, '-ac', '2', mixes[k]], { windowsHide: true })
 }
 const outDir = app.path('export')
 /** Page code: `project`'s scene twice (two scenes, 6 s) when `multi`. */
@@ -49,8 +53,8 @@ const twoScenes = (multi) => `if (${multi}) {
 }`
 /** `multi`: the scene twice (6 s, two scenes) exported as the range 0.5-5.0 s: the multi-scene path with a cut. */
 async function exportWith(mix, name, multi = false) {
-  const track = { id: 'pst-' + name, path: mix, name: path.basename(mix), duration: 6 }
-  const request = multi ? { scope: 'range', range: { start: 0.5, end: 5 }, name, collision: 'replace' } : { scope: 'all', name, collision: 'replace' }
+  const track = { id: 'pst-' + name, path: mix, name: path.basename(mix), duration: SCENE * 2 }
+  const request = multi ? { scope: 'range', range: RANGE, name, collision: 'replace' } : { scope: 'all', name, collision: 'replace' }
   const t0 = Date.now()
   const res = await app.ev(`
 const s = await window.api.getSettings();
@@ -60,12 +64,12 @@ project.audio = [${JSON.stringify(track)}];
 ${twoScenes(multi)}
 const id = await window.api.addRenderJob(project, [], ${JSON.stringify(request)});
 let job = null;
-for (let i = 0; i < 600; i++) {
+for (let i = 0; i < 3000; i++) {
   await new Promise((r) => setTimeout(r, 100));
   job = (await window.api.jobs.list()).find((j) => j.id === id);
   if (job && ['done', 'failed', 'cancelled'].includes(job.status)) break;
 }
-return { status: job?.status ?? null, error: job?.error ?? null, file: job?.outputs?.[0] ?? null };`, 120000)
+return { status: job?.status ?? null, error: job?.error ?? null, file: job?.outputs?.[0] ?? null };`, 320000)
   const ms = Date.now() - t0
   if (res.status !== 'done' || !res.file) throw new Error(`Export ${name} did not finish: ${JSON.stringify(res)}`)
   return { file: res.file, ms }
@@ -73,8 +77,8 @@ return { status: job?.status ?? null, error: job?.error ?? null, file: job?.outp
 
 /** The Export window's estimate for the project with `mix`: the first output's strategy and reason (cp4). */
 async function planOf(mix, multi = false) {
-  const track = { id: 'pst-plan', path: mix, name: path.basename(mix), duration: 6 }
-  const request = multi ? { scope: 'range', range: { start: 0.5, end: 5 }, name: 'plan', collision: 'replace' } : { scope: 'all', name: 'plan', collision: 'replace' }
+  const track = { id: 'pst-plan', path: mix, name: path.basename(mix), duration: SCENE * 2 }
+  const request = multi ? { scope: 'range', range: RANGE, name: 'plan', collision: 'replace' } : { scope: 'all', name: 'plan', collision: 'replace' }
   return app.ev(`
 const project = JSON.parse(JSON.stringify(window.__mmPreview.project));
 project.audio = [${JSON.stringify(track)}];
@@ -86,13 +90,20 @@ return b ? { strategy: b.strategy, reason: b.reason, stages: b.stages.map((s) =>
 
 const timings = {}
 try {
+  const grid = Array.from({ length: 16 }, (_, i) => ({
+    rect: { x: (i % 4) / 4, y: Math.floor(i / 4) / 4, w: 0.25, h: 0.25 },
+    media: `images/photo${String((i % 10) + 1).padStart(2, '0')}.png`
+  }))
   const file = await app.makeProject({
     name: 'picture-stream',
-    sceneLength: 3,
-    panels: [
-      { rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' },
-      { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }
-    ]
+    sceneLength: SCENE,
+    ...(BIG ? { resolution: '1920x1080' } : {}),
+    panels: BIG
+      ? grid
+      : [
+          { rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' },
+          { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }
+        ]
   })
   await app.open(file)
   // Run 1: today's single pass.
@@ -102,6 +113,7 @@ try {
   const lmB = await exportWith(mixes.B, 'legacy-multi-B', true)
   timings.legacyA = lA.ms
   timings.legacyB = lB.ms
+  timings.legacyMultiA = lmA.ms
   timings.legacyMultiB = lmB.ms
   check('run 1 (MM_PICTURE_STREAM=0) writes no picture stream', !Object.keys(listCache()).some((n) => n.startsWith('picture_')), Object.keys(listCache()).length)
 
@@ -120,6 +132,12 @@ try {
   check('mix A: decoded video equals today\'s path', same(md5(mA.file, 'v'), md5(lA.file, 'v')), md5(mA.file, 'v').length)
   check('mix A: decoded audio equals today\'s path', same(md5(mA.file, 'a'), md5(lA.file, 'a')), md5(mA.file, 'a').length)
 
+  // Timing only: the same "made" export again in the warm app (the picture stream removed first), and today's path is not
+  // re-run here, so compare with legacyB (today's re-export with all segments cached).
+  rmSync(path.join(cache, pics[0]), { force: true })
+  const mA2 = await exportWith(mixes.A, 'picture-A2')
+  timings.madeA2 = mA2.ms
+  check('mix A again (picture stream made a second time): same decoded video', same(md5(mA2.file, 'v'), md5(lA.file, 'v')))
   const plan1 = await planOf(mixes.B)
   check('estimate after it, only the sound changed: remux with its reason', plan1.strategy === 'remux' && /nothing is re-encoded/.test(plan1.reason ?? ''), plan1)
   const rB = await exportWith(mixes.B, 'picture-B')
@@ -155,7 +173,7 @@ try {
 } finally {
   await app.stop()
 }
-const out = path.join(shotsDir, 'picture-stream-remux.json')
-writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), timings, results }, null, 1))
+const out = path.join(shotsDir, `picture-stream-remux${BIG ? '-big' : ''}.json`)
+writeFileSync(out, JSON.stringify({ at: new Date().toISOString(), big: BIG, scene: SCENE, timings, results }, null, 1))
 console.log(`${results.filter((x) => x.pass).length}/${results.length} passed`, JSON.stringify(timings))
 process.exit(results.every((x) => x.pass) ? 0 : 1)

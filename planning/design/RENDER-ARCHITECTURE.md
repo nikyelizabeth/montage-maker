@@ -108,6 +108,8 @@ Disk: the planner adds the picture stream to `batchSpace` (role `cache`); if spa
 - Content-aware compression: per-scene CRF from complexity (scene composites already encode separately). Research level only.
 
 ## 8. Notes for the build tasks
+- Built (3514na, 2026-11-11): picture stream + remux + planner strategy/reason (`src/main/pictureKey.ts`, `render.ts` `viaPicture`,
+  `exportStrategy`). Overlay projects are estimated 'full' (overlay key needs the drawn images). Report: planning/reports/PERF-export-picture-stream-cache-remux.md.
 - Keys of existing nodes must not change (existing caches stay valid); the picture stream is a new key family (`picture_*`).
 - Scene composites include `quality` in their key. Keeping a lossless composite to make quality changes cheap is the rejected master idea.
 - Every promoted change keeps today's path as the fallback and proves identical frames with decoded-MD5 tests.

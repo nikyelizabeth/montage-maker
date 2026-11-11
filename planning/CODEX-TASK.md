@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) cp4 planner strategy + reason, picture stream in batchSpace; in-app check 19/19
-Done: cp1, cp2, cp3, cp4
-Next action: cp5: UI follow-up queue files (Export window "Why this?" reason + UIREVIEW), re-measure graph-bench, full npm test, build, MAP, report, log.
+Last commit: (this commit) cp5 re-measure (in-app, big + small 20/20), MAP, report, follow-ups 3514nab/3514nab1/3514nac
+Done: cp1, cp2, cp3, cp4, cp5
+Next action: none (task done; follow-ups queued)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: d3d93104, 8d8375f9, 890ddaa7 + final cp5 commit
 Model: opus
 Agents: claude-opus
 Id: PERF-export-picture-stream-cache-remux

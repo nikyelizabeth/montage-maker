@@ -1,13 +1,17 @@
 {
- "at": "2026-11-11T14:27:05.400Z",
+ "at": "2026-11-11T14:37:30.408Z",
+ "big": false,
+ "scene": 3,
  "timings": {
-  "legacyA": 1471,
-  "legacyB": 954,
-  "legacyMultiB": 855,
-  "madeA": 954,
-  "remuxB": 330,
-  "madeMultiA": 1055,
-  "remuxMultiB": 327
+  "legacyA": 1252,
+  "legacyB": 952,
+  "legacyMultiA": 1460,
+  "legacyMultiB": 835,
+  "madeA": 951,
+  "madeA2": 1045,
+  "remuxB": 326,
+  "madeMultiA": 941,
+  "remuxMultiB": 436
  },
  "results": [
   {
@@ -23,10 +27,10 @@
     "reason": "The picture is new or changed, so the video is rendered.",
     "stages": [
      "prepare:0.00",
-     "assemble:0.07",
-     "audio:0.21",
+     "assemble:0.08",
+     "audio:0.23",
      "overlays:0.00",
-     "compose:0.57",
+     "compose:0.59",
      "finalize:0.27"
     ]
    }
@@ -53,6 +57,10 @@
    "detail": 141
   },
   {
+   "name": "mix A again (picture stream made a second time): same decoded video",
+   "pass": true
+  },
+  {
    "name": "estimate after it, only the sound changed: remux with its reason",
    "pass": true,
    "detail": {
@@ -61,7 +69,7 @@
     "stages": [
      "prepare:0.00",
      "assemble:0.00",
-     "audio:0.21",
+     "audio:0.20",
      "overlays:0.00",
      "compose:0.00",
      "finalize:0.30"
@@ -89,13 +97,15 @@
    "name": "mix B export (remux) is faster than today's export of the same edit",
    "pass": true,
    "detail": {
-    "legacyA": 1471,
-    "legacyB": 954,
-    "legacyMultiB": 855,
-    "madeA": 954,
-    "remuxB": 330,
-    "madeMultiA": 1055,
-    "remuxMultiB": 327
+    "legacyA": 1252,
+    "legacyB": 952,
+    "legacyMultiA": 1460,
+    "legacyMultiB": 835,
+    "madeA": 951,
+    "madeA2": 1045,
+    "remuxB": 326,
+    "madeMultiA": 941,
+    "remuxMultiB": 436
    }
   },
   {
@@ -143,8 +153,8 @@
    "name": "2 scenes + range, mix B remux is faster than today's",
    "pass": true,
    "detail": {
-    "remux": 327,
-    "legacy": 855
+    "remux": 436,
+    "legacy": 835
    }
   }
  ]
