@@ -1,29 +1,45 @@
 # UIREVIEW-UX-home-card-menu-password-and-rename
+Agent: claude-opus (independent reviewer, did not build this)
+Result: done (review written; verdict FAIL; one fix task queued; last review round per the review-loop cap, so there is no further UIREVIEW)
 
-Agent: Claude
-Verdict: **FAIL** (2 medium differences; fix task queued)
-Result: done
+## Verdict: FAIL (2 medium product/evidence findings, 1 medium evidence gap)
+The two fixes from the previous round hold: menu rows have no tooltip, and the menu closes when Add password… opens its dialog. Rows match the protect state. But the Add password dialog has the same kind of problem (a tooltip covering the field below it). The protected-state shot is also not valid evidence: the recovery-key dialog is still open under the menu. And there are no Light, High contrast or 1366x768 shots.
 
-Reviewed independently: Read both app shots (`planning/app/shots/home-card-menu/home-card-menu-unprotected.png`, `-protected.png`) and the builder report. No concept board exists; judged against owner wording and existing Home card / ProjectProtection patterns. Code, tests and baselines not touched. I did not re-run the harness (the shots exist).
-
-## Checks against standing rules
-- Menu row (File Edit View Media AI Tools Window Help) present: OK.
-- Private Browsing wording: N/A. Honest UI: labels match actions (Rename…, Remove password…, Lock now). Password actions use the existing recovery-key dialog (the protected shot shows it), so no new path.
-- Locked-card black rule: not visible in either shot (cards are unlocked). Not judged from images; covered by builder's 12/12 harness.
+## Evidence read (all Read as images by me)
+- `planning/app/shots/home-card-menu/home-card-menu-unprotected.png` (1440x900, Mirage)
+- `planning/app/shots/home-card-menu/home-card-menu-add-password-dialog.png` (1440x900, Mirage)
+- `planning/app/shots/home-card-menu/home-card-menu-protected.png` (1440x900, Mirage)
+- Check source `planning/app/checks/ux-home-card-menu-password.mjs` lines 80-113 (dismiss + protected menu steps). Builder report: 14/14 pass. I did not re-run it (shots present).
 
 ## Difference table
-| Element | Expected | App | Difference | Severity |
-|---|---|---|---|---|
-| Menu item tooltip ("Rename the project file (Enter saves, Esc cancels)") | Tooltip does not cover other menu rows; the new items stay readable | Tooltip is drawn over the menu rows below the hovered item. Unprotected shot: it covers the row between Rename… and Reveal in folder, which should be "Add password…". Protected shot: it covers "Change password…" and clips "Remove password…". | The main new actions are hidden while Rename is hovered or keyboard-focused; discoverability fails in the evidence shots. A hover tooltip also repeats the label plus a keyboard hint that does not apply to a menu row. | medium |
-| Menu stacking vs. the recovery-key modal (protected shot) | The menu closes when an item launches a dialog; the modal sits above everything | Menu is still open and drawn above the dimmed modal backdrop while "Save the recovery key" is shown. | Stale menu left open after the action fired. The Rename row also still shows the highlight. It reads as a layering bug and leaves a stale menu if the dialog is dismissed. | medium |
-| Menu content, unprotected card | Add password… / Rename… / Reveal / Remove from Home | Add password… is not visible in the shot (covered); Rename… is first, Reveal in folder and Remove from Home follow | Cannot confirm Add password… from the evidence; recapture after the tooltip fix. | low (evidence gap) |
-| Menu content, protected card | Change password… / Remove password… / Lock now / Rename… with a separator | Rename…, Remove password…, Lock now, separator, Reveal, Remove from Home visible; Change password… hidden by the tooltip | Order is Rename… above the password items, so Rename is primary. A reasonable tier (Rename is the most common action). | none |
-| "Protected" badge on card | Badge on unlocked protected card | "Protected" badge visible at the card's lower edge, partly overlapped by the menu | Fine. | none |
-| Duplicate controls | None | None; the ⋯ button and right-click open the same menu | OK. | none |
+| # | Element | Expectation | App (shot) | Difference | Severity |
+|---|---|---|---|---|---|
+| 1 | Menu row tooltips | No hover tip covers rows below | unprotected: Rename… highlighted, no tooltip | none | pass |
+| 2 | Menu closes when a dialog opens | Menu gone once Add password… dialog is up | add-password-dialog: no menu, only the dialog | none | pass |
+| 3 | Unprotected rows | Rename…, Add password… / Reveal in folder, Remove from Home; no Lock now | exactly these, separator before Reveal | none | pass |
+| 4 | Protected rows | Rename…, Change password…, Remove password…, Lock now / Reveal in folder, Remove from Home; no Add password… | exactly these, separator before Reveal | none (labels) | pass |
+| 5 | Add password dialog, Password field hint | Hint never hides another control | Native `title` tip "At least 8 characters. Opens this project only" (`ProjectProtection.tsx:242`) is drawn over the "The same password again" input; the confirm field is hidden while the tip shows | Same class of bug as the row tooltip that was just fixed: a tooltip covers the control below | **medium** |
+| 6 | Protected-state shot validity | Recovery-key dialog dismissed, then menu opened on a plain Home | "Save the recovery key for this project" dialog still open (dimmed backdrop), card menu drawn on top of it, undimmed | The check's dismiss step clicks the first button matching `/I've saved it\|Done\|Close/i` in DOM order and never checks that the dialog closed; the menu was then opened with a script `.click()` through the modal. The shot does not show the real protected state. It also shows the popup layer stacking above the modal backdrop | **medium** (evidence); stacking: low unless a real pointer/keyboard path can open the menu behind a modal |
+| 7 | Themes / size | Mirage, Light, High contrast; 1366x768 (task + all-themes gate) | Only Mirage 1440x900 | Missing Light, High contrast and 1366x768 shots for menu + dialog | **medium** (evidence gap) |
+| 8 | Card badges in dialog shot | Badges do not overlap | "⚠ 1 gap in coverage" pill sits over a blue pill at the card's bottom-left | Badge overlap on the Home card (outside this task's change) | low |
+| 9 | Menu row (File…Help) | Present on Home | Present in all three shots | none | pass |
+| 10 | Hidden profiles | Never shown | Only "Tester" visible; no profile lists in these screens | none | pass |
 
-## Verdict
-FAIL. Two medium issues: (1) the tooltip hides other menu items, including the new password actions; (2) the menu stays open over the modal after launching a password dialog. A fix task is queued: `planning/queue-b/3481a10b1a-FIX-UX-home-card-menu-password-and-rename-review.md`, followed by a new review `3481a10b1b-UIREVIEW-UX-home-card-menu-password-and-rename.md` (named in the fix task; the builder of the fix should queue it).
+## UX table
+| Area | Observation | Verdict |
+|---|---|---|
+| Priority tier | Card actions are Secondary (behind "⋯"), Open is Primary on the card. Correct. | ok |
+| Labels | Dialog-launching items end with "…", direct actions (Lock now, Reveal in folder, Remove from Home) do not. Consistent. | ok |
+| Grouping | Edit/protect group, separator, file/home group. Lock now sits with the password items. | ok |
+| Focus/keyboard | First row highlighted on open (focus on first item). Shots don't show arrow/Escape, and the check doesn't test them. | unverified (low) |
+| Placement | Menu opens down-left from "⋯" and stays fully inside the window. It covers the card title while open, which is acceptable for a transient menu. | ok |
+| Honest UI | "Lock now" only when protected. "Remove from Home" (not "Delete") makes clear the file is kept. | ok |
+| Add password dialog text | Two long explanation paragraphs in the dialog. Owner rule "help text stays out of the way" prefers "?" popovers, but these are security disclosures about what gets encrypted. Keep them; at most a later polish item. | low (no change) |
+| Recovery key dialog | Clear, single primary "I've saved it", Copy / Save to file. | ok |
 
-Per the review-loop cap (CURRENT-RULES): this is the one allowed review and one fix round; remaining differences go to queue-hold for visual polish v5.
+## Fix task queued
+`planning/queue/3481a10b1b1a-FIX-UX-home-card-menu-password-final.md` (Opus, Lane A, small): findings 5, 6, 7 (+ verify 6's stacking with a real click). No further UIREVIEW is queued (review-loop cap: this was the last round). Anything the fix leaves open goes to queue-hold for visual polish v5.
 
-Follow-ups: fix task above.
+## Not done
+- Did not re-run the harness (all three shots existed). No product code changed (task rule).
+- Manager: delete nothing.
