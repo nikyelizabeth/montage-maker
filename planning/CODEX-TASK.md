@@ -1,52 +1,30 @@
-﻿## STATE (updated 2026-11-11T13:55Z by claude-opus)
-Last commit: (this commit) RESEARCH-in-app-scrub-latency-frame-cache cp4 + report (cp1 = 9f612d8, cp2 = 434a587a, cp3 = 85c64ee8)
-Done: CP1, CP2, CP3 (decision NO: Stage 2 frame cache not justified), CP4 (headroom x3 clean, no fetch failed); report written
-Next action: none - task done.
+﻿## STATE (updated 2026-11-11T14:15Z by claude-opus)
+Last commit: (cp1 commit) ARCH-render-graph-and-planner cp1
+Done: cp1 prototype benchmark (graph-bench.test.mjs, 15 rows, all bit-exact) + planner prototype (planner.test.mjs 8/8)
+Next action: cp2 write planning/design/RENDER-ARCHITECTURE.md + ADR-004-render-graph.md from the results; cp3 queue promoted build tasks + report
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: RESEARCH-in-app-scrub-latency-frame-cache
+Id: ARCH-render-graph-and-planner
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: 3514k (done: docs/benchmarks/media-cache-intermediate.md, planning/app/checks/cache-bench.mjs)
-Owns: planning/app/checks/cache-bench.mjs, planning/app/checks/codec-headroom.mjs, planning/app/checks/scrub-latency.mjs (new), docs/benchmarks/media-cache-intermediate.md, planning/reports
-Must-not-touch: src/ (no product code), export formats, defaults, project format
+Size: large
+Depends: 3514d (backend registry), 3514k (cache benchmarks), 3514q (north-star + readiness report â€” design the render graph to serve live AND offline runtimes)
+Owns: planning/design/RENDER-ARCHITECTURE.md (new), planning/adr/ADR-00x-render-graph.md (new), prototype code under planning/app/checks/render-proto/ (not shipped), queue task files for promoted pieces, planning/reports
+Must-not-touch: shipped render pipeline (prototype only until promoted), project format
 
-## Goal
-3514k showed an in-process zstd frame cache (MMFC prototype) fetches any 1080p frame in 4 ms (yuv420p) / 18 ms (RGBA) median,
-backwards as fast as forwards, but compared it only with per-process FFmpeg fetches. The manager's Stage 2 rule needs a
-measured win in the app's real scrub path. Measure it.
-
-## Checkpoints
-1. In-app `<video>` scrub latency (isolated app via lib/fresh.mjs, like codec-headroom.mjs): the 540p H.264 proxy made with
-   the exact proxies.ts args, at 540p and 1080p; for forward step (+1 frame), backward step (âˆ’1 frame), random seek
-   (12 seeded positions) and a 2 s backward drag at 30 updates/s, measure time from `currentTime =` to `requestVideoFrameCallback`
-   (or `seeked`) for each. Done when: planning/reports/scrub-latency-video.json has median/p95 per pattern and size.
-2. Frame-cache path, prototype only (inside the harness, not product code): MMFC zstd-1 frames read in the main process of a
-   test script, sent to the app window over CDP or a local `fetch` from a harness-only server, drawn to a canvas
-   (`putImageData` / `VideoFrame` + WebGL if available); same patterns and timing (request â†’ frame drawn). Done when:
-   scrub-latency-mmfc.json has the same table.
-3. Decision row in docs/benchmarks/media-cache-intermediate.md: "MMFC beats `<video>` proxy p95 backward-step latency by â‰¥ 2Ã—
-   at 1080p: yes/no". If yes, write Stage 2 build tasks (internal frame cache, documented replaceable parts, licence-checked)
-   into planning/replan/proposed-tasks/ for the manager, as the 3514k manager decision allows. If no, record "Stage 2 frame
-   cache not justified" and stop.
-4. Re-run `npm run codec:interop -- --headroom --seconds 30 --song 8 --cases none,h264-16video` 3Ã— and attach the app log
-   if the "fetch failed" seen once in 3514k recurs (renderer crash vs CDP drop).
-
-## Manager decisions already made (3514k)
-- No new user-facing format (Stage 3 not justified); a frame cache is internal only.
-- Keep today's 540p H.264 proxy as the multi-panel proxy; MJPEG q3 is the measured licensing fallback.
-- HAP / JPEG XL / Basis are deferred (not in the build; HAP needs a GPU texture path, which belongs to the gated WebGPU work).
-- Export-graph shared scale + loop segments were proposed separately (planning/replan/proposed-tasks/PROPOSED-export-shared-scale-and-loop-segments.md).
-- All runs non-QUIET are labelled indicative.
-
-## Commit rule
-One commit per checkpoint, subject ending `(Claude)`, report planning/reports/RESEARCH-in-app-scrub-latency-frame-cache.md.
-
-Output: 9f612d8, 434a587a, 85c64ee8, + final cp4/report commit
+# Goal
+Owner 2026-11-09 15:15 (ChatGPT's "the most powerful thing Mirage could own is a better media-rendering architecture"). Design + measured prototypes, then promote only what wins.
+1. Codec-neutral render interface: the renderer produces finished frames + PCM with declared capabilities (pixel format, bit depth, alpha, HDR/colour, audio layout, VFR, GPU surface type, resolution); every encoder backend (3514d), frame-serving pipe, Spout output, hardware output consumes that one interface.
+2. Render dependency graph + incremental rendering: nodes for decode, per-panel effects, composition, captions, audio mix; an edit invalidates only downstream nodes (audio change â‰  video re-render; one panel â‰  all panels; bitrate change reuses a cached lossless master).
+3. Content-addressed frame/segment cache (key = source + time + decode/effect params + engine version), deterministic-effect rules, size limits, eviction, crash-safe.
+4. One render, many deliverables: master + vertical + captioned + clean + several qualities sharing decode/effects work; measure saved time.
+5. Render planner: before export, inspect project + hardware + disk + destination, pick strategy (copy/smart-render/cached master/full), show estimate AND a plain reason (extends existing ExportEstimate).
+6. Local render service (versioned, loopback-only, authenticated, read-only): "frame N as RGBA16" / "next N audio samples" â€” basis for frame serving to user-installed encoders and future integrations; security review required.
+7. Later research notes only: render across the user's own computers (render farm: media transfer security, fonts/plugins parity, determinism); content-aware compression (research level).
+Prototype each of 2â€“5 on real 16â€“40-panel loop-heavy projects vs the current pipeline (time, memory, disk, bit-exact or SSIM output). Promotion rule: build tasks only for measured wins; ADR records the decision. No change to shipped output without tests proving identical results.
