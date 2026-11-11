@@ -1,5 +1,5 @@
 import { AUDIO_CODECS, audioBitrate, type AudioFileFormat, type AudioQuality } from './audioQuality'
-import { EXPORT_FORMATS, exportFormat, type ExportFormatId } from './exportFormats'
+import { EXPORT_FORMATS, exportFormat, resolveExportFormatId, type ExportFormatId } from './exportFormats'
 import type { Range, SpaceStatus } from './estimate'
 import { MAX_PARTS, partSpans, partSuffix, partTime } from './parts'
 import { PROTECTED_NAME, isProtectedPath } from './library'
@@ -163,7 +163,11 @@ const rangeOf = (v: unknown): { start: number; end: number } | null => {
 export function cleanSplitSettings(raw: unknown): SplitSettings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof SplitSettings, unknown>>
   const d = DEFAULT_SPLIT
-  const output = typeof r.output === 'string' && (r.output === 'same' || isAudioOutput(r.output as SplitOutput) || isFormatOutput(r.output as SplitOutput)) ? (r.output as SplitOutput) : d.output
+  let output =
+    typeof r.output === 'string' && (r.output === 'same' || isAudioOutput(r.output as SplitOutput) || isFormatOutput(r.output as SplitOutput))
+      ? (r.output as SplitOutput)
+      : d.output
+  if (isFormatOutput(output)) output = resolveExportFormatId(output).id
   const given = (r.audio ?? {}) as Partial<AudioQuality>
   const a = ['aac', 'opus', 'mp3', 'pcm', 'flac'].includes(given.codec as string) ? given : d.audio
   return {

@@ -32,8 +32,7 @@ export function AppearanceSettings({ ui, onChange }: Props): React.JSX.Element {
     } else setProblem(r.reason ?? 'This colour cannot be used.')
   }
   return (
-    <section data-testid="appearance-settings" aria-labelledby="appearance-title">
-      <h3 id="appearance-title">Appearance</h3>
+    <section data-testid="appearance-settings" aria-label="Appearance">
       <div className="field">
         <span id="theme-preview-label">Theme</span>
         <span

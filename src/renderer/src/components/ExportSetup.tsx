@@ -20,15 +20,16 @@ import { useLibrary } from '../store/library'
 import { editExportDraft, resolveExport, setExportDialogOpen, useExportDraft } from '../store/exportRequest'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
-  EXPORT_FORMATS,
   exportAudio,
   exportFormat,
   formatAvailability,
   formatTestId,
   hdrOf,
   hdrRefusal,
+  offeredExportFormats,
   panelFilesProblem,
   qualityDetail,
+  resolveExportFormatId,
   type ExportFormat,
   type ExportRequest,
   type ExportScope,
@@ -112,7 +113,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const { project, outputDir, selectedScenes, presets, onRender, onPresets } = props
   const s = project.render
   const a = project.arrangement
-  const fmt = exportFormat(s.format)
+  const formatResolved = resolveExportFormatId(s.format)
+  const fmt = exportFormat(formatResolved.id)
   const [perf, setPerf] = useState<PerfSnapshot | null>(null)
   const draft = useExportDraft()
   const { scope, split, countText, name, collision } = draft
@@ -129,6 +131,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const [targets, setTargets] = useState<ExportTargets | null>(null)
   const [presetName, setPresetName] = useState<string | null>(null)
   const [space, setSpace] = useState<SpaceStatus | null>(null)
+  const offered = useMemo(() => offeredExportFormats(), [])
 
   useEffect(() => {
     void window.api.perf.hardware().then(setPerf)
@@ -144,11 +147,17 @@ export function ExportSetup(props: Props): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Remap a saved HEVC format once when public-safe hides encode (keep other settings).
+  useEffect(() => {
+    if (formatResolved.remappedFromHevc && s.format !== formatResolved.id) onRender({ format: formatResolved.id })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formatResolved.id, formatResolved.remappedFromHevc])
+
   const tests = perf?.hardware.formatTests
   const testing = !perf || perf.hardware.state !== 'ready' || !!perf.hardware.formatsTesting
-  const availability = useMemo(() => new Map(EXPORT_FORMATS.map((f) => [f.id, formatAvailability(f, tests, testing)])), [tests, testing])
+  const availability = useMemo(() => new Map(offered.map((f) => [f.id, formatAvailability(f, tests, testing)])), [offered, tests, testing])
   const current = availability.get(fmt.id)!
-  const shown = EXPORT_FORMATS.filter((f) => f.video !== 'av1' || availability.get(f.id)!.ok || f.id === fmt.id)
+  const shown = offered.filter((f) => f.video !== 'av1' || availability.get(f.id)!.ok || f.id === fmt.id)
 
   const { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, problem } = resolveExport(project, draft)
   const spans = useMemo(
@@ -189,8 +198,17 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
 
   const audio = exportAudio(s)
-  const applyPreset = (p: ExportPreset): void =>
-    onRender({ format: p.format, quality: p.quality, resolution: p.resolution, fps: p.fps, audioQuality: p.audio ?? defaultAudio(exportFormat(p.format).container), hdr: p.hdr ?? null })
+  const applyPreset = (p: ExportPreset): void => {
+    const resolved = resolveExportFormatId(p.format)
+    onRender({
+      format: resolved.id,
+      quality: p.quality,
+      resolution: p.resolution,
+      fps: p.fps,
+      audioQuality: p.audio ?? defaultAudio(exportFormat(resolved.id).container),
+      hdr: p.hdr ?? null
+    })
+  }
   const savePreset = (): void => {
     const n = (presetName ?? '').trim()
     if (!n) return
@@ -318,6 +336,11 @@ export function ExportSetup(props: Props): React.JSX.Element {
             })}
           </div>
           {!current.ok && <p className="warn-text small">{current.checking ? 'This format is still being checked on this computer…' : current.reason}</p>}
+          {formatResolved.notice && (
+            <p className="warn-text small" data-testid="hevc-encode-fallback-notice">
+              {formatResolved.notice}
+            </p>
+          )}
           <p className="hint">Transparent video isn’t offered: the montage is always composited onto its background.</p>
         </section>
 

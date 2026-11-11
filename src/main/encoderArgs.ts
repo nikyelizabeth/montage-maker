@@ -10,6 +10,7 @@ import {
   PRORES_PROFILE,
   VP9_CRF,
   X265_CRF,
+  guardHevcEncodeFormat,
   hdrRefusal,
   type ExportFormat
 } from '../shared/exportFormats'
@@ -94,6 +95,8 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
  * NVENC when it was chosen; HEVC otherwise uses x265, ProRes and VP9 always use the CPU.
  */
 export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, injectFailures = true, hdr?: HdrSettings | null): EncodeArgs {
+  // Public-safe profile: HEVC encode requests from any caller map to the H.264 sibling (3514d / UX-hide-hevc-export).
+  f = guardHevcEncodeFormat(f)
   const inject = injectFailures ? injectFailure : (_e: EncoderRef, c: string[]): string[] => c
   if (hdr) return hdrFormatArgs(f, e, o, hdr, inject)
   const threads = String(o.threads)

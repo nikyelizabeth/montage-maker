@@ -79,7 +79,8 @@ async function make(file: string, priority: Priority): Promise<string | null> {
       } else {
         for (const seek of ['1', '0']) {
           try {
-            await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', part])
+            // FFmpeg 6 image2 needs -update for a fixed .jpg name (self-built 6.1.1-montage-mirage).
+            await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', '-update', '1', part])
             if (existsSync(part)) break
           } catch {
             // Clips shorter than the seek point produce no frame; retry from the start.
@@ -132,7 +133,7 @@ async function makeProtected(file: string, priority: Priority): Promise<string |
       if (!part) return null
       try {
         for (const seek of ['1', '0']) {
-          await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', part]).catch(() => {})
+          await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', '-update', '1', part]).catch(() => {})
           if (existsSync(part)) break
         }
         jpeg = existsSync(part) ? await readFile(part) : null

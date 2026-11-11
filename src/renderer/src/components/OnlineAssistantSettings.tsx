@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Switch } from '../ui'
+import { PrefsBooleanRow } from './PrefsBooleanRow'
 import { CLOUD_ADAPTERS, destinationHost, type CloudProviderId, type CloudStatus } from '../../../shared/assistant/cloud'
 import { CLOUD_CHANGED_EVENT, cloudOfflineReason, defaultCloudForm, showCloudSettings, validateCloudForm, type CloudForm } from '../../../shared/assistant/cloudUi'
 
@@ -66,12 +66,11 @@ export function OnlineAssistantSettings({ onEnabled }: { onEnabled: (on: boolean
   const reason = cloudOfflineReason(status)
 
   return (
-    <section data-testid="online-assistant-settings">
-      <h3>Online AI (optional)</h3>
+    <section data-testid="online-assistant-settings" aria-label="Online AI (optional)">
       <p className="hint">
         Off by default. When on, you can send a question to an online provider you choose, using your own key. Media and protected text are never sent, and every request first shows you the exact text that would leave this PC, with Cancel as the default.
       </p>
-      <Switch className="field" label="Use online AI" checked={status.enabled} onChange={(on) => void toggle(on)} title="Adds an “Ask online” switch to the AI panel (needs a saved key)" />
+      <PrefsBooleanRow label="Use online AI" checked={status.enabled} onChange={(on) => void toggle(on)} title="Adds an “Ask online” switch to the AI panel (needs a saved key)" />
       <label className="field">
         <span>Provider</span>
         <select value={form.provider} onChange={(e) => setProvider(e.target.value as CloudProviderId)} disabled={busy}>

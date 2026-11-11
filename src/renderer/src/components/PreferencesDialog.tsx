@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { SearchField, Switch } from '../ui'
 import { Dialog } from '../ui/Dialog'
 import { matchSettingsSections, SETTINGS_SECTIONS } from '../../../shared/settingsSections'
@@ -7,11 +7,14 @@ import { AccessibilitySettings } from './AccessibilitySettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
 import { LabsSettingsSection } from './LabsSettingsSection'
+import { PrefsBooleanRow } from './PrefsBooleanRow'
+import { rememberPrefsSection, rememberedPrefsSection } from './prefsSectionMemory'
 import type { UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { optionalTools, setToolHidden } from '../../../shared/toolbarModel'
 import type { StartupMode } from '../../../shared/windowState'
 import { DEFAULT_STARTUP, FLAGS, startupWorkspaces, type StartupPref, type StartupWorkspace } from '../../../shared/startup'
+import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
 
 const WORKSPACE_NAMES: Record<StartupWorkspace, string> = {
   montage: 'Montage',
@@ -22,7 +25,21 @@ const WORKSPACE_NAMES: Record<StartupWorkspace, string> = {
   jobs: 'Jobs',
   browser: 'Browser'
 }
-import { DEFAULT_TOOLTIPS, TOOLTIP_DELAYS } from '../../../shared/help'
+
+/** One-line summary under each Preferences category header (Flexible placement). */
+const SECTION_SUMMARY: Record<string, string> = {
+  appearance: 'Theme, accent and DAW look',
+  accessibility: 'Motion, UI scale and contrast',
+  startup: 'How the app and Video Studio open',
+  workspace: 'Layout, detached windows and toolbar',
+  help: 'Tooltips and hover previews',
+  projects: 'Recents, autosave and backups',
+  updates: 'Checks, downloads and install on close',
+  labs: 'Experimental private-dev flags',
+  background: 'Tray, awake and locked queue',
+  finish: 'Notify, open and quit or sleep',
+  assistant: 'Optional online AI with your own key'
+}
 
 interface Props {
   ui: UiPrefs
@@ -42,14 +59,60 @@ interface Props {
   onClose: () => void
 }
 
-/** One section of the window. `heading` is false when the child component draws its own heading. */
-function Group({ id, show, heading = true, children }: { id: string; show: string[]; heading?: boolean; children: React.ReactNode }): React.JSX.Element | null {
+/**
+ * Collapsible Preferences category. Search expands matching sections; open/closed is
+ * remembered per id in localStorage (`mm.prefsSection.<id>`). First visit (no memory):
+ * collapsed unless search is active.
+ */
+function Group({
+  id,
+  show,
+  searching,
+  children
+}: {
+  id: string
+  show: string[]
+  searching: boolean
+  children: React.ReactNode
+}): React.JSX.Element | null {
+  const bodyId = useId()
+  // First visit (no memory): Appearance + Accessibility open (theme tiles + UI-scale rows);
+  // other categories start collapsed. Search expands matches. User toggles are remembered.
+  const [open, setOpen] = useState(() => rememberedPrefsSection(id) ?? (id === 'appearance' || id === 'accessibility'))
   if (!show.includes(id)) return null
-  const title = SETTINGS_SECTIONS.find((s) => s.id === id)?.title ?? id
+  const meta = SETTINGS_SECTIONS.find((s) => s.id === id)
+  const title = id === 'assistant' ? 'Online AI (optional)' : (meta?.title ?? id)
+  const summary = SECTION_SUMMARY[id] ?? ''
+  const expanded = searching || open
   return (
     <section className="prefs-group" data-settings-section={id}>
-      {heading && <h3>{title}</h3>}
-      {children}
+      <h3 className="prefs-group-head">
+        <button /* qa-ui-allow: one source tag for all collapsible category headers */
+          type="button"
+          className="prefs-group-toggle"
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          onClick={() => {
+            if (searching) return
+            const next = !open
+            setOpen(next)
+            rememberPrefsSection(id, next)
+          }}
+        >
+          <span className="prefs-group-chevron" aria-hidden="true">
+            {expanded ? '▾' : '▸'}
+          </span>
+          <span className="prefs-group-titles">
+            <span className="prefs-group-title">{title}</span>
+            {summary ? <span className="prefs-group-summary">{summary}</span> : null}
+          </span>
+        </button>
+      </h3>
+      {expanded ? (
+        <div id={bodyId} className="prefs-group-body" role="region" aria-label={title}>
+          {children}
+        </div>
+      ) : null}
     </section>
   )
 }
@@ -57,6 +120,7 @@ function Group({ id, show, heading = true, children }: { id: string; show: strin
 export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background: bg, onBackground, encrypted, onCloudEnabled, backupKeep, onBackupKeep, autosaveSeconds, onAutosaveSeconds, onClose }: Props): React.JSX.Element {
   const [query, setQuery] = useState('')
   const show = matchSettingsSections(query)
+  const searching = query.trim().length > 0
   return (
     <Dialog
       title="Preferences"
@@ -68,13 +132,14 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
     >
         <SearchField label="Search settings" placeholder="Search settings" value={query} onChange={setQuery} />
         {show.length === 0 && <p className="hint" role="status">No setting matches “{query}”. Try a shorter word.</p>}
-        <Group id="appearance" show={show} heading={false}>
+        <div className="prefs-sections">
+        <Group id="appearance" show={show} searching={searching}>
           <AppearanceSettings ui={ui} onChange={onChange} />
         </Group>
-        <Group id="accessibility" show={show} heading={false}>
+        <Group id="accessibility" show={show} searching={searching}>
           <AccessibilitySettings ui={ui} onChange={onChange} />
         </Group>
-        <Group id="startup" show={show}>
+        <Group id="startup" show={show} searching={searching}>
         <label className="field">
           <span>When the app opens</span>
           <select
@@ -126,8 +191,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         <p className="hint">The app never starts fullscreen on its own, so the taskbar stays visible. Leave fullscreen with F11, the Exit button in the header or the View menu.</p>
-        <Switch
-          className="field inline"
+        <PrefsBooleanRow
           testId="restore-fullscreen-pref"
           label="Restore fullscreen on start"
           title="With “Open as I left it”, reopen fullscreen if you closed the app in fullscreen. Off: it opens maximized instead."
@@ -135,7 +199,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           onChange={(on) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', restoreFullscreen: on } })}
         />
         </Group>
-        <Group id="help" show={show}>
+        <Group id="help" show={show} searching={searching}>
         <label className="field">
           <span>Tooltips</span>
           <select
@@ -168,7 +232,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           </select>
         </label>
         </Group>
-        <Group id="workspace" show={show}>
+        <Group id="workspace" show={show} searching={searching}>
         <div className="field">
           <span>Workspace layout</span>
           <button title="Puts the open sections and region sizes back to their defaults in both modes" onClick={onRestoreWorkspace}>Restore default layout</button>
@@ -176,8 +240,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         <p className="hint">
           Restores which sections are open and the sizes of the Advanced Mode regions, for both modes. Projects are not affected.
         </p>
-        <Switch
-          className="field inline"
+        <PrefsBooleanRow
           testId="autoplace-pref"
           label="Place detached windows automatically"
           title="When a panel opens in its own window, put it where it fits best (another monitor, or beside the main window) without covering it. A window you moved yourself stays where you put it."
@@ -185,13 +248,12 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           onChange={(on) => onChange({ ...ui, window: { ...ui.window, startup: ui.window?.startup ?? 'last', autoPlace: on } })}
         />
         <p className="hint">Window menu → Arrange detached windows places all open ones again; Reset detached window positions brings them back on screen.</p>
-        <div className="field">
-          <span>Montage toolbar</span>
-          <span data-testid="toolbar-prefs">
+        <div className="prefs-cluster">
+          <div className="prefs-cluster-label">Montage toolbar</div>
+          <div className="prefs-cluster-rows" data-testid="toolbar-prefs">
             {optionalTools('montage').map((t) => (
-              <Switch
+              <PrefsBooleanRow
                 key={t.id}
-                className="inline"
                 label={`${t.label}${t.defaultIn.length === 1 ? ' (Advanced)' : ''}`}
                 title={t.defaultIn.length === 1 ? `${t.label} is shown in Advanced Mode only` : `Show ${t.label} in the toolbar`}
                 checked={!ui.toolbar?.hidden.includes(t.id)}
@@ -201,11 +263,11 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
             <button disabled={!ui.toolbar} title="Show every tool again" onClick={() => onChange({ ...ui, toolbar: undefined })}>
               Reset toolbar
             </button>
-          </span>
+          </div>
         </div>
         <p className="hint">Save is always shown. Quick Mode shows the basic tools; Advanced Mode shows all of those you leave ticked.</p>
         </Group>
-        <Group id="projects" show={show}>
+        <Group id="projects" show={show} searching={searching}>
         <div className="field">
           <span>Recent projects</span>
           <button
@@ -247,13 +309,13 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         </label>
         <p className="hint">File → Restore from backup… lists them; restoring always makes a new copy and never overwrites your project.</p>
         </Group>
-        <Group id="updates" show={show} heading={false}>
+        <Group id="updates" show={show} searching={searching}>
           <UpdateSettingsSection />
         </Group>
-        <Group id="labs" show={show} heading={false}>
+        <Group id="labs" show={show} searching={searching}>
           <LabsSettingsSection />
         </Group>
-        <Group id="background" show={show}>
+        <Group id="background" show={show} searching={searching}>
         <p className="hint">
           What happens while exports, conversions, splits and downloads run and you are not looking. Hiding the app does not lock it. Jobs that use protected files or projects always pause when the app locks; they continue after you unlock.
         </p>
@@ -268,30 +330,27 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
             <option value="quit">Quit and stop the jobs (they resume next time)</option>
           </select>
         </label>
-        <div className="field">
-          <span>May keep running while the app is hidden</span>
-          <span>
+        <div className="prefs-cluster">
+          <div className="prefs-cluster-label">May keep running while the app is hidden</div>
+          <div className="prefs-cluster-rows">
             {JOB_KINDS.map((k) => (
-              <Switch
+              <PrefsBooleanRow
                 key={k}
-                className="inline"
                 label={KIND_LABEL[k]}
                 title={`If this is off, Hide app is refused while ${KIND_LABEL[k].toLowerCase()} are running (nothing is paused behind your back).`}
                 checked={bg.hiddenTypes[k]}
                 onChange={(on) => onBackground({ ...bg, hiddenTypes: { ...bg.hiddenTypes, [k]: on } })}
               />
             ))}
-          </span>
+          </div>
         </div>
-        <Switch
-          className="field"
+        <PrefsBooleanRow
           label="Show the app again when the work ends"
           checked={bg.restoreWhenDone}
           onChange={(on) => onBackground({ ...bg, restoreWhenDone: on })}
           title="A hidden app comes back when nothing is running or waiting any more, so it never sits invisible with nothing to do."
         />
-        <Switch
-          className="field"
+        <PrefsBooleanRow
           label="Keep the computer awake while jobs run"
           checked={bg.keepAwake}
           onChange={(on) => onBackground({ ...bg, keepAwake: on })}
@@ -310,7 +369,7 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
         </label>
         {encrypted && <p className="hint">With app encryption on, progress cannot be saved while locked, so the queue always waits.</p>}
         </Group>
-        <Group id="finish" show={show}>
+        <Group id="finish" show={show} searching={searching}>
         <p className="hint">
           Notifications show no file names while the app is locked or the job is protected. Open folder and Open in Library never run for protected outputs or while locked. Quit and sleep always show a countdown with a Cancel button, and only run after every job has finished successfully.
         </p>
@@ -353,9 +412,10 @@ export function PreferencesDialog({ ui, onChange, onRestoreWorkspace, background
           <input type="number" min={COUNTDOWN_MIN} max={COUNTDOWN_MAX} value={bg.countdown} onChange={(e) => onBackground({ ...bg, countdown: Math.min(COUNTDOWN_MAX, Math.max(COUNTDOWN_MIN, Number(e.target.value) || 60)) })} />
         </label>
         </Group>
-        <Group id="assistant" show={show} heading={false}>
+        <Group id="assistant" show={show} searching={searching}>
           <OnlineAssistantSettings onEnabled={onCloudEnabled} />
         </Group>
+        </div>
     </Dialog>
   )
 }

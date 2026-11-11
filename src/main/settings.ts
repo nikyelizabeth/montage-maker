@@ -7,7 +7,7 @@ import { currentBudget, setPerformance } from './performance'
 import { getDataKey, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_CONVERT, type ConvertSettings } from '../shared/convert'
-import { exportFormat } from '../shared/exportFormats'
+import { exportFormat, resolveExportFormatId } from '../shared/exportFormats'
 import { cleanAudio } from '../shared/audioQuality'
 import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '../shared/perf'
 import { DEFAULT_AUTO_LOCK } from '../shared/library'
@@ -168,11 +168,11 @@ export async function loadSettings(): Promise<AppSettings | null> {
           .map((p) => ({
             id: String(p.id),
             name: p.name.slice(0, 80),
-            format: exportFormat(p.format).id,
+            format: resolveExportFormatId(p.format).id,
             quality: p.quality === 'high' || p.quality === 'small' ? p.quality : 'standard',
             resolution: p.resolution,
             fps: Number(p.fps) || 30,
-            ...(p.audio ? { audio: cleanAudio(exportFormat(p.format).container, p.audio) } : {})
+            ...(p.audio ? { audio: cleanAudio(exportFormat(resolveExportFormatId(p.format).id).container, p.audio) } : {})
           }))
       : [],
     ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined }),

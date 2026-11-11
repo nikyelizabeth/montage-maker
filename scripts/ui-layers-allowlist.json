@@ -372,11 +372,6 @@
       "count": 1
     },
     {
-      "file": "src/renderer/src/components/Thumb.tsx",
-      "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 2
-    },
-    {
       "file": "src/renderer/src/components/ThumbnailDialog.tsx",
       "rule": "view calls IPC (window.api) directly; move it into model/services",
       "count": 8

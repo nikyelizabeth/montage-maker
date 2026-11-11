@@ -1644,8 +1644,6 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
       <div className="thumb" onClick={(e) => h.click(e, a.id)} title={tipOf(a)}>
         {!a.src ? (
           <div className="thumb-placeholder">🔒</div>
-        ) : a.kind === 'audio' ? (
-          <div className="thumb-placeholder">🎵</div>
         ) : (
           <Thumb file={a.src} kind={a.kind} missing={a.missing} preview hdr={!!a.color && a.color.transfer !== 'sdr'} />
         )}

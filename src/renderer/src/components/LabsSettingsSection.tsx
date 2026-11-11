@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Switch } from '../ui'
+import { PrefsBooleanRow } from './PrefsBooleanRow'
 import { LABS_FLAGS, type LabsFlag } from '../../../shared/flags'
 import { setUpdateSettings, useLabsVisible, useUpdatesView } from '../store/updates'
 
@@ -56,7 +56,6 @@ export function LabsSettingsSection(): React.JSX.Element | null {
 
   return (
     <div data-testid="labs-settings">
-      <h3>Labs</h3>
       <p className="hint">Experimental options for private development builds. Everything here defaults off.</p>
       <ul className="labs-list">
         {LABS_FLAGS.map((f) => {
@@ -94,14 +93,13 @@ function LabsRow({
 }): React.JSX.Element {
   return (
     <li data-testid={`labs-flag-${flag.id}`}>
-      <Switch
-        className="field"
+      <PrefsBooleanRow
         label={`${flag.name} (risk: ${flag.risk})`}
         checked={checked}
         title={`${flag.description} Default: off.`}
+        hint={flag.description}
         onChange={onChange}
       />
-      <p className="hint">{flag.description}</p>
     </li>
   )
 }

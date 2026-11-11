@@ -1,6 +1,6 @@
 import { cleanAppearance, UI_SCALE_STEPS } from '../../../shared/appearance'
 import type { UiPrefs } from '../../../shared/types'
-import { Checkbox } from '../ui'
+import { PrefsBooleanRow } from './PrefsBooleanRow'
 
 interface Props {
   ui: UiPrefs
@@ -20,8 +20,7 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
     onChange({ ...ui, appearance: pct === 100 ? rest : { ...rest, uiScale: pct } })
   }
   return (
-    <section data-testid="accessibility-settings" aria-labelledby="accessibility-title">
-      <h3 id="accessibility-title">Accessibility</h3>
+    <section data-testid="accessibility-settings" aria-label="Accessibility">
       <label className="field">
         <span>Reduce motion</span>
         <select data-testid="reduce-motion-pref" value={motion} title="Turns animations off. Follow Windows uses the Windows animation setting." onChange={(e) => setMotion(e.target.value)}>
@@ -40,8 +39,7 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
           ))}
         </select>
       </label>
-      <Checkbox
-        className="check"
+      <PrefsBooleanRow
         testId="color-blind-pref"
         label="Colour-blind-safe track colours"
         checked={a.colorBlindTracks === true}
@@ -50,8 +48,7 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
           onChange({ ...ui, appearance: on ? { ...rest, colorBlindTracks: true } : rest })
         }}
       />
-      <Checkbox
-        className="check"
+      <PrefsBooleanRow
         testId="high-contrast-pref"
         label="High contrast (dark themes)"
         checked={a.highContrast === true}
@@ -60,8 +57,7 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
           onChange({ ...ui, appearance: on ? { ...rest, highContrast: true } : rest })
         }}
       />
-      <Checkbox
-        className="check"
+      <PrefsBooleanRow
         testId="plain-counter-pref"
         label="Plain counter font"
         checked={a.plainCounter === true}

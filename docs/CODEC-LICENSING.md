@@ -1,5 +1,7 @@
 # Codec, container and binary licensing evidence
 
+**Status:** HEVC encode: off in public-safe profile (owner decision 2026-11-10); on in private builds.
+
 Audit2026-11-06 (CL-1/2). **Needs owner/legal review** before distribution decisions, especially paid distribution. This is engineering inventory and evidence, not a legal conclusion, patent-clearance opinion or compliance certification. No export defaults, codecs, FFmpeg build, runtime dependencies or licence agreements are changed. Free distribution does not automatically remove copyright/patent obligations.
 
 ## Binary identity and build configuration

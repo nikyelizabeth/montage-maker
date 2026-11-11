@@ -1,5 +1,5 @@
 import { AUTO_LOCK_MINUTES, PREP_POLICIES } from '../../../shared/library'
-import { EXPORT_FORMATS, type ExportFormatId } from '../../../shared/exportFormats'
+import { exportFormat, offeredExportFormats, type ExportFormatId } from '../../../shared/exportFormats'
 import { MODE_LABELS, QUALITY_LABELS, type OutputQuality, type PerfMode } from '../../../shared/perf'
 import {
   fpsChoices,
@@ -155,7 +155,7 @@ export function SetupWizardQuickSummary({
                   <strong>Video</strong>
                   <span className="muted small">
                     {' '}
-                    {EXPORT_FORMATS.find((f) => f.id === draft.format)?.label}, {draft.fps} fps, {QUALITY_LABELS[draft.quality]}. Exports go to {draft.outputDir}.
+                    {exportFormat(draft.format).label}, {draft.fps} fps, {QUALITY_LABELS[draft.quality]}. Exports go to {draft.outputDir}.
                   </span>{' '}
                   <button
                     className="link small"
@@ -418,13 +418,13 @@ export function SetupWizardQuickOutputs(p: Pick<P, 'draft' | 'set'>): React.JSX.
               <label className="field">
                 <span>Video format</span>
                 <select value={draft.format} title="Starting video format for new projects and the Export dialog. Each export can still change it." onChange={(e) => set({ format: e.target.value as ExportFormatId })}>
-                  {EXPORT_FORMATS.map((f) => (
+                  {offeredExportFormats().map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.label}
                     </option>
                   ))}
                 </select>
-                <span className="muted small">{EXPORT_FORMATS.find((f) => f.id === draft.format)?.note}</span>
+                <span className="muted small">{exportFormat(draft.format).note}</span>
               </label>
               <div className="row">
                 <div className="field">

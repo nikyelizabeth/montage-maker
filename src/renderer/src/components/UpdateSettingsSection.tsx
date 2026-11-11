@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Button, Switch } from '../ui'
+import { Button } from '../ui'
+import { PrefsBooleanRow } from './PrefsBooleanRow'
 import { FEED_LABEL, INTERVAL_CHOICES, type FeedPreference, type UpdateSettings, type UpdatesView } from '../../../shared/updates'
 import { isPrivateDevVersion } from '../../../shared/flags'
 import { labsFlagEnabled } from './LabsSettingsSection'
@@ -52,7 +53,7 @@ export function UpdateSettingsSection(): React.JSX.Element {
   const s = v.settings
   const set = (patch: Partial<UpdateSettings>): void => void setUpdateSettings(patch)
   const toggle = (key: 'auto' | 'autoDownload' | 'autoSave' | 'notify' | 'whatsNew' | 'isolatedDevProfile', label: string, title: string): React.JSX.Element => (
-    <Switch className="field" label={label} checked={s[key]} title={title} onChange={(on) => set({ [key]: on })} />
+    <PrefsBooleanRow label={label} checked={s[key]} title={title} onChange={(on) => set({ [key]: on })} />
   )
   const sharedIdentity = v.build === 'stable'
   const showRollback = sharedIdentity && (s.feed === 'development' || isPrivateDevVersion(v.version))
@@ -75,7 +76,6 @@ export function UpdateSettingsSection(): React.JSX.Element {
 
   return (
     <div data-testid="update-settings">
-      <h3>Updates</h3>
       <table className="updates-table">
         <tbody>
           <tr>
@@ -147,8 +147,7 @@ export function UpdateSettingsSection(): React.JSX.Element {
       </div>
       {toggle('autoDownload', 'Automatically download updates', 'Downloads an available update in the background. Nothing is installed until you choose to restart.')}
       {toggle('autoSave', 'Automatically save before installation', 'Saves the open project before an update is installed')}
-      <Switch
-        className="field"
+      <PrefsBooleanRow
         label="Install on safe application close"
         checked={s.installOnClose}
         title="A downloaded update installs when you close Montage Mirage normally. Never while jobs run."

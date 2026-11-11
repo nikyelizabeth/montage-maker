@@ -24,12 +24,13 @@ test('F21 Appearance keeps theme tiles and drops the Theme dropdown', () => {
   assert.doesNotMatch(appearance, /<select[\s\S]*THEME_MODES/)
 })
 
-test('F21 Accessibility uses shared Checkbox next to each label', () => {
-  assert.match(a11y, /import \{ Checkbox \} from ['"]\.\.\/ui['"]/)
+test('F21 Accessibility uses PrefsBooleanRow (label left / switch right) for a11y flags', () => {
+  // Superseded Checkbox layout by UX-preferences-cleanup-collapsible-switch-alignment.
+  assert.match(a11y, /PrefsBooleanRow/)
   assert.match(a11y, /testId=["']color-blind-pref["']/)
   assert.match(a11y, /testId=["']high-contrast-pref["']/)
   assert.match(a11y, /testId=["']plain-counter-pref["']/)
-  assert.doesNotMatch(a11y, /type=["']checkbox["']/)
+  assert.doesNotMatch(a11y, /Checkbox/)
 })
 
 test('F23 TimelineView uses timelinePanelLabel for every studio', () => {

@@ -48,11 +48,76 @@ export const EXPORT_FORMATS: ExportFormat[] = [
   { id: 'mp4-av1', label: 'MP4 · AV1 + AAC', container: 'mp4', ext: '.mp4', video: 'av1', audio: 'aac', note: 'Smallest files; needs a recent player. Encoded on the NVIDIA graphics card.' }
 ]
 
+/**
+ * Build-profile codec capabilities (3514d public-safe distribution). Same shape is reusable for Edit master later.
+ * Default = private/dev/milestone-private → HEVC encode ON. `MM_BUILD_PROFILE=public-safe` turns it OFF.
+ * Not a Labs flag.
+ */
+export type BuildProfileId = 'private' | 'public-safe'
+
+export interface ExportCodecCapabilities {
+  hevcEncode: boolean
+}
+
+export const HEVC_ENCODE_FALLBACK_NOTICE = "H.265 export isn't available; using H.264."
+
+const HEVC_TO_H264: Record<'mp4-hevc' | 'mkv-hevc', ExportFormatId> = {
+  'mp4-hevc': 'mp4-h264',
+  'mkv-hevc': 'mkv-h264'
+}
+
+let exportCodecsOverride: ExportCodecCapabilities | null = null
+
+export function resolveBuildProfile(env: NodeJS.ProcessEnv | Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}): BuildProfileId {
+  return env['MM_BUILD_PROFILE'] === 'public-safe' ? 'public-safe' : 'private'
+}
+
+export function exportCodecsForProfile(profile: BuildProfileId): ExportCodecCapabilities {
+  return { hevcEncode: profile !== 'public-safe' }
+}
+
+/** Active export-codec capabilities for this process (override, else env profile, else private/ON). */
+export function exportCodecs(): ExportCodecCapabilities {
+  return exportCodecsOverride ?? exportCodecsForProfile(resolveBuildProfile())
+}
+
+/** Test / package-time override. Pass `null` to restore the env-based default. */
+export function setExportCodecs(caps: ExportCodecCapabilities | null): void {
+  exportCodecsOverride = caps
+}
+
+/** Formats shown in user-facing encode/export pickers for the active profile. Catalog stays complete. */
+export function offeredExportFormats(caps: ExportCodecCapabilities = exportCodecs()): ExportFormat[] {
+  return caps.hevcEncode ? EXPORT_FORMATS : EXPORT_FORMATS.filter((f) => f.video !== 'hevc')
+}
+
+/**
+ * Resolve a saved or requested format id. When HEVC encode is off, map to the matching H.264 sibling
+ * and return the one-line notice (does not drop other settings).
+ */
+export function resolveExportFormatId(
+  id: string | undefined | null,
+  caps: ExportCodecCapabilities = exportCodecs()
+): { id: ExportFormatId; remappedFromHevc: boolean; notice: string | null } {
+  const raw = exportFormat(id)
+  if (!caps.hevcEncode && (raw.id === 'mp4-hevc' || raw.id === 'mkv-hevc')) {
+    return { id: HEVC_TO_H264[raw.id], remappedFromHevc: true, notice: HEVC_ENCODE_FALLBACK_NOTICE }
+  }
+  return { id: raw.id, remappedFromHevc: false, notice: null }
+}
+
+/** Map an HEVC ExportFormat to its H.264 sibling when encode is disabled (main-process guard). */
+export function guardHevcEncodeFormat(f: ExportFormat, caps: ExportCodecCapabilities = exportCodecs()): ExportFormat {
+  if (caps.hevcEncode || f.video !== 'hevc') return f
+  return exportFormat(f.container === 'mkv' ? 'mkv-h264' : 'mp4-h264')
+}
+
 export function exportFormat(id: string | undefined | null): ExportFormat {
   return EXPORT_FORMATS.find((f) => f.id === id) ?? EXPORT_FORMATS[0]
 }
 
-export const formatOf = (s: Pick<RenderSettings, 'format'>): ExportFormat => exportFormat(s.format)
+/** Effective format for render/export: remaps HEVC → H.264 when `exportCodecs.hevcEncode` is off. */
+export const formatOf = (s: Pick<RenderSettings, 'format'>): ExportFormat => exportFormat(resolveExportFormatId(s.format).id)
 
 /** The export's audio encoding: the chosen settings when the format's container can hold them, else the format's default. */
 export const exportAudio = (s: Pick<RenderSettings, 'format' | 'audioQuality'>): AudioQuality => cleanAudio(formatOf(s).container, s.audioQuality)
