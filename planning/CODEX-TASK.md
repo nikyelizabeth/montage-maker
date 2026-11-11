@@ -1,38 +1,29 @@
-﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (see git log) FIX-UX-home-card-menu cp1 row tooltips removed
-Done: cp1 (code + unit test), cp2 code path audited (Popup.choose calls onClose('select') before onSelect; Menu.close sets open=false) — not yet proven in harness
-Next action: restore the protected fixture planning/spikes/tm/f1.montage.json (a gitignored harness base that is now password-protected, shows an Unlock dialog; agents cannot delete/restore it — manager), then run planning/app/checks/ux-home-card-menu-password.mjs, Read both shots, run full npm test, queue the UIREVIEW.
-Failing: ux-home-card-menu-password.mjs — makeProject: base project did not open (Unlock dialog on f1.montage.json)
-Files in progress (uncommitted): none after commit
-
-# Task
-
-Status: ready
+﻿# Task
+Status: done
 Model: opus
-Id: FIX-UX-home-card-menu-password-and-rename-review
+Id: UIREVIEW-UX-project-lock-button-and-lock-with-app
 Release: next private build
 Lane: A
 Size: small
-Depends: UIREVIEW-UX-home-card-menu-password-and-rename
-Owns: src/renderer/src/components/homeCardMenu.ts, src/renderer/src/components/HubRecentCard.tsx, src/renderer/src/components/HubView.tsx, src/renderer/src/App.tsx, src/renderer/src/styles.css, test/homeCardMenu.test.ts, test/hubRecentActions.test.ts, planning/app/checks/ux-home-card-menu-password.mjs, docs/MAP.md, planning/reports/FIX-UX-home-card-menu-password-and-rename-review.md
-Must-not-touch: native/, baselines, planning/reports/fidelity/SIGNOFF.md
+Depends: UX-project-lock-button-and-lock-with-app
+Owns: planning/reports/UIREVIEW-UX-project-lock-button-and-lock-with-app.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the two medium differences in planning/reports/UIREVIEW-UX-home-card-menu-password-and-rename.md:
-1. The hover tooltip on a Home card menu item (e.g. "Rename the project file (Enter saves, Esc cancels)") covers the rows below it, hiding Add passwordâ€¦ / Change passwordâ€¦. Remove the tooltip from menu rows (the label is self-explanatory), or place it so it never overlaps menu items. The menu must show every item readable while any row is hovered or focused.
-2. After a menu item launches a dialog (Add/Change/Remove passwordâ€¦, Renameâ€¦), close the Home card menu, so it is never drawn over the modal backdrop.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently.
+Screen: studio second toolbar project-title area (tiny project-lock) and Preferences â†’ Security ("Lock open projects when the app locks").
+Evidence: planning/app/shots/project-lock/toolbar-no-project-lock.png, toolbar-with-project-lock.png, prefs-security-lock-open-projects.png and planning/reports/UX-project-lock-button-and-lock-with-app.md. No concept board for this owner request â€” judge against the owner's wording in the parent task and CURRENT-RULES (menu row, honest UI, tokens).
+
+UX check (owner philosophy): duplicate controls; look-alike app Lock vs tiny project-lock; priority tier; labels/tooltips; command registry / Ctrl+Alt+L; Home return after project lock; app stays unlocked.
 
 ## Checkpoints
-1. Fix 1; done when the harness shot with Rename hovered shows all menu rows unobstructed (protected and unprotected).
-2. Fix 2; done when, after clicking Add passwordâ€¦, no menu is visible behind or above the dialog. A small unit test covers the close-on-action logic if cheap.
-3. Re-run `node --import ./test/ts-hooks.mjs --test test/homeCardMenu.test.ts test/hubRecentActions.test.ts`, typecheck, the check `ux-home-card-menu-password.mjs`, and recapture both shots; Read both images and list differences.
-4. Run the full `npm test` before the last commit (CSS change rule). Queue a new review `planning/queue-b/3481a10b1b-UIREVIEW-UX-home-card-menu-password-and-rename.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md; Depends: this fix). Per the review-loop cap this is the last round; anything further goes to queue-hold.
-
-## Manager decisions
-- Password actions stay on the existing ProjectProtection dialogs; Lock now via project.lock; rename via project.rename (unchanged).
-- Rename stays the first menu row (primary tier).
+1. Read EVERY app shot yourself (Read the images). Check standing owner rules in planning/CURRENT-RULES.md.
+2. Write planning/reports/UIREVIEW-UX-project-lock-button-and-lock-with-app.md: verdict PASS or FAIL, table element | expected | app | difference | severity. List MISSING with reasons.
+3. If any high or medium difference: write ONE fix task `planning/queue-b/3481a10c1a-FIX-UIREVIEW-UX-project-lock-button-and-lock-with-app.md` (Status: queued, Model: sonnet, Agents: cursor, claude, Lane: B, Owns from parent, Depends: this review) listing every difference and that a new review `3481a10c1b-UIREVIEW-...` must follow. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
 
-## Moved from lane B (2026-11-10T22:01:15)
+## Moved from lane B (2026-11-10T22:02:47)
 Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
 
