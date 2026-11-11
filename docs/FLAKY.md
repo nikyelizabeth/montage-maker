@@ -86,3 +86,31 @@ The diff bounding box (now printed in each visual result, `scripts/qa-ui/png.mjs
 First run 10/12: FAIL "select test MIDI input" and FAIL "take started" (stop then said "No MIDI take in progress"; the stall, lock and restart assertions passed). Immediate rerun 12/12. Suspected cause: harness races the MIDI test input becoming selectable after profile encryption; unproven. Owner: Claude. Fix target: wait for the input list before selecting (harness only; product recording-safety assertions unchanged). Not quarantined; a rerun does not erase the failure.
 
 **Fixed (QA-1.6.7k CP6, Claude, 2026-11-07):** the check now refreshes `audio.midi.devices()` and polls `selectInputs(['mm-test-midi-input'])` until it returns `ok` (up to 20 s). No product code or recording-safety assertion changed. Three consecutive runs via `hw.ps1 check`: 12/12, 12/12, 12/12.
+
+
+## FIX-QA-1.6.9c-health-native recurrence (Agent: codex, 2026-11-11)
+
+The prior QA-1.6.9c locked native run failed `assert.ok(l.ok)` (86 tests,
+84 passed, 1 failed, 1 skipped). This task first reran the locked native suite:
+86 tests, 85 passed, 0 failed, 1 skipped. The unchanged passing retry did not
+resolve the failure. An assertion-message-only diagnostic then captured the
+recurrence in a second locked full run: 86 tests, 84 passed, 1 failed, 1 skipped.
+Actual output:
+
+```text
+AssertionError [ERR_ASSERTION]: WASAPI device enumeration failed: {"ok":false,"error":"timeout"}
+at TestContext.<anonymous> (.../test/native/audioServiceNative.test.ts:77:12)
+```
+
+Evidence: `planning/reports/FIX-QA-1.6.9c-native-diagnostic.txt`.
+The client defaults to a 3000 ms request deadline; native
+`describeBackendDevices` synchronously scans and constructs/probes each WASAPI
+endpoint through JUCE `createDevice`/`initialise`. The timed-out operation is
+now known, but which driver call stalled, and its interaction with watchdog
+pings, remain unmeasured. The second run overlapped JS/build load; no quiet-PC
+performance claim is made. The hardware lock serializes lanes, not the suite's
+own concurrent service processes. Do not infer a contention root cause.
+
+No timeout, assertion, native behavior or quarantine changed. This remains an
+open native/QA blocker, carried to `FIX-QA-1.6.9c-native-enumeration-timeout`.
+A passing retry or deadline extension alone is insufficient evidence of repair.

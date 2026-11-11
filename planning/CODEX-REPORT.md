@@ -1,67 +1,61 @@
-# FIX-UX-settings-hardware-setup-review
+# FIX-QA-1.6.9c-health-native
 
 Agent: codex
-Result: done
-Journey status: Settings hardware wizard now keeps section, rail, Next and Back consistent; MIDI inputs are visible at 1440x900 and 1366x768. Independent visual review and manager sign-off remain separate.
+Result: partial
 
-## What changed and acceptance
+Journey status: settings behavior is preserved by bounded extraction; native device enumeration is still an unresolved QA blocker. No new hardware, Browser, recording or UI journey is cleared.
 
-UI module: PreferencesDialog, HardwareSetupWizard, AudioDeviceSetup, SettingsCamerasPanel. Pure shared status text: settingsSections; tests: settingsSections.test.ts. No engine, native, security, project or recording behavior changed.
+## Changes and acceptance
 
-1. Selecting Cameras updates active step 3 and Next: done. Back returns to MIDI; MIDI scrolls into view, Audio returns to the top. Starting the wizard from other settings opens Audio. Leaving hardware settings closes the rail. Done has real review content; Finish closes the rail. Visible numbering skips the unavailable DMX step.
-2. Discovery ends as soon as enumeration completes, independently of device opening; rejected setup clears searching and shows its error. Completed empty lists say No devices found. Unit coverage distinguishes searching, populated, empty and failed enumeration. Refresh enumeration uses the same loading lifetime.
-3. Shared Button disclosure, closed by default, retains actual buffer/latency/round-trip/dropout statistics; ASIO channel selection remains visible outside it. Harness explicitly expands and collapses the statistics.
-4. Camera preview has the requested Press Preview to start the camera label.
-5. Codex decision: defer Reset section. Audio/MIDI, appearance, profile/security, storage and app preferences use different APIs; there is no authoritative visible-section reset contract or failure/rollback semantics. A generic reset risks unrelated settings. Task explicitly permits documenting this decision. No inert reset button added.
-6. Current help/tutorial updated in docs/help/music/devices.md with a real wizard screenshot. Wizard hints no longer promise MIDI learn or saving a hardware profile.
+UI module: extracted SettingsNavItems and shared section visibility in PreferencesDialog; extracted deviceStatusText in AudioDeviceSetup. Thresholds and baseline are unchanged. PreferencesDialog is below the complexity-40 threshold; AudioDeviceSetup falls from 64 to 60 (baseline 62). Checkpoint 1 is complete.
 
-## Validation (actual output)
+Test module: the existing `assert.ok(l.ok)` now includes the actual enumeration result in its failure message. No assertion, timeout, skip, native implementation or client behavior was changed. Checkpoint 2 captured the real error but did NOT repair it. Checkpoint 3 checks/review are recorded; acceptance requiring a green native gate is NOT met.
 
-`npm run typecheck`: exit 0, `tsc --noEmit`.
+Source checkpoint: `252a697e` ? fix: extract settings visibility and device status logic (Codex).
 
-`node --import ./test/ts-hooks.mjs --test test/settingsSections.test.ts test/audioDevices.test.ts test/asioDevices.test.ts`:
+## Actual validation
+
+| Command | Actual output |
+|---|---|
+| npm run typecheck | exit 0; `tsc --noEmit` |
+| node --import ./test/ts-hooks.mjs --test test/settingsSections.test.ts test/audioDevices.test.ts | `tests 23`, `pass 23`, `fail 0`, `skipped 0` |
+| npm test (final source) | exit 0; `tests 3874`, `pass 3871`, `fail 0`, `skipped 3`, `duration_ms 83524.6766` |
+| npm run build (final source) | exit 0; `built in 893ms` for renderer; existing ineffective dynamic-import warnings |
+| npm run health:check | exit 0; `54 high-complexity functions (baseline 54)`; `Health check OK: no new serious regression (historical debt is reported only).` |
+| npm run health:metrics -- --out planning/reports/FIX-QA-1.6.9c-metrics.json | exit 0; `1656 source files, 25058 functions (54 >= complexity 40)`; AudioDeviceSetup = 60; PreferencesDialog absent from high-complexity list |
+| npm run docs:map; npm run docs:map:check | exit 0; `Generated docs/MAP.md (1719 inventoried files).`; `docs/MAP.md is current.` |
+| first locked native run | exit 0; `tests 86`, `pass 85`, `fail 0`, `skipped 1`; not a repair |
+| powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 test-native (diagnostic full run) | exit 1; `tests 86`, `pass 84`, `fail 1`, `skipped 1` |
+
+The first native invocation appended `--test-name-pattern=backends` through the existing wrapper; the option came after the file list and did not filter the suite. Its output ran all 86 tests. No focused-only native pass is claimed. The second invocation used the unmodified full command and captured this failure:
 
 ```text
-ℹ tests 42
-ℹ suites 0
-ℹ pass 42
-ℹ fail 0
-ℹ cancelled 0
-ℹ skipped 0
-ℹ todo 0
+test at test\native\audioServiceNative.test.ts:64:1
+native service: backends, devices, open 44.1/48 kHz x 256/512, tone, latency, unplug simulation (3752.2784ms)
+AssertionError [ERR_ASSERTION]: WASAPI device enumeration failed: {"ok":false,"error":"timeout"}
+at TestContext.<anonymous> (.../test/native/audioServiceNative.test.ts:77:12)
+actual: false
+expected: true
 ```
 
-`npm run build`: exit 0; final renderer `✓ built in 832ms`. Existing INEFFECTIVE_DYNAMIC_IMPORT warnings for storage/animatedWebp remain.
+Evidence: FIX-QA-1.6.9c-native-diagnostic.txt, FIX-QA-1.6.9c-js.txt, FIX-QA-1.6.9c-build.txt, FIX-QA-1.6.9c-health.txt, FIX-QA-1.6.9c-metrics.json. Full JS validation was repeated after the final source extraction; no source changed afterward. No native source changed, so no new native build was necessary.
 
-`npm run docs:map`: `Generated docs/MAP.md (1719 inventoried files).`
-`npm run docs:map:check`: `docs/MAP.md is current.`
+## Native diagnosis and bounded follow-up
 
-Final isolated harness via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-settings-hardware-setup.mjs [1366x768]`: `ALL PASSED 18` at EACH size. Includes Cameras active step 3 + Next: done, Done content, Back to MIDI, completed earlier rail marks, MIDI viewport visibility, statistics disclosure and preview label. Real Windows lists, no physical device measurement/recording claimed. Full npm test not run: task explicitly requests typecheck and touched tests; no CSS/tokens changed.
+The actual controller result is now `timeout`, rather than an unknown `ok:false`. AudioService defaults to a 3000 ms request deadline. Native Main.cpp describeBackendDevices synchronously scans and constructs/probes each endpoint (up to 32 per direction); JUCE's WASAPI createDevice calls initialise, which creates/probes the device. These facts establish the timed-out boundary, but do not establish which driver operation stalled or whether heartbeat pressure contributes. The locked failure overlapped JS/build load; this is functional timeout evidence, not quiet-PC performance evidence. Native tests also run multiple service processes internally. No contention or driver root cause is asserted.
 
-Initial harness failures (preserved): `FAILED 3/16` with `FAIL enumeration settles with honest status`, `FAIL MIDI active with next cameras and completed audio`, `FAIL MIDI inputs visible without manual scrolling`. The harness sampled discovery too soon, a shell-written Unicode checkmark became '?', and the viewport boundary was off by less than two pixels. Fixed the checks with bounded discovery polling, a Unicode escape and 2px tolerance. Added disclosure test initially printed `FAIL Advanced expands all statistics and collapses again` / `FAILED 1/18`: it checked collapse before React committed; fixed by waiting after both clicks. Final checks pass without bypassing assertions. These were in-development harness corrections, not quarantined tests.
+Codex decision: preserve all assertions and budgets, commit the verified health fix and diagnostic evidence, and expand the next task's ownership to the main audio client. The parent's Owns excludes src/main/audioService.ts and src/main/audioDevices.ts; a blind native concurrency/cache change or timeout extension would be unjustified. Remaining work is explicitly queued in `planning/queue/3497dbb-FIX-QA-1.6.9c-native-enumeration-timeout.md`, before 3497dc integrated QA. Original text preserved in `planning/roadmap/tasks/FIX-QA-1.6.9c-health-native-original.md`.
 
-## Images read and remaining board differences
+## Independent qa-engineer review
 
-Read planning/designs/concept/SettingsV1.png, final settings-midi-1440-{mirage,studio,hardware,light,gray,pink,hc,system}.png, both size MIDI/camera/audio shots in planning/app/shots/ux-settings-hardware-setup. System evidence resolves to Light for this run; this is rendering evidence, not a test of OS theme-change events. Screenshot collection covers all themes at both requested sizes; visual theme inspection at 1440, compact inspection in Mirage. No other scale/keyboard/screen-reader validation claimed.
+**Settings checkpoint: Ready to commit.** The extraction preserves section visibility, navigation callbacks, DOM controls and status wording. The native assertion remains equally strict.
 
-Side-by-side: planning/reports/UX-settings-hardware-setup-fidelity.png. Screenshot library: planning/app/shots/ux-settings-hardware-setup/. Help shot: docs/help/music/images/settings-midi-wizard.png.
+**Overall task/release: Fix blockers first.** Measure enumeration timing and distinguish timeout from watchdog/service failure; add a deterministic regression for the diagnosed cause; preserve bounded waits and failure handling; pass focused reproduction and the full locked native suite after repair. A passing retry or client deadline change alone does not establish a safe repair. Accepted: all findings. No high native issue waived.
 
-| Element | Board | Final app / remaining difference |
-|---|---|---|
-| Layout | Full-page settings with broad center | Existing centered shared Settings dialog; same nav/body/rail structure; more compact |
-| Rail | Current MIDI, earlier step checked, Back / Next cameras | Matches navigation; theme pink retained; Done number is 4 because DMX unavailable |
-| Audio/MIDI density | Audio and mapped-controller cards share one viewport | Statistics collapsed; inputs visible initially at 1440, MIDI step scrolls inputs into view at both sizes; full Audio + MIDI list still scrolls at compact size |
-| MIDI rows | Mapped / Learn mapping cards | Existing port checkboxes and explicit Connect/Disconnect; learn polish deferred by manager |
-| Chrome | Reset, Saved/CPU, global search chip | Reset deferred safely; existing Settings search/nav and outside status bar retained |
-| Camera | Preview | Empty rectangle is labelled before Preview; physical preview not exercised |
-| Detail | Clean studio settings | Existing platform/planned-feature information remains below MIDI; no controls removed |
+The requested Sonnet reviewer model is not exposed in this runtime; independent qa_engineer used the available inherited model. No claim of Sonnet review is made.
 
-All theme shots inspected have legible inputs/buttons/rail; no clipping of the MIDI list or Back/Next controls observed at requested sizes. This is builder comparison, not independent approval. Existing command/palette access to the wizard was not changed or re-audited.
+## Limits and checkout hygiene
 
-## Decisions, scope and follow-up
+No new visible feature, changed layout, help content or journey stage: no new tutorial/fidelity review or screenshots required for these behavior-preserving extractions. App-harness/screenshots were not run and no visual/hardware clearance is inferred. Native real-device open/tone branches are not cleared merely by suite totals (the first passing run refused the Odyssey output opens). Existing native ASIO skip and sandbox limitations remain. No Scarlett measurement, driver/device change, publication or stable data access.
 
-Accent theme-driven; DMX hidden; no new MIDI Learn implementation. The required independent review is queued as planning/queue/UX-settings-hardware-setup1b-UIREVIEW-UX-settings-hardware-setup.md; that is the only next task created. Remaining visual polish follows the review-loop cap and goes to queue-hold, never another active fix round. SIGNOFF.md untouched.
-
-Commit subject: `fix: align settings hardware wizard navigation and status (Codex)` (this report is in that single task commit). STATE and the appended log line stay unstaged because both files were already dirty on entry. The migrated task explicitly authorizes develop and overrides its old lane-b/(Claude) instruction. Documentation/help image and MAP updates satisfy the working contract alongside the task's narrow code Owns.
-
-Pre-existing worktree dirt was extensive; no pre-existing path is included in this task commit. Initial `git log develop..lane-b` and `git diff --name-only develop...lane-b` produced no entries. Preserved dirty paths are listed in the companion entry-dirty report; the CODEX-LOG line points there.
+Fail/pass/fail recurrence is recorded in docs/FLAKY.md. No quarantine or baseline acceptance. Entry dirty paths are listed in FIX-QA-1.6.9c-entry-dirty.txt and excluded from commits; CODEX-TASK and CODEX-LOG were already dirty on entry, so their required updates remain local. Only task-owned source/docs and new reports/queue/original are committed. All commands started here completed before stopping.

@@ -74,7 +74,7 @@ test('native service: backends, devices, open 44.1/48 kHz x 256/512, tone, laten
       assert.match(b.value.find((x) => x.id === 'asio')?.reason ?? '', /not available in this build/)
     }
     const l = await ctl.devices('wasapi-shared')
-    assert.ok(l.ok)
+    assert.ok(l.ok, `WASAPI device enumeration failed: ${JSON.stringify(l)}`)
     assert.equal((await ctl.devices('asio')).ok, false)
     if (!l.ok || l.value.outputs.length === 0) {
       console.log('REAL DEVICE CHECKS: no device (no output device found)')
