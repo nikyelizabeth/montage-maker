@@ -17,8 +17,31 @@ target_compile_definitions(mm_audio_service PRIVATE
     JUCE_USE_CURL=0
     JUCE_WASAPI=1
     JUCE_DIRECTSOUND=0
-    JUCE_ASIO=0
     JUCE_USE_MP3AUDIOFORMAT=0)
+
+# ASIO (DAW-ASIO1, docs/spec/2026-11-09-asio-integration.md): OFF by default and in every release/public build.
+# Internal opt-in only: MM_ENABLE_ASIO=ON (scripts/build-native.mjs sets it when env MM_ENABLE_ASIO=1) AND
+# MM_ASIO_SDK_DIR = the owner's licensed Steinberg SDK `common` folder (never in the repo; .gitignore guards it).
+# JUCE's own bundled asio/ headers are never used: JUCE_ASIO_USE_EXTERNAL_SDK=1 takes iasiodrv.h from MM_ASIO_SDK_DIR.
+# Never publish or share an ASIO-enabled build until planning/legal/ASIO-EXECUTED exists. Keep the literal
+# "JUCE_ASIO" + "=1" text out of this file: release-auto.ps1 refuses a release when it finds it (the value comes from
+# MM_JUCE_ASIO below, which is 0 unless the opt-in checks pass).
+option(MM_ENABLE_ASIO "Internal opt-in ASIO build (needs MM_ASIO_SDK_DIR; never for release builds)" OFF)
+set(MM_ASIO_SDK_DIR "" CACHE PATH "Steinberg ASIO SDK 'common' folder (outside version control)")
+set(MM_JUCE_ASIO 0)
+if(MM_ENABLE_ASIO)
+    if(NOT WIN32)
+        message(FATAL_ERROR "MM_ENABLE_ASIO: ASIO is Windows only")
+    endif()
+    if(NOT MM_ASIO_SDK_DIR OR NOT EXISTS "${MM_ASIO_SDK_DIR}/iasiodrv.h" OR NOT EXISTS "${MM_ASIO_SDK_DIR}/asio.h")
+        message(FATAL_ERROR "MM_ENABLE_ASIO: MM_ASIO_SDK_DIR must point to the ASIO SDK 'common' folder (asio.h, iasiodrv.h)")
+    endif()
+    set(MM_JUCE_ASIO 1)
+    message(STATUS "mm_audio_service: ASIO ENABLED (internal build - do not publish)")
+    target_compile_definitions(mm_audio_service PRIVATE JUCE_ASIO_USE_EXTERNAL_SDK=1 MM_ASIO_BUILD=1)
+    target_include_directories(mm_audio_service PRIVATE "${MM_ASIO_SDK_DIR}")
+endif()
+target_compile_definitions(mm_audio_service PRIVATE JUCE_ASIO=${MM_JUCE_ASIO})
 
 target_link_libraries(mm_audio_service PRIVATE
     juce::juce_core

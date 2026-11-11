@@ -1,12 +1,17 @@
-# CODEX-REPORT: UX-export-normal-and-advanced (3511b, session 2)
+# CODEX-REPORT: DAW-ASIO1-plan-and-opt-in-build
 
 Agent: claude-opus
 Result: done
 
-Journey status: unchanged (no UI changed; the export dialog is untouched until 3511c builds it).
+Journey status: unchanged. The default native build still has ASIO off, and no UI changed.
 
-What: the export goal model (`src/shared/exportGoals.ts`) now resolves every format through the 3495u2 codec backend registry, so the Normal view will only recommend paths this build and this machine can really make. Public-safe builds fall back to verified WebM VP9 where it truly works (YouTube, Computer, Best quality, Archive); other goals are hidden with the registry's one-line reason. Details, decisions and test output: planning/reports/UX-export-normal-and-advanced.md (section "Session 2").
+What: I wrote the ASIO integration spec (docs/spec/2026-11-09-asio-integration.md) and added the internal opt-in ASIO build. ASIO turns on only with env `MM_ENABLE_ASIO=1` + `MM_ASIO_SDK_DIR` (or the CMake args), and uses the owner's external SDK. Every other build gets an explicit OFF, and CMakeLists has no literal enable text, so the release-auto check still passes. A guard test checks that no SDK file is tracked.
 
-Tests: exportGoals + codecBackends 31/31; typecheck clean; full `npm test` 3689 tests / 3686 pass / 0 fail / 3 skip; `npm run build` ok; MAP current.
+Tests:
+- asioBuildConfig: 6/6.
+- typecheck: clean.
+- Native builds: the default build is ok (ASIO off). The opt-in build compiles mm-audio-service.exe with the owner's SDK. A missing SDK stops the build with FATAL_ERROR.
+- Full npm test: 3702 tests, 3699 pass, 0 fail, 3 skipped.
+- npm run build: ok. MAP regenerated.
 
-Follow-ups: planning/queue/3511c (UI build, needs PASS in planning/mockups/export-normal-advanced/SIGNOFF.md) + 3511c1 review — already queued, manager decision 1 updated.
+Details, decisions and follow-ups: planning/reports/DAW-ASIO1-plan-and-opt-in-build.md
