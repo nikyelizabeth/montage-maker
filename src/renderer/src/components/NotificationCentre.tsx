@@ -11,6 +11,7 @@ import {
   type NotificationFilter
 } from '../../../shared/notifications'
 import { runCommand } from '../store/commands'
+import { useAppOverlay } from '../store/appOverlay'
 import { Button, IconButton } from '../ui/Button'
 import {
   clearDoNotDisturb,
@@ -37,6 +38,7 @@ export function NotificationCentre({ onAction, onClose }: NotificationHandlers):
   const shown = filterNotifications(items, filter)
   const unread = unreadCount(items)
   const dndOn = dndActive(now, dndUntil)
+  useAppOverlay()
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true })

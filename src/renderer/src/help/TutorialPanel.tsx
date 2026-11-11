@@ -3,6 +3,7 @@ import { HELP_TOPICS, helpTopic, searchHelp, type HelpTopic, type HelpTopicId } 
 import { screenHelpFor, type HelpScreen } from '../../../shared/screenHelp'
 import { pageTour, tourFor, type TourId, type TourView } from '../../../shared/tours'
 import { Button, IconButton } from '../ui/Button'
+import { useAppOverlay } from '../store/appOverlay'
 
 export type HelpTab = 'screen' | 'guides' | 'shortcuts'
 
@@ -100,6 +101,7 @@ export function TutorialPanel({
   demoBlocked,
   onClose
 }: Props): React.JSX.Element {
+  useAppOverlay()
   const [query, setQuery] = useState('')
   const [topic, setTopic] = useState<HelpTopicId | null>(initialTopic)
   const [tab, setTab] = useState<HelpTab>(initialTopic ? 'guides' : initialTab)

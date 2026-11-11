@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAppOverlayOpen } from '../store/appOverlay'
 import type { LoginInfo } from '../../../shared/passwords'
 import { PageMedia } from './PageMedia'
 import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
@@ -49,6 +50,7 @@ const ASK = 'Some sites (for example ones that use passkeys or refuse embedded b
  */
 function useCovered(): boolean {
   const [covered, setCovered] = useState(false)
+  const panelOpen = useAppOverlayOpen()
   useEffect(() => {
     const check = (): void => setCovered(!!document.querySelector('.modal-backdrop, .ui-scrim, .browser-sheet, .lock-screen'))
     check()
@@ -56,7 +58,8 @@ function useCovered(): boolean {
     mo.observe(document.body, { childList: true, subtree: true })
     return () => mo.disconnect()
   }, [])
-  return covered
+  // Side panels (Help, Notifications, AI) register through the shared app-overlay counter.
+  return covered || panelOpen
 }
 
 /**

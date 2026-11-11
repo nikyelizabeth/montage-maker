@@ -95,8 +95,16 @@ function showSharedMenu(host: BrowserWindow, req: OverlayMenuRequest): Promise<O
   return new Promise((resolve) => {
     let settled = false
     let finish: (result: OverlayResult) => void = () => undefined
+    // The menu window takes focus from the host when it opens, which blurs the host: that must not dismiss the menu.
+    // Only dismiss when focus really left both windows (the menu's own blur handler covers clicks back onto the host).
     const hostBlur = (): void => {
-      finish({ ok: true, id: null, reason: 'dismiss' })
+      setTimeout(() => {
+        if (settled || host.isDestroyed()) return
+        const m = menus.get(host.id)
+        if (host.isFocused() || (m && !m.isDestroyed() && m.isFocused())) return
+        if (!m) return // menu window not created yet (theme read in flight): it will take focus when it shows
+        finish({ ok: true, id: null, reason: 'dismiss' })
+      }, 120)
     }
     const hostKey = (_e: Electron.Event, input: Electron.Input): void => {
       if (input.type === 'keyDown' && input.key === 'Escape') finish({ ok: true, id: null, reason: 'dismiss' })

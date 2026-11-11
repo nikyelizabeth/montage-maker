@@ -4,6 +4,7 @@ import { opByName } from '../../../shared/oplayer/defs'
 import type { CloudStatus } from '../../../shared/assistant/cloud'
 import { CLOUD_CHANGED_EVENT, canAskOnline } from '../../../shared/assistant/cloudUi'
 import { MAX_TARGET_SECONDS, MIN_TARGET_SECONDS, PACES } from '../../../shared/assistant/montagePlan'
+import { useAppOverlay } from '../store/appOverlay'
 import { approveChange, chooseOption, chatIsAboutOther, currentProject, deleteChat, newChat, openChat, refreshChats, rejectChange, renameChat, sendCloudQuestion, sendExportCheck, sendGuidedForm, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage, type GuidedForm } from '../store/assistant'
 import { ModelDialog } from './ModelDialog'
 
@@ -265,6 +266,7 @@ function ChatList({ onPicked }: { onPicked: () => void }): React.JSX.Element {
 
 /** Assistant dock: one conversation, many chats. The assistant answers and, when asked for a change, shows a change card to approve. Everything is decided in main. */
 export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClose }: Props): React.JSX.Element {
+  useAppOverlay()
   const { messages, busy, chats, activeId, activeProject } = useAssistantChat()
   const [text, setText] = useState('')
   const [showModel, setShowModel] = useState(false)
