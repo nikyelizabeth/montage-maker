@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: dbf5b0ac UIREVIEW-FIX-UX-export-normal-and-advanced-review (before this task)
-Done: none (waiting: 3513 partial, real ASIO driver open is queue/3513b, still queued)
+Last commit: 5e76825d NATIVE-rt-64frame-asio-device-and-dpc-trace: waiting (session 1)
+Done: none (waiting twice: 3513 partial, real ASIO driver open is queue/3513b, still queued on 2026-11-11 session 2)
 Next action: after 3513b is done, run checkpoint 1 (ASIO 64-frame soak on Scarlett Solo 3rd gen, QUIET mode).
 Failing: none
 Files in progress (uncommitted): none

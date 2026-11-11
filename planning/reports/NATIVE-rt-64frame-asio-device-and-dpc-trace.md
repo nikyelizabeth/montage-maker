@@ -27,4 +27,7 @@ The Windows default output is the monitor's HDMI audio; WASAPI exclusive minimum
 ## Codex decision
 Safest option: wait rather than duplicate 3513b's first real ASIO driver open (ASIO4ALL crashed its host on load in 3513; the real-driver open belongs to the task that owns DeviceSession). Re-run this task after 3513b is done.
 
+## Session 2 (2026-11-11, claude-opus)
+Re-promoted with the dependency unchanged: `planning/queue/3513b-DAW-ASIO2b-real-driver-roundtrip-channels-shots.md` (and its review 3513b1) are still in queue/, so 3513b is not done. Nothing new to run: no soak, no wpr trace, no test. Result: waiting again (second time; per manager 2026-11-10 12:18 the runner moves this task to queue-hold until 3513b lands). No follow-up queue file: the task itself is unchanged and resumes at checkpoint 1.
+
 Dirty planning/ paths present on entry (not committed): CODEX-LOG-C.md, CODEX-TASK-C.md, CODEX-TASK.md (STATE only, mine), CURRENT-RULES.md, MANAGER-DECISIONS/G1, adr/ADR-001, app/*.mjs, app/checks/*, app/shots/*, deleted ALERT-A-stray-thumbRefreshBus.md.
