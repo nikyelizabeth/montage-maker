@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  TRUSTED_WARNING, allowNetwork, brokerAllows, containerNameFor, effectiveProjectPolicy, elevateToTrusted, grantFolder,
+  NETWORK_ALLOW_WARNING, TRUSTED_WARNING, allowNetwork, loopbackStatusText, brokerAllows, containerNameFor, effectiveProjectPolicy, elevateToTrusted, grantFolder,
   isPathInside, launchPolicy, loadDecision, networkAllowed, newSubject, normalizeWinPath, recordCrash, recordViolation,
   releaseQuarantine, revokeFolder, revokeNetwork, setBlocked, updateBinary, type LoadContext,
   MAX_KNOWN_CONTAINERS, MAX_ROOTS_PER_SUBJECT, MAX_STORE_CHARS, MAX_SUBJECTS, normalizeStore, normalizeSubjects,
@@ -38,6 +38,16 @@ test('Trusted needs the exact confirmed warning', () => {
   assert.equal(d.launch.allowChildProcesses, true)
 })
 
+test('network allow needs the exact confirmed prompt, which says local services are reachable (RH-2c)', () => {
+  assert.throws(() => allowNetwork(plug(), 'ok'))
+  assert.throws(() => allowNetwork(plug(), TRUSTED_WARNING))
+  assert.match(NETWORK_ALLOW_WARNING, /anywhere on the internet/)
+  assert.match(NETWORK_ALLOW_WARNING, /services running on this computer/)
+  assert.doesNotMatch(NETWORK_ALLOW_WARNING, /incognito/i)
+  assert.match(loopbackStatusText(false), /reachable/)
+  assert.match(loopbackStatusText(true), /blocked/)
+})
+
 test('Trusted is refused while a protected profile is unlocked', () => {
   const d = loadDecision(elevateToTrusted(plug(), TRUSTED_WARNING), ctx({ protectedSessionUnlocked: true }))
   assert.equal(d.load, false)
@@ -53,7 +63,7 @@ test('Blocked and quarantined never load; release restores the stored level', ()
 })
 
 test('network allow: per plugin, bound to the binary, revocable, never in protected projects', () => {
-  const on = allowNetwork(plug())
+  const on = allowNetwork(plug(), NETWORK_ALLOW_WARNING)
   assert.equal(networkAllowed(on), true)
   const d = loadDecision(on, ctx())
   assert.ok(d.load)
@@ -104,7 +114,7 @@ test('remembered container names are bounded and never forget a live container',
 })
 
 test('stored subjects: valid entries round-trip, unknown fields kept', () => {
-  const s = JSON.parse(JSON.stringify({ ...grantFolder(allowNetwork(plug()), 'E:\\Samples', DENY), vendor: 'Acme', futureField: { x: 1 } }))
+  const s = JSON.parse(JSON.stringify({ ...grantFolder(allowNetwork(plug(), NETWORK_ALLOW_WARNING),'E:\\Samples', DENY), vendor: 'Acme', futureField: { x: 1 } }))
   const store = normalizeStore(JSON.stringify({ version: 1, subjects: [s], knownContainers: ['MontageMirage.Plugin.0123456789abcdef'], ui: { sort: 'name' } }))
   assert.equal(store.version, 1)
   assert.deepEqual(store.subjects, [s])

@@ -66,7 +66,22 @@ export function elevateToTrusted(s: SandboxSubject, confirmedWarning: string): S
 export function setSandboxed(s: SandboxSubject): SandboxSubject { return { ...s, trust: 'sandboxed' } }
 export function setBlocked(s: SandboxSubject): SandboxSubject { return { ...s, trust: 'blocked' } }
 
-export function allowNetwork(s: SandboxSubject): SandboxSubject { return { ...s, network: { binaryHash: s.binaryHash } } }
+/**
+ * Network-allow prompt (threat model 5/5.1, RH-2c). Must say local services are reachable: a network-allowed plugin runs
+ * as a plain AppContainer + internetClient, which reaches loopback listeners on this computer. The launcher's WFP
+ * loopback block needs an administrator token (measured 2026-11-11: refused unelevated, code 5), so Mirage cannot
+ * promise it. Show `loopbackStatusText(launched.loopbackBlocked)` from the actual launch result, never an assumption.
+ */
+export const NETWORK_ALLOW_WARNING =
+  'This plugin will be able to send data anywhere on the internet and to reach services running on this computer (local web servers, developer tools, other apps’ local connections). It still cannot read your files. Only allow plugins from vendors you trust. You can turn this off at any time.'
+export function loopbackStatusText(loopbackBlocked: boolean): string {
+  return loopbackBlocked ? 'Services on this computer are blocked for this plugin.' : 'Services on this computer are reachable by this plugin.'
+}
+/** Explicit allow: refused unless the caller passes back the exact prompt the user confirmed. Bound to the current binary. */
+export function allowNetwork(s: SandboxSubject, confirmedWarning: string): SandboxSubject {
+  if (confirmedWarning !== NETWORK_ALLOW_WARNING) throw new Error('allowing network needs the confirmed warning')
+  return { ...s, network: { binaryHash: s.binaryHash } }
+}
 export function revokeNetwork(s: SandboxSubject): SandboxSubject { return { ...s, network: null } }
 /** True only while the remembered allow belongs to the current binary. */
 export function networkAllowed(s: SandboxSubject): boolean { return s.network !== null && s.network.binaryHash === s.binaryHash }
@@ -115,7 +130,8 @@ export interface LaunchPolicy {
    * Less-Privileged AppContainer (sandboxed only). Measured 2026-11-11 (mm-sandbox-test, Windows 11 build 26300): an
    * LPAC token cannot even create a socket, with or without internetClient, so a network-allowed plugin runs as a plain
    * AppContainer + internetClient. That mode also reaches 127.0.0.1 listeners (threat model T3 gap); files, host
-   * process, children and memory stay contained. Offline sandboxed plugins always run LPAC.
+   * process, children and memory stay contained. Offline sandboxed plugins always run LPAC. The native launcher tries a
+   * dynamic WFP loopback block in that mode and reports `loopbackBlocked` (RH-2c; needs admin, see NETWORK_ALLOW_WARNING).
    */
   lessPrivileged: boolean
   grantRoots: string[]

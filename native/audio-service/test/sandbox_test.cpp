@@ -52,11 +52,11 @@ struct Env {
     HANDLE leaked = nullptr;  // inheritable handle to the secret file, never put in a sandboxed handle list
 };
 
-struct RunResult { DWORD exit = 0; BrokerStats stats; std::wstring err; };
+struct RunResult { DWORD exit = 0; BrokerStats stats; std::wstring err; bool loopbackBlocked = false; DWORD loopbackError = 0; };
 
 static RunResult run(const Env& env, const std::wstring& mode, const std::wstring& arg, bool sandboxed,
                      uint64_t memMb = 2048, bool listLeaked = false, bool allowChild = false,
-                     bool internet = false, bool lpac = true) {
+                     bool internet = false, bool lpac = true, bool requireLoopbackBlock = false) {
     RunResult rr;
     SECURITY_ATTRIBUTES sa{sizeof sa, nullptr, FALSE};
     HANDLE childRead = nullptr, parentWrite = nullptr, parentRead = nullptr, childWrite = nullptr;
@@ -72,12 +72,14 @@ static RunResult run(const Env& env, const std::wstring& mode, const std::wstrin
     r.allowChildProcesses = allowChild;
     r.internetClient = internet;
     r.lessPrivileged = lpac;
+    r.requireLoopbackBlock = requireLoopbackBlock;
     r.inherit = {childRead, childWrite};
     if (listLeaked) r.inherit.push_back(env.leaked);
     Launched l;
     bool ok = launch(r, l, rr.err);
     CloseHandle(childRead); CloseHandle(childWrite);
     if (!ok) { CloseHandle(parentRead); CloseHandle(parentWrite); rr.exit = 0xFFFF; return rr; }
+    rr.loopbackBlocked = l.loopbackBlocked; rr.loopbackError = l.loopbackError;
     std::thread broker([&] { rr.stats = serveBroker(env.pol, parentRead, parentWrite, l.process); });
     if (WaitForSingleObject(l.process, 30000) != WAIT_OBJECT_0) TerminateProcess(l.process, 0xBAD);
     GetExitCodeProcess(l.process, &rr.exit);
@@ -85,7 +87,7 @@ static RunResult run(const Env& env, const std::wstring& mode, const std::wstrin
     CancelSynchronousIo(broker.native_handle());
     broker.join();
     CloseHandle(parentRead);
-    CloseHandle(l.process); CloseHandle(l.job);
+    closeLaunched(l);
     return rr;
 }
 
@@ -198,6 +200,21 @@ int wmain() {
         check(lp.exit == B, "T3 LPAC + internetClient cannot create a socket (network allow needs plain AppContainer)", ex(lp));
         auto sk = run(env, L"socket", L"", true, 2048, false, false, true, false);
         check(sk.exit == W, "T3 network-allowed mode (AppContainer + internetClient) can create a socket", ex(sk));
+        // RH-2c: launch adds dynamic WFP loopback block filters for the container (needs an administrator token).
+        auto nb = run(env, L"net", port, true, 2048, false, false, true, false);
+        auto rq = run(env, L"net", port, true, 2048, false, false, true, false, true);
+        if (nb.loopbackBlocked) {
+            check(nb.exit == B, "T3 network-allowed mode: loopback connect blocked", ex(nb));
+            check(rq.exit == B, "T3 requireLoopbackBlock launches when the filters are in place (connect blocked)", ex(rq));
+        } else {
+            std::printf("INFO T3 network-allowed mode: WFP loopback filters NOT added (code %lu, 5 = access denied: needs an "
+                        "administrator token); loopback connect %s. Gap stays open; the network-allow prompt says so "
+                        "(policy.ts NETWORK_ALLOW_WARNING)\n", (unsigned long)nb.loopbackError,
+                        nb.exit == W ? "REACHED" : nb.exit == B ? "blocked" : "?");
+            check(nb.loopbackError != 0 && (nb.exit == W || nb.exit == B),
+                  "T3 network-allowed mode without WFP: launch proceeds and reports loopbackBlocked=false with the error", ex(nb));
+            check(rq.exit == 0xFFFF && !rq.err.empty(), "T3 requireLoopbackBlock refuses the launch when the filters cannot be added (fail closed)", ex(rq));
+        }
         auto rd = run(env, L"read", secretFile, true, 2048, false, false, true, false);
         check(rd.exit == B, "T1 network-allowed mode: read of secret file blocked", ex(rd));
         auto op = run(env, L"open-parent", pid, true, 2048, false, false, true, false);

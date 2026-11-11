@@ -20,8 +20,10 @@
 #include <objbase.h>
 #include <netfw.h>
 #include <bcrypt.h>
+#include <fwpmu.h>
 #ifdef _MSC_VER
 #pragma comment(lib, "bcrypt.lib")  // every includer (plugin host, supervisor, tests) links BCrypt for sha256File
+#pragma comment(lib, "fwpuclnt.lib")  // WFP user-mode API for blockLoopbackFor (RH-2c)
 #endif
 
 #include <cstdint>
@@ -56,13 +58,85 @@ struct LaunchRequest {
     // deny-write/deny-delete, hashed through that handle and kept locked until the process exists; any mismatch or
     // malformed value refuses the launch (closes swap-after-approval). Empty = not checked (test-only callers).
     std::wstring expectedSha256;
+    // RH-2c (threat model 5.1): a network-allowed launch (internetClient) tries to add dynamic WFP filters that block
+    // loopback for the container. Adding WFP filters needs an administrator token, so unelevated it fails and the plugin
+    // starts anyway with Launched.loopbackBlocked = false. true = fail closed instead (launch refused when not blocked).
+    bool requireLoopbackBlock = false;
 };
 
 struct Launched {
     HANDLE process = nullptr;
     HANDLE job = nullptr;
     DWORD pid = 0;
+    // Dynamic WFP session owning the loopback block filters (network-allowed launches only); closing it removes them.
+    // Callers release it with closeLaunched (or FwpmEngineClose0) only after the process has exited.
+    HANDLE wfpEngine = nullptr;
+    bool loopbackBlocked = false;   // true only when every filter was committed in one transaction
+    DWORD loopbackError = 0;        // why not (WFP/Win32 code; 0 when blocked or not attempted)
 };
+
+// Blocks loopback for one AppContainer package SID: BLOCK filters at ALE_AUTH_CONNECT_V4/V6 (the container connecting
+// to any listener on this computer) and ALE_AUTH_RECV_ACCEPT_V4/V6 (other local processes connecting to a listener the
+// container opened). The condition is the loopback flag, not an address range, so it also covers this PC's own LAN
+// addresses (routed over loopback). Session is dynamic: the sublayer and filters exist only while the returned engine
+// handle is open (and vanish if this process dies). Nothing persistent, no firewall setting is touched.
+// Returns the engine handle, or nullptr with `code` set (expected FWP_E_ACCESS_DENIED / ERROR_ACCESS_DENIED unelevated).
+inline HANDLE blockLoopbackFor(PSID packageSid, DWORD& code) {
+    code = 0;
+    FWPM_SESSION0 session{};
+    session.flags = FWPM_SESSION_FLAG_DYNAMIC;
+    session.displayData.name = (wchar_t*)L"Montage Mirage plugin loopback block";
+    HANDLE engine = nullptr;
+    DWORD e = FwpmEngineOpen0(nullptr, RPC_C_AUTHN_WINNT, nullptr, &session, &engine);
+    if (e != ERROR_SUCCESS) { code = e; return nullptr; }
+    e = FwpmTransactionBegin0(engine, 0);
+    if (e != ERROR_SUCCESS) { code = e; FwpmEngineClose0(engine); return nullptr; }
+    GUID subKey{};
+    if (FAILED(CoCreateGuid(&subKey))) { code = ERROR_GEN_FAILURE; FwpmTransactionAbort0(engine); FwpmEngineClose0(engine); return nullptr; }
+    FWPM_SUBLAYER0 sub{};
+    sub.subLayerKey = subKey;
+    sub.displayData.name = (wchar_t*)L"Montage Mirage plugin sandbox";
+    sub.weight = 0xFFFF;
+    e = FwpmSubLayerAdd0(engine, &sub, nullptr);
+    const GUID layers[] = {FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWPM_LAYER_ALE_AUTH_CONNECT_V6,
+                           FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6};
+    for (const GUID& layer : layers) {
+        if (e != ERROR_SUCCESS) break;
+        FWPM_FILTER_CONDITION0 cond[2]{};
+        cond[0].fieldKey = FWPM_CONDITION_ALE_PACKAGE_ID;
+        cond[0].matchType = FWP_MATCH_EQUAL;
+        cond[0].conditionValue.type = FWP_SID;
+        cond[0].conditionValue.sid = (SID*)packageSid;
+        cond[1].fieldKey = FWPM_CONDITION_FLAGS;
+        cond[1].matchType = FWP_MATCH_FLAGS_ALL_SET;
+        cond[1].conditionValue.type = FWP_UINT32;
+        cond[1].conditionValue.uint32 = FWP_CONDITION_FLAG_IS_LOOPBACK;
+        FWPM_FILTER0 f{};
+        f.displayData.name = (wchar_t*)L"Montage Mirage: block plugin loopback";
+        f.layerKey = layer;
+        f.subLayerKey = subKey;
+        f.weight.type = FWP_UINT8;
+        f.weight.uint8 = 15;
+        f.action.type = FWP_ACTION_BLOCK;
+        f.numFilterConditions = 2;
+        f.filterCondition = cond;
+        UINT64 id = 0;
+        e = FwpmFilterAdd0(engine, &f, nullptr, &id);
+    }
+    if (e == ERROR_SUCCESS) e = FwpmTransactionCommit0(engine);
+    else FwpmTransactionAbort0(engine);
+    if (e != ERROR_SUCCESS) { code = e; FwpmEngineClose0(engine); return nullptr; }
+    return engine;
+}
+
+// Releases everything a successful launch returned. Call after the process has exited (closing the job kills it).
+// The job is closed first and the process waited for, so the filters never disappear while the plugin still runs.
+inline void closeLaunched(Launched& l) {
+    if (l.job) CloseHandle(l.job);
+    if (l.process) { WaitForSingleObject(l.process, 5000); CloseHandle(l.process); }
+    if (l.wfpEngine) FwpmEngineClose0(l.wfpEngine);
+    l = Launched{};
+}
 
 inline std::wstring lastErr(const wchar_t* what, DWORD e = GetLastError()) { return std::wstring(what) + L" failed (" + std::to_wstring(e) + L")"; }
 inline std::wstring lower(std::wstring s) { for (auto& c : s) c = (wchar_t)towlower(c); return s; }
@@ -272,24 +346,34 @@ inline bool launch(const LaunchRequest& r, Launched& out, std::wstring& err) {
     }
     DWORD createErr = GetLastError();
     DeleteProcThreadAttributeList(attrs);
-    if (sid) FreeSid(sid);
-    if (!created) { err = lastErr(L"CreateProcess", createErr); return false; }
+    if (!created) { if (sid) FreeSid(sid); err = lastErr(L"CreateProcess", createErr); return false; }
 
     HANDLE job = makeJob(r, err);
     if (!job || !AssignProcessToJobObject(job, pi.hProcess)) {
         if (job) { err = lastErr(L"AssignProcessToJobObject"); CloseHandle(job); }
+        if (sid) FreeSid(sid);
         TerminateProcess(pi.hProcess, 0xDEAD);
         CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
         return false;
     }
-    if (ResumeThread(pi.hThread) == (DWORD)-1) {
-        err = lastErr(L"ResumeThread");
+    // RH-2c: loopback block for network-allowed containers, added while the child is still suspended.
+    HANDLE wfp = nullptr; DWORD wfpCode = 0;
+    if (r.sandboxed && r.internetClient) wfp = blockLoopbackFor(sid, wfpCode);
+    if (sid) FreeSid(sid);
+    auto failStarted = [&](const std::wstring& why) {
+        err = why;
         TerminateProcess(pi.hProcess, 0xDEAD);
+        WaitForSingleObject(pi.hProcess, 5000);
         CloseHandle(pi.hThread); CloseHandle(pi.hProcess); CloseHandle(job);
+        if (wfp) FwpmEngineClose0(wfp);
         return false;
-    }
+    };
+    if (r.sandboxed && r.internetClient && !wfp && r.requireLoopbackBlock)
+        return failStarted(L"loopback block required but WFP filters could not be added (" + std::to_wstring(wfpCode) + L")");
+    if (ResumeThread(pi.hThread) == (DWORD)-1) return failStarted(lastErr(L"ResumeThread"));
     CloseHandle(pi.hThread);
     out.process = pi.hProcess; out.job = job; out.pid = pi.dwProcessId;
+    out.wfpEngine = wfp; out.loopbackBlocked = wfp != nullptr; out.loopbackError = wfpCode;
     return true;
 }
 
