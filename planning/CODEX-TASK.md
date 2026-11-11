@@ -1,31 +1,35 @@
-﻿## STATE (updated 2026-11-11T00:00 by claude-opus)
-Last commit: (this commit) FEATURE-timeline-interchange cp4 (cp1 9a682ef5, cp2 3878733d, cp3 2f01b025)
-Done: CP1, CP2, CP3, CP4 (help page, AAF/Pro Tools evaluation, DEFERRED rows, report, follow-ups 3514gb + 3514gb1)
-Next action: none in this task; remainder is planning/queue/3514gb-FEATURE-timeline-interchange-roundtrip-and-shots.md.
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
 Model: opus
-Agents: claude-opus
-Output: 9a682ef5, 3878733d, 2f01b025 + cp4 docs commit
-Id: FEATURE-timeline-interchange-otio-send-to
-Release: 1.6.11
+Id: UIREVIEW-UX-preview-empty-background-right-click
+Release: next private build
 Lane: A
-Size: large
-Depends: 3514e matrix
-Owns: src/main/interchange/ (new), export menu entries, tests, docs, planning/reports
-Must-not-touch: project format (read-only mapping)
+Size: small
+Depends: UX-preview-empty-background-right-click
+Owns: planning/reports/UIREVIEW-UX-preview-empty-background-right-click.md, planning/queue-b (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Export the timeline (clips, cuts, timing, markers, audio levels where supported) for other editors: OpenTimelineIO (.otio) plus EDL and FCP XML (and AAF only if a maintained adapter is feasible on Windows). Media relinks in the receiving app. Document exactly what translates and what doesn't (effects/transitions). Add "Send to…" for detected installed apps (DaVinci Resolve, Premiere, HandBrake, Media Encoder) with a CineForm/image-sequence intermediate where useful. Verify round-trip by importing into whatever editor is installed on this PC (install nothing). Split into checkpoints.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently.
+Screen: Video (and Music Video when preview is available) empty-preview background context menu â€” Add background â–¸, Split background â–¸, Rename backgroundâ€¦.
+Targets: owner request 2026-11-10 21:56 (no concept board; judge against CURRENT-RULES menu style + owner wording).
+Evidence: planning/reports/UX-preview-empty-background-right-click.md and shots under planning/app/shots/ux-preview-empty-bg/.
 
-Added 2026-11-09 14:42: evaluate Avid's AAF SDK (licence terms; Windows build) for AAF export that Pro Tools / Media Composer import, and the free Pro Tools Scripting SDK for a possible "Send to Pro Tools" (open session / import). Licence review before use; nothing shipped without it.
+UX check: duplicate controls; wrong priority tier; unclear labels; actions not undoable / not via command ops; panel context menu must remain unchanged; Gradient disabled reason honest.
 
-# Checkpoints (claude-opus, 2026-11-11)
-- CP1 pure model + writers (src/main/interchange/{model,time,otio,edl,fcpxml,index}.ts); done when test/interchange.test.ts passes. DONE.
-- CP2 IPC + save dialog + command/menu entry; done when typecheck + targeted tests pass and the command is in the registry.
-- CP3 "Send to…" detection of installed editors (Resolve, Premiere, Media Encoder, HandBrake) + launch; done when a detection unit test passes.
-- CP4 docs/help page with the translates/doesn't table, AAF + Pro Tools SDK evaluation, report, follow-up (round-trip import + harness shots).
+## Checkpoints
+1. Read EVERY app shot yourself (Read the images). Confirm panel menu was not changed.
+2. Write planning/reports/UIREVIEW-UX-preview-empty-background-right-click.md: verdict PASS or FAIL + difference table.
+3. If high/medium: one fix task in queue-b then a new UIREVIEW. If PASS: Status done.
+Never change product code. Commit the report (git add -f).
+
+## Manager decisions (from builder)
+- Gradientâ€¦ disabled until BgSource supports gradients.
+- Library picks via Library submenu (Owns-bounded).
+- Music Video page without music has no preview; menu is shared PreviewPanels.
+
+
+## Moved from lane B (2026-11-11T09:46:32)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
