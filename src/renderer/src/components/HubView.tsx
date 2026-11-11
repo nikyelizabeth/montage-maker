@@ -40,6 +40,7 @@ import {
   reorderBox,
   reorderBookmark,
   reorderSection,
+  homeTodayOrder,
   repairHomeLayout,
   resetHomeLayout,
   showBox,
@@ -723,36 +724,36 @@ function HomeBookmarkFav({ tile, allowPreviews }: { tile: HomeBookmarkTile; allo
   )
 }
 
-const STORAGE_ROWS: { kind: StorageKind; label: string; help: string }[] = [
-  { kind: 'proxies', label: 'Preview copies', help: 'Small preview copies. Your source media is never deleted.' },
-  { kind: 'thumbnails', label: 'Cache', help: 'Thumbnails and Home preview cache. Regenerated when needed.' },
-  { kind: 'renderCache', label: 'Old renders', help: 'Prepared export clips. Projects and originals stay untouched.' }
+const STORAGE_ROWS: { kind: StorageKind; label: string; help: string; seg: string }[] = [
+  { kind: 'proxies', label: 'Preview copies', help: 'Small preview copies. Your source media is never deleted.', seg: 'proxies' },
+  { kind: 'thumbnails', label: 'Cache', help: 'Thumbnails and Home preview cache. Regenerated when needed.', seg: 'cache' },
+  { kind: 'renderCache', label: 'Old renders', help: 'Prepared export clips. Projects and originals stay untouched.', seg: 'renders' }
 ]
-
-const CLEAR_CONFIRM: Record<StorageKind, string> = {
-  proxies: 'Clear preview copies? They are remade when the preview needs them. Source media is not touched.',
-  thumbnails: 'Clear thumbnail and Home preview cache? They are remade when needed. Source media is not touched.',
-  renderCache: 'Clear prepared export clips? The next export prepares them again. Projects and source media are not touched.',
-  backups: 'Delete project backups from older versions? Current projects are not changed.'
-}
 
 function HubStorageCard({ onCommand }: { onCommand: (id: string) => void }): React.JSX.Element {
   const [info, setInfo] = useState<StorageInfo | null>(null)
-  const [busy, setBusy] = useState<StorageKind | null>(null)
+  const [busy, setBusy] = useState(false)
   const refresh = (): void => {
     void readHomeStorageInfo().then(setInfo)
   }
   useEffect(() => {
     refresh()
   }, [])
-  const clear = async (kind: StorageKind): Promise<void> => {
-    if (!window.confirm(CLEAR_CONFIRM[kind])) return
-    setBusy(kind)
+  const parts = STORAGE_ROWS.map((r) => ({ ...r, bytes: info?.usage[r.kind]?.bytes ?? 0, files: info?.usage[r.kind]?.files ?? 0 }))
+  const total = parts.reduce((n, p) => n + p.bytes, 0)
+  const anyFiles = parts.some((p) => p.files > 0)
+  const cleanable = total > 0 || anyFiles
+  const cleanUp = async (): Promise<void> => {
+    const kinds = parts.filter((p) => p.files > 0 || p.bytes > 0)
+    if (kinds.length === 0) return
+    const list = kinds.map((p) => `• ${p.label}: ${formatBytes(p.bytes)}`).join('\n')
+    if (!window.confirm(`Clean up ${formatBytes(total)}?\n\n${list}\n\nThese are remade when needed. Source media and projects are not touched.`)) return
+    setBusy(true)
     try {
-      await clearHomeStorage(kind)
+      for (const p of kinds) await clearHomeStorage(p.kind)
       refresh()
     } finally {
-      setBusy(null)
+      setBusy(false)
     }
   }
   return (
@@ -761,32 +762,28 @@ function HubStorageCard({ onCommand }: { onCommand: (id: string) => void }): Rea
       {!info ? (
         <p className="muted small">Reading sizes…</p>
       ) : (
-        <ul className="hub-storage-rows" data-hub="storage-rows">
-          {STORAGE_ROWS.map((r) => {
-            const u = info.usage[r.kind]
-            const bytes = u?.bytes ?? 0
-            const files = u?.files ?? 0
-            return (
-              <li key={r.kind} data-hub="storage-row" data-kind={r.kind}>
-                <div className="hub-storage-meta">
-                  <span className="hub-storage-label">{r.label}</span>
-                  <span className="muted small">
-                    {formatBytes(bytes)}
-                    {files ? ` · ${files} file${files === 1 ? '' : 's'}` : ''}
-                  </span>
-                </div>
-                <Button
-                  data-hub={`storage-clear-${r.kind}`}
-                  disabled={busy !== null || files === 0}
-                  title={files === 0 ? 'Nothing to clear' : r.help}
-                  onClick={() => void clear(r.kind)}
-                >
-                  {busy === r.kind ? 'Clearing…' : 'Clear'}
-                </Button>
-              </li>
-            )
-          })}
-        </ul>
+        <>
+          <div className="hub-storage-bar" role="img" aria-label={`Cleanable storage ${formatBytes(total)}`} data-hub="storage-bar">
+            {total > 0 &&
+              parts
+                .filter((p) => p.bytes > 0)
+                .map((p) => (
+                  <span key={p.kind} className={`hub-storage-seg seg-${p.seg}`} style={{ flexGrow: p.bytes }} title={`${p.label} ${formatBytes(p.bytes)}`} />
+                ))}
+          </div>
+          <p className="muted small" data-hub="storage-total">
+            {parts.map((p) => `${p.label} ${formatBytes(p.bytes)}`).join(' · ')}
+          </p>
+          <Button
+            kind="primary"
+            data-hub="storage-cleanup"
+            disabled={busy || !cleanable}
+            title={cleanable ? 'Clear preview copies, cache and old renders. Source media is never deleted.' : 'Nothing to clean up'}
+            onClick={() => void cleanUp()}
+          >
+            {busy ? 'Cleaning…' : cleanable ? `Clean up ${formatBytes(total)} safely…` : 'Nothing to clean up'}
+          </Button>
+        </>
       )}
       <p className="muted small">Clean-up never deletes source media or project files.</p>
       <Button data-hub="side-storage-more" title="Open the full Storage dialog" onClick={() => onCommand('storage.open')}>
@@ -798,13 +795,15 @@ function HubStorageCard({ onCommand }: { onCommand: (id: string) => void }): Rea
 
 function HubTodayCard({
   rows,
-  onOpen
+  onOpen,
+  order
 }: {
   rows: readonly TodayStepEntry[]
   onOpen: (row: TodayStepEntry) => void
+  order: number
 }): React.JSX.Element {
   return (
-    <section className="hub-today-card hub-side-card" aria-label="Today" data-hub="today" style={{ order: 50 }}>
+    <section className="hub-today-card hub-side-card" aria-label="Today" data-hub="today" style={{ order }}>
       <h2>Today</h2>
       {rows.length === 0 ? (
         <p className="muted small" data-hub="today-empty">
@@ -920,7 +919,8 @@ export function HubView({
   ]
   const layout = useHomeLayout(userName)
   const customizing = useHomeCustomizing()
-  const place = (id: HomeSectionId): React.CSSProperties => ({ order: layout.order.indexOf(id), display: layout.hidden.includes(id) ? 'none' : undefined })
+  // Even numbers = sections; the Today card takes the odd slot right after Recent projects.
+  const place = (id: HomeSectionId): React.CSSProperties => ({ order: layout.order.indexOf(id) * 2, display: layout.hidden.includes(id) ? 'none' : undefined })
   const greeting = greetingFor(now.getHours())
   const date = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()
   const clock = now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -1316,6 +1316,7 @@ export function HubView({
         </section>
         {!isBoxHidden(layout, 'today') && (
           <HubTodayCard
+            order={homeTodayOrder(layout)}
             rows={todayRows}
             onOpen={(row) => {
               if (onOpenToday) onOpenToday(row)

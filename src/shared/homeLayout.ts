@@ -232,6 +232,15 @@ export function parseHomeLayout(raw: string | null): HomeLayout {
   }
 }
 
+/**
+ * CSS `order` for the Today card. Sections use `index * 2`; Today takes the odd slot directly after
+ * Recent projects, so it follows Recent in any saved layout (default: Continue, Create, Recent, Today, Tools).
+ */
+export function homeTodayOrder(l: { readonly order: readonly string[] }): number {
+  const i = l.order.indexOf('recent')
+  return i < 0 ? l.order.length * 2 : i * 2 + 1
+}
+
 /** Moves a section one place up (-1) or down (+1); at an edge nothing changes. */
 export function moveSection(l: HomeLayout, id: HomeSectionId, dir: -1 | 1): HomeLayout {
   const i = l.order.indexOf(id)

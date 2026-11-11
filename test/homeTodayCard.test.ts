@@ -5,6 +5,7 @@ import {
   HOME_BOX_LABEL,
   HOME_SIDE_BOXES,
   defaultHomeLayout,
+  homeTodayOrder,
   isBoxHidden,
   repairHomeLayout,
   toggleBoxHidden,
@@ -46,8 +47,14 @@ test('HubView: Today + week + resume + health + pinned tools surfaces', () => {
   assert.match(hub, /data-hub="pinned-tools"/)
   assert.match(hub, /data-hub="tool-pin"/)
   assert.doesNotMatch(hub, /data-hub="mode-badge"/)
-  assert.match(hub, /window\.confirm\(CLEAR_CONFIRM/)
-  assert.match(hub, /clearHomeStorage/)
+  // One safe clean-up action: a single confirm listing the categories, then the existing clear per kind.
+  assert.match(hub, /data-hub="storage-cleanup"/)
+  assert.doesNotMatch(hub, /data-hub=\{`storage-clear-/)
+  assert.equal((hub.match(/window\.confirm\(`Clean up/g) ?? []).length, 1)
+  assert.match(hub, /for \(const p of kinds\) await clearHomeStorage\(p\.kind\)/)
+  assert.match(hub, /data-hub="storage-bar"/)
+  assert.match(hub, /disabled=\{busy \|\| !cleanable\}/)
+  assert.doesNotMatch(hub, /clearHomeStorage\('backups'\)/)
   assert.match(hub, /Never deletes source media|never deletes source media/i)
   const store = readFileSync('src/renderer/src/store/homeStorage.ts', 'utf8')
   assert.match(store, /window\.api\.storage\.clear/)
@@ -57,6 +64,22 @@ test('HubView: Today + week + resume + health + pinned tools surfaces', () => {
   // Rows are real <button> elements (keyboard reachable).
   assert.match(hub, /className="hub-today-row"/)
   assert.match(hub, /type="button"/)
+})
+
+test('Today card sits directly after Recent projects in the default and in saved layouts', () => {
+  const def = defaultHomeLayout()
+  const rank = (l: { order: readonly string[] }): string[] => {
+    const items: [number, string][] = l.order.map((s, i) => [i * 2, s])
+    items.push([homeTodayOrder(l), 'today'])
+    return items.sort((a, b) => a[0] - b[0]).map((x) => x[1])
+  }
+  const r = rank(def)
+  assert.equal(r[r.indexOf('recent') + 1], 'today')
+  assert.ok(r.indexOf('today') < r.indexOf('tools'))
+  const saved = repairHomeLayout({ order: ['tools', 'recent', 'create', 'continue', 'bookmarks'] })
+  const rs = rank(saved)
+  assert.equal(rs[rs.indexOf('recent') + 1], 'today')
+  assert.deepEqual(rs.filter((x) => x !== 'today'), saved.order)
 })
 
 test('todayRowsFor: never invents steps for unread recent files', () => {

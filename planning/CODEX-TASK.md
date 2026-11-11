@@ -1,50 +1,38 @@
-﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) cp5 re-measure (in-app, big + small 20/20), MAP, report, follow-ups 3514nab/3514nab1/3514nac
-Done: cp1, cp2, cp3, cp4, cp5
-Next action: none (task done; follow-ups queued)
+﻿## STATE (updated 2026-11-11 by claude)
+Last commit: see git log (FIX-UIREVIEW-UX-home-today-card)
+Done: CP1-CP5 (Today after Recent, one Clean-up button + bar, disabled contrast, harness shots, full npm test 3757/3754/0)
+Next action: none; 3554h1b-UIREVIEW follow-up queued
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: d3d93104, 8d8375f9, 890ddaa7 + final cp5 commit
 Model: opus
-Agents: claude-opus
-Id: PERF-export-picture-stream-cache-remux
+Id: FIX-UIREVIEW-UX-home-today-card
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: ARCH-render-graph-and-planner (3514n, done: design + ADR-004)
-Owns: src/main/render.ts (final-encode stage of renderBatch, composeArgs, new pictureKey), src/shared/estimate.ts (strategy + reason fields only), test/renderPicture*.test.ts (new), planning/app/checks/render-proto/ (re-measure), planning/reports
-Must-not-touch: segment/scene/join cache keys (existing caches must stay valid), export defaults, project format, encoder args, preview/export parity tests (must pass unchanged), protected-media/private render folder rules
+Size: small
+Depends: UIREVIEW-UX-home-today-card
+Owns: src/renderer/components/HubView.tsx, src/renderer/store/homeStorage.ts, src/renderer/store/todaySteps.ts, src/renderer/styles.css (Home Today/Storage selectors only), src/shared/homeLayout.ts, test/homeTodayCard.test.ts, test/homeLayout.test.ts, planning/app/checks/ux-home-today-card.mjs, planning/reports/FIX-UIREVIEW-UX-home-today-card.md
+Must-not-touch: native/, planning/reports/fidelity/SIGNOFF.md, any baseline, other studios
 
 # Goal
-ADR-004 decision 1 (measured: audio-only edit 54 ms remux vs 3.8 s full re-render, 16 panels 1080p 20 s, video and audio bit-exact).
-Add a level-4 **picture stream** node: the final video stream encoded picture-only and cached under `picture_<pictureKey>`;
-the deliverable is a stream-copy mux of that picture with the rendered mix. An audio-only edit (or a same-family container
-change mp4/mov/m4v) then remuxes instead of re-composing and re-encoding. Design: planning/design/RENDER-ARCHITECTURE.md Â§2, Â§3, Â§5.
+Fix the medium differences from planning/reports/UIREVIEW-UX-home-today-card.md (read it first). Boards: planning/designs/concept/HomeV3.png, HomeV7.png.
 
-# Checkpoints
-1. `pictureKey` (pure, exported for tests): scene keys (or the single scene's key fields) + overlays + cut + split + format + encoder tag
-   + quality + HDR meta + `PICTURE_VERSION`. Done when: test/renderPictureKey.test.ts shows the key changes for picture, quality,
-   encoder, overlay and range changes and does NOT change for an audio-only or same-family container change.
-2. Single-scene and multi-scene-with-overlays/cut paths write the picture stream (`.part` â†’ validate frames â†’ rename) into `dirs.cache`
-   (private folder for protected jobs, never the shared cache), then mux audio with `-c copy`. Equal-part (split) exports keep today's path.
-   Done when: a decoded-frame MD5 test (small 2-scene fixture, ffmpeg from vendor) shows the new file's video and audio equal today's path,
-   and the existing render/parity tests pass unchanged.
-3. Remux on hit: when the picture stream exists and only the mix/container changed, skip compose. Fallback to the full path on any
-   missing/invalid picture file. Done when: a test renders, changes only the audio, renders again, asserts compose did not run
-   (onTiming / stats) and the frames match.
-4. Planner reason: `ExportEstimate` gains per-batch `strategy` ('copy' | 'remux' | 'full') + one plain `reason` sentence (prototype wording
-   in planning/app/checks/render-proto/planner.mjs); the picture stream is added to `batchSpace` as role `cache`. Done when: estimate test
-   covers the three strategies; if the Export window does not show the reason yet, write a UI follow-up (with its UIREVIEW file) instead
-   of changing UI here.
-5. Re-measure with graph-bench (real project fixture copied to %TEMP%, never the shared fixture) and report before/after;
-   full `npm test` + `npm run build` before the last commit; MAP regenerated.
+## Checkpoints
+1. Today position: place the Today card directly under Recent projects (before Tools) in the default layout (registry order; keep hide/reorder via Customize; existing saved layouts keep their order â€” no migration of user layouts, only the default). Done when: at 1440x900 and 1366x768 the whole Today card (3 rows) is visible without scrolling in the harness shot; homeLayout test covers new default order.
+2. Storage card: show a proportion bar (proxies / cache / old renders, token colours) and a one-line total; replace the three Clear buttons with ONE primary "Clean up N safely..." button that opens the existing confirm listing the three categories (reuse storage.clear; never source media); keep "Storage details..." as a secondary link. Disabled when total is 0 B. Done when: confirm still required, test covers the single-action path.
+3. Disabled button contrast: Clear/Clean-up disabled state readable in Mirage, Light, HC themes (tokens only). Done when: shots in 3 themes Read.
+4. Re-shoot with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-today-card.mjs`, Read both board and app shots, write a difference table in the report.
+5. Run typecheck, the touched tests, and full `npm test` before the last commit (CSS change).
 
-# Manager decisions (already made in 3514n)
-- New key family only; existing keys unchanged; `PICTURE_VERSION = 1`.
-- Safest option everywhere: any doubt (missing file, signature mismatch, protected job without private dir) â‡’ today's full path.
-- Picture streams are evicted before segments under the existing 8 GB cap.
-- No lossless master (rejected in ADR-004).
+A new review `3554h1b-UIREVIEW-FIX-UIREVIEW-UX-home-today-card.md` must follow (one fix round cap: remaining differences go to queue-hold).
+
+## Manager decisions
+- Item 4 of the review (duplicate Jobs/Library cards vs tiles) is left to the registry dedupe pass, not this task.
+
+
+## Moved from lane B (2026-11-11T06:22:18)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
