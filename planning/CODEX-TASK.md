@@ -1,36 +1,33 @@
-﻿## STATE (updated 2026-11-11T08:40-08:00 by claude-opus)
-Last commit: 8d2cc195 UX-export-normal-and-advanced: goal model exportGoals.ts + spec + boards (this session's commit follows)
-Done: design stage (spec, boards, exportGoals.ts, 2026-11-10); registry wiring: goalCapabilities resolves through the 3495u2 codec backend registry + VP9 public-safe fallbacks (2026-11-11)
-Next action: none in this task; the UI build is planning/queue/3511c (waits for a PASS in planning/mockups/export-normal-advanced/SIGNOFF.md)
+﻿## STATE (updated 2026-11-11 by claude-opus)
+Last commit: 88996345 UX-export-normal-and-advanced: export goals resolve through the 3495u2 codec backend registry
+Done: none (Result: waiting)
+Next action: wait until 3511c UX-export-normal-and-advanced-build is done with its shots report, then run checkpoints 1-4.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UX-export-normal-and-advanced
+Id: UIREVIEW-UX-export-normal-and-advanced-build
 Release: 1.6.10
 Lane: A
-Size: large
-Depends: 3495u2 (was 3514d) (backend registry supplies "available + verified" recipes)
-Owns: planning/mockups/export-normal-advanced/ (new mockups, both themes, 1280 + 1920), planning/design/EXPORT-DIALOG.md (new), src/renderer/src/components/ExportSetup.tsx (+ split into ExportNormal / ExportAdvanced / ExportSummary), src/shared/exportGoals.ts (new), store/exportRequest.ts, i18n strings, tests, qa-ui checks, planning/reports
-Must-not-touch: ExportRequest wire format (both views edit the SAME request), saved presets (must load unchanged), export defaults, render pipeline
+Size: small
+Depends: UX-export-normal-and-advanced-build
+Owns: planning/reports/UIREVIEW-UX-export-normal-and-advanced-build.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-# Goal (owner 2026-11-09 14:57: "a normal export screen as well as advanced â€” do what's best, not easiest")
-One Export window, two views of one request: Normal | Advanced switch at the top, remembered per user.
-NORMAL (start from the goal):
-1. "What's it for?" cards: Share online Â· Play anywhere Â· Another editor Â· Best quality Â· Audio only Â· Archive (Music studio shows Audio only / Stems / Mix first; Combined shows both). Plus "Same as last time" and saved presets as quick picks.
-2. Three plain controls that change with the goal: Where (platform/editor/device) Â· Size (only sizes that make sense; "same as project" default) Â· Quality (Smaller file Â· Balanced Â· Best).
-3. Summary line: format Â· size Â· fps Â· estimated size + time Â· which encoder (graphics card / CPU / Windows), "Recommended for X. Tested on this PC." + "Why this?" explaining the choice in one or two plain sentences.
-4. Save to + What to export (whole / range / parts), inline checks (disk space, unsupported, protected-source notes) â€” existing ExportChecks/estimate reused.
-5. Export (primary) + Add to queue.
-Recipes come from exportGoals.ts â†’ resolved through the 3514d backend registry: only paths actually available and verified on this PC; never recommend from licensing assumptions; hidden goals/where-options if nothing verified (with a one-line reason, not a dead button).
-ADVANCED (everything, grouped, left section list): Format and encoder (container, codec, encoder Auto/GPU/CPU/Windows, rate control CQ/VBR/CBR, bitrate, keyframes, profile/level, bit depth/chroma) Â· Video (resolution/custom, fps, scaling, field/pixel aspect) Â· Audio (codec, rate, bit depth, channels, bitrate, loudness target e.g. -14/-16/-23 LUFS, true-peak) Â· Colour and HDR Â· Range and parts Â· Captions and chapters (burn-in / sidecar) Â· Metadata Â· Several videos (batch) Â· After export Â· Presets (save/load/import/export). "Show technical summary" = read-only list of the resolved settings (no raw command editing).
-SYNC RULES: switching views never loses settings; Advanced changes Normal can't express â†’ Normal shows a "Custom settings" chip + "Reset to recommended"; presets work in both; keyboard + screen-reader complete; logical CSS; PQ-3 strings.
-Follow the design philosophy (protected/flexible tiers): existing Export entry points, shortcuts and the export-checks behaviour are protected. Mockups first (both views, light/dark, 1280/1920, Music/Video/Combined variants) â†’ manager SIGNOFF â†’ build â†’ screenshot fidelity + qa:ui + tests (goalâ†’recipe resolution, view sync, preset compatibility, "Custom" detection, a11y).
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: the Export window, Normal and Advanced views, in Video, Music and Music Video.
+Targets: planning/mockups/export-normal-advanced/01-normal.html and 02-advanced.html (HTML boards; open the variants listed in INDEX.md) and the spec planning/design/EXPORT-DIALOG.md.
+Evidence: the shots listed in planning/reports/UX-export-normal-and-advanced-build.md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (all 7 themes; 1366x768 and 1920x1080).
 
-All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; wrong priority tier; unclear labels; actions missing from the command registry / Ctrl K; next step not obvious; clutter vs wasted space; small-window usability; keyboard/focus; the view switch staying in the same place; no fake (disabled, never-working) controls. Deviations are OK only if Flexible-tier and recorded with a reason; Protected-tier deviations are high severity.
 
-Coordinate (manager 2026-11-09): 3554m-UX-library-export-screens also redesigns the export dialog â€” do 3514l and 3554m as ONE design; whichever runs first owns the export dialog, the other drops its export part.
+## Checkpoints
+1. Read the spec, open/read the boards and EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md (menu row, "Music Video" naming, estimate chip, honest UI, tokens, all themes).
+2. Write planning/reports/UIREVIEW-UX-export-normal-and-advanced-build.md: verdict PASS or FAIL, then element | board | app | difference | severity.
+3. If any high or medium difference: write ONE fix task `planning/queue/3511c1a-FIX-UX-export-normal-and-advanced-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the build task, Depends: UIREVIEW-UX-export-normal-and-advanced-build) listing every difference, the done-when (re-shoot + Read both images + compare). Review-loop cap: at most one fix round; further polish goes to queue-hold. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
