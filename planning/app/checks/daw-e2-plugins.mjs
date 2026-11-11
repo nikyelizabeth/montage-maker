@@ -1,5 +1,5 @@
 // DAW-E2 in-app check (isolated test instance): Music Studio -> Tools > Plugins..., Scan a test folder holding a stub
-// plugin that crashes on scan, a file that is not a plugin and (when installed) one real free plugin. The crashing stub
+// plugin that crashes on scan, a file that is not a plugin and (when installed and MM_REAL_PLUGIN_TESTS=1) one real free plugin. The crashing stub
 // must be listed as Quarantined with its reason, and the app must stay responsive during and after the scan.
 // Needs: npm run build, npm run build:native. Run: npm run harness:plugins
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -13,7 +13,9 @@ const folder = mkdtempSync(path.join(os.tmpdir(), 'mm-e2-vst3-'))
 copyFileSync(path.join(stubs, 'StubCRASH.vst3'), path.join(folder, 'Crashes On Scan.vst3'))
 writeFileSync(path.join(folder, 'Not A Plugin.vst3'), 'text, not a plugin')
 const real = path.join(process.env.CommonProgramFiles ?? '', 'VST3', 'MeldaProduction', 'Tools', 'MUtility.vst3')
-if (existsSync(real)) copyFileSync(real, path.join(folder, 'MUtility.vst3'))
+const includeRealPlugin = process.env.MM_REAL_PLUGIN_TESTS === '1' && existsSync(real)
+if (includeRealPlugin) copyFileSync(real, path.join(folder, 'MUtility.vst3'))
+else console.log('SKIP real installed plugin check; enable with MM_REAL_PLUGIN_TESTS=1 (manager scheduled with owner OK; plugin must be installed)')
 
 const size = '1280x800'
 const app = await startFresh({ port: 9431, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_PLUGIN_FOLDERS: folder } })
@@ -44,7 +46,7 @@ try {
   check('crashing stub and non-plugin are listed as Quarantined', listed, rows)
   check('crash reason is shown', rows.some((r) => /Crashes On Scan\.vst3/.test(r) && /The scanner crashed while reading this plugin/.test(r)), rows)
   check('no-plugin reason is shown', rows.some((r) => /Not A Plugin\.vst3/.test(r) && /No plugin was found/.test(r)), rows)
-  if (existsSync(real)) check('a real plugin is listed as Ready', rows.some((r) => /MUtility/.test(r) && /Ready/.test(r)), rows)
+  if (includeRealPlugin) check('a real plugin is listed as Ready', rows.some((r) => /MUtility/.test(r) && /Ready/.test(r)), rows)
   await app.ev(`document.querySelector('[data-testid="plugin-filter-quarantined"]')?.click();return true`); await wait(200)
   await app.ev(`document.querySelector('[data-testid="plugin-filter-all"]')?.click();return true`); await wait(200)
   await app.shot(path.join(shotsDir, `daw-e2-plugins-${size}.png`))

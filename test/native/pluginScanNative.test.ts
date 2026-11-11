@@ -165,10 +165,11 @@ test('sandboxed scanner: container profile is created for a scan and removed (la
   assert.deepEqual(again, { removed: [], absent: [] }, 'nothing remembered any more')
 })
 
-// Optional positive check with whatever free VST3 plugins happen to be installed (skipped when none are).
+// Installed third-party plugins may open native dialogs: manager/owner opt-in only.
 const common = process.env.CommonProgramFiles ? path.join(process.env.CommonProgramFiles, 'VST3') : ''
-const installed = ['MeldaProduction\\Tools\\MUtility.vst3', 'TONEX.vst3'].map((p) => path.join(common, p)).filter((p) => common && existsSync(p))
-test('real scanner: installed VST3 plugins, sandboxed and unsandboxed (compatibility matrix)', { skip: skip || (installed.length ? false : 'no known VST3 plugin installed'), timeout: 240000 }, async () => {
+const realPluginSkip = process.env.MM_REAL_PLUGIN_TESTS === '1' ? false : 'real installed plugin tests disabled; enable with MM_REAL_PLUGIN_TESTS=1 (manager scheduled with owner OK)'
+const installed = realPluginSkip ? [] : ['MeldaProduction\\Tools\\MUtility.vst3', 'TONEX.vst3'].map((p) => path.join(common, p)).filter((p) => common && existsSync(p))
+test('real scanner: installed VST3 plugins, sandboxed and unsandboxed (compatibility matrix)', { skip: realPluginSkip || skip || (installed.length ? false : 'no known VST3 plugin installed'), timeout: 240000 }, async () => {
   for (const p of installed) {
     const direct = await runScanner(scanner, p, { timeoutMs: 60000 })
     const boxed = await runSandboxedScan(sb, p, { timeoutMs: 60000 })

@@ -102,3 +102,5 @@ A UI fidelity task may end "partial" only when context/usage is nearly used or a
 
 ## Tracked planning files (OPS-track-planning-files, 2026-11-07)
 Any new file under planning/designs, planning/roadmap, planning/reports or planning/app is committed with `git add -f` in the same task.
+
+- Real installed third-party plugin tests/checks run only with MM_REAL_PLUGIN_TESTS=1, when the manager schedules them with the owner's OK; routine test/QA runs use stubs only.
