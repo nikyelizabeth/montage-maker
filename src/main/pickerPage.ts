@@ -47,7 +47,19 @@ button:hover{background:var(--acc2);border-color:var(--acc2)}
 
 /** The username form: a plain GET form to `mm-user://go` that the main process intercepts; nothing leaves the process. */
 export function userFormHtml(error: string | null): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-user:"><title>Montage Mirage</title>${STYLE}</head><body><h1>Sign in with a username</h1><form method="get" action="${USER_GO_URL}" autocomplete="off"><input name="u" placeholder="Username" autofocus autocomplete="off" spellcheck="false"><input name="p" type="password" placeholder="Password" autocomplete="off"><button type="submit">Continue</button></form>${error ? `<p class="err">${esc(error)}</p>` : ''}<p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
+  // Same look as the lock screen: brand, rounded fields, gradient Continue, Back as a pill button. The verification path is unchanged.
+  const look = `<style>${PILL_CSS}
+body{--brand-a:#ff4f9a;--brand-b:#9b7bff}
+form{width:320px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:10px}
+.wordmark{display:flex;gap:.6em;font-size:16px;letter-spacing:.3em;margin-right:-.3em;font-weight:700}
+.wordmark .m2{font-weight:400;background:linear-gradient(90deg,var(--brand-a),var(--brand-b));-webkit-background-clip:text;background-clip:text;color:transparent}
+input{border-radius:999px;padding:11px 16px;background:color-mix(in srgb,var(--fg) 8%,transparent);border-color:color-mix(in srgb,var(--fg) 22%,transparent)}
+button{border-radius:999px;padding:11px;font-weight:700;border:0;background:linear-gradient(90deg,var(--brand-a),var(--brand-b));color:#10131a}
+button:hover{background:linear-gradient(90deg,var(--brand-a),var(--brand-b));filter:brightness(1.1)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-user:"><title>Montage Mirage</title>${STYLE}${look}</head><body><div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(48)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1>Sign in with username and password</h1><form method="get" action="${USER_GO_URL}" autocomplete="off"><input name="u" placeholder="Username" aria-label="Username" autofocus autocomplete="off" spellcheck="false"><input name="p" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><button type="submit">Continue</button></form>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}<a class="pill" href="mm-user://back">Back</a></body></html>`
 }
 
 export const ADD_START_URL = 'mm-add://start'
@@ -71,7 +83,7 @@ export function adminChoiceHtml(admins: ReadonlyArray<{ entry: VisibleEntry; ind
     .join('')
   const body = admins.length
     ? `<p class="auto">Only an administrator can add an account. Choose an administrator: they sign in, then Add profile opens and asks for their PIN or password.</p><div class="grid">${cards}</div>`
-    : '<p class="auto">Only an administrator can add an account, and no administrator is shown in the list. Use “Sign in with a username” if the administrator is off the list.</p>'
+    : '<p class="auto">Only an administrator can add an account, and no administrator is shown in the list. Use “Sign in with username and password” if the administrator is off the list.</p>'
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
 ${BASE_CSS}
 ${CARD_CSS}
@@ -86,9 +98,14 @@ const CARD_CSS = `.grid{display:flex;flex-wrap:wrap;gap:16px;justify-content:cen
 .nm{font-weight:600;text-align:center;overflow-wrap:anywhere}.sub{font-size:12px;color:var(--muted)}
 .auto{font-size:13px;margin:0;max-width:520px;text-align:center}.auto a{color:var(--acc2)}`
 
+// Pill buttons (same look as the lock screen's .login-pill): semi-opaque fill tinted from the text colour.
+const PILL_CSS = `.pill{display:inline-block;font:inherit;padding:8px 18px;border-radius:999px;border:1px solid color-mix(in srgb,var(--fg) 22%,transparent);background:color-mix(in srgb,var(--fg) 10%,transparent);color:var(--fg);text-decoration:none;cursor:pointer}
+.pill:hover{background:color-mix(in srgb,var(--fg) 18%,transparent)}
+.pill:focus-visible{outline:2px solid var(--acc);outline-offset:2px}`
+
 // The chooser looks like the app's lock screen / Login.png (renderer styles.css .login-*): same tokens, copied as plain values because
 // this page has no scripts. The page stays a `data:` document with the strict CSP; only HTML/CSS strings are used.
-const LOGIN_CSS = `body{display:grid;grid-template-rows:1fr auto;gap:0;justify-content:stretch;align-items:stretch;position:relative;overflow:hidden;--brand-a:#ff4f9a;--brand-b:#9b7bff;--radius-lg:12px}
+const LOGIN_CSS = `body{display:grid;grid-template-rows:1fr auto;gap:0;justify-content:stretch;align-items:stretch;position:relative;overflow-x:hidden;overflow-y:auto;--brand-a:#ff4f9a;--brand-b:#9b7bff;--radius-lg:12px}
 .wm{position:absolute;inset:0;display:grid;place-content:center;opacity:.06;pointer-events:none;overflow:hidden}
 main{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
 .brand{display:flex;flex-direction:column;align-items:center;gap:14px}
@@ -105,7 +122,8 @@ a.tile:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .nm{font-weight:600;text-align:center;overflow-wrap:anywhere}.sub{font-size:12px;color:var(--muted)}
 .add{padding:8px 16px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--fg);text-decoration:none}
 .add:hover,.add:focus-visible{border-color:var(--acc);outline:none}
-.links{display:flex;flex-direction:column;align-items:center;gap:6px}
+.links{display:flex;flex-direction:column;align-items:center;gap:10px}
+${PILL_CSS}
 .auto{font-size:13px;margin:0;max-width:520px;text-align:center}.auto a{color:var(--acc2)}
 footer{position:relative;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;color:var(--muted);font-size:11px;padding:0 16px 16px}
 .th-l{display:none}@media (prefers-color-scheme:light){.th-l{display:inline}.th-d{display:none}}`
@@ -133,7 +151,8 @@ export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: bo
   // "+ Add profile" only where it can lead somewhere: open sign-up, or an administrator is on the list to approve.
   const canAdd = opts.add === 'create' || (opts.add === 'admin' && shown.some((e) => e.isAdmin))
   const addBtn = canAdd ? `<a class="add" id="add-account" href="${ADD_START_URL}" title="${opts.add === 'create' ? 'Create an account: no PIN needed' : 'Asks an administrator'}">+ Add profile</a>` : ''
-  const links = (opts.offerAuto ? `<p class="auto"><a href="${AUTO_URL}">Open this profile automatically next time</a></p>` : '') + `<p class="auto"><a href="${USER_FORM_URL}">Sign in with a username</a></p>`
+  // Owner 2026-11-10: a real pill button for hidden (and unlisted) profiles; it opens the username + password form and never hints at them.
+  const links = `<a class="pill" id="user-sign-in" href="${USER_FORM_URL}">Sign in with username and password</a>` + (opts.offerAuto ? `<p class="auto"><a href="${AUTO_URL}">Open this profile automatically next time</a></p>` : '')
   const ver = opts.version ? `Version ${esc(opts.version)}` : 'Montage Mirage'
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
 ${BASE_CSS}

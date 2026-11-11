@@ -9,6 +9,8 @@ const PIN_LENGTH: number | undefined = undefined
 const KEY_DELETE = '⌫'
 const KEY_ENTER = '✓'
 const PIN_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', KEY_DELETE, '0', KEY_ENTER]
+/** Phone-style letters under the digits (decorative; the aria-label names the digit). */
+const KEY_LETTERS: Record<string, string> = { '1': '', '2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL', '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ', '0': '' }
 
 /** Counts down a "try again in" delay. */
 export function useCountdown(): [number, (s: number) => void] {
@@ -155,13 +157,18 @@ export function SecretPad({
               key={k}
               type="button"
               data-key={k === KEY_DELETE ? 'delete' : k === KEY_ENTER ? 'enter' : k}
-              className={k === KEY_ENTER ? 'keypad-enter' : undefined}
+              className={k === KEY_ENTER ? 'keypad-enter' : k === KEY_DELETE ? 'keypad-delete' : undefined}
               disabled={retryIn > 0}
               aria-label={k === KEY_DELETE ? 'Delete last digit' : k === KEY_ENTER ? 'Unlock' : `Digit ${k}`}
               title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : k === KEY_DELETE ? 'Delete the last digit (Backspace)' : k === KEY_ENTER ? 'Unlock with this PIN (Enter)' : undefined}
               onClick={() => pressKey(k)}
             >
               {k}
+              {KEY_LETTERS[k] !== undefined && (
+                <span className="keypad-letters" aria-hidden="true">
+                  {KEY_LETTERS[k] || ' '}
+                </span>
+              )}
             </button>
           ))}
         </div>

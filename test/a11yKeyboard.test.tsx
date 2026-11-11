@@ -25,6 +25,7 @@ const axe = (await import('axe-core')).default
 const { HomePage, NamePrompt, ProfileDialog } = await import('../src/renderer/src/components/HomePage')
 const { LockScreen } = await import('../src/renderer/src/components/LockScreen')
 const { themeLabel } = await import('../src/renderer/src/components/LoginParts')
+const { markUnlockedOnce, resetLockSession } = await import('../src/renderer/src/store/lockSession')
 const { Dialog } = await import('../src/renderer/src/ui/Dialog')
 const { Button } = await import('../src/renderer/src/ui/Button')
 const { UnsavedDialog } = await import('../src/renderer/src/components/UnsavedDialog')
@@ -227,6 +228,52 @@ test('PIN dots: each digit fills a dot, delete empties it, live text counts, typ
   await act(async () => field.form!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })))
   assert.deepEqual(calls, [['primary', '71234']])
   unmount()
+})
+
+test('Unlock after a profile click (first unlock): avatar + name above the dots and round keypad; actions are real buttons', async () => {
+  resetLockSession()
+  mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
+  assert.equal(doc.querySelector('[data-login-stage]')?.getAttribute('data-login-stage'), 'pad')
+  assert.ok(doc.querySelector('.login-bare .login-who .profile-avatar'), 'the chosen profile avatar sits above the entry')
+  assert.match(doc.querySelector('.login-card-title')?.textContent ?? '', /Unlock Sam/, 'screen readers hear "Unlock Sam"')
+  assert.equal(doc.querySelectorAll('.keypad button').length, 12)
+  assert.equal(doc.querySelectorAll('.pin-dots span').length, 4, 'the PIN dots stay visible')
+  for (const a of ['other-way', 'home']) {
+    const b = doc.querySelector(`[data-action="${a}"]`)
+    assert.equal(b?.tagName, 'BUTTON', `${a} is a <button>`)
+    assert.ok(b?.classList.contains('login-pill'), `${a} is a pill button`)
+  }
+  assert.equal(doc.querySelector('.lock-links button.link'), null, 'no text links left on the unlock screen')
+  assert.equal(doc.querySelector('[data-action="home"]')?.textContent, 'Switch user / Home')
+  assert.deepEqual(await serious(), [])
+  unmount()
+})
+
+test('In-session lock: profile tiles only, no keypad until the own tile is clicked; "Choose another profile" goes back to the tiles', async () => {
+  resetLockSession()
+  markUnlockedOnce()
+  try {
+    mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
+    assert.equal(doc.querySelector('[data-login-stage]')?.getAttribute('data-login-stage'), 'tiles')
+    assert.equal(doc.querySelector('.keypad'), null, 'keypad hidden on the tiles')
+    assert.equal(doc.querySelector('.pin-dots'), null)
+    assert.equal(doc.querySelector('input[aria-label="PIN"]'), null, 'no PIN field before a profile is chosen')
+    const me = doc.querySelector('[data-tile="me"]') as HTMLButtonElement
+    assert.ok(me, 'own tile shown')
+    assert.deepEqual(await serious(), [])
+    act(() => me.click())
+    assert.equal(doc.querySelector('[data-login-stage]')?.getAttribute('data-login-stage'), 'pad')
+    assert.equal(doc.querySelectorAll('.keypad button').length, 12, 'keypad appears after the click')
+    assert.equal(doc.querySelector('.login-choose'), null, 'no tile row next to the keypad')
+    const back = doc.querySelector('[data-action="other-profile"]') as HTMLButtonElement
+    assert.equal(back?.tagName, 'BUTTON')
+    act(() => back.click())
+    assert.equal(doc.querySelector('[data-login-stage]')?.getAttribute('data-login-stage'), 'tiles')
+    assert.equal(doc.querySelector('.keypad'), null)
+    unmount()
+  } finally {
+    resetLockSession()
+  }
 })
 
 test('ProfileDialog: Escape closes', async () => {

@@ -3,6 +3,44 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-10 — Login: keypad after a profile click, phone-style round keypad, pill buttons
+- Task: UX-login-keypad-iphone-style · Lane A · Agent: claude-opus
+- Change: Launch picker = tiles only + a "Sign in with username and password" pill (opens the existing username form; nothing about hidden profiles is shown). The unlock screen after a profile click shows the profile's avatar + name, PIN dots and an equal-circle 3×4 keypad on the login background (no card), keys semi-opaque (text colour at 14 %, press 38 %), phone letters under digits; "Sign in a different way", "Choose another profile" and "Switch user / Home" are pill `<Button>`s. An in-session lock opens on the tiles; the keypad appears after the own tile. A wrong PIN shakes the dots (not the whole pad). Picker window 820×620 (was 480 high, which hid the username link) and its page scrolls.
+- Why: Owner request 2026-11-10 17:21.
+- Decisions: (1) Keys tinted from `--text` so one rule works in Mirage, Light and every theme; high contrast gets a solid text-colour border. (2) The keypad style is shared (SecretPad): the Browser's unlock card gets the same round keys. (3) No username/password button on the in-session lock (needs a new picker-launch IPC); reached via Switch user / Home or Sign out → picker. (4) Picker "button" stays an `<a>` styled as a pill: the picker page has no script by design, navigation is the action. (5) Compact inline brand lockup on the keypad stage so 1366×768 fits.
+- Tier: Flexible (layout/styling) + owner request; PIN keypad kept (owner rule 2026-11-08 14:44).
+- Evidence: planning/mockups/login-keypad/*.png; planning/app/shots/ux-login-keypad-*.png; test/a11yKeyboard.test.tsx, test/loginPickerButton.test.ts; report planning/reports/UX-login-keypad-iphone-style.md.
+
+## 2026-11-10 — Home project-card previews + Remove from Home
+- Task: UX-home-project-card-previews · Lane B · Agent: cursor
+- Change: Home cards resolve a side-cache preview by studio kind (Music: workspace still + short audio; Video: set cover else stable random clip frame; Music Video: still + low-res proxy). Hover play (~700 ms, Preferences → Home) for Music/Music Video only; locked projects stay plain black. Right-click / ⋯ → Remove from Home (confirm; hide list per profile); Customize → Projects → Add → From library / From computer.
+- Why: Owner request 2026-11-10 14:57 / 15:00.
+- Decisions: (1) Hide/pin lists in localStorage (`mm.homeHidden.` / `mm.homePinned.`) like favourites — not in the project file. (2) Music still captured via main-window `capturePage` on save while in Music (best-effort; keeps prior still otherwise) — true offscreen BrowserWindow deferred. (3) Music audio preview from first non-protected audio media (~15 s AAC); chorus/loudest detection deferred. (4) Music Video proxy = first video clip scaled 15 s (not a full timeline render). (5) Password-protected: still via `.pcover` while unlocked; no plaintext play file.
+- Tier: Flexible (placement/grouping) + owner feature request. No board.
+- Evidence: test/projectPreview.test.ts, homeProjects.test.ts, homeHoverPreview.test.ts, hubRecentActions.test.ts, homeProjectsPerf.test.ts; report planning/reports/UX-home-project-card-previews.md.
+
+## 2026-11-10 — Account menu on username/avatar (Home + studio bars)
+- Task: UX-username-account-menu · Lane B · Agent: cursor
+- Change: The Home/studio avatar chip opens a shared `AccountMenu` (Preferences, Security, Save and exit, Switch profile). Items call existing commands (`prefs.open`, `security.open`, `account.saveAndExit` = dirty guard + `window.close`, `security.lockNow`). Locked click → lock/login; guest disables Security with a tooltip. Avatar + name header in the menu. No profile list in the menu (hidden profiles stay out).
+- Why: Owner 2026-11-10 14:52 — click username for Preferences / Security / Save and exit / Switch profile.
+- Tier: Flexible (placement/grouping). No board; no owner approval needed.
+- Evidence: test/uxUsernameAccountMenu.test.ts; harness planning/app/checks/ux-username-account-menu.mjs; shots ux-account-menu-mirage/light-1440x900.png; report planning/reports/UX-username-account-menu.md.
+
+## 2026-11-10 — Preferences: collapsible categories + label-left / switch-right rows
+- Task: UX-preferences-cleanup-collapsible-switch-alignment · Lane B · Agent: cursor
+- Change: Shared `PrefsBooleanRow` (CSS `prefs-bool-row`) puts label (+ optional hint) left and the design-system `Switch` right-aligned. Accessibility UI-scale flags move from Checkbox to that row. Each Preferences category is a collapsible header (chevron + title + one-line summary) with `aria-expanded` / `aria-controls`; open/closed remembered in `mm.prefsSection.<id>` (localStorage-safe). First visit: Appearance + Accessibility open (theme + UI-scale surface); others collapsed. Search expands matching categories. Visible assistant title/label: “Online AI (optional)” / “Use online AI” (keys unchanged). Finish-table `hideLabel` switches stay cell-only.
+- Why: Owner 2026-11-10 14:47–14:48 — switches were on the wrong side; Preferences needed cleanup and collapsible categories.
+- Tier: Flexible (placement/grouping). No board; no owner approval needed.
+- localStorage: `mm.prefsSection.<id>` = `'1'`/`'0'` — Manager: add to `docs/ARCHITECTURE-UI.md` catalogue (not in lane B Owns).
+- Evidence: test/uxPreferencesCleanup.test.ts; report planning/reports/UX-preferences-cleanup.md.
+
+## 2026-11-10 — Edit master (MOV) display name (was “ProRes”)
+- Task: LEGAL-rename-prores-and-vendor-tag · Lane B
+- Change: User-facing export/split/help strings use **Edit master (MOV)**; quality profiles Light/Standard/High (maps LT/422/HQ). Internal ids `mov-prores` / `prores` unchanged. Encoder args omit `-vendor apl0`.
+- Why: Owner 2026-11-09 13:39/13:44 — Apple trademark; display-name only; keep technical identity in inspection/diagnostics/legal docs.
+- Verified (ffprobe, vendor ffmpeg): profiles 1–3 → apcs/apcn/apch, yuv422p10le, 10-bit, no alpha; `-vendor apl0` embeds `apl0` in frame headers; omit → FFMP, no apl0 bytes.
+- Tier: Protected brand/trademark decision (owner). Evidence: test/editMasterRename.test.ts, editMasterEncodeSmoke.test.ts, harness shot legal-edit-master-export-picker.png.
+
 ## 2026-11-10 Music — transport buttons run registry commands (audit F15, step 2 partial)
 - Change: new commands `music.toStart`, `music.record`, `music.loopIn`, `music.loopOut` (no default keys: shortcuts are G4). `music/TransportBar.tsx` binds them while mounted and its Back to start / Record / Loop in / Loop out buttons call `runCommand`. They appear in Ctrl K.
 - Not done: track Mute/Solo/Arm, Add group/return, Library/Browser actions, step 3 (render buttons from registry labels/enabled state); Browser "Ctrl+N" text left as is, because BrowserView.tsx:815 really does open a new Browser window on Ctrl+N while the Browser has focus (text is correct in that context).

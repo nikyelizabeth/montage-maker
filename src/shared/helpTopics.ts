@@ -654,7 +654,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Three kinds of protection',
         points: [
           'App lock: Settings → Security… → Lock sets a PIN or password. Lock it with 🔒 Lock or Ctrl+L. The Encryption tab can also encrypt the app\'s own files (settings, projects, thumbnails).',
-          'The unlock screen shows your name and asks for your PIN or password. "Sign in a different way" lists the other ways you set up: master password, recovery key or security questions. After any of these you choose a new PIN or password. "Switch user / home" goes back to the home page; the app stays locked.',
+          'When the app starts you see the profile tiles only; click your profile and the unlock screen shows your picture and name with the PIN dots and a round keypad (you can also type the digits; Backspace removes one). A password profile shows a password box instead. After a lock inside a running session the tiles come first again. "Sign in a different way" lists the other ways you set up: master password, recovery key or security questions. After any of these you choose a new PIN or password. "Switch user / Home" goes back to the home page; the app stays locked.',
           'Protected folders: in the Library\'s "Protected folders" section, set up a shared password, then "+ New protected folder". A folder can have its own password instead, which no other password opens. "Encrypt the whole Library…" moves everything into the encrypted area.',
           'Project password: Project ▾ → Protect with password… encrypts that project, its autosave and its export jobs. It opens on any installation with its password.'
         ]
@@ -710,7 +710,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Hidden and unlisted profiles',
         points: [
-          '"Unlisted" keeps a profile out of the picker; you reach it with "Sign in with a username". A hidden profile is not stored in the visible list at all: it is found only by its username and password together, and a wrong entry gives the same answer as no profile. A hidden profile needs a password (8 or more characters) and app-file encryption, and is never an administrator.',
+          '"Unlisted" keeps a profile out of the picker; you reach it with the "Sign in with username and password" button under the profile tiles. A hidden profile is not stored in the visible list at all: it is found only by its username and password together, and a wrong entry gives the same answer as no profile. A hidden profile needs a password (8 or more characters) and app-file encryption, and is never an administrator.',
           'Your first (existing) profile can be unlisted but not hidden.',
           'Hidden does not mean undetectable. Someone who looks at the folders, Task Manager or the registry files with Windows administrator rights can tell that something is there.'
         ]

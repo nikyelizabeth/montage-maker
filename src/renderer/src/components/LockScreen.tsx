@@ -3,6 +3,7 @@ import type { LockMode, RetryPolicy, SecurityState, UnlockMethod, UnlockResult }
 import { SIGN_IN_LABELS, SIGN_IN_TIPS, signInMethods, type SignInMethod } from '../../../shared/profile'
 import type { ChooserTile } from '../../../shared/loginChooser'
 import { LoginTiles } from './LoginTiles'
+import { ProfileAvatar } from './ProfileAvatar'
 import { pickerAlreadyShown } from '../store/lockSession'
 import { BRAND_NAME } from '../../../shared/brand'
 import { Button } from '../ui'
@@ -52,8 +53,11 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   // after an in-session lock there was no picker, so the row is shown. Until the list has loaded the first-unlock case shows no row (no flicker).
   const [tilesLoaded, setTilesLoaded] = useState(false)
   const afterPicker = pickerAlreadyShown()
-  const showTiles = afterPicker ? tilesLoaded && tiles.self === null : true
-  const pickerWasShown = afterPicker && tiles.self !== null
+  // Owner 2026-11-10: the keypad is hidden until a profile is clicked. The first unlock always follows a click on a profile
+  // (picker tile or Home tile), so it opens on the keypad; an in-session lock opens on the profile tiles and the keypad
+  // appears after the own tile is chosen.
+  const [chosen, setChosen] = useState(afterPicker)
+  const pickerWasShown = afterPicker && tilesLoaded && tiles.self !== null
   // The card title uses the same name as the selected tile (the registry name), not the settings name.
   const selfId = tiles.self ?? 'me'
   const title = tiles.list.find((t) => t.id === selfId)?.displayName ?? name
@@ -105,33 +109,46 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, method])
 
+  if (!chosen) {
+    // In-session lock: profile tiles only (+ Guest); no keypad until the own tile is clicked.
+    return (
+      <div className="lock-screen login-screen login-stage-tiles" data-login-stage="tiles">
+        <LoginWatermark />
+        <div className="login-top">
+          <div className="login-brand" role="img" aria-label="Montage Mirage">
+            <BrandLockup size={72} variant="stacked" />
+          </div>
+          <p className="login-choose">Choose a profile</p>
+          <LoginTiles
+            self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
+            tiles={tiles.list}
+            onSwitch={switchTo}
+            onGuest={guestOn ? guestStart : undefined}
+            onSelectSelf={() => setChosen(true)}
+          />
+        </div>
+        <LoginFooter />
+      </div>
+    )
+  }
+
   return (
-    <div className="lock-screen login-screen">
+    <div className="lock-screen login-screen login-stage-pad" data-login-stage="pad">
       <LoginWatermark />
       <div className="login-top">
-        <div className="login-brand" role="img" aria-label="Montage Mirage">
-          <BrandLockup size={72} variant="stacked" />
+        <div className="login-brand login-brand-compact" role="img" aria-label="Montage Mirage">
+          <BrandLockup size={32} variant="inline" />
         </div>
-        {showTiles && (
-          <>
-            <p className="login-choose">Choose a profile</p>
-            <LoginTiles
-              self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
-              tiles={tiles.list}
-              onSwitch={switchTo}
-              onGuest={guestOn ? guestStart : undefined}
-              onSelectSelf={() => document.getElementById('login-secret')?.focus()}
-            />
-          </>
-        )}
       </div>
-      <div className="lock-box login-card" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
-        <div className="login-card-head">
+      <div className="lock-box login-card login-bare" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
+        <div className="login-card-head login-who">
+          <ProfileAvatar name={title} size="large" gradient />
           <span className="login-card-title">
             <span aria-hidden="true" className="login-lock-icon">
-              <Icon name="lock" size={18} />
+              <Icon name="lock" size={16} />
             </span>{' '}
-            Unlock {title}
+            <span className="sr-only">Unlock </span>
+            {title}
           </span>
           <span className="login-card-kind">{state.mode === 'off' ? 'Open profile' : 'Protected profile'}</span>
         </div>
@@ -167,31 +184,36 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
         ) : (
           <QuestionsForm prompts={state.questions} />
         )}
-        <div className="lock-links">
+        <div className="lock-links login-actions">
           {choosing ? (
-            <button className="link" title="Go back without changing how you sign in" onClick={() => setChoosing(false)}>
+            <Button className="login-pill" title="Go back without changing how you sign in" onClick={() => setChoosing(false)}>
               Back
-            </button>
+            </Button>
           ) : (
             methods.length > 1 && (
-              <button
-                className="link"
+              <Button
+                className="login-pill"
                 data-action="other-way"
                 title="Use your PIN, password, master password, recovery key or security questions instead (only the ones you set up)"
                 onClick={() => setChoosing(true)}
               >
                 Sign in a different way
-              </button>
+              </Button>
             )
           )}
-          {pickerWasShown && (
-            <button className="link" data-action="other-profile" title="Close this profile and choose another one" onClick={() => void switchTo()}>
+          {(pickerWasShown || !afterPicker) && (
+            <Button
+              className="login-pill"
+              data-action="other-profile"
+              title={afterPicker ? 'Close this profile and choose another one' : 'Back to the profile tiles'}
+              onClick={() => (afterPicker ? void switchTo() : setChosen(false))}
+            >
               Choose another profile
-            </button>
+            </Button>
           )}
-          <button className="link" data-action="home" title="Back to the home page. The app stays locked." onClick={onHome}>
-            Switch user / home
-          </button>
+          <Button className="login-pill" data-action="home" title="Back to the home page. The app stays locked." onClick={onHome}>
+            Switch user / Home
+          </Button>
         </div>
       </div>
       <LoginFooter />

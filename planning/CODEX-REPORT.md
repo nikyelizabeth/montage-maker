@@ -1,8 +1,11 @@
-# CODEX-REPORT: UX-export-normal-and-advanced
+# CODEX-REPORT: UX-login-keypad-iphone-style
 
 Agent: claude-opus
-Result: partial (design + goal model done; build queued as 3511c, review 3511c1)
-Full report: planning/reports/UX-export-normal-and-advanced.md
+Result: done
+Full report: planning/reports/UX-login-keypad-iphone-style.md
 
-Journey: no product UI changed; the export journey is unchanged. New pure model src/shared/exportGoals.ts (goal → verified recipe, Custom detection, Why this?) with test/exportGoals.test.ts 10/10; full npm test 3445 pass / 0 fail / 1 skipped; typecheck clean; MAP current.
-Depends 3514d is superseded and not queued: the model uses this PC's format test encodes + build profile instead (Codex decision). Spec planning/design/EXPORT-DIALOG.md and HTML boards planning/mockups/export-normal-advanced/ (all 7 themes, 1280/1920, Video/Music/Music Video) await manager SIGNOFF. PNG capture of the boards was refused this session.
+Journey: login (launch picker → profile → unlock) passes in the real app, 10/10 checks (`node planning/app/checks/ux-login-keypad.mjs`).
+- Launch picker: tiles only + "Sign in with username and password" pill (existing hidden-profile route); picker window 820×620 so it is visible.
+- After a profile click: avatar + name, PIN dots, round semi-opaque keypad with no card, pill buttons. In-session lock: tiles first, keypad after the own tile.
+- Tests: typecheck clean; new/targeted tests pass; full suite 1 unrelated failure (encoderGolden after b1b07edb AV1, queued in lane B 3481a00c); build OK.
+- Follow-up: planning/queue/3495b1-UIREVIEW-UX-login-keypad-iphone-style.md.

@@ -1,12 +1,13 @@
-﻿## STATE (updated 2026-11-10T18:10 by claude-opus)
-Last commit: 681d74e0 (before this task)
-Done: 1 (mockup + PNGs, `npm run mockup:shoot`)
-Next action: checkpoints 2-5 — LockScreen stages (tiles first on in-session lock), iPhone keypad CSS, pill buttons; picker "Sign in with username and password" button.
-Failing: none
+﻿## STATE (updated 2026-11-10T19:05 by claude-opus)
+Last commit: 4ba6746d UX-login-keypad-iphone-style cp1 (mockup); cp2-6 in the commit that carries this STATE
+Done: 1, 2, 3, 4, 5, 6
+Next action: none — task done; UI review queued as 3495b1-UIREVIEW-UX-login-keypad-iphone-style.
+Failing: test/encoderGolden.test.ts "encoder arguments for SDR are unchanged" (pre-existing since b1b07edb AV1; lane B 3481a00c fixes it)
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: 4ba6746d + the cp2-6 commit (see CODEX-LOG)
 Model: opus
 Agents: claude-opus
 Id: UX-login-keypad-iphone-style

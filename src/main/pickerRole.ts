@@ -82,7 +82,8 @@ function chooseInWindow(
   return new Promise((resolve) => {
     const w = new BrowserWindow({
       width: 820,
-      height: 480,
+      // Tall enough for brand, tiles, "+ Add profile" and the "Sign in with username and password" button (the page also scrolls).
+      height: 620,
       title: BRAND_NAME,
       autoHideMenuBar: true,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
