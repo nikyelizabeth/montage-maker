@@ -3,7 +3,7 @@
 // cache rebuilt, protected (encrypted) profile writes no plaintext.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -13,6 +13,7 @@ const root = mkdtempSync(path.join(tmpdir(), 'mm-plugscan-'))
 process.env.MM_STUB_USERDATA = path.join(root, 'data')
 const {
   ScannerUnavailableError, listPluginFiles, loadScanCache, runScanner, saveScanCache, scanPluginFiles, scannerEnv, validateScanFolder,
+  runSandboxedScan, prepareStagingRoot, sweepStages, sweepContainers, rememberedContainers, rememberContainer, isScanContainerName, newScanContainerName,
 } = await import('../src/main/pluginScanner')
 const { emptyScanCache, pluginRows, applyScanOutcome } = await import('../src/shared/plugins/scan')
 
@@ -88,6 +89,140 @@ test('the scanner child gets no key material and no Mirage variables', async () 
     delete process.env.MONTAGE_USER_DATA_TEST
   }
   assert.deepEqual(Object.keys(scannerEnv({ MM_DATA: 'x', SystemRoot: 'C:\\Windows', SECRET_TOKEN: 'y' })).sort(), ['PATH', 'SystemRoot'])
+})
+
+// ---- DAW-E2b sandboxed path (threat model 5.2) with a fake LAUNCHER written here (the real one is native) ----
+const fakeLauncher = path.join(root, 'fake-launcher.mjs')
+writeFileSync(fakeLauncher, `
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+const a = process.argv.slice(2)
+if (a[0] === '--remove-containers') { for (const n of a.slice(1)) process.stdout.write('absent ' + n + '\\n'); process.exit(0) }
+if (a[0] !== '--sandbox' || a.length !== 4) process.exit(64)
+const [, stage, container, plugin] = a
+const isDir = statSync(plugin).isDirectory()
+const bin = isDir ? path.join(plugin, 'Contents', 'x86_64-win', path.basename(plugin)) : plugin
+const mode = readFileSync(bin, 'utf8').trim().split(/\\s+/)[0]
+writeFileSync(path.join(stage, '..', '..', '..', 'seen-' + path.basename(plugin) + '.json'), JSON.stringify({
+  env: process.env, argv: process.argv, stage, container, scannerStaged: existsSync(path.join(stage, 'mm-plugin-scanner.exe')),
+  pluginInStage: plugin.startsWith(stage + path.sep) }))
+const ok = () => process.stdout.write(JSON.stringify({ v: 1, plugins: [{ uid: 'FAKE0001', name: 'Fake Synth', vendor: 'Test', version: '1.0', format: 'VST3', category: 'instrument', layouts: [] }] }))
+switch (mode) {
+  case 'ok': ok(); break
+  case 'forge70': process.exit(70)
+  case 'launchfail': process.stderr.write('MMSB-LAUNCH-FAILED CreateProcess failed (5)\\n'); process.exit(70)
+  case 'refused': process.exit(67)
+  case 'hang': setInterval(() => {}, 1 << 30); break
+  default: process.exit(2)
+}
+`)
+const sbRoot = path.join(root, 'data', 'plugin-scan')
+const dummyScanner = path.join(root, 'mm-plugin-scanner.exe')
+writeFileSync(dummyScanner, 'MZ fake scanner binary')
+const sb = { launcher: { command: process.execPath, args: [fakeLauncher] }, scannerExe: dummyScanner, stagingRoot: sbRoot }
+const seen = (name: string) => JSON.parse(readFileSync(path.join(root, `seen-${name}.json`), 'utf8')) as { env: Record<string, string>; argv: string[]; stage: string; container: string; scannerStaged: boolean; pluginInStage: boolean }
+const stageDirs = () => readdirSync(sbRoot).filter((n) => n !== 'containers.json')
+
+test('sandboxed scan: plugin and scanner copied into a fresh stage under the staging root, removed afterwards', async () => {
+  await prepareStagingRoot(sbRoot)
+  const p = stub('Staged.vst3', 'ok')
+  const r = await runSandboxedScan(sb, p, { timeoutMs: 5000 })
+  assert.equal(r.kind, 'ok')
+  const s = seen('Staged.vst3')
+  assert.ok(s.scannerStaged && s.pluginInStage, 'launcher got the staged copies, not the original')
+  assert.equal(path.dirname(s.stage), sbRoot, 'stage folder lives under the Mirage-owned staging root')
+  assert.match(s.container, /^MontageMirage\.Scan\.[0-9a-f]{32}$/)
+  assert.deepEqual(stageDirs(), [], 'stage removed after the scan')
+  // Bundle folders are copied whole; a second scan of the same file gets a NEW container name (never reused).
+  const bundle = path.join(plugins, 'Bun.vst3')
+  mkdirSync(path.join(bundle, 'Contents', 'x86_64-win'), { recursive: true })
+  writeFileSync(path.join(bundle, 'Contents', 'x86_64-win', 'Bun.vst3'), 'ok')
+  writeFileSync(path.join(bundle, 'Contents', 'moduleinfo.json'), '{}')
+  assert.equal((await runSandboxedScan(sb, bundle, { timeoutMs: 5000 })).kind, 'ok')
+  const c1 = seen('Bun.vst3').container
+  assert.equal((await runSandboxedScan(sb, bundle, { timeoutMs: 5000 })).kind, 'ok')
+  assert.notEqual(seen('Bun.vst3').container, c1)
+  assert.deepEqual(stageDirs(), [])
+})
+
+test('sandboxed scan: size cap and links refuse before anything is launched; stages swept after a crash', async () => {
+  await prepareStagingRoot(sbRoot)
+  const big = path.join(plugins, 'Big.vst3')
+  mkdirSync(path.join(big, 'Contents', 'x86_64-win'), { recursive: true })
+  writeFileSync(path.join(big, 'Contents', 'x86_64-win', 'Big.vst3'), 'ok')
+  writeFileSync(path.join(big, 'Contents', 'samples.bin'), Buffer.alloc(4096))
+  const tooBig = await runSandboxedScan(sb, big, { timeoutMs: 5000, caps: { maxBytes: 1024, maxFiles: 100 } })
+  assert.equal(tooBig.kind, 'too-large')
+  const many = await runSandboxedScan(sb, big, { timeoutMs: 5000, caps: { maxBytes: 1 << 20, maxFiles: 1 } })
+  assert.equal(many.kind, 'too-large')
+  const cache = applyScanOutcome(emptyScanCache(), { path: big, size: 1, mtimeMs: 1 }, tooBig, '2026-11-11T00:00:00.000Z')
+  assert.equal(pluginRows(cache)[0].reason, 'This plugin is too large to scan.')
+  const linked = path.join(plugins, 'Linked.vst3')
+  mkdirSync(path.join(linked, 'Contents'), { recursive: true })
+  const elsewhere = path.join(root, 'elsewhere')
+  mkdirSync(path.join(elsewhere, 'x86_64-win'), { recursive: true })
+  writeFileSync(path.join(elsewhere, 'x86_64-win', 'Linked.vst3'), 'ok')
+  symlinkSync(elsewhere, path.join(linked, 'Contents', 'x86_64-win-link'), 'junction')
+  const l = await runSandboxedScan(sb, linked, { timeoutMs: 5000 })
+  assert.equal(l.kind, 'unsafe-bundle')
+  assert.ok(!existsSync(path.join(root, 'seen-Big.vst3.json')) && !existsSync(path.join(root, 'seen-Linked.vst3.json')), 'nothing launched for refused plugins')
+  assert.deepEqual(stageDirs(), [], 'refused stages removed')
+  // Leftovers from a crashed Mirage are swept at the next pass; containers.json is kept.
+  mkdirSync(path.join(sbRoot, 'deadbeefdeadbeef', 'x'), { recursive: true })
+  writeFileSync(path.join(sbRoot, 'deadbeefdeadbeef', 'x', 'p.vst3'), 'leftover copy')
+  assert.equal(await sweepStages(sbRoot), 1)
+  assert.deepEqual(stageDirs(), [])
+  // A staging root that is a junction is refused.
+  const jroot = path.join(root, 'jroot')
+  symlinkSync(elsewhere, jroot, 'junction')
+  await assert.rejects(prepareStagingRoot(jroot), ScannerUnavailableError)
+})
+
+test('sandboxed scan: a plugin forging exit 70 is a crash, only the launcher\'s own stderr line stops the pass; 67 = sandbox-refused', async () => {
+  await prepareStagingRoot(sbRoot)
+  assert.deepEqual(await runSandboxedScan(sb, stub('Forge.vst3', 'forge70'), { timeoutMs: 5000 }), { kind: 'crash', detail: 'exit code 70' })
+  assert.deepEqual((await runSandboxedScan(sb, stub('Refused.vst3', 'refused'), { timeoutMs: 5000 })).kind, 'sandbox-refused')
+  await assert.rejects(runSandboxedScan(sb, stub('LaunchFail.vst3', 'launchfail'), { timeoutMs: 5000 }), /plugin sandbox could not start: CreateProcess failed \(5\)/)
+  // In a pass: the forged 70 and the refusal are per-file verdicts; the pool goes on.
+  const dir = path.join(root, 'pool70')
+  mkdirSync(dir)
+  writeFileSync(path.join(dir, 'F.vst3'), 'forge70'); writeFileSync(path.join(dir, 'R.vst3'), 'refused'); writeFileSync(path.join(dir, 'G.vst3'), 'ok')
+  const { cache, scanned } = await scanPluginFiles(emptyScanCache(), await listPluginFiles([dir]), (f) => runSandboxedScan(sb, f, { timeoutMs: 5000 }))
+  assert.equal(scanned, 3)
+  const rows = Object.fromEntries(pluginRows(cache).map((r) => [r.file.split('\\').pop(), r.reason]))
+  assert.equal(rows['F.vst3'], 'The scanner crashed while reading this plugin.')
+  assert.equal(rows['R.vst3'], 'This plugin could not be read inside the plugin sandbox.')
+  assert.equal(rows['G.vst3'], null)
+  assert.deepEqual(stageDirs(), [])
+})
+
+test('sandboxed scan: launcher gets no key material; container names remembered before launch and swept', async () => {
+  await prepareStagingRoot(sbRoot)
+  const secret = randomBytes(32).toString('hex')
+  process.env.MM_TEST_DATA_KEY = secret
+  process.env.MONTAGE_USER_DATA_TEST = path.join(root, 'secret-profile')
+  try {
+    const p = stub('EnvSb.vst3', 'ok')
+    assert.equal((await runSandboxedScan(sb, p, { timeoutMs: 5000 })).kind, 'ok')
+    const s = seen('EnvSb.vst3')
+    assert.ok(!JSON.stringify(s.env).includes(secret) && !s.argv.join(' ').includes(secret), 'key value not in env or argv')
+    for (const k of Object.keys(s.env)) assert.ok(!/^(MM_|MONTAGE_|ELECTRON_|NODE_OPTIONS)/i.test(k), `unexpected variable ${k}`)
+    assert.deepEqual(s.argv.slice(2, 4), ['--sandbox', s.stage])
+    assert.equal(s.argv.length, 6, 'node, script, --sandbox, stage, container, staged plugin: nothing else')
+  } finally {
+    delete process.env.MM_TEST_DATA_KEY
+    delete process.env.MONTAGE_USER_DATA_TEST
+  }
+  const names = await rememberedContainers(sbRoot)
+  assert.ok(names.length >= 1 && names.every(isScanContainerName))
+  const swept = await sweepContainers(sb)
+  assert.deepEqual(swept.absent.sort(), [...names].sort())
+  assert.deepEqual(await rememberedContainers(sbRoot), [])
+  // A hostile containers.json: only well-formed scan names survive (never another app's container).
+  writeFileSync(path.join(sbRoot, 'containers.json'), JSON.stringify({ names: ['Microsoft.Something', 'MontageMirage.Plugin.x', 'MontageMirage.Scan.' + 'a'.repeat(32), 5] }))
+  assert.deepEqual(await rememberedContainers(sbRoot), ['MontageMirage.Scan.' + 'a'.repeat(32)])
+  await rememberContainer(sbRoot, newScanContainerName())
+  assert.equal((await rememberedContainers(sbRoot)).length, 2)
 })
 
 test('listing: bundles, depth, links not followed', async () => {

@@ -1,5 +1,7 @@
-// DAW-E2 test-only "plugins" (never shipped): a DLL named *.vst3 whose GetPluginFactory crashes (MM_STUB_CRASH) or
-// never returns (MM_STUB_HANG). Used by test/native/pluginScanNative.test.ts against the real mm-plugin-scanner.exe.
+// DAW-E2 test-only "plugins" (never shipped): a DLL named *.vst3 whose GetPluginFactory crashes (MM_STUB_CRASH),
+// never returns (MM_STUB_HANG) or (DAW-E2b, MM_STUB_SECRET) tries to read %TEMP%\mm-scan-secret.txt (a file in the user
+// profile) and ends the scanner with a code saying what happened: 0x5EC2E7 = read it, 0x5AFE = access denied,
+// 0x404 = other error. Used by test/native/pluginScanNative.test.ts against the real mm-plugin-scanner.exe.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -15,6 +17,18 @@ extern "C" __declspec(dllexport) void* GetPluginFactory() {
     return nullptr;
 #elif defined(MM_STUB_HANG)
     for (;;) Sleep(1000);
+#elif defined(MM_STUB_SECRET)
+    wchar_t dir[MAX_PATH] = {};
+    DWORD n = GetEnvironmentVariableW(L"TEMP", dir, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH - 32) TerminateProcess(GetCurrentProcess(), 0x404);
+    lstrcatW(dir, L"\\mm-scan-secret.txt");
+    HANDLE h = CreateFileW(dir, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    DWORD e = GetLastError();
+    char buf[16];
+    DWORD got = 0;
+    if (h != INVALID_HANDLE_VALUE && ReadFile(h, buf, sizeof buf, &got, nullptr) && got > 0) TerminateProcess(GetCurrentProcess(), 0x5EC2E7);
+    TerminateProcess(GetCurrentProcess(), e == ERROR_ACCESS_DENIED ? 0x5AFE : 0x404);
+    return nullptr;
 #else
     return nullptr;
 #endif

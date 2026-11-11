@@ -34,7 +34,8 @@ export interface PluginDescription {
   layouts: BusLayout[]
 }
 
-export type QuarantineReason = 'crash' | 'timeout' | 'invalid-output' | 'no-plugins' | 'host-crash'
+/** DAW-E2b added 'too-large', 'unsafe-bundle' (staging refused) and 'sandbox-refused' (module load refused in the LPAC). */
+export type QuarantineReason = 'crash' | 'timeout' | 'invalid-output' | 'no-plugins' | 'host-crash' | 'too-large' | 'unsafe-bundle' | 'sandbox-refused'
 
 export interface ScanQuarantine { reason: QuarantineReason; detail: string; at: string }
 
@@ -67,6 +68,9 @@ export const QUARANTINE_TEXT: Record<QuarantineReason, string> = {
   'invalid-output': 'This plugin returned an invalid description.',
   'no-plugins': 'No plugin was found in this file.',
   'host-crash': 'This plugin crashed the plugin host.',
+  'too-large': 'This plugin is too large to scan.',
+  'unsafe-bundle': 'This plugin folder contains links, so it was not scanned.',
+  'sandbox-refused': 'This plugin could not be read inside the plugin sandbox.',
 }
 
 // ---- Scanner output ----
@@ -147,7 +151,7 @@ export function parseScannerOutput(stdout: string): ScannerParse {
 
 // ---- Cache document ----
 
-const QUARANTINE_REASONS: QuarantineReason[] = ['crash', 'timeout', 'invalid-output', 'no-plugins', 'host-crash']
+const QUARANTINE_REASONS: QuarantineReason[] = ['crash', 'timeout', 'invalid-output', 'no-plugins', 'host-crash', 'too-large', 'unsafe-bundle', 'sandbox-refused']
 
 function parseQuarantine(v: unknown): ScanQuarantine | null | undefined {
   if (v === null) return null
@@ -217,7 +221,7 @@ export interface FileStamp { path: string; size: number; mtimeMs: number }
 
 export type ScanOutcome =
   | { kind: 'ok'; plugins: PluginDescription[] }
-  | { kind: 'crash' | 'timeout' | 'invalid-output'; detail: string }
+  | { kind: 'crash' | 'timeout' | 'invalid-output' | 'too-large' | 'unsafe-bundle' | 'sandbox-refused'; detail: string }
 
 export function findEntry(cache: ScanCache, file: string): ScanCacheEntry | undefined {
   const p = normalizeWinPath(file)

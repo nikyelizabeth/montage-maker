@@ -4,6 +4,16 @@
 // the file); a hang is killed by main's timeout. Main re-validates everything printed here (strict schema, caps).
 // Hardening: no current-directory DLL search, no error dialogs, plugin writes to stdout/stderr go to NUL so they cannot
 // corrupt the answer. Never started by the audio service, never at app start, never on an audio thread.
+//
+// DAW-E2b (docs/security/plugin-threat-model.md 5.2) modes:
+//   mm-plugin-scanner <plugin>                                   direct scan, answer on stdout (unsandboxed control/tests)
+//   mm-plugin-scanner --sandbox <stage dir> <container> <plugin>  LAUNCHER (unsandboxed, loads no plugin): starts the staged
+//       copy of itself inside the RH-2 sandbox (LPAC, no capabilities, Job: 1 process, 1024 MB, UI limits, kill on close),
+//       relays its answer to stdout and exits with its exit code. Its own failures are reported ONLY on its stderr
+//       ("MMSB-LAUNCH-FAILED ...", exit 70), which the sandboxed child cannot reach, so a plugin cannot forge them.
+//   mm-plugin-scanner --answer <handle> <plugin>                  the sandboxed child: answer on the inherited pipe only
+//   mm-plugin-scanner --remove-containers <names...>             deletes scan container profiles ("removed"/"absent" lines)
+// Exit 67 = the plugin module was refused inside the sandbox (Win32 error 5 on load).
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -16,6 +26,9 @@
 #include <io.h>
 #include <cstdio>
 #include <string>
+#include <vector>
+
+#include "Sandbox.h"
 
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
@@ -74,17 +87,147 @@ bool writeAll(HANDLE h, const std::string& s) {
     return true;
 }
 
-// Keeps the inherited stdout for the answer and points the process's stdout/stderr (Win32 and CRT) at NUL.
-HANDLE takeAnswerChannel() {
-    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE), answer = nullptr;
-    if (out == nullptr || out == INVALID_HANDLE_VALUE) return nullptr;
-    if (!DuplicateHandle(GetCurrentProcess(), out, GetCurrentProcess(), &answer, 0, FALSE, DUPLICATE_SAME_ACCESS)) return nullptr;
+// Points the process's stdout/stderr (Win32 and CRT) at NUL; tolerated to fail (inside the LPAC NUL may be refused:
+// then the std handles are cleared instead).
+void silenceStdio() {
     HANDLE nul = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (nul != INVALID_HANDLE_VALUE) { SetStdHandle(STD_OUTPUT_HANDLE, nul); SetStdHandle(STD_ERROR_HANDLE, nul); }
+    HANDLE to = nul != INVALID_HANDLE_VALUE ? nul : nullptr;
+    SetStdHandle(STD_OUTPUT_HANDLE, to);
+    SetStdHandle(STD_ERROR_HANDLE, to);
     FILE* f = nullptr;
     freopen_s(&f, "NUL", "w", stdout);
     freopen_s(&f, "NUL", "w", stderr);
+}
+
+// Direct mode: keeps the inherited stdout for the answer.
+HANDLE takeStdoutAnswer() {
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE), answer = nullptr;
+    if (out == nullptr || out == INVALID_HANDLE_VALUE) return nullptr;
+    if (!DuplicateHandle(GetCurrentProcess(), out, GetCurrentProcess(), &answer, 0, FALSE, DUPLICATE_SAME_ACCESS)) return nullptr;
+    silenceStdio();
     return answer;
+}
+
+// Sandboxed child: the answer pipe is the only inherited handle; its value comes on the command line and must be a pipe.
+HANDLE takePipeAnswer(const std::wstring& value) {
+    if (value.empty() || value.size() > 20) return nullptr;
+    for (wchar_t c : value) if (c < L'0' || c > L'9') return nullptr;
+    HANDLE h = (HANDLE)(uintptr_t)_wcstoui64(value.c_str(), nullptr, 10);
+    DWORD flags = 0;
+    if (!h || !GetHandleInformation(h, &flags) || GetFileType(h) != FILE_TYPE_PIPE) return nullptr;
+    SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
+    silenceStdio();
+    return h;
+}
+
+// Absolute drive path ending in .vst3 only (main already sanitised it; this is a second, cheap check).
+bool validPluginPath(const std::wstring& path) {
+    if (path.size() < 8 || path.size() > 32767 || path.find(L'\0') != std::wstring::npos) return false;
+    if (!iswalpha(path[0]) || path[1] != L':' || path[2] != L'\\' || path.find(L':', 2) != std::wstring::npos) return false;
+    return _wcsicmp(path.c_str() + path.size() - 5, L".vst3") == 0;
+}
+
+// The Windows binary JUCE loads: the file itself, or Contents\<arch>-win\<name> inside a bundle folder.
+std::wstring pluginBinary(const std::wstring& path) {
+    const DWORD a = GetFileAttributesW(path.c_str());
+    if (a == INVALID_FILE_ATTRIBUTES || !(a & FILE_ATTRIBUTE_DIRECTORY)) return path;
+    const std::wstring name = path.substr(path.find_last_of(L'\\') + 1);
+#if defined(_M_ARM64)
+    return path + L"\\Contents\\arm64x-win\\" + name;
+#else
+    return path + L"\\Contents\\x86_64-win\\" + name;
+#endif
+}
+
+void writeErr(const std::wstring& w) {
+    HANDLE e = GetStdHandle(STD_ERROR_HANDLE);
+    if (!e || e == INVALID_HANDLE_VALUE) return;
+    std::string s = "MMSB-LAUNCH-FAILED ";
+    for (wchar_t c : w) s += (c >= 0x20 && c < 0x7f) ? (char)c : '?';
+    s += "\n";
+    writeAll(e, s);
+}
+
+// Launcher (unsandboxed): see the header comment. Returns the child's exit code, or 70 with a stderr line on its own failure.
+int runLauncher(const std::wstring& stage, const std::wstring& container, const std::wstring& plugin) {
+    auto fail = [&](const std::wstring& why) { writeErr(why); mmsb::removeContainer(container); return 70; };
+    if (stage.size() < 4 || stage.size() > 1024 || !iswalpha(stage[0]) || stage[1] != L':' || stage[2] != L'\\' ||
+        stage.find(L':', 2) != std::wstring::npos || stage.find(L'"') != std::wstring::npos || stage.back() == L'\\')
+        return fail(L"bad stage folder");
+    if (container.rfind(L"MontageMirage.Scan.", 0) != 0 || container.size() > 64) return fail(L"bad container name");
+    if (!validPluginPath(plugin) || plugin.rfind(stage + L"\\", 0) != 0 || plugin.find(L'"') != std::wstring::npos ||
+        plugin.find(L"\\..") != std::wstring::npos)
+        return fail(L"staged plugin is not inside the stage folder");
+    const DWORD sa = GetFileAttributesW(stage.c_str());
+    if (sa == INVALID_FILE_ATTRIBUTES || !(sa & FILE_ATTRIBUTE_DIRECTORY) || (sa & FILE_ATTRIBUTE_REPARSE_POINT)) return fail(L"stage folder missing or a link");
+    const std::wstring staged = stage + L"\\mm-plugin-scanner.exe";
+    // The staged copy must be bit-identical to this (installed) binary: launch() hashes it under a deny-write lock.
+    std::vector<wchar_t> self(32768);
+    const DWORD n = GetModuleFileNameW(nullptr, self.data(), (DWORD)self.size());
+    if (n == 0 || n >= self.size()) return fail(L"own path unknown");
+    const std::wstring ownHash = mmsb::sha256File(std::wstring(self.data(), n));
+    if (ownHash.empty()) return fail(L"hashing the scanner failed");
+
+    // A fresh profile per scan: delete any leftover with this name first (nothing a plugin wrote earlier is reused).
+    mmsb::removeContainer(container);
+    std::wstring err;
+    PSID sid = mmsb::containerSid(container, err);
+    if (!sid) return fail(err);
+    const bool granted = mmsb::grantContainerReadExecute(stage, sid, err);
+    FreeSid(sid);
+    if (!granted) return fail(err);
+
+    SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
+    HANDLE rd = nullptr, wr = nullptr;
+    if (!CreatePipe(&rd, &wr, &inheritable, 0)) return fail(mmsb::lastErr(L"CreatePipe"));
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+
+    mmsb::LaunchRequest r;
+    r.exePath = staged;
+    r.commandLine = L"\"" + staged + L"\" --answer " + std::to_wstring((uint64_t)(uintptr_t)wr) + L" \"" + plugin + L"\"";
+    r.sandboxed = true;
+    r.containerName = container;
+    r.internetClient = false;
+    r.lessPrivileged = true;
+    r.memoryLimitMb = 1024;
+    r.inherit = {wr};
+    r.expectedSha256 = ownHash;
+    mmsb::Launched l;
+    const bool ok = mmsb::launch(r, l, err);
+    CloseHandle(wr);  // only the child holds the write end now: EOF when it exits
+    if (!ok) { CloseHandle(rd); return fail(err); }
+
+    // Relay (main enforces the 256 KiB cap and the timeout; past the cap this keeps draining so the child never blocks).
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    std::vector<char> buf(1 << 16);
+    size_t relayed = 0;
+    for (;;) {
+        DWORD got = 0;
+        if (!ReadFile(rd, buf.data(), (DWORD)buf.size(), &got, nullptr) || got == 0) break;
+        if (relayed <= (size_t)(256 * 1024) && out && out != INVALID_HANDLE_VALUE) writeAll(out, std::string(buf.data(), got));
+        relayed += got;
+    }
+    CloseHandle(rd);
+    WaitForSingleObject(l.process, INFINITE);
+    DWORD code = 71;
+    GetExitCodeProcess(l.process, &code);
+    mmsb::closeLaunched(l);
+    mmsb::removeContainer(container);
+    return (int)code;
+}
+
+int removeContainers(int argc, wchar_t** argv) {
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    for (int i = 2; i < argc; ++i) {
+        const std::wstring name = argv[i];
+        if (name.rfind(L"MontageMirage.Scan.", 0) != 0 || name.size() > 64) continue;
+        const bool existed = mmsb::containerExists(name);
+        const auto gone = mmsb::removeStaleContainers({name}, {});
+        std::string line = gone.empty() ? "kept " : existed ? "removed " : "absent ";
+        for (wchar_t c : name) line += (char)c;  // namespace check above: ASCII letters, digits and dots only
+        writeAll(out, line + "\n");
+    }
+    return 0;
 }
 
 }  // namespace
@@ -96,16 +239,32 @@ int main() {
     SetDllDirectoryW(L"");  // the current directory is never searched for DLLs
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);  // UTF-16 path, whatever the code page
-    if (!argv || argc != 2) return 64;
-    const std::wstring path = argv[1];
+    if (!argv || argc < 2) return 64;
+    const std::wstring mode = argv[1];
+    if (mode == L"--remove-containers") { const int rc = removeContainers(argc, argv); LocalFree(argv); return rc; }
+    if (mode == L"--sandbox") {
+        if (argc != 5) { LocalFree(argv); return 64; }
+        const std::wstring stage = argv[2], container = argv[3], plugin = argv[4];
+        LocalFree(argv);
+        const int rc = runLauncher(stage, container, plugin);
+        ExitProcess((UINT)rc);
+    }
+    const bool sandboxChild = mode == L"--answer";
+    if (sandboxChild ? argc != 4 : argc != 2) { LocalFree(argv); return 64; }
+    const std::wstring path = sandboxChild ? argv[3] : argv[1];
+    const std::wstring answerArg = sandboxChild ? argv[2] : L"";
     LocalFree(argv);
-    if (path.size() < 8 || path.size() > 32767 || path.find(L'\0') != std::wstring::npos) return 64;
-    // Absolute drive path ending in .vst3 only (main already sanitised it; this is a second, cheap check).
-    if (!iswalpha(path[0]) || path[1] != L':' || path[2] != L'\\' || path.find(L':', 2) != std::wstring::npos) return 64;
-    if (_wcsicmp(path.c_str() + path.size() - 5, L".vst3") != 0) return 64;
+    if (!validPluginPath(path)) return 64;
 
-    HANDLE answer = takeAnswerChannel();
+    HANDLE answer = sandboxChild ? takePipeAnswer(answerArg) : takeStdoutAnswer();
     if (!answer) return 65;
+
+    if (sandboxChild) {
+        // Inside the LPAC a module load can be refused (Win32 5, measured in DAW-E3 for the host): report it apart
+        // from "no plugin found". A plugin could also exit 67 itself: main only quarantines it (never retried, never trusted).
+        HMODULE m = LoadLibraryExW(pluginBinary(path).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+        if (!m && GetLastError() == ERROR_ACCESS_DENIED) { CloseHandle(answer); TerminateProcess(GetCurrentProcess(), 67); return 67; }
+    }
 
     std::string body;
     int count = 0;

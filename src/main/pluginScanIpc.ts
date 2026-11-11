@@ -18,8 +18,8 @@ import { getDataKey, inDecoy, isEncrypted } from './security'
 import { userDir } from './storage'
 import { workRoot } from './work'
 import {
-  ScannerUnavailableError, listPluginFiles, loadScanCache, runScanner, saveScanCache, scanPluginFiles, standardVst3Folders,
-  validateScanFolder, type CacheCrypto, type ScannerCommand,
+  SCANNER_EXE, ScannerUnavailableError, listPluginFiles, loadScanCache, prepareStagingRoot, runSandboxedScan, saveScanCache,
+  scanPluginFiles, standardVst3Folders, sweepContainers, sweepStages, validateScanFolder, type CacheCrypto, type SandboxScanner,
 } from './pluginScanner'
 
 type Handle = (channel: string, fn: (e: IpcMainInvokeEvent, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -36,14 +36,18 @@ let cacheState: PluginListReply['cacheState'] = 'new'
 let scan: { abort: AbortController; done: Promise<unknown> } | null = null
 let lastScan: string | null = null
 
-function scannerCommand(): ScannerCommand | null {
-  const exe = 'mm-plugin-scanner.exe'
+/**
+ * DAW-E2b: every scan runs inside the RH-2 sandbox. The installed scanner is the (unsandboxed) launcher and the same
+ * binary is copied into each Mirage-owned stage folder under userData\plugin-scan (threat model 5.2).
+ */
+function sandboxScanner(): SandboxScanner | null {
+  const exe = SCANNER_EXE
   const candidates = [
     path.join(app.getAppPath(), 'native', 'audio-service', 'build', 'Release', exe),
     path.join(process.resourcesPath ?? '', 'audio-service', exe),
   ]
   const command = candidates.find((c) => existsSync(c))
-  return command ? { command, args: [] } : null
+  return command ? { launcher: { command, args: [] }, scannerExe: command, stagingRoot: path.join(app.getPath('userData'), 'plugin-scan') } : null
 }
 
 /**
@@ -91,20 +95,28 @@ async function list(): Promise<PluginListReply> {
 
 async function runScan(e: IpcMainInvokeEvent): Promise<PluginListReply | Fail> {
   if (scan) return { ok: false, error: 'A plugin scan is already running.' }
-  const cmd = scannerCommand()
-  if (!cmd) return { ok: false, error: 'The plugin scanner is not installed in this build.' }
+  const sb = sandboxScanner()
+  if (!sb) return { ok: false, error: 'The plugin scanner is not installed in this build.' }
   const abort = new AbortController()
   const job = (async (): Promise<PluginListReply | Fail> => {
+    await prepareStagingRoot(sb.stagingRoot)
+    await sweepStages(sb.stagingRoot) // copies left by a crash or a killed scan
     const start = await current()
     const folders = [...standardFolders(), ...start.folders.filter((f) => validateScanFolder(f, denyRoots()).ok)]
     const files = await listPluginFiles(folders)
     const present = new Set(files.map((f) => normalizeWinPath(f.path)).filter((p): p is string => p !== null))
     const pruned = pruneMissing(start, present).cache
     const senderId = e.sender.id
-    const { cache: next } = await scanPluginFiles(pruned, files, (file, signal) => runScanner(cmd, file, { signal }), {
-      signal: abort.signal,
-      onProgress: (p) => sendTo(senderId, 'plugins:progress', { done: p.done, total: p.total }),
-    })
+    let next: ScanCache
+    try {
+      next = (await scanPluginFiles(pruned, files, (file, signal) => runSandboxedScan(sb, file, { signal }), {
+        signal: abort.signal,
+        onProgress: (p) => sendTo(senderId, 'plugins:progress', { done: p.done, total: p.total }),
+      })).cache
+    } finally {
+      // Every scan container is per-scan; delete any the launchers could not (killed at a timeout or by cancel).
+      await sweepContainers(sb).catch(() => {})
+    }
     if (abort.signal.aborted) return { ok: false, error: 'The plugin scan was stopped.' }
     await commit(next)
     lastScan = new Date().toISOString()

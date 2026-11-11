@@ -181,7 +181,7 @@ if(WIN32)
         juce::juce_audio_basics
         juce::juce_audio_processors_headless
         juce::juce_recommended_config_flags
-        shell32)
+        shell32 userenv advapi32 ole32 oleaut32)  # DAW-E2b: --sandbox launcher uses src/Sandbox.h
     set_target_properties(mm_plugin_scanner PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
@@ -238,8 +238,9 @@ if(WIN32)
     target_sources(mm_host_stub_gain PRIVATE test/host_stub_gain.cpp)
     target_compile_definitions(mm_host_stub_gain PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(mm_host_stub_gain PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
-    # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs. Output: build/Release/scan-stubs/*.vst3
-    foreach(mode CRASH HANG)
+    # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs / tries to read a secret file in the user
+    # profile (DAW-E2b sandbox proof). Output: build/Release/scan-stubs/*.vst3
+    foreach(mode CRASH HANG SECRET)
         string(TOLOWER ${mode} lower)
         add_library(mm_scan_stub_${lower} SHARED test/scan_stub.cpp)
         target_compile_definitions(mm_scan_stub_${lower} PRIVATE MM_STUB_${mode}=1)

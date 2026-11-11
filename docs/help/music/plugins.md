@@ -27,7 +27,9 @@ None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels 
 ## Limits and troubleshooting
 
 - "Listed" does **not** mean the plug-in runs. Hosting comes in a later release; until then nothing in a project uses a VST3 plug-in.
-- The scanner runs with your normal Windows rights but gets no Montage Mirage keys, passwords or project paths. It is not yet inside the plug-in sandbox described in the security notes; that is a planned follow-up.
+- The scanner runs **inside the plug-in sandbox**: it reads a temporary copy of the plug-in (kept in Montage Mirage's own data folder and deleted after each file), cannot open your other files, cannot use the network or start other programs, and gets no Montage Mirage keys, passwords or project paths.
+- Plug-ins larger than 512 MB, or plug-in folders that contain links, are not scanned ("too large to scan" / "contains links").
+- Many plug-ins cannot yet be read inside the sandbox. They show as quarantined with "could not be read inside the plugin sandbox" (or "took too long"). A way to allow a plug-in you trust outside the sandbox comes in a later release.
 - Folders on network shares, whole drives, and folders inside Montage Mirage data, the Library or a project are refused.
 - The plug-in list is stored per profile. On a profile with encryption on it is stored encrypted; while the profile is locked nothing is read or shown.
 - If the saved list cannot be read (for example a damaged file), it starts empty with a notice; press Scan to fill it again.
