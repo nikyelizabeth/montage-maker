@@ -1,28 +1,26 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: a263c665 UIREVIEW-ux-audit-fix-batch (3490a-3490g): FAIL ...
-Done: none (Result: waiting — Depends 3490z1 FIX-ux-audit-fix-batch (3490a-3490g)-review still queued, not done)
-Next action: run 3490z1 first, then run checkpoint 1 of this review.
+Last commit: (this commit) UIREVIEW-UX-music-commands-studio-scope-2: PASS (claude-opus)
+Done: review (dependency 3490e1a done; shots read; commands.test 22/22)
+Next action: none - task done; manager writes SIGNOFF.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-ux-audit-fix-batch (3490a-3490g)-2
-Release: 1.6.10
+Id: UIREVIEW-UX-music-commands-studio-scope-2
+Release: 1.6.9
 Lane: A
 Size: small
-Depends: FIX-ux-audit-fix-batch (3490a-3490g)-review
-Owns: planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g)-2.md, planning/reports/fidelity (review images only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: FIX-UX-music-commands-studio-scope-review
+Owns: planning/reports/UIREVIEW-UX-music-commands-studio-scope-2.md, planning/reports/fidelity (review images only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md, any baseline
 
 # Goal
-UI reviewer, independent (you did not build it). Re-review the screens of the UX-audit fix batch after 3490z1: Video Quick and Advanced bars, Music Video bar (with and without music), Music bar and File/Media menus, Library first run. Check every row of Table 2 in planning/reports/UIREVIEW-ux-audit-fix-batch (3490a-3490g).md (U1, U2, L1â€“L3) and that F2â€“F9, F10, F13 stay fixed (Table 1 there).
+Independent re-review of the F8 fix. Read planning/reports/UIREVIEW-UX-music-commands-studio-scope.md and the new shots in planning/app/shots/ux-music-commands-studio-scope/. Confirm Import MIDIâ€¦ is visible in Music and Music Video Media menus, absent in Video, with no palette overlay or tooltip covering rows. Write the report with a PASS/FAIL verdict. Further differences go to queue-hold (review-loop cap). Never change product code.
 
-## Checkpoints
-1. `npm run build`, then via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>`: `planning/app/checks/ux-audit-shots.mjs 1366x768`, `ux-combined-bar-fit.mjs`, `arch-b2-slice.mjs`. Read every resulting shot you judge (do not rely on the builder's report), in Mirage, Light, High contrast, and glance Studio/Hardware/Gray/Pink bars (all-themes gate).
-2. Write the report: verdict PASS/FAIL, table element | previous review | app | difference | severity, and the usability table (duplicates, look-alikes, tier, labels, registry/Ctrl K access, 1366 usability, keyboard/focus).
-3. Review-loop cap (manager 2026-11-10 04:20): this is the last round. If high/medium differences remain, do NOT queue another fix; write them under "Not done" and list a queue-hold item for visual polish v5 in the report. Then set Status: done. The manager writes SIGNOFF.
-Never change product code. Commit the report (git add -f).
+
+## Runner 2026-11-10T13:04:25: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
