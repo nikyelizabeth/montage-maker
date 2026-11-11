@@ -117,7 +117,7 @@ versions were not read (registry queries are refused in agent sessions): the own
 
 | Driver | Installed on dev PC | Loads | Buffers/rates reported | Latency reported vs measured | Reset handling | Notes |
 |---|---|---|---|---|---|---|
-| Focusrite USB ASIO (Scarlett Solo 3rd gen) | yes | yes, 2 out / 2 in (Output 1, Output 2 / Input 1, Input 2) | 16–1024 (step 16), preferred 512; 44.1–192 kHz | **opened** 2026-11-11 (DAW-ASIO2b, QUIET, `npm run test:asio:real`) at its current 44100 Hz / 512 frames in 243 ms: reported 24.1 ms in + 24.1 ms out; **0 xruns in 60 s (0/min)** with a 3 s test tone; closed cleanly. Measured round trip: untested (no loopback cable) | fake-device tested only | official QA device; driver version not read (owner) |
+| Focusrite USB ASIO (Scarlett Solo 3rd gen) | yes | yes, 2 out / 2 in (Output 1, Output 2 / Input 1, Input 2) | 16–1024 (step 16), preferred 512; 44.1–192 kHz | **opened** 2026-11-11 (DAW-ASIO2b, QUIET, `npm run test:asio:real`) at its current 44100 Hz / 512 frames in 243 ms: reported 24.1 ms in + 24.1 ms out; **0 xruns in 60 s (0/min)** with a 3 s test tone; closed cleanly. Measured round trip (DAW-ASIO2c action exists): untested (no loopback cable) | fake-device tested only | official QA device; driver version not read (owner) |
 | Realtek ASIO | yes | yes, 2/2 | one size only, and it changed between runs (1024, then 496); 44.1–192 kHz | not opened | — | onboard audio; fixed-size driver |
 | FL Studio ASIO | yes | yes, 2/2 | 256–4096 (step 16), preferred 512; 22.05–192 kHz | not opened | — | wrapper (Image-Line) |
 | ASIO4ALL v2 | yes | **crashes the host process** (access violation 0xC0000005) while loading | — | — | — | why listing never loads a driver (§8); opening it kills the service once, then the session skips it and falls back to WASAPI |
@@ -146,5 +146,24 @@ versions were not read (registry queries are refused in agent sessions): the own
   confidence check → "no loopback signal found", storage per backend + driver + buffer + rate in the profile, Measured
   preferred over Reported); tested with synthetic delays 0/37/480 + noise (`test/audioRoundTrip.test.ts`). The in-app action,
   native impulse capture and the null-device path are the follow-up.
-- Not done yet (follow-up, earlier list): measured round trip (loopback impulse test, §5 — no loopback test exists in the app yet),
-  channel names in the UI (§4), real-driver open/soak on the Scarlett in QUIET mode (§10), every-theme shots + UI review.
+- DAW-ASIO2c (protocol 10): §5 as a real action. `measureRoundTrip` (no fields = measure; `offset` = read a further
+  8000-frame chunk of the last recording, base64 float32, so every reply stays under the 64 KiB JSON limit) plays the
+  64-sample impulse (`mmdev::roundTripImpulse`, same formula as `makeImpulse(64)`; the native test compares the recorded
+  impulse with the TS one) once on the open output pair and records input 1 for impulse + 1 s. Audio thread: atomics +
+  preallocated buffers only (`mmdev::RoundTripCapture`, busy flag so the control thread never touches a buffer the callback
+  uses); mix, monitor and test tone are muted for the measurement so nothing else reaches the cable. The control thread
+  waits (manual null clock: advances it), pumping the ASIO message queue while it waits. Test hook: `openNullDevice`
+  `loopbackDelayFrames` (0..4096, `--test-hooks` only) is a simulated cable; `findRoundTrip` measures exactly 0/37/480 through
+  the real service, and without it silence comes back → "no loopback signal found". Main (`DeviceController.measureRoundTrip`)
+  correlates, stores with `storeRoundTrip` in the profile's app file `audioroundtrips` (encrypted with the profile; settings,
+  not the project format), stores nothing on failure, refuses during an open take, without a device or without an input.
+  `latencyIndicator(report, measured)` uses `compensationSource` (Measured for the same rate wins, else Reported).
+  Settings › Audio: "Round-trip latency" shows "Measured: X ms (date)" / "Reported: X ms" / "not measured"; secondary
+  "Measure round trip…" with a ? tip; failure notice "No loopback signal found. Connect output 1 to input 1 and try again."
+- DAW-ASIO2c §4 channel choice: `openDevice` `outputChannelStart` (even, < 32, ASIO only; the driver's count is checked at
+  open: "output channel pair not available on this driver") opens that pair (`mmdev::outputPair`, fake-device bitmask test);
+  saved per profile in the device choice (absent = 0, so saved WASAPI choices and requests are unchanged). Settings › Audio
+  "Output channels" is a shared Select of the open driver's stereo pairs. Inputs stay "all inputs open, first input =
+  recording default". `deviceState` reports `outputChannelStart`.
+- Not done yet: the Record panel (RecordInputs) still passes only the driver report to `latencyIndicator` (the measured row
+  must be handed to it: follow-up); measured round trip on the real Scarlett: untested (no loopback cable connected).

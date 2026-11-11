@@ -1,3 +1,5 @@
+// DAW-ASIO2c cp4/cp5 extend it: Round-trip latency row + "Measure round trip…" (no cable -> no-loopback notice, shot per theme
+// as asio2c-roundtrip-<theme>-<size>.png) and the "Output channels" stereo-pair Select on the ASIO preview.
 // DAW-ASIO2b cp4: Settings › Audio (Audio device setup) in every theme. Real app, isolated data, default build (ASIO off).
 // Part 1: the app's own Audio device setup dialog from the Music Studio (WASAPI as on this PC).
 // Part 2: the audio test page (MM_TEST_GALLERY=audio, test hooks) with "Preview ASIO state": an open ASIO driver with the
@@ -53,7 +55,7 @@ const FOCUS_INFO = `const a = document.activeElement; if (!a || a === document.b
   const ring = (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== 'none');
   return { tag: a.tagName, label: (a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 40), testid: a.dataset?.testid ?? null, ring: !!ring, inDialog: !!a.closest('[data-testid="audio-setup-dialog"], .ui-dialog') }`
 const MOVED_TEXT = ['Applies to live playback', 'While a track is armed', 'Low level, fades in and out', 'Choose inputs, then connect', 'MIDI recording controls are not available yet', 'Connect explicitly. Connecting', 'Connections are remembered']
-const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'MIDI inputs', 'MIDI outputs']
+const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'Measure round trip', 'MIDI inputs', 'MIDI outputs']
 
 // ---- Part 1: WASAPI in the app dialog ---------------------------------------------------------------------------------
 {
@@ -112,6 +114,20 @@ const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'MI
     // Row 12: wait until Dropouts per minute has its first reading so every shot shows the same state.
     const rate = await poll(app, `const r = document.querySelector('[data-testid="audio-setup-dialog"] [data-testid="audio-xruns-rate"]')?.textContent; return r && r !== '—' ? r : null`, 15000)
     check('wasapi: Dropouts per minute settled before shots (row 12)', rate !== null, rate)
+    // DAW-ASIO2c cp4: "Measure round trip…" on the real WASAPI device without a loopback cable -> the honest no-loopback notice.
+    const rt0 = await app.ev(`const q = (s) => document.querySelector('[data-testid="audio-setup-dialog"] ' + s); return { row: q('[data-testid="audio-roundtrip"]')?.textContent ?? null, btn: q('[data-testid="audio-measure-roundtrip"]')?.textContent ?? null, cls: q('[data-testid="audio-measure-roundtrip"]')?.className ?? '' }`)
+    check('roundtrip: row + shared secondary button before measuring', /^(not measured|Reported: [\d.]+ ms)$/.test(rt0?.row ?? '') && rt0?.btn === 'Measure round trip…' && /ui-btn/.test(rt0.cls), rt0)
+    const pickedIn = await app.ev(`const s = document.querySelector('[data-testid="audio-input"]'); const o = [...s.options].find((x) => x.value); if (!o) return null; if (s.value !== o.value) { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, o.value); s.dispatchEvent(new Event('change', { bubbles: true })) } return o.textContent`)
+    check('roundtrip: an input is chosen (the measurement records input 1)', !!pickedIn, pickedIn)
+    await poll(app, `const s = document.querySelector('[data-testid="audio-status"]')?.textContent ?? ''; return /^Open:/.test(s)`, 15000)
+    await wait(1000)
+    const measured = await poll(app, `const b = document.querySelector('[data-testid="audio-measure-roundtrip"]'); if (b.disabled) return null; b.click();
+      for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); const e = document.querySelector('[data-testid="audio-roundtrip-error"]')?.textContent.trim(); const row = document.querySelector('[data-testid="audio-roundtrip"]')?.textContent ?? '';
+        if (e) return { error: e, row }; if (/^Measured:/.test(row)) return { row } } return null`, 30000)
+    // The notice text starts with its warning glyph (⚠), so compare the message after it.
+    check('roundtrip: no cable -> "No loopback signal found. Connect output 1 to input 1 and try again."', (measured?.error ?? '').replace(/^\W+/, '') === 'No loopback signal found. Connect output 1 to input 1 and try again.', measured)
+    const rtLook = await app.ev(`const n = document.querySelector('[data-testid="audio-roundtrip-error"]'); return n ? { warn: n.classList.contains('ui-tone-warn'), error: n.classList.contains('ui-tone-error') } : null`)
+    check('roundtrip: failure notice in warning tone, nothing stored (row still not Measured)', rtLook?.warn && !rtLook.error && !/^Measured/.test(measured?.row ?? ''), { rtLook, row: measured?.row })
     const tokens = {}
     for (const t of THEMES) {
       await look(app, t)
@@ -125,6 +141,16 @@ const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'MI
       // Row 8: Test tone, Output meter, Input meter on one row.
       const row = await app.ev(`const r = document.querySelector('[data-testid="audio-setup-dialog"] [data-testid="audio-tone-row"]'); const kids = [...r.children].map((k) => Math.round(k.getBoundingClientRect().top)); return kids`)
       check(`wasapi ${t.id}: tone row on one line`, row?.length === 3 && Math.max(...row) - Math.min(...row) <= 24, row)
+      // DAW-ASIO2c cp4: the round-trip row, Measure button and the no-loopback notice in this theme.
+      await app.ev(`document.querySelector('[data-testid="audio-measure-roundtrip"]')?.scrollIntoView({ block: 'center' }); return true`)
+      await wait(200)
+      await app.shot(path.join(shotsDir, `asio2c-roundtrip-${t.id}-${size}.png`))
+      for (const sel of ['[data-testid="audio-roundtrip"]', '[data-testid="audio-measure-roundtrip"]', '[data-testid="audio-roundtrip-error"]']) {
+        const v = await visible(app, sel)
+        check(`roundtrip ${t.id}: ${sel} visible`, v?.inView && v.vis === 'visible' && v.h > 0, v)
+      }
+      // Back to the top for the next theme's first shot: reset every scrolled ancestor of the dialog body.
+      await app.ev(`for (let e = document.querySelector('[data-testid="audio-measure-roundtrip"]'); e; e = e.parentElement) e.scrollTop = 0; document.scrollingElement.scrollTop = 0; await new Promise((r) => setTimeout(r, 200)); return true`)
     }
     console.log('THEME TOKENS', JSON.stringify(tokens))
     // Row 14: keyboard only. Tab through the dialog (focus ring on every stop, focus stays inside), Esc closes, focus goes back.
@@ -159,7 +185,9 @@ const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'MI
     const rows = await app.ev(`const q = (s) => document.querySelector(s)?.textContent.trim() ?? null; return { fb: q('[data-testid="audio-asio-fallback"]'), use: q('[data-testid="audio-use-wasapi"]'), drv: q('[data-testid="audio-driver-settings"]'), outs: q('[data-testid="audio-asio-out-channels"]'), ins: q('[data-testid="audio-asio-in-channels"]') }`)
     check('asio: fallback notice + Use WASAPI', /WASAPI/.test(rows?.fb ?? '') && rows?.use === 'Use WASAPI', rows)
     check('asio: Driver settings… row', rows?.drv === 'Driver settings…', rows?.drv)
-    check('asio: output channels row', /Output 1 \+ Output 2 \(in use\)/.test(rows?.outs ?? ''), rows?.outs)
+    // DAW-ASIO2c cp5: "Output channels" is a shared Select of the open driver's stereo pairs (one pair on the Scarlett Solo).
+    const outSel = await app.ev(`const s = document.querySelector('[data-testid="audio-asio-out-channels"]'); return s ? { tag: s.tagName, shared: s.classList.contains('ui-input'), options: [...s.options].map((o) => o.textContent), value: s.value, disabled: s.disabled } : null`)
+    check('asio: output channels = shared Select of stereo pairs', outSel?.tag === 'SELECT' && outSel.shared && outSel.options.join('|') === 'Output 1 / Output 2' && outSel.value === '0', outSel)
     check('asio: input channels row', /Input 1 \(first input\).*Input 2/.test(rows?.ins ?? ''), rows?.ins)
     // Row 4: the fallback notice is a warning, not an error. Row 5: Use WASAPI sits after the notice, not inside the sentence.
     const fbLook = await app.ev(`const row = document.querySelector('[data-testid="audio-asio-fallback"]'); const n = row.querySelector('.ui-notice'); const b = row.querySelector('[data-testid="audio-use-wasapi"]');

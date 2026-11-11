@@ -4,3 +4,6 @@
  * open device is not ASIO; the reply carries the re-read device state.
  */
 export const openAsioDriverSettings = (): Promise<unknown> => window.api.audio.controlPanel()
+
+/** DAW-ASIO2c §5: "Measure round trip…" (main refuses it during a take; the reply carries the stored measurement). */
+export const measureRoundTrip = (): Promise<unknown> => window.api.audio.measureRoundTrip()

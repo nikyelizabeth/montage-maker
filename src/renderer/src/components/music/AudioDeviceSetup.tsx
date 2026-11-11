@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ErrorNotice, Notice, Select } from '../../ui'
 import { InfoTip } from '../InfoTip'
-import { openAsioDriverSettings } from '../../store/audioDriverSettings'
+import { measureRoundTrip, openAsioDriverSettings } from '../../store/audioDriverSettings'
 import {
   BACKEND_LABEL,
   CLOSED_STATE,
@@ -20,6 +20,7 @@ import {
   isBackendId,
   latencyLabel,
   normalizeDevicePrefs,
+  outputPairs,
   type RecordingPreset,
   parseDeviceState,
   xrunsPerMinute,
@@ -31,6 +32,7 @@ import {
   type DeviceState
 } from '../../../../shared/audioDevices'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../../../../shared/srcQuality'
+import { findMeasured, normalizeRoundTrips, type MeasuredRoundTrip } from '../../../../shared/audioRoundTrip'
 import { LevelMeter } from './Strip'
 import { MidiInputsSetup } from './MidiInputsSetup'
 import { MidiOutputsSetup } from './MidiOutputsSetup'
@@ -61,6 +63,10 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   const [inputId, setInputId] = useState('')
   const [sampleRate, setSampleRate] = useState(DEFAULT_SAMPLE_RATE)
   const [bufferFrames, setBufferFrames] = useState(DEFAULT_BUFFER_FRAMES)
+  const [outStart, setOutStart] = useState(0) // DAW-ASIO2c §4: output stereo pair (ASIO only)
+  const [roundTrips, setRoundTrips] = useState<MeasuredRoundTrip[]>([]) // DAW-ASIO2c §5: this profile's measurements
+  const [measuring, setMeasuring] = useState(false)
+  const [rtError, setRtError] = useState('')
   const [state, setState] = useState<DeviceState>({ ...CLOSED_STATE })
   const [notices, setNotices] = useState<string[]>([])
   const [error, setError] = useState('')
@@ -163,6 +169,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       }
       const bs = (r['backends'] as BackendInfo[]) ?? []
       setBackends(bs)
+      setRoundTrips(normalizeRoundTrips(r['roundTrips']))
       const resolved = r['resolved'] as { choice: DeviceChoice | null; notices: string[] } | undefined
       const saved = normalizeDevicePrefs(r['saved'])
       const live = parseDeviceState(r['state'])
@@ -178,11 +185,13 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         setInputId(live.inputId ?? '')
         setSampleRate(live.sampleRate || DEFAULT_SAMPLE_RATE)
         setBufferFrames(live.bufferFrames || DEFAULT_BUFFER_FRAMES)
+        setOutStart(live.outputChannelStart ?? 0)
       } else if (c && l) {
         setOutputId(c.outputId)
         setInputId(c.inputId ?? '')
         setSampleRate(c.sampleRate)
         setBufferFrames(c.bufferFrames)
+        setOutStart(c.outputChannelStart ?? 0)
         // Open what was resolved (the saved device, or the system default when it is gone). The saved choice is not rewritten.
         const o = asReply(await window.api.audio.open(c))
         if (alive) {
@@ -245,11 +254,13 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
     ...(inputId ? { inputId } : {}),
     sampleRate,
     bufferFrames,
+    ...(backend === 'asio' && outStart > 0 ? { outputChannelStart: outStart } : {}),
     ...over
   })
 
   const onBackend = async (b: BackendId): Promise<void> => {
     setBackend(b)
+    setOutStart(0)
     setError('')
     const l = await fetchList(b, false)
     if (!l) return
@@ -260,7 +271,32 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   }
   const onOutput = (id: string): void => {
     setOutputId(id)
-    void apply(choice({ outputId: id }))
+    setOutStart(0) // another driver: its first pair
+    const c = choice({ outputId: id })
+    delete c.outputChannelStart
+    void apply(c)
+  }
+  const onOutputPair = (start: number): void => {
+    setOutStart(start)
+    const c = choice()
+    if (start > 0) c.outputChannelStart = start
+    else delete c.outputChannelStart
+    void apply(c)
+  }
+  // §5: plays a click on output 1 + 2 and records input 1; main stores a found round trip for this setup.
+  const measure = async (): Promise<void> => {
+    setRtError('')
+    setMeasuring(true)
+    try {
+      const r = asReply(await measureRoundTrip())
+      if (r.ok === false) setRtError(String(r.error ?? 'Could not measure the round trip.'))
+      else {
+        const row = normalizeRoundTrips([r['value']])[0]
+        if (row) setRoundTrips((list) => [...list.filter((x) => !(x.backend === row.backend && x.driver === row.driver && x.bufferFrames === row.bufferFrames && x.sampleRate === row.sampleRate)), row])
+      }
+    } finally {
+      setMeasuring(false)
+    }
   }
   const onInput = (id: string): void => {
     setInputId(id)
@@ -340,7 +376,14 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   const open = state.state === 'open'
   // §4: channel names exist only for the open ASIO driver.
   const asioOpen = open && state.backend === 'asio'
-  const asioOuts = asioOpen ? asioChannelSummary(out?.channelNames, 'output') : null
+  const pairs = asioOpen ? outputPairs(out?.channelNames ?? []) : []
+  // §5: Measured (this backend + driver + buffer + rate) > Reported (driver input + output) > not measured.
+  const measured = open && state.backend && state.outputId ? findMeasured(roundTrips, { backend: state.backend, driver: state.outputId, bufferFrames: state.bufferFrames, sampleRate: state.sampleRate }) : undefined
+  const roundTripText = measured
+    ? `Measured: ${Math.round((measured.samples * 10000) / measured.sampleRate) / 10} ms (${new Date(measured.measuredAt).toLocaleDateString()})`
+    : open && state.inputId && state.outputLatencyMs !== null && state.inputLatencyMs !== null
+      ? `Reported: ${Math.round((state.outputLatencyMs + state.inputLatencyMs) * 10) / 10} ms`
+      : 'not measured'
   const asioIns = asioOpen && state.inputId ? asioChannelSummary(list?.inputs.find((d) => d.id === state.inputId)?.channelNames, 'input') : null
   const statusText =
     state.state === 'open'
@@ -454,15 +497,9 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         </dd>
         <dt>Reported output latency</dt><dd data-testid="audio-latency">{open ? latencyLabel(state.outputLatencyMs) : '—'}</dd>
         <dt>Reported input latency</dt><dd>{open && state.inputId ? latencyLabel(state.inputLatencyMs) : '—'}</dd>
-        <dt>Round-trip latency</dt><dd>not measured</dd>
+        <dt>Round-trip latency</dt><dd data-testid="audio-roundtrip">{roundTripText}</dd>
         <dt>Dropouts (xruns)</dt><dd data-testid="audio-xruns">{open ? state.xruns : '—'}</dd>
         <dt>Dropouts per minute</dt><dd data-testid="audio-xruns-rate">{open && xrunRate !== null ? xrunRate : '—'}</dd>
-        {asioOuts ? (
-          <>
-            <dt>Output channels</dt>
-            <dd data-testid="audio-asio-out-channels">{asioOuts.inUse.join(' + ')} (in use){asioOuts.others.length ? <span className="mu-note">; also on the driver: {asioOuts.others.join(', ')}</span> : null}</dd>
-          </>
-        ) : null}
         {asioIns ? (
           <>
             <dt>Input channels</dt>
@@ -470,11 +507,29 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
           </>
         ) : null}
       </dl>
-      {open && state.backend === 'asio' && state.controlPanel ? (
-        <div className="mu-audio-test">
-          <Button kind="secondary" onClick={() => void driverSettings()} data-testid="audio-driver-settings">Driver settings…</Button>
+      {pairs.length ? (
+        <div className="mu-audio-grid">
+          {/* §4: the open driver's stereo pairs; inputs stay "all inputs open, first input = recording default". */}
+          <Select
+            label="Output channels"
+            value={String(pairs.some((x) => x.start === outStart) ? outStart : 0)}
+            options={pairs.map((x) => ({ value: String(x.start), label: x.label }))}
+            onChange={(v) => onOutputPair(Number(v))}
+            disabled={pairs.length < 2}
+            testId="audio-asio-out-channels"
+          />
         </div>
       ) : null}
+      <div className="mu-audio-test">
+        {open && state.backend === 'asio' && state.controlPanel ? (
+          <Button kind="secondary" onClick={() => void driverSettings()} data-testid="audio-driver-settings">Driver settings…</Button>
+        ) : null}
+        <span className="mu-audio-field">
+          <Button kind="secondary" onClick={() => void measure()} disabled={!open || measuring} data-testid="audio-measure-roundtrip">{measuring ? 'Measuring…' : 'Measure round trip…'}</Button>
+          <InfoTip topic="Measure round trip">Connect output 1 to input 1 with a cable, turn monitoring off, then measure.</InfoTip>
+        </span>
+      </div>
+      {rtError && <Notice tone="warn" testId="audio-roundtrip-error">{rtError}</Notice>}
 
       {/* One deliberate grid at every width: [Test tone + ?] [Output meter] [Input meter] (row 8). */}
       <div className="mu-audio-tone" data-testid="audio-tone-row">

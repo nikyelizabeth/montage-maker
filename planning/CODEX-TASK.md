@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-11T00:00 by claude-opus)
-Last commit: (this commit) DAW-ASIO2c cp3 (cp1 = b47aab03, cp2 = 420b4fe4). cp3 note: latencyIndicator(report, measured) done + tested; passing the stored row from RecordInputs.tsx (outside Owns) is a follow-up
-Done: cp1 (native measureRoundTrip v10 + null loopback hook, exact 0/37/480); cp2 (DeviceController.measureRoundTrip, profile app file `audioroundtrips`, IPC audio:measureRoundTrip, setup reply carries roundTrips); cp5 native+TS validation part (outputChannelStart, outputPair mask, fake-device test)
-Next action: cp3 compensation source in recording.ts (Measured/Reported label), cp4 UI, cp5 UI select
+﻿## STATE (updated 2026-11-11 by claude-opus)
+Last commit: (this commit) DAW-ASIO2c cp4+cp5 UI + docs + report (cp1 b47aab03, cp2 420b4fe4, cp3 c9e2f930)
+Done: cp1, cp2, cp3, cp4, cp5, cp6 (untested: no loopback cable). Report planning/reports/DAW-ASIO2c-roundtrip-action-and-channel-choice.md
+Next action: none in this task; queued 3513ba1-UIREVIEW-DAW-ASIO2c-settings-audio and 3513bb-DAW-ASIO2d-record-panel-measured-compensation
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-ASIO2c-roundtrip-action-and-channel-choice
