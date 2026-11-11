@@ -1,45 +1,50 @@
-﻿## STATE (updated 2026-11-11T13:50Z by claude-opus)
-Last commit: (this commit) RESEARCH-mirage-media-cache-and-intermediate: Stage 1 benchmark
-Done: Stage 1 (codecs noisy+clean, seek, panels, share, multi-panel headroom), Stage 2/3/4 recommendations, follow-up 3514kb, proposal PROPOSED-export-shared-scale-and-loop-segments
-Next action: none (task done); 3514kb measures the in-app scrub path
-Failing: none (headroom 16-video case lost CDP once, re-run clean; recorded)
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-11T13:55Z by claude-opus)
+Last commit: (this commit) RESEARCH-in-app-scrub-latency-frame-cache cp1
+Done: CP1 (scrub-latency-video.json: <video> 540p/1080p p95 4.5-5.1 ms all patterns)
+Next action: commit CP2 (scrub-latency-mmfc.json, already measured in the same run), then CP3 decision row, CP4 headroom x3.
+Failing: none
+Files in progress (uncommitted): planning/reports/scrub-latency-mmfc.json, planning/reports/scrub-latency.md
 
 # Task
 
-Status: done
-Output: see CODEX-LOG line for sha
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: RESEARCH-mirage-media-cache-and-intermediate
+Id: RESEARCH-in-app-scrub-latency-frame-cache
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: 3514e (matrix + benchmark harness)
-Owns: docs/benchmarks/media-cache-intermediate.md (new), planning/app/checks prototype bench scripts (prototype code only, not shipped), planning/reports
-Must-not-touch: shipped export formats, defaults, project format
+Size: medium
+Depends: 3514k (done: docs/benchmarks/media-cache-intermediate.md, planning/app/checks/cache-bench.mjs)
+Owns: planning/app/checks/cache-bench.mjs, planning/app/checks/codec-headroom.mjs, planning/app/checks/scrub-latency.mjs (new), docs/benchmarks/media-cache-intermediate.md, planning/reports
+Must-not-touch: src/ (no product code), export formats, defaults, project format
 
-# Goal
-Owner 2026-11-09 14:49 (custom encoder idea, reviewed with ChatGPT). Question to answer with measurements: can a Mirage-specific, frame-addressable intermediate/cache format beat existing ones for Mirage's real workflows (scrubbing incl. backwards, frame-accurate seek, repeated renders, effect caching, alpha, 10/12/16-bit + HDR, crash-safe partial renders, music-to-picture playback without hurting the audio engine)?
-Not in scope: writing our own H.264/HEVC/AV1 encoder (own code â‰  own patent rights).
-Stage 1 (this task) â€” benchmark: FFV1, CineForm, DNxHR (internal only), OpenEXR (ZIP/PIZ/DWA), raw, HAP / HAP-Alpha / HAP-Q (GPU-decoded texture codec, used in VJ/live tools â€” relevant to Live/DJ/Stage studios; verify licence and texture-compression patent status), JPEG XL lossless/visually lossless frames, and a prototype "Zstandard or LZ4 compressed frame + frame index" container (BSD routes). Measure file size, encode speed, decode latency (fwd/back/random), CPU/GPU use, audio-engine headroom during playback, quality (PSNR/SSIM/bit-exact), memory.
-Stage 2 (recommend only) â€” Mirage media cache for previews/proxies/render intermediates built on documented, replaceable components; no new user-facing export format.
-Stage 3 (recommend only) â€” whether a real "Mirage Intermediate" format is justified: spec, versioning, corruption recovery, external decoder strategy. Only if Stage 1 shows existing formats can't meet the requirements.
-Stage 4 â€” legal/patent review before any new format is distributed. Report in the three compliance categories.
+## Goal
+3514k showed an in-process zstd frame cache (MMFC prototype) fetches any 1080p frame in 4 ms (yuv420p) / 18 ms (RGBA) median,
+backwards as fast as forwards, but compared it only with per-process FFmpeg fetches. The manager's Stage 2 rule needs a
+measured win in the app's real scrub path. Measure it.
 
-Manager decision 2026-11-09 14:51 (owner delegated: "do what you think is best"): if Stage 1 shows a measurable win (scrub/seek latency or audio-engine headroom), the manager approves Stage 2 â€” queue the Mirage media cache (internal previews/proxies/intermediates, documented replaceable components, licence-checked) as build tasks without waiting for the owner. A new user-facing Mirage Intermediate format (Stage 3) still goes to the owner as a batched proposal. No own H.264/HEVC encoder.
+## Checkpoints
+1. In-app `<video>` scrub latency (isolated app via lib/fresh.mjs, like codec-headroom.mjs): the 540p H.264 proxy made with
+   the exact proxies.ts args, at 540p and 1080p; for forward step (+1 frame), backward step (âˆ’1 frame), random seek
+   (12 seeded positions) and a 2 s backward drag at 30 updates/s, measure time from `currentTime =` to `requestVideoFrameCallback`
+   (or `seeked`) for each. Done when: planning/reports/scrub-latency-video.json has median/p95 per pattern and size.
+2. Frame-cache path, prototype only (inside the harness, not product code): MMFC zstd-1 frames read in the main process of a
+   test script, sent to the app window over CDP or a local `fetch` from a harness-only server, drawn to a canvas
+   (`putImageData` / `VideoFrame` + WebGL if available); same patterns and timing (request â†’ frame drawn). Done when:
+   scrub-latency-mmfc.json has the same table.
+3. Decision row in docs/benchmarks/media-cache-intermediate.md: "MMFC beats `<video>` proxy p95 backward-step latency by â‰¥ 2Ã—
+   at 1080p: yes/no". If yes, write Stage 2 build tasks (internal frame cache, documented replaceable parts, licence-checked)
+   into planning/replan/proposed-tasks/ for the manager, as the 3514k manager decision allows. If no, record "Stage 2 frame
+   cache not justified" and stop.
+4. Re-run `npm run codec:interop -- --headroom --seconds 30 --song 8 --cases none,h264-16video` 3Ã— and attach the app log
+   if the "fetch failed" seen once in 3514k recurs (renderer crash vs CDP drop).
 
-## Added 2026-11-09 14:54 (owner, via ChatGPT) â€” this task IS the separate small workstream; 3514e stays as is
-Extra candidates for Stage 1: JPEG XL frame intermediate (lossless + visually lossless, HDR, alpha, layers; libjxl BSD-3 + IP grant â€” verify) with our own timeline index; QOI for 8-bit thumbnails/frame cache/storyboards (MIT); AV1 all-intra (libaom all-intra mode / SVT-AV1) vs CineForm/FFV1/DNxHR â€” reject if too slow/large; BBC Dirac/VC-2 brief feasibility note only (low priority).
-Render package concept: manifest (timing, frame index, colour, version) + reviewed frame/segment codec + PCM/FLAC audio + checksums/resume state â€” as cache/archive/internal exchange between studios; enables resumable exports. Prototype only.
-Promotion rule: a candidate enters the roadmap only if it measurably beats an existing solution in a real Mirage workflow (compression, speed, memory, seek latency, colour fidelity, implementation complexity all reported).
+## Manager decisions already made (3514k)
+- No new user-facing format (Stage 3 not justified); a frame cache is internal only.
+- Keep today's 540p H.264 proxy as the multi-panel proxy; MJPEG q3 is the measured licensing fallback.
+- HAP / JPEG XL / Basis are deferred (not in the build; HAP needs a GPU texture path, which belongs to the gated WebGPU work).
+- Export-graph shared scale + loop segments were proposed separately (planning/replan/proposed-tasks/PROPOSED-export-shared-scale-and-loop-segments.md).
+- All runs non-QUIET are labelled indicative.
 
-## Added 2026-11-09 14:59 (owner, via ChatGPT)
-- Benchmark on REAL multi-panel workloads (e.g. 4/9/16/25-panel montages at 1080p/4K, plus a Live/VJ-style layered playback): current preview pipeline vs HAP (priority) vs Basis Universal / KTX2 GPU-texture frame cache (Apache-2.0 + dependency notices). Measure panels-at-realtime, CPU/GPU, GPU memory, disk size, and audio-engine headroom.
-- Ut Video added to the lossless comparison (next to FFV1). JPEG 2000 (OpenJPEG): note only, future cinema/archive option.
-- Stage 2 design target â€” multiple internal media representations, each optimised for one job: original (untouched) Â· editing proxy Â· GPU playback cache Â· lossless intermediate Â· delivery encoder (via 3514d). Native editing performance must not depend on which H.264/HEVC/AAC implementation is licensed for distribution.
-- Line drawn: no further codec candidates are added to the roadmap until this benchmark reports.
-
-## Added 2026-11-09 15:01 (owner, via ChatGPT) â€” final additions; candidate list now closed until results
-- VC-2 / Dirac Pro (BBC, FFmpeg native vc2 encoder) in the pro-intermediate comparison vs CineForm / DNxHR / FFV1 (+ editor import check). MJPEG via libjpeg-turbo as simple intermediate/proxy. VP8: note only (WebM legacy compatibility).
-- Loop-aware / shared decoding: today the EXPORT graph already decodes a source once per scene and splits it to every panel using it (sceneGraph.ts `split=`), and previews use proxies. Measure what's left: same source at different offsets/loops, across scenes, and in live PREVIEW playback (decoded-frame cache keyed by source+timestamp+decode settings, segment cache for repeated loops). Benchmark vs current on real 16â€“40-panel loop-heavy projects before building.
+## Commit rule
+One commit per checkpoint, subject ending `(Claude)`, report planning/reports/RESEARCH-in-app-scrub-latency-frame-cache.md.

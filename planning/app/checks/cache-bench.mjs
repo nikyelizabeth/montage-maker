@@ -1,6 +1,6 @@
 // Mirage media cache / intermediate benchmark (RESEARCH-mirage-media-cache-and-intermediate, Stage 1).
 // PROTOTYPE ONLY: not shipped, no export format, no project format. Uses the self-built vendor/ffmpeg.
-// Parts (npm run cache:bench -- --part <codecs|seek|panels|share> [--size WxH] [--seconds N] [--noise N] [--tag t]):
+// Parts (npm run cache:bench -- --part <codecs|seek|panels|share|scrub> [--size WxH] [--seconds N] [--noise N] [--tag t]):
 //   codecs  encode fps, size, SSIM/PSNR vs an FFV1 reference, decode fps, decode CPU (utime+stime / rtime) and peak RSS
 //           (ffmpeg -benchmark), plus the "MMFC" prototype container (zstd/deflate per frame + frame index, Node zlib).
 //   seek    frame-accurate single-frame fetch latency, forward step / backward step / random, per candidate.
@@ -21,6 +21,8 @@ import { Worker } from 'node:worker_threads'
 const root = process.cwd()
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d }
 const part = arg('part', 'codecs')
+// 3514kb: --part scrub = in-app scrub latency, <video> proxy vs MMFC frame cache (scrub-latency.mjs).
+if (part === 'scrub') { await import('./scrub-latency.mjs'); process.exit(0) }
 const FF = [path.join(root, 'vendor', 'ffmpeg', 'ffmpeg.exe'), path.join(root, 'dist', 'win-unpacked', 'resources', 'ffmpeg', 'ffmpeg.exe')].find(existsSync)
 if (!FF) { console.error('No self-built ffmpeg found (vendor/ffmpeg or dist).'); process.exit(1) }
 const fps = 30
