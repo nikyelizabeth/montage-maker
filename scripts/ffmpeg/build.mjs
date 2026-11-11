@@ -21,6 +21,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
+import { PROFILES, auditEncoders, parseEncoderList } from './profiles.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, '../..')
@@ -29,6 +30,15 @@ const srcDir = join(art, 'src')
 const versionsPath = join(__dirname, 'versions.json')
 
 const EXIT_OWNER = 2
+
+// Distribution profile (scripts/ffmpeg/profiles.json): `--profile public-safe` builds the allow-listed-encoders binary
+// into artifacts/ffmpeg/public-safe/bin and stages it in vendor/ffmpeg-public-safe; default `private` is unchanged.
+const profileArg = process.argv.indexOf('--profile')
+const profile = profileArg >= 0 ? process.argv[profileArg + 1] : 'private'
+if (!PROFILES.includes(profile)) {
+  console.error(`unknown --profile ${profile} (use ${PROFILES.join(' or ')})`)
+  process.exit(1)
+}
 
 function loadVersions() {
   return JSON.parse(readFileSync(versionsPath, 'utf8'))
@@ -195,13 +205,13 @@ function runMsysBuild(msys) {
     [
       '--login',
       '-c',
-      `export MSYSTEM=MINGW64; export PATH="${nodeDir}:/mingw64/bin:/usr/bin:$PATH"; export NODE="${nodeMsys}"; bash "${msysScript}"`
+      `export MSYSTEM=MINGW64; export PATH="${nodeDir}:/mingw64/bin:/usr/bin:$PATH"; export NODE="${nodeMsys}"; export MM_FFMPEG_PROFILE="${profile}"; bash "${msysScript}"`
     ],
     {
       windowsHide: true,
       cwd: root,
       stdio: 'inherit',
-      env: { ...process.env, MSYSTEM: 'MINGW64', NODE: process.execPath }
+      env: { ...process.env, MSYSTEM: 'MINGW64', NODE: process.execPath, MM_FFMPEG_PROFILE: profile }
     }
   )
   return r.status === 0
@@ -243,7 +253,7 @@ async function main() {
     process.exit(1)
   }
 
-  const binDir = join(art, 'bin')
+  const binDir = profile === 'private' ? join(art, 'bin') : join(art, profile, 'bin')
   const ffmpegBin = join(binDir, 'ffmpeg.exe')
   const ffprobeBin = join(binDir, 'ffprobe.exe')
   if (!existsSync(ffmpegBin) || !existsSync(ffprobeBin)) {
@@ -251,8 +261,17 @@ async function main() {
     process.exit(1)
   }
 
-  // Stage for electron-builder extraResources (vendor/ffmpeg → resources/ffmpeg).
-  const vendorDir = join(root, 'vendor', 'ffmpeg')
+  // Packaging audit: a public-safe binary that contains a disallowed encoder is never staged.
+  const enc = spawnSync(ffmpegBin, ['-hide_banner', '-encoders'], { encoding: 'utf8', windowsHide: true })
+  const conf = spawnSync(ffmpegBin, ['-hide_banner', '-buildconf'], { encoding: 'utf8', windowsHide: true })
+  const audit = auditEncoders(parseEncoderList(enc.stdout ?? ''), conf.stdout ?? '', profile, 'win')
+  if (!audit.ok) {
+    console.error(`Result: ${profile} audit failed: disallowed encoders [${audit.disallowed.join(', ')}], flags [${audit.badFlags.join(', ')}]`)
+    process.exit(1)
+  }
+
+  // Stage for electron-builder extraResources (vendor/ffmpeg → resources/ffmpeg). Public-safe stages separately.
+  const vendorDir = join(root, 'vendor', profile === 'private' ? 'ffmpeg' : `ffmpeg-${profile}`)
   mkdirSync(vendorDir, { recursive: true })
   for (const name of [
     'ffmpeg.exe',

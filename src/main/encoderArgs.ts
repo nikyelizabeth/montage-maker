@@ -13,8 +13,11 @@ import {
   X265_CRF,
   guardHevcEncodeFormat,
   hdrRefusal,
+  resolveBuildProfile,
+  type BuildProfileId,
   type ExportFormat
 } from '../shared/exportFormats'
+import { cpuEncoderOrder, type OsId } from '../shared/codecBackends'
 import { AUDIO_CODECS, audioEncodeArgs, MIX_SOURCE, type AudioQuality } from '../shared/audioQuality'
 
 /**
@@ -93,7 +96,12 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
 
 /** The CPU AV1 encoder in use: SVT-AV1, or libaom when the FFmpeg build has no SVT-AV1 (set by the format test). */
 export type Av1CpuEncoder = 'libsvtav1' | 'libaom-av1'
-let av1CpuEncoder: Av1CpuEncoder = 'libsvtav1'
+/** This machine's OS for the backend registry. */
+export const HOST_OS: OsId = process.platform === 'darwin' ? 'mac' : process.platform === 'linux' ? 'linux' : 'win'
+/** CPU AV1 implementations in preference order, from the backend registry (SVT-AV1, then libaom). */
+export const av1CpuOrder = (profile: BuildProfileId = resolveBuildProfile(), os: OsId = HOST_OS): Av1CpuEncoder[] =>
+  cpuEncoderOrder('av1', profile, os).filter((n): n is Av1CpuEncoder => n === 'libsvtav1' || n === 'libaom-av1')
+let av1CpuEncoder: Av1CpuEncoder = av1CpuOrder()[0] ?? 'libsvtav1'
 export const setAv1CpuEncoder = (name: Av1CpuEncoder): void => {
   av1CpuEncoder = name
 }

@@ -33,6 +33,7 @@
     "build:native": "node scripts/build-native.mjs",
     "build:ffmpeg": "node scripts/ffmpeg/build.mjs",
     "ffmpeg:source": "node scripts/ffmpeg/source-archive.mjs",
+    "ffmpeg:audit": "node scripts/ffmpeg/audit.mjs",
     "test:repeat": "node scripts/repeat-test.mjs",
     "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioRenderNative.test.ts test/native/audioStemsNative.test.ts test/native/pluginSandboxNative.test.ts test/native/pluginHostNative.test.ts test/native/pluginScanNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",

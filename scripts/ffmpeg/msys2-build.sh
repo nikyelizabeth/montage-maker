@@ -8,9 +8,17 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ART="${ROOT}/artifacts/ffmpeg"
 SRC="${ART}/src"
 PREFIX="${ART}/prefix"
-BIN="${ART}/bin"
 BUILD="${ART}/build"
 VERS_JSON="${ROOT}/scripts/ffmpeg/versions.json"
+# Distribution profile (scripts/ffmpeg/profiles.json): private = full build (unchanged); public-safe = allow-listed encoders only.
+PROFILE="${MM_FFMPEG_PROFILE:-private}"
+if [[ "${PROFILE}" == "private" ]]; then
+  BIN="${ART}/bin"
+  OUT="${ART}"
+else
+  BIN="${ART}/${PROFILE}/bin"
+  OUT="${ART}/${PROFILE}"
+fi
 JOBS="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
 
 if [[ ! -f "${VERS_JSON}" ]]; then
@@ -18,7 +26,7 @@ if [[ ! -f "${VERS_JSON}" ]]; then
   exit 1
 fi
 
-mkdir -p "${SRC}" "${PREFIX}" "${BIN}" "${BUILD}"
+mkdir -p "${SRC}" "${PREFIX}" "${BIN}" "${BUILD}" "${OUT}"
 export PKG_CONFIG_PATH="${PREFIX}/lib/pkgconfig:/mingw64/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 export PATH="${PREFIX}/bin:/mingw64/bin:/usr/bin:${PATH}"
 export CFLAGS="${CFLAGS:--O2} -I${PREFIX}/include"
@@ -363,9 +371,9 @@ build_ffmpeg() {
   local FLAGS=()
   while IFS= read -r line; do
     FLAGS+=("${line}")
-  done < <("${NODE_BIN}" -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).configureFlags.forEach(f=>console.log(f))" "${VERS_JSON}")
+  done < <("${NODE_BIN}" "${ROOT}/scripts/ffmpeg/profiles.mjs" flags "${PROFILE}" win)
 
-  echo "==> configure FFmpeg (${#FLAGS[@]} flags)"
+  echo "==> configure FFmpeg, profile ${PROFILE} (${#FLAGS[@]} flags)"
   (
     cd "${FF_DIR}"
     # Fresh configure each full build so flag changes take effect.
@@ -398,12 +406,12 @@ build_ffmpeg() {
 
   (
     cd "${BIN}"
-    ./ffmpeg.exe -version | tee "${ART}/buildconf.txt"
-    ./ffmpeg.exe -hide_banner -encoders > "${ART}/encoders.txt" || true
-    ./ffmpeg.exe -hide_banner -buildconf > "${ART}/buildconf-flags.txt" || true
+    ./ffmpeg.exe -version | tee "${OUT}/buildconf.txt"
+    ./ffmpeg.exe -hide_banner -encoders > "${OUT}/encoders.txt" || true
+    ./ffmpeg.exe -hide_banner -buildconf > "${OUT}/buildconf-flags.txt" || true
   )
 
-  echo "==> built ${BIN}/ffmpeg.exe and ffprobe.exe"
+  echo "==> built ${BIN}/ffmpeg.exe and ffprobe.exe (profile ${PROFILE})"
 }
 
 echo "==> building dependency prefix into ${PREFIX}"

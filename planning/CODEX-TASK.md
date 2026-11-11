@@ -1,38 +1,55 @@
-﻿# Task
-
-## STATE (updated 2026-11-10 by claude-opus)
-Last commit: 58431667 UX-login-keypad-iphone-style (parent); this review commit follows
-Done: CP1 (16 mockups + 12 app shots read), CP2 (report), CP3 (FAIL: 4 medium -> fix task 3495b1a queued)
-Next action: none (task done); 3495b1a-FIX-UX-login-keypad-iphone-style-review runs next
-Failing: none (review only, no tests run)
+﻿## STATE (updated 2026-11-10T17:20 by claude-opus)
+Last commit: (cp1, this commit) codec backend registry + build profiles + packaging audit
+Done: cp1 (src/shared/codecBackends.ts registry/resolver/audit/inventory/per-OS table; exportFormats workflowCategory+formatBackends; encoderArgs av1CpuOrder from registry; scripts/ffmpeg profiles.json/profiles.mjs/audit.mjs, build.mjs+msys2-build.sh --profile, dist.mjs public-safe audit gate; test/codecBackends.test.ts 15/15)
+Next action: cp2 docs/legal/DISTRIBUTION-PROFILES.md (per-OS table), report, follow-up queue file, full npm test + build, final commit.
+Failing: none
 Files in progress (uncommitted): none
 
-Status: done
+# Task
+
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-UX-login-keypad-iphone-style
-Release: next private build (owner request 2026-11-10 17:21)
+Id: ARCH-codec-backends-and-build-profiles
+Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
 Lane: A
-Size: small
-Depends: UX-login-keypad-iphone-style
-Owns: planning/reports/UIREVIEW-UX-login-keypad-iphone-style.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: large
+Depends: 3495f1â€“f3 (own FFmpeg build scripts, licence + codec inventory)
+Owns: src/shared/codecBackends.ts (new), src/shared/exportFormats.ts + audioQuality.ts (resolve through backends), src/main/encoderArgs.ts / encoders.ts / split.ts (backend selection only), scripts/ffmpeg/ (second build config), packaging config (which binaries ship per profile), tests, docs/legal/DISTRIBUTION-PROFILES.md, planning/reports
+Must-not-touch: project/preset format (G4 â€” old projects must open and export unchanged in the internal profile), UI layout beyond option lists, release-auto.ps1
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screens: launch profile picker (tiles + "Sign in with username and password"), username + password form, lock screen keypad stage (after a profile click), in-session lock tiles stage, wrong PIN.
-Targets (owner's words in planning/reports/UX-login-keypad-iphone-style.md, Goal): planning/mockups/login-keypad/login-keypad-{launch,pad,wrong,user}-{mirage,light}-{1366x768,1920x1080}.png.
-Evidence: planning/app/shots/ux-login-keypad-*.png (from `node planning/app/checks/ux-login-keypad.mjs` after `npm run build`). Before: planning/app/shots/fix-double-login-after-*.png.
+Owner 2026-11-09 13:50: keep every codec in the source code with switches, so choices can change later â€” but a switch that only hides a UI option does NOT change what is distributed (an encoder still inside the shipped ffmpeg.exe is still distributed). So:
+1. Codec â†” implementation separation: the user picks a FORMAT (H.264 MP4, AAC, HEVC, AV1, VP9, Opus, FLAC, MP3, edit masterâ€¦); a backend registry picks the IMPLEMENTATION by capability detection + licence configuration + quality: e.g. H.264 â†’ x264 | OpenH264 (Cisco, user-downloaded) | Windows Media Foundation (h264_mf) | NVENC/QSV/AMF; AAC â†’ FFmpeg native | aac_mf; HEVC â†’ x265 | hevc_mf (needs user's HEVC Video Extensions) | NVENC; edit master â†’ prores_ks | dnxhd (DNxHR) ; lossless â†’ FFV1. Each backend entry: id, formats, availability check, licence class, shipped-or-downloaded, quality notes, allowed per distribution profile.
+2. Build-time distribution profiles from the SAME scripts: `internal` (full FFmpeg incl. x264/x265/prores_ks â€” owner + tester builds) and `public` (an FFmpeg build that only contains the encoders the public profile allows; nothing disabled is present in the binary). Runtime switches only choose among implementations that are actually present. An audit step lists the encoders inside each packaged binary (`ffmpeg -encoders`, `-buildconf`) and fails the packaging if the public profile contains a disallowed encoder.
+3. Workflow categories in the export UI (labels only, same pipeline): Delivery export / Edit master / Lossless master; the backend behind each is swappable without changing projects or presets.
+4. Defaults stay exactly as today in the internal profile. The public profile's allow-list is NOT decided here: it ships as "all off except royalty-free + owner-approved" and is changed only by an owner decision after legal review.
+5. Tests: backend resolution per profile, capability fallback, preset/project compatibility, packaging audit test, export harness per backend present on this PC.
+Do not purchase anything, do not publish anything, do not change export defaults.
 
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier; unclear labels; next step obvious; small-window (1366x768 and the 820x620 picker window) usability; keyboard/focus; all themes readable (the keys are tinted from the text colour; check Light, High contrast, Pink, Gray).
+## Platform fit
+- Reuses: exportFormats/audioQuality registries, encoderArgs
+- Registers: codecBackends registry (new; G1 contract style: id, permissions/licence class, availability, compatibility, lifecycle)
+- Specialised: Windows MF backends Windows-only
+- Tests: as above
+- New shared pattern?: yes â€” a backend registry; manager-approved (owner request 2026-11-09)
+- Workflow: export
+- Priority tier: n/a
+- Map: export rows
+- Deviations from the board: none
 
-## Checkpoints
-1. Read EVERY mockup PNG and EVERY app shot yourself. Also check standing rules in planning/CURRENT-RULES.md (no menu row on Login/lock; PIN keypad stays; no Private Browsing before unlock; hidden profiles never shown; brand lockup).
-2. Write planning/reports/UIREVIEW-UX-login-keypad-iphone-style.md: verdict PASS or FAIL, then a table element | mockup | app | difference | severity, and the UX table.
-3. If any high or medium difference: write ONE fix task `planning/queue/3495b1a-FIX-UX-login-keypad-iphone-style-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-UX-login-keypad-iphone-style) with every difference, the done-when (re-shoot + Read both images + compare), and a line that a new review `3495b1b-UIREVIEW-...` follows it. Review-loop cap: at most one fix round. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+## Added 2026-11-09 14:39 (owner, from survey of Resolve / Premiere / Pro Tools / Audacity)
+- Layered model for the registry: core (PCM, FLAC, FFV1, other reviewed) â†’ OS + hardware backends (Media Foundation, NVENC/QSV/AMF; VideoToolbox later on Mac) â†’ licensed native codecs (future ProRes/DNx agreements) â†’ optional external (user-installed FFmpeg) â†’ interchange (3514g) â†’ optional cloud (only if contractually covered). Each backend carries an explicit capability AND licence status; "technically available" â‰  "approved for public distribution".
+- UX like Premiere: user picks format + quality; Mirage picks the available backend (hardware first, software fallback) and explains plainly when a capability is missing and why.
+- Internal intermediates count too: e.g. render.ts uses libx264 -qp 0 for a lossless temp file. Inventory every internal encoder use; the public profile must route them to royalty-free codecs (FFV1/CineForm/MJPEG/raw) without changing output.
+- Platform awareness: per-OS capability table (Windows now; Mac/Linux columns reserved).
+- Destination-aware export (2026-11-09): the export dialog can start from the goal â€” Upload to platform / Send to another editor / Keep original quality / Save space / Archive â€” and recommend a verified path from the backends actually available + verified compatibility (never from licensing assumptions); Advanced panel keeps full control. UI change follows the design rules (protected/flexible tiers; mockup + SIGNOFF).
+- MANDATORY before the first public release (owner 2026-11-09 15:15): per-build media compliance manifest generated in CI for internal / public / licensed-pro builds â€” included binaries (ffmpeg/ffprobe, Electron ffmpeg.dll, native modules, SDKs), build config + codec flags, copyright licences, patent review status (reviewed/pending/restricted/n.a.), distribution permission (internal-only / approved public / vendor-authorised), evidence links. CI compares real release artifacts against an approved allowlist and FAILS on any unexpected binary, encoder or licence. Feeds from 3495f3's SBOM generator.
 
-## Manager decisions (already made by the builder)
-- The mockup shows the menu row; the app has none on Login/lock (standing owner rule) â€” not a difference.
-- In-session lock does not offer "Sign in with username and password": hidden profiles are reached from the launch picker (after "Switch user / Home" or Sign out); adding it to the lock screen would need a new picker-launch IPC path.
-- "Sign in a different way" appears only when a backup method (master password, recovery key, questions) is set up; the harness profile has none.
+## Manager 2026-11-10 16:08: moved up (owner approved). Public-safe profile hides HEVC encode (flag from 3481a00b) and can hide Edit master; private builds keep everything. SVT-AV1 comes from 3495u.
+
+## Owner 2026-11-10 16:21: fill in macOS + Linux (approved)
+- **macOS backends:** VideoToolbox â€” h264_videotoolbox, hevc_videotoolbox, prores_videotoolbox (Apple Silicon only); AudioToolbox â€” aac_at. These are the preferred macOS encoders (OS-provided). Detect availability at runtime per machine.
+- **Linux backends:** VAAPI (h264_vaapi, hevc_vaapi, av1_vaapi; Intel/AMD) and NVENC; CPU fallbacks x264/x265 (private profile) and SVT-AV1. Public-safe Linux default: **AV1 (SVT-AV1) + Opus**; H.264 via GPU where available.
+- **Per-OS capability table** filled for Windows, macOS and Linux (encoder id, hardware/OS requirement, licence/patent note, enabled in private / public-safe profile). HEVC and Edit master stay governed by the profile flags (public-safe: off unless OS-provided and counsel confirms).
+- macOS/Linux paths are covered by unit tests on the selection logic and fake capability probes (no Mac/Linux hardware here); real-device checks are noted as pending in the report.

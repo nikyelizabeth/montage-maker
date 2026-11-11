@@ -90,6 +90,11 @@ const outDir = mode === 'dev' ? 'dist-dev' : 'dist'
 // A packaged token fails the build. Checked on what gets bundled (out/, package.json) and on the unpacked app; with
 // --upload the app is packaged and checked first without publishing, and only then built again to publish.
 run('node scripts/check-no-tokens.mjs out package.json')
+// Public-safe distribution profile (ARCH-codec-backends-and-build-profiles): every FFmpeg binary that would ship must
+// contain only allow-listed encoders, or packaging stops. Private/stable/dev builds are unchanged.
+if (process.env.MM_BUILD_PROFILE === 'public-safe') {
+  run('node scripts/ffmpeg/audit.mjs --profile public-safe --os win vendor/ffmpeg --optional node_modules/ffmpeg-static')
+}
 run(`npx electron-builder --win --publish never${identity}${signing}`)
 run(`node scripts/check-no-tokens.mjs ${outDir}/win-unpacked`)
 if (upload) run(`npx electron-builder --win --publish always${identity}${signing}`)

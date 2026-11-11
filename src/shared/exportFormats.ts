@@ -1,4 +1,5 @@
 import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
+import { resolveBackend, type BuildProfileId, type Resolution, type ResolveContext, type WorkflowCategory } from './codecBackends'
 import { cleanHdr, type HdrSettings } from './color'
 import { backgroundSoundOn } from './montage/audio'
 import type { EffectScopes } from './montage/effects'
@@ -53,7 +54,7 @@ export const EXPORT_FORMATS: ExportFormat[] = [
  * Default = private/dev/milestone-private → HEVC encode ON. `MM_BUILD_PROFILE=public-safe` turns it OFF.
  * Not a Labs flag.
  */
-export type BuildProfileId = 'private' | 'public-safe'
+export type { BuildProfileId }
 
 export interface ExportCodecCapabilities {
   hevcEncode: boolean
@@ -164,6 +165,27 @@ export function formatEncoderLabel(f: ExportFormat, e: EncoderRef): string {
   const name = { hevc: 'HEVC', av1: 'AV1', prores: 'Edit master', vp9: 'VP9' }[f.video]
   if (e.kind === 'x264') return `CPU (${f.video === 'hevc' ? 'x265' : f.video === 'av1' ? 'SVT-AV1' : name})`
   return `${encoderLabel(e).replace(/^(NVIDIA NVENC|Intel Quick Sync|AMD AMF)/, `$1 (${name})`)}`
+}
+
+// ---------- workflow categories + backends (ARCH-codec-backends-and-build-profiles) ----------
+
+/** Export workflow category: labels only, same pipeline; the backend behind each stays swappable. */
+export function workflowCategory(f: ExportFormat): WorkflowCategory {
+  const v: string = f.video // dnxhr / ffv1 formats are reserved (registry 'planned')
+  return v === 'prores' || v === 'dnxhr' ? 'edit-master' : v === 'ffv1' ? 'lossless-master' : 'delivery'
+}
+export const WORKFLOW_CATEGORY_LABELS: Record<WorkflowCategory, string> = {
+  delivery: 'Delivery export',
+  'edit-master': 'Edit master',
+  'lossless-master': 'Lossless master'
+}
+
+/**
+ * The video and audio implementations a format would use in a build profile on an OS (backend registry). Projects and
+ * presets store only the format id, so swapping the backend never changes them.
+ */
+export function formatBackends(f: ExportFormat, ctx: ResolveContext): { video: Resolution; audio: Resolution } {
+  return { video: resolveBackend(f.video, ctx), audio: resolveBackend(f.audio, ctx) }
 }
 
 // ---------- quality ----------
