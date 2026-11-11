@@ -1,0 +1,103 @@
+{
+ "at": "2026-11-11T14:21:41.295Z",
+ "timings": {
+  "legacyA": 1247,
+  "legacyB": 941,
+  "legacyMultiB": 841,
+  "madeA": 1060,
+  "remuxB": 438,
+  "madeMultiA": 937,
+  "remuxMultiB": 323
+ },
+ "results": [
+  {
+   "name": "run 1 (MM_PICTURE_STREAM=0) writes no picture stream",
+   "pass": true,
+   "detail": 3
+  },
+  {
+   "name": "mix A: exactly one picture stream kept in the render cache",
+   "pass": true,
+   "detail": [
+    "picture_abd3115203dba19344ed3134d3c2632d6ac39a25.mp4"
+   ]
+  },
+  {
+   "name": "mix A: no other new cache file (segments reused)",
+   "pass": true
+  },
+  {
+   "name": "mix A: decoded video equals today's path",
+   "pass": true,
+   "detail": 90
+  },
+  {
+   "name": "mix A: decoded audio equals today's path",
+   "pass": true,
+   "detail": 141
+  },
+  {
+   "name": "mix B (only the sound changed): no new or rewritten cache file, the same picture stream",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "name": "mix B: decoded video equals today's path (and the picture stream export of mix A)",
+   "pass": true
+  },
+  {
+   "name": "mix B: decoded audio equals today's path with mix B",
+   "pass": true
+  },
+  {
+   "name": "mix B: the new mix is really in it",
+   "pass": true
+  },
+  {
+   "name": "mix B export (remux) is faster than today's export of the same edit",
+   "pass": true,
+   "detail": {
+    "legacyA": 1247,
+    "legacyB": 941,
+    "legacyMultiB": 841,
+    "madeA": 1060,
+    "remuxB": 438,
+    "madeMultiA": 937,
+    "remuxMultiB": 323
+   }
+  },
+  {
+   "name": "2 scenes + range, mix A: a second picture stream kept",
+   "pass": true,
+   "detail": [
+    "picture_abd3115203dba19344ed3134d3c2632d6ac39a25.mp4",
+    "picture_b5436499997cf7d625edb6fd35ff265c0c0a68a2.mp4"
+   ]
+  },
+  {
+   "name": "2 scenes + range, mix A: frames 135, decoded video equals today's path",
+   "pass": true
+  },
+  {
+   "name": "2 scenes + range, mix A: decoded audio equals today's path",
+   "pass": true
+  },
+  {
+   "name": "2 scenes + range, mix B: remuxed (no new or rewritten cache file)",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "name": "2 scenes + range, mix B: decoded video and audio equal today's path",
+   "pass": true
+  },
+  {
+   "name": "2 scenes + range, mix B remux is faster than today's",
+   "pass": true,
+   "detail": {
+    "remux": 323,
+    "legacy": 841
+   }
+  }
+ ]
+}
