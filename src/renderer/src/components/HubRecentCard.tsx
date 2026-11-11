@@ -38,6 +38,8 @@ export interface HubRecentCardProps {
   onRemoveFromHome: (file: string) => void
   favourite: boolean
   onToggleFavourite: () => void
+  /** Real health from a Today/next-step snapshot; omitted when the project was never inspected. */
+  health?: { label: string; tone: 'ok' | 'warn' | 'info' }
 }
 
 export function HubRecentCard({
@@ -53,7 +55,8 @@ export function HubRecentCard({
   onReveal,
   onRemoveFromHome,
   favourite,
-  onToggleFavourite
+  onToggleFavourite,
+  health
 }: HubRecentCardProps): React.JSX.Element {
   const kind = recentKind(recentMeta, file) as HomePreviewKind
   const [recording, setRecording] = useState(false)
@@ -156,6 +159,11 @@ export function HubRecentCard({
           <span className="hub-kind-badge" style={{ '--hub-kind': KIND_COLOR[recentKind(recentMeta, file)] } as React.CSSProperties}>
             {/\.montage\.json$/i.test(file) ? RECENT_KIND_LABEL[recentKind(recentMeta, file)] : baseName(file).split('.').pop()?.toUpperCase() ?? ''}
           </span>
+          {health && (
+            <span className={`hub-health-badge tone-${health.tone}`} data-hub="health-badge" data-tone={health.tone}>
+              {health.tone === 'ok' ? `✓ ${health.label}` : `⚠ ${health.label}`}
+            </span>
+          )}
         </span>
         <span className="hub-recent-name">{stem(file)}</span>
         <span className="hub-recent-meta">{recentMetaLine(recentMeta, file, Date.now())}</span>

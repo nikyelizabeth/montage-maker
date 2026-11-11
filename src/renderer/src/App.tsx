@@ -77,6 +77,8 @@ import type { StripSave } from '../../shared/statusStrip'
 import { HubView } from './components/HubView'
 import { rememberTodayStep, type TodayStepEntry } from './store/todaySteps'
 import { nextStepInputFromProject, projectNextStep } from '../../shared/projectNextStep'
+import { recordEditMs } from './store/weekEditTime'
+import { applyResumePosition, requestResumeAfterOpen, snapshotResumePosition, takePendingResume } from './store/homeResume'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
 import { runDetachedUiCommand, type DetachedUiDeps } from './components/appDetachedUiRun'
 import { resolveAppGate } from './store/appGate'
@@ -485,6 +487,41 @@ export default function App(): React.JSX.Element {
     else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
   }, [unlocked])
   unlockedRef.current = unlocked
+
+  // Home Round 4: accumulate real edit time while unlocked with a project open (never invent offline).
+  useEffect(() => {
+    if (!unlocked || !doc.filePath) return
+    const profileName = profile?.displayName ?? null
+    const tick = window.setInterval(() => recordEditMs(profileName, 15_000), 15_000)
+    return () => window.clearInterval(tick)
+  }, [unlocked, doc.filePath, profile?.displayName])
+  // Snapshot resume position when arriving on Home; apply pending seek after Continue-at.
+  useEffect(() => {
+    if (view === 'home' && doc.filePath && unlocked) {
+      snapshotResumePosition(
+        profile?.displayName ?? null,
+        doc.filePath,
+        parseWorkspaceMode(settings?.ui.workspaceMode),
+        project.music,
+        project.render?.fps ?? 30
+      )
+    }
+  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps -- snapshot once on navigation to home
+  useEffect(() => {
+    if (view !== 'montage' || !doc.filePath || !unlocked) return
+    if (!takePendingResume(doc.filePath)) return
+    const kind = parseWorkspaceMode(settings?.ui.workspaceMode)
+    const profileName = profile?.displayName ?? null
+    const file = doc.filePath
+    let tries = 0
+    const id = window.setInterval(() => {
+      tries++
+      void applyResumePosition(profileName, file, kind).then((ok) => {
+        if (ok || tries >= 20) window.clearInterval(id)
+      })
+    }, 250)
+    return () => window.clearInterval(id)
+  }, [view, doc.filePath, unlocked, settings?.ui.workspaceMode, profile?.displayName])
 
   const libraryOpen = security?.sections.library.on !== true || security.sections.library.open
   const jobsOpen = security?.sections.jobs.on !== true || security.sections.jobs.open
@@ -2077,10 +2114,23 @@ export default function App(): React.JSX.Element {
           onRevealRecent={(f) => void window.api.showItem(f)}
           onAddFromComputer={() => void runCommand('file.open')}
           continueName={hubContinueName(doc.filePath, doc.dirty, media.length, audio.length, projectName)}
+          continueFile={doc.filePath}
           continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
-          onContinue={() => openPage('montage')}
+          onContinue={(atStored) => {
+            if (doc.filePath) {
+              snapshotResumePosition(
+                profile?.displayName ?? null,
+                doc.filePath,
+                parseWorkspaceMode(settings?.ui.workspaceMode),
+                project.music,
+                project.render?.fps ?? 30
+              )
+              requestResumeAfterOpen(doc.filePath, !!atStored)
+            }
+            openPage('montage')
+          }}
           userName={profile?.displayName ?? null}
-          jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j) }))}
+          jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j), finishedAt: j.finishedAt, type: j.type }))}
           todayLive={
             doc.filePath
               ? (() => {
@@ -2105,6 +2155,7 @@ export default function App(): React.JSX.Element {
               : null
           }
           onOpenToday={(row) => {
+            requestResumeAfterOpen(row.file, true)
             if (doc.filePath && row.file === doc.filePath) {
               if (row.focus?.kind === 'comp') switchStudio('music')
               else openPage('montage')

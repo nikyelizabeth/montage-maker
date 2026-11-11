@@ -15,25 +15,37 @@ import { todayRowsFor, type TodayStepEntry } from '../src/renderer/src/store/tod
 const hub = readFileSync('src/renderer/src/components/HubView.tsx', 'utf8')
 const layoutSrc = readFileSync('src/shared/homeLayout.ts', 'utf8')
 
-test('registry: Today + Storage are hideable Home boxes', () => {
+test('registry: Today + Storage + Week are hideable Home boxes', () => {
   assert.ok(HOME_SIDE_BOXES.includes('side:storage'))
   assert.equal(HOME_BOX_LABEL.today, 'Today card')
+  assert.equal(HOME_BOX_LABEL.week, 'This week summary')
   assert.equal(HOME_BOX_LABEL['side:storage'], 'Storage (sidebar)')
   assert.ok(layoutSrc.includes("'today'"))
+  assert.ok(layoutSrc.includes("'week'"))
   let l = defaultHomeLayout()
   assert.ok(visibleSideBoxes(l).includes('side:storage'))
   assert.equal(isBoxHidden(l, 'today'), false)
+  assert.equal(isBoxHidden(l, 'week'), false)
   l = toggleBoxHidden(l, 'today')
   assert.equal(isBoxHidden(l, 'today'), true)
+  l = toggleBoxHidden(l, 'week')
+  assert.equal(isBoxHidden(l, 'week'), true)
   l = repairHomeLayout(l)
   assert.ok(l.hiddenBoxes.includes('today'))
+  assert.ok(l.hiddenBoxes.includes('week'))
 })
 
-test('HubView: Today card empty state + keyboard-reachable rows + Storage confirm clear', () => {
+test('HubView: Today + week + resume + health + pinned tools surfaces', () => {
   assert.match(hub, /data-hub="today"/)
   assert.match(hub, /data-hub="today-empty"/)
   assert.match(hub, /data-hub="today-row"/)
   assert.match(hub, /data-hub="side-storage"/)
+  assert.match(hub, /data-hub="week"/)
+  assert.match(hub, /data-hub="continue-at"/)
+  assert.match(hub, /data-hub="health-badge"/)
+  assert.match(hub, /data-hub="pinned-tools"/)
+  assert.match(hub, /data-hub="tool-pin"/)
+  assert.doesNotMatch(hub, /data-hub="mode-badge"/)
   assert.match(hub, /window\.confirm\(CLEAR_CONFIRM/)
   assert.match(hub, /clearHomeStorage/)
   assert.match(hub, /Never deletes source media|never deletes source media/i)
@@ -41,6 +53,7 @@ test('HubView: Today card empty state + keyboard-reachable rows + Storage confir
   assert.match(store, /window\.api\.storage\.clear/)
   assert.match(store, /window\.api\.storage\.info/)
   assert.match(hub, /data-hub-box="today"/)
+  assert.match(hub, /data-hub-box="week"/)
   // Rows are real <button> elements (keyboard reachable).
   assert.match(hub, /className="hub-today-row"/)
   assert.match(hub, /type="button"/)
