@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) DAW-GAP-MT1 cp1+cp2
-Done: cp1 (own code, DEPENDENCIES + THIRD-PARTY-AUDIO rows), cp2 (Loudness.h M/S/I/LRA/TP + MeterTap.h master tap; mm-loudness-test ALL PASSED)
-Next action: cp3 protocol (loudnessTap/loudnessRead, protocol 11, `loudness` in meters event, drops), then cp4 QUIET soak analysis-on @128.
+Last commit: (this commit) DAW-GAP-MT1 cp3 (cp1+cp2 = c20b1bd3)
+Done: cp1 (own code, DEPENDENCIES + THIRD-PARTY-AUDIO rows), cp2 (Loudness.h M/S/I/LRA/TP + MeterTap.h master tap; mm-loudness-test ALL PASSED), cp3 (protocol 11 loudnessTap/Read/Reset, `loudness` in meters, drops counted; audioLoudnessNative flood test passes)
+Next action: cp4 QUIET soak analysis-on @128 (mm-rt-test soakbuf option `loudness`), then full npm test + build, report.
 Failing: none
 Files in progress (uncommitted): none
 

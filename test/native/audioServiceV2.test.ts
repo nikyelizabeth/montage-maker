@@ -1014,6 +1014,7 @@ test('measureRoundTrip (DAW-ASIO2c): null device with a simulated cable measures
     try {
       await v9.hello(9)
       assert.match(String((await v9.req({ type: 'measureRoundTrip' })).error), /needs protocol 10/)
+      assert.match(String((await v9.req({ type: 'loudnessRead' })).error), /needs protocol 11/) // DAW-GAP-MT1
     } finally {
       await v9.close()
     }

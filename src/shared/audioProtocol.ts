@@ -21,8 +21,9 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version7 adds retry-safe MIDI input leases/acknowledgements; version6 peers retain prior requests.
  * Version9 (DAW-ASIO2) adds `deviceControlPanel` (the open ASIO driver's own settings window).
  * Version10 (DAW-ASIO2c) adds `measureRoundTrip` (§5) and the optional `outputChannelStart` of `openDevice` (§4).
+ * Version11 (DAW-GAP-MT1) adds `loudnessTap` / `loudnessRead` / `loudnessReset` and the optional `loudness` object of `meters`.
  */
-export const PROTOCOL_VERSION = 10
+export const PROTOCOL_VERSION = 11
 /** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
 export const ROUND_TRIP_CHUNK_FRAMES = 8000
 /** Test hook: the largest simulated cable delay of `openNullDevice` (`loopbackDelayFrames`). */
@@ -165,6 +166,75 @@ export type AudioRequest =
    */
   | { type: 'tunerTap'; id: number; on: boolean }
   | { type: 'tunerRead'; id: number; frames: number }
+  /**
+   * DAW-GAP-MT1 master loudness (protocol 11). `loudnessTap {on}` lets the audio thread copy its final output into a ring that
+   * the service's control thread analyses (BS.1770-4: momentary, short-term, integrated, LRA, true peak); `on` starts a new
+   * measurement. `loudnessRead` and `loudnessReset` (new measurement, tap stays on) reply with a {@link LoudnessReading};
+   * while the tap is on every `meters` event carries the same object as `loudness`.
+   */
+  | { type: 'loudnessTap'; id: number; on: boolean }
+  | { type: 'loudnessRead'; id: number }
+  | { type: 'loudnessReset'; id: number }
+
+/**
+ * DAW-GAP-MT1 loudness reading. LUFS / LU / dB values; `null` = nothing measurable yet (silence, or not enough audio for the
+ * window or the gates). Peaks are the maxima since the last reset. `drops` / `droppedFrames`: blocks the audio thread could not
+ * copy because the analysis fell behind (that audio is missing from the measurement; never affects playback).
+ */
+export interface LoudnessReading {
+  on: boolean
+  sampleRate: number
+  oversampling: number
+  momentary: number | null
+  shortTerm: number | null
+  integrated: number | null
+  lra: number | null
+  momentaryMax: number | null
+  shortTermMax: number | null
+  truePeakL: number | null
+  truePeakR: number | null
+  samplePeakL: number | null
+  samplePeakR: number | null
+  frames: number
+  drops: number
+  droppedFrames: number
+}
+
+/** Validates the `loudness` object of a `meters` event or a loudness reply; anything malformed gives null (never throws). */
+export function sanitizeLoudness(v: unknown): LoudnessReading | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const o = v as Record<string, unknown>
+  const level = (k: string, lo: number, hi: number): number | null | undefined => {
+    const x = o[k]
+    if (x === null || x === undefined) return null
+    return typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? x : undefined
+  }
+  const count = (k: string): number | undefined => {
+    const x = o[k]
+    return typeof x === 'number' && Number.isInteger(x) && x >= 0 ? x : undefined
+  }
+  if (typeof o['on'] !== 'boolean') return null
+  const out: Record<string, unknown> = { on: o['on'] }
+  for (const k of ['sampleRate', 'oversampling', 'frames', 'drops', 'droppedFrames']) {
+    const c = count(k)
+    if (c === undefined) return null
+    out[k] = c
+  }
+  for (const k of ['momentary', 'shortTerm', 'integrated', 'momentaryMax', 'shortTermMax']) {
+    const x = level(k, -200, 50)
+    if (x === undefined) return null
+    out[k] = x
+  }
+  const lra = level('lra', 0, 200)
+  if (lra === undefined) return null
+  out['lra'] = lra
+  for (const k of ['truePeakL', 'truePeakR', 'samplePeakL', 'samplePeakR']) {
+    const x = level(k, -400, 100)
+    if (x === undefined) return null
+    out[k] = x
+  }
+  return out as unknown as LoudnessReading
+}
 
 export type RecMonitor = 'off' | 'software'
 export const REC_MONITORS: readonly RecMonitor[] = ['off', 'software']
@@ -244,8 +314,9 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+const V11_TYPES = new Set(['loudnessTap', 'loudnessRead', 'loudnessReset'])
 const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
 /** DAW-D16b: longest real-time bounce the service arms (30 minutes at the highest rate). */
 export const MAX_BOUNCE_SAMPLES = 1800 * 384000
@@ -457,7 +528,10 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   recSinkRead: ['track'],
   recPull: ['track', 'frames'],
   tunerTap: ['on'],
-  tunerRead: ['frames']
+  tunerRead: ['frames'],
+  loudnessTap: ['on'],
+  loudnessRead: [],
+  loudnessReset: []
 }
 const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus'])
 export const MAX_OFFLINE_EVENTS = 256
@@ -632,6 +706,11 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return typeof m['on'] === 'boolean' ? null : bad('bad tuner flag')
     case 'tunerRead':
       return whole(m['frames'], 1, MAX_TUNER_READ_FRAMES) ? null : bad('frames out of range')
+    case 'loudnessTap':
+      return typeof m['on'] === 'boolean' ? null : bad('bad loudness flag')
+    case 'loudnessRead':
+    case 'loudnessReset':
+      return null
     case 'loadClip':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')

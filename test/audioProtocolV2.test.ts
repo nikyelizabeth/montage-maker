@@ -19,7 +19,7 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 10)
+  assert.equal(PROTOCOL_VERSION, 11)
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
@@ -29,7 +29,8 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(negotiateVersion(8), 8)
   assert.equal(negotiateVersion(9), 9)
   assert.equal(negotiateVersion(10), 10)
-  assert.equal(negotiateVersion(11), 10)
+  assert.equal(negotiateVersion(11), 11)
+  assert.equal(negotiateVersion(12), 11)
   // DAW-ASIO2c (v10): measureRoundTrip (optional read offset) and the null device's simulated loopback cable.
   assert.equal(requiredVersion('measureRoundTrip'), 10)
   assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1 }).ok, true)

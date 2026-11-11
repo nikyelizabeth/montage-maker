@@ -83,7 +83,7 @@ test('device state: controlPanel and asioFallback are read defensively', () => {
 })
 
 test('protocol 9: deviceControlPanel takes no fields', () => {
-  assert.equal(PROTOCOL_VERSION, 10)
+  assert.equal(PROTOCOL_VERSION, 11)
   assert.equal(requiredVersion('deviceControlPanel'), 9)
   assert.equal(validateRequest({ type: 'deviceControlPanel', id: 1 }).ok, true)
   assert.equal(validateRequest({ type: 'deviceControlPanel', id: 1, path: 'x' }).ok, false)

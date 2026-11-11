@@ -20,6 +20,7 @@
 #include <tlhelp32.h>
 
 #include "RtEngine.h"
+#include "Loudness.h"
 #include "RtThread.h"
 #include "OfflineRender.h"
 #include "RecEngine.h"
@@ -48,7 +49,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 10;
+constexpr int kProtocolVersion = 11; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -88,6 +89,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "loudnessTap" || t == "loudnessRead" || t == "loudnessReset") return 11;
     if (t == "measureRoundTrip") return 10;
     if (t == "deviceControlPanel") return 9;
     if (t == "bounceArm" || t == "bounceRead") return 8;
@@ -484,6 +486,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "recSinkRead") return "track";
     if (t == "recPull") return "track,frames";
     if (t == "tunerTap") return "on";
+    if (t == "loudnessTap") return "on"; // DAW-GAP-MT1 (protocol 11)
+    if (t == "loudnessRead" || t == "loudnessReset") return "";
     if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
@@ -940,6 +944,13 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         out.armed = (bool) obj->getProperty ("on");
         return true;
     }
+    if (t == "loudnessTap")
+    {
+        if (! obj->getProperty ("on").isBool()) { error = "bad loudness flag"; return false; }
+        out.armed = (bool) obj->getProperty ("on");
+        return true;
+    }
+    if (t == "loudnessRead" || t == "loudnessReset") return true;
     if (t == "tunerRead")
     {
         if (! intIn (obj->getProperty ("frames"), 1, 4096, out.frames)) { error = "frames out of range"; return false; }
@@ -1603,6 +1614,75 @@ public:
         return o;
     }
 
+    // ---- DAW-GAP-MT1: master loudness (control thread only) ----
+    // The audio thread copies its final output into rt->masterTap; here (tick / loudnessRead) the copy is drained into the
+    // BS.1770 meter. Nothing of this runs on the audio thread.
+    mmloud::Meter loud;
+    std::vector<float> loudBuf;
+    bool loudOn = false;
+    uint64_t loudDropsBase = 0, loudDroppedBase = 0; // tap counters at the last reset
+
+    void loudnessReset()
+    {
+        if (rt == nullptr) return;
+        rt->masterTap.clear();
+        loud.prepare (rt->sampleRate());
+        loudDropsBase = rt->masterTap.drops.load();
+        loudDroppedBase = rt->masterTap.droppedFrames.load();
+    }
+
+    void loudnessTap (bool on)
+    {
+        if (rt == nullptr || on == loudOn) return;
+        if (on)
+        {
+            if (loudBuf.empty()) loudBuf.assign (2 * 8192, 0.0f);
+            rt->enableMasterTap (true); // allocates the ring on first use (control thread)
+            loudnessReset();
+        }
+        else rt->enableMasterTap (false);
+        loudOn = on;
+    }
+
+    // Bounded per call: at most the ring's size is drained, so a tick never spins on a producer that keeps writing.
+    void drainLoudness()
+    {
+        if (! loudOn || rt == nullptr) return;
+        if (rt->sampleRate() != loud.sampleRate()) loudnessReset(); // the device changed rate: a new measurement
+        for (uint32_t total = 0; total < mmrt::MeterTap::kFrames;)
+        {
+            const int n = rt->masterTap.read (loudBuf.data(), 8192);
+            if (n <= 0) break;
+            loud.process (loudBuf.data(), n);
+            total += (uint32_t) n;
+        }
+    }
+
+    juce::var loudnessJson()
+    {
+        drainLoudness();
+        auto o = makeObject();
+        const auto num = [] (double v) { return std::isfinite (v) ? juce::var (std::round (v * 1000.0) / 1000.0) : juce::var(); }; // -inf (silence) = null
+        const auto r = loud.read();
+        put (o, "on", loudOn);
+        put (o, "sampleRate", (int) std::lround (loud.sampleRate()));
+        put (o, "oversampling", loud.oversampling());
+        put (o, "momentary", num (r.momentary));
+        put (o, "shortTerm", num (r.shortTerm));
+        put (o, "integrated", num (r.integrated));
+        put (o, "lra", num (r.lra));
+        put (o, "momentaryMax", num (r.momentaryMax));
+        put (o, "shortTermMax", num (r.shortTermMax));
+        put (o, "truePeakL", num (mmloud::dbOf (r.truePeak[0])));
+        put (o, "truePeakR", num (mmloud::dbOf (r.truePeak[1])));
+        put (o, "samplePeakL", num (mmloud::dbOf (r.samplePeak[0])));
+        put (o, "samplePeakR", num (mmloud::dbOf (r.samplePeak[1])));
+        put (o, "frames", (juce::int64) r.frames);
+        put (o, "drops", (juce::int64) (rt != nullptr ? rt->masterTap.drops.load() - loudDropsBase : 0));
+        put (o, "droppedFrames", (juce::int64) (rt != nullptr ? rt->masterTap.droppedFrames.load() - loudDroppedBase : 0));
+        return o;
+    }
+
     // Test hook: what the memory sink holds for one track (frames, FNV-1a over the float bits, peak).
     juce::var recSinkRead (int ti)
     {
@@ -2135,6 +2215,7 @@ public:
     void tick (HANDLE h)
     {
         logRtState();
+        drainLoudness(); // DAW-GAP-MT1: keep the measurement going on any clock (device, null, fallback)
         pollMidiInputs();
         const auto midiNow = juce::Time::getMillisecondCounterHiRes();
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
@@ -2177,6 +2258,7 @@ public:
                     }
                     m.getDynamicObject()->setProperty ("tracks", list);
                 }
+                if (loudOn) put (m, "loudness", loudnessJson()); // DAW-GAP-MT1 (protocol 11), only while the tap is on
                 sendJson (h, eventMsg ("meters", m));
             }
             if (device != nullptr && now - lastStats > 250)
@@ -3349,6 +3431,18 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "tunerRead")
             reply = replyOk (req.id, engine.tunerRead (req.frames));
+        else if (req.type == "loudnessTap") // DAW-GAP-MT1
+        {
+            engine.loudnessTap (req.armed);
+            reply = replyOk (req.id, engine.loudnessJson());
+        }
+        else if (req.type == "loudnessRead")
+            reply = replyOk (req.id, engine.loudnessJson());
+        else if (req.type == "loudnessReset")
+        {
+            engine.loudnessReset();
+            reply = replyOk (req.id, engine.loudnessJson());
+        }
         else if (req.type == "recSinkRead")
         {
             if (! engine.testHooks) reply = replyError (req.id, "test hooks are off");

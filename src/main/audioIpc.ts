@@ -5,6 +5,7 @@
 import { app } from 'electron'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
+import { sanitizeLoudness } from '../shared/audioProtocol'
 import { findMeasured } from '../shared/audioRoundTrip'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../shared/screenNote'
@@ -60,7 +61,9 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
         else broadcast('audio:state', undefined)
       } else if (e.name === 'meters') {
         const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
-        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']) })
+        // DAW-GAP-MT1: `loudness` only while the service's loudness tap is on (no UI consumer yet: MT2 scopes).
+        const loudness = sanitizeLoudness(e.data['loudness'])
+        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']), ...(loudness ? { loudness } : {}) })
       }
     }
   }))
