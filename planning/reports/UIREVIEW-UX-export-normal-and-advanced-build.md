@@ -15,5 +15,10 @@ Unchanged (review-only task, no product change).
 ## Next
 Re-run this review after 3511c lands with its shots report. No fix task queued (nothing to fix yet). Per CURRENT-RULES, a second `waiting` moves this task to queue-hold; the manager re-queues it when 3511c is done.
 
+## Session 2 (2026-11-11, claude-opus): still waiting
+- `planning/queue/3511c-UX-export-normal-and-advanced-build.md` line 3: `Status: queued` (unchanged).
+- `planning/reports/UX-export-normal-and-advanced-build.md`: still does not exist (Glob: no files).
+- This is the second `waiting` on this task: per CURRENT-RULES (manager 2026-11-10 12:18) the runner moves it to queue-hold; the manager re-queues it once 3511c is done.
+
 ## Dirty paths on entry (not committed by this task)
 Many planning/ paths were already modified/deleted in the worktree (shots, reports, CODEX-TASK-C, CURRENT-RULES etc.); left untouched.

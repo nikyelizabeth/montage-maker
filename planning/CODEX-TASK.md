@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: 88996345 UX-export-normal-and-advanced: export goals resolve through the 3495u2 codec backend registry
-Done: none (Result: waiting)
-Next action: wait until 3511c UX-export-normal-and-advanced-build is done with its shots report, then run checkpoints 1-4.
+﻿## STATE (updated 2026-11-11 session 2 by claude-opus)
+Last commit: a7563888 UIREVIEW-UX-export-normal-and-advanced-build: waiting
+Done: none (Result: waiting, second time -> queue-hold by runner)
+Next action: wait until 3511c UX-export-normal-and-advanced-build (still Status: queued, no shots report) is done, then run checkpoints 1-4.
 Failing: none
 Files in progress (uncommitted): none
 
