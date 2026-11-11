@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-11T07:20 by claude-opus)
-Last commit: (this commit) cp4 re-measure + report
-Done: cp1, cp2, cp3, cp4 (bench -35 % wall / -29 % CPU bit-identical; full npm test 3773/3770/0; build ok; MAP regenerated; follow-ups 3514nbb + 3514nbb1 queued)
-Next action: none — task done
+﻿## STATE (updated 2026-11-11T15:50Z by claude-opus)
+Last commit: (this commit) PROTO-live-frame-sharing-spout: prototype + measurements + design + licence row + gated follow-up
+Done: prototype built + measured (1080p/4K 60, direct + NT-handle bridge, CPU readback), design LIVE-FRAME-SHARING.md, docs/legal C9, report, follow-up 3514pb (queue-gated)
+Next action: none (task done); 3514pb waits for the manager's helper-process gate
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,33 +10,13 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: PERF-export-shared-compose-deliverables
+Id: PROTO-live-frame-sharing-spout
 Release: 1.6.11
 Lane: A
 Size: medium
-Depends: 3514na (picture stream + planner strategy field)
-Owns: src/main/render.ts (compose stage), src/main/jobs.ts (grouping deliverables of one picture), src/shared/estimate.ts (strategy 'shared'), test/renderShared*.test.ts (new), planning/app/checks/render-proto/, planning/reports
-Must-not-touch: export defaults, project format, encoder args, preview/export parity tests, Export window UI (separate UI task), protected-media rules
-Output: cp1+cp3 commit, 4fe6f78b (cp2), final report commit (see git log)
+Depends: 3514n design (render interface)
+Owns: planning/design/LIVE-FRAME-SHARING.md (new), native prototype under planning/app/checks/spout-proto/ (not shipped), docs/legal entry, planning/reports
+Must-not-touch: shipped app
 
 # Goal
-ADR-004 decision 2 (measured: 4 deliverables of one picture â€” 1080p, 720p small, 9:16 crop, captioned â€” 9.2 s / 79 CPU-s from one
-compose + `split=4` vs 12.3 s / 103 CPU-s as separate exports; every output bit-identical; peak RSS 2.2 GB vs 1.1 GB).
-When one job has several deliverables that share the same composed picture (same scenes, differing only in a per-output
-scale/crop/caption filter, encoder or quality), compose once and feed N encoders in one FFmpeg. Design: RENDER-ARCHITECTURE.md Â§4, Â§5.
-
-# Checkpoints
-1. Grouping (pure): deliverables with equal picture-source key (scene keys before the per-output filter) form one group; others stay
-   separate. Done when: unit test for grouping incl. different layouts (never grouped) and protected + unprotected mix (never grouped).
-2. Shared compose: one ffmpeg, `split=N`, per-output filter + encoder + audio copy, each output `.part` â†’ validated â†’ renamed; any
-   failure falls back to one-after-another for the remaining outputs. Memory guard: `sharedMemMB(n, pixels)` (prototype planner.mjs)
-   â‰¤ 60 % of free memory, else one after another. Done when: decoded-MD5 test shows each shared output equals its separate export.
-3. Planner strategy 'shared' with the plain reason ("N versions are made from one pass over the panels." / low-memory reason). Done when:
-   estimate test covers shared vs low-memory fallback.
-4. Re-measure (graph-bench + one real fixture copied to %TEMP%), full `npm test` + `npm run build` before the last commit, MAP regenerated.
-   A UI task to request several deliverables from the Export window goal list (+ its UIREVIEW file) is written as a follow-up, not built here.
-
-# Manager decisions (already made in 3514n)
-- Hardware encoders: share only when the scheduler grants N sessions (NVENC session limit); else CPU outputs share, hardware ones run alone.
-- Safest fallback is today's path (one after another).
-- No lossless master.
+Owner 2026-11-09 15:15: share Mirage's live picture with OBS / Resolume / TouchDesigner etc. without encoding â€” Spout2 on Windows (BSD-2, verify), Syphon on Mac later. Prototype: send the preview/program output as a Spout sender from the GPU compositor (no CPU copy where possible), measure latency/GPU cost at 1080p/4K 60, receive in OBS (Spout plugin) if installed (install nothing; record what's untested). Audio: plan a synced path (WASAPI loopback / virtual device / NDI later under its licence rules) â€” document options. Deliver design + measured results + recommended release slot (Live Studio). Also note NDI (already planned with licence rules) and how it relates.

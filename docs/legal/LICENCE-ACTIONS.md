@@ -49,6 +49,7 @@ Sort order = risk for the **next public release** (see `planning/legal/PUBLIC-DI
 | C6 | Smart remux / OTIO / publishing plans | 3514f/g/h — capability work after legal matrix review. |
 | C7 | macOS/Linux binary re-audit | This SBOM probed Windows ffmpeg/ffprobe/Electron DLL; other OS artifacts need the same treatment before those releases. |
 | C8 | Refresh `npm run sbom -- --check` + DEPENDENCIES on every PQ-8 | Already a release habit; keep CycloneDX + this legal SBOM in sync. |
+| C9 | Live frame sharing: Spout2 / Syphon / NDI (PROTO-live-frame-sharing-spout, 2026-11-11) | Nothing shipped. Prototype is clean-room (no Spout code). Spout2 (Lynn Jarvis, GitHub leadedge/Spout2) is published under BSD-2-Clause per its repository; **verify the licence file of the exact tag before vendoring SpoutDX**, then add a DEPENDENCIES/SBOM row and keep its copyright + licence text in notices. "Spout" name/logo use: no trademark terms found in the repository — check before using the logo. Syphon (macOS, later) is BSD-style; verify the same way. NDI is a proprietary SDK with redistribution, attribution and trademark terms: stays licence-gated (LIVE22-NDI) and is never bundled without that review. See [planning/design/LIVE-FRAME-SHARING.md](../../planning/design/LIVE-FRAME-SHARING.md). |
 
 ---
 
