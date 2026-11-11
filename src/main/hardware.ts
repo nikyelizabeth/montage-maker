@@ -7,7 +7,7 @@ import { FFMPEG, FFPROBE, runCapture } from './ffmpeg'
 import { readAppJson, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
 import { CPU_ENCODER, type CodecTest, type EncoderRef, type GpuInfo, type GpuVendor, type HardwareInfo } from '../shared/perf'
-import { codecEncoders, EXPORT_FORMATS, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
+import { codecEncoders, EXPORT_FORMATS, formatTestId, resolveBuildProfile, type BuildProfileId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
 import { audioOut, av1CpuOrder, containerArgs, formatEncodeArgs, getAv1CpuEncoder, pickAv1CpuEncoder, PROBE_NAMES, qsvDeviceArgs, setAv1CpuEncoder } from './encoders'
 import { parseEncoderList } from '../shared/codecBackends'
 import { defaultAudio, MIX_SOURCE, probeCodec } from '../shared/audioQuality'
@@ -510,6 +510,17 @@ interface CacheFile {
   formats?: { version: number; tests: FormatTest[]; encoders?: string[] }
 }
 
+/**
+ * Cache key of the capability tests. A public-safe build adds its profile, so it never reuses a private build's encoder
+ * list or format results from the same user data (same FFmpeg version string, different encoders). The private key is
+ * exactly the one used before profiles existed (no forced re-test).
+ */
+export function hardwareCacheKey(ffmpegVersion: string, fake: string[], gpus: GpuInfo[], profile: BuildProfileId): string {
+  const parts: unknown[] = [ffmpegVersion, [...fake].sort(), gpus.map((g) => [g.name, g.vendorId, g.deviceId, g.driverVersion, g.status])]
+  if (profile !== 'private') parts.push(profile)
+  return createHash('sha1').update(JSON.stringify(parts)).digest('hex')
+}
+
 /** Detects hardware and runs (or reuses) capability tests. `force` re-tests even when nothing changed. */
 export function detectHardware(force = false): Promise<void> {
   if (detecting) return detecting
@@ -542,9 +553,7 @@ export function detectHardware(force = false): Promise<void> {
     const nvidiaSmi = gpus.some((g) => g.vendor === 'nvidia') ? await hasNvidiaSmi() : false
     update({ ffmpegVersion, gpus, gpuQueryError: error, nvidiaSmi, testMode: fake.size ? `Simulated hardware for testing: ${[...fake].join(', ')}` : undefined })
 
-    const key = createHash('sha1')
-      .update(JSON.stringify([ffmpegVersion, [...fake].sort(), gpus.map((g) => [g.name, g.vendorId, g.deviceId, g.driverVersion, g.status])]))
-      .digest('hex')
+    const key = hardwareCacheKey(ffmpegVersion, [...fake], gpus, resolveBuildProfile())
     const cached = force ? null : await readAppJson<CacheFile>('hwcache').catch(() => null)
     if (cached && cached.key === key && Array.isArray(cached.tests)) {
       update({ tests: cached.tests, testedAt: cached.testedAt, fromCache: true, state: 'ready' })

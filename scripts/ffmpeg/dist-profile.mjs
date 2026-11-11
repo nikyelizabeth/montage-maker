@@ -51,6 +51,16 @@ export function buildConfigFor(build, profile) {
  * Paths inside an unpacked package that must not exist in public-safe (the npm static FFmpeg binaries), relative to
  * the resources folder. Checked after packaging.
  */
+/**
+ * Entries of an `app.asar` listing (`@electron/asar` listPackage) that are npm static FFmpeg/FFprobe binaries — packed
+ * binaries are still distributed even though they cannot run from inside the archive. Pure; used after packaging.
+ */
+export function leakedAsarBinaries(listing) {
+  return listing
+    .map((p) => String(p).replace(/\\/g, '/'))
+    .filter((p) => /\/node_modules\/ffmpeg-static\/ffmpeg(\.exe)?$/.test(p) || /\/node_modules\/ffprobe-static\/bin\/.+\/ffprobe(\.exe)?$/.test(p))
+}
+
 export const FORBIDDEN_PUBLIC_SAFE_PATHS = [
   'app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe',
   'app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg',

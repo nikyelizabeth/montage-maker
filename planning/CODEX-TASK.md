@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-10T17:30 by claude-opus)
-Last commit: (this commit) cp5 compliance manifest
-Done: cp2 (842056fa), cp3 partial (8c379d40, lossless temp only), cp1 (485b5d23; real binary blocked), cp5
-Next action: cp4 export harness per backend (test/exportBackends.test.ts), then cp6 full test/build/MAP/report
+Last commit: (this commit) cp4 harness + QA fixes + report
+Done: cp2 (842056fa), cp3 partial (8c379d40, lossless temp only), cp1 (485b5d23; real binary blocked), cp5 (cd3db2c8), cp4, cp6
+Next action: none here; remainder in planning/queue/3495u2c-ARCH-codec-public-safe-segments-and-binary.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: ARCH-codec-backends-packaging-and-wiring

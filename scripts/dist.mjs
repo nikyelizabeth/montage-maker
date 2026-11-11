@@ -12,7 +12,7 @@ import { execSync } from 'node:child_process'
 import { existsSync, writeFileSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { buildConfigFor, distProfile, ffmpegDirFor, FORBIDDEN_PUBLIC_SAFE_PATHS } from './ffmpeg/dist-profile.mjs'
+import { buildConfigFor, distProfile, ffmpegDirFor, FORBIDDEN_PUBLIC_SAFE_PATHS, leakedAsarBinaries } from './ffmpeg/dist-profile.mjs'
 
 const modeArg = process.argv[2]
 const mode = modeArg === 'stable' ? 'stable' : modeArg === 'private-dev' ? 'private-dev' : 'dev'
@@ -117,6 +117,14 @@ if (profile === 'public-safe') {
   const resources = join(outDir, 'win-unpacked', 'resources')
   run(`node scripts/ffmpeg/audit.mjs --profile public-safe --os win ${join(resources, 'ffmpeg')}`)
   const leaked = FORBIDDEN_PUBLIC_SAFE_PATHS.filter((p) => existsSync(join(resources, p)))
+  // Packed (not unpacked) binaries are distributed too: list app.asar itself. No asar reader = refuse (fail closed).
+  try {
+    const { listPackage } = await import('@electron/asar')
+    leaked.push(...leakedAsarBinaries(listPackage(join(resources, 'app.asar'), {})).map((p) => `app.asar${p}`))
+  } catch (err) {
+    console.error(`public-safe: could not list app.asar (${err.message}); refusing.`)
+    process.exit(1)
+  }
   if (leaked.length) {
     console.error(`public-safe: the package still contains ${leaked.join(', ')}. Not published.`)
     process.exit(1)
