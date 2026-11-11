@@ -157,3 +157,148 @@ All five encode and decode in the shipped binary. Single-threaded PNG/TIFF/EXR e
 
 Opus-in-MP4 muxes fine; **playback compatibility (Films & TV, browsers, phones, social platforms) was not
 tested** and the owner re-scope says it must never be presented as a normal MP4.
+3514ec update: Opus-, MP3- and FLAC-in-MP4 open, play and decode in VLC 3 and in Electron 45.2.3 / Chromium 156
+(`<audio>` + `decodeAudioData`); see §8. Films & TV, phones and social platforms are still untested.
+
+## 7. Long-form runs, 120 s, quiet PC (3514ec, measured 2026-11-11)
+
+Task: RESEARCH-codec-alternatives-sources-and-interop CP4. **Quiet-mode note:** `planning/QUIET` was present
+(left over from the DAW-ASIO2b run), lane B idle since 02:27 and lane C idle since 02:04 (their `LANE-*-IDLE`
+stamps), no build or test ran in lane A during the runs. GPU load from other desktop apps was not checked.
+The task asks for 2–5 min; 120 s was used so each run fits the 10-minute command limit.
+
+Method change: `--direct` encodes straight from the live `lavfi` source (an FFV1 reference file would be
+9 GB at 1080p and ~35 GB at 4K), so **no SSIM/PSNR** in this section (quality is in §1–3). The "source only"
+row is what generating `testsrc2 + noise` costs alone; every encode row includes that cost. 4K masters use
+`--sink null` (encoder speed only, no file, no decode row).
+
+```
+npm run codec:bench -- --set pro1080 --direct --seconds 120 --only "DNxHR HQX|FFV1" --tag masters
+npm run codec:bench -- --set video1080 --direct --seconds 120 --only "libx264 crf18|h264_nvenc|av1_nvenc" --tag delivery
+npm run codec:bench -- --set pro1080 --size 3840x2160 --direct --sink null --seconds 120 --only "DNxHR HQX" --tag masters-dnxhr
+npm run codec:bench -- --set pro1080 --size 3840x2160 --direct --sink null --seconds 120 --only "FFV1" --tag masters-ffv1
+npm run codec:bench -- --set video4k --direct --seconds 120 --only "h264_nvenc|av1_nvenc" --tag delivery-nvenc
+npm run codec:bench -- --set video4k --direct --seconds 120 --only "libx264 crf18" --tag delivery-x264
+```
+
+| Row | Size | Encode fps | x realtime | Mbit/s | File (120 s) | Decode fps |
+|---|---|---|---|---|---|---|
+| source only (4:4:4 10-bit, pro sets) | 1080p30 | 331 | 11.0 | — | — | — |
+| DNxHR HQX 10-bit 422 (master) | 1080p30 | **87.2** | 2.91 | 220 | 3.3 GB | 735 |
+| FFV1 v3 422 10-bit (archive master) | 1080p30 | **55.2** | 1.84 | 575 | 8.6 GB | 80 |
+| source only (4:2:0 10-bit, delivery sets) | 1080p30 | 688 | 22.9 | — | — | — |
+| H.264 libx264 crf18 medium | 1080p30 | 39.2 | 1.31 | 89.6 | 1.3 GB | 419 |
+| H.264 h264_nvenc p5 cq19 | 1080p30 | **319** | 10.6 | 16.0 | 240 MB | 697 |
+| AV1 av1_nvenc p5 cq28 | 1080p30 | **353** | 11.8 | 10.2 | 154 MB | 71 |
+| source only (4:4:4 10-bit) | 4K30 | 80 | 2.67 | — | — | — |
+| DNxHR HQX 10-bit 422, null sink | 4K30 | 22.9 | 0.76 | — | (~13 GB est.) | — |
+| FFV1 v3 422 10-bit, null sink | 4K30 | 14.3 | 0.48 | — | (~35 GB est.) | — |
+| source only (4:2:0 10-bit) | 4K30 | 109 | 3.64 | — | — | — |
+| H.264 libx264 crf18 medium | 4K30 | 9.6 | 0.32 | 348 | 5.2 GB | 108 |
+| H.264 h264_nvenc p5 cq19 | 4K30 | 76.9 | 2.56 | 94.9 | 1.4 GB | 127 |
+| AV1 av1_nvenc p5 cq28 | 4K30 | 77.3 | 2.58 | 30.1 | 451 MB | **23.8** |
+
+Findings:
+- **The short runs in §1–3 understate fast encoders.** There every encoder reads the FFV1 reference, and
+  FFV1 decodes at only 61–80 fps at 1080p. In long-form direct mode DNxHR HQX runs at 87 fps (§1: 24.5),
+  h264_nvenc at 319 fps (§2 short: 52) and av1_nvenc at 353 fps. The ratios between slow encoders (libx264,
+  FFV1) still hold.
+- At 4K the synthetic source alone (80 fps for 4:4:4 10-bit) uses a large share of the budget, so the 4K
+  master numbers are lower bounds. Even so DNxHR HQX at 4K30 is 0.76x realtime and FFV1 0.48x. A 3-minute 4K
+  edit master takes about 4 min (DNxHR) or 6 min (FFV1) on this 10-core CPU.
+- 4K delivery: NVENC H.264 and AV1 are both ~2.6x realtime (source-bound). libx264 medium crf18 is 0.32x,
+  so a 3-minute 4K export takes ~9.5 min.
+- **AV1 decode is the bottleneck, as in 3514e.** The shipped FFmpeg decodes 4K AV1 at 23.8 fps (below
+  realtime) because it has only libaom. Re-importing or previewing AV1 at 4K needs dav1d (lane B FFmpeg
+  build) or Chromium (which uses dav1d; §8 shows AV1 plays there).
+- Item 39 (audio-engine headroom while previewing long-GOP H.264 vs a UT Video / DNxHR proxy) was **not
+  measured**. It needs an in-app preview scenario with RT metrics. Moved to follow-up 3514ec2.
+
+## 8. Interoperability: VLC, Chromium (Electron), editors (3514ec, measured 2026-11-11)
+
+```
+npm run codec:bench -- --set pro1080 --seconds 2 --keep <dir>
+npm run codec:bench -- --set video1080 --seconds 2 --only "libx264|h264_nvenc|libx265|av1_nvenc|libaom|realtime cpu-used 8" --keep <dir>
+npm run codec:bench -- --set images --seconds 1 --keep <dir>
+npm run codec:interop -- --dir <dir> --make-extra --tag electron45-proprietary
+```
+
+Script: `planning/app/checks/codec-interop.mjs`. Raw table: `planning/reports/codec-interop-electron45-proprietary.md`.
+`--make-extra` adds clips with 50% alpha everywhere, BT.709-tagged masters and the audio-container matrix.
+Tools: VLC 3 (`C:\Program Files\VideoLAN\VLC`, dummy interface, software decode, scene-filter snapshot),
+Electron 45.2.3 / Chromium 156.0.8078.80 from `node_modules` (isolated temp profile, hidden window,
+`<video>`/`<audio>`/`<img>` + canvas read-back + `decodeAudioData`), and the shipped ffprobe.
+
+**Colour method:** first frame area-averaged to 64x36 and compared with FFmpeg's decode using the BT.709 and
+the BT.601 matrix. Calibration: Chromium on a BT.709-tagged H.264 file is 6.3 from the 709 decode and 13.5
+from the 601 decode, so ~6 is the method's floor and the closer matrix is what counts. VLC's numbers are its
+**snapshot** conversion, which used BT.601 for every YUV file including BT.709-tagged ones. That says
+nothing reliable about what VLC shows on screen.
+
+| Output | VLC 3 | Chromium (Electron 45) | Notes |
+|---|---|---|---|
+| H.264 MP4 (libx264, nvenc, 8-bit 4:2:0) | plays | plays, BT.709 | current delivery |
+| HEVC MP4 (`hvc1`) | plays | **plays**, BT.709 | Chromium uses the platform HEVC decoder on this PC; not guaranteed on PCs without HEVC support |
+| AV1 MP4 (av1_nvenc, libaom) | plays (dav1d) | plays, BT.709 | |
+| VP9 WebM | plays | plays, BT.709 | |
+| H.264 4:2:2 10-bit intra, MKV | plays | plays, BT.709 | |
+| H.264 4:2:2 10-bit intra, MOV (`ai13` tag) | plays, no snapshot | "plays" but the drawn frame is empty (alpha 0) | broken file: also 5.7 dB PSNR in §1. Never ship this combination |
+| ProRes HQ / 4444 MOV (current Edit master) | plays | **no** (DEMUXER_ERROR_NO_SUPPORTED_STREAMS) | |
+| DNxHR SQ/HQ/HQX/444 MOV | plays | **no** | |
+| DNxHR HQ MXF OP1a | plays | **no** (open context failed) | |
+| CineForm 422 / RGB / RGBA MOV | plays (no snapshot for RGB/RGBA) | **no** | |
+| FFV1 MKV | plays | **no** | |
+| UT Video MKV | plays | **no** | |
+| MJPEG MOV | plays | **no** | |
+| QuickTime Animation (qtrle ARGB) MOV | plays | **no** | |
+| PNG 8/16-bit, PNG RGBA | opens | plays (`<img>`), alpha kept (128) | |
+| TIFF 16-bit | opens, no snapshot | **no** (`<img>` decode failed) | |
+| OpenEXR half (RGB, RGBA) | **no** ("Unidentified codec") | **no** | |
+| DPX 10-bit | **no** ("Unidentified codec") | **no** | |
+| AAC M4A | plays | plays + decodeAudioData | |
+| MP3, MP3-in-MP4 | plays | plays + decodeAudioData | |
+| Opus (.opus, WebM, **MP4**) | plays | plays + decodeAudioData | item 26 |
+| FLAC, FLAC-in-MP4 | plays | plays + decodeAudioData | |
+| PCM 24-bit WAV, PCM in MOV | plays | plays + decodeAudioData | |
+| AC-3 | plays (S/PDIF passthrough module) | **no** (open context failed; decodeAudioData fails) | |
+
+Alpha: Chromium keeps alpha for PNG RGBA (128) and **VP9 yuva420p WebM (129)**. That is the app's alpha
+preview proxy, so the alpha path is confirmed. FFmpeg's own native VP9 decoder drops the VP9 alpha (255,
+`yuv420p`). The alpha VP9 clip is drawn with the **BT.601** matrix in Chromium (6.8 vs 13.8 for 709),
+while every opaque HD file is drawn as BT.709. Alpha-proxy previews may show a small colour shift against
+opaque clips. This needs a check against the export (follow-up 3514ec2). CineForm RGBA, ProRes 4444,
+UT Video RGBA and qtrle keep alpha in FFmpeg (129). VLC's snapshot does not keep alpha.
+
+**What this means for the app (renderer playback paths, Grep of src/renderer):**
+- The editor preview never decodes originals that need a proxy. It plays x264 `.mp4` proxies, AAC `.m4a`
+  audio proxies and VP9 alpha `.webm`, so DNxHR/CineForm/FFV1 sources preview through proxies as today.
+- These play the **original** file in Chromium: the Media Player (only reuses an *existing* proxy on
+  error), Compare, the Split view's first attempt (makes a proxy on error), hover previews without a proxy,
+  the thumbnail picker, the preview **music channel** (no fallback), and the sample browser / slices. So a
+  DNxHR, CineForm, FFV1, UT Video, MXF or AC-3 *export* opened in the Player fails unless a proxy already
+  exists. A switch of the Edit master from ProRes to DNxHR changes nothing here: neither plays.
+
+**Editors:**
+
+| Tool | Result |
+|---|---|
+| VLC 3 | automated, table above |
+| DaVinci Resolve (free) | **could not automate**: external scripting (`fuscript`) needs Resolve Studio or a running Resolve with the in-app console; GUI-only import in an unattended session |
+| Adobe Media Encoder 2024 | **could not automate**: GUI app; its web service (`AMEWebService.exe`) is not documented for local import tests and starting it changes the user's Adobe session |
+| HandBrake | **could not automate**: only the GUI (`HandBrake.exe`) is installed, no `HandBrakeCLI`. HandBrake decodes through FFmpeg's libavcodec, so it should open what FFmpeg opens, but this is not tested |
+| Premiere Pro | not installed |
+
+## 9. Chromium without proprietary codecs (Electron's no-proprietary `ffmpeg.dll`)
+
+**Not tested (blocked).** The no-proprietary `ffmpeg-v45.2.3-win32-x64.zip` is not in the local Electron
+cache (`%LOCALAPPDATA%\electron\Cache` has no ffmpeg zip) and this session had no web access. Installing it
+needs a download from the Electron GitHub releases (not the npm registry). The test is ready to run:
+put that `ffmpeg.dll` into an isolated copy of `node_modules/electron/dist` and run
+`npm run codec:interop -- --dir <dir> --no-vlc --electron <copy>\electron.exe --tag electron45-noprop`.
+
+Expected effect (**unverified prediction**, from what Chromium-branded FFmpeg builds normally include):
+the MP4/MOV demuxer and the H.264/AAC decoders go away. Every x264 `.mp4` preview proxy, every `.m4a` audio
+proxy (preview clip audio), the alternate-audio-track `.m4a`, Hub recent-card previews, and H.264/HEVC/AAC originals in the
+Player would stop playing. WebM (VP9/AV1/Opus), MP3, FLAC, WAV and Ogg would keep working. Waveform peaks
+and subtitles are computed in main by FFmpeg and would not be affected. A no-proprietary build therefore
+needs WebM proxies (VP9 or AV1 + Opus) first.

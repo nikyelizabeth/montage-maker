@@ -16,6 +16,11 @@ marked *(sourced)* repeat what CODEC-LICENSING.md / SBOM.md already cite with da
 *(unverified)* come from general knowledge and must be checked against the primary source (with date and a
 short quote) before they go into the counsel packet — that is checkpoint 1 of follow-up 3514ec.
 
+**3514ec update (2026-11-11).** The follow-up session had **no web access either** (no fetch/search tool). Every
+*(unverified)* marker below therefore stays, for one reason: *primary page not fetched, no web access in 3514ec*.
+The pages to fetch are listed in §7. The interop and long-form parts of 3514ec were measured. They change
+the Interop column of rows 2–6, 9, 17 and 19 (marked **[3514ec]**).
+
 ## 1. What the packaged build really contains (verified 2026-11-10, `npm run codec:audit`)
 
 | Delivered file | Version / identity | Used for | Codec implementations of note |
@@ -72,14 +77,14 @@ Tech: **V** verified by a test run here, **P** partly verified, **N** not tested
 | # | Candidate | Class | Tech | Quality / performance (this PC) | Licence (copyright) | Patent / agreement questions | Interop / availability | Readiness |
 |---|---|---|---|---|---|---|---|---|
 | 1 | **Stop shipping unused ffmpeg-static / ffprobe-static** | a | V (audit) | no runtime change | removes 2 extra GPL builds incl. one without provenance | removes MF encoder wrappers and other unused codecs from the distribution | none affected | **ready — 3514eb** |
-| 2 | **DNxHR HQ/HQX/444 (FFmpeg `dnxhd`) in MOV/MXF** as Edit master alternative | c | V | 2x faster than prores_ks HQ at equal quality (45.1 vs 44.1 dB Y, 220 vs 233 Mbit/s); decode 400–640 fps | FFmpeg's own implementation (GPL build) *(sourced: CODEC-LICENSING.md)* | VC-3/DNx patent position unknown; Avid SDK not used, eval SDK not redistributable (owner re-scope) → counsel | Resolve/Premiere import expected *(unverified — import test in 3514ec)* | needs import test + counsel |
-| 3 | **CineForm (FFmpeg `cfhd`)** | c | V | encode 33–42 fps; film3 near-lossless (56.9 dB Y); alpha works (gbrap12le); **FFmpeg decode only 30–64 fps @1080p** | FFmpeg's own implementation, not GoPro's SDK. GoPro SDK is MIT/Apache-2.0 *(owner text; unverified)*; any Apache patent grant attaches to GoPro's code, not to FFmpeg's — question for counsel | royalty-free status asserted by GoPro *(unverified)* | Resolve/Premiere/AME import *(unverified)*; slow decode makes it a poor preview proxy in our own pipeline | good master/hand-off option; **not** a proxy codec unless the GoPro SDK decoder is used |
-| 4 | **FFV1 v3 (MKV) archive master** | c | V | lossless, CRC per slice, 32 fps encode, 71 fps decode | FFmpeg implementation; FFV1 is an IETF standard (RFC 9043) *(unverified)* | no known pool *(unverified)* | Resolve reads FFV1? *(unverified)*; Premiere generally no | ready for "Archive (lossless)" profile, labelled as archive |
-| 5 | **UT Video (lossless) proxy/cache** | b | V | 44 fps encode, **629 fps decode**, ~527 Mbit/s | FFmpeg implementation; UT Video codec GPL-2 *(unverified)* | none known *(unverified)* | editors need a VfW/QuickTime codec install → internal cache only | best internal cache/proxy candidate (feeds 3514k) |
-| 6 | **Image sequence + WAV** (PNG 8/16, TIFF 16, OpenEXR half, DPX 10) | c | V | 11–33 fps encode; 3.5–8.3 MB/frame @1080p | FFmpeg implementations; PNG/TIFF/EXR/DPX formats openly specified | none relevant known *(unverified)* | universally importable; multilayer EXR not available via FFmpeg | ready for a "Separate masters" profile (pairs with OTIO 3514g) |
+| 2 | **DNxHR HQ/HQX/444 (FFmpeg `dnxhd`) in MOV/MXF** as Edit master alternative | c | V | 2x faster than prores_ks HQ at equal quality (45.1 vs 44.1 dB Y, 220 vs 233 Mbit/s); decode 400–640 fps | FFmpeg's own implementation (GPL build) *(sourced: CODEC-LICENSING.md)* | VC-3/DNx patent position unknown; Avid SDK not used, eval SDK not redistributable (owner re-scope) → counsel | **[3514ec]** VLC plays MOV and MXF; Chromium/Electron plays **neither** (same as the current ProRes master); Resolve/AME could not be automated, Premiere absent; long-form 1080p30 87 fps (2.9x realtime), 4K30 ≥ 0.76x | needs a by-hand Resolve/AME import check + counsel |
+| 3 | **CineForm (FFmpeg `cfhd`)** | c | V | encode 33–42 fps; film3 near-lossless (56.9 dB Y); alpha works (gbrap12le); **FFmpeg decode only 30–64 fps @1080p** | FFmpeg's own implementation, not GoPro's SDK. GoPro SDK is MIT/Apache-2.0 *(owner text; unverified)*; any Apache patent grant attaches to GoPro's code, not to FFmpeg's — question for counsel | royalty-free status asserted by GoPro *(unverified)* | **[3514ec]** VLC plays 422 (RGB/RGBA: opens, no snapshot); Chromium no; FFmpeg keeps alpha (RGBA 50% → 129); Resolve/Premiere/AME import *(unverified: not automatable here)*; slow decode makes it a poor preview proxy in our own pipeline | good master/hand-off option; **not** a proxy codec unless the GoPro SDK decoder is used |
+| 4 | **FFV1 v3 (MKV) archive master** | c | V | lossless, CRC per slice, 32 fps encode, 71 fps decode | FFmpeg implementation; FFV1 is an IETF standard (RFC 9043) *(unverified)* | no known pool *(unverified)* | **[3514ec]** VLC plays, Chromium no; long-form 1080p30 55 fps (1.8x), 4K30 ≥ 0.48x, 8.6 GB per 2 min at 1080p; Resolve reads FFV1? *(unverified: not automatable here)*; Premiere generally no | ready for "Archive (lossless)" profile, labelled as archive |
+| 5 | **UT Video (lossless) proxy/cache** | b | V | 44 fps encode, **629 fps decode**, ~527 Mbit/s | FFmpeg implementation; UT Video codec GPL-2 *(unverified)* | none known *(unverified)* | **[3514ec]** VLC plays, Chromium no (cache would still need an x264/VP9 preview proxy for Chromium paths); editors need a VfW/QuickTime codec install → internal cache only | best internal cache/proxy candidate (feeds 3514k) |
+| 6 | **Image sequence + WAV** (PNG 8/16, TIFF 16, OpenEXR half, DPX 10) | c | V | 11–33 fps encode; 3.5–8.3 MB/frame @1080p | FFmpeg implementations; PNG/TIFF/EXR/DPX formats openly specified | none relevant known *(unverified)* | **[3514ec]** PNG opens in VLC and Chromium (alpha kept); TIFF opens in VLC only; **EXR and DPX open in neither VLC nor Chromium** ("universally importable" holds for editors, not players; editor import still untested); multilayer EXR not available via FFmpeg | ready for a "Separate masters" profile (pairs with OTIO 3514g) |
 | 7 | **Windows Media Foundation encoders** (`h264_mf`, `hevc_mf`, `aac_mf`) | c | P | h264_mf 74 fps, 38.0 dB at 16 Mbit/s (≈ nvenc); hevc_mf only via GPU MFT; **software HEVC MFT absent on this PC** | needs `--enable-mediafoundation` in our build (off today) | separates "OS provides the encoder" from "we distribute an encoder" — but whether Microsoft's licence covers Mirage's use is **not assumed**; Microsoft terms not fetched *(unverified)* → counsel | per Windows edition/extensions; must detect + fall back | needs build change + counsel |
 | 8 | **Cisco OpenH264** (runtime download) | c | N | not in any binary; Constrained Baseline-class quality expected below x264 *(unverified)* | BSD-2 source; Cisco's binary licence covers only the binary **downloaded from Cisco** to the user's device, user can disable, attribution required *(unverified, to quote)* | Cisco pays AVC royalties for its binaries *(unverified)*; AVC "personal and non-commercial" notice still applies → counsel | needs FFmpeg built against a dynamically loaded `openh264.dll`, plus a download + consent UI | needs development + counsel |
-| 9 | **Electron no-proprietary-codecs `ffmpeg.dll`** | a | N | — | Electron MIT; Chromium FFmpeg LGPL build | removes H.264/AAC/HEVC decode from Chromium | **breaks `<video>` playback of H.264/AAC** in the renderer unless preview goes through our own FFmpeg proxies → must audit renderer playback paths first | test in 3514ec |
+| 9 | **Electron no-proprietary-codecs `ffmpeg.dll`** | a | N | — | Electron MIT; Chromium FFmpeg LGPL build | removes H.264/AAC/HEVC decode from Chromium | **[3514ec]** renderer paths audited (benchmark doc §8): editor preview uses x264 `.mp4` + AAC `.m4a` proxies, so a no-proprietary DLL would break preview itself, not only the Player. Swap **not tested**: the no-proprietary zip is not cached and there was no web access (§9). Needs WebM (VP9/AV1 + Opus) proxies first | blocked until the DLL is obtained; then `npm run codec:interop -- --electron <copy>` |
 | 10 | **AV1 delivery** (av1_nvenc, libaom; add dav1d for decode) | b | V | av1_nvenc 80 fps, ~40% smaller than h264_nvenc at equal quality; **decode only 12 fps @4K** (no libdav1d) | libaom BSD-2; dav1d BSD-2 *(sourced/unverified)* | AOMedia grant vs third-party pool claims (Sisvel, Access Advance VDP) *(sourced: CODEC-LICENSING.md)* | broad on new devices; never the sole/default export (owner rule 23) | add dav1d to the FFmpeg build (lane B) before promoting AV1 |
 | 11 | **VP9 + Opus in WebM** | b | V | VP9 good cpu4 ≈ AV1 size at 18 fps; realtime 54 fps at 1.7x size | libvpx BSD, libopus BSD + patent grant *(sourced)* | no blanket "patent-free" claim *(sourced rule)* | YouTube accepts WebM *(owner text)*; editors vary | ready as delivery option; platform-upload pairing (3514h) |
 | 12 | **Platform upload of a royalty-free master** | c | N | — | platform API terms | platform transcodes to H.264/AAC on its side | YouTube/TikTok approval + user OAuth | plan in 3514h |
@@ -87,10 +92,10 @@ Tech: **V** verified by a test run here, **P** partly verified, **N** not tested
 | 14 | **Frame serving to a user-installed encoder** (pipe) | c | N | reuses our render→ffmpeg pipe | nothing shipped | user's encoder | FFmpeg/x264 CLI read stdin; GUI tools need a frameserver | prototype candidate |
 | 15 | **Bring your own FFmpeg** | a | N | identical to today | we stop distributing x264/x265 for that user | auto-download from our server = we distribute | Audacity-style path setting | small feature; pairs with a public profile |
 | 16 | **Direct licences** (Via LA AVC/HEVC/AAC, Access Advance, vendor SDKs, MainConcept) | a | — | — | — | the only route that answers H.264/HEVC/AAC encode for a public build directly | draft enquiry emails exist in LEGAL-REVIEW-PACKET; do not send/sign/pay | owner decision |
-| 17 | x264 all-intra 4:2:2 10-bit **in MOV** | — | V | **broken**: tagged `ai13`, our decoder misdecodes (5.7 dB) | — | — | works in MKV (46.9 dB) | do not ship without forcing a tag + interop test |
+| 17 | x264 all-intra 4:2:2 10-bit **in MOV** | — | V | **broken**: tagged `ai13`, our decoder misdecodes (5.7 dB) | — | — | works in MKV (46.9 dB; VLC + Chromium play it); **[3514ec]** the MOV also draws an empty frame in Chromium | do not ship without forcing a tag + interop test |
 | 18 | MJPEG proxy | b | V | 45 fps enc, 118 fps dec, 41.8 dB | FFmpeg | JPEG baseline royalty-free *(unverified)* | universal | weaker than UT Video for cache |
-| 19 | Opus/MP3 in MP4 | b | P | muxes fine | — | — | playback untested; must be a separately labelled profile (owner) | low priority |
-| 20 | AC-3 | b | V | encodes | FFmpeg | not assumed free (owner re-scope) | — | no action |
+| 19 | Opus/MP3 in MP4 | b | P | muxes fine | — | — | **[3514ec]** VLC 3 and Chromium/Electron play and decode Opus-, MP3- and FLAC-in-MP4; Films & TV, phones, platforms untested; must be a separately labelled profile (owner) | low priority |
+| 20 | AC-3 | b | V | encodes | FFmpeg | not assumed free (owner re-scope) | **[3514ec]** Chromium cannot open `.ac3` (nor decodeAudioData) | no action |
 | 21 | WebView2 instead of Chromium | a | N | — | — | Microsoft runtime | large rewrite | low; research note only |
 | 22 | GStreamer backend | b | N | — | LGPL core, plugins vary | — | second media framework | not recommended |
 | 23 | AV2 | b | N | — | — | — | spec/encoders immature *(unverified)* | monitor only |
@@ -119,6 +124,21 @@ Myths recorded as **not** solutions (owner item 32): "free app = no royalty", "o
 
 Also recommended, smaller: add **libdav1d** to the self-built FFmpeg (AV1 import is unusable at 4K
 without it); use **UT Video** as the candidate for the internal media cache benchmark (3514k).
+
+**3514ec changes to the recommendation (measured 2026-11-11):**
+- Ranking unchanged. Item 2 is stronger on speed: long-form DNxHR HQX is 2.9x realtime at 1080p30 (the 6 s
+  numbers were capped by reading the FFV1 reference). It still needs a by-hand Resolve/AME import check,
+  which could not be automated here.
+- New constraint for item 2: **no professional master plays in Chromium** (ProRes, DNxHR, CineForm, FFV1,
+  UT Video, MXF). Opening an exported master in Mirage's own Player only works through an x264 proxy.
+  Switching ProRes → DNxHR does not make this worse, but a "Separate masters" profile with EXR/DPX would not
+  preview at all without a proxy (VLC can't open EXR/DPX either).
+- New for the no-proprietary Chromium route (row 9): the **editor preview itself** depends on H.264/AAC
+  (x264 `.mp4` and AAC `.m4a` proxies), not only the Player. Any public profile without the proprietary
+  `ffmpeg.dll` first needs WebM preview proxies (VP9 or AV1 + Opus). Chromium already plays and decodes
+  those here. Proposed in follow-up 3514ec2 (measure first, no switch).
+- Alpha preview proxies (VP9 yuva420p WebM) are drawn with the BT.601 matrix in Chromium while opaque HD
+  proxies use BT.709. Small preview-only colour shift on alpha clips; check against export in 3514ec2.
 
 Public vs internal configuration (engineering proposal, not a legal position):
 - **Internal / tester builds** (still distribution — owner item 7): as today minus F1.
@@ -152,7 +172,35 @@ Kept in the three required categories.
 - "DNxHR", "CineForm", "Avid", "GoPro" naming in the UI (compare the ProRes rule: true identity in
   diagnostics/docs, neutral user-facing names).
 
+## 7. Primary sources still to fetch (3514ec CP1: blocked, no web access)
+
+Each row stays *(unverified)* until a session with web access adds a short quote, the URL and the fetch
+date. Every date in the patent-expiry table must also say "unverified until counsel confirms".
+
+| Item | Primary page to fetch | Used in |
+|---|---|---|
+| Cisco OpenH264 binary licence + AVC notice | openh264.org (licence/BINARY_LICENSE page) | row 8 |
+| Microsoft Media Foundation / HEVC Video Extensions terms | Microsoft Learn MF docs; Microsoft Store HEVC extension licence terms | row 7 |
+| GoPro CineForm SDK licence | github.com/gopro/cineform-sdk (LICENSE files) | row 3 |
+| Avid DNx SDK terms | Avid developer / DNxHD codec pages | row 2 |
+| FFV1 | IETF RFC 9043 (rfc-editor.org) | row 4 |
+| UT Video licence | UT Video author's distribution page / FFmpeg `utvideo*` source headers | row 5 |
+| dav1d licence | code.videolan.org/videolan/dav1d (COPYING) | row 10 |
+| Sisvel AV1 pool | sisvel.com AV1 programme page | row 10 |
+| Via LA AVC/HEVC/AAC (small-developer terms, royalty caps) | via-la.com licensing programme pages | row 16 |
+| Access Advance (HEVC Advance, VDP pool) | accessadvance.com | rows 10, 16 |
+| Per-country AVC/HEVC/AAC patent expiry (original item 13) | pool patent lists (Via LA attachment 1 lists) | counsel packet only, never a release basis |
+| Third-party encoding services, vendor codec packs, commercial SDKs: fees, coverage, indemnity (items 20/27/34/35/46) | vendor pricing/licence pages (e.g. MainConcept, cloud transcode services) | row 16 |
+| Platform codec acceptance (items 24/4): YouTube, Vimeo, TikTok API | each platform's upload-spec help page | rows 11, 12 |
+| AV2 status (item 44), dated | aomedia.org news | row 23 |
+| Insurance and opt-in unit counting (items 31, 30) | counsel questions, no page | LEGAL-REVIEW-PACKET |
+
 ## 6. Not done here (moved to follow-up 3514ec)
+
+3514ec status (2026-11-11): VLC/Chromium interop, long-form runs and the renderer playback audit are done
+(benchmark doc §7–8). Still open, moved to **3514ec2**: primary-source quotes (§7), the no-proprietary
+`ffmpeg.dll` swap, item 39 (audio headroom while previewing), the alpha-proxy matrix check, and by-hand
+Resolve/AME imports. Original list:
 
 Primary-source licence quotes with dates (items 1, 3, 13, 16, 20, 21, 27, 31, 35, 46); editor import tests
 (Resolve, AME, HandBrake, VLC installed; Premiere not installed); Chromium playback test of each output and

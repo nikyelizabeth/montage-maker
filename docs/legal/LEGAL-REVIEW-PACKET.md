@@ -137,6 +137,31 @@ Added by ARCH-platform-readiness-assessment (2026-11-09). Boundary goal only: a 
 19. Does omitting `-vendor apl0` (no Apple vendor fourcc claim) change Apple’s unauthorized-implementation position, or is authorization still required solely because the bitstream format is ProRes?
 20. If authorization is refused or impractical, confirm that build-time hiding/removal of Edit master (3514d) is the correct public-safe approach; preferred interim alternatives for owners: DNxHR via FFmpeg, FFV1/lossless, H.264/HEVC intra.
 
+### 6.3 Codec alternatives (RESEARCH-codec-alternatives-feasibility 3514e + sources-and-interop 3514ec, 2026-11-11)
+
+Engineering background: [CODEC-ALTERNATIVES.md](CODEC-ALTERNATIVES.md) (decision matrix; §7 lists the primary pages that are still to be quoted. 3514ec had no web access, so no licence text is quoted yet) and [../benchmarks/codec-alternatives-1.6.10.md](../benchmarks/codec-alternatives-1.6.10.md) §7–9 (long-form runs, VLC/Chromium interop). No statement below is a legal conclusion.
+
+**(1) Copyright / open-source licences**
+21. Past tester builds shipped the unused gyan `ffmpeg-static` 6.1.1 and `ffprobe-static` 4.0.2 binaries (removed from packaging in 3514eb, commit c3e1c5fb). What source-offer or remediation obligation remains for builds already distributed?
+22. FFmpeg's own `dnxhd`, `cfhd`, `ffv1`, `utvideo` encoders are part of our GPL FFmpeg build. Is any obligation needed beyond the existing corresponding-source archive?
+23. If a public build ships Electron's no-proprietary `ffmpeg.dll` (LGPL Chromium FFmpeg) instead of the default one, what notice/replaceability steps does LGPL dynamic linking require for it?
+
+**(2) Codec patents and agreements**
+24. VC-3 / DNxHR: does encoding DNxHR with an independent implementation (FFmpeg) fall under any Avid or SMPTE patent programme, for free and for paid distribution?
+25. CineForm: does GoPro's licence for its SDK give any patent comfort for FFmpeg's independent `cfhd` implementation, or only for GoPro's code?
+26. FFV1 (RFC 9043), UT Video, PNG/TIFF/OpenEXR/DPX: any known patent programme that applies to encoding or decoding them?
+27. Chromium `ffmpeg.dll` with proprietary codecs (default Electron build): does shipping it count as distributing H.264/HEVC/AAC **decoders** that need a licence? Engineering fact (3514ec): Mirage's editor preview plays H.264 `.mp4` and AAC `.m4a` preview copies through it, so removing it means changing preview proxies to WebM first.
+28. Media Foundation (`h264_mf`, `hevc_mf`): when the encoder is the OS's or the GPU vendor's MFT, does Mirage need its own AVC/HEVC/AAC licence for calling it?
+29. OpenH264: does Cisco's binary licence (binary downloaded from Cisco to the user's device) plus the AVC notice cover professional/commercial use by our users?
+30. Opt-in unit counting (original item 30): if a royalty-bearing encoder is enabled only when the user opts in, can units be counted per opt-in rather than per install?
+31. Insurance (original item 31): is patent-infringement insurance available or advisable for a free/beta desktop distribution?
+32. Per-country AVC/HEVC/AAC patent expiry (original item 13): which countries and dates does counsel confirm? (Owner rule: no release milestone based on presumed expiry.)
+33. Third-party encoding services, vendor codec packs and commercial SDKs (MainConcept and similar): do their licences include indemnity, and which distribution forms do they cover? (Quotes to be collected first; nothing is bought or signed.)
+
+**(3) Trademarks, certification, compatibility**
+34. May "DNxHR", "Avid", "CineForm", "GoPro", "AV1", "VP9" appear in the UI or help (compare the ProRes rule: true identity in diagnostics/docs, neutral user-facing names)?
+35. May help pages state measured compatibility facts (e.g. "plays in VLC 3; does not play in Mirage's built-in Player without a preview copy") without vendor approval?
+
 ---
 
 ## 7. Product constraints from owner (do not “fix” in software alone)
