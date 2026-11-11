@@ -153,7 +153,10 @@ disk result. A real 25-panel lossless cache needs an SSD sustaining 100–700 MB
 
 The first 16-video attempt lost the app's debug connection ("fetch failed"), which also failed the case after it. Its
 "none" baseline had advanced only 0.37 s. An immediate re-run passed cleanly. Cause unknown; 1 failure in 2 runs →
-the follow-up 3514kb re-runs it 3× and records the app log. Real-device (Scarlett Solo 3rd gen) results for single-stream
+the follow-up 3514kb re-runs it 3× and records the app log. **3514kb (2026-11-11): 3 of 3 re-runs passed with no
+connection loss** (none + 16 × `<video>`, 30 s each: 0 overruns / late / missing / xruns, 15685–15689 frames with 0 dropped,
+worst rAF gap 25–33 ms; planning/reports/codec-headroom-3514kb-r1..r3.md). The failure did not recur, so there was no app
+log to attach. It stays an unexplained one-off. Real-device (Scarlett Solo 3rd gen) results for single-stream
 decode are in 3514ec3c (0 overruns); 16-panel loads on the real device are untested.
 
 ## 5. Shared and loop-aware decoding (16 panels of ONE 540p source, 5 s output, 4×4 grid of 240×134)

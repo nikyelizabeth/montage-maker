@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-11T13:55Z by claude-opus)
-Last commit: (this commit) RESEARCH-in-app-scrub-latency-frame-cache cp3 (cp1 = 9f612d8, cp2 = 434a587a)
-Done: CP1 (<video> 540p/1080p p95 4.5-5.1 ms), CP2 (MMFC yuv420p 1080p p95 27-32 ms, rgba 1080p p95 47-51 ms), CP3 (decision NO: Stage 2 frame cache not justified)
-Next action: CP4 codec:interop --headroom x3 (16-video case), then report + log.
+Last commit: (this commit) RESEARCH-in-app-scrub-latency-frame-cache cp4 + report (cp1 = 9f612d8, cp2 = 434a587a, cp3 = 85c64ee8)
+Done: CP1, CP2, CP3 (decision NO: Stage 2 frame cache not justified), CP4 (headroom x3 clean, no fetch failed); report written
+Next action: none - task done.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: RESEARCH-in-app-scrub-latency-frame-cache
@@ -48,3 +48,5 @@ measured win in the app's real scrub path. Measure it.
 
 ## Commit rule
 One commit per checkpoint, subject ending `(Claude)`, report planning/reports/RESEARCH-in-app-scrub-latency-frame-cache.md.
+
+Output: 9f612d8, 434a587a, 85c64ee8, + final cp4/report commit
