@@ -1,32 +1,38 @@
-﻿## STATE (updated 2026-11-10T19:05 by claude-opus)
-Last commit: 4ba6746d UX-login-keypad-iphone-style cp1 (mockup); cp2-6 in the commit that carries this STATE
-Done: 1, 2, 3, 4, 5, 6
-Next action: none — task done; UI review queued as 3495b1-UIREVIEW-UX-login-keypad-iphone-style.
-Failing: test/encoderGolden.test.ts "encoder arguments for SDR are unchanged" (pre-existing since b1b07edb AV1; lane B 3481a00c fixes it)
+﻿# Task
+
+## STATE (updated 2026-11-10 by claude-opus)
+Last commit: 58431667 UX-login-keypad-iphone-style (parent); this review commit follows
+Done: CP1 (16 mockups + 12 app shots read), CP2 (report), CP3 (FAIL: 4 medium -> fix task 3495b1a queued)
+Next action: none (task done); 3495b1a-FIX-UX-login-keypad-iphone-style-review runs next
+Failing: none (review only, no tests run)
 Files in progress (uncommitted): none
 
-# Task
 Status: done
-Output: 4ba6746d + the cp2-6 commit (see CODEX-LOG)
 Model: opus
 Agents: claude-opus
-Id: UX-login-keypad-iphone-style
+Id: UIREVIEW-UX-login-keypad-iphone-style
 Release: next private build (owner request 2026-11-10 17:21)
-Requested: 2026-11-10 17:23
 Lane: A
-Overlap-ok: yes
-Size: medium
-Depends: FIX-double-login-repro-in-app (3495a; same screens â€” run right after it)
-Owns: LockScreen*.tsx / login + profile chooser components, PIN keypad component, their CSS, planning/mockups/login-keypad/ (new), tests, test/ui/baselines (login/lock only), planning/design/DESIGN-DECISIONS.md, planning/reports
-Must-not-touch: unlock/PIN/password verification logic, key derivation, encryption, profile storage, hidden-profile entry semantics (UI entry point only)
+Size: small
+Depends: UX-login-keypad-iphone-style
+Owns: planning/reports/UIREVIEW-UX-login-keypad-iphone-style.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-# Goal (owner's words)
-"When Montage opens, the keypad should be hidden until you click on a profile. There should be a button to sign in with username and password if it is a hidden profile. The keypad still doesn't look like what I want: the buttons should be circles, there should be no background behind it, kind of like an iPhone, the buttons should be semi-opaque, and the dots should still show. 'Sign in a different way' and 'Switch user / Home' should be buttons."
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screens: launch profile picker (tiles + "Sign in with username and password"), username + password form, lock screen keypad stage (after a profile click), in-session lock tiles stage, wrong PIN.
+Targets (owner's words in planning/reports/UX-login-keypad-iphone-style.md, Goal): planning/mockups/login-keypad/login-keypad-{launch,pad,wrong,user}-{mirage,light}-{1366x768,1920x1080}.png.
+Evidence: planning/app/shots/ux-login-keypad-*.png (from `node planning/app/checks/ux-login-keypad.mjs` after `npm run build`). Before: planning/app/shots/fix-double-login-after-*.png.
+
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier; unclear labels; next step obvious; small-window (1366x768 and the 820x620 picker window) usability; keyboard/focus; all themes readable (the keys are tinted from the text colour; check Light, High contrast, Pink, Gray).
 
 ## Checkpoints
-1. **Mockup first:** planning/mockups/login-keypad/login-keypad.html (+ PNG screenshots, light + mirage, 1366x768 and 1920x1080): (a) launch state â€” profile tiles only, no keypad; (b) after clicking a profile â€” keypad shown; (c) "Sign in with username and password" flow. Follows the app's mirage background/branding.
-2. **Launch state:** only the visible profile tiles (+ Guest) and a **"Sign in with username and password"** button (for hidden profiles: opens a username + password form; never lists or hints at hidden profiles; same verification path as today's hidden-profile entry). No keypad until a profile is clicked.
-3. **Keypad (iPhone-style):** appears after a profile is clicked (with that profile's avatar + name above). Round digit buttons (equal circles, 3Ã—4 grid with 0 centred), **no panel/card background behind the keypad** (sits directly on the login background), buttons **semi-opaque** (frosted, e.g. white/black at ~15â€“25% with subtle border, readable in light + mirage), press state brightens; letters under digits optional. **PIN dots** row above the keypad stays visible and fills as digits are typed; wrong PIN shakes the dots. Keyboard typing works too; Backspace/Delete removes a digit.
-4. **Buttons, not links:** "Sign in a different way" and "Switch user / Home" become real buttons (pill buttons, semi-opaque to match), keyboard focusable, placed under the keypad.
-5. Accessibility: each key has an aria-label; focus ring visible; reduced-motion respected.
-6. Tests: keypad hidden on launch and shown after profile click; hidden profiles never listed; username/password route uses the existing verification; PIN dots count; buttons are <button>. typecheck, full npm test; qa:ui baselines for login/lock only; before/after shots + the mockup in planning/reports/UX-login-keypad-iphone-style.md.
+1. Read EVERY mockup PNG and EVERY app shot yourself. Also check standing rules in planning/CURRENT-RULES.md (no menu row on Login/lock; PIN keypad stays; no Private Browsing before unlock; hidden profiles never shown; brand lockup).
+2. Write planning/reports/UIREVIEW-UX-login-keypad-iphone-style.md: verdict PASS or FAIL, then a table element | mockup | app | difference | severity, and the UX table.
+3. If any high or medium difference: write ONE fix task `planning/queue/3495b1a-FIX-UX-login-keypad-iphone-style-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-UX-login-keypad-iphone-style) with every difference, the done-when (re-shoot + Read both images + compare), and a line that a new review `3495b1b-UIREVIEW-...` follows it. Review-loop cap: at most one fix round. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
+
+## Manager decisions (already made by the builder)
+- The mockup shows the menu row; the app has none on Login/lock (standing owner rule) â€” not a difference.
+- In-session lock does not offer "Sign in with username and password": hidden profiles are reached from the launch picker (after "Switch user / Home" or Sign out); adding it to the lock screen would need a new picker-launch IPC path.
+- "Sign in a different way" appears only when a backup method (master password, recovery key, questions) is set up; the harness profile has none.
