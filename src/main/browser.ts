@@ -6,6 +6,11 @@
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
 import { app, clipboard, dialog, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import {
+  applyBrowserSessionIdentity,
+  browserPageIdentityScript,
+  buildBrowserChromeIdentity
+} from './browserIdentity'
 import { buildMenu, entryLabel, menuMediaKind, type BrowserMenuEvent, type MenuId } from '../shared/browserMenu'
 import { logSecurityEvent } from './security'
 import { isGuestRole } from './profileContext'
@@ -340,8 +345,14 @@ function browserSession(priv = false): Session {
       tab.media.net = addNetwork(tab.media.net, item)
       mediaChanged(tab)
     })
-    // Look like a normal browser: no "Electron" or app token (some sites refuse to sign in to an embedded app).
-    ses.setUserAgent(ses.getUserAgent().replace(/\sElectron\/\S+/, '').replace(new RegExp(`\\s${app.getName().replace(/[^\w.-]/g, '')}\\/\\S+`, 'i'), ''))
+    // Normal desktop Chrome identity for this session only (app windows keep Electron's UA).
+    applyBrowserSessionIdentity(
+      ses,
+      buildBrowserChromeIdentity({
+        chromeVersion: process.versions.chrome,
+        languages: app.getPreferredSystemLanguages()
+      })
+    )
   }
   return ses
 }
@@ -484,6 +495,16 @@ function wire(tab: Tab): void {
     tab.title = wc.getTitle() || tab.title
     push()
   }
+  // Keep navigator.webdriver / userAgentData aligned with the session Chrome identity (Browser tabs only).
+  const paintIdentity = (): void => {
+    if (wc.isDestroyed()) return
+    const identity = buildBrowserChromeIdentity({
+      chromeVersion: process.versions.chrome,
+      languages: app.getPreferredSystemLanguages()
+    })
+    void wc.executeJavaScript(browserPageIdentityScript(identity), true).catch(() => {})
+  }
+  wc.on('dom-ready', paintIdentity)
   wc.on('did-start-loading', () => {
     tab.loading = true
     tab.error = null
