@@ -21,6 +21,7 @@ import {
   addBookmarkToHome,
   applyHomePreset,
   homeBookmarkLabel,
+  homeBookmarkPreviewKey,
   isBoxHidden,
   moveBox,
   moveBookmark,
@@ -42,6 +43,9 @@ import {
   type HomePresetId,
   type HomeSectionId
 } from '../../../shared/homeLayout'
+import { showBookmarkPreviews } from '../../../shared/browser'
+import { ContextMenu } from './ContextMenu'
+import type { MenuItem } from './Menu'
 import { canUndoHomeLayout, setHomeLayout, undoHomeLayout, useHomeLayout } from '../store/homeLayout'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import { toggleHubFavourite, useHubFavourites } from '../store/hubFavourites'
@@ -62,7 +66,17 @@ import {
   pickHomeBackground,
   readHomeBackground
 } from '../store/homeBackground'
-import { listBrowserBookmarks, openBrowserUrl, useHomeBookmarkFavicon, type BrowserBookmarkRow } from '../store/homeBookmarks'
+import {
+  listBrowserBookmarks,
+  openBrowserUrl,
+  pickBookmarkCustomImage,
+  renameBrowserBookmark,
+  renameHomeBookmarkTile,
+  resetBookmarkCustomImage,
+  useBrowserLocked,
+  useHomeBookmarkFavicon,
+  type BrowserBookmarkRow
+} from '../store/homeBookmarks'
 import { HubRecentCard, RecentThumb } from './HubRecentCard'
 import { formatBytes } from './StorageDialog'
 import { useTodaySteps, type TodayStepEntry } from '../store/todaySteps'
@@ -105,6 +119,8 @@ interface Props {
   coversLoading?: boolean
   /** Preferences → Home hover play (unset: on). */
   homeHoverPreview?: 'on' | 'off'
+  /** Preferences → Browser: show bookmark/Home tile previews while Browser is locked. */
+  allowPreviewsWhileLocked?: boolean
   /** QUIET soak: never autoplay Home previews. */
   quiet?: boolean
   /** Live next-step for the open project (null when nothing is open / unsaved). */
@@ -636,10 +652,18 @@ function useHomeBgUrl(cacheKey: string | undefined): string | null {
   return url
 }
 
-/** Letter chip, or sealed favicon when a Home tile has faviconKey (never on login/lock). */
-function HomeBookmarkFav({ tile }: { tile: HomeBookmarkTile }): React.JSX.Element {
-  const src = useHomeBookmarkFavicon(tile.faviconKey)
+/** Letter chip, sealed custom image / favicon, or locked placeholder (never on login/lock). */
+function HomeBookmarkFav({ tile, allowPreviews }: { tile: HomeBookmarkTile; allowPreviews: boolean }): React.JSX.Element {
+  const previewKey = allowPreviews ? homeBookmarkPreviewKey(tile) : undefined
+  const src = useHomeBookmarkFavicon(previewKey)
   const letter = (homeBookmarkLabel(tile).trim()[0] || '?').toUpperCase()
+  if (!allowPreviews) {
+    return (
+      <span className="hub-bookmark-fav hub-bookmark-fav-locked" aria-hidden title="Preview hidden while the Browser is locked">
+        ·
+      </span>
+    )
+  }
   if (src) {
     return (
       <img
@@ -793,6 +817,7 @@ export function HubView({
   jobs = [],
   coversLoading = false,
   homeHoverPreview,
+  allowPreviewsWhileLocked = false,
   quiet = false,
   todayLive = null,
   onOpenToday
@@ -801,6 +826,10 @@ export function HubView({
   const running = jobs.filter((j) => j.status === 'running').length
   const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'paused').length
   const [sort, setSort] = useState<RecentSort>('recent')
+  const [bmMenu, setBmMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [bmRename, setBmRename] = useState<{ id: string; value: string; fallback: string } | null>(null)
+  const browserLocked = useBrowserLocked()
+  const allowBmPreviews = showBookmarkPreviews({ browserLocked, allowWhileLocked: allowPreviewsWhileLocked })
   // A tile whose command is not in the registry yet is not shown (no inert buttons).
   const tiles = hubTiles(FLAGS).filter((t) => commandById(t.command))
   const byId = (id: string): HubTile | undefined => tiles.find((t) => t.id === id)
@@ -1087,19 +1116,83 @@ export function HubView({
             <div className="hub-tiles hub-bookmark-tiles">
               {layout.bookmarks
                 .filter((b) => !isBoxHidden(layout, `bm:${b.id}`))
-                .map((b: HomeBookmarkTile) => (
-                  <button /* qa-ui-allow: Home bookmark tile (layout surface) */
-                    key={b.id}
-                    className="hub-tile hub-bookmark-tile"
-                    data-hub="home-bookmark"
-                    title={b.url}
-                    onClick={() => openBookmark(b.url)}
-                  >
-                    <HomeBookmarkFav tile={b} />
-                    <span className="hub-tile-label">{homeBookmarkLabel(b)}</span>
-                    <span className="muted small">{b.url}</span>
-                  </button>
-                ))}
+                .map((b: HomeBookmarkTile) =>
+                  bmRename?.id === b.id ? (
+                    <form
+                      key={b.id}
+                      className="hub-tile hub-bookmark-tile hub-bookmark-renaming"
+                      data-hub="home-bookmark"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        const value = bmRename.value
+                        const fallback = bmRename.fallback
+                        setBmRename(null)
+                        void renameBrowserBookmark(b.id, value, fallback).then((r) => {
+                          if (r.ok && value.trim() && value.trim() !== r.title) void renameHomeBookmarkTile(b.id, value)
+                        })
+                      }}
+                    >
+                      <HomeBookmarkFav tile={b} allowPreviews={allowBmPreviews} />
+                      <input /* qa-ui-allow: inline Rename… on Home bookmark tile */
+                        autoFocus
+                        className="hub-bookmark-rename"
+                        aria-label="Rename bookmark"
+                        value={bmRename.value}
+                        onChange={(e) => setBmRename({ ...bmRename, value: e.target.value })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape') {
+                            e.preventDefault()
+                            setBmRename(null)
+                          }
+                        }}
+                        onBlur={() => {
+                          const value = bmRename.value
+                          const fallback = bmRename.fallback
+                          setBmRename(null)
+                          void renameBrowserBookmark(b.id, value, fallback)
+                        }}
+                      />
+                    </form>
+                  ) : (
+                    <button /* qa-ui-allow: Home bookmark tile (layout surface) */
+                      key={b.id}
+                      className="hub-tile hub-bookmark-tile"
+                      data-hub="home-bookmark"
+                      title={b.url}
+                      onClick={() => openBookmark(b.url)}
+                      onContextMenu={(e) => {
+                        e.preventDefault()
+                        setBmMenu({
+                          x: e.clientX,
+                          y: e.clientY,
+                          items: [
+                            { label: 'Open', onSelect: () => openBookmark(b.url) },
+                            {
+                              label: 'Rename…',
+                              onSelect: () => setBmRename({ id: b.id, value: homeBookmarkLabel(b), fallback: b.title || b.url })
+                            },
+                            {
+                              label: 'Change image…',
+                              items: [
+                                { label: 'From library', onSelect: () => void pickBookmarkCustomImage(b.id, 'library') },
+                                { label: 'From computer', onSelect: () => void pickBookmarkCustomImage(b.id, 'computer') },
+                                { label: 'Reset to site icon', onSelect: () => void resetBookmarkCustomImage(b.id) }
+                              ]
+                            },
+                            {
+                              label: 'Remove from Home',
+                              onSelect: () => setHomeLayout(userName ?? null, removeBookmarkFromHome(layout, b.id))
+                            }
+                          ]
+                        })
+                      }}
+                    >
+                      <HomeBookmarkFav tile={b} allowPreviews={allowBmPreviews} />
+                      <span className="hub-tile-label">{homeBookmarkLabel(b)}</span>
+                      <span className="muted small">{b.url}</span>
+                    </button>
+                  )
+                )}
             </div>
           )}
         </section>
@@ -1172,6 +1265,7 @@ export function HubView({
           MONTAGE MIRAGE
         </span>
       </aside>
+      {bmMenu && <ContextMenu x={bmMenu.x} y={bmMenu.y} items={bmMenu.items} onClose={() => setBmMenu(null)} />}
     </main>
   )
 }

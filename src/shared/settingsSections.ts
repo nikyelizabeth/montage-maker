@@ -16,6 +16,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'accessibility', title: 'Accessibility', keywords: 'contrast motion reduced scale text size font zoom keyboard focus screen reader' },
   { id: 'startup', title: 'Startup', keywords: 'launch open start home restore last session workspace preferred mode quick advanced fullscreen maximized windowed' },
   { id: 'home', title: 'Home', keywords: 'home project cards hover play preview music video music video' },
+  { id: 'browser', title: 'Browser', keywords: 'browser bookmarks preview favicon lock locked private browsing' },
   { id: 'workspace', title: 'Workspace and windows', keywords: 'layout restore default detached windows place automatically toolbar tools reset panels monitor' },
   { id: 'help', title: 'Help and previews', keywords: 'tooltips tips hover preview play delay explanations info' },
   { id: 'projects', title: 'Projects and backups', keywords: 'recent projects clear list automatic backups keep restore' },

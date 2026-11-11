@@ -1,7 +1,7 @@
 /**
- * Home bookmark favicons (UX-home-bookmarks-from-browser).
+ * Home bookmark favicons and custom bookmark images (UX-home-bookmarks-from-browser + UX-bookmarks-rename-lock-previews-custom-image).
  * Bytes live under thumbsDir as `home-fav-<key>.jpg` (+ `.enc` while app encryption is on).
- * Fetched only through the in-app Browser session (caller passes Session.fetch results).
+ * Site icons are fetched only through the in-app Browser session; custom images come from a user file pick.
  * Never written into the project file; never shown on the login/lock screen.
  */
 import { createHash, randomBytes } from 'node:crypto'
@@ -10,11 +10,16 @@ import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { nativeImage, type Session } from 'electron'
 import { customThumbName } from '../shared/customThumb'
+import { openImage } from './images'
 import { cachedThumbnail, readThumbnail, sealThumbnail, thumbsDir } from './storage'
 
 const MAX_BYTES = 512 * 1024
+/** Custom user images may be larger before downscale (still capped). */
+const MAX_FILE_BYTES = 8 * 1024 * 1024
 const EDGE = 64
+const CUSTOM_EDGE = 128
 const FETCH_MS = 6000
+const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp'])
 
 const favJpg = (cacheKey: string): string => path.join(thumbsDir(), `${customThumbName(`home-fav-${cacheKey}`)}.jpg`)
 
@@ -156,6 +161,44 @@ export async function fetchAndSealHomeFavicon(
     if ('cacheKey' in r) return r.cacheKey
   }
   return null
+}
+
+/**
+ * Downscales a user-chosen PNG/JPG/WebP into the sealed home-fav thumbs cache (custom bookmark image).
+ * Returns a new cacheKey. Refuses oversized or unsupported files.
+ */
+export async function storeHomeBookmarkImageFromFile(file: string): Promise<{ cacheKey: string } | { error: string }> {
+  if (!file || typeof file !== 'string') return { error: 'Choose a picture.' }
+  const ext = path.extname(file).toLowerCase()
+  if (!IMAGE_EXTS.has(ext)) return { error: 'Use a PNG, JPG or WebP picture.' }
+  try {
+    const { stat } = await import('node:fs/promises')
+    const st = await stat(file)
+    if (st.size > MAX_FILE_BYTES) return { error: 'That file is too large (8 MB limit).' }
+  } catch {
+    return { error: 'That file could not be read.' }
+  }
+  await mkdir(thumbsDir(), { recursive: true })
+  const cacheKey = randomBytes(8).toString('hex')
+  const out = favJpg(cacheKey)
+  const part = `${out}.part`
+  try {
+    await rm(part, { force: true }).catch(() => {})
+    const img = await openImage(file)
+    await img
+      .resize(CUSTOM_EDGE, CUSTOM_EDGE, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 85, mozjpeg: true })
+      .toFile(part)
+    const { rename } = await import('node:fs/promises')
+    await rename(part, out)
+    await sealThumbnail(out)
+    return { cacheKey }
+  } catch (e) {
+    await rm(part, { force: true }).catch(() => {})
+    await rm(out, { force: true }).catch(() => {})
+    await rm(`${out}.enc`, { force: true }).catch(() => {})
+    return { error: e instanceof Error ? e.message : 'Could not store that picture.' }
+  }
 }
 
 /** Stable hint for tests (hash of url). */

@@ -2109,6 +2109,7 @@ export default function App(): React.JSX.Element {
           lockedFiles={lockedHomeFiles}
           coversLoading={coversLoading}
           homeHoverPreview={settings.ui.homeHoverPreview}
+          allowPreviewsWhileLocked={settings.ui.showBrowserPreviewsWhileLocked === true}
           quiet={homeQuiet}
           onOpenRecent={openRecent}
           onRevealRecent={(f) => void window.api.showItem(f)}
@@ -2256,7 +2257,7 @@ export default function App(): React.JSX.Element {
         (detached.includes('browser') ? (
           <DetachedRail id="browser" title="Browser" direction="horizontal" banner />
         ) : (
-          <BrowserView />
+          <BrowserView allowPreviewsWhileLocked={settings.ui.showBrowserPreviewsWhileLocked === true} />
         ))}
       {view === 'jobs' && detached.includes('jobs') && <DetachedRail id="jobs" title="Jobs" direction="horizontal" banner />}
       {view === 'jobs' && !jobsOpen && <SectionLock name="jobs" />}

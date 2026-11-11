@@ -5,13 +5,14 @@
  * The renderer draws the toolbar and sends the rectangle the page should fill; this file owns tabs, navigation
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
-import { app, clipboard, Menu, session as electronSession, shell, WebContentsView, type BrowserWindow, type MenuItemConstructorOptions, type Session } from 'electron'
+import { app, clipboard, dialog, Menu, session as electronSession, shell, WebContentsView, type BrowserWindow, type MenuItemConstructorOptions, type Session } from 'electron'
 import { buildMenu, entryLabel, menuMediaKind, type BrowserMenuEvent, type MenuId } from '../shared/browserMenu'
 import { logSecurityEvent } from './security'
 import { isGuestRole } from './profileContext'
 import { randomUUID } from 'node:crypto'
 import { remoteThumb } from './pageThumb'
-import { fetchAndSealHomeFavicon, readHomeFaviconDataUrl } from './homeFavicon'
+import { fetchAndSealHomeFavicon, readHomeFaviconDataUrl, storeHomeBookmarkImageFromFile } from './homeFavicon'
+import { libraryDir } from './library/service'
 import {
   addBlocked,
   addBookmark,
@@ -1656,10 +1657,43 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
           ...('title' in patch ? { title: str(patch['title'], 200) } : {}),
           ...('url' in patch ? { url: str(patch['url']) } : {}),
           ...('folder' in patch ? { folder: patch['folder'] == null ? null : str(patch['folder'], 64) } : {}),
-          ...(typeof patch['showOnBar'] === 'boolean' ? { showOnBar: patch['showOnBar'] } : {})
+          ...(typeof patch['showOnBar'] === 'boolean' ? { showOnBar: patch['showOnBar'] } : {}),
+          ...('customImageKey' in patch
+            ? { customImageKey: patch['customImageKey'] == null ? null : str(patch['customImageKey'], 64) }
+            : {})
         },
         d.folders
       )
+      touch()
+      push()
+      return { ok: true }
+    }
+    /** Pick a custom bookmark image (PNG/JPG/WebP), seal it, and attach to the bookmark. */
+    case 'bookmarkImagePick': {
+      const id = str(p['id'], 64)
+      const bm = d.bookmarks.find((b) => b.id === id)
+      if (!bm) return { ok: false, error: 'That bookmark was not found.' }
+      const fromLibrary = p['source'] === 'library'
+      const host = hooks?.editor() ?? null
+      if (!host) return { ok: false, error: 'No window to choose a picture.' }
+      const res = await dialog.showOpenDialog(host, {
+        title: fromLibrary ? 'Choose a bookmark image from the library folder' : 'Choose a bookmark image',
+        defaultPath: fromLibrary ? libraryDir() : undefined,
+        properties: ['openFile'],
+        filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+      })
+      if (res.canceled || !res.filePaths[0]) return { ok: false }
+      const stored = await storeHomeBookmarkImageFromFile(res.filePaths[0])
+      if ('error' in stored) return { ok: false, error: stored.error }
+      d.bookmarks = updateBookmark(d.bookmarks, id, { customImageKey: stored.cacheKey }, d.folders)
+      touch()
+      push()
+      return { ok: true, customImageKey: stored.cacheKey }
+    }
+    case 'bookmarkImageReset': {
+      const id = str(p['id'], 64)
+      if (!d.bookmarks.some((b) => b.id === id)) return { ok: false, error: 'That bookmark was not found.' }
+      d.bookmarks = updateBookmark(d.bookmarks, id, { customImageKey: null }, d.folders)
       touch()
       push()
       return { ok: true }
@@ -1727,7 +1761,16 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       const tab = [...tabs.values()].find((t) => t.url === bm.url)
       const faviconKey =
         (await fetchAndSealHomeFavicon(browserSession(tab?.private ?? false), bm.url, tab?.faviconUrls ?? [])) ?? undefined
-      return { ok: true, tile: { id: bm.id, url: bm.url, title: bm.title || bm.url, faviconKey } }
+      return {
+        ok: true,
+        tile: {
+          id: bm.id,
+          url: bm.url,
+          title: bm.title || bm.url,
+          faviconKey,
+          ...(bm.customImageKey ? { customImageKey: bm.customImageKey } : {})
+        }
+      }
     }
     case 'homeFaviconRead': {
       const key = str(p['key'], 64)

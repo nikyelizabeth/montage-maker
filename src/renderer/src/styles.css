@@ -8599,6 +8599,68 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   flex: none;
   margin-left: auto;
 }
+.bm-fav {
+  overflow: hidden;
+}
+.bm-fav-locked {
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+  color: var(--muted);
+  font-weight: 600;
+}
+.bm-renaming {
+  padding: 0 4px;
+}
+.bm-rename {
+  min-width: 0;
+  flex: 1;
+  max-width: 120px;
+  font: inherit;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--fg);
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+.browser-add-bm {
+  position: absolute;
+  top: 48px;
+  right: 16px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 240px;
+  max-width: 320px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.browser-add-bm input {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--fg);
+}
+.hub-bookmark-fav-locked {
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.hub-bookmark-rename {
+  width: 100%;
+  font: inherit;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--fg);
+}
 .browser-popups,
 .browser-note {
   margin: 0 8px 6px;
