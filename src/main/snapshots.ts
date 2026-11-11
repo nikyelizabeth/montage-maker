@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { writeAtomic } from './atomic'
 
@@ -105,4 +105,62 @@ export async function restoreSnapshot(file: string, dir: string, id: string, opt
   return { restored, undo }
 }
 
-export const isSnapshotKind = (v: unknown): v is SnapshotKind => typeof v === 'string' && (KINDS as readonly string[]).includes(v)
+export interface SealPlainOps {
+  /** wraps plain bytes with the app key */
+  seal: (plain: Buffer) => Buffer
+  /** unwraps a sealed buffer (throws when it cannot) — used to verify the sealed copy before the plain one goes */
+  open: (sealed: Buffer) => Buffer
+  /** true for bytes that are already sealed (app key or a project's own password): left untouched */
+  isSealed: (buf: Buffer) => boolean
+}
+
+/**
+ * Copy-over-delete: `<stem>.json` becomes `<stem>.enc`. The sealed copy is written (never over an existing
+ * file), read back and verified to open to the same bytes; only then is the plain copy removed. A `.label`
+ * sidecar moves with it and the modification time is kept (rolling-backup retention orders by mtime).
+ * On any failure the plain copy is kept and a half-written sealed copy is removed.
+ */
+export async function sealPlainCopy(jsonPath: string, ops: SealPlainOps): Promise<'sealed' | 'skipped' | 'failed'> {
+  if (!jsonPath.endsWith('.json')) return 'skipped'
+  const encPath = `${jsonPath.slice(0, -5)}.enc`
+  let wrote = false
+  try {
+    const plain = await readFile(jsonPath)
+    if (ops.isSealed(plain)) return 'skipped'
+    const st = await stat(jsonPath)
+    await writeFile(encPath, ops.seal(plain), { flag: 'wx' })
+    wrote = true
+    if (!ops.open(await readFile(encPath)).equals(plain)) throw new Error('sealed copy does not match')
+    await utimes(encPath, st.atime, st.mtime)
+    const label = await readFile(`${jsonPath}.label`, 'utf8').catch(() => null)
+    if (label !== null) await writeAtomic(`${encPath}.label`, label)
+    await rm(jsonPath, { force: true })
+    if (label !== null) await rm(`${jsonPath}.label`, { force: true })
+    return 'sealed'
+  } catch {
+    if (wrote) await rm(encPath, { force: true }).catch(() => {})
+    return 'failed'
+  }
+}
+
+/**
+ * When app encryption is turned on: seals every plain snapshot under `root` (`backups/snapshots/<pathhash>/`)
+ * with copy-over-delete (see sealPlainCopy). Files that are not snapshots are never touched.
+ */
+export async function sealPlainSnapshots(root: string, ops: SealPlainOps): Promise<{ sealed: number; failed: number }> {
+  let sealed = 0, failed = 0
+  for (const sub of await readdir(root).catch(() => [] as string[])) {
+    const dir = path.join(root, sub)
+    if (!(await stat(dir).catch(() => null))?.isDirectory()) continue
+    for (const n of await readdir(dir).catch(() => [] as string[])) {
+      const m = NAME.exec(n)
+      if (!m || m[4] !== 'json') continue
+      const r = await sealPlainCopy(path.join(dir, n), ops)
+      if (r === 'sealed') sealed++
+      else if (r === 'failed') failed++
+    }
+  }
+  return { sealed, failed }
+}
+
+export const isSnapshotKind =(v: unknown): v is SnapshotKind => typeof v === 'string' && (KINDS as readonly string[]).includes(v)

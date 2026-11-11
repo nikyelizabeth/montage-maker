@@ -5,7 +5,7 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { DEFAULT_BACKUP_POLICY, planBackupRetention, type BackupEntry, type BackupPolicy } from '../shared/backupPolicy'
 import { writeAtomic } from './atomic'
-import { createSnapshot, hourlyDue, listSnapshots, pruneSnapshots, restoreSnapshot, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
+import { createSnapshot, hourlyDue, listSnapshots, pruneSnapshots, restoreSnapshot, sealPlainCopy, sealPlainSnapshots, type SealPlainOps, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
@@ -346,7 +346,40 @@ export async function encryptAll(key: Buffer): Promise<void> {
   await rm(renderCacheDir(), { recursive: true, force: true })
   await rm(proxiesDir(), { recursive: true, force: true })
   await convertBackups(key, true)
+  await sealPlainHistory(key)
   await convertProjects(key, true)
+}
+
+/** Already sealed: app-key bytes, or a project protected by its own password (that password must stay sufficient). */
+function isSealedHistoryCopy(buf: Buffer): boolean {
+  if (isEncryptedBuffer(buf)) return true
+  try {
+    return isProtectedEnvelope(JSON.parse(buf.toString('utf8').replace(/^﻿/, '')))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * FIX-REVIEW-1.6.9 cp2: plain project snapshots (`backups/snapshots/**`) and rolling copies (`backups/rolling/`)
+ * written before encryption was turned on are sealed with copy-over-delete (a plain copy is removed only after its
+ * sealed copy is verified to open to the same bytes). A copy that cannot be sealed is kept as it is.
+ */
+export async function sealPlainHistory(key: Buffer): Promise<{ sealed: number; failed: number }> {
+  const ops: SealPlainOps = {
+    seal: (b) => encryptBuffer(key, b),
+    open: (b) => decryptBuffer(key, b),
+    isSealed: isSealedHistoryCopy
+  }
+  const snaps = await sealPlainSnapshots(path.join(backupsDir(), 'snapshots'), ops)
+  let sealed = snaps.sealed, failed = snaps.failed
+  for (const n of await readdir(rollingBackupsDir()).catch(() => [] as string[])) {
+    if (!n.endsWith('.json')) continue
+    const r = await sealPlainCopy(path.join(rollingBackupsDir(), n), ops)
+    if (r === 'sealed') sealed++
+    else if (r === 'failed') failed++
+  }
+  return { sealed, failed }
 }
 
 export async function decryptAll(key: Buffer): Promise<void> {
