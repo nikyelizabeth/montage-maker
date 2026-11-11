@@ -3,6 +3,10 @@
 Agent: claude-opus
 Result: done
 
+Autocheck fix (2026-11-11, claude-opus): runner typecheck failed after cd29d950 (TS2769, test/loudnessFfmpegCrossCheck.test.ts:61,
+`rows.at(-1)` is `string | undefined` for `assert.ok` message). Fixed by passing the local row string. `npm run typecheck` clean;
+`node --import ./test/ts-hooks.mjs --test test/loudnessFfmpegCrossCheck.test.ts`: tests 1, pass 1, fail 0.
+
 Journey status: no journey stage changes (engine + protocol only; no UI consumer yet, MT2 scopes own that). Video-only projects
 are unaffected (the tap is off by default and lives in the audio service, which video-only projects never start).
 

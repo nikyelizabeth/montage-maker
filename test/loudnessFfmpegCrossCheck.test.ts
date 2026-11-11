@@ -57,8 +57,9 @@ test('ffmpeg ebur128 meets the same Tech 3341/3342/true-peak expectations as the
     // (e.g. 3341-4: native -23.055 LUFS, ffmpeg prints -23.1).
     const ROUND = 0.05 + 1e-9
     const check = (name: string, what: string, got: number, want: number, lo: number, hi: number): void => {
-      rows.push(`${name} ${what}: ffmpeg ${got.toFixed(1)} expected ${want.toFixed(1)} error ${(got - want).toFixed(1)}`)
-      assert.ok(got - want >= -lo - ROUND && got - want <= hi + ROUND, rows.at(-1))
+      const row = `${name} ${what}: ffmpeg ${got.toFixed(1)} expected ${want.toFixed(1)} error ${(got - want).toFixed(1)}`
+      rows.push(row)
+      assert.ok(got - want >= -lo - ROUND && got - want <= hi + ROUND, row)
     }
     const cases: { name: string; segs: Seg[]; I?: number; LRA?: number }[] = [
       { name: '3341-1', segs: [[20, -23]], I: -23 },
