@@ -1,12 +1,12 @@
-# CODEX-REPORT: FIX-UX-home-card-menu-password-final
+# CODEX-REPORT: UX-login-keypad-auto-unlock-setting
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/FIX-UX-home-card-menu-password-final.md
+Full report: planning/reports/UX-login-keypad-auto-unlock-setting.md
 
-Journey: Home → card ⋯ → Add password → recovery key → protected card menu works end to end in Mirage, Light, High contrast (1440x900) and Mirage 1366x768; no stage regressed.
-- Fixed: the Password field hint is now a `ui-hint` under the field (aria-describedby), no `title` tip over the confirm field (`ProjectProtection.tsx`).
-- Fixed: harness check uses real CDP pointer/keyboard input, dismisses the recovery key by its own "I've saved it" button and asserts no dialog/backdrop remains; 65/65 passed.
-- Probe: with the modal open, a real ⋯ click and Tab never reach the card menu; no change needed.
-- Tests: typecheck clean; homeCardMenu + hubRecentActions 13/13; new protectPasswordHint 1/1.
-- Not done (queue-hold): menu anchoring at the card's left edge, badge overlap → planning/queue-hold/3481a10b1b1a1-UX-home-card-menu-polish-v5.md.
+Journey: lock screen and Browser PIN unlock still complete; no stage regressed (in-app 28/28).
+- PIN length (never the PIN) stored in vault.json at PIN setup and learned on the next successful PIN unlock for older vaults; exposed as `SecurityState.pinLength`, hidden while a decoy PIN of another length exists.
+- Setting "Unlock automatically when the PIN is complete" (default on) in Settings › Security › Lock, stored in vault.options (readable while locked, changed only unlocked); one setting for the lock screen and the Browser pad.
+- Shared SecretPad auto-submits once at the known length (same single unlock call as ✓/Enter; resubmit guard from the senior review); ✓ always shown.
+- Tests: typecheck clean; full suite 3673 tests, 3670 pass, 0 fail, 3 skipped; build ok; all existing security/lockout tests unchanged and green.
+- Follow-up: planning/queue/3495b1c1-UIREVIEW-UX-login-keypad-auto-unlock-setting.md (includes the missing Security-tab shot).

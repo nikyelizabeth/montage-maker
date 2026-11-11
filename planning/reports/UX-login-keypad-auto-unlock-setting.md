@@ -1,7 +1,45 @@
 # UX-login-keypad-auto-unlock-setting
 
 Agent: claude-opus
-Result: (in progress)
+Result: done
+
+Journey status: unlock journey (lock screen PIN + Browser PIN pad) still complete; no regression (in-app 28/28, previous 25 checks unchanged and passing).
+
+## What / why
+Owner decisions 2026-11-10 21:25 + 21:26: the PIN keypad unlocks by itself once the full PIN is typed, as a setting (default ON) shared by the lock screen and the Browser pad; ✓ always on screen.
+Touched modules: main security (`src/main/security.ts`: `pinLength`/`decoyPinLength` metadata, `autoUnlockPin` option), shared types (`SecurityState.pinLength`, `SecurityOptions.autoUnlockPin`), renderer `SecretPad.tsx` (+ `PadSecurityContext`), `pinEntry.ts`, `LockScreen.tsx` (provider only), `SecurityDialog.tsx` (switch row only), help page, check script. No change to wraps/KDF, attempt counting, lockout/delay, password-due, hidden profiles, preload/IPC.
+
+## Commits
+- 5851a2ae cp1-4 (metadata, setting, SecretPad, tests, senior review)
+- final commit: cp5 (context instead of prop, allowlist-neutral toggle helper, harness ON/OFF runs, help, MAP, report) — sha in CODEX-LOG.
+
+## Tests (real output)
+- `npm run typecheck`: clean.
+- `node --import ./test/ts-hooks.mjs --test test/securityVault.test.ts`: 24 tests, 23 pass + 1 fail on first run (my new decoy test wrote vault.json before `lock()` rewrote it; test order fixed, no product change) → rerun of the 4 new cases: 4/4 pass. All 20 existing security tests (lockout, escalating wait, password-due, decoy, section locks) passed unchanged.
+- a11yKeyboard + pinEntry + lockSession + profilePrivacy: 27/27 pass (new: "Auto-unlock: ON submits once at the known length, OFF waits for ✓/Enter, ✓ always shown, legacy never auto-submits", pinEntry setting gate).
+- Full suite, first run: 2 failures — `architectureScaffolding` UI-layer ratchet (SecurityDialog direct `window.api` count 13→14) and `browserLock.test.tsx` static match `<SecretPad mode={state.mode} submit={submit}>`. Fixed in code (toggle helper keeps the count at 13; status reaches the pad through `PadSecurityContext` so the security test stays unchanged). Rerun of those + touched files: pass.
+- Full suite, final: **tests 3673, pass 3670, fail 0, skipped 3**.
+- `npm run build`: ok. `npm run docs:map:check` was stale → `npm run docs:map` (1 line).
+- help.test.ts: pass.
+
+## In-app check (`node planning/app/checks/ux-login-keypad.mjs`, isolated %TEMP%\mm-lkp-*): RESULT: all 28 passed
+New: "PIN length stored at setup, auto-unlock on by default" {pinLength 4, auto true}; "auto-unlock ON: 4 mouse presses unlock without ✓ (✓ still shown, 4 dots)"; "auto-unlock OFF: full PIN stays on the pad until ✓; ✓ unlocks". The existing pad/wrong-PIN shots now run with the setting OFF (they press ✓ after 4 digits).
+Shots: planning/app/shots/ux-login-keypad-auto-on-3digits-mirage-1366.png, ux-login-keypad-auto-off-full-mirage-1366.png (Read: 4 filled dots, ✓ on the keypad, still locked). Help image: docs/help/settings/images/unlock-pin-auto-off.png.
+Not shot: the Settings › Security › Lock switch row (check does not open the Security dialog) → assigned to the UIREVIEW task 3495b1c1.
+
+## Self-check vs board
+No board for the switch row (shared `Switch`, ux-guidelines). Keypad: no visual change; Login.png keypad differences were reviewed in the parent task; auto-off shot looks identical to the signed-off pad apart from the filled dots.
+
+## Lane B
+3481a13c (Browser pad) only needs to verify the Browser card: the Browser `SecretPad` reads `security.get()` once (no provider there), so it gets the same length + setting.
+
+## Follow-ups
+- planning/queue/3495b1c1-UIREVIEW-UX-login-keypad-auto-unlock-setting.md (UI review, incl. the Security-tab shot).
+- Proposal for docs/SECURITY.md owner (not in Owns): note that vault.json stores the PIN digit count.
+- Possible later decoy-UX task: refuse/warn on a decoy PIN of a different length (reviewer's alternative).
+
+## Deviations
+- Task said "SecretPad: PIN_LENGTH comes from the status": done via `PadSecurityContext` (lock screen) / one `security.get()` (Browser) rather than a new prop, to keep the unchanged browserLock security test green.
 
 ## Coordination with lane B
 - `git diff develop...lane-b --stat`: empty (lane B has nothing unmerged).

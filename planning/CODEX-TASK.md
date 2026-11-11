@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-10T23:55 by claude-opus)
-Last commit: (this commit) UX-login-keypad-auto-unlock-setting cp1-4
-Done: cp1 (design note + senior review approve-with-changes, accepted), cp2 (pinLength in vault.json + status), cp3 (autoUnlockPin in vault.options, Switch in Settings > Security > Lock), cp4 (SecretPad auto-submit gated, resubmit guard, ✓ always)
-Next action: cp5 — help page text, extend planning/app/checks/ux-login-keypad.mjs with ON/OFF runs, full npm test + build, report/log, UIREVIEW file.
+﻿## STATE (updated 2026-11-11T00:40 by claude-opus)
+Last commit: (this commit) UX-login-keypad-auto-unlock-setting cp5 (after 5851a2ae cp1-4)
+Done: cp1, cp2, cp3, cp4, cp5 (harness 28/28, help, full test 3670 pass/0 fail, build ok, MAP regenerated)
+Next action: none — task done; UIREVIEW queued as planning/queue/3495b1c1-UIREVIEW-UX-login-keypad-auto-unlock-setting.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: UX-login-keypad-auto-unlock-setting

@@ -10,7 +10,7 @@ import { Button } from '../ui'
 import { BrandLockup } from './BrandMark'
 import { Icon } from './icons'
 import { LoginFooter, LoginWatermark } from './LoginParts'
-import { SecretPad, useCountdown } from './SecretPad'
+import { PadSecurityContext, SecretPad, useCountdown } from './SecretPad'
 
 interface Props {
   state: SecurityState
@@ -252,11 +252,14 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
       ? `${left} ${left === 1 ? 'try' : 'tries'} left, then ${consequence(state.policy)}.`
       : null
   const submit = useCallback((secret: string) => window.api.security.unlock('primary', secret), [])
-  // The PIN pad / password entry is shared with the in-app locks (SecretPad.tsx).
+  // The PIN pad / password entry is shared with the in-app locks (SecretPad.tsx); the status (PIN length, auto-unlock
+  // setting) reaches it through PadSecurityContext.
   return (
-    <SecretPad mode={state.mode} submit={submit} security={state}>
-      {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
-    </SecretPad>
+    <PadSecurityContext.Provider value={state}>
+      <SecretPad mode={state.mode} submit={submit}>
+        {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
+      </SecretPad>
+    </PadSecurityContext.Provider>
   )
 }
 

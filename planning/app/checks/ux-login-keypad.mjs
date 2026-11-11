@@ -120,6 +120,12 @@ try {
   await evalIn(sp, `for (let i = 0; i < 6; i++) { const b = [...document.querySelectorAll('.modal button, [role="dialog"] button')].find((x) => /^(Finish later|Skip|Not now|Close)/i.test(x.textContent.trim())); if (!b) break; b.click(); await new Promise((r) => setTimeout(r, 600)); } return 1`)
   await evalIn(sp, `await window.api.profile.set({ displayName: 'Nicole', autoOpen: false }); return await window.api.security.setPrimary('', 'pin', '7391')`).then((r) => console.log('setPrimary:', JSON.stringify(r)))
   await wait(1500)
+  // UX-login-keypad-auto-unlock-setting: the pad/wrong-PIN shots below press ✓ after 4 digits, so they run with auto-unlock
+  // OFF; the ON and OFF behaviour is checked explicitly at the end of this step.
+  const st0 = await evalIn(sp, `const s = await window.api.security.get(); return { pinLength: s.pinLength ?? null, auto: s.autoUnlockPin }`)
+  log('PIN length stored at setup, auto-unlock on by default', st0.pinLength === 4 && st0.auto === true, st0)
+  await evalIn(sp, `const s = await window.api.security.get(); await window.api.security.setOptions({ ...s, autoUnlockPin: false }); return 1`)
+  await wait(500)
   await evalIn(sp, `await window.api.security.lock(); return 1`)
   await wait(2500)
   const tiles = await evalIn(sp, `return { stage: document.querySelector('[data-login-stage]')?.dataset.loginStage ?? null, keypad: !!document.querySelector('.keypad'), tiles: document.querySelectorAll('.login-profile').length }`)
@@ -152,6 +158,39 @@ try {
     const r = await evalIn(sp, `return await window.api.security.unlock('primary', '7391')`)
     if (!r?.ok) console.log('  correct PIN refused:', JSON.stringify(r))
     await wait(1500)
+  }
+  // Auto-unlock ON / OFF with real mouse presses on the keypad (never ✓ in the ON run).
+  {
+    const d = `const d = document.documentElement.dataset; delete d.skin; delete d.contrast; d.theme = 'dark';`
+    const lockedNow = () => evalIn(sp, `return (await window.api.security.get()).locked`)
+    const press = async (pin) => { for (const c of pin) { await clickSel(sp, `.keypad button[data-key="${c}"]`); await wait(120) } }
+    // ON
+    await evalIn(sp, `${d} const s = await window.api.security.get(); await window.api.security.setOptions({ ...s, autoUnlockPin: true }); await window.api.security.lock(); return 1`)
+    await wait(2000)
+    await clickSel(sp, '[data-tile="me"]')
+    await wait(800)
+    const onPad = await evalIn(sp, `return { enter: !!document.querySelector('.keypad button[data-key="enter"]'), dots: document.querySelectorAll('.pin-dots span').length }`)
+    await press('739')
+    const s3 = await shot(sp, 'auto-on-3digits-mirage-1366')
+    const before = await lockedNow()
+    await press('1')
+    let unlockedOn = false
+    for (let i = 0; i < 30 && !unlockedOn; i++) { await wait(200); unlockedOn = (await lockedNow()) === false }
+    log('auto-unlock ON: 4 mouse presses unlock without ✓ (✓ still shown, 4 dots)', onPad.enter && onPad.dots === 4 && before === true && unlockedOn, { ...onPad, before, unlockedOn, shot: s3 })
+    await wait(1000)
+    // OFF
+    await evalIn(sp, `${d} const s = await window.api.security.get(); await window.api.security.setOptions({ ...s, autoUnlockPin: false }); await window.api.security.lock(); return 1`)
+    await wait(2000)
+    await clickSel(sp, '[data-tile="me"]')
+    await wait(800)
+    await press('7391')
+    await wait(1500)
+    const offInfo = await evalIn(sp, `return { locked: (await window.api.security.get()).locked, filled: document.querySelectorAll('.pin-dots span.filled').length, enter: !!document.querySelector('.keypad button[data-key="enter"]') }`)
+    const s4 = await shot(sp, 'auto-off-full-mirage-1366')
+    await clickSel(sp, '.keypad button[data-key="enter"]')
+    let unlockedOff = false
+    for (let i = 0; i < 30 && !unlockedOff; i++) { await wait(200); unlockedOff = (await lockedNow()) === false }
+    log('auto-unlock OFF: full PIN stays on the pad until ✓; ✓ unlocks', offInfo.locked === true && offInfo.filled === 4 && offInfo.enter && unlockedOff, { ...offInfo, unlockedOff, shot: s4 })
   }
   killTree(setup.pid); killOrphans(); await wait(3000)
 

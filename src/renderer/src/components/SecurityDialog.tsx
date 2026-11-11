@@ -208,6 +208,8 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
   const hasLock = state.mode !== 'off'
   const isPin = mode === 'pin'
   const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 8)
+  /** On/off options (no PIN needed, refused by main while locked). */
+  const setToggle = (patch: Partial<Pick<SecurityState, 'lockOnMinimize' | 'autoUnlockPin'>>): Promise<void> => window.api.security.setOptions({ ...state, ...patch })
 
   const save = async (): Promise<void> => {
     if (mode !== 'off' && secret !== confirm) return setMessage({ ok: false, text: "The two entries don't match." })
@@ -311,7 +313,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
           type="checkbox"
           checked={state.lockOnMinimize}
           title="Locks the app whenever its window is minimised. Has no effect until a PIN or password is set"
-          onChange={(e) => window.api.security.setOptions({ ...state, lockOnMinimize: e.target.checked })}
+          onChange={(e) => setToggle({ lockOnMinimize: e.target.checked })}
         />
         Lock when the window is minimized
       </label>
@@ -340,7 +342,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
             checked={state.autoUnlockPin !== false}
             testId="auto-unlock-pin"
             title="On: the lock screen and the Browser unlock as soon as the last digit is typed. Off: press ✓ or Enter. A PIN set by an older version works this way after its next unlock"
-            onChange={(on) => window.api.security.setOptions({ ...state, autoUnlockPin: on })}
+            onChange={(on) => setToggle({ autoUnlockPin: on })}
           />
         </>
       )}

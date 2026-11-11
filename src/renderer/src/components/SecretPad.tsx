@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { LockMode, SecurityState } from '../../../shared/types'
 import { Button } from '../ui'
 import { PIN_MAX, PIN_MIN, cleanPin, pinDotCount, pinProgressText, shouldAutoSubmit } from './pinEntry'
@@ -6,8 +6,14 @@ import { PIN_MAX, PIN_MIN, cleanPin, pinDotCount, pinProgressText, shouldAutoSub
 /** What the pad needs from the security status: the PIN length (never the PIN) and the auto-unlock setting. */
 export type PadSecurity = Pick<SecurityState, 'pinLength' | 'autoUnlockPin'>
 
-/** The pad's security info: the given state (lock screen), else read once from main (Browser card). */
-function usePadSecurity(mode: LockMode, given?: PadSecurity): PadSecurity | undefined {
+/** A screen that already holds the security status (the lock screen) provides it to its pad; without a provider the pad
+ * reads it from main once (the Browser card). */
+export const PadSecurityContext = createContext<PadSecurity | undefined>(undefined)
+
+/** The pad's security info: the given or provided state (lock screen), else read once from main (Browser card). */
+function usePadSecurity(mode: LockMode, prop?: PadSecurity): PadSecurity | undefined {
+  const provided = useContext(PadSecurityContext)
+  const given = prop ?? provided
   const [read, setRead] = useState<PadSecurity | undefined>(undefined)
   useEffect(() => {
     if (given || mode !== 'pin') return
@@ -64,7 +70,7 @@ export function SecretPad({
   children
 }: {
   mode: LockMode
-  /** PIN length + auto-unlock setting; when not given the pad reads them from main once. */
+  /** PIN length + auto-unlock setting (else PadSecurityContext, else read from main once). */
   security?: PadSecurity
   /** One call per try (a wrong PIN is one failed attempt in the app's own counter). */
   submit: (secret: string) => Promise<SecretReply>
