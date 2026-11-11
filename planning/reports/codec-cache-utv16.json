@@ -1,0 +1,73 @@
+{
+ "meta": {
+  "generated": "2026-11-11T13:38:09.676Z",
+  "tag": "cache-utv16",
+  "seconds": 30,
+  "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+  "clock": "null clock, realtime (debugNull 2)",
+  "song": "8 stereo WAV stems x 40 s, EQ + compressor per track, reverb on 4",
+  "quiet": false,
+  "cpus": 20,
+  "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz"
+ },
+ "results": [
+  {
+   "kase": "none",
+   "open": true,
+   "realDevice": null,
+   "synced": {
+    "ok": true,
+    "error": null,
+    "loaded": 8,
+    "missing": 0,
+    "failed": 0
+   },
+   "advancedSeconds": 30.016,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 5821
+   },
+   "cpuPeak": 0.0059,
+   "jank": {
+    "n": 7708,
+    "gaps": 0,
+    "worst": 4.5
+   },
+   "video": null,
+   "err": null
+  },
+  {
+   "kase": "utvideo-16dec",
+   "open": true,
+   "realDevice": null,
+   "synced": {
+    "ok": true,
+    "error": null,
+    "loaded": 8,
+    "missing": 0,
+    "failed": 0
+   },
+   "advancedSeconds": 30.011,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 5826
+   },
+   "cpuPeak": 0.0184,
+   "jank": {
+    "n": 7729,
+    "gaps": 0,
+    "worst": 16.299999999995634
+   },
+   "video": null,
+   "err": null
+  }
+ ]
+}

@@ -1,0 +1,175 @@
+{
+  "meta": {
+    "generated": "2026-11-11T13:26:58.095Z",
+    "part": "seek",
+    "size": "1920x1080",
+    "fps": 30,
+    "seconds": 4,
+    "frames": 120,
+    "noise": 6,
+    "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+    "node": "v24.17.0",
+    "zstd": true,
+    "crc32": true,
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "threads": 20,
+    "ramGB": 32,
+    "spawnBaselineMs": 24.5
+  },
+  "results": [
+    {
+      "label": "H.264 proxy (current: veryfast fastdecode crf26 g12 420)",
+      "note": "current preview proxy settings (src/main/proxies.ts), here at full test size",
+      "ok": true,
+      "forwardMed": 44.4,
+      "forwardP95": 55.32,
+      "backwardMed": 51.9,
+      "backwardP95": 63.38,
+      "randomMed": 44.78,
+      "randomP95": 55.5
+    },
+    {
+      "label": "VP9 alpha proxy (current: realtime crf30 g12 yuva420p)",
+      "note": "current alpha proxy",
+      "ok": true,
+      "forwardMed": 111.07,
+      "forwardP95": 113.61,
+      "backwardMed": 127.29,
+      "backwardP95": 154.32,
+      "randomMed": 112.6,
+      "randomP95": 153.62
+    },
+    {
+      "label": "H.264 all-intra crf18 fastdecode 420",
+      "note": "",
+      "ok": true,
+      "forwardMed": 73.75,
+      "forwardP95": 85.44,
+      "backwardMed": 68.51,
+      "backwardP95": 70.87,
+      "randomMed": 69.61,
+      "randomP95": 77.67
+    },
+    {
+      "label": "MJPEG q3 422 (ffmpeg native jpeg)",
+      "note": "libjpeg-turbo not in build; native encoder",
+      "ok": true,
+      "forwardMed": 6.53,
+      "forwardP95": 22.55,
+      "backwardMed": 6.95,
+      "backwardP95": 8.23,
+      "randomMed": 6.86,
+      "randomP95": 10.6
+    },
+    {
+      "label": "UT Video 420 8-bit (lossless)",
+      "note": "",
+      "ok": true,
+      "forwardMed": 32.55,
+      "forwardP95": 34.81,
+      "backwardMed": 33.29,
+      "backwardP95": 43.06,
+      "randomMed": 33.76,
+      "randomP95": 39.29
+    },
+    {
+      "label": "UT Video RGBA 8-bit (lossless, alpha)",
+      "note": "alpha",
+      "ok": true,
+      "forwardMed": 85.53,
+      "forwardP95": 100.22,
+      "backwardMed": 84.87,
+      "backwardP95": 91.67,
+      "randomMed": 81.48,
+      "randomP95": 88.75
+    },
+    {
+      "label": "FFV1 v3 420 8-bit slices16 g1 coder1",
+      "note": "",
+      "ok": true,
+      "forwardMed": 245.72,
+      "forwardP95": 247.35,
+      "backwardMed": 246.31,
+      "backwardP95": 255.09,
+      "randomMed": 245.48,
+      "randomP95": 253.26
+    },
+    {
+      "label": "CineForm cfhd high 422 10-bit",
+      "note": "",
+      "ok": true,
+      "forwardMed": 366.02,
+      "forwardP95": 372.8,
+      "backwardMed": 375.33,
+      "backwardP95": 394.4,
+      "randomMed": 370.64,
+      "randomP95": 380.4
+    },
+    {
+      "label": "DNxHR SQ 8-bit 422 (internal only)",
+      "note": "",
+      "ok": true,
+      "forwardMed": 57.8,
+      "forwardP95": 98.06,
+      "backwardMed": 46.93,
+      "backwardP95": 53.77,
+      "randomMed": 47.65,
+      "randomP95": 62.57
+    },
+    {
+      "label": "QOI RGBA 8-bit sequence",
+      "note": "MIT; alpha",
+      "ok": true,
+      "forwardMed": 41.24,
+      "forwardP95": 44.78,
+      "backwardMed": 40.94,
+      "backwardP95": 44.58,
+      "randomMed": 42.1,
+      "randomP95": 45.64
+    },
+    {
+      "label": "AV1 all-intra libaom cpu-used 8 crf20 420 10-bit",
+      "note": "",
+      "ok": true,
+      "forwardMed": 92.98,
+      "forwardP95": 98.01,
+      "backwardMed": 95.05,
+      "backwardP95": 104.61,
+      "randomMed": 95.8,
+      "randomP95": 106.97
+    },
+    {
+      "label": "MMFC prototype zstd-1 per-frame + index, rgba (lossless)",
+      "note": "Node v24.17.0 zlib; crc32 per frame; in-process (no spawn)",
+      "ok": true,
+      "forwardMed": 18.67,
+      "forwardP95": 20.72,
+      "backwardMed": 18.5,
+      "backwardP95": 21.63,
+      "randomMed": 17.91,
+      "randomP95": 24.08
+    },
+    {
+      "label": "MMFC prototype zstd-1 per-frame + index, yuv420p (lossless)",
+      "note": "Node v24.17.0 zlib; crc32 per frame; in-process (no spawn)",
+      "ok": true,
+      "forwardMed": 4.39,
+      "forwardP95": 6.97,
+      "backwardMed": 4.57,
+      "backwardP95": 5.83,
+      "randomMed": 3.99,
+      "randomP95": 6.1
+    },
+    {
+      "label": "MMFC prototype zstd-1 per-frame + index, yuv422p10le (lossless)",
+      "note": "Node v24.17.0 zlib; crc32 per frame; in-process (no spawn)",
+      "ok": true,
+      "forwardMed": 16.5,
+      "forwardP95": 24.37,
+      "backwardMed": 17.87,
+      "backwardP95": 20.66,
+      "randomMed": 16.14,
+      "randomP95": 21.3
+    }
+  ]
+}

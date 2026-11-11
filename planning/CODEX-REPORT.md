@@ -1,10 +1,14 @@
-# CODEX-REPORT: RESEARCH-codec-sources-noprop-dll-quiet-scarlett
+# CODEX-REPORT: RESEARCH-mirage-media-cache-and-intermediate
 
 Agent: claude-opus
-Result: blocked
+Result: done
 
-Journey status: no journey changed. Research only, and no code or docs were changed.
+Journey status: no journey changed. Research only (prototype bench scripts, benchmark doc); no product code.
 
-Full report: planning/reports/RESEARCH-codec-sources-noprop-dll-quiet-scarlett.md.
+Full report: planning/reports/RESEARCH-mirage-media-cache-and-intermediate.md. Results: docs/benchmarks/media-cache-intermediate.md.
 
-None of the task's inputs is available. planning/QUIET is absent, %TEMP%\mm-codec-sources\ is absent and ffmpeg-v45.2.3-win32-x64.zip was not found. curl, git mv and ls were refused (3 attempts each for curl), so nothing was run. To unblock: the manager provides a QUIET window, or the owner places the source files and the Electron ffmpeg zip, or a session gets web access. Then this task is re-queued as is.
+Stage 1 measured with `npm run cache:bench` (new) and two multi-panel headroom cases.
+- No new format is justified. Today's H.264 proxy is the cheapest multi-panel decode.
+- Audio headroom is unaffected by 16-panel loads (0 overruns).
+- The in-process zstd frame cache fetches frames in 4–18 ms, but the app's `<video>` scrub was not measured. Stage 2 build is therefore not queued; follow-up 3514kb measures it.
+- Measured export-graph win (scale before split 3.3×, loop segments ~20× less CPU) is proposed to the manager in planning/replan/proposed-tasks/PROPOSED-export-shared-scale-and-loop-segments.md.

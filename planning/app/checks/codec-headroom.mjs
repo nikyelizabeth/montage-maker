@@ -92,7 +92,11 @@ const results = []
 try {
   for (let i = 0; i < 60; i++) { if (await app.ev('return !!window.api?.audio?.debugNull', 3000).catch(() => false)) break; await wait(1000) }
   const counters = (r) => { const x = r?.result ?? {}; return { callbackOverruns: x.callbackOverruns ?? null, lateCommands: x.lateCommands ?? null, missingFrames: x.missingFrames ?? null, xruns: x.xruns ?? null, blocks: x.blocks ?? null, cpuPeak: x.cpuPeak ?? null } }
-  for (const kase of ['none', 'h264-proxy', 'utvideo-dec', 'dnxhr-dec']) {
+  // RESEARCH-mirage-media-cache-and-intermediate: --cases a,b,... adds multi-panel loads:
+  //   h264-16video : 16 looping <video> elements of the x264 proxy at 240x135 each (today's multi-panel preview path)
+  //   utvideo-16dec: 16 FFmpeg UT Video decoders at realtime next to the app (what a 16-panel frame-server cache would add)
+  const CASES = (arg('cases', 'none,h264-proxy,utvideo-dec,dnxhr-dec')).split(',')
+  for (const kase of CASES) {
     const open = await app.ev(openAudioJs, 20000).catch((e) => ({ error: String(e) }))
     await wait(1500)
     const synced = TRACKS > 0 ? await app.ev(`const r = await window.api.audio.playback.sync(${JSON.stringify(section)}, ${JSON.stringify(refs)}); return { ok: r?.ok ?? null, error: r?.error ?? null, loaded: r?.loaded?.length ?? null, missing: r?.missing?.length ?? null, failed: r?.failed?.length ?? null }`, 120000).catch((e) => ({ ok: false, error: String(e) })) : null
@@ -106,8 +110,11 @@ try {
       requestAnimationFrame(tick)
       ${kase === 'h264-proxy' ? `const v = document.createElement('video'); v.id = '__hrVideo'; v.muted = true; v.loop = true; v.src = ${JSON.stringify('file:///' + h264.replace(/\\/g, '/'))}
       v.style.cssText = 'position:fixed;right:0;bottom:0;width:640px;height:360px;z-index:99999'; document.body.appendChild(v); await v.play()` : ''}
+      ${kase === 'h264-16video' ? `for (let i = 0; i < 16; i++) { const v = document.createElement('video'); v.className = '__hrVideo16'; if (i === 0) v.id = '__hrVideo'; v.muted = true; v.loop = true; v.src = ${JSON.stringify('file:///' + h264.replace(/\\/g, '/'))}
+        v.style.cssText = 'position:fixed;left:' + (i % 4) * 240 + 'px;top:' + Math.floor(i / 4) * 135 + 'px;width:240px;height:135px;z-index:99999'; document.body.appendChild(v); v.currentTime = i * 0.25; await v.play() }` : ''}
       return true`, 20000).catch((e) => ({ error: String(e) }))
     let child = null
+    const kids = kase === 'utvideo-16dec' ? Array.from({ length: 16 }, () => spawn(FF, ['-hide_banner', '-nostdin', '-re', '-stream_loop', '-1', '-i', utv, '-f', 'null', '-'], { stdio: 'ignore', windowsHide: true })) : []
     if (kase === 'utvideo-dec' || kase === 'dnxhr-dec') child = spawn(FF, ['-hide_banner', '-nostdin', '-re', '-stream_loop', '-1', '-i', kase === 'utvideo-dec' ? utv : dnx, '-f', 'null', '-'], { stdio: 'ignore', windowsHide: true })
     await wait(1000)
     const started = await app.ev(`return await window.api.audio.playback.transport({ action: 'play' })`).catch((e) => ({ error: String(e) }))
@@ -117,9 +124,12 @@ try {
     const t1 = await app.ev(`const s = (window.__hrTs ?? []).at(-1); return s ? { samplePosition: s.samplePosition ?? null, xruns: s.xruns ?? null } : null`).catch(() => null)
     const stopped = await app.ev(`return await window.api.audio.playback.transport({ action: 'stop' })`).catch((e) => ({ error: String(e) }))
     const r = await app.ev(`window.__hrRun = false; const v = document.getElementById('__hrVideo'); let q = null
-      if (v) { const p = v.getVideoPlaybackQuality(); q = { total: p.totalVideoFrames, dropped: p.droppedVideoFrames, err: v.error ? v.error.code : null }; v.pause(); v.remove() }
+      const many = [...document.querySelectorAll('.__hrVideo16')]
+      if (many.length) { q = many.reduce((a, x) => { const p = x.getVideoPlaybackQuality(); return { total: a.total + p.totalVideoFrames, dropped: a.dropped + p.droppedVideoFrames, err: a.err ?? (x.error ? x.error.code : null) } }, { total: 0, dropped: 0, err: null }); many.forEach((x) => { x.pause(); x.remove() }) }
+      else if (v) { const p = v.getVideoPlaybackQuality(); q = { total: p.totalVideoFrames, dropped: p.droppedVideoFrames, err: v.error ? v.error.code : null }; v.pause(); v.remove() }
       return { jank: window.__hrJank, video: q }`).catch((e) => ({ error: String(e) }))
     if (child) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    for (const k of kids) spawnSync('taskkill', ['/PID', String(k.pid), '/T', '/F'], { stdio: 'ignore' })
     const c0 = counters(started), c1 = counters(stopped)
     const delta = Object.fromEntries(Object.keys(c0).filter((k) => k !== 'cpuPeak').map((k) => [k, c0[k] !== null && c1[k] !== null ? c1[k] - c0[k] : null]))
     const advanced = t0?.samplePosition != null && t1?.samplePosition != null ? Math.round((t1.samplePosition - t0.samplePosition) / 48) / 1000 : null

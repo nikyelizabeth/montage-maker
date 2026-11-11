@@ -1,0 +1,65 @@
+{
+  "meta": {
+    "generated": "2026-11-11T13:31:25.136Z",
+    "part": "share",
+    "size": "960x540",
+    "fps": 30,
+    "seconds": 10,
+    "frames": 300,
+    "noise": 6,
+    "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+    "node": "v24.17.0",
+    "zstd": true,
+    "crc32": true,
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "threads": 20,
+    "ramGB": 32
+  },
+  "results": [
+    {
+      "label": "16 independent decodes, offsets i*0.25 s (separate inputs)",
+      "ok": true,
+      "wallMs": 1084,
+      "outFps": 138.3,
+      "cores": 6.43,
+      "cpuS": 5.31,
+      "maxRssMB": 922
+    },
+    {
+      "label": "1 decode + split 16, same offset (today's export per scene)",
+      "ok": true,
+      "wallMs": 435,
+      "outFps": 344.7,
+      "cores": 6.19,
+      "cpuS": 2.39,
+      "maxRssMB": 127
+    },
+    {
+      "label": "1 decode + split 16, offsets i*0.25 s (frames held in graph = decoded-frame cache)",
+      "ok": true,
+      "wallMs": 161,
+      "outFps": 930.8,
+      "cores": 6.02,
+      "cpuS": 0.73,
+      "maxRssMB": 91
+    },
+    {
+      "label": "1 decode, loop: first 1 s decoded once and repeated 5x per panel via loop filter (segment cache)",
+      "ok": true,
+      "wallMs": 76,
+      "outFps": 1965.2,
+      "cores": 2.45,
+      "cpuS": 0.09,
+      "maxRssMB": 84
+    },
+    {
+      "label": "16 independent decodes of the same 1 s loop, each looped 5x (-stream_loop 4)",
+      "ok": true,
+      "wallMs": 703,
+      "outFps": 213.2,
+      "cores": 4,
+      "cpuS": 1.77,
+      "maxRssMB": 909
+    }
+  ]
+}
