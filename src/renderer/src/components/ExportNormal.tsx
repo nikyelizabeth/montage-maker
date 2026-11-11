@@ -1,4 +1,4 @@
-import { Button, ChoiceCards, Popover, SegmentedControl } from '../ui'
+import { Button, ChoiceCards, Popover, SegmentedControl, Select } from '../ui'
 import { ExportSummary } from './ExportSummary'
 import {
   AUDIO_GOALS,
@@ -115,27 +115,24 @@ export function MusicNormal(p: {
         )}
       </section>
       <section className="export-normal-controls">
-        <label className="field">
-          <span>Where</span>
-          <select aria-label="Where" disabled={!sel} value={sel?.where ?? ''} onChange={(e) => sel && apply(sel.goal, e.target.value, null)}>
-            {!sel && <option value="">Custom</option>}
-            {sel &&
-              AUDIO_GOALS[sel.goal].where.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.label}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Length</span>
-          <select aria-label="Length" value={c.range} onChange={(e) => p.onChoices({ ...c, range: e.target.value as MixChoices['range'] })}>
-            <option value="all">{Number(c.tail) > 0 ? `Whole song + ${Number(c.tail)} s tail` : 'Whole song'}</option>
-            <option value="loop" disabled={!p.hasLoop}>
-              Loop range{p.hasLoop ? '' : ' (set one first)'}
-            </option>
-          </select>
-        </label>
+        <Select<string>
+          label="Where"
+          testId="export-where"
+          disabled={!sel}
+          value={sel?.where ?? ''}
+          onChange={(v) => sel && apply(sel.goal, v, null)}
+          options={sel ? AUDIO_GOALS[sel.goal].where.map((w) => ({ value: w.id, label: w.label })) : [{ value: '', label: 'Custom' }]}
+        />
+        <Select<MixChoices['range']>
+          label="Length"
+          testId="export-length"
+          value={c.range}
+          onChange={(v) => p.onChoices({ ...c, range: v })}
+          options={[
+            { value: 'all', label: Number(c.tail) > 0 ? `Whole song + ${Number(c.tail)} s tail` : 'Whole song' },
+            { value: 'loop', label: `Loop range${p.hasLoop ? '' : ' (set one first)'}`, disabled: !p.hasLoop }
+          ]}
+        />
         <div className="field">
           <span>Quality</span>
           <SegmentedControl<GoalQuality>
@@ -288,43 +285,27 @@ export function ExportNormal(p: {
       </section>
 
       <section className="export-normal-controls">
-        <label className="field">
-          <span>Where</span>
-          <select
-            aria-label="Where"
-            disabled={!selection}
-            value={selection?.where ?? ''}
-            onChange={(e) => selection && apply(selection.goal, e.target.value, null)}
-          >
-            {!selection && <option value="">Custom</option>}
-            {whereChoices.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>Size</span>
-          <select
-            aria-label="Size"
-            disabled={!selection || sizes.length < 2}
-            value={selection ? s.resolution : ''}
-            onChange={(e) => {
-              if (!selection) return
-              const shape = { ...p.shape, resolution: e.target.value as Resolution }
-              p.onShape(shape)
-              apply(selection.goal, selection.where, selection.quality, shape)
-            }}
-          >
-            {!selection && <option value="">{s.resolution.replace('x', '×')} (custom)</option>}
-            {sizes.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select<string>
+          label="Where"
+          testId="export-where"
+          disabled={!selection}
+          value={selection?.where ?? ''}
+          onChange={(v) => selection && apply(selection.goal, v, null)}
+          options={selection ? whereChoices.map((w) => ({ value: w.id, label: w.label })) : [{ value: '', label: 'Custom' }]}
+        />
+        <Select<string>
+          label="Size"
+          testId="export-size"
+          disabled={!selection || sizes.length < 2}
+          value={selection ? s.resolution : ''}
+          onChange={(v) => {
+            if (!selection) return
+            const shape = { ...p.shape, resolution: v as Resolution }
+            p.onShape(shape)
+            apply(selection.goal, selection.where, selection.quality, shape)
+          }}
+          options={selection ? sizes.map((x) => ({ value: x.id, label: x.label })) : [{ value: '', label: `${s.resolution.replace('x', '×')} (custom)` }]}
+        />
         <div className="field">
           <span id="export-quality-label">Quality</span>
           <SegmentedControl<GoalQuality>

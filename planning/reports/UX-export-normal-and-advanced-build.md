@@ -1,7 +1,7 @@
 # UX-export-normal-and-advanced-build (3511c) — report
 
 Agent: claude-opus
-Result: (see end)
+Result: done (checkpoints 1-5). UI review follows: planning/queue/3511c1-UIREVIEW-UX-export-normal-and-advanced-build.md (already queued). Manager SIGNOFF of the build pending.
 
 ## Journey status
 Export journeys (Video export, Music "Mix as audio file", Music Video export) keep working end to end: same entry points (File › Export…, studio-bar Export, toolbar estimate chip, `music.exportWav`), same ExportRequest / audio RenderRequest, same presets, same defaults. No journey stage regressed; the four Music harness journeys that drive the mix controls now click the Advanced switch first.
@@ -15,6 +15,24 @@ Export window redesign per planning/design/EXPORT-DIALOG.md and the signed board
 | 2 | 737c1f72 | Normal view (`ExportNormal`, `ExportSummary`, new shared `ui/ChoiceCards`): goal cards, Where / Size / Quality, live summary + "Why this?" popover, "● Custom settings" + Reset to recommended, "Not offered here" line with one-line reasons and "Run the test again", Same as last time, My presets. View remembered in app setting `exportView` (Quick opens Normal). A goal pick is ONE undo step "Export settings" (`editRender(patch, label)`). Music Video sound goals hand over to the Music mix window. |
 | 3 | e2606aea | Music route: "Mix as audio file" is the export window's Music view (Normal: Audio only / Stems / Mix, Where, Length, Quality; Advanced: Audio / Range / Metadata, same controls). `mixRenderRequest()` = exactly the old dialog's request; footer and summary both from `mixSummary()` (SIGNOFF note b). |
 | 4 | (this commit) | Harness check `planning/app/checks/ux-export-normal-advanced.mjs` (Video, Music, Music Video × 7 themes × Normal/Advanced × 1366x768 + 1920x1080 = 84 shots); board renderer `ux-export-boards-shot.mjs`; fixes from the comparison: Video cards one row of 6 (board), header "?" popover in both windows, Music window narrowed to 900 px, ExportChecks' duplicate "Quick choice" hidden in Normal (kept in Advanced). |
+
+| 5 | (last commit) | Help page docs/help/video/export-normal-advanced.md with real harness shots (docs/help/video/images/export-normal.png, export-advanced.png, docs/help/music/images/export-mix-normal.png); docs/help/music/export-wav.md points to the two views; UI-FEATURE-INVENTORY regenerated with the export window entry; raw selects/buttons in the new views replaced by shared Select / Button / SegmentedControl / ListRow (raw-control ratchet). |
+
+## Final checks (before the last commit)
+- Full suite (`node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=8 test/*.test.ts test/*.test.tsx test/ui/*.test.ts`, same as `npm test`): **tests 3726, pass 3723, fail 0, cancelled 0, skipped 3**. The first full run had 1 failure (`test/ui/qaUi.test.ts` "controls: … ExportNormal.tsx: 4 raw controls, allowed 0", then ExportSetup.tsx 40 > 34); fixed by using the shared controls, not by growing the allowlist.
+- `npm run build`: ok (electron-vite, main/preload/renderer built).
+- `npm run typecheck`: clean. `npm run lint:boundaries`: ratchet ok. `npm run docs:map`: regenerated.
+- Harness after the last UI change: 1366x768 all themes 22/22 PASS (42 shots); 1920x1080 all themes 22/22 PASS (42 shots).
+
+## Queue
+- UI review re-queued as planning/queue/3511c1-UIREVIEW-UX-export-normal-and-advanced-build.md (the earlier copy waited twice before the build existed).
+- Manager: delete planning/queue-hold/UIREVIEW-UX-export-normal-and-advanced-build-waiting.md (superseded by the re-queued file).
+
+## Not done / follow-ups (for the UIREVIEW / visual polish)
+- One-line estimate in the footer (board) — today the full ExportEstimatePanel sits in the body.
+- Advanced "Format and encoder" as three selects (board) instead of today's format radio list.
+- Window title "Export · <project>" (kept existing titles).
+- Music Normal "Same as last time" / presets / checks — need a Music implementation first (no fake).
 
 ## SIGNOFF notes
 - (a) Unverified/unavailable goal removed with one-line reason in every studio: Video ("Audio only: Sound-only files come from the Music engine…", plus any unverified format goal with re-test link), Music Video (same model), Music (when nothing can be rendered every goal is listed under "Not offered here" with the refusal reason). Tested: test/exportNormalView (unverified goals), harness `video/normal: Audio only is a reason line`.

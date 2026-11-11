@@ -52,7 +52,7 @@ import {
   type ProjectShape
 } from '../../../shared/exportGoals'
 import { exportCodecs } from '../../../shared/exportFormats'
-import { SegmentedControl } from '../ui'
+import { Button, ListRow, SegmentedControl } from '../ui'
 import { ExportHelp, ExportNormal } from './ExportNormal'
 
 interface Props {
@@ -355,33 +355,34 @@ export function ExportSetup(props: Props): React.JSX.Element {
                   <span className="path" title={outputDir}>
                     {outputDir}
                   </span>
-                  <button title="Chooses the folder the exported files are saved in" onClick={props.onChooseOutputDir}>Change…</button>
+                  <Button title="Chooses the folder the exported files are saved in" onClick={props.onChooseOutputDir}>
+                    Change…
+                  </Button>
                 </div>
               </div>
               <div>
                 <h3>What to export</h3>
-                <div className="segmented small" role="group" aria-label="What to export">
-                  <button className={scope === 'full' ? 'active' : ''} aria-pressed={scope === 'full'} onClick={() => setScope('full')}>
-                    {s.batchCount > 1 ? `All ${s.batchCount} videos` : 'Whole'}
-                  </button>
-                  <button className={scope === 'range' ? 'active' : ''} aria-pressed={scope === 'range'} title="A From/To range, or equal parts" onClick={() => setScope('range')}>
-                    Part
-                  </button>
-                  <button className={scope === 'panels' ? 'active' : ''} aria-pressed={scope === 'panels'} disabled={!!panelProblem} title={panelProblem ?? 'One file per panel'} onClick={() => setScope('panels')}>
-                    Each panel
-                  </button>
-                </div>
+                <SegmentedControl<ExportScope>
+                  label="What to export"
+                  value={scope}
+                  onChange={setScope}
+                  items={[
+                    { id: 'full', label: s.batchCount > 1 ? `All ${s.batchCount} videos` : 'Whole' },
+                    { id: 'range', label: 'Part', title: 'A From/To range, or equal parts' },
+                    { id: 'panels', label: 'Each panel', disabled: !!panelProblem, title: panelProblem ?? 'One file per panel' }
+                  ]}
+                />
                 {scope !== 'full' && (
-                  <button
-                    type="button"
-                    className="ui-btn ui-btn-ghost export-inline-link"
+                  <Button
+                    kind="ghost"
+                    className="export-inline-link"
                     onClick={() => {
                       setSection('range')
                       setView('advanced')
                     }}
                   >
                     {scope === 'range' ? 'Choose From/To or parts…' : 'Choose panels…'}
-                  </button>
+                  </Button>
                 )}
               </div>
             </section>
@@ -395,14 +396,14 @@ export function ExportSetup(props: Props): React.JSX.Element {
         <div className="export-adv">
         <nav className="export-adv-nav" aria-label="Export settings">
           {sections.map((x) => (
-            <button key={x.id} type="button" aria-current={x.id === cur ? 'true' : undefined} className={x.id === cur ? 'active' : ''} onClick={() => setSection(x.id)}>
+            <ListRow key={x.id} current={x.id === cur} selected={x.id === cur} className={x.id === cur ? 'active' : ''} onClick={() => setSection(x.id)}>
               {x.label}
               {attention[x.id] && (
                 <span className="export-adv-attention" role="img" aria-label="needs attention" title="Something here stops the export">
                   !
                 </span>
               )}
-            </button>
+            </ListRow>
           ))}
         </nav>
         <div className="export-adv-pane" role="region" aria-label={sections.find((x) => x.id === cur)!.label}>

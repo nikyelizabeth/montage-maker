@@ -1,12 +1,12 @@
-# CODEX-REPORT: DAW-ASIO2-device-buffer-latency
+# CODEX-REPORT: UX-export-normal-and-advanced-build
 
 Agent: claude-opus
-Result: partial (follow-up planning/queue/3513b-DAW-ASIO2b-real-driver-roundtrip-channels-shots.md, UI review 3513b1)
+Result: done (UI review 3511c1-UIREVIEW-UX-export-normal-and-advanced-build already queued)
 
-Journey status: unchanged. The default build has ASIO off, and WASAPI is unchanged (test:native 80/80 with the real WASAPI device).
+Journey status: export journeys (Video export, Music mix, Music Video export) unchanged end to end: same entry points, same ExportRequest / audio RenderRequest (test/exportMusicRoute proves every Music goal sends the old dialog's request), same presets and defaults. Music harness journeys now click Advanced before driving the mix controls.
 
-Full report: planning/reports/DAW-ASIO2-device-buffer-latency.md.
+Full report: planning/reports/UX-export-normal-and-advanced-build.md (difference table, side-by-sides in planning/reports/fidelity/export-*.png).
 
-Summary: ASIO backend in the internal build covers availability, the one-driver in/out rule, negotiation from the driver's lists, revert on refusal, driver-reset re-open with transport stop, protocol 9 driver settings window, WASAPI fallback in main (never mid-take; saved choice stays ASIO; crashing driver skipped for the session), and dropouts per minute. Listing never loads a driver, because ASIO4ALL v2 crashes its host on load on this PC. A fake ASIO device native test was added, and the driver matrix is filled for 9 registered drivers.
+Summary: one Export window with a Normal | Advanced switch in the header (same place in both views, remembered in app setting exportView, Quick opens Normal). Normal: goal cards (shared ChoiceCards), Where / Size / Quality, live summary + Why this?, Custom settings + Reset, not-offered reasons + re-test, Same as last time, My presets; a pick is one undo step "Export settings". Advanced: sectioned controls + read-only technical summary; not-built controls never rendered. "Mix as audio file" is the Music view of the same window (Audio only / Stems / Mix). SIGNOFF notes a-d addressed.
 
-Tests: full npm test 3717 / 3714 pass / 0 fail / 3 skipped; test:native 80/80; typecheck clean; build ok; build:native ok (default OFF + internal opt-in in %TEMP%); MAP regenerated.
+Tests: full suite 3726 / 3723 pass / 0 fail / 3 skipped; typecheck clean; build ok; lint:boundaries ratchet ok; MAP regenerated; harness ux-export-normal-advanced 22/22 at 1366x768 and 1920x1080 (84 shots, 7 themes).

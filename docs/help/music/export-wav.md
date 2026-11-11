@@ -2,9 +2,11 @@
 
 **File → Export → Mix as audio file…** (Ctrl K: "mix", "mp3", "flac", "stems"; or click the mix estimate chip in the Music studio bar) renders the music arrangement through the audio engine as a background job. It does not export the video part of the project. The **?** button (next to the sample-rate line at the bottom of the dialog) repeats the short notes below: the mix is made the same way it plays; FLAC and MP3 are encoded by the bundled FFmpeg; protected projects and encrypted profiles save the file encrypted (`.mmenc`) and no unencrypted copy is written; stems keep each track's sends and effects; the project's sample rate is always used (shown as "Sample rate: 48 kHz (project)").
 
+The window opens in **Normal** (pick *Audio only*, *Stems* or *Mix*, then Where, Length and Quality) or in the view you used last; **Advanced** holds every control listed below, and the **?** in the window's title row explains the two views. Both views edit the same choices, and the line at the bottom of the window always describes the file that will be rendered. See [Export: Normal and Advanced](../video/export-normal-advanced.md).
+
 ## Use it
 
-1. Save the project and open **Mix as audio file…**.
+1. Save the project and open **Mix as audio file…**. For the steps below choose **Advanced** (or pick a goal in Normal).
 2. Under **Export as**, choose *One mix file* or a stems mode (see Stems).
 3. Choose the format: WAV (16-bit, 24-bit or 32-bit float), AIFF (16 or 24-bit), FLAC (16 or 24-bit) or MP3 (128 to 320 kbps, under **MP3 quality**).
 4. Choose the whole arrangement or a valid loop. For the whole arrangement, choose the tail after the last clip.

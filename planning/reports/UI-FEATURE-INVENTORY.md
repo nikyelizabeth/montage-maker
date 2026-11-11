@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 217
-- menuEntries: 171
-- withShortcut: 91
-- localShortcuts: 85
-- commandSearchOnly: 47
+- commands: 219
+- menuEntries: 173
+- withShortcut: 92
+- localShortcuts: 86
+- commandSearchOnly: 48
 - dynamicMenus: 2
 - keyConflictsSameScope: 6
 
@@ -38,9 +38,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Restore from backup… | file.restoreBackup | File > Restore from backup… |  | global | unlocked | shared | R | Menu: File > Restore from backup… |
 | Version history… | file.versionHistory | File > Version history… |  | global | unlocked | shared | A | Menu: File > Version history… |
 | Save unencrypted copy… | file.saveUnencrypted | File > Save unencrypted copy… |  | global | unlocked, project-writable, project-secured | shared | R | Menu: File > Save unencrypted copy… |
-| Export… | file.export | File > Export… |  | global | unlocked | shared | P | Video / Music Video studio bar primary button |
+| Export video… | file.export | File > Export video… |  | global | unlocked | shared | P | Video / Music Video studio bar primary button |
+| Save and exit | account.saveAndExit | Ctrl K only |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
 | Mix as audio file… | music.exportWav | File > Export > Mix as audio file… |  | global | unlocked, studio:music+combined | music | P | Music studio bar estimate chip |
-| Import MIDI… | music.importMidi | File > Import > Import MIDI… |  | global | unlocked, studio:music+combined, project-writable | music | S | Menu: File > Import > Import MIDI… |
+| Import MIDI… | music.importMidi | File > Import > Import MIDI…; Media > Import MIDI… |  | global | unlocked, studio:music+combined, project-writable | music | S | Menu: File > Import > Import MIDI… |
 | Export MIDI… | music.exportMidi | File > Export > Export MIDI… |  | global | unlocked, studio:music+combined | music | A | Menu: File > Export > Export MIDI… |
 
 ### Tools
@@ -74,7 +75,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Library: Favourite selection | library.favorite | Ctrl K only |  | global | unlocked | shared | S | Library action bar |
 | Undo | edit.undo | Edit > Undo | `Ctrl+Z` | global | unlocked | shared | P | Quick / page bar |
 | Redo | edit.redo | Edit > Redo | `Ctrl+Y` `Ctrl+Shift+Z` | global | unlocked | shared | P | Quick / page bar |
-| Preferences… | prefs.open | Edit > Preferences… |  | global | unlocked | settings | R | Menu: Edit > Preferences… |
+| Preferences… | prefs.open | Edit > Preferences… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
 | Add audio… | music.addAudio | Media > Add audio… |  | global | unlocked, studio:music+combined, project-writable | music | P | Menu: Media > Add audio… |
 | Mute selected track | music.muteTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
 | Solo selected track | music.soloTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
@@ -112,14 +113,14 @@ New features must be added to the registry (so they appear here, in menus and in
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
 |---|---|---|---|---|---|---|---|---|
 | Unlock project… | project.unlock | Edit > Security > Unlock project… |  | global | unlocked, project-locked | settings | P | Menu: Edit > Security > Unlock project… |
-| Lock project | project.lock | Edit > Security > Lock project |  | global | unlocked, project-protected | settings | A | Menu: Edit > Security > Lock project |
+| Lock project | project.lock | Edit > Security > Lock project | `Ctrl+Alt+L` | global | unlocked, project-protected | settings | A | Menu: Edit > Security > Lock project |
 | Change project password… | project.changePassword | Edit > Security > Change project password… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Change project password… |
 | Recovery key… | project.recovery | Edit > Security > Recovery key… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Recovery key… |
 | Remove project password… | project.removePassword | Edit > Security > Remove project password… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Remove project password… |
 | Protect with password… | project.protect | Edit > Security > Protect with password… |  | global | unlocked, project-unprotected | settings | R | Menu: Edit > Security > Protect with password… |
 | Collect external sources… | project.collect | Edit > Security > Collect external sources… |  | global | unlocked, project-writable | settings | R | Menu: Edit > Security > Collect external sources… |
 | Lock now | security.lockNow | Edit > Security > Lock now | `Ctrl+L` | global | unlocked | settings | P | Top bar (menu row) |
-| Security… | security.open | Edit > Security > Security… |  | global | unlocked | settings | R | Menu: Edit > Security > Security… |
+| Security… | security.open | Edit > Security > Security… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
 | Profile… | profile.open | Edit > Security > Profile… |  | global | unlocked | settings | R | Menu: Edit > Security > Profile… |
 | Sign out… | security.signOut | Edit > Security > Sign out… |  | global | unlocked | settings | R | Menu: Edit > Security > Sign out… |
 
@@ -229,7 +230,7 @@ New features must be added to the registry (so they appear here, in menus and in
 |---|---|---|---|---|---|---|---|---|
 | Import files… | media.importFiles | Media > Import files… |  | global | unlocked, project-writable, studio:not-music | video | P | Montage toolbar (Quick) |
 | Import folder… | media.importFolder | Media > Import folder… |  | global | unlocked, project-writable, studio:not-music | video | S | Montage toolbar |
-| Add from Library… | media.fromLibrary | Ctrl K only |  | global | unlocked, project-writable, studio:not-music | video | S | Project media panel |
+| Add from Library… | media.fromLibrary | Media > Add from Library… |  | global | unlocked, project-writable, studio:not-music | video | S | Project media panel |
 | Play a file… | player.openFile | Media > Play a file… |  | global | unlocked | player | S | Menu: Media > Play a file… |
 | Media Player | player.open | Media > Media Player |  | global | unlocked | player | video S, music S, combined S, home P, library S, browser S, player S | Studio bar page pill |
 | Player: add to project | player.addToProject | Media > Send to > Player: add to project |  (local) | global | unlocked | player | S | Player controls / keyboard |
@@ -247,7 +248,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
 |---|---|---|---|---|---|---|---|---|
-| Assistant | ai.openAssistant | AI > Assistant |  | global | unlocked | shared | P | Studio bar, right end |
+| AI | ai.openAssistant | AI > AI |  | global | unlocked | shared | P | Studio bar, right end |
 
 ### Help
 
@@ -255,7 +256,7 @@ New features must be added to the registry (so they appear here, in menus and in
 |---|---|---|---|---|---|---|---|---|
 | Tutorial | help.tutorial | Help > Tutorial | `F1` | global | unlocked | shared | A | Menu: Help > Tutorial |
 | What's new… | help.whatsNew | Help > What's new… |  | global | unlocked | shared | A | Menu: Help > What's new… |
-| Command Search… | search.open | Help > Command Search… | `Ctrl+Shift+P` | global | unlocked | shared | P | Top bar (menu row) |
+| Command Search… | search.open | Help > Command Search… | `Ctrl+K` `Ctrl+Shift+P` | global | unlocked | shared | P | Top bar (menu row) |
 | Keyboard shortcuts | help.shortcuts | Help > Keyboard shortcuts |  | global | unlocked | shared | A | Menu: Help > Keyboard shortcuts |
 | Setup… | help.setup | Help > Setup… |  | global | unlocked | shared | R | Menu: Help > Setup… |
 | Replay intro | help.replayIntro | Help > Replay intro |  | global | unlocked | shared | R | Menu: Help > Replay intro |
@@ -269,7 +270,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
 |---|---|---|---|---|---|---|---|---|
 | Split at playhead | timeline.split | Edit > Clip > Split at playhead | `S` (local) | global | unlocked, workspace:montage | video | P | Timeline edit toolbar |
-| Blade at playhead (selected clips) | timeline.bladeSelected | Edit > Trim > Blade at playhead (selected clips) | `Ctrl+K` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Blade at playhead (selected clips) | timeline.bladeSelected | Edit > Trim > Blade at playhead (selected clips) | `Ctrl+B` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Blade across all panels | timeline.bladeAll | Edit > Trim > Blade across all panels | `Ctrl+Shift+K` (local) | global | unlocked, workspace:montage | video | S | Timeline edit toolbar |
 | Edit audio in Music Studio | timeline.handoffSend | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
 | Use edited audio from Music Studio | timeline.handoffUse | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
@@ -287,6 +288,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Zoom in | timeline.zoomIn | Edit > Timeline > Zoom in |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Zoom out | timeline.zoomOut | Edit > Timeline > Zoom out |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Fit to window | timeline.zoomFit | Edit > Timeline > Fit to window |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Collapse/Expand all timeline groups | timeline.toggleGroups | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Add marker | timeline.addMarker | Edit > Timeline > Add marker | `M` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Next marker | timeline.nextMarker | Edit > Timeline > Next marker | `Alt+Shift+Right` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Previous marker | timeline.prevMarker | Edit > Timeline > Previous marker | `Alt+Shift+Left` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
@@ -295,13 +297,14 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 47 of 217 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 48 of 219 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
   - browser.forward (Browser: Forward)
   - browser.reload (Browser: Reload page)
   - browser.newTab (Browser: New tab)
+  - account.saveAndExit (Save and exit)
   - music.deviceSetup (Audio device setup…)
   - music.playStop (Play / stop music)
   - music.loopToggle (Music loop on/off)
@@ -334,7 +337,6 @@ New features must be added to the registry (so they appear here, in menus and in
   - piano.lengthen (Lengthen MIDI notes)
   - piano.selectAll (Select all MIDI notes)
   - view.focusMode (Focus mode)
-  - media.fromLibrary (Add from Library…)
   - section.text (Text)
   - section.effects (Effects)
   - section.notes (Project notes)
@@ -343,6 +345,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - timeline.handoffRevert (Back to the original audio)
   - timeline.handoffUnlink (Unlink from Music Studio)
   - timeline.rippleDelete (Ripple delete)
+  - timeline.toggleGroups (Collapse/Expand all timeline groups)
 
 ## Same-scope key conflicts
 
@@ -359,4 +362,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog, Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

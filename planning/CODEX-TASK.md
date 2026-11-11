@@ -1,15 +1,17 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) checkpoint 4 - harness shots + board comparison; cp1 = 7ecd1d9c, cp2 = 737c1f72, cp3 = e2606aea
+Last commit: (this commit) checkpoint 5 - help page, inventory, full test + build; cp1 = 7ecd1d9c, cp2 = 737c1f72, cp3 = e2606aea, cp4 = def67a88
 Done: 1 (Advanced sections + nav + technical summary; Advanced controls stay in ExportSetup.tsx so test/inspector.test.ts UI-8 passes unchanged; Dialog got headExtra/className slots), 2 (ExportNormal + ExportSummary + shared ui/ChoiceCards, Normal|Advanced switch in header, exportView app setting, editRender undo label "Export settings", Music Video audio goals hand over to the Music mix dialog; test/exportNormalView.test.tsx 5/5)
 3 (RenderMixDialog = Music route with Normal goals + Advanced (Audio/Range/Metadata in one pane), mixRenderRequest identical to the old dialog, footer + summary from mixSummary; test/exportMusicRoute 4/4; 4 Music harness checks + legal check click the Advanced switch; ExportChecks quickChoice hidden in Normal only)
 4 (harness 22/22 at 1366 + 1920, 84 shots, boards rendered + 5 side-by-sides, difference table in planning/reports/UX-export-normal-and-advanced-build.md)
-Next action: checkpoint 5 - docs/help/video/export-normal-advanced.md with real shots (npm run help:shot), UI-FEATURE-INVENTORY entries, full npm test + npm run build, report Result, CODEX-LOG line, Status done.
+5 (help page + shots, inventory, shared controls for the raw-control ratchet; full suite 3726/3723/0 fail/3 skip; build ok)
+Next action: none - task done; UI review queued as planning/queue/3511c1-UIREVIEW-UX-export-normal-and-advanced-build.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Output: 7ecd1d9c, 737c1f72, e2606aea, def67a88 + final cp5 commit
+Status: done
 Model: opus
 Agents: claude-opus
 Id: UX-export-normal-and-advanced-build
