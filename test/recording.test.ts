@@ -96,6 +96,26 @@ test('peak hold: holds, then falls; clip latch stays until reset', () => {
   assert.equal(updateMeter(newMeter(0), NaN, 10, false).holdDb, -90)
 })
 
+test('DAW-ASIO2c §5 compensation source: Measured (same setup) wins over Reported; Reported without one; none without a report', () => {
+  const r = { inputLatencySamples: 1063, outputLatencySamples: 1063, sampleRate: 44100, clockSource: 'device' as const }
+  const reported = latencyIndicator(r)
+  assert.equal(reported.source, 'Reported')
+  assert.equal(reported.compensationSamples, 2126)
+  assert.equal(reported.label, 'Reported latency in 24.1 ms + out 24.1 ms = 48.2 ms')
+  const measured = { backend: 'asio', driver: 'Focusrite USB ASIO', bufferFrames: 512, sampleRate: 44100, samples: 2310, measuredAt: '2026-11-11T10:00:00.000Z' }
+  const m = latencyIndicator(r, measured)
+  assert.equal(m.source, 'Measured')
+  assert.equal(m.compensationSamples, 2310, 'the measured round trip is what the take is shifted by')
+  assert.equal(m.roundTripMs, 52.4)
+  assert.equal(m.label, 'Measured round trip 52.4 ms')
+  assert.equal(latencyIndicator(r, { ...measured, sampleRate: 48000 }).source, 'Reported', 'a measurement at another rate is not used')
+  for (const none of [null, { ...r, clockSource: 'null' as const }]) {
+    const x = latencyIndicator(none, measured)
+    assert.equal(x.source, null)
+    assert.equal(x.compensationSamples, null, 'no device report: no compensation, even with a stored measurement')
+  }
+})
+
 test('latency indicator comes from the report, never a constant', () => {
   const r = { inputLatencySamples: 480, outputLatencySamples: 960, sampleRate: 48000, clockSource: 'device' as const }
   const l = latencyIndicator(r)

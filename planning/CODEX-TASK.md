@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-11T00:00 by claude-opus)
-Last commit: (this commit) DAW-ASIO2c cp2 (cp1 = b47aab03)
+Last commit: (this commit) DAW-ASIO2c cp3 (cp1 = b47aab03, cp2 = 420b4fe4). cp3 note: latencyIndicator(report, measured) done + tested; passing the stored row from RecordInputs.tsx (outside Owns) is a follow-up
 Done: cp1 (native measureRoundTrip v10 + null loopback hook, exact 0/37/480); cp2 (DeviceController.measureRoundTrip, profile app file `audioroundtrips`, IPC audio:measureRoundTrip, setup reply carries roundTrips); cp5 native+TS validation part (outputChannelStart, outputPair mask, fake-device test)
 Next action: cp3 compensation source in recording.ts (Measured/Reported label), cp4 UI, cp5 UI select
 Failing: none
