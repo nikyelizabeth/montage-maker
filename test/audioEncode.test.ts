@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { aiffHeader, outputFileProblem, planStems, stemFileProblem, stemSection, swapPcm, validateRenderRequest, wavHeader } from '../src/shared/audioRender'
 import { emptyMusicSection } from '../src/shared/music/model'
-import { encodingSink, encodeArgs } from '../src/main/audioEncode'
+import { encodingSink, encodeArgs, parseWavHead, patchFlacTotalSamples } from '../src/main/audioEncode'
 import { decryptChunked } from '../src/main/chunked'
 import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams } from '../src/main/audioRender'
 import type { AudioService } from '../src/main/audioService'
@@ -175,8 +175,9 @@ test('FLAC and MP3 encode through the sink; no part file is left; metadata is se
       await sink.commit()
       const info = await probeMedia(f)
       assert.equal(info.audioCodec, codec)
-      // FLAC goes to a non-seekable pipe, so STREAMINFO has no total sample count (documented limit); MP3 duration is estimated from size.
+      // FLAC: STREAMINFO total samples is patched from the WAV head (FIX-REVIEW-1.6.9 cp6), so the duration is exact; MP3 is estimated from size.
       if (container === 'mp3') assert.ok(Math.abs((info.duration ?? 0) - 1) < 0.15, `${container} duration ${info.duration}`)
+      else assert.ok(Math.abs((info.duration ?? 0) - 1) < 0.001, `${container} duration ${info.duration}`)
     }
     assert.deepEqual((await readdir(dir)).sort(), ['a.flac', 'a.mp3'])
   } finally {
@@ -238,6 +239,56 @@ test('protected destination: the encoded file is MMENC2 and the plaintext tone i
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('FLAC duration: 24-bit and encrypted sinks carry the exact sample count; a short render fails', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-flacdur-'))
+  try {
+    // 24-bit (extensible fmt head) through a plain sink, 1.5 s at 48 kHz, written in odd-sized chunks
+    const frames = 72000
+    const f = path.join(dir, 'b.flac')
+    const sink = encodingSink(await plainSink(f), { container: 'flac', bitDepth: 24 })
+    const wav = Buffer.concat([Buffer.from(wavHeader(2, 48000, 24, frames)), Buffer.alloc(frames * 6, 1)])
+    for (let o = 0; o < wav.length; o += 7777) await sink.write(wav.subarray(o, o + 7777))
+    await sink.commit()
+    const head = await readFile(f)
+    assert.equal(head.readUInt32BE(22) + (head[21]! & 0x0f) * 2 ** 32, frames)
+    const info = await probeMedia(f)
+    assert.ok(Math.abs((info.duration ?? 0) - 1.5) < 0.001, `duration ${info.duration}`)
+    // encrypted sink: the decrypted FLAC carries the same count
+    const key = randomBytes(32)
+    const e = path.join(dir, 'e.flac.mmenc')
+    const enc = encodingSink(await encryptedSink(e, key, randomBytes(16)), { container: 'flac', bitDepth: 16 })
+    await enc.write(tone(44100, 22050))
+    await enc.commit()
+    const plain = decryptChunked(key, await readFile(e))
+    assert.equal(plain.readUInt32BE(22), 22050)
+    // fewer PCM bytes than the head declares: the render fails and leaves no file
+    const s = path.join(dir, 's.flac')
+    const short = encodingSink(await plainSink(s), { container: 'flac', bitDepth: 16 })
+    await short.write(tone(44100, 4410).subarray(0, 44 + 1000 * 4))
+    await assert.rejects(() => short.commit(), /different length/)
+    assert.equal((await readdir(dir)).includes('s.flac'), false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('patchFlacTotalSamples: only an unset STREAMINFO count is written', () => {
+  const h = Buffer.alloc(42)
+  h.write('fLaC', 0, 'latin1')
+  h[4] = 0x80
+  h.writeUIntBE(34, 5, 3)
+  h[21] = 0xa0 // high nibble = bits-per-sample field, kept
+  assert.equal(patchFlacTotalSamples(h, 2 ** 33 + 5), true)
+  assert.equal(h[21], 0xa2)
+  assert.equal(h.readUInt32BE(22), 5)
+  assert.equal(patchFlacTotalSamples(h, 7), false, 'already set: unchanged')
+  const notFlac = Buffer.alloc(42)
+  assert.equal(patchFlacTotalSamples(notFlac, 7), false)
+  assert.equal(parseWavHead(Buffer.from('RIFF')), 'more')
+  assert.equal(parseWavHead(Buffer.from('not a wav file at all')), null)
+  assert.deepEqual(parseWavHead(Buffer.from(wavHeader(2, 44100, 16, 10))), { dataStart: 44, dataBytes: 40, blockAlign: 4 })
 })
 
 test('encoder arguments: bit-exact, no source metadata, fixed bitrate', () => {
