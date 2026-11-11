@@ -2,7 +2,7 @@
 
 Date: 2026-11-11
 Result: PASS (no critical/high failure)
-Checks: 730 | pass 723 | fail 2 | untested 5 | blocking 0
+Checks: 730 | pass 721 | fail 4 | untested 5 | blocking 0
 Mode: full (pr matrix)
 Test window mode: background
 Focus log: 56 events (suppress 0, steal 0, reveal 37)
@@ -11,13 +11,15 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 
 | Severity | Status | Stage | Check | Detail |
 |---|---|---|---|---|
-| medium | fail | visual | music-mirage-1366x768@100 | 0.38% of pixels differ (limit 0.2%) (region x11-243 y88-742) |
 | medium | fail | visual | music-light-1366x768@100 | 0.44% of pixels differ (limit 0.2%) (region x11-243 y88-742) |
 | medium | untested | harness | login (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | live (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | capture (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | image (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | documents (untested: not present in this build) | no command, window or feature flag exists for it yet |
+| medium | fail | visual | music-mirage-1366x768@150 | 0.36% of pixels differ (limit 0.2%) (region x18-365 y131-1114) |
+| medium | fail | visual | music-light-1366x768@150 | 0.41% of pixels differ (limit 0.2%) (region x18-365 y131-1114) |
+| medium | fail | visual | music-light-1920x1080@150 | 0.21% of pixels differ (limit 0.2%) (region x18-365 y131-1582) |
 
 ## All checks
 
@@ -32,7 +34,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | fixed elements inside viewport video-mirage-1366x768@100 | pass |
 | layout | no clipped toolbar items video-mirage-1366x768@100 | pass |
 | keyboard | controls named + focus ring video-mirage-1366x768@100 | pass |
-| visual | music-mirage-1366x768@100 | fail |
+| visual | music-mirage-1366x768@100 | pass |
 | a11y | axe music-mirage-1366x768@100 | pass |
 | layout | fixed elements inside viewport music-mirage-1366x768@100 | pass |
 | layout | no clipped toolbar items music-mirage-1366x768@100 | pass |
@@ -241,7 +243,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | fixed elements inside viewport video-mirage-1366x768@150 | pass |
 | layout | no clipped toolbar items video-mirage-1366x768@150 | pass |
 | keyboard | controls named + focus ring video-mirage-1366x768@150 | pass |
-| visual | music-mirage-1366x768@150 | pass |
+| visual | music-mirage-1366x768@150 | fail |
 | layout | fixed elements inside viewport music-mirage-1366x768@150 | pass |
 | layout | no clipped toolbar items music-mirage-1366x768@150 | pass |
 | keyboard | controls named + focus ring music-mirage-1366x768@150 | pass |
@@ -293,7 +295,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | fixed elements inside viewport video-light-1366x768@150 | pass |
 | layout | no clipped toolbar items video-light-1366x768@150 | pass |
 | keyboard | controls named + focus ring video-light-1366x768@150 | pass |
-| visual | music-light-1366x768@150 | pass |
+| visual | music-light-1366x768@150 | fail |
 | layout | fixed elements inside viewport music-light-1366x768@150 | pass |
 | layout | no clipped toolbar items music-light-1366x768@150 | pass |
 | keyboard | controls named + focus ring music-light-1366x768@150 | pass |
@@ -650,7 +652,7 @@ Focus log: 56 events (suppress 0, steal 0, reveal 37)
 | layout | fixed elements inside viewport video-light-1920x1080@150 | pass |
 | layout | no clipped toolbar items video-light-1920x1080@150 | pass |
 | keyboard | controls named + focus ring video-light-1920x1080@150 | pass |
-| visual | music-light-1920x1080@150 | pass |
+| visual | music-light-1920x1080@150 | fail |
 | layout | fixed elements inside viewport music-light-1920x1080@150 | pass |
 | layout | no clipped toolbar items music-light-1920x1080@150 | pass |
 | keyboard | controls named + focus ring music-light-1920x1080@150 | pass |
