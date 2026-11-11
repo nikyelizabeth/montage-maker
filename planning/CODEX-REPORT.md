@@ -1,15 +1,14 @@
-# CODEX-REPORT: FIX-seamless-picker-to-keypad-handoff
+# CODEX-REPORT: FIX-ux-audit-fix-batch (3490a-3490g)-review
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/FIX-seamless-picker-to-keypad-handoff.md
+Full report: planning/reports/FIX-ux-audit-fix-batch (3490a-3490g)-review.md
 
-Journey: profile sign-in — picker -> keypad is now one screen. In the real app (picker spawning the profile process) the harness
-check planning/app/checks/fix-seamless-handoff.mjs passes 7/7: no window gap (446 samples at ~18 ms, 0 empty), profile window bounds =
-picker window bounds (1116x708, ±0 px), picker hidden 66 ms after the keypad window is shown, at most 2 taskbar-eligible windows only
-during that overlap (one AppUserModelId), profile on the keypad stage. Picker now uses the same Mirage look + integrated title bar.
-Way back (Choose another profile / sign-out) opens the picker in the profile window's place (unit-tested, not harness-run).
+Journey: no regression. Studio bars (Video Quick/Advanced, Music, Music Video) and the Library first run work at 1366; Export, AI and Undo/Redo stay visible.
 
-Tests: full suite 3592 tests, 3587 pass, 0 fail, 5 skipped; typecheck clean; build ok; MAP regenerated.
-Fixed along the way: flaky sealed-backup assertion in test/restoreDrill.test.ts (2-byte marker in random ciphertext).
-Follow-up: planning/queue/3495a21-UIREVIEW-FIX-seamless-picker-to-keypad-handoff.md.
+- U1: one shared studio-bar action order (Quick|Advanced, estimate, Export, More, AI); the switch no longer jumps sides.
+- U2: `file.export` reads "Export video…", so the Music File menu shows "Export video…" / "Import ▸" / "Export ▸".
+- L1/L2/L3: bar-fit harness loads a song and asserts visible transport + order; ux-audit Split stop reaches "Split / Trim"; Library switcher centred above the create card.
+
+Tests: typecheck clean; headerLayout+uiReachability+commands 45/45; full npm test 3605 tests, 3600 pass, 0 fail, 5 skip; build OK. Harness: ux-combined-bar-fit ALL PASS, arch-b2-slice ALL PASS, ux-audit-shots 1366x768 all stops ok.
+Open: a harness-only Browser-page pill issue (see full report) for the 3490z2 reviewer. Not re-shot: the Studio, Hardware, Gray and Pink themes (DOM order + label only).

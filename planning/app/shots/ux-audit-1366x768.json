@@ -1,6 +1,6 @@
 {
   "size": "1366x768",
-  "at": "2026-11-09T11:39:19.161Z",
+  "at": "2026-11-11T04:21:40.867Z",
   "stops": {
     "home": {
       "shot": "planning\\app\\shots\\ux-audit-1366x768-home.png",
@@ -18,34 +18,54 @@
           "Library",
           "Player",
           "Browser",
-          "Split",
+          "Split / Trim",
           "Convert",
           "Jobs",
           "Search projects, media, commands… Ctrl K",
           "Customize",
-          "Assistant",
-          "Lock"
+          "Open AI",
+          "Lock",
+          "Account menu, Tester"
         ],
         "duplicates": [],
         "unnamed": 0
       },
       "tiles": [
         "customize:Customize",
+        "week:This week",
+        "week-line:No activity yet",
         "clock:Date and time",
         "new-music:MusicSong, beat, mix",
         "new-combined:Music VideoSong + video",
         "new-video:VideoMontage, edit",
         "open:Open project…A saved project",
         "library:LibraryMedia kept for reuse",
+        "tool-pin:Pin Library to Home",
         "browser:BrowserBrowse the web in an isolated win",
-        "convert:ConvertConvert files to MP4 and other fo",
-        "split:Split / TrimCut a video or sound file in",
+        "tool-pin:Pin Browser to Home",
+        "convert:ConvertOpen Media tools on Output (conve",
+        "tool-pin:Pin Convert to Home",
+        "split:Split / TrimOpen Media tools on Cut (tri",
+        "tool-pin:Pin Split / Trim to Home",
         "player:Media PlayerPlay videos, sounds and pict",
+        "tool-pin:Pin Media Player to Home",
         "jobs:JobsQueued, running and finished jobs",
+        "tool-pin:Pin Jobs to Home",
+        "today:Today",
+        "today-empty:No next steps yet. Open a project to ref",
         "sidebar:Home sidebar",
         "side-jobs:Open Jobs",
         "side-whatsnew:About this version",
-        "side-library:Open Library"
+        "side-library:Open Library",
+        "side-storage:Storage",
+        "storage-rows:Preview copies0 BClearCache0 BClearOld r",
+        "storage-row:Preview copies0 BClear",
+        "storage-clear-proxies:Clear",
+        "storage-row:Cache0 BClear",
+        "storage-clear-thumbnails:Clear",
+        "storage-row:Old renders0 BClear",
+        "storage-clear-renderCache:Clear",
+        "side-storage-more:Storage details…"
       ]
     },
     "musicNew": {
@@ -72,20 +92,22 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Music studio (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "Untitled",
-          "Est. mix: —. Estimated mix time: nothing to render yet. Open Mix as WAV",
+          "Undo",
+          "Redo",
+          "Est. —. Estimated mix time: nothing to render yet. Open Mix as audio file",
           "Arrange",
           "Mix",
-          "SearchCtrl K",
-          "AI Assistant"
+          "Editor",
+          "Export mix",
+          "Open AI"
         ],
-        "duplicates": [
-          "Edit"
-        ],
+        "duplicates": [],
         "unnamed": 0
       },
       "shot": "planning\\app\\shots\\ux-audit-1366x768-music-arrange.png"
@@ -103,20 +125,22 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Music studio (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "Untitled",
-          "Est. mix: —. Estimated mix time: nothing to render yet. Open Mix as WAV",
+          "Undo",
+          "Redo",
+          "Est. —. Estimated mix time: nothing to render yet. Open Mix as audio file",
           "Arrange",
           "Mix",
-          "SearchCtrl K",
-          "AI Assistant"
+          "Editor",
+          "Export mix",
+          "Open AI"
         ],
-        "duplicates": [
-          "Edit"
-        ],
+        "duplicates": [],
         "unnamed": 0
       },
       "shot": "planning\\app\\shots\\ux-audit-1366x768-music-mix.png"
@@ -134,20 +158,22 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Music studio (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "Untitled",
-          "Est. mix: —. Estimated mix time: nothing to render yet. Open Mix as WAV",
+          "Undo",
+          "Redo",
+          "Est. —. Estimated mix time: nothing to render yet. Open Mix as audio file",
           "Arrange",
           "Mix",
-          "SearchCtrl K",
-          "AI Assistant"
+          "Editor",
+          "Export mix",
+          "Open AI"
         ],
-        "duplicates": [
-          "Edit"
-        ],
+        "duplicates": [],
         "unnamed": 0
       },
       "shot": "planning\\app\\shots\\ux-audit-1366x768-music-edit.png"
@@ -192,11 +218,15 @@
             "off": false
           },
           {
+            "t": "Version history…",
+            "off": false
+          },
+          {
             "t": "Restore from backup…",
             "off": false
           },
           {
-            "t": "Export…",
+            "t": "Export video…",
             "off": false
           },
           {
@@ -217,6 +247,14 @@
           },
           {
             "t": "Redo",
+            "off": false
+          },
+          {
+            "t": "Music clip▸",
+            "off": false
+          },
+          {
+            "t": "Arrangement▸",
             "off": false
           },
           {
@@ -244,10 +282,6 @@
             "off": false
           },
           {
-            "t": "Montage",
-            "off": false
-          },
-          {
             "t": "Library",
             "off": false
           },
@@ -260,11 +294,11 @@
       "Media": {
         "items": [
           {
-            "t": "Import files…",
+            "t": "Add audio…",
             "off": false
           },
           {
-            "t": "Import folder…",
+            "t": "Import MIDI…",
             "off": false
           },
           {
@@ -272,7 +306,7 @@
             "off": false
           },
           {
-            "t": "Open Media Player",
+            "t": "Media Player",
             "off": false
           },
           {
@@ -281,7 +315,8 @@
           }
         ]
       },
-      "shotEdit": "planning\\app\\shots\\ux-audit-1366x768-music-menu-edit.png"
+      "shotEdit": "planning\\app\\shots\\ux-audit-1366x768-music-menu-edit.png",
+      "shotFile": "planning\\app\\shots\\ux-audit-1366x768-music-menu-file.png"
     },
     "videoEmpty": {
       "bars": {
@@ -296,20 +331,24 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Video studio (switch studio or page)",
+          "Video",
+          "Music",
+          "Music Video",
           "Untitled",
+          "Undo",
+          "Redo",
           "Save",
           "Import",
           "Text",
           "Effects",
-          "Audio",
-          "Undo",
-          "Redo",
+          "Mixer",
           "Quick",
           "Advanced",
           "Est. —. Estimated export time: not known yet. Open the estimate details",
-          "Export",
-          "AI Assistant",
+          "Export video",
+          "Open AI",
           "▾MediaNo media yet",
           "About Media"
         ],
@@ -332,20 +371,24 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Video studio (switch studio or page)",
+          "Video",
+          "Music",
+          "Music Video",
           "ux-audit",
+          "Undo",
+          "Redo",
           "Save",
           "Import",
           "Text",
           "Effects",
-          "Audio",
-          "Undo",
-          "Redo",
+          "Mixer",
           "Quick",
           "Advanced",
           "~up to 3 s. Estimated export time: up to 3 s. Open the estimate details",
-          "Export",
-          "AI Assistant",
+          "Export video",
+          "Open AI",
           "▾Media3 items · 3 photos · 0 GIFs · 0 videos",
           "About Media"
         ],
@@ -367,25 +410,24 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Video studio (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "ux-audit",
-          "Est. export: up to 3 s. Estimated export time: up to 3 s. Open the estimate details",
-          "Export",
+          "Undo",
+          "Redo",
           "Quick",
           "Advanced",
-          "AI Assistant",
+          "~up to 3 s. Estimated export time: up to 3 s. Open the estimate details",
+          "Export video",
+          "Open AI",
           "Show Library in its own window",
           "Hide Library",
           "▸MusicNo music",
           "About Music",
           "Show Music in its own window",
-          "Split",
-          "Blade",
-          "Remove",
-          "Ripple",
           "Focus",
           "Show Properties in its own window",
           "Hide Properties",
@@ -396,23 +438,14 @@
           "Show Timeline in its own window",
           "Hide Timeline"
         ],
-        "duplicates": [
-          "Edit"
-        ],
+        "duplicates": [],
         "unnamed": 0
       },
       "timelineToolbar": [
-        "Reverse",
-        "Play",
-        "Stop",
-        "Previous frame",
-        "Next frame",
-        "Slower",
-        "1x speed, click for normal speed",
-        "Faster",
         "Split",
         "Blade all",
         "Blade",
+        "? (Timeline selection help)",
         "⚠ Library or settings changed · Rebuild…",
         "S",
         "M",
@@ -425,11 +458,6 @@
         "Zoom in"
       ],
       "editTools": [
-        "Split",
-        "Blade",
-        "Remove",
-        "Ripple",
-        "Focus",
         "Split",
         "Blade all",
         "Blade"
@@ -476,19 +504,15 @@
             "off": false
           },
           {
+            "t": "Version history…",
+            "off": false
+          },
+          {
             "t": "Restore from backup…",
             "off": false
           },
           {
-            "t": "Export…",
-            "off": false
-          },
-          {
-            "t": "Import▸",
-            "off": false
-          },
-          {
-            "t": "Export▸",
+            "t": "Export video…",
             "off": false
           }
         ]
@@ -616,11 +640,15 @@
             "off": false
           },
           {
+            "t": "Add from Library…",
+            "off": false
+          },
+          {
             "t": "Library",
             "off": false
           },
           {
-            "t": "Open Media Player",
+            "t": "Media Player",
             "off": false
           },
           {
@@ -636,7 +664,7 @@
             "off": false
           },
           {
-            "t": "Split/Trim",
+            "t": "Split / Trim",
             "off": false
           },
           {
@@ -652,7 +680,7 @@
             "off": false
           },
           {
-            "t": "Background jobs",
+            "t": "Jobs",
             "off": false
           }
         ]
@@ -704,7 +732,7 @@
       "shot": "planning\\app\\shots\\ux-audit-1366x768-video-context-menu.png"
     },
     "searchKeys": {
-      "ctrlK": false,
+      "ctrlK": true,
       "ctrlShiftP": true,
       "shot": "planning\\app\\shots\\ux-audit-1366x768-command-search.png"
     },
@@ -722,46 +750,24 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Music Video studio (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "ux-audit",
-          "Reverse",
-          "Play",
-          "Stop",
-          "Previous frame",
-          "Next frame",
-          "Est. export: up to 3 s. Estimated export time: up to 3 s. Open the estimate details",
-          "Export",
+          "Undo",
+          "Redo",
+          "~up to 3 s. Estimated export time: up to 3 s. Open the estimate details",
           "Export video",
-          "Show Library in its own window",
-          "Hide Library",
-          "▸MusicNo music",
-          "About Music",
-          "Show Music in its own window",
-          "Split",
-          "Blade",
-          "Remove",
-          "Ripple",
-          "Focus",
-          "Show Properties in its own window",
-          "Hide Properties",
-          "▸NotesEmpty",
-          "About Notes",
-          "Pin Notes",
-          "Show Notes in its own window",
-          "Show Timeline in its own window",
-          "Hide Timeline"
+          "More",
+          "Open AI"
         ],
-        "duplicates": [
-          "Edit"
-        ],
+        "duplicates": [],
         "unnamed": 0
       },
       "exportControls": [
-        "Est. export: up to 3 s. Estimated export time: up to 3 s. Open the estimate details",
-        "Export",
+        "~up to 3 s. Estimated export time: up to 3 s. Open the estimate details",
         "Export video"
       ],
       "shot": "planning\\app\\shots\\ux-audit-1366x768-combined.png"
@@ -814,6 +820,14 @@
             "off": false
           },
           {
+            "t": "Music clip▸",
+            "off": false
+          },
+          {
+            "t": "Arrangement▸",
+            "off": false
+          },
+          {
             "t": "Preferences…",
             "off": false
           },
@@ -838,20 +852,22 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Music studio (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "ux-audit",
-          "Est. mix: —. Estimated mix time: nothing to render yet. Open Mix as WAV",
+          "Undo",
+          "Redo",
+          "Est. —. Estimated mix time: nothing to render yet. Open Mix as audio file",
           "Arrange",
           "Mix",
-          "SearchCtrl K",
-          "AI Assistant"
+          "Editor",
+          "Export mix",
+          "Open AI"
         ],
-        "duplicates": [
-          "Edit"
-        ],
+        "duplicates": [],
         "unnamed": 0
       },
       "transport": [
@@ -879,14 +895,13 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Library (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "ux-audit",
-          "Undo",
-          "Redo",
-          "AI Assistant"
+          "Open AI"
         ],
         "duplicates": [],
         "unnamed": 0
@@ -902,80 +917,18 @@
         "Help",
         "Search commands, Ctrl K",
         "Lock",
+        "Account menu, Tester",
         "Page: Library (switch studio or page)",
         "Video",
         "Music",
         "Music Video",
         "ux-audit",
-        "Undo",
-        "Redo",
-        "AI Assistant",
+        "Open AI",
+        "Libraries – Library switcher",
         "Create the Library here",
         "Choose another folder…"
       ],
       "shot": "planning\\app\\shots\\ux-audit-1366x768-library.png"
-    },
-    "browser": {
-      "r": "ok",
-      "bars": {
-        "controls": [
-          "File",
-          "Edit",
-          "View",
-          "Media",
-          "AI",
-          "Tools",
-          "Window",
-          "Help",
-          "Search commands, Ctrl K",
-          "Lock",
-          "Page: Browser (switch studio or page)",
-          "Video",
-          "Music",
-          "Music Video",
-          "ux-audit",
-          "Undo",
-          "Redo",
-          "AI Assistant"
-        ],
-        "duplicates": [],
-        "unnamed": 0
-      },
-      "buttons": [
-        "File",
-        "Edit",
-        "View",
-        "Media",
-        "AI",
-        "Tools",
-        "Window",
-        "Help",
-        "Search commands, Ctrl K",
-        "Lock",
-        "Page: Browser (switch studio or page)",
-        "Video",
-        "Music",
-        "Music Video",
-        "ux-audit",
-        "Undo",
-        "Redo",
-        "AI Assistant",
-        "Google",
-        "Close tab",
-        "New tab",
-        "Back",
-        "Forward",
-        "Reload",
-        "Home",
-        "Bookmark this page",
-        "Media",
-        "Bookmarks",
-        "History",
-        "Private Browsing",
-        "Lock Browser",
-        "More Browser actions"
-      ],
-      "shot": "planning\\app\\shots\\ux-audit-1366x768-browser.png"
     },
     "player": {
       "r": "ok",
@@ -991,14 +944,9 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
-          "Page: Browser (switch studio or page)",
-          "Video",
-          "Music",
-          "Music Video",
-          "ux-audit",
-          "Undo",
-          "Redo",
-          "AI Assistant"
+          "Account menu, Tester",
+          "Page: Player (switch studio or page)",
+          "Open AI"
         ],
         "duplicates": [],
         "unnamed": 0
@@ -1014,31 +962,11 @@
         "Help",
         "Search commands, Ctrl K",
         "Lock",
-        "Page: Browser (switch studio or page)",
-        "Video",
-        "Music",
-        "Music Video",
-        "ux-audit",
-        "Undo",
-        "Redo",
-        "AI Assistant",
-        "Google",
-        "Close tab",
-        "New tab",
-        "Back",
-        "Forward",
-        "Reload",
-        "Home",
-        "Bookmark this page",
-        "Media",
-        "Bookmarks",
-        "History",
-        "Private Browsing",
-        "Lock Browser",
-        "More Browser actions",
-        "Close the player",
-        "Open file(s)…",
-        "Open from Library…"
+        "Account menu, Tester",
+        "Page: Player (switch studio or page)",
+        "Open AI",
+        "Open file…",
+        "From Library…"
       ],
       "shot": "planning\\app\\shots\\ux-audit-1366x768-player.png"
     },
@@ -1056,14 +984,13 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Jobs (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "ux-audit",
-          "Undo",
-          "Redo",
-          "AI Assistant"
+          "Open AI"
         ],
         "duplicates": [],
         "unnamed": 0
@@ -1079,14 +1006,13 @@
         "Help",
         "Search commands, Ctrl K",
         "Lock",
+        "Account menu, Tester",
         "Page: Jobs (switch studio or page)",
         "Video",
         "Music",
         "Music Video",
         "ux-audit",
-        "Undo",
-        "Redo",
-        "AI Assistant",
+        "Open AI",
         "Show Jobs in its own window",
         "Details…",
         "Hide app",
@@ -1094,10 +1020,7 @@
         "Archive (0)",
         "Archive all finished",
         "Convert…",
-        "Export…",
-        "Close the player",
-        "Open file(s)…",
-        "Open from Library…"
+        "Export…"
       ],
       "shot": "planning\\app\\shots\\ux-audit-1366x768-jobs.png"
     },
@@ -1115,15 +1038,19 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
-          "Page: Split (switch studio or page)",
+          "Account menu, Tester",
+          "Page: Split / Trim (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "ux-audit",
-          "Undo",
-          "Redo",
           "Est. split: —. Estimated split time: not known yet. Go to the estimate details",
-          "AI Assistant"
+          "Open AI",
+          "Export all",
+          "✓FilesDrop or add media",
+          "2Cut (optional)Trim · split points",
+          "3OutputKeep format or convert",
+          "4QueueExport all"
         ],
         "duplicates": [],
         "unnamed": 0
@@ -1139,20 +1066,43 @@
         "Help",
         "Search commands, Ctrl K",
         "Lock",
-        "Page: Split (switch studio or page)",
+        "Account menu, Tester",
+        "Page: Split / Trim (switch studio or page)",
         "Video",
         "Music",
         "Music Video",
         "ux-audit",
-        "Undo",
-        "Redo",
         "Est. split: —. Estimated split time: not known yet. Go to the estimate details",
-        "AI Assistant",
+        "Open AI",
+        "Export all",
+        "✓FilesDrop or add media",
+        "2Cut (optional)Trim · split points",
+        "3OutputKeep format or convert",
+        "4QueueExport all",
+        "From Library…",
+        "Scene change",
+        "Silence",
+        "Chapters",
+        "Music start",
         "Open a file…",
         "From Library…",
-        "Close the player",
-        "Open file(s)…",
-        "Open from Library…"
+        "Keep format",
+        "Convert",
+        "Audio only (WAV)",
+        "9:16 clip",
+        "1:1 clip",
+        "16:9 clip",
+        "GIF",
+        "Thumbnail",
+        "? (About Captions file (.srt) from speech)",
+        "? (About Chapters file for YouTube)",
+        "? (About Keep original metadata)",
+        "? (About Normalise loudness)",
+        "Save as recipe",
+        "Apply to all 3 files",
+        "Open Jobs",
+        "Back",
+        "Next"
       ],
       "shot": "planning\\app\\shots\\ux-audit-1366x768-split.png"
     },
@@ -1170,14 +1120,18 @@
           "Help",
           "Search commands, Ctrl K",
           "Lock",
+          "Account menu, Tester",
           "Page: Convert (switch studio or page)",
           "Video",
           "Music",
           "Music Video",
           "ux-audit",
-          "Undo",
-          "Redo",
-          "AI Assistant"
+          "Open AI",
+          "Export all",
+          "✓FilesDrop or add media",
+          "2Cut (optional)Trim · split points",
+          "3OutputKeep format or convert",
+          "4QueueExport all"
         ],
         "duplicates": [],
         "unnamed": 0
@@ -1193,28 +1147,42 @@
         "Help",
         "Search commands, Ctrl K",
         "Lock",
+        "Account menu, Tester",
         "Page: Convert (switch studio or page)",
         "Video",
         "Music",
         "Music Video",
         "ux-audit",
-        "Undo",
-        "Redo",
-        "AI Assistant",
-        "Add files",
-        "Add folder",
-        "Photos",
-        "GIFs",
-        "Videos",
-        "More filters ▾",
-        "select all matching (0)",
-        "Choose folder…",
-        "Save current",
-        "Try a sample (0)",
-        "Convert 0",
-        "Close the player",
-        "Open file(s)…",
-        "Open from Library…"
+        "Open AI",
+        "Export all",
+        "✓FilesDrop or add media",
+        "2Cut (optional)Trim · split points",
+        "3OutputKeep format or convert",
+        "4QueueExport all",
+        "From Library…",
+        "Scene change",
+        "Silence",
+        "Chapters",
+        "Music start",
+        "Open a file…",
+        "From Library…",
+        "Keep format",
+        "Convert",
+        "Audio only (WAV)",
+        "9:16 clip",
+        "1:1 clip",
+        "16:9 clip",
+        "GIF",
+        "Thumbnail",
+        "? (About Captions file (.srt) from speech)",
+        "? (About Chapters file for YouTube)",
+        "? (About Keep original metadata)",
+        "? (About Normalise loudness)",
+        "Save as recipe",
+        "Apply to all 3 files",
+        "Open Jobs",
+        "Back",
+        "Next"
       ],
       "shot": "planning\\app\\shots\\ux-audit-1366x768-convert.png"
     },
@@ -1239,19 +1207,85 @@
           "Library",
           "Player",
           "Browser",
-          "Split",
+          "Split / Trim",
           "Convert",
           "Jobs",
           "Search projects, media, commands… Ctrl K",
           "Customize",
-          "Assistant",
-          "Lock"
+          "Open AI",
+          "Lock",
+          "Account menu, Tester"
         ],
         "duplicates": [],
         "unnamed": 0
       },
       "shot": "planning\\app\\shots\\ux-audit-1366x768-home-return.png"
+    },
+    "browser": {
+      "r": "ok",
+      "bars": {
+        "controls": [
+          "File",
+          "Edit",
+          "View",
+          "Media",
+          "AI",
+          "Tools",
+          "Window",
+          "Help",
+          "Search commands, Ctrl K",
+          "Lock",
+          "Account menu, Tester",
+          "Page: Browser (switch studio or page)",
+          "Video",
+          "Music",
+          "Music Video",
+          "ux-audit",
+          "Open AI"
+        ],
+        "duplicates": [],
+        "unnamed": 0
+      },
+      "buttons": [
+        "File",
+        "Edit",
+        "View",
+        "Media",
+        "AI",
+        "Tools",
+        "Window",
+        "Help",
+        "Search commands, Ctrl K",
+        "Lock",
+        "Account menu, Tester",
+        "Page: Browser (switch studio or page)",
+        "Video",
+        "Music",
+        "Music Video",
+        "ux-audit",
+        "Open AI",
+        "Google",
+        "Close tab",
+        "New tab",
+        "Back",
+        "Forward",
+        "Reload",
+        "Home",
+        "Bookmark this page",
+        "Media",
+        "Bookmarks",
+        "History",
+        "Private Browsing",
+        "Lock Browser",
+        "More Browser actions"
+      ],
+      "shot": "planning\\app\\shots\\ux-audit-1366x768-browser.png"
+    },
+    "browserPillAfter": {
+      "items": 8
     }
   },
-  "notes": []
+  "notes": [
+    "no default song from New Music Project"
+  ]
 }

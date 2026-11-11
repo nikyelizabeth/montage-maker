@@ -77,6 +77,8 @@ try {
   S.musicMenus = {}
   for (const m of ['File', 'Edit', 'View', 'Media']) S.musicMenus[m] = await run(app, `return await menu(${JSON.stringify(m)})`)
   S.musicMenus.shotEdit = await (async () => { await run(app, `await menu('Edit'); return true`); return shot(app, 'music-menu-edit') })()
+  // U2 (3490z1): the Music File menu, to read "Export video…" next to "Export ▸".
+  S.musicMenus.shotFile = await (async () => { await run(app, `await closeAll(); await menu('File'); return true`); return shot(app, 'music-menu-file') })()
   await run(app, `await closeAll(); return true`)
 
   // --- Video: a small project with photos (intermediate) + the song merged so Music Video has both ---
@@ -132,8 +134,12 @@ try {
   S.music.shot = await shot(app, 'music-song')
 
   // --- Pages ---
-  for (const [k, label] of [['library', 'Library'], ['browser', 'Browser'], ['player', 'Player'], ['jobs', 'Jobs'], ['split', 'Split'], ['convert', 'Convert']]) {
-    S[k] = await run(app, `const r = await pill(${JSON.stringify(label)}); await wait(1800); return { r, bars: bars(), buttons: [...document.querySelectorAll('main button, .page button, button')].filter(vis).map(name).filter(Boolean).slice(0, 60) }`)
+  // L2 (3490z1): the Split page is listed as "Split / Trim" (registry shortLabel ?? label) and only in the Video / Music
+  // Video pill (navModel), so that stop switches to Video Studio first.
+  // The Browser stop runs last (after Home below): once the Browser page is shown, synthetic pill clicks no longer open
+  // the pill menu (every later stop read "no-item"), see the 3490z1 report.
+  for (const [k, label, from] of [['library', 'Library'], ['player', 'Player'], ['jobs', 'Jobs'], ['split', 'Split / Trim', 'Video Studio'], ['convert', 'Convert']]) {
+    S[k] = await run(app, `${from ? `await pill(${JSON.stringify(from)}); await wait(1200);` : ''} const r = await pill(${JSON.stringify(label)}); await wait(1800); return { r, bars: bars(), buttons: [...document.querySelectorAll('main button, .page button, button')].filter(vis).map(name).filter(Boolean).slice(0, 60) }`)
     S[k].shot = await shot(app, k)
   }
   // Settings: Edit > Preferences…
@@ -144,6 +150,10 @@ try {
   // Home with a recent project (returning user).
   S.homeReturn = await run(app, `const r = await pill('Home'); await wait(1500); return { r, bars: bars() }`)
   S.homeReturn.shot = await shot(app, 'home-return')
+  S.browser = await run(app, `await key('1', { ctrlKey: true, altKey: true, code: 'Digit1' }); await wait(1500); const r = await pill('Browser'); await wait(1800); return { r, bars: bars(), buttons: [...document.querySelectorAll('main button, .page button, button')].filter(vis).map(name).filter(Boolean).slice(0, 60) }`)
+  S.browser.shot = await shot(app, 'browser')
+  // Probe for the report: after the Browser page opens, does `app.ev` still reach the app window's studio pill?
+  S.browserPillAfter = await run(app, `const p = document.querySelector('.studio-bar .studio-pill, .studio-pill'); if (!p) return { pill: false, url: location.href }; press(p); p.click(); await wait(400); const n = document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]').length; await closeAll(); return { items: n }`)
 } catch (e) {
   out.error = String(e?.stack ?? e)
 } finally {

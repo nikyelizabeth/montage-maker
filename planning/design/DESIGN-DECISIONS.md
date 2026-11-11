@@ -3,6 +3,22 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-10 — Studio bars: one action order; File "Export video…"; Library first-run switcher (3490z1, U1/U2/L3)
+- Task: FIX-ux-audit-fix-batch (3490a-3490g)-review · Lane A · Agent: claude-opus
+- Change: (U1) every studio bar draws its actions in one shared order `STUDIO_BAR_ACTION_ORDER` = Quick|Advanced, estimate, Export, More, AI (Video Quick, Video Advanced, Music Video, Music). Before: Advanced / Music Video drew the switch after Export. (U2) `file.export` label "Export…" → "Export video…" everywhere (shortLabel "Export video" unchanged; id/shortcut unchanged). (L3) Library first-run: the "Libraries ▾" switcher is centred above the create card.
+- Why: UIREVIEW 3490 U1/U2 (medium): the switch jumped sides when clicked; Music File menu showed "Export…" (video) next to "Export ▸" (mix/MIDI).
+- Decisions: (1) switch before the estimate in every mode (reviewer's manager decision: estimate right before Export, Export last primary). Give-way still moves it into More at narrow widths (Music Video 1366). (2) No context-specific menu labels exist, so the task's safe option was taken: "Export video…" in every studio (matches the bar button).
+- Tier: Flexible (placement, labels). No board change.
+- Evidence: test/headerLayout.test.ts (U1), test/uiReachability.test.ts (U2); harness ux-combined-bar-fit, arch-b2-slice, ux-audit-shots 1366x768; report planning/reports/FIX-ux-audit-fix-batch (3490a-3490g)-review.md.
+
+## 2026-11-10 — Home customize: drag, hide tray, background, bookmark tiles
+- Task: UX-home-customize-drag-hide-background · Lane B · Agent: cursor
+- Change: Customize mode gains HTML5 drag reorder for sections and Create/Tools tiles, Ctrl+Arrow keyboard move, one-step Undo, per-box Hide + Hidden tray, Reset Home layout, custom background (From computer / From library folder picker → sealed `thumbs/home-bg-*` via sealThumbnail), and a Bookmarks section with tiles added from Customize → Add → From bookmarks (Remove from Home keeps the browser bookmark).
+- Why: Owner request 2026-11-10 15:02 / 15:14.
+- Decisions: (1) Layout stays in `mm.homeLayout.<profile>` (extended schema) like favourites — not migrated into UiPrefs this pass. (2) Bookmarks section defaults hidden until the user adds a tile or shows it. (3) Box moves stay within Create/Tools (cross-section moves not useful for fixed catalogues). (4) Favicon letter chip for now; sealed favicon fetch + Browser star/context “Add to Home” queued outside Home Owns. (5) Library background = file picker defaulting to libraryDir (not a full Library browser).
+- Tier: Flexible (placement/grouping) + owner feature request. No board.
+- Evidence: test/homeLayout.test.ts, homeCustomizeDragHide.test.ts; report planning/reports/UX-home-customize-drag-hide-background.md.
+
 ## 2026-11-10 — Login: keypad after a profile click, phone-style round keypad, pill buttons
 - Task: UX-login-keypad-iphone-style · Lane A · Agent: claude-opus
 - Change: Launch picker = tiles only + a "Sign in with username and password" pill (opens the existing username form; nothing about hidden profiles is shown). The unlock screen after a profile click shows the profile's avatar + name, PIN dots and an equal-circle 3×4 keypad on the login background (no card), keys semi-opaque (text colour at 14 %, press 38 %), phone letters under digits; "Sign in a different way", "Choose another profile" and "Switch user / Home" are pill `<Button>`s. An in-session lock opens on the tiles; the keypad appears after the own tile. A wrong PIN shakes the dots (not the whole pad). Picker window 820×620 (was 480 high, which hid the username link) and its page scrolls.

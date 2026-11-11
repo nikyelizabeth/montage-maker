@@ -6710,6 +6710,15 @@ button.strip-label {
   flex-direction: column;
   gap: 10px;
 }
+/* L3 (3490z1): on first run the Libraries switcher sits in the create card's column, centred above it. */
+.library-intro > .lib-head {
+  justify-content: center;
+  margin-bottom: 0;
+}
+.library-intro > .lib-head + .empty-state {
+  margin-top: 0;
+  padding-top: 8px;
+}
 .library-intro .path {
   display: block;
   padding: 4px 8px;

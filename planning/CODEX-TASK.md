@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) U1+U2 studio-bar action order + "Export video…" label
-Done: U1 (code+test), U2 (code+test)
-Next action: L3 Library first-run alignment, L1/L2 harness fixes, then harness shots (ux-audit-shots 1366x768, ux-combined-bar-fit, arch-b2-slice), full npm test + build, report.
+Last commit: (this commit) L1/L2/L3 + harness + report; before it 7861294d U1+U2
+Done: U1, U2, L1, L2, L3, checks (typecheck, 45/45, full npm test 3600 pass/0 fail/5 skip, build, 3 harness checks), report
+Next action: none; task done. 3490z2 re-review follows.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty planning/* files from entry are not mine)
 
 # Task
 
-Status: ready
+Status: done
+Output: 7861294d + the L1/L2/L3 commit after it
 Model: opus
 Agents: claude-opus
 Id: FIX-ux-audit-fix-batch (3490a-3490g)-review
