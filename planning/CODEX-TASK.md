@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-11 by Claude)
-Last commit: pending (this task's single repair commit, see planning/reports/FIX-QA-1.6.9c-native-enumeration-timeout.md)
+Last commit: 6ab43649 fix: listDevices gets its own deadline and defers pings during enumeration (Claude)
 Done: cp1 (measured: late reply 1.6-2.3 s, not a hang), cp2 (listDevices own 15 s deadline + diagnostics + stub regression), cp3 (checks, qa-engineer, FLAKY, MAP)
 Next action: run QA-1.6.9d integrated gate.
 Failing: none
