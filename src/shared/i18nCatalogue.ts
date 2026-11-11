@@ -16,6 +16,15 @@ export const EN_CATALOGUE: Readonly<Record<string, string>> = Object.freeze({
   'newMusic.beatUnit': 'Beat unit',
   'newMusic.sampleRate': 'Sample rate',
   'newMusic.rateKhz': '{khz} kHz',
+  // Starter templates (src/shared/music/starter.ts, FIX-REVIEW-1.6.9 cp4)
+  'musicTemplate.songwriter.label': 'Songwriter (4 tracks)',
+  'musicTemplate.songwriter.hint': 'Four empty audio tracks and a master',
+  'musicTemplate.empty.label': 'Empty',
+  'musicTemplate.empty.hint': 'No tracks; add them as you go',
+  'musicTemplate.genre-electronic.label': 'Electronic',
+  'musicTemplate.genre-electronic.hint': 'Planned',
+  'musicTemplate.genre-band.label': 'Band recording',
+  'musicTemplate.genre-band.hint': 'Planned',
   // Send feedback dialog (PQ-6)
   'feedback.title': 'Send feedback',
   'feedback.back': 'Back',
