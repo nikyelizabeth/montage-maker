@@ -151,6 +151,66 @@ export function createChromeOverlayBubble(opts: {
 }
 
 /**
+ * Shared-menu chrome overlay above the Browser page (UX-browser-window-menus-match-app).
+ * Focusable + sandboxed JS so Esc/arrows/idle match app menus; no preload / no Node.
+ * `onNavigate` receives mm-menu:// select/dismiss URLs (every navigation is denied).
+ */
+export function createChromeOverlayMenu(opts: {
+  parent: BrowserWindow
+  x: number
+  y: number
+  width: number
+  height: number
+  html: string
+  onNavigate: (url: string) => void
+}): BrowserWindow {
+  const w = new BrowserWindow({
+    parent: opts.parent,
+    modal: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    focusable: true,
+    hasShadow: true,
+    show: false,
+    width: opts.width,
+    height: opts.height,
+    x: opts.x,
+    y: opts.y,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      javascript: true,
+      devTools: false
+    }
+  })
+  w.removeMenu()
+  w.setAlwaysOnTop(true, 'pop-up-menu')
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const onNav = (e: Electron.Event, url: string): void => {
+    e.preventDefault()
+    opts.onNavigate(url)
+  }
+  w.webContents.on('will-navigate', onNav)
+  w.webContents.on('will-redirect', onNav)
+  void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(opts.html)).then(() => {
+    if (!w.isDestroyed()) {
+      w.show()
+      w.focus()
+    }
+  })
+  return w
+}
+
+/**
  * Start-up splash: a small frameless window with no preload, no script, no IPC and no registry entry (it holds no data).
  * `html` is built by `splashHtml`. Centred in the primary display's work area, so a taskbar never covers it.
  */

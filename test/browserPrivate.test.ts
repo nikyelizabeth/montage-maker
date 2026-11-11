@@ -224,26 +224,29 @@ test('previews: the thumbnail is shown whole (contain), not cropped to a square'
   assert.match(block, /object-fit: contain/)
 })
 
-test('previews: pictures the page cannot draw are fetched through the tab\'s own session, size- and time-limited, PNG/JPEG only', () => {
+test('previews: pictures the page cannot draw are fetched through the tab\'s own session, size- and time-limited, decoded out of process', () => {
   const src = readSource(new URL('../src/main/browser.ts', import.meta.url))
   assert.match(src, /browserSession\(tab\.private\)/)
   assert.doesNotMatch(src, /new BrowserWindow\(/)
   const th = readSource(new URL('../src/main/pageThumb.ts', import.meta.url))
   assert.match(th, /ses\.fetch\(/)
   assert.match(th, /THUMB_MAX_BYTES/)
-  assert.match(th, /isDecodable\(bytes\)/)
+  assert.match(th, /classifyThumbBytes\(bytes\)/)
+  assert.match(th, /sandboxedDecode|decode\(/)
+  assert.doesNotMatch(th, /createFromBuffer\(bytes\)/)
   assert.doesNotMatch(th, /writeFile|createWriteStream/)
 })
 
-test('previews: thumbnail sizing keeps proportions, never enlarges; only PNG and JPEG signatures are decoded', () => {
+test('previews: thumbnail sizing keeps proportions, never enlarges; WebP/AVIF/GIF/BMP/SVG signatures are decodable (out of process)', () => {
   assert.deepEqual(thumbSize(1920, 1080), { width: 96, height: 54 })
   assert.deepEqual(thumbSize(1080, 1920), { width: 54, height: 96 })
   assert.deepEqual(thumbSize(40, 20), { width: 40, height: 20 })
   assert.deepEqual(thumbSize(30000, 10), { width: 96, height: 1 })
   assert.ok(isDecodable(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
   assert.ok(isDecodable(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0])))
-  assert.ok(!isDecodable(Uint8Array.from([0x47, 0x49, 0x46, 0x38])), 'GIF is not decoded in the main process')
-  assert.ok(!isDecodable(Uint8Array.from([0x3c, 0x73, 0x76, 0x67])), 'SVG/HTML never')
+  assert.ok(isDecodable(Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])), 'GIF first frame via sandboxed decode')
+  assert.ok(isDecodable(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>')), 'SVG rasterised with scripts off')
+  assert.ok(!isDecodable(Uint8Array.from([0x00, 0x01, 0x02, 0x03])), 'unknown bytes stay unsupported')
 })
 
 test('previews: a flat one-colour frame (unpainted or protected video, empty picture) is no thumbnail; the canvas is backed white', () => {
@@ -272,7 +275,7 @@ test('previews: every item without a picture has a reason (never a blank box)', 
     [{ source: 'network' }, /network traffic/],
     [{ source: 'link' }, /linked file/],
     [{ noThumb: 'loading' }, /loading/],
-    [{ noThumb: 'format' }, /format is not previewed/],
+    [{ noThumb: 'format' }, /^No preview for this format$/],
     [{ noThumb: 'failed' }, /could not be loaded/],
     [{ noThumb: 'limit' }, new RegExp(String(MAX_THUMBS))]
   ]

@@ -191,10 +191,10 @@ export function TourOverlay({ tour, onClose }: Props): React.JSX.Element {
           }}
         >
           <div className="tour-head">
-            <span className="muted small">
-              {tour.title} · {shown} of {steps.length}
+            <span className="muted small tour-show-me" data-testid="tour-show-me">
+              SHOW ME · STEP {shown} OF {steps.length}
             </span>
-            <button className="icon-btn" aria-label="Close the tour" title="Close the tour (Esc)" onClick={close}>
+            <button type="button" className="icon-btn" aria-label="Close the tour" title="Close the tour (Esc)" onClick={close}>
               ✕
             </button>
           </div>

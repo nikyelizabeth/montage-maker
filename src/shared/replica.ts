@@ -1,4 +1,5 @@
 import { applyPatches, enablePatches, type Patch } from 'immer'
+import type { HistoryStepInfo } from './history'
 import type { Project } from './types'
 
 enablePatches()
@@ -20,6 +21,10 @@ export interface SharedProject {
   redoLabel: string | null
   /** False until the autosaved session (or a new project) has been loaded. */
   ready: boolean
+  /** Session undo stack (newest last); for History panel in pop-outs. */
+  historyUndo: HistoryStepInfo[]
+  /** Session redo stack (next redo at the end). */
+  historyRedo: HistoryStepInfo[]
 }
 
 type Meta = Omit<SharedProject, 'project'>
@@ -33,7 +38,7 @@ export type ReplicaMessage =
 /** Above this a patch list is cheaper to send as a snapshot (a patch's weight is 1 plus any array it carries). */
 export const MAX_PATCH_WEIGHT = 20_000
 
-const META: (keyof Meta)[] = ['filePath', 'name', 'dirty', 'undoLabel', 'redoLabel', 'ready']
+const META: (keyof Meta)[] = ['filePath', 'name', 'dirty', 'undoLabel', 'redoLabel', 'ready', 'historyUndo', 'historyRedo']
 
 function weigh(patches: readonly Patch[]): number {
   let w = 0

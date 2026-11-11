@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CommandContext } from '../../../shared/commands'
-import { groupOfCategory, groupResults, searchCommands } from '../../../shared/commandSearch'
+import { groupOfCategory, groupResults, helpTopicIdFromResult, searchCommands, searchHelpArticles } from '../../../shared/commandSearch'
+import type { HelpTopicId } from '../../../shared/helpTopics'
 import { getBinding, runCommand } from '../store/commands'
 import { platformOf } from '../store/menuItems'
 
@@ -14,18 +15,27 @@ function Marked({ text, marks }: { text: string; marks: number[] }): React.JSX.E
   )
 }
 
-/** Command Search (Ctrl/Cmd+Shift+P): fuzzy find over the static command table only; nothing project- or profile-specific is indexed. */
-export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: () => void }): React.JSX.Element {
+/** Command Search (Ctrl/Cmd+K): static commands + HELP articles (UQ-5); nothing project- or profile-specific is indexed. */
+export function CommandSearch({
+  ctx,
+  onClose,
+  onOpenHelpTopic
+}: {
+  ctx: CommandContext
+  onClose: () => void
+  onOpenHelpTopic?: (id: HelpTopicId) => void
+}): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listId = useId()
   const listRef = useRef<HTMLUListElement>(null)
-  const results = useMemo(
-    () => groupResults(searchCommands(query, ctx, platformOf(), { labelOf: (id) => getBinding(id)?.label?.() })).flatMap((g) => g.items),
+  const results = useMemo(() => {
+    const cmds = searchCommands(query, ctx, platformOf(), { labelOf: (id) => getBinding(id)?.label?.() })
+    const help = ctx.locked ? [] : searchHelpArticles(query)
+    return groupResults([...cmds, ...help]).flatMap((g) => g.items)
     // The context is a fresh object each render; its facts are cheap to recompute only when the query changes or the palette opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [query]
-  )
+  }, [query])
   useEffect(() => setActive(0), [query])
   useEffect(() => {
     listRef.current?.querySelector(`[id="${listId}-${active}"]`)?.scrollIntoView?.({ block: 'nearest' })
@@ -35,6 +45,11 @@ export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: 
     const r = results[i]
     if (!r || !r.enabled) return
     onClose()
+    const topic = helpTopicIdFromResult(r.id)
+    if (topic) {
+      onOpenHelpTopic?.(topic)
+      return
+    }
     void runCommand(r.id)
   }
   const onKey = (e: React.KeyboardEvent): void => {
@@ -68,12 +83,12 @@ export function CommandSearch({ ctx, onClose }: { ctx: CommandContext; onClose: 
           aria-activedescendant={results[active] ? `${listId}-${active}` : undefined}
           aria-autocomplete="list"
           aria-label="Search commands"
-          placeholder="Type a command…"
+          placeholder="Type a command or help topic…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           style={{ width: '100%', boxSizing: 'border-box' }}
         />
-        <ul id={listId} ref={listRef} role="listbox" aria-label="Commands" data-testid="command-search-list" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, maxHeight: '50vh', overflow: 'auto' }}>
+        <ul id={listId} ref={listRef} role="listbox" aria-label="Commands and help" data-testid="command-search-list" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, maxHeight: '50vh', overflow: 'auto' }}>
           {results.map((r, i) => (
             <Fragment key={r.id}>
             {(i === 0 || groupOfCategory(results[i - 1].category) !== groupOfCategory(r.category)) && (

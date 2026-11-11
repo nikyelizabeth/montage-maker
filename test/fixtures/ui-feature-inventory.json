@@ -1,16 +1,18 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 219,
-    "menuEntries": 173,
+    "commands": 221,
+    "menuEntries": 175,
     "withShortcut": 92,
     "localShortcuts": 86,
     "commandSearchOnly": 48,
-    "dynamicMenus": 2,
+    "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
   "dynamicMenus": [
     "File > <recent>",
+    "Edit > <undoSteps>",
+    "Edit > <redoSteps>",
     "View > <presets>"
   ],
   "commands": [
@@ -2328,6 +2330,62 @@
           "where": "Quick / page bar",
           "label": "Redo",
           "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "edit.history",
+      "label": "Undo history…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [
+        "Edit > Undo history…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setHistoryOpen",
+      "owner": "shared",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Edit › Undo history…",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Undo history…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Edit › Undo history…",
+          "label": "Undo history…",
+          "via": "registry"
         }
       ],
       "permission": null
@@ -5944,12 +6002,68 @@
       "permission": "assistant"
     },
     {
-      "id": "help.tutorial",
-      "label": "Tutorial",
+      "id": "notifications.open",
+      "label": "Notifications",
       "shortLabel": null,
       "category": "Help",
       "menus": [
-        "Help > Tutorial"
+        "Help > Notifications"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.toggleNotifications",
+      "owner": "shared",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Top bar bell",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Notifications"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Top bar bell",
+          "label": "Notifications",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "help.tutorial",
+      "label": "Help",
+      "shortLabel": null,
+      "category": "Help",
+      "menus": [
+        "Help > Help"
       ],
       "shortcut": "F1",
       "also": [],
@@ -5981,7 +6095,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Menu: Help > Tutorial",
+      "primaryLocation": "Menu: Help > Help",
       "secondaryAccess": [
         "shortcut",
         "Ctrl K"

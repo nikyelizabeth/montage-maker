@@ -19,7 +19,8 @@ export const PANEL_PREFS: Readonly<Record<PanelId, readonly Side[]>> = {
   transport: ['below', 'above', 'other', 'right', 'left'],
   arrangement: ['below', 'above', 'other', 'right', 'left'],
   musicMixer: ['below', 'right', 'other', 'left', 'above'],
-  pianoRoll: ['other', 'below', 'right', 'left', 'above']
+  pianoRoll: ['other', 'below', 'right', 'left', 'above'],
+  history: ['right', 'left', 'other', 'below', 'above']
 }
 
 /** The size a panel would like when there is room. */
@@ -34,7 +35,8 @@ export const PANEL_SIZE: Readonly<Record<PanelId, { w: number; h: number }>> = {
   transport: { w: 720, h: 160 },
   arrangement: { w: 1100, h: 420 },
   musicMixer: { w: 900, h: 600 },
-  pianoRoll: { w: 1100, h: 560 }
+  pianoRoll: { w: 1100, h: 560 },
+  history: { w: 360, h: 640 }
 }
 
 export interface PlaceRequest {
@@ -216,4 +218,4 @@ function overlapFallback(req: PlaceRequest, minW: number, minH: number): PlaceRe
 }
 
 /** Panels in the order Arrange places them (big first, so the smaller ones fit around). */
-export const ARRANGE_ORDER: readonly PanelId[] = ['preview', 'timeline', 'library', 'properties', 'browser', 'mixer', 'jobs', 'arrangement', 'transport', 'pianoRoll', 'musicMixer']
+export const ARRANGE_ORDER: readonly PanelId[] = ['preview', 'timeline', 'library', 'properties', 'browser', 'mixer', 'jobs', 'arrangement', 'transport', 'pianoRoll', 'musicMixer', 'history']

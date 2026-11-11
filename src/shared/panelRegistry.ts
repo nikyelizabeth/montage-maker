@@ -23,7 +23,9 @@ const DEFAULT_DOCK: Readonly<Record<PanelId, LayoutRegion>> = {
   transport: 'bottom',
   arrangement: 'center',
   musicMixer: 'bottom',
-  pianoRoll: 'bottom'
+  pianoRoll: 'bottom',
+  // Floating panel (like mixer): not in the Automatic Advanced dock set; pop-out only via Edit › Undo history…
+  history: 'bottom'
 }
 
 const MUSIC_ONLY: readonly PanelId[] = ['arrangement', 'musicMixer', 'transport', 'pianoRoll']

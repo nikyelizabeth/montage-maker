@@ -94,7 +94,8 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
       needsNotice: false,
       kinds: [...new Set(sel.map((m) => m.kind))],
       size: sel.length === 1 ? sel[0]!.size : null,
-      duration: sel.length === 1 ? sel[0]!.duration : null
+      duration: sel.length === 1 ? sel[0]!.duration : null,
+      detail: sel.length === 1 ? describeMedia(sel[0]!) : ''
     })
   }
   const send = (ids: string[] = live): void => {

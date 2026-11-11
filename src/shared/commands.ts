@@ -115,6 +115,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // Edit
   def('edit.undo', 'Undo', 'Edit', 'store.undo', 'Undo the last change', { shortcut: 'Mod+Z', needs: ['unlocked'] }),
   def('edit.redo', 'Redo', 'Edit', 'store.redo', 'Redo the change that was undone', { shortcut: 'Mod+Y', also: ['Mod+Shift+Z'], needs: ['unlocked'] }),
+  def('edit.history', 'Undo history…', 'Edit', 'App.setHistoryOpen', 'Show the History panel: named undo and redo steps for this session; click one to jump', { needs: ['unlocked'] }),
   def('prefs.open', 'Preferences…', 'Edit', 'App.setShowPrefs', 'Start-up mode and workspace', { needs: ['unlocked'] }),
   // Account menu (UX-username-account-menu): Save and exit composes the existing dirty-project guard + window close.
   def('account.saveAndExit', 'Save and exit', 'File', 'App.guard(window.close)', 'Save open work (with the usual unsaved prompt), then quit', { needs: ['unlocked'] }),
@@ -206,7 +207,8 @@ export const COMMANDS: readonly CommandDef[] = [
   // AI
   def('ai.openAssistant', 'AI', 'AI', 'App.setShowAssistant', 'Open or close AI', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)
-  def('help.tutorial', 'Tutorial', 'Help', 'App.setShowTutorial', 'Open the tutorial', { shortcut: 'F1', needs: ['unlocked'] }),
+  def('notifications.open', 'Notifications', 'Help', 'App.toggleNotifications', 'Open the notification centre (exports, jobs, updates, warnings). Toasts open here too.', { needs: ['unlocked'] }),
+  def('help.tutorial', 'Help', 'Help', 'App.setShowTutorial', 'Open the Help panel (guides, this screen, shortcuts). F1 or ? on a control shows what\'s this?', { shortcut: 'F1', needs: ['unlocked'] }),
   def('help.whatsNew', "What's new…", 'Help', 'App.setShowWhatsNew', 'The new features in this release, with a demo project that shows them (opened as an unsaved copy)', { needs: ['unlocked'] }),
   def('search.open', 'Command Search…', 'Help', 'App.setShowSearch', 'Find any command by name', { shortcut: 'Mod+K', also: ['Mod+Shift+P'], needs: ['unlocked'] }),
   def('help.shortcuts','Keyboard shortcuts', 'Help', 'App.setShowShortcuts', 'List every keyboard shortcut', { needs: ['unlocked'] }),

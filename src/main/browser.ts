@@ -5,12 +5,12 @@
  * The renderer draws the toolbar and sends the rectangle the page should fill; this file owns tabs, navigation
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
-import { app, clipboard, dialog, Menu, session as electronSession, shell, WebContentsView, type BrowserWindow, type MenuItemConstructorOptions, type Session } from 'electron'
+import { app, clipboard, dialog, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
 import { buildMenu, entryLabel, menuMediaKind, type BrowserMenuEvent, type MenuId } from '../shared/browserMenu'
 import { logSecurityEvent } from './security'
 import { isGuestRole } from './profileContext'
 import { randomUUID } from 'node:crypto'
-import { remoteThumb } from './pageThumb'
+import { remoteThumb, type ThumbResult } from './pageThumb'
 import { fetchAndSealHomeFavicon, readHomeFaviconDataUrl, storeHomeBookmarkImageFromFile } from './homeFavicon'
 import { libraryDir } from './library/service'
 import {
@@ -93,6 +93,7 @@ import {
   classifyResponse,
   cleanMediaUrl,
   contentTypeFromHeaders,
+  describeMedia,
   itemFromAddress,
   kindOfAddress,
   mergeMedia,
@@ -104,12 +105,8 @@ import {
   SCAN_SCRIPT,
   sizeFromHeaders,
   type MediaItem,
-  type MediaSelection,
-  type NoThumb
+  type MediaSelection
 } from '../shared/pageMedia'
-
-/** A thumbnail the main process fetched for one item of the page, or why it has none. */
-type ThumbResult = { thumb: string } | { why: NoThumb }
 import { EXTRACT_NOTICE } from '../shared/extract'
 import { testHooksOn, testWindowMode } from '../shared/testHooks'
 import { guardedHandle, registry, sendTo } from './ipcGuard'
@@ -964,13 +961,19 @@ function clearMedia(tab: Tab): void {
 // --- Thumbnails the page could not draw itself ---------------------------------------------------------------------------
 // A page script cannot read the pixels of a cross-origin picture (the canvas is tainted), of a lazy picture that has not loaded,
 // or of a video poster. Those are fetched by the main process through the tab's own session (so a private tab's picture loads
-// in the private session, with that session's request guard), shrunk to 96 px and kept as a small JPEG in main memory with the
-// rest of the list. Nothing is written to disk. Only PNG and JPEG are decoded here (see `main/pageThumb.ts`).
+// in the private session, with that session's request guard), decoded in a sandboxed helper (PNG/JPEG/WebP/AVIF/GIF/BMP/SVG),
+// shrunk to 96 px and kept as a small JPEG in main memory with the rest of the list. Nothing is written to disk.
+// Videos without a poster keep the neutral list placeholder (no network fetch of the video for a preview).
 
 const THUMB_PARALLEL = 3
 
-/** An item with a fetched result applied: its picture, or the reason it has none. */
-const withThumb = (x: MediaItem, r: ThumbResult): MediaItem => ('thumb' in r ? { ...x, thumb: r.thumb, noThumb: undefined } : { ...x, noThumb: r.why })
+/** An item with a fetched result applied: its picture + signature format, or the reason it has none. */
+const withThumb = (x: MediaItem, r: ThumbResult): MediaItem => {
+  if (!('thumb' in r)) return { ...x, noThumb: r.why }
+  // Video list label stays the container (MP4/…), never the poster’s picture type (PNG/JPEG/…).
+  if (x.kind === 'video' || x.kind === 'stream') return { ...x, thumb: r.thumb, noThumb: undefined }
+  return { ...x, thumb: r.thumb, format: r.format, noThumb: undefined }
+}
 
 /**
  * Gives the picture-less items of a scan a thumbnail, biggest first, a few at a time. Results are kept per page (`media.thumbs`),
@@ -1115,12 +1118,19 @@ function showMenu(tab: Tab, params: Electron.ContextMenuParams): void {
     canPaste: params.editFlags.canPaste
   })
   if (!entries.length) return
-  const template: MenuItemConstructorOptions[] = []
+  // Shared `.menu` overlay (same look as app menus); never native OS menu (UX-browser-window-menus-match-app).
+  const items: OverlayMenuItem[] = []
   for (const e of entries) {
-    if (e.sepBefore) template.push({ type: 'separator' })
-    template.push({ label: entryLabel(e), enabled: e.enabled, click: () => void chooseMenu(tab, e.id, click) })
+    if (e.sepBefore) items.push({ id: `sep-${items.length}`, label: '', separator: true })
+    items.push({ id: e.id, label: entryLabel(e), enabled: e.enabled })
   }
-  Menu.buildFromTemplate(template).popup({ window: host })
+  const g = geometry.get(winIdOf(tab.id))
+  const x = (g?.rect.x ?? 0) + params.x
+  const y = (g?.rect.y ?? 0) + params.y
+  void runBrowserChromeOverlay(host, { action: 'menu', kind: 'context-menu', x, y, items }).then((r) => {
+    if (!r.ok || !('id' in r) || !r.id) return
+    void chooseMenu(tab, r.id as MenuId, click)
+  })
 }
 
 /** The list entry for the clicked media: the page's own, or a new one for the clicked address (null when it cannot be fetched). */
@@ -1170,7 +1180,18 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
       void mediaHandler(sel).then((r) => say(r.ok ? 'Download started. Progress is in the Jobs tab.' : (r.error ?? 'The download could not be started.')))
       return
     }
-    sendMenu(tab, { type: 'media', mode, tabId: tab.id, ids: [item.id], title: item.title, needsNotice: !d.prefs.extractNotice, kinds: [item.kind], size: item.size, duration: item.duration })
+    sendMenu(tab, {
+      type: 'media',
+      mode,
+      tabId: tab.id,
+      ids: [item.id],
+      title: item.title,
+      needsNotice: !d.prefs.extractNotice,
+      kinds: [item.kind],
+      size: item.size,
+      duration: item.duration,
+      detail: describeMedia(item)
+    })
   }
   switch (id) {
     case 'back':

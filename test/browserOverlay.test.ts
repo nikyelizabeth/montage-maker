@@ -8,6 +8,16 @@ import {
   overlayAccelerator,
   overlayLayerFor
 } from '../src/shared/browserOverlay'
+import {
+  MENU_IDLE_CLOSE_MS
+} from '../src/shared/menuDismiss'
+import {
+  OVERLAY_MENU_IDLE_MS,
+  OVERLAY_MENU_SELECT_PREFIX,
+  buildOverlayMenuHtml,
+  overlayMenuCss,
+  parseOverlayMenuNavigate
+} from '../src/shared/browserOverlayMenuHtml'
 import { rectsOverlap, wireOverlayMenuItems } from '../src/renderer/src/store/browserChromeOverlay'
 
 describe('browser chrome overlay layer', () => {
@@ -60,5 +70,42 @@ describe('browser chrome overlay layer', () => {
   test('VIEW_INVOKE allows browser:overlay', () => {
     const src = readFileSync(new URL('../src/main/windows.ts', import.meta.url), 'utf8')
     assert.match(src, /browser:overlay/)
+  })
+
+  test('overlay menus render shared .menu markup (not OS Menu.popup)', () => {
+    const html = buildOverlayMenuHtml('context-menu', [
+      { id: 'back', label: 'Back', enabled: true },
+      { id: 'sep-1', label: '', separator: true },
+      { id: 'reload', label: 'Reload', shortcut: 'Ctrl+R' }
+    ])
+    assert.match(html, /class="menu"/)
+    assert.match(html, /role="menu"/)
+    assert.match(html, /data-mm-shared-menu="1"/)
+    assert.match(html, /data-mm-overlay-layer="browser-chrome-overlay"/)
+    assert.match(html, /role="menuitem"/)
+    assert.match(html, /Back/)
+    assert.match(html, /Ctrl\+R/)
+    assert.match(overlayMenuCss(), /\.menu\{/)
+    assert.match(overlayMenuCss(), /var\(--surface-raised\)/)
+    assert.equal(OVERLAY_MENU_IDLE_MS, MENU_IDLE_CLOSE_MS)
+    assert.equal(OVERLAY_MENU_IDLE_MS, 8000)
+    assert.deepEqual(parseOverlayMenuNavigate(`${OVERLAY_MENU_SELECT_PREFIX}back`), { type: 'select', id: 'back' })
+    assert.deepEqual(parseOverlayMenuNavigate('mm-menu://dismiss/escape'), { type: 'dismiss', reason: 'escape' })
+    const main = readFileSync(new URL('../src/main/browserChromeOverlay.ts', import.meta.url), 'utf8')
+    assert.match(main, /buildOverlayMenuHtml/)
+    assert.match(main, /showSharedMenu/)
+    assert.doesNotMatch(main, /Menu\.buildFromTemplate/)
+    const pageMenu = readFileSync(new URL('../src/main/browser.ts', import.meta.url), 'utf8')
+    assert.match(pageMenu, /runBrowserChromeOverlay\(host,\s*\{\s*action:\s*'menu'/)
+    assert.doesNotMatch(pageMenu, /Menu\.buildFromTemplate/)
+  })
+
+  test('overlay menu keyboard script covers Esc / arrows / idle', () => {
+    const html = buildOverlayMenuHtml('bookmarks-panel', [{ id: 'a', label: 'All bookmarks' }])
+    assert.match(html, /key==='Escape'/)
+    assert.match(html, /ArrowDown/)
+    assert.match(html, /ArrowUp/)
+    assert.match(html, /dismiss\('idle'\)/)
+    assert.match(html, new RegExp(String(MENU_IDLE_CLOSE_MS)))
   })
 })

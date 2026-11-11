@@ -94,6 +94,8 @@ export function BookmarksBar({
 }): React.JSX.Element {
   const bar = barBookmarks(bookmarks)
   const rest = listOnlyBookmarks(bookmarks)
+  // All bookmarks stays visible whenever there is any bookmark (owner 2026-11-10); list-only when present, else the full set.
+  const allMenu = rest.length > 0 ? rest : bookmarks
   const row = useRef<HTMLDivElement>(null)
   const measure = useRef<HTMLDivElement>(null)
   const [fit, setFit] = useState(bar.length)
@@ -102,7 +104,7 @@ export function BookmarksBar({
   const renameRef = useRef<HTMLInputElement>(null)
   const browserLocked = useBrowserLocked()
   const allowPreviews = showBookmarkPreviews({ browserLocked, allowWhileLocked: allowPreviewsWhileLocked })
-  const key = `${bar.map((b) => `${b.id}:${b.title}:${b.customImageKey ?? ''}`).join('|')}#${rest.length > 0}#${allowPreviews}`
+  const key = `${bar.map((b) => `${b.id}:${b.title}:${b.customImageKey ?? ''}`).join('|')}#${bookmarks.length > 0}#${allowPreviews}`
 
   useLayoutEffect(() => {
     const compute = (): void => {
@@ -194,7 +196,16 @@ export function BookmarksBar({
         className="bm-chip"
         title={`${b.title}\n${b.url}`}
         draggable={live}
-        onClick={() => live && onOpen(b.url)}
+        onClick={(e) => {
+          if (!live) return
+          if (e.ctrlKey || e.metaKey) onNewTab(b.url)
+          else onOpen(b.url)
+        }}
+        onAuxClick={(e) => {
+          if (!live || e.button !== 1) return
+          e.preventDefault()
+          onNewTab(b.url)
+        }}
         onContextMenu={(e) => {
           if (!live) return
           e.preventDefault()
@@ -250,16 +261,16 @@ export function BookmarksBar({
           »
         </button>
       )}
-      {rest.length > 0 && (
+      {bookmarks.length > 0 && (
         <Button
           kind="ghost"
           className="bm-chip bm-all"
           data-testid="bookmarks-bar-all"
           aria-haspopup="menu"
-          title="Bookmarks that are not on the bar"
+          title={rest.length > 0 ? 'Bookmarks that are not on the bar' : 'All bookmarks'}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
-            setMenu({ x: r.left, y: r.bottom, items: panelItems(rest), overlayKind: 'bookmarks-panel' })
+            setMenu({ x: r.left, y: r.bottom, items: panelItems(allMenu), overlayKind: 'bookmarks-panel' })
           }}
         >
           <span className="bm-title">All bookmarks ▾</span>

@@ -37,15 +37,17 @@ const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.c
 /** Whether a window showing `panel` (null: not a known pop-out) may run `intent` (already parsed by `parseIntent`). */
 export function checkViewIntent(panel: string | null, intent: Intent): IntentVerdict {
   if (typeof panel !== 'string' || (!isPanel(panel) && !isMusicPanel(panel)) || panel === 'browser') return { ok: false }
+  // History panel may jump / undo / redo the shared session stack; it never patches the project.
+  if (panel === 'history') return intent.kind === 'undo' || intent.kind === 'redo' || intent.kind === 'jump' ? { ok: true } : { ok: false }
   if (isMusicPanel(panel)) {
-    if (intent.kind === 'undo' || intent.kind === 'redo') return { ok: true }
+    if (intent.kind === 'undo' || intent.kind === 'redo' || intent.kind === 'jump') return { ok: true }
     if (intent.kind !== 'edit') return { ok: false }
     for (const p of intent.patches) if (p.path[0] !== 'music') return { ok: false }
     return { ok: true, scope: 'music' }
   }
   if (!has(VIDEO_PANEL_ROOTS, panel)) return { ok: false }
   const roots = VIDEO_PANEL_ROOTS[panel]
-  if (intent.kind === 'undo' || intent.kind === 'redo') return { ok: true }
+  if (intent.kind === 'undo' || intent.kind === 'redo' || intent.kind === 'jump') return { ok: true }
   if (intent.kind === 'ops') return VIDEO_PANEL_OPS.includes(panel) ? { ok: true } : { ok: false }
   for (const p of intent.patches) if (typeof p.path[0] !== 'string' || !roots.includes(p.path[0])) return { ok: false }
   return { ok: true }

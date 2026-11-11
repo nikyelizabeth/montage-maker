@@ -12,6 +12,7 @@ import { PAGE_DESTINATIONS } from '../../../shared/pageDestinations'
 import { CAPTION_RESERVE_PX, homeMenuRowLayout } from '../../../shared/headerLayout'
 import { HeaderAiButton } from './HeaderStudioBars'
 import { AccountMenu } from './AccountMenu'
+import { NotificationBellButton } from './NotificationCentre'
 
 interface Props {
   menus: BarMenu[]
@@ -130,6 +131,17 @@ export function HomeTopBar({ menus, userName, guest = false, unlocked = true, de
           Customize
         </Button>
         <HeaderAiButton shown={!!assistantShown} open={assistantOpen} onClick={onAssistant} />
+        <NotificationBellButton />
+        <Button
+          className="help-btn"
+          data-testid="topbar-help"
+          aria-keyshortcuts="F1"
+          title="Help (F1). Point at a control and press F1 or ? for what's this."
+          aria-label="Help"
+          onClick={() => void runCommand('help.tutorial')}
+        >
+          ? Help
+        </Button>
         <Button className="lock-btn" aria-label="Lock" title={lockTitle} onClick={onLock}>
           <Icon name="lock" /> Lock
         </Button>

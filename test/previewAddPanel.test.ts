@@ -5,7 +5,7 @@ import { generateArrangement, recipeHash } from '../src/shared/montage/generate'
 import { autoPanelRect, drawnRect, MIN_PANEL, rawRects } from '../src/shared/montage/layoutEdit'
 import { baseOf } from '../src/shared/montage/layoutEdit'
 import { parseResolution, type PxRect } from '../src/shared/montage/layouts'
-import { addScenePanel, previewAddRefusal, sceneAddPanelBatch } from '../src/shared/montage/sceneAddPanel'
+import { addScenePanel, previewAddRefusal, previewDrawRefusal, sceneAddPanelBatch } from '../src/shared/montage/sceneAddPanel'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
@@ -153,17 +153,18 @@ test('Draw panel: the new panel has exactly the drawn rectangle, in output pixel
   assert.deepEqual(rects.slice(0, 4), rawRects(p.arrangement.scenes[0].layout, W0, H0).slice(0, 4))
 })
 
-test('refusals: no scene, automatic layouts, the 64-panel cap', () => {
+test('refusals: no scene, Automatic allows add, Draw refused, all-open cap', () => {
   const p = project(4)
   const id = p.arrangement.scenes[0].id
   assert.equal(previewAddRefusal(p, id), null)
   assert.ok(previewAddRefusal(p, 'nope'))
   const auto = clone(p)
   auto.render.autoLayout = { ...(auto.render.autoLayout ?? ({} as never)), enabled: true } as never
-  assert.match(previewAddRefusal(auto, id) ?? '', /Automatic layouts/)
+  assert.equal(previewAddRefusal(auto, id), null)
+  assert.match(previewDrawRefusal(auto, id) ?? '', /custom layout/)
   const full = clone(p)
   full.render.layout = MAX_PANELS
-  assert.match(previewAddRefusal(full, id) ?? '', /at most 64/)
+  assert.match(previewAddRefusal(full, id) ?? '', /All panels are already open/)
   assert.equal(planBatch(full, sceneAddPanelBatch(full, id, null), 'user', ctx).ok, false)
 })
 

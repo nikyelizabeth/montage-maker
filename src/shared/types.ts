@@ -12,6 +12,7 @@ import type { DomainRecord, LibraryGroupBy, LibrarySort, PrepPolicy } from './li
 import type { KnownLibrary } from './knownLibraries'
 import type { SetupState } from './setup'
 import type { TooltipPrefs } from './help'
+import type { FirstUsePrefs } from './firstUseTips'
 import type { Appearance } from './appearance'
 import type { MediaOrderPrefs } from './mediaOrder'
 import type { ProjectKind } from './projectKind'
@@ -513,8 +514,10 @@ export interface UiPrefs {
   motion?: 'system' | 'reduce' | 'full'
   /** Theme and accent (UI-1; unset: Follow system, purple). Profile-owned: shown only after the profile is open. */
   appearance?: Appearance
-  /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Tutorial work either way. */
+  /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Help panel work either way. */
   tips?: TooltipPrefs
+  /** First-use tip dismissals (UQ-5). Profile-owned; reset from Preferences → Help and previews. */
+  firstUse?: FirstUsePrefs
   /** Inspector view state: open sections, pins, search, scroll (UI-7a). Per profile; never part of a project. */
   inspector?: InspectorPrefs
   /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */

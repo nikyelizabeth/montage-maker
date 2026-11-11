@@ -1,10 +1,10 @@
 /**
- * Shared help definitions: tooltip preferences now; the Tutorial's topics and the page tours are added
- * below, so controls, tutorials and documentation are written in one place.
+ * Shared help definitions: tooltip preferences; topics live in helpTopics.ts, tours in tours.ts,
+ * first-use tips in firstUseTips.ts, screen cards in screenHelp.ts (UQ-5).
  */
 
 export interface TooltipPrefs {
-  /** Hover/focus tooltips; info buttons and the Tutorial work either way. */
+  /** Hover/focus tooltips; info buttons and the Help panel work either way. */
   show: boolean
   /** Wait before showing, in milliseconds. */
   delayMs: number

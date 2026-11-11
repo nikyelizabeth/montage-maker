@@ -1,8 +1,9 @@
 /**
  * Preferences window sections and search (pure, no UI).
  * Every control in the window lives in exactly one section; typing in the search box keeps the
- * sections whose title, description or keywords match every typed word. Nothing is removed:
- * an empty search shows all sections in this order.
+ * sections whose title, description or keywords match every typed word. Display order is always
+ * A→Z by localised title (localeCompare, case-insensitive); settings inside a section keep their
+ * own logical order in the dialog.
  */
 export interface SettingsSection {
   id: string
@@ -11,6 +12,7 @@ export interface SettingsSection {
   keywords: string
 }
 
+/** Categories in canonical id registry order (not display order). */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'appearance', title: 'Appearance', keywords: 'theme colour color accent dark light mirage skin preview custom' },
   { id: 'accessibility', title: 'Accessibility', keywords: 'contrast motion reduced scale text size font zoom keyboard focus screen reader' },
@@ -25,15 +27,34 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   { id: 'labs', title: 'Labs', keywords: 'labs experimental flags unfinished private-dev development profile risk' },
   { id: 'background', title: 'Background work', keywords: 'close window tray hide hidden jobs exports conversions downloads keep awake sleep locked queue' },
   { id: 'finish', title: 'When a job finishes', keywords: 'notify notification sound open folder library quit sleep countdown then finish done' },
-  { id: 'assistant', title: 'Online assistant', keywords: 'online assistant cloud ai optional privacy' }
+  { id: 'assistant', title: 'Online AI (optional)', keywords: 'online assistant cloud ai optional privacy' }
 ]
 
-/** Ids of the sections that match `query`, in display order; every word must appear in title or keywords. */
+/** Display label for a Preferences category (localised title today). */
+export function settingsSectionLabel(section: SettingsSection): string {
+  return section.title
+}
+
+/** Compare two category labels A→Z, case-insensitive, using the active locale. */
+export function compareSettingsSectionLabels(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { sensitivity: 'base' })
+}
+
+/** All sections sorted A→Z by displayed title. */
+export function orderedSettingsSections(): SettingsSection[] {
+  return [...SETTINGS_SECTIONS].sort((a, b) => compareSettingsSectionLabels(settingsSectionLabel(a), settingsSectionLabel(b)))
+}
+
+/** Ids of the sections that match `query`, in A→Z display order; every word must appear in title or keywords. */
 export function matchSettingsSections(query: string): string[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  if (!words.length) return SETTINGS_SECTIONS.map((s) => s.id)
-  return SETTINGS_SECTIONS.filter((s) => {
-    const hay = `${s.title} ${s.keywords}`.toLowerCase()
-    return words.every((w) => hay.includes(w))
-  }).map((s) => s.id)
+  const matched = !words.length
+    ? [...SETTINGS_SECTIONS]
+    : SETTINGS_SECTIONS.filter((s) => {
+        const hay = `${s.title} ${s.keywords}`.toLowerCase()
+        return words.every((w) => hay.includes(w))
+      })
+  return matched
+    .sort((a, b) => compareSettingsSectionLabels(settingsSectionLabel(a), settingsSectionLabel(b)))
+    .map((s) => s.id)
 }

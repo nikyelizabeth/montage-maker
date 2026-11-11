@@ -16,9 +16,16 @@ export interface BgArea {
 /** Smallest side of an area, as a fraction of the frame. */
 export const MIN_AREA = 0.05
 /** The ways a split can be made. */
-export type SplitPreset = 'cols2' | 'rows2' | 'cols3' | 'grid2x2'
-export const SPLIT_PRESETS: readonly SplitPreset[] = ['cols2', 'rows2', 'cols3', 'grid2x2']
-export const SPLIT_LABELS: Record<SplitPreset, string> = { cols2: '2 side by side', rows2: '2 stacked', cols3: '3 columns', grid2x2: '2x2' }
+export type SplitPreset = 'cols2' | 'rows2' | 'cols3' | 'rows3' | 'grid2x2' | 'largeLeft2'
+export const SPLIT_PRESETS: readonly SplitPreset[] = ['cols2', 'rows2', 'cols3', 'rows3', 'grid2x2', 'largeLeft2']
+export const SPLIT_LABELS: Record<SplitPreset, string> = {
+  cols2: '2 vertical halves',
+  rows2: '2 horizontal halves',
+  cols3: '3 columns',
+  rows3: '3 rows',
+  grid2x2: '2×2 grid',
+  largeLeft2: '1 large + 2 small'
+}
 
 const num = (v: unknown): v is number => typeof v === 'number' && isFinite(v)
 const r4 = (v: number): number => Math.round(v * 10000) / 10000
@@ -51,6 +58,18 @@ export function areaPx(a: BgArea, W: number, H: number): { x: number; y: number;
 
 /** The areas of a preset, in reading order. */
 export function presetAreas(kind: SplitPreset): BgArea[] {
+  if (kind === 'largeLeft2') {
+    const left = r4(2 / 3)
+    const right = r4(1 / 3)
+    return [
+      { x: 0, y: 0, w: left, h: 1 },
+      { x: left, y: 0, w: right, h: 0.5 },
+      { x: left, y: 0.5, w: right, h: 0.5 }
+    ]
+  }
+  if (kind === 'rows3') {
+    return [0, 1, 2].map((r) => ({ x: 0, y: r4(r / 3), w: 1, h: r4(1 / 3) }))
+  }
   const cols = kind === 'cols2' || kind === 'grid2x2' ? 2 : kind === 'cols3' ? 3 : 1
   const rows = kind === 'rows2' || kind === 'grid2x2' ? 2 : 1
   const out: BgArea[] = []

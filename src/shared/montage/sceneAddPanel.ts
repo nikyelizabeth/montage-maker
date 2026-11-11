@@ -4,7 +4,7 @@ import { recipeHash } from './generate'
 import { autoPanelRect, editedLayout, rawRects } from './layoutEdit'
 import { parseResolution, type PxRect } from './layouts'
 import type { Arrangement, Scene } from './model'
-import { structureRefusal } from './panelStructure'
+import { ALL_PANELS_OPEN, structureRefusal } from './panelStructure'
 import { emptyPanel } from './scenes'
 
 /**
@@ -27,7 +27,9 @@ export function sceneAddRefusal(p: Project, sceneId: unknown, afterRecipeAdd = t
   if (!s) return 'That scene is not there.'
   if (!s.panels.length) return 'This scene has no panels. Move the playhead to a scene with panels.'
   if (s.card?.owner?.lock.includes('edit')) return 'This scene is kept fixed by the app.'
-  if (s.panels.length >= MAX_PANELS) return `A scene can have at most ${MAX_PANELS} panels.`
+  if (s.panels.length >= MAX_PANELS) return ALL_PANELS_OPEN
+  // Automatic: Add panel reflows via recipe `panel.add` (no per-scene custom layout). Draw still uses the fixed path.
+  if (!s.card && p.render.autoLayout?.enabled) return null
   if (!s.card) {
     const why = structureRefusal(p)
     if (why) return why
@@ -38,11 +40,24 @@ export function sceneAddRefusal(p: Project, sceneId: unknown, afterRecipeAdd = t
   return null
 }
 
-/** Why the Preview's "+ Add panel" / "Draw panel" can't give this scene a panel (before anything is planned), or null. */
+/** Why the Preview's "+ Add panel" can't give this scene a panel (before anything is planned), or null. */
 export function previewAddRefusal(p: Project, sceneId: unknown): string | null {
   const s = sceneOf(p, sceneId)
-  if (s && !s.card && p.render.layout >= MAX_PANELS) return `A layout can have at most ${MAX_PANELS} panels.`
+  if (s && !s.card && p.render.layout >= MAX_PANELS) return ALL_PANELS_OPEN
   return sceneAddRefusal(p, sceneId, false)
+}
+
+/** Why "Draw panel" can't run (Automatic stays on Add-panel reflow only). */
+export function previewDrawRefusal(p: Project, sceneId: unknown): string | null {
+  if (p.render.autoLayout?.enabled) {
+    return 'Drawing a panel makes a custom layout. Use + Add panel to reflow the automatic layout, or switch to Fixed layout.'
+  }
+  return previewAddRefusal(p, sceneId)
+}
+
+/** Batch for Automatic mode: only `panel.add` so settle regenerates scenes (layout stays Automatic, not Custom). */
+export function autoAddPanelBatch(): Batch {
+  return { v: OPS_VERSION, label: 'Add panel', ops: [{ id: 'o1', op: 'panel.add', args: {} }] }
 }
 
 /** The batch for one new panel in a scene: `panel.add` (generated scenes) then `scene.addPanel`; `rect` in output pixels, null for a free place. One undo step. */

@@ -13,6 +13,7 @@ import { useShared } from '../store/viewReplica'
 import { AudioPanel } from './AudioPanel'
 import { InspectorShell } from './InspectorShell'
 import { JobsPanel } from './JobsPanel'
+import { HistoryPanel } from './HistoryPanel'
 import { MediaLibrary } from './MediaLibrary'
 import { MixerPanel } from './MixerPanel'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
@@ -93,7 +94,8 @@ function DetachedInspector({ ctx, ids }: { ctx: MontageCtx; ids: readonly string
   const ui = useUi()
   const defs = montageSections(ctx, true)
   useEffect(() => setInspectorKind(ui.kind), [ui.kind])
-  return <InspectorShell defs={defs} ids={ids} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
+  // Pop-out Properties from Video / Music Video: same Montage | Selection switcher (studio remembered as video by default).
+  return <InspectorShell defs={defs} ids={ids} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} studio="video" />
 }
 
 /** A panel with sections (Properties, Library), or one section of it on its own. */
@@ -163,4 +165,9 @@ export function JobsBody(): React.JSX.Element | null {
       onOpenSplit={(file) => uiCmd('openSplit', file, true)}
     />
   )
+}
+
+/** Edit History in its own window (E7); jumps go to the editor as intents. */
+export function HistoryBody(): React.JSX.Element {
+  return <HistoryPanel windowed />
 }

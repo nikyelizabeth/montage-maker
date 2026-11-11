@@ -81,7 +81,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'browser.bookmarks', 'browser.settings', 'browser.bookmarksBar', 'browser.media', 'browser.home', 'browser.lock', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.versionHistory', 'file.restoreBackup','file.saveUnencrypted', 'file.export',
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
   'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
-  'edit.undo', 'edit.redo', 'prefs.open',
+  'edit.undo', 'edit.redo', 'edit.history', 'prefs.open',
   'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.pluginBrowser', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.cancelBounce',
   // UX-music-add-audio-visible (F7): bind Edit › Music clip / Arrangement rows (handlers already lived on App for Ctrl K).
   'music.splitClip', 'music.deleteClips', 'music.duplicateClip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear', 'music.panLaw',
@@ -89,7 +89,7 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'text.addTitle', 'clip.addTransition', 'render.fitToMusic', 'section.text', 'section.effects', 'section.notes', 'view.modeQuick', 'view.modeAdvanced',
   'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts', 'window.savePreset', 'window.managePresets', 'window.restoreDefault', 'window.popOutMusicMixer', 'window.popOutPianoRoll', 'window.popOutArrangement',
   'perf.open', 'storage.open', 'ai.openAssistant',
-  'help.tutorial', 'help.whatsNew', 'help.setup', 'help.replayIntro', 'help.checkUpdates', 'help.reportProblem', 'help.sendFeedback', 'help.about'
+  'notifications.open', 'help.tutorial', 'help.whatsNew', 'help.setup', 'help.replayIntro', 'help.checkUpdates', 'help.reportProblem', 'help.sendFeedback', 'help.about'
 ]
 
 export function platformOf(): AccPlatform {
@@ -101,7 +101,15 @@ export interface ResolveOptions {
   ctx: CommandContext
   platform?: AccPlatform
   /** Items for `{ dynamic: ... }` nodes, supplied by the caller from profile-owned state. */
-  dynamic?: Partial<Record<'recent' | 'presets' | 'windows', MenuItem[]>>
+  dynamic?: Partial<Record<'recent' | 'presets' | 'windows' | 'undoSteps' | 'redoSteps', MenuItem[]>>
+}
+
+const DYNAMIC_LABEL: Record<'recent' | 'presets' | 'windows' | 'undoSteps' | 'redoSteps', string> = {
+  recent: 'Open recent',
+  presets: 'Workspace presets',
+  windows: 'windows',
+  undoSteps: 'Undo',
+  redoSteps: 'Redo'
 }
 
 /** Resolve nodes to menu items: hidden commands vanish, unbound ones are omitted (never dead rows), separators are tidied. */
@@ -111,7 +119,7 @@ export function resolveMenu(nodes: readonly MenuNode[], opts: ResolveOptions): M
     if ('separator' in n) out.push({ separator: true, label: '' })
     else if ('dynamic' in n) {
       const items = opts.dynamic?.[n.dynamic]
-      if (items) out.push({ label: n.dynamic === 'recent' ? 'Open recent' : n.dynamic === 'presets' ? 'Workspace presets' : n.dynamic, items })
+      if (items?.length) out.push({ label: DYNAMIC_LABEL[n.dynamic], items })
     } else if ('submenu' in n) {
       const items = resolveMenu(n.items, opts)
       if (items.length) out.push({ label: n.submenu, items })

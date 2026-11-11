@@ -16,7 +16,6 @@ import {
   type FormatMemory
 } from '../../../shared/extract'
 import { QUALITY_LABELS, type OutputQuality } from '../../../shared/perf'
-import { formatTime } from '../../../shared/timeline'
 import { loadBrowserDownloadPrefs, saveBrowserDownloadPrefs } from '../store/browserDownloadPrefs'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
@@ -27,8 +26,6 @@ type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; er
 const TITLES = { download: 'Download media', library: 'Download to Library', convert: 'Extract & Convert' } as const
 /** Longest side the result may have (the picture is scaled to fit inside a square this size). */
 const SIZES: (number | null)[] = [null, 2160, 1440, 1080, 720, 480, 360]
-
-const mb = (bytes: number): string => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`)
 
 /**
  * Media chosen from the Browser's right-click menu, or "Extract & Convert selected" in the media sidebar: the first-use notice,
@@ -126,7 +123,8 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
       if (ev.mode === 'download') start()
     })
   }
-  const detail = [ev.kinds.length === 1 ? ev.kinds[0] : null, ev.size ? mb(ev.size) : null, ev.duration ? formatTime(ev.duration) : null].filter(Boolean).join(' · ')
+  // Single-item line matches the media list (`describeMedia`); multi-item opens leave detail empty.
+  const detail = ev.detail
 
   return (
     <div className="browser-sheet" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>

@@ -264,6 +264,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
                 prefs={inspector}
                 onPrefs={onInspector}
                 onPreferences={ctx.onPreferences}
+                studio={combined ? 'combined' : 'video'}
                 head={combined ? <CombinedInspectorCard /> : undefined}
                 away={(d) => {
                   const key = windowKey('properties', d.id)

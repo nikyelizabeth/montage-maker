@@ -158,6 +158,11 @@ export interface MediaDialogRequest {
   /** Size in bytes / length in seconds of a single item, when the page tells. */
   size: number | null
   duration: number | null
+  /**
+   * Single-item subtitle matching the page-media list (`describeMedia`: kind · size · format · …).
+   * Empty for multi-item opens (title stays a count; no invented formats).
+   */
+  detail: string
 }
 
 /** Whether a media kind from Electron can be offered to the D7 download (used when the page's list has no entry for it). */

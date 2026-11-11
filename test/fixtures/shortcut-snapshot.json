@@ -1,185 +1,4 @@
 {
-  "account.saveAndExit": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "ai.openAssistant": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "AI"
-    ]
-  },
-  "browser.back": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "browser.bookmarks": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "browser.bookmarksBar": {
-    "shortcut": "Mod+Shift+B",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "browser.forward": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "browser.history": {
-    "shortcut": "Mod+H",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "browser.home": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "browser.lock": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "browser.media": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "browser.newPrivateWindow": {
-    "shortcut": "Mod+Shift+N",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "browser.newTab": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "browser.privateToggle": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "browser.reload": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "browser.settings": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "clip.addTransition": {
-    "shortcut": "Mod+Alt+R",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Clip"
-    ]
-  },
-  "edit.redo": {
-    "shortcut": "Mod+Y",
-    "also": [
-      "Mod+Shift+Z"
-    ],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit"
-    ]
-  },
-  "edit.undo": {
-    "shortcut": "Mod+Z",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit"
-    ]
-  },
-  "file.cover": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "File"
-    ]
-  },
-  "file.export": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "File"
-    ]
-  },
-  "file.home": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "File"
-    ]
-  },
   "file.new": {
     "shortcut": "Mod+N",
     "also": [],
@@ -187,15 +6,6 @@
     "local": false,
     "menu": [
       "File"
-    ]
-  },
-  "file.newBrowserWindow": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
     ]
   },
   "file.newMusic": {
@@ -216,8 +26,8 @@
       "File"
     ]
   },
-  "file.rename": {
-    "shortcut": "F2",
+  "file.home": {
+    "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
@@ -225,13 +35,136 @@
       "File"
     ]
   },
-  "file.restoreBackup": {
+  "file.newBrowserWindow": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "File"
+      "Tools > Browser"
+    ]
+  },
+  "browser.newPrivateWindow": {
+    "shortcut": "Mod+Shift+N",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.privateToggle": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.history": {
+    "shortcut": "Mod+H",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.bookmarks": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.settings": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.bookmarksBar": {
+    "shortcut": "Mod+Shift+B",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.media": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.home": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "library.addToProject": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "library.favorite": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "browser.back": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "browser.forward": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "browser.reload": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "browser.newTab": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "browser.lock": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
     ]
   },
   "file.save": {
@@ -252,7 +185,25 @@
       "File"
     ]
   },
-  "file.saveUnencrypted": {
+  "file.rename": {
+    "shortcut": "F2",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File"
+    ]
+  },
+  "file.cover": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File"
+    ]
+  },
+  "file.restoreBackup": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -270,61 +221,800 @@
       "File"
     ]
   },
-  "help.about": {
+  "file.saveUnencrypted": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Help"
+      "File"
     ]
   },
-  "help.checkUpdates": {
+  "file.export": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Help"
+      "File"
     ]
   },
-  "help.replayIntro": {
+  "project.unlock": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Help"
+      "Edit > Security"
     ]
   },
-  "help.reportProblem": {
+  "project.lock": {
+    "shortcut": "Mod+Alt+L",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Security"
+    ]
+  },
+  "project.changePassword": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Help"
+      "Edit > Security"
     ]
   },
-  "help.sendFeedback": {
-    "shortcut": "Mod+Alt+F",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Help"
-    ]
-  },
-  "help.setup": {
+  "project.recovery": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Help"
+      "Edit > Security"
     ]
   },
-  "help.shortcuts": {
+  "project.removePassword": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Security"
+    ]
+  },
+  "project.protect": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Security"
+    ]
+  },
+  "project.collect": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Security"
+    ]
+  },
+  "security.lockNow": {
+    "shortcut": "Mod+L",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Security"
+    ]
+  },
+  "security.open": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Security"
+    ]
+  },
+  "profile.open": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Security"
+    ]
+  },
+  "security.signOut": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Security"
+    ]
+  },
+  "edit.undo": {
+    "shortcut": "Mod+Z",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "edit.redo": {
+    "shortcut": "Mod+Y",
+    "also": [
+      "Mod+Shift+Z"
+    ],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "edit.history": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "prefs.open": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "account.saveAndExit": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "workspace.montage": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "workspace.library": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View",
+      "Media"
+    ]
+  },
+  "workspace.convert": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "workspace.split": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "workspace.jobs": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "workspace.browser": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "studio.video": {
+    "shortcut": "Mod+Alt+1",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "studio.music": {
+    "shortcut": "Mod+Alt+2",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "studio.combined": {
+    "shortcut": "Mod+Alt+3",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "music.deviceSetup": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginBrowser": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "music.exportWav": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
+    ]
+  },
+  "music.addAudio": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Media"
+    ]
+  },
+  "music.importMidi": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Import",
+      "Media"
+    ]
+  },
+  "music.exportMidi": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
+    ]
+  },
+  "music.playStop": {
+    "shortcut": "Space",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.loopToggle": {
+    "shortcut": "L",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.locateBack": {
+    "shortcut": "Left",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.locateForward": {
+    "shortcut": "Right",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.toStart": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.record": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.muteTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.soloTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.armTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addGroupTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addReturnTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.loopIn": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.loopOut": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.metronomeToggle": {
+    "shortcut": "C",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.tunerToggle": {
+    "shortcut": "Mod+Alt+U",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.deleteClips": {
+    "shortcut": "Delete",
+    "also": [],
+    "scope": "music",
+    "local": true,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.splitClip": {
+    "shortcut": "S",
+    "also": [],
+    "scope": "music",
+    "local": true,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.duplicateClip": {
+    "shortcut": "Mod+D",
+    "also": [],
+    "scope": "music",
+    "local": true,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.clipSlip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.clipGain": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.clipEnvelopeClear": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.panLaw": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Arrangement"
+    ]
+  },
+  "music.clipFades": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.showKeyboard": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.toggleComputerKeys": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.freezeTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.bounceTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.cancelBounce": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "piano.addNote": {
+    "shortcut": "Insert",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "piano.deleteNotes": {
+    "shortcut": "Delete",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "piano.moveLeft": {
+    "shortcut": "Left",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "piano.moveRight": {
+    "shortcut": "Right",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "piano.pitchUp": {
+    "shortcut": "Up",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "piano.pitchDown": {
+    "shortcut": "Down",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "piano.shorten": {
+    "shortcut": "Shift+Left",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "piano.lengthen": {
+    "shortcut": "Shift+Right",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "piano.selectAll": {
+    "shortcut": "Mod+A",
+    "also": [],
+    "scope": "piano",
+    "local": true,
+    "menu": []
+  },
+  "view.focusPreview": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "view.focusMode": {
+    "shortcut": "F",
+    "also": [],
+    "scope": "video",
+    "local": false,
+    "menu": []
+  },
+  "view.fullscreen": {
+    "shortcut": "F11",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "view.expandSections": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "view.collapseSections": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "view.restoreWorkspace": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "view.mixer": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "window.dockAll": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.monitorsAtOnce": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.arrange": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.resetPositions": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.reset": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.savePreset": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.managePresets": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.restoreDefault": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.popOutMusicMixer": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.popOutPianoRoll": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.popOutArrangement": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "window.rememberPopouts": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "perf.open": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "storage.open": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "media.importFiles": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Media"
+    ]
+  },
+  "media.importFolder": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Media"
+    ]
+  },
+  "media.fromLibrary": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Media"
+    ]
+  },
+  "ai.openAssistant": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "AI"
+    ]
+  },
+  "notifications.open": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -351,856 +1041,144 @@
       "Help"
     ]
   },
-  "library.addToProject": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "library.favorite": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "media.fromLibrary": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
-  "media.importFiles": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
-  "media.importFolder": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
-  "music.addAudio": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
-  "music.addGroupTrack": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.addReturnTrack": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.armTrack": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.bounceTrack": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.cancelBounce": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.clipEnvelopeClear": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Music clip"
-    ]
-  },
-  "music.clipFades": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Music clip"
-    ]
-  },
-  "music.clipGain": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Music clip"
-    ]
-  },
-  "music.clipSlip": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.deleteClips": {
-    "shortcut": "Delete",
-    "also": [],
-    "scope": "music",
-    "local": true,
-    "menu": [
-      "Edit > Music clip"
-    ]
-  },
-  "music.deviceSetup": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.duplicateClip": {
-    "shortcut": "Mod+D",
-    "also": [],
-    "scope": "music",
-    "local": true,
-    "menu": [
-      "Edit > Music clip"
-    ]
-  },
-  "music.exportMidi": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "File > Export"
-    ]
-  },
-  "music.exportWav": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "File > Export"
-    ]
-  },
-  "music.freezeTrack": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.importMidi": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "File > Import",
-      "Media"
-    ]
-  },
-  "music.locateBack": {
-    "shortcut": "Left",
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.locateForward": {
-    "shortcut": "Right",
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.loopIn": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.loopOut": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.loopToggle": {
-    "shortcut": "L",
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.metronomeToggle": {
-    "shortcut": "C",
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.muteTrack": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.panLaw": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Arrangement"
-    ]
-  },
-  "music.playStop": {
-    "shortcut": "Space",
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.pluginBrowser": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools"
-    ]
-  },
-  "music.record": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.showKeyboard": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.soloTrack": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.splitClip": {
-    "shortcut": "S",
-    "also": [],
-    "scope": "music",
-    "local": true,
-    "menu": [
-      "Edit > Music clip"
-    ]
-  },
-  "music.toStart": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.toggleComputerKeys": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.tunerToggle": {
-    "shortcut": "Mod+Alt+U",
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "perf.open": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools"
-    ]
-  },
-  "piano.addNote": {
-    "shortcut": "Insert",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "piano.deleteNotes": {
-    "shortcut": "Delete",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "piano.lengthen": {
-    "shortcut": "Shift+Right",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "piano.moveLeft": {
-    "shortcut": "Left",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "piano.moveRight": {
-    "shortcut": "Right",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "piano.pitchDown": {
-    "shortcut": "Down",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "piano.pitchUp": {
-    "shortcut": "Up",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "piano.selectAll": {
-    "shortcut": "Mod+A",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "piano.shorten": {
-    "shortcut": "Shift+Left",
-    "also": [],
-    "scope": "piano",
-    "local": true,
-    "menu": []
-  },
-  "playback.faster": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Playback"
-    ]
-  },
-  "playback.normal": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Playback"
-    ]
-  },
-  "playback.reverse": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Playback"
-    ]
-  },
-  "playback.slower": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Playback"
-    ]
-  },
-  "playback.stop": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Playback"
-    ]
-  },
-  "player.abRepeat": {
-    "shortcut": "A",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.addToLibrary": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Send to"
-    ]
-  },
-  "player.addToProject": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Send to"
-    ]
-  },
-  "player.assignToPanel": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Send to"
-    ]
-  },
-  "player.audioTrack": {
-    "shortcut": "Shift+A",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Audio"
-    ]
-  },
-  "player.captureFrame": {
-    "shortcut": "C",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Marks"
-    ]
-  },
-  "player.clearMarks": {
-    "shortcut": "Shift+X",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Marks"
-    ]
-  },
-  "player.close": {
-    "shortcut": "Escape",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > View"
-    ]
-  },
-  "player.compare": {
-    "shortcut": "Shift+C",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Compare"
-    ]
-  },
-  "player.compareAudio": {
-    "shortcut": "Shift+B",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Compare"
-    ]
-  },
-  "player.compareLayout": {
-    "shortcut": "Shift+L",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Compare"
-    ]
-  },
-  "player.detach": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > View"
-    ]
-  },
-  "player.faster": {
-    "shortcut": "]",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.fit": {
-    "shortcut": "V",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > View"
-    ]
-  },
-  "player.fullscreen": {
-    "shortcut": "F",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > View"
-    ]
-  },
-  "player.info": {
-    "shortcut": "I",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > View"
-    ]
-  },
-  "player.loop": {
-    "shortcut": "L",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.markIn": {
-    "shortcut": "Shift+I",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Marks"
-    ]
-  },
-  "player.markOut": {
-    "shortcut": "Shift+O",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Marks"
-    ]
-  },
-  "player.mute": {
-    "shortcut": "M",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Audio"
-    ]
-  },
-  "player.next": {
-    "shortcut": "PageDown",
+  "search.open": {
+    "shortcut": "Mod+K",
     "also": [
-      "N"
+      "Mod+Shift+P"
     ],
     "scope": "global",
-    "local": true,
+    "local": false,
     "menu": [
-      "Media > Playback"
+      "Help"
     ]
   },
-  "player.normalize": {
-    "shortcut": "Shift+N",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Audio"
-    ]
-  },
-  "player.open": {
+  "help.shortcuts": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Media"
+      "Help"
     ]
   },
-  "player.openFile": {
+  "help.setup": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Media"
+      "Help"
     ]
   },
-  "player.openInSplit": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Send to"
-    ]
-  },
-  "player.playPause": {
-    "shortcut": "Space",
-    "also": [
-      "K"
-    ],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.previous": {
-    "shortcut": "PageUp",
-    "also": [
-      "P"
-    ],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.properties": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Send to"
-    ]
-  },
-  "player.queue": {
-    "shortcut": "Q",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.repeatAll": {
-    "shortcut": "R",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.seekBack": {
-    "shortcut": "ArrowLeft",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.seekForward": {
-    "shortcut": "ArrowRight",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.sendRange": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Send to"
-    ]
-  },
-  "player.setThumbnail": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Marks"
-    ]
-  },
-  "player.showInLibrary": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Send to"
-    ]
-  },
-  "player.showInProjectMedia": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Send to"
-    ]
-  },
-  "player.shuffle": {
-    "shortcut": "Shift+S",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.slower": {
-    "shortcut": "[",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.stepBack": {
-    "shortcut": ",",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.stepForward": {
-    "shortcut": ".",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.stop": {
-    "shortcut": "X",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Playback"
-    ]
-  },
-  "player.subtitles": {
-    "shortcut": "T",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Audio"
-    ]
-  },
-  "player.volumeDown": {
-    "shortcut": "ArrowDown",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Audio"
-    ]
-  },
-  "player.volumeUp": {
-    "shortcut": "ArrowUp",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > Audio"
-    ]
-  },
-  "player.zoomIn": {
-    "shortcut": "+",
-    "also": [
-      "="
-    ],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > View"
-    ]
-  },
-  "player.zoomOut": {
-    "shortcut": "-",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Media > View"
-    ]
-  },
-  "prefs.open": {
+  "help.replayIntro": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit"
+      "Help"
+    ]
+  },
+  "help.checkUpdates": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Help"
+    ]
+  },
+  "help.reportProblem": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Help"
+    ]
+  },
+  "help.sendFeedback": {
+    "shortcut": "Mod+Alt+F",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Help"
+    ]
+  },
+  "help.about": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Help"
+    ]
+  },
+  "text.addTitle": {
+    "shortcut": "Mod+Alt+T",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Clip"
+    ]
+  },
+  "clip.addTransition": {
+    "shortcut": "Mod+Alt+R",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Clip"
+    ]
+  },
+  "render.fitToMusic": {
+    "shortcut": "Mod+Alt+M",
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Clip"
+    ]
+  },
+  "section.text": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "section.effects": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "section.notes": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "view.modeQuick": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
+    ]
+  },
+  "view.modeAdvanced": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "View"
     ]
   },
   "preview.playPause": {
@@ -1230,223 +1208,58 @@
       "Edit > Playback"
     ]
   },
-  "profile.open": {
+  "playback.stop": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Security"
+      "Edit > Playback"
     ]
   },
-  "project.changePassword": {
+  "playback.reverse": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Security"
+      "Edit > Playback"
     ]
   },
-  "project.collect": {
+  "playback.slower": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Security"
+      "Edit > Playback"
     ]
   },
-  "project.lock": {
-    "shortcut": "Mod+Alt+L",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Security"
-    ]
-  },
-  "project.protect": {
+  "playback.faster": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Security"
+      "Edit > Playback"
     ]
   },
-  "project.recovery": {
+  "playback.normal": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Security"
+      "Edit > Playback"
     ]
   },
-  "project.removePassword": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Security"
-    ]
-  },
-  "project.unlock": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Security"
-    ]
-  },
-  "render.fitToMusic": {
-    "shortcut": "Mod+Alt+M",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Clip"
-    ]
-  },
-  "search.open": {
-    "shortcut": "Mod+K",
-    "also": [
-      "Mod+Shift+P"
-    ],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Help"
-    ]
-  },
-  "section.effects": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "section.notes": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "section.text": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "security.lockNow": {
-    "shortcut": "Mod+L",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Security"
-    ]
-  },
-  "security.open": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Security"
-    ]
-  },
-  "security.signOut": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Security"
-    ]
-  },
-  "storage.open": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools"
-    ]
-  },
-  "studio.combined": {
-    "shortcut": "Mod+Alt+3",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "studio.music": {
-    "shortcut": "Mod+Alt+2",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "studio.video": {
-    "shortcut": "Mod+Alt+1",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "text.addTitle": {
-    "shortcut": "Mod+Alt+T",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Edit > Clip"
-    ]
-  },
-  "timeline.addKeyframe": {
-    "shortcut": "K",
+  "timeline.split": {
+    "shortcut": "S",
     "also": [],
     "scope": "global",
     "local": true,
     "menu": [
       "Edit > Clip"
-    ]
-  },
-  "timeline.toggleGroups": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": []
-  },
-  "timeline.addMarker": {
-    "shortcut": "M",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit > Timeline"
-    ]
-  },
-  "timeline.bladeAll": {
-    "shortcut": "Mod+Shift+K",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit > Trim"
     ]
   },
   "timeline.bladeSelected": {
@@ -1458,8 +1271,8 @@
       "Edit > Trim"
     ]
   },
-  "timeline.bladeTool": {
-    "shortcut": "C",
+  "timeline.bladeAll": {
+    "shortcut": "Mod+Shift+K",
     "also": [],
     "scope": "global",
     "local": true,
@@ -1467,48 +1280,7 @@
       "Edit > Trim"
     ]
   },
-  "timeline.copyAttributes": {
-    "shortcut": "Mod+Alt+C",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit"
-    ]
-  },
-  "timeline.delete": {
-    "shortcut": "Delete",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit"
-    ]
-  },
-  "timeline.duplicate": {
-    "shortcut": "Mod+D",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit"
-    ]
-  },
-  "timeline.handoffRevert": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": []
-  },
   "timeline.handoffSend": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": []
-  },
-  "timeline.handoffUnlink": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -1522,69 +1294,22 @@
     "local": true,
     "menu": []
   },
-  "timeline.markers": {
+  "timeline.handoffRevert": {
     "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit > Timeline"
-    ]
-  },
-  "timeline.nextMarker": {
-    "shortcut": "Alt+Shift+Right",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit > Timeline"
-    ]
-  },
-  "timeline.pasteAttributes": {
-    "shortcut": "Mod+Alt+V",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit"
-    ]
-  },
-  "timeline.prevMarker": {
-    "shortcut": "Alt+Shift+Left",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit > Timeline"
-    ]
-  },
-  "timeline.rippleDelete": {
-    "shortcut": "Shift+Delete",
     "also": [],
     "scope": "global",
     "local": true,
     "menu": []
   },
-  "timeline.selectAll": {
-    "shortcut": "Mod+A",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit"
-    ]
-  },
-  "timeline.selectLeft": {
+  "timeline.handoffUnlink": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": true,
-    "menu": [
-      "Edit > Trim"
-    ]
+    "menu": []
   },
-  "timeline.selectLeftRow": {
-    "shortcut": null,
+  "timeline.bladeTool": {
+    "shortcut": "C",
     "also": [],
     "scope": "global",
     "local": true,
@@ -1593,6 +1318,15 @@
     ]
   },
   "timeline.selectRight": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "timeline.selectLeft": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -1610,22 +1344,65 @@
       "Edit > Trim"
     ]
   },
-  "timeline.split": {
-    "shortcut": "S",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit > Clip"
-    ]
-  },
-  "timeline.zoomFit": {
+  "timeline.selectLeftRow": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": true,
     "menu": [
-      "Edit > Timeline"
+      "Edit > Trim"
+    ]
+  },
+  "timeline.delete": {
+    "shortcut": "Delete",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "timeline.rippleDelete": {
+    "shortcut": "Shift+Delete",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.duplicate": {
+    "shortcut": "Mod+D",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "timeline.copyAttributes": {
+    "shortcut": "Mod+Alt+C",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "timeline.pasteAttributes": {
+    "shortcut": "Mod+Alt+V",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "timeline.selectAll": {
+    "shortcut": "Mod+A",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit"
     ]
   },
   "timeline.zoomIn": {
@@ -1646,246 +1423,487 @@
       "Edit > Timeline"
     ]
   },
-  "view.collapseSections": {
+  "timeline.zoomFit": {
     "shortcut": null,
     "also": [],
     "scope": "global",
-    "local": false,
+    "local": true,
     "menu": [
-      "View"
+      "Edit > Timeline"
     ]
   },
-  "view.expandSections": {
+  "timeline.toggleGroups": {
     "shortcut": null,
     "also": [],
     "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "view.focusMode": {
-    "shortcut": "F",
-    "also": [],
-    "scope": "video",
-    "local": false,
+    "local": true,
     "menu": []
   },
-  "view.focusPreview": {
+  "timeline.addMarker": {
+    "shortcut": "M",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Timeline"
+    ]
+  },
+  "timeline.nextMarker": {
+    "shortcut": "Alt+Shift+Right",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Timeline"
+    ]
+  },
+  "timeline.prevMarker": {
+    "shortcut": "Alt+Shift+Left",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Timeline"
+    ]
+  },
+  "timeline.markers": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Timeline"
+    ]
+  },
+  "timeline.addKeyframe": {
+    "shortcut": "K",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Clip"
+    ]
+  },
+  "player.openFile": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "View"
-    ]
-  },
-  "view.fullscreen": {
-    "shortcut": "F11",
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "view.mixer": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "view.modeAdvanced": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "view.modeQuick": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "view.restoreWorkspace": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View"
-    ]
-  },
-  "window.arrange": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.dockAll": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.managePresets": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.monitorsAtOnce": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.popOutArrangement": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.popOutMusicMixer": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.popOutPianoRoll": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.rememberPopouts": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.reset": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.resetPositions": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.restoreDefault": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "window.savePreset": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Window"
-    ]
-  },
-  "workspace.browser": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools > Browser"
-    ]
-  },
-  "workspace.convert": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools"
-    ]
-  },
-  "workspace.jobs": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Tools"
-    ]
-  },
-  "workspace.library": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "View",
       "Media"
     ]
   },
-  "workspace.montage": {
+  "player.open": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
     "menu": [
-      "View"
+      "Media"
     ]
   },
-  "workspace.split": {
+  "player.playPause": {
+    "shortcut": "Space",
+    "also": [
+      "K"
+    ],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.stop": {
+    "shortcut": "X",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.next": {
+    "shortcut": "PageDown",
+    "also": [
+      "N"
+    ],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.previous": {
+    "shortcut": "PageUp",
+    "also": [
+      "P"
+    ],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.seekBack": {
+    "shortcut": "ArrowLeft",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.seekForward": {
+    "shortcut": "ArrowRight",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.stepBack": {
+    "shortcut": ",",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.stepForward": {
+    "shortcut": ".",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.slower": {
+    "shortcut": "[",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.faster": {
+    "shortcut": "]",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.mute": {
+    "shortcut": "M",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Audio"
+    ]
+  },
+  "player.volumeUp": {
+    "shortcut": "ArrowUp",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Audio"
+    ]
+  },
+  "player.volumeDown": {
+    "shortcut": "ArrowDown",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Audio"
+    ]
+  },
+  "player.loop": {
+    "shortcut": "L",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.abRepeat": {
+    "shortcut": "A",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.clearMarks": {
+    "shortcut": "Shift+X",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Marks"
+    ]
+  },
+  "player.repeatAll": {
+    "shortcut": "R",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.shuffle": {
+    "shortcut": "Shift+S",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.queue": {
+    "shortcut": "Q",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Playback"
+    ]
+  },
+  "player.audioTrack": {
+    "shortcut": "Shift+A",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Audio"
+    ]
+  },
+  "player.subtitles": {
+    "shortcut": "T",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Audio"
+    ]
+  },
+  "player.normalize": {
+    "shortcut": "Shift+N",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Audio"
+    ]
+  },
+  "player.compare": {
+    "shortcut": "Shift+C",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Compare"
+    ]
+  },
+  "player.compareLayout": {
+    "shortcut": "Shift+L",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Compare"
+    ]
+  },
+  "player.compareAudio": {
+    "shortcut": "Shift+B",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Compare"
+    ]
+  },
+  "player.fullscreen": {
+    "shortcut": "F",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > View"
+    ]
+  },
+  "player.fit": {
+    "shortcut": "V",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > View"
+    ]
+  },
+  "player.zoomIn": {
+    "shortcut": "+",
+    "also": [
+      "="
+    ],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > View"
+    ]
+  },
+  "player.zoomOut": {
+    "shortcut": "-",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > View"
+    ]
+  },
+  "player.info": {
+    "shortcut": "I",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > View"
+    ]
+  },
+  "player.detach": {
     "shortcut": null,
     "also": [],
     "scope": "global",
-    "local": false,
+    "local": true,
     "menu": [
-      "Tools"
+      "Media > View"
+    ]
+  },
+  "player.close": {
+    "shortcut": "Escape",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > View"
+    ]
+  },
+  "player.markIn": {
+    "shortcut": "Shift+I",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Marks"
+    ]
+  },
+  "player.markOut": {
+    "shortcut": "Shift+O",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Marks"
+    ]
+  },
+  "player.addToProject": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Send to"
+    ]
+  },
+  "player.assignToPanel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Send to"
+    ]
+  },
+  "player.openInSplit": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Send to"
+    ]
+  },
+  "player.sendRange": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Send to"
+    ]
+  },
+  "player.captureFrame": {
+    "shortcut": "C",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Marks"
+    ]
+  },
+  "player.setThumbnail": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Marks"
+    ]
+  },
+  "player.addToLibrary": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Send to"
+    ]
+  },
+  "player.showInLibrary": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Send to"
+    ]
+  },
+  "player.showInProjectMedia": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Send to"
+    ]
+  },
+  "player.properties": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Media > Send to"
     ]
   }
 }

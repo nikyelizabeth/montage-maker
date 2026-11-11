@@ -15,6 +15,7 @@ import { draftFrom, initialSetup, normalizeSetup, ZOOMS } from '../shared/setup'
 import { normalizeBackground } from '../shared/background'
 import { indexingForDisk, normalizeAi, normalizeIndexing } from '../shared/ai'
 import { cleanTooltips } from '../shared/help'
+import { cleanFirstUse } from '../shared/firstUseTips'
 import { cleanAppearance } from '../shared/appearance'
 import { normalizeRecentMeta } from '../shared/recentMeta'
 import { normalizeMediaOrder } from '../shared/mediaOrder'
@@ -77,6 +78,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
     ...(saved?.appearance && typeof saved.appearance === 'object' ? { appearance: cleanAppearance(saved.appearance) } : {}),
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
+    ...(cleanFirstUse(saved?.firstUse) ? { firstUse: cleanFirstUse(saved?.firstUse) } : {}),
     ...(saved?.inspector ? { inspector: normalizeInspector(saved.inspector) } : {}),
     ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
     ...(saved?.homeHoverPreview === 'on' || saved?.homeHoverPreview === 'off' ? { homeHoverPreview: saved.homeHoverPreview } : {}),

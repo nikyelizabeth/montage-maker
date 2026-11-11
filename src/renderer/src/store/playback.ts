@@ -8,3 +8,8 @@ export function reportPlaying(source: object, on: boolean): void {
   const after = playing.size > 0
   if (before !== after) void window.api.library.setPlaying(after).catch(() => {})
 }
+
+/** True while any preview / Split-Trim / player source reported playing (UQ-8 DND). */
+export function isAnythingPlaying(): boolean {
+  return playing.size > 0
+}

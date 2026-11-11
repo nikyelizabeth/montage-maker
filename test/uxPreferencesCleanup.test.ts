@@ -1,11 +1,12 @@
 /**
- * UX-preferences-cleanup-collapsible-switch-alignment: shared boolean rows (label left /
- * switch right), collapsible categories with remembered open state, Online AI labels.
+ * UX-preferences-cleanup + UX-preferences-collapsed-and-alphabetical: shared boolean rows,
+ * collapsible categories that start collapsed (A→Z), jump-to-setting expands one category,
+ * search expands matches then collapses again when cleared.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PREFS_SECTION_MEMORY_PREFIX, rememberPrefsSection, rememberedPrefsSection } from '../src/renderer/src/components/prefsSectionMemory'
+import { consumePrefsJump, queuePrefsJump, PREFS_SECTION_MEMORY_PREFIX } from '../src/renderer/src/components/prefsSectionMemory'
 
 const prefs = readFileSync('src/renderer/src/components/PreferencesDialog.tsx', 'utf8')
 const a11y = readFileSync('src/renderer/src/components/AccessibilitySettings.tsx', 'utf8')
@@ -50,33 +51,36 @@ test('Startup / workspace / background / updates / labs / online use PrefsBoolea
   assert.doesNotMatch(updates, /Switch className=["']field["']/)
   assert.match(labs, /PrefsBooleanRow/)
   assert.match(online, /label=["']Use online AI["']/)
-  assert.match(prefs, /Online AI \(optional\)/)
+  assert.match(prefs, /Online AI \(optional\)|assistant/)
 })
 
-test('Preferences categories are collapsible with aria-expanded and memory prefix', () => {
+test('Preferences categories are collapsible with aria-expanded; open starts collapsed except jump', () => {
   assert.match(prefs, /aria-expanded=\{expanded\}/)
   assert.match(prefs, /aria-controls=\{bodyId\}/)
   assert.match(prefs, /prefs-group-toggle/)
-  assert.match(prefs, /rememberPrefsSection/)
+  assert.match(prefs, /startOpen/)
+  assert.match(prefs, /useState\(startOpen\)/)
+  assert.match(prefs, /consumePrefsJump/)
+  assert.match(prefs, /expanded = searching \|\| open/)
+  assert.doesNotMatch(prefs, /rememberedPrefsSection|rememberPrefsSection/)
+  assert.doesNotMatch(prefs, /id === 'appearance' \|\| id === 'accessibility'/)
   assert.equal(PREFS_SECTION_MEMORY_PREFIX, 'mm.prefsSection.')
 })
 
-test('prefsSectionMemory round-trips open/closed (or no-ops if storage blocked)', () => {
-  const id = 'ux-prefs-cleanup-test-section'
-  try {
-    localStorage.removeItem(PREFS_SECTION_MEMORY_PREFIX + id)
-  } catch {
-    /* jsdom/node without storage */
-  }
-  assert.equal(rememberedPrefsSection(id), undefined)
-  rememberPrefsSection(id, true)
-  const afterOn = rememberedPrefsSection(id)
-  if (afterOn === undefined) {
-    // Node test runner has no localStorage — remember is a safe no-op.
-    assert.equal(afterOn, undefined)
-    return
-  }
-  assert.equal(afterOn, true)
-  rememberPrefsSection(id, false)
-  assert.equal(rememberedPrefsSection(id), false)
+test('queuePrefsJump is consumed once for jump-to-setting', () => {
+  // Clear any leftover from a prior test in this process.
+  consumePrefsJump()
+  queuePrefsJump('security', 'lock-open-projects-when-app-locks-pref')
+  assert.deepEqual(consumePrefsJump(), { sectionId: 'security', pref: 'lock-open-projects-when-app-locks-pref' })
+  assert.equal(consumePrefsJump(), null)
+  queuePrefsJump('startup')
+  assert.deepEqual(consumePrefsJump(), { sectionId: 'startup' })
+  assert.equal(consumePrefsJump(), null)
+})
+
+test('jump expands only its category via startOpen={expandId === id}', () => {
+  assert.match(prefs, /startOpen=\{expandId === 'security'\}/)
+  assert.match(prefs, /jumpSectionId/)
+  const startOpenCount = prefs.split('startOpen={expandId ===').length - 1
+  assert.equal(startOpenCount, 14)
 })

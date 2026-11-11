@@ -7,7 +7,7 @@ import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
 import { Badge, Button, IconButton, Toolbar } from '../ui'
 import { Icon } from './icons'
-import { SecretPad } from './SecretPad'
+import { SecretPad, type PadSecurity } from './SecretPad'
 import { InfoTip } from './InfoTip'
 
 /** Opens Settings > Security on the Browser tab (App listens; from the Browser's own settings box). */
@@ -64,13 +64,22 @@ function useCovered(): boolean {
  * lock screen uses). Nothing of the Browser is rendered or loaded behind it: the main process sends no tabs, bookmarks,
  * history or thumbnails while locked. One try = one call to the existing Browser unlock, which checks through the app's own
  * attempt counter. After unlocking, the pages that were open (and a page asked for while locked) open again.
+ *
+ * PIN length + "Unlock automatically when the PIN is complete" come from the same security.get() as the mode (never the PIN);
+ * SecretPad auto-submits through this onUnlock path when the setting is on and the length is known — same rules as the lock
+ * screen (UX-browser-pinpad-auto-unlock / shared pinEntry).
  */
 export function BrowserUnlock({ onUnlock }: { onUnlock: (secret: string) => Promise<Reply> }): React.JSX.Element {
   const [mode, setMode] = useState<LockMode | null>(null)
+  const [padSec, setPadSec] = useState<PadSecurity | undefined>(undefined)
   useEffect(() => {
     let live = true
     void window.api.security.get().then(
-      (s) => live && setMode(s.mode === 'pin' ? 'pin' : 'password'),
+      (s) => {
+        if (!live) return
+        setMode(s.mode === 'pin' ? 'pin' : 'password')
+        setPadSec({ pinLength: s.pinLength, autoUnlockPin: s.autoUnlockPin })
+      },
       () => live && setMode('password')
     )
     return () => {
@@ -89,7 +98,9 @@ export function BrowserUnlock({ onUnlock }: { onUnlock: (secret: string) => Prom
             The Browser is locked
           </span>
         </div>
-        {mode && <SecretPad mode={mode} submit={submit} idBase="browser-unlock-secret" unlockLabel="Unlock Browser" />}
+        {mode && (
+          <SecretPad mode={mode} submit={submit} security={padSec} idBase="browser-unlock-secret" unlockLabel="Unlock Browser" />
+        )}
         <p className="muted small browser-locked-note">Pages, addresses, bookmarks and history stay hidden until you unlock. This is an access lock; it does not encrypt the Browser data.</p>
       </div>
     </div>

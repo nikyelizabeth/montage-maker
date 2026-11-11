@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
 import { Switch } from '../ui/Toggle'
 import { Tooltip } from '../ui/Popup'
 import { ActivityTab, AccessTab, DecoyTab, OverviewTab } from './SecurityExtras'
 import { BrowserSecurityTab } from './BrowserSecurity'
+import { SecurityReauthGate } from './SecurityReauthGate'
 import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
 
 interface Props {
@@ -81,14 +82,14 @@ const ACTION_TIPS: Record<RetryAction, string> = {
 
 export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) as Tab[], note, initialTab }: Props): React.JSX.Element {
   const [tab, setTab] = useState<Tab>(initialTab && tabs.includes(initialTab) ? initialTab : tabs.includes('overview') && state.mode !== 'off' ? 'overview' : 'lock')
-  // Opening the page asks for the PIN or password first (not in setup, which only offers a few tabs).
+  // Full Security page: re-auth first (no tab bar). Setup omits overview and keeps the inline confirm field.
   const gated = tabs.includes('overview')
   const [open, setOpen] = useState(false)
-  const [gateError, setGateError] = useState<string | null>(null)
   const [auth, setAuth] = useState('')
   const [message, setMessage] = useState<Message>(null)
   const hasLock = state.mode !== 'off'
   const masterOnly = state.policy.requireMasterForSettings && state.hasMaster
+  // Remounting the dialog (close + reopen) resets `open`; there is no separate grace window in main.
 
   /** Runs a settings change and reports the result. */
   const run = async (fn: () => Promise<SecurityResult>, success: string): Promise<SecurityResult> => {
@@ -98,99 +99,93 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
   }
 
   const ctx: TabProps = { state, auth, run, setMessage, setTab, clearAuth: () => setAuth('') }
-  const unlockPage = async (): Promise<void> => {
-    const res = await window.api.security.unlockSettings(auth)
-    if (res.ok) {
-      setOpen(true)
-      setGateError(null)
-    } else setGateError(res.error ?? 'That is not right.')
-  }
   const locked = gated && hasLock && !open
+  // Existing unlockSettings path (counted attempts / lockout unchanged); keep the verified secret for later tab saves.
+  const unlockSettings = useCallback(async (secret: string) => {
+    const res = await window.api.security.unlockSettings(secret)
+    if (res.ok) {
+      setAuth(secret)
+      setOpen(true)
+    }
+    return res
+  }, [])
 
   return (
     <Dialog title="Security" size="L" onClose={onClose} actions={<button onClick={onClose}>Done</button>}>
-      <div className="security">
+      <div className="security" data-security-locked={locked ? 'true' : undefined}>
         {note && <p className="muted small">{note}</p>}
-        <div className="tabs">
-          {tabs.map((t) => (
-            <button
-              key={t}
-              className={tab === t ? 'active' : ''}
-              title={TAB_TIPS[t]}
-              onClick={() => {
-                setTab(t)
-                setMessage(null)
-              }}
-            >
-              {TAB_LABELS[t]}
-            </button>
-          ))}
-        </div>
-
-        {locked && (
-          <form
-            className="security-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void unlockPage()
-            }}
-          >
-            <p className="muted">Unlock security settings. Enter your {masterOnly ? 'master password' : `${state.mode === 'pin' ? 'PIN' : 'password'} or master password`} to view or change them.</p>
-            <input
-              type="password"
-              autoFocus
-              value={auth}
-              aria-label="PIN or password"
-              onChange={(e) => setAuth(e.target.value)}
-              title="Wrong tries here are counted and slow down; they never erase anything"
-            />
-            <button type="submit" className="primary" disabled={!auth}>
-              Unlock settings
-            </button>
-            {gateError && <div className="lock-error">{gateError}</div>}
-          </form>
-        )}
-        {gated && hasLock && open && (
-          <p className="note" data-security-unlocked="true">
-            Security settings unlocked. <button className="link" onClick={() => { setOpen(false); setAuth('') }}>Lock settings</button>
-          </p>
-        )}
-        {!gated && hasLock && (
-          <label className="field auth-field">
-            <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
-            <input
-              type="password"
-              value={auth}
-              placeholder="Required to change security settings"
-              title={
-                masterOnly
-                  ? 'Security settings are set to need the master password. It is only used to confirm changes here'
-                  : 'Confirms it is you before a change on these tabs is saved'
-              }
-              onChange={(e) => setAuth(e.target.value)}
-            />
-          </label>
-        )}
-
-        {locked ? null : tab === 'browser' ? (
-          // Browser privacy settings work without an app lock too (only "starts locked" needs one).
-          <BrowserSecurityTab />
-        ) : !hasLock && tab !== 'lock' ? (
-          <p className="hint">Set a PIN or password on the Lock tab first.</p>
+        {locked ? (
+          <SecurityReauthGate state={state} submit={unlockSettings} />
         ) : (
           <>
-            {tab === 'overview' && <OverviewTab {...ctx} />}
-            {tab === 'access' && <AccessTab {...ctx} />}
-            {tab === 'decoy' && <DecoyTab {...ctx} />}
-            {tab === 'activity' && <ActivityTab {...ctx} />}
-            {tab === 'lock' && <LockTab {...ctx} />}
-            {tab === 'recovery' && <RecoveryTab {...ctx} />}
-            {tab === 'protection' && <ProtectionTab {...ctx} />}
-            {tab === 'encryption' && <EncryptionTab {...ctx} />}
+            <div className="tabs" data-testid="security-tabs">
+              {tabs.map((t) => (
+                <button
+                  key={t}
+                  className={tab === t ? 'active' : ''}
+                  title={TAB_TIPS[t]}
+                  onClick={() => {
+                    setTab(t)
+                    setMessage(null)
+                  }}
+                >
+                  {TAB_LABELS[t]}
+                </button>
+              ))}
+            </div>
+
+            {gated && hasLock && open && (
+              <p className="note" data-security-unlocked="true">
+                Security settings unlocked.{' '}
+                <button
+                  className="link"
+                  onClick={() => {
+                    setOpen(false)
+                    setAuth('')
+                  }}
+                >
+                  Lock settings
+                </button>
+              </p>
+            )}
+            {!gated && hasLock && (
+              <label className="field auth-field">
+                <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
+                <input
+                  type="password"
+                  value={auth}
+                  placeholder="Required to change security settings"
+                  title={
+                    masterOnly
+                      ? 'Security settings are set to need the master password. It is only used to confirm changes here'
+                      : 'Confirms it is you before a change on these tabs is saved'
+                  }
+                  onChange={(e) => setAuth(e.target.value)}
+                />
+              </label>
+            )}
+
+            {tab === 'browser' ? (
+              // Browser privacy settings work without an app lock too (only "starts locked" needs one).
+              <BrowserSecurityTab />
+            ) : !hasLock && tab !== 'lock' ? (
+              <p className="hint">Set a PIN or password on the Lock tab first.</p>
+            ) : (
+              <>
+                {tab === 'overview' && <OverviewTab {...ctx} />}
+                {tab === 'access' && <AccessTab {...ctx} />}
+                {tab === 'decoy' && <DecoyTab {...ctx} />}
+                {tab === 'activity' && <ActivityTab {...ctx} />}
+                {tab === 'lock' && <LockTab {...ctx} />}
+                {tab === 'recovery' && <RecoveryTab {...ctx} />}
+                {tab === 'protection' && <ProtectionTab {...ctx} />}
+                {tab === 'encryption' && <EncryptionTab {...ctx} />}
+              </>
+            )}
+
+            {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
           </>
         )}
-
-        {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
       </div>
     </Dialog>
   )

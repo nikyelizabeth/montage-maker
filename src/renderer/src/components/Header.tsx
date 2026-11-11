@@ -45,6 +45,7 @@ import {
   headerStudioModes
 } from './HeaderStudioBars'
 import { AccountMenu } from './AccountMenu'
+import { NotificationBellButton } from './NotificationCentre'
 
 import type { View } from './viewTypes'
 export type { View }
@@ -443,8 +444,19 @@ export function Header(p: Props): React.JSX.Element {
         {layout.menu === 'full' ? <MenuBar menus={barMenus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
         <div className="header-spacer" />
         <div className="header-spacer" />
-        <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
+        <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command, setting and help article (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
+        </Button>
+        <NotificationBellButton />
+        <Button
+          className="lock-btn help-btn"
+          data-testid="topbar-help"
+          aria-keyshortcuts="F1"
+          title="Help (F1). Point at a control and press F1 or ? for what's this."
+          aria-label="Help"
+          onClick={() => void runCommand('help.tutorial')}
+        >
+          ? Help
         </Button>
         <button className="lock-btn" title={p.lockTitle} aria-label="Lock" onClick={p.onLock}>
           <Icon name="lock" /> Lock

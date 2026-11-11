@@ -726,18 +726,41 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (linkAxis && el && Math.abs(el.scrollLeft - axis.scrollX) > 1) el.scrollLeft = axis.scrollX
   }, [linkAxis, axis.scrollX])
   const contentH = headerH + (panelsOpen ? shownRows.length * rowH : GROUP_SUMMARY_H) + bottomH + 2
-  // Music Video: size .combined-video to the content stack so collapsing panels does not leave a gap above the music tracks.
+  // Music Video: size .combined-video to chrome (toolbar + overview + ruler slot) + content stack so collapsing
+  // panels packs against the music band without clipping the Video group header. Remeasure when the portaled
+  // combined ruler lands (ResizeObserver) — counting only the toolbar left the header hidden.
   useLayoutEffect(() => {
     if (!linkAxis) return
     const host = scroller.current?.closest('.combined-video') as HTMLElement | null
     if (!host) return
-    const toolbar = host.querySelector('.tl-toolbar') as HTMLElement | null
-    const h = combinedVideoPaneHeight(contentH, toolbar?.offsetHeight ?? 0)
-    host.style.flex = `0 0 ${h}px`
-    host.style.minHeight = '0'
-    host.style.maxHeight = 'none'
-    host.dataset.contentH = String(contentH)
-  }, [linkAxis, contentH])
+    const editor = host.querySelector('.tl-editor') as HTMLElement | null
+    const apply = (): void => {
+      const body = editor?.querySelector(':scope > .tl-body') as HTMLElement | null
+      let chromeH = 0
+      if (editor && body) {
+        for (const child of Array.from(editor.children)) {
+          if (child === body) break
+          chromeH += (child as HTMLElement).offsetHeight
+        }
+      } else {
+        chromeH = (host.querySelector('.tl-toolbar') as HTMLElement | null)?.offsetHeight ?? 0
+      }
+      const h = combinedVideoPaneHeight(contentH, chromeH)
+      host.style.flex = `0 0 ${h}px`
+      host.style.minHeight = '0'
+      host.style.maxHeight = 'none'
+      host.dataset.contentH = String(contentH)
+      host.dataset.chromeH = String(chromeH)
+      host.dataset.panelsOpen = panelsOpen ? '1' : '0'
+      host.dataset.groupHeaderH = String(GROUP_HEADER_H)
+    }
+    apply()
+    if (!editor || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => apply())
+    ro.observe(editor)
+    for (const child of Array.from(editor.children)) ro.observe(child)
+    return () => ro.disconnect()
+  }, [linkAxis, contentH, panelsOpen])
   const stale = a.edited && a.generatedFrom !== recipeHash(project)
 
   if (!(preview?.playing ?? false)) playhead.current = preview?.time ?? playhead.current

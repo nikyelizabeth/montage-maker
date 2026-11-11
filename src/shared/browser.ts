@@ -323,7 +323,10 @@ export function findBookmark(list: readonly Bookmark[], url: string): Bookmark |
   return list.find((b) => b.url === url)
 }
 
-/** Adds a bookmark (list only unless `showOnBar`). An address that is already bookmarked only has its bar setting changed. */
+/**
+ * Adds a bookmark. New bookmarks go on the bar by default (Chrome/Edge-like); pass `showOnBar: false` for list-only.
+ * An address that is already bookmarked only has its bar setting changed when `showOnBar` is provided.
+ */
 export function addBookmark(
   list: readonly Bookmark[],
   b: { id: string; title: string; url: string; folder?: string | null; showOnBar?: boolean; customImageKey?: string },
@@ -344,7 +347,8 @@ export function addBookmark(
       title: cleanTitle(b.title, u.url),
       url: u.url,
       folder,
-      showOnBar: b.showOnBar === true,
+      // Owner 2026-11-10: default ON the bar so chips appear; explicit false stays list-only.
+      showOnBar: b.showOnBar !== false,
       ...(customImageKey ? { customImageKey } : {})
     }
   ]
@@ -379,6 +383,15 @@ export function bookmarkMessage(outcome: BookmarkOutcome, onBar: boolean): strin
 
 /** The bookmarks shown on the bar, in bar order (their order in the list). */
 export const barBookmarks = (list: readonly Bookmark[]): Bookmark[] => list.filter((b) => b.showOnBar)
+
+/**
+ * When every bookmark is list-only, put them all on the bar so chips appear (owner 2026-11-10).
+ * Mixed lists are left alone so "Move to bookmarks list only" still hides intentional list-only items.
+ */
+export function ensureBarChips(list: readonly Bookmark[]): Bookmark[] {
+  if (list.length === 0 || list.some((b) => b.showOnBar)) return [...list]
+  return list.map((b) => ({ ...b, showOnBar: true }))
+}
 
 /** Shows a bookmark on the bar (at its end) or moves it to the list only. */
 export function setOnBar(list: readonly Bookmark[], id: string, on: boolean): Bookmark[] {
@@ -564,7 +577,7 @@ export function normalizeData(raw: unknown): BrowserData {
     const u = typeof b['url'] === 'string' ? checkUrl(b['url']) : null
     if (!id || ids.has(id) || !u || !u.ok || bookmarks.length >= MAX_BOOKMARKS) continue
     ids.add(id)
-    // Older files have no bar flag: those bookmarks stay in the list only.
+    // Older files have no bar flag (treated as false below); ensureBarChips promotes an all-list-only set.
     // customImageKey is optional (absent on older bookmarks).
     const customImageKey =
       typeof b['customImageKey'] === 'string' && /^[a-zA-Z0-9_-]+$/.test(b['customImageKey']) ? b['customImageKey'] : undefined
@@ -585,7 +598,15 @@ export function normalizeData(raw: unknown): BrowserData {
   const session = Array.isArray(o['session'])
     ? o['session'].flatMap((s) => (typeof s === 'string' && checkUrl(s).ok ? [s] : [])).slice(0, MAX_TABS)
     : []
-  return { version: 1, prefs: normalizePrefs(o['prefs']), bookmarks, folders, history: history.slice(-MAX_HISTORY), session, windows: normalizeSavedWindows(o['windows']) }
+  return {
+    version: 1,
+    prefs: normalizePrefs(o['prefs']),
+    bookmarks: ensureBarChips(bookmarks),
+    folders,
+    history: history.slice(-MAX_HISTORY),
+    session,
+    windows: normalizeSavedWindows(o['windows'])
+  }
 }
 
 // --- What the renderer sees ------------------------------------------------------------------------------------------

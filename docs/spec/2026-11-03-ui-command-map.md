@@ -54,6 +54,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | File | Export… | `file.export` | `setRendering({ details: false })` (TopBar `onExport`) |
 | File / Account menu | Save and exit | `account.saveAndExit` | `App.guard('before exiting', window.close)` — dirty-project prompt first; on save failure stays open |
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
+| Edit | Undo history… (E7; opens the History panel; Edit also has Undo ▸ / Redo ▸ dynamic lists of the last ~15 named steps) | `edit.history` | `setHistoryOpen(true)`; jump via `store.jumpTo` / `jumpHistory` |
 | Edit | Preferences… | `prefs.open` | `setShowPrefs` |
 | View | Video / Music / Combined Studio (SH-2, Ctrl+Alt+1/2/3; also the header switcher) | `studio.video`, `studio.music`, `studio.combined` | `App.switchStudio`: a view change plus the per-studio saved layout; Music/Combined show the "arrives in 1.6.5" notice while the `musicStudio` flag is off |
 | View | Montage / Library | `workspace.montage`, `workspace.library` | `setView` |
@@ -89,6 +90,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Window | Save workspace layout… | `window.savePreset` | `App.setPresetDialog(save)` |
 | Window | Manage presets… | `window.managePresets` | `App.setPresetDialog(manage)` |
 | Window | Restore default workspace | `window.restoreDefault` | `App.applyPreset(builtin-editing)+workspace.reset` |
+| Help | Notifications | `notifications.open` | `toggleNotifications` (top-bar bell; UQ-8 notification centre) |
 | Help | Tutorial | `help.tutorial` | `setShowTutorial` (F1) |
 | Help | What's new… | `help.whatsNew` | `setShowWhatsNew` (opens the release's features and the demo project copy) |
 | Help | Setup… | `help.setup` | `setShowSetup` |

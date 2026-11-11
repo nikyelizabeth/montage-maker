@@ -15,10 +15,12 @@ import { ADAPTIVE_MAX_CROP } from '../../../shared/montage/resolve'
 import type { Budget } from '../../../shared/perf'
 import { DEFAULT_AUTO_LAYOUT, LEGACY_LAYOUTS, MAX_PANELS, type AutoLayout, type FitMode, type LayoutPreset, type RenderSettings } from '../../../shared/types'
 import { InfoTip } from './InfoTip'
+import { Button } from '../ui/Button'
 import { AddPanelButton } from './AddPanelButton'
 import { InspectorGroup } from './InspectorGroup'
 import { LayoutDesigner } from './LayoutDesigner'
 import { requestLayoutEdit } from '../store/sceneLayout'
+import { resetAutoPanelSetNow } from '../store/panelStructure'
 import { useAdvancedMode } from '../store/editorMode'
 
 interface Props {
@@ -256,6 +258,11 @@ export function LayoutPanel({ settings: s, presets, onSettings, onPresets }: Pro
           <div className="field">
             <span>This scene</span>
             {editInPreview}
+          </div>
+          <div className="field">
+            <Button kind="secondary" title="Restore the default Automatic panel set (1–4 panels) and regenerate scenes" onClick={() => resetAutoPanelSetNow()}>
+              Reset layout
+            </Button>
           </div>
         </>
       )}

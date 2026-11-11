@@ -25,11 +25,11 @@ import {
   type LibrarySort,
   type ProtectedArea
 } from '../../../shared/library'
-import { LIBRARY_BANNER, assetDetails, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
+import { LIBRARY_BANNER, breadcrumbs, emptyState, sourceBadge, statusBadges } from '../../../shared/libraryUi'
 import { registerCommands } from '../store/commands'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
-import { Badge, Dialog } from '../ui'
+import { Badge, Button, Dialog } from '../ui'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
@@ -88,7 +88,42 @@ interface Props {
 
 type Entry = { type: 'head'; id: string; label: string; count: number } | { type: 'asset'; id: string; a: AssetView }
 
-const KIND_LABEL: Record<AssetKind, string> = { image: 'photo', gif: 'GIF', video: 'video', audio: 'sound' }
+const KIND_LABEL: Record<AssetKind, string> = { image: 'Image', gif: 'GIF', video: 'Video', audio: 'Audio' }
+const KIND_SIDE: { kind: AssetKind; label: string }[] = [
+  { kind: 'video', label: 'Video' },
+  { kind: 'audio', label: 'Audio' },
+  { kind: 'image', label: 'Images' },
+  { kind: 'gif', label: 'GIFs' }
+]
+
+/** Inspector rows from real AssetView fields only (no licence — model has none yet). */
+function inspectorRows(a: AssetView, collectionNames: string[]): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = []
+  if (a.duration) rows.push({ label: 'Duration', value: formatTime(a.duration) })
+  const formatBits = [
+    a.codec || null,
+    a.width && a.height ? `${a.width}×${a.height}` : null,
+    a.fps ? `${Math.round(a.fps * 100) / 100} fps` : null
+  ].filter(Boolean)
+  if (formatBits.length) rows.push({ label: 'Format', value: formatBits.join(' · ') })
+  if (a.color) {
+    const transfer = a.color.transfer === 'sdr' ? 'SDR' : a.color.transfer.toUpperCase()
+    const gamut = a.color.wide ? 'BT.2020' : 'Rec.709'
+    rows.push({ label: 'Colour', value: `${gamut} · ${a.color.bits}-bit · ${transfer}` })
+  }
+  if (a.size > 0) rows.push({ label: 'Size', value: formatBytes(a.size) })
+  if (a.captureDate) {
+    rows.push({
+      label: 'Shot',
+      value: new Date(a.captureDate).toLocaleString([], { dateStyle: 'medium', timeStyle: undefined })
+    })
+  }
+  const stored = sourceBadge(a)
+  rows.push({ label: 'Stored as', value: stored.label === 'Linked' ? 'Linked (file stays where it is)' : stored.label === 'Encrypted' ? 'Encrypted copy' : stored.warn ? 'Unencrypted copy of encrypted item' : 'Copied into the Library' })
+  if (a.path && a.storage.type === 'reference') rows.push({ label: 'Path', value: a.path })
+  if (collectionNames.length) rows.push({ label: 'Used in', value: collectionNames.join(', ') })
+  return rows
+}
 const SORT_LABEL: Record<LibrarySort, string> = {
   title: 'Title',
   name: 'Original file name',
@@ -679,9 +714,14 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     }
   ]
 
+  const detailAsset = !picker && selection.count === 1 ? sel()[0] : null
+  const detailCollections = detailAsset
+    ? lib.collections.filter((c) => c.assetIds.includes(detailAsset.id)).map((c) => c.name)
+    : []
+
   return (
     <div
-      className={`library-ws ${dropActive ? 'drop-active' : ''} ${picker ? 'is-picker' : ''}`}
+      className={`library-ws ${dropActive ? 'drop-active' : ''} ${picker ? 'is-picker' : 'has-inspector'}`}
       onDragOver={(e) => {
         if (!picker && e.dataTransfer.types.includes('Files')) {
           e.preventDefault()
@@ -701,7 +741,15 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       <Sidebar
         lib={lib}
         place={place}
-        onPlace={setPlace}
+        onPlace={(p) => {
+          setPlace(p)
+          setQuery((q) => ({ ...q, kinds: [], tag: null }))
+        }}
+        kinds={query.kinds}
+        tag={query.tag}
+        tags={tags}
+        onKinds={(kinds) => setQuery((q) => ({ ...q, place: { type: 'all' }, kinds, tag: null }))}
+        onTag={(tag) => setQuery((q) => ({ ...q, place: { type: 'all' }, tag, kinds: [] }))}
         onNotice={onNotice}
         op={op}
         protection={
@@ -772,7 +820,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               {i === all.length - 1 ? (
                 <strong aria-current="page">{c.label}</strong>
               ) : (
-                <button className="link" onClick={() => setPlace(c.place)}>{c.label}</button>
+                <button className="link" onClick={() => { setPlace(c.place); setQuery((q) => ({ ...q, kinds: [], tag: null })) }}>{c.label}</button>
               )}
             </span>
           ))}
@@ -960,25 +1008,113 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             />
           </div>
         )}
-        {!picker && selection.count === 1 && sel()[0] && (
-          <dl className="lib-details small" data-testid="lib-details" aria-label="Item details">
-            <dt>Title</dt>
-            <dd>{assetTitle(sel()[0])}</dd>
-            {assetDetails(
-              sel()[0],
-              lib.collections.filter((c) => c.assetIds.includes(sel()[0].id)).map((c) => c.name),
-              lib.recent.some((r) => r.assetId === sel()[0].id)
-            ).map((r) => (
-              <Fragment key={r.label}>
-                <dt>{r.label}</dt>
-                <dd>{r.value}</dd>
-              </Fragment>
-            ))}
-          </dl>
-        )}
         {!picker && <PrepLine lib={lib} onShowAttention={() => setQuery((q) => ({ ...q, status: 'attention' }))} />}
         {!picker && <StorageLine lib={lib} onNotice={onNotice} />}
       </section>
+      {!picker && (
+        <aside className="lib-inspector" aria-label="Item details" {...(detailAsset ? { 'data-testid': 'lib-details' } : {})}>
+          {!detailAsset ? (
+            <p className="muted small lib-inspector-empty">Select an item to see preview and details. Drag any item into a studio.</p>
+          ) : (
+            <>
+              <div className="lib-inspector-preview">
+                <button /* qa-ui-allow: LibraryV1 inspector preview play */
+                  type="button"
+                  className="lib-inspector-thumb"
+                  title={detailAsset.src ? 'Play in the media player' : 'Locked or unavailable'}
+                  disabled={!detailAsset.src}
+                  onClick={() => handlers.open(detailAsset)}
+                >
+                  {!detailAsset.src ? (
+                    <div className="thumb-placeholder">🔒</div>
+                  ) : (
+                    <Thumb
+                      file={detailAsset.src}
+                      kind={detailAsset.kind}
+                      missing={detailAsset.missing}
+                      preview
+                      hdr={!!detailAsset.color && detailAsset.color.transfer !== 'sdr'}
+                    />
+                  )}
+                  {detailAsset.src && <span className="lib-inspector-play" aria-hidden />}
+                </button>
+                <span className={`badge ${detailAsset.kind}`}>{KIND_LABEL[detailAsset.kind]}</span>
+              </div>
+              <h3 className="lib-inspector-title">{assetTitle(detailAsset)}</h3>
+              <dl className="lib-details small">
+                {inspectorRows(detailAsset, detailCollections).map((r) => (
+                  <Fragment key={r.label}>
+                    <dt>{r.label}</dt>
+                    <dd>{r.value}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+              <div className="lib-inspector-tags" aria-label="Tags">
+                {detailAsset.tags.length === 0 ? (
+                  <span className="muted small">No tags</span>
+                ) : (
+                  detailAsset.tags.map((t) => (
+                    <button /* qa-ui-allow: LibraryV1 inspector tag chip */
+                      key={t}
+                      type="button"
+                      className="lib-tag-chip"
+                      title={`Show items tagged “${t}”`}
+                      onClick={() => setQuery((q) => ({ ...q, place: { type: 'all' }, tag: t, kinds: [] }))}
+                    >
+                      {t}
+                    </button>
+                  ))
+                )}
+                <button /* qa-ui-allow: LibraryV1 add tag chip */
+                  type="button"
+                  className="lib-tag-chip add"
+                  title="Add tags to this item"
+                  onClick={async () => {
+                    const t = await askText('Tags to add (separate with commas)')
+                    if (t) void op({ op: 'addTags', ids: [detailAsset.id], tags: t.split(',') })
+                  }}
+                >
+                  +
+                </button>
+              </div>
+              <div className="lib-inspector-actions">
+                <Button kind="primary" disabled={!detailAsset.src} title="Play in the media player" onClick={() => handlers.open(detailAsset)}>
+                  Play
+                </Button>
+                {onAddToProject && (
+                  <Button
+                    title="Add this item to the open project"
+                    onClick={() => {
+                      onAddToProject([detailAsset])
+                      void op({ op: 'touch', ids: [detailAsset.id] })
+                    }}
+                  >
+                    Add to project
+                  </Button>
+                )}
+                <Menu
+                  label="Send to ▾"
+                  ariaLabel="Send to"
+                  title="Player queue or a project panel"
+                  items={[
+                    {
+                      label: 'Play next',
+                      disabled: !detailAsset.src,
+                      onSelect: () => void enqueuePlayer([{ path: detailAsset.src, title: assetTitle(detailAsset) }], 'next').then(onNotice)
+                    },
+                    {
+                      label: 'Add to player queue',
+                      disabled: !detailAsset.src,
+                      onSelect: () => void enqueuePlayer([{ path: detailAsset.src, title: assetTitle(detailAsset) }], 'end').then(onNotice)
+                    },
+                    ...panelItems(() => [detailAsset])
+                  ]}
+                />
+              </div>
+            </>
+          )}
+        </aside>
+      )}
       {dupOpen && (
         <DuplicatesDialog
           lib={lib}
@@ -1143,6 +1279,11 @@ function Sidebar({
   lib,
   place,
   onPlace,
+  kinds,
+  tag,
+  tags,
+  onKinds,
+  onTag,
   op,
   protection,
   onArea,
@@ -1152,6 +1293,11 @@ function Sidebar({
   lib: LibrarySnapshot
   place: LibraryPlace
   onPlace: (p: LibraryPlace) => void
+  kinds: AssetKind[]
+  tag: string | null
+  tags: string[]
+  onKinds: (kinds: AssetKind[]) => void
+  onTag: (tag: string | null) => void
   onNotice: (msg: string) => void
   op: (o: LibraryOp) => Promise<boolean>
   protection: React.ReactNode
@@ -1193,7 +1339,7 @@ function Sidebar({
     return m
   }, [lib.folders])
   const counts = useMemo(() => {
-    const c = { fav: 0, exports: 0, unfiled: 0, recent: 0 }
+    const c = { fav: 0, exports: 0, unfiled: 0, recent: 0, video: 0, audio: 0, image: 0, gif: 0 }
     // Recents count only items that are visible now (an item in a locked area is not in lib.assets).
     const ids = new Set(lib.assets.map((a) => a.id))
     c.recent = new Set(lib.recent.filter((r) => ids.has(r.assetId)).map((r) => r.assetId)).size
@@ -1201,10 +1347,13 @@ function Sidebar({
       if (a.favorite) c.fav++
       if (a.origin !== 'import') c.exports++
       if (!a.folderId) c.unfiled++
+      c[a.kind]++
     }
     return c
-  }, [lib.assets])
+  }, [lib.assets, lib.recent])
   const key = placeKey(place)
+  const kindActive = (k: AssetKind): boolean => place.type === 'all' && kinds.length === 1 && kinds[0] === k && !tag
+  const allActive = place.type === 'all' && kinds.length === 0 && !tag
   // Folder picture (spec 25): the first picture-bearing, present item filed directly in each folder. Protected items
   // follow the usual rules (the Thumb shows nothing while their area is locked, and never plain pictures of them).
   const folderPic = useMemo(() => {
@@ -1358,7 +1507,27 @@ function Sidebar({
 
   return (
     <nav className="lib-side" aria-label="Library places" onKeyDown={onTreeKey}>
-      {item({ type: 'all' }, 'All media', lib.assets.length, undefined, 'Show every unlocked item in the Library, in any folder')}
+      <button /* qa-ui-allow: LibraryV1 All media place */
+        className={`lib-place ${allActive ? 'active' : ''}`}
+        aria-current={allActive ? 'true' : undefined}
+        title="Show every unlocked item in the Library, in any folder"
+        onClick={() => onPlace({ type: 'all' })}
+      >
+        <span className="lib-place-label">All media</span>
+        <span className="muted small">{lib.assets.length.toLocaleString()}</span>
+      </button>
+      {KIND_SIDE.map(({ kind, label }) => (
+        <button /* qa-ui-allow: LibraryV1 kind filter place */
+          key={kind}
+          className={`lib-place lib-place-child ${kindActive(kind) ? 'active' : ''}`}
+          aria-current={kindActive(kind) ? 'true' : undefined}
+          title={`Show only ${label.toLowerCase()} in the Library`}
+          onClick={() => onKinds([kind])}
+        >
+          <span className="lib-place-label">{label}</span>
+          <span className="muted small">{counts[kind].toLocaleString()}</span>
+        </button>
+      ))}
       {item(
         { type: 'favorites' },
         '★ Favourites',
@@ -1435,6 +1604,28 @@ function Sidebar({
         </div>
       ))}
       <SmartSection lib={lib} askText={askText} onNotice={onNotice} renderItem={(id, label, tip) => item({ type: 'smart', id }, label, null, undefined, tip)} />
+      {tags.length > 0 && (
+        <>
+          <div className="lib-side-head">
+            <span>Tags</span>
+          </div>
+          {tags.map((t) => {
+            const n = lib.assets.reduce((c, a) => c + (a.tags.includes(t) ? 1 : 0), 0)
+            return (
+              <button /* qa-ui-allow: LibraryV1 tag place */
+                key={t}
+                className={`lib-place ${tag === t ? 'active' : ''}`}
+                aria-current={tag === t ? 'true' : undefined}
+                title={`Show items tagged “${t}”`}
+                onClick={() => onTag(t)}
+              >
+                <span className="lib-place-label">{t}</span>
+                <span className="muted small">{n.toLocaleString()}</span>
+              </button>
+            )
+          })}
+        </>
+      )}
     </nav>
   )
 }
@@ -1668,7 +1859,14 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
           <TitleEdit shown={assetTitle(a)} title={a.title} name={a.originalName} tip={tipOf(a)} onRename={(t) => h.rename(a.id, t)} />
         </div>
         <div className="muted small lib-meta">
-          {a.duration ? formatTime(a.duration) : ''} {a.width ? `${a.width}×${a.height}` : ''} {formatBytes(a.size)}
+          {[
+            a.duration ? formatTime(a.duration) : null,
+            a.width && a.height ? (a.width >= 3840 ? '4K' : a.width >= 1920 ? '1080p' : `${a.width}×${a.height}`) : null,
+            a.fps ? `${Math.round(a.fps)} fps` : null,
+            a.kind === 'audio' && !a.duration ? formatBytes(a.size) : null
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </div>
         <div className="lib-status" aria-label="Status">
           {statusBadges(a)

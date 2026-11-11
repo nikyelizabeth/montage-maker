@@ -131,7 +131,28 @@ import { InstallUpdateFlow, type ProjectInfo, type SaveOutcome } from './compone
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { backupPolicyFor } from '../../shared/backupPolicy'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
-import { TutorialPanel } from './help/TutorialPanel'
+import { TutorialPanel, type HelpTab } from './help/TutorialPanel'
+import { useWhatsThis } from './help/WhatsThis'
+import { FirstUseTipCard } from './help/FirstUseTip'
+import { NotificationCentre } from './components/NotificationCentre'
+import {
+  pushToastNotification,
+  seedDemoNotifications,
+  setNotificationsOpen,
+  syncJobNotifications,
+  syncUpdateNotification,
+  toggleNotificationsOpen,
+  useNotificationState
+} from './store/notifications'
+import { shouldSuppressToast } from '../../shared/notifications'
+import { musicPlaying } from './store/musicTransport'
+import { getRecStrips } from './store/recStrips'
+import { isAnythingPlaying } from './store/playback'
+import { NOTIFICATION_STRIP_HINT } from '../../shared/statusStrip'
+import { dismissTip } from '../../shared/firstUseTips'
+import { helpScreenOf } from '../../shared/screenHelp'
+import { getMusicViewMode } from './components/music/musicViewMode'
+import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
@@ -152,6 +173,7 @@ import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
+import { HistoryPanel } from './components/HistoryPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
 import { assetToMedia, assetToTrack, forgetLibrary, movedAssets, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
 import {
@@ -178,6 +200,9 @@ import { startProjectLifetime } from './store/projectLifetime'
 import { projectBaseName, projectNameOf, projectNameProblem, renamedRecent, samePath } from '../../shared/projectName'
 import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLockPref } from '../../shared/lockOpenProjectsWhenAppLocks'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
+import { captureHistoryLocation, jumpHistory, setHistoryOpen, setHistoryStudioHooks, useHistoryOpen } from './store/historyPanel'
+import { setHistoryLocationProvider } from './store/project'
+import { HISTORY_MENU_LIMIT } from '../../shared/history'
 import { setAdvancedMode } from './store/editorMode'
 import { addTitle, forgetProtectedText } from './store/texts'
 import { addTransitionToSelection } from './store/clipEdits'
@@ -314,6 +339,8 @@ export default function App(): React.JSX.Element {
   const [showSetup, setShowSetup] = useState(false)
   const [showIntro, setShowIntro] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
+  const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null)
+  const [helpTab, setHelpTab] = useState<HelpTab>('screen')
   const [showAssistant, setShowAssistant] = useState(false)
   const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null)
   const refreshAssistant = useCallback(() => {
@@ -483,6 +510,12 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+  const openHelpShortcuts = useCallback(() => {
+    setHelpTab('shortcuts')
+    setHelpTopic(null)
+    setShowTutorial(true)
+  }, [])
+  const { card: whatsThisCard } = useWhatsThis({ unlocked, onOpenShortcuts: openHelpShortcuts })
   useEffect(() => {
     if (!unlocked) setShowSearch(false) // Command Search must not reappear after the next unlock
     else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
@@ -684,6 +717,30 @@ export default function App(): React.JSX.Element {
     return window.api.jobs.onChanged(setJobs)
   }, [unlocked, jobsOpen])
 
+  // UQ-8: finished/failed jobs land in the notification centre (toasts still come from finish actions).
+  useEffect(() => {
+    if (!unlocked) return
+    syncJobNotifications(jobs)
+  }, [unlocked, jobs])
+
+  useEffect(() => {
+    if (!unlocked) return
+    const apply = (v: { status?: { state?: string; version?: string } } | null): void => {
+      const s = v?.status
+      if (!s || (s.state !== 'downloaded' && s.state !== 'available') || typeof s.version !== 'string') return
+      syncUpdateNotification({ version: s.version, state: s.state })
+    }
+    void window.api.updates.get().then(apply)
+    return window.api.updates.onChanged(apply)
+  }, [unlocked])
+
+  // Harness: seed NotifyHelpV1 sample cards when empty (custom event from checks).
+  useEffect(() => {
+    const onSeed = (): void => seedDemoNotifications()
+    window.addEventListener('mm-seed-notifications', onSeed)
+    return () => window.removeEventListener('mm-seed-notifications', onSeed)
+  }, [])
+
   // The app locks (or quits) inside the autosave delay: write an unprotected project's pending edits now instead of
   // dropping them. A protected project keeps its own flush (project.onFlush → sealed in main), so it is only cancelled.
   // Declared before the scheduling effect on purpose: React runs cleanups in order, and this one must see the pending save.
@@ -783,9 +840,18 @@ export default function App(): React.JSX.Element {
 
   useEffect(() => {
     if (!notice) return
+    pushToastNotification(notice)
     const t = window.setTimeout(() => setNotice(null), 5000)
     return () => window.clearTimeout(t)
   }, [notice])
+
+  const notifUi = useNotificationState()
+  const toastQuiet = shouldSuppressToast({
+    now: Date.now(),
+    dndUntil: notifUi.dndUntil,
+    playing: musicPlaying() || isAnythingPlaying(),
+    recording: getRecStrips().status?.recording === true
+  })
 
   const layout = maxPanelsShown(project.render)
   layoutRef.current = project.render.autoLayout?.enabled ? 1 : project.render.layout
@@ -907,6 +973,18 @@ export default function App(): React.JSX.Element {
     [setUi]
   )
   const mixerOpen = useMixerOpen()
+  const historyOpen = useHistoryOpen()
+  useEffect(() => {
+    setHistoryLocationProvider(captureHistoryLocation)
+    setHistoryStudioHooks({
+      getStudio: () => (studioRef.current === 'music' || studioRef.current === 'combined' ? studioRef.current : 'video'),
+      switchStudio: (s) => openStudioRef.current(s)
+    })
+    return () => {
+      setHistoryLocationProvider(null)
+      setHistoryStudioHooks(null)
+    }
+  }, [])
   const setModeLayout = useCallback(
     (patch: Partial<ModeLayout>) => setUi((ui) => ({ ...ui, [ui.mode]: { ...ui[ui.mode], ...patch } })),
     [setUi]
@@ -1835,6 +1913,18 @@ export default function App(): React.JSX.Element {
   const studioView = workspaceView(studio, project, FLAGS, isCommandId)
   /** Music Studio shows its own area (status line, empty state); the video editor is not drawn under it. */
   const musicShown = isMusicShown(studio, FLAGS)
+  const helpScreen = helpScreenOf({
+    view,
+    studio: musicShown ? 'music' : studio === 'combined' ? 'combined' : 'video',
+    musicView: musicShown ? getMusicViewMode() : undefined,
+    mode
+  })
+  const firstUseWhere =
+    helpScreen === 'music-arrange' || helpScreen === 'music-mix' || helpScreen === 'music-edit'
+      ? 'music'
+      : helpScreen === 'home' || helpScreen === 'player'
+        ? 'any'
+        : helpScreen
   /** New Music Project: the same empty project as New, plus a starter music section; it opens in Music Studio. No media import, no second file. */
   const startMusicProject = (o: StarterOptions): void => {
     projectLoaded.current = true
@@ -2017,6 +2107,12 @@ export default function App(): React.JSX.Element {
     'search.open': { run: () => setShowSearch(true) },
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
     'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
+    'edit.history': {
+      run: () => {
+        if (detached.includes('history')) void window.api.workspace.popOut('history')
+        else setHistoryOpen(true)
+      }
+    },
     'prefs.open': { run: () => setShowPrefs(true) },
     'account.saveAndExit': {
       run: () =>
@@ -2075,7 +2171,23 @@ export default function App(): React.JSX.Element {
     'perf.open': { run: () => setShowPerf(true) },
     'storage.open': { run: () => setShowStorage(true) },
     'ai.openAssistant': { run: () => setShowAssistant((v) => !v) },
-    'help.tutorial': { run: () => setShowTutorial(!showTutorial) },
+    'notifications.open': {
+      run: () => {
+        toggleNotificationsOpen()
+      }
+    },
+    'help.tutorial': {
+      run: () => {
+        if (showTutorial) {
+          setShowTutorial(false)
+          setHelpTopic(null)
+        } else {
+          setHelpTab('screen')
+          setHelpTopic(null)
+          setShowTutorial(true)
+        }
+      }
+    },
     'help.setup': { run: () => setShowSetup(true) },
     'help.replayIntro': { run: () => setShowIntro(true) },
     'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
@@ -2103,7 +2215,23 @@ export default function App(): React.JSX.Element {
     ...(presets.length ? [{ separator: true, label: '' } as MenuItem] : []),
     ...presets.map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) }))
   ]
-  const headerMenus = MENU_MODEL.map((m) => ({ id: m.id, label: m.label, items: resolveMenu(m.items, { ctx: cmdCtx, dynamic: { recent: recentItems, presets: presetItems } }) })).filter((m) => m.items.length > 0)
+  const hist = store.getHistory()
+  const undoStepItems: MenuItem[] = [...hist.undo]
+    .reverse()
+    .slice(0, HISTORY_MENU_LIMIT)
+    .map((s) => ({ label: s.label, onSelect: () => jumpHistory(s.id) }))
+  const redoStepItems: MenuItem[] = [...hist.redo]
+    .reverse()
+    .slice(0, HISTORY_MENU_LIMIT)
+    .map((s) => ({ label: s.label, onSelect: () => jumpHistory(s.id) }))
+  const headerMenus = MENU_MODEL.map((m) => ({
+    id: m.id,
+    label: m.label,
+    items: resolveMenu(m.items, {
+      ctx: cmdCtx,
+      dynamic: { recent: recentItems, presets: presetItems, undoSteps: undoStepItems, redoSteps: redoStepItems }
+    })
+  })).filter((m) => m.items.length > 0)
 
   const ctx: MontageCtx = {
     project,
@@ -2203,7 +2331,12 @@ export default function App(): React.JSX.Element {
 
   const saveStatus: StripSave = saving ? 'saving' : doc.dirty || (!doc.filePath && (media.length > 0 || audio.length > 0)) ? 'unsaved' : 'saved'
   const content = (
-    <div className="app" inert={gate !== null} aria-hidden={gate !== null}>
+    <div
+      className="app"
+      inert={gate !== null}
+      aria-hidden={gate !== null}
+      data-notifications-open={notifUi.open ? '1' : undefined}
+    >
       <Header
         view={view}
         onView={openPage}
@@ -2515,6 +2648,7 @@ export default function App(): React.JSX.Element {
         ))}
 
       {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel combined={studio === 'combined' && FLAGS.musicStudio} />}
+      {!projectLock && historyOpen && !detached.includes('history') && <HistoryPanel />}
       {added && !added.open && (
         <div className="recovery-bar added-bar" role="status">
           <span>
@@ -2592,8 +2726,16 @@ export default function App(): React.JSX.Element {
           </button>
         </div>
       )}
-      {notice && (
-        <div className="toast" onClick={() => setNotice(null)}>
+      {notice && !toastQuiet && (
+        <div
+          className="toast"
+          data-testid="app-toast"
+          title="Open in notification centre"
+          onClick={() => {
+            setNotificationsOpen(true)
+            setNotice(null)
+          }}
+        >
           {notice}
         </div>
       )}
@@ -2820,7 +2962,17 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
-      {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
+      {showSearch && unlocked && (
+        <CommandSearch
+          ctx={cmdCtx}
+          onClose={() => setShowSearch(false)}
+          onOpenHelpTopic={(id) => {
+            setHelpTopic(id)
+            setHelpTab('guides')
+            setShowTutorial(true)
+          }}
+        />
+      )}
       <PlayerDock unlocked={unlocked} view={view} host={playerHost} exportBusy={jobs.some((j) => j.status === 'running')} />
       {scopeMenu && unlocked && (
         <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
@@ -2842,12 +2994,81 @@ export default function App(): React.JSX.Element {
         <TutorialPanel
           view={view === 'home' || view === 'player' ? 'montage' : view}
           mode={mode}
+          screen={helpScreen}
+          initialTopic={helpTopic}
+          initialTab={helpTab}
           onTour={startTour}
           onDemo={() => void openDemo()}
           demoBlocked={demoBusy ? 'The demo project is being prepared…' : null}
-          onClose={() => setShowTutorial(false)}
+          onClose={() => {
+            setShowTutorial(false)
+            setHelpTopic(null)
+          }}
         />
       )}
+      {notifUi.open && (
+        <NotificationCentre
+          onClose={() => setNotificationsOpen(false)}
+          onAction={(n, action) => {
+            if (action === 'open-centre') {
+              setNotificationsOpen(true)
+              return
+            }
+            if (action === 'retry' && n.jobId) {
+              void window.api.jobs.retry(n.jobId)
+              return
+            }
+            if (action === 'open-folder' && n.jobId) {
+              const job = jobs.find((j) => j.id === n.jobId)
+              if (job?.destRoot) void window.api.openPath(job.destRoot)
+              else void runCommand('workspace.jobs')
+              return
+            }
+            if (action === 'play' && n.jobId) {
+              const job = jobs.find((j) => j.id === n.jobId)
+              const out = job?.outputs?.[0]
+              if (out) void window.api.openPath(out)
+              return
+            }
+            if (action === 'change-folder') {
+              void runCommand('workspace.jobs')
+              return
+            }
+            if (action === 'restart-update') {
+              setInstalling(true)
+              return
+            }
+            if (action === 'tonight-update') {
+              void window.api.updates.installWhenClosed(true)
+              return
+            }
+            if (action === 'view' && n.kind === 'update') {
+              setShowUpdates(true)
+              return
+            }
+            if (action === 'view' && n.kind === 'backup') {
+              setSnapshotsAsk(doc.filePath)
+              return
+            }
+            if (action === 'details') {
+              void runCommand('workspace.jobs')
+            }
+          }}
+        />
+      )}
+      {unlocked &&
+        !showTutorial &&
+        !tour &&
+        !showSetup &&
+        !showIntro &&
+        (settings.setup?.status === 'done' || settings.setup?.status === 'skipped') && (
+        <FirstUseTipCard
+          where={firstUseWhere}
+          prefs={settings?.ui.firstUse}
+          onDismiss={(id) => setUi((ui) => ({ ...ui, firstUse: dismissTip(ui.firstUse, id) }))}
+        />
+      )}
+      {whatsThisCard}
       {showAssistant && assistantStatus && <AssistantPanel
           status={assistantStatus}
           autoApply={settings?.ai?.autoApply === true}
@@ -2973,7 +3194,14 @@ export default function App(): React.JSX.Element {
               ? `Media tools · ${projectName}`
               : `${MODE_LABEL[studio]} · ${projectName}`
         }
-        notice={view !== 'player' && studio === 'combined' && FLAGS.musicStudio ? <CombinedAudioStatus /> : null}
+        notice={
+          <>
+            {view !== 'player' && studio === 'combined' && FLAGS.musicStudio ? <CombinedAudioStatus /> : null}
+            <span className="strip-hint" data-testid="notification-strip-hint">
+              {NOTIFICATION_STRIP_HINT}
+            </span>
+          </>
+        }
       />
     </div>
   )

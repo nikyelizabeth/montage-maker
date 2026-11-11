@@ -145,6 +145,7 @@ const JobRow = memo(function JobRow({
   const playable = job.outputs.filter((o) => !isProtectedPath(o))
   const gone = !!job.outputsDeletedAt
 
+  const pct = Math.max(0, Math.min(100, Math.round(fraction * 100)))
   return (
     <div className={`job-row status-${job.status}${selected ? ' selected' : ''}`} data-job={job.id}>
       <div className="job-head">
@@ -160,7 +161,9 @@ const JobRow = memo(function JobRow({
           )}
           <strong title={job.title}>{job.title}</strong>
         </span>
-        <span className={`pill ${job.status}`}>{STATUS[job.status]}</span>
+        <span className={`pill ${job.status}`} title={STATUS[job.status]}>
+          {job.status === 'running' || job.status === 'paused' ? `${STATUS[job.status]} · ${pct}%` : STATUS[job.status]}
+        </span>
       </div>
       {job.projectLocked && <p className="muted small">Export of a project with its own password (locked). Open and unlock the project to see more or to delete its output files.</p>}
       {job.archivedAt && <p className="muted small">Archived {when(job.archivedAt)}{job.finishedAt ? ` · ended ${when(job.finishedAt)}` : ''}</p>}
@@ -418,8 +421,11 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
     <div className="jobs-panel">
       <div className="jobs-toolbar">
         <div className="jobs-toolbar-group jobs-toolbar-primary" role="group" aria-label="Jobs">
-          <h2>Jobs</h2>
+          <h2>Render queue</h2>
           <PopOutButton id="jobs" label="Jobs" />
+          <span className="muted small jobs-bg-note" title="Exports keep running when you close the Export window; progress stays here">
+            Keep working while exporting
+          </span>
           <button title="Open Performance settings: mode, video encoder, files at a time, processor threads and memory, with a benchmark of this computer." onClick={onOpenPerformance}>
             Details…
           </button>

@@ -185,3 +185,32 @@ Per owner guidance:
 ## Codex decision (safest)
 
 Phase 1 without waiting: **SigLIP + PP-OCR + Whisper base + Silero VAD + taxonomy packs**. Music/Video packs are optional on-demand after Lane B eval for every verdict that is not **not OK**. Never ship ViT, RMBG, pyannote, face-identity, Depth V2 Base/Large, HTDemucs, Demucs bags, umxl, or unlicensed UVR/RoFormer mirrors. Music stems: **DSP baseline now**; ML **none yet** until umxhq/Kim(/Spleeter) eval. Prefer LAION CLAP over MS-CLAP. No face celebrity DB; no public bundling; no purchases or gated sign-ins.
+
+### Owner decision 2026-11-10 23:06
+
+Scope = **all** vision candidates except Google ViT (excluded: redundant with SigLIP + ImageNet data-terms risk; do not download it). Evaluate: SigLIP, PP-OCRv5 (det+rec+ori), Florence-2 base, DINOv2 base, Grounding DINO tiny, SAM 2 small. Rollout the plan must support:
+
+1. **Phase 1:** SigLIP + PP-OCRv5 + label-only packs (Music, Automotive, Wildlife, Fashion, Sports)  
+2. **Phase 2:** Florence-2 descriptions + DINOv2 find-similar/grouping  
+3. **Phase 3:** Objects & Masks (Grounding DINO + SAM 2), also feeding the video editor (cut-outs, background removal, tracking)
+
+Every model is an **optional on-demand download** (pinned, hashed, approved-models list, local only), one shared engine. Also measure sequential vs concurrent memory with all six installed, and per-photo indexing cost of each phase on CPU and GPU; recommend which models run on whole-library indexing vs on demand only.
+
+### Measured numbers (Lane B eval, 2026-11-11)
+
+Host: RTX 4080 16 GB, `onnxruntime-node`/`web` **1.22.0** throwaway env. Detail: `planning/research/recognition/eval/RESULTS.md`.
+
+| Model (quant unless noted) | Disk | CPU b1 (ms) | DML b1 (ms) | ort-web load | Whole-library? |
+|---|---:|---:|---:|---|---|
+| SigLIP vision | ~95 MB | ~59 | **crash** | OK | **Yes** (CPU/WASM) |
+| SigLIP text | ~106 MB | ~18 | **crash** | — | queries / tags |
+| PP-OCR det fp32 ONNX | ~84 MB | ~750 @640² | ~23 | OK | Optional keyframes; prefer DML |
+| PP-OCR rec fp32 ONNX | ~81 MB | ~345 | ~6 | OK | Per crop |
+| Florence-2 vision | ~89 MB | ~166 | ~33 | OK | **On demand** (full gen TBD) |
+| DINOv2 | ~87 MB | ~141 | ~86 | OK | On demand / similar |
+| Grounding DINO | ~194 MB | needs tokens | ~107 | OK | **On demand** |
+| SAM2 vision | ~57 MB + data | ~1760 | ~200 | **FAIL** | **On demand** (ort-node) |
+
+Shared SigLIP session across two packs: **1 load**. Taxonomy pack: **0** extra weights. All six sessions retained ≈ **1.5 GB** RSS (CPU). Doc-ori still paddle-only at pin.
+
+**Adopt first:** SigLIP quant + PP-OCR ONNX (DML for OCR; CPU/WASM for SigLIP until DML crash fixed). Phase 2/3 on demand as above.

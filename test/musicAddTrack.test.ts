@@ -13,7 +13,8 @@ import {
   nextDrumTrackName,
   nextMidiInstrumentName
 } from '../src/renderer/src/store/musicAddTrack'
-import { combinedTracksTouchVideo, combinedVideoPaneHeight } from '../src/shared/combinedTimelineLayout'
+import { collapsedVideoHeaderVisible, combinedTracksTouchVideo, combinedVideoPaneHeight } from '../src/shared/combinedTimelineLayout'
+import { GROUP_HEADER_H } from '../src/shared/timelineLayout'
 import { readFileSync } from 'node:fs'
 
 test('DAW_ADD_TRACK_CHOICES lists Audio, MIDI/Instrument, Drum, Bus, Return', () => {
@@ -145,10 +146,12 @@ test('Arrangement has no in-list Add audio buttons; right-click Add track menu i
   assert.match(btn, /data-testid="arr-add-track"/)
 })
 
-test('combinedVideoPaneHeight is toolbar + content (no fixed 214 reserved for collapsed panels)', () => {
+test('combinedVideoPaneHeight is chrome + content (no fixed 214 reserved for collapsed panels)', () => {
   assert.equal(combinedVideoPaneHeight(80, 36), 116)
   assert.equal(combinedVideoPaneHeight(200, 36), 236)
   assert.equal(combinedVideoPaneHeight(Number.NaN, 36), 36)
+  // Chrome includes overview + ruler slot, not only the toolbar — else collapsed Video header is clipped.
+  assert.equal(combinedVideoPaneHeight(42, 36 + 28 + 44), 150)
 })
 
 test('combinedTracksTouchVideo: gap > 1 px fails; edge touch passes', () => {
@@ -168,4 +171,17 @@ test('collapse shrinks content stack: open panels taller than collapsed summary'
   assert.equal(combinedVideoPaneHeight(collapsed, 36) < combinedVideoPaneHeight(open, 36), true)
   const videoH = combinedVideoPaneHeight(collapsed, 36)
   assert.equal(combinedTracksTouchVideo(videoH, videoH), true)
+})
+
+test('collapsedVideoHeaderVisible: body must keep GROUP_HEADER_H above the music band', () => {
+  assert.equal(
+    collapsedVideoHeaderVisible({ bodyTop: 400, bodyHeight: GROUP_HEADER_H + 10, musicTop: 400 + GROUP_HEADER_H + 10, headerH: GROUP_HEADER_H }),
+    true
+  )
+  // Old bug: chrome ate the body so height < header → Music sits on the ruler with no Video line.
+  assert.equal(
+    collapsedVideoHeaderVisible({ bodyTop: 400, bodyHeight: 4, musicTop: 404, headerH: GROUP_HEADER_H }),
+    false
+  )
+  assert.equal(collapsedVideoHeaderVisible({ bodyTop: Number.NaN, bodyHeight: 20, musicTop: 420, headerH: GROUP_HEADER_H }), false)
 })

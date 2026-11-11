@@ -14,7 +14,7 @@ Development controller data: [Controller lane and event list](music/controllers.
 
 Video projects: [Version history](video/version-history.md) names a version of the project or restores an earlier one (the current work is kept first). [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy. [Edit audio in Music Studio](video/edit-audio-in-music-studio.md) sends a soundtrack piece to Music Studio and brings the result back. [Media tools](video/media-tools.md) is the shared Convert + Split / Trim window (Files | Cut | Output | Queue).
 
-Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [Keyboard shortcuts](settings/keyboard-shortcuts.md) covers presets, the shortcut editor, conflict checks and import/export. [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
+Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [Keyboard shortcuts](settings/keyboard-shortcuts.md) covers presets, the shortcut editor, conflict checks and import/export. [In-app Help](settings/in-app-help.md) covers the Help panel (F1 / ? Help), what's this, first-use tips and HELP results in Ctrl K. [Notification centre](settings/notification-centre.md) covers the top-bar bell, filters, toast linking and Do not disturb. [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
 
 What's new: [What's new and the demo project](whats-new.md) lists this release's features and opens a generated demo copy with Keys and Bass MIDI tracks.
 
@@ -26,4 +26,4 @@ Studio folders: music, video, capture, documents, live, image and library; tutor
 
 Follow STYLE.md. COVERAGE.md conservatively indexes checklist and feature-matrix candidates by source line and page presence; it is not proof that all features have complete help. Missing pages and partial coverage are explicit debt. QA checks current text, working links, shortcut names and release-matching harness images. No competitor manuals/UI/assets are copied.
 
-Offline in-app viewer, Help menu/F1/contextual question links and command search integration are planned HD-3 work in1.6.12; these Markdown pages alone do not claim that viewer exists. Protected-profile help needs no network. No external upload or account is needed to read these files.
+In-app Help (F1 / ? Help panel, what's this, first-use tips, Ctrl K HELP group) ships with UQ-5; these Markdown pages remain the offline reference. Protected-profile help needs no network. No external upload or account is needed to read these files.

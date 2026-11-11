@@ -54,3 +54,7 @@ export const STRIP_HINTS: readonly { keys: string; label: string }[] = [
   { keys: 'Ctrl+K', label: 'Search everything' },
   { keys: '?', label: 'Shortcuts' }
 ]
+
+/** Status-strip line for the notification centre (NotifyHelpV1). */
+export const NOTIFICATION_STRIP_HINT =
+  'Notification centre (bell) and Help (?) open as side panels over any studio · Esc closes'

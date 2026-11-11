@@ -17,7 +17,11 @@ export function AddPanelButton({ className, scene, compact, onAdded }: { classNa
   const st = scoped
     ? (() => {
         const why = scene ? previewAddRefusal(project, scene) : 'There is no scene at the playhead.'
-        return why ? { enabled: false, title: why } : { enabled: true, title: 'Add an empty panel to the scene at the playhead (in a free place; undo with Ctrl+Z). Other scenes keep their panels.' }
+        if (why) return { enabled: false, title: why }
+        if (project.render.autoLayout?.enabled) {
+          return { enabled: true, title: 'Add a panel and reflow the automatic layout (undo with Ctrl+Z). Stays Automatic.' }
+        }
+        return { enabled: true, title: 'Add an empty panel to the scene at the playhead (in a free place; undo with Ctrl+Z). Other scenes keep their panels.' }
       })()
     : addButtonState(project)
   useEffect(() => {

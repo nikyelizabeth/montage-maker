@@ -15,7 +15,7 @@ import { choiceScale, loadChoice, QUALITY_CHOICES, saveChoice, type QualityChoic
 import { captureCanvas } from '../preview/capture'
 import { BgAreaHandles } from './BgAreaHandles'
 import { LayerHandles } from './LayerHandles'
-import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
+import { previewDrawRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
 
@@ -337,7 +337,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   /** Turns on "Draw panel" for the scene at the playhead (playback pauses), or says why it can't. */
   function startDrawing(): void {
     const sc = panels.sceneNow()
-    const why = sc ? previewAddRefusal(project, sc.id) : 'There is no scene at the playhead.'
+    const why = sc ? previewDrawRefusal(project, sc.id) : 'There is no scene at the playhead.'
     if (why) return panels.setDrawNote(why)
     if (engine.current?.getState().playing) engine.current.pause()
     setAdding(false)
@@ -346,7 +346,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   }
   // The mode ends when the scene it was started for can no longer take a panel (project changed, playhead moved off).
   const drawScene = drawingPanel ? panels.sceneNow() : undefined
-  const drawWhy = drawingPanel ? (drawScene ? previewAddRefusal(project, drawScene.id) : 'There is no scene at the playhead.') : null
+  const drawWhy = drawingPanel ? (drawScene ? previewDrawRefusal(project, drawScene.id) : 'There is no scene at the playhead.') : null
   useEffect(() => {
     if (drawingPanel && drawWhy) setDrawingPanel(false)
   }, [drawingPanel, drawWhy])

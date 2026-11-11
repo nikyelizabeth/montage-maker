@@ -119,6 +119,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   // Edit
   'edit.undo': 'primary',
   'edit.redo': 'primary',
+  'edit.history': 'secondary',
   'prefs.open': 'rare',
   'account.saveAndExit': 'rare',
   // Navigation
@@ -208,7 +209,8 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'window.rememberPopouts': 'rare',
   'window.reset': 'rare',
   'window.restoreDefault': 'rare',
-  // Help
+  // Help / notifications
+  'notifications.open': 'secondary',
   'help.tutorial': 'advanced',
   'help.whatsNew': 'advanced',
   'help.shortcuts': 'advanced',
@@ -352,6 +354,7 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   // Undo / Redo: on the Quick/page bar only; the Advanced studio bar has none.
   'edit.undo': [{ kind: 'studio-bar', where: 'Quick / page bar', label: 'Undo', via: 'direct' }],
   'edit.redo': [{ kind: 'studio-bar', where: 'Quick / page bar', label: 'Redo', via: 'direct' }],
+  'edit.history': [{ kind: 'panel', where: 'Edit › Undo history…', label: 'Undo history…', via: 'registry' }],
   // Project media panel (MediaLibrary.tsx)
   'media.fromLibrary': [{ kind: 'panel', where: 'Project media panel', label: 'From Library…', via: 'direct' }],
   // Music transport and mixer tools (music/TransportBar.tsx, MetronomePanel, TunerPanel, Mixer)
@@ -440,7 +443,8 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'file.new': [{ kind: 'page-button', where: 'Home create card', label: 'Video', via: 'registry' }],
   'file.newMusic': [{ kind: 'page-button', where: 'Home create card', label: 'Music', via: 'registry' }],
   'file.open': [{ kind: 'page-button', where: 'Home', label: 'Open project…', via: 'registry' }],
-  'help.about': [{ kind: 'page-button', where: 'Home sidebar', label: 'About this version', via: 'registry' }]
+  'help.about': [{ kind: 'page-button', where: 'Home sidebar', label: 'About this version', via: 'registry' }],
+  'notifications.open': [{ kind: 'toolbar', where: 'Top bar bell', label: 'Notifications', via: 'registry' }]
 }
 
 export interface CommandOrg {

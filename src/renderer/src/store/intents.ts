@@ -22,6 +22,7 @@ export function applyIntent(raw: unknown, rev: () => number, panel: string | nul
     ops: runViewOps,
     undo: store.undo,
     redo: store.redo,
+    jumpTo: (stepId) => void store.jumpTo(stepId),
     applyPatches: (d, patches) => void applyPatches(d, patches)
   })
 }

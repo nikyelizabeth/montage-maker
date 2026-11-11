@@ -175,6 +175,12 @@ export function searchEntries<T extends SearchEntry>(query: string, entries: rea
 
 // ----- view state, per profile -----
 
+/** Montage = whole-video properties; Selection = the selected clip/panel/overlay/… (UX-properties-montage-vs-selection-tabs). */
+export type PropertiesMode = 'montage' | 'selection'
+
+/** Studios that show the Montage | Selection Properties switcher (Video + Music Video). */
+export type PropertiesStudio = 'video' | 'combined'
+
 export interface InspectorPrefs {
   /** Section id -> expanded. Missing ids use the section's default. */
   open: Record<string, boolean>
@@ -186,12 +192,19 @@ export interface InspectorPrefs {
   search: string
   /** Scroll offset of the body, by category ('' while searching or in the pinned view). */
   scroll: Record<string, number>
+  /**
+   * Last mode the user chose in the Properties switcher, per Video / Music Video studio.
+   * Selecting a clip can temporarily show Selection without changing this; Esc/deselect restores it.
+   */
+  modeByStudio?: Partial<Record<PropertiesStudio, PropertiesMode>>
 }
 
 export const DEFAULT_INSPECTOR: InspectorPrefs = { open: {}, pins: [], search: '', scroll: {} }
 
 const MAX_ID = 64
 const idOk = (s: unknown): s is string => typeof s === 'string' && s.length > 0 && s.length <= MAX_ID
+const MODE_OK = new Set<PropertiesMode>(['montage', 'selection'])
+const STUDIO_OK = new Set<PropertiesStudio>(['video', 'combined'])
 
 /** Saved state read defensively (the file may be old, edited or damaged). */
 export function normalizeInspector(saved: unknown): InspectorPrefs {
@@ -203,13 +216,49 @@ export function normalizeInspector(saved: unknown): InspectorPrefs {
   const scroll: Record<string, number> = {}
   if (o['scroll'] && typeof o['scroll'] === 'object')
     for (const [k, v] of Object.entries(o['scroll']).slice(0, 40)) if (k.length <= MAX_ID && typeof v === 'number' && Number.isFinite(v) && v >= 0) scroll[k] = Math.min(1e6, Math.round(v))
+  const modeByStudio: Partial<Record<PropertiesStudio, PropertiesMode>> = {}
+  if (o['modeByStudio'] && typeof o['modeByStudio'] === 'object') {
+    for (const [k, v] of Object.entries(o['modeByStudio'] as Record<string, unknown>)) {
+      if (STUDIO_OK.has(k as PropertiesStudio) && typeof v === 'string' && MODE_OK.has(v as PropertiesMode)) modeByStudio[k as PropertiesStudio] = v as PropertiesMode
+    }
+  }
   return {
     open,
     pins,
     ...(idOk(o['category']) ? { category: o['category'] } : {}),
     search: typeof o['search'] === 'string' ? o['search'].slice(0, 120) : '',
-    scroll
+    scroll,
+    ...(Object.keys(modeByStudio).length ? { modeByStudio } : {})
   }
+}
+
+/** Last explicit Montage | Selection choice for a studio (default Montage). */
+export const preferredPropertiesMode = (prefs: InspectorPrefs, studio: PropertiesStudio): PropertiesMode =>
+  prefs.modeByStudio?.[studio] === 'selection' ? 'selection' : 'montage'
+
+/** Persist the user's switcher choice for one studio. */
+export function setPreferredPropertiesMode(prefs: InspectorPrefs, studio: PropertiesStudio, mode: PropertiesMode): InspectorPrefs {
+  return { ...prefs, modeByStudio: { ...prefs.modeByStudio, [studio]: mode } }
+}
+
+/**
+ * Which Properties body to show.
+ * - Selecting something auto-forces Selection (`autoSelect`) until deselect or the user picks Montage.
+ * - Empty timeline clicks do not force a switch: with nothing selected, the preferred mode wins (Selection empty or Montage).
+ */
+export function displayPropertiesMode(preferred: PropertiesMode, hasSelection: boolean, autoSelect: boolean): PropertiesMode {
+  if (hasSelection && autoSelect) return 'selection'
+  if (hasSelection) return preferred
+  return preferred
+}
+
+/** Header label for the Selection mode (e.g. "Clip: intro.mp4", "3 clips", "Panel: Left"). */
+export function selectionHeaderLabel(kind: InspectorKind, name: string, count: number): string {
+  if (kind === 'clip' && count > 1) return `${count} clips`
+  const label = inspectorRegistry.kindLabel(kind)
+  if (kind === 'none' || !name) return label
+  if (kind === 'clip') return `Clip: ${name}`
+  return `${label}: ${name}`
 }
 
 export const togglePin = (pins: readonly string[], id: string): string[] => (pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id])

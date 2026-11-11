@@ -1,9 +1,20 @@
 import { Publisher, type ReplicaMessage, type SharedProject } from '../../../shared/replica'
-import { subscribeDelta, type ProjectState } from './project'
+import { getHistory, subscribeDelta, type ProjectState } from './project'
 
 /** What views get of the store: never the project's password record or the store's revision counter. */
 export function toShared(s: ProjectState): SharedProject {
-  return { project: s.project, filePath: s.filePath, name: s.name, dirty: s.dirty, undoLabel: s.undoLabel, redoLabel: s.redoLabel, ready: s.ready }
+  const h = getHistory()
+  return {
+    project: s.project,
+    filePath: s.filePath,
+    name: s.name,
+    dirty: s.dirty,
+    undoLabel: s.undoLabel,
+    redoLabel: s.redoLabel,
+    ready: s.ready,
+    historyUndo: h.undo,
+    historyRedo: h.redo
+  }
 }
 
 export interface EditorReplication {

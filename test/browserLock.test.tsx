@@ -65,6 +65,7 @@ test('a locked Browser shows the unlock card only: no tabs, address, bookmarks, 
 
 test('wrong PIN = one call to the existing Browser unlock, entry cleared and the error shown; the right one unlocks', async () => {
   const tries: unknown[] = []
+  // No stored pinLength: legacy ✓/Enter path (auto-submit stays off until length is known).
   api.security = { get: async () => ({ mode: 'pin' }) }
   let answer = { ok: false, error: 'That PIN or password is not right.' }
   await mount(h(BrowserUnlock, { onUnlock: async (s: string) => (tries.push(s), answer) }))
@@ -85,6 +86,59 @@ test('wrong PIN = one call to the existing Browser unlock, entry cleared and the
   assert.equal(doc.querySelector('.keypad'), null, 'password profiles: password field, no keypad')
   assert.ok(doc.querySelector('input[aria-label="Password"]'))
   assert.match(doc.querySelector('button.login-unlock')?.textContent ?? '', /Unlock Browser/)
+  unmount()
+})
+
+test('Browser PIN pad: auto-unlock ON submits at full length; OFF waits for ✓/Enter; ✓ always present; legacy never auto-submits', async () => {
+  const tries: unknown[] = []
+  const key = (k: string): HTMLButtonElement => doc.querySelector(`.keypad button[data-key="${k}"]`) as HTMLButtonElement
+  const type = async (digits: string): Promise<void> => {
+    for (const d of digits) await act(async () => key(d).click())
+  }
+  const field = (): HTMLInputElement => doc.querySelector('#browser-unlock-secret') as HTMLInputElement
+  let answer: { ok: boolean; error?: string } = { ok: false, error: 'That PIN or password is not right.' }
+
+  // ON (default): known length 4 → one Browser unlock call on the 4th digit; wrong → shake + clear (same verify path).
+  api.security = { get: async () => ({ mode: 'pin', pinLength: 4, autoUnlockPin: true }) }
+  await mount(h(BrowserUnlock, { onUnlock: async (s: string) => (tries.push(s), answer) }))
+  assert.ok(key('enter'), '✓ stays on screen with auto-unlock on')
+  assert.equal(doc.querySelectorAll('.pin-dots span').length, 4, 'dots show the known length')
+  await type('123')
+  assert.equal(tries.length, 0, 'nothing before the PIN is complete')
+  await type('4')
+  assert.deepEqual(tries, ['1234'], 'one call at the 4th digit through existing unlock')
+  assert.equal(field().value, '', 'wrong PIN clears')
+  assert.ok(doc.querySelector('.primary-unlock.shake'), 'wrong PIN shakes')
+  assert.match(doc.querySelector('.lock-error')?.textContent ?? '', /not right/)
+  answer = { ok: true }
+  await type('5678')
+  assert.deepEqual(tries, ['1234', '5678'], 'correct PIN auto-unlocks with one more call')
+  unmount()
+
+  // OFF: full length does not submit until ✓; Enter still works; ✓ always present.
+  tries.length = 0
+  answer = { ok: false, error: 'That PIN or password is not right.' }
+  api.security = { get: async () => ({ mode: 'pin', pinLength: 4, autoUnlockPin: false }) }
+  await mount(h(BrowserUnlock, { onUnlock: async (s: string) => (tries.push(s), answer) }))
+  assert.ok(key('enter'), '✓ stays on screen with auto-unlock off')
+  await type('1234')
+  assert.equal(tries.length, 0, 'setting off: no automatic call')
+  await act(async () => key('enter').click())
+  assert.deepEqual(tries, ['1234'], '✓ submits')
+  await type('4321')
+  await act(async () => field().form!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })))
+  assert.deepEqual(tries, ['1234', '4321'], 'Enter submits')
+  unmount()
+
+  // Legacy (no stored length): never auto-submits even with the setting on — ✓ only (limiter never sees intermediate tries).
+  tries.length = 0
+  api.security = { get: async () => ({ mode: 'pin', autoUnlockPin: true }) }
+  await mount(h(BrowserUnlock, { onUnlock: async (s: string) => (tries.push(s), answer) }))
+  await type('12345678')
+  assert.equal(tries.length, 0, 'no length known: never auto-submits')
+  assert.ok(key('enter'), '✓ still present for legacy PINs')
+  await act(async () => key('enter').click())
+  assert.deepEqual(tries, ['12345678'], '✓ still submits the legacy PIN')
   unmount()
 })
 
@@ -128,4 +182,6 @@ test('main: only unlock/lock pass while locked; Security-page data actions never
   assert.match(src, /hooks\.verify\(auth\)/)
   const shared = readSource(new URL('../src/renderer/src/components/LockScreen.tsx', import.meta.url))
   assert.match(shared, /<SecretPad mode=\{state\.mode\} submit=\{submit\}>/)
+  const unlock = readSource(new URL('../src/renderer/src/components/BrowserView.tsx', import.meta.url))
+  assert.match(unlock, /<SecretPad mode=\{mode\} submit=\{submit\} security=\{padSec\}/)
 })

@@ -1,0 +1,29 @@
+# In-app Help
+
+Montage Mirage includes built-in help while you work. Nothing is uploaded; topics and tips stay on this computer.
+
+## Open Help
+
+- Press **F1**, choose **Help → Help**, or click **? Help** in the top bar.
+- The Help panel opens beside your work (Esc closes it). Tabs:
+  - **For this screen** — short tasks and shortcuts for the page you are on, plus **Show me** (a guided highlight of the real controls) and the demo project.
+  - **Guides** — searchable articles for every workspace.
+  - **Shortcuts** — keys for this screen. The full list is still under Help → Keyboard shortcuts.
+
+## What's this?
+
+Point at a control (or focus it with Tab) and press **F1** or **?**. A short card explains that control. Esc or a click elsewhere closes it. If nothing under the pointer has a tip, **?** opens Help on the Shortcuts tab; **F1** opens Help as usual.
+
+## First-use tips
+
+The first time a tool appears, a small tip may point at it. Choose **Got it** (or Esc) to dismiss that tip. Preferences → Help and previews → **Reset first-use tips** shows them again.
+
+## Search in Ctrl K
+
+Press **Ctrl+K** and type a help topic (for example `export` or `protection`). Matching articles appear in a **HELP** group. Choosing one opens Help on that guide.
+
+## Related
+
+- [Keyboard shortcuts](keyboard-shortcuts.md)
+- [Appearance](appearance.md) (Command Search placement)
+- Offline Markdown help under `docs/help/` (this folder) for reading outside the app

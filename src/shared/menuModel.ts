@@ -8,7 +8,7 @@ export type MenuNode =
   | { command: string }
   | { separator: true }
   | { submenu: string; items: MenuNode[] }
-  | { dynamic: 'recent' | 'presets' | 'windows' }
+  | { dynamic: 'recent' | 'presets' | 'windows' | 'undoSteps' | 'redoSteps' }
 
 export interface TopMenu {
   id: string
@@ -49,6 +49,9 @@ export const MENU_MODEL: readonly TopMenu[] = [
     items: [
       c('edit.undo'),
       c('edit.redo'),
+      c('edit.history'),
+      { dynamic: 'undoSteps' },
+      { dynamic: 'redoSteps' },
       SEP,
       c('timeline.duplicate'),
       c('timeline.delete'),
@@ -217,7 +220,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
   {
     id: 'help',
     label: 'Help',
-    items: [c('help.tutorial'), c('help.whatsNew'), c('search.open'), c('help.shortcuts'), c('help.setup'), c('help.replayIntro'), SEP, c('help.checkUpdates'), c('help.reportProblem'), c('help.sendFeedback'), c('help.about')]
+    items: [c('notifications.open'), c('help.tutorial'), c('help.whatsNew'), c('search.open'), c('help.shortcuts'), c('help.setup'), c('help.replayIntro'), SEP, c('help.checkUpdates'), c('help.reportProblem'), c('help.sendFeedback'), c('help.about')]
   }
 ]
 

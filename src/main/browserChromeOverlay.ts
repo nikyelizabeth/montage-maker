@@ -1,21 +1,37 @@
 /**
  * Chrome overlays above the Browser page WebContentsView (FIX-browser-all-bookmarks-overlay).
- * Menus use the OS menu (always above child views). Tooltips/hover cards use a parented
- * transparent bubble window via ipcGuard. Confirms use the OS message box. The page stays visible.
+ * Menus use shared `.menu` HTML in a parented overlay window (UX-browser-window-menus-match-app).
+ * Tooltips/hover cards use a transparent bubble via ipcGuard. Confirms use the OS message box.
+ * The page stays visible.
  */
-import { Menu, dialog, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
-import { createChromeOverlayBubble } from './ipcGuard'
+import { BrowserWindow, dialog } from 'electron'
+import { createChromeOverlayBubble, createChromeOverlayMenu } from './ipcGuard'
 import {
-  overlayAccelerator,
   type OverlayBubbleRequest,
   type OverlayConfirmRequest,
-  type OverlayMenuItem,
   type OverlayMenuRequest,
   type OverlayRequest,
   type OverlayResult
 } from '../shared/browserOverlay'
+import {
+  OVERLAY_MENU_DEFAULT_THEME,
+  OVERLAY_MENU_THEME_KEYS,
+  buildOverlayMenuHtml,
+  estimateOverlayMenuSize,
+  parseOverlayMenuNavigate,
+  type OverlayMenuTheme
+} from '../shared/browserOverlayMenuHtml'
 
 const bubbles = new Map<number, BrowserWindow>()
+const menus = new Map<number, BrowserWindow>()
+/** Bumped on hide/replace so an in-flight theme read does not open a stale menu. */
+const menuEpoch = new Map<number, number>()
+
+function bumpMenuEpoch(hostId: number): number {
+  const n = (menuEpoch.get(hostId) ?? 0) + 1
+  menuEpoch.set(hostId, n)
+  return n
+}
 
 function destroyBubble(hostId: number): void {
   const w = bubbles.get(hostId)
@@ -23,46 +39,143 @@ function destroyBubble(hostId: number): void {
   if (w && !w.isDestroyed()) w.destroy()
 }
 
-function menuTemplate(items: OverlayMenuItem[], pick: (id: string) => void): MenuItemConstructorOptions[] {
-  return items.map((it) => {
-    if (it.separator) return { type: 'separator' }
-    if (it.items?.length) {
-      return {
-        label: it.label,
-        enabled: it.enabled !== false,
-        submenu: menuTemplate(it.items, pick)
-      }
-    }
-    const accel = overlayAccelerator(it.shortcut)
-    const base: MenuItemConstructorOptions = {
-      label: it.label,
-      enabled: it.enabled !== false,
-      ...(accel ? { accelerator: accel } : {}),
-      click: () => pick(it.id)
-    }
-    if (it.checked !== undefined) {
-      return { ...base, type: it.radio ? 'radio' : 'checkbox', checked: !!it.checked }
-    }
-    return base
-  })
+function destroyMenu(hostId: number): void {
+  bumpMenuEpoch(hostId)
+  const w = menus.get(hostId)
+  menus.delete(hostId)
+  if (w && !w.isDestroyed()) w.destroy()
 }
 
-function showMenu(host: BrowserWindow, req: OverlayMenuRequest): Promise<OverlayResult> {
+async function readHostMenuTheme(host: BrowserWindow): Promise<OverlayMenuTheme> {
+  if (host.isDestroyed() || host.webContents.isDestroyed()) return { ...OVERLAY_MENU_DEFAULT_THEME }
+  try {
+    const keys = [...OVERLAY_MENU_THEME_KEYS]
+    const raw = (await host.webContents.executeJavaScript(
+      `(() => {
+        const s = getComputedStyle(document.documentElement);
+        const o = {};
+        for (const k of ${JSON.stringify(keys)}) o[k] = (s.getPropertyValue(k) || '').trim();
+        return o;
+      })()`,
+      true
+    )) as Record<string, string>
+    const out: OverlayMenuTheme = { ...OVERLAY_MENU_DEFAULT_THEME }
+    for (const k of OVERLAY_MENU_THEME_KEYS) {
+      if (raw[k]) out[k] = raw[k]
+    }
+    return out
+  } catch {
+    return { ...OVERLAY_MENU_DEFAULT_THEME }
+  }
+}
+
+function placeOverlayWindow(
+  host: BrowserWindow,
+  x: number,
+  y: number,
+  width: number,
+  height: number
+): { x: number; y: number; width: number; height: number } {
+  const b = host.getContentBounds()
+  const zoom = host.webContents.getZoomFactor()
+  const left = Math.round(b.x + x * zoom)
+  const top = Math.round(b.y + y * zoom)
+  const w = Math.min(width, Math.max(120, Math.round(b.width)))
+  const h = Math.min(height, Math.max(80, Math.round(b.height)))
+  let px = left
+  let py = top
+  if (px + w > b.x + b.width) px = Math.max(b.x, b.x + b.width - w)
+  if (py + h > b.y + b.height) py = Math.max(b.y, b.y + b.height - h)
+  if (px < b.x) px = b.x
+  if (py < b.y) py = b.y
+  return { x: px, y: py, width: w, height: h }
+}
+
+function showSharedMenu(host: BrowserWindow, req: OverlayMenuRequest): Promise<OverlayResult> {
   return new Promise((resolve) => {
-    let chosen: string | null = null
-    const template = menuTemplate(req.items, (id) => {
-      chosen = id
-    })
-    if (!template.length) {
-      resolve({ ok: true, id: null, reason: 'dismiss' })
+    let settled = false
+    let finish: (result: OverlayResult) => void = () => undefined
+    const hostBlur = (): void => {
+      finish({ ok: true, id: null, reason: 'dismiss' })
+    }
+    const hostKey = (_e: Electron.Event, input: Electron.Input): void => {
+      if (input.type === 'keyDown' && input.key === 'Escape') finish({ ok: true, id: null, reason: 'dismiss' })
+    }
+    finish = (result: OverlayResult): void => {
+      if (settled) return
+      settled = true
+      if (!host.isDestroyed()) {
+        host.removeListener('blur', hostBlur)
+        host.webContents.removeListener('before-input-event', hostKey)
+      }
+      destroyMenu(host.id)
+      resolve(result)
+    }
+
+    if (!req.items.length) {
+      finish({ ok: true, id: null, reason: 'dismiss' })
       return
     }
-    Menu.buildFromTemplate(template).popup({
-      window: host,
-      x: Math.round(req.x),
-      y: Math.round(req.y),
-      callback: () => resolve({ ok: true, id: chosen, reason: chosen ? 'select' : 'dismiss' })
-    })
+
+    destroyMenu(host.id)
+    destroyBubble(host.id)
+    const epoch = menuEpoch.get(host.id) ?? 0
+
+    void (async () => {
+      const theme = await readHostMenuTheme(host)
+      if (host.isDestroyed() || menuEpoch.get(host.id) !== epoch) {
+        finish({ ok: true, id: null, reason: 'dismiss' })
+        return
+      }
+      const html = buildOverlayMenuHtml(req.kind, req.items, theme)
+      const size = estimateOverlayMenuSize(req.items)
+      const place = placeOverlayWindow(host, req.x, req.y, size.width, size.height)
+      const w = createChromeOverlayMenu({
+        parent: host,
+        x: place.x,
+        y: place.y,
+        width: place.width,
+        height: place.height,
+        html,
+        onNavigate: (url) => {
+          const act = parseOverlayMenuNavigate(url)
+          if (!act) return
+          if (act.type === 'select') finish({ ok: true, id: act.id, reason: 'select' })
+          else finish({ ok: true, id: null, reason: 'dismiss' })
+        }
+      })
+      menus.set(host.id, w)
+      w.once('blur', () => {
+        setTimeout(() => {
+          if (!settled) finish({ ok: true, id: null, reason: 'dismiss' })
+        }, 50)
+      })
+      w.once('closed', () => {
+        if (menus.get(host.id) === w) menus.delete(host.id)
+        if (!settled) finish({ ok: true, id: null, reason: 'dismiss' })
+      })
+
+      host.on('blur', hostBlur)
+      host.webContents.on('before-input-event', hostKey)
+
+      void w.webContents
+        .executeJavaScript(
+          `(() => {
+            const el = document.getElementById('menu');
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { width: Math.ceil(r.width) + 4, height: Math.ceil(r.height) + 4 };
+          })()`,
+          true
+        )
+        .then((measured: { width: number; height: number } | null) => {
+          if (!measured || w.isDestroyed() || settled) return
+          w.setBounds(placeOverlayWindow(host, req.x, req.y, measured.width, measured.height))
+        })
+        .catch(() => {
+          /* keep estimate; measure may run before first paint */
+        })
+    })()
   })
 }
 
@@ -107,6 +220,7 @@ function showBubble(host: BrowserWindow, req: OverlayBubbleRequest): OverlayResu
 
 async function showConfirm(host: BrowserWindow, req: OverlayConfirmRequest): Promise<OverlayResult> {
   destroyBubble(host.id)
+  destroyMenu(host.id)
   const confirmLabel = req.confirmLabel?.trim() || 'OK'
   const cancelLabel = req.cancelLabel?.trim() || 'Cancel'
   const r = await dialog.showMessageBox(host, {
@@ -128,20 +242,24 @@ export async function runBrowserChromeOverlay(host: BrowserWindow, raw: OverlayR
   if (host.isDestroyed()) return { ok: true }
   if (raw.action === 'hide') {
     destroyBubble(host.id)
+    destroyMenu(host.id)
     return { ok: true }
   }
-  if (raw.action === 'menu') return showMenu(host, raw)
+  if (raw.action === 'menu') return showSharedMenu(host, raw)
   if (raw.action === 'bubble') return showBubble(host, raw)
   if (raw.action === 'confirm') return showConfirm(host, raw)
   destroyBubble(host.id)
+  destroyMenu(host.id)
   return { ok: true }
 }
 
-/** Drops bubble windows for a host (page closed / rehosted / quit). */
+/** Drops bubble/menu windows for a host (page closed / rehosted / quit). */
 export function clearBrowserChromeOverlay(hostId: number): void {
   destroyBubble(hostId)
+  destroyMenu(hostId)
 }
 
 export function clearAllBrowserChromeOverlays(): void {
   for (const id of [...bubbles.keys()]) destroyBubble(id)
+  for (const id of [...menus.keys()]) destroyMenu(id)
 }

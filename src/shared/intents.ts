@@ -16,6 +16,7 @@ export type Intent =
   | { kind: 'ops'; id: number; baseRev: number; batch: Batch }
   | { kind: 'undo'; id: number; baseRev: number }
   | { kind: 'redo'; id: number; baseRev: number }
+  | { kind: 'jump'; id: number; baseRev: number; stepId: number }
 
 export type IntentResult = { ok: true } | { ok: false; reason: 'stale' | 'invalid' | 'failed' }
 
@@ -32,6 +33,7 @@ export function parseIntent(raw: unknown): Intent | null {
   const r = raw as Record<string, unknown>
   if (!isInt(r.id) || !isInt(r.baseRev)) return null
   if (r.kind === 'undo' || r.kind === 'redo') return { kind: r.kind, id: r.id, baseRev: r.baseRev }
+  if (r.kind === 'jump') return isInt(r.stepId) ? { kind: 'jump', id: r.id, baseRev: r.baseRev, stepId: r.stepId } : null
   if (r.kind === 'ops') {
     const b = parseBatch(r.batch)
     return b.ok ? { kind: 'ops', id: r.id, baseRev: r.baseRev, batch: b.batch } : null
@@ -63,6 +65,7 @@ export interface IntentTarget {
   edit(label: string, recipe: (d: Draft<Project>) => void, opts: { coalesce?: string }): void
   undo(): void
   redo(): void
+  jumpTo?(stepId: number): void
   /** Runs an operation batch as a view's action (source 'view', never 'assistant'); the editor re-plans it. */
   ops?(batch: Batch): IntentResult
   applyPatches(d: Draft<Project>, patches: Patch[]): void
@@ -77,7 +80,10 @@ export function runIntent(raw: unknown, t: IntentTarget): IntentResult {
     if (intent.kind === 'ops') return t.ops ? t.ops(intent.batch) : { ok: false, reason: 'invalid' }
     if (intent.kind === 'undo') t.undo()
     else if (intent.kind === 'redo') t.redo()
-    else {
+    else if (intent.kind === 'jump') {
+      if (!t.jumpTo) return { ok: false, reason: 'invalid' }
+      t.jumpTo(intent.stepId)
+    } else {
       const patches = intent.patches
       t.edit(intent.label, (d) => t.applyPatches(d, patches), intent.coalesce ? { coalesce: intent.coalesce } : {})
     }
@@ -164,6 +170,16 @@ export class ViewClient {
 
   redo(): boolean {
     return this.step('redo')
+  }
+
+  /** Jump the shared undo history to `stepId` (History panel / Edit menu). */
+  jumpTo(stepId: number): boolean {
+    const s = this.replica.state
+    if (!s || this.waiting) return false
+    const known = s.historyUndo.some((h) => h.id === stepId) || s.historyRedo.some((h) => h.id === stepId)
+    if (!known) return false
+    this.io.sendIntent({ kind: 'jump', id: this.nextId++, baseRev: this.replica.rev, stepId })
+    return true
   }
 
   private step(kind: 'undo' | 'redo'): boolean {
