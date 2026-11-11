@@ -101,6 +101,7 @@ test('empty background menu: Remove / Reset appear only when a background is set
   })
   assert.ok(!empty.some((i) => i.id === 'remove' || i.id === 'reset'))
   assert.ok(empty.find((i) => i.id === 'rename')?.disabled)
+  assert.equal(empty.find((i) => i.id === 'rename')?.title, 'Right-click a background layer to rename it')
   const withBg = buildEmptyBgMenuSpec({
     layers,
     index: 1,

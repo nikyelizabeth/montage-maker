@@ -140,7 +140,7 @@ export function buildEmptyBgMenuSpec(st: EmptyBgMenuState): EmptyBgMenuItemSpec[
       id: 'rename',
       label: 'Rename background…',
       disabled: !hasBg,
-      title: hasBg ? `Rename “${renameLabel}”` : 'Add a background first'
+      title: hasBg ? `Rename “${renameLabel}”` : 'Right-click a background layer to rename it'
     },
     { id: 'sep1', label: '', separator: true },
     {
