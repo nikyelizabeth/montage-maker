@@ -78,6 +78,8 @@ Windows WASAPI has recorded service tests. ASIO is not enabled in the builds you
 
 ![The ASIO fallback notice with Use WASAPI, the channel rows and Driver settings… (internal build)](images/asio-fallback-notice.png)
 
+ASIO® is a registered trademark of Steinberg Media Technologies GmbH.
+
 Do not assume the label of another backend means it ships here. Physical MIDI timing/loopback and macOS/Linux are untested. Driver acceptance of a reset is not proof a physical synth received it. There is no automatic reconnect or silent port fallback; reconnect deliberately after device/lock changes.
 
 Protected preferences are encrypted and real ports close at lock/decoy transitions. A locked profile cannot use real-profile MIDI settings. If no device appears, verify OS availability and Refresh; do not install a driver or accept a licence just to dismiss an error without the owner's normal setup decision. Device setup does not complete MIDI instrument/piano-roll features.

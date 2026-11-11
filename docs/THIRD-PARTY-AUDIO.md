@@ -18,6 +18,9 @@ Living list for the DAW work. Source for all rows: `planning/roadmap/AUDIO-LICEN
 
 Transitive dependencies of the chosen option (JUCE service): VST3 SDK (MIT); optional ASIO SDK (pending); operating-system libraries (WASAPI/MM on Windows; CoreAudio/CoreMIDI on macOS; ALSA, optionally JACK, on Linux). Versions are filled in when B1 vendors the sources. Audio encoders (MP3, AAC, FLAC) are not decided and not listed.
 
+## ASIO notices (prepared, off)
+ASIO SDK 2.3.4 is internal-test only and git-ignored (`MM_ASIO_SDK_DIR`); release builds keep `JUCE_ASIO=0` until `planning/legal/ASIO-EXECUTED` exists. Required trademark attribution, logo placement and the ship checklist are in `docs/legal/ASIO-NOTICES.md`; the attribution and logo appear only in ASIO-enabled builds. Update this note to the executed agreement when ASIO ships.
+
 ## Vendored and toolchain (DAW-B1b, 2026-11-04)
 - **JUCE 9.0.5**, vendored at `native/third_party/JUCE` (owner's download; see its `VENDORED.txt`, `LICENSE.md`, `JUCE.spdx.json`). Starter tier (free while revenue < $20,000); nothing bought. Modules linked by `native/audio-service`: juce_core, juce_events, juce_audio_basics, juce_audio_devices (WASAPI shared; DirectSound, ASIO, web browser, curl, MP3 disabled).
 - **Toolchain on the dev machine:** CMake 4.4.5; Visual Studio 17 2022 Build Tools, MSVC 19.38.33133 (cl.exe 14.38.33130), Windows SDK 10.0.22621.0. CMake's Visual Studio generator finds MSVC itself.
