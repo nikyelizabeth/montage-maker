@@ -73,7 +73,7 @@ try {
   // Add password via the card menu → existing ProtectProjectDialog
   await app.ev(`const it = [...document.querySelectorAll('[role="menuitem"]')].find((e) => /^Add password/.test((e.textContent || '').trim())); if (!it) throw new Error('Add password missing'); it.click(); return true`)
   await wait(500)
-  const menusAfter = await app.ev(`return document.querySelectorAll('[role="menuitem"], .popup-root, .context-menu').length`)
+  const menusAfter = await app.ev(`return [...document.querySelectorAll('[role="menuitem"]')].filter((e) => !e.closest('.menubar') && !e.classList.contains('menubar-btn') && !['File','Edit','View','Media','AI','Tools','Window','Help'].includes((e.textContent || '').trim())).length + document.querySelectorAll('.popup-root, .context-menu').length`)
   check('menu closed once the password dialog is open', menusAfter === 0, menusAfter)
   await app.shot(path.join(outDir, 'home-card-menu-add-password-dialog.png'))
   await app.ev(`

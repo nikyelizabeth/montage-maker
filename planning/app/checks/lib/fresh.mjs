@@ -330,8 +330,13 @@ return !!(window.__mmPreview?.project?.music || document.querySelector('[data-te
         })
       }
       // The base is the small legacy project (8 photos), which the app opens and upgrades; the spec replaces its content.
-      const base = path.join(tm, 'f1.montage.json')
-      if (!existsSync(base)) throw new Error(`Base project missing: ${base}`)
+      // Work on a COPY in the temp folder, so a check that protects/renames/saves can never alter the shared fixture (CURRENT-RULES 2026-11-10).
+      const shared = path.join(tm, 'f1.montage.json')
+      if (!existsSync(shared)) throw new Error(`Base project missing: ${shared}`)
+      const baseDir = path.join(work, 'base')
+      mkdirSync(baseDir, { recursive: true })
+      const base = path.join(baseDir, 'f1.montage.json')
+      writeFileSync(base, readFileSync(shared))
       kill()
       await wait(500)
       launch(base)

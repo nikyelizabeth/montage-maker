@@ -1,43 +1,46 @@
 ﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: see CODEX-LOG FIX-mixer-fader-alignment-overflow line
-Done: thumb overflow fix (Strip.tsx + styles.css), red M mute (strip + drawer), static test
-Next action: follow-up planning/queue/3554n1-FIX-mixer-fader-alignment-overflow-b.md (harness shots/rect test, Music Video full mixer = shared Mixer)
+Last commit: (this commit) FIX-UX-home-card-menu-password-and-rename-review-followup
+Done: harness fixed + 14/14, shots read, full npm test green, UIREVIEW queued
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+
+Status: done
 Model: sonnet
-Id: FIX-mixer-fader-alignment-overflow
-Release: next private build (owner bug report 2026-11-10 15:53, dev build 1.6.9-dev.3)
-Requested: 2026-11-10 15:56
+Id: FIX-UX-home-card-menu-password-and-rename-review-followup
+Release: next
 Lane: A
-Size: small
+Size: medium
 Depends: none
-Owns: master strip, Combined (Music Video) page strips/sliders and their CSS, mixer view / channel strip / fader components and their CSS (Mix view, MixerStrip*, Fader*), tests, test/ui/baselines (mixer only), planning/reports
-Must-not-touch: audio engine, gain/pan math, automation data
+Owns: src/renderer/src/components/homeCardMenu.ts, src/renderer/src/components/HubRecentCard.tsx, src/renderer/src/components/HubView.tsx, src/renderer/src/App.tsx, src/renderer/src/styles.css, test/homeCardMenu.test.ts, test/hubRecentActions.test.ts, planning/app/checks/ux-home-card-menu-password.mjs, docs/MAP.md, planning/reports/FIX-UX-home-card-menu-password-and-rename-review.md
 
-# Goal (owner's words)
-"On the mixer page some of the drag bars are not aligned properly and dip below the page and the box they are in."
+## Goal
+Finish everything the report planning/reports/FIX-UX-home-card-menu-password-and-rename-review.md lists as deferred, not started, follow-up, needs owner or untested (report Result: partial). Created automatically by the runner after the original task stopped making progress.
 
-## Checkpoints
-1. Shots of the mixer at 1366x768, 1920x1080 and a short window (e.g. 1366x620), 100/125/150% scale, light + mirage, with 4, 16 and 40 strips; mark every fader/slider (channel faders, send levels, pan, master) whose track or thumb extends outside its strip or the page, or sits misaligned with its neighbours.
-2. Fix the layout so every fader track and thumb stays inside its strip at all sizes: strips use a fixed header/footer + flexible fader area (min-height:0 on flex children, no fixed pixel heights that exceed the container), all faders in a row share the same top/bottom baseline, thumbs clamp to the track ends, the 0 dB mark lines up across strips. When the window is too short, the fader area shrinks (down to a minimum), then the mixer scrolls â€” never clips below the page.
-3. Layout test: for each size above, assert every fader thumb/track rect is inside its strip rect and the viewport, and all channel faders share top/bottom within 1 px. typecheck, full npm test; before/after shots in planning/reports/FIX-mixer-fader-alignment-overflow.md.
+## Standing decision rule (owner 2026-11-07, final)
+Do NOT stop with needs owner for design choices: pick the safest in-scope option (CURRENT-RULES Decisions), record it as a Codex decision and continue. Replace manual/hardware checks with automated checks where possible; label the rest hardware unverified (not a blocker). Only a purchase, licence, legal or credential item may be skipped: add a planning/roadmap/DEFERRED-FEATURES.md row for it. If more remains when you finish, write the next follow-up queue file yourself (see CURRENT-RULES) and set Status: done.
 
-## Owner addition 2026-11-10 19:42 (dev-5 â€” still wrong)
-"Master slider bars still not right; on the audio tracks and on Music Video the sliders dip below the container and the screen."
-Extend scope: the **master** fader/slider, the **per-track volume/pan sliders in audio track headers** (Music page arrangement) and the **Music Video (Combined) page** strips/sliders â€” not only the Mixer page. Add these views to the checkpoint-1 screenshot matrix and to the layout test (every slider rect inside its container and the viewport). Owns extended to the track-header slider components, master strip, and the Combined page mixer/strip CSS.
+## Source report
+# FIX-UX-home-card-menu-password-and-rename-review
+Agent: claude
+Result: partial
 
-## Owner correction 2026-11-10 19:43
-"I am only talking about the strips." Scope = the **channel strips** (mixer-style strips with faders) wherever they appear: track strips, the **master strip**, on the Mixer view, the Music page and the Music Video (Combined) page. Do NOT change the per-track volume/pan sliders in the track headers (ignore that part of the 19:42 addition).
+## What
+- Fix 1: removed `title` tooltips from every Home card menu row (`homeCardMenu.ts`); the hover tip can no longer cover rows below. Unit test added (`no menu row has a tooltip`).
+- Fix 2: audited the close path: `Popup.choose` calls `onClose('select')` before `onSelect`, and `Menu.close` sets `open=false`, so the menu unmounts when a dialog-launching item is chosen. No code change was needed there. The check now asserts no menu/popup remains after clicking Add passwordâ€¦ and shoots the dialog.
 
-## Owner addition 2026-11-10 19:44
-"The full mixer on the Music Video page should look like the Music page as well." The Combined (Music Video) page's full mixer must use the SAME mixer component and layout as the Music page mixer (same strips, master strip, meters, sends/inserts sections, spacing, colours) â€” one shared component, not a second implementation. Video-specific additions (if any) go in an extra section, never a different strip design. Add side-by-side shots (Music page mixer vs Music Video page mixer, same project) to the report; a test asserts both pages render the shared mixer component.
+## Tests
+- `npm run typecheck`: clean.
+- `node --import ./test/ts-hooks.mjs --test test/homeCardMenu.test.ts test/hubRecentActions.test.ts`: 12 pass / 0 fail before the new test was added (the new test was not re-run in isolation after the edit).
+- Harness `ux-home-card-menu-password.mjs`: BLOCKED, 0/1: `The base project did not open` with an "Unlock / Forgot the password?" dialog. Cause: the gitignored fixture `planning/spikes/tm/f1.montage.json` is password-protected (contains kdf/salt), left that way by an earlier run. `f1-project.json` there is only a media fragment, so I could not rebuild it safely.
+- No screenshots were taken; the two differences are not yet verified visually. Full `npm test` not run (no CSS change).
 
-## Owner addition 2026-11-10 21:14 â€” mute button style
-"On the Music Video studio mixer strip, the mute button for video audio is yellow when muted. I don't like that â€” a better-looking version, maybe the M turns red."
-Strip **Mute** buttons (all strips, incl. the video-audio strip and master if it has one, on Mixer / Music / Music Video â€” same shared strip component): a compact rounded button labelled **M**; off = neutral (subtle outline, normal text colour); **on = the M turns red** (red text + a soft red tint/border, theme-token based, readable in light + mirage + high contrast; no yellow fill). Solo stays visually distinct (its own colour, e.g. the accent), so M and S are never confused. Add aria-pressed + tooltip "Mute (M)". Include mute on/off in the strip screenshots.
+## Manager
+- Manager: restore `planning/spikes/tm/f1.montage.json` to the plain legacy 8-photo project (agents cannot delete or replace it safely). Consider making the check never write to the shared fixture.
+- Then re-run the check, Read both shots, run the full `npm test`, and queue `3481a10b1b-UIREVIEW-UX-home-card-menu-password-and-rename` (Opus, last round per the cap; not queued by me because the lane-B queue is off limits and the fix is not yet visually proven).
 
-## Owner report 2026-11-10 21:43 (dev-7)
-"Also full mixer still doesn't look right on music video section." The Music Video studio full mixer must look identical to the Music studio full mixer: same strip component, widths, fader/meter layout, knobs, buttons, master strip, spacing, colours (red "M" mute). Reuse the Music mixer component rather than a separate copy. Proof required: side-by-side screenshots of both full mixers at the same window size from the real app (harness), plus a test that both studios render the same mixer component. Do not mark done on code reading alone.
+
+## Manager 2026-11-10 22:40
+Fixture restored: planning/spikes/tm/f1.montage.json is the plain 8-photo project again (copied from f1-project.json; the protected copy was moved to planning/_to_delete). Re-run planning/app/checks/ux-home-card-menu-password.mjs, Read both shots, run the full npm test, then queue 3481a10b1b UIREVIEW in queue/ (lane A, Opus). Change the check to copy the fixture into a temp folder before opening it, so a password test can never protect the shared fixture again.
