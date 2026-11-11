@@ -8,7 +8,8 @@ import { readAppJson, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
 import { CPU_ENCODER, type CodecTest, type EncoderRef, type GpuInfo, type GpuVendor, type HardwareInfo } from '../shared/perf'
 import { codecEncoders, EXPORT_FORMATS, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
-import { audioOut, containerArgs, formatEncodeArgs, PROBE_NAMES, qsvDeviceArgs, setAv1CpuEncoder } from './encoders'
+import { audioOut, av1CpuOrder, containerArgs, formatEncodeArgs, getAv1CpuEncoder, pickAv1CpuEncoder, PROBE_NAMES, qsvDeviceArgs, setAv1CpuEncoder } from './encoders'
+import { parseEncoderList } from '../shared/codecBackends'
 import { defaultAudio, MIX_SOURCE, probeCodec } from '../shared/audioQuality'
 
 /**
@@ -419,11 +420,18 @@ async function runFormatTests(tests: CodecTest[]): Promise<FormatTest[]> {
           tried++
           let r = await formatTest(dir, f, e)
           if (!r.ok && f.video === 'av1' && kind === 'x264') {
-            // No SVT-AV1 in this FFmpeg build: try libaom as the last fallback, and keep SVT-AV1 if that fails too.
-            setAv1CpuEncoder('libaom-av1')
-            const alt = await formatTest(dir, f, e)
-            if (alt.ok) r = alt
-            else setAv1CpuEncoder('libsvtav1')
+            // The preferred CPU AV1 encoder failed: try the next ones the registry lists (and the build contains),
+            // and keep the first choice if none works.
+            const first = getAv1CpuEncoder()
+            for (const alt of av1CpuOrder().filter((n) => n !== first && (!presentEncoders || presentEncoders.has(n)))) {
+              setAv1CpuEncoder(alt)
+              const a = await formatTest(dir, f, e)
+              if (a.ok) {
+                r = a
+                break
+              }
+              setAv1CpuEncoder(first)
+            }
           }
           out.push({ id: formatTestId(f.id, e.testId), format: f.id, encoder: kind, testId: e.testId, device: e.device, ...r })
           update({ formatTests: [...out] })
@@ -440,19 +448,43 @@ async function runFormatTests(tests: CodecTest[]): Promise<FormatTest[]> {
   return out
 }
 
+// ---------- encoder list of the running FFmpeg (backend probe) ----------
+
+/** Encoders inside the running FFmpeg (`ffmpeg -encoders`); null until probed or when the probe failed. */
+let presentEncoders: Set<string> | null = null
+
+/** The running FFmpeg's encoder names, for `resolveBackend({ present })`. null = not probed (trust the profile). */
+export const ffmpegEncoders = (): ReadonlySet<string> | null => presentEncoders
+
+/** Sets the encoder list (probe or cache) and picks the CPU AV1 encoder the build really contains. */
+export function applyEncoderList(list: readonly string[] | null | undefined): void {
+  presentEncoders = list?.length ? new Set(list) : null
+  const av1 = pickAv1CpuEncoder(presentEncoders)
+  if (av1) setAv1CpuEncoder(av1)
+}
+
+async function probeEncoders(): Promise<string[] | null> {
+  const r = await run(FFMPEG, ['-hide_banner', '-encoders'], 10_000)
+  const list = r.code === 0 ? parseEncoderList(r.stdout) : []
+  return list.length ? list : null
+}
+
 /** Runs (or reuses) the export format tests once the encoder tests are known. */
 function startFormatTests(key: string, cached: CacheFile | null, force: boolean): void {
   if (!force && cached?.key === key && cached.formats?.version === FORMAT_TESTS_VERSION) {
+    applyEncoderList(cached.formats.encoders)
     update({ formatTests: cached.formats.tests, formatsTesting: false })
     return
   }
   const tests = info.tests
   formatTesting = (async () => {
     update({ formatTests: [], formatsTesting: true })
+    const encoders = await probeEncoders().catch(() => null)
+    applyEncoderList(encoders)
     const formats = await runFormatTests(tests)
     update({ formatsTesting: false })
     const base: CacheFile = (pendingSave as CacheFile | null) ?? cached ?? { key, testedAt: info.testedAt ?? Date.now(), tests }
-    pendingSave = { ...base, key, formats: { version: FORMAT_TESTS_VERSION, tests: formats } } satisfies CacheFile
+    pendingSave = { ...base, key, formats: { version: FORMAT_TESTS_VERSION, tests: formats, ...(encoders ? { encoders } : {}) } } satisfies CacheFile
     await flushHardwareCache()
   })()
     .catch(() => update({ formatsTesting: false }))
@@ -474,7 +506,8 @@ interface CacheFile {
   key: string
   testedAt: number
   tests: CodecTest[]
-  formats?: { version: number; tests: FormatTest[] }
+  /** `encoders`: the FFmpeg encoder list probed with the format tests (absent in older caches). */
+  formats?: { version: number; tests: FormatTest[]; encoders?: string[] }
 }
 
 /** Detects hardware and runs (or reuses) capability tests. `force` re-tests even when nothing changed. */

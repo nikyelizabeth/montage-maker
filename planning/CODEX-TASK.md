@@ -1,32 +1,35 @@
-﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: see git log (build.mjs tar fix)
-Done: cp1 partial (ffmpeg tarball + extract work; SVT-AV1 download blocked by GitLab 406)
-Next action: manually save SVT-AV1-v1.8.0.tar.gz into artifacts/ffmpeg/src, fill sha256, re-run npm run build:ffmpeg, then cp2-5.
-Failing: build:ffmpeg - missing archive for svt-av1 (HTTP 406 from gitlab.com)
+﻿## STATE (updated 2026-11-10T17:30 by claude-opus)
+Last commit: (this commit) cp2 backend probe
+Done: cp2
+Next action: cp3 public-safe intermediates (render.ts lossless temp + segments -> FFV1 MKV in public-safe only)
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: blocked
-Model: sonnet
-Id: FEATURE-av1-cpu-encoder-build
-Release: next private build (OWNER DECISION 2026-11-10 16:03)
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: ARCH-codec-backends-packaging-and-wiring
+Release: 1.6.11
 Lane: A
-Size: small
-Depends: FEATURE-av1-cpu-encoder (code, tests and docs committed)
-Owns: scripts/ffmpeg/, vendor/ffmpeg (gitignored), artifacts/ffmpeg (gitignored), docs/legal/FFMPEG-COMPLIANCE.md, planning/reports
-Must-not-touch: other codecs' settings, HEVC, packaging identity, src/ (code is done)
+Size: large
+Depends: ARCH-codec-backends-and-build-profiles (cp1 3cb72829 + docs commit), FEATURE-av1-cpu-encoder-build (3495ua, for a real SVT-AV1 binary)
+Owns: src/shared/codecBackends.ts, src/shared/exportFormats.ts, src/main/encoderArgs.ts, src/main/render.ts (intermediate encoder selection only), src/main/hardware.ts (backend probe only), scripts/ffmpeg/, scripts/dist.mjs (profile packaging only), package.json build config, tests, docs/legal/DISTRIBUTION-PROFILES.md, docs/CODEC-LICENSING.md, planning/reports
+Must-not-touch: project/preset format (G4), export defaults in the private profile, release-auto.ps1, UI layout beyond option lists, repo visibility / publishing
 
 # Goal
-Finish checkpoint 2 of FEATURE-av1-cpu-encoder: build FFmpeg 6.1.1 with SVT-AV1 so `libsvtav1` is really in vendor/ffmpeg.
+Finish the remaining parts of ARCH-codec-backends-and-build-profiles (original text: planning/roadmap/tasks/ARCH-codec-backends-and-build-profiles-original.md if saved; otherwise the parent report planning/reports/ARCH-codec-backends-and-build-profiles.md). The registry, resolver, per-OS table, build profile flags, `npm run ffmpeg:audit` and the dist.mjs public-safe gate exist; read docs/legal/DISTRIBUTION-PROFILES.md first.
 
-# Manager decisions already made
-- Code side is committed: `av1CpuArgs` (libsvtav1 preset 8/6, CRF 27/32/37, 10-bit HDR, libaom last fallback), `codecEncoders('av1') = ['x264','nvenc']`, format-test cache version 2.
-- `scripts/ffmpeg/versions.json` pins SVT-AV1 1.8.0 (sha256 still null), `msys2-build.sh` has `build_svt_av1`, `--enable-libsvtav1` is in configureFlags. build.mjs now sends a User-Agent header.
-- The first attempt failed ONLY at download time in the agent session: `ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz` "fetch failed" and `gitlab.com/.../SVT-AV1-v1.8.0.tar.gz` HTTP 406 (even with a User-Agent). Nothing was built.
+# Manager decisions already made (by claude-opus, parent task)
+- Profile names stay `private` (= the task's "internal") and `public-safe` (= "public"), reusing MM_BUILD_PROFILE and exportCodecs().hevcEncode; no rename.
+- Public-safe allow-list = royalty-free + owner-approved only (AV1 SVT/aom, VP9/VP8, Opus, Vorbis, FLAC, PCM, FFV1, PNG, raw/null/subtitle utilities; Linux also h264_nvenc/h264_vaapi/av1_vaapi per owner 16:21). Changes only by owner decision after legal review; registry and scripts/ffmpeg/profiles.json must stay equal (test enforces).
+- Runtime offering is NOT changed by the profile in code: a public binary simply lacks the encoders, so the existing per-format test encodes hide them. Keep it that way unless a public-safe binary exists and shows a gap.
+- Patent/licence columns are engineering status only; no legal conclusions.
 
 ## Checkpoints
-1. Get the two tarballs into `artifacts/ffmpeg/src/` (the manager or a session with network: `ffmpeg-6.1.1.tar.xz` sha256 8684f4b0...f968, and `SVT-AV1-v1.8.0.tar.gz`; if GitLab keeps refusing, use the GitLab API archive URL or a browser download and keep the file name). Fill the svt-av1 `sha256` in versions.json from the download. Done when `npm run build:ffmpeg` reports 12/12 downloads.
-2. `npm run build:ffmpeg` (MSYS2 at C:\msys64) completes; `artifacts/ffmpeg/encoders.txt` lists `libsvtav1` and `ffmpeg -version` contains `montage-mirage`. If SVT-AV1 1.8.0 fails to configure under NASM 3.x, fix msys2-build.sh (e.g. `-DENABLE_NASM=ON`/yasm) without changing other libraries.
-3. `npm run ffmpeg:source` so the corresponding-source archive includes SVT-AV1; copy artifacts/ffmpeg/bin/* to vendor/ffmpeg; refresh lane B's vendor/ffmpeg + artifacts/ffmpeg (manager).
-4. `node --import ./test/ts-hooks.mjs --test test/av1Cpu.test.ts` shows the real-encode test PASSING (not skipped); also check `-forced-idr 1` is accepted by libsvtav1 (forcedIdrArgs adds it for equal-part exports) and, if not, remove libsvtav1 from that regex in src/main/encoderArgs.ts.
-5. Full `npm test`, `npm run typecheck`, report, commit.
+1. Packaging per profile: when MM_BUILD_PROFILE=public-safe, ship `vendor/ffmpeg-public-safe` instead of `vendor/ffmpeg` (electron-builder config override or staging step in dist.mjs) and refuse while `ffmpeg-static`/`ffprobe-static` would be bundled (coordinate with 3514eb). Bake the profile into the packaged app (build-info or define) so `resolveBuildProfile()` works without an env var. Done when a unit test covers the dist profile routing and `npm run ffmpeg:audit -- --profile public-safe vendor/ffmpeg-public-safe` is the gate (real public-safe binary: build it with `npm run build:ffmpeg -- --profile public-safe` if MSYS2 + sources are present; else record as blocked on toolchain).
+2. Backend probe: hardware.ts records the encoder list of the running FFmpeg (`-encoders`, cached with the format tests) and exposes it as `present` for `resolveBackend`; the AV1 CPU fallback uses `av1CpuOrder()` instead of hard-coded names. Done when a test with a fake encoder list picks libaom when libsvtav1 is absent, and the format-test behaviour is unchanged in the private profile.
+3. Public-profile intermediates: in public-safe only, route the lossless temp file (render.ts `libx264 -qp 0`) and montage segments to FFV1 (MKV) per INTERNAL_ENCODER_USES; private output byte-for-byte unchanged (encoder golden test green). Done when a test asserts the public-safe args use ffv1 and the private golden is unchanged, plus one real FFV1 encode/decode round trip on this PC.
+4. Export harness per backend present on this PC: a test that encodes 1 s per implemented backend whose encoder is in `vendor/ffmpeg -encoders` (CPU always, NVENC/QSV/AMF only if their H.264 hardware test passes) and checks ffprobe codec names. Done when it passes here with skips named.
+5. Per-build compliance manifest (mandatory before first public release): `npm run compliance:manifest -- --profile <p>` writes a JSON listing shipped binaries (ffmpeg/ffprobe, Electron ffmpeg.dll, native exes), buildconf, encoders, licences, patent status, distribution permission, evidence links (feed from scripts/sbom.mjs). Fails on an encoder/binary not in the approved allow-list. Done when it runs for private (pass) and for public-safe against today's vendor binary (fail with the list).
+6. Full npm test + build, MAP, report, commit. qa-engineer (sonnet) review at the end (packaging/legal-sensitive).

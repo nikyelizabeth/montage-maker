@@ -106,6 +106,14 @@ export const setAv1CpuEncoder = (name: Av1CpuEncoder): void => {
   av1CpuEncoder = name
 }
 export const getAv1CpuEncoder = (): Av1CpuEncoder => av1CpuEncoder
+/**
+ * The CPU AV1 encoder for the running FFmpeg's encoder list (`ffmpeg -encoders`): the first of `av1CpuOrder()` that is
+ * present; null when none is (the format test then reports AV1 as unavailable). `present` null = not probed: preferred.
+ */
+export function pickAv1CpuEncoder(present: ReadonlySet<string> | null, profile: BuildProfileId = resolveBuildProfile(), os: OsId = HOST_OS): Av1CpuEncoder | null {
+  const order = av1CpuOrder(profile, os)
+  return order.find((n) => !present || present.has(n)) ?? null
+}
 
 /**
  * CPU AV1: SVT-AV1 preset 8 (fast) or 6 (quality), CRF from the quality level, 10-bit for HDR; libaom (cpu-used 6, row-mt)

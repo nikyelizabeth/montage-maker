@@ -191,6 +191,14 @@ export const codecName = (c: BackendCodec): string => CODEC_NAMES[c]
 export const cpuEncoderOrder = (codec: BackendCodec, profile: BuildProfileId, os: OsId): string[] =>
   backendsFor(codec, profile, os).filter((x) => x.encoderKind === 'x264' && x.status === 'implemented' && x.layer === 'core').map((x) => x.encoder)
 
+/**
+ * The first CPU implementation of `codec` that is really present in the running FFmpeg (`present` from `ffmpeg -encoders`).
+ * `present` null = not probed: the preferred one. None present = null (the caller keeps its current choice).
+ */
+export function pickCpuEncoder(codec: BackendCodec, profile: BuildProfileId, os: OsId, present: ReadonlySet<string> | null): string | null {
+  return cpuEncoderOrder(codec, profile, os).find((n) => !present || present.has(n)) ?? null
+}
+
 // ---------- packaging audit ----------
 
 /** Encoder names allowed inside a shipped FFmpeg binary for this profile/OS (implemented or planned). */

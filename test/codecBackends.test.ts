@@ -14,11 +14,12 @@ import {
   configureEncoderName,
   cpuEncoderOrder,
   parseEncoderList,
+  pickCpuEncoder,
   resolveBackend,
   type OsId
 } from '../src/shared/codecBackends'
 import { EXPORT_FORMATS, exportFormat, formatBackends, workflowCategory, WORKFLOW_CATEGORY_LABELS } from '../src/shared/exportFormats'
-import { av1CpuOrder, formatEncodeArgs } from '../src/main/encoderArgs'
+import { av1CpuArgs, av1CpuOrder, formatEncodeArgs, pickAv1CpuEncoder } from '../src/main/encoderArgs'
 import { CPU_ENCODER } from '../src/shared/perf'
 // @ts-expect-error plain .mjs build helper without types
 import * as profilesMjs from '../scripts/ffmpeg/profiles.mjs'
@@ -106,6 +107,20 @@ test('macOS (fake probe): VideoToolbox/AudioToolbox registered as preferred but 
 test('AV1 CPU order comes from the registry (SVT-AV1 then libaom), as before', () => {
   assert.deepEqual(av1CpuOrder('private', 'win'), ['libsvtav1', 'libaom-av1'])
   assert.deepEqual(cpuEncoderOrder('av1', 'public-safe', 'linux'), ['libsvtav1', 'libaom-av1'])
+})
+
+test('backend probe: fake -encoders list without SVT-AV1 picks libaom; unprobed keeps the preferred; none present → null', () => {
+  const list = parseEncoderList(' V....D libx264              libx264 H.264\n V....D libaom-av1           libaom AV1\n A....D aac                  AAC\n')
+  assert.deepEqual(list, [], 'no header line → not parsed (guards against mis-parsing)')
+  const text = 'Encoders:\n V..... = Video\n ------\n V....D libx264              libx264 H.264\n V....D libaom-av1           libaom AV1\n A....D aac                  AAC\n'
+  const present = new Set(parseEncoderList(text))
+  assert.equal(pickAv1CpuEncoder(present, 'private', 'win'), 'libaom-av1')
+  assert.equal(pickCpuEncoder('av1', 'private', 'win', present), 'libaom-av1')
+  assert.equal(pickAv1CpuEncoder(new Set(['libsvtav1', 'libaom-av1']), 'private', 'win'), 'libsvtav1')
+  assert.equal(pickAv1CpuEncoder(null, 'private', 'win'), 'libsvtav1')
+  assert.equal(pickAv1CpuEncoder(new Set(['libx264']), 'private', 'win'), null)
+  // The AV1 args follow the picked encoder.
+  assert.equal(av1CpuArgs({ quality: 'standard', preset: 'medium', threads: 2 }, 'yuv420p', [], 'libaom-av1')[1], 'libaom-av1')
 })
 
 test('workflow categories: labels only', () => {
