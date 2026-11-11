@@ -6306,6 +6306,24 @@ input.narrow {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-5);
 }
+/* "Also make" (3514nbb): extra versions as a plain group of tick boxes under "What to export". */
+.export-also-make {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.export-also-make > legend {
+  float: left;
+  padding: 0;
+  margin-inline-end: var(--space-2);
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
 
 .export-foot-summary {
   flex: 1;

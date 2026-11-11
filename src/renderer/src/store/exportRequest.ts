@@ -1,6 +1,17 @@
 import { useSyncExternalStore } from 'react'
-import type { ExportEstimate } from '../../../shared/estimate'
-import { panelFilesProblem, type ExportRequest, type ExportScope, type PanelFile } from '../../../shared/exportFormats'
+import type { DeliverableVariant, ExportEstimate } from '../../../shared/estimate'
+import {
+  panelFilesProblem,
+  variantProblem,
+  VERSION_720P,
+  VERSION_VERTICAL,
+  versionsProblem,
+  versionSuffix,
+  type ExportRequest,
+  type ExportScope,
+  type PanelFile
+} from '../../../shared/exportFormats'
+import { parseResolution } from '../../../shared/montage/layouts'
 import { partsProblem, type PartSplit } from '../../../shared/parts'
 import type { Project } from '../../../shared/types'
 
@@ -24,9 +35,12 @@ export interface ExportDraft {
   picked: number[] | null
   name: string
   collision: ExportRequest['collision']
+  /** "Also make" (3514nbb): extra versions of the same picture; used only where `versionChoices` allows them. */
+  versions: DeliverableVariant[]
 }
 
 const DEFAULT_DRAFT: ExportDraft = {
+  versions: [],
   scope: 'full',
   range: null,
   split: { mode: 'single', count: 2, over: 'all' },
@@ -95,6 +109,8 @@ export interface ResolvedExport {
   picked: number[]
   rangeOk: boolean
   splitProblem: string | null
+  /** The "Also make" versions this export can make now (empty: the group is hidden). */
+  versionChoices: DeliverableVariant[]
   /** Why this export can't be queued as set up, if it can't. */
   problem: string | null
 }
@@ -114,13 +130,20 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
   const splitFrames = usesRange ? Math.max(0, Math.min(totalFrames, Math.round(range.end * s.fps)) - Math.max(0, Math.round(range.start * s.fps))) : totalFrames
   const splitProblem = equal ? partsProblem(d.split.count, splitFrames) : null
   const chosen = d.scope === 'panels' ? panels.filter((p) => picked.includes(p.panel)) : undefined
+  const [W, H] = parseResolution(s.resolution)
+  const versionChoices = versionsProblem(project, { scope: d.scope, ...(equal ? { split: d.split } : {}) })
+    ? []
+    : [VERSION_720P, VERSION_VERTICAL].filter((v) => !variantProblem(v, W, H))
+  // Choices that no longer apply (a range, several scenes, a smaller size) are kept in the draft but not asked for.
+  const versions = versionChoices.filter((c) => d.versions.some((v) => versionSuffix(v) === versionSuffix(c)))
   const request: ExportRequest = {
     scope: d.scope,
     range: usesRange ? range : undefined,
     panels: chosen,
     name: d.name,
     collision: d.collision,
-    ...(equal ? { split: d.split } : {})
+    ...(equal ? { split: d.split } : {}),
+    ...(versions.length ? { versions } : {})
   }
   const panelProblem = d.scope === 'panels' ? (panelFilesProblem(project) ?? (chosen?.length ? null : 'Choose at least one panel.')) : null
   const problem = !project.media.length
@@ -128,7 +151,7 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
     : usesRange && !rangeOk
       ? `Choose a part between 0 and the end of the montage.`
       : (splitProblem ?? panelProblem)
-  return { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, problem }
+  return { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionChoices, problem }
 }
 
 // ---------- The latest estimate (from the dialog while it is open, otherwise from the toolbar) ----------

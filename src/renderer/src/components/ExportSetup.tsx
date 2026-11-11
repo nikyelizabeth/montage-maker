@@ -18,7 +18,7 @@ import { PlainOutputNote } from './ProtectionDialogs'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 import { editExportDraft, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft, useSharedEstimate } from '../store/exportRequest'
-import type { SpaceStatus } from '../../../shared/estimate'
+import type { DeliverableVariant, SpaceStatus } from '../../../shared/estimate'
 import {
   exportAudio,
   exportFormat,
@@ -30,6 +30,7 @@ import {
   panelFilesProblem,
   qualityDetail,
   resolveExportFormatId,
+  versionSuffix,
   type ExportFormat,
   type ExportRequest,
   type ExportScope,
@@ -52,7 +53,8 @@ import {
   type ProjectShape
 } from '../../../shared/exportGoals'
 import { exportCodecs } from '../../../shared/exportFormats'
-import { Button, ListRow, SegmentedControl } from '../ui'
+import { Button, Checkbox, ListRow, SegmentedControl } from '../ui'
+import { InfoTip } from './InfoTip'
 import { ExportHelp, ExportNormal } from './ExportNormal'
 
 interface Props {
@@ -183,7 +185,31 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const current = availability.get(fmt.id)!
   const shown = offered.filter((f) => f.video !== 'av1' || availability.get(f.id)!.ok || f.id === fmt.id)
 
-  const { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, problem } = resolveExport(project, draft)
+  const { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionChoices, problem } = resolveExport(project, draft)
+  // "Also make" (3514nbb): shown only when this export can make versions; the same group in both views.
+  const versionOn = (v: DeliverableVariant): boolean => draft.versions.some((x) => versionSuffix(x) === versionSuffix(v))
+  const alsoMake =
+    versionChoices.length > 0 ? (
+      <fieldset className="export-also-make" data-testid="export-also-make">
+        <legend>
+          Also make{' '}
+          <InfoTip topic="Also make">
+            More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.
+          </InfoTip>
+        </legend>
+        {versionChoices.map((v) => (
+          <Checkbox
+            key={versionSuffix(v)}
+            testId={`export-also-${v.kind}`}
+            label={v.kind === 'scale' ? `Smaller ${v.height}p copy` : 'Vertical 9:16 crop'}
+            checked={versionOn(v)}
+            onChange={(on) =>
+              editExportDraft({ versions: on ? [...draft.versions.filter((x) => versionSuffix(x) !== versionSuffix(v)), v] : draft.versions.filter((x) => versionSuffix(x) !== versionSuffix(v)) })
+            }
+          />
+        ))}
+      </fieldset>
+    ) : null
   const spans = useMemo(
     () => (equal && !splitProblem ? partSpans(usesRange ? Math.max(0, Math.round(range.start * s.fps)) : 0, usesRange ? Math.round(range.end * s.fps) : totalFrames, split.count) : []),
     [equal, splitProblem, usesRange, range.start, range.end, s.fps, totalFrames, split.count]
@@ -388,6 +414,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                     {scope === 'range' ? 'Choose From/To or parts…' : 'Choose panels…'}
                   </Button>
                 )}
+                {alsoMake}
               </div>
             </section>
             {checks}
@@ -650,6 +677,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
               {s.batchCount > 1 ? ` × ${s.batchCount} videos${s.shuffleEachRender ? ' (videos after the first are shuffled)' : ''}` : ''}
             </p>
           )}
+          {alsoMake}
           {scope === 'range' && (
             <div className="segmented small" role="group" aria-label="One file or equal parts">
               <button className={!equal ? 'active' : ''} title="Exports the From/To range as a single file" onClick={() => setSplit({ ...split, mode: 'single' })}>
