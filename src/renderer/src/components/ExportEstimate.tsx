@@ -28,6 +28,7 @@ interface Props {
 export const STRATEGY_LABELS: Record<ExportStrategy, string> = {
   copy: 'Joined from rendered scenes',
   remux: 'Reused picture',
+  shared: 'Made together',
   full: 'Rendered'
 }
 

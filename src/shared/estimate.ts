@@ -142,8 +142,87 @@ export interface BatchWorkload {
   picture?: 'cached' | 'new'
 }
 
-/** How an output is made (render planner, RENDER-ARCHITECTURE.md §5). */
-export type ExportStrategy = 'copy' | 'remux' | 'full'
+/** How an output is made (render planner, RENDER-ARCHITECTURE.md §5). `shared`: one compose feeds several versions. */
+export type ExportStrategy = 'copy' | 'remux' | 'shared' | 'full'
+
+// ---------- One render, many deliverables (RENDER-ARCHITECTURE.md §4, 3514nb) ----------
+
+/**
+ * What one version of the finished picture changes after the compose: `main` nothing, `scale` a smaller
+ * copy `height` pixels high (width kept to the aspect, even), `vertical` a centred 9:16 crop at full height.
+ */
+export type DeliverableVariant = { kind: 'main' } | { kind: 'scale'; height: number } | { kind: 'vertical' }
+
+/** One output to plan: `source` is the picture before its per-output filter (scene keys, overlays, cut, size, fps). */
+export interface DeliverableSource {
+  source: string
+  /** Protected content: only grouped with other protected outputs of the same picture (never mixed). */
+  protected: boolean
+  /** Encoded on the graphics card: runs alone (session limits), CPU outputs share. */
+  hardware: boolean
+}
+
+/**
+ * Outputs that can be made from one compose, as lists of indexes in the input order (first appearance).
+ * Equal `source` + same protection share; a hardware output is always its own group.
+ */
+export function groupDeliverables(list: readonly DeliverableSource[]): number[][] {
+  const groups: number[][] = []
+  const byKey = new Map<string, number[]>()
+  list.forEach((d, i) => {
+    if (d.hardware) {
+      groups.push([i])
+      return
+    }
+    const key = `${d.protected ? 'p' : 'o'}\n${d.source}`
+    const g = byKey.get(key)
+    if (g) g.push(i)
+    else {
+      const fresh = [i]
+      byKey.set(key, fresh)
+      groups.push(fresh)
+    }
+  })
+  return groups
+}
+
+/** Peak memory (MB) of one shared compose with `n` encoders at `pixels` per frame (measured: 1 -> 1.1 GB, 4 -> 2.2 GB at 1080p). */
+export function sharedMemMB(n: number, pixels: number): number {
+  const per1080 = 1110 + (Math.max(1, n) - 1) * 365
+  return Math.round(per1080 * Math.max(0.25, pixels / (1920 * 1080)))
+}
+
+/** Share only when the estimate fits in 60 % of the free memory; otherwise one after another (today's path). */
+export const shareFits = (n: number, pixels: number, freeMB: number): boolean => n > 1 && sharedMemMB(n, pixels) <= freeMB * 0.6
+
+/** Size of a version of a `W`x`H` picture. */
+export function variantSize(v: DeliverableVariant, W: number, H: number): { width: number; height: number } {
+  const even = (x: number): number => Math.max(2, 2 * Math.round(x / 2))
+  if (v.kind === 'scale') {
+    const h = even(Math.min(H, v.height))
+    return { width: even((W * h) / H), height: h }
+  }
+  if (v.kind === 'vertical') return { width: even(Math.min(W, (H * 9) / 16)), height: H }
+  return { width: W, height: H }
+}
+
+/** The per-output filter (FFmpeg filter chain, '' for none) that turns the composed `W`x`H` picture into this version. */
+export function variantFilter(v: DeliverableVariant, W: number, H: number): string {
+  const { width, height } = variantSize(v, W, H)
+  if (v.kind === 'scale') return width === W && height === H ? '' : `scale=${width}:${height}:flags=bicubic,setsar=1`
+  if (v.kind === 'vertical') return width === W ? '' : `crop=${width}:${height}:${(W - width) >> 1}:0,setsar=1`
+  return ''
+}
+
+/**
+ * Plan for a group of `n` outputs of one picture: `shared` when memory allows, else `full` one after another,
+ * each with one plain sentence for the Export window.
+ */
+export function sharedStrategy(n: number, pixels: number, freeMB: number): { strategy: ExportStrategy; reason: string } {
+  if (n < 2) return { strategy: 'full', reason: 'The picture is new or changed, so the video is rendered.' }
+  if (shareFits(n, pixels, freeMB)) return { strategy: 'shared', reason: `${n} versions are made from one pass over the panels.` }
+  return { strategy: 'full', reason: `The ${n} versions are made one after another: there is not enough free memory to make them together.` }
+}
 
 /**
  * The cheapest way to an identical file and one plain sentence for the Export window:
