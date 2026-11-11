@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-10T23:30 by claude-opus)
-Last commit: (cp3 commit, this one) public-safe package check; cp1 = c4bd5221, cp2 = cba4fb88
-Done: cp1, cp2 (build ok, ffmpeg:audit PASS 20 encoders, compliance:manifest PASS, publicSafeMontage vs vendor/ffmpeg-public-safe 4/4), cp3 (npm run dist:public-safe exit 0, shipped ffmpeg audit PASS, no static binaries, baked public-safe)
-Next action: cp4 — full npm test + npm run build (also restores the private out/ bundle), MAP check, report, qa-engineer (sonnet)
+Last commit: (cp4 commit, this one) report + MAP; cp1 = c4bd5221, cp2 = cba4fb88, cp3 = 2ed3ea76
+Done: cp1, cp2, cp3, cp4 (full 3658/3653 pass/0 fail/5 skip, build ok, MAP regenerated, QA ready no blockers)
+Next action: none — task done
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: c4bd5221, cba4fb88, 2ed3ea76 + final report commit
 Model: opus
 Agents: claude-opus
 Id: ARCH-codec-public-safe-binary-and-estimates

@@ -1,11 +1,11 @@
-# CODEX-REPORT: UIREVIEW-UX-login-keypad-iphone-style-2
+# CODEX-REPORT: ARCH-codec-public-safe-binary-and-estimates
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/UIREVIEW-UX-login-keypad-iphone-style-2.md
+Full report: planning/reports/ARCH-codec-public-safe-binary-and-estimates.md
 
-Journey: unlock (picker → profile click → keypad → wrong PIN → retry) passing; no product code changed.
-Verdict: PASS (0 high, 0 medium, 9 low). All 4 medium findings of the first review are fixed (message position, keyboard-only ring, distinct pill labels, all 7 themes readable).
-Follow-up: planning/queue-hold/3495b1b-POLISH-v5-login-keypad.md (visual polish v5; no fix task, review-loop cap).
-Also committed: the manager's one-line SVT-AV1 cmake fix in scripts/ffmpeg/msys2-build.sh, unchanged.
-Tests: none run (review only).
+Journey: unchanged; the private profile has no output, path, cache or estimate change.
+- cp1 c4bd5221: FFV1 segment priors are 8 bits/px in public-safe, with their own learned key `segbytes|ffv1|<enc>`. Private is byte-identical.
+- cp2 cba4fb88: SVT-AV1 sha256 pinned and verified against all 12 cached archives. A real public-safe FFmpeg was built: ffmpeg:audit PASS (20 encoders), compliance:manifest PASS, and the montage tests pass against it.
+- cp3 2ed3ea76: `npm run dist:public-safe` (Dev identity, `--publish never`). The shipped FFmpeg passes the audit, no static FFmpeg binary is inside, and the profile is baked. Nothing was published.
+- cp4: full npm test 3658 tests / 3653 pass / 0 fail / 5 skip; typecheck clean; build ok; MAP regenerated. qa-engineer (sonnet): ready, no blockers, low test gaps deferred (listed in the report).
