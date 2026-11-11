@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) cp1 segment container per profile
-Done: 1
-Next action: cp2 real public-safe montage through the render path (MM_BUILD_PROFILE=public-safe, AV1/WebM, segments FFV1 .mov)
+Last commit: (this commit) cp2 real public-safe montage (47aa8712 = cp1)
+Done: 1, 2
+Next action: cp3 check artifacts/ffmpeg/src for SVT-AV1; if absent record blocked (cp4 skipped), then cp5 full test/build/MAP/report/QA
 Failing: none
 Files in progress (uncommitted): none
 
