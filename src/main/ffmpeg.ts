@@ -12,9 +12,7 @@ import { localArgs, localFile } from './protectedPaths'
 import { getRole, workFolderName } from './profileContext'
 import { gifDuration } from '../shared/stillGif'
 import { isVfr } from '../shared/player'
-
-// Binaries can't execute from inside an asar archive.
-const unpacked = (p: string): string => p.replace('app.asar', 'app.asar.unpacked')
+import { chooseTool } from '../shared/toolResolve'
 
 /** Prefer self-built GPL FFmpeg (3495f2); fall back to npm static packages. */
 export function resolveTool(kind: 'ffmpeg' | 'ffprobe'): string {
@@ -29,11 +27,8 @@ export function resolveTool(kind: 'ffmpeg' | 'ffprobe'): string {
   }
   candidates.push(path.join(process.cwd(), 'vendor', 'ffmpeg', exe))
   candidates.push(path.join(process.cwd(), 'artifacts', 'ffmpeg', 'bin', exe))
-  for (const c of candidates) {
-    if (existsSync(c)) return c
-  }
-  if (kind === 'ffmpeg') return unpacked(ffmpegStatic as unknown as string)
-  return unpacked(ffprobeStatic.path)
+  const fallback = kind === 'ffmpeg' ? (ffmpegStatic as unknown as string) : ffprobeStatic.path
+  return chooseTool(kind, candidates, existsSync, fallback)
 }
 
 export const FFMPEG = resolveTool('ffmpeg')

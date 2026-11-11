@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { findStrayFfmpeg } from './dist-tree-check.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const readJson = (p) => {
@@ -56,6 +57,14 @@ if (existsSync(depsDoc)) {
     }
   } else console.log('(no "Checked advisories" section in docs/DEPENDENCIES.md)')
 } else console.log('(docs/DEPENDENCIES.md missing)')
+
+console.log('\n== Packaged tree: no npm ffmpeg/ffprobe binaries ==')
+const stray = findStrayFfmpeg(join(root, 'dist', 'win-unpacked'))
+if (stray.length > 0) {
+  for (const s of stray) console.log(`FAIL: shipped ${s}`)
+  process.exit(1)
+}
+console.log('OK: none in dist/win-unpacked (or no dist built)')
 
 console.log('\n== npm audit --omit=dev ==')
 const r = spawnSync('npm audit --omit=dev --json', { cwd: root, shell: true, encoding: 'utf8' })
