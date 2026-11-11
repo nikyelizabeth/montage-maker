@@ -75,6 +75,12 @@ function controller(): { c: DeviceController } | { error: string } {
     ctl = new DeviceController(svc, 'JUCE native service')
     // DAW-ASIO2 §9: an ASIO driver that disappears falls back to WASAPI, but never while a take is open.
     ctl.allowAutoFallback = () => !rec?.hasOpenTake
+    // DAW-ASIO2c §5: never measure during an open take; results live in the profile's app files (encrypted with it).
+    ctl.allowMeasure = () => !rec?.hasOpenTake
+    ctl.roundTripStore = {
+      read: async () => (await readAppJson<{ roundTrips?: unknown }>('audioroundtrips'))?.roundTrips ?? null,
+      write: (list) => writeAppJson('audioroundtrips', { formatVersion: 1, roundTrips: list })
+    }
     ctl.onState = (s) => broadcast('audio:state', s)
   }
   return { c: ctl }
@@ -519,6 +525,12 @@ export function registerAudioIpc(handle: Handle): void {
     if (rec?.hasOpenTake) return takeOpen
     return c.controlPanel()
   }))
+  // DAW-ASIO2c §5: "Measure round trip…" and the stored results (the renderer shows Measured / Reported / not measured).
+  handle('audio:measureRoundTrip', wrap(async (c) => {
+    if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring the round trip.' }
+    await switcher?.whenIdle()
+    return c.measureRoundTrip()
+  }))
   // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
   // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.
   // DAW-D18b: `{ realtime: true }` opens the paced null clock instead (runs at wall time, same test inputs) for busy-UI capture soaks.
@@ -554,7 +566,7 @@ export function registerAudioIpc(handle: Handle): void {
       const r = await c.resolveSaved(saved)
       if (!r.ok) return r
       const backends = await c.backends()
-      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState(), bufferNotice: switcher?.lastNotice ?? null }
+      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState(), bufferNotice: switcher?.lastNotice ?? null, roundTrips: await c.roundTrips() }
     })
   )
   // The saved choice alone, for a new music project's sample rate. Reads one file; the engine is not started and no device is listed.

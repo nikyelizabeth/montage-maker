@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11T00:00 by claude-opus)
-Last commit: (this commit) DAW-ASIO2c cp1
-Done: cp1 (native measureRoundTrip v10 + null loopback hook, exact 0/37/480); cp5 native+TS validation part (outputChannelStart, outputPair mask, fake-device test)
-Next action: cp2 main `audio:measureRoundTrip` + storage in profile settings, then cp3 compensation, cp4 UI, cp5 UI select
+Last commit: (this commit) DAW-ASIO2c cp2 (cp1 = b47aab03)
+Done: cp1 (native measureRoundTrip v10 + null loopback hook, exact 0/37/480); cp2 (DeviceController.measureRoundTrip, profile app file `audioroundtrips`, IPC audio:measureRoundTrip, setup reply carries roundTrips); cp5 native+TS validation part (outputChannelStart, outputPair mask, fake-device test)
+Next action: cp3 compensation source in recording.ts (Measured/Reported label), cp4 UI, cp5 UI select
 Failing: none
 Files in progress (uncommitted): none
 

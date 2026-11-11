@@ -22,6 +22,7 @@ import {
   parseChannelNames
 } from '../shared/audioDevices'
 import type { AudioRequest } from '../shared/audioProtocol'
+import { findMeasured, findRoundTrip, makeImpulse, normalizeRoundTrips, storeRoundTrip, type MeasuredRoundTrip, type RoundTripKey } from '../shared/audioRoundTrip'
 import type { AudioService } from './audioService'
 
 type Svc = Pick<AudioService, 'ensureStarted' | 'request' | 'status'>
@@ -61,6 +62,32 @@ export function parseDeviceList(v: unknown): DeviceList | null {
   if (!isPlain(v) || !isBackendId(v['backend'])) return null
   const each = (x: unknown): DeviceInfo[] => (Array.isArray(x) ? x.map(parseDevice).filter((d): d is DeviceInfo => d !== null).slice(0, 64) : [])
   return { backend: v['backend'], outputs: each(v['outputs']), inputs: each(v['inputs']) }
+}
+
+/** Shown when the recording holds no clear copy of the impulse (no cable, monitoring feedback, too quiet). */
+export const NO_LOOPBACK_MESSAGE = 'No loopback signal found. Connect output 1 to input 1 and try again.'
+
+const MAX_ROUND_TRIP_FRAMES = 192_000 + 64 + 4096
+
+/** Reassembles the base64 float32 chunks of a `measureRoundTrip` recording; null on any inconsistency (untrusted reply). */
+export function readRoundTripChunks(first: Record<string, unknown>): { samples: Float32Array; next: number | null; add: (r: Record<string, unknown>) => boolean } | null {
+  const total = first['frames']
+  if (typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > MAX_ROUND_TRIP_FRAMES) return null
+  const samples = new Float32Array(total)
+  const state = { samples, next: 0 as number | null, add: (r: Record<string, unknown>): boolean => {
+    const off = r['offset'], n = r['count'], data = r['data']
+    if (r['frames'] !== total || off !== state.next || typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 8000 || (off as number) + n > total || typeof data !== 'string') return false
+    const bytes = Buffer.from(data, 'base64')
+    if (bytes.length !== n * 4) return false
+    for (let i = 0; i < n; i++) {
+      const v = bytes.readFloatLE(i * 4)
+      if (!Number.isFinite(v)) return false
+      samples[(off as number) + i] = v
+    }
+    state.next = (off as number) + n >= total ? null : (off as number) + n
+    return true
+  } }
+  return state.add(first) ? state : null
 }
 
 export class DeviceController {
@@ -139,14 +166,14 @@ export class DeviceController {
     const listed = this.lists.get(rawObj['backend'] as never)?.outputs.find((d) => d.id === rawObj['outputId'])?.bufferSizes
     const c = validateChoice(raw, listed)
     if (!c.ok) return fail(c.error)
-    const { backend, outputId, inputId, sampleRate, bufferFrames } = c.value
+    const { backend, outputId, inputId, sampleRate, bufferFrames, outputChannelStart } = c.value
     // A driver that crashed the engine in this session is not loaded again (the service restarts after a crash).
     if (backend === 'asio' && this.crashedAsio.has(outputId)) {
       const fb = await this.fallbackFromAsio(c.value, 'this ASIO driver stopped the audio engine earlier in this session')
       if (fb) return fb
       return fail('This ASIO driver stopped the audio engine earlier in this session; choose another driver or WASAPI.')
     }
-    const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames })
+    const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames, ...(outputChannelStart ? { outputChannelStart } : {}) })
     if (!r.ok) {
       if (backend === 'asio' && /engine stopped/i.test(r.error)) this.crashedAsio.add(outputId)
       if (backend === 'asio' && asioErrorFallsBack(r.error)) {
@@ -197,6 +224,48 @@ export class DeviceController {
     if (!r.ok) return r
     this.current = parseDeviceState(r.value)
     return { ok: true, value: this.current }
+  }
+
+  // ---- DAW-ASIO2c §5: measured round trip ----
+  /** Profile storage for measured round trips (main wires it to the profile's `audioroundtrips` app file). */
+  roundTripStore: { read: () => Promise<unknown>; write: (list: MeasuredRoundTrip[]) => Promise<void> } | null = null
+  /** Main sets this: false while a take is open (a measurement plays a click and records input 1). */
+  allowMeasure: () => boolean = () => true
+
+  /** The key of the open device's setup, or null when no device is open. */
+  roundTripKeyNow(): RoundTripKey | null {
+    const s = this.current
+    if (s.state !== 'open' || !s.backend || !s.outputId || !s.sampleRate || !s.bufferFrames) return null
+    return { backend: s.backend, driver: s.outputId, bufferFrames: s.bufferFrames, sampleRate: s.sampleRate }
+  }
+
+  async roundTrips(): Promise<MeasuredRoundTrip[]> {
+    return normalizeRoundTrips(this.roundTripStore ? await this.roundTripStore.read().catch(() => null) : null)
+  }
+
+  /**
+   * Plays the impulse once on output 1 + 2, records input 1 (service), finds the impulse in the recording (findRoundTrip) and
+   * stores the result for this backend + driver + buffer + rate. A failed measurement stores nothing.
+   */
+  async measureRoundTrip(now = new Date()): Promise<Result<MeasuredRoundTrip>> {
+    if (!this.allowMeasure()) return fail('Stop recording before measuring the round trip.')
+    const key = this.roundTripKeyNow()
+    if (!key) return fail('Open an audio device first.')
+    if (!this.current.inputId) return fail('Choose an input first: the measurement records input 1.')
+    const first = await this.call({ type: 'measureRoundTrip' })
+    if (!first.ok) return first
+    const rec = readRoundTripChunks(first.value)
+    if (!rec) return fail('The audio engine sent a recording that could not be read.')
+    while (rec.next !== null) {
+      const more = await this.call({ type: 'measureRoundTrip', offset: rec.next })
+      if (!more.ok) return more
+      if (!rec.add(more.value)) return fail('The audio engine sent a recording that could not be read.')
+    }
+    const r = findRoundTrip(makeImpulse(64), rec.samples)
+    if (!r.ok) return fail(NO_LOOPBACK_MESSAGE)
+    const list = storeRoundTrip(await this.roundTrips(), key, r, now)
+    if (this.roundTripStore) await this.roundTripStore.write(list)
+    return { ok: true, value: findMeasured(list, key)! }
   }
 
   async close(): Promise<Result<DeviceState>> {

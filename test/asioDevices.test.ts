@@ -4,8 +4,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { asioErrorFallsBack, asioFallbackChoice, parseDeviceState, xrunsPerMinute, PLATFORM_TABLE, type DeviceChoice, type DeviceList } from '../src/shared/audioDevices'
 import { requiredVersion, validateRequest, PROTOCOL_VERSION } from '../src/shared/audioProtocol'
-import { DeviceController, parseDeviceList } from '../src/main/audioDevices'
-import { asioChannelSummary, parseChannelNames } from '../src/shared/audioDevices'
+import { DeviceController, NO_LOOPBACK_MESSAGE, parseDeviceList, readRoundTripChunks } from '../src/main/audioDevices'
+import { asioChannelSummary, outputPairs, parseChannelNames, validOutputChannelStart, validateChoice } from '../src/shared/audioDevices'
+import { makeImpulse } from '../src/shared/audioRoundTrip'
 
 test('§4 channel names: parsed for the open ASIO driver only, capped at 32 x 64, blank -> Channel N', () => {
   const long = 'y'.repeat(90)
@@ -170,6 +171,97 @@ test('controller: a driver that crashed the engine is not loaded again this sess
   assert.equal(second.ok, true)
   if (second.ok) assert.match(second.value.asioFallback ?? '', /stopped the audio engine earlier/)
   assert.equal(sent.filter((x) => x.type === 'openDevice' && x['backend'] === 'asio').length, 1, 'the crashing driver was asked for once')
+})
+
+// DAW-ASIO2c §5: the controller reads the chunked recording, correlates it and stores per backend + driver + buffer + rate.
+function scriptedRecording(delay: number | null, total = 48064): (r: Req) => { ok: true; result: Record<string, unknown> } | { ok: false; error: string } {
+  const rec = new Float32Array(total)
+  if (delay !== null) makeImpulse(64).forEach((v, i) => (rec[delay + i] = v * 0.4))
+  return (r) => {
+    if (r.type === 'openDevice') return { ok: true, result: { ...openState(r), inputId: r['inputId'] } }
+    if (r.type !== 'measureRoundTrip') return { ok: false, error: 'unexpected' }
+    const off = (r['offset'] as number | undefined) ?? 0
+    const n = Math.min(8000, total - off)
+    return { ok: true, result: { frames: total, sampleRate: 48000, offset: off, count: n, data: Buffer.from(rec.buffer, off * 4, n * 4).toString('base64') } }
+  }
+}
+const memStore = () => {
+  const box: { list: unknown; writes: number } = { list: null, writes: 0 }
+  return { box, store: { read: async () => box.list, write: async (l: unknown[]) => { box.list = l; box.writes++ } } }
+}
+const scarlett: DeviceChoice = { backend: 'asio', outputId: 'Focusrite USB ASIO', inputId: 'Focusrite USB ASIO', sampleRate: 48000, bufferFrames: 256 }
+
+test('controller round trip: success is stored for this backend + driver + buffer + rate (chunks reassembled)', async () => {
+  const { svc, sent } = fakeSvc(scriptedRecording(300))
+  const ctl = new DeviceController(svc as never, 'fake')
+  const { box, store } = memStore()
+  ctl.roundTripStore = store
+  assert.equal((await ctl.open(scarlett)).ok, true)
+  const r = await ctl.measureRoundTrip(new Date('2026-11-11T10:00:00Z'))
+  assert.equal(r.ok, true, JSON.stringify(r))
+  if (r.ok) assert.deepEqual(r.value, { backend: 'asio', driver: 'Focusrite USB ASIO', bufferFrames: 256, sampleRate: 48000, samples: 300, measuredAt: '2026-11-11T10:00:00.000Z' })
+  assert.equal(sent.filter((x) => x.type === 'measureRoundTrip').length, 7, '48064 frames = 7 chunks of at most 8000')
+  assert.equal(box.writes, 1)
+  assert.deepEqual(await ctl.roundTrips(), [r.ok ? r.value : null])
+})
+
+test('controller round trip: no loopback stores nothing; refused during a take, without a device or without an input', async () => {
+  const { svc, sent } = fakeSvc(scriptedRecording(null))
+  const ctl = new DeviceController(svc as never, 'fake')
+  const { box, store } = memStore()
+  ctl.roundTripStore = store
+  const none = await ctl.measureRoundTrip()
+  assert.ok(!none.ok && /Open an audio device/.test(none.error))
+  await ctl.open({ ...scarlett, inputId: undefined } as DeviceChoice)
+  const noIn = await ctl.measureRoundTrip()
+  assert.ok(!noIn.ok && /Choose an input/.test(noIn.error))
+  await ctl.open(scarlett)
+  const silent = await ctl.measureRoundTrip()
+  assert.deepEqual(silent, { ok: false, error: NO_LOOPBACK_MESSAGE })
+  assert.equal(NO_LOOPBACK_MESSAGE, 'No loopback signal found. Connect output 1 to input 1 and try again.')
+  assert.equal(box.writes, 0, 'a failed measurement stores nothing')
+  let take = true
+  ctl.allowMeasure = () => !take
+  const before = sent.length
+  const during = await ctl.measureRoundTrip()
+  assert.ok(!during.ok && /Stop recording/.test(during.error))
+  assert.equal(sent.length, before, 'nothing sent to the service during a take')
+  take = false
+  assert.equal((await ctl.measureRoundTrip()).ok, false)
+})
+
+test('round-trip chunks: inconsistent replies are refused (untrusted service data)', () => {
+  const data = Buffer.alloc(8).toString('base64')
+  assert.ok(readRoundTripChunks({ frames: 2, offset: 0, count: 2, data }))
+  assert.equal(readRoundTripChunks({ frames: 2, offset: 1, count: 2, data }), null)
+  assert.equal(readRoundTripChunks({ frames: 2, offset: 0, count: 3, data }), null)
+  assert.equal(readRoundTripChunks({ frames: 10_000_000, offset: 0, count: 2, data }), null)
+  const nan = Buffer.alloc(8); nan.writeFloatLE(NaN, 0)
+  assert.equal(readRoundTripChunks({ frames: 2, offset: 0, count: 2, data: nan.toString('base64') }), null)
+})
+
+test('§4 output pair: saved choice validated (even, ASIO only, absent = 0), pairs listed from the open driver, WASAPI unchanged', async () => {
+  assert.equal(validOutputChannelStart(2, 'asio'), true)
+  assert.equal(validOutputChannelStart(0, 'wasapi-shared'), true)
+  for (const bad of [1, 3, -2, 32, 2.5, '2']) assert.equal(validOutputChannelStart(bad, 'asio'), false, String(bad))
+  assert.equal(validOutputChannelStart(2, 'wasapi-shared'), false)
+  assert.equal(validateChoice({ ...scarlett, outputChannelStart: 3 }).ok, false)
+  assert.equal(validateChoice({ backend: 'wasapi-shared', outputId: 'S', sampleRate: 48000, bufferFrames: 256, outputChannelStart: 2 }, 'any').ok, false)
+  const kept = validateChoice({ ...scarlett, outputChannelStart: 2 }, 'any')
+  assert.ok(kept.ok && kept.value.outputChannelStart === 2)
+  const zero = validateChoice({ ...scarlett, outputChannelStart: 0 }, 'any')
+  assert.ok(zero.ok && !('outputChannelStart' in zero.value), 'absent = 0 (the saved file stays as before)')
+  assert.deepEqual(outputPairs(['Output 1', 'Output 2', 'Line 3', 'Line 4', 'S/PDIF']), [{ start: 0, label: 'Output 1 / Output 2' }, { start: 2, label: 'Line 3 / Line 4' }, { start: 4, label: 'S/PDIF' }])
+  assert.deepEqual(outputPairs([]), [])
+  // The controller sends the pair only when it is not the first one: WASAPI requests are byte-identical to before.
+  const { svc, sent } = fakeSvc((r) => ({ ok: true, result: openState(r) }))
+  const ctl = new DeviceController(svc as never, 'fake')
+  await ctl.open({ backend: 'wasapi-shared', outputId: 'Speakers', sampleRate: 48000, bufferFrames: 256 })
+  await ctl.open({ ...scarlett, outputChannelStart: 2 })
+  assert.deepEqual(Object.keys(sent[0]!).sort(), ['backend', 'bufferFrames', 'outputId', 'sampleRate', 'type'])
+  assert.equal(sent[1]!['outputChannelStart'], 2)
+  assert.equal(parseDeviceState({ state: 'open', outputChannelStart: 2 }).outputChannelStart, 2)
+  assert.equal(parseDeviceState({ state: 'open', outputChannelStart: 99 }).outputChannelStart, undefined)
 })
 
 test('controller: driver settings only for an open ASIO device', async () => {
