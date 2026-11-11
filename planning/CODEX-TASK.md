@@ -1,43 +1,29 @@
-﻿## STATE (updated 2026-11-11 by Claude)
-Last commit: 6ab43649 fix: listDevices gets its own deadline and defers pings during enumeration (Claude)
-Done: cp1 (measured: late reply 1.6-2.3 s, not a hang), cp2 (listDevices own 15 s deadline + diagnostics + stub regression), cp3 (checks, qa-engineer, FLAKY, MAP)
-Next action: run QA-1.6.9d integrated gate.
-Failing: none
-Files in progress (uncommitted): none after commit
+﻿## STATE (updated 2026-11-11 by claude)
+Last commit: 1e79254f docs: record native enumeration timeout repair state and log (Claude)
+Done: checkpoints 1-3 (report planning/reports/QA-1.6.9d.md, Result partial; follow-ups 3498a, 3498a1 queued)
+Next action: none for this task; runner promotes 3498a-FIX-QA-1.6.9d-browser-clicks-nightly-triage.
+Failing: qa:ui pr high browser real OS clicks; nightly 459 visual rows blocking
+Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
-Agents: codex, claude, cursor
-Id: FIX-QA-1.6.9c-native-enumeration-timeout
+Id: QA-1.6.9d
 Release: 1.6.9
 Lane: A
 Size: medium
-Requested: 2026-11-11
-Depends: FIX-QA-1.6.9c-health-native
-Schema-risk: no
-Owns: src/main/audioService.ts, src/main/audioDevices.ts, native/audio-service/src, test/native/audioServiceNative.test.ts, test/audioService.test.ts, test/audioDevices.test.ts, test/fixtures/audio-service.mjs, docs/DAW-AUDIO-SERVICE.md, native/audio-service/README.md, docs/MAP.md, docs/FLAKY.md, planning/reports
-Must-not-touch: security/encryption policy, protected-media assertions, stable data, Browser repair paths, hardware drivers/settings, health baselines
-Tests: typecheck, focused audio service/device tests, focused native reproduction under hardware lock, build:native if native source changes, full locked test:native, full npm test, build, health:check, MAP generation/check
-Output: final validated commit sha(s)
-
-## Goal
-Repair the reproduced device-enumeration timeout without weakening the existing request/assertion/recovery gates. Expanded ownership includes the main client that the parent task could not edit. This remains a release blocker; a passing retry does not close it.
-
-## Required reading
-Read docs/MAP.md, the contracts for main/native/tests, docs/DAW-AUDIO-SERVICE.md, planning/reports/FIX-QA-1.6.9c-health-native.md and FIX-QA-1.6.9c-native-diagnostic.txt, and the current docs/FLAKY.md recurrence. Do not redo the verified settings extraction.
+Depends: FIX-QA-1.6.9c-health-native, FIX-browser-header-clicks-dead-real-mouse
+Owns: planning/reports, planning/CODEX-LOG.md, planning/CODEX-TASK.md, docs/FLAKY.md
+Must-not-touch: product source, native source, security policy, test/ui/baselines
+Tests: typecheck, npm test, build, build:native, test:native, audit:release, drill:restore, drill:crash, bench:budgets, qa:ui, health:check
 
 ## Checkpoints
-1. Measure the synchronous native scan/endpoint construction and correlate it with the main client's 3000 ms request deadline and heartbeat. Record which stage actually stalls; distinguish late reply from watchdog failure. Done when a locked reproduction records the actual reply/error, elapsed timings and service state, with a bounded deterministic regression for the diagnosed cause. No driver/configuration changes.
-2. Implement the smallest repair in the existing service/client boundary. Keep the audio callback independent, preserve explicit enumeration errors and bounded failure/recovery behavior, and never silently omit devices/capabilities. Done when the deterministic regression and focused native reproduction pass without changing the existing assertions or simply increasing/removing a timeout. A new architecture/security policy still needs its existing gate.
-3. Run the listed checks, obtain qa-engineer review, update FLAKY with every fail-then-pass, regenerate/check MAP and report remaining hardware limitations truthfully. Done when the focused regression and full locked native suite pass after repair, with no unresolved high native safety issue. Then the separate integrated QA-1.6.9d gate may run.
+1. Verify dependencies integrated and consult QA-1.6.9c-validation.md and QA-1.6.9b.md. Done when current commit and unresolved/untested items are recorded.
+2. Run the listed command set; native and app checks use shared hardware locking. Run full pr UI matrix serially and the binding nightly all-theme gate serially; wait in-session for all commands. Done when actual outputs are preserved; no static/smoke substitute or unexplained baseline refresh.
+3. Obtain independent qa-engineer review, write report with journey status, verbatim failures/counts, open critical/high and untested list. Done only when health passes, UI blocking zero, native passes with prior failure diagnosed, and no critical/high remains. Otherwise create bounded repair and fresh QA follow-ups before PREP. Update STATE before validated checkpoint commits, subjects ending in agent name.
 
 ## Manager decisions
-- Carried forward: preserve health thresholds, native assertions and recovery/security gates; no quarantine or automatic baseline acceptance.
-- Codex decision: the parent proved `WASAPI device enumeration failed: {"ok":false,"error":"timeout"}` under HW-LOCK; 86 tests / 84 passed / 1 failed / 1 skipped. The previous passing retry was not a repair.
-- Codex decision: do not speculate about the slow driver or introduce a native worker/cache blindly. First measure the blocking boundary. Main client ownership is explicitly included here.
-- The failing full native run overlapped JS/build load; it is functional timeout evidence, not quiet-PC performance evidence. A hardware lock does not serialize concurrent processes inside test:native.
-- No purchases, publication, driver changes, owner-only decisions or new process architecture are authorised.
+Codex decisions carried forward: prior UI matrix never completed (cancelled while waiting for lane B), native WASAPI assertion failed, two health regressions remain; no inherited pass. Keep missing/unmeasured benchmarks and Scarlett Solo 3rd gen coverage explicit. No gate weakening or public distribution authorized.
 
-## Commit rule
-Update STATE before each validated checkpoint commit; commit only owned changes. Subjects end (Codex) or the executing agent name. Agent and actual command outputs belong in the report/log. Do not mark done based on an unchanged passing retry or a client deadline extension alone.
+## Manager 2026-11-11 13:42
+qa:ui needs the hardware lock: before qa:ui write planning/QUIET ("QA-1.6.9d qa:ui"), wait for planning/LANE-B-IDLE (poll 30 s, up to 40 min), run qa:ui, then write "FINISHED - QA-1.6.9d <date>" into QUIET. Real-plugin tests are now opt-in (do not enable them).

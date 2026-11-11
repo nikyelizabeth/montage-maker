@@ -34,3 +34,4 @@
 2026-11-11 | FIX-real-plugin-tests-opt-in | Agent: Codex | see git log | done | Installed VST3 matrix + both DAW-E2 harnesses require MM_REAL_PLUGIN_TESTS=1; typecheck PASS, npm test 3874/3871/0, native 86/84/0, MAP current; stubs unchanged
 
 2026-11-11 | FIX-QA-1.6.9c-native-enumeration-timeout | Agent: Claude | 6ab43649 | done | listDevices = 1.6-2.3 s late reply (not hang); own 15 s deadline + pings deferred during enumeration; locked native 88/86/0 fail/2 skip, JS audio 29/29, npm test 3873 pass 0 fail, build+health OK
+2026-11-11 | QA-1.6.9d | Agent: claude | see git log | partial | npm test 3877/3874/0/3 skip, native 88/86/0/2, health OK; qa:ui pr blocking 1 (browser real clicks), nightly 460 blocking; follow-ups 3498a, 3498a1
