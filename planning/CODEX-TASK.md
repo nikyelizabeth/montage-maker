@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-11 by Claude)
-Last commit: (see git log) FIX-QA-1.6.9-qa-ui-baselines cp1
-Done: cp1 (cause: at 150% the OS window frame rounded the content size, shots were 2057x1158 / 2052x1157 / 2886x1392 instead of 2049x1152 / 2880x1620; fixed by pinning the viewport with Emulation.setDeviceMetricsOverride in fresh.mjs shotNow when MM_TEST_WINDOW_SIZE+MM_TEST_DPR are set; all 72 @150 baselines refreshed, 1366@150 re-run 0 fail)
-Next action: cp2 - @100 drift rows (home-*, library-*, video/music/combined/split/dialog-command-search): Read old baseline vs new shot per row, refresh only deliberate ones; also the design-tokens lint FAIL (HubView.tsx 4 raw colours, styles.css 1 raw colour + 3 raw fontSize, allowed 0) is a blocking row outside Owns (src/renderer) - needs a fix or a queued task
-Failing: lint design-tokens (above); player surface untested (cp3)
-Files in progress (uncommitted): none of mine; the tree also holds other agents' dirty planning/ files, not committed
+Last commit: see git log (FIX-QA-1.6.9-qa-ui-baselines cp1 bf4ea3ee, then cp2 baselines)
+Done: cp1 (@150 size cause = OS frame rounding, viewport pinned in fresh.mjs, 72 baselines refreshed), cp2 deliberate @100 rows refreshed (66 files); 12 Home-based @1366 rows held (Home header overflow bug)
+Next action: none in this task; Status done as partial: follow-up 3497b-FIX-QA-1.6.9-qa-ui-source-blockers.md (avatar axe, Home header overflow, design-tokens lint, player, full pr matrix), then QA-1.6.9b (3497c)
+Failing: qa:ui axe .home-avatar (all rows), design-tokens lint, 12 held @1366 Home rows (see report planning/reports/FIX-QA-1.6.9-qa-ui-baselines.md)
+Files in progress (uncommitted): 12 held test/ui/baselines/{home,dialog-command-search,settings,profile}-*-1366x768@100.png (rewritten, deliberately not staged); other agents' planning/ files
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: FIX-QA-1.6.9-qa-ui-baselines
 Release: 1.6.9
