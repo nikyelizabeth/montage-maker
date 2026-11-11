@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   ALL_OS,
@@ -19,7 +20,7 @@ import {
   type OsId
 } from '../src/shared/codecBackends'
 import { EXPORT_FORMATS, exportFormat, formatBackends, workflowCategory, WORKFLOW_CATEGORY_LABELS } from '../src/shared/exportFormats'
-import { av1CpuArgs, av1CpuOrder, formatEncodeArgs, pickAv1CpuEncoder } from '../src/main/encoderArgs'
+import { av1CpuArgs, av1CpuOrder, formatEncodeArgs, losslessTempArgs, pickAv1CpuEncoder, segmentCacheTag, segmentEncodeArgs } from '../src/main/encoderArgs'
 import { CPU_ENCODER } from '../src/shared/perf'
 // @ts-expect-error plain .mjs build helper without types
 import * as profilesMjs from '../scripts/ffmpeg/profiles.mjs'
@@ -213,5 +214,42 @@ test('real binary on this PC: private build passes private, fails public-safe (l
   for (const f of EXPORT_FORMATS) {
     if (f.video === 'av1' && !present.has('libsvtav1') && !present.has('libaom-av1')) continue
     assert.ok(formatBackends(f, { profile: 'private', os: 'win', present }).video.backend, f.id)
+  }
+})
+
+test('public-safe lossless temp uses FFV1; private intermediate args unchanged', () => {
+  assert.deepEqual(losslessTempArgs('public-safe'), ['-c:v', 'ffv1', '-level', '3'])
+  // Private: exactly the arguments used before this task.
+  assert.deepEqual(losslessTempArgs('private'), ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0'])
+  assert.deepEqual(segmentEncodeArgs(CPU_ENCODER, 4, null).codec, ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-threads', '4'])
+  assert.equal(segmentCacheTag(CPU_ENCODER, null), '')
+  assert.equal(segmentEncodeArgs(nvenc, 4, null).codec[1], 'h264_nvenc')
+  // Every public route named in the inventory for render/segments is FFV1 and allowed in public-safe.
+  for (const u of INTERNAL_ENCODER_USES.filter((x) => x.file === 'src/main/render.ts' || x.purpose.includes('segments'))) assert.equal(u.publicRoute, 'ffv1')
+  assert.ok(allowedEncoders('public-safe', 'win').includes('ffv1'))
+})
+
+const vendorProbe = join(root, 'vendor/ffmpeg/ffprobe.exe')
+test('real FFV1 round trip on this PC: lossless temp (.mkv) pixel-exact; .mp4 segment container cannot hold FFV1', { skip: !(existsSync(vendorFfmpeg) && existsSync(vendorProbe)) && 'no vendor ffmpeg/ffprobe' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mm-ffv1-'))
+  try {
+    const probe = (file: string): string => execFileSync(vendorProbe, ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_name,width,height,nb_read_packets', '-of', 'csv=p=0', file], { encoding: 'utf8', windowsHide: true }).trim()
+    const src = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30', '-t', '1']
+    // Lossless temp: FFV1 in MKV, decoded back pixel-exact against the source (SSIM 1).
+    const mkv = join(dir, 'reference.mkv')
+    execFileSync(vendorFfmpeg, [...src, ...losslessTempArgs('public-safe'), '-pix_fmt', 'yuv420p', mkv], { windowsHide: true })
+    assert.equal(probe(mkv), 'ffv1,320,240,30')
+    const md5s = (args: string[]): string[] =>
+      execFileSync(vendorFfmpeg, ['-hide_banner', '-loglevel', 'error', ...args, '-f', 'framemd5', '-'], { encoding: 'utf8', windowsHide: true })
+        .split(/\r?\n/).filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').pop()!.trim())
+    const decoded = md5s(['-i', mkv])
+    assert.equal(decoded.length, 30)
+    assert.deepEqual(decoded, md5s(['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30,format=yuv420p', '-t', '1']), 'FFV1 decode is pixel-exact')
+    // Why segments are not rerouted yet: the segment cache/lane chain writes .mp4, and FFV1 cannot be muxed there.
+    // When this starts passing (or the chain moves to MKV), route segments to FFV1 (follow-up task).
+    const mp4 = join(dir, 'seg.mp4')
+    assert.throws(() => execFileSync(vendorFfmpeg, [...src, '-c:v', 'ffv1', '-pix_fmt', 'yuv420p', mp4], { windowsHide: true, stdio: 'pipe' }))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10T17:30 by claude-opus)
-Last commit: (this commit) cp2 backend probe
-Done: cp2
-Next action: cp3 public-safe intermediates (render.ts lossless temp + segments -> FFV1 MKV in public-safe only)
+Last commit: (this commit) cp3 lossless temp FFV1 (segments deferred: FFV1 not muxable in .mp4 segment chain; follow-up)
+Done: cp2 (842056fa), cp3 partial (lossless temp only)
+Next action: cp1 packaging per profile in scripts/dist.mjs (vendor/ffmpeg-public-safe, refuse ffmpeg-static, bake profile)
 Failing: none
 Files in progress (uncommitted): none
 

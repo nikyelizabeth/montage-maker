@@ -241,6 +241,16 @@ export function forcedIdrArgs(codec: string[]): string[] {
 /** Codec names FFprobe reports for a finished file of each video codec. */
 export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1' }
 
+/**
+ * The lossless reference/temp file encoder (benchmark quality reference, written as `.mkv`): x264 -qp 0, FFV1 in
+ * public-safe (INTERNAL_ENCODER_USES: a public build has no x264). Private keeps its exact arguments.
+ * Montage segments are NOT rerouted yet: FFV1 cannot be muxed into the `.mp4` segment/lane chain (verified), so that
+ * needs the segment container moved to MKV first (follow-up task).
+ */
+export function losslessTempArgs(profile: BuildProfileId = resolveBuildProfile()): string[] {
+  return profile === 'public-safe' ? ['-c:v', 'ffv1', '-level', '3'] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0']
+}
+
 /** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. */
 export function segmentEncodeArgs(e: EncoderRef, threads: number, hdr?: HdrSettings | null): EncodeArgs {
   const args = hdr ? hdrSegmentArgs(e, threads, hdr) : rawSegmentArgs(e, threads)

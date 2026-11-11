@@ -4,7 +4,7 @@ import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/pro
 import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { chapterMetadata } from '../shared/montage/markers'
-import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
+import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, losslessTempArgs, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
 import { encoderMaxSide } from '../shared/outputLimits'
@@ -546,7 +546,7 @@ function composeArgs(
   if (!enc) {
     // Without `out` the frames are discarded; with it, the first 20 s are kept losslessly as a quality reference.
     const sink = out
-      ? ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0', '-t', sec(Math.min(20, duration)), out]
+      ? [...losslessTempArgs(), '-t', sec(Math.min(20, duration)), out]
       : ['-t', sec(duration), '-f', 'null', '-']
     return ['-threads', String(threads), ...inputs, '-filter_complex', graph, '-map', '[v]', '-an', '-r', String(s.fps), ...sink]
   }

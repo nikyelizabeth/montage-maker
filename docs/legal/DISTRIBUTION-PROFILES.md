@@ -83,7 +83,11 @@ macOS and Linux columns are covered by unit tests with fake capability probes on
 
 ## Internal intermediates
 
-Every internal encoder use is listed in `INTERNAL_ENCODER_USES` (`src/shared/codecBackends.ts`) with its public-profile route, and a test fails when code uses an encoder the registry does not know. Main routes for a future public build: lossless/segment intermediates `libx264` → `ffv1` (same output after the final encode), stills `mjpeg` → `png`, split keep-format `alac` → `flac`; proxies, extracted clips, benchmark and MPEG-4 keep-format need an owner decision. Nothing is rerouted yet: the private profile is unchanged.
+Every internal encoder use is listed in `INTERNAL_ENCODER_USES` (`src/shared/codecBackends.ts`) with its public-profile route, and a test fails when code uses an encoder the registry does not know. Main routes for a future public build: lossless/segment intermediates `libx264` → `ffv1` (same output after the final encode), stills `mjpeg` → `png`, split keep-format `alac` → `flac`; proxies, extracted clips, benchmark and MPEG-4 keep-format need an owner decision. The private profile is unchanged (encoder golden test).
+
+Rerouted so far (2026-11-10): in `public-safe` only, the lossless reference/temp file (`render.ts`, written as `.mkv`) uses `ffv1 -level 3` instead of `libx264 -qp 0` (`losslessTempArgs`; real encode/decode round trip on this PC is pixel-exact). Montage segments are **not** rerouted yet: FFmpeg cannot mux FFV1 into `.mp4` (verified: "Could not find tag for codec ffv1"), and the segment cache, concat chunks, lane files and background segments all use `.mp4`, so the segment container must move to MKV first (follow-up task).
+
+Backend probe: the app reads the running FFmpeg's `-encoders` list together with the export format tests (cached with them) and passes it as `present` to `resolveBackend`; the CPU AV1 encoder is the first of the registry order that the build really contains (`pickAv1CpuEncoder`).
 
 ## Workflow categories
 
