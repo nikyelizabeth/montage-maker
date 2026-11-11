@@ -7365,9 +7365,14 @@ button.lib-place.locked:not(:disabled) {
 }
 .lib-toolbar {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+.lib-toolbar-more {
+  flex-basis: 100%;
 }
 .lib-toolbar-row {
   display: flex;
@@ -7378,14 +7383,14 @@ button.lib-place.locked:not(:disabled) {
 .lib-filter-chips {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 12px;
-  margin-bottom: 2px;
+  align-items: center;
+  gap: 4px 10px;
 }
 .lib-filter-chip {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
   min-width: 0;
 }
 .lib-filter-chip-label {
@@ -7574,6 +7579,10 @@ button.lib-place.locked:not(:disabled) {
   width: 90px;
 }
 .lib-toolbar-toggle {
+  display: inline-flex;
+  flex: none;
+}
+.lib-toolbar-more:not(.open) {
   display: none;
 }
 /* Short windows: one toolbar row; sort/group/view sit behind "View ▾" so media cards stay visible. */
@@ -7594,13 +7603,6 @@ button.lib-place.locked:not(:disabled) {
   .lib-toolbar input[type='search'] {
     padding-top: 1px;
     padding-bottom: 1px;
-  }
-  .lib-toolbar-toggle {
-    display: inline-flex;
-    flex: none;
-  }
-  .lib-toolbar-more:not(.open) {
-    display: none;
   }
   .lib-banner {
     padding-top: 2px;

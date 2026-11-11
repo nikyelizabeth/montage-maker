@@ -1,36 +1,40 @@
-﻿# Task
+﻿## STATE (updated 2026-11-11 by Claude)
+Last commit: see git log (UX-library-export-screens21a fix)
+Done: CP1-CP4, CP6, CP7 (CP5 Projects-place seed not possible: saveProject blocks in harness)
+Next action: none; review 21b queued.
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
 Model: opus
-Id: UIREVIEW-UX-properties-montage-vs-selection-tabs
-Release: next private build
+Id: UX-library-export-screens21a-FIX-UX-library-export-screens2-review
+Release: 1.6.11
 Lane: A
 Size: small
-Depends: UX-properties-montage-vs-selection-tabs
-Owns: planning/reports/UIREVIEW-UX-properties-montage-vs-selection-tabs.md, planning/queue-b (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: UIREVIEW-UX-library-export-screens2
+Owns: src/renderer/src/components/LibraryView.tsx, src/renderer/src/styles.css (Library filter chips + places only), planning/app/checks/ux-library-export-screens2.mjs, planning/app/shots/ux-library-export-screens2, planning/reports/UX-library-export-screens21a-FIX-UX-library-export-screens2-review.md
+Must-not-touch: src/shared/library.ts, native/, planning/reports/fidelity/SIGNOFF.md, any baseline unrelated to Library
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently.
-Screen: Video / Music Video Advanced Properties â€” Montage | Selection switcher, headers, empty Selection state, Montage project summary.
-Targets: owner request 2026-11-10 22:01 (no concept board; judge against CURRENT-RULES + owner wording: clear whole-video vs selection, instant switch, auto-select, empty state + Show Montage).
-Evidence: planning/reports/UX-properties-montage-vs-selection-tabs.md and shots in planning/reports/UX-properties-montage-vs-selection-tabs/.
-
-UX check: mode confusion; missing icons/labels; empty state discoverability; Combined double-title clutter; Ctrl+1/2 discoverability; Multi â€œMixedâ€ still honest.
+Fix the differences found in planning/reports/UIREVIEW-UX-library-export-screens2.md (read it; Verdict FAIL). Read the LibraryV1.png board and re-shoot the app; list every difference again in the report.
 
 ## Checkpoints
-1. Read EVERY app shot yourself (Read the images).
-2. Write planning/reports/UIREVIEW-UX-properties-montage-vs-selection-tabs.md: verdict PASS or FAIL + difference table.
-3. If high/medium: one fix task in queue-b then a new UIREVIEW. If PASS: Status done.
-Never change product code. Commit the report (git add -f).
+1. (#1 medium) Remove duplicate filter controls: each filter (Type, Tags, Rating/favourites, Date, Resolution) has exactly ONE on-screen control. Keep the chip row as the single control and drop the legacy toolbar "All types", "Any tag" selects and the favourites checkbox (their state is the same filter state; no feature is lost). Keep "Any state" and search if they have no chip equivalent. Done when: the harness asserts no two controls bind the same filter and every previous filter is still reachable.
+2. (#2 medium) Compact the filter area toward the board: one strip with ALL MEDIA count, chips and Grid/List; move sort/grouping/subfolders into that strip or an overflow; grid starts higher. Done when a 1366x768 shot shows at least 2 full grid rows and no clipped controls.
+3. (#3 low) Merge the "N selected / select all / clear" line into the single selection action bar.
+4. (#4 low) Move the "Your Library: kept on this computerâ€¦" paragraph and duplicate "Library" heading behind the existing "?" InfoTip.
+5. (#5 low) Seed a project reference in the harness and shoot the Projects place once.
+6. Shots: Mirage, Light, HC at 1440x900 plus Mirage at 1366x768; compose side-by-side with `npm run fidelity:compose`; typecheck + library-ui, libraryCardCss, uiLibrary, qaUi tests; full `npm test` before the last commit (CSS changed).
+7. Queue the new review `UX-library-export-screens21b-UIREVIEW-UX-library-export-screens2.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md).
 
-## Manager decisions (from builder)
-- modeByStudio on InspectorPrefs (UI-only).
-- Montage reuses existing project sections; rename stays in title bar.
-- Mixed values remain in ClipInspector (Must-not-touch editors).
-- Ctrl+1 / Ctrl+2 scoped to the Properties panel.
+## Manager decisions
+- Chip row wins over legacy selects (board intent; no feature removed).
+- Trash/Documents/Licence stay hidden (no backing data).
+- Review-loop cap: this is the one fix round; leftovers go to queue-hold.
 
 
-## Moved from lane B (2026-11-11T09:46:33)
+## Moved from lane B (2026-11-11T10:16:56)
 Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
 

@@ -482,6 +482,27 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const allFav = selection.count > 0 && sel().every((a) => a.favorite)
   const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
+  const crumbs = breadcrumbs(lib.folders, place, {
+    collection: place.type === 'collection' ? lib.collections.find((c) => c.id === place.id)?.name : undefined,
+    smart: place.type === 'smart' ? lib.smartCollections.find((c) => c.id === place.id)?.name : undefined
+  })
+  const selectLinks = (
+    <>
+      <button
+        className="link"
+        title={list.length ? 'Select every item in the current list, including ones scrolled out of view' : 'Nothing in the current list to select'}
+        onClick={selection.selectAllMatching}
+        disabled={!list.length}
+      >
+        select all ({list.length.toLocaleString()})
+      </button>
+      {selection.count > 0 && (
+        <button className="link" title="Deselect everything (the items are not changed)" onClick={selection.clear}>
+          clear
+        </button>
+      )}
+    </>
+  )
   const headTitle =
     sideExtra?.type === 'captures'
       ? 'Captures (Browser)'
@@ -843,7 +864,8 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         <div className="panel-header lib-head">
           {!picker && <LibrarySwitcher lib={lib} onNotice={onNotice} />}
           <h2>
-            {headTitle} <span className="muted">{list.length.toLocaleString()} item{list.length === 1 ? '' : 's'}</span>
+            {headTitle} <span className="muted">{list.length.toLocaleString()} item{list.length === 1 ? '' : 's'}</span>{' '}
+            <InfoTip topic="the Library"><span data-testid="lib-banner">{LIBRARY_BANNER}</span></InfoTip>
           </h2>
           {!picker && (
             <div className="row">
@@ -878,12 +900,9 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             </div>
           )}
         </div>
-        <p className="lib-banner muted small" data-testid="lib-banner">{LIBRARY_BANNER}</p>
+        {crumbs.length > 1 && (
         <nav className="lib-crumbs small" aria-label="Current location in the Library">
-          {breadcrumbs(lib.folders, place, {
-            collection: place.type === 'collection' ? lib.collections.find((c) => c.id === place.id)?.name : undefined,
-            smart: place.type === 'smart' ? lib.smartCollections.find((c) => c.id === place.id)?.name : undefined
-          }).map((c, i, all) => (
+          {crumbs.map((c, i, all) => (
             <span key={i}>
               {i > 0 && <span className="muted" aria-hidden> › </span>}
               {i === all.length - 1 ? (
@@ -894,6 +913,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             </span>
           ))}
         </nav>
+        )}
         {undoBar && !picker && (
           <div className="notice-bar row" role="status">
             <span>{undoBar}</span>
@@ -920,21 +940,13 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           onResChip={setResChip}
         />
         <div className="library-bar">
-          <span className="muted small">
-            {selection.count ? `${selection.count.toLocaleString()} selected` : 'Click, Ctrl+click or Shift+click to select'}
-          </span>
-          <button
-            className="link"
-            title={list.length ? 'Select every item in the current list, including ones scrolled out of view' : 'Nothing in the current list to select'}
-            onClick={selection.selectAllMatching}
-            disabled={!list.length}
-          >
-            select all ({list.length.toLocaleString()})
-          </button>
-          {selection.count > 0 && (
-            <button className="link" title="Deselect everything (the items are not changed)" onClick={selection.clear}>
-              clear
-            </button>
+          {(picker || selection.count === 0) && (
+            <>
+              <span className="muted small">
+                {selection.count ? `${selection.count.toLocaleString()} selected` : 'Click, Ctrl+click or Shift+click to select'}
+              </span>
+              {selectLinks}
+            </>
           )}
           <div className="topbar-spacer" />
           {!picker && missing.length > 0 && (
@@ -977,6 +989,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         {!picker && selection.count > 0 && (
           <div className="lib-actionbar row" role="toolbar" aria-label={`Actions for ${selection.count.toLocaleString()} selected`} data-testid="lib-actionbar">
             <strong className="small">{selection.count.toLocaleString()} selected</strong>
+            {selectLinks}
             {onAddToProject && (
               <button
                 title="Add the selected items to the open project (the Library title shows unless the project gives its own)"
@@ -1880,13 +1893,6 @@ function Toolbar({
         value={query.words}
         onChange={(e) => set({ words: e.target.value })}
       />
-      <select aria-label="Type" title="Show only one type of media, or all types. Filters this view only." value={query.kinds[0] ?? ''} onChange={(e) => set({ kinds: e.target.value ? [e.target.value as AssetKind] : [] })}>
-        <option value="">All types</option>
-        <option value="video">Videos</option>
-        <option value="image">Photos</option>
-        <option value="gif">GIFs</option>
-        <option value="audio">Sound</option>
-      </select>
       <select aria-label="State" title="Preparation state, missing files and exact duplicates" value={query.status} onChange={(e) => set({ status: e.target.value as LibraryQuery['status'] })}>
         <option value="all">Any state</option>
         <option value="pending">Being prepared</option>
@@ -1901,26 +1907,21 @@ function Toolbar({
           <option value="protected">Encrypted</option>
         </select>
       )}
-      {tags.length > 0 && (
-        <select aria-label="Tag" title="Show only items with this tag. Tags are added from Selected ▾ > Add tags…" value={query.tag ?? ''} onChange={(e) => set({ tag: e.target.value || null })}>
-          <option value="">Any tag</option>
-          {tags.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
-      )}
-      <label className="check small" title="Show only items marked as favourites (★). Filters this view only.">
-        <input type="checkbox" aria-label="Only favourites" checked={query.favorites} onChange={(e) => set({ favorites: e.target.checked })} />★
-      </label>
+      <div className="seg" role="radiogroup" aria-label="View">
+        {(['grid', 'table', 'list'] as const).map((v) => (
+          <button key={v} role="radio" aria-checked={prefs.view === v} className={prefs.view === v ? 'active' : ''} aria-label={{ grid: 'Thumbnails', table: 'Details table', list: 'Compact list' }[v]}
+            title={{ grid: 'Show items as thumbnails', table: 'Show items as a table with type, length, size, date, state and location', list: 'Show items as a compact one-line list' }[v]} onClick={() => onPrefs({ ...prefs, view: v })}>
+            {{ grid: '▦', table: '☰', list: '≡' }[v]}
+          </button>
+        ))}
+      </div>
       <button
         className="lib-toolbar-toggle small"
         aria-expanded={more}
-        title="Show or hide sort, group and view options (shown at small window heights)"
+        title="Show or hide sort, group, subfolders and thumbnail size"
         onClick={() => setMore((v) => !v)}
       >
-        View ▾
+        Sort ▾
       </button>
       </div>
       <div className={`lib-toolbar-row lib-toolbar-more${more ? ' open' : ''}`} aria-label="Sort, group and view" role="group">
@@ -1945,14 +1946,6 @@ function Toolbar({
         <input type="checkbox" checked={prefs.deep} onChange={(e) => onPrefs({ ...prefs, deep: e.target.checked })} />
         subfolders
       </label>
-      <div className="seg" role="radiogroup" aria-label="View">
-        {(['grid', 'table', 'list'] as const).map((v) => (
-          <button key={v} role="radio" aria-checked={prefs.view === v} className={prefs.view === v ? 'active' : ''} aria-label={{ grid: 'Thumbnails', table: 'Details table', list: 'Compact list' }[v]}
-            title={{ grid: 'Show items as thumbnails', table: 'Show items as a table with type, length, size, date, state and location', list: 'Show items as a compact one-line list' }[v]} onClick={() => onPrefs({ ...prefs, view: v })}>
-            {{ grid: '▦', table: '☰', list: '≡' }[v]}
-          </button>
-        ))}
-      </div>
       {prefs.view === 'grid' && (
         <input
           type="range"
