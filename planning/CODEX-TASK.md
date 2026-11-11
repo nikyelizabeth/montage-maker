@@ -1,32 +1,37 @@
 ﻿## STATE (updated 2026-11-11 by Claude)
-Last commit: see git log (FIX-QA-1.6.9-qa-ui-baselines cp1 bf4ea3ee, then cp2 baselines)
-Done: cp1 (@150 size cause = OS frame rounding, viewport pinned in fresh.mjs, 72 baselines refreshed), cp2 deliberate @100 rows refreshed (66 files); 12 Home-based @1366 rows held (Home header overflow bug)
-Next action: none in this task; Status done as partial: follow-up 3497b-FIX-QA-1.6.9-qa-ui-source-blockers.md (avatar axe, Home header overflow, design-tokens lint, player, full pr matrix), then QA-1.6.9b (3497c)
-Failing: qa:ui axe .home-avatar (all rows), design-tokens lint, 12 held @1366 Home rows (see report planning/reports/FIX-QA-1.6.9-qa-ui-baselines.md)
-Files in progress (uncommitted): 12 held test/ui/baselines/{home,dialog-command-search,settings,profile}-*-1366x768@100.png (rewritten, deliberately not staged); other agents' planning/ files
+Last commit: see git log (FIX-UIREVIEW-FIX-add-track-via-right-click)
+Done: cp1 hint visible, cp2 menu shots + Esc, cp4 registry note, cp5 checks
+Next action: none for this task; review 3481a12b21b follows
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: sonnet
-Id: FIX-QA-1.6.9-qa-ui-baselines
-Release: 1.6.9
+Model: opus
+Id: FIX-UIREVIEW-FIX-add-track-via-right-click
+Release: next private build
 Lane: A
-Size: medium
-Depends: none
-Owns: test/ui/baselines, scripts/qa-ui, planning/reports, planning/CODEX-TASK.md
-Must-not-touch: src/main, native, docs/SECURITY.md
+Size: small
+Depends: UIREVIEW-FIX-add-track-via-right-click
+Owns: src/renderer/src/store/musicAddTrack.ts, src/renderer/src/components/music/Arrangement.tsx, src/renderer/src/components/music/AddTrackButton.tsx, src/renderer/src/styles.css (add-track hint/rows only), planning/app/checks/fix-add-track-via-right-click.mjs, planning/reports/FIX-add-track-via-right-click (shots), planning/reports/FIX-UIREVIEW-FIX-add-track-via-right-click.md
+Must-not-touch: native/, edit model, baselines, planning/reports/fidelity/SIGNOFF.md
 
-## Goal
-QA-1.6.9 ran `npm run qa:ui` (pr matrix) on develop and got FAIL: 688 checks, 552 pass, 119 fail, 17 untested, 88 blocking (report planning/reports/qa-ui-1.6.8.md, copy in planning/reports/QA-1.6.9.md). Resolve every blocking item so QA-1.6.9 can be re-run (new Id QA-1.6.9b) with no critical/high.
+# Goal
+Fix the findings in planning/reports/UIREVIEW-FIX-add-track-via-right-click.md (read its table first).
 
 ## Checkpoints
-1. @150 scale: all 48 `screenshot size differs from baseline` rows (1366x768 and 1920x1080, mirage/light/hc, every page + gallery). Find out whether the harness at 150% now produces a different window/screenshot size than the stored baselines (harness or Electron change) or whether the baselines are stale. Done when a single stated cause is recorded and `npm run qa:ui -- --only` for one @150 row passes or is explained.
-2. @100 drift: home-* (8-10% differ, high), library-* (2-5%, high), plus medium video/music/combined/split/dialog-command-search rows (header/studio-bar region x~26-1291 y35-65). Compare against the deliberate UI changes since the baselines were taken (UX-one-edit-toolbar, studio bars/Undo/Redo, Templates card removal, Library first-run state, music-add-audio). For each row: Read the old baseline and the new shot, confirm the change is deliberate, then refresh ONLY those rows with `--update-baselines`, commit them, and run `node planning/app/restore-baselines.mjs` so no other baseline is left dirty. Any difference that is not explained by a deliberate change is a bug: fix it or queue a fix, never refresh it away.
-3. UNTESTED player surface (3 themes x 2 sizes x 2 scales) "not reachable in this window/size": make the harness reach the Player page or record why not.
-4. Re-run the full pr matrix (run_in_background + `node planning/app/wait-qa-ui.mjs <ISO start>`), result must be PASS with 0 blocking.
+1. Empty-project hint "Right-click to add a track" must be visibly rendered in the empty Music arrangement at 1366x768 (currently blank in music-empty-hint-1366.png). Done when the shot shows the text and the harness asserts it is within the viewport with non-zero size and readable contrast.
+2. Shoot the open right-click menu: header right-click and lane right-click, with the Add track â–¸ submenu open (1366). Done when the shots are in planning/reports/FIX-add-track-via-right-click/ and show all kinds (Audio, MIDI/Instrument, Drum/Pads, Bus, Return); Esc closes it (harness asserts).
+3. Music Video: decide and apply one rule. Preferred (safest, consistent with owner rule): remove the in-list "+ Add track" row and the group-header "+" from the combined Video lanes and offer the same right-click Add track â–¸ (video tracks) while the toolbar/Timeline entry stays. If the Video add row must remain, record that decision in the report. Either way shoot Music Video with the Music lane list fully visible (scroll or taller viewport) proving no in-list add control.
+4. Confirm the right-click menu entries call the shared command registry/model ops rather than separate handlers (note in report); rename the "Start your song" strip text when tracks already exist (or hide it) if cheap.
+5. Run `npm run typecheck`, the three tests named in the parent report, and the harness check; quote output. Check the hint in Mirage and Light themes.
 
 ## Manager decisions
-- Baselines are refreshed only for rows whose change is deliberate and explained; never to make an unexplained diff pass (CURRENT-RULES baseline rule).
-- Review-loop cap applies: at most one UIREVIEW + one fix round for any UI change this produces.
-- Full `npm test` before the last commit (CSS/tokens rule).
+- Review-loop cap: one fix round only; further differences go to queue-hold.
+- A new review `3481a12b21b-UIREVIEW-FIX-UIREVIEW-FIX-add-track-via-right-click` follows this task (Opus, template planning/templates/UIREVIEW-TEMPLATE.md).
+
+
+## Moved from lane B (2026-11-11T01:59:39)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+

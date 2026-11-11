@@ -1111,12 +1111,18 @@ h3:first-child {
 .arr-lane { position: relative; flex: none; }
 /* FIX-add-track-via-right-click: empty track list hint (no in-lane Add audio buttons). */
 .arr-add-track-hint {
+  /* Sticky + max-content: the row sits inside a wide horizontally scrolled lane, so a centred hint ended up off-screen. */
+  position: sticky;
+  left: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  width: max-content;
+  max-width: 100%;
   min-height: 48px;
   padding: 12px 16px;
-  color: var(--muted);
+  color: var(--text, inherit);
+  opacity: 0.85;
   font-size: var(--font-sm, 12px);
   user-select: none;
 }
