@@ -67,6 +67,39 @@ function sectionMeta(id: string): SettingsSection | undefined {
   return SETTINGS_SECTIONS.find((s) => s.id === id)
 }
 
+function SettingsNavItems({ nav, show, active, query, selectSection }: {
+  nav: SettingsSection[]
+  show: string[]
+  active: string
+  query: string
+  selectSection: (id: string) => void
+}): React.JSX.Element {
+  return (
+    <>
+      {nav.map((s) => {
+        const visible = show.includes(s.id)
+        if (!visible && query.trim()) return null
+        return (
+          <li key={s.id}>
+            <Button
+              type="button"
+              kind="ghost"
+              className={`settings-nav-item${active === s.id ? ' is-active' : ''}`}
+              aria-current={active === s.id ? 'page' : undefined}
+              disabled={!visible}
+              data-settings-section={s.id}
+              selected={active === s.id}
+              onClick={() => selectSection(s.id)}
+            >
+              {s.title}
+            </Button>
+          </li>
+        )
+      })}
+    </>
+  )
+}
+
 /**
  * Settings window (SettingsV1): left nav, searchable content, optional hardware wizard rail.
  * Every prior Preferences control stays reachable under the remapped sections.
@@ -145,6 +178,9 @@ export function PreferencesDialog({
     else if (step === 'cameras') setActive('cameras')
   }
 
+  const reviewingHardware = wizardOpen && wizardStep === 'done'
+  const isSectionVisible = (id: string): boolean => !reviewingHardware && active === id && show.includes(id)
+
   return (
     <Dialog
       title="Settings"
@@ -164,26 +200,7 @@ export function PreferencesDialog({
         <nav className="settings-nav" aria-label="Settings sections">
           <SearchField label="Search settings" placeholder="Search settings" value={query} onChange={setQuery} />
           <ul className="settings-nav-list">
-            {nav.map((s) => {
-              const visible = show.includes(s.id)
-              if (!visible && query.trim()) return null
-              return (
-                <li key={s.id}>
-                  <Button
-                    type="button"
-                    kind="ghost"
-                    className={`settings-nav-item${active === s.id ? ' is-active' : ''}`}
-                    aria-current={active === s.id ? 'page' : undefined}
-                    disabled={!visible}
-                    data-settings-section={s.id}
-                    selected={active === s.id}
-                    onClick={() => selectSection(s.id)}
-                  >
-                    {s.title}
-                  </Button>
-                </li>
-              )
-            })}
+            <SettingsNavItems nav={nav} show={show} active={active} query={query} selectSection={selectSection} />
           </ul>
           {show.length === 0 && (
             <p className="hint" role="status">
@@ -193,20 +210,20 @@ export function PreferencesDialog({
         </nav>
 
         <div className="settings-main" data-settings-active={active}>
-          {wizardOpen && wizardStep === 'done' ? (
+          {reviewingHardware ? (
             <section className="settings-pane" data-testid="hardware-setup-done">
               <h2>Review hardware setup</h2>
               <p>Device choices are kept as you change them. Finish closes the wizard; it does not test your hardware.</p>
             </section>
           ) : null}
-          {meta && !(wizardOpen && wizardStep === 'done') ? (
+          {meta && !reviewingHardware ? (
             <header className="settings-main-head">
               <h2 className="settings-main-title">{meta.title}</h2>
               <p className="settings-main-summary">{meta.summary}</p>
             </header>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'general' && show.includes('general') ? (
+          {isSectionVisible('general') ? (
             <div className="settings-pane" data-settings-section="general">
               <h3 className="settings-subhead">Startup</h3>
               <label className="field">
@@ -551,7 +568,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'appearance' && show.includes('appearance') ? (
+          {isSectionVisible('appearance') ? (
             <div className="settings-pane" data-settings-section="appearance">
               <div data-setting="appearance-panel">
                 <AppearanceSettings ui={ui} onChange={onChange} />
@@ -563,7 +580,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'audio-midi' && show.includes('audio-midi') ? (
+          {isSectionVisible('audio-midi') ? (
             <div className="settings-pane" data-settings-section="audio-midi">
               <div data-setting="audio-device-setup" data-testid="settings-audio-device">
                 <AudioDeviceSetup midiStep={wizardOpen && wizardStep === 'midi'} />
@@ -572,7 +589,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'video-gpu' && show.includes('video-gpu') ? (
+          {isSectionVisible('video-gpu') ? (
             <div className="settings-pane" data-settings-section="video-gpu">
               <p className="hint">Hardware detection, encoders and the preview/export benchmark live in the Video &amp; GPU panel.</p>
               <Button type="button" kind="primary" data-setting="video-gpu-open" data-testid="video-gpu-open" onClick={() => onOpenPerformance?.()}>
@@ -581,7 +598,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'cameras' && show.includes('cameras') ? (
+          {isSectionVisible('cameras') ? (
             <div className="settings-pane" data-settings-section="cameras">
               <SettingsCamerasPanel
                 onSummary={(summary, done) => setWizardStatus((s) => ({ ...s, camerasSummary: summary, camerasDone: done }))}
@@ -589,13 +606,13 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'storage' && show.includes('storage') ? (
+          {isSectionVisible('storage') ? (
             <div className="settings-pane" data-settings-section="storage">
               <StoragePanel />
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'shortcuts' && show.includes('shortcuts') ? (
+          {isSectionVisible('shortcuts') ? (
             <div className="settings-pane" data-settings-section="shortcuts">
               <p className="hint">Search, edit, import and export keyboard shortcuts in the editor.</p>
               <Button type="button" kind="primary" data-setting="shortcuts-open" data-testid="shortcuts-open" onClick={() => onOpenShortcuts?.()}>
@@ -604,7 +621,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'privacy-security' && show.includes('privacy-security') ? (
+          {isSectionVisible('privacy-security') ? (
             <div className="settings-pane" data-settings-section="privacy-security">
               <PrefsBooleanRow
                 testId="lock-open-projects-when-app-locks-pref"
@@ -621,7 +638,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'profiles' && show.includes('profiles') ? (
+          {isSectionVisible('profiles') ? (
             <div className="settings-pane" data-settings-section="profiles">
               <p className="hint">Add, rename, hide and administer profiles on this computer.</p>
               <Button type="button" kind="primary" data-setting="profiles-open" data-testid="profiles-open" onClick={() => onOpenProfiles?.()}>
@@ -630,13 +647,13 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'updates' && show.includes('updates') ? (
+          {isSectionVisible('updates') ? (
             <div className="settings-pane" data-settings-section="updates" data-setting="updates-panel">
               <UpdateSettingsSection />
             </div>
           ) : null}
 
-          {!(wizardOpen && wizardStep === 'done') && active === 'advanced' && show.includes('advanced') ? (
+          {isSectionVisible('advanced') ? (
             <div className="settings-pane" data-settings-section="advanced">
               <div data-setting="labs-panel">
                 <LabsSettingsSection />

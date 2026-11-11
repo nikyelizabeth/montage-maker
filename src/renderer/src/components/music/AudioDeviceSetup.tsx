@@ -58,6 +58,14 @@ function parseList(v: unknown): DeviceList | null {
 const ONE_PAIR = 'This driver has one output pair.'
 const SUPPORT_LABEL ={ tested: 'Tested', untested: 'Untested', 'not in this build': 'Not in this build' } as const
 
+function deviceStatusText(state: DeviceState): string {
+  return state.state === 'open'
+    ? `Open: ${state.sampleRate} Hz, ${state.bufferFrames} frames`
+    : state.state === 'disconnected'
+      ? `Disconnected${state.reason ? `: ${state.reason}` : ''}. Plug it back in or choose another device.`
+      : `Closed${state.reason ? `: ${state.reason}` : ''}`
+}
+
 export function AudioDeviceSetup(p: { testHooks?: boolean; midiStep?: boolean }): React.JSX.Element {
   const [backends, setBackends] = useState<BackendInfo[]>([])
   const [backend, setBackend] = useState<BackendId>('wasapi-shared')
@@ -420,12 +428,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean; midiStep?: boolean })
       ? `Reported: ${Math.round((state.outputLatencyMs + state.inputLatencyMs) * 10) / 10} ms`
       : 'not measured'
   const asioIns = asioOpen && state.inputId ? asioChannelSummary(list?.inputs.find((d) => d.id === state.inputId)?.channelNames, 'input') : null
-  const statusText =
-    state.state === 'open'
-      ? `Open: ${state.sampleRate} Hz, ${state.bufferFrames} frames`
-      : state.state === 'disconnected'
-        ? `Disconnected${state.reason ? `: ${state.reason}` : ''}. Plug it back in or choose another device.`
-        : `Closed${state.reason ? `: ${state.reason}` : ''}`
+  const statusText = deviceStatusText(state)
 
   return (
     <section className="mu-audio" aria-label="Audio device setup" ref={root}>
