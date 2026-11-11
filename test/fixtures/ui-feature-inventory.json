@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 221,
-    "menuEntries": 175,
+    "commands": 222,
+    "menuEntries": 176,
     "withShortcut": 92,
     "localShortcuts": 86,
     "commandSearchOnly": 48,
@@ -1667,6 +1667,43 @@
           "via": "direct"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "file.exportTimeline",
+      "label": "Timeline for other editors…",
+      "shortLabel": "Export timeline",
+      "category": "File",
+      "menus": [
+        "File > Export > Timeline for other editors…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.exportTimelineFile",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Export > Timeline for other editors…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

@@ -18,6 +18,17 @@ export const INTERCHANGE_FORMATS: Record<InterchangeFormat, { label: string; ext
 
 export const isInterchangeFormat = (v: unknown): v is InterchangeFormat => v === 'otio' || v === 'edl' || v === 'fcpxml'
 
+/** The format a saved file name asks for (by extension); OTIO when it has none we know. */
+export function formatForFile(file: string): InterchangeFormat {
+  const ext = /\.([^.\\/]+)$/.exec(file)?.[1]?.toLowerCase() ?? ''
+  const hit = (Object.keys(INTERCHANGE_FORMATS) as InterchangeFormat[]).find((f) => INTERCHANGE_FORMATS[f].ext === ext)
+  return hit ?? 'otio'
+}
+
+/** A safe default file name from the project name. */
+export const defaultTimelineName = (name: unknown): string =>
+  (typeof name === 'string' ? name : '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().slice(0, 80) || 'Montage'
+
 export interface InterchangeResult {
   text: string
   ext: string

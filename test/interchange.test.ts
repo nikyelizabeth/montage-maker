@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildInterchange } from '../src/main/interchange'
+import { buildInterchange, defaultTimelineName, formatForFile } from '../src/main/interchange'
 import { interchangeTimeline } from '../src/main/interchange/model'
 import { markerColour, writeOtio } from '../src/main/interchange/otio'
 import { fcpXmlLimits } from '../src/main/interchange/fcpxml'
@@ -201,6 +201,15 @@ test('fcp xml: escaped names, pathurl, shared file ids, speed and level filters,
   assert.ok(x.includes('<start>125</start><end>150</end><in>75</in><out>125</out>'))
   assert.equal((x.match(/<clipitem /g) ?? []).length, 3 + 2 + 1)
   assert.ok(x.includes('<width>1920</width><height>1080</height>'))
+})
+
+test('save dialog: extension picks the format, names are made safe', () => {
+  assert.equal(formatForFile('C:/x/Cut.EDL'), 'edl')
+  assert.equal(formatForFile('C:/x/Cut.xml'), 'fcpxml')
+  assert.equal(formatForFile('C:/x/Cut.otio'), 'otio')
+  assert.equal(formatForFile('C:/x.y/Cut'), 'otio')
+  assert.equal(defaultTimelineName('My: "cut"?'), 'My cut')
+  assert.equal(defaultTimelineName(null), 'Montage')
 })
 
 test('marker colours map to the nearest OTIO colour', () => {

@@ -100,6 +100,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('file.versionHistory', 'Version history…', 'File', 'App.setSnapshotsAsk', 'Name a version of this project or restore an earlier one; the current project is kept as a version first', { needs: ['unlocked'] }),
   def('file.saveUnencrypted', 'Save unencrypted copy…', 'File', 'App.saveProject(plain)', 'Save a normal project file that opens without encryption', { needs: ['unlocked', 'project-writable', 'project-secured'] }),
   def('file.export', 'Export video…', 'File', 'App.setRendering', 'Open the export dialog', { needs: ['unlocked'], shortLabel: 'Export video' }),
+  def('file.exportTimeline', 'Timeline for other editors…', 'File', 'App.exportTimelineFile', 'Save the timeline as OpenTimelineIO (.otio), Final Cut Pro 7 XML (Premiere, Resolve) or EDL to finish it in another editor; the media stays linked where it is. Not available for protected projects, because the file is not encrypted', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Export timeline' }),
   // Security: project password (App.tsx projectItems)
   def('project.unlock', 'Unlock project…', 'Security', 'App.setUnlockAsk(session)', 'Enter the project password', { needs: ['unlocked', 'project-locked'] }),
   def('project.lock', 'Lock project', 'Security', 'App.lockProjectAndGoHome', 'Autosave, forget the project until its password is entered, and return to Home (app stays unlocked)', { shortcut: 'Mod+Alt+L', needs: ['unlocked', 'project-protected'] }),

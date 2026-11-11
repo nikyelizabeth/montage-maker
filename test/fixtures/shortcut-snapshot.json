@@ -239,6 +239,15 @@
       "File"
     ]
   },
+  "file.exportTimeline": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
+    ]
+  },
   "project.unlock": {
     "shortcut": null,
     "also": [],

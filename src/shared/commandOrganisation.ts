@@ -154,6 +154,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'music.addAudio': 'primary',
   'music.importMidi': 'secondary',
   'music.exportMidi': 'advanced',
+  'file.exportTimeline': 'advanced',
   'music.deviceSetup': 'advanced',
   'music.pluginBrowser': 'advanced',
   'music.deleteClips': 'primary',
