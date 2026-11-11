@@ -192,6 +192,42 @@ try {
     for (let i = 0; i < 30 && !unlockedOff; i++) { await wait(200); unlockedOff = (await lockedNow()) === false }
     log('auto-unlock OFF: full PIN stays on the pad until ✓; ✓ unlocks', offInfo.locked === true && offInfo.filled === 4 && offInfo.enter && unlockedOff, { ...offInfo, unlockedOff, shot: s4 })
   }
+  // UIREVIEW-UX-login-keypad-auto-unlock-setting: Settings › Security › Lock tab with the "PIN keypad" switch row
+  // (default ON), Mirage / Light / High contrast at 1366x768. In Mirage the switch is clicked once (OFF) and back (ON).
+  {
+    await evalIn(sp, `const s = await window.api.security.get(); await window.api.security.setOptions({ ...s, autoUnlockPin: true }); return 1`)
+    await wait(500)
+    // First-run "What should we call you?" prompt of the throw-away profile: answer it so it does not cover the dialog.
+    await evalIn(sp, `for (let n = 0; n < 3; n++) { const c = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Continue'); if (!c) break; const i = c.closest('[role=dialog], .modal, dialog')?.querySelector('input'); if (i) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Nicole'); i.dispatchEvent(new Event('input', { bubbles: true })) } await new Promise((r) => setTimeout(r, 150)); c.click(); await new Promise((r) => setTimeout(r, 600)) } return 1`)
+    await wait(500)
+    for (const theme of ['mirage', 'light', 'hc']) {
+      await evalIn(sp, `const d = document.documentElement.dataset; delete d.skin; delete d.contrast; d.theme = 'dark'; ${THEME_SET[theme]} window.dispatchEvent(new CustomEvent('mm-open-security', { detail: 'browser' })); return 1`)
+      await wait(1200)
+      await evalIn(sp, `const b = [...document.querySelectorAll('.security .tabs button')].find((x) => x.textContent.trim() === 'Lock'); b?.click(); return !!b`)
+      await wait(600)
+      // Gated settings: unlock them with the PIN (same as a user would).
+      await evalIn(sp, `const i = document.querySelector('.security form.security-form input[aria-label="PIN or password"]'); if (!i) return 0; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, '7391'); i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 100)); i.form.requestSubmit(); return 1`)
+      await wait(1000)
+      const sw = `document.querySelector('[data-testid="auto-unlock-pin"]')`
+      await evalIn(sp, `${sw}?.scrollIntoView({ block: 'center' }); return 1`)
+      await wait(400)
+      const info = await evalIn(sp, `const e = ${sw}; const inp = e && (e.matches('input,button,[role=switch]') ? e : e.querySelector('input,button,[role=switch]')); const r = e?.getBoundingClientRect(); const dlg = document.querySelector('.security')?.closest('[role=dialog], .modal, dialog')?.getBoundingClientRect(); const hs = [...document.querySelectorAll('.security h3')].map((h) => h.textContent.trim()); return { found: !!e, text: e?.closest('.ui-field')?.textContent.trim() ?? null, title: e?.getAttribute('title') ?? e?.closest('[title]')?.getAttribute('title') ?? null, role: inp?.getAttribute('role') ?? inp?.type ?? null, checked: inp ? (inp.getAttribute('aria-checked') ?? String(inp.checked)) : null, inside: !!r && !!dlg && r.top >= dlg.top && r.bottom <= dlg.bottom, headings: hs, switches: document.querySelectorAll('.security [data-testid="auto-unlock-pin"]').length }`)
+      const s = await shot(sp, `security-lock-switch-${theme}-1366`)
+      log(`Security › Lock (${theme}): one "PIN keypad" switch, ON by default, inside the dialog`, info.found && info.switches === 1 && info.checked === 'true' && info.inside && info.headings.includes('PIN keypad'), { ...info, shot: s })
+      if (theme === 'mirage') {
+        await evalIn(sp, `const e = ${sw}; (e.matches('input,button,[role=switch]') ? e : e.querySelector('input,button,[role=switch]')).click(); return 1`)
+        await wait(800)
+        const off = await evalIn(sp, `return (await window.api.security.get()).autoUnlockPin`)
+        const sOff = await shot(sp, `security-lock-switch-off-${theme}-1366`)
+        await evalIn(sp, `const e = ${sw}; (e.matches('input,button,[role=switch]') ? e : e.querySelector('input,button,[role=switch]')).click(); return 1`)
+        await wait(800)
+        const on = await evalIn(sp, `return (await window.api.security.get()).autoUnlockPin`)
+        log('Security › Lock: clicking the switch saves OFF, clicking again saves ON', off === false && on === true, { off, on, shot: sOff })
+      }
+      await evalIn(sp, `const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Done'); b?.click(); return !!b`)
+      await wait(800)
+    }
+  }
   killTree(setup.pid); killOrphans(); await wait(3000)
 
   // 2) the launch picker (tiles only + username button), dark and light; then the username form.
