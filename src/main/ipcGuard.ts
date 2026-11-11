@@ -183,6 +183,37 @@ export function createSplashWindow(html: string, background: string): BrowserWin
 }
 
 /**
+ * The picker window (picker process only): no preload, no script, no registry entry (it holds no data). Same frame style
+ * (integrated title bar) and background colour as the editor window, so the profile's window can take its place without a
+ * visible change. Hidden until its first paint, so it never flashes an empty frame.
+ */
+export function createPickerWindow(
+  bounds: { x: number; y: number; width: number; height: number },
+  title: string,
+  background: string,
+  opts: { maximize?: boolean; fullscreen?: boolean; onShown?: () => void } = {}
+): BrowserWindow {
+  const w = newWindow('editor', {
+    ...bounds,
+    ...(opts.fullscreen ? { fullscreen: true } : {}),
+    title,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: background,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
+  })
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  w.once('ready-to-show', () => {
+    if (w.isDestroyed()) return
+    // maximize() shows the window too: one step, no restored-size frame first.
+    if (opts.maximize && !opts.fullscreen) w.maximize()
+    else w.show()
+    opts.onShown?.()
+  })
+  return w
+}
+
+/**
  * Fade splash opacity then destroy. Never delays the editor; safe if already gone or mid-fade.
  */
 export function closeSplashWindow(w: BrowserWindow, fadeMs: number = SPLASH_FADE_MS): void {

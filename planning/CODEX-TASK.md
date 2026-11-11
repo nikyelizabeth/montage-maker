@@ -1,36 +1,38 @@
-﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) cp5 QA fix + report (cp1 47aa8712, cp2 0a4fd03d)
-Done: 1, 2, 5; 3 blocked (SVT-AV1 source HTTP 406), 4 skipped (needs 3)
-Next action: none in this task; remainder in planning/queue/3495u2ca-ARCH-codec-public-safe-binary-and-estimates.md
-Failing: none
+﻿## STATE (updated 2026-11-10T20:45 by claude-opus)
+Last commit: (this commit) FIX-seamless-picker-to-keypad-handoff: picker hands its window place to the profile process, keypad window shown in place before the picker hides
+Done: 1 (measured after; before read from code), 2, 3, 4, 5
+Next action: none — UI review queued as planning/queue/3495a21-UIREVIEW-FIX-seamless-picker-to-keypad-handoff.md
+Failing: none (full suite 3592/3587 pass/0 fail/5 skip)
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: opus
 Agents: claude-opus
-Id: ARCH-codec-public-safe-segments-and-binary
-Release: 1.6.11
+Id: FIX-seamless-picker-to-keypad-handoff
+Release: next private build (owner bug report 2026-11-10 19:20, dev-5)
+Requested: 2026-11-10 19:24
 Lane: A
+Overlap-ok: yes
 Size: medium
-Depends: ARCH-codec-backends-packaging-and-wiring (done), FEATURE-av1-cpu-encoder-build (SVT-AV1 source download, for checkpoint 3 only)
-Owns: src/main/encoderArgs.ts, src/main/render.ts (segment container/extension + encoder selection only), src/main/bgSegments.ts (segment container only), scripts/ffmpeg/, scripts/dist.mjs (profile packaging only), tests, docs/legal/DISTRIBUTION-PROFILES.md, docs/CODEC-LICENSING.md, planning/reports
-Must-not-touch: project/preset format (G4), export defaults and any output/cache path in the private profile, release-auto.ps1, UI, repo visibility / publishing
+Depends: none
+Owns: src/main/pickerRole.ts, src/main (profile-process window creation/show ordering + splash hand-off only), src/main/ipcGuard.ts (window helpers only), LockScreen.tsx + login CSS (pad entrance animation only), planning/app/checks/ (harness checks), tests, planning/reports
+Must-not-touch: process-per-profile isolation (keep the picker and each profile in separate processes), unlock/PIN/key logic, encryption, profile storage, hidden-profile rules
 
-# Goal
-Finish what ARCH-codec-backends-packaging-and-wiring (3495u2b) could not: route montage segments to FFV1 in public-safe, and verify packaging with a real public-safe FFmpeg binary. Read docs/legal/DISTRIBUTION-PROFILES.md ("Enforcement", "Internal intermediates") and planning/reports/ARCH-codec-backends-packaging-and-wiring.md first.
+# Goal (owner's words + answer)
+"I'm still getting two login screens." Owner clarified: after clicking Nicole, the second screen is **the keypad, but in a new window** â€” the picker window visibly closes and a new window opens/jumps, instead of the keypad simply appearing on the same screen (the owner's design: "keypad hidden until you click on a profile").
 
-# Manager decisions already made (claude-opus, 3495u2b)
-- Profile names stay `private` / `public-safe`; the profile is baked into the bundle (`__MM_BUILD_PROFILE__`) and a public-safe bundle cannot be switched back to private by env var.
-- Public-safe packaging uses a generated electron-builder config (scripts/ffmpeg/dist-profile.mjs): ships vendor/ffmpeg-public-safe, excludes the ffmpeg-static/ffprobe-static binaries but keeps their JS (src/main/ffmpeg.ts imports them for the dev fallback). Audit runs before and after packaging.
-- Lossless temp file (benchmark reference, .mkv) uses `ffv1 -level 3` in public-safe (`losslessTempArgs`); private args unchanged (golden + explicit test).
-- Segments were NOT rerouted: FFmpeg cannot mux FFV1 into .mp4 (verified, test asserts it). The whole chain (segment cache `${key}.mp4`, `.part.mp4`, concat chunks, lane files, `bg_${key}.mp4`) is .mp4.
-- Electron's ffmpeg.dll is an approved binary with a "pending review" warning in the compliance manifest (decoders only); its audit is a separate 3514 item.
-- Private profile: no output, path or cache change of any kind.
+## Required result
+From the user's point of view there is ONE login screen: splash â†’ tiles â†’ click Nicole â†’ the tiles move away and the keypad appears **in place**, same window position, size, maximized/fullscreen state, background and brand, with no close/reopen, no flash, no jump, no taskbar flicker.
 
 ## Checkpoints
-1. Segment container per profile: a single helper (e.g. `segmentExt(profile)` = `.mp4` private, `.mkv` public-safe) used by every segment/background/concat/lane path in render.ts and bgSegments.ts; public-safe `segmentEncodeArgs` â†’ `ffv1 -level 3 -slices 4` (+ yuv420p10le and HDR tags for HDR); `segmentCacheTag` gets an `ffv1` tag in public-safe so caches never mix. Done when a test asserts private paths/args are byte-identical (golden green) and public-safe uses .mkv + ffv1 everywhere (grep-style test over the `.mp4` literals in those files).
-2. Real public-safe montage on this PC: with MM_BUILD_PROFILE=public-safe and today's vendor FFmpeg, render a 2-clip test montage to AV1/WebM through the real render path (existing render test harness) and check segments are FFV1 MKV and the output probes as the chosen codec. Done when that test passes (skips named if no fixture).
-3. Real public-safe binary: once artifacts/ffmpeg/src has SVT-AV1 (FEATURE-av1-cpu-encoder-build), `npm run build:ffmpeg -- --profile public-safe`, then `npm run ffmpeg:audit -- --profile public-safe vendor/ffmpeg-public-safe` and `npm run compliance:manifest -- --profile public-safe` must PASS. Done when both pass; otherwise record `blocked` naming the missing download and continue with 4.
-4. Package check (only if 3 passed): `MM_BUILD_PROFILE=public-safe` packaging through scripts/dist.mjs with `dev` identity, no upload; confirm resources/ffmpeg passes the audit and no ffmpeg-static binary is inside. Never publish.
-5. Full npm test + build, MAP, report, commit; qa-engineer (sonnet) review (packaging/legal-sensitive).
+1. Measure first (harness, background windows): record window bounds/state, taskbar entries and frames around the click (before, +100 ms, +300 ms, +600 ms, +1 s) and show the flash/jump. Report it.
+2. Hand-off design (keep separate processes): the profile process creates its window **hidden**, with exactly the picker window's bounds and maximize/fullscreen state (passed from the picker), same background colour + login background, and renders straight into the pad stage. The picker window stays visible (tiles fade, a matching brand/avatar transition) until the profile window is **ready-to-show and painted**; then the profile window is shown and the picker window is hidden in the same frame (no gap), and only then closed. Same taskbar identity (AppUserModelId) so no taskbar flicker. The pad entrance animation in the profile window continues the picker's transition (avatar + name already in place, keypad fades/slides in).
+3. Same seamless rule for splash â†’ picker (picker window appears where the splash is, splash fades out over it) and for "Choose another profile" / Switch user (back to the picker without a visible window swap).
+4. Failure paths: if the profile process fails to start, the picker shows an error and stays (no blank screen).
+5. Prove in the app: repeat checkpoint 1 after the fix; frames must show no window gap, bounds unchanged (Â±1 px), one taskbar entry throughout. Add the harness check (fails on a gap > 1 frame or a bounds/state change) and unit tests for bounds hand-off. typecheck, full npm test, report with before/after frame strips.
+
+## Owner additions 2026-11-10 19:28 (same startup path — do in this task)
+1. **Splash still not showing in dev-5.** The earlier task (3495a) never implemented the splash minimum (no SPLASH_MIN in src/main; report doesn't mention it). The app now starts in the **picker process** (src/main/pickerRole.ts), which has no splash; the existing splash code only runs on the profile-process path. Required: on every real launch the approved splash (title, M, horizon progress bar, mirage reflection; planning/mockups/splash/splash-animation-preview.html) shows for **at least 2 s** (SPLASH_MIN_MS = 2000; static with reduced motion; never under test hooks) in the FIRST process that starts, then hands off seamlessly to the picker at the same window position (no gap). Prove it with the harness frame strip (splash visible ≥2 s).
+2. **The profile picker must look like the second (dark) screen, not the first.** Make the picker use exactly the same login background, colours, brand lockup, watermark and footer as the profile process's dark login screen (one shared component/CSS, no duplicate styles), so splash → picker → keypad look like one continuous dark screen.
+Owns extended: src/main/splashHtml.ts, splash timing in src/main/index.ts, picker renderer components/CSS (shared login look). Add both to the before/after frame strips and the harness check (splash ≥ 2 s; picker and pad share the same background within a small colour tolerance).

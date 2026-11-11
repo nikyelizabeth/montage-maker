@@ -5,6 +5,7 @@ import type { VisibleEntry } from '../shared/profiles'
 import { THEME } from '../shared/theme'
 import { ACCENT_COLORS, SURFACES } from '../shared/appearance'
 import { avatarHue } from '../shared/profile'
+import { CHROME_H } from '../shared/chrome'
 
 export const PICK_SCHEME = 'mm-pick://'
 export const AUTO_URL = 'mm-auto://on'
@@ -33,7 +34,11 @@ const BASE_CSS = `:root{color-scheme:dark;--bg:${THEME.bg};--panel:${THEME.panel
 @media (prefers-color-scheme:light){:root{color-scheme:light;--bg:${L.bg};--panel:${L.panel};--panel2:${L.panel2};--line:${L.border};--fg:${L.text};--muted:${L.muted};--acc:${LA.accent};--acc2:${LA.accent2};--danger:${L.danger}}}
 html,body{background:var(--bg)}
 body{margin:0;color:var(--fg);font:14px/1.4 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:20px}
-h1{font-size:22px;font-weight:600;margin:0}`
+h1{font-size:22px;font-weight:600;margin:0}
+.drag{position:fixed;top:0;left:0;right:0;height:${CHROME_H}px;-webkit-app-region:drag}`
+
+// The window has the editor's integrated title bar (caption buttons drawn by Windows over the page): this strip lets it be moved.
+const DRAG = '<div class="drag" aria-hidden="true"></div>'
 
 const STYLE = `<style>
 ${BASE_CSS}
@@ -59,7 +64,7 @@ button{border-radius:999px;padding:11px;font-weight:700;border:0;background:line
 button:hover{background:linear-gradient(90deg,var(--brand-a),var(--brand-b));filter:brightness(1.1)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style>`
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-user:"><title>Montage Mirage</title>${STYLE}${look}</head><body><div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(48)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1>Sign in with username and password</h1><form method="get" action="${USER_GO_URL}" autocomplete="off"><input name="u" placeholder="Username" aria-label="Username" autofocus autocomplete="off" spellcheck="false"><input name="p" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><button type="submit">Continue</button></form>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}<a class="pill" href="mm-user://back">Back</a></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-user:"><title>Montage Mirage</title>${STYLE}${look}</head><body>${DRAG}<div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(48)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1>Sign in with username and password</h1><form method="get" action="${USER_GO_URL}" autocomplete="off"><input name="u" placeholder="Username" aria-label="Username" autofocus autocomplete="off" spellcheck="false"><input name="p" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><button type="submit">Continue</button></form>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}<a class="pill" href="mm-user://back">Back</a></body></html>`
 }
 
 export const ADD_START_URL = 'mm-add://start'
@@ -69,7 +74,7 @@ export const ADMIN_SCHEME = 'mm-addadmin://'
 
 /** The sign-up form for "Anyone can create an account": a plain GET form read in will-navigate, like the username form. */
 export function signupFormHtml(error: string | null): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-new:"><title>Montage Mirage</title>${STYLE}</head><body><h1>Create an account</h1><form method="get" action="${NEW_GO_URL}" autocomplete="off"><input name="n" placeholder="Your name" maxlength="40" autofocus autocomplete="off" spellcheck="false"><button type="submit">Create account</button></form>${error ? `<p class="err">${esc(error)}</p>` : ''}<p class="auto">The account is an ordinary one: its own projects and settings, no administrator rights.</p><p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-new:"><title>Montage Mirage</title>${STYLE}</head><body>${DRAG}<h1>Create an account</h1><form method="get" action="${NEW_GO_URL}" autocomplete="off"><input name="n" placeholder="Your name" maxlength="40" autofocus autocomplete="off" spellcheck="false"><button type="submit">Create account</button></form>${error ? `<p class="err">${esc(error)}</p>` : ''}<p class="auto">The account is an ordinary one: its own projects and settings, no administrator rights.</p><p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
 }
 
 /** "+ Add account" while only administrators may add: choose an administrator; they approve with their own PIN after signing in. */
@@ -87,7 +92,7 @@ export function adminChoiceHtml(admins: ReadonlyArray<{ entry: VisibleEntry; ind
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
 ${BASE_CSS}
 ${CARD_CSS}
-</style></head><body><h1>Add an account</h1>${body}<p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
+</style></head><body>${DRAG}<h1>Add an account</h1>${body}<p class="auto"><a href="mm-user://back">Back</a></p></body></html>`
 }
 
 const CARD_CSS = `.grid{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;max-width:720px;padding:0 16px}
@@ -105,7 +110,7 @@ const PILL_CSS = `.pill{display:inline-block;font:inherit;padding:8px 18px;borde
 
 // The chooser looks like the app's lock screen / Login.png (renderer styles.css .login-*): same tokens, copied as plain values because
 // this page has no scripts. The page stays a `data:` document with the strict CSP; only HTML/CSS strings are used.
-const LOGIN_CSS = `body{display:grid;grid-template-rows:1fr auto;gap:0;justify-content:stretch;align-items:stretch;position:relative;overflow-x:hidden;overflow-y:auto;--brand-a:#ff4f9a;--brand-b:#9b7bff;--radius-lg:12px}
+const LOGIN_CSS = `body{background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--acc) 14%,var(--bg)),var(--bg) 70%);display:grid;grid-template-rows:1fr auto;gap:0;justify-content:stretch;align-items:stretch;position:relative;overflow-x:hidden;overflow-y:auto;--brand-a:#ff4f9a;--brand-b:#9b7bff;--radius-lg:12px}
 .wm{position:absolute;inset:0;display:grid;place-content:center;opacity:.06;pointer-events:none;overflow:hidden}
 main{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
 .brand{display:flex;flex-direction:column;align-items:center;gap:14px}
@@ -125,6 +130,7 @@ a.tile:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .links{display:flex;flex-direction:column;align-items:center;gap:10px}
 ${PILL_CSS}
 .auto{font-size:13px;margin:0;max-width:520px;text-align:center}.auto a{color:var(--acc2)}
+.notice{margin:0;max-width:520px;text-align:center;font-size:13px;color:var(--danger)}
 footer{position:relative;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;color:var(--muted);font-size:11px;padding:0 16px 16px}
 .th-l{display:none}@media (prefers-color-scheme:light){.th-l{display:inline}.th-d{display:none}}`
 
@@ -138,7 +144,8 @@ function brandSvg(size: number, decorative = true): string {
   return `<svg width="${size}" height="${size}" viewBox="0 0 64 64"${decorative ? ' aria-hidden="true"' : ''} focusable="false"><defs><linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>${clips}</defs><path d="${peaks}" ${st}/>${refl}</svg>`
 }
 
-export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: boolean; add?: 'create' | 'admin'; guest?: boolean; version?: string }): string {
+export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: boolean; add?: 'create' | 'admin'; guest?: boolean; version?: string; notice?: string | null }): string {
+  const notice = opts.notice ? `<p class="notice" role="alert" data-picker-notice>${esc(opts.notice)}</p>` : ''
   const profiles = shown
     .map((e, i) => {
       const src = avatarSrc(e.avatar)
@@ -157,7 +164,36 @@ export function pickerHtml(shown: readonly VisibleEntry[], opts: { offerAuto: bo
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
 ${BASE_CSS}
 ${LOGIN_CSS}
-</style></head><body><div class="wm" aria-hidden="true">${brandSvg(640)}</div><main><div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(72)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1 class="choose" style="font-weight:400">Choose a profile</h1><div class="tiles">${profiles}${guestTile}</div>${addBtn}<div class="links">${links}</div></main><footer><span>${ver}</span><span aria-hidden="true">·</span><span>Profiles are encrypted on this device</span><span aria-hidden="true">·</span><span>Theme: <span class="th-d">Mirage</span><span class="th-l">Light</span></span></footer></body></html>`
+</style></head><body>${DRAG}<div class="wm" aria-hidden="true">${brandSvg(640)}</div><main><div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(72)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1 class="choose" style="font-weight:400">Choose a profile</h1>${notice}<div class="tiles">${profiles}${guestTile}</div>${addBtn}<div class="links">${links}</div></main><footer><span>${ver}</span><span aria-hidden="true">·</span><span>Profiles are encrypted on this device</span><span aria-hidden="true">·</span><span>Theme: <span class="th-d">Mirage</span><span class="th-l">Light</span></span></footer></body></html>`
+}
+
+/**
+ * Shown in the picker window while the chosen profile's process starts (it stays up until that window is painted on top of it):
+ * the tiles give way to the chosen avatar and name where the lock screen's keypad card puts them, so the swap to the keypad is in place.
+ * Same background, watermark and footer as the chooser; nothing about the profile beyond what its tile already showed.
+ */
+export function handingOverHtml(entry: { displayName: string; avatar?: string } | null, version?: string): string {
+  const src = entry ? avatarSrc(entry.avatar) : null
+  const face = !entry
+    ? ''
+    : src
+      ? `<img class="av" src="${src}" alt="">`
+      : `<span class="av" style="--c:hsl(${avatarHue(entry.displayName)} 55% 42%)" aria-hidden="true">${initial(entry.displayName)}</span>`
+  const ver = version ? `Version ${esc(version)}` : 'Montage Mirage'
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><title>Montage Mirage</title><style>
+${BASE_CSS}
+${LOGIN_CSS}
+main{justify-content:center;gap:clamp(6px,1.6vh,16px)}
+.lockup{display:flex;align-items:center;gap:8px}
+.lockup .wordmark{flex-direction:row;font-size:13px;gap:.5em;letter-spacing:.3em}
+.who{display:flex;flex-direction:column;align-items:center;gap:8px;animation:in .18s ease-out both}
+.who .av{width:clamp(56px,8.5vh,84px);height:clamp(56px,8.5vh,84px);font-size:28px}
+.who .nm{font-size:18px}
+.opening{color:var(--muted);font-size:13px}
+.pad-space{height:clamp(300px,52vh,400px)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.who{animation:none}}
+</style></head><body>${DRAG}<div class="wm" aria-hidden="true">${brandSvg(640)}</div><main data-picker-stage="handover"><div class="lockup" role="img" aria-label="Montage Mirage">${brandSvg(32)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><div class="who">${face}${entry ? `<span class="nm">${esc(entry.displayName)}</span>` : ''}<span class="opening" role="status">Opening…</span></div><div class="pad-space" aria-hidden="true"></div></main><footer><span>${ver}</span><span aria-hidden="true">·</span><span>Profiles are encrypted on this device</span></footer></body></html>`
 }
 
 export type PickerAction =

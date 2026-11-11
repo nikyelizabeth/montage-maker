@@ -128,8 +128,9 @@ import { guestFolder, spawnGuestWipe, sweepGuests } from './guest'
 import { addAccountMode } from '../shared/accounts'
 import { readAccountSettings } from './accountSettings'
 import { getRole, guardPipeName, isGuestRole, lockEnabled, modelsDefaultRoot, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
-import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
-import { runPicker, startGuestSession, startPickerProcess } from './pickerRole'
+import { decodeOpenLine, findProjectArg, parseFromName, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, tellShown, writePickerPrefs } from './launcher'
+import { HANDOFF_PLACEMENT_WAIT_MS, firstScreenDrawnScript, profileWindowStart, type WindowPlacement } from './windowHandoff'
+import { runPicker, startGuestSession, startPickerInPlace, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager, folderDeletable } from './profileManager'
@@ -835,7 +836,8 @@ function installTestWindowBehaviour(): void {
     }
     created.once('ready-to-show', place)
     place()
-    if (mode === 'background' && !created.isVisible()) {
+    // A picker hand-off window reveals itself once its first screen is drawn (createWindow); never earlier, also under test hooks.
+    if (mode === 'background' && !created.isVisible() && !handoffRevealPending) {
       created.once('ready-to-show', () => {
         if (!created.isDestroyed()) created.showInactive()
       })
@@ -843,11 +845,25 @@ function installTestWindowBehaviour(): void {
   })
 }
 
+/** Set when the picker handed over its window placement (consumed by the first createWindow only). */
+let handoffWindow: { placement: WindowPlacement; shownPipe: string | null } | null = null
+/** True while the hand-off editor window is being created (read by the test-window hook at browser-window-created). */
+let handoffRevealPending = false
+
 function createWindow(): void {
   // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
   const plan = editorStartup(settings?.ui.window?.startup, settings ? settings.ui.window?.restoreFullscreen === true : undefined)
   const testSize = testWindowSize(process.env, app.isPackaged)
   const winMode = testWindowMode(process.env, app.isPackaged)
+  // Picker hand-off: the window takes the picker window's exact place and state, so the keypad appears where the tiles were.
+  const handoff = handoffWindow
+  handoffWindow = null
+  const fromPicker = handoff ? profileWindowStart(handoff.placement, screen.getAllDisplays().map((d) => d.workArea)) : null
+  if (fromPicker && !testSize) {
+    plan.bounds = { x: fromPicker.x, y: fromPicker.y, width: fromPicker.width, height: fromPicker.height }
+    plan.maximize = fromPicker.maximize
+    plan.fullscreen = fromPicker.fullscreen
+  }
   if (testSize) {
     plan.fullscreen = false
     plan.maximize = false
@@ -865,8 +881,9 @@ function createWindow(): void {
       reducedMotion: anim.prefersReducedMotion || !anim.shouldRenderRichAnimation
     }
   })()
+  // No splash after the picker: the picker window itself stays up until this window is painted over it.
   const splash =
-    testSize || testHooksOn(process.env, app.isPackaged)
+    handoff || testSize || testHooksOn(process.env, app.isPackaged)
       ? null
       : createSplashWindow(splashHtml(BRAND_NAME, bg, splashOpts), bg)
   const quietStart = winMode === 'background' || winMode === 'hidden'
@@ -883,8 +900,9 @@ function createWindow(): void {
           }))
         )
       : { x: 0, y: 0 }
+  handoffRevealPending = handoff !== null
   win = createAppWindow('editor', {
-    ...(splash || deferredShow ? { show: false } : {}),
+    ...(splash || deferredShow || handoff ? { show: false } : {}),
     ...plan.bounds,
     ...(testSize ? { ...testSize, ...place, useContentSize: true } : quietStart ? place : {}),
     minWidth: 1100,
@@ -905,7 +923,34 @@ function createWindow(): void {
   })
 
   win.on('page-title-updated', (e) => e.preventDefault())
-  if (deferredShow && !splash) {
+  handoffRevealPending = false
+  if (handoff) {
+    // Shown only once the first screen (the keypad when locked) is drawn; then the picker hides its window in the same moment.
+    const editor = win
+    const maximize = plan.maximize && !plan.fullscreen
+    const locked = isLocked()
+    let revealed = false
+    const reveal = (): void => {
+      if (revealed || editor.isDestroyed()) return
+      revealed = true
+      clearTimeout(fallback)
+      if (winMode === 'hidden') return
+      // maximize() also shows the window: one step, no restored-size frame first.
+      if (maximize) editor.maximize()
+      else if (winMode === 'background') editor.showInactive()
+      else editor.show()
+      if (handoff.shownPipe) void tellShown(handoff.shownPipe)
+    }
+    const fallback = setTimeout(reveal, 8000)
+    editor.once('ready-to-show', () => {
+      void editor.webContents
+        .executeJavaScript(firstScreenDrawnScript(locked), true)
+        .catch(() => {})
+        .finally(reveal)
+    })
+    editor.once('closed', () => clearTimeout(fallback))
+  }
+  if (deferredShow && !splash && !handoff) {
     const editor = win
     editor.once('ready-to-show', () => {
       if (editor.isDestroyed() || winMode === 'hidden') return
@@ -928,7 +973,8 @@ function createWindow(): void {
     editor.once('ready-to-show', reveal)
     editor.once('closed', reveal)
   }
-  if (plan.maximize && !plan.fullscreen) win.maximize()
+  // After a picker hand-off the maximize happens at reveal (maximize() shows the window, so never before it is painted).
+  if (plan.maximize && !plan.fullscreen && !handoff) win.maximize()
   trackEditor(win)
   // Fullscreen/maximize/focus changes reach the header (Exit fullscreen button, Restore look) without polling.
   win.on('enter-full-screen', tellWindowState)
@@ -1484,7 +1530,7 @@ function registerIpc(): void {
     if (act.pauseAndLock) {
       // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
       await shutDown('logout').catch(() => {})
-      startPickerProcess()
+      await startPickerInPlace(win ?? null)
       app.quit()
       return { ok: true, lingering: false }
     }
@@ -1540,7 +1586,8 @@ function registerIpc(): void {
     lifetimeEnding = true; await invalidateAfterMidiFlush()
     opsApprovals.clear()
     await shutDown('logout').catch(() => {})
-    startPickerProcess()
+    // The picker opens where this window is; this window goes once the picker's is up (no visible window swap).
+    await startPickerInPlace(win ?? null)
     app.quit()
     return { ok: true }
   }, true)
@@ -3207,14 +3254,24 @@ app.whenReady().then(async () => {
       prefsDir: app.getPath('userData'),
       guard: guardName,
       liveProfiles: () => runRegistry.liveProfiles(),
-      projectPath: findProjectArg(process.argv)
+      projectPath: findProjectArg(process.argv),
+      from: parseFromName(process.argv),
+      // The picker window joins the chosen profile's taskbar button before that window appears: one entry throughout.
+      taskbarId: (id) => {
+        if (process.platform !== 'win32') return null
+        const base = CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev'
+        return id === null ? pickerAumid(base) : profileAumid(base, id)
+      }
     })
     return
   }
   // A profile process started by the picker takes its project (and, later, other hand-over data) from the one-shot pipe.
   const handoffName = parseHandoffName(process.argv)
+  let handoffArrived: Promise<unknown> | null = null
   if (handoffName) {
-    void receiveHandoff(handoffName).then((m) => {
+    handoffArrived = receiveHandoff(handoffName).then((m) => {
+      // Seamless hand-off: the window opens where the picker window is, hidden until painted, then tells the picker it may go.
+      if (m?.placement) handoffWindow = { placement: m.placement, shownPipe: m.shownPipe ?? null }
       if (m?.intent) pendingIntent = m.intent
       if (m?.projectPath) {
         pendingProjectArg = m.projectPath
@@ -3477,6 +3534,8 @@ app.whenReady().then(async () => {
   initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   initPlayerWindow({ editor: () => win ?? null, isLocked, persist: () => !isGuestRole() && !inDecoy() })
+  // Started by the picker: its placement normally arrived long ago (the pipe opens first thing); never wait more than a moment for it.
+  if (handoffArrived) await Promise.race([handoffArrived, new Promise((r) => setTimeout(r, HANDOFF_PLACEMENT_WAIT_MS))])
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())

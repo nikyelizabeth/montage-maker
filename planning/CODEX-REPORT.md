@@ -1,25 +1,15 @@
-# CODEX-REPORT: ARCH-codec-public-safe-segments-and-binary
+# CODEX-REPORT: FIX-seamless-picker-to-keypad-handoff
 
 Agent: claude-opus
-Result: partial
-Full report: planning/reports/ARCH-codec-public-safe-segments-and-binary.md
+Result: done
+Full report: planning/reports/FIX-seamless-picker-to-keypad-handoff.md
 
-Journey status: unchanged. In the private profile, segment paths, x264 args, cache tags and the disk estimate are identical, and the goldens are green.
+Journey: profile sign-in — picker -> keypad is now one screen. In the real app (picker spawning the profile process) the harness
+check planning/app/checks/fix-seamless-handoff.mjs passes 7/7: no window gap (446 samples at ~18 ms, 0 empty), profile window bounds =
+picker window bounds (1116x708, ±0 px), picker hidden 66 ms after the keypad window is shown, at most 2 taskbar-eligible windows only
+during that overlap (one AppUserModelId), profile on the keypad stage. Picker now uses the same Mirage look + integrated title bar.
+Way back (Choose another profile / sign-out) opens the picker in the profile window's place (unit-tested, not harness-run).
 
-Done:
-- **cp1:** public-safe montage segments are FFV1 in `.mov`, covering every segment, background, lane and chunk path. They are made on the CPU with cache tag `ffv1`. MKV was rejected because it duplicated 12-13 of 107 frames after overlay, as measured.
-- **cp2:** a real public-safe 2-clip montage gives FFV1 `.mov` segments, and the output probes as AV1 (libaom) and as VP9 .webm.
-- **cp5:** QA blocker fixed: the disk preflight now sizes FFV1 segments at 8 bits/pixel (10 for HDR) via `segmentBitsPerPixel`, and private stays at 0.12. Also added 23.976 fps and HDR-tag checks. Full test suite, build and MAP done.
-
-Not done:
-- **cp3 blocked:** the SVT-AV1 source download still returns GitLab HTTP 406, so there is no real public-safe binary.
-- **cp4 skipped:** it depends on cp3.
-- The UI estimator priors for FFV1 are outside this task's Owns.
-
-Tests:
-- typecheck clean.
-- Full npm test: 3570 tests, 3565 pass, 0 fail, 5 skipped.
-- Targeted run after the QA fix: 55/55 pass.
-- Build OK.
-
-Follow-up: planning/queue/3495u2ca-ARCH-codec-public-safe-binary-and-estimates.md.
+Tests: full suite 3592 tests, 3587 pass, 0 fail, 5 skipped; typecheck clean; build ok; MAP regenerated.
+Fixed along the way: flaky sealed-backup assertion in test/restoreDrill.test.ts (2-byte marker in random ciphertext).
+Follow-up: planning/queue/3495a21-UIREVIEW-FIX-seamless-picker-to-keypad-handoff.md.

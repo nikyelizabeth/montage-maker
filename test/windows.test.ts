@@ -100,14 +100,18 @@ function mainSources(): { file: string; text: string }[] {
 test('only ipcGuard touches ipcMain, creates windows or sends to a window directly', () => {
   for (const { file, text } of mainSources()) {
     assert.doesNotMatch(text, /\bipcMain\b/, `${file} uses ipcMain; use guardedHandle/guardedOn`)
-    if (file.endsWith('/pickerRole.ts')) {
-      // The picker is the one exception: a script-free window with no preload and no IPC (it never handles a secret).
-      assert.match(text, /javascript: false/)
-      assert.match(text, /sandbox: true/)
-      assert.doesNotMatch(text, /preload/)
-    } else assert.doesNotMatch(text, /new BrowserWindow\(/, `${file} makes a window; use createAppWindow`)
+    assert.doesNotMatch(text, /new BrowserWindow\(/, `${file} makes a window; use createAppWindow`)
+    if (file.endsWith('/pickerRole.ts')) assert.doesNotMatch(text, /preload/, 'the picker window never gets a preload')
     assert.doesNotMatch(text, /\bwin\??\.webContents\.send\(/, `${file} sends to a window; use broadcast`)
   }
+  // The picker window (made in ipcGuard for the picker process): script-free, sandboxed, no preload and no IPC (it never handles a secret).
+  const guard = readSource('src/main/ipcGuard.ts')
+  const picker = guard.slice(guard.indexOf('export function createPickerWindow('), guard.indexOf('export function closeSplashWindow('))
+  assert.match(picker, /javascript: false/)
+  assert.match(picker, /sandbox: true/)
+  assert.match(picker, /nodeIntegration: false/)
+  assert.doesNotMatch(picker, /preload/)
+  assert.doesNotMatch(picker, /registry\.register/)
 })
 
 test('web pages: only browser.ts makes WebContentsViews, and none gets a preload, node or the default session', () => {

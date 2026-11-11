@@ -2429,6 +2429,21 @@ button.link:hover {
 .lock-screen.login-screen.login-stage-pad {
   row-gap: clamp(6px, 1.6vh, 16px); /* design-check-allow: login rows tighten on short windows */
 }
+/* Keypad entrance (FIX-seamless-picker-to-keypad-handoff): the avatar and name are already where the picker put them; the
+   entry and actions fade and slide in under them. Motion tokens are 0 under reduced motion. */
+.login-stage-pad .lock-box.login-card.login-bare > :not(.login-who) {
+  animation: login-pad-in var(--motion-slow) var(--ease-out) both;
+}
+@keyframes login-pad-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px); /* design-check-allow: entrance offset */
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 .login-brand-compact .brand-lockup {
   gap: var(--space-4);
 }
