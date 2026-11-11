@@ -158,22 +158,17 @@ type RecentSort = 'recent' | 'name'
 const SORT_LABEL: Record<RecentSort, string> = { recent: 'Recent', name: 'Name' }
 
 /** Tiny SVG data-URL for type rows in the filter menu (MenuItem.picture). */
-const TYPE_ICON_PIC: Record<WorkspaceMode, string> = {
-  video:
-    'data:image/svg+xml,' +
-    encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8a93a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h8v8H2zM10 7l4-2v6l-4-2"/></svg>'
-    ),
-  music:
-    'data:image/svg+xml,' +
-    encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8a93a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12V3l7-1.5V10M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/></svg>'
-    ),
-  combined:
-    'data:image/svg+xml,' +
-    encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8a93a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5"/></svg>'
-    )
+const TYPE_ICON_PATHS: Record<WorkspaceMode, string> = {
+  video: '<path d="M2 4h8v8H2zM10 7l4-2v6l-4-2"/>',
+  music: '<path d="M6 12V3l7-1.5V10M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/>',
+  combined: '<path d="M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5"/>'
+}
+
+/** The stroke comes from the --muted token (an SVG data-URL image cannot use CSS variables). */
+function typeIconPic(kind: WorkspaceMode): string {
+  const stroke = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || 'gray'
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="${stroke}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${TYPE_ICON_PATHS[kind]}</svg>`
+  return 'data:image/svg+xml,' + encodeURIComponent(svg)
 }
 
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
@@ -915,7 +910,7 @@ export function HubView({
     ...RECENT_TYPE_KINDS.map((k) => ({
       label: `${RECENT_KIND_LABEL[k]} (${typeCounts[k]})`,
       checked: typeFilter.includes(k),
-      picture: TYPE_ICON_PIC[k],
+      picture: typeIconPic(k),
       onSelect: () => setHubRecentTypeFilter(userName, toggleRecentTypeFilter(typeFilter, k))
     }))
   ]
@@ -958,7 +953,7 @@ export function HubView({
   const bgStyle: React.CSSProperties | undefined =
     bgUrl && layout.background.source !== 'default'
       ? {
-          backgroundImage: `linear-gradient(rgba(0,0,0,${layout.background.dim / 100}), rgba(0,0,0,${layout.background.dim / 100})), url(${bgUrl})`,
+          backgroundImage: `linear-gradient(color-mix(in srgb, black ${layout.background.dim}%, transparent), color-mix(in srgb, black ${layout.background.dim}%, transparent)), url(${bgUrl})`,
           backgroundSize: layout.background.fit === 'fit' ? 'contain' : layout.background.fit === 'center' ? 'auto' : 'cover',
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',

@@ -1416,7 +1416,7 @@ h3:first-child {
   padding: 10% 8%;
   box-sizing: border-box;
   color: var(--accent-2);
-  background: color-mix(in srgb, var(--accent) 12%, #000);
+  background: color-mix(in srgb, var(--accent) 12%, black);
 }
 .thumb-wave canvas {
   width: 100%;
@@ -8748,7 +8748,7 @@ html:has(.onb-screen) body {
   border-radius: 8px;
   background: var(--danger);
   color: #fff; /* design-check-allow: badge on danger needs high-contrast ink */
-  font-size: 9px;
+  font-size: calc(var(--font-xs) * 9 / 11); /* 9 px badge digit, derived from the token */
   font-weight: 700;
   line-height: 1.2;
   text-align: center;
@@ -10032,7 +10032,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-customize-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .hub-customize-list li { display: flex; align-items: center; gap: 6px; }
 .hub-customize-list label { flex: 1; }
-.hub-drag-handle { cursor: grab; color: var(--muted); font-size: 12px; user-select: none; }
+.hub-drag-handle { cursor: grab; color: var(--muted); font-size: var(--font-sm); user-select: none; }
 .hub-customize-boxes { display: flex; flex-direction: column; gap: 8px; }
 .hub-customize-boxes h3, .hub-customize-hidden h3, .hub-customize-bg h3 { margin: 0; font-size: var(--font-md); font-weight: 600; }
 .hub-customize-box-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
@@ -10042,7 +10042,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-customize-bg-row, .hub-customize-bg-opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .hub-view--custom-bg { background-color: var(--bg); }
 .hub-view--custom-bg.hub-view { isolation: isolate; }
-.hub-bookmark-fav { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); font-weight: 700; font-size: 13px; }
+.hub-bookmark-fav { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); font-weight: 700; font-size: var(--font-md); }
 .hub-bookmark-tile { text-align: left; }
 .hub-linkish { background: none; border: none; color: var(--text); cursor: pointer; text-align: left; padding: 0; font: inherit; flex: 1; }
 .hub-linkish:hover { text-decoration: underline; }
@@ -10095,6 +10095,7 @@ button.home-avatar.ui-btn {
 button.home-avatar.ui-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--hover-strong); }
 button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-avatar-dot { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; color: var(--bg); background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.home-avatar-dot::before { content: attr(data-initial); }
 /* Account menu (UX-username-account-menu): avatar + name header, then actions. */
 .menu.account-menu { min-width: 220px; }
 .account-menu-header {
@@ -10111,6 +10112,12 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 1366 px window at 100%: the full top bar (tabs + search + 6 buttons + named avatar) is wider than the window; the search field gives way first (still opens Ctrl K) */
+@media (max-width: 1400px) {
+  .home-search { min-width: 56px; }
+  .home-search kbd { display: none; }
+  .home-top-row { gap: 8px; }
 }
 @media (max-width: 1100px) {
   .home-menu-hint, .home-avatar-name, .home-search-text { display: none; }

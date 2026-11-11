@@ -6,10 +6,46 @@
 // A surface that cannot be reached is reported "untested" (never "pass"). Dev-only: nothing is added to the app.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs'
 import path from 'node:path'
-import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
-import { decodePng, diffImages } from '../../../scripts/qa-ui/png.mjs'
+import { tmpdir } from 'node:os'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 
 const args = process.argv.slice(2)
+// planning/ is a shared junction in lane B; hw.ps1 resolves to lane A. Keep the caller's build and helpers.
+const repoArg = args.find((a) => a.startsWith('--repo='))
+if (repoArg) process.chdir(repoArg.slice(7))
+const { mergeResults, reservePortRanges } = await import(pathToFileURL(path.resolve('scripts/qa-ui/run.mjs')))
+const { startFresh, shotsDir, wait } = await import('./lib/fresh.mjs')
+const { decodePng, diffImages } = await import(pathToFileURL(path.resolve('scripts/qa-ui/png.mjs')))
+if (args.includes('--coordinator')) {
+  const groups = args.find((a) => a.startsWith('--groups=')).slice(9).split('/').map((g) => g.split(','))
+  const dir = args.find((a) => a.startsWith('--results-dir=')).slice(14)
+  mkdirSync(dir, { recursive: true })
+  const reservation = await reservePortRanges(groups.length)
+  await reservation.release()
+  const outcomes = await Promise.allSettled(groups.map(async (group, i) => {
+    const temp = mkdtempSync(path.join(tmpdir(), 'mm-qa-shard-'))
+    const file = path.join(dir, `results-${i}.json`)
+    rmSync(file, { force: true })
+    const childArgs = args.filter((a) => a !== '--coordinator' && !a.startsWith('--groups='))
+    childArgs.push(`--combos=${group.join(',')}`, `--result-file=${file}`, `--port=${reservation.ports[i]}`, ...(i ? ['--skip-common'] : []))
+    await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [process.argv[1], ...childArgs], { env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp, MM_QA_FIXTURE_ROOT: process.env.MM_QA_FIXTURE_ROOT ?? tmpdir() }, stdio: 'inherit', windowsHide: true })
+      child.on('error', reject)
+      child.on('exit', (code) => code === 0 ? resolve() : reject(new Error(`shard ${i} exited ${code}`)))
+    })
+    return JSON.parse(readFileSync(file, 'utf8'))
+  }))
+  const failures = outcomes.filter((r) => r.status === 'rejected')
+  if (failures.length) throw new AggregateError(failures.map((r) => r.reason), 'QA shards failed')
+  writeFileSync(path.join(dir, 'results.json'), JSON.stringify(mergeResults(outcomes.map((r) => r.value)), null, 2))
+  process.exit(0)
+}
+const selected = (args.find((a) => a.startsWith('--combos=')) ?? '').slice(9).split(',').filter(Boolean)
+const common = !args.includes('--skip-common')
+// Parallel windows occlude each other. Keep their timers/painting scheduled without changing shot preparation.
+const launchArgs = ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']
 const matrix = (args.find((a) => a.startsWith('--matrix=')) ?? '--matrix=pr').slice(9)
 const update = args.includes('--update-baselines')
 const outDir = path.join(shotsDir, 'qa-ui')
@@ -35,6 +71,8 @@ const studio = (m, label) => `const b = document.querySelector('[data-studio="${
 // Close an open dialog: its Close/Done/Cancel button when it has one, else Escape on the dialog itself.
 const closeDialog = `const d = document.querySelector('[role="dialog"], [role="alertdialog"]'); if (d) { const b = [...d.querySelectorAll('button')].find((x) => /^(close|done|cancel|×|✕)$/i.test(x.textContent.trim()) || /^close$/i.test(x.getAttribute('aria-label') ?? '')); if (b) b.click(); else d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) } await new Promise((r) => setTimeout(r, 600)); return !document.querySelector('[role="dialog"], [role="alertdialog"]')`
 const pressEsc = `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 500)); return true`
+// Close through the real dock control, and verify that it has gone before continuing navigation.
+const CLOSE_PLAYER = `const d = document.querySelector('.player-dock'); if (d) { const b = d.querySelector('button[aria-label="Close the player"], button[aria-label="Close player"]'); if (!b) throw new Error('Player close control missing'); b.click(); await new Promise((r) => setTimeout(r, 500)) } if (document.querySelector('.player-dock')) throw new Error('Player dock stayed open'); return true`
 const SURFACES = [
   // Studio menu items are anchored: "Music Video Studio" (was "Combined Studio", UX-rename-combined-to-music-video) also matches /Video/ and /Music/.
   { id: 'video', go: `const r = await (async () => { ${nav('^Montage')} })(); ${studio('video', '^Video Studio$')}` },
@@ -52,7 +90,8 @@ const SURFACES = [
   { id: 'dialog-close', go: pressEsc, silent: true },
   { id: 'settings', go: palette('Preferences', '^Preferences'), close: closeDialog },
   { id: 'profile', go: palette('Profile', '^Profile'), close: closeDialog },
-  { id: 'player', go: palette('Media Player', '^Open Media Player'), close: palette('Player: close', '^Player: close') },
+  // Player is a page with its own tab in the Home nav (OP-2); the palette label is "Media Player", no "Open" prefix.
+  { id: 'player', go: nav('^Player'), close: CLOSE_PLAYER },
   // From Home the Montage tab is not in the nav: use the command (workspace.montage). Leaves the next theme on the project surfaces.
   { id: 'back-to-montage', go: palette('Go to the Montage workspace', 'Montage'), silent: true }
 ]
@@ -72,7 +111,10 @@ const AXE = readFileSync(path.join(process.cwd(), 'node_modules', 'axe-core', 'a
 const FREEZE = `if (!document.getElementById('qa-freeze')) { const s = document.createElement('style'); s.id = 'qa-freeze'; s.textContent = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; scroll-behavior: auto !important }'; document.head.appendChild(s) }`
 // Run-dependent text (measured data, not layout): the header's export-time estimate reads "Est. export: 1–4 s" or "up to 4 s" depending on what was measured so far
 // (found by the diff bounding box of two identical runs, UX-ui-qa-gate-d cp0). Its text is replaced by a fixed one before the shot; the element and its place stay.
-const STABILIZE = `{ const a = document.activeElement; if (a && !a.closest('[role="dialog"], dialog, [aria-modal="true"]')) a.blur?.() } /* dialog autofocus ring is real app UI: kept */ await document.fonts.ready; await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x))); for (const e of document.querySelectorAll('header *, [class*="export"]')) { if (e.children.length === 0 && /^Est\\. export:/.test(e.textContent.trim())) { const old = e.textContent.trim(); const b = e.closest('button'); e.textContent = 'Est. export: 2 s'; if (b?.getAttribute('aria-label')?.includes(old)) b.setAttribute('aria-label', b.getAttribute('aria-label').replace(old, 'Est. export: 2 s')) } } for (const e of document.querySelectorAll('.strip-cpu, .strip-disk')) { if (e.children.length === 0) e.textContent = e.classList.contains('strip-cpu') ? 'CPU 0%' : 'Disk 0 GB free' } return true`
+// The existing measured CPU/disk placeholders can be overwritten by React between STABILIZE and Page.captureScreenshot.
+// Keep precisely those measurements stable through capture; preserve controls, errors, engine readiness and layout.
+const FIX_MEASUREMENTS = `if (!window.__mmQaMeasurements) { const fix = () => { for (const e of document.querySelectorAll('.strip-cpu, .strip-disk, .library-empty .field > .muted.small')) { let text = null; if (e.classList.contains('strip-cpu')) text = 'CPU 0%'; else if (e.classList.contains('strip-disk')) text = 'Disk 0 GB free'; else if (/^[0-9.,]+ [KMGT]?B free on this drive$/.test(e.textContent.trim())) text = '100 GB free on this drive'; if (text !== null && e.textContent !== text) e.textContent = text } }; const observer = new MutationObserver(fix); observer.observe(document.body, { childList: true, subtree: true, characterData: true }); window.__mmQaMeasurements = observer; fix() }`
+const STABILIZE = `${FIX_MEASUREMENTS}; { const a = document.activeElement; if (a && !a.closest('[role="dialog"], dialog, [aria-modal="true"]')) a.blur?.() } /* dialog autofocus ring is real app UI: kept */ await document.fonts.ready; { const imgs = [...document.images].filter((i) => i.currentSrc || i.src); const pending = imgs.filter((i) => !i.complete); if (pending.length) await Promise.race([Promise.all(pending.map((i) => new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }) }))), new Promise((r) => setTimeout(r, 5000))]); await Promise.race([Promise.all(imgs.map((i) => (i.decode ? i.decode().catch(() => {}) : null))), new Promise((r) => setTimeout(r, 3000))]) } await new Promise((x) => requestAnimationFrame(() => requestAnimationFrame(x))); for (const e of document.querySelectorAll('header *, [class*="export"]')) { if (e.children.length === 0 && /^Est\\. export:/.test(e.textContent.trim())) { const old = e.textContent.trim(); const b = e.closest('button'); e.textContent = 'Est. export: 2 s'; if (b?.getAttribute('aria-label')?.includes(old)) b.setAttribute('aria-label', b.getAttribute('aria-label').replace(old, 'Est. export: 2 s')) } } for (const e of document.querySelectorAll('.strip-cpu, .strip-disk')) { if (e.children.length === 0) e.textContent = e.classList.contains('strip-cpu') ? 'CPU 0%' : 'Disk 0 GB free' } return true`
 // The real OS cursor may rest over the window and pop a native title tooltip: strip title attributes as they appear (aria-label keeps the name).
 // (The app's own tooltip layer is .tip-pop, see src/renderer/src/help/tooltips.ts: hide it in the harness only.)
 const NO_TITLES = `if (!window.__mmFixedDate) { window.__mmFixedDate = true; const RD = Date; const fixed = new RD(2026, 10, 8, 8, 1, 0).getTime(); window.Date = class extends RD { constructor(...a) { if (a.length) super(...a); else super(fixed) } static now() { return fixed } } } if (!document.getElementById('mm-qa-notip')) { const st = document.createElement('style'); st.id = 'mm-qa-notip'; st.textContent = '.tip-pop{display:none !important}'; document.head.appendChild(st) }`
@@ -105,17 +147,23 @@ async function compare(id, file) {
   else add('visual', id, 'pass', 'info')
 }
 
-let port = 9380
+let port = Number((args.find((a) => a.startsWith('--port=')) ?? '--port=9380').slice(7))
 const onlyCombo = (args.find((a) => a.startsWith('--only=')) ?? '').slice(7) // e.g. --only=1920x1080@150: run just that size/scale combo
 const driversOnly = args.includes('--drivers-only') // quick loop while writing/fixing the drivers; results.json then holds only the driver rows
 for (const size of driversOnly ? [] : M.sizes) {
   for (const scale of M.scales) {
     const tag = `${size}@${Math.round(scale * 100)}`
     if (onlyCombo && onlyCombo !== tag) continue
+    if (selected.length && !selected.includes(tag)) continue
     let app
     try {
-      app = await startFresh({ port: port++, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_DPR: String(scale) } })
+      // Fixed synthetic input, not a mask: exercise the missing-folder state without random worker paths.
+      // This path is never created or deleted. Reject an occupied fixture instead of using somebody's data.
+      const missingLibrary = path.join(process.env.MM_QA_FIXTURE_ROOT ?? tmpdir(), 'mm-qa-fixtures', 'missing-library')
+      if (existsSync(missingLibrary)) throw new Error(`QA missing-library fixture exists: ${missingLibrary}`)
+      app = await startFresh({ initialSettings: { libraryDir: missingLibrary }, port: port++, args: launchArgs, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_DPR: String(scale) } })
       const f = await app.makeProject({ name: 'qa-ui', panels: [{ rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' }, { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }], sceneLength: 4 })
+      await app.ev(`const r = await window.api.browser.do('prefs', { prefs: { homepageBlank: true, startup: 'blank' } }); if (!r.ok) throw new Error(r.error); return true`)
       await app.open(f)
       await wait(1500)
       for (const t of M.themes) {
@@ -124,6 +172,7 @@ for (const size of driversOnly ? [] : M.sizes) {
           const id = `${s.id}-${t.id}-${tag}`
           let ok = false
           let t0 = Date.now()
+          if (s.id !== 'player') await app.ev(CLOSE_PLAYER)
           try { ok = await app.ev(s.go, 15000) } catch (e) { ok = false }
           tick('nav', t0)
           if (s.silent) continue
@@ -171,7 +220,7 @@ for (const size of driversOnly ? [] : M.sizes) {
     }
   }
 }
-for (const n of NOT_PRESENT) add('harness', `${n} (untested: not present in this build)`, 'untested', 'medium', 'no command, window or feature flag exists for it yet')
+for (const n of common ? NOT_PRESENT : []) add('harness', `${n} (untested: not present in this build)`, 'untested', 'medium', 'no command, window or feature flag exists for it yet')
 
 // ---- Drivers (UX-ui-qa-gate-d cp1): pop-out + dock + restore, undo/redo through the real shortcuts. One app, 1920x1080, a project with a video clip. ----
 const keyJs = (key, code, mods) => `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, code: ${JSON.stringify(code)}, ctrlKey: true, altKey: ${!!mods.alt}, shiftKey: ${!!mods.shift}, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 700)); return true`
@@ -180,7 +229,7 @@ const LAYOUT_JSON = `const s = await window.api.getSettings(); return JSON.strin
 async function drivers() {
   let app
   try {
-    app = await startFresh({ port: port++, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1920x1080', MM_TEST_DPR: '1' } })
+    app = await startFresh({ port: port++, args: launchArgs, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1920x1080', MM_TEST_DPR: '1' } })
     const f = await app.makeProject({ name: 'qa-ui-drv', panels: [{ rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'videos/clip01.mp4', mediaInfo: { kind: 'video', width: 640, height: 360, naturalDuration: 6 } }, { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }], sceneLength: 4 })
     await app.open(f)
     await wait(2500)
@@ -229,7 +278,7 @@ for (const [fx, fy] of [[0.25, 0.5], [0.12, 0.2], [0.12, 0.85], [0.35, 0.15]]) {
     for (const id of ['popout-dock-restore', 'undo-redo add title', 'undo-redo add transition', 'undo-redo clip volume']) if (!results.some((r) => r.id === id)) add('driver', id, 'fail', 'high', `driver app did not start: ${String(e.message).slice(0, 200)}`)
   } finally { await app?.stop().catch(() => {}) }
 }
-if (!onlyCombo) await drivers()
+if (common && !onlyCombo) await drivers()
 
 // ---- UX-ui-qa-gate-d cp2: taskbar rule (work area smaller than the display) and uiScale 150 at 1366x768. No app change: the window is resized over DevTools (Browser.setWindowBounds). ----
 async function browserCall(app, method, paramsOf) {
@@ -256,7 +305,7 @@ async function taskbarAndScale() {
   let app
   const rows = ['taskbar work area: window inside the display work area', 'taskbar work area: menus, popovers and toasts inside the visible window', 'uiScale 150 at 1366x768: layout checks']
   try {
-    app = await startFresh({ port: port++, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_DPR: '1' } })
+    app = await startFresh({ port: port++, args: launchArgs, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_DPR: '1' } })
     const f = await app.makeProject({ name: 'qa-ui-tb', panels: [{ rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' }, { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }], sceneLength: 4 })
     await app.open(f)
     await wait(2000)
@@ -298,7 +347,7 @@ async function taskbarAndScale() {
     try {
       await app.ev(nav('^Montage'), 15000).catch(() => {})
       await app.ev(palette('Preferences', '^Preferences'), 15000)
-      const set = await app.ev(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const tab = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="tab"]')].find((x) => /^Accessibility/i.test(x.textContent.trim())); tab?.click(); await sleep(700); const s = document.querySelector('[data-testid="ui-scale-pref"]'); if (!s) return false; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '150'); s.dispatchEvent(new Event('change', { bubbles: true })); await sleep(900); return document.documentElement.style.zoom`, 20000)
+      const set = await app.ev(`const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const tab = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="tab"]')].find((x) => /^(Accessibility|Appearance)/i.test(x.textContent.trim())); tab?.click(); await sleep(700); const s = document.querySelector('[data-testid="ui-scale-pref"]'); if (!s) return false; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '150'); s.dispatchEvent(new Event('change', { bubbles: true })); await sleep(900); return document.documentElement.style.zoom`, 20000)
       await app.ev(closeDialog, 15000).catch(() => {})
       if (set !== '1.5') throw new Error(`uiScale 150 could not be set in Preferences > Accessibility (zoom=${JSON.stringify(set)})`)
       const bad = []
@@ -321,8 +370,8 @@ async function taskbarAndScale() {
     for (const r of rows) if (!results.some((x) => x.id === r)) add('taskbar', r, 'fail', 'high', `app did not start: ${String(e.message).slice(0, 200)}`)
   } finally { await app?.stop().catch(() => {}) }
 }
-if (!onlyCombo) await taskbarAndScale()
+if (common && !onlyCombo) await taskbarAndScale()
 void NOT_DRIVEN
-writeFileSync(path.join(outDir, 'results.json'), JSON.stringify(results, null, 2))
+writeFileSync((args.find((a) => a.startsWith('--result-file=')) ?? '').slice(14) || path.join(outDir, 'results.json'), JSON.stringify(results, null, 2))
 console.log('harness timing (s): ' + Object.entries(timing).map(([k, v]) => `${k} ${(v / 1000).toFixed(0)}`).join(', ') + `, total ${((Date.now() - runStart) / 1000).toFixed(0)}`)
 console.log(`harness: ${results.length} results, ${results.filter((r) => r.status === 'fail').length} fail, ${results.filter((r) => r.status === 'untested').length} untested`)

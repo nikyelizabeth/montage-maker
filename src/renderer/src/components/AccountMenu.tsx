@@ -24,9 +24,8 @@ function initialOf(name: string | null | undefined): string {
 function AvatarChip({ userName }: { userName?: string | null }): React.JSX.Element {
   return (
     <>
-      <span className="home-avatar-dot" aria-hidden="true">
-        {initialOf(userName)}
-      </span>
+      {/* The initial is drawn by CSS (data-initial) so the button's visible text is just the name, which its aria-label starts with. */}
+      <span className="home-avatar-dot" aria-hidden="true" data-initial={initialOf(userName)} />
       {userName && <span className="home-avatar-name">{userName}</span>}
     </>
   )
@@ -75,9 +74,7 @@ export function AccountMenu({ userName, guest = false, unlocked = true, classNam
 
   const header = (
     <div className="account-menu-header" data-testid="account-menu-header">
-      <span className="home-avatar-dot" aria-hidden="true">
-        {initialOf(userName)}
-      </span>
+      <span className="home-avatar-dot" aria-hidden="true" data-initial={initialOf(userName)} />
       <span className="account-menu-header-name">{(userName ?? '').trim() || 'Profile'}</span>
     </div>
   )
@@ -89,7 +86,7 @@ export function AccountMenu({ userName, guest = false, unlocked = true, classNam
         kind="ghost"
         className={cls}
         data-testid="account-menu"
-        aria-label={userName ? `Profile ${userName}, locked — open login` : 'Profile, locked — open login'}
+        aria-label={userName ? `${userName}, profile locked — open login` : 'Profile, locked — open login'}
         title={userName ?? 'Profile'}
         onClick={() => {
           void runCommand('security.lockNow')
@@ -108,7 +105,7 @@ export function AccountMenu({ userName, guest = false, unlocked = true, classNam
         className={cls}
         data-testid="account-menu"
         title={userName ?? 'Account'}
-        aria-label={userName ? `Account menu, ${userName}` : 'Account menu'}
+        aria-label={userName ? `${userName}, account menu` : 'Account menu'}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
