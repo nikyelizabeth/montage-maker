@@ -6197,6 +6197,78 @@ input.narrow {
   align-items: center;
   gap: 6px;
 }
+/* Advanced view (3511c): section list at the inline start, one pane at a time. */
+.export-adv {
+  display: grid;
+  grid-template-columns: minmax(150px, 190px) 1fr;
+  gap: var(--space-5);
+  align-items: start;
+  margin-block-end: var(--space-4);
+}
+.export-adv-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  position: sticky;
+  inset-block-start: 0;
+}
+.export-adv-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  text-align: start;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  border: var(--border-thin) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+}
+.export-adv-nav button:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.export-adv-nav button[aria-current='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-weight: 600;
+}
+.export-adv-attention {
+  display: inline-grid;
+  place-content: center;
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  border-radius: var(--radius-pill);
+  background: var(--state-warning);
+  color: var(--bg);
+  font-size: var(--font-xs);
+  font-weight: 700;
+}
+.export-adv-pane {
+  min-inline-size: 0;
+}
+.export-tech {
+  margin-block-start: var(--space-4);
+  color: var(--muted);
+}
+.export-tech dl {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-3) 0;
+}
+.export-tech dl div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: var(--space-3);
+}
+.export-tech dt {
+  color: var(--muted);
+}
+.export-tech dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
 .export-dialog .path {
   flex: 1;
   min-width: 0;

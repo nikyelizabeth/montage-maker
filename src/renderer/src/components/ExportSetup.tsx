@@ -40,6 +40,7 @@ import {
 import { QUALITY_LABELS, type EncoderKind, type OutputQuality, type PerfSnapshot } from '../../../shared/perf'
 import type { ExportPreset, Project, RenderSettings, Resolution } from '../../../shared/types'
 import { DEFAULT_REF_WHITE, REF_WHITE_MAX, REF_WHITE_MIN } from '../../../shared/color'
+import { advancedSections, technicalSummary, type AdvancedSectionId } from '../../../shared/exportGoals'
 
 interface Props {
   project: Project
@@ -240,6 +241,19 @@ export function ExportSetup(props: Props): React.JSX.Element {
     (p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps && sameAudio(p.audio ?? defaultAudio(fmt.container)) && JSON.stringify(p.hdr ?? null) === JSON.stringify(hdr)
   )
 
+  // Advanced view: the controls grouped into sections (spec 3511b §3). Sections whose controls need pipeline work are not listed.
+  const sections = advancedSections({ quick: props.quick })
+  const [section, setSection] = useState<AdvancedSectionId>('format')
+  const cur = sections.some((x) => x.id === section) ? section : sections[0].id
+  const attention: Partial<Record<AdvancedSectionId, boolean>> = {
+    format: !current.ok,
+    video: sizeBlocked,
+    colour: !!hdrProblem,
+    range: !!problem,
+    after: !!targets?.error || !!targetIssue
+  }
+  const encoderUsed = limits.sizeProblem ? 'x264' : likelyEncoder(fmt, perf)
+
   return (
     <Dialog
       title="Export video"
@@ -274,6 +288,22 @@ export function ExportSetup(props: Props): React.JSX.Element {
           }
         />
 
+        <div className="export-adv">
+        <nav className="export-adv-nav" aria-label="Export settings">
+          {sections.map((x) => (
+            <button key={x.id} type="button" aria-current={x.id === cur ? 'true' : undefined} className={x.id === cur ? 'active' : ''} onClick={() => setSection(x.id)}>
+              {x.label}
+              {attention[x.id] && (
+                <span className="export-adv-attention" role="img" aria-label="needs attention" title="Something here stops the export">
+                  !
+                </span>
+              )}
+            </button>
+          ))}
+        </nav>
+        <div className="export-adv-pane" role="region" aria-label={sections.find((x) => x.id === cur)!.label}>
+
+        {cur === 'presets' && (
         <section>
           <div className="row export-presets">
             <label className="field">
@@ -320,9 +350,11 @@ export function ExportSetup(props: Props): React.JSX.Element {
             )}
           </div>
         </section>
+        )}
 
+        {cur === 'format' && (
         <section>
-          <h3>Format</h3>
+          <h3>Format and encoder</h3>
           <div className="format-list" role="radiogroup" aria-label="Format">
             {shown.map((f) => {
               const av = availability.get(f.id)!
@@ -342,10 +374,22 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </p>
           )}
           <p className="hint">Transparent video isn’t offered: the montage is always composited onto its background.</p>
+          <label className="field">
+            <span>Quality</span>
+            <select value={quality} title="Encoding quality of the exported video: higher looks better but makes bigger files. Each option shows the encoder setting used." onChange={(e) => onRender({ quality: e.target.value as OutputQuality })}>
+              {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
+                <option key={q} value={q}>
+                  {QUALITY_LABELS[q]} · {qualityDetail(fmt, q, encoderUsed)}
+                </option>
+              ))}
+            </select>
+          </label>
         </section>
+        )}
 
+        {cur === 'video' && (
         <section className="settings">
-          <h3>Picture</h3>
+          <h3>Video</h3>
           <div className="row">
             <div className="segmented small" role="group" aria-label="Orientation">
               {(['landscape', 'ultrawide', 'vertical', 'square'] as Orientation[]).map((o) => (
@@ -412,17 +456,12 @@ export function ExportSetup(props: Props): React.JSX.Element {
               {n}
             </p>
           ))}
-          <label className="field">
-            <span>Quality</span>
-            <select value={quality} title="Encoding quality of the exported video: higher looks better but makes bigger files. Each option shows the encoder setting used." onChange={(e) => onRender({ quality: e.target.value as OutputQuality })}>
-              {(Object.keys(QUALITY_LABELS) as OutputQuality[]).map((q) => (
-                <option key={q} value={q}>
-                  {QUALITY_LABELS[q]} · {qualityDetail(fmt, q, limits.sizeProblem ? 'x264' : likelyEncoder(fmt, perf))}
-                </option>
-              ))}
-            </select>
-          </label>
-          {!props.quick && (
+        </section>
+        )}
+
+        {cur === 'colour' && (
+        <section>
+          <h3>Colour and HDR</h3>
             <div className="hdr-export">
               <label className="check" title="Makes the file HDR (10-bit, BT.2020) instead of standard dynamic range. Off by default; the preview stays SDR.">
                 <input type="checkbox" checked={!!hdr} onChange={(e) => onRender({ hdr: e.target.checked ? { transfer: 'hlg', refWhite: DEFAULT_REF_WHITE } : null })} />
@@ -466,15 +505,26 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 </button>
               )}
             </div>
-          )}
-          <h3>Sound</h3>
+        </section>
+        )}
+
+        {cur === 'audio' && (
+        <section>
+          <h3>Audio</h3>
           <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
+        </section>
+        )}
+
+        {cur === 'batch' && (
+        <section>
           <h3>Several videos</h3>
           <BatchFields settings={s} onChange={onRender} />
         </section>
+        )}
 
+        {cur === 'range' && (
         <section>
-          <h3>What to export</h3>
+          <h3>Range and parts</h3>
           <div className="segmented small" role="group" aria-label="What to export">
             <button className={scope === 'full' ? 'active' : ''} title={s.batchCount > 1 ? 'Exports every video in the batch, start to finish' : 'Exports the whole montage, start to finish'} onClick={() => setScope('full')}>
               {s.batchCount > 1 ? `All ${s.batchCount} videos` : 'Whole montage'}
@@ -609,7 +659,9 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </div>
           )}
         </section>
+        )}
 
+        {cur === 'after' && (
         <section>
           <h3>Save to</h3>
           <div className="row">
@@ -643,7 +695,24 @@ export function ExportSetup(props: Props): React.JSX.Element {
           {collision === 'replace' && !!targets?.existing.length && (
             <p className="muted small">The old file is replaced only once the new one has finished and been checked.</p>
           )}
+          <h3>When it finishes</h3>
+          <AfterExportPicker value={props.after} onChange={props.onAfter} />
         </section>
+        )}
+
+        <details className="export-tech">
+          <summary>Show technical summary</summary>
+          <dl>
+            {technicalSummary({ fmt, quality, encoder: encoderUsed, resolution: s.resolution, fps: s.fps, audio, hdr, tests }).map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+        </div>
+        </div>
 
         <ExportEstimatePanel
           project={project}
@@ -654,8 +723,6 @@ export function ExportSetup(props: Props): React.JSX.Element {
           onChooseOutputDir={props.onChooseOutputDir}
           openDetails={props.openDetails}
         />
-
-        <AfterExportPicker value={props.after} onChange={props.onAfter} />
       </div>
     </Dialog>
   )

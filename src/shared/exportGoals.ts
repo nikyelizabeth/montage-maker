@@ -14,7 +14,7 @@
  */
 import type { ResolveContext } from './codecBackends'
 import { MP3_KBPS, type RenderBitDepth, type RenderContainer, type StemMode } from './audioRender'
-import { cleanAudio } from './audioQuality'
+import { audioSummary as audioQualitySummary, cleanAudio, type AudioQuality } from './audioQuality'
 import {
   DEFAULT_FORMAT,
   EXPORT_FORMATS,
@@ -25,9 +25,11 @@ import {
   formatBackends,
   hdrOf,
   offeredExportFormats,
+  qualityDetail,
   resolveBuildProfile,
   resolveExportFormatId,
   type ExportCodecCapabilities,
+  type ExportFormat,
   type ExportFormatId,
   type FormatTest
 } from './exportFormats'
@@ -486,6 +488,52 @@ export function videoSummary(r: VideoRecipe): string {
 export function audioSummary(r: AudioRecipe): string {
   const what = r.container === 'mp3' ? `MP3 ${r.kbps} kb/s` : `${r.container.toUpperCase()} ${r.bitDepth === 32 ? '32-bit float' : `${r.bitDepth}-bit`}`
   return r.stems ? `${what} · ${r.stems === 'tracks' ? 'one file per track' : 'one file per group'}` : what
+}
+
+// ---------- Advanced view ----------
+
+export type AdvancedSectionId = 'format' | 'video' | 'audio' | 'colour' | 'range' | 'captions' | 'meta' | 'batch' | 'after' | 'presets'
+
+/** The spec's 10 sections in order; `built: false` = needs render-pipeline work, never listed (no fake controls). */
+export const ADVANCED_SECTIONS: readonly { id: AdvancedSectionId; label: string; built: boolean; music: boolean }[] = [
+  { id: 'format', label: 'Format and encoder', built: true, music: false },
+  { id: 'video', label: 'Video', built: true, music: false },
+  { id: 'audio', label: 'Audio', built: true, music: true },
+  { id: 'colour', label: 'Colour and HDR', built: true, music: false },
+  { id: 'range', label: 'Range and parts', built: true, music: true },
+  { id: 'captions', label: 'Captions and chapters', built: false, music: false },
+  // Video metadata (title, artist, copyright) needs pipeline work; Music has its title tag.
+  { id: 'meta', label: 'Metadata', built: false, music: true },
+  { id: 'batch', label: 'Several videos', built: true, music: false },
+  { id: 'after', label: 'After export', built: true, music: true },
+  { id: 'presets', label: 'Presets', built: true, music: true }
+]
+
+/** Sections the video Advanced view lists. Quick mode keeps HDR out of the export window, as before. */
+export function advancedSections(opts: { quick: boolean }): { id: AdvancedSectionId; label: string }[] {
+  return ADVANCED_SECTIONS.filter((x) => x.built && !(opts.quick && x.id === 'colour')).map(({ id, label }) => ({ id, label }))
+}
+
+/** Read-only "Show technical summary" rows for the video export (no command-line editing). */
+export function technicalSummary(o: {
+  fmt: ExportFormat
+  quality: OutputQuality
+  encoder: EncoderKind
+  resolution: Resolution
+  fps: number
+  audio: AudioQuality
+  hdr: ReturnType<typeof hdrOf>
+  tests: FormatTest[] | undefined
+}): [string, string][] {
+  const [vc] = o.fmt.label.split(' + ')
+  const test = o.tests?.find((t) => t.ok && t.format === o.fmt.id && t.encoder === o.encoder) ?? o.tests?.find((t) => t.ok && t.format === o.fmt.id)
+  return [
+    ['Container', o.fmt.ext.slice(1).toUpperCase()],
+    ['Video', `${vc.split(' · ').pop()} · ${o.resolution.replace('x', '×')} · ${o.fps} fps · ${qualityDetail(o.fmt, o.quality, o.encoder)}`],
+    ['Audio', audioQualitySummary(o.audio)],
+    ['Colour', o.hdr ? `HDR ${o.hdr.transfer === 'pq' ? 'PQ (HDR10)' : 'HLG'}, BT.2020 10-bit, reference white ${o.hdr.refWhite} nits` : 'SDR, BT.709 8-bit'],
+    ['Test export', test ? `passed on this PC (${test.id}${test.ms ? `, ${test.ms} ms` : ''})` : o.fmt.id === DEFAULT_FORMAT ? 'not tested yet (always made by the app)' : 'not passed on this PC yet']
+  ]
 }
 
 /** One or two plain sentences: why this recipe, and whether this PC has proven it. */
