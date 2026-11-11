@@ -2632,6 +2632,14 @@ export default function App(): React.JSX.Element {
           presets={settings.exportPresets ?? []}
           onRender={updateRender}
           onPresets={(exportPresets) => patchSettings({ exportPresets })}
+          studio={studio === 'combined' && FLAGS.musicStudio ? 'combined' : 'video'}
+          exportView={settings.exportView}
+          onExportView={(exportView) => patchSettings({ exportView })}
+          audioRender={studio === 'combined' && FLAGS.musicStudio && (() => { const r = readMusic(project.music); return r.status === 'ok' && r.section.tracks.length > 0 })()}
+          onAudioGoal={() => {
+            setRendering(false)
+            setShowRenderMix(true)
+          }}
           onChooseOutputDir={async () => {
             const dir = await window.api.chooseOutputDir()
             if (dir) patchSettings({ outputDir: dir })

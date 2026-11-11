@@ -14,7 +14,7 @@
  */
 import type { ResolveContext } from './codecBackends'
 import { MP3_KBPS, type RenderBitDepth, type RenderContainer, type StemMode } from './audioRender'
-import { audioSummary as audioQualitySummary, cleanAudio, type AudioQuality } from './audioQuality'
+import { audioSummary as audioQualitySummary, cleanAudio, defaultAudio, type AudioQuality } from './audioQuality'
 import {
   DEFAULT_FORMAT,
   EXPORT_FORMATS,
@@ -300,11 +300,13 @@ export interface ProjectShape {
 }
 
 const NO_FORMAT = "This PC hasn't passed a test export for this yet."
+export const STILL_CHECKING = 'Still checking what this PC can export.'
+export const NOT_IN_BUILD = 'Not included in this build.'
 
 function pickFormat(w: VideoWhere, caps: GoalCapabilities): { id: ExportFormatId; fallbackFrom?: ExportFormatId; fallbackInBuild?: boolean } | { reason: string } {
   const first = w.formats[0]
   for (const id of w.formats) if (usable(caps.formats[id])) return id === first ? { id } : { id, fallbackFrom: first, fallbackInBuild: caps.formats[first].offered }
-  if (w.formats.some((id) => caps.formats[id].checking)) return { reason: 'Still checking what this PC can export.' }
+  if (w.formats.some((id) => caps.formats[id].checking)) return { reason: STILL_CHECKING }
   const c = caps.formats[first]
   return { reason: c.offered ? (c.reason ?? NO_FORMAT) : 'Not included in this build.' }
 }
@@ -489,6 +491,100 @@ export function audioSummary(r: AudioRecipe): string {
   const what = r.container === 'mp3' ? `MP3 ${r.kbps} kb/s` : `${r.container.toUpperCase()} ${r.bitDepth === 32 ? '32-bit float' : `${r.bitDepth}-bit`}`
   return r.stems ? `${what} · ${r.stems === 'tracks' ? 'one file per track' : 'one file per group'}` : what
 }
+
+// ---------- Normal view ----------
+
+export type ExportView = 'normal' | 'advanced'
+
+/** The view the window opens in: the saved app-settings choice; Quick UI mode and anything unknown open Normal. */
+export function exportViewOf(saved: unknown, quick: boolean): ExportView {
+  return !quick && saved === 'advanced' ? 'advanced' : 'normal'
+}
+
+export interface NormalCards {
+  /** Cards in studio order: available ones, and ones waiting while this PC is still being tested (not clickable). */
+  cards: (GoalChoice & { waiting: boolean })[]
+  /** Goals removed from the grid; each is listed once under it with its one-line reason. */
+  notOffered: GoalChoice[]
+}
+
+export function normalCards(studio: ExportStudio, project: ProjectShape, caps: GoalCapabilities): NormalCards {
+  const out: NormalCards = { cards: [], notOffered: [] }
+  for (const g of goalChoices(studio, project, caps)) {
+    if (g.available) out.cards.push({ ...g, waiting: false })
+    else if (g.reason === STILL_CHECKING) out.cards.push({ ...g, waiting: true })
+    else out.notOffered.push(g)
+  }
+  return out
+}
+
+/** A reason a re-run of this PC's test exports can change (not "not in this build", not "no music engine"). */
+export const retestable = (reason: string | undefined): boolean => !!reason && reason !== NOT_IN_BUILD && reason !== NO_AUDIO_RENDER && reason !== STILL_CHECKING
+
+/** Picking a card (or a destination / quality inside it): `where` defaults to the goal's first available destination. */
+export function pickVideoGoal(
+  goal: VideoGoalId,
+  project: ProjectShape,
+  caps: GoalCapabilities,
+  where?: string | null,
+  quality?: GoalQuality | null,
+  opts: { allowGpu?: boolean } = {}
+): Resolved<VideoRecipe> {
+  const ids = VIDEO_GOALS[goal].where.map((w) => w.id)
+  const order = where && ids.includes(where) ? [where, ...ids.filter((x) => x !== where)] : ids
+  let first: Resolved<VideoRecipe> | null = null
+  for (const id of order) {
+    const r = resolveVideoGoal(goal, id, quality ?? null, project, caps, opts)
+    if (r.ok) return r
+    first ??= r
+  }
+  return first ?? { ok: false, reason: NO_FORMAT }
+}
+
+const evenUp = (n: number): number => Math.max(2, Math.round(n / 2) * 2)
+
+/**
+ * Size choices for a destination: a fixed-size destination (Shorts, Square, Phone) offers only its own size;
+ * the others offer "Same as project" first, then the usual sizes in the project's shape.
+ */
+export function normalSizes(goal: VideoGoalId, whereId: string, project: Resolution): { id: Resolution; label: string; project: boolean }[] {
+  const w = VIDEO_GOALS[goal].where.find((x) => x.id === whereId)
+  const fmt = (r: Resolution): string => r.replace('x', '×')
+  if (w && w.size !== 'project') return [{ id: w.size, label: fmt(w.size), project: false }]
+  const [pw, ph] = project.split('x').map(Number)
+  const out = [{ id: project, label: `Same as project (${fmt(project)})`, project: true }]
+  for (const short of [720, 1080, 1440, 2160]) {
+    const k = short / Math.min(pw, ph)
+    const id = `${evenUp(pw * k)}x${evenUp(ph * k)}` as Resolution
+    if (!out.some((x) => x.id === id)) out.push({ id, label: fmt(id), project: false })
+  }
+  return out
+}
+
+/** The true one-line summary of settings no recipe makes (Normal's "Custom settings"). */
+export function settingsSummary(s: ExportSettings, encoder: EncoderPlace): string {
+  const f = exportFormat(resolveExportFormatId(s.format).id)
+  const hdr = hdrOf(s)
+  return `${f.label} · ${s.resolution.replace('x', '×')} · ${s.fps} fps${hdr ? ` · HDR (${hdr.transfer === 'pq' ? 'PQ' : 'HLG'})` : ''} · ${ENCODER_WORDS[encoder]}`
+}
+
+/** Where the final encode most likely runs for the current settings' format (graphics card when one passed its test). */
+export function encoderPlaceOf(s: Pick<RenderSettings, 'format'>, caps: GoalCapabilities, allowGpu = true): EncoderPlace {
+  return encoderPlace(caps.formats[resolveExportFormatId(s.format).id], allowGpu)
+}
+
+/** The settings a saved preset applies (same in both views; unknown or retired formats resolve as on load). */
+export function presetPatch(p: { format: string; quality: OutputQuality; resolution: Resolution; fps: number; audio?: AudioQuality; hdr?: RenderSettings['hdr'] }): VideoPatch {
+  const id = resolveExportFormatId(p.format).id
+  return { format: id, quality: p.quality, resolution: p.resolution, fps: p.fps, audioQuality: p.audio ?? defaultAudio(exportFormat(id).container), hdr: p.hdr ?? null }
+}
+
+/** "Same as last time": the export settings as they were when the window opened (the last export's, which the project keeps). */
+export function settingsSnapshot(s: ExportSettings): VideoPatch {
+  return { format: s.format, resolution: s.resolution, fps: s.fps, quality: s.quality, hdr: s.hdr ?? null, audioQuality: s.audioQuality ?? null }
+}
+
+export const sameSettings = (a: ExportSettings, b: ExportSettings): boolean => JSON.stringify(settingsSnapshot(a)) === JSON.stringify(settingsSnapshot(b))
 
 // ---------- Advanced view ----------
 

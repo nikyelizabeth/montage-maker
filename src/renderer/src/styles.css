@@ -6197,6 +6197,106 @@ input.narrow {
   align-items: center;
   gap: 6px;
 }
+/* Export window (3511c): sized to the work area (1040 px at 1280, 1240 px at 1920), header and footer stay, the body scrolls. */
+.ui-dialog.export-window {
+  inline-size: min(1240px, calc(100vw - 240px));
+  overflow: hidden;
+}
+.export-window .ui-dialog-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+}
+.export-view-switch {
+  flex: none;
+}
+.export-normal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin-block-end: var(--space-3);
+}
+.export-normal-head h3 {
+  margin: 0;
+}
+.export-goals {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.export-goals.n1,
+.export-goals.n2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.export-goals.n7,
+.export-goals.n8 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.export-not-offered {
+  margin-block: var(--space-3) 0;
+  color: var(--muted);
+}
+.export-not-offered b {
+  color: var(--text);
+}
+.export-inline-link {
+  padding-block: 0;
+  padding-inline: var(--space-2);
+  min-block-size: 0;
+  text-decoration: underline;
+}
+.export-custom-chip {
+  padding-block: var(--space-1);
+  padding-inline: var(--space-3);
+  border: var(--border-thin) solid var(--accent);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-size: var(--font-xs);
+}
+.export-normal-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.export-dialog .export-normal-controls .field {
+  flex-direction: column;
+  align-items: stretch;
+}
+.export-summary {
+  padding: var(--space-4);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+.export-summary-line {
+  font-weight: 600;
+}
+.export-summary-rec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-start: var(--space-2);
+}
+.export-summary .ok-text {
+  color: var(--state-success);
+}
+.export-why {
+  margin: 0;
+  max-inline-size: 360px;
+}
+.export-preset-list {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 180px;
+}
+.export-normal-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
 /* Advanced view (3511c): section list at the inline start, one pane at a time. */
 .export-adv {
   display: grid;

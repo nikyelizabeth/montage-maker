@@ -4,6 +4,11 @@ import { panelFilesProblem, type ExportRequest, type ExportScope, type PanelFile
 import { partsProblem, type PartSplit } from '../../../shared/parts'
 import type { Project } from '../../../shared/types'
 
+/** Export window "Run the test again": re-runs this PC's test exports (perf service); results arrive via perf.onChanged. */
+export function retestExportFormats(): void {
+  void window.api.perf.retest()
+}
+
 /**
  * What the export dialog is set to. The toolbar estimate reads the same settings, so both describe the
  * export that would actually be queued. Kept per project file while the app runs; never saved in the project.

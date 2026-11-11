@@ -620,6 +620,8 @@ export interface AppSettings {
   /** Text styles saved from the text inspector. */
   textPresets?: TextPreset[]
   exportPresets?: ExportPreset[]
+  /** Export window view last used (3511c). Missing or unknown = Normal; older builds ignore it. */
+  exportView?: 'normal' | 'advanced'
   /** Filter looks (one filter or several in order) saved from the effect editors. */
   filterPresets?: FilterPreset[]
   /** Library folder; unset uses the default (Documents, or the test data folder). */

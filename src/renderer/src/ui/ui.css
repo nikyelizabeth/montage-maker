@@ -259,6 +259,49 @@
   border-radius: var(--radius-sm);
 }
 
+/* Choice cards: large toggle buttons picking one option (selected = accent border + 12 % accent tint) */
+.ui-choice-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--space-3);
+}
+.ui-choice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  text-align: start;
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.ui-choice-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+}
+.ui-choice-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 var(--border-thin) var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel-2));
+}
+.ui-choice-card.is-waiting {
+  opacity: 0.6;
+  cursor: default;
+}
+.ui-choice-card-icon {
+  font-size: var(--font-lg);
+  line-height: 1;
+}
+.ui-choice-card-label {
+  font-weight: 600;
+}
+.ui-choice-card-detail {
+  font-size: var(--font-xs);
+  color: var(--muted);
+}
+
 /* Dialog: sized to the visible window, so nothing reaches under the taskbar */
 .ui-scrim {
   position: fixed;

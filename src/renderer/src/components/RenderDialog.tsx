@@ -12,6 +12,7 @@ import { renderDialogQueuedTitle } from './renderDialogTitle'
 import * as store from '../store/project'
 import { formatTime } from '../../../shared/timeline'
 import type { ExportRequest } from '../../../shared/exportFormats'
+import type { ExportStudio, ExportView } from '../../../shared/exportGoals'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
 import type { ExportPreset, Project, RenderSettings } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
@@ -27,8 +28,14 @@ interface Props {
   outputDir: string
   selectedScenes: string[]
   presets: ExportPreset[]
-  onRender: (patch: Partial<RenderSettings>) => void
+  onRender: (patch: Partial<RenderSettings>, label?: string) => void
   onPresets: (next: ExportPreset[]) => void
+  /** Export window view and studio (3511c), passed to ExportSetup unchanged. */
+  studio?: ExportStudio
+  exportView?: unknown
+  onExportView?: (v: ExportView) => void
+  audioRender?: boolean
+  onAudioGoal?: () => void
   onChooseOutputDir: () => void
   onRelink: (paths: string[]) => void
   onClose: () => void
@@ -109,6 +116,11 @@ export function RenderDialog(props: Props): React.JSX.Element {
         after={after}
         onAfter={setAfter}
         onRelink={onRelink}
+        studio={props.studio}
+        exportView={props.exportView}
+        onExportView={props.onExportView}
+        audioRender={props.audioRender}
+        onAudioGoal={props.onAudioGoal}
         onExport={(r) => {
           request.current = r
           setPhase({ kind: 'checking' })

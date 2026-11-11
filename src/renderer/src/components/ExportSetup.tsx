@@ -17,7 +17,7 @@ import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
 import { PlainOutputNote } from './ProtectionDialogs'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
-import { editExportDraft, resolveExport, setExportDialogOpen, useExportDraft } from '../store/exportRequest'
+import { editExportDraft, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft } from '../store/exportRequest'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
   exportAudio,
@@ -40,7 +40,20 @@ import {
 import { QUALITY_LABELS, type EncoderKind, type OutputQuality, type PerfSnapshot } from '../../../shared/perf'
 import type { ExportPreset, Project, RenderSettings, Resolution } from '../../../shared/types'
 import { DEFAULT_REF_WHITE, REF_WHITE_MAX, REF_WHITE_MIN } from '../../../shared/color'
-import { advancedSections, technicalSummary, type AdvancedSectionId } from '../../../shared/exportGoals'
+import {
+  advancedSections,
+  exportViewOf,
+  goalCapabilities,
+  presetPatch,
+  technicalSummary,
+  type AdvancedSectionId,
+  type ExportStudio,
+  type ExportView,
+  type ProjectShape
+} from '../../../shared/exportGoals'
+import { exportCodecs } from '../../../shared/exportFormats'
+import { SegmentedControl } from '../ui'
+import { ExportNormal } from './ExportNormal'
 
 interface Props {
   project: Project
@@ -48,8 +61,18 @@ interface Props {
   /** Scenes selected on the timeline; the range starts as their span. */
   selectedScenes: string[]
   presets: ExportPreset[]
-  onRender: (patch: Partial<RenderSettings>) => void
+  /** `label` names the undo step (Normal's goal picks are one step "Export settings"). */
+  onRender: (patch: Partial<RenderSettings>, label?: string) => void
   onPresets: (next: ExportPreset[]) => void
+  /** Which studio opened the window ('combined' = Music Video); picks the goal cards. Default video. */
+  studio?: ExportStudio
+  /** Saved app-settings `exportView` (anything unknown = Normal). */
+  exportView?: unknown
+  onExportView?: (v: ExportView) => void
+  /** The project uses the music engine (Music Video): sound-only goals are offered. */
+  audioRender?: boolean
+  /** Sound-only goal picked in Music Video: hand over to the Music mix export. */
+  onAudioGoal?: () => void
   onChooseOutputDir: () => void
   onExport: (request: ExportRequest) => void
   onClose: () => void
@@ -199,17 +222,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
 
   const audio = exportAudio(s)
-  const applyPreset = (p: ExportPreset): void => {
-    const resolved = resolveExportFormatId(p.format)
-    onRender({
-      format: resolved.id,
-      quality: p.quality,
-      resolution: p.resolution,
-      fps: p.fps,
-      audioQuality: p.audio ?? defaultAudio(exportFormat(resolved.id).container),
-      hdr: p.hdr ?? null
-    })
-  }
+  // Presets load the same way in both views (Normal then recognises the goal or shows Custom).
+  const applyPreset = (p: ExportPreset): void => onRender(presetPatch(p))
   const savePreset = (): void => {
     const n = (presetName ?? '').trim()
     if (!n) return
@@ -254,10 +268,48 @@ export function ExportSetup(props: Props): React.JSX.Element {
   }
   const encoderUsed = limits.sizeProblem ? 'x264' : likelyEncoder(fmt, perf)
 
+  // Normal | Advanced: two views of the same settings (spec §1). The switch stays in the header in both.
+  const studio = props.studio ?? 'video'
+  const [view, setViewState] = useState<ExportView>(() => exportViewOf(props.exportView, props.quick))
+  const setView = (v: ExportView): void => {
+    setViewState(v)
+    props.onExportView?.(v)
+  }
+  const [opening] = useState(() => s)
+  const projectShape = useMemo<ProjectShape>(() => ({ resolution: opening.resolution, fps: opening.fps }), [opening])
+  const [shape, setShape] = useState<ProjectShape>(projectShape)
+  const caps = useMemo(() => goalCapabilities(tests, testing, { audioRender: !!props.audioRender, codecs: exportCodecs() }), [tests, testing, props.audioRender])
+  const checks = (
+    <ExportChecks
+      project={project}
+      onRender={onRender}
+      onRelink={
+        props.onRelink &&
+        ((paths) => {
+          props.onRelink!(paths)
+          props.onClose()
+        })
+      }
+    />
+  )
+
   return (
     <Dialog
       title="Export video"
-      size="L"
+      width={1240}
+      className="export-window"
+      headExtra={
+        <SegmentedControl<ExportView>
+          label="Export view"
+          className="export-view-switch"
+          value={view}
+          onChange={setView}
+          items={[
+            { id: 'normal', label: 'Normal', title: 'Start from what the video is for', testId: 'export-view-normal' },
+            { id: 'advanced', label: 'Advanced', title: 'Every export setting, grouped', testId: 'export-view-advanced' }
+          ]}
+        />
+      }
       onClose={props.onClose}
       actions={
         <>
@@ -276,18 +328,66 @@ export function ExportSetup(props: Props): React.JSX.Element {
     >
       <div className="export-dialog">
 
-        <ExportChecks
-          project={project}
-          onRender={onRender}
-          onRelink={
-            props.onRelink &&
-            ((paths) => {
-              props.onRelink!(paths)
-              props.onClose()
-            })
-          }
-        />
+        {view === 'normal' && (
+          <>
+            <ExportNormal
+              studio={studio}
+              settings={s}
+              project={projectShape}
+              shape={shape}
+              onShape={setShape}
+              opening={opening}
+              caps={caps}
+              presets={presets}
+              onRender={onRender}
+              onPreset={applyPreset}
+              onRetest={retestExportFormats}
+              onAudioGoal={props.onAudioGoal}
+            />
+            <section className="export-normal-two">
+              <div>
+                <h3>Save to</h3>
+                <div className="row">
+                  <span className="path" title={outputDir}>
+                    {outputDir}
+                  </span>
+                  <button title="Chooses the folder the exported files are saved in" onClick={props.onChooseOutputDir}>Change…</button>
+                </div>
+              </div>
+              <div>
+                <h3>What to export</h3>
+                <div className="segmented small" role="group" aria-label="What to export">
+                  <button className={scope === 'full' ? 'active' : ''} aria-pressed={scope === 'full'} onClick={() => setScope('full')}>
+                    {s.batchCount > 1 ? `All ${s.batchCount} videos` : 'Whole'}
+                  </button>
+                  <button className={scope === 'range' ? 'active' : ''} aria-pressed={scope === 'range'} title="A From/To range, or equal parts" onClick={() => setScope('range')}>
+                    Part
+                  </button>
+                  <button className={scope === 'panels' ? 'active' : ''} aria-pressed={scope === 'panels'} disabled={!!panelProblem} title={panelProblem ?? 'One file per panel'} onClick={() => setScope('panels')}>
+                    Each panel
+                  </button>
+                </div>
+                {scope !== 'full' && (
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn-ghost export-inline-link"
+                    onClick={() => {
+                      setSection('range')
+                      setView('advanced')
+                    }}
+                  >
+                    {scope === 'range' ? 'Choose From/To or parts…' : 'Choose panels…'}
+                  </button>
+                )}
+              </div>
+            </section>
+            {checks}
+          </>
+        )}
 
+        {view === 'advanced' && checks}
+
+        {view === 'advanced' && (
         <div className="export-adv">
         <nav className="export-adv-nav" aria-label="Export settings">
           {sections.map((x) => (
@@ -713,6 +813,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
         </details>
         </div>
         </div>
+        )}
 
         <ExportEstimatePanel
           project={project}
