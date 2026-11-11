@@ -600,6 +600,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 const groupOpen = !isCollapsed(groupsView, musicGroupKey(grp.id))
                 return (
                   <Fragment key={grp.id}>
+                    {/* The only purpose group repeats the section header (same count): no second header row while it is open. */}
+                    {trackGroups.length === 1 && groupOpen ? null : (
                     <div className="arr-row track-group-row" data-testid="music-group-row" data-group={grp.id} style={{ height: 'auto' }}>
                       <div className="arr-head track-group-sticky" style={{ width: HEADER_W }}>
                         <TrackGroupHeader
@@ -612,6 +614,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                       </div>
                       <div className="arr-lane track-group-lane-pad" style={{ width }} />
                     </div>
+                    )}
                     {!groupOpen ? (
                       <div
                         className="arr-row music-lane track-group-summary"

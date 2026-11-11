@@ -185,6 +185,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'timeline.selectLeftRow': 'advanced',
   'timeline.selectRightRow': 'advanced',
   'timeline.markers': 'advanced',
+  'timeline.toggleGroups': 'advanced',
   'timeline.nextMarker': 'advanced',
   'timeline.prevMarker': 'advanced',
   'media.importFiles': 'primary',

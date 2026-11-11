@@ -1424,6 +1424,13 @@
       "Edit > Clip"
     ]
   },
+  "timeline.toggleGroups": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "timeline.addMarker": {
     "shortcut": "M",
     "also": [],

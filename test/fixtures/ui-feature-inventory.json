@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 218,
+    "commands": 219,
     "menuEntries": 173,
     "withShortcut": 91,
-    "localShortcuts": 85,
-    "commandSearchOnly": 47,
+    "localShortcuts": 86,
+    "commandSearchOnly": 48,
     "dynamicMenus": 2,
     "keyConflictsSameScope": 6
   },
@@ -8060,6 +8060,41 @@
       "tiers": {
         "video": "secondary",
         "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.toggleGroups",
+      "label": "Collapse/Expand all timeline groups",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.toggleAllVideoGroups",
+      "owner": "video",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
       },
       "availableIn": [
         "video",

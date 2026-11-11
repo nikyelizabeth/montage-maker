@@ -294,11 +294,11 @@ function timelineCanvasGroupHdr(
   c.fillStyle = col.panel2
   c.fillRect(0, y, labelW, GROUP_HEADER_H - 1)
   c.fillStyle = col.text
-  c.font = '10px system-ui, sans-serif'
+  c.font = '600 11px system-ui, sans-serif'
   c.textBaseline = 'middle'
   // Purpose taxonomy (owner): Video / Overlays / Titles / Audio (video sound); Combined still uses combinedGroupName for Text→Titles.
   const shown = linkAxis && label === 'Text' ? combinedGroupName(label) : label
-  c.fillText(`${open ? '▾' : '▸'} ${shown} · ${count}`, 4, y + GROUP_HEADER_H / 2)
+  c.fillText(`${open ? '▾' : '▸'}  ${shown} · ${count}`, 5, y + GROUP_HEADER_H / 2)
   if (editable) {
     c.textAlign = 'right'
     c.fillText('+', labelW - 8, y + GROUP_HEADER_H / 2)
@@ -1093,9 +1093,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.fillStyle = col.panel2
     c.fillRect(0, panelsHdrY, LABEL_W, GROUP_HEADER_H - 1)
     c.fillStyle = col.text
-    c.font = '10px system-ui, sans-serif'
+    c.font = '600 11px system-ui, sans-serif'
     c.textBaseline = 'middle'
-    c.fillText(`${panelsOpen ? '▾' : '▸'} Video · ${model.rowCount}`, 4, panelsHdrY + GROUP_HEADER_H / 2)
+    c.fillText(`${panelsOpen ? '▾' : '▸'}  Video · ${model.rowCount}`, 5, panelsHdrY + GROUP_HEADER_H / 2)
     if (editable) {
       c.globalAlpha = addPanelState.enabled ? 1 : 0.35
       c.textAlign = 'right'
@@ -3001,7 +3001,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.markers': () => setMarkersOpen(true),
     'timeline.zoomIn': () => zoomTo(pps * 1.5, view.w / 2),
     'timeline.zoomOut': () => zoomTo(pps / 1.5, view.w / 2),
-    'timeline.zoomFit': () => setZoom(null)
+    'timeline.zoomFit': () => setZoom(null),
+    'timeline.toggleGroups': () => toggleAllVideoGroups()
   }
   useEffect(
     () => registerCommands(Object.fromEntries(Object.keys(menuActs.current).map((id) => [id, { run: () => menuActs.current[id]?.() }]))),
