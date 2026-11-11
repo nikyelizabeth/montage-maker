@@ -29,7 +29,7 @@ import { LIBRARY_BANNER, breadcrumbs, emptyState, sourceBadge, statusBadges } fr
 import { registerCommands } from '../store/commands'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
-import { Badge, Button, Dialog } from '../ui'
+import { Badge, Button, Dialog, SegmentedControl } from '../ui'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
@@ -96,8 +96,29 @@ const KIND_SIDE: { kind: AssetKind; label: string }[] = [
   { kind: 'gif', label: 'GIFs' }
 ]
 
+/** Sidebar place overlay (Projects / Captures) without extending LibraryPlace in shared/library. */
+type SideExtra = null | { type: 'project'; path: string } | { type: 'captures' }
+type DateChip = 'all' | 'week' | 'month'
+type ResChip = 'all' | 'hd' | 'uhd'
+
+const isBrowserCapture = (a: AssetView): boolean => a.origin === 'download' || !!a.source
+
+const withinDays = (iso: string | undefined, days: number): boolean => {
+  if (!iso) return false
+  const t = Date.parse(iso)
+  return Number.isFinite(t) && Date.now() - t <= days * 86400000
+}
+
+const matchesRes = (a: AssetView, res: ResChip): boolean => {
+  if (res === 'all') return true
+  const w = a.width ?? 0
+  const h = a.height ?? 0
+  if (res === 'uhd') return w >= 3840 || h >= 2160
+  return w >= 1280 || h >= 720
+}
+
 /** Inspector rows from real AssetView fields only (no licence — model has none yet). */
-function inspectorRows(a: AssetView, collectionNames: string[]): { label: string; value: string }[] {
+function inspectorRows(a: AssetView, collectionNames: string[], projectNames: string[]): { label: string; value: string }[] {
   const rows: { label: string; value: string }[] = []
   if (a.duration) rows.push({ label: 'Duration', value: formatTime(a.duration) })
   const formatBits = [
@@ -121,7 +142,8 @@ function inspectorRows(a: AssetView, collectionNames: string[]): { label: string
   const stored = sourceBadge(a)
   rows.push({ label: 'Stored as', value: stored.label === 'Linked' ? 'Linked (file stays where it is)' : stored.label === 'Encrypted' ? 'Encrypted copy' : stored.warn ? 'Unencrypted copy of encrypted item' : 'Copied into the Library' })
   if (a.path && a.storage.type === 'reference') rows.push({ label: 'Path', value: a.path })
-  if (collectionNames.length) rows.push({ label: 'Used in', value: collectionNames.join(', ') })
+  const used = [...projectNames, ...collectionNames.map((n) => `collection “${n}”`)]
+  if (used.length) rows.push({ label: 'Used in', value: used.join(', ') })
   return rows
 }
 const SORT_LABEL: Record<LibrarySort, string> = {
@@ -319,8 +341,14 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   }
   const [dropActive, setDropActive] = useState(false)
   const [recursive, setRecursive] = useState(true)
+  const [sideExtra, setSideExtra] = useState<SideExtra>(null)
+  const [dateChip, setDateChip] = useState<DateChip>('all')
+  const [resChip, setResChip] = useState<ResChip>('all')
   const place = query.place
-  const setPlace = (p: LibraryPlace): void => setQuery((q) => ({ ...q, place: p.type === 'folder' ? { ...p, deep: prefs.deep } : p }))
+  const setPlace = (p: LibraryPlace): void => {
+    setSideExtra(null)
+    setQuery((q) => ({ ...q, place: p.type === 'folder' ? { ...p, deep: prefs.deep } : p }))
+  }
 
   useEffect(() => setQuery((q) => ({ ...q, sort: prefs.sort, desc: prefs.desc, place: q.place.type === 'folder' ? { ...q.place, deep: prefs.deep } : q.place })), [prefs.sort, prefs.desc, prefs.deep])
 
@@ -331,6 +359,11 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     if (place.type === 'smart' && !lib.smartCollections.some((c) => c.id === place.id)) setPlace({ type: 'all' })
   })
 
+  // Drop a project place whose reference vanished after a library refresh.
+  useEffect(() => {
+    if (sideExtra?.type === 'project' && !lib.references.some((r) => r.path === sideExtra.path)) setSideExtra(null)
+  }, [lib.references, sideExtra])
+
   // A smart collection's members are worked out by the main process (it holds the analysis and vectors); only ids come back.
   const smartId = smartIdOf(place)
   const smartIds = useSmartMembers(smartId, lib.assets, lib.protection.areas)
@@ -339,8 +372,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const exact = useMemo(() => {
     let found = queryAssets(lib, query)
     if (smartId) found = found.filter((a) => smartIds?.has(a.id))
+    if (sideExtra?.type === 'project') {
+      const ids = new Set(lib.references.find((r) => r.path === sideExtra.path)?.assetIds ?? [])
+      found = found.filter((a) => ids.has(a.id))
+    } else if (sideExtra?.type === 'captures') {
+      found = found.filter(isBrowserCapture)
+    }
+    if (dateChip === 'week') found = found.filter((a) => withinDays(a.importedAt, 7) || withinDays(a.captureDate, 7))
+    else if (dateChip === 'month') found = found.filter((a) => withinDays(a.importedAt, 31) || withinDays(a.captureDate, 31))
+    if (resChip !== 'all') found = found.filter((a) => matchesRes(a, resChip))
     return pickerAccept ? found.filter(pickerAccept) : found
-  }, [lib, query, pickerAccept, smartId, smartIds])
+  }, [lib, query, pickerAccept, smartId, smartIds, sideExtra, dateChip, resChip])
 
   // Suggestions panel and the Undo bar for an accepted batch or an automatic sort (AI plan S2).
   const [sugOpen, setSugOpen] = useState(false)
@@ -426,11 +468,26 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     return [...main, { type: 'head' as const, id: 'head:similar', label: 'Similar items', count: similar.length }, ...similar.map((a) => ({ type: 'asset' as const, id: a.id, a }))]
   }, [exact, similar, prefs.groupBy, query.sort, place.type, lib.folders])
 
-  const filtered = !!words || query.kinds.length > 0 || query.status !== 'all' || query.protection !== 'all' || !!query.tag || query.favorites
+  const filtered =
+    !!words ||
+    query.kinds.length > 0 ||
+    query.status !== 'all' ||
+    query.protection !== 'all' ||
+    !!query.tag ||
+    query.favorites ||
+    !!sideExtra ||
+    dateChip !== 'all' ||
+    resChip !== 'all'
   const empty = emptyState({ totalAssets: lib.assets.length, place, filtered })
   const allFav = selection.count > 0 && sel().every((a) => a.favorite)
   const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
   const tags = useMemo(() => [...new Set(lib.assets.flatMap((a) => a.tags))].sort(), [lib.assets])
+  const headTitle =
+    sideExtra?.type === 'captures'
+      ? 'Captures (Browser)'
+      : sideExtra?.type === 'project'
+        ? (lib.references.find((r) => r.path === sideExtra.path)?.name ?? 'Project')
+        : placeTitle(lib, place)
   const folderId = place.type === 'folder' ? place.id : null
   const folderName = folderId ? (lib.folders.find((f) => f.id === folderId)?.name ?? 'folder') : null
   const sharedId = lib.protection.areas.find((a) => a.kind === 'shared')?.id ?? null
@@ -718,6 +775,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const detailCollections = detailAsset
     ? lib.collections.filter((c) => c.assetIds.includes(detailAsset.id)).map((c) => c.name)
     : []
+  const projectUses = detailAsset ? usesOf(lib, [detailAsset.id]).map((r) => r.name) : []
 
   return (
     <div
@@ -741,15 +799,26 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       <Sidebar
         lib={lib}
         place={place}
+        sideExtra={sideExtra}
         onPlace={(p) => {
           setPlace(p)
           setQuery((q) => ({ ...q, kinds: [], tag: null }))
         }}
+        onSideExtra={(extra) => {
+          setSideExtra(extra)
+          setQuery((q) => ({ ...q, place: { type: 'all' }, kinds: [], tag: null }))
+        }}
         kinds={query.kinds}
         tag={query.tag}
         tags={tags}
-        onKinds={(kinds) => setQuery((q) => ({ ...q, place: { type: 'all' }, kinds, tag: null }))}
-        onTag={(tag) => setQuery((q) => ({ ...q, place: { type: 'all' }, tag, kinds: [] }))}
+        onKinds={(kinds) => {
+          setSideExtra(null)
+          setQuery((q) => ({ ...q, place: { type: 'all' }, kinds, tag: null }))
+        }}
+        onTag={(tag) => {
+          setSideExtra(null)
+          setQuery((q) => ({ ...q, place: { type: 'all' }, tag, kinds: [] }))
+        }}
         onNotice={onNotice}
         op={op}
         protection={
@@ -774,7 +843,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         <div className="panel-header lib-head">
           {!picker && <LibrarySwitcher lib={lib} onNotice={onNotice} />}
           <h2>
-            {placeTitle(lib, place)} <span className="muted">{list.length.toLocaleString()} item{list.length === 1 ? '' : 's'}</span>
+            {headTitle} <span className="muted">{list.length.toLocaleString()} item{list.length === 1 ? '' : 's'}</span>
           </h2>
           {!picker && (
             <div className="row">
@@ -838,7 +907,18 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         )}
         <ImportStatus running={running} last={picker ? null : last} onRetry={(paths) => setImportAsk({ paths, recursive: false })} />
         {!picker && <InterruptedImport lib={lib} onNotice={onNotice} />}
-        <Toolbar lib={lib} query={query} setQuery={setQuery} prefs={prefs} onPrefs={onPrefs} tags={tags} />
+        <Toolbar
+          lib={lib}
+          query={query}
+          setQuery={setQuery}
+          prefs={prefs}
+          onPrefs={onPrefs}
+          tags={tags}
+          dateChip={dateChip}
+          onDateChip={setDateChip}
+          resChip={resChip}
+          onResChip={setResChip}
+        />
         <div className="library-bar">
           <span className="muted small">
             {selection.count ? `${selection.count.toLocaleString()} selected` : 'Click, Ctrl+click or Shift+click to select'}
@@ -953,7 +1033,16 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
                 <strong>{empty.title}</strong>
                 <span className="muted">{empty.hint}</span>
                 {empty.title === 'No results' && (
-                  <button onClick={() => setQuery((q) => ({ ...DEFAULT_QUERY, place: q.place, sort: q.sort, desc: q.desc }))}>Clear search and filters</button>
+                  <button
+                    onClick={() => {
+                      setSideExtra(null)
+                      setDateChip('all')
+                      setResChip('all')
+                      setQuery((q) => ({ ...DEFAULT_QUERY, place: q.place, sort: q.sort, desc: q.desc }))
+                    }}
+                  >
+                    Clear search and filters
+                  </button>
                 )}
               </>
             )}
@@ -1042,7 +1131,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               </div>
               <h3 className="lib-inspector-title">{assetTitle(detailAsset)}</h3>
               <dl className="lib-details small">
-                {inspectorRows(detailAsset, detailCollections).map((r) => (
+                {inspectorRows(detailAsset, detailCollections, projectUses).map((r) => (
                   <Fragment key={r.label}>
                     <dt>{r.label}</dt>
                     <dd>{r.value}</dd>
@@ -1278,7 +1367,9 @@ function FolderIcon({ kind }: { kind: 'plain' | 'protected' | 'separate' | 'lock
 function Sidebar({
   lib,
   place,
+  sideExtra,
   onPlace,
+  onSideExtra,
   kinds,
   tag,
   tags,
@@ -1292,7 +1383,9 @@ function Sidebar({
 }: {
   lib: LibrarySnapshot
   place: LibraryPlace
+  sideExtra: SideExtra
   onPlace: (p: LibraryPlace) => void
+  onSideExtra: (extra: SideExtra) => void
   kinds: AssetKind[]
   tag: string | null
   tags: string[]
@@ -1339,7 +1432,7 @@ function Sidebar({
     return m
   }, [lib.folders])
   const counts = useMemo(() => {
-    const c = { fav: 0, exports: 0, unfiled: 0, recent: 0, video: 0, audio: 0, image: 0, gif: 0 }
+    const c = { fav: 0, exports: 0, unfiled: 0, recent: 0, video: 0, audio: 0, image: 0, gif: 0, captures: 0 }
     // Recents count only items that are visible now (an item in a locked area is not in lib.assets).
     const ids = new Set(lib.assets.map((a) => a.id))
     c.recent = new Set(lib.recent.filter((r) => ids.has(r.assetId)).map((r) => r.assetId)).size
@@ -1347,13 +1440,27 @@ function Sidebar({
       if (a.favorite) c.fav++
       if (a.origin !== 'import') c.exports++
       if (!a.folderId) c.unfiled++
+      if (isBrowserCapture(a)) c.captures++
       c[a.kind]++
     }
     return c
   }, [lib.assets, lib.recent])
+  const projects = useMemo(() => {
+    const byPath = new Map<string, { path: string; name: string; count: number; seenAt: string }>()
+    const visible = new Set(lib.assets.map((a) => a.id))
+    for (const r of lib.references) {
+      const count = r.assetIds.reduce((n, id) => n + (visible.has(id) ? 1 : 0), 0)
+      if (!count) continue
+      const prev = byPath.get(r.path.toLowerCase())
+      if (!prev || Date.parse(r.seenAt) > Date.parse(prev.seenAt)) {
+        byPath.set(r.path.toLowerCase(), { path: r.path, name: r.name, count, seenAt: r.seenAt })
+      }
+    }
+    return [...byPath.values()].sort((a, b) => Date.parse(b.seenAt) - Date.parse(a.seenAt) || a.name.localeCompare(b.name))
+  }, [lib.references, lib.assets])
   const key = placeKey(place)
-  const kindActive = (k: AssetKind): boolean => place.type === 'all' && kinds.length === 1 && kinds[0] === k && !tag
-  const allActive = place.type === 'all' && kinds.length === 0 && !tag
+  const kindActive = (k: AssetKind): boolean => !sideExtra && place.type === 'all' && kinds.length === 1 && kinds[0] === k && !tag
+  const allActive = !sideExtra && place.type === 'all' && kinds.length === 0 && !tag
   // Folder picture (spec 25): the first picture-bearing, present item filed directly in each folder. Protected items
   // follow the usual rules (the Thumb shows nothing while their area is locked, and never plain pictures of them).
   const folderPic = useMemo(() => {
@@ -1528,6 +1635,28 @@ function Sidebar({
           <span className="muted small">{counts[kind].toLocaleString()}</span>
         </button>
       ))}
+      {projects.length > 0 && (
+        <>
+          <div className="lib-side-head">
+            <span>Projects</span>
+          </div>
+          {projects.map((p) => {
+            const active = sideExtra?.type === 'project' && sideExtra.path === p.path
+            return (
+              <button /* qa-ui-allow: LibraryV1 project place */
+                key={p.path}
+                className={`lib-place ${active ? 'active' : ''}`}
+                aria-current={active ? 'true' : undefined}
+                title={`Show Library items used in “${p.name}” (from project references)`}
+                onClick={() => onSideExtra({ type: 'project', path: p.path })}
+              >
+                <span className="lib-place-label">{p.name}</span>
+                <span className="muted small">{p.count.toLocaleString()}</span>
+              </button>
+            )
+          })}
+        </>
+      )}
       {item(
         { type: 'favorites' },
         '★ Favourites',
@@ -1614,8 +1743,8 @@ function Sidebar({
             return (
               <button /* qa-ui-allow: LibraryV1 tag place */
                 key={t}
-                className={`lib-place ${tag === t ? 'active' : ''}`}
-                aria-current={tag === t ? 'true' : undefined}
+                className={`lib-place ${!sideExtra && tag === t ? 'active' : ''}`}
+                aria-current={!sideExtra && tag === t ? 'true' : undefined}
                 title={`Show items tagged “${t}”`}
                 onClick={() => onTag(t)}
               >
@@ -1626,6 +1755,18 @@ function Sidebar({
           })}
         </>
       )}
+      <div className="lib-side-head">
+        <span>Captures</span>
+      </div>
+      <button /* qa-ui-allow: LibraryV1 captures place */
+        className={`lib-place ${sideExtra?.type === 'captures' ? 'active' : ''}`}
+        aria-current={sideExtra?.type === 'captures' ? 'true' : undefined}
+        title="Items saved from Browser downloads (origin download or a recorded download source)"
+        onClick={() => onSideExtra({ type: 'captures' })}
+      >
+        <span className="lib-place-label">Captures (Browser)</span>
+        <span className="muted small">{counts.captures.toLocaleString()}</span>
+      </button>
     </nav>
   )
 }
@@ -1636,7 +1777,11 @@ function Toolbar({
   setQuery,
   prefs,
   onPrefs,
-  tags
+  tags,
+  dateChip,
+  onDateChip,
+  resChip,
+  onResChip
 }: {
   lib: LibrarySnapshot
   query: LibraryQuery
@@ -1644,12 +1789,88 @@ function Toolbar({
   prefs: LibraryPrefs
   onPrefs: (p: LibraryPrefs) => void
   tags: string[]
+  dateChip: DateChip
+  onDateChip: (v: DateChip) => void
+  resChip: ResChip
+  onResChip: (v: ResChip) => void
 }): React.JSX.Element {
   const set = (patch: Partial<LibraryQuery>): void => setQuery((q) => ({ ...q, ...patch }))
   const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
   const [more, setMore] = useState(false)
+  const typeChip = (query.kinds[0] ?? 'all') as 'all' | AssetKind
   return (
     <div className="lib-toolbar" role="toolbar" aria-label="Search, filter, sort and view">
+      <div className="lib-filter-chips" role="group" aria-label="Type, date, resolution, tags and rating">
+        <div className="lib-filter-chip" data-testid="lib-filter-type">
+          <span className="lib-filter-chip-label">Type</span>
+          <SegmentedControl
+            label="Type filter"
+            value={typeChip}
+            onChange={(id) => set({ kinds: id === 'all' ? [] : [id] })}
+            items={[
+              { id: 'all', label: 'All', title: 'All types' },
+              { id: 'video', label: 'Video', title: 'Videos only' },
+              { id: 'audio', label: 'Audio', title: 'Sound only' },
+              { id: 'image', label: 'Images', title: 'Photos only' },
+              { id: 'gif', label: 'GIFs', title: 'GIFs only' }
+            ]}
+          />
+        </div>
+        <div className="lib-filter-chip" data-testid="lib-filter-date">
+          <span className="lib-filter-chip-label">Date</span>
+          <SegmentedControl
+            label="Date filter"
+            value={dateChip}
+            onChange={onDateChip}
+            items={[
+              { id: 'all', label: 'Any', title: 'Any import or capture date' },
+              { id: 'week', label: 'Week', title: 'Imported or shot in the last 7 days' },
+              { id: 'month', label: 'Month', title: 'Imported or shot in the last 31 days' }
+            ]}
+          />
+        </div>
+        <div className="lib-filter-chip" data-testid="lib-filter-resolution">
+          <span className="lib-filter-chip-label">Resolution</span>
+          <SegmentedControl
+            label="Resolution filter"
+            value={resChip}
+            onChange={onResChip}
+            items={[
+              { id: 'all', label: 'Any', title: 'Any resolution' },
+              { id: 'hd', label: 'HD+', title: '1280×720 or larger' },
+              { id: 'uhd', label: '4K+', title: '3840×2160 or larger' }
+            ]}
+          />
+        </div>
+        <label className="lib-filter-chip" data-testid="lib-filter-tags">
+          <span className="lib-filter-chip-label">Tags</span>
+          <select /* qa-ui-allow: LibraryV1 Tags filter chip */
+            aria-label="Tag chip"
+            title="Show only items with this tag"
+            value={query.tag ?? ''}
+            onChange={(e) => set({ tag: e.target.value || null })}
+          >
+            <option value="">Any tag</option>
+            {tags.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="lib-filter-chip" data-testid="lib-filter-rating">
+          <span className="lib-filter-chip-label">Rating</span>
+          <SegmentedControl
+            label="Rating filter"
+            value={query.favorites ? 'fav' : 'all'}
+            onChange={(id) => set({ favorites: id === 'fav' })}
+            items={[
+              { id: 'all', label: 'Any', title: 'Favourites and others' },
+              { id: 'fav', label: '★', title: 'Favourites only (the only rating stored today)' }
+            ]}
+          />
+        </div>
+      </div>
       <div className="lib-toolbar-row" aria-label="Search and filters" role="group">
       <input
         type="search"

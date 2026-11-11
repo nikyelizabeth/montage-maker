@@ -645,15 +645,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     for (let r = 0; r < model.rowCount; r++) if (!hiddenRows.has(r)) out.push(r)
     return out.length ? out : [0]
   }, [model.rowCount, hiddenRows])
-  // The rows actually laid out: none while the Panels group is folded (a summary strip takes their place).
+  // The rows actually laid out: none while the Panels (Video) group is folded — header line only (no summary strip).
   const rowList = panelsOpen ? shownRows : NO_ROWS
-  // Folded summary: when any shown panel has a clip (merged, view only).
-  const panelSpans = useMemo(() => {
-    if (panelsOpen) return []
-    const spans: { from: number; to: number }[] = []
-    for (const r of shownRows) for (const b of model.rows[r] ?? []) if (b.ref !== null) spans.push({ from: b.x0, to: b.x1 })
-    return mergeSpans(spans)
-  }, [panelsOpen, shownRows, model])
   const posOf = useMemo(() => new Map(shownRows.map((r, p) => [r, p])), [shownRows])
   // Rows share the space under the header (the bottom bands keep a fixed minimum); with many rows the readable
   // minimum wins and the panel group scrolls. Visual mode keeps its fixed sizes.
@@ -725,7 +718,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const el = scroller.current
     if (linkAxis && el && Math.abs(el.scrollLeft - axis.scrollX) > 1) el.scrollLeft = axis.scrollX
   }, [linkAxis, axis.scrollX])
-  const contentH = headerH + (panelsOpen ? shownRows.length * rowH : GROUP_SUMMARY_H) + bottomH + 2
+  // Collapsed Video = header line only (same as collapsed Music DOM headers): no summary strip.
+  // Music Video (linkAxis): when every bottom canvas group is empty, also drop the "+ Add track" reserve so
+  // Music packs against the Video header (Music band has its own Add track). Keep real overlays/text bands.
+  const panelsBodyH = panelsOpen ? shownRows.length * rowH : 0
+  const packCollapsedVideo = !panelsOpen && linkAxis && bandLayout.groupHdrs === 0
+  const contentBottomH = packCollapsedVideo ? 0 : bottomH
+  const contentPad = packCollapsedVideo ? 0 : 2
+  const contentH = headerH + panelsBodyH + contentBottomH + contentPad
   // Music Video: size .combined-video to chrome (toolbar + overview + ruler slot) + content stack so collapsing
   // panels packs against the music band without clipping the Video group header. Remeasure when the portaled
   // combined ruler lands (ResizeObserver) — counting only the toolbar left the header hidden.
@@ -753,6 +753,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       host.dataset.chromeH = String(chromeH)
       host.dataset.panelsOpen = panelsOpen ? '1' : '0'
       host.dataset.groupHeaderH = String(GROUP_HEADER_H)
+      host.dataset.headerStackH = String(headerH)
+      host.dataset.panelsHdrY = String(panelsHdrY)
+      host.dataset.panelsBodyH = String(panelsBodyH)
+      host.dataset.contentBottomH = String(contentBottomH)
+      host.dataset.packCollapsed = packCollapsedVideo ? '1' : '0'
+      host.dataset.groupHdrs = String(bandLayout.groupHdrs)
+      host.dataset.bottomH = String(bottomH)
     }
     apply()
     if (!editor || typeof ResizeObserver === 'undefined') return
@@ -894,7 +901,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (!editable) return
     setPanelNote(addPanelNow().message)
   }
-  const inPanelsSummary = (y: number): boolean => !panelsOpen && y >= headerH && y < headerH + GROUP_SUMMARY_H
+  // Collapsed Video drops the summary strip (header-only); keep the hook so pointer/hover paths stay typed.
+  const inPanelsSummary = (_y: number): boolean => false
   const togglePanels = (): void =>
     patchTimelineView({ collapsedGroups: panelsOpen ? [...tv.collapsedGroups, 'panels'] : tv.collapsedGroups.filter((id) => id !== 'panels') })
   /** Alt+click a section header: expand every group when any is collapsed; otherwise collapse all non-empty groups. */
@@ -1112,7 +1120,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.restore()
       }
     }
-    // Panels group header, and its folded summary (merged time spans where any shown panel has a clip).
+    // Panels (Video) group header only when folded — no clip-summary band under the line (matches Music collapsed height).
     c.fillStyle = col.panel2
     c.fillRect(0, panelsHdrY, LABEL_W, GROUP_HEADER_H - 1)
     c.fillStyle = col.text
@@ -1125,17 +1133,6 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillText('+', LABEL_W - 8, panelsHdrY + GROUP_HEADER_H / 2)
       c.textAlign = 'left'
       c.globalAlpha = 1
-    }
-    if (!panelsOpen) {
-      const sy = headerH
-      c.fillStyle = col.bg
-      c.fillRect(LABEL_W, sy, g.w - LABEL_W, GROUP_SUMMARY_H)
-      c.fillStyle = col.accent
-      for (const s of panelSpans) {
-        if (s.to < t0 || s.from > t1) continue
-        const x0 = Math.max(LABEL_W, X(s.from))
-        c.fillRect(x0, sy + 2, Math.max(1, Math.min(g.w, X(s.to)) - x0), GROUP_SUMMARY_H - 4)
-      }
     }
 
     // Bottom groups: headers (arrow, name, count, "+") and, when folded, a summary strip of the time they occupy.

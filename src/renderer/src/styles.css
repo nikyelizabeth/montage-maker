@@ -7375,6 +7375,36 @@ button.lib-place.locked:not(:disabled) {
   align-items: center;
   gap: 6px 8px;
 }
+.lib-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-bottom: 2px;
+}
+.lib-filter-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lib-filter-chip-label {
+  font-size: var(--font-xs);
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+.lib-filter-chip .ui-tabs-segmented {
+  max-width: 100%;
+}
+.lib-filter-chip .ui-tabs-segmented .ui-tab {
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: var(--font-sm);
+}
+.lib-filter-chip select {
+  min-height: 28px;
+  font-size: var(--font-sm);
+}
 .lib-fold {
   width: 16px;
   flex: none;

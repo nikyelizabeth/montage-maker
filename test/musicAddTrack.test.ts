@@ -161,12 +161,13 @@ test('combinedTracksTouchVideo: gap > 1 px fails; edge touch passes', () => {
   assert.equal(combinedTracksTouchVideo(Number.NaN, 200), false)
 })
 
-test('collapse shrinks content stack: open panels taller than collapsed summary', () => {
+test('collapse shrinks content stack: open panels taller than header-only collapsed', () => {
   const headerH = 100
   const rowH = 34
   const bottomH = 40
   const open = headerH + 2 * rowH + bottomH + 2
-  const collapsed = headerH + 10 + bottomH + 2 // GROUP_SUMMARY_H = 10
+  // Collapsed Video = header line only (no GROUP_SUMMARY_H leftover band).
+  const collapsed = headerH + 0 + bottomH + 2
   assert.ok(open > collapsed)
   assert.equal(combinedVideoPaneHeight(collapsed, 36) < combinedVideoPaneHeight(open, 36), true)
   const videoH = combinedVideoPaneHeight(collapsed, 36)
@@ -175,7 +176,7 @@ test('collapse shrinks content stack: open panels taller than collapsed summary'
 
 test('collapsedVideoHeaderVisible: body must keep GROUP_HEADER_H above the music band', () => {
   assert.equal(
-    collapsedVideoHeaderVisible({ bodyTop: 400, bodyHeight: GROUP_HEADER_H + 10, musicTop: 400 + GROUP_HEADER_H + 10, headerH: GROUP_HEADER_H }),
+    collapsedVideoHeaderVisible({ bodyTop: 400, bodyHeight: GROUP_HEADER_H, musicTop: 400 + GROUP_HEADER_H, headerH: GROUP_HEADER_H }),
     true
   )
   // Old bug: chrome ate the body so height < header → Music sits on the ruler with no Video line.
