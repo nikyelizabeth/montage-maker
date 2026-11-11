@@ -4,8 +4,8 @@ import type { FormatTest } from './exportFormats'
 
 export type PerfMode = 'auto' | 'balanced' | 'max' | 'custom'
 export type OutputQuality = 'high' | 'standard' | 'small'
-export type HwEncoderKind = 'nvenc' | 'qsv' | 'amf'
-export type EncoderKind = 'x264' | HwEncoderKind
+import type { EncoderKind, HwEncoderKind } from './codecBackends'
+export type { EncoderKind, HwEncoderKind } from './codecBackends'
 export type DecoderKind = 'cuda' | 'd3d11va' | 'dxva2' | 'qsv'
 
 export interface PerformanceSettings {
