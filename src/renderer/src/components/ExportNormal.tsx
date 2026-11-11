@@ -1,8 +1,17 @@
 import { Button, ChoiceCards, Popover, SegmentedControl } from '../ui'
 import { ExportSummary } from './ExportSummary'
 import {
+  AUDIO_GOALS,
   GOAL_QUALITIES,
   GOAL_QUALITY_LABEL,
+  STUDIO_GOALS,
+  audioRecipeChoices,
+  mixSummary,
+  recognizeAudioGoal,
+  resolveAudioGoal,
+  type AudioGoalId,
+  type AudioSelection,
+  type MixChoices,
   encoderPlaceOf,
   normalCards,
   normalSizes,
@@ -25,6 +34,113 @@ import {
 } from '../../../shared/exportGoals'
 import { exportFormat, resolveExportFormatId } from '../../../shared/exportFormats'
 import type { ExportPreset, RenderSettings, Resolution } from '../../../shared/types'
+
+/** The user's last Music goal pick (this app session), so goals with the same choices don't flip. */
+let lastAudioSelection: AudioSelection | null = null
+
+/**
+ * Music route of the export window (3511c checkpoint 3): Audio only / Stems / Mix over the SAME choices the Advanced
+ * (former "Mix as audio file") controls edit; a pick sets container, bit depth, dither, MP3 rate and stems only.
+ */
+export function MusicNormal(p: {
+  choices: MixChoices
+  onChoices: (c: MixChoices) => void
+  caps: GoalCapabilities
+  /** Why nothing can be rendered (no music, unsupported content): every goal is listed as not offered with it. */
+  refusal: string | null
+  hasLoop: boolean
+}): React.JSX.Element {
+  const c = p.choices
+  const ids = STUDIO_GOALS.music as readonly AudioGoalId[]
+  const sel = p.refusal ? null : recognizeAudioGoal(c, 'music', p.caps, lastAudioSelection)
+  const recipe = sel ? resolveAudioGoal(sel.goal, sel.where, sel.quality, p.caps) : null
+  const r = recipe?.ok ? recipe.recipe : null
+  const apply = (goal: AudioGoalId, where: string | null, quality: GoalQuality | null): void => {
+    const w = where ?? AUDIO_GOALS[goal].where[0].id
+    const res = resolveAudioGoal(goal, w, quality, p.caps)
+    if (!res.ok) return
+    lastAudioSelection = { goal, where: w, quality: res.recipe.quality }
+    p.onChoices(audioRecipeChoices(res.recipe, c))
+  }
+  const reset = (): void => apply(lastAudioSelection?.goal ?? 'mix', lastAudioSelection?.where ?? null, null)
+  return (
+    <div className="export-normal">
+      <section>
+        <div className="export-normal-head">
+          <h3>What’s it for?</h3>
+          {!sel && !p.refusal && (
+            <div className="row">
+              <span className="export-custom-chip" role="status">
+                ● Custom settings
+              </span>
+              <Button kind="ghost" onClick={reset}>
+                Reset to recommended
+              </Button>
+            </div>
+          )}
+        </div>
+        {!p.refusal && (
+          <ChoiceCards<AudioGoalId>
+            label="What’s it for?"
+            className={`export-goals n${ids.length}`}
+            value={sel?.goal ?? null}
+            onChange={(id) => apply(id, null, null)}
+            items={ids.map((id) => ({ id, label: AUDIO_GOALS[id].label, detail: AUDIO_GOALS[id].blurb, icon: GOAL_ICON[id], testId: `export-goal-${id}` }))}
+          />
+        )}
+        {p.refusal && (
+          <p className="export-not-offered small" data-testid="export-not-offered">
+            Not offered here:{' '}
+            {ids.map((id, i) => (
+              <span key={id}>
+                {i > 0 && ' · '}
+                <b>{AUDIO_GOALS[id].label}</b>
+              </span>
+            ))}
+            : {p.refusal}
+          </p>
+        )}
+      </section>
+      <section className="export-normal-controls">
+        <label className="field">
+          <span>Where</span>
+          <select aria-label="Where" disabled={!sel} value={sel?.where ?? ''} onChange={(e) => sel && apply(sel.goal, e.target.value, null)}>
+            {!sel && <option value="">Custom</option>}
+            {sel &&
+              AUDIO_GOALS[sel.goal].where.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.label}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Length</span>
+          <select aria-label="Length" value={c.range} onChange={(e) => p.onChoices({ ...c, range: e.target.value as MixChoices['range'] })}>
+            <option value="all">{Number(c.tail) > 0 ? `Whole song + ${Number(c.tail)} s tail` : 'Whole song'}</option>
+            <option value="loop" disabled={!p.hasLoop}>
+              Loop range{p.hasLoop ? '' : ' (set one first)'}
+            </option>
+          </select>
+        </label>
+        <div className="field">
+          <span>Quality</span>
+          <SegmentedControl<GoalQuality>
+            label="Quality"
+            value={sel?.quality ?? null}
+            onChange={(q) => sel && apply(sel.goal, sel.where, q)}
+            items={GOAL_QUALITIES.map((q) => ({ id: q, label: GOAL_QUALITY_LABEL[q], disabled: !sel }))}
+          />
+        </div>
+      </section>
+      {r ? (
+        <ExportSummary custom={false} line={mixSummary(c)} recommendedFor={AUDIO_GOALS[r.goal].where.find((w) => w.id === r.where)?.label} why={whyThis(r)} />
+      ) : (
+        <ExportSummary custom={!p.refusal} line={mixSummary(c)} />
+      )}
+    </div>
+  )
+}
 
 /** Icons for the goal cards (decorative). */
 const GOAL_ICON: Record<ExportGoalId, string> = { share: '⇪', play: '▶', editor: '✂', best: '◆', archive: '▣', audio: '♪', stems: '≡', mix: '◎' }

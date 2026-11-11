@@ -6202,6 +6202,10 @@ input.narrow {
   inline-size: min(1240px, calc(100vw - 240px));
   overflow: hidden;
 }
+/* Music has 3 goals and a short form: a narrower window, same header/footer behaviour. */
+.ui-dialog.export-window.export-window-music {
+  inline-size: min(900px, calc(100vw - 240px));
+}
 .export-window .ui-dialog-body {
   flex: 1 1 auto;
   min-block-size: 0;
@@ -6295,6 +6299,23 @@ input.narrow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-5);
+}
+
+.export-foot-summary {
+  flex: 1;
+  min-inline-size: 0;
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.export-adv-music {
+  display: grid;
+  gap: var(--space-4);
+}
+.export-adv-music section {
+  display: grid;
+  gap: var(--space-3);
 }
 
 /* Advanced view (3511c): section list at the inline start, one pane at a time. */

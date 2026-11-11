@@ -8,8 +8,8 @@ export function ExportSummary(p: {
   line: string
   /** "Recommended for YouTube." — absent for custom settings. */
   recommendedFor?: string
-  /** true = a test export passed on this PC; false = not tested yet (MP4 H.264 only). */
-  tested: boolean
+  /** true = a test export passed on this PC; false = not tested yet (MP4 H.264 only); undefined = not a per-PC test (audio engine). */
+  tested?: boolean
   lufs?: number
   /** One or two sentences; absent = no popover (custom settings). */
   why?: string
@@ -20,7 +20,8 @@ export function ExportSummary(p: {
       <div className="export-summary-line">{p.line}</div>
       <div className="export-summary-rec">
         {p.custom ? <span>Custom settings from Advanced.</span> : p.recommendedFor ? <span>Recommended for {p.recommendedFor}.</span> : null}
-        {p.tested ? <span className="ok-text">✓ Tested on this PC.</span> : <span className="muted">Not tested on this PC yet.</span>}
+        {p.tested === true && <span className="ok-text">✓ Tested on this PC.</span>}
+        {p.tested === false && <span className="muted">Not tested on this PC yet.</span>}
         {p.lufs !== undefined && <span className="muted">Loudness target {p.lufs.toString().replace('-', '−')} LUFS (advice).</span>}
         {p.why && (
           <Popover label="Why this?" trigger="Why this?">

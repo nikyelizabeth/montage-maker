@@ -8,13 +8,15 @@ interface Props {
   onRender: (patch: Partial<RenderSettings>) => void
   /** Opens Relink for the given file paths (the same flow as the render-time missing-files check). */
   onRelink?: (paths: string[]) => void
+  /** The YouTube / phone / TV quick choice (default on). The export window's Normal view hides it: its goal cards do the same job. */
+  quickChoice?: boolean
 }
 
 const LABEL = { problem: 'Fix before exporting', warning: 'Check', note: 'Note' } as const
 const keyOf = (f: Finding): string => `${f.kind}|${f.message}`
 
 /** "Before you export": the L6 checks as a short list (Fix where one exists, Ignore otherwise) and the YouTube / phone / TV quick choice. */
-export function ExportChecks({ project, onRender, onRelink }: Props): React.JSX.Element {
+export function ExportChecks({ project, onRender, onRelink, quickChoice = true }: Props): React.JSX.Element {
   const [result, setResult] = useState<ExportCheckResult | null>(null)
   const [ignored, setIgnored] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -76,6 +78,7 @@ export function ExportChecks({ project, onRender, onRelink }: Props): React.JSX.
           )
         })}
       </ul>
+      {quickChoice && (
       <div className="row export-targets-quick">
         <span className="muted small">Quick choice:</span>
         <div className="segmented small" role="group" aria-label="Export for">
@@ -98,7 +101,8 @@ export function ExportChecks({ project, onRender, onRelink }: Props): React.JSX.
           ))}
         </div>
       </div>
-      {advice && (
+      )}
+      {quickChoice && advice && (
         <p className="muted small" data-testid="export-target-advice">
           {advice}
         </p>

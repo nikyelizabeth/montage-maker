@@ -13,7 +13,7 @@
  * verified = this PC's test encode passed. Swapping a backend never changes a goal or a saved setting.
  */
 import type { ResolveContext } from './codecBackends'
-import { MP3_KBPS, type RenderBitDepth, type RenderContainer, type StemMode } from './audioRender'
+import { DEFAULT_MP3_KBPS as MP3_DEFAULT, MP3_KBPS, type RenderBitDepth, type RenderContainer, type RenderRange, type StemMode } from './audioRender'
 import { audioSummary as audioQualitySummary, cleanAudio, defaultAudio, type AudioQuality } from './audioQuality'
 import {
   DEFAULT_FORMAT,
@@ -585,6 +585,87 @@ export function settingsSnapshot(s: ExportSettings): VideoPatch {
 }
 
 export const sameSettings = (a: ExportSettings, b: ExportSettings): boolean => JSON.stringify(settingsSnapshot(a)) === JSON.stringify(settingsSnapshot(b))
+
+// ---------- Music route (music.exportWav opens the same window with Music goals) ----------
+
+/** The Music export window's choices (the controls RenderMixDialog has always had). */
+export interface MixChoices {
+  stems: 'mix' | StemMode
+  container: RenderContainer
+  bits: RenderBitDepth
+  dither: boolean
+  kbps: number
+  title: string
+  withMaster: boolean
+  range: 'all' | 'loop'
+  /** Seconds after the last clip, as typed. */
+  tail: string
+}
+
+export const DEFAULT_MIX_CHOICES: MixChoices = { stems: 'mix', container: 'wav', bits: 24, dither: false, kbps: MP3_DEFAULT, title: '', withMaster: false, range: 'all', tail: '0' }
+
+/** The audio RenderRequest for the choices: exactly what RenderMixDialog sent before 3511c (no new wire fields). */
+export function mixRenderRequest(c: MixChoices): {
+  range: RenderRange
+  bitDepth: RenderBitDepth
+  dither: 'none' | 'tpdf'
+  container?: RenderContainer
+  kbps?: number
+  title?: string
+  stems?: { mode: StemMode; master?: true }
+} {
+  const range: RenderRange = c.range === 'loop' ? { kind: 'loop' } : { kind: 'all', tailSeconds: Number(c.tail) }
+  return {
+    range,
+    bitDepth: c.bits,
+    dither: c.bits === 16 && c.dither && c.container !== 'mp3' ? 'tpdf' : 'none',
+    ...(c.container !== 'wav' ? { container: c.container } : {}),
+    ...(c.container === 'mp3' ? { kbps: c.kbps } : {}),
+    ...(c.title.trim() ? { title: c.title.trim() } : {}),
+    ...(c.stems !== 'mix' ? { stems: { mode: c.stems === 'groups' ? ('groups' as const) : ('tracks' as const), ...(c.withMaster ? { master: true as const } : {}) } } : {})
+  }
+}
+
+/**
+ * A Music goal pick as dialog choices. MP3 keeps the dialog's own MP3 entry (bit depth 24, which MP3 ignores), so a goal
+ * produces the same request as picking the same options by hand. Length, title and "also save the mix" stay as they are.
+ */
+export function audioRecipeChoices(r: AudioRecipe, c: MixChoices): MixChoices {
+  return { ...c, container: r.container, bits: r.container === 'mp3' ? 24 : r.bitDepth, dither: r.dither === 'tpdf', kbps: r.kbps ?? c.kbps, stems: r.stems ?? 'mix' }
+}
+
+export interface AudioSelection {
+  goal: AudioGoalId
+  where: string
+  quality: GoalQuality
+}
+
+const sameMix = (a: MixChoices, b: MixChoices): boolean =>
+  a.container === b.container && a.bits === b.bits && a.stems === b.stems && (a.container === 'mp3' ? a.kbps === b.kbps : a.bits !== 16 || a.dither === b.dither)
+
+/** Which Music goal the choices are, or null = custom (Advanced changed something no goal makes). The hint wins ties. */
+export function recognizeAudioGoal(c: MixChoices, studio: ExportStudio, caps: GoalCapabilities, hint?: AudioSelection | null): AudioSelection | null {
+  const tries: AudioSelection[] = hint ? [hint] : []
+  const goals = STUDIO_GOALS[studio].map(goalOf).filter((g): g is AudioGoal => g.kind === 'audio')
+  // Each destination at its own recommended quality first (WAV 24-bit = "Release master", not "For mastering" at Balanced).
+  for (const g of goals) for (const w of g.where) tries.push({ goal: g.id, where: w.id, quality: w.quality })
+  for (const g of goals) for (const w of g.where) for (const q of GOAL_QUALITIES) tries.push({ goal: g.id, where: w.id, quality: q })
+  for (const t of tries) {
+    if (!STUDIO_GOALS[studio].includes(t.goal)) continue
+    const r = resolveAudioGoal(t.goal, t.where, t.quality, caps)
+    if (r.ok && sameMix(audioRecipeChoices(r.recipe, c), c)) return t
+  }
+  return null
+}
+
+/** One line for the summary AND the footer, from the same choices (SIGNOFF note b). */
+export function mixSummary(c: MixChoices): string {
+  const what = c.container === 'mp3' ? `MP3 ${c.kbps} kb/s` : `${c.container.toUpperCase()} ${c.bits === 32 ? '32-bit float' : `${c.bits}-bit`}`
+  const files = c.stems === 'mix' ? '' : c.stems === 'tracks' ? ' · one file per track' : ' · one file per group'
+  const tail = Number(c.tail)
+  const length = c.range === 'loop' ? 'loop range' : tail > 0 ? `whole song + ${tail} s tail` : 'whole song'
+  return `${what}${files} · ${length}`
+}
 
 // ---------- Advanced view ----------
 

@@ -2715,7 +2715,15 @@ export default function App(): React.JSX.Element {
           }}
         />
       )}
-      {showRenderMix && <RenderMixDialog onClose={() => setShowRenderMix(false)} onNotice={setNotice} />}
+      {showRenderMix && (
+        <RenderMixDialog
+          onClose={() => setShowRenderMix(false)}
+          onNotice={setNotice}
+          exportView={settings.exportView}
+          onExportView={(exportView) => patchSettings({ exportView })}
+          quick={settings.ui.mode === 'quick'}
+        />
+      )}
       {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
       {showAudioSetup && (
         <UiDialog

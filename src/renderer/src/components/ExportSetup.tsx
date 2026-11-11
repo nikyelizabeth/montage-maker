@@ -279,10 +279,11 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const projectShape = useMemo<ProjectShape>(() => ({ resolution: opening.resolution, fps: opening.fps }), [opening])
   const [shape, setShape] = useState<ProjectShape>(projectShape)
   const caps = useMemo(() => goalCapabilities(tests, testing, { audioRender: !!props.audioRender, codecs: exportCodecs() }), [tests, testing, props.audioRender])
-  const checks = (
+  const checks = (quickChoice: boolean): React.JSX.Element => (
     <ExportChecks
       project={project}
       onRender={onRender}
+      quickChoice={quickChoice}
       onRelink={
         props.onRelink &&
         ((paths) => {
@@ -305,8 +306,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
           value={view}
           onChange={setView}
           items={[
-            { id: 'normal', label: 'Normal', title: 'Start from what the video is for', testId: 'export-view-normal' },
-            { id: 'advanced', label: 'Advanced', title: 'Every export setting, grouped', testId: 'export-view-advanced' }
+            { id: 'normal', label: 'Normal', testId: 'export-view-normal' },
+            { id: 'advanced', label: 'Advanced', testId: 'export-view-advanced' }
           ]}
         />
       }
@@ -381,11 +382,11 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 )}
               </div>
             </section>
-            {checks}
+            {checks(false)}
           </>
         )}
 
-        {view === 'advanced' && checks}
+        {view === 'advanced' && checks(true)}
 
         {view === 'advanced' && (
         <div className="export-adv">
