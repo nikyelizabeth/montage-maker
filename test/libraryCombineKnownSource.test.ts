@@ -1,37 +1,41 @@
 /**
- * Defence in depth for library:combine — sourceRoot must be a remembered Library.
- * Does not import src/main/library/combine.ts (that graph pulls images.ts, which
- * strip-only Node cannot load); covers the pure path check + source wiring instead.
+ * Defence in depth for library:combine — sourceRoot must be a remembered Library, and
+ * undo only removes ids while the job's destination is still the active Library.
+ * combine.ts itself pulls images.ts (not loadable by strip-only Node), so the decisions
+ * live in combineGuard.ts (tested directly) and the wiring is checked in source.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { findKnownLibrary } from '../src/shared/knownLibraries'
+import { combineUndoDestError, combineUnknownSourceError } from '../src/main/library/combineGuard'
 
 const src = (p: string): string => readFileSync(p, 'utf8')
 
-/** Same predicate startCombineJob uses (resolve + findKnownLibrary / samePath). */
-function isKnownSource(sourceRoot: string, knownRoots: string[]): boolean {
-  const resolved = path.resolve(sourceRoot)
-  const list = knownRoots.map((p) => ({ path: path.resolve(p), name: '', lastOpened: '' }))
-  return !!findKnownLibrary(list, resolved)
-}
-
-test('unknown sourceRoot fails the known-library check', () => {
-  assert.equal(isKnownSource('C:\\Not\\On\\The\\List', ['C:\\Libs\\Main', 'D:\\Other\\Lib']), false)
+test('unknown sourceRoot is refused', () => {
+  assert.equal(combineUnknownSourceError('C:\\Not\\On\\The\\List', ['C:\\Libs\\Main', 'D:\\Other\\Lib']), 'That Library is not on the list.')
+  assert.equal(combineUnknownSourceError('', ['C:\\Libs\\Main']), 'That Library is not on the list.')
+  assert.equal(combineUnknownSourceError('C:\\Libs\\Main', []), 'That Library is not on the list.')
 })
 
-test('remembered sourceRoot passes the known-library check (case-insensitive)', () => {
-  assert.equal(isKnownSource('c:\\libs\\main', ['C:\\Libs\\Main']), true)
+test('remembered sourceRoot is accepted (case-insensitive)', () => {
+  assert.equal(combineUnknownSourceError('c:\\libs\\main', ['C:\\Libs\\Main']), null)
 })
 
-test('combine.ts rejects unknown source with the same plain error as library:close', () => {
+test('undo is refused after a Library switch, allowed on the destination', () => {
+  assert.match(combineUndoDestError('C:\\Libs\\Dest', 'C:\\Libs\\Other') ?? '', /Open the Library the items were added to/)
+  assert.match(combineUndoDestError('C:\\Libs\\Dest', null) ?? '', /Open the Library/)
+  assert.equal(combineUndoDestError('C:\\Libs\\Dest', 'c:/libs/dest'), null)
+})
+
+test('combine.ts wires both guards before doing anything', () => {
   const combine = src('src/main/library/combine.ts')
-  assert.match(combine, /function combineUnknownSourceError/)
-  assert.match(combine, /That Library is not on the list\./)
   assert.match(combine, /const unknown = combineUnknownSourceError\(sourceRoot, opts\.knownRoots\)/)
   assert.match(combine, /if \(unknown\) return \{ ok: false, error: unknown \}/)
+  const undo = combine.slice(combine.indexOf('export async function removeCombineAdded'), combine.indexOf('export async function startCombineJob'))
+  const guardAt = undo.indexOf('combineUndoDestError(j.destRoot, active?.root)')
+  assert.ok(guardAt > 0, 'undo checks the active Library')
+  assert.ok(guardAt < undo.indexOf('removeAddedHandler(j.report.addedIds)'), 'check runs before any removal')
+  assert.match(undo, /if \(wrongDest\) return \{ removed: 0, error: wrongDest \}/)
 })
 
 test('library:combine handler passes knownRoots from the profile roster', () => {

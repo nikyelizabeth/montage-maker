@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { JobSummary } from '../../shared/jobs'
 import { samePath } from '../../shared/projectName'
-import { findKnownLibrary, libraryDisplayName } from '../../shared/knownLibraries'
+import { libraryDisplayName } from '../../shared/knownLibraries'
+import { combineUndoDestError, combineUnknownSourceError } from './combineGuard'
 import { notifyJobs, registerExternalJobs } from '../jobs'
 import { LibraryStore } from './store'
 import { currentLibrary, runOp } from './service'
@@ -18,6 +19,7 @@ import {
 
 export type { CombineHow, CombineReport } from './combineCore'
 export { folderOrder, runCombineInto, uniqueName } from './combineCore'
+export { combineUndoDestError, combineUnknownSourceError } from './combineGuard'
 
 export interface CombineJob {
   id: string
@@ -116,18 +118,13 @@ export async function removeCombineAdded(id: string): Promise<{ removed: number;
   const j = jobs.find((x) => x.id === id)
   if (!j?.report?.addedIds.length) return { removed: 0, error: 'Nothing to remove for that job.' }
   if (!removeAddedHandler) return { removed: 0, error: 'Combine undo is not available.' }
-  const r = await removeAddedHandler(j.report.addedIds)
+  const active = await currentLibrary()
+  const wrongDest = combineUndoDestError(j.destRoot, active?.root)
+  if (wrongDest) return { removed: 0, error: wrongDest }
+  const r =await removeAddedHandler(j.report.addedIds)
   if (!r.error) j.report = { ...j.report, addedIds: [] }
   notifyJobs()
   return r
-}
-
-/** Same roster check as library:close; plain error when sourceRoot is not remembered. */
-export function combineUnknownSourceError(sourceRoot: string, knownRoots: readonly string[]): string | null {
-  const resolved = path.resolve(sourceRoot)
-  const list = knownRoots.map((p) => ({ path: path.resolve(p), name: '', lastOpened: '' }))
-  if (!findKnownLibrary(list, resolved)) return 'That Library is not on the list.'
-  return null
 }
 
 export async function startCombineJob(opts: {
