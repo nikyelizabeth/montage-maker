@@ -1,10 +1,15 @@
-# CODEX-REPORT: DAW-ASIO2c-roundtrip-action-and-channel-choice
+# CODEX-REPORT: UIREVIEW-DAW-ASIO2c-settings-audio
 
 Agent: claude-opus
-Result: done (cp1–cp5 done; cp6 real loopback untested — no loopback cable; Record panel use of the measured value split to planning/queue/3513bb-DAW-ASIO2d-record-panel-measured-compensation.md; UI review queued as planning/queue/3513ba1-UIREVIEW-DAW-ASIO2c-settings-audio.md)
+Result: done. Verdict FAIL (0 high, 3 medium, 6 low). Fix task: planning/queue/3513ba1a-FIX-DAW-ASIO2c-settings-audio-review.md (single fix round).
 
-Journey status: Music Studio device setup — no regression (harness 85/85, WASAPI parity); recording compensation unchanged until 3513bb.
+Journey status: no journey changed (review only, no product code touched).
 
-Full report: planning/reports/DAW-ASIO2c-roundtrip-action-and-channel-choice.md (tests with counts, shots read, deviations: storage.ts AppFile, store helper).
+Full report: planning/reports/UIREVIEW-DAW-ASIO2c-settings-audio.md.
 
-Checks: typecheck clean; full npm test 3740 / 3737 pass / 0 fail / 3 skip; test:native 82 / 81 pass / 0 fail / 1 opt-in skip; build:native ok; build ok; MAP regenerated; harness asio2b-audio-settings 1366x768 85/85 (7 themes, shots read).
+Medium findings:
+1. The Measure tip and no-loopback notice always say "output 1", but ASIO opens only the chosen pair (Main.cpp:1950), so the text is wrong for pair 3/4.
+2. "Measure round trip…" plays a click on the first press. The cable requirement shows only in the hover tip or after a failure, and the "…" promises a step that does not exist. The fix task asks for an inline confirm.
+3. "Output channels" is a full-width label-above Select under the label-left facts list. Its layout does not match "Input channels".
+
+Evidence read: asio2c-roundtrip ×7 themes at 1366x768, plus asio2b-asio-mirage, asio2b-asio-rows-mirage and asio2b-asio-rows-hc. No commands run apart from git (review only).
