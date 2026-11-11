@@ -3,6 +3,7 @@ import type { LockMode, RetryPolicy, SecurityState, UnlockMethod, UnlockResult }
 import { SIGN_IN_LABELS, SIGN_IN_TIPS, signInMethods, type SignInMethod } from '../../../shared/profile'
 import type { ChooserTile } from '../../../shared/loginChooser'
 import { LoginTiles } from './LoginTiles'
+import { pickerAlreadyShown } from '../store/lockSession'
 import { BRAND_NAME } from '../../../shared/brand'
 import { Button } from '../ui'
 import { BrandLockup } from './BrandMark'
@@ -47,6 +48,12 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   const [choosing, setChoosing] = useState(false)
   const key = methods.join(',')
   const [tiles, setTiles] = useState<{ self: string | null; list: ChooserTile[] }>({ self: null, list: [] })
+  // The picker (Nicole / Guest ...) was the screen before this one in a profile process, so no second chooser row here;
+  // after an in-session lock there was no picker, so the row is shown. Until the list has loaded the first-unlock case shows no row (no flicker).
+  const [tilesLoaded, setTilesLoaded] = useState(false)
+  const afterPicker = pickerAlreadyShown()
+  const showTiles = afterPicker ? tilesLoaded && tiles.self === null : true
+  const pickerWasShown = afterPicker && tiles.self !== null
   // The card title uses the same name as the selected tile (the registry name), not the settings name.
   const selfId = tiles.self ?? 'me'
   const title = tiles.list.find((t) => t.id === selfId)?.displayName ?? name
@@ -56,10 +63,14 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
     try {
       void window.api.profiles
         .chooser()
-        .then((r) => live && setTiles({ self: r.self, list: r.tiles }))
-        .catch(() => {})
+        .then((r) => {
+          if (!live) return
+          setTiles({ self: r.self, list: r.tiles })
+          setTilesLoaded(true)
+        })
+        .catch(() => live && setTilesLoaded(true))
     } catch {
-      /* no list available */
+      setTilesLoaded(true) /* no list available */
     }
     return () => {
       live = false
@@ -101,14 +112,18 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
         <div className="login-brand" role="img" aria-label="Montage Mirage">
           <BrandLockup size={72} variant="stacked" />
         </div>
-        <p className="login-choose">Choose a profile</p>
-        <LoginTiles
-          self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
-          tiles={tiles.list}
-          onSwitch={switchTo}
-          onGuest={guestOn ? guestStart : undefined}
-          onSelectSelf={() => document.getElementById('login-secret')?.focus()}
-        />
+        {showTiles && (
+          <>
+            <p className="login-choose">Choose a profile</p>
+            <LoginTiles
+              self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
+              tiles={tiles.list}
+              onSwitch={switchTo}
+              onGuest={guestOn ? guestStart : undefined}
+              onSelectSelf={() => document.getElementById('login-secret')?.focus()}
+            />
+          </>
+        )}
       </div>
       <div className="lock-box login-card" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
         <div className="login-card-head">
@@ -168,6 +183,11 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
                 Sign in a different way
               </button>
             )
+          )}
+          {pickerWasShown && (
+            <button className="link" data-action="other-profile" title="Close this profile and choose another one" onClick={() => void switchTo()}>
+              Choose another profile
+            </button>
           )}
           <button className="link" data-action="home" title="Back to the home page. The app stays locked." onClick={onHome}>
             Switch user / home

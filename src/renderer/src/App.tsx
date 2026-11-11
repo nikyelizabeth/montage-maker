@@ -77,6 +77,7 @@ import { HubView } from './components/HubView'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
 import { runDetachedUiCommand, type DetachedUiDeps } from './components/appDetachedUiRun'
 import { resolveAppGate } from './store/appGate'
+import { markUnlockedOnce } from './store/lockSession'
 import { AppStartupGate } from './components/AppStartupGate'
 import { recentProjectMenuItems } from './components/mediaLibraryToolbar'
 import { appLockTitle, hubContinueName, montageExportProps } from './store/appHubProps'
@@ -477,6 +478,7 @@ export default function App(): React.JSX.Element {
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
   useEffect(() => {
     if (!unlocked) setShowSearch(false) // Command Search must not reappear after the next unlock
+    else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
   }, [unlocked])
   unlockedRef.current = unlocked
 
