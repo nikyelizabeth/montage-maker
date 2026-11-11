@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) DAW-ASIO2b cp2 + cp3 pure part
-Done: cp2 (channel names native + TS + Settings facts rows), cp3 pure (src/shared/audioRoundTrip.ts + test 5/5)
-Next action: cp1 real Focusrite USB ASIO open in QUIET mode (planning/QUIET created; wait for planning/LANE-B-IDLE, then `set MM_ASIO_OPEN=1` + test/native/audioAsioNative.test.ts; internal build in %TEMP%\mm-asio-build already rebuilt with the probe's "current rate" line); then move QUIET to planning/_to_delete/.
+Last commit: (this commit) DAW-ASIO2b cp1 real driver; before: 5ba5cd91 cp2 + cp3 pure
+Done: cp1 (Focusrite USB ASIO real open 44100/512, 24.1+24.1 ms reported, 0 xruns/60 s; `npm run test:asio:real`), cp2 (channel names native + TS + Settings facts rows), cp3 pure (src/shared/audioRoundTrip.ts + test 5/5)
+Next action: cp4 Settings > Audio shots (7 themes x 1366/1440, WASAPI + test-hook ASIO fallback state) -> follow-up file; cp3 in-app action (native impulse capture + null-device injected delay + UI "Measured"/"Reported") -> follow-up; report + log. planning/QUIET marked ENDED (agent cannot move it: manager move).
 Failing: none
 Files in progress (uncommitted): none of this task's (runner's planning/ paths stay dirty, not ours)
 

@@ -117,7 +117,7 @@ versions were not read (registry queries are refused in agent sessions): the own
 
 | Driver | Installed on dev PC | Loads | Buffers/rates reported | Latency reported vs measured | Reset handling | Notes |
 |---|---|---|---|---|---|---|
-| Focusrite USB ASIO (Scarlett Solo 3rd gen) | yes | yes, 2 out / 2 in | 16–1024 (step 16), preferred 512; 44.1–192 kHz | not opened yet (hardware session) | fake-device tested only | official QA device |
+| Focusrite USB ASIO (Scarlett Solo 3rd gen) | yes | yes, 2 out / 2 in (Output 1, Output 2 / Input 1, Input 2) | 16–1024 (step 16), preferred 512; 44.1–192 kHz | **opened** 2026-11-11 (DAW-ASIO2b, QUIET, `npm run test:asio:real`) at its current 44100 Hz / 512 frames in 243 ms: reported 24.1 ms in + 24.1 ms out; **0 xruns in 60 s (0/min)** with a 3 s test tone; closed cleanly. Measured round trip: untested (no loopback cable) | fake-device tested only | official QA device; driver version not read (owner) |
 | Realtek ASIO | yes | yes, 2/2 | one size only, and it changed between runs (1024, then 496); 44.1–192 kHz | not opened | — | onboard audio; fixed-size driver |
 | FL Studio ASIO | yes | yes, 2/2 | 256–4096 (step 16), preferred 512; 22.05–192 kHz | not opened | — | wrapper (Image-Line) |
 | ASIO4ALL v2 | yes | **crashes the host process** (access violation 0xC0000005) while loading | — | — | — | why listing never loads a driver (§8); opening it kills the service once, then the session skips it and falls back to WASAPI |

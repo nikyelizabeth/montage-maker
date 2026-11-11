@@ -40,6 +40,7 @@ No dedicated device-setup shortcut is registered. Use the working menu/control; 
 
 Windows WASAPI has recorded service tests. ASIO is not enabled in the builds you can install: the **Driver** list shows ASIO as "not available in this build". In internal test builds only (until the Steinberg ASIO agreement is countersigned), ASIO adds:
 - one ASIO driver for both input and output; buffer sizes and sample rates are the ones the driver reports once it is open;
+- **Output channels** and **Input channels** show the open driver's channel names: the first two outputs play the mix, and the first input is the recording default (the other inputs can be recorded too). Choosing other output channels is not available yet;
 - **Driver settings…** opens the driver's own settings window; the device is read again when you close it;
 - if the driver fails to open (for example another application is using it) or disappears, the app switches to WASAPI (shared) and says so. ASIO stays your saved choice and is tried again next time; **Use WASAPI** switches for good. A driver that stops the audio engine is not loaded again until you restart the app.
 - when the driver resets itself (you changed its buffer or rate, or its clock changed), playback stops and the device is opened again with the new setting.
