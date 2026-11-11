@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-11T07:20 by claude-opus)
-Last commit: (this commit) cp2 shared compose
-Done: cp1 (groupDeliverables), cp3 pure (sharedStrategy/shareFits/sharedMemMB, ExportStrategy 'shared' + label 'Made together'), cp2 (src/main/sharedOutputs.ts, render.ts sharedComposeArgs + BatchHooks.versions/onVersion/onShared/freeMemMB; test/renderSharedCompose.test.ts 3/3)
-Next action: cp4 re-measure bench (render-proto/shared-bench.test.mjs with product args), full npm test + build, MAP, report, follow-up 3514nbb (jobs plumbing + Export window versions UI) + 3514nbb1 UIREVIEW
+Last commit: (this commit) cp4 re-measure + report
+Done: cp1, cp2, cp3, cp4 (bench -35 % wall / -29 % CPU bit-identical; full npm test 3773/3770/0; build ok; MAP regenerated; follow-ups 3514nbb + 3514nbb1 queued)
+Next action: none — task done
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: PERF-export-shared-compose-deliverables
@@ -17,6 +17,7 @@ Size: medium
 Depends: 3514na (picture stream + planner strategy field)
 Owns: src/main/render.ts (compose stage), src/main/jobs.ts (grouping deliverables of one picture), src/shared/estimate.ts (strategy 'shared'), test/renderShared*.test.ts (new), planning/app/checks/render-proto/, planning/reports
 Must-not-touch: export defaults, project format, encoder args, preview/export parity tests, Export window UI (separate UI task), protected-media rules
+Output: cp1+cp3 commit, 4fe6f78b (cp2), final report commit (see git log)
 
 # Goal
 ADR-004 decision 2 (measured: 4 deliverables of one picture â€” 1080p, 720p small, 9:16 crop, captioned â€” 9.2 s / 79 CPU-s from one

@@ -110,6 +110,10 @@ Disk: the planner adds the picture stream to `batchSpace` (role `cache`); if spa
 ## 8. Notes for the build tasks
 - Built (3514na, 2026-11-11): picture stream + remux + planner strategy/reason (`src/main/pictureKey.ts`, `render.ts` `viaPicture`,
   `exportStrategy`). Overlay projects are estimated 'full' (overlay key needs the drawn images). Report: planning/reports/PERF-export-picture-stream-cache-remux.md.
+- Built (3514nb, 2026-11-11): shared compose engine — `src/main/sharedOutputs.ts` (split=N graph + per-output filter/encoder),
+  `render.ts` `sharedComposeArgs` + `BatchHooks.versions` (single-scene, no equal parts, CPU encoder, memory guard `shareFits`; else one
+  after another), planner `groupDeliverables` / `sharedStrategy` / `variantFilter` in `shared/estimate.ts`. Re-measure with product args:
+  4 versions −35 % wall, −29 % CPU, bit-identical (planning/reports/shared-compose-bench.md). Request/jobs/UI: 3514nbb.
 - Keys of existing nodes must not change (existing caches stay valid); the picture stream is a new key family (`picture_*`).
 - Scene composites include `quality` in their key. Keeping a lossless composite to make quality changes cheap is the rejected master idea.
 - Every promoted change keeps today's path as the fallback and proves identical frames with decoded-MD5 tests.
