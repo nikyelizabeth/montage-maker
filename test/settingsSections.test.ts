@@ -4,60 +4,97 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   compareSettingsSectionLabels,
+  matchSettingsControls,
   matchSettingsSections,
   orderedSettingsSections,
+  resolveSettingsSectionId,
   settingsSectionLabel,
-  SETTINGS_SECTIONS
+  SETTINGS_CONTROLS,
+  SETTINGS_SECTIONS,
+  visibleSettingsSections
 } from '../src/shared/settingsSections'
 
 const dialog = readFileSync(join(process.cwd(), 'src/renderer/src/components/PreferencesDialog.tsx'), 'utf8')
 
-test('empty search shows every section in A→Z label order', () => {
-  const expected = orderedSettingsSections().map((s) => s.id)
+test('empty search shows every visible section in SettingsV1 board order', () => {
+  const expected = visibleSettingsSections({ lightingAvailable: false }).map((s) => s.id)
   assert.deepEqual(matchSettingsSections('  '), expected)
   assert.deepEqual(expected, [
-    'accessibility',
+    'general',
     'appearance',
-    'background',
-    'browser',
-    'help',
-    'home',
-    'labs',
-    'assistant',
-    'projects',
-    'security',
-    'startup',
+    'audio-midi',
+    'video-gpu',
+    'cameras',
+    'storage',
+    'shortcuts',
+    'privacy-security',
+    'profiles',
     'updates',
-    'finish',
-    'workspace'
+    'advanced'
   ])
+  assert.ok(!expected.includes('lighting-dmx'))
+  assert.ok(orderedSettingsSections().some((s) => s.id === 'lighting-dmx'))
+})
+
+test('Lighting & DMX appears only when Lighting is available', () => {
+  const withLighting = matchSettingsSections('', { lightingAvailable: true })
+  assert.ok(withLighting.includes('lighting-dmx'))
+  assert.equal(withLighting.indexOf('video-gpu') < withLighting.indexOf('lighting-dmx'), true)
 })
 
 test('category labels sort with localeCompare case-insensitive', () => {
-  const labels = orderedSettingsSections().map(settingsSectionLabel)
-  const resorted = [...labels].sort(compareSettingsSectionLabels)
-  assert.deepEqual(labels, resorted)
   assert.ok(compareSettingsSectionLabels('Accessibility', 'appearance') < 0)
   assert.equal(compareSettingsSectionLabels('Labs', 'labs'), 0)
+  assert.equal(settingsSectionLabel(SETTINGS_SECTIONS[0]!), 'General')
 })
 
-test('search finds settings by title, keyword and several words (still A→Z among matches)', () => {
+test('search finds settings by title, keyword and several words (board order among matches)', () => {
   assert.deepEqual(matchSettingsSections('theme'), ['appearance'])
-  assert.ok(matchSettingsSections('backup').includes('projects'))
-  assert.ok(matchSettingsSections('tooltip').includes('help'))
-  assert.ok(matchSettingsSections('locked').includes('browser'))
-  assert.ok(matchSettingsSections('lock open projects').includes('security'))
-  assert.deepEqual(matchSettingsSections('keep awake'), ['background'])
+  assert.ok(matchSettingsSections('backup').includes('general'))
+  assert.ok(matchSettingsSections('tooltip').includes('general'))
+  assert.ok(matchSettingsSections('locked').includes('general'))
+  assert.ok(matchSettingsSections('lock open projects').includes('privacy-security'))
+  assert.deepEqual(matchSettingsSections('keep awake'), ['general'])
   assert.deepEqual(matchSettingsSections('zzzz'), [])
-  assert.deepEqual(matchSettingsSections('online'), ['assistant'])
+  assert.ok(matchSettingsSections('online').includes('advanced'))
+  assert.ok(matchSettingsSections('midi').includes('audio-midi'))
+  assert.ok(matchSettingsSections('camera').includes('cameras'))
 })
 
-test('every section is drawn by the Preferences window exactly once in A→Z order', () => {
-  for (const s of SETTINGS_SECTIONS) {
-    const n = dialog.split(`<Group id="${s.id}"`).length - 1
-    assert.equal(n, 1, `${s.id} appears ${n} times`)
+test('legacy section ids resolve to SettingsV1 sections', () => {
+  assert.equal(resolveSettingsSectionId('security'), 'privacy-security')
+  assert.equal(resolveSettingsSectionId('startup'), 'general')
+  assert.equal(resolveSettingsSectionId('labs'), 'advanced')
+  assert.equal(resolveSettingsSectionId('appearance'), 'appearance')
+})
+
+test('every catalog control is stamped in the Settings window source', () => {
+  const cameras = readFileSync(join(process.cwd(), 'src/renderer/src/components/SettingsCamerasPanel.tsx'), 'utf8')
+  const storage = readFileSync(join(process.cwd(), 'src/renderer/src/components/StorageDialog.tsx'), 'utf8')
+  const wizard = readFileSync(join(process.cwd(), 'src/renderer/src/components/HardwareSetupWizard.tsx'), 'utf8')
+  const hay = `${dialog}\n${cameras}\n${storage}\n${wizard}`
+  for (const c of SETTINGS_CONTROLS) {
+    const stamped =
+      hay.includes(`data-setting="${c.dataSetting}"`) ||
+      hay.includes(`data-testid="${c.dataSetting}"`) ||
+      hay.includes(`data-pref="${c.dataSetting}"`)
+    assert.ok(stamped, `${c.id} missing data-setting/testid/pref "${c.dataSetting}"`)
   }
-  assert.equal(dialog.split('<Group id=').length - 1, SETTINGS_SECTIONS.length)
-  const ids = [...dialog.matchAll(/<Group id="([^"]+)"/g)].map((m) => m[1])
-  assert.deepEqual(ids, orderedSettingsSections().map((s) => s.id))
+  assert.ok(SETTINGS_CONTROLS.length >= 30, 'catalog should list the remapped Preferences controls')
+})
+
+test('Settings window uses sidebar nav (not A→Z collapsible Group list)', () => {
+  assert.match(dialog, /settings-nav/)
+  assert.match(dialog, /settings-shell/)
+  assert.match(dialog, /HardwareSetupWizard/)
+  assert.doesNotMatch(dialog, /<Group id=/)
+  for (const s of visibleSettingsSections({ lightingAvailable: false })) {
+    assert.ok(dialog.includes(`data-settings-section="${s.id}"`) || dialog.includes(`'${s.id}'`), `section ${s.id}`)
+  }
+})
+
+test('matchSettingsControls finds individual settings', () => {
+  const hits = matchSettingsControls('autosave')
+  assert.ok(hits.some((c) => c.id === 'autosave-seconds'))
+  assert.deepEqual(matchSettingsControls('zzzz'), [])
 })

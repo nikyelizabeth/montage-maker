@@ -10742,3 +10742,204 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
   flex-direction: column;
   gap: var(--space-2);
 }
+
+/* SettingsV1: left nav + content + optional hardware wizard (UX-settings-hardware-setup). */
+.settings-dialog.ui-dialog {
+  width: min(1120px, 96vw);
+}
+.settings-dialog .ui-dialog-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: min(78vh, 820px);
+}
+.settings-shell {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-4);
+  min-height: 420px;
+  height: 100%;
+  align-items: stretch;
+}
+.settings-shell.has-wizard {
+  grid-template-columns: 200px minmax(0, 1fr) 240px;
+}
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-right: var(--border-thin) solid var(--border);
+  padding-right: var(--space-3);
+  min-height: 0;
+  overflow: auto;
+}
+.settings-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.settings-nav-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  min-height: var(--hit-target-min);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.settings-nav-item:hover {
+  background: var(--state-hover);
+}
+.settings-nav-item.is-active {
+  background: var(--state-selected);
+  color: var(--text);
+  font-weight: 600;
+}
+.settings-nav-item:focus-visible {
+  outline: var(--border-thick) solid var(--accent);
+  outline-offset: 2px;
+}
+.settings-nav-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.settings-main {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-right: var(--space-2);
+}
+.settings-main-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.settings-main-title {
+  margin: 0;
+  font-size: var(--font-lg);
+  font-weight: 650;
+}
+.settings-main-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+.settings-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.settings-subhead {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--font-md);
+  font-weight: 600;
+}
+.settings-head-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-left: auto;
+}
+.settings-wizard {
+  border-left: var(--border-thin) solid var(--border);
+  padding-left: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow: auto;
+}
+.settings-wizard-title {
+  margin: 0;
+  font-size: var(--font-md);
+  font-weight: 650;
+}
+.settings-wizard-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+}
+.settings-wizard-step-btn {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.settings-wizard-step.is-current .settings-wizard-step-btn {
+  background: var(--state-selected);
+}
+.settings-wizard-step-btn:hover {
+  background: var(--state-hover);
+}
+.settings-wizard-step-btn:focus-visible {
+  outline: var(--border-thick) solid var(--accent);
+  outline-offset: 2px;
+}
+.settings-wizard-mark {
+  flex: 0 0 auto;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: var(--font-sm);
+}
+.settings-wizard-step.is-done .settings-wizard-mark {
+  background: var(--accent);
+  color: var(--text);
+}
+.settings-wizard-step.is-current .settings-wizard-mark {
+  background: var(--accent);
+  color: var(--text);
+}
+.settings-wizard-texts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.settings-wizard-step-title {
+  font-weight: 600;
+}
+.settings-wizard-step-hint {
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+.settings-wizard-actions {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.settings-camera-preview {
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 16 / 9;
+  background: var(--panel-2);
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}

@@ -18,9 +18,9 @@ test('default ON: absent / undefined / true → lock; only explicit false is off
   assert.equal(lockOpenProjectsWhenAppLocks(false), false)
 })
 
-test('Preferences has a Security section with the switch-row setting', () => {
-  assert.ok(SETTINGS_SECTIONS.some((s) => s.id === 'security'))
-  assert.ok(matchSettingsSections('lock open projects').includes('security'))
+test('Settings has Privacy & security with the switch-row setting', () => {
+  assert.ok(SETTINGS_SECTIONS.some((s) => s.id === 'privacy-security'))
+  assert.ok(matchSettingsSections('lock open projects').includes('privacy-security'))
   assert.match(prefsSrc, /lock-open-projects-when-app-locks-pref/)
   assert.match(prefsSrc, /Lock open projects when the app locks/)
   assert.match(prefsSrc, /PrefsBooleanRow/)

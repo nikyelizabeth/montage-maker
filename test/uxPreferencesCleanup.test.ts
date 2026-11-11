@@ -25,7 +25,7 @@ test('PrefsBooleanRow wraps Switch with prefs-bool-row class', () => {
 test('Preferences CSS puts label left and switch right', () => {
   assert.match(css, /\.prefs-bool-row\.ui-field\s*\{[\s\S]*?justify-content:\s*space-between/)
   assert.match(css, /\.prefs-bool-row-text/)
-  assert.match(css, /\.prefs-group-toggle/)
+  assert.match(css, /\.settings-nav-item/)
   assert.doesNotMatch(css.slice(css.lastIndexOf('/* Preferences: collapsible')), /#[0-9a-fA-F]{3,8}\b/)
 })
 
@@ -54,16 +54,15 @@ test('Startup / workspace / background / updates / labs / online use PrefsBoolea
   assert.match(prefs, /Online AI \(optional\)|assistant/)
 })
 
-test('Preferences categories are collapsible with aria-expanded; open starts collapsed except jump', () => {
-  assert.match(prefs, /aria-expanded=\{expanded\}/)
-  assert.match(prefs, /aria-controls=\{bodyId\}/)
-  assert.match(prefs, /prefs-group-toggle/)
-  assert.match(prefs, /startOpen/)
-  assert.match(prefs, /useState\(startOpen\)/)
+test('Settings uses sidebar nav + jump resolve; not the old collapsible Group list', () => {
+  assert.match(prefs, /settings-nav/)
+  assert.match(prefs, /settings-shell/)
   assert.match(prefs, /consumePrefsJump/)
-  assert.match(prefs, /expanded = searching \|\| open/)
+  assert.match(prefs, /resolveSettingsSectionId/)
+  assert.match(prefs, /jumpSectionId/)
+  assert.doesNotMatch(prefs, /prefs-group-toggle/)
   assert.doesNotMatch(prefs, /rememberedPrefsSection|rememberPrefsSection/)
-  assert.doesNotMatch(prefs, /id === 'appearance' \|\| id === 'accessibility'/)
+  assert.doesNotMatch(prefs, /<Group id=/)
   assert.equal(PREFS_SECTION_MEMORY_PREFIX, 'mm.prefsSection.')
 })
 
@@ -78,9 +77,8 @@ test('queuePrefsJump is consumed once for jump-to-setting', () => {
   assert.equal(consumePrefsJump(), null)
 })
 
-test('jump expands only its category via startOpen={expandId === id}', () => {
-  assert.match(prefs, /startOpen=\{expandId === 'security'\}/)
-  assert.match(prefs, /jumpSectionId/)
-  const startOpenCount = prefs.split('startOpen={expandId ===').length - 1
-  assert.equal(startOpenCount, 14)
+test('legacy security jump still lands in Privacy & security', () => {
+  assert.match(prefs, /resolveSettingsSectionId/)
+  assert.match(prefs, /privacy-security/)
+  assert.match(prefs, /lock-open-projects-when-app-locks-pref/)
 })

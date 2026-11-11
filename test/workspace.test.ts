@@ -78,7 +78,7 @@ test('one window per panel; the detached list follows the panel order', () => {
 
 test('main wiring: layout saved before windows close, never from the window manager when locked', () => {
   const idx = readSource('src/main/index.ts')
-  assert.match(idx, /shutdown \?\?= \(async \(\) => \{\s+await flushed\s+await stopRecordingSafely\(reason\)\s+void saveLayout\(\)[^\n]*\s+markExit\(\)\s+closeViews\(\)/)
+  assert.match(idx, /shutdown \?\?= \(async \(\) => \{\s+await flushed\s+await stopRecordingSafely\(reason\)\s+(?:setHomePreviewBlocked\(false\)\s+)?void saveLayout\(\)[^\n]*\s+markExit\(\)\s+closeViews\(\)/)
   assert.match(idx, /win\.on\('close', \(\) => void saveLayout\(\)\)/)
   const ww = readSource('src/main/workspaceWindows.ts')
   assert.match(ww, /createAppWindow\('workspace'/)

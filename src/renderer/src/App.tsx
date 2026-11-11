@@ -167,6 +167,7 @@ import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { ProfileManagerDialog } from './components/ProfileManagerDialog'
 import { initKeymapFromStorage } from './store/keymap'
 import { CommandSearch } from './components/CommandSearch'
 import { AddAccountDialog } from './components/AddAccountDialog'
@@ -362,6 +363,7 @@ export default function App(): React.JSX.Element {
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
+  const [showProfileManager, setShowProfileManager] = useState(false)
   const [showReportProblem, setShowReportProblem] = useState(false)
   const [showWhatsNew, setShowWhatsNew] = useState(false)
   const [showSendFeedback, setShowSendFeedback] = useState(false)
@@ -2898,6 +2900,10 @@ export default function App(): React.JSX.Element {
           onLockOpenProjectsWhenAppLocks={(on) => patchSettings({ lockOpenProjectsWhenAppLocks: on })}
           onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_ADVANCED_LAYOUT }))}
+          onOpenPerformance={() => setShowPerf(true)}
+          onOpenSecurity={() => setShowSecurity(true)}
+          onOpenShortcuts={() => setShowShortcuts(true)}
+          onOpenProfiles={() => setShowProfileManager(true)}
           onClose={() => setShowPrefs(false)}
         />
       )}
@@ -2962,6 +2968,7 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+      {showProfileManager && <ProfileManagerDialog onClose={() => setShowProfileManager(false)} />}
       {showSearch && unlocked && (
         <CommandSearch
           ctx={cmdCtx}

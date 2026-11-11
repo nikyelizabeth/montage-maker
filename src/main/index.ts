@@ -77,7 +77,7 @@ import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
 import { frameStrip } from './frameStrip'
 import { embedCover, projectCover, resetProjectCover, setProjectCover } from './covers'
-import { deleteProjectPreview, resolveProjectPreview, schedulePreviewRefresh, storeMusicWorkspaceStill } from './projectPreviews'
+import { deleteProjectPreview, resolveProjectPreview, schedulePreviewRefresh, setHomePreviewBlocked, storeMusicWorkspaceStill } from './projectPreviews'
 import { clearAllHomeBackgrounds, deleteHomeBackground, readHomeBackgroundDataUrl, storeHomeBackgroundFromFile } from './homeBackground'
 import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
@@ -466,6 +466,8 @@ if (previousRun.previousCrashAt) diagLog()?.log('warn', 'main', 'previous-run-un
 app.on('child-process-gone', (_e, d) => logProcessGone(d.type === 'GPU' ? 'gpu' : 'utility', d))
 setAudioMigrationGate(withIdleRecording)
 setRecordingIdleListener(() => {
+  // Take finished and no recording ops left: Home preview generation may resume.
+  setHomePreviewBlocked(false)
   void readSession().catch(() => {})
   if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
 })
@@ -1536,6 +1538,7 @@ function registerIpc(): void {
       return { ok: true, lingering: false }
     }
     await stopRecordingSafely('logout')
+    setHomePreviewBlocked(false)
     await beginLinger()
     startPickerProcess()
     return { ok: true, lingering: true }
@@ -2105,7 +2108,36 @@ function registerIpc(): void {
   // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
-  registerAudioIpc(handle)
+  // UX-home-previews-complete-a: pause Home preview generation while a recording take is open.
+  // audio:rec:status is broadcast to the renderer; main mirrors take open/close here without starting the audio service from projectPreviews.
+  registerAudioIpc((channel, fn) => {
+    if (channel === 'audio:rec:start') {
+      handle(channel, async (e, ...args) => {
+        setHomePreviewBlocked(true)
+        try {
+          const res = await Promise.resolve(fn(e, ...args))
+          if (res && typeof res === 'object' && (res as { ok?: boolean }).ok === false) setHomePreviewBlocked(false)
+          return res
+        } catch (err) {
+          setHomePreviewBlocked(false)
+          throw err
+        }
+      })
+      return
+    }
+    if (channel === 'audio:rec:stop') {
+      handle(channel, async (e, ...args) => {
+        try {
+          return await Promise.resolve(fn(e, ...args))
+        } finally {
+          // Stop reply returns before finalization finishes; idle listener also clears when hasOpenTake drops.
+          setHomePreviewBlocked(false)
+        }
+      })
+      return
+    }
+    handle(channel, fn as Handler)
+  })
   registerPluginScanIpc(handle)
   registerAudioPlaybackIpc(handle)
   registerMidiFileIpc(handle)
@@ -3324,6 +3356,7 @@ app.whenReady().then(async () => {
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: (recordingFlushKey) => {
+      setHomePreviewBlocked(false) // take ends with the lock; Home preview gen may resume after unlock
       void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
@@ -3568,6 +3601,7 @@ function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
   shutdown ??= (async () => {
     await flushed
     await stopRecordingSafely(reason)
+    setHomePreviewBlocked(false)
     void saveLayout() // reads the open windows before closeViews() destroys them
     markExit()
     closeViews()
