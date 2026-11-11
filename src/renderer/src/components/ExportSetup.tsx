@@ -53,7 +53,7 @@ import {
 } from '../../../shared/exportGoals'
 import { exportCodecs } from '../../../shared/exportFormats'
 import { SegmentedControl } from '../ui'
-import { ExportNormal } from './ExportNormal'
+import { ExportHelp, ExportNormal } from './ExportNormal'
 
 interface Props {
   project: Project
@@ -300,16 +300,19 @@ export function ExportSetup(props: Props): React.JSX.Element {
       width={1240}
       className="export-window"
       headExtra={
-        <SegmentedControl<ExportView>
-          label="Export view"
-          className="export-view-switch"
-          value={view}
-          onChange={setView}
-          items={[
-            { id: 'normal', label: 'Normal', testId: 'export-view-normal' },
-            { id: 'advanced', label: 'Advanced', testId: 'export-view-advanced' }
-          ]}
-        />
+        <>
+          <SegmentedControl<ExportView>
+            label="Export view"
+            className="export-view-switch"
+            value={view}
+            onChange={setView}
+            items={[
+              { id: 'normal', label: 'Normal', testId: 'export-view-normal' },
+              { id: 'advanced', label: 'Advanced', testId: 'export-view-advanced' }
+            ]}
+          />
+          <ExportHelp />
+        </>
       }
       onClose={props.onClose}
       actions={

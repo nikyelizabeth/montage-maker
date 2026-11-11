@@ -35,6 +35,19 @@ import {
 import { exportFormat, resolveExportFormatId } from '../../../shared/exportFormats'
 import type { ExportPreset, RenderSettings, Resolution } from '../../../shared/types'
 
+/** The export window's "?" (header): how the two views relate, behind a popover (help-text rule 2026-11-08). */
+export function ExportHelp(): React.JSX.Element {
+  return (
+    <span className="export-help">
+      <Popover label="About the export window" trigger={<span aria-hidden="true">?</span>}>
+        <p className="export-why" data-testid="export-help">
+          Normal starts from what the file is for and picks settings this PC has proven. Advanced shows every setting. Both change the same settings; the one you used last opens next time. More in Help: “Export: Normal and Advanced”.
+        </p>
+      </Popover>
+    </span>
+  )
+}
+
 /** The user's last Music goal pick (this app session), so goals with the same choices don't flip. */
 let lastAudioSelection: AudioSelection | null = null
 

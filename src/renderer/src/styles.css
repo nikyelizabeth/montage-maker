@@ -6225,12 +6225,14 @@ input.narrow {
 .export-normal-head h3 {
   margin: 0;
 }
+/* Board 01: Video's 5-6 cards in one row of 6; Music's 3 across; Music Video's 8 in two rows of 4. */
 .export-goals {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 .export-goals.n1,
-.export-goals.n2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.export-goals.n2,
+.export-goals.n3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .export-goals.n7,
 .export-goals.n8 {

@@ -7,7 +7,7 @@ import { audioOnlySection } from '../../../../shared/music/instrumentScore'
 import { DEFAULT_MIX_CHOICES, exportViewOf, goalCapabilities, mixRenderRequest, mixSummary, type ExportView, type MixChoices } from '../../../../shared/exportGoals'
 import * as store from '../../store/project'
 import { Button, Checkbox, Dialog, Popover, SegmentedControl, Select, TextField } from '../../ui'
-import { MusicNormal } from '../ExportNormal'
+import { ExportHelp, MusicNormal } from '../ExportNormal'
 
 /**
  * File > Export > Mix as audio file… (DAW-B8, behind the `musicStudio` flag). Since 3511c it is the Music route of the
@@ -98,16 +98,19 @@ export function RenderMixDialog({
       width={900}
       className="export-window export-window-music"
       headExtra={
-        <SegmentedControl<ExportView>
-          label="Export view"
-          className="export-view-switch"
-          value={view}
-          onChange={setView}
-          items={[
-            { id: 'normal', label: 'Normal', testId: 'export-view-normal' },
-            { id: 'advanced', label: 'Advanced', testId: 'export-view-advanced' }
-          ]}
-        />
+        <>
+          <SegmentedControl<ExportView>
+            label="Export view"
+            className="export-view-switch"
+            value={view}
+            onChange={setView}
+            items={[
+              { id: 'normal', label: 'Normal', testId: 'export-view-normal' },
+              { id: 'advanced', label: 'Advanced', testId: 'export-view-advanced' }
+            ]}
+          />
+          <ExportHelp />
+        </>
       }
       actions={
         <>

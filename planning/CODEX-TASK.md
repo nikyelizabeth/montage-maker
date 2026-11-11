@@ -1,8 +1,9 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) checkpoint 3 - Music route; cp1 = 7ecd1d9c, cp2 = 737c1f72
+Last commit: (this commit) checkpoint 4 - harness shots + board comparison; cp1 = 7ecd1d9c, cp2 = 737c1f72, cp3 = e2606aea
 Done: 1 (Advanced sections + nav + technical summary; Advanced controls stay in ExportSetup.tsx so test/inspector.test.ts UI-8 passes unchanged; Dialog got headExtra/className slots), 2 (ExportNormal + ExportSummary + shared ui/ChoiceCards, Normal|Advanced switch in header, exportView app setting, editRender undo label "Export settings", Music Video audio goals hand over to the Music mix dialog; test/exportNormalView.test.tsx 5/5)
 3 (RenderMixDialog = Music route with Normal goals + Advanced (Audio/Range/Metadata in one pane), mixRenderRequest identical to the old dialog, footer + summary from mixSummary; test/exportMusicRoute 4/4; 4 Music harness checks + legal check click the Advanced switch; ExportChecks quickChoice hidden in Normal only)
-Next action: checkpoint 4 - harness done (planning/app/checks/ux-export-normal-advanced.mjs, 84 shots 1366+1920, 22/22 PASS each); write the board-vs-app difference table + fidelity:compose side-by-sides in planning/reports/UX-export-normal-and-advanced-build.md; then cp5 help page + UI-FEATURE-INVENTORY + full npm test + build.
+4 (harness 22/22 at 1366 + 1920, 84 shots, boards rendered + 5 side-by-sides, difference table in planning/reports/UX-export-normal-and-advanced-build.md)
+Next action: checkpoint 5 - docs/help/video/export-normal-advanced.md with real shots (npm run help:shot), UI-FEATURE-INVENTORY entries, full npm test + npm run build, report Result, CODEX-LOG line, Status done.
 Failing: none
 Files in progress (uncommitted): none
 
