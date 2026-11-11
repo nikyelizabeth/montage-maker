@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) DAW-ASIO2b cp1 real driver; before: 5ba5cd91 cp2 + cp3 pure
-Done: cp1 (Focusrite USB ASIO real open 44100/512, 24.1+24.1 ms reported, 0 xruns/60 s; `npm run test:asio:real`), cp2 (channel names native + TS + Settings facts rows), cp3 pure (src/shared/audioRoundTrip.ts + test 5/5)
-Next action: cp4 Settings > Audio shots (7 themes x 1366/1440, WASAPI + test-hook ASIO fallback state) -> follow-up file; cp3 in-app action (native impulse capture + null-device injected delay + UI "Measured"/"Reported") -> follow-up; report + log. planning/QUIET marked ENDED (agent cannot move it: manager move).
+Last commit: (this commit) DAW-ASIO2b cp4 + report; before: e1f0de9c cp1, 5ba5cd91 cp2 + cp3 pure
+Done: cp1, cp2, cp3 pure, cp4 (harness 31/31 x 2 sizes), cp5 report + log
+Next action: none here (Status done, Result partial). Follow-up queue/3513ba-DAW-ASIO2c-roundtrip-action-and-channel-choice.md; UI review queue/3513b1 runs next. Manager: move planning/QUIET (marked ENDED).
 Failing: none
 Files in progress (uncommitted): none of this task's (runner's planning/ paths stay dirty, not ours)
 
 # Task
 
-Status: ready
+Status: done
+Output: 5ba5cd91, e1f0de9c, final commit "DAW-ASIO2b cp4"
 Model: opus
 Agents: claude-opus
 Id: DAW-ASIO2b-real-driver-roundtrip-channels-shots

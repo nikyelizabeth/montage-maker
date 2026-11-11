@@ -302,6 +302,26 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
     }
   }
 
+  // Test hooks only (DAW-ASIO2b cp4 shots): shows what an open ASIO driver + a fallback notice look like, in this view only.
+  // Nothing is sent to the engine and nothing is saved; default/release builds have no ASIO, so this is the only way to shoot it.
+  const previewAsio = (): void => {
+    const drv = 'Focusrite USB ASIO'
+    const dev = (channelNames: string[]): DeviceInfo => ({ id: drv, name: drv, isDefault: false, channels: 2, sampleRates: [44100, 48000, 96000], bufferSizes: [64, 128, 256, 512, 1024], channelNames })
+    setBackend('asio')
+    setBackends((bs) => bs.map((b) => (b.id === 'asio' ? { id: b.id, label: b.label, available: true } : b)))
+    setNotices([])
+    setError('')
+    setList({ backend: 'asio', outputs: [dev(['Output 1', 'Output 2'])], inputs: [dev(['Input 1', 'Input 2'])] })
+    setOutputId(drv)
+    setInputId(drv)
+    setSampleRate(44100)
+    setBufferFrames(512)
+    setState({
+      ...CLOSED_STATE, state: 'open', backend: 'asio', outputId: drv, inputId: drv, sampleRate: 44100, bufferFrames: 512, outputLatencyMs: 24.1, inputLatencyMs: 24.1, controlPanel: true,
+      asioFallback: `The ASIO driver "${drv}" could not be opened, so WASAPI (shared) is used for now. ASIO stays your choice and is tried again next time.`
+    })
+  }
+
   const out: DeviceInfo | undefined = list?.outputs.find((d) => d.id === outputId)
   const rates = out && out.sampleRates.length ? SAMPLE_RATES.filter((r) => out.sampleRates.includes(r)) : SAMPLE_RATES
   const buffers = selectableBuffers(out?.bufferSizes)
@@ -440,6 +460,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
           <span className="mu-audio-hooks">
             <button type="button" onClick={() => void window.api.audio.debugUnplug(false)}>Simulate unplug</button>
             <button type="button" onClick={() => void window.api.audio.debugUnplug(true)}>Simulate replug</button>
+            <Button kind="secondary" onClick={previewAsio} data-testid="audio-preview-asio">Preview ASIO state</Button>
           </span>
         )}
       </div>
