@@ -1,8 +1,8 @@
-# CODEX-REPORT: UIREVIEW-UX-music-commands-studio-scope-2
+# CODEX-REPORT: UX-export-normal-and-advanced
 
 Agent: claude-opus
-Result: done (verdict PASS)
-Full report: planning/reports/UIREVIEW-UX-music-commands-studio-scope-2.md
+Result: partial (design + goal model done; build queued as 3511c, review 3511c1)
+Full report: planning/reports/UX-export-normal-and-advanced.md
 
-Journey: no product code changed. The Music Media menu shows Add audio… and then Import MIDI…. I read the Mirage, High contrast and Light shots: no palette behind the menu and no tooltip over the rows. The commands test passes 22/22 and shows Import MIDI hidden in Video and shown in Music and Music Video.
-Low (evidence only): there are no Video or Music Video Media-menu screenshots; the unit test covers both. No follow-up queued (review-loop cap).
+Journey: no product UI changed; the export journey is unchanged. New pure model src/shared/exportGoals.ts (goal → verified recipe, Custom detection, Why this?) with test/exportGoals.test.ts 10/10; full npm test 3445 pass / 0 fail / 1 skipped; typecheck clean; MAP current.
+Depends 3514d is superseded and not queued: the model uses this PC's format test encodes + build profile instead (Codex decision). Spec planning/design/EXPORT-DIALOG.md and HTML boards planning/mockups/export-normal-advanced/ (all 7 themes, 1280/1920, Video/Music/Music Video) await manager SIGNOFF. PNG capture of the boards was refused this session.

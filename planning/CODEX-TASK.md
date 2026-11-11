@@ -1,35 +1,36 @@
-﻿## STATE (updated 2026-11-10 by Claude)
-Last commit: (this commit) UX-cmd-search-ctrl-k: Ctrl+K opens Command Search, blade moves to Ctrl+B
-Done: all code, fixtures, help, full npm test 3435/3436 pass
-Next action: none (optional harness key walk)
-Failing: none
+﻿## STATE (updated 2026-11-10T17:45 by claude-opus)
+Last commit: (this commit) UX-export-normal-and-advanced: spec, HTML boards, exportGoals.ts + tests
+Done: model (src/shared/exportGoals.ts + test/exportGoals.test.ts 10/10), spec planning/design/EXPORT-DIALOG.md, boards planning/mockups/export-normal-advanced/ + SIGNOFF sheet, follow-ups queue/3511c (build) + queue/3511c1 (UI review)
+Next action: manager SIGNOFF on planning/mockups/export-normal-advanced/SIGNOFF.md; then 3511c builds the UI. Status was set to held by the manager during this session; left as held.
+Failing: none (full npm test 3445 pass / 0 fail / 1 skipped)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Model: sonnet
-Id: UX-cmd-search-ctrl-k
+Status: held
+Model: opus
+Agents: claude-opus
+Id: UX-export-normal-and-advanced
 Release: 1.6.10
 Lane: A
-Size: small
-Depends: 3501 (shortcut snapshot test exists)
-Owns: src/shared/commands.ts (search.open + timeline.bladeSelected keys), shortcut table, per-component key handlers that hard-code Ctrl+K, shortcut snapshot test, user-keymap migration if custom keys are stored, tests, planning/reports
-Must-not-touch: other shortcuts, menus' structure
+Size: large
+Depends: 3514d (backend registry supplies "available + verified" recipes)
+Owns: planning/mockups/export-normal-advanced/ (new mockups, both themes, 1280 + 1920), planning/design/EXPORT-DIALOG.md (new), src/renderer/src/components/ExportSetup.tsx (+ split into ExportNormal / ExportAdvanced / ExportSummary), src/shared/exportGoals.ts (new), store/exportRequest.ts, i18n strings, tests, qa-ui checks, planning/reports
+Must-not-touch: ExportRequest wire format (both views edit the SAME request), saved presets (must load unchanged), export defaults, render pipeline
 
-# Goal
-Owner decision OP-1 (2026-11-09, planning/design/OWNER-PROPOSALS.md; audit F1): Ctrl K opens Command Search on EVERY screen (Video, Music, Music Video, Home, Library, Browser, Split, Convert, Jobs, Player). Timeline "Blade at playhead (selected)" moves to Ctrl+B (check no registry command or component key uses Ctrl+B first; report). Ctrl+Shift+P keeps opening search as a second key. All on-screen "Ctrl K" text formatted from the registry. G4 (manager-approved): update the shortcut snapshot test deliberately; if users can customise keys, keep a user's own custom binding and only move the default; old projects/settings unaffected.
-Done: harness check that Ctrl+K opens search in Video, Music, Music Video, Home; Ctrl+B blades in the timeline; Ctrl+Shift+P still opens search; snapshot test diff shows exactly these two default changes.
+# Goal (owner 2026-11-09 14:57: "a normal export screen as well as advanced â€” do what's best, not easiest")
+One Export window, two views of one request: Normal | Advanced switch at the top, remembered per user.
+NORMAL (start from the goal):
+1. "What's it for?" cards: Share online Â· Play anywhere Â· Another editor Â· Best quality Â· Audio only Â· Archive (Music studio shows Audio only / Stems / Mix first; Combined shows both). Plus "Same as last time" and saved presets as quick picks.
+2. Three plain controls that change with the goal: Where (platform/editor/device) Â· Size (only sizes that make sense; "same as project" default) Â· Quality (Smaller file Â· Balanced Â· Best).
+3. Summary line: format Â· size Â· fps Â· estimated size + time Â· which encoder (graphics card / CPU / Windows), "Recommended for X. Tested on this PC." + "Why this?" explaining the choice in one or two plain sentences.
+4. Save to + What to export (whole / range / parts), inline checks (disk space, unsupported, protected-source notes) â€” existing ExportChecks/estimate reused.
+5. Export (primary) + Add to queue.
+Recipes come from exportGoals.ts â†’ resolved through the 3514d backend registry: only paths actually available and verified on this PC; never recommend from licensing assumptions; hidden goals/where-options if nothing verified (with a one-line reason, not a dead button).
+ADVANCED (everything, grouped, left section list): Format and encoder (container, codec, encoder Auto/GPU/CPU/Windows, rate control CQ/VBR/CBR, bitrate, keyframes, profile/level, bit depth/chroma) Â· Video (resolution/custom, fps, scaling, field/pixel aspect) Â· Audio (codec, rate, bit depth, channels, bitrate, loudness target e.g. -14/-16/-23 LUFS, true-peak) Â· Colour and HDR Â· Range and parts Â· Captions and chapters (burn-in / sidecar) Â· Metadata Â· Several videos (batch) Â· After export Â· Presets (save/load/import/export). "Show technical summary" = read-only list of the resolved settings (no raw command editing).
+SYNC RULES: switching views never loses settings; Advanced changes Normal can't express â†’ Normal shows a "Custom settings" chip + "Reset to recommended"; presets work in both; keyboard + screen-reader complete; logical CSS; PQ-3 strings.
+Follow the design philosophy (protected/flexible tiers): existing Export entry points, shortcuts and the export-checks behaviour are protected. Mockups first (both views, light/dark, 1280/1920, Music/Video/Combined variants) â†’ manager SIGNOFF â†’ build â†’ screenshot fidelity + qa:ui + tests (goalâ†’recipe resolution, view sync, preset compatibility, "Custom" detection, a11y).
 
-## Platform fit
-- Reuses: command registry, shortcut table
-- Registers: none new
-- Specialised: Ctrl+B only in timeline contexts
-- Tests: snapshot test, harness key checks, typecheck, npm test, build
-- New shared pattern?: no
-- Workflow: finding commands (Ctrl K) / cutting clips (Ctrl+B)
-- Priority tier: Primary (search entry point)
-- Map: shortcut columns for search.open and timeline.bladeSelected
-- Deviations from the board: none (boards already show Ctrl K)
+All-themes gate (owner 2026-11-09 15:03 "make sure all themes work"): every theme â€” Mirage, Studio, Hardware, Light, Gray, Pink, High contrast (and System following the OS) â€” must render correctly: readable text/contrast, no invisible or clipped controls, meters/waveforms/selection visible, focus rings visible. UI tasks: screenshot review in EVERY theme (not only Mirage/Light) before SIGNOFF. Release QA: run `npm run qa:ui -- --matrix=nightly` (all themes x 3 sizes x 2 scales) serially; any theme failure is HIGH.
 
-## Manager 2026-11-10 08:38: held until lane B FIX-integration-conflict-commands-ts merges (both edit src/shared/commands.ts).
+Coordinate (manager 2026-11-09): 3554m-UX-library-export-screens also redesigns the export dialog â€” do 3514l and 3554m as ONE design; whichever runs first owns the export dialog, the other drops its export part.
