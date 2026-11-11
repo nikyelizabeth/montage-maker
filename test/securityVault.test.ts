@@ -24,6 +24,7 @@ import {
   setDecoy,
   setEncrypted as setEncryptedForTest,
   setMaster,
+  setOptions,
   setPolicy,
   setPrimary,
   unlock,
@@ -350,6 +351,87 @@ test('decoy PIN gets the same refusal as a real PIN when the password is due', a
   const dec = await unlock('primary', '135792')
   assert.deepEqual(real, dec)
   assert.equal(inDecoy(), false)
+})
+
+test('PIN length for the keypad: stored at setup (never the PIN), shown while locked, gone for passwords', async () => {
+  const d = fresh()
+  assert.equal(getSecurityState().pinLength, undefined, 'no lock, no length')
+  assert.equal((await setPrimary('', 'pin', '482913')).ok, true)
+  assert.equal(getSecurityState().pinLength, 6)
+  lock()
+  await restart()
+  assert.equal(getSecurityState().locked, true)
+  assert.equal(getSecurityState().pinLength, 6, 'readable before unlock')
+  assert.doesNotMatch(vaultText(d), /482913/, 'the PIN itself is never written')
+  assert.equal((await unlock('primary', '48291')).ok, false, 'a wrong (short) try')
+  assert.equal(getSecurityState().pinLength, 6, 'a wrong try never changes it')
+  assert.equal(__vaultForTests().failures, 1, 'the wrong try is counted as before')
+  assert.equal((await unlock('primary', '482913')).ok, true)
+  assert.equal((await setPrimary('482913', 'pin', '5820174')).ok, true)
+  assert.equal(getSecurityState().pinLength, 7, 'a changed PIN updates it')
+  assert.equal((await setPrimary('5820174', 'password', 'a good password')).ok, true)
+  assert.equal(getSecurityState().pinLength, undefined, 'password locks have no length')
+  assert.equal(JSON.parse(vaultText(d)).pinLength, undefined)
+})
+
+test('PIN length on an older vault: unknown until a successful PIN unlock, never set by a wrong try', async () => {
+  const d = fresh()
+  await writeV2(d, generateDataKey(), { pin: '4821', master: 'a long old master' })
+  await restart()
+  assert.equal(getSecurityState().pinLength, undefined, 'legacy: ✓ only')
+  assert.equal((await unlock('primary', '9999')).ok, false)
+  assert.equal(getSecurityState().pinLength, undefined, 'wrong try sets nothing')
+  assert.equal((await unlock('master', 'a long old master')).ok, true)
+  assert.equal(getSecurityState().pinLength, undefined, 'a master unlock does not learn it')
+  lock()
+  assert.equal((await unlock('primary', '4821')).ok, true)
+  assert.equal(getSecurityState().pinLength, 4)
+  lock()
+  await restart()
+  assert.equal(getSecurityState().pinLength, 4, 'kept in vault.json')
+})
+
+test('PIN length with a decoy PIN: shown only when both have the same length; a bad stored value is ignored', async () => {
+  const d = fresh()
+  await setPrimary('', 'pin', '482913')
+  await setMaster('482913', 'long master pw')
+  await setAccess('482913', NEVER)
+  assert.equal((await setDecoy('482913', 'primary', '135792')).ok, true)
+  assert.equal(getSecurityState().pinLength, 6, 'same length: still shown')
+  assert.equal((await setDecoy('482913', 'primary', '1357924')).ok, true)
+  assert.equal(getSecurityState().pinLength, undefined, 'different length: hidden (no early auto-submit of the decoy)')
+  lock()
+  assert.equal(getSecurityState().pinLength, undefined)
+  assert.equal((await unlock('primary', '1357924')).ok, true)
+  assert.equal(inDecoy(), true)
+  assert.equal(getSecurityState().pinLength, undefined, 'decoy session shows the same as the lock screen')
+  lock()
+  assert.equal((await unlock('primary', '482913')).ok, true)
+  assert.equal((await setDecoy('482913', 'primary', null)).ok, true)
+  assert.equal(getSecurityState().pinLength, 6, 'decoy removed: shown again')
+  lock()
+  await __settled()
+  const v = JSON.parse(vaultText(d))
+  assert.equal(v.pinLength, 6)
+  writeFileSync(path.join(d, 'vault.json'), JSON.stringify({ ...v, pinLength: 99 }))
+  await restart()
+  assert.equal(getSecurityState().pinLength, undefined, 'out-of-range stored value is not exposed')
+})
+
+test('auto-unlock setting: default on, persists, refused while locked', async () => {
+  fresh()
+  assert.equal(getSecurityState().autoUnlockPin, true, 'default on')
+  await setPrimary('', 'pin', '482913')
+  await setOptions({ ...getSecurityState(), autoUnlockPin: false })
+  assert.equal(getSecurityState().autoUnlockPin, false)
+  lock()
+  await restart()
+  assert.equal(getSecurityState().autoUnlockPin, false, 'kept and readable while locked')
+  await setOptions({ lockOnMinimize: false, idleMinutes: 0, autoUnlockPin: true })
+  assert.equal(getSecurityState().autoUnlockPin, false, 'cannot be changed while locked')
+  assert.equal((await unlock('primary', '482913')).ok, true)
+  await setOptions({ lockOnMinimize: false, idleMinutes: 0, autoUnlockPin: true })
+  assert.equal(getSecurityState().autoUnlockPin, true)
 })
 
 test('section locks need a counted PIN/password check and close when the app locks', async () => {

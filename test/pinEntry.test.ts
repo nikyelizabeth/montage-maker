@@ -18,6 +18,8 @@ test('auto-enter: only at exactly the known length, never when the length is unk
   assert.equal(shouldAutoSubmit(6, 6), true, 'submit once the length is reached')
   assert.equal(shouldAutoSubmit(7, 6), false)
   assert.equal(shouldAutoSubmit(2, 2), false, 'lengths outside 4-8 are ignored')
+  assert.equal(shouldAutoSubmit(6, 6, false), false, 'setting off: never by itself')
+  assert.equal(shouldAutoSubmit(6, 6, true), true)
 })
 
 test('live text and cleaning', () => {

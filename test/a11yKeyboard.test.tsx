@@ -245,6 +245,64 @@ test('PIN dots: each digit fills a dot, delete empties it, live text counts, typ
   unmount()
 })
 
+test('Auto-unlock: ON submits once at the known length, OFF waits for ✓/Enter, ✓ always shown, legacy never auto-submits', async () => {
+  const calls: unknown[][] = []
+  const api = (dom.window as unknown as { api: Record<string, unknown> }).api
+  api.security = { unlock: async (...a: unknown[]) => (calls.push(a), { ok: false, error: 'Wrong PIN.' }) }
+  const key = (k: string): HTMLButtonElement => doc.querySelector(`.keypad button[data-key="${k}"]`) as HTMLButtonElement
+  const type = async (digits: string): Promise<void> => {
+    for (const d of digits) await act(async () => key(d).click())
+  }
+  const field = (): HTMLInputElement => doc.querySelector('input[aria-label="PIN"]') as HTMLInputElement
+  const state = (extra: object) => ({ ...(lockState('pin') as object), ...extra }) as never
+  const record = (a: unknown[]): number => (calls as unknown[][]).push(a)
+
+  // ON (default): the 4th digit of a 4-digit PIN makes exactly one unlock call; wrong -> shake + clear.
+  mount(h(LockScreen, { state: state({ pinLength: 4 }), name: 'Sam', onHome: () => {} }))
+  assert.ok(key('enter'), '✓ is on screen with auto-unlock on')
+  assert.equal(doc.querySelectorAll('.pin-dots span').length, 4, 'dots show the known length')
+  await type('123')
+  assert.deepEqual(calls, [], 'nothing before the PIN is complete')
+  await type('4')
+  assert.deepEqual(calls, [['primary', '1234']], 'one call at the 4th digit')
+  assert.equal(field().value, '', 'wrong PIN clears')
+  assert.ok(doc.querySelector('.primary-unlock.shake'), 'wrong PIN shakes')
+  assert.match(doc.querySelector('.lock-error')?.textContent ?? '', /Wrong PIN/)
+  // Retyping the same PIN tries again (once); a re-render with a new state object does not resubmit.
+  await type('1234')
+  assert.equal(calls.length, 2, 'the same PIN typed again is a new try')
+  calls.length = 0
+  api.security = { unlock: async (...a: unknown[]) => (record(a), { ok: false, lockedOut: true }) }
+  act(() => root.render(h(LockScreen, { state: state({ pinLength: 4 }), name: 'Sam', onHome: () => {} })))
+  await type('5678')
+  assert.equal(calls.length, 1)
+  await act(async () => root.render(h(LockScreen, { state: state({ pinLength: 4, attemptsLeft: 0 }), name: 'Sam', onHome: () => {} })))
+  assert.equal(calls.length, 1, 're-render with the full entry still there makes no second call')
+  unmount()
+
+  // OFF: no call until ✓; Enter works too.
+  calls.length = 0
+  api.security = { unlock: async (...a: unknown[]) => (record(a), { ok: false, error: 'Wrong PIN.' }) }
+  mount(h(LockScreen, { state: state({ pinLength: 4, autoUnlockPin: false }), name: 'Sam', onHome: () => {} }))
+  assert.ok(key('enter'), '✓ is on screen with auto-unlock off')
+  await type('1234')
+  assert.deepEqual(calls, [], 'setting off: no automatic call')
+  await act(async () => key('enter').click())
+  assert.deepEqual(calls, [['primary', '1234']], '✓ submits')
+  await type('4321')
+  await act(async () => field().form!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })))
+  assert.deepEqual(calls[1], ['primary', '4321'], 'Enter submits')
+  unmount()
+
+  // Legacy lock (no stored length): ✓ only even with the setting on.
+  calls.length = 0
+  mount(h(LockScreen, { state: state({ autoUnlockPin: true }), name: 'Sam', onHome: () => {} }))
+  await type('12345678')
+  assert.deepEqual(calls, [], 'no length known: never auto-submits')
+  assert.ok(key('enter'))
+  unmount()
+})
+
 test('Unlock after a profile click (first unlock): avatar + name above the dots and round keypad; actions are real buttons', async () => {
   resetLockSession()
   mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))

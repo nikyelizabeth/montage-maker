@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Dialog } from '../ui/Dialog'
+import { Switch } from '../ui/Toggle'
 import { ActivityTab, AccessTab, DecoyTab, OverviewTab } from './SecurityExtras'
 import { BrowserSecurityTab } from './BrowserSecurity'
 import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
@@ -331,6 +332,18 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
       <p className="hint">
         The app also locks when your computer locks or goes to sleep. Auto-lock only works once a PIN or password is set.
       </p>
+      {state.mode === 'pin' && (
+        <>
+          <h3>PIN keypad</h3>
+          <Switch
+            label="Unlock automatically when the PIN is complete"
+            checked={state.autoUnlockPin !== false}
+            testId="auto-unlock-pin"
+            title="On: the lock screen and the Browser unlock as soon as the last digit is typed. Off: press ✓ or Enter. A PIN set by an older version works this way after its next unlock"
+            onChange={(on) => window.api.security.setOptions({ ...state, autoUnlockPin: on })}
+          />
+        </>
+      )}
     </>
   )
 }

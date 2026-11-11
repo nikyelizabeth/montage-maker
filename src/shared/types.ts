@@ -339,6 +339,8 @@ export interface SecurityOptions {
   lockOnMinimize: boolean
   /** Lock after this many minutes without mouse or keyboard input in the app; 0 disables. */
   idleMinutes: number
+  /** PIN keypads (lock screen, Browser) unlock by themselves once the full PIN is typed. Missing = on (owner default). */
+  autoUnlockPin?: boolean
 }
 
 export type UnlockMethod = 'primary' | 'master' | 'recovery' | 'questions'
@@ -370,6 +372,9 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
 
 export interface SecurityState extends SecurityOptions {
   mode: LockMode
+  /** Digits in the PIN (4-8; never the PIN itself), when known: PIN locks set or unlocked by this version, and no decoy PIN of
+   * another length. Undefined = the keypad submits only with ✓ / Enter. */
+  pinLength?: number
   locked: boolean
   /** Unlocked with a backup method; a new PIN or password must be set before continuing. */
   needsNewSecret: boolean

@@ -254,7 +254,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
   const submit = useCallback((secret: string) => window.api.security.unlock('primary', secret), [])
   // The PIN pad / password entry is shared with the in-app locks (SecretPad.tsx).
   return (
-    <SecretPad mode={state.mode} submit={submit}>
+    <SecretPad mode={state.mode} submit={submit} security={state}>
       {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
     </SecretPad>
   )

@@ -83,6 +83,22 @@ interface VaultFile {
   sections: Record<SectionName, boolean>
   alert: { count: number; lastAt: number; lastMethod: string } | null
   decoy: { primary?: Verifier; password?: Verifier }
+  /** Number of digits of the primary PIN (never the PIN): lets the keypad unlock by itself once complete. Missing on older vaults
+   * until the next successful PIN unlock. */
+  pinLength?: number
+  /** Number of digits of the decoy PIN; the length is only shown when it equals pinLength (the decoy stays indistinguishable). */
+  decoyPinLength?: number
+}
+
+const validPinLength = (n: unknown): number | undefined => (Number.isInteger(n) && (n as number) >= 4 && (n as number) <= 8 ? (n as number) : undefined)
+
+/** The PIN length the lock screen may use: PIN mode, a valid stored length, and no decoy PIN of another (or unknown) length. */
+function exposedPinLength(): number | undefined {
+  if (legacy || vault.mode !== 'pin') return undefined
+  const n = validPinLength(vault.pinLength)
+  if (n === undefined) return undefined
+  if (vault.decoy.primary && validPinLength(vault.decoyPinLength) !== n) return undefined
+  return n
 }
 
 /** Version 1 lock file: a salted scrypt hash of the PIN or password. */
@@ -194,6 +210,8 @@ function stateOf(): SecurityState {
     mode: legacy?.mode ?? vault.mode,
     lockOnMinimize: vault.options.lockOnMinimize,
     idleMinutes: vault.options.idleMinutes,
+    autoUnlockPin: vault.options.autoUnlockPin !== false,
+    pinLength: exposedPinLength(),
     locked,
     needsNewSecret,
     hasMaster: !!vault.wraps.master,
@@ -222,6 +240,8 @@ function stateOf(): SecurityState {
     mode: base.mode === 'off' ? 'pin' : base.mode,
     lockOnMinimize: base.lockOnMinimize,
     idleMinutes: base.idleMinutes,
+    autoUnlockPin: base.autoUnlockPin,
+    pinLength: base.pinLength,
     locked: false,
     needsNewSecret: false,
     hasMaster: false,
@@ -638,6 +658,8 @@ async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string,
     vault.failures = 0
     vault.blockedUntil = 0
     if (vault.mode === 'password') vault.access.lastPasswordAt = t
+    // A real PIN unlock records (or corrects) the PIN length for the keypad; wrong tries and decoys never get here.
+    if (method === 'primary' && vault.mode === 'pin' && /^\d{4,8}$/.test(secret)) vault.pinLength = secret.length
   }
   sessionAlert = vault.alert
   vault.alert = null
@@ -811,6 +833,7 @@ async function dropCollidingDecoys(primarySecret: string | null, masterSecret: s
     for (const s of [primarySecret, masterSecret]) {
       if (s && (await checkVerifier(s, purpose, v))) {
         delete vault.decoy[k]
+        if (k === 'primary') delete vault.decoyPinLength
         dropped = true
       }
     }
@@ -852,6 +875,8 @@ export function setPrimary(auth: string, mode: LockMode, secret: string): Promis
       if (!dataKey) dataKey = generateDataKey()
       vault.mode = mode
       installPrimary(await wrapKey(secret, dataKey, mode === 'pin', 'primary'))
+      if (mode === 'pin') vault.pinLength = secret.length
+      else delete vault.pinLength
       vault.lockedOut = false
       vault.failures = 0
       vault.blockedUntil = 0
@@ -955,7 +980,11 @@ export function setQuestions(auth: string, prompts: string[] | null, answers: st
 export function setOptions(opts: SecurityOptions): Promise<void> {
   return serial(async () => {
     if (isLocked()) return
-    vault.options = { lockOnMinimize: !!opts.lockOnMinimize, idleMinutes: Math.max(0, Number(opts.idleMinutes) || 0) }
+    vault.options = {
+      lockOnMinimize: !!opts.lockOnMinimize,
+      idleMinutes: Math.max(0, Number(opts.idleMinutes) || 0),
+      autoUnlockPin: opts.autoUnlockPin !== false
+    }
     await persist()
     emit()
   })
@@ -1029,6 +1058,7 @@ export function setDecoy(auth: string, which: 'primary' | 'password', secret: st
     if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
     if (secret === null) {
       delete vault.decoy[which]
+      if (which === 'primary') delete vault.decoyPinLength
     } else {
       if (which === 'password' && vault.mode !== 'pin') return { ok: false, error: 'A separate decoy password is for PIN setups. Use the decoy PIN field instead.' }
       const problem = which === 'primary' && vault.mode === 'pin' ? pinProblem(secret) : passwordProblem(secret, which === 'password' ? MASTER_MIN : undefined)
@@ -1046,6 +1076,10 @@ export function setDecoy(auth: string, which: 'primary' | 'password', secret: st
         return { ok: false, error: 'The two decoy credentials must differ.' }
       }
       vault.decoy[which] = await makeVerifier(secret, which === 'primary' ? 'decoy-primary' : 'decoy-password')
+      if (which === 'primary') {
+        if (vault.mode === 'pin') vault.decoyPinLength = secret.length
+        else delete vault.decoyPinLength
+      }
     }
     logEvent('policy-changed', undefined, 'decoy')
     await persist()

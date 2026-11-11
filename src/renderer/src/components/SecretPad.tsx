@@ -1,11 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { LockMode } from '../../../shared/types'
+import type { LockMode, SecurityState } from '../../../shared/types'
 import { Button } from '../ui'
 import { PIN_MAX, PIN_MIN, cleanPin, pinDotCount, pinProgressText, shouldAutoSubmit } from './pinEntry'
 
-/** PINs are 4-8 digits. The security status does not expose the PIN length, so the dots only count
- * what has been typed and auto-enter stays off (see pinEntry.ts); no secret-derived data is added for it. */
-const PIN_LENGTH: number | undefined = undefined
+/** What the pad needs from the security status: the PIN length (never the PIN) and the auto-unlock setting. */
+export type PadSecurity = Pick<SecurityState, 'pinLength' | 'autoUnlockPin'>
+
+/** The pad's security info: the given state (lock screen), else read once from main (Browser card). */
+function usePadSecurity(mode: LockMode, given?: PadSecurity): PadSecurity | undefined {
+  const [read, setRead] = useState<PadSecurity | undefined>(undefined)
+  useEffect(() => {
+    if (given || mode !== 'pin') return
+    let live = true
+    const get = (window as { api?: { security?: { get?: () => Promise<SecurityState> } } }).api?.security?.get
+    if (!get) return
+    get().then(
+      (s) => live && setRead({ pinLength: s.pinLength, autoUnlockPin: s.autoUnlockPin }),
+      () => {}
+    )
+    return () => {
+      live = false
+    }
+  }, [given, mode])
+  return given ?? read
+}
+
 const KEY_DELETE = '⌫'
 const KEY_ENTER = '✓'
 const PIN_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', KEY_DELETE, '0', KEY_ENTER]
@@ -41,9 +60,12 @@ export function SecretPad({
   submit,
   idBase = 'login-secret',
   unlockLabel = 'Unlock',
+  security,
   children
 }: {
   mode: LockMode
+  /** PIN length + auto-unlock setting; when not given the pad reads them from main once. */
+  security?: PadSecurity
   /** One call per try (a wrong PIN is one failed attempt in the app's own counter). */
   submit: (secret: string) => Promise<SecretReply>
   /** Element id of the field (unique per screen). */
@@ -74,11 +96,21 @@ export function SecretPad({
     }
   }, [])
 
+  const sec = usePadSecurity(mode, security)
+  const pinLength = mode === 'pin' ? sec?.pinLength : undefined
+  const autoOn = sec?.autoUnlockPin !== false
+  // The submit callback goes through a ref so `send` keeps its identity: the auto-submit effect must not re-run (and call
+  // unlock again) just because a parent re-rendered with a new function (senior review).
+  const submitRef = useRef(submit)
+  submitRef.current = submit
+  /** The full-length entry already auto-submitted; cleared as soon as the entry is shorter again. */
+  const autoSent = useRef<string | null>(null)
+
   const send = useCallback(
     async (secret: string) => {
       if (busy.current || retryIn > 0 || !secret) return
       busy.current = true
-      const res = await submit(secret)
+      const res = await submitRef.current(secret)
       busy.current = false
       if (res.ok || res.lockedOut) return
       setValue('')
@@ -88,7 +120,7 @@ export function SecretPad({
       setError(res.error ?? (res.retryIn ? 'Too many attempts.' : `Wrong ${mode === 'pin' ? 'PIN' : 'password'}.`))
       inputRef.current?.focus()
     },
-    [mode, retryIn, setRetryIn, submit]
+    [mode, retryIn, setRetryIn]
   )
 
   const trySubmit = (): void => {
@@ -96,11 +128,14 @@ export function SecretPad({
     else if (mode === 'pin' && value.length < PIN_MIN) setError('A PIN has 4 to 8 digits.')
     else void send(value)
   }
-  // Auto-enter only when the PIN length is known (it is not exposed today, see pinEntry.ts); a wrong
-  // auto-submitted PIN goes through the same single unlock call as Enter, so it is one failed attempt.
+  // Auto-enter once the known PIN length is reached and the setting is on (pinEntry.ts). It is the same single unlock call as
+  // ✓ / Enter (one counted attempt when wrong), made at most once per full-length entry.
   useEffect(() => {
-    if (mode === 'pin' && retryIn <= 0 && shouldAutoSubmit(value.length, PIN_LENGTH)) void send(value)
-  }, [mode, value, retryIn, send])
+    if (value.length < (pinLength ?? PIN_MAX + 1)) autoSent.current = null
+    if (mode !== 'pin' || retryIn > 0 || !shouldAutoSubmit(value.length, pinLength, autoOn) || autoSent.current === value) return
+    autoSent.current = value
+    void send(value)
+  }, [mode, value, retryIn, send, pinLength, autoOn])
   // The keypad edits the same field the form submits: there is no second verification path.
   const pressKey = (k: string): void => {
     if (retryIn > 0) return
@@ -113,7 +148,7 @@ export function SecretPad({
     inputRef.current?.focus()
   }
   const isPin = mode === 'pin'
-  const dots = pinDotCount(value.length, PIN_LENGTH)
+  const dots = pinDotCount(value.length, pinLength)
   const progressId = idBase === 'login-secret' ? 'login-pin-progress' : `${idBase}-progress`
   const message = (
     <div className={`lock-error ${isPin ? 'pin-message' : ''}`} role="alert">
@@ -161,7 +196,7 @@ export function SecretPad({
               ))}
             </div>
             <span id={progressId} className="sr-only" aria-live="polite">
-              {pinProgressText(value.length, PIN_LENGTH)}
+              {pinProgressText(value.length, pinLength)}
             </span>
           </>
         )}
