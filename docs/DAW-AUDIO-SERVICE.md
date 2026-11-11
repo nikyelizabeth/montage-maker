@@ -2,6 +2,10 @@
 
 DAW-D8c-F1 timing: Main starts the audio transport at `LiveInstruments.startClock`, the absolute output sample used to seed MIDI. A playing locate stops, locates, reseeds and resumes at that shared origin. Immediate native Stop supersedes older pending Play commands, while timed Stops keep their scheduled ordering. Test-only manual-clock `captureRead` adds per-channel first-nonzero sample offsets (-1 for silence), computed on the control thread.
 
+## Request deadlines and device enumeration (FIX-QA-1.6.9c)
+
+The client gives every request a 3000 ms deadline (`requestTimeoutMs`) except `listDevices`, which has `enumerationTimeoutMs` (15 s): WASAPI enumeration constructs each endpoint on the service's request thread and measured 1.6-2.3 s idle. The service has one request thread, so pings are deferred while a `listDevices` is pending (a queued ping would look like a hang); a hung service is caught by the enumeration deadline (explicit `timeout`) and then by the next ping (restart with backoff). Other requests sent during an enumeration queue behind it and keep their 3000 ms deadline (known limit; the UI enumerates before opening). The native `listDevices` result also carries `scanMs`, `totalMs` and `deviceMs` (per endpoint, listing order) for diagnosis; the client ignores them.
+
 ## Protocol7 MIDI input handoff (development checkpoint)
 
 `midiInputLease{deviceId}` retains up to128 packets on the native control thread until `midiInputAck{deviceId,leaseId}`. A retry returns the same immutable packet batch and token (status/counters may update); zero token means empty. Ack retries are idempotent and an old acknowledgement cannot discard a newer batch. Main must journal and fsync the batch first, recording its input/token identity, then acknowledge. Legacy destructive pulls refuse while a lease is outstanding. Stops/port closure retain pending leases; no auto reconnect or new take over pending data. Protocol6 peers keep previous requests, while new lease requests need7. This contract does not itself expose recording or prove power-loss safety.

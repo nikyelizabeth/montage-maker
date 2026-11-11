@@ -50,7 +50,10 @@ const devState = () =>
     : { state: 'closed', sampleRate: 0, bufferFrames: 0, xruns: 0, tone: false }
 const push = () => sock.write(frame({ type: 'event', name: 'deviceState', data: devState() }))
 
+let busyUntil = 0
 function handle(m) {
+  // slowenum: like the real service, one request thread; later requests (pings too) queue behind a slow enumeration.
+  if (mode === 'slowenum' && Date.now() < busyUntil) return void setTimeout(() => handle(m), busyUntil - Date.now() + 1)
   if (mode === 'silent') return
   if (mode === 'hangafterhello' && hello) return
   switch (m.type) {
@@ -80,8 +83,15 @@ function handle(m) {
       break
     case 'listDevices':
       if (m.backend !== 'wasapi-shared') return err(m, 'not available in this build')
-      ok(m, { backend: m.backend, outputs: FAKE_OUT.filter((d) => !(unplugged && d.id === dev?.outputId)), inputs: FAKE_IN })
+    {
+      const reply = () => ok(m, { backend: m.backend, outputs: FAKE_OUT.filter((d) => !(unplugged && d.id === dev?.outputId)), inputs: FAKE_IN })
+      // slowenum: a late (not hung) enumeration reply that blocks the request thread.
+      if (mode === 'slowenum') {
+        busyUntil = Date.now() + 700
+        setTimeout(reply, 700)
+      } else reply()
       break
+    }
     case 'openDevice': {
       if (m.backend !== 'wasapi-shared') return err(m, 'not available in this build')
       if (!FAKE_OUT.some((d) => d.id === m.outputId)) return err(m, 'output device not found')

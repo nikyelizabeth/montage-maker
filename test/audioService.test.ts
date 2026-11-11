@@ -118,6 +118,41 @@ test('request times out when the service does not reply', async () => {
   await svc.stop()
 })
 
+test('FIX-QA-1.6.9c: a slow but alive enumeration reply (> requestTimeoutMs) succeeds; the service is not restarted', async () => {
+  // pings every 80 ms with a 200 ms deadline would kill a service that is busy for 700 ms unless they wait for the enumeration
+  const { svc, log } = make('slowenum', { enumerationTimeoutMs: 3000 })
+  await svc.ensureStarted()
+  const pid = svc.pid
+  const t0 = Date.now()
+  const r = await svc.request({ type: 'listDevices', backend: 'wasapi-shared' })
+  assert.ok(Date.now() - t0 >= 600, 'the stub really delayed the reply past the 400 ms request deadline')
+  assert.equal(r.ok, true, JSON.stringify(r))
+  assert.equal(svc.pid, pid)
+  assert.deepEqual(log.filter((s) => s === 'restarting'), [])
+  // other requests keep the short deadline
+  assert.equal((await svc.request({ type: 'ping' })).ok, true)
+  await svc.stop()
+})
+
+test('FIX-QA-1.6.9c: enumeration against a hung service still fails with an explicit timeout at its own deadline', async () => {
+  const { svc } = make('hangafterhello', { pingIntervalMs: 60000, enumerationTimeoutMs: 700 })
+  await svc.ensureStarted()
+  const t0 = Date.now()
+  const r = await svc.request({ type: 'listDevices', backend: 'wasapi-shared' })
+  assert.deepEqual([r.ok, r.ok === false && r.error], [false, 'timeout'])
+  assert.ok(Date.now() - t0 >= 650)
+  await svc.stop()
+})
+
+test('FIX-QA-1.6.9c: a service hung during enumeration is still caught (enumeration deadline, then the watchdog)', async () => {
+  const { svc, log } = make('hangafterhello', { enumerationTimeoutMs: 500, maxRestarts: 1 })
+  await svc.ensureStarted()
+  const r = await svc.request({ type: 'listDevices', backend: 'wasapi-shared' })
+  assert.deepEqual([r.ok, r.ok === false && r.error], [false, 'timeout'])
+  await until(() => log.includes('restarting') || svc.status === 'unavailable', 4000)
+  await svc.stop()
+})
+
 test('garbage from the service is rejected and treated as a failure', async () => {
   const { svc, log } = make('garbage', { pingIntervalMs: 60000 })
   await svc.ensureStarted()

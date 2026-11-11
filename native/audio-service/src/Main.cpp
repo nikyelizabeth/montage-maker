@@ -1128,8 +1128,11 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
     if (const auto st = backendStatus (*def); ! st.available) { error = st.reason; return {}; }
     auto type = makeType (backend);
     if (type == nullptr) { error = "backend not built"; return {}; }
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
     type->scanForDevices();
+    const auto scanMs = juce::Time::getMillisecondCounterHiRes() - t0;
     const bool asio = backend == "asio";
+    juce::Array<juce::var> perDeviceMs; // FIX-QA-1.6.9c: where the time goes (createDevice + capability reads), in listing order
 
     auto build = [&] (bool input)
     {
@@ -1146,6 +1149,7 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
             juce::Array<juce::var> rates, buffers, channelNames;
             std::unique_ptr<juce::AudioIODevice> owned;
             juce::AudioIODevice* dev = nullptr;
+            const auto d0 = juce::Time::getMillisecondCounterHiRes();
             if (asio) dev = openAsio != nullptr && openAsio->getName() == names[i] ? openAsio : nullptr;
             else
             {
@@ -1166,6 +1170,7 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
                         if (bufferSizeInRange (b)) buffers.add (b);
                 }
             }
+            perDeviceMs.add (juce::String (input ? "in " : "out ") + juce::String (i) + " " + juce::String ((int) (juce::Time::getMillisecondCounterHiRes() - d0)) + " ms");
             put (o, "channels", channels);
             put (o, "sampleRates", rates);
             put (o, "bufferSizes", buffers);
@@ -1178,6 +1183,9 @@ juce::var describeBackendDevices (const juce::String& backend, juce::String& err
     put (r, "backend", backend);
     put (r, "outputs", build (false));
     put (r, "inputs", build (true));
+    put (r, "scanMs", (int) scanMs);
+    put (r, "totalMs", (int) (juce::Time::getMillisecondCounterHiRes() - t0));
+    put (r, "deviceMs", perDeviceMs);
     return r;
 }
 

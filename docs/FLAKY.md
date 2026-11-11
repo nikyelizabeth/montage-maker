@@ -114,3 +114,24 @@ own concurrent service processes. Do not infer a contention root cause.
 No timeout, assertion, native behavior or quarantine changed. This remains an
 open native/QA blocker, carried to `FIX-QA-1.6.9c-native-enumeration-timeout`.
 A passing retry or deadline extension alone is insufficient evidence of repair.
+
+### Resolution (FIX-QA-1.6.9c-native-enumeration-timeout, 2026-11-11, Agent: Claude)
+
+Measured under HW-LOCK (WASAPI shared, 7 outputs / 4 inputs on the dev PC):
+`listDevices` is a **late reply, not a hang**: 1.6-2.3 s per call, idle. Native
+`scanForDevices` is ~10 ms; the time is `createDevice` + capability reads, ~0.5-0.75 s
+for two outputs (index 0 and 4), 40-110 ms for each other endpoint. `getState`
+33-86 ms, `listBackends` 11 ms. The service was never restarted by the ping watchdog
+and answered ping afterwards. Against a 3000 ms deadline that leaves ~1 s of margin,
+so any JS/build load on the same PC turned a slow reply into `timeout`.
+
+Repair: `listDevices` has its own bounded deadline (`enumerationTimeoutMs`, 15 s);
+all other requests keep 3000 ms; the ping watchdog still kills and restarts a service
+that is really hung. Native `listDevices` now also returns `scanMs`, `totalMs` and
+per-device `deviceMs` for diagnosis. No device or capability is omitted. Deterministic
+regression: `test/audioService.test.ts` (slow-but-alive reply succeeds without a
+restart; a hung service still gets an explicit `timeout` at the enumeration deadline).
+Limit: a 100%-CPU-load native run did not push enumeration past 1.7 s here, so the
+original >3 s overrun was not reproduced natively again; the evidence for the cause is
+the measured margin plus the original captured timeout. Fail-then-pass is recorded here:
+locked native run 84/1 fail -> repaired locked native run 88 tests, 86 passed, 0 failed, 2 skipped.
