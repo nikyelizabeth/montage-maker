@@ -2,7 +2,7 @@
 
 **Status:** research (2026-11-10). Feeds a later version plan; **not** an implementation green light.  
 **Detail notes:** `planning/research/recognition/`  
-**Reports:** `planning/reports/RESEARCH-recognition-packs-models-licensing.md`, `planning/reports/RESEARCH-media-ai-packs-audio-video-models.md`  
+**Reports:** `planning/reports/RESEARCH-recognition-packs-models-licensing.md`, `planning/reports/RESEARCH-media-ai-packs-audio-video-models.md`, `planning/reports/RESEARCH-stem-separation-commercial-alternatives.md`  
 **Existing engine:** CLIP ViT-B/32 int8 via `onnxruntime-web` in the index worker (`src/shared/models.ts`, `src/main/index/*`); tags are plain strings today (no confidence / origin). Model key `id@revision#v{vocabulary}` is the pack hook. llama.cpp-style native pins already exist in `models.ts` (reuse for whisper.cpp if chosen).
 
 Lane C verified hub cards, trees, and licence texts. **No weight downloads.** SHA-256 = HF LFS content digests at pins (or Git LFS pointers where noted). Lane B measures RAM/VRAM and ORT / native feasibility. This is **not legal advice**.
@@ -21,6 +21,13 @@ Lane C verified hub cards, trees, and licence texts. **No weight downloads.** SH
 | **Whisper** base | **OK commercial** (MIT/Apache-2.0); on-demand | **~77 MB** ONNX quant (or whisper.cpp ggml) | onnx-community; whisper.cpp alt | Yes | Optional | Speech-to-text captions / search |
 | **Silero VAD** | **OK commercial** (MIT); on-demand | **~2.3 MB** ONNX | Official / deepghs | Yes | No | Speech regions; trim; duck |
 | **HTDemucs** | **not OK** (research-only weights; code MIT) | ~84 MB | No (PyTorch) | Maybe | Preferred | Stem separation — **excluded** |
+| **Open-Unmix umxhq** | **OK commercial** (Zenodo MIT); MUSDB-train legal-packet note; on-demand | ~143 MB (4×.pth) | Convert (community ORT exists) | Yes | Optional | 4-stem candidate (prefer over umx/umxl) |
+| **Open-Unmix umxl** | **not OK** (CC BY-NC-SA 4.0) | ~452 MB | — | — | — | Default upstream model — **excluded** |
+| **Spleeter** 2/4/5 stems | **OK commercial** (JOSS MIT models); README “code only” residual → legal packet; on-demand | ~70–183 MB tarball | Convert | Yes | Optional | 2-stem karaoke + 4/5 stems |
+| **Kim Mel-Band RoFormer** | **OK commercial** (HF MIT @ `ac9b061…`); on-demand | ~871 MB ckpt | Hard | Slow | Preferred | Vocals / instrumental only |
+| **Demucs v2/v3/MDX bags** | **not OK** (same research-only author statement as HTDemucs) | varies | — | — | — | **excluded** |
+| **viperx BS-RoFormer** | **not OK** (no weights licence) | ~large | — | — | — | **excluded** |
+| **DSP centre + HPSS** | **OK commercial** (no weights) | 0 | N/A | Yes | No | Free baseline — ships without model |
 | **Basic Pitch** | **OK commercial** (Apache-2.0); on-demand | **~0.2 MB** ONNX | Official in-repo | Yes | No | Audio → MIDI |
 | **Beat This!** | **OK commercial** (MIT); on-demand; no madmom DBN | ~8–78 MB ckpt | Convert in Lane B | small: yes | final: preferred | Beat / downbeat |
 | **CLAP** LAION htsat-unfused | **OK commercial** (Apache-2.0); on-demand | ~615 MB fp / **~161 MB** quant ONNX | Xenova towers | Yes (quant) | Optional | Text↔audio sound-library search |
@@ -38,10 +45,10 @@ Lane C verified hub cards, trees, and licence texts. **No weight downloads.** SH
 | Pack | Models | Notes |
 |---|---|---|
 | **Phase 1 core** | SigLIP + PP-OCRv5 + taxonomy packs + **Whisper base** + **Silero VAD** | Vision + speech foundation |
-| **Music pack** | Basic Pitch + Beat This! + CLAP (LAION) | **No** HTDemucs until commercial weights exist |
+| **Music pack** | Basic Pitch + Beat This! + CLAP (LAION) + **DSP stem baseline**; ML stems **none yet** as default | After eval: prefer **Open-Unmix umxhq** on-demand; Kim Mel-Band for vocals-only; **no** HTDemucs/umxl/Demucs bags/viperx |
 | **Video editing pack** | TransNetV2 + BiRefNet + Depth Anything V2 **Small** + RIFE + Real-ESRGAN + YuNet (detect only) | Heavy models stay on-demand |
 | **Objects & Masks** (later phase) | Grounding DINO + SAM 2 | After core tags/OCR; see prior research |
-| **Excluded** | Google ViT, RMBG, pyannote (gated), face-identity, Depth V2 Base/Large, HTDemucs weights | See `planning/research/recognition/models/excluded-audio-video.md` |
+| **Excluded** | Google ViT, RMBG, pyannote (gated), face-identity, Depth V2 Base/Large, HTDemucs / Demucs bags, umxl, viperx BS-RoFormer | See `excluded-audio-video.md` + `stems-*.md` |
 
 ## Recommended minimal set
 
@@ -78,7 +85,7 @@ Shared Recognition Engine rules still apply: pinned + hashed files, approved-mod
 |---|---|---|
 | Phase 1 core (vision) | SigLIP embed + optional PP-OCR on stills/keyframes | — |
 | Phase 1 core (speech) | Silero VAD scan; Whisper on **speechy** segments only | Interactive re-transcribe |
-| Music pack | CLAP embed for **sound-library** audio | Basic Pitch MIDI; Beat This! grid; (no Demucs) |
+| Music pack | CLAP embed for **sound-library** audio | Basic Pitch MIDI; Beat This! grid; DSP stem baseline; (no Demucs; ML stems after eval) |
 | Video editing pack | TransNetV2 shot list; optional YuNet face boxes for reframe helpers | BiRefNet; Depth Small; RIFE; Real-ESRGAN |
 | Objects & Masks | — (deferred) | Grounding DINO + SAM2 when that pack ships |
 
@@ -89,7 +96,7 @@ Protected / locked media: **never indexed** (existing security rule).
 - **CLAP (LAION + Xenova quant)** — text query over SFX/music beds (parallel to SigLIP for images). Prefer over Microsoft MS-CLAP (MS-PL).
 - **Basic Pitch** — instrument-agnostic audio→MIDI for Music Studio.
 - **Beat This!** — beat/downbeat without madmom DBN (keeps MIT path). Prefer `small0` if quality allows.
-- **HTDemucs** — documented as **not OK**; feature stays deferred until a commercially licensed stem model exists.
+- **Stem separation (2026-11-10 research)** — **DSP centre-channel + HPSS baseline** may ship with no model. **No ML stem model in the Music pack default yet.** First on-demand ML candidate after Lane B eval + legal packet: **Open-Unmix umxhq** (Zenodo MIT, 4-stem). Vocals-only alt: **Kim Mel-Band RoFormer** (HF MIT). Spleeter (JOSS MIT) secondary pending README residual. **Excluded:** HTDemucs, Demucs v2/v3/MDX bags, umxl (NC), viperx BS-RoFormer (unlicensed). Dossiers: `planning/research/recognition/models/stems-*.md`.
 
 ### Video editing pack detail
 
@@ -173,8 +180,8 @@ Per owner guidance:
 7. Approved-models list ownership (release engineering vs docs).
 8. Real-ESRGAN training-data / unanswered author threads (#1015/#1016) — keep on-demand + legal packet.
 9. Beat This! training-corpus provenance vs MIT weights (upstream assessment note).
-10. Future commercial stem-separation substitute for HTDemucs (purchase or alternate checkpoint).
+10. Stem ML legal packet: MUSDB provenance on umx/umxhq; Spleeter README vs JOSS MIT wording; UVR-team informal credit grant — before any on-demand stem weights ship.
 
 ## Codex decision (safest)
 
-Phase 1 without waiting: **SigLIP + PP-OCR + Whisper base + Silero VAD + taxonomy packs**. Music/Video packs are optional on-demand after Lane B eval for every verdict that is not **not OK**. Never ship ViT, RMBG, pyannote, face-identity, Depth V2 Base/Large, or HTDemucs weights. Prefer LAION CLAP over MS-CLAP. No face celebrity DB; no public bundling; no purchases or gated sign-ins.
+Phase 1 without waiting: **SigLIP + PP-OCR + Whisper base + Silero VAD + taxonomy packs**. Music/Video packs are optional on-demand after Lane B eval for every verdict that is not **not OK**. Never ship ViT, RMBG, pyannote, face-identity, Depth V2 Base/Large, HTDemucs, Demucs bags, umxl, or unlicensed UVR/RoFormer mirrors. Music stems: **DSP baseline now**; ML **none yet** until umxhq/Kim(/Spleeter) eval. Prefer LAION CLAP over MS-CLAP. No face celebrity DB; no public bundling; no purchases or gated sign-ins.
