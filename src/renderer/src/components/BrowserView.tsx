@@ -801,6 +801,73 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const pageReady = !!snap && !snap.state.locked && !!tab && !blank && !tab.error
   const pageVisible = pageReady && !covered
 
+  // Electron + WebContentsView: -webkit-app-region: drag on the integrated title row can ignore nested
+  // no-drag holes, so real OS clicks on File/Edit/…, the account button (and sometimes siblings) do nothing
+  // while CDP/DOM clicks still work (FIX-browser-header-clicks-dead-real-mouse). While Browser is mounted
+  // (before the native page view attaches), force chrome rows to no-drag and leave a thin drag strip.
+  // Apply on mount — not only when pageReady — so the native drag map is updated before WebContentsView.
+  useEffect(() => {
+    const root = document.documentElement
+    root.setAttribute('data-browser-page-live', '1')
+    const style = document.createElement('style')
+    style.setAttribute('data-mm-browser-nodrag', '1')
+    style.textContent = `
+html[data-chrome='integrated'][data-browser-page-live] .header-row1,
+html[data-chrome='integrated'][data-browser-page-live] .home-menu-row,
+html[data-chrome='integrated'][data-browser-page-live] .view-head {
+  -webkit-app-region: no-drag !important;
+}
+html[data-chrome='integrated'][data-browser-page-live] .header-row1 :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .save-status),
+html[data-chrome='integrated'][data-browser-page-live] .home-menu-row :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .home-menu-hint),
+html[data-chrome='integrated'][data-browser-page-live] .view-head :is(button, input, select, a),
+html[data-chrome='integrated'][data-browser-page-live] .menubar,
+html[data-chrome='integrated'][data-browser-page-live] .header-spacer,
+html[data-chrome='integrated'][data-browser-page-live] .header-row2,
+html[data-chrome='integrated'][data-browser-page-live] .header-row3,
+html[data-chrome='integrated'][data-browser-page-live] .studio-bar,
+html[data-chrome='integrated'][data-browser-page-live] .browser-view,
+html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
+  -webkit-app-region: no-drag !important;
+}
+`
+    document.head.appendChild(style)
+    // CRITICAL: with WebContentsView attached, ANY remaining drag region can make Chromium treat the
+    // whole window as caption (real clicks swallowed; CDP still works). Zero drag regions while Browser is up.
+    const markNoDrag = (): void => {
+      for (const el of document.querySelectorAll<HTMLElement>(
+        '.header-row1, .header-row2, .header-row3, .header-spacer, .menubar, .menubar-btn, .studio-bar, .studio-pill, .home-avatar, .view-head, [data-testid="account-menu"], [data-testid="bookmarks-bar-all"], .bm-chip, .browser-view'
+      )) {
+        el.style.setProperty('-webkit-app-region', 'no-drag')
+      }
+    }
+    markNoDrag()
+    // Force Chromium to republish draggable regions (dynamic CSS alone can leave a stale native map).
+    const bump = (): void => {
+      markNoDrag()
+      const prev = root.style.transform
+      root.style.transform = 'translateZ(0)'
+      void root.offsetHeight
+      root.style.transform = prev
+    }
+    bump()
+    // jsdom (unit tests) has no rAF; schedule a second bump when available.
+    const raf =
+      typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame
+        : (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 0) as unknown as number
+    raf(bump)
+    return () => {
+      root.removeAttribute('data-browser-page-live')
+      style.remove()
+      for (const el of document.querySelectorAll<HTMLElement>(
+        '.header-row1, .header-row2, .header-row3, .header-spacer, .menubar, .menubar-btn, .studio-bar, .studio-pill, .home-avatar, .view-head, [data-testid="account-menu"], [data-testid="bookmarks-bar-all"], .bm-chip, .browser-view'
+      )) {
+        el.style.removeProperty('-webkit-app-region')
+      }
+      bump()
+    }
+  }, [])
+
   // The page is a native view: tell the main process where it goes and whether it shows.
   const report = useCallback(() => {
     const el = page.current

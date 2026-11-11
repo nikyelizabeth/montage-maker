@@ -80,7 +80,16 @@ const ACTION_TIPS: Record<RetryAction, string> = {
   wipe: 'Deletes the chosen data after the limit. Normal deletion, not secure erasure, and it cannot be undone'
 }
 
-export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) as Tab[], note, initialTab }: Props): React.JSX.Element {
+/**
+ * Security settings body (re-auth gate + tabs). Shared by the standalone Security dialog
+ * (setup) and Settings → Privacy & security (inline; unmounting re-locks).
+ */
+export function SecurityPanel({
+  state,
+  tabs = Object.keys(TAB_LABELS) as Tab[],
+  note,
+  initialTab
+}: Omit<Props, 'onClose'>): React.JSX.Element {
   const [tab, setTab] = useState<Tab>(initialTab && tabs.includes(initialTab) ? initialTab : tabs.includes('overview') && state.mode !== 'off' ? 'overview' : 'lock')
   // Full Security page: re-auth first (no tab bar). Setup omits overview and keeps the inline confirm field.
   const gated = tabs.includes('overview')
@@ -89,7 +98,7 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
   const [message, setMessage] = useState<Message>(null)
   const hasLock = state.mode !== 'off'
   const masterOnly = state.policy.requireMasterForSettings && state.hasMaster
-  // Remounting the dialog (close + reopen) resets `open`; there is no separate grace window in main.
+  // Remounting (leave the Settings section, close Preferences, or close+reopen the dialog) resets `open`.
 
   /** Runs a settings change and reports the result. */
   const run = async (fn: () => Promise<SecurityResult>, success: string): Promise<SecurityResult> => {
@@ -111,82 +120,89 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
   }, [])
 
   return (
+    <div className="security" data-security-locked={locked ? 'true' : undefined} data-testid="security-panel">
+      {note && <p className="muted small">{note}</p>}
+      {locked ? (
+        <SecurityReauthGate state={state} submit={unlockSettings} />
+      ) : (
+        <>
+          <div className="tabs" data-testid="security-tabs">
+            {tabs.map((t) => (
+              <button
+                key={t}
+                className={tab === t ? 'active' : ''}
+                title={TAB_TIPS[t]}
+                onClick={() => {
+                  setTab(t)
+                  setMessage(null)
+                }}
+              >
+                {TAB_LABELS[t]}
+              </button>
+            ))}
+          </div>
+
+          {gated && hasLock && open && (
+            <p className="note" data-security-unlocked="true">
+              Security settings unlocked.{' '}
+              <button
+                className="link"
+                onClick={() => {
+                  setOpen(false)
+                  setAuth('')
+                }}
+              >
+                Lock settings
+              </button>
+            </p>
+          )}
+          {!gated && hasLock && (
+            <label className="field auth-field">
+              <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
+              <input
+                type="password"
+                value={auth}
+                placeholder="Required to change security settings"
+                title={
+                  masterOnly
+                    ? 'Security settings are set to need the master password. It is only used to confirm changes here'
+                    : 'Confirms it is you before a change on these tabs is saved'
+                }
+                onChange={(e) => setAuth(e.target.value)}
+              />
+            </label>
+          )}
+
+          {tab === 'browser' ? (
+            // Browser privacy settings work without an app lock too (only "starts locked" needs one).
+            <BrowserSecurityTab />
+          ) : !hasLock && tab !== 'lock' ? (
+            <p className="hint">Set a PIN or password on the Lock tab first.</p>
+          ) : (
+            <>
+              {tab === 'overview' && <OverviewTab {...ctx} />}
+              {tab === 'access' && <AccessTab {...ctx} />}
+              {tab === 'decoy' && <DecoyTab {...ctx} />}
+              {tab === 'activity' && <ActivityTab {...ctx} />}
+              {tab === 'lock' && <LockTab {...ctx} />}
+              {tab === 'recovery' && <RecoveryTab {...ctx} />}
+              {tab === 'protection' && <ProtectionTab {...ctx} />}
+              {tab === 'encryption' && <EncryptionTab {...ctx} />}
+            </>
+          )}
+
+          {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Standalone Security window (setup wizard and any remaining dialog callers). */
+export function SecurityDialog({ state, onClose, tabs, note, initialTab }: Props): React.JSX.Element {
+  return (
     <Dialog title="Security" size="L" onClose={onClose} actions={<button onClick={onClose}>Done</button>}>
-      <div className="security" data-security-locked={locked ? 'true' : undefined}>
-        {note && <p className="muted small">{note}</p>}
-        {locked ? (
-          <SecurityReauthGate state={state} submit={unlockSettings} />
-        ) : (
-          <>
-            <div className="tabs" data-testid="security-tabs">
-              {tabs.map((t) => (
-                <button
-                  key={t}
-                  className={tab === t ? 'active' : ''}
-                  title={TAB_TIPS[t]}
-                  onClick={() => {
-                    setTab(t)
-                    setMessage(null)
-                  }}
-                >
-                  {TAB_LABELS[t]}
-                </button>
-              ))}
-            </div>
-
-            {gated && hasLock && open && (
-              <p className="note" data-security-unlocked="true">
-                Security settings unlocked.{' '}
-                <button
-                  className="link"
-                  onClick={() => {
-                    setOpen(false)
-                    setAuth('')
-                  }}
-                >
-                  Lock settings
-                </button>
-              </p>
-            )}
-            {!gated && hasLock && (
-              <label className="field auth-field">
-                <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
-                <input
-                  type="password"
-                  value={auth}
-                  placeholder="Required to change security settings"
-                  title={
-                    masterOnly
-                      ? 'Security settings are set to need the master password. It is only used to confirm changes here'
-                      : 'Confirms it is you before a change on these tabs is saved'
-                  }
-                  onChange={(e) => setAuth(e.target.value)}
-                />
-              </label>
-            )}
-
-            {tab === 'browser' ? (
-              // Browser privacy settings work without an app lock too (only "starts locked" needs one).
-              <BrowserSecurityTab />
-            ) : !hasLock && tab !== 'lock' ? (
-              <p className="hint">Set a PIN or password on the Lock tab first.</p>
-            ) : (
-              <>
-                {tab === 'overview' && <OverviewTab {...ctx} />}
-                {tab === 'access' && <AccessTab {...ctx} />}
-                {tab === 'decoy' && <DecoyTab {...ctx} />}
-                {tab === 'activity' && <ActivityTab {...ctx} />}
-                {tab === 'lock' && <LockTab {...ctx} />}
-                {tab === 'recovery' && <RecoveryTab {...ctx} />}
-                {tab === 'protection' && <ProtectionTab {...ctx} />}
-                {tab === 'encryption' && <EncryptionTab {...ctx} />}
-              </>
-            )}
-
-            {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
-          </>
-        )}
-      </div>
+      <SecurityPanel state={state} tabs={tabs} note={note} initialTab={initialTab} />
     </Dialog>
   )
 }

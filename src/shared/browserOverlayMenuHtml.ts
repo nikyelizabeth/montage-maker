@@ -80,15 +80,22 @@ function themeStyle(theme: OverlayMenuTheme): string {
   return OVERLAY_MENU_THEME_KEYS.map((k) => `${k}:${merged[k] ?? OVERLAY_MENU_DEFAULT_THEME[k]};`).join('')
 }
 
-/** CSS for `.menu` / rows — same rules as renderer styles.css menu block (tokens only). */
+/**
+ * CSS for `.menu` / rows — same tokens as renderer styles.css.
+ * Overlay windows size to content (main measures + setBounds). Do NOT use max-height:70vh here:
+ * vh is the overlay window itself, so a small first paint permanently clamps measurement and
+ * leaves a scrollbar (FIX-browser-overlay-menus-too-small). Scroll only when main sets
+ * data-mm-menu-scroll="1" after clamping to the host work area.
+ */
 export function overlayMenuCss(): string {
   return `
 html,body{margin:0;background:transparent;overflow:hidden;color:var(--text);font:var(--font-md)/1.4 var(--font-family-ui)}
 .menu{
-  position:relative;z-index:200;min-width:200px;max-width:420px;max-height:70vh;overflow-y:auto;
+  position:relative;z-index:200;min-width:200px;max-width:420px;max-height:none;overflow:hidden;
   padding:4px;background:var(--surface-raised);border:var(--border-thin) solid var(--border);
   border-radius:var(--radius-lg);box-shadow:var(--elevation-3);box-sizing:border-box
 }
+.menu[data-mm-menu-scroll="1"]{overflow-y:auto}
 .menu button{
   display:flex;width:100%;gap:24px;justify-content:space-between;align-items:center;border:none;background:none;
   text-align:left;padding:0 12px;min-height:var(--row-height);border-radius:5px;color:inherit;font:inherit;cursor:default
@@ -102,7 +109,7 @@ html,body{margin:0;background:transparent;overflow:hidden;color:var(--text);font
 .menu-check{flex:none;width:14px;margin-right:-16px;text-align:center;font-size:var(--font-xs)}
 .menu-row{position:relative}
 .menu-flyout{
-  position:absolute;left:100%;top:0;margin-left:2px;min-width:200px;max-width:420px;max-height:70vh;overflow-y:auto;
+  position:absolute;left:100%;top:0;margin-left:2px;min-width:200px;max-width:420px;max-height:none;overflow:hidden;
   padding:4px;background:var(--surface-raised);border:var(--border-thin) solid var(--border);
   border-radius:var(--radius-lg);box-shadow:var(--elevation-3);display:none;z-index:3
 }
@@ -224,11 +231,54 @@ export function buildOverlayMenuHtml(kind: 'context-menu' | 'bookmarks-panel', i
 </body></html>`
 }
 
-/** Rough size so the overlay window fits the panel before first paint. */
+/** Top-level row / separator heights used by the estimate (matches overlay CSS). */
+export const OVERLAY_MENU_ROW_PX = 28
+export const OVERLAY_MENU_SEP_PX = 9
+export const OVERLAY_MENU_PAD_PX = 8
+
+/**
+ * Rough size so the overlay window fits the panel before first paint.
+ * Counts top-level rows only (flyouts are position:absolute and do not grow the root box).
+ */
 export function estimateOverlayMenuSize(items: OverlayMenuItem[]): { width: number; height: number } {
-  const flat = (list: OverlayMenuItem[], depth = 0): number =>
-    list.reduce((n, it) => n + (it.separator ? 9 : 28) + (it.items?.length && depth < 2 ? flat(it.items, depth + 1) : 0), 0)
-  const height = Math.min(520, Math.max(48, flat(items) + 16))
+  let height = OVERLAY_MENU_PAD_PX
+  for (const it of items) {
+    height += it.separator ? OVERLAY_MENU_SEP_PX : OVERLAY_MENU_ROW_PX
+  }
+  height = Math.min(520, Math.max(48, height))
   const width = Math.min(420, Math.max(220, ...items.map((it) => (it.label?.length ?? 0) * 7 + 80), 220))
   return { width, height }
+}
+
+/**
+ * Script body for the overlay page: measure the menu at natural size (no max-height clamp).
+ * Returns { width, height } CSS pixels for the BrowserWindow content size.
+ */
+export function overlayMenuMeasureScript(): string {
+  return `(() => {
+    const el = document.getElementById('menu');
+    if (!el) return null;
+    const keepMax = el.style.maxHeight;
+    const keepOverflow = el.style.overflow;
+    el.style.maxHeight = 'none';
+    el.style.overflow = 'visible';
+    el.removeAttribute('data-mm-menu-scroll');
+    const r = el.getBoundingClientRect();
+    const width = Math.ceil(Math.max(r.width, el.scrollWidth, el.offsetWidth)) + 4;
+    const height = Math.ceil(Math.max(r.height, el.scrollHeight, el.offsetHeight)) + 4;
+    el.style.maxHeight = keepMax;
+    el.style.overflow = keepOverflow;
+    return { width, height };
+  })()`
+}
+
+/** Mark the root menu as scrollable when the host had to clamp the overlay height. */
+export function overlayMenuEnableScrollScript(): string {
+  return `(() => {
+    const el = document.getElementById('menu');
+    if (!el) return false;
+    el.setAttribute('data-mm-menu-scroll', '1');
+    el.style.maxHeight = '100%';
+    return true;
+  })()`
 }

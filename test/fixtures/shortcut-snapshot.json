@@ -1188,6 +1188,20 @@
     "local": false,
     "menu": []
   },
+  "properties.modeMontage": {
+    "shortcut": "Mod+1",
+    "also": [],
+    "scope": "video",
+    "local": true,
+    "menu": []
+  },
+  "properties.modeSelection": {
+    "shortcut": "Mod+2",
+    "also": [],
+    "scope": "video",
+    "local": true,
+    "menu": []
+  },
   "view.modeQuick": {
     "shortcut": null,
     "also": [],

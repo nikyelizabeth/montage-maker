@@ -18,6 +18,8 @@ import {
   OVERLAY_MENU_THEME_KEYS,
   buildOverlayMenuHtml,
   estimateOverlayMenuSize,
+  overlayMenuEnableScrollScript,
+  overlayMenuMeasureScript,
   parseOverlayMenuNavigate,
   type OverlayMenuTheme
 } from '../shared/browserOverlayMenuHtml'
@@ -94,17 +96,28 @@ function placeOverlayWindow(
 function showSharedMenu(host: BrowserWindow, req: OverlayMenuRequest): Promise<OverlayResult> {
   return new Promise((resolve) => {
     let settled = false
+    /** Ignore blur while the menu is still showing / measuring (setBounds briefly blurs). */
+    let armDismiss = false
     let finish: (result: OverlayResult) => void = () => undefined
     // The menu window takes focus from the host when it opens, which blurs the host: that must not dismiss the menu.
     // Only dismiss when focus really left both windows (the menu's own blur handler covers clicks back onto the host).
+    const menuWin = (): BrowserWindow | undefined => {
+      const m = menus.get(host.id)
+      return m && !m.isDestroyed() ? m : undefined
+    }
+    /** Dismiss only when focus returned to the host (user clicked the app). Ignore other-OS-window steals (e.g. AV popups). */
+    const shouldDismissForBlur = (): boolean => {
+      if (settled || host.isDestroyed() || !armDismiss) return false
+      const m = menuWin()
+      if (!m) return false
+      if (m.isFocused()) return false
+      return host.isFocused()
+    }
     const hostBlur = (): void => {
+      if (!armDismiss) return
       setTimeout(() => {
-        if (settled || host.isDestroyed()) return
-        const m = menus.get(host.id)
-        if (host.isFocused() || (m && !m.isDestroyed() && m.isFocused())) return
-        if (!m) return // menu window not created yet (theme read in flight): it will take focus when it shows
-        finish({ ok: true, id: null, reason: 'dismiss' })
-      }, 120)
+        if (shouldDismissForBlur()) finish({ ok: true, id: null, reason: 'dismiss' })
+      }, 180)
     }
     const hostKey = (_e: Electron.Event, input: Electron.Input): void => {
       if (input.type === 'keyDown' && input.key === 'Escape') finish({ ok: true, id: null, reason: 'dismiss' })
@@ -112,6 +125,7 @@ function showSharedMenu(host: BrowserWindow, req: OverlayMenuRequest): Promise<O
     finish = (result: OverlayResult): void => {
       if (settled) return
       settled = true
+      armDismiss = false
       if (!host.isDestroyed()) {
         host.removeListener('blur', hostBlur)
         host.webContents.removeListener('before-input-event', hostKey)
@@ -153,10 +167,11 @@ function showSharedMenu(host: BrowserWindow, req: OverlayMenuRequest): Promise<O
         }
       })
       menus.set(host.id, w)
-      w.once('blur', () => {
+      w.on('blur', () => {
+        if (!armDismiss) return
         setTimeout(() => {
-          if (!settled) finish({ ok: true, id: null, reason: 'dismiss' })
-        }, 50)
+          if (shouldDismissForBlur()) finish({ ok: true, id: null, reason: 'dismiss' })
+        }, 180)
       })
       w.once('closed', () => {
         if (menus.get(host.id) === w) menus.delete(host.id)
@@ -166,23 +181,48 @@ function showSharedMenu(host: BrowserWindow, req: OverlayMenuRequest): Promise<O
       host.on('blur', hostBlur)
       host.webContents.on('before-input-event', hostKey)
 
-      void w.webContents
-        .executeJavaScript(
-          `(() => {
-            const el = document.getElementById('menu');
-            if (!el) return null;
-            const r = el.getBoundingClientRect();
-            return { width: Math.ceil(r.width) + 4, height: Math.ceil(r.height) + 4 };
-          })()`,
-          true
-        )
-        .then((measured: { width: number; height: number } | null) => {
-          if (!measured || w.isDestroyed() || settled) return
-          w.setBounds(placeOverlayWindow(host, req.x, req.y, measured.width, measured.height))
-        })
-        .catch(() => {
-          /* keep estimate; measure may run before first paint */
-        })
+      const fitToContent = async (): Promise<void> => {
+        if (w.isDestroyed() || settled) return
+        let measured: { width: number; height: number } | null = null
+        try {
+          measured = (await w.webContents.executeJavaScript(overlayMenuMeasureScript(), true)) as {
+            width: number
+            height: number
+          } | null
+        } catch {
+          measured = null
+        }
+        if (!measured || w.isDestroyed() || settled) return
+        armDismiss = false
+        const wanted = placeOverlayWindow(host, req.x, req.y, measured.width, measured.height)
+        // placeOverlayWindow clamps to the host; if height was reduced, allow scroll.
+        if (wanted.height < measured.height - 1) {
+          try {
+            await w.webContents.executeJavaScript(overlayMenuEnableScrollScript(), true)
+          } catch {
+            /* ignore */
+          }
+        }
+        w.setBounds(wanted)
+        setTimeout(() => {
+          armDismiss = true
+        }, 200)
+      }
+
+      // Measure only after the data: HTML has painted — early executeJavaScript raced loadURL and
+      // kept the tiny first-paint size (or measured under max-height:70vh of that window).
+      const onReady = (): void => {
+        void fitToContent()
+      }
+      if (w.webContents.isLoadingMainFrame()) {
+        w.webContents.once('did-finish-load', onReady)
+      } else {
+        onReady()
+      }
+      // Arm dismiss only after the menu has had a chance to show and take focus.
+      setTimeout(() => {
+        if (!settled && !w.isDestroyed()) armDismiss = true
+      }, 250)
     })()
   })
 }

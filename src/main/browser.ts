@@ -444,6 +444,9 @@ function push(): void {
   retitle()
 }
 
+/** Host window ids that already received a one-shot drag-region refresh after a live page attach. */
+const dragRegionRefreshed = new Set<number>()
+
 /** Places each window's active page over the area that window's renderer reported; every other tab and a locked Browser are hidden. */
 function layout(): void {
   for (const t of tabs.values()) {
@@ -454,6 +457,34 @@ function layout(): void {
     const live = !!win && !!g?.shown && !locked && isActiveTab(t.id) && !!t.url && t.error === null
     if (live && g) t.view.setBounds({ x: Math.round(g.rect.x * zoom), y: Math.round(g.rect.y * zoom), width: Math.max(0, Math.round(g.rect.width * zoom)), height: Math.max(0, Math.round(g.rect.height * zoom)) })
     t.view.setVisible(live)
+    if (!live) {
+      if (dragRegionRefreshed.delete(winId) && win && !win.isDestroyed() && typeof win.setTitleBarOverlay === 'function') {
+        try {
+          win.setTitleBarOverlay({ color: '#00000000', symbolColor: '#ffffff', height: 28 })
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    // WebContentsView can leave a stale -webkit-app-region drag map that swallows real clicks on the
+    // integrated title bar (CDP clicks still work). One nudge per live attach republishes regions.
+    if (live && win && !win.isDestroyed() && !dragRegionRefreshed.has(winId)) {
+      dragRegionRefreshed.add(winId)
+      try {
+        // Nudge bounds + re-apply titleBarOverlay so Chromium rebuilds the caption/drag hit map after WebContentsView attach.
+        const b = win.getBounds()
+        win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height + 1 })
+        win.setBounds(b)
+        if (typeof win.setTitleBarOverlay === 'function') {
+          // Drop overlay height to 0 while a page view is live: with WebContentsView, the overlay's
+          // full-width caption hit-test plus any drag region swallows real clicks on the chrome.
+          // Caption buttons return when the page is hidden (layout clears dragRegionRefreshed).
+          win.setTitleBarOverlay({ color: '#00000000', symbolColor: '#ffffff', height: 0 })
+        }
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }
 

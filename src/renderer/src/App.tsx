@@ -50,9 +50,10 @@ import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
 import { LockScreen } from './components/LockScreen'
-import { HomePage, NamePrompt, ProfileDialog } from './components/HomePage'
+import { HomePage, NamePrompt } from './components/HomePage'
 import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
-import { SecurityDialog, type Tab as SecurityTab } from './components/SecurityDialog'
+import { type Tab as SecurityTab } from './components/SecurityDialog'
+import { queuePrefsJump } from './components/prefsSectionMemory'
 import { SectionLock } from './components/SectionLock'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
@@ -169,7 +170,6 @@ import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
-import { ProfileManagerDialog } from './components/ProfileManagerDialog'
 import { initKeymapFromStorage } from './store/keymap'
 import { CommandSearch } from './components/CommandSearch'
 import { AddAccountDialog } from './components/AddAccountDialog'
@@ -323,7 +323,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => notePlayerView(view), [view])
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
-  const [showSecurity, setShowSecurity] = useState(false)
+  const [prefsEpoch, setPrefsEpoch] = useState(0)
   const [securityTab, setSecurityTab] = useState<SecurityTab | undefined>(undefined)
   const [showPerf, setShowPerf] = useState(false)
   const [showStorage, setShowStorage] = useState(false)
@@ -336,7 +336,6 @@ export default function App(): React.JSX.Element {
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
   const [sendTimeline, setSendTimeline] = useState(false)
-  const [showProfile, setShowProfile] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
   const [atHome, setAtHome] = useState<boolean | null>(null)
@@ -366,7 +365,6 @@ export default function App(): React.JSX.Element {
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
-  const [showProfileManager, setShowProfileManager] = useState(false)
   const [showReportProblem, setShowReportProblem] = useState(false)
   const [showWhatsNew, setShowWhatsNew] = useState(false)
   const [showSendFeedback, setShowSendFeedback] = useState(false)
@@ -810,9 +808,17 @@ export default function App(): React.JSX.Element {
     return () => events.forEach((e) => window.removeEventListener(e, ping))
   }, [])
 
+  /** Open Settings at a section (remounts so jumps apply even if Settings was already open). */
+  const openPrefsAt = useCallback((sectionId: string, opts?: { pref?: string; securityTab?: SecurityTab }) => {
+    queuePrefsJump(sectionId, opts?.pref)
+    setSecurityTab(opts?.securityTab)
+    setShowPrefs(true)
+    setPrefsEpoch((n) => n + 1)
+  }, [])
+
   const lockNow = useCallback(() => {
     if (security?.mode === 'off') {
-      setShowSecurity(true)
+      openPrefsAt('privacy-security')
       return
     }
     // Preferences → Security: lock open protected projects before the app lock (default ON).
@@ -831,17 +837,16 @@ export default function App(): React.JSX.Element {
       }
       void window.api.security.lock()
     })()
-  }, [security?.mode])
-  // "Security settings…" in the Browser's settings box opens Settings > Security on its Browser tab.
+  }, [security?.mode, openPrefsAt])
+  // "Security settings…" in the Browser's settings box opens Settings > Privacy & security on its Browser tab.
   useEffect(() => {
     const on = (e: Event): void => {
       if ((e as CustomEvent<unknown>).detail !== 'browser') return
-      setSecurityTab('browser')
-      setShowSecurity(true)
+      openPrefsAt('privacy-security', { securityTab: 'browser' })
     }
     window.addEventListener('mm-open-security', on)
     return () => window.removeEventListener('mm-open-security', on)
-  }, [])
+  }, [openPrefsAt])
 
   useEffect(() => {
     if (!notice) return
@@ -2102,8 +2107,8 @@ export default function App(): React.JSX.Element {
     'project.protect': { run: () => setProjectDialog('protect') },
     'project.collect': { run: () => setProjectDialog('collect') },
     'security.lockNow': { run: lockNow },
-    'security.open': { run: () => setShowSecurity(true) },
-    'profile.open': { run: () => setShowProfile(true) },
+    'security.open': { run: () => openPrefsAt('privacy-security') },
+    'profile.open': { run: () => openPrefsAt('profiles') },
     'security.signOut': { run: () => guard('to sign out', () => setShowSignOut(true)) },
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
@@ -2120,7 +2125,12 @@ export default function App(): React.JSX.Element {
         else setHistoryOpen(true)
       }
     },
-    'prefs.open': { run: () => setShowPrefs(true) },
+    'prefs.open': {
+      run: () => {
+        setSecurityTab(undefined)
+        setShowPrefs(true)
+      }
+    },
     'account.saveAndExit': {
       run: () =>
         guard('before exiting', () => {
@@ -2727,8 +2737,7 @@ export default function App(): React.JSX.Element {
           <button
             className="link"
             onClick={() => {
-              setSecurityTab('activity')
-              setShowSecurity(true)
+              openPrefsAt('privacy-security', { securityTab: 'activity' })
               void window.api.security.dismissAlert()
             }}
           >
@@ -2813,7 +2822,6 @@ export default function App(): React.JSX.Element {
           openDetails={rendering.details}
         />
       )}
-      {showSecurity && <SecurityDialog state={security} initialTab={securityTab} onClose={() => { setShowSecurity(false); setSecurityTab(undefined) }} />}
       {showPerf && (
         <PerformanceDialog
           settings={settings.performance}
@@ -2905,8 +2913,9 @@ export default function App(): React.JSX.Element {
           <PluginBrowser />
         </UiDialog>
       )}
-      {showPrefs && (
+      {showPrefs && settings && (
         <PreferencesDialog
+          key={prefsEpoch}
           ui={settings.ui}
           onChange={(ui) => patchSettings({ ui })}
           background={normalizeBackground(settings.background, !!security?.encrypted)}
@@ -2921,21 +2930,19 @@ export default function App(): React.JSX.Element {
           onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
           onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_ADVANCED_LAYOUT }))}
           onOpenPerformance={() => setShowPerf(true)}
-          onOpenSecurity={() => setShowSecurity(true)}
           onOpenShortcuts={() => setShowShortcuts(true)}
-          onOpenProfiles={() => setShowProfileManager(true)}
-          onClose={() => setShowPrefs(false)}
-        />
-      )}
-      {showProfile && profile && (
-        <ProfileDialog
+          security={security}
+          securityInitialTab={securityTab}
           profile={profile}
           hasLock={hasLock}
-          onSave={saveProfile}
-          onClose={() => setShowProfile(false)}
+          onSaveProfile={saveProfile}
           onSignOut={() => {
-            setShowProfile(false)
+            setShowPrefs(false)
             guard('to sign out', () => setShowSignOut(true))
+          }}
+          onClose={() => {
+            setShowPrefs(false)
+            setSecurityTab(undefined)
           }}
         />
       )}
@@ -2988,7 +2995,6 @@ export default function App(): React.JSX.Element {
         />
       )}
       {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
-      {showProfileManager && <ProfileManagerDialog onClose={() => setShowProfileManager(false)} />}
       {showSearch && unlocked && (
         <CommandSearch
           ctx={cmdCtx}

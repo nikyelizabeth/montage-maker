@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 224,
+    "commands": 226,
     "menuEntries": 177,
-    "withShortcut": 92,
-    "localShortcuts": 86,
-    "commandSearchOnly": 49,
+    "withShortcut": 94,
+    "localShortcuts": 88,
+    "commandSearchOnly": 51,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -6904,6 +6904,78 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "properties.modeMontage",
+      "label": "Montage Properties",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": "Mod+1",
+      "also": [],
+      "scope": "video",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InspectorShell.onPanelKey(Mod+1)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "InspectorShell (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "properties.modeSelection",
+      "label": "Selection Properties",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": "Mod+2",
+      "also": [],
+      "scope": "video",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InspectorShell.onPanelKey(Mod+2)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "InspectorShell (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [],

@@ -19,7 +19,10 @@ import { AudioDeviceSetup } from './music/AudioDeviceSetup'
 import { StoragePanel } from './StorageDialog'
 import { SettingsCamerasPanel } from './SettingsCamerasPanel'
 import { HardwareSetupWizard, type HardwareWizardStatus, type HardwareWizardStep } from './HardwareSetupWizard'
-import type { UiPrefs } from '../../../shared/types'
+import { SecurityPanel, type Tab as SecurityTab } from './SecurityDialog'
+import { ProfileSettingsPanel } from './HomePage'
+import type { Profile } from '../../../shared/profile'
+import type { SecurityState, UiPrefs } from '../../../shared/types'
 import { COUNTDOWN_MAX, COUNTDOWN_MIN, JOB_KINDS, KIND_LABEL, type BackgroundSettings, type FinishAction } from '../../../shared/background'
 import { optionalTools, setToolHidden } from '../../../shared/toolbarModel'
 import type { StartupMode } from '../../../shared/windowState'
@@ -55,12 +58,17 @@ interface Props {
   jumpPref?: string
   /** Open existing Performance dialog (Video & GPU details). */
   onOpenPerformance?: () => void
-  /** Open Security dialog. */
-  onOpenSecurity?: () => void
   /** Open Shortcuts editor. */
   onOpenShortcuts?: () => void
-  /** Open Profile manager. */
-  onOpenProfiles?: () => void
+  /** Live Security state for the inline Privacy & security panel. */
+  security?: SecurityState | null
+  /** Tab to select after Security re-auth (e.g. Browser / Activity). */
+  securityInitialTab?: SecurityTab
+  /** Current profile for the inline Profiles panel. */
+  profile?: Profile | null
+  hasLock?: boolean
+  onSaveProfile?: (patch: Partial<Profile>) => Promise<string | null>
+  onSignOut?: () => void
 }
 
 function sectionMeta(id: string): SettingsSection | undefined {
@@ -122,9 +130,13 @@ export function PreferencesDialog({
   jumpSectionId,
   jumpPref,
   onOpenPerformance,
-  onOpenSecurity,
   onOpenShortcuts,
-  onOpenProfiles
+  security,
+  securityInitialTab,
+  profile,
+  hasLock = false,
+  onSaveProfile,
+  onSignOut
 }: Props): React.JSX.Element {
   const lightingAvailable = false
   const [query, setQuery] = useState('')
@@ -632,18 +644,28 @@ export function PreferencesDialog({
               />
               <span className="settings-reach" data-setting="lock-open-projects-when-app-locks-pref" hidden />
               <p className="hint">On by default. A tiny padlock next to the project title still locks only that project and returns to Home without locking the app.</p>
-              <Button type="button" kind="primary" data-setting="security-open" data-testid="security-open" onClick={() => onOpenSecurity?.()}>
-                Open Security settings
-              </Button>
+              <h3 className="settings-subhead">Security</h3>
+              {/* data-setting keeps the settings catalog stamp; panel mounts only while this section is active so leaving it re-locks. */}
+              <div data-setting="security-open" data-testid="security-open">
+                {security ? (
+                  <SecurityPanel state={security} initialTab={securityInitialTab} />
+                ) : (
+                  <p className="hint">Security settings are unavailable until the profile is unlocked.</p>
+                )}
+              </div>
             </div>
           ) : null}
 
           {isSectionVisible('profiles') ? (
             <div className="settings-pane" data-settings-section="profiles">
-              <p className="hint">Add, rename, hide and administer profiles on this computer.</p>
-              <Button type="button" kind="primary" data-setting="profiles-open" data-testid="profiles-open" onClick={() => onOpenProfiles?.()}>
-                Open Profile manager
-              </Button>
+              <p className="hint">Your name and how this profile opens. Manage other profiles from the buttons below (hidden profiles never appear in lists).</p>
+              <div data-setting="profiles-open" data-testid="profiles-open">
+                {profile && onSaveProfile && onSignOut ? (
+                  <ProfileSettingsPanel profile={profile} hasLock={hasLock} onSave={onSaveProfile} onSignOut={onSignOut} />
+                ) : (
+                  <p className="hint">Profile settings are unavailable in this session.</p>
+                )}
+              </div>
             </div>
           ) : null}
 

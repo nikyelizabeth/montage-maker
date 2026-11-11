@@ -13,9 +13,15 @@ import {
 } from '../src/shared/menuDismiss'
 import {
   OVERLAY_MENU_IDLE_MS,
+  OVERLAY_MENU_PAD_PX,
+  OVERLAY_MENU_ROW_PX,
   OVERLAY_MENU_SELECT_PREFIX,
+  OVERLAY_MENU_SEP_PX,
   buildOverlayMenuHtml,
+  estimateOverlayMenuSize,
   overlayMenuCss,
+  overlayMenuEnableScrollScript,
+  overlayMenuMeasureScript,
   parseOverlayMenuNavigate
 } from '../src/shared/browserOverlayMenuHtml'
 import { rectsOverlap, wireOverlayMenuItems } from '../src/renderer/src/store/browserChromeOverlay'
@@ -87,6 +93,9 @@ describe('browser chrome overlay layer', () => {
     assert.match(html, /Ctrl\+R/)
     assert.match(overlayMenuCss(), /\.menu\{/)
     assert.match(overlayMenuCss(), /var\(--surface-raised\)/)
+    assert.match(overlayMenuCss(), /max-height:none/)
+    assert.doesNotMatch(overlayMenuCss(), /max-height:70vh/)
+    assert.match(overlayMenuCss(), /data-mm-menu-scroll/)
     assert.equal(OVERLAY_MENU_IDLE_MS, MENU_IDLE_CLOSE_MS)
     assert.equal(OVERLAY_MENU_IDLE_MS, 8000)
     assert.deepEqual(parseOverlayMenuNavigate(`${OVERLAY_MENU_SELECT_PREFIX}back`), { type: 'select', id: 'back' })
@@ -94,10 +103,40 @@ describe('browser chrome overlay layer', () => {
     const main = readFileSync(new URL('../src/main/browserChromeOverlay.ts', import.meta.url), 'utf8')
     assert.match(main, /buildOverlayMenuHtml/)
     assert.match(main, /showSharedMenu/)
+    assert.match(main, /overlayMenuMeasureScript/)
+    assert.match(main, /did-finish-load/)
     assert.doesNotMatch(main, /Menu\.buildFromTemplate/)
     const pageMenu = readFileSync(new URL('../src/main/browser.ts', import.meta.url), 'utf8')
     assert.match(pageMenu, /runBrowserChromeOverlay\(host,\s*\{\s*action:\s*'menu'/)
     assert.doesNotMatch(pageMenu, /Menu\.buildFromTemplate/)
+  })
+
+  test('estimateOverlayMenuSize fits top-level rows and ignores nested flyout height', () => {
+    const items = [
+      { id: 'a', label: 'Preferences' },
+      { id: 'b', label: 'Security' },
+      { id: 'sep', label: '', separator: true },
+      { id: 'c', label: 'Save and exit' },
+      { id: 'd', label: 'Switch profile' },
+      {
+        id: 'more',
+        label: 'More',
+        items: [
+          { id: 'm1', label: 'Nested one' },
+          { id: 'm2', label: 'Nested two' },
+          { id: 'm3', label: 'Nested three' }
+        ]
+      }
+    ]
+    const size = estimateOverlayMenuSize(items)
+    const expected =
+      OVERLAY_MENU_PAD_PX + OVERLAY_MENU_ROW_PX * 5 + OVERLAY_MENU_SEP_PX
+    assert.equal(size.height, expected)
+    assert.ok(size.width >= 220)
+    assert.ok(size.height > OVERLAY_MENU_ROW_PX * 2, 'account menu must not estimate to ~2 rows')
+    assert.match(overlayMenuMeasureScript(), /scrollHeight/)
+    assert.match(overlayMenuMeasureScript(), /maxHeight = 'none'/)
+    assert.match(overlayMenuEnableScrollScript(), /data-mm-menu-scroll/)
   })
 
   test('overlay menu keyboard script covers Esc / arrows / idle', () => {

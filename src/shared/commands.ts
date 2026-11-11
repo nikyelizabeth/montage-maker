@@ -227,6 +227,9 @@ export const COMMANDS: readonly CommandDef[] = [
   def('section.text', 'Text', 'View', 'App.setModeLayout(sections.text)', 'Open the Text section in Properties', { needs: ['unlocked', 'workspace:montage'] }),
   def('section.effects', 'Effects', 'View', 'App.setModeLayout(sections.effects)', 'Open the Effects section in Properties', { needs: ['unlocked', 'workspace:montage'] }),
   def('section.notes', 'Project notes', 'View', 'App.setModeLayout(sections.notes)', 'Open the Notes section in Properties: planning text saved with the project', { needs: ['unlocked', 'workspace:montage'] }),
+  // Properties mode switch (panel-local: InspectorShell.onPanelKey; listed for Help → Keyboard shortcuts / Ctrl K)
+  def('properties.modeMontage', 'Montage Properties', 'View', 'InspectorShell.onPanelKey(Mod+1)', 'Show whole-video properties in the Properties panel', { shortcut: 'Mod+1', scope: 'video', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('properties.modeSelection', 'Selection Properties', 'View', 'InspectorShell.onPanelKey(Mod+2)', 'Show properties for the selected clip or item in the Properties panel', { shortcut: 'Mod+2', scope: 'video', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('view.modeQuick', 'Quick mode', 'View', 'App.setUi(mode quick)', 'The simple layout', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Quick' }),
   def('view.modeAdvanced', 'Advanced mode', 'View', 'App.setUi(mode advanced)', 'The full layout with Library, Properties and Timeline', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Advanced' }),
   // Component-local keys (shown in help and search; the component keeps the key binding and registers the handler while mounted,

@@ -168,20 +168,21 @@ export function NamePrompt({ onSave }: { onSave: (name: string) => Promise<strin
 }
 
 /** Settings → Profile…: the display name and whether the app opens without the home page. */
-export function ProfileDialog({
-  profile,
-  hasLock,
-  onSave,
-  onClose,
-  onSignOut
-}: {
+type ProfileSettingsProps = {
   profile: Profile
   hasLock: boolean
   onSave: (patch: Partial<Profile>) => Promise<string | null>
-  onClose: () => void
   /** Starts sign-out (after the unsaved-changes question). */
   onSignOut: () => void
-}): React.JSX.Element {
+  /** When set, Save closes the standalone dialog; omitted in Settings embed. */
+  onClose?: () => void
+}
+
+/**
+ * Profile settings body (name, auto-open, set up / manage profiles, sign out).
+ * Shared by the legacy Profile dialog wrapper and Settings → Profiles.
+ */
+export function ProfileSettingsPanel({ profile, hasLock, onSave, onSignOut, onClose }: ProfileSettingsProps): React.JSX.Element {
   const [canSignOut, setCanSignOut] = useState(false)
   const [isGuest, setIsGuest] = useState(false)
   useEffect(() => {
@@ -196,57 +197,44 @@ export function ProfileDialog({
   const [setupBusy, setSetupBusy] = useState(false)
   const [setupNote, setSetupNote] = useState<string | null>(null)
   const [showManager, setShowManager] = useState(false)
+  const [savedNote, setSavedNote] = useState<string | null>(null)
   const problem = displayNameProblem(name)
-  if (showManager) return <ProfileManagerDialog onClose={() => setShowManager(false)} />
+
   if (isGuest) {
     // A guest cannot change profile settings or reach other profiles; it can only end the session.
     return (
-      <Dialog
-        title="Guest"
-        size="S"
-        onClose={onClose}
-        actions={
-          <>
-            <button type="button" onClick={onClose}>
-              Close
-            </button>
-            <button type="button" className="primary" onClick={onSignOut}>
-              Sign out…
-            </button>
-          </>
-        }
-      >
+      <div className="profile-settings" data-testid="profile-settings-panel">
         <p>You are using a guest session. Nothing in it is kept: signing out or closing {BRAND_NAME} deletes it.</p>
-      </Dialog>
+        <div className="profile-actions">
+          <button type="button" className="primary" onClick={onSignOut}>
+            Sign out…
+          </button>
+        </div>
+      </div>
     )
   }
+
   return (
-    <Dialog
-      title="Profile"
-      onClose={onClose}
-      actions={
-        <>
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" form="profile-form" className="primary" disabled={!!problem} title={problem ?? 'Saves your name and choice'}>
-            Save
-          </button>
-        </>
-      }
-    >
+    <div className="profile-settings" data-testid="profile-settings-panel">
+      {showManager ? <ProfileManagerDialog onClose={() => setShowManager(false)} /> : null}
       <form
         id="profile-form"
         onSubmit={async (e) => {
           e.preventDefault()
           if (problem) return
           const err = await onSave({ displayName: name, autoOpen })
-          if (err) setError(err)
-          else onClose()
+          if (err) {
+            setError(err)
+            setSavedNote(null)
+            return
+          }
+          setError(null)
+          if (onClose) onClose()
+          else setSavedNote('Saved.')
         }}
       >
         <div className="profile-row">
-          <DisplayNameInput value={name} onChange={setName} autoFocus showProblem quietHint />
+          <DisplayNameInput value={name} onChange={setName} autoFocus={!onClose} showProblem quietHint />
           <Popover label="About your name" trigger="?">
             <p className="small">{`Up to ${DISPLAY_NAME_MAX} characters. Shown on the home page and the unlock screen. It stays on this computer and is never put into exports.`}</p>
           </Popover>
@@ -265,7 +253,11 @@ export function ProfileDialog({
           </Popover>
         </div>
         {error && <div className="lock-error">{error}</div>}
+        {savedNote && <p className="note">{savedNote}</p>}
         <div className="profile-actions">
+          <button type="submit" className="primary" disabled={!!problem} title={problem ?? 'Saves your name and choice'}>
+            Save
+          </button>
           <button
             type="button"
             disabled={setupBusy}
@@ -292,6 +284,27 @@ export function ProfileDialog({
         </div>
         {setupNote && <p className="hint">{setupNote}</p>}
       </form>
+    </div>
+  )
+}
+
+/** Standalone Profile dialog wrapper (Settings embeds ProfileSettingsPanel directly). */
+export function ProfileDialog({
+  profile,
+  hasLock,
+  onSave,
+  onClose,
+  onSignOut
+}: {
+  profile: Profile
+  hasLock: boolean
+  onSave: (patch: Partial<Profile>) => Promise<string | null>
+  onClose: () => void
+  onSignOut: () => void
+}): React.JSX.Element {
+  return (
+    <Dialog title="Profile" onClose={onClose} actions={<button type="button" onClick={onClose}>Close</button>}>
+      <ProfileSettingsPanel profile={profile} hasLock={hasLock} onSave={onSave} onSignOut={onSignOut} onClose={onClose} />
     </Dialog>
   )
 }

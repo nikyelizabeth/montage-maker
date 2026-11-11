@@ -203,8 +203,9 @@ export function createChromeOverlayMenu(opts: {
   w.webContents.on('will-redirect', onNav)
   void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(opts.html)).then(() => {
     if (!w.isDestroyed()) {
-      w.show()
-      w.focus()
+      // showInactive: keep the host focused so opening the menu does not start a blur/dismiss race
+      // (WebContentsView + focusable overlay was closing menus before they were usable).
+      w.showInactive()
     }
   })
   return w
