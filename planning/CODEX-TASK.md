@@ -1,33 +1,38 @@
-﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (this commit) UIREVIEW-DAW-ASIO2c-settings-audio: FAIL (3 medium), fix task queue/3513ba1a (Claude)
-Done: 1, 2, 3
-Next action: none (task done); runner promotes planning/queue/3513ba1a-FIX-DAW-ASIO2c-settings-audio-review.md
-Failing: none (review only, no commands needed)
+﻿## STATE (updated 2026-11-11T11:45 by claude-opus)
+Last commit: 6851d1e3 (parent); this task's single commit "DAW-ASIO2d cp1-cp3 ... (Claude)" follows it
+Done: cp1, cp2, cp3
+Next action: none (task done); real Scarlett loopback measurement stays untested until a cable is connected (QUIET mode)
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
+Output: see `git log --grep "DAW-ASIO2d cp1-cp3"`
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-DAW-ASIO2c-settings-audio
+Id: DAW-ASIO2d-record-panel-measured-compensation
 Release: 1.6.11
 Lane: A
 Size: small
 Depends: DAW-ASIO2c-roundtrip-action-and-channel-choice
-Owns: planning/reports/UIREVIEW-DAW-ASIO2c-settings-audio.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Owns: src/renderer/src/components/music/RecordInputs.tsx (latency source only), src/renderer/src/store/audioDriverSettings.ts, src/main/audioIpc.ts (one read route or setup field only), src/preload/index.ts (one route), test/recording.test.ts, test/asioDevices.test.ts, docs/help/music/devices.md (+ images), docs/help/music/recording*.md, docs/spec/2026-11-09-asio-integration.md, planning/app/checks, planning/reports
+Must-not-touch: native/, src/shared/audioRoundTrip.ts behaviour, saved PROJECT format (G4), WASAPI open path, release/publish scripts, release builds' JUCE_ASIO=0
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/recording.test.ts test/asioDevices.test.ts; full npm test + npm run build before the last commit
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Settings â€º Audio (Audio device setup dialog) after DAW-ASIO2c: the "Round-trip latency" row (Measured / Reported / not measured), the secondary "Measure round tripâ€¦" button with its ? tip, the no-loopback warning notice, and the ASIO "Output channels" stereo-pair Select (shared Select; one pair on the Scarlett Solo, so disabled).
-Targets: there is no dedicated board for this dialog; judge against docs/spec/ux-guidelines.md, the shared component library (docs/design-system/) and the previous review planning/reports/UIREVIEW-DAW-ASIO2b-settings-audio.md (its fixed rows must not regress).
-Evidence: planning/app/shots/asio2c-roundtrip-<mirage|studio|hardware|light|gray|pink|hc>-1366x768.png, asio2b-wasapi-*-1366x768.png, asio2b-asio-*-1366x768.png and asio2b-asio-rows-*-1366x768.png, and the report planning/reports/DAW-ASIO2c-roundtrip-action-and-channel-choice.md. If a needed shot is missing (for example 1440x900), take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/asio2b-audio-settings.mjs 1440x900`.
+DAW-ASIO2c made the measured round trip a real action and `latencyIndicator(report, measured)` prefers it (tested), but the Record panel (RecordInputs.tsx, outside 2c's Owns) still calls `latencyIndicator(report)` with the driver report only, so takes are still shifted by the Reported value. Hand the stored measurement for the OPEN setup to it.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond the guidelines, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; control in the wrong priority tier (Measure is meant to be secondary-tier); unclear labels/tooltips; next step not obvious (does the user understand they need a cable?); clutter vs wasted space; 1366x768 usability; keyboard/focus; every theme readable.
+# Checkpoints
+1. The Record panel gets the measured row for the open backend + driver + buffer + rate (findMeasured over the profile's stored list; fetched through a model-layer helper, never `window.api` in the view: the UI-layer ratchet test must stay green) and re-reads it when the device state changes or after a measurement. Done when: a test proves the label switches to "Measured round trip X ms" and `compensationSamples` = measured samples for the same setup, and stays Reported for another buffer/rate.
+2. Stop recording passes that compensation (already `latency?.compensationSamples`). Done when: test/recording.test.ts or a renderer test shows the take offset uses the measured value.
+3. Help: remove the "the Record panel still lines takes up with the driver's figure for now" sentence from docs/help/music/devices.md; spec Â§12 "Not done yet" line updated. One harness check (Record panel latency label with a stored measurement), shot read.
 
-## Checkpoints
-1. Read EVERY listed app shot yourself (Read the images; do not rely on the builder's report). Check the standing owner rules in planning/CURRENT-RULES.md that apply (help text behind ? buttons, shared components/tokens, warning vs error tone, all-themes gate, honest UI: no control that does nothing).
-2. Write planning/reports/UIREVIEW-DAW-ASIO2c-settings-audio.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling; low = pixel-level).
-3. Review-loop cap (manager 2026-11-10 04:20): at most ONE fix round. If any high or medium difference: write ONE fix task `planning/queue/3513ba1a-FIX-DAW-ASIO2c-settings-audio-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/AudioDeviceSetup.tsx, styles.css (audio block only), planning/app/checks/asio2b-audio-settings.mjs, docs/help/music/devices.md (+ images), planning/reports; Depends: UIREVIEW-DAW-ASIO2c-settings-audio) listing every difference, the done-when (re-shoot + Read the images + compare). Further polish goes to queue-hold. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+# Manager decisions (already made in DAW-ASIO2c)
+- Measurements live in the profile app file `audioroundtrips` ({ formatVersion: 1, roundTrips }), encrypted with the profile; not the project format.
+- A measurement is used only for the same rate (latencyIndicator ignores a row with another sample rate) and key (backend + driver + buffer + rate).
+- No device report (null clock / no report) = no compensation, even with a stored measurement.
+- Real Scarlett loopback measurement stays "untested (no loopback cable)" until the owner connects a cable; run it in QUIET mode only.
+
+# Platform fit
+Reuses: audioRoundTrip.ts (findMeasured, compensationSource), recording.ts latencyIndicator, store helper pattern (audioDriverSettings.ts). Registers: none. Specialised: none. New shared pattern: no.

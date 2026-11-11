@@ -5,6 +5,7 @@
 import { app } from 'electron'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
+import { findMeasured } from '../shared/audioRoundTrip'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../shared/screenNote'
 import { FLAGS } from '../shared/startup'
@@ -530,6 +531,13 @@ export function registerAudioIpc(handle: Handle): void {
     if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring the round trip.' }
     await switcher?.whenIdle()
     return c.measureRoundTrip()
+  }))
+  // DAW-ASIO2d: the stored measurement for the OPEN backend + driver + buffer + rate (null when none or no device is open).
+  // Read only: nothing is opened, measured or written. The Record panel hands it to latencyIndicator for take compensation.
+  handle('audio:measuredRoundTrip', wrap(async (c) => {
+    await c.refreshState()
+    const key = c.roundTripKeyNow()
+    return { ok: true, value: key ? (findMeasured(await c.roundTrips(), key) ?? null) : null }
   }))
   // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
   // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.

@@ -35,13 +35,15 @@ Notices such as "does not offer a 512-frame buffer; using 480 frames. Your saved
 
 ## Round-trip latency
 
-Drivers report their own input and output latency, and they often report less than the real delay. You can measure the real delay once per device and setting (the Record panel still lines takes up with the driver's figure for now; using the measurement there is a coming update):
+Drivers report their own input and output latency, and they often report less than the real delay. You can measure the real delay once per device and setting, and new recordings are then lined up with your measurement instead of the driver's figure:
 
 1. Choose the output device and an **Input device** in **Audio device setup…**.
 2. Connect output 1 of your interface to input 1 with a cable, and turn direct/input monitoring off.
 3. Click **Measure round trip…**. The app plays one short click on outputs 1 and 2 and listens on input 1 for about a second.
 
 **Round-trip latency** then reads **Measured: X ms (date)**. The measurement is kept in your profile for this driver, buffer size and sample rate; change one of them and measure again. Without a measurement the row shows the driver's figure as **Reported: X ms**, or **not measured** when the driver reports nothing.
+
+The Record panel's latency line shows the same choice: **Measured round trip X ms** when a measurement exists for the open driver, buffer size and sample rate (takes are moved earlier by exactly that), otherwise **Reported latency in … ms + out … ms**. It updates when you change the device or measure again.
 
 If no clear click comes back you see **No loopback signal found. Connect output 1 to input 1 and try again.** and nothing is saved. Measuring is not possible while a take is recording.
 

@@ -165,5 +165,8 @@ versions were not read (registry queries are refused in agent sessions): the own
   saved per profile in the device choice (absent = 0, so saved WASAPI choices and requests are unchanged). Settings › Audio
   "Output channels" is a shared Select of the open driver's stereo pairs. Inputs stay "all inputs open, first input =
   recording default". `deviceState` reports `outputChannelStart`.
-- Not done yet: the Record panel (RecordInputs) still passes only the driver report to `latencyIndicator` (the measured row
-  must be handed to it: follow-up); measured round trip on the real Scarlett: untested (no loopback cable connected).
+- DAW-ASIO2d Record panel: read-only `audio:measuredRoundTrip` (main re-reads the device state, looks up `findMeasured` for
+  `roundTripKeyNow()`, returns the row or null; opens/measures/writes nothing). Model helper `watchMeasuredRoundTrip`
+  (store/audioDriverSettings.ts) reads it on mount, on every `audio:state` change and after "Measure round trip…";
+  RecordInputs passes it to `latencyIndicator(report, measured)`, and Stop hands `compensationSamples` to the take.
+- Not done yet: measured round trip on the real Scarlett: untested (no loopback cable connected).
