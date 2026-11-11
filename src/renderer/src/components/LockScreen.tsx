@@ -208,10 +208,12 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
             <Button
               className="login-pill"
               data-action="other-profile"
-              title={afterPicker ? 'Close this profile and choose another one' : 'Back to the profile tiles'}
+              title={afterPicker ? 'Close this profile and show the profile tiles' : 'Back to the profile tiles'}
               onClick={() => (afterPicker ? void switchTo() : setChosen(false))}
             >
-              Choose another profile
+              {/* "Other profiles" (back to the tiles) vs "Switch user / Home" (leave to the home page): different outcomes,
+                  different words (UIREVIEW login keypad, DESIGN-DECISIONS 2026-11-10). */}
+              Other profiles
             </Button>
           )}
           <Button className="login-pill" data-action="home" title="Back to the home page. The app stays locked." onClick={onHome}>

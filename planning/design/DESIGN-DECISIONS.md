@@ -3,6 +3,22 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-10 — Login keypad review fixes: "Other profiles", message under the dots, keyboard-only dots ring
+- Task: FIX-UX-login-keypad-iphone-style-review · Lane A · Agent: claude-opus
+- Change: (1) The pad's "Wrong PIN." / other PIN messages sit between the dots and the keypad (line reserved, role="alert"); password forms keep it under Unlock. Shared SecretPad, so the Browser unlock card follows. (2) The focus ring around the PIN dots shows only after Tab (SecretPad `data-kbd-focus`, cleared on pointer press); the always-focused hidden input made `:focus-within` draw it on every pad state. (3) "Choose another profile" → **"Other profiles"** (same action: back to the tiles / picker); "Switch user / Home" unchanged. (4) Keypad hover darkens the disc only (no accent border); ✓ glyph at the digits' size.
+- Why: UIREVIEW-UX-login-keypad-iphone-style (4 medium): look-alike labels for different outcomes, error far from the dots, ring read as a validation outline in Light.
+- Decisions: "Other profiles" chosen over "Back": in the first-unlock case it closes this profile and opens the picker, which "Back" would not describe; both outcomes show the profile tiles.
+- Tier: Flexible (labels, placement). Board says "Sign in a different way" · "Switch user / Home" (that pill still appears when a backup method exists).
+- Evidence: test/a11yKeyboard.test.tsx; harness planning/app/checks/ux-login-keypad.mjs 25/25 (all 7 themes); report planning/reports/FIX-UX-login-keypad-iphone-style-review.md.
+
+## 2026-11-10 — Timeline track purpose groups + collapsible headers
+- Task: UX-timeline-track-groups-collapsible · Lane B · Agent: cursor
+- Change: Music Arrangement tracks are grouped by purpose (Audio, MIDI/Instruments, Drums/Pads, Buses/FX returns, Master, Other); Music section + each group collapse like Preferences categories (chevron · name · count). Collapsed group/section shows a thin summary clip strip. Video timeline band labels use the owner taxonomy (Video, Overlays, Titles/Text, Audio (video sound), Other); Alt+click a video section header expands/collapses all bands. Collapse remembered per project in `mm.trackGroups.*` (view state only).
+- Why: Owner request 2026-11-10 19:37 — tracks should collapse like panels and be separated by purpose.
+- Decisions: (1) Grouping is view-only over `MusicTrack.type` — never rewrites the edit model or project order on disk. (2) On-screen order is purpose-group order; within a group, project order is kept. (3) Reused Preferences toggle look via shared `TrackGroupHeader` + `Button` ghost (not a new control primitive). (4) Video Effects/Adjustment group omitted until a distinct band exists.
+- Tier: Flexible (grouping/labels/collapse). No board.
+- Evidence: test/trackGroups.test.ts; harness ux-track-groups 6/6; report planning/reports/UX-timeline-track-groups-collapsible.md.
+
 ## 2026-11-10 — Studio bars: one action order; File "Export video…"; Library first-run switcher (3490z1, U1/U2/L3)
 - Task: FIX-ux-audit-fix-batch (3490a-3490g)-review · Lane A · Agent: claude-opus
 - Change: (U1) every studio bar draws its actions in one shared order `STUDIO_BAR_ACTION_ORDER` = Quick|Advanced, estimate, Export, More, AI (Video Quick, Video Advanced, Music Video, Music). Before: Advanced / Music Video drew the switch after Export. (U2) `file.export` label "Export…" → "Export video…" everywhere (shortLabel "Export video" unchanged; id/shortcut unchanged). (L3) Library first-run: the "Libraries ▾" switcher is centred above the create card.

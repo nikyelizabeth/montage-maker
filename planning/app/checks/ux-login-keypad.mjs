@@ -42,7 +42,7 @@ await writeAccountSettings(regRoot, { selfSignup: false, guest: true })
 
 const env = (size) => { const e = { ...process.env, MONTAGE_USER_DATA: fam, MM_PROFILES_ROOT: regRoot, MM_PROFILES_TEST: '1', MM_TEST_HOOKS: '1', MM_ENABLE_LOCK: '1', MM_TEST_WINDOW_SIZE: size }; delete e.ELECTRON_RUN_AS_NODE; return e }
 const killTree = (pid) => spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-setTimeout(() => { console.log('FAIL hard timeout'); killOrphans(); process.exit(2) }, 420000).unref()
+setTimeout(() => { console.log('FAIL hard timeout'); killOrphans(); process.exit(2) }, 580000).unref()
 
 const portFile = (dir) => path.join(dir, 'DevToolsActivePort')
 async function portOf(dir, ms = 60000) {
@@ -53,7 +53,7 @@ async function portOf(dir, ms = 60000) {
   }
   throw new Error('no devtools port in ' + dir)
 }
-const targets = async (port) => (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(2000) })).json()).filter((t) => t.type === 'page' && !t.url.includes('#text-worker'))
+const targets = async (port) => (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(2000) })).json()).filter((t) => t.type === 'page' && !t.url.includes('#text-worker') && !/^https?:/.test(t.url)) // app pages only (the Browser's web pages are targets too)
 function open(wsUrl) {
   const ws = new WebSocket(wsUrl)
   let id = 0
@@ -93,9 +93,22 @@ const clickSel = (port, selector) => withPage(port, async (send) => {
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: (x1 + x2) / 2, y: (y1 + y3) / 2, button: 'left', clickCount: 1 })
 })
 const startProfile = (id, size) => spawn(electron, ['.', `--mm-profile=${id}`], { cwd: repo, env: env(size), stdio: 'ignore' })
-const appUp = async (port) => { for (let i = 0; i < 60; i++) { try { if ((await evalIn(port, 'return typeof window.api?.getSettings')) === 'function') return } catch { /* not up */ } await wait(1000) } }
+const appUp = async (port) => { for (let i = 0; i < 60; i++) { try { if ((await evalIn(port, 'return typeof window.api?.getSettings')) === 'function') return } catch { /* not up */ } await wait(1000) } console.log('app not up; pages:', JSON.stringify((await targets(port)).map((t) => t.url.slice(0, 120)))) }
 const setTheme = (port, theme) => evalIn(port, `const s = await window.api.getSettings(); await window.api.setSettings?.({ ...s, theme: '${theme}' }); document.documentElement.dataset.theme = '${theme === 'light' ? 'light' : 'dark'}'; return 1`).catch(() => 0)
 const padInfo = (port) => evalIn(port, `const k = [...document.querySelectorAll('.keypad button')]; const r = k[0]?.getBoundingClientRect(); const cs = k[0] && getComputedStyle(k[0]); const card = document.querySelector('.login-card'); return { stage: document.querySelector('[data-login-stage]')?.dataset.loginStage ?? null, keys: k.length, round: !!r && Math.abs(r.width - r.height) < 1 && cs.borderRadius.includes('50%'), keyBg: cs?.backgroundColor ?? null, cardBg: card ? getComputedStyle(card).backgroundColor : null, dots: document.querySelectorAll('.pin-dots span').length, avatar: !!document.querySelector('.login-who .profile-avatar'), actions: [...document.querySelectorAll('.login-actions > *')].map((b) => b.tagName + ':' + b.textContent.trim()), bottom: Math.round(Math.max(...[...document.querySelectorAll('.login-actions > *')].map((b) => b.getBoundingClientRect().bottom))), h: innerHeight }`)
+const THEME_SET = {
+  mirage: '',
+  light: `document.documentElement.dataset.theme = 'light';`,
+  hc: `document.documentElement.dataset.contrast = 'high';`,
+  pink: `document.documentElement.dataset.skin = 'pink';`,
+  gray: `document.documentElement.dataset.skin = 'gray';`,
+  studio: `document.documentElement.dataset.skin = 'studio';`,
+  hardware: `document.documentElement.dataset.skin = 'hardware';`
+}
+const key = (port, type, k, code, vk, modifiers = 0) => withPage(port, (send) => send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, modifiers }))
+const ringOf = (port) => evalIn(port, `const d = document.querySelector('.pin-dots'); const cs = d && getComputedStyle(d); return { ring: !!cs && cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0, kbd: document.querySelector('form.pin-entry')?.dataset.kbdFocus ?? null, focus: document.activeElement?.getAttribute('aria-label') ?? null }`)
+// Polls until the reply to the wrong try is shown (up to 5 s), so the shot is taken with the message on screen.
+const wrongInfo = (port) => evalIn(port, `let shake = false; for (let i = 0; i < 100; i++) { shake = shake || !!document.querySelector('.primary-unlock.shake'); if (document.querySelector('.lock-error.pin-message')?.textContent) break; await new Promise((s) => setTimeout(s, 50)) } const m = document.querySelector('.lock-error.pin-message'); const d = document.querySelector('.pin-dots').getBoundingClientRect(); const k = document.querySelector('.keypad').getBoundingClientRect(); const r = m?.getBoundingClientRect(); return { shake: shake || !!document.querySelector('.primary-unlock.shake'), msg: m?.textContent ?? '', between: !!r && r.top >= d.bottom - 1 && r.bottom <= k.top + 1 }`)
 
 try {
   // 1) setup: a PIN on Nicole; then an in-session Lock (tiles first, keypad after the own tile).
@@ -115,6 +128,31 @@ try {
   await wait(800)
   const after = await padInfo(sp)
   log('in-session lock: clicking the own tile shows the keypad', after.stage === 'pad' && after.keys === 12, { ...after, shot: await shot(sp, 'in-session-pad-mirage-1366') })
+  // All-themes gate: the same keypad (in-session lock -> own tile) in every other theme, pad with 2 digits and wrong PIN.
+  // Done in this process because the correct PIN unlocks here (resetting the attempt counter after each wrong try).
+  await evalIn(sp, `await window.api.security.unlock('primary', '7391'); return 1`)
+  await wait(1500)
+  for (const theme of ['hc', 'pink', 'gray', 'studio', 'hardware']) {
+    const label = `${theme}-1366`
+    await evalIn(sp, `const d = document.documentElement.dataset; delete d.skin; delete d.contrast; d.theme = 'dark'; ${THEME_SET[theme]} await window.api.security.lock(); return 1`)
+    await wait(2000)
+    await clickSel(sp, '[data-tile="me"]')
+    await wait(800)
+    await clickSel(sp, '.keypad button[data-key="7"]')
+    await clickSel(sp, '.keypad button[data-key="3"]')
+    await wait(300)
+    const info = await padInfo(sp)
+    const ring = await ringOf(sp)
+    log(`pad (${label}): keypad, dots, pills inside the window; no ring after mouse use`, info.stage === 'pad' && info.keys === 12 && info.round && info.dots >= 4 && info.bottom <= info.h && !ring.ring, { ...info, ...ring, shot: await shot(sp, `pad-${label}`) })
+    await evalIn(sp, `const k = (d) => document.querySelector('.keypad button[data-key="' + d + '"]').click(); k('1'); k('1'); return 1`)
+    await wait(150)
+    await evalIn(sp, `document.querySelector('.keypad button[data-key="enter"]').click(); return 1`).catch(() => 0)
+    const wrong = await wrongInfo(sp)
+    log(`wrong PIN (${label}): message between the dots and the keypad`, wrong.shake && /Wrong PIN/.test(wrong.msg) && wrong.between, { ...wrong, shot: await shot(sp, `wrong-${label}`) })
+    const r = await evalIn(sp, `return await window.api.security.unlock('primary', '7391')`)
+    if (!r?.ok) console.log('  correct PIN refused:', JSON.stringify(r))
+    await wait(1500)
+  }
   killTree(setup.pid); killOrphans(); await wait(3000)
 
   // 2) the launch picker (tiles only + username button), dark and light; then the username form.
@@ -140,33 +178,45 @@ try {
   log('username button opens the username + password form', form.h1 === 'Sign in with username and password' && form.fields === 2, { ...form, shots: [s3, s4] })
   killTree(picker.pid); killOrphans(); await wait(3000)
 
-  // 3) the screen after a profile click (first unlock), mirage + light, two sizes; wrong PIN shakes the dots.
-  for (const size of ['1366x768', '1920x1080']) {
-    for (const theme of ['dark', 'light']) {
-      fs.rmSync(portFile(meLoc), { force: true })
-      const prof = startProfile(me.id, size)
-      const cp = await portOf(meLoc)
-      await appUp(cp)
-      await wait(2500)
-      if (theme === 'light') { await evalIn(cp, `document.documentElement.dataset.theme = 'light'; return 1`); await wait(400) }
-      await evalIn(cp, `const k = (d) => document.querySelector('.keypad button[data-key="' + d + '"]').click(); k('7'); k('3'); return 1`)
-      await wait(300)
-      const info = await padInfo(cp)
-      const label = `${theme === 'dark' ? 'mirage' : 'light'}-${size.split('x')[0]}`
-      const s = await shot(cp, `pad-${label}`)
-      log(`after pick (${label}): round keys, no card behind, avatar, dots, pill <button>s, all inside the window`, info.stage === 'pad' && info.keys === 12 && info.round && /rgba\(0, 0, 0, 0\)|transparent/.test(info.cardBg ?? '') && info.avatar && info.dots >= 4 && info.actions.length >= 2 && info.actions.every((a) => a.startsWith('BUTTON:')) && info.bottom <= info.h, { ...info, shot: s })
-      if (size === '1366x768') {
-        // A wrong four-digit PIN (one counted attempt in this throw-away profile).
-        await evalIn(cp, `const k = (d) => document.querySelector('.keypad button[data-key="' + d + '"]').click(); k('1'); k('1'); return 1`)
-        await wait(100)
-        await evalIn(cp, `document.querySelector('.keypad button[data-key="enter"]').click(); return 1`).catch(() => 0)
-        await wait(120)
-        const wrong = await evalIn(cp, `return { shake: !!document.querySelector('.primary-unlock.shake'), msg: document.querySelector('.lock-error.pin-message')?.textContent ?? '' }`)
-        const sw = await shot(cp, `wrong-${label}`)
-        log(`wrong PIN (${label}): dots shake and the message shows`, wrong.shake && /Wrong PIN/.test(wrong.msg), { ...wrong, shot: sw })
+  // 3) the screen after a profile click (first unlock): mirage + light at two sizes (the other themes are shot in step 1).
+  //    Wrong PIN: the message sits between the dots and the keypad. Two wrong tries in total, below any delay.
+  const runs = [['1366x768', 'mirage'], ['1366x768', 'light'], ['1920x1080', 'mirage'], ['1920x1080', 'light']]
+  for (const [size, theme] of runs) {
+    fs.rmSync(portFile(meLoc), { force: true })
+    const prof = startProfile(me.id, size)
+    const cp = await portOf(meLoc)
+    await appUp(cp)
+    await wait(2500)
+    if (THEME_SET[theme]) { await evalIn(cp, `${THEME_SET[theme]} return 1`); await wait(400) }
+    const label = `${theme}-${size.split('x')[0]}`
+    // Real mouse presses on two keys: the dots must show no focus ring afterwards.
+    await clickSel(cp, '.keypad button[data-key="7"]')
+    await clickSel(cp, '.keypad button[data-key="3"]')
+    await wait(300)
+    const info = await padInfo(cp)
+    const mouseRing = await ringOf(cp)
+    const s = await shot(cp, `pad-${label}`)
+    log(`after pick (${label}): round keys, no card behind, avatar, dots, pill <button>s, all inside the window`, info.stage === 'pad' && info.keys === 12 && info.round && /rgba\(0, 0, 0, 0\)|transparent/.test(info.cardBg ?? '') && info.avatar && info.dots >= 4 && info.actions.length >= 2 && info.actions.every((a) => a.startsWith('BUTTON:')) && info.bottom <= info.h, { ...info, shot: s })
+    log(`pad (${label}): no focus ring around the dots after mouse use`, !mouseRing.ring, mouseRing)
+    if (size === '1366x768') {
+      // A wrong four-digit PIN (one counted attempt in this throw-away profile).
+      await evalIn(cp, `const k = (d) => document.querySelector('.keypad button[data-key="' + d + '"]').click(); k('1'); k('1'); return 1`)
+      await wait(100)
+      await evalIn(cp, `document.querySelector('.keypad button[data-key="enter"]').click(); return 1`).catch(() => 0)
+      await wait(120)
+      const wrong = await wrongInfo(cp)
+      const sw = await shot(cp, `wrong-${label}`)
+      log(`wrong PIN (${label}): dots shake and the message shows between the dots and the keypad`, wrong.shake && /Wrong PIN/.test(wrong.msg) && wrong.between, { ...wrong, shot: sw })
+      if (theme === 'mirage') {
+        // Keyboard: Tab leaves the PIN field for the keypad, Shift+Tab returns to it: now the ring shows.
+        await key(cp, 'keyDown', 'Tab', 'Tab', 9); await key(cp, 'keyUp', 'Tab', 'Tab', 9)
+        await key(cp, 'keyDown', 'Tab', 'Tab', 9, 8); await key(cp, 'keyUp', 'Tab', 'Tab', 9, 8)
+        await wait(300)
+        const kb = await ringOf(cp)
+        log(`pad (${label}): keyboard focus on the PIN field shows the ring`, kb.ring && kb.focus === 'PIN', { ...kb, shot: await shot(cp, `pad-keyboard-focus-${label}`) })
       }
-      killTree(prof.pid); killOrphans(); await wait(2500)
     }
+    killTree(prof.pid); killOrphans(); await wait(2500)
   }
 } catch (e) { log('harness error', false, String(e?.stack ?? e)) }
 killOrphans()

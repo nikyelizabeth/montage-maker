@@ -167,6 +167,21 @@ test('Unlock keypad: PIN profiles only; digits fill the PIN field, delete remove
   assert.equal(field.value, '', 'a wrong PIN clears the entry')
   assert.ok(doc.querySelector('.primary-unlock.shake'), 'a wrong PIN shakes the card')
   assert.match(doc.querySelector('.lock-error')?.textContent ?? '', /Wrong PIN/)
+  // The message sits between the dots (in the form) and the keypad, where the eye is.
+  const msg = doc.querySelector('.lock-error.pin-message') as HTMLElement
+  assert.equal(msg.previousElementSibling?.tagName, 'FORM', 'message follows the dots form')
+  assert.ok(msg.nextElementSibling?.classList.contains('keypad'), 'message comes before the keypad')
+  // Dots focus ring is keyboard-only: off after mount (auto-focus) and after a pointer press, on after Tab.
+  const form = doc.querySelector('form.pin-entry') as HTMLFormElement
+  assert.equal(form.getAttribute('data-kbd-focus'), null, 'no ring after auto-focus')
+  act(() => {
+    doc.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+  })
+  assert.equal(form.getAttribute('data-kbd-focus'), 'true', 'ring after Tab')
+  act(() => {
+    doc.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }))
+  })
+  assert.equal(form.getAttribute('data-kbd-focus'), null, 'a pointer press hides the ring')
   assert.deepEqual(await serious(), [])
   unmount()
   mount(h(LockScreen, { state: lockState('password'), name: 'Sam', onHome: () => {} }))
@@ -249,7 +264,7 @@ test('Unlock after a profile click (first unlock): avatar + name above the dots 
   unmount()
 })
 
-test('In-session lock: profile tiles only, no keypad until the own tile is clicked; "Choose another profile" goes back to the tiles', async () => {
+test('In-session lock: profile tiles only, no keypad until the own tile is clicked; "Other profiles" goes back to the tiles', async () => {
   resetLockSession()
   markUnlockedOnce()
   try {
@@ -267,6 +282,8 @@ test('In-session lock: profile tiles only, no keypad until the own tile is click
     assert.equal(doc.querySelector('.login-choose'), null, 'no tile row next to the keypad')
     const back = doc.querySelector('[data-action="other-profile"]') as HTMLButtonElement
     assert.equal(back?.tagName, 'BUTTON')
+    assert.equal(back.textContent, 'Other profiles', 'label differs from "Switch user / Home" (different outcome)')
+    assert.equal(doc.querySelector('[data-action="home"]')?.textContent, 'Switch user / Home')
     act(() => back.click())
     assert.equal(doc.querySelector('[data-login-stage]')?.getAttribute('data-login-stage'), 'tiles')
     assert.equal(doc.querySelector('.keypad'), null)

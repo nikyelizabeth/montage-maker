@@ -2352,7 +2352,9 @@ button.link:hover {
   border: 0;
   margin: -1px;
 }
-.pin-entry:focus-within .pin-dots {
+/* Keyboard focus only (SecretPad sets data-kbd-focus after Tab, clears it on a pointer press): the hidden input is always
+   focused, so a plain :focus-within ring showed on every pad state and read as a validation outline in Light. */
+.pin-entry[data-kbd-focus='true']:focus-within .pin-dots {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -2412,7 +2414,12 @@ button.link:hover {
   background: transparent;
   border-color: transparent;
 }
-:root[data-contrast='high'] .keypad button {
+/* Hover darkens the disc only (board); the global accent hover border made the key under the mouse look selected. */
+.keypad button:not(.keypad-enter):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--text) 24%, transparent);
+}
+:root[data-contrast='high'] .keypad button,
+:root[data-contrast='high'] .keypad button:not(.keypad-enter):hover:not(:disabled) {
   border-color: var(--text);
 }
 /* The tick is dark ink on the fixed brand gradient in every theme (like the board's "Unlock"). */
@@ -2420,7 +2427,7 @@ button.link:hover {
   background: linear-gradient(90deg, var(--brand-a), var(--brand-b));
   border-color: transparent;
   color: var(--brand-ink, var(--accent-fg));
-  font-size: var(--font-xl);
+  font-size: var(--font-xxl); /* same size as the digits (board: large bold tick) */
   font-weight: 800;
 }
 .keypad button.keypad-enter:hover:not(:disabled),

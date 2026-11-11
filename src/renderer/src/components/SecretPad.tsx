@@ -58,6 +58,21 @@ export function SecretPad({
   const [shake, setShake] = useState(false)
   const busy = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  // The hidden PIN input is always focused (autoFocus, refocused after each key), so :focus-within would draw the ring
+  // around the dots all the time. Show it only when focus was reached with Tab; a pointer press hides it again.
+  const [kbdFocus, setKbdFocus] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Tab') setKbdFocus(true)
+    }
+    const onPointer = (): void => setKbdFocus(false)
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', onPointer, true)
+    }
+  }, [])
 
   const send = useCallback(
     async (secret: string) => {
@@ -100,11 +115,17 @@ export function SecretPad({
   const isPin = mode === 'pin'
   const dots = pinDotCount(value.length, PIN_LENGTH)
   const progressId = idBase === 'login-secret' ? 'login-pin-progress' : `${idBase}-progress`
+  const message = (
+    <div className={`lock-error ${isPin ? 'pin-message' : ''}`} role="alert">
+      {retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}
+    </div>
+  )
 
   return (
     <div className={`primary-unlock ${shake ? 'shake' : ''}`}>
       <form
         className={`login-form ${isPin ? 'pin-entry' : ''}`}
+        data-kbd-focus={isPin && kbdFocus ? 'true' : undefined}
         onSubmit={(e) => {
           e.preventDefault()
           trySubmit()
@@ -150,6 +171,9 @@ export function SecretPad({
           </Button>
         )}
       </form>
+      {/* PIN pads: the message sits between the dots and the keypad, where the eye is (UIREVIEW login keypad); its line is
+          reserved in CSS so the keypad does not jump. Password forms keep it under the Unlock button. */}
+      {isPin && message}
       {isPin && (
         <div className="keypad" role="group" aria-label="PIN keypad">
           {PIN_KEYS.map((k) => (
@@ -173,9 +197,7 @@ export function SecretPad({
           ))}
         </div>
       )}
-      <div className={`lock-error ${isPin ? 'pin-message' : ''}`} role="alert">
-        {retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}
-      </div>
+      {!isPin && message}
       {children}
     </div>
   )

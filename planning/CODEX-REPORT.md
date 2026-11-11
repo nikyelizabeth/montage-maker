@@ -1,18 +1,10 @@
-# CODEX-REPORT: FIX-seamless-handoff-review
+# CODEX-REPORT: FIX-UX-login-keypad-iphone-style-review
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/FIX-seamless-handoff-review.md
+Full report: planning/reports/FIX-UX-login-keypad-iphone-style-review.md
 
-Journey status: profile sign-in (picker -> click -> keypad) works; at the swap brand, avatar, name, status line, fonts, background
-and footer are identical (0 px, colour difference 0) at 1100x700 and 1440x900, in Mirage, Windows light and Windows high contrast;
-only the keypad fades in. Way back and error path now harness-verified (PASS).
-
-What: the picker's chooser and hand-over page now use the renderer's own built stylesheet (fonts inlined as data:, src/main/loginLook.ts)
-and the lock screen's class names; both processes use the neutral pre-unlock look; the keypad body reserves the PIN keypad's height
-(.login-pad-body) so the hand-over page can put avatar and name exactly where the keypad screen does.
-
-Tests: typecheck clean; full npm test 3615 tests / 3610 pass / 0 fail / 5 skipped; build ok; harness: after --paths 15/15,
-after-1440x900 12/12, after-light 12/12, after-hc 12/12. MAP regenerated.
-
-Follow-up: planning/queue/3495a21b-UIREVIEW-FIX-seamless-handoff-review.md (independent review; review-loop cap applies).
+Journey: unlock (picker → profile click → keypad → wrong PIN → retry) passing, behaviour unchanged.
+Fixed: wrong-PIN message between dots and keypad; dots focus ring only after Tab; "Other profiles" vs "Switch user / Home"; all 7 themes shot and readable; ✓ glyph size; keypad hover border.
+Tests: typecheck clean; targeted 26/26; harness ux-login-keypad 25/25; full npm test 3641 tests, 3636 pass, 0 fail, 5 skipped; build ok; MAP regenerated.
+Follow-ups: planning/queue/3495b1b-UIREVIEW-UX-login-keypad-iphone-style.md (last review, cap); planning/queue/3495b1c-UX-login-keypad-auto-unlock-setting.md (owner auto-unlock setting + PIN length metadata; coordinate with lane B 3481a13c).
