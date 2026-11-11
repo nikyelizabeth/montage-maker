@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { InfoTip } from './InfoTip'
 import { formatBytes } from './StorageDialog'
 import { formatTime } from '../../../shared/timeline'
-import { BASIS_LABELS, CRITICAL_FREE, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
+import { BASIS_LABELS, CRITICAL_FREE, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type ExportStrategy, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { Project, StorageInfo, StorageKind } from '../../../shared/types'
 import { publishEstimate, useSharedEstimate } from '../store/exportRequest'
@@ -22,6 +22,39 @@ interface Props {
    * user (disk-space advice and its buttons); the one-line estimate is in the footer (ExportEstimateFoot).
    */
   expanded: boolean
+}
+
+/** Short label per export strategy (3514nab); the reason sentence comes from `exportStrategy` and sits in the "i" popover. */
+export const STRATEGY_LABELS: Record<ExportStrategy, string> = {
+  copy: 'Joined from rendered scenes',
+  remux: 'Reused picture',
+  full: 'Rendered'
+}
+
+/** One entry per output that carries a strategy; empty for an older reply without one (then nothing is shown). */
+export function strategyItems(est: ExportEstimate): Array<{ file: string; label: string; reason: string }> {
+  return est.batches.flatMap((b) =>
+    b.strategy && STRATEGY_LABELS[b.strategy] ? [{ file: b.label, label: STRATEGY_LABELS[b.strategy], reason: b.reason ?? '' }] : []
+  )
+}
+
+/** The estimate's "How it's made" value: a short label per output, the plain reason behind "i". */
+export function EstimateStrategy({ est }: { est: ExportEstimate }): React.JSX.Element | null {
+  const items = strategyItems(est)
+  if (items.length === 0) return null
+  const many = est.batches.length > 1
+  return (
+    <span className="estimate-strategy" data-testid="export-estimate-strategy">
+      {items.map((it, i) => (
+        <span key={i} className="estimate-strategy-item">
+          {i > 0 && <span className="muted"> · </span>}
+          {many && <span className="muted">{it.file}: </span>}
+          {it.label}{' '}
+          {it.reason && <InfoTip topic={many ? `how ${it.file} is made` : 'how this export is made'}>{it.reason}</InfoTip>}
+        </span>
+      ))}
+    </span>
+  )
 }
 
 /** "≈ 2.7 MB", "up to 3 s", "51 GB free" for the summary line and the footer. */
@@ -343,6 +376,14 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
           {est.waiting && <span className="muted small"> · starts after the exports queued ahead ({timeRange(est.waiting)})</span>}
           <span className="muted small"> · done around {finishAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </dd>
+        {strategyItems(est).length > 0 && (
+          <>
+            <dt>How it’s made</dt>
+            <dd>
+              <EstimateStrategy est={est} />
+            </dd>
+          </>
+        )}
         <dt>
           File size{' '}
           <InfoTip topic="file size">
