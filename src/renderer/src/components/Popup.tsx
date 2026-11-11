@@ -5,8 +5,9 @@ import { placeFlyout, placePopover, type Box } from '../../../shared/popover'
 import { navKey, type NavRow } from '../../../shared/menuNav'
 import { browserPageLive, openBrowserOverlayMenu } from '../store/browserChromeOverlay'
 import type { OverlayMenuRequest } from '../../../shared/browserOverlay'
+import { useMenuDismiss, type MenuDismissReason } from '../ui/useMenuDismiss'
 
-export type PopupCloseReason = 'select' | 'escape' | 'outside' | 'tab'
+export type PopupCloseReason = 'select' | 'escape' | 'outside' | 'tab' | MenuDismissReason
 
 interface PopupProps {
   /** Where it hangs from (window coordinates); a function is re-read on resize and zoom. A point is a zero-size box. */
@@ -56,30 +57,14 @@ export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, c
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only while page-live
   }, [live, overlayKind])
-  useEffect(() => {
-    if (live) return
-    const down = (e: MouseEvent): void => {
-      const t = e.target as Node
-      if (root.current?.contains(t) || insideRefs?.some((r) => r.current?.contains(t))) return
-      onClose('outside')
-    }
-    const blur = (): void => onClose('outside')
-    // Focus can sit outside the menu (a disabled row was clicked): Escape still closes it.
-    const key = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose('escape')
-    }
-    window.addEventListener('mousedown', down)
-    window.addEventListener('blur', blur)
-    window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('mousedown', down)
-      window.removeEventListener('blur', blur)
-      window.removeEventListener('keydown', key)
-    }
-  }, [live, onClose, insideRefs])
+  const { surfaceProps } = useMenuDismiss({
+    open: !live,
+    onClose: (reason) => onClose(reason === 'blur' ? 'outside' : reason),
+    refs: insideRefs ? [root, ...insideRefs] : [root]
+  })
   if (live) return null
   return createPortal(
-    <div ref={root} className="popup-root" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={root} className="popup-root" onContextMenu={(e) => e.preventDefault()} {...surfaceProps}>
       <MenuPanel
         items={items}
         depth={0}

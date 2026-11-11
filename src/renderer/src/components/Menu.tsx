@@ -39,7 +39,7 @@ export function Menu({ label, items, title, className, ariaLabel, align = 'left'
 
   const close = useCallback((reason: PopupCloseReason): void => {
     setOpen(false)
-    if (reason === 'select' || reason === 'escape') button.current?.focus()
+    if (reason !== 'replaced') button.current?.focus()
   }, [])
   const anchor = useCallback(() => {
     const r = button.current?.getBoundingClientRect()

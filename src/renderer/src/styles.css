@@ -946,6 +946,21 @@ h3:first-child {
 .arr-scroll.dropping { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .arr-plane { position: relative; }
 .arr-row { display: flex; border-bottom: 1px solid var(--border); position: relative; }
+/* UX-timeline-track-groups-collapsible: purpose-group headers reuse prefs-group-toggle look. */
+.track-group-row { min-height: var(--hit-target-min); background: var(--panel-2, var(--panel, var(--bg))); }
+.track-group-sticky { align-items: stretch; padding: 0; }
+.track-group-sticky .track-group-head { width: 100%; }
+.track-group-toggle { min-height: var(--hit-target-min); padding: var(--space-2); }
+.track-group-head-section .track-group-title { font-weight: 700; }
+.track-group-head-group .track-group-title { font-weight: 600; font-size: var(--font-sm); }
+.track-group-lane-pad { min-height: var(--hit-target-min); background: var(--panel-2, transparent); }
+.track-group-summary { background: var(--panel, var(--bg)); }
+.track-group-summary-label { color: var(--muted); font-size: var(--font-xs); padding-left: 6px; }
+.track-group-summary-clip {
+  position: absolute; top: 3px; bottom: 3px; border-radius: 2px;
+  background: color-mix(in srgb, var(--clip-tint, var(--accent)) 70%, transparent);
+  pointer-events: none;
+}
 .arr-resize { position: absolute; left: 0; right: 0; bottom: -3px; height: 7px; cursor: ns-resize; touch-action: none; z-index: 4; }
 .arr-resize:hover, .arr-resize:focus-visible { background: color-mix(in srgb, var(--accent) 40%, transparent); }
 .music-lane[data-compact='true'] .arr-head { gap: 2px; padding: 0 4px; }
@@ -9635,10 +9650,10 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 /* The one Combined playhead: a frame over both groups; the clip starts after the label column so the line never crosses the labels. */
 .combined-ph-frame { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
 .combined-ph-clip { position: absolute; top: 0; bottom: 0; right: 0; overflow-x: clip; overflow-y: visible; pointer-events: none; }
-/* Combined: the song lanes get the room (all tracks visible at 1440x900); Takes is a collapsible fold, not a block below the scroll. */
-/* Video pane = toolbar + overview + ruler (~100 px) + lanes (Main 34, titles 22, two 14 px group rows = ~110 px); it keeps that height and scrolls beyond it. */
-.combined-video { flex: 0 0 214px; min-height: 214px; }
-.combined-music { flex-basis: 58%; }
+/* Combined: the song lanes fill freed space when video groups collapse (TimelineView sets flex-basis from contentH). */
+/* Do not reserve a fixed 214 px for collapsed panels — that left empty space above the music tracks. */
+.combined-video { flex: 0 0 auto; min-height: 0; overflow: hidden; }
+.combined-music { flex: 1 1 auto; min-height: 0; }
 .take-lanes-head { cursor: pointer; font-weight: 600; font-size: var(--fs-sm, 12px); }
 .combined-music-arr .take-lanes { margin: 2px 8px; padding: 4px 8px; max-height: 140px; flex: 0 0 auto; }
 .combined-music-arr .take-lanes:not([open]) { max-height: none; overflow: hidden; }

@@ -5,6 +5,7 @@ import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayhe
 import { useTimelineView } from '../../store/timelineView'
 import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
+import { DetailsMenu } from '../../ui/DetailsMenu'
 import { runCommand } from '../../store/commands'
 import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
@@ -23,6 +24,7 @@ import { clipEnvelopeCommand, musicCommand } from '../../store/musicEdits'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
+import { AddTrackButton } from './AddTrackButton'
 import {
   ArrangementOverviewRow,
   ArrangementRulerRows,
@@ -34,11 +36,24 @@ import {
 import { arrangementClipDownSelect, arrangementClipUp, arrangementDragOver, arrangementKeyDown, arrangementScrollerScroll } from './ArrangementHandlers'
 import * as projectStore from '../../store/project'
 import { getHeights, putHeights, useTrackHeights } from '../../store/trackHeights'
+import { getTrackGroups, putTrackGroups, useTrackGroups } from '../../store/trackGroups'
+import { TrackGroupHeader } from '../TrackGroupHeader'
 import { RULER_H, TRACK_BAND_W, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { OverviewStrip } from '../OverviewStrip'
 import { Playhead as PlayheadMark, usePlayheadScrub, LoopRange, InOutFlag, MarkerPin, HoverLine, TrimHandle, trimBubbleText, type PlayheadScrub } from '../../ui'
 import { OPEN_LOWER_EVENT } from '../../store/lowerPanel'
 import { heightOf, isCompact, laneAtHeights, nextPreset, pruneHeights, setTrackHeight, setTrackPreset, type TrackHeights } from '../../../../shared/music/trackHeights'
+import {
+  GROUP_SUMMARY_LANE_H,
+  expandForTrack,
+  groupMusicTracks,
+  isCollapsed,
+  musicGroupKey,
+  sectionKey,
+  toggleCollapsed,
+  toggleSectionGroups,
+  type MusicGroupId
+} from '../../../../shared/trackGroups'
 
 /**
  * Arrangement of the Music Studio (DAW-B9b): track headers (name, mute, solo), a ruler (bars/beats or seconds), virtualised
@@ -143,9 +158,30 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const sr = section.sampleRate
   const filePath = projectStore.useProjectState().filePath
   const heights = useTrackHeights(filePath)
+  const groupsView = useTrackGroups(filePath)
   const ids = section.tracks.map((t) => t.id)
   const laneHs = section.tracks.map((t) => heightOf(heights, t.id))
   const editHeights = (next: TrackHeights): void => putHeights(filePath, next)
+  const editGroups = (next: typeof groupsView): void => putTrackGroups(filePath, next)
+  const trackGroups = useMemo(() => groupMusicTracks(section.tracks), [section.tracks])
+  const musicSectionOpen = !isCollapsed(groupsView, sectionKey('music'))
+  const trackIndexById = useMemo(() => new Map(section.tracks.map((t, i) => [t.id, i])), [section.tracks])
+  /** Visible (expanded) lanes in on-screen order → `section.tracks` index, for vertical clip moves. */
+  const visualLanes = useMemo(() => {
+    const out: { ti: number; h: number }[] = []
+    if (!musicSectionOpen) return out
+    for (const g of trackGroups) {
+      if (isCollapsed(groupsView, musicGroupKey(g.id))) continue
+      for (const t of g.tracks) {
+        const ti = trackIndexById.get(t.id)
+        if (ti === undefined) continue
+        out.push({ ti, h: laneHs[ti] + curvesForTrack(section.automation, t.id).length * AUTO_H })
+      }
+    }
+    return out
+  }, [musicSectionOpen, trackGroups, groupsView, trackIndexById, laneHs, section.automation])
+  const visualLaneHs = useMemo(() => visualLanes.map((l) => l.h), [visualLanes])
+  const visualToTrack = useMemo(() => visualLanes.map((l) => l.ti), [visualLanes])
   const resizeDrag = useRef<{ id: string; y: number; h: number } | null>(null)
   useEffect(() => {
     const pruned = pruneHeights(heights, ids)
@@ -166,6 +202,29 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const [grid, setGrid] = useState<SnapGrid>('beat')
   const { clips: selected, track: selectedTrack } = useMusicSelection()
   const setSelected = setSelectedClips
+  // Selecting a track or clip in a collapsed group expands it (and the Music section).
+  useEffect(() => {
+    const t = selectedTrack ? section.tracks.find((x) => x.id === selectedTrack) : null
+    if (!t) return
+    const next = expandForTrack(getTrackGroups(filePath), t.type)
+    if (next !== getTrackGroups(filePath)) putTrackGroups(filePath, next)
+  }, [selectedTrack, section.tracks, filePath])
+  useEffect(() => {
+    if (!selected.length) return
+    for (const t of section.tracks) {
+      if ((t.clips ?? []).some((c) => selected.includes(c.id))) {
+        const next = expandForTrack(getTrackGroups(filePath), t.type)
+        putTrackGroups(filePath, next)
+        return
+      }
+    }
+    for (const mc of section.midi?.clips ?? []) {
+      if (!selected.includes(mc.id)) continue
+      const t = section.tracks.find((x) => x.id === mc.trackId)
+      if (t) putTrackGroups(filePath, expandForTrack(getTrackGroups(filePath), t.type))
+      return
+    }
+  }, [selected.join('|'), section.tracks, section.midi, filePath]) // eslint-disable-line react-hooks/exhaustive-deps
   const [preview, setPreview] = useState<Preview | null>(null)
   const previewRef = useRef<Preview | null>(null)
   const [over, setOver] = useState(false)
@@ -311,7 +370,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     if (!d.moved && Math.abs(dx) < 3 && d.mode !== 'move') return
     d.moved = true
     const lanes = e.currentTarget.closest('.arr-lanes')?.getBoundingClientRect()
-    const lane = d.mode === 'move' && lanes ? laneAtHeights(e.clientY - lanes.top, laneHs.map((h, i) => h + curvesForTrack(section.automation, section.tracks[i]?.id ?? '').length * AUTO_H)) : d.trackIndex
+    const vis = d.mode === 'move' && lanes && visualLaneHs.length ? laneAtHeights(e.clientY - lanes.top, visualLaneHs) : -1
+    const lane = vis >= 0 ? (visualToTrack[vis] ?? d.trackIndex) : d.trackIndex
     const g = m ? dragClip(d.mode, d.origin, (dx / pps) * sr, { grid, map: m, sourceSamples: d.sourceSamples, edges: d.edges, radius: pxToSample(EDGE_PX, sr, pps) }) : d.origin
     const next = { id: d.id, trackIndex: lane, ...g }
     previewRef.current = next // read on release, which can arrive before the next render
@@ -345,7 +405,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     d.moved = true
     d.copy = e.altKey
     const lanes = e.currentTarget.closest('.arr-lanes')?.getBoundingClientRect()
-    const lane = lanes ? laneAtHeights(e.clientY - lanes.top, laneHs.map((h, i) => h + curvesForTrack(section.automation, section.tracks[i]?.id ?? '').length * AUTO_H)) : d.trackIndex
+    const vis = lanes && visualLaneHs.length ? laneAtHeights(e.clientY - lanes.top, visualLaneHs) : -1
+    const lane = vis >= 0 ? (visualToTrack[vis] ?? d.trackIndex) : d.trackIndex
     const sample = snap(m.ticksToSamples(d.startTick) + (dx / pps) * sr)
     const next = { id: d.id, startTick: Math.max(0, Math.round(m.samplesToTicks(sample))), trackIndex: lane }
     midiPreviewRef.current = next
@@ -400,6 +461,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   })
   const barControls = (
     <div className="arr-corner-tools arr-bar-tools">
+      <AddTrackButton section={section} compact />
       {toolbarControls}
       <div role="group" aria-label="Zoom">
         <span className="arr-height-label">Zoom</span>
@@ -467,6 +529,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       {linked ? null : (
         <div className="arr-toolbar">
           <h3 className="music-section-title">Tracks</h3>
+          <AddTrackButton section={section} />
           {toolbarControls}
         </div>
       )}
@@ -491,7 +554,96 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             }}
             onPointerLeave={() => setHoverPx(null)}
           >
-            {section.tracks.map((t, ti) => (
+            <div className="arr-row track-group-row" data-testid="music-section-row" style={{ height: 'auto' }}>
+              <div className="arr-head track-group-sticky" style={{ width: HEADER_W }}>
+                <TrackGroupHeader
+                  level="section"
+                  title="Music"
+                  count={section.tracks.length}
+                  expanded={musicSectionOpen}
+                  onToggle={() => editGroups(toggleCollapsed(groupsView, sectionKey('music')))}
+                  onAltToggleGroups={() =>
+                    editGroups(toggleSectionGroups(groupsView, 'music', trackGroups.map((g) => g.id)))
+                  }
+                />
+              </div>
+              <div className="arr-lane track-group-lane-pad" style={{ width }} />
+            </div>
+            {!musicSectionOpen ? (
+              <div
+                className="arr-row music-lane track-group-summary"
+                data-testid="music-section-summary"
+                style={{ height: GROUP_SUMMARY_LANE_H }}
+                onDragOver={(e) => {
+                  arrangementDragOver(e, inView, setOver)
+                  if (!musicSectionOpen) editGroups({ collapsed: groupsView.collapsed.filter((k) => k !== sectionKey('music')) })
+                }}
+              >
+                <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
+                  <span className="track-group-summary-label">Music · {section.tracks.length}</span>
+                </div>
+                <div className="arr-lane" style={{ width }}>
+                  {section.tracks.flatMap((t, ti) =>
+                    (t.clips ?? []).map((c) => (
+                      <div
+                        key={c.id}
+                        className="arr-clip track-group-summary-clip"
+                        style={{ left: sampleToPx(c.start, sr, pps), width: Math.max(2, sampleToPx(c.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
+                        title={t.name}
+                      />
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : (
+              trackGroups.map((grp) => {
+                const groupOpen = !isCollapsed(groupsView, musicGroupKey(grp.id))
+                return (
+                  <Fragment key={grp.id}>
+                    <div className="arr-row track-group-row" data-testid="music-group-row" data-group={grp.id} style={{ height: 'auto' }}>
+                      <div className="arr-head track-group-sticky" style={{ width: HEADER_W }}>
+                        <TrackGroupHeader
+                          level="group"
+                          title={grp.label}
+                          count={grp.tracks.length}
+                          expanded={groupOpen}
+                          onToggle={() => editGroups(toggleCollapsed(groupsView, musicGroupKey(grp.id as MusicGroupId)))}
+                        />
+                      </div>
+                      <div className="arr-lane track-group-lane-pad" style={{ width }} />
+                    </div>
+                    {!groupOpen ? (
+                      <div
+                        className="arr-row music-lane track-group-summary"
+                        data-testid="music-group-summary"
+                        data-group={grp.id}
+                        style={{ height: GROUP_SUMMARY_LANE_H }}
+                        onDragOver={(e) => {
+                          arrangementDragOver(e, inView, setOver)
+                          editGroups(expandForTrack(groupsView, grp.tracks[0]?.type ?? 'other'))
+                        }}
+                      >
+                        <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
+                          <span className="track-group-summary-label">{grp.label} · {grp.tracks.length}</span>
+                        </div>
+                        <div className="arr-lane" style={{ width }}>
+                          {grp.tracks.flatMap((t) => {
+                            const ti = trackIndexById.get(t.id) ?? 0
+                            return (t.clips ?? []).map((c) => (
+                              <div
+                                key={c.id}
+                                className="arr-clip track-group-summary-clip"
+                                style={{ left: sampleToPx(c.start, sr, pps), width: Math.max(2, sampleToPx(c.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
+                                title={t.name}
+                              />
+                            ))
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      grp.tracks.map((t) => {
+                        const ti = trackIndexById.get(t.id) ?? 0
+                        return (
               <Fragment key={t.id}>
               <div className="arr-row music-lane" data-testid="music-lane" style={{ height: laneHs[ti] }} data-height={laneHs[ti]} data-compact={isCompact(laneHs[ti])}>
                 <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
@@ -507,14 +659,13 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   {!inView && arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
                   {t.type === 'audio' && !inView && (
-                    <details className="mx-menu arr-track-menu" data-testid="arr-track-menu">
-                      <summary className="mx-menu-sum" aria-label={`Track menu of ${t.name}`} title="Track actions">⋯</summary>
+                    <DetailsMenu className="mx-menu arr-track-menu" data-testid="arr-track-menu" summaryLabel={`Track menu of ${t.name}`} summaryTitle="Track actions">
                       <div className="mx-tools" role="group" aria-label={`${t.name} track actions`}>
                         <Button kind="secondary" data-testid="arr-track-add-audio" title="Choose audio files and place them at the playhead" onClick={() => void runCommand('music.addAudio')}>
                           Add audio…
                         </Button>
                       </div>
-                    </details>
+                    </DetailsMenu>
                   )}
                   <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕
@@ -552,8 +703,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                     <div className="arr-sec-tints" aria-hidden="true" data-testid="arr-sec-tints">
                       {[...section.markers].sort((a, b) => a.sample - b.sample).map((mk, i, all) => {
                         const left = sampleToPx(mk.sample, sr, pps)
-                        const next = all[i + 1]
-                        const w = next ? sampleToPx(next.sample - mk.sample, sr, pps) : Math.max(24, width - left)
+                        const nextMk = all[i + 1]
+                        const w = nextMk ? sampleToPx(nextMk.sample - mk.sample, sr, pps) : Math.max(24, width - left)
                         return <div key={mk.id} className="arr-sec-tint" style={{ left, width: w, ['--sec' as string]: `var(${trackSlotVar(i)})` }} />
                       })}
                     </div>
@@ -561,8 +712,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   {(t.clips ?? []).map((c) => {
                     const p = preview && preview.id === c.id ? preview : null
                     if (p && p.trackIndex !== ti) return null
-                    const g = p ?? c
-                    if (!clipInRange(g.start, g.length, range, pxToSample(40, sr, pps)) && !p) return null
+                    const cg = p ?? c
+                    if (!clipInRange(cg.start, cg.length, range, pxToSample(40, sr, pps)) && !p) return null
                     const src = c.media.kind === 'music' ? sources.get(c.media.id) : undefined
                     return (
                       <div
@@ -570,9 +721,9 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                         className={`music-clip arr-clip${selected.includes(c.id) ? ' selected' : ''}${p ? ' dragging' : ''}`}
                         data-testid="music-clip"
                         data-selected={selected.includes(c.id)}
-                        data-start={g.start}
-                        data-length={g.length}
-                        style={{ left: sampleToPx(g.start, sr, pps), width: Math.max(2, sampleToPx(g.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
+                        data-start={cg.start}
+                        data-length={cg.length}
+                        style={{ left: sampleToPx(cg.start, sr, pps), width: Math.max(2, sampleToPx(cg.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
                         title={src?.name ?? 'Missing audio'}
                         onPointerDown={(e) => onClipDown(e, c, ti)}
                         onDoubleClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'audio' }))}
@@ -585,7 +736,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                         }}
                       >
                         <span className="arr-clip-title">{src?.name ?? 'Missing audio'}</span>
-                        <ClipWave clip={{ ...c, ...g }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} snap={snap} onEnvelope={p ? undefined : (pts) => setNote(musicCommand(clipEnvelopeCommand(c, pts)) ?? '')} />
+                        <ClipWave clip={{ ...c, ...cg }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} snap={snap} onEnvelope={p ? undefined : (pts) => setNote(musicCommand(clipEnvelopeCommand(c, pts)) ?? '')} />
                       </div>
                     )
                   })}
@@ -611,12 +762,12 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   {selected.length === 1 && (t.clips ?? []).filter((c) => c.id === selected[0]).map((c) => {
                     const p = preview && preview.id === c.id ? preview : null
                     if (p && p.trackIndex !== ti) return null
-                    const g = p ?? c
-                    const bubble = p && drag.current?.mode !== 'move' ? trimBubbleText(g.length / sr, c.length / sr) : undefined
+                    const cg = p ?? c
+                    const bubble = p && drag.current?.mode !== 'move' ? trimBubbleText(cg.length / sr, c.length / sr) : undefined
                     return (
                       <div key={`trim-${c.id}`} style={{ pointerEvents: 'none' }}>
-                        <TrimHandle testId="arr-trim-start" side="start" left={sampleToPx(g.start, sr, pps)} dragging={!!bubble && drag.current?.mode === 'trimStart'} bubble={bubble} />
-                        <TrimHandle testId="arr-trim-end" side="end" left={sampleToPx(g.start + g.length, sr, pps)} dragging={!!bubble && drag.current?.mode === 'trimEnd'} bubble={bubble} />
+                        <TrimHandle testId="arr-trim-start" side="start" left={sampleToPx(cg.start, sr, pps)} dragging={!!bubble && drag.current?.mode === 'trimStart'} bubble={bubble} />
+                        <TrimHandle testId="arr-trim-end" side="end" left={sampleToPx(cg.start + cg.length, sr, pps)} dragging={!!bubble && drag.current?.mode === 'trimEnd'} bubble={bubble} />
                       </div>
                     )
                   })}
@@ -633,7 +784,13 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 </div>
               ))}
               </Fragment>
-            ))}
+                        )
+                      })
+                    )}
+                  </Fragment>
+                )
+              })
+            )}
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
           {hoverPx !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: HEADER_W, right: 0, pointerEvents: 'none' }}><HoverLine testId="arr-hover" left={hoverPx} />{!inSlot && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6, top: 2 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}</div>}

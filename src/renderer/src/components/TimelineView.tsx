@@ -98,6 +98,9 @@ import type { TimelineBlock as Block, TimelineModel as Model, JoinMark, TextPres
 import { computeTimelineBandLayout } from './timelineViewBandLayout'
 import { resolveTimelineHover } from './timelineViewHover'
 import { handleTimelinePointerDown } from './timelineViewPointerDown'
+import { readMusic } from '../../../shared/music/model'
+import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../store/musicAddTrack'
+import { combinedVideoPaneHeight } from '../../../shared/combinedTimelineLayout'
 import { applyTimelinePointerDrag } from './timelineViewPointerMove'
 
 /** Edit-tool ids that act on the selection: shown in the selection toolbar only while something is selected. */
@@ -293,7 +296,9 @@ function timelineCanvasGroupHdr(
   c.fillStyle = col.text
   c.font = '10px system-ui, sans-serif'
   c.textBaseline = 'middle'
-  c.fillText(`${open ? '▾' : '▸'} ${linkAxis ? combinedGroupName(label) : label} (${count})`, 4, y + GROUP_HEADER_H / 2)
+  // Purpose taxonomy (owner): Video / Overlays / Titles / Audio (video sound); Combined still uses combinedGroupName for Text→Titles.
+  const shown = linkAxis && label === 'Text' ? combinedGroupName(label) : label
+  c.fillText(`${open ? '▾' : '▸'} ${shown} · ${count}`, 4, y + GROUP_HEADER_H / 2)
   if (editable) {
     c.textAlign = 'right'
     c.fillText('+', labelW - 8, y + GROUP_HEADER_H / 2)
@@ -721,6 +726,18 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (linkAxis && el && Math.abs(el.scrollLeft - axis.scrollX) > 1) el.scrollLeft = axis.scrollX
   }, [linkAxis, axis.scrollX])
   const contentH = headerH + (panelsOpen ? shownRows.length * rowH : GROUP_SUMMARY_H) + bottomH + 2
+  // Music Video: size .combined-video to the content stack so collapsing panels does not leave a gap above the music tracks.
+  useLayoutEffect(() => {
+    if (!linkAxis) return
+    const host = scroller.current?.closest('.combined-video') as HTMLElement | null
+    if (!host) return
+    const toolbar = host.querySelector('.tl-toolbar') as HTMLElement | null
+    const h = combinedVideoPaneHeight(contentH, toolbar?.offsetHeight ?? 0)
+    host.style.flex = `0 0 ${h}px`
+    host.style.minHeight = '0'
+    host.style.maxHeight = 'none'
+    host.dataset.contentH = String(contentH)
+  }, [linkAxis, contentH])
   const stale = a.edited && a.generatedFrom !== recipeHash(project)
 
   if (!(preview?.playing ?? false)) playhead.current = preview?.time ?? playhead.current
@@ -857,6 +874,19 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const inPanelsSummary = (y: number): boolean => !panelsOpen && y >= headerH && y < headerH + GROUP_SUMMARY_H
   const togglePanels = (): void =>
     patchTimelineView({ collapsedGroups: panelsOpen ? [...tv.collapsedGroups, 'panels'] : tv.collapsedGroups.filter((id) => id !== 'panels') })
+  /** Alt+click a section header: expand every group when any is collapsed; otherwise collapse all non-empty groups. */
+  const toggleAllVideoGroups = (): void => {
+    const ids: Array<'panels' | 'music' | 'overlays' | 'text' | 'backgrounds'> = ['panels', 'music', 'overlays', 'text', 'backgrounds']
+    const any = ids.some((id) => tv.collapsedGroups.includes(id))
+    patchTimelineView({ collapsedGroups: any ? [] : [...ids] })
+  }
+  /** Selecting a soundtrack clip expands the Audio (video sound) group if it was folded. */
+  const selectMusicExpand = (id: string | null): void => {
+    selectMusic(id)
+    if (id && tv.collapsedGroups.includes('music')) {
+      patchTimelineView({ collapsedGroups: tv.collapsedGroups.filter((g) => g !== 'music') })
+    }
+  }
   // Bodies of the bottom groups: music/overlays/text rows only when their group is open (a folded one has a summary strip).
   const inMusic = (y: number): boolean => musicOpen && y >= bl(geo().h).music && y < bl(geo().h).ovHdr
   const inTexts = (y: number): boolean => textOpen && bandH > 0 && y >= geo().h - bandH
@@ -880,16 +910,30 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
   /** The "+ Add track" row under the bottom groups (only while an empty group is hidden). */
   const inAddRow = (y: number): boolean => addRowH > 0 && y >= geo().h - addRowH && y < geo().h
-  const addTrackMenu = (at: { x: number; y: number }): void =>
+  const addTrackMenu = (at: { x: number; y: number }): void => {
+    // Music Video with song lanes: the green "+ Add track" must open the same DAW choices as Music
+    // (Audio / MIDI-Instrument / …), not the Library soundtrack picker (which looked like a no-op).
+    const dawItems: MenuItem[] = songLanes
+      ? DAW_ADD_TRACK_CHOICES.map((c) => ({
+          label: c.label,
+          title: c.title,
+          onSelect: () => {
+            const m = readMusic(store.getState().project.music)
+            if (m.status === 'ok') runDawAddTrack(m.section, c.id)
+          }
+        }))
+      : []
     setMenu({
       ...at,
       items: [
         ...(emptyBg ? [{ label: 'Background layer…', title: 'Colour, picture or video behind the panels', onSelect: () => bgGroupMenu(at) }] : []),
-        ...(emptyGroup.music ? [{ label: 'Music track…', title: 'Pick a music file from the Library', onSelect: () => addToGroup('music') }] : []),
+        ...(emptyGroup.music && !songLanes ? [{ label: 'Music track…', title: 'Pick a music file from the Library', onSelect: () => addToGroup('music') }] : []),
+        ...dawItems,
         ...(emptyGroup.overlays ? [{ label: 'Overlay picture or video…', title: 'Adds an overlay layer from a file', onSelect: () => addToGroup('overlays') }] : []),
         ...(emptyGroup.text ? [{ label: 'Title text at the playhead', title: 'Adds a title where the playhead is', onSelect: () => addToGroup('text') }] : [])
       ]
     })
+  }
   /** A group header's button ("+" or menu) sits at the right end of the header column. */
   const inHdrBtn = (x: number): boolean => x > LABEL_W - 22 && x <= LABEL_W
   const toggleGroup = (id: 'music' | 'overlays' | 'text'): void =>
@@ -996,7 +1040,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillRect(0, bgHdrY, LABEL_W, GROUP_HEADER_H - 1)
       c.fillStyle = col.text
       c.textBaseline = 'middle'
-      c.fillText(`${bgOpen ? '▾' : '▸'} Backgrounds (${bgList.length})`, 4, bgHdrY + GROUP_HEADER_H / 2)
+      c.fillText(`${bgOpen ? '▾' : '▸'} Other · ${bgList.length}`, 4, bgHdrY + GROUP_HEADER_H / 2)
       if (editable) {
         c.textAlign = 'right'
         c.fillText('⋯', LABEL_W - 8, bgHdrY + GROUP_HEADER_H / 2)
@@ -1051,7 +1095,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.fillStyle = col.text
     c.font = '10px system-ui, sans-serif'
     c.textBaseline = 'middle'
-    c.fillText(`${panelsOpen ? '▾' : '▸'} Panels (${model.rowCount})`, 4, panelsHdrY + GROUP_HEADER_H / 2)
+    c.fillText(`${panelsOpen ? '▾' : '▸'} Video · ${model.rowCount}`, 4, panelsHdrY + GROUP_HEADER_H / 2)
     if (editable) {
       c.globalAlpha = addPanelState.enabled ? 1 : 0.35
       c.textAlign = 'right'
@@ -1084,9 +1128,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.textBaseline = 'middle'
       c.fillText('+ Add track', 6, ay + addRowH / 2)
     }
-    timelineCanvasGroupHdr(c, col, LABEL_W, editable, linkAxis, L.musicHdr, musicOpen, 'Music', music.length)
+    timelineCanvasGroupHdr(c, col, LABEL_W, editable, linkAxis, L.musicHdr, musicOpen, 'Audio (video sound)', music.length)
     timelineCanvasGroupHdr(c, col, LABEL_W, editable, linkAxis, L.ovHdr, ovOpen, 'Overlays', ovRows.length)
-    timelineCanvasGroupHdr(c, col, LABEL_W, editable, linkAxis, L.textHdr, textOpen, 'Text', (a.texts ?? []).length)
+    timelineCanvasGroupHdr(c, col, LABEL_W, editable, linkAxis, L.textHdr, textOpen, 'Titles / Text', (a.texts ?? []).length)
     if (!musicOpen && !emptyGroup.music) timelineCanvasGroupSummary(c, col, LABEL_W, g, X, t0, t1, L.music, GROUP_SUMMARY_H, music.map((m) => ({ from: m.start, to: m.start + m.clip.duration })))
     if (!ovOpen && ovH) timelineCanvasGroupSummary(c, col, LABEL_W, g, X, t0, t1, L.ov, ovH, ovRows.flatMap((r) => (r.span ? [{ from: r.span.f0 / fps, to: r.span.f1 / fps }] : [])))
     if (!textOpen && bandH)
@@ -2438,13 +2482,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         toggleGroup,
         toggleBgGroup,
         togglePanels,
+        toggleAllVideoGroups,
         addPanelFromTimeline,
         bgGroupMenu,
         editMix,
         editPanelSound,
         project,
         seek,
-        selectMusic,
+        selectMusic: selectMusicExpand,
         clearSelection,
         setSelection,
         getSelection,
