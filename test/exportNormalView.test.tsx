@@ -5,7 +5,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
 import { createElement as h, act, useState } from 'react'
-import { goalCapabilities, exportViewOf, presetPatch, recognizeVideoGoal, normalCards, normalSizes, type ProjectShape } from '../src/shared/exportGoals'
+import { goalCapabilities, exportViewOf, presetPatch, recognizeVideoGoal, normalCards, normalSizes, withEstimate, type ProjectShape } from '../src/shared/exportGoals'
 import type { ExportFormatId, FormatTest } from '../src/shared/exportFormats'
 import type { ExportPreset, RenderSettings } from '../src/shared/types'
 import { readSource } from './helpers/source'
@@ -31,7 +31,7 @@ const project: ProjectShape = { resolution: '1920x1080', fps: 30 }
 const base = { format: 'mp4-h264', resolution: '1920x1080', fps: 30, quality: 'standard', hdr: null, audioQuality: null, batchCount: 1 } as unknown as RenderSettings
 
 type Edit = { patch: Partial<RenderSettings>; label?: string }
-async function mount(start: RenderSettings, presets: ExportPreset[] = [], useCaps = caps): Promise<{ host: HTMLElement; edits: Edit[]; settings: () => RenderSettings; set: (p: Partial<RenderSettings>) => Promise<void>; done: () => void }> {
+async function mount(start: RenderSettings, presets: ExportPreset[] = [], useCaps = caps, estimate?: { size: string; time: string }): Promise<{ host: HTMLElement; edits: Edit[]; settings: () => RenderSettings; set: (p: Partial<RenderSettings>) => Promise<void>; done: () => void }> {
   const host = doc.createElement('div')
   doc.body.appendChild(host)
   const root = createRoot(host)
@@ -57,7 +57,8 @@ async function mount(start: RenderSettings, presets: ExportPreset[] = [], useCap
         setS((x) => ({ ...x, ...patch }))
       },
       onPreset: (p: ExportPreset) => setS((x) => ({ ...x, ...presetPatch(p) })),
-      onRetest: () => void retests++
+      onRetest: () => void retests++,
+      estimate
     })
   }
   await act(async () => root.render(h(Harness)))
@@ -119,6 +120,32 @@ test('presets load the same patch in both views; Normal then recognises the goal
   await m.set(patch)
   assert.match(m.host.textContent ?? '', /● Custom settings/, '60 fps / 1440p from a 1080p30 project is no recipe -> Custom')
   m.done()
+})
+
+test('3511c1a: the summary line carries the estimate (≈ size · time) before the encoder, for a goal and for custom settings', async () => {
+  assert.equal(withEstimate('MP4 · 1920×1080 · 30 fps · graphics card', { size: '≈ 210 MB', time: 'about 1 min' }), 'MP4 · 1920×1080 · 30 fps · ≈ 210 MB · about 1 min · graphics card')
+  assert.equal(withEstimate('MP4 · 1920×1080', undefined), 'MP4 · 1920×1080', 'no estimate yet: line unchanged')
+  const est = { size: '≈ 210 MB', time: 'about 1 min' }
+  const m = await mount(base, [], caps, est)
+  await click(m.host.querySelector('[data-testid="export-goal-share"]'))
+  const line = m.host.querySelector('[data-testid="export-summary"] .export-summary-line')!.textContent ?? ''
+  assert.match(line, /· 30 fps · ≈ 210 MB · about 1 min · graphics card$/)
+  await m.set({ hdr: { transfer: 'hlg', refWhite: 203 } })
+  assert.match(m.host.querySelector('[data-testid="export-summary"] .export-summary-line')!.textContent ?? '', /≈ 210 MB · about 1 min/, 'custom settings too')
+  m.done()
+})
+
+test('3511c1a: footer estimate line and window layout rules (source)', () => {
+  const est = readSource('src/renderer/src/components/ExportEstimate.tsx')
+  assert.match(est, /\[p\.size, p\.time, p\.free\]\.filter\(Boolean\)\.join\(' · '\)/, 'one line: ≈ size · time · free')
+  const setup = readSource('src/renderer/src/components/ExportSetup.tsx')
+  assert.match(setup, /<ExportEstimateFoot expanded=\{estOpen\} onExpanded=\{setEstOpen\} \/>/, 'estimate line in the footer')
+  assert.match(setup, /useState\(!!props\.openDetails\)/, 'toolbar chip still opens with the details shown')
+  assert.ok(setup.indexOf('className="export-adv"') < setup.indexOf("{view === 'advanced' && checks}"), 'Advanced: nav + pane first, Before you export after')
+  assert.doesNotMatch(readSource('src/renderer/src/components/ExportChecks.tsx'), /Quick choice/, 'no duplicate quick choice')
+  const mix = readSource('src/renderer/src/components/music/RenderMixDialog.tsx')
+  const cancelAt = mix.search(/Cancel\s*<\/Button>/)
+  assert.ok(cancelAt > 0 && cancelAt < mix.indexOf('data-testid="render-start"'), 'Music footer: Cancel left of the primary')
 })
 
 test('view memory: saved Advanced reopens Advanced; Quick mode and unknown values open Normal', () => {

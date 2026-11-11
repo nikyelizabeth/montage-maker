@@ -4,7 +4,7 @@ import type { AfterExport } from '../store/afterExport'
 import { useEffect, useMemo, useState } from 'react'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { ExportChecks } from './ExportChecks'
-import { ExportEstimatePanel } from './ExportEstimate'
+import { ExportEstimateFoot, ExportEstimatePanel, estimateParts } from './ExportEstimate'
 import { cleanAudio, defaultAudio, type AudioQuality } from '../../../shared/audioQuality'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
 import { formatTime } from '../../../shared/timeline'
@@ -17,7 +17,7 @@ import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
 import { PlainOutputNote } from './ProtectionDialogs'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
-import { editExportDraft, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft } from '../store/exportRequest'
+import { editExportDraft, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft, useSharedEstimate } from '../store/exportRequest'
 import type { SpaceStatus } from '../../../shared/estimate'
 import {
   exportAudio,
@@ -279,11 +279,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const projectShape = useMemo<ProjectShape>(() => ({ resolution: opening.resolution, fps: opening.fps }), [opening])
   const [shape, setShape] = useState<ProjectShape>(projectShape)
   const caps = useMemo(() => goalCapabilities(tests, testing, { audioRender: !!props.audioRender, codecs: exportCodecs() }), [tests, testing, props.audioRender])
-  const checks = (quickChoice: boolean): React.JSX.Element => (
+  // The estimate: one line in the footer, the breakdown in the body behind "Estimate details" (3511c1a decision 3).
+  const [estOpen, setEstOpen] = useState(!!props.openDetails)
+  const shared = useSharedEstimate()
+  const estimate = shared.est ? estimateParts(shared.est) : undefined
+  const checks = (
     <ExportChecks
       project={project}
-      onRender={onRender}
-      quickChoice={quickChoice}
       onRelink={
         props.onRelink &&
         ((paths) => {
@@ -317,6 +319,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
       onClose={props.onClose}
       actions={
         <>
+          <ExportEstimateFoot expanded={estOpen} onExpanded={setEstOpen} />
           <button onClick={props.onClose}>Cancel</button>
           <button
             className="primary"
@@ -347,6 +350,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
               onPreset={applyPreset}
               onRetest={retestExportFormats}
               onAudioGoal={props.onAudioGoal}
+              estimate={estimate}
             />
             <section className="export-normal-two">
               <div>
@@ -386,12 +390,11 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 )}
               </div>
             </section>
-            {checks(false)}
+            {checks}
           </>
         )}
 
-        {view === 'advanced' && checks(true)}
-
+        {/* Advanced: the section nav and pane start right under the header (board 02); "Before you export" follows them. */}
         {view === 'advanced' && (
         <div className="export-adv">
         <nav className="export-adv-nav" aria-label="Export settings">
@@ -820,6 +823,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
         </div>
         )}
 
+        {view === 'advanced' && checks}
+
         <ExportEstimatePanel
           project={project}
           request={request}
@@ -828,6 +833,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
           onStatus={setSpace}
           onChooseOutputDir={props.onChooseOutputDir}
           openDetails={props.openDetails}
+          expanded={estOpen}
         />
       </div>
     </Dialog>

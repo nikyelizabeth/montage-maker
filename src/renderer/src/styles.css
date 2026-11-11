@@ -6198,13 +6198,17 @@ input.narrow {
   gap: 6px;
 }
 /* Export window (3511c): sized to the work area (1040 px at 1280, 1240 px at 1920), header and footer stay, the body scrolls. */
+/* Fixed height (3511c1a): Normal and Advanced have the same box, so the centred window and its header (title, view switch,
+   ?, close) never move when the view changes; the body scrolls, the footer stays. */
 .ui-dialog.export-window {
   inline-size: min(1240px, calc(100vw - 240px));
+  block-size: min(820px, calc(100vh - var(--space-8) * 2));
   overflow: hidden;
 }
-/* Music has 3 goals and a short form: a narrower window, same header/footer behaviour. */
+/* Music has 3 goals and a short form: a narrower, shorter window, same header/footer behaviour. */
 .ui-dialog.export-window.export-window-music {
   inline-size: min(900px, calc(100vw - 240px));
+  block-size: min(640px, calc(100vh - var(--space-8) * 2));
 }
 .export-window .ui-dialog-body {
   flex: 1 1 auto;
@@ -6310,6 +6314,23 @@ input.narrow {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Video footer: the one-line estimate, then the "Estimate details" disclosure (board 01/02). */
+.export-foot-estimate {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.export-foot-estimate > span {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.export-foot-estimate > span.updating {
+  opacity: 0.6;
+}
+.export-foot-estimate > button {
+  flex: none;
 }
 .export-adv-music {
   display: grid;

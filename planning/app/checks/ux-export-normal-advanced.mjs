@@ -38,10 +38,24 @@ const view = (v) => app.ev(`const b = document.querySelector('[data-testid="expo
 const geometry = () =>
   app.ev(`
     const d = document.querySelector('.ui-dialog.export-window'); if (!d) return null
+    // The estimate is worked out after a short debounce: wait for it so the footer and summary are measured filled in.
+    for (let i = 0; i < 40 && d.querySelector('[data-testid="export-foot-estimate"]') && !/≈/.test(d.querySelector('[data-testid="export-foot-estimate"]').textContent); i++) await new Promise((x) => setTimeout(x, 200))
     const r = d.getBoundingClientRect(); const sw = d.querySelector('.export-view-switch')?.getBoundingClientRect()
     const foot = d.querySelector('.ui-dialog-actions')?.getBoundingClientRect()
     const bar = document.querySelector('.studio-bar, [data-testid="studio-bar"]')?.getBoundingClientRect()
-    return { top: r.top, bottom: r.bottom, left: r.left, width: r.width, vh: innerHeight, vw: innerWidth, switchX: sw ? Math.round(sw.left - r.left) : null, switchY: sw ? Math.round(sw.top - r.top) : null, footBottom: foot?.bottom ?? null, barBottom: bar?.bottom ?? null,
+    const body = d.querySelector('.ui-dialog-body'); const form = body?.firstElementChild
+    const checksEl = d.querySelector('[data-testid="export-checks"]')?.getBoundingClientRect()
+    const btns = [...d.querySelectorAll('.ui-dialog-actions button')]
+    const cancel = btns.find((b) => b.textContent.trim() === 'Cancel')?.getBoundingClientRect()
+    const primary = d.querySelector('.ui-dialog-actions button.primary, .ui-dialog-actions [data-testid="render-start"]')?.getBoundingClientRect()
+    // 3511c1a: switch position in WINDOW coordinates (the build check measured it relative to the dialog, which hid the jump).
+    return { top: r.top, bottom: r.bottom, left: r.left, width: r.width, vh: innerHeight, vw: innerWidth, switchX: sw ? Math.round(sw.left) : null, switchY: sw ? Math.round(sw.top) : null, footBottom: foot?.bottom ?? null, barBottom: bar?.bottom ?? null,
+      bodyScrolls: body ? body.scrollHeight > body.clientHeight + 1 : null, bodyBottom: body?.getBoundingClientRect().bottom ?? null,
+      checksBottom: checksEl?.bottom ?? null, hasChecks: !!checksEl,
+      firstBody: form?.firstElementChild?.className ?? '', quickChoice: /Quick choice/.test(d.textContent),
+      footEstimate: d.querySelector('[data-testid="export-foot-estimate"]')?.textContent ?? null,
+      summary: d.querySelector('[data-testid="export-summary"] .export-summary-line')?.textContent ?? null,
+      cancelLeftOfPrimary: cancel && primary ? cancel.right <= primary.left : null,
       cards: [...d.querySelectorAll('.ui-choice-card')].map((c) => c.getAttribute('data-testid')),
       notOffered: d.querySelector('[data-testid="export-not-offered"]')?.textContent ?? '',
       notBuilt: d.querySelectorAll('.notbuilt, [data-notbuilt]').length,
@@ -64,13 +78,20 @@ async function shootStudio(studio, open) {
     await look(THEMES[0])
   }
   const n = g.normal, a = g.advanced
-  check(`${studio}: switch in the same header place in both views`, n && a && n.switchX === a.switchX && n.switchY === a.switchY, { normal: [n?.switchX, n?.switchY], advanced: [a?.switchX, a?.switchY] })
+  check(`${studio}: switch in the same place in the window in both views`, n && a && n.switchX === a.switchX && n.switchY === a.switchY, { normal: [n?.switchX, n?.switchY], advanced: [a?.switchX, a?.switchY] })
   for (const [v, x] of Object.entries(g)) {
     check(`${studio}/${v}: window keeps a margin inside the app window, footer visible`, x && x.top >= 16 && x.bottom <= x.vh - 16 && x.footBottom !== null && x.footBottom <= x.vh, x && { top: x.top, bottom: x.bottom, vh: x.vh, footBottom: x.footBottom })
     check(`${studio}/${v}: no not-built control rendered`, x && x.notBuilt === 0, x?.notBuilt)
+    check(`${studio}/${v}: Cancel left of the primary button`, x && x.cancelLeftOfPrimary === true, x?.cancelLeftOfPrimary)
+  }
+  if (studio !== 'music') {
+    check(`${studio}/normal: footer shows the one-line estimate`, n && /≈ .+ · .+/.test(n.footEstimate ?? '') && /Estimate details/.test(n.footEstimate ?? ''), n?.footEstimate)
+    check(`${studio}/normal: summary carries ≈ size · time`, n && /≈/.test(n.summary ?? ''), n?.summary)
+    check(`${studio}/advanced: nav + pane first, no Quick choice, Before you export still shown`, a && a.firstBody.includes('export-adv') && !a.quickChoice && a.hasChecks, { first: a?.firstBody, quick: a?.quickChoice, checks: a?.hasChecks })
   }
   if (studio === 'video') {
     check('video/normal: Audio only is a reason line, not a card', n && !n.cards.includes('export-goal-audio') && /Audio only/.test(n.notOffered), { cards: n?.cards, notOffered: n?.notOffered })
+    check('video/normal: Before you export visible without scrolling the body', n && n.hasChecks && n.checksBottom <= n.bodyBottom + 1 && !n.bodyScrolls, { checksBottom: n?.checksBottom, bodyBottom: n?.bodyBottom, scrolls: n?.bodyScrolls })
     check('video/advanced: sections listed (Captions and chapters, Metadata hidden)', a && !a.nav.includes('Captions and chapters') && !a.nav.includes('Metadata') && a.nav.includes('Format and encoder'), a?.nav)
   }
   if (studio === 'music') check('music/normal: Audio only / Stems / Mix cards', n && ['export-goal-audio', 'export-goal-stems', 'export-goal-mix'].every((c) => n.cards.includes(c)), n?.cards)

@@ -24,6 +24,8 @@ import {
   videoRecipePatch,
   videoSummary,
   whyThis,
+  withEstimate,
+  type SummaryEstimate,
   type ExportGoalId,
   type ExportStudio,
   type GoalCapabilities,
@@ -183,6 +185,8 @@ export function ExportNormal(p: {
   onRetest: () => void
   /** Music Video: sound-only goals are made by the Music engine's mix export. */
   onAudioGoal?: () => void
+  /** "≈ 210 MB" and "about 1 min" from the window's live estimate (absent while it is worked out). */
+  estimate?: SummaryEstimate
 }): React.JSX.Element {
   const s = p.settings
   const { cards, notOffered } = normalCards(p.studio, p.shape, p.caps)
@@ -320,14 +324,14 @@ export function ExportNormal(p: {
       {r ? (
         <ExportSummary
           custom={false}
-          line={videoSummary(r)}
+          line={withEstimate(videoSummary(r), p.estimate)}
           recommendedFor={whereChoices.find((w) => w.id === r.where)?.label ?? cards.find((c) => c.id === r.goal)?.label}
           tested={r.tested}
           lufs={r.lufs}
           why={whyThis(r)}
         />
       ) : (
-        <ExportSummary custom line={settingsSummary(s, encoderPlaceOf(s, p.caps))} tested={!!capOf?.verified} />
+        <ExportSummary custom line={withEstimate(settingsSummary(s, encoderPlaceOf(s, p.caps)), p.estimate)} tested={!!capOf?.verified} />
       )}
     </div>
   )

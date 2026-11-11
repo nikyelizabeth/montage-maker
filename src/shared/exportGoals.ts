@@ -487,6 +487,20 @@ export function videoSummary(r: VideoRecipe): string {
   return `${exportFormat(r.format).label} · ${r.resolution.replace('x', '×')} · ${r.fps} fps · ${ENCODER_WORDS[r.encoder]}`
 }
 
+/** Size and time from the live estimate, already worded ("≈ 210 MB", "about 1 min"). */
+export interface SummaryEstimate {
+  size: string
+  time: string
+}
+
+/** Board 01 summary order: format · size · fps · ≈ MB · about time · encoder (the estimate goes before the last part). */
+export function withEstimate(line: string, est?: SummaryEstimate): string {
+  if (!est) return line
+  const cut = line.lastIndexOf(' · ')
+  const extra = `${est.size} · ${est.time}`
+  return cut < 0 ? `${line} · ${extra}` : `${line.slice(0, cut)} · ${extra}${line.slice(cut)}`
+}
+
 export function audioSummary(r: AudioRecipe): string {
   const what = r.container === 'mp3' ? `MP3 ${r.kbps} kb/s` : `${r.container.toUpperCase()} ${r.bitDepth === 32 ? '32-bit float' : `${r.bitDepth}-bit`}`
   return r.stems ? `${what} · ${r.stems === 'tracks' ? 'one file per track' : 'one file per group'}` : what

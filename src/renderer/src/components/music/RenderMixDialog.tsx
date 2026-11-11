@@ -118,11 +118,12 @@ export function RenderMixDialog({
           <span className="export-foot-summary muted" data-testid="render-foot-summary">
             {mixSummary(c)}
           </span>
-          <Button kind="primary" autoFocus disabled={busy || !music || !!limitation} onClick={() => void start()} data-testid="render-start">
-            {stems === 'mix' ? 'Choose file and render…' : 'Choose folder and render…'}
-          </Button>
+          {/* Same order as the Video footer: Cancel, then the primary rightmost (3511c1a decision 5). */}
           <Button disabled={busy} onClick={onClose}>
             Cancel
+          </Button>
+          <Button kind="primary" autoFocus disabled={busy || !music || !!limitation} onClick={() => void start()} data-testid="render-start">
+            {stems === 'mix' ? 'Choose file and render…' : 'Choose folder and render…'}
           </Button>
         </>
       }
