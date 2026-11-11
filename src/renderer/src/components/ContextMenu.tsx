@@ -22,8 +22,8 @@ function usePlaced(x: number, y: number): { ref: React.RefObject<HTMLDivElement 
   return { ref, style: pos ? { position: 'fixed', left: pos.left, top: pos.top } : { position: 'fixed', visibility: 'hidden' } }
 }
 
-/** Closes on a click outside `ref` or on Escape. */
-function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void): void {
+/** TitlePrompt only: outside / Esc. No idle (input dialog — Must-not-touch). */
+function useTitlePromptDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void): void {
   useEffect(() => {
     const down = (e: MouseEvent): void => {
       if (!ref.current?.contains(e.target as Node)) onClose()
@@ -76,7 +76,7 @@ export function TitlePrompt({ x, y, heading, value, placeholder, hint, onApply, 
   const { ref, style } = usePlaced(x, y)
   const [text, setText] = useState(value)
   const input = useRef<HTMLInputElement>(null)
-  useDismiss(ref, onClose)
+  useTitlePromptDismiss(ref, onClose)
   useEffect(() => {
     if (style.visibility !== 'hidden') input.current?.select()
   }, [style.visibility])

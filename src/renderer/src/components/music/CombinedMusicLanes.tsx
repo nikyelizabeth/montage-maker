@@ -3,6 +3,7 @@ import { readMusic } from '../../../../shared/music/model'
 import { COMBINED_MUSIC_EMPTY } from '../../../../shared/emptyStates'
 import { EmptyState } from '../EmptyState'
 import { Arrangement } from './Arrangement'
+import { useTrackCommands } from './useTrackCommands'
 
 const COMBINED_WANT_HEIGHT = 560
 
@@ -18,6 +19,8 @@ export function CombinedMusicLanes({ music, onWantHeight }: { music: unknown; on
   useEffect(() => onWantHeight?.(Math.min(COMBINED_WANT_HEIGHT, Math.round(window.innerHeight * 0.5))), []) // eslint-disable-line react-hooks/exhaustive-deps
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
+  // Same registry bindings as MusicWorkspace so mute/solo/add-group work on Music Video.
+  useTrackCommands(section)
   return (
     <div className="combined-music" data-testid="combined-music" data-state={section ? 'content' : 'empty'}>
       {section ? (

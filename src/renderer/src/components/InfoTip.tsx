@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { browserPageLive, browserPageRect, hideBrowserOverlayBubble, rectsOverlap, showBrowserOverlayBubble } from '../store/browserChromeOverlay'
+import { useMenuDismiss } from '../ui/useMenuDismiss'
 
 interface Props {
   /** What the tip is about; used for the button's accessible name. */
@@ -29,25 +30,14 @@ export function InfoTip({ topic, children }: Props): React.JSX.Element {
     void hideBrowserOverlayBubble()
   }
 
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        hide()
-        btn.current?.focus()
-      }
-    }
-    const onDown = (e: MouseEvent): void => {
-      if (!tip.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) hide()
-    }
-    window.addEventListener('keydown', onKey, true)
-    window.addEventListener('mousedown', onDown)
-    return () => {
-      window.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('mousedown', onDown)
-    }
-  }, [open])
+  const { surfaceProps } = useMenuDismiss({
+    open,
+    onClose: (reason) => {
+      hide()
+      if (reason === 'escape' || reason === 'outside' || reason === 'idle') btn.current?.focus()
+    },
+    refs: [tip, btn]
+  })
 
   useLayoutEffect(() => {
     if (!open || !btn.current || !tip.current) return
@@ -117,8 +107,15 @@ export function InfoTip({ topic, children }: Props): React.JSX.Element {
           className="info-pop"
           data-mm-overlay-layer={overlay ? 'browser-chrome-overlay' : undefined}
           style={pos ? { left: pos.left, top: pos.top, ...(overlay ? { visibility: 'hidden' as const } : {}) } : { visibility: 'hidden' }}
-          onMouseEnter={() => window.clearTimeout(hoverTimer.current)}
-          onMouseLeave={() => !pinned && hide()}
+          {...surfaceProps}
+          onMouseEnter={() => {
+            window.clearTimeout(hoverTimer.current)
+            surfaceProps.onMouseEnter()
+          }}
+          onMouseLeave={() => {
+            surfaceProps.onMouseLeave()
+            if (!pinned) hide()
+          }}
         >
           {children}
         </div>

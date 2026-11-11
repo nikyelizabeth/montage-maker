@@ -60,6 +60,8 @@ export type TimelinePointerDownCtx = {
   toggleGroup: (g: 'music' | 'overlays' | 'text') => void
   toggleBgGroup: () => void
   togglePanels: () => void
+  /** Alt+click section header: expand/collapse every video purpose group. */
+  toggleAllVideoGroups: () => void
   addPanelFromTimeline: () => void
   bgGroupMenu: (at: { x: number; y: number }) => void
   editMix: (label: string, patch: Partial<AudioMix>, coalesce?: string) => void
@@ -237,6 +239,7 @@ export function handleTimelinePointerDown(
   if (bg) {
     if (ctx.inBottomHeader(y)) {
       if (ctx.editable && ctx.inHdrBtn(x)) ctx.addToGroup(bg)
+      else if (e.altKey) ctx.toggleAllVideoGroups()
       else ctx.toggleGroup(bg)
     } else if (x > ctx.LABEL_W) scrubAt(ctx, el, e.pointerId, x)
     return
@@ -260,11 +263,13 @@ export function handleTimelinePointerDown(
   if (ctx.inBg(y)) return ctx.bgPointerDown(e, x, y)
   if (ctx.inBgHdr(y)) {
     if (ctx.editable && ctx.inHdrBtn(x)) ctx.bgGroupMenu({ x: e.clientX - 150, y: e.clientY + 8 })
+    else if (e.altKey) ctx.toggleAllVideoGroups()
     else ctx.toggleBgGroup()
     return
   }
   if (ctx.inPanelsHdr(y)) {
     if (ctx.editable && ctx.inHdrBtn(x)) ctx.addPanelFromTimeline()
+    else if (e.altKey) ctx.toggleAllVideoGroups()
     else ctx.togglePanels()
     return
   }

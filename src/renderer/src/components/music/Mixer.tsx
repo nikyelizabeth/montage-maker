@@ -3,6 +3,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import type { MusicInsert } from '../../../../shared/audioInserts'
 import { INSTRUMENT_HOST_TRACK_TYPES, MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { Button, Select } from '../../ui'
+import { DetailsMenu } from '../../ui/DetailsMenu'
 import { InfoTip } from '../InfoTip'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
@@ -341,8 +342,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
 
 function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void; children?: React.ReactNode }): React.JSX.Element {
   return (
-    <details className="mx-menu" data-testid="mixer-menu">
-    <summary className="mx-menu-sum" aria-label={`Strip menu of ${track.name}`} title="Details, style, note, hide and pin of this strip">⋯</summary>
+    <DetailsMenu className="mx-menu" data-testid="mixer-menu" summaryLabel={`Strip menu of ${track.name}`} summaryTitle="Details, style, note, hide and pin of this strip">
     <div className="mx-tools" role="group" aria-label={`${track.name} strip tools`}>
       <button type="button" className="btn mx-fold" data-testid="mixer-fold" aria-expanded={!folded} aria-label={`${folded ? 'Show' : 'Hide'} details of ${track.name}`} title={folded ? 'Show style, routing and record input' : 'Fold style, routing and record input away'} onClick={() => toggleStripFolded(track.id)}>
         {folded ? '▸ Details' : '▾ Details'}
@@ -381,7 +381,7 @@ function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixT
       <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
       {children}
     </div>
-    </details>
+    </DetailsMenu>
   )
 }
 
@@ -544,10 +544,9 @@ function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: 
       />
       {/* The master has no mute / solo in the model: the row is kept as space so dB lines up with the strips. */}
       <GhostToggles />
-      <details className="mx-menu mx-master-menu" data-testid="mixer-master-menu">
-        <summary className="mx-menu-sum" aria-label="Master options" title="Master options: pan law">⋯</summary>
+      <DetailsMenu className="mx-menu mx-master-menu" data-testid="mixer-master-menu" summaryLabel="Master options" summaryTitle="Master options: pan law">
         <PanLawControl panLawDb={panLawDb} />
-      </details>
+      </DetailsMenu>
       <p className="mx-out mx-ghost" aria-hidden="true">{' '}</p>
     </section>
   )
@@ -639,8 +638,13 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             Narrow / wide
           </Button>
         ) : null}
-        <details className="mx-menu mx-view-menu" data-testid="mixer-view-menu">
-          <summary className="btn" aria-label="Mixer view options" title={docked ? 'Fader height, fader top and strip width' : 'Fader height and fader top'}>⋯</summary>
+        <DetailsMenu
+          className="mx-menu mx-view-menu"
+          data-testid="mixer-view-menu"
+          summaryClassName="btn"
+          summaryLabel="Mixer view options"
+          summaryTitle={docked ? 'Fader height, fader top and strip width' : 'Fader height and fader top'}
+        >
         <div className="mx-tools mx-view-tools">
         <span className="mx-height" role="group" aria-label="Mixer height">
           <button type="button" className="btn" data-testid="mixer-shorter" aria-label="Shorter faders and meters" title="Shorter minimum fader height (faders fill the panel; the panel scrolls below this height)" disabled={view.faderHeight <= FADER_HEIGHT_MIN} onClick={() => setMixerFaderHeight(view.faderHeight - FADER_HEIGHT_STEP)}>−</button>
@@ -656,7 +660,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           </button>
         ) : null}
         </div>
-        </details>
+        </DetailsMenu>
         {view.hidden.length > 0 ? (
           <span data-testid="mixer-hidden-list">
             <span className="muted small">{view.hidden.length} hidden (still playing): </span>
