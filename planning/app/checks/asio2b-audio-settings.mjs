@@ -44,7 +44,8 @@ async function keys(app) {
   const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
   const press = async (key, code, vk, shift = false) => {
-    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 })
+    // Enter needs a keyDown with text so a focused button is activated (rawKeyDown alone sends no click).
+    await send('Input.dispatchKeyEvent', key === 'Enter' ? { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, text: '\r', unmodifiedText: '\r' } : { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 })
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 })
     await wait(120)
   }
@@ -56,6 +57,16 @@ const FOCUS_INFO = `const a = document.activeElement; if (!a || a === document.b
   return { tag: a.tagName, label: (a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 40), testid: a.dataset?.testid ?? null, ring: !!ring, inDialog: !!a.closest('[data-testid="audio-setup-dialog"], .ui-dialog') }`
 const MOVED_TEXT = ['Applies to live playback', 'While a track is armed', 'Low level, fades in and out', 'Choose inputs, then connect', 'MIDI recording controls are not available yet', 'Connect explicitly. Connecting', 'Connections are remembered']
 const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'Measure round trip', 'MIDI inputs', 'MIDI outputs']
+// FIX-DAW-ASIO2c row 1: text of an InfoTip (a click pins it open; a second click closes it).
+const tipText = (app, topic) => app.ev(`const b = [...document.querySelectorAll('button.info-tip')].find((x) => x.getAttribute('aria-label') === ${JSON.stringify(`About ${topic}`)}); if (!b) return 'no tip button';
+  b.click(); await new Promise((r) => setTimeout(r, 400)); const id = b.getAttribute('aria-describedby'); const t = id ? (document.getElementById(id)?.textContent.trim() ?? 'no tip element') : 'not open';
+  b.click(); await new Promise((r) => setTimeout(r, 200)); return t`)
+// Row 5: the Measure trigger lives in the dd right after the "Round-trip latency" dt.
+const MEASURE_PLACE = `const b = document.querySelector('[data-testid="audio-measure-roundtrip"]'); const dd = b?.closest('dd'); return { dt: dd?.previousElementSibling?.textContent.trim() ?? null, rowHasValue: !!dd?.querySelector('[data-testid="audio-roundtrip"]') }`
+// Row 2: watch for any measurement start ("Measuring…" on the trigger) while the confirm is open / cancelled.
+const WATCH = `window.__mmMeasureSeen = 0; const b = document.querySelector('[data-testid="audio-measure-roundtrip"]'); window.__mmMo?.disconnect();
+  window.__mmMo = new MutationObserver(() => { if (/Measuring/.test(b.textContent)) window.__mmMeasureSeen++ }); window.__mmMo.observe(b, { childList: true, characterData: true, subtree: true }); return true`
+const CONFIRM = `const c = document.querySelector('[data-testid="audio-measure-confirm"]'); return c ? { text: c.querySelector('p')?.textContent ?? '', focus: document.activeElement?.dataset?.testid ?? null, expanded: document.querySelector('[data-testid="audio-measure-roundtrip"]').getAttribute('aria-expanded') } : null`
 
 // ---- Part 1: WASAPI in the app dialog ---------------------------------------------------------------------------------
 {
@@ -121,11 +132,32 @@ const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'Me
     check('roundtrip: an input is chosen (the measurement records input 1)', !!pickedIn, pickedIn)
     await poll(app, `const s = document.querySelector('[data-testid="audio-status"]')?.textContent ?? ''; return /^Open:/.test(s)`, 15000)
     await wait(1000)
+    // FIX-DAW-ASIO2c rows 1, 2, 5: tip names the open output, the trigger sits in the Round-trip row, opening the confirm plays nothing.
+    const tip1 = await tipText(app, 'Measure round trip')
+    check('row 1: WASAPI tip names output 1', tip1 === 'Connect output 1 to input 1 with a cable, turn monitoring off, then measure.', tip1)
+    const place1 = await app.ev(MEASURE_PLACE)
+    check('row 5: Measure is in the Round-trip latency row', place1?.dt === 'Round-trip latency' && place1.rowHasValue, place1)
+    await app.ev(WATCH)
+    const rowBefore = await app.ev(`return document.querySelector('[data-testid="audio-roundtrip"]').textContent`)
+    await poll(app, `const b = document.querySelector('[data-testid="audio-measure-roundtrip"]'); if (b.disabled) return null; b.click(); return true`, 15000)
+    await wait(1500)
+    const conf1 = await app.ev(CONFIRM)
+    // (Focus on Cancel is asserted in the keyboard step, where DevTools focus emulation makes focus real.)
+    check('row 2: "Measure round trip…" opens the confirm with the cable text', conf1?.text === 'Connect output 1 to input 1 with a cable and turn monitoring off. A short click plays on output 1.' && conf1.expanded === 'true', conf1)
+    const quiet1 = await app.ev(`return { seen: window.__mmMeasureSeen, err: !!document.querySelector('[data-testid="audio-roundtrip-error"]'), row: document.querySelector('[data-testid="audio-roundtrip"]').textContent }`)
+    check('row 2: opening the confirm measures nothing', quiet1?.seen === 0 && !quiet1.err && quiet1.row === rowBefore, quiet1)
+    await app.ev(`document.querySelector('[data-testid="audio-measure-cancel"]').click(); await new Promise((r) => setTimeout(r, 1200)); return true`)
+    const quiet2 = await app.ev(`return { open: !!document.querySelector('[data-testid="audio-measure-confirm"]'), dialog: !!document.querySelector('[data-testid="audio-setup-dialog"]'), seen: window.__mmMeasureSeen, err: !!document.querySelector('[data-testid="audio-roundtrip-error"]'), focus: document.activeElement?.dataset?.testid ?? null }`)
+    check('row 2: Cancel closes the confirm, measures nothing, focus back on the trigger', quiet2 && !quiet2.open && quiet2.dialog && quiet2.seen === 0 && !quiet2.err && quiet2.focus === 'audio-measure-roundtrip', quiet2)
     const measured = await poll(app, `const b = document.querySelector('[data-testid="audio-measure-roundtrip"]'); if (b.disabled) return null; b.click();
+      for (let i = 0; i < 20 && !document.querySelector('[data-testid="audio-measure-go"]'); i++) await new Promise((r) => setTimeout(r, 100));
+      document.querySelector('[data-testid="audio-measure-go"]').click();
       for (let i = 0; i < 60; i++) { await new Promise((r) => setTimeout(r, 250)); const e = document.querySelector('[data-testid="audio-roundtrip-error"]')?.textContent.trim(); const row = document.querySelector('[data-testid="audio-roundtrip"]')?.textContent ?? '';
         if (e) return { error: e, row }; if (/^Measured:/.test(row)) return { row } } return null`, 30000)
     // The notice text starts with its warning glyph (⚠), so compare the message after it.
     check('roundtrip: no cable -> "No loopback signal found. Connect output 1 to input 1 and try again."', (measured?.error ?? '').replace(/^\W+/, '') === 'No loopback signal found. Connect output 1 to input 1 and try again.', measured)
+    const seen = await app.ev(`return window.__mmMeasureSeen`)
+    check('row 2: the confirm\'s Measure button runs the measurement', seen > 0, seen)
     const rtLook = await app.ev(`const n = document.querySelector('[data-testid="audio-roundtrip-error"]'); return n ? { warn: n.classList.contains('ui-tone-warn'), error: n.classList.contains('ui-tone-error') } : null`)
     check('roundtrip: failure notice in warning tone, nothing stored (row still not Measured)', rtLook?.warn && !rtLook.error && !/^Measured/.test(measured?.row ?? ''), { rtLook, row: measured?.row })
     const tokens = {}
@@ -149,6 +181,12 @@ const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'Me
         const v = await visible(app, sel)
         check(`roundtrip ${t.id}: ${sel} visible`, v?.inView && v.vis === 'visible' && v.h > 0, v)
       }
+      // Row 2: the confirm open in this theme (Cancel closes it again; nothing is measured).
+      await app.ev(`document.querySelector('[data-testid="audio-measure-roundtrip"]').click(); await new Promise((r) => setTimeout(r, 500)); return true`)
+      await app.shot(path.join(shotsDir, `asio2c-confirm-${t.id}-${size}.png`))
+      const cv = await visible(app, '[data-testid="audio-measure-confirm"]')
+      check(`confirm ${t.id}: visible inside the window`, cv?.inView && cv.vis === 'visible', cv)
+      await app.ev(`document.querySelector('[data-testid="audio-measure-cancel"]')?.click(); await new Promise((r) => setTimeout(r, 300)); return true`)
       // Back to the top for the next theme's first shot: reset every scrolled ancestor of the dialog body.
       await app.ev(`for (let e = document.querySelector('[data-testid="audio-measure-roundtrip"]'); e; e = e.parentElement) e.scrollTop = 0; document.scrollingElement.scrollTop = 0; await new Promise((r) => setTimeout(r, 200)); return true`)
     }
@@ -162,6 +200,17 @@ const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'Me
       const noRing = stops.filter((s) => !s.ring)
       check('keyboard: Tab stays in the dialog', stops.every((s) => s.inDialog), stops.filter((s) => !s.inDialog).slice(0, 3))
       check('keyboard: focus visible on every stop', noRing.length === 0, { stops: stops.length, noRing: noRing.slice(0, 5) })
+      // Row 8: Tab reaches the Measure trigger and its i-tip; Enter opens the confirm; Esc closes only the confirm.
+      check('keyboard: Tab reaches "Measure round trip…" and its i-tip', stops.some((s) => s.testid === 'audio-measure-roundtrip') && stops.some((s) => s.label === 'About Measure round trip'), stops.map((s) => s.testid ?? s.label).slice(0, 40))
+      await app.ev(`document.querySelector('[data-testid="audio-measure-roundtrip"]').focus(); return true`)
+      await k.press('Enter', 'Enter', 13)
+      await wait(400)
+      const kc = await app.ev(CONFIRM)
+      check('keyboard: Enter opens the confirm (focus on Cancel)', kc?.focus === 'audio-measure-cancel', kc)
+      await k.press('Escape', 'Escape', 27)
+      await wait(400)
+      const ke = await app.ev(`return { confirm: !!document.querySelector('[data-testid="audio-measure-confirm"]'), dialog: !!document.querySelector('[data-testid="audio-setup-dialog"]'), focus: document.activeElement?.dataset?.testid ?? null }`)
+      check('keyboard: Esc closes the confirm, the dialog stays, focus back on the trigger', ke && !ke.confirm && ke.dialog && ke.focus === 'audio-measure-roundtrip', ke)
       await app.ev(`document.querySelector('[data-testid="audio-driver"]')?.focus(); return true`)
       await k.press('Escape', 'Escape', 27)
       await wait(400)
@@ -189,6 +238,23 @@ const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'Me
     const outSel = await app.ev(`const s = document.querySelector('[data-testid="audio-asio-out-channels"]'); return s ? { tag: s.tagName, shared: s.classList.contains('ui-input'), options: [...s.options].map((o) => o.textContent), value: s.value, disabled: s.disabled } : null`)
     check('asio: output channels = shared Select of stereo pairs', outSel?.tag === 'SELECT' && outSel.shared && outSel.options.join('|') === 'Output 1 / Output 2' && outSel.value === '0', outSel)
     check('asio: input channels row', /Input 1 \(first input\).*Input 2/.test(rows?.ins ?? ''), rows?.ins)
+    // FIX-DAW-ASIO2c row 1: the tip names the open pair (the preview opens the first pair: output 1).
+    const tip2 = await tipText(app, 'Measure round trip')
+    check('row 1: ASIO tip names the open pair (start 0 -> output 1)', tip2 === 'Connect output 1 to input 1 with a cable, turn monitoring off, then measure.', tip2)
+    // Row 3: Output channels in the same label-left facts list as Input channels, no wider than Buffer size.
+    const lay = await app.ev(`const s = document.querySelector('[data-testid="audio-asio-out-channels"]'); const dd = s.closest('dd'); const dl = dd?.closest('dl');
+      const dts = dl ? [...dl.querySelectorAll('dt')].map((x) => x.textContent.trim()) : []; const buf = document.querySelector('[data-testid="audio-buffer-size"]');
+      const inDd = document.querySelector('[data-testid="audio-asio-in-channels"]');
+      return { dt: dd?.previousElementSibling?.textContent.trim() ?? null, sameList: !!inDd && inDd.closest('dl') === dl, hasInDt: dts.includes('Input channels'), outW: Math.round(s.getBoundingClientRect().width), bufW: Math.round(buf.getBoundingClientRect().width),
+        outLeft: Math.round(s.getBoundingClientRect().left), inLeft: Math.round(inDd.getBoundingClientRect().left) }`)
+    check('row 3: Output channels is a label-left fact next to Input channels', lay?.dt === 'Output channels' && lay.sameList && lay.hasInDt && Math.abs(lay.outLeft - lay.inLeft) <= 2, lay)
+    check('row 3: Output channels Select no wider than Buffer size', lay && lay.outW <= lay.bufW, lay)
+    // Row 4: the disabled Select explains itself (title + i-tip).
+    const why = await app.ev(`return document.querySelector('[data-testid="audio-asio-out-channels"]').title`)
+    const whyTip = await tipText(app, 'Output channels')
+    check('row 4: disabled Output channels says "This driver has one output pair."', why === 'This driver has one output pair.' && whyTip === 'This driver has one output pair.', { why, whyTip })
+    const place2 = await app.ev(MEASURE_PLACE)
+    check('row 5: ASIO Measure is in the Round-trip latency row', place2?.dt === 'Round-trip latency' && place2.rowHasValue, place2)
     // Row 4: the fallback notice is a warning, not an error. Row 5: Use WASAPI sits after the notice, not inside the sentence.
     const fbLook = await app.ev(`const row = document.querySelector('[data-testid="audio-asio-fallback"]'); const n = row.querySelector('.ui-notice'); const b = row.querySelector('[data-testid="audio-use-wasapi"]');
       const nr = n.getBoundingClientRect(), br = b.getBoundingClientRect(); return { warn: n.classList.contains('ui-tone-warn'), error: n.classList.contains('ui-tone-error'), btnInsideNotice: n.contains(b), btnLeftOfNoticeEnd: br.left < nr.right - 1 }`)
@@ -206,6 +272,15 @@ const TIPS = ['Preview conversion quality', 'Recording buffer', 'Test tone', 'Me
       }
       await app.ev(`document.querySelector('[data-testid="audio-driver-settings"]')?.scrollIntoView({ block: 'center' }); return true`)
       await app.shot(path.join(shotsDir, `asio2b-asio-rows-${t.id}-${size}.png`))
+    }
+    // Row 6: the success state "Measured: X ms (date)" (renderer-only test-hook preview over the ASIO preview; nothing plays).
+    await app.ev(`document.querySelector('[data-testid="audio-preview-measured"]').click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+    const mrow = await app.ev(`return document.querySelector('[data-testid="audio-roundtrip"]')?.textContent ?? null`)
+    check('row 6: success row "Measured: X ms (date)"', /^Measured: [\d.]+ ms \(.+\)$/.test(mrow ?? ''), mrow)
+    for (const t of THEMES.filter((x) => ['mirage', 'light', 'hc'].includes(x.id))) {
+      await look(app, t)
+      await app.ev(`document.querySelector('[data-testid="audio-roundtrip"]')?.scrollIntoView({ block: 'center' }); return true`)
+      await app.shot(path.join(shotsDir, `asio2c-measured-${t.id}-${size}.png`))
     }
   } catch (e) { check('asio: no exception', false, String(e)) }
   await app.stop()

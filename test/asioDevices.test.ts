@@ -7,6 +7,20 @@ import { requiredVersion, validateRequest, PROTOCOL_VERSION } from '../src/share
 import { DeviceController, NO_LOOPBACK_MESSAGE, parseDeviceList, readRoundTripChunks } from '../src/main/audioDevices'
 import { asioChannelSummary, outputPairs, parseChannelNames, validOutputChannelStart, validateChoice } from '../src/shared/audioDevices'
 import { makeImpulse } from '../src/shared/audioRoundTrip'
+import { measureConfirmText, measureOutputLabel, measureTipText, roundTripErrorText } from '../src/renderer/src/components/music/roundTripText'
+
+test('FIX-DAW-ASIO2c row 1: round-trip texts name the open output (WASAPI / pair start 0 -> output 1, start 2 -> output 3)', () => {
+  assert.equal(measureOutputLabel(undefined), 'output 1')
+  assert.equal(measureOutputLabel(0), 'output 1')
+  assert.equal(measureOutputLabel(2), 'output 3')
+  assert.equal(measureTipText(0), 'Connect output 1 to input 1 with a cable, turn monitoring off, then measure.')
+  assert.equal(measureTipText(2), 'Connect output 3 to input 1 with a cable, turn monitoring off, then measure.')
+  assert.equal(measureConfirmText(0), 'Connect output 1 to input 1 with a cable and turn monitoring off. A short click plays on output 1.')
+  assert.equal(measureConfirmText(2), 'Connect output 3 to input 1 with a cable and turn monitoring off. A short click plays on output 3.')
+  assert.equal(roundTripErrorText(NO_LOOPBACK_MESSAGE, 0), NO_LOOPBACK_MESSAGE)
+  assert.equal(roundTripErrorText(NO_LOOPBACK_MESSAGE, 2), 'No loopback signal found. Connect output 3 to input 1 and try again.')
+  assert.equal(roundTripErrorText('Choose an input first.', 2), 'Choose an input first.')
+})
 
 test('§4 channel names: parsed for the open ASIO driver only, capped at 32 x 64, blank -> Channel N', () => {
   const long = 'y'.repeat(90)
