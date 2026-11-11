@@ -27,7 +27,10 @@ export function LevelMeter(p: { kind: MeterKind; db: number; hold?: number; labe
   )
 }
 
-const kindOf = (t: string): PointerKind => (t === 'touch' ? 'touch' : t === 'pen' ? 'pen' : 'mouse')
+/** Height in px of the vertical fader thumb (matches `.mu-slider.v .mu-slider-thumb` in styles.css). */
+const THUMB_H = 10
+
+const kindOf =(t: string): PointerKind => (t === 'touch' ? 'touch' : t === 'pen' ? 'pen' : 'mouse')
 
 /**
  * Keyboard-accessible slider (fader/pan). Arrow keys step, Shift is 10x, Ctrl/Cmd a fine step, Home/End jump, double-click resets,
@@ -44,7 +47,8 @@ function Slider(p: { value: number; min: number; max: number; step: number; rese
   const sampleOf = (e: React.PointerEvent): PointerSample | null => {
     const r = track.current?.getBoundingClientRect()
     if (!r || !(p.vertical ? r.height : r.width)) return null
-    const f = p.vertical ? 1 - (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width
+    // vertical: the thumb centre travels from THUMB_H/2 to height - THUMB_H/2, so the pointer maps onto that range
+    const f = p.vertical ? 1 - (e.clientY - r.top - THUMB_H / 2) / Math.max(1, r.height - THUMB_H) : (e.clientX - r.left) / r.width
     return {
       id: e.pointerId, kind: kindOf(e.pointerType), x: e.clientX, y: e.clientY, frac: Math.max(0, Math.min(1, f)),
       fine: e.ctrlKey || e.metaKey, vertical: p.vertical === true, lenPx: p.vertical ? r.height : r.width
@@ -99,7 +103,8 @@ function Slider(p: { value: number; min: number; max: number; step: number; rese
       onPointerCancel={(e) => { if (drag.current?.id === e.pointerId) drag.current = null }}
     >
       <div className="mu-slider-rail" />
-      <div className="mu-slider-thumb" style={p.vertical ? { bottom: `${frac * 100}%` } : { left: `${frac * 100}%` }} />
+      {/* vertical: the thumb travels the track minus its own height (--f, see .mu-slider.v), so it never leaves the strip */}
+      <div className="mu-slider-thumb" style={p.vertical ? ({ '--f': frac } as React.CSSProperties) : { left: `${frac * 100}%` }} />
     </div>
   )
 }

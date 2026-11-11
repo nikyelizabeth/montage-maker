@@ -905,7 +905,7 @@ h3:first-child {
 .mixer .mx-strip .mu-toggle { min-width: 18px; padding: 0 3px; }
 .mixer .mx-strip .mu-toggle.t-solo.on { background: var(--warn); }
 /* FIX-UX-DAW-CARRY-5-review F5: an active M is the same solid accent "on" fill as the track header M (not the grey selected fill + accent border, which read as a focus ring). */
-.mixer .mx-strip .mu-toggle.t-mute.on, .mixer .mx-strip .mu-toggle.t-mute.is-selected { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+.mixer .mx-strip .mu-toggle.t-mute.on, .mixer .mx-strip .mu-toggle.t-mute.is-selected { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); border-color: var(--danger); } /* owner 2026-11-10: muted = the M turns red (no yellow/accent fill) */
 /* review2 N1: a lit M/S/R/lock keeps its width (no tick glyph), so the row never reflows; the non-colour cue is an inset ring
    (aria-pressed carries the state for assistive tech). */
 .mixer .mx-strip .mu-toggle.is-selected::after, .mixer .mx-strip .mu-toggle.on::after { content: none; }
@@ -9507,7 +9507,8 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-toggle { min-width: 24px; height: 24px; padding: 0 4px; font-size: var(--font-xs); font-weight: 700; border: 1px solid var(--border); border-radius: 3px; background: var(--bg); color: var(--muted); cursor: pointer; }
 .mu-toggle:hover { background: var(--hover); }
 .mu-toggle.on { color: var(--accent-fg); border-color: transparent; }
-.mu-toggle.t-mute.on { background: var(--warn); }
+.mu-toggle.t-mute.on, .mu-toggle.t-mute.is-selected { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); border-color: var(--danger); box-shadow: none; }
+.mixer .mx-strip .mu-toggle.t-mute.on, .mixer .mx-strip .mu-toggle.t-mute.is-selected { box-shadow: none; }
 .mu-toggle.t-solo.on { background: var(--ok); }
 .mu-toggle.t-arm.on { background: var(--danger); }
 .mu-toggle.on::after { content: '\2713'; font-size: 8px; margin-left: 1px; } /* design-check-allow: intentional non-token size (icon/badge/hero text) */
@@ -9519,8 +9520,7 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-slider.v .mu-slider-rail { left: 11px; top: 4px; bottom: 4px; width: 3px; }
 .mu-slider.h .mu-slider-rail { top: 8px; left: 4px; right: 4px; height: 3px; }
 .mu-slider-thumb { position: absolute; width: 20px; height: 10px; border-radius: 3px; background: var(--accent); border: 1px solid var(--panel); }
-.mu-slider.v .mu-slider-thumb { left: 2px; transform: translateY(50%); }
-.mu-slider.h .mu-slider-thumb { top: 2px; width: 10px; height: 14px; transform: translateX(-50%); }
+.mu-slider.v .mu-slider-thumb { left: 2px; box-sizing: border-box; height: 10px; bottom: calc(var(--f, 0) * (100% - 10px)); } /* FIX-mixer-fader-alignment-overflow: thumb stays inside the track (was centred on the ends, 5px outside) */.mu-slider.h .mu-slider-thumb { top: 2px; width: 10px; height: 14px; transform: translateX(-50%); }
 .mu-meter { position: relative; background: var(--bg); border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
 .mu-meter.h { height: 10px; width: 100%; }
 .mu-meter.v { width: 8px; height: 140px; align-self: stretch; }

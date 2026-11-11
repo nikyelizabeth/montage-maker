@@ -31,7 +31,7 @@ function Strip({ s }: { s: DrawerStrip }): React.JSX.Element {
         </span>
         <span className="mixer-drawer-db">{dbText(s.db)}</span>
         {s.mute && (
-          <Button kind="ghost" selected={s.mute.on} tone="warn" aria-label={`Mute ${s.name}`} title={`Mute ${s.name} in the preview and export`} onClick={s.mute.onClick}>
+          <Button kind="ghost" className="mu-toggle t-mute" selected={s.mute.on} aria-label={`Mute ${s.name}`} title={`Mute ${s.name} (M) in the preview and export`} onClick={s.mute.onClick}>
             M
           </Button>
         )}
