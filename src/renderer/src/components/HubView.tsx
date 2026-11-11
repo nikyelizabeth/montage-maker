@@ -1,10 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { commandById } from '../../../shared/commands'
 import { RECENT_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
 import { Icon } from './icons'
 import { Button, Checkbox, IconButton, Select, Slider } from '../ui'
-import type { RecentMeta } from '../../../shared/recentMeta'
+import { RECENT_KIND_LABEL, type RecentMeta } from '../../../shared/recentMeta'
+import {
+  clearRecentTypeFilter,
+  countRecentByKind,
+  filterRecentByTypes,
+  isAllRecentTypes,
+  recentTypeFilterEmptyTitle,
+  recentTypeFilterLabel,
+  RECENT_TYPE_KINDS,
+  toggleRecentTypeFilter
+} from '../../../shared/hubRecentTypeFilter'
 import { FLAGS, hubTiles, type HubTile } from '../../../shared/startup'
 import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { greetingFor } from '../../../shared/homeGreeting'
@@ -46,9 +56,11 @@ import {
 import { showBookmarkPreviews } from '../../../shared/browser'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
+import { Popup } from './Popup'
 import { canUndoHomeLayout, setHomeLayout, undoHomeLayout, useHomeLayout } from '../store/homeLayout'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import { toggleHubFavourite, useHubFavourites } from '../store/hubFavourites'
+import { setHubRecentTypeFilter, useHubRecentTypeFilter } from '../store/hubRecentTypeFilter'
 import { toggleHubToolPin, useHubToolPins } from '../store/hubToolPins'
 import { useResumePosition } from '../store/resumePositions'
 import { useWeekEditMs } from '../store/weekEditTime'
@@ -140,11 +152,29 @@ interface Props {
   onOpenToday?: (row: TodayStepEntry) => void
 }
 
-type RecentSort = 'recent' | 'name' | 'type'
-const SORT_LABEL: Record<RecentSort, string> = { recent: 'Recent', name: 'Name', type: 'Type' }
+type RecentSort = 'recent' | 'name'
+const SORT_LABEL: Record<RecentSort, string> = { recent: 'Recent', name: 'Name' }
+
+/** Tiny SVG data-URL for type rows in the filter menu (MenuItem.picture). */
+const TYPE_ICON_PIC: Record<WorkspaceMode, string> = {
+  video:
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8a93a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h8v8H2zM10 7l4-2v6l-4-2"/></svg>'
+    ),
+  music:
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8a93a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12V3l7-1.5V10M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z"/></svg>'
+    ),
+  combined:
+    'data:image/svg+xml,' +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8a93a6" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5"/></svg>'
+    )
+}
 
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
-const extOf = (f: string): string => baseName(f).split('.').pop()?.toLowerCase() ?? ''
 const stem = (f: string): string => (/\.(montage\.)?json$/i.test(baseName(f)) ? projectNameOf(f) : baseName(f).replace(/\.[^.]+$/, ''))
 
 const DRAG_SECTION = 'application/x-mm-home-section'
@@ -844,6 +874,9 @@ export function HubView({
   const running = jobs.filter((j) => j.status === 'running').length
   const waiting = jobs.filter((j) => j.status === 'queued' || j.status === 'paused').length
   const [sort, setSort] = useState<RecentSort>('recent')
+  const [typeMenuOpen, setTypeMenuOpen] = useState(false)
+  const typeFilterBtn = useRef<HTMLButtonElement>(null)
+  const typeFilterInside = useRef([typeFilterBtn]).current
   const [bmMenu, setBmMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [bmRename, setBmRename] = useState<{ id: string; value: string; fallback: string } | null>(null)
   const browserLocked = useBrowserLocked()
@@ -857,12 +890,34 @@ export function HubView({
   const hidden = useHomeHidden(userName)
   const libraryCandidates = useHomeLibraryCandidates(userName, recent)
   const favs = useHubFavourites(userName)
+  const typeFilter = useHubRecentTypeFilter(userName)
   const toolPins = useHubToolPins(userName)
   const [onlyFavs, setOnlyFavs] = useState(false)
   const locked = lockedFiles instanceof Set ? lockedFiles : new Set(lockedFiles ?? [])
-  const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : sort === 'type' ? [...files].sort((a, b) => extOf(a).localeCompare(extOf(b)) || stem(a).localeCompare(stem(b))) : [...files]
-  const ordered = favouritesFirst(sorted, favs)
+  const typeCounts = countRecentByKind(files, recentMeta)
+  const sorted = sort === 'name' ? [...files].sort((a, b) => stem(a).localeCompare(stem(b))) : [...files]
+  const typed = filterRecentByTypes(sorted, recentMeta, typeFilter)
+  const ordered = favouritesFirst(typed, favs)
   const shown = onlyFavs ? ordered.filter((f) => favs.includes(f)) : ordered
+  const typeFilterActive = !isAllRecentTypes(typeFilter)
+  const typeFilterEmpty = typeFilterActive && typed.length === 0
+  const typeAnchor = useCallback(() => {
+    const r = typeFilterBtn.current?.getBoundingClientRect()
+    return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : { left: 0, top: 0, width: 0, height: 0 }
+  }, [])
+  const typeMenuItems: MenuItem[] = [
+    {
+      label: 'All types',
+      checked: !typeFilterActive,
+      onSelect: () => setHubRecentTypeFilter(userName, clearRecentTypeFilter())
+    },
+    ...RECENT_TYPE_KINDS.map((k) => ({
+      label: `${RECENT_KIND_LABEL[k]} (${typeCounts[k]})`,
+      checked: typeFilter.includes(k),
+      picture: TYPE_ICON_PIC[k],
+      onSelect: () => setHubRecentTypeFilter(userName, toggleRecentTypeFilter(typeFilter, k))
+    }))
+  ]
   const layout = useHomeLayout(userName)
   const customizing = useHomeCustomizing()
   const place = (id: HomeSectionId): React.CSSProperties => ({ order: layout.order.indexOf(id), display: layout.hidden.includes(id) ? 'none' : undefined })
@@ -1035,14 +1090,35 @@ export function HubView({
         <section className="hub-section" aria-label="Recent projects" style={place('recent')}>
           <div className="hub-section-head">
             <h2>Recent projects</h2>
-            {files.length > 1 && (
-              <div className="hub-sort" role="group" aria-label="Sort recent projects">
-                <span className="muted small">Sort</span>
-                {(['recent', 'name', 'type'] as const).map((s) => (
-                  <Button key={s} selected={sort === s} data-hub-sort={s} onClick={() => setSort(s)}>
-                    {SORT_LABEL[s]}
-                  </Button>
-                ))}
+            {files.length > 0 && (
+              <div className="hub-sort" role="group" aria-label="Sort and filter recent projects">
+                {files.length > 1 && (
+                  <>
+                    <span className="muted small">Sort</span>
+                    {(['recent', 'name'] as const).map((s) => (
+                      <Button key={s} selected={sort === s} data-hub-sort={s} onClick={() => setSort(s)}>
+                        {SORT_LABEL[s]}
+                      </Button>
+                    ))}
+                  </>
+                )}
+                <Button
+                  ref={typeFilterBtn}
+                  selected={typeFilterActive || typeMenuOpen}
+                  data-hub="recent-type-filter"
+                  aria-haspopup="menu"
+                  aria-expanded={typeMenuOpen}
+                  title="Filter recent projects by type"
+                  onClick={() => setTypeMenuOpen((v) => !v)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown' && !typeMenuOpen) {
+                      e.preventDefault()
+                      setTypeMenuOpen(true)
+                    }
+                  }}
+                >
+                  {recentTypeFilterLabel(typeFilter)}
+                </Button>
                 <Button selected={onlyFavs} data-hub="favourites-filter" title="Show only favourites" onClick={() => setOnlyFavs((v) => !v)}>
                   ★ Favourites
                 </Button>
@@ -1051,6 +1127,13 @@ export function HubView({
           </div>
           {files.length === 0 ? (
             <EmptyState model={RECENT_EMPTY} compact handlers={{ new: () => onCommand('file.new'), open: () => onCommand('file.open') }} />
+          ) : typeFilterEmpty ? (
+            <div className="hub-recent-type-empty" data-hub="recent-type-empty">
+              <p className="muted">{recentTypeFilterEmptyTitle(typeFilter)}</p>
+              <Button kind="primary" data-hub="recent-type-show-all" onClick={() => setHubRecentTypeFilter(userName, clearRecentTypeFilter())}>
+                Show all types
+              </Button>
+            </div>
           ) : (
             <ul className="hub-recent">
               {shown.map((f) => {
@@ -1085,6 +1168,15 @@ export function HubView({
                 )
               })}
             </ul>
+          )}
+          {typeMenuOpen && (
+            <Popup
+              anchor={typeAnchor}
+              items={typeMenuItems}
+              ariaLabel="Filter by type"
+              onClose={() => setTypeMenuOpen(false)}
+              insideRefs={typeFilterInside}
+            />
           )}
         </section>
         <section className="hub-section" aria-label="Tools" style={place('tools')}>
