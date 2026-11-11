@@ -2,10 +2,10 @@
 
 **Status:** research (2026-11-10). Feeds a later version plan; **not** an implementation green light.  
 **Detail notes:** `planning/research/recognition/`  
-**Report:** `planning/reports/RESEARCH-recognition-packs-models-licensing.md`  
-**Existing engine:** CLIP ViT-B/32 int8 via `onnxruntime-web` in the index worker (`src/shared/models.ts`, `src/main/index/*`); tags are plain strings today (no confidence / origin). Model key `id@revision#v{vocabulary}` is the pack hook.
+**Reports:** `planning/reports/RESEARCH-recognition-packs-models-licensing.md`, `planning/reports/RESEARCH-media-ai-packs-audio-video-models.md`  
+**Existing engine:** CLIP ViT-B/32 int8 via `onnxruntime-web` in the index worker (`src/shared/models.ts`, `src/main/index/*`); tags are plain strings today (no confidence / origin). Model key `id@revision#v{vocabulary}` is the pack hook. llama.cpp-style native pins already exist in `models.ts` (reuse for whisper.cpp if chosen).
 
-Lane C verified hub cards, trees, and licence texts. **No weight downloads.** SHA-256 = HF LFS content digests at pins. Lane B measures RAM/VRAM and ORT feasibility. This is **not legal advice**.
+Lane C verified hub cards, trees, and licence texts. **No weight downloads.** SHA-256 = HF LFS content digests at pins (or Git LFS pointers where noted). Lane B measures RAM/VRAM and ORT / native feasibility. This is **not legal advice**.
 
 ## Comparison table
 
@@ -17,8 +17,31 @@ Lane C verified hub cards, trees, and licence texts. **No weight downloads.** SH
 | **DINOv2** base | **OK commercial** (Apache-2.0 **at pin**; was CC-BY-NC); on-demand | ~346 MB / **~91 MB** quant | onnx-community | Yes | Optional | Vision similarity / near-dup |
 | **PP-OCRv5** server rec (+ det + ori) | **OK commercial** (Apache-2.0); on-demand | **~179 MB** paddle stack; official ONNX ~85+88 MB | Official `*_onnx` repos | Yes | Optional | Dedicated OCR |
 | **SAM2** hiera-small | **OK commercial** (Apache-2.0); on-demand | ~184 MB; quant ONNX ~70 MB class | onnx-community split; video memory hard | Image maybe | Preferred for video | Masks |
-| **ViT** base-patch16-224 | Apache weights; **ImageNet data terms → legal packet** | ~346 MB | onnx-community | Yes | Optional | Closed ImageNet labels (**redundant**) |
+| **ViT** base-patch16-224 | Apache weights; **excluded** (redundant + ImageNet terms) | ~346 MB | onnx-community | Yes | Optional | Closed ImageNet labels |
+| **Whisper** base | **OK commercial** (MIT/Apache-2.0); on-demand | **~77 MB** ONNX quant (or whisper.cpp ggml) | onnx-community; whisper.cpp alt | Yes | Optional | Speech-to-text captions / search |
+| **Silero VAD** | **OK commercial** (MIT); on-demand | **~2.3 MB** ONNX | Official / deepghs | Yes | No | Speech regions; trim; duck |
+| **HTDemucs** | **not OK** (research-only weights; code MIT) | ~84 MB | No (PyTorch) | Maybe | Preferred | Stem separation — **excluded** |
+| **Basic Pitch** | **OK commercial** (Apache-2.0); on-demand | **~0.2 MB** ONNX | Official in-repo | Yes | No | Audio → MIDI |
+| **Beat This!** | **OK commercial** (MIT); on-demand; no madmom DBN | ~8–78 MB ckpt | Convert in Lane B | small: yes | final: preferred | Beat / downbeat |
+| **CLAP** LAION htsat-unfused | **OK commercial** (Apache-2.0); on-demand | ~615 MB fp / **~161 MB** quant ONNX | Xenova towers | Yes (quant) | Optional | Text↔audio sound-library search |
+| **MS-CLAP** | MS-PL — **avoid as default** | ~690 MB (2023) | No first-party | Maybe | Preferred | Same job; prefer LAION |
+| **TransNetV2** | **OK commercial** (MIT); on-demand | **~31 MB** ONNX | edgetools / elya5 | Yes | Optional | Shot / scene cuts |
+| **BiRefNet** | **OK commercial** (MIT); on-demand | ~444 MB | Convert in Lane B | Marginal | Preferred | Background removal / matting |
+| **Depth Anything V2 Small** | **OK commercial** (Apache-2.0); on-demand | ~99 MB / **~27 MB** quant | onnx-community | Yes (quant) | Optional | Monocular depth (**Small only**) |
+| **RIFE** v4.9 | **OK commercial** (MIT); on-demand | **~21 MB** ONNX | edgetools | Slow | Preferred | Frame interpolation / slow-mo |
+| **Real-ESRGAN** x4 | **OK commercial** (BSD-3); legal-packet note; on-demand | **~67 MB** | ncnn / convert | Slow | Preferred | Upscaling |
+| **YuNet** | **OK commercial** (MIT); on-demand | **~227 KB** | OpenCV Zoo | Yes | No | Face **detection** only (reframe) |
 | *Current CLIP* (shipped path) | MIT (Xenova card path) | ~154 MB quant | Yes (in product) | Yes | No | Search + tags (baseline) |
+
+## Pack list (owner 2026-11-10)
+
+| Pack | Models | Notes |
+|---|---|---|
+| **Phase 1 core** | SigLIP + PP-OCRv5 + taxonomy packs + **Whisper base** + **Silero VAD** | Vision + speech foundation |
+| **Music pack** | Basic Pitch + Beat This! + CLAP (LAION) | **No** HTDemucs until commercial weights exist |
+| **Video editing pack** | TransNetV2 + BiRefNet + Depth Anything V2 **Small** + RIFE + Real-ESRGAN + YuNet (detect only) | Heavy models stay on-demand |
+| **Objects & Masks** (later phase) | Grounding DINO + SAM 2 | After core tags/OCR; see prior research |
+| **Excluded** | Google ViT, RMBG, pyannote (gated), face-identity, Depth V2 Base/Large, HTDemucs weights | See `planning/research/recognition/models/excluded-audio-video.md` |
 
 ## Recommended minimal set
 
@@ -26,21 +49,56 @@ Avoid duplicates; prefer models that fit the current worker architecture.
 
 1. **SigLIP (quant ONNX)** — primary embed + zero-shot for packs. **Replaces CLIP** for new indexes (full re-embed on cutover). Keep CLIP until SigLIP parity is measured (Lane B).
 2. **PP-OCRv5 server stack** (det + rec + doc ori) — poster/stage/signage text for Music and event libraries; named-artist-safe path.
-3. **Label/taxonomy packs only** (no weights) for Music, Automotive, Wildlife, Fashion, Sports — prompts + metadata rules over SigLIP.
+3. **Whisper base (ONNX quant or whisper.cpp)** + **Silero VAD** — captions and speech search; VAD gates Whisper and ducking.
+4. **Label/taxonomy packs only** (no weights) for Music, Automotive, Wildlife, Fashion, Sports — prompts + metadata rules over SigLIP.
 
 **Defer**
 
 | Model | Why |
 |---|---|
-| Florence-2 | Captions valuable later; ORT generation + `trust_remote_code` complexity; OCR covered by PP-OCR |
+| Florence-2 | Captions valuable later; ORT generation + `trust_remote_code` complexity; OCR covered by PP-OCR; speech covered by Whisper |
 | DINOv2 | Overlaps SigLIP image similarity unless measured near-dup win |
-| ViT ImageNet | Redundant; ImageNet comfort risk |
-| Grounding DINO + SAM2 | Localisation/masks packs after core tags/OCR ship |
+| ViT ImageNet | Redundant; ImageNet comfort risk; owner exclude |
+| Grounding DINO + SAM2 | Objects & Masks pack after core |
+| Music / Video editing pack models | Optional packs after Phase 1 measures (except licence-blocked HTDemucs) |
 
 **SigLIP vs CLIP:** Prefer SigLIP as the long-term default; do not run both for the same library index.  
 **DINOv2 vs SigLIP:** Skip DINOv2 initially.  
-**Florence vs PP-OCR:** PP-OCR for text; Florence only if captions become a product requirement.  
-**ViT:** Do not ship.
+**Florence vs PP-OCR:** PP-OCR for text; Florence only if image captions become a product requirement.  
+**Whisper size:** base multilingual default; distil-large-v3 / small.en optional after measure.  
+**ViT / RMBG / pyannote / face-id / HTDemucs weights:** Do not ship.
+
+## Audio & video packs
+
+Shared Recognition Engine rules still apply: pinned + hashed files, approved-models list, **local only**, never bundled in public builds until approved.
+
+### Whole-library indexing vs on-demand
+
+| When user enables… | May run during whole-library / incremental index | On-demand only (per clip / export / tool) |
+|---|---|---|
+| Phase 1 core (vision) | SigLIP embed + optional PP-OCR on stills/keyframes | — |
+| Phase 1 core (speech) | Silero VAD scan; Whisper on **speechy** segments only | Interactive re-transcribe |
+| Music pack | CLAP embed for **sound-library** audio | Basic Pitch MIDI; Beat This! grid; (no Demucs) |
+| Video editing pack | TransNetV2 shot list; optional YuNet face boxes for reframe helpers | BiRefNet; Depth Small; RIFE; Real-ESRGAN |
+| Objects & Masks | — (deferred) | Grounding DINO + SAM2 when that pack ships |
+
+Protected / locked media: **never indexed** (existing security rule).
+
+### Music pack detail
+
+- **CLAP (LAION + Xenova quant)** — text query over SFX/music beds (parallel to SigLIP for images). Prefer over Microsoft MS-CLAP (MS-PL).
+- **Basic Pitch** — instrument-agnostic audio→MIDI for Music Studio.
+- **Beat This!** — beat/downbeat without madmom DBN (keeps MIT path). Prefer `small0` if quality allows.
+- **HTDemucs** — documented as **not OK**; feature stays deferred until a commercially licensed stem model exists.
+
+### Video editing pack detail
+
+- **TransNetV2** — auto scene cuts / chapters.
+- **BiRefNet** — matting (replacement for excluded RMBG).
+- **Depth Anything V2 Small only** — Base/Large are CC-BY-NC.
+- **RIFE** — slow motion / frame insert in export.
+- **Real-ESRGAN** — upscale; BSD-3 + legal-packet note on training-data Qs.
+- **YuNet** — face **boxes** for auto-reframe only; never identity.
 
 ## Pack architecture
 
@@ -106,14 +164,17 @@ Per owner guidance:
 
 ## Open questions (owner / legal packet)
 
-1. Accept ImageNet-trained ViT risk or permanently exclude (research recommends exclude).
+1. Accept ImageNet-trained ViT risk or permanently exclude (research recommends exclude; owner already excludes from packs).
 2. SigLIP cutover: hard replace CLIP vs dual-run migration window.
-3. OCR runtime: allow `onnxruntime-node` / DirectML for PP-OCR if WASM fails (architecture touch → gate if new process).
-4. Florence captions: product need vs defer.
-5. Attribution copy for Google / Microsoft / Meta / IDEA-Research / PaddlePaddle on the licences screen.
+3. OCR / Whisper runtime: allow `onnxruntime-node` / DirectML / whisper.cpp native if WASM fails (architecture touch → gate if new process).
+4. Florence captions: product need vs defer (speech captions covered by Whisper).
+5. Attribution copy for Google / Microsoft / Meta / IDEA-Research / PaddlePaddle / OpenAI / Silero / Spotify / JKU / LAION / OpenCV Zoo / hzwer / xinntao on the licences screen.
 6. Whether taxonomy packs may ship small **licensed** reference embeddings (catalog) under their own terms.
 7. Approved-models list ownership (release engineering vs docs).
+8. Real-ESRGAN training-data / unanswered author threads (#1015/#1016) — keep on-demand + legal packet.
+9. Beat This! training-corpus provenance vs MIT weights (upstream assessment note).
+10. Future commercial stem-separation substitute for HTDemucs (purchase or alternate checkpoint).
 
 ## Codex decision (safest)
 
-Minimal product direction without waiting: **SigLIP + PP-OCR + taxonomy packs**; everything else deferred; no face celebrity DB; no public bundling; legal packet gets the table above. No purchases or sign-ups required for these hubs.
+Phase 1 without waiting: **SigLIP + PP-OCR + Whisper base + Silero VAD + taxonomy packs**. Music/Video packs are optional on-demand after Lane B eval for every verdict that is not **not OK**. Never ship ViT, RMBG, pyannote, face-identity, Depth V2 Base/Large, or HTDemucs weights. Prefer LAION CLAP over MS-CLAP. No face celebrity DB; no public bundling; no purchases or gated sign-ins.
