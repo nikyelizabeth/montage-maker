@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-11T12:00 by claude-opus)
-Last commit: e02e026b (before this task)
-Done: cp1-cp7 (code + harness 107/107 at 1366x768 and 1440x900; committing now)
-Next action: cp8 help page docs/help/music/devices.md + images, then cp9 report, full npm test, MAP, final commit.
+﻿## STATE (updated 2026-11-11T13:00 by claude-opus)
+Last commit: 5869f4ba FIX-DAW-ASIO2c-settings-audio-review cp1-7 (+ final help/report commit)
+Done: cp1-cp9
+Next action: none (task done; leftovers in planning/queue-hold/3513ba1b-POLISH-roundtrip-loopback-shot.md)
 Failing: none
-Files in progress (uncommitted): AudioDeviceSetup.tsx, roundTripText.ts, ui/Popup.tsx, styles.css (.mu-audio-*), test/asioDevices.test.ts, asio2b-audio-settings.mjs, shots
+Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-DAW-ASIO2c-settings-audio-review

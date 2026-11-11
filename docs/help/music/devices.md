@@ -24,7 +24,8 @@ The setup window keeps explanations out of the way: point at (or Tab to) the sma
 
 - **Input device**: the input is listed only; monitoring is off, nothing from the input is played back (point at the field or at the **Input** meter for this hint).
 - **Test tone** (i): low level, fades in and out, stops by itself after 3 seconds.
-- **Measure round trip…** (i): connect output 1 to input 1 with a cable, turn monitoring off, then measure.
+- **Measure round trip…** (i): connect output 1 to input 1 with a cable, turn monitoring off, then measure. With ASIO and another output pair chosen, the text names that pair's first output (for example "output 3").
+- **Output channels** (i, ASIO only): shown when the driver has one output pair, so the list cannot be changed.
 - **Preview conversion quality** (i) and **Recording buffer** (i): see the sections above and below.
 - **MIDI inputs** (i): choose inputs, then connect explicitly. Connecting does not start recording. Missing or interrupted inputs stay disconnected until you reconnect them. MIDI recording controls are not available yet; input activity alone never creates a recording.
 - **MIDI outputs** (i): connect explicitly. Connecting, disconnecting or stopping playback releases sustain and silences all 16 channels on these outputs; use dedicated ports for this project. Connections are remembered but never reopened automatically. Track routing and MIDI recording controls are not available yet.
@@ -38,14 +39,19 @@ Notices such as "does not offer a 512-frame buffer; using 480 frames. Your saved
 Drivers report their own input and output latency, and they often report less than the real delay. You can measure the real delay once per device and setting, and new recordings are then lined up with your measurement instead of the driver's figure:
 
 1. Choose the output device and an **Input device** in **Audio device setup…**.
-2. Connect output 1 of your interface to input 1 with a cable, and turn direct/input monitoring off.
-3. Click **Measure round trip…**. The app plays one short click on outputs 1 and 2 and listens on input 1 for about a second.
+2. Connect output 1 of your interface to input 1 with a cable, and turn direct/input monitoring off. With ASIO, the click plays on the **Output channels** pair you chose: for the pair starting at output 3, connect output 3 to input 1 (the texts in the window name the right output).
+3. Click **Measure round trip…** next to the **Round-trip latency** value. A small confirm opens first and nothing plays yet: "Connect output 1 to input 1 with a cable and turn monitoring off. A short click plays on output 1." Click **Measure** to play one short click on the open output pair and listen on input 1 for about a second. **Cancel** or Esc closes the confirm without playing anything. By keyboard: Tab to **Measure round trip…**, Enter opens the confirm (focus starts on Cancel), Esc closes it.
 
-**Round-trip latency** then reads **Measured: X ms (date)**. The measurement is kept in your profile for this driver, buffer size and sample rate; change one of them and measure again. Without a measurement the row shows the driver's figure as **Reported: X ms**, or **not measured** when the driver reports nothing.
+   ![The confirm before measuring: cable instruction, Measure and Cancel](images/round-trip-confirm.png)
+
+**Round-trip latency** then reads **Measured: X ms (date)**.
+
+![Round-trip latency after a measurement: Measured: X ms (date) (test preview of an ASIO driver)](images/round-trip-measured.png)
+ The measurement is kept in your profile for this driver, buffer size and sample rate; change one of them and measure again. Without a measurement the row shows the driver's figure as **Reported: X ms**, or **not measured** when the driver reports nothing.
 
 The Record panel's latency line shows the same choice: **Measured round trip X ms** when a measurement exists for the open driver, buffer size and sample rate (takes are moved earlier by exactly that), otherwise **Reported latency in … ms + out … ms**. It updates when you change the device or measure again.
 
-If no clear click comes back you see **No loopback signal found. Connect output 1 to input 1 and try again.** and nothing is saved. Measuring is not possible while a take is recording.
+If no clear click comes back you see **No loopback signal found. Connect output 1 to input 1 and try again.** (with ASIO, the output of the open pair) and nothing is saved. Measuring is not possible while a take is recording.
 
 ![Round-trip latency with Measure round trip… and the no-loopback notice (no cable connected)](images/round-trip-no-loopback.png)
 
@@ -71,7 +77,7 @@ No dedicated device-setup shortcut is registered. Use the working menu/control; 
 
 Windows WASAPI has recorded service tests. ASIO is not enabled in the builds you can install: the **Driver** list shows ASIO as "not available in this build". In internal test builds only (until the Steinberg ASIO agreement is countersigned), ASIO adds:
 - one ASIO driver for both input and output; buffer sizes and sample rates are the ones the driver reports once it is open;
-- **Output channels** lists the open driver's outputs in stereo pairs (for example "Line 3 / Line 4"); the mix plays on the pair you choose (the first pair by default), and the choice is saved. **Input channels** shows the input names: all inputs are open and the first input is the recording default;
+- **Output channels** lists the open driver's outputs in stereo pairs (for example "Line 3 / Line 4"); the mix plays on the pair you choose (the first pair by default), and the choice is saved. With only one pair the list is greyed out and its **i** says "This driver has one output pair." **Input channels** shows the input names: all inputs are open and the first input is the recording default;
 - **Driver settings…** opens the driver's own settings window; the device is read again when you close it;
 - if the driver fails to open (for example another application is using it) or disappears, the app switches to WASAPI (shared) and says so. ASIO stays your saved choice and is tried again next time; **Use WASAPI** switches for good. A driver that stops the audio engine is not loaded again until you restart the app.
 - when the driver resets itself (you changed its buffer or rate, or its clock changed), playback stops and the device is opened again with the new setting.
