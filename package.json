@@ -65,6 +65,8 @@
     "perf:arch:measure": "node planning/app/checks/arch-audit-perf-baseline.mjs",
     "bench:distsize": "node scripts/bench/dist-size.mjs",
     "bench:coldstart": "node scripts/bench/coldstart.mjs",
+    "codec:audit": "node planning/app/checks/codec-audit.mjs",
+    "codec:bench": "node planning/app/checks/codec-bench.mjs",
     "deps:outdated": "npm outdated --json || exit 0",
     "health:metrics": "node scripts/health/metrics.mjs",
     "health:check": "node scripts/health/check.mjs",

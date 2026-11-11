@@ -1,0 +1,64 @@
+{
+  "meta": {
+    "generated": "2026-11-11T00:12:08.036Z",
+    "set": "audio",
+    "size": null,
+    "fps": 30,
+    "seconds": 60,
+    "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "threads": 20,
+    "source": "sine 220+331 Hz + pink noise, 48k stereo f32"
+  },
+  "results": [
+    {
+      "label": "AAC (FFmpeg native) 320k",
+      "ok": true,
+      "encodeMs": 4265,
+      "bytes": 1743507,
+      "kbps": 232
+    },
+    {
+      "label": "Opus libopus 192k",
+      "ok": true,
+      "encodeMs": 627,
+      "bytes": 1116194,
+      "kbps": 149
+    },
+    {
+      "label": "FLAC level 5",
+      "ok": true,
+      "encodeMs": 215,
+      "bytes": 5700187,
+      "kbps": 760
+    },
+    {
+      "label": "MP3 libmp3lame 320k",
+      "ok": true,
+      "encodeMs": 601,
+      "bytes": 2401965,
+      "kbps": 320
+    },
+    {
+      "label": "AC-3 640k",
+      "ok": true,
+      "encodeMs": 251,
+      "bytes": 4800000,
+      "kbps": 640
+    },
+    {
+      "label": "WAV PCM 24-bit",
+      "ok": true,
+      "encodeMs": 153,
+      "bytes": 17280102,
+      "kbps": 2304
+    },
+    {
+      "label": "Opus in MP4 (non-standard profile, playback compat untested)",
+      "ok": true,
+      "encodeMs": 627,
+      "bytes": 1121226,
+      "kbps": 149
+    }
+  ]
+}
