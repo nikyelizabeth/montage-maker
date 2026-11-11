@@ -51,6 +51,7 @@
     "qb:pro3": "node --import ./test/ts-hooks.mjs --test --test-timeout=120000 planning/app/checks/qb-pro-readiness-3.test.ts",
     "soak:rt:legacy": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60 legacy",
     "dist": "node scripts/dist.mjs dev",
+    "dist:public-safe": "node scripts/dist.mjs dev --profile=public-safe",
     "dist:stable": "node scripts/dist.mjs stable",
     "devbuild": "node scripts/devbuild/index.mjs",
     "lint:boundaries": "node scripts/check-boundaries.mjs",

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-10T23:30 by claude-opus)
-Last commit: (cp2 commit, this one) real public-safe FFmpeg binary; cp1 = c4bd5221
-Done: cp1, cp2 (build ok, ffmpeg:audit PASS 20 encoders, compliance:manifest PASS, publicSafeMontage vs vendor/ffmpeg-public-safe 4/4)
-Next action: cp3 — MM_BUILD_PROFILE=public-safe packaging via scripts/dist.mjs (dev identity, no upload), audit resources/ffmpeg, no ffmpeg-static inside
+Last commit: (cp3 commit, this one) public-safe package check; cp1 = c4bd5221, cp2 = cba4fb88
+Done: cp1, cp2 (build ok, ffmpeg:audit PASS 20 encoders, compliance:manifest PASS, publicSafeMontage vs vendor/ffmpeg-public-safe 4/4), cp3 (npm run dist:public-safe exit 0, shipped ffmpeg audit PASS, no static binaries, baked public-safe)
+Next action: cp4 — full npm test + npm run build (also restores the private out/ bundle), MAP check, report, qa-engineer (sonnet)
 Failing: none
 Files in progress (uncommitted): none
 

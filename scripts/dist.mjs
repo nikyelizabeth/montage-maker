@@ -39,6 +39,16 @@ if (sign && (!process.env.CSC_LINK || !process.env.CSC_KEY_PASSWORD || !process.
 // Private-dev shares stable identity (appId/productName/user data) so MM_CHANNEL=stable.
 const channel = mode === 'dev' ? 'dev' : 'stable'
 const env = { ...process.env, MM_CHANNEL: channel }
+// `--profile=public-safe` = MM_BUILD_PROFILE=public-safe for this build (electron-vite bakes it; see below).
+const profileArg = process.argv.find((a) => a.startsWith('--profile='))
+if (profileArg) {
+  const p = profileArg.slice('--profile='.length)
+  if (p !== 'public-safe' && p !== 'private') {
+    console.error(`unknown ${profileArg} (use public-safe or private). Nothing was built.`)
+    process.exit(1)
+  }
+  env.MM_BUILD_PROFILE = p
+}
 if (mode === 'private-dev') {
   env.MM_DEVBUILD_VERSION = privateDevVersion
   if (process.env.MM_DEVBUILD_SHA) env.MM_DEVBUILD_SHA = process.env.MM_DEVBUILD_SHA
@@ -96,7 +106,7 @@ run('node scripts/check-no-tokens.mjs out package.json')
 // package.json "build" unchanged. public-safe: ships vendor/ffmpeg-public-safe (must exist and pass the encoder audit),
 // leaves out the ffmpeg-static/ffprobe-static binaries, and the profile is baked into the bundle (electron.vite.config
 // define __MM_BUILD_PROFILE__) so the packaged app needs no env var. Packaging stops on any failure.
-const profile = distProfile(process.env)
+const profile = distProfile(env)
 let configArg = ''
 if (profile === 'public-safe') {
   const dir = ffmpegDirFor(profile)
