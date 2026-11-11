@@ -258,6 +258,14 @@ export function losslessTempArgs(profile: BuildProfileId = resolveBuildProfile()
  */
 export const segmentExt = (profile: BuildProfileId = resolveBuildProfile()): '.mp4' | '.mov' => (profile === 'public-safe' ? '.mov' : '.mp4')
 
+/**
+ * Rough bits per output pixel of a segment, for the export's disk check (`estimateBytes`): x264 CRF 18 ≈ 0.12 (as
+ * before). Public-safe FFV1 is lossless, so it is sized near raw: 8 of raw 4:2:0's 12 bits (10 for 10-bit HDR), so
+ * a public-safe export never starts on a disk its segments would fill.
+ */
+export const segmentBitsPerPixel = (hdr?: HdrSettings | null, profile: BuildProfileId = resolveBuildProfile()): number =>
+  profile === 'public-safe' ? (hdr ? 10 : 8) : 0.12
+
 /** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. Public-safe: FFV1 (lossless, CPU). */
 export function segmentEncodeArgs(e: EncoderRef, threads: number, hdr?: HdrSettings | null, profile: BuildProfileId = resolveBuildProfile()): EncodeArgs {
   if (profile === 'public-safe') return { pre: [], filterSuffix: '', codec: ffv1SegmentCodec(threads, hdr) }

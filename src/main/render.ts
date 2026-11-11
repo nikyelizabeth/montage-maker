@@ -4,7 +4,7 @@ import { mkdir, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/pro
 import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { chapterMetadata } from '../shared/montage/markers'
-import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, losslessTempArgs, PROBE_NAMES, segmentCacheTag, segmentEncodeArgs, segmentExt, shortReason, withSuffix } from './encoders'
+import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, losslessTempArgs, PROBE_NAMES, segmentCacheTag, segmentBitsPerPixel, segmentEncodeArgs, segmentExt, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, resolveBuildProfile, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
 import { encoderMaxSide } from '../shared/outputLimits'
@@ -1393,11 +1393,12 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
   const pixelsPerSecond = W * H * s.fps
   const output = estimateOutputBytes(formatOf(s), s.quality ?? 'standard', W, H, s.fps, arrangement.duration, true, exportAudio(s))
   let work = 0
+  const bpp = segmentBitsPerPixel(hdrOf(s))
   for (const scene of arrangement.scenes) {
     const laneSeconds = scene.panels.reduce((n, p) => n + p.length, 0)
-    work += ((laneSeconds * pixelsPerSecond * 0.12) / 8 / Math.max(1, scene.panels.length)) * 2
+    work += ((laneSeconds * pixelsPerSecond * bpp) / 8 / Math.max(1, scene.panels.length)) * 2
     // A media background: one full-size segment of the scene (twice when joined from pieces).
-    if (scene.bg?.length && !singleColorBackground(scene)) work += ((scene.duration * pixelsPerSecond * 0.12) / 8) * (scene.bg.length > 1 ? 2 : 1) * (scene.bgLayers?.length ?? 1)
+    if (scene.bg?.length && !singleColorBackground(scene)) work += ((scene.duration * pixelsPerSecond * bpp) / 8) * (scene.bg.length > 1 ? 2 : 1) * (scene.bgLayers?.length ?? 1)
   }
   // Scene composites are kept in the cache too.
   if (arrangement.scenes.length > 1) work += output

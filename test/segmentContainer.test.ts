@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { segmentCacheTag, segmentEncodeArgs, segmentExt } from '../src/main/encoderArgs'
+import { segmentBitsPerPixel, segmentCacheTag, segmentEncodeArgs, segmentExt } from '../src/main/encoderArgs'
 import { CPU_ENCODER } from '../src/shared/perf'
 import type { HdrSettings } from '../src/shared/color'
 
@@ -26,6 +26,8 @@ test('private: segment container, args and cache tag unchanged', () => {
   })
   assert.equal(segmentEncodeArgs(nvenc, 4, null, 'private').codec[1], 'h264_nvenc')
   assert.equal(segmentCacheTag(CPU_ENCODER, null, 'private'), '')
+  assert.equal(segmentBitsPerPixel(null, 'private'), 0.12)
+  assert.equal(segmentBitsPerPixel(hdr, 'private'), 0.12)
   assert.ok(segmentCacheTag(nvenc, null, 'private').startsWith('nvenc|'))
   // The default (no env var, private build) is the private profile.
   if (!process.env.MM_BUILD_PROFILE) {
@@ -47,6 +49,8 @@ test('public-safe: FFV1 in .mov for every encoder, own cache tag', () => {
     assert.ok(segmentCacheTag(e, hdr, 'public-safe').startsWith('ffv1|'))
   }
   assert.notEqual(segmentCacheTag(CPU_ENCODER, hdr, 'public-safe'), segmentCacheTag(CPU_ENCODER, hdr, 'private'))
+  assert.equal(segmentBitsPerPixel(null, 'public-safe'), 8)
+  assert.equal(segmentBitsPerPixel(hdr, 'public-safe'), 10)
 })
 
 test('every segment/background/lane/chunk path uses segmentExt (no hard-coded .mp4 left)', () => {
@@ -70,6 +74,7 @@ test('every segment/background/lane/chunk path uses segmentExt (no hard-coded .m
 })
 
 const ff = join(root, 'vendor/ffmpeg/ffmpeg.exe')
+const fp = join(root, 'vendor/ffmpeg/ffprobe.exe')
 const md5s = (args: string[]): string[] =>
   execFileSync(ff, ['-hide_banner', '-loglevel', 'error', ...args, '-f', 'framemd5', '-'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 })
     .split(/\r?\n/).filter((l) => l && !l.startsWith('#')).map((l) => l.split(',').pop()!.trim())
@@ -79,7 +84,7 @@ test('real public-safe segment chain: FFV1 .mov segments, concat copy and overla
   const ext = segmentExt('public-safe')
   const e = segmentEncodeArgs(CPU_ENCODER, 2, null, 'public-safe')
   try {
-    for (const fps of ['30', '30000/1001']) {
+    for (const fps of ['30', '30000/1001', '24000/1001']) {
       const tag = fps.replace('/', '_')
       const counts = [37, 41, 29]
       const segs = counts.map((n, i) => {
@@ -94,14 +99,25 @@ test('real public-safe segment chain: FFV1 .mov segments, concat copy and overla
       execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', lane], { windowsHide: true })
       const want = counts.flatMap((n) => md5s(['-f', 'lavfi', '-i', `testsrc2=size=320x240:rate=${fps}`, '-frames:v', String(n), '-pix_fmt', 'yuv420p']))
       assert.deepEqual(md5s(['-i', lane]), want, `lane decodes lossless (${fps})`)
-      // Integer rates restamp with PTS-STARTPTS and overlay on a colour base (sceneGraph): no duplicated/dropped frames.
-      const got = md5s(['-i', lane, '-filter_complex', `color=c=black:s=320x240:r=${fps},format=yuv420p[b];[0:v]setpts=PTS-STARTPTS[a];[b][a]overlay[v]`, '-map', '[v]', '-frames:v', String(want.length), '-pix_fmt', 'yuv420p'])
+      // Lanes are restamped as sceneGraph does (PTS-STARTPTS at integer rates, frame numbers at fractional ones) and
+      // overlaid on a colour base: no duplicated or dropped frames.
+      const [num, den = '1'] = fps.split('/')
+      const restamp = den === '1' ? 'setpts=PTS-STARTPTS' : `settb=${den}/${num},setpts=N`
+      const got = md5s(['-i', lane, '-filter_complex', `color=c=black:s=320x240:r=${fps},format=yuv420p[b];[0:v]${restamp}[a];[b][a]overlay[v]`, '-map', '[v]', '-frames:v', String(want.length), '-pix_fmt', 'yuv420p'])
       assert.deepEqual(got, want, `overlay keeps every frame once (${fps})`)
     }
-    // HDR segments (10-bit FFV1 with colour tags) mux into .mov too.
+    // HDR segments (10-bit FFV1 with colour tags) mux into .mov too, and the tags survive.
     const h = join(dir, `hdr${ext}`)
     execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30', '-an', '-frames:v', '5', ...segmentEncodeArgs(CPU_ENCODER, 2, hdr, 'public-safe').codec, '-r', '30', '-video_track_timescale', '90000', h], { windowsHide: true })
     assert.equal(md5s(['-i', h]).length, 5)
+    const tags = execFileSync(fp, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name,pix_fmt,color_primaries,color_transfer,color_space', '-of', 'csv=p=0', h], { encoding: 'utf8', windowsHide: true }).trim()
+    assert.equal(tags, 'ffv1,yuv420p10le,bt2020nc,smpte2084,bt2020')
+    // Disk check: grainy picture (camera-like noise) stays under the bits per pixel estimateBytes assumes.
+    const grain = join(dir, `grain${ext}`)
+    execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30,noise=alls=12:allf=t', '-an', '-frames:v', '30', ...e.codec, '-r', '30', '-video_track_timescale', '90000', grain], { windowsHide: true })
+    const bits = statSync(grain).size * 8 / (640 * 360 * 30)
+    assert.ok(bits < segmentBitsPerPixel(null, 'public-safe'), `FFV1 grain ${bits.toFixed(2)} bits/pixel`)
+    assert.ok(bits > segmentBitsPerPixel(null, 'private') * 10, 'FFV1 is far larger than the x264 estimate')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -1,15 +1,25 @@
-# CODEX-REPORT: ARCH-codec-backends-packaging-and-wiring
+# CODEX-REPORT: ARCH-codec-public-safe-segments-and-binary
 
 Agent: claude-opus
 Result: partial
-Full report: planning/reports/ARCH-codec-backends-packaging-and-wiring.md
+Full report: planning/reports/ARCH-codec-public-safe-segments-and-binary.md
 
-Journey status: unchanged (private profile output, cache keys, defaults and UI identical; encoder golden green).
+Journey status: unchanged. In the private profile, segment paths, x264 args, cache tags and the disk estimate are identical, and the goldens are green.
 
-Done: cp1 packaging per profile (public-safe ships vendor/ffmpeg-public-safe, audited before/after, static FFmpeg binaries excluded and app.asar scanned, profile baked via __MM_BUILD_PROFILE__); cp2 backend probe (-encoders cached with format tests, AV1 CPU pick from registry); cp3 public-safe lossless temp → FFV1 (real MKV round trip pixel-exact); cp4 export harness per backend (19 pass, 3 named skips); cp5 `npm run compliance:manifest` (private PASS, public-safe vs today's vendor FAIL with 180 encoders + GPL flags). qa-engineer (sonnet) blockers fixed (asar scan, public-safe cache key).
+Done:
+- **cp1:** public-safe montage segments are FFV1 in `.mov`, covering every segment, background, lane and chunk path. They are made on the CPU with cache tag `ffv1`. MKV was rejected because it duplicated 12-13 of 107 frames after overlay, as measured.
+- **cp2:** a real public-safe 2-clip montage gives FFV1 `.mov` segments, and the output probes as AV1 (libaom) and as VP9 .webm.
+- **cp5:** QA blocker fixed: the disk preflight now sizes FFV1 segments at 8 bits/pixel (10 for HDR) via `segmentBitsPerPixel`, and private stays at 0.12. Also added 23.976 fps and HDR-tag checks. Full test suite, build and MAP done.
 
-Not done: segments → FFV1 (FFV1 cannot be muxed into the .mp4 segment chain; needs container change incl. bgSegments.ts); real public-safe binary (SVT-AV1 download HTTP 406).
+Not done:
+- **cp3 blocked:** the SVT-AV1 source download still returns GitLab HTTP 406, so there is no real public-safe binary.
+- **cp4 skipped:** it depends on cp3.
+- The UI estimator priors for FFV1 are outside this task's Owns.
 
-Tests: typecheck clean; full npm test 3550 / pass 3545 / fail 0 / skipped 5; build OK.
+Tests:
+- typecheck clean.
+- Full npm test: 3570 tests, 3565 pass, 0 fail, 5 skipped.
+- Targeted run after the QA fix: 55/55 pass.
+- Build OK.
 
-Follow-up: planning/queue/3495u2c-ARCH-codec-public-safe-segments-and-binary.md.
+Follow-up: planning/queue/3495u2ca-ARCH-codec-public-safe-binary-and-estimates.md.

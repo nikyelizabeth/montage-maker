@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-10 by claude-opus)
-Last commit: (this commit) cp2 real public-safe montage (47aa8712 = cp1)
-Done: 1, 2
-Next action: cp3 check artifacts/ffmpeg/src for SVT-AV1; if absent record blocked (cp4 skipped), then cp5 full test/build/MAP/report/QA
+Last commit: (this commit) cp5 QA fix + report (cp1 47aa8712, cp2 0a4fd03d)
+Done: 1, 2, 5; 3 blocked (SVT-AV1 source HTTP 406), 4 skipped (needs 3)
+Next action: none in this task; remainder in planning/queue/3495u2ca-ARCH-codec-public-safe-binary-and-estimates.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: ARCH-codec-public-safe-segments-and-binary
