@@ -1,38 +1,33 @@
-﻿## STATE (updated 2026-11-10T20:45 by claude-opus)
-Last commit: (this commit) FIX-seamless-picker-to-keypad-handoff: picker hands its window place to the profile process, keypad window shown in place before the picker hides
-Done: 1 (measured after; before read from code), 2, 3, 4, 5
-Next action: none — UI review queued as planning/queue/3495a21-UIREVIEW-FIX-seamless-picker-to-keypad-handoff.md
-Failing: none (full suite 3592/3587 pass/0 fail/5 skip)
-Files in progress (uncommitted): none
+﻿# Task
 
-# Task
 Status: done
 Model: opus
-Agents: claude-opus
-Id: FIX-seamless-picker-to-keypad-handoff
-Release: next private build (owner bug report 2026-11-10 19:20, dev-5)
-Requested: 2026-11-10 19:24
+Id: UIREVIEW-UX-home-today-card
+Release: 1.6.11
 Lane: A
-Overlap-ok: yes
-Size: medium
-Depends: none
-Owns: src/main/pickerRole.ts, src/main (profile-process window creation/show ordering + splash hand-off only), src/main/ipcGuard.ts (window helpers only), LockScreen.tsx + login CSS (pad entrance animation only), planning/app/checks/ (harness checks), tests, planning/reports
-Must-not-touch: process-per-profile isolation (keep the picker and each profile in separate processes), unlock/PIN/key logic, encryption, profile storage, hidden-profile rules
+Size: small
+Depends: UX-home-today-card
+Owns: planning/reports/UIREVIEW-UX-home-today-card.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-# Goal (owner's words + answer)
-"I'm still getting two login screens." Owner clarified: after clicking Nicole, the second screen is **the keypad, but in a new window** â€” the picker window visibly closes and a new window opens/jumps, instead of the keypad simply appearing on the same screen (the owner's design: "keypad hidden until you click on a profile").
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Home Today card + Storage card.
+Targets: planning/designs/concept/HomeV3.png (Today strip) and HomeV7.png (storage + mode badges).
+Evidence: planning/reports/fidelity/home-today-v3.png, planning/app/shots/fixtures/home-today-card.png, home-storage-card.png and planning/reports/UX-home-today-card.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-today-card.mjs`.
 
-## Required result
-From the user's point of view there is ONE login screen: splash â†’ tiles â†’ click Nicole â†’ the tiles move away and the keypad appears **in place**, same window position, size, maximized/fullscreen state, background and brand, with no close/reopen, no flash, no jump, no taskbar flicker.
+UX check (owner philosophy 2026-11-08): beyond matching the board, also judge duplicate controls, look-alike buttons, priority tiers, unclear labels, command registry / Ctrl K, next step obviousness, clutter, 1366 usability, keyboard/focus. Builder deviations OK only if Flexible-tier and recorded; Protected-tier deviations are high.
 
 ## Checkpoints
-1. Measure first (harness, background windows): record window bounds/state, taskbar entries and frames around the click (before, +100 ms, +300 ms, +600 ms, +1 s) and show the flash/jump. Report it.
-2. Hand-off design (keep separate processes): the profile process creates its window **hidden**, with exactly the picker window's bounds and maximize/fullscreen state (passed from the picker), same background colour + login background, and renders straight into the pad stage. The picker window stays visible (tiles fade, a matching brand/avatar transition) until the profile window is **ready-to-show and painted**; then the profile window is shown and the picker window is hidden in the same frame (no gap), and only then closed. Same taskbar identity (AppUserModelId) so no taskbar flicker. The pad entrance animation in the profile window continues the picker's transition (avatar + name already in place, keypad fades/slides in).
-3. Same seamless rule for splash â†’ picker (picker window appears where the splash is, splash fades out over it) and for "Choose another profile" / Switch user (back to the picker without a visible window swap).
-4. Failure paths: if the profile process fails to start, the picker shows an error and stays (no blank screen).
-5. Prove in the app: repeat checkpoint 1 after the fix; frames must show no window gap, bounds unchanged (Â±1 px), one taskbar entry throughout. Add the harness check (fails on a gap > 1 frame or a bounds/state change) and unit tests for bounds hand-off. typecheck, full npm test, report with before/after frame strips.
+1. Read EVERY target board PNG and EVERY app shot yourself (Read the images). Check standing owner rules (menu row; Music Video naming; AI button + estimate; honest UI; tokens).
+2. Write planning/reports/UIREVIEW-UX-home-today-card.md: verdict PASS or FAIL, difference table (element | board | app | difference | severity). List MISSING with stated reason separately.
+3. If any high or medium difference: write ONE fix task `planning/queue-b/3554h1a-FIX-UIREVIEW-UX-home-today-card.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: B, Owns from parent builder, Depends: UIREVIEW-UX-home-today-card) listing every difference + done-when (re-shoot + Read both + compare), and that a new review `3554h1b-UIREVIEW-...` must follow. Then set Status: done.
+4. If PASS: set Status: done. Manager writes SIGNOFF.
+Never change product code. Commit the report (`git add -f`).
 
-## Owner additions 2026-11-10 19:28 (same startup path — do in this task)
-1. **Splash still not showing in dev-5.** The earlier task (3495a) never implemented the splash minimum (no SPLASH_MIN in src/main; report doesn't mention it). The app now starts in the **picker process** (src/main/pickerRole.ts), which has no splash; the existing splash code only runs on the profile-process path. Required: on every real launch the approved splash (title, M, horizon progress bar, mirage reflection; planning/mockups/splash/splash-animation-preview.html) shows for **at least 2 s** (SPLASH_MIN_MS = 2000; static with reduced motion; never under test hooks) in the FIRST process that starts, then hands off seamlessly to the picker at the same window position (no gap). Prove it with the harness frame strip (splash visible ≥2 s).
-2. **The profile picker must look like the second (dark) screen, not the first.** Make the picker use exactly the same login background, colours, brand lockup, watermark and footer as the profile process's dark login screen (one shared component/CSS, no duplicate styles), so splash → picker → keypad look like one continuous dark screen.
-Owns extended: src/main/splashHtml.ts, splash timing in src/main/index.ts, picker renderer components/CSS (shared login look). Add both to the before/after frame strips and the harness check (splash ≥ 2 s; picker and pad share the same background within a small colour tolerance).
+## Manager decisions
+- Parent builder (cursor) shipped Today + Storage; Round 4 / mode badges are in 3554h2 (not failures if listed MISSING with reason).
+
+
+## Moved from lane B (2026-11-10T19:33:01)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
