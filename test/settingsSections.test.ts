@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  audioEnumerationStatus,
   compareSettingsSectionLabels,
   matchSettingsControls,
   matchSettingsSections,
@@ -97,4 +98,11 @@ test('matchSettingsControls finds individual settings', () => {
   const hits = matchSettingsControls('autosave')
   assert.ok(hits.some((c) => c.id === 'autosave-seconds'))
   assert.deepEqual(matchSettingsControls('zzzz'), [])
+})
+
+test('audio enumeration status distinguishes searching, populated, empty and failed enumeration', () => {
+  assert.equal(audioEnumerationStatus(true, null, 'Closed'), 'Looking for audio devices\u2026')
+  assert.equal(audioEnumerationStatus(false, { inputs: 1, outputs: 2 }, 'Open: 48000 Hz, 256 frames'), 'Open: 48000 Hz, 256 frames')
+  assert.equal(audioEnumerationStatus(false, { inputs: 0, outputs: 0 }, 'Closed'), 'No devices found')
+  assert.equal(audioEnumerationStatus(false, null, 'Closed'), 'Closed')
 })

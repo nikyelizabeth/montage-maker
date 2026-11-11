@@ -1,3 +1,4 @@
+import { audioEnumerationStatus } from '../../../../shared/settingsSections'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ErrorNotice, Notice, Popover, Select } from '../../ui'
 import { measureConfirmText, measureTipText, roundTripErrorText } from './roundTripText'
@@ -57,7 +58,7 @@ function parseList(v: unknown): DeviceList | null {
 const ONE_PAIR = 'This driver has one output pair.'
 const SUPPORT_LABEL ={ tested: 'Tested', untested: 'Untested', 'not in this build': 'Not in this build' } as const
 
-export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element {
+export function AudioDeviceSetup(p: { testHooks?: boolean; midiStep?: boolean }): React.JSX.Element {
   const [backends, setBackends] = useState<BackendInfo[]>([])
   const [backend, setBackend] = useState<BackendId>('wasapi-shared')
   const [list, setList] = useState<DeviceList | null>(null)
@@ -73,6 +74,15 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   const [notices, setNotices] = useState<string[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const midiRoot = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (p.midiStep) midiRoot.current?.scrollIntoView({ block: 'start' })
+    else if (p.midiStep === false) {
+      const main = root.current?.closest('.settings-main')
+      if (main) main.scrollTop = 0
+    }
+  }, [p.midiStep])
   const [meters, setMeters] = useState({ outputPeak: 0, inputPeak: 0 })
   const [diag, setDiag] = useState('')
   const [copied, setCopied] = useState(false)
@@ -143,14 +153,19 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
   }
 
   const fetchList = useCallback(async (b: BackendId, refresh: boolean): Promise<DeviceList | null> => {
-    const r = asReply(await window.api.audio.devices(b, refresh))
-    if (r.ok === false) {
-      setError(String(r.error ?? 'Could not list devices.'))
-      return null
+    setLoading(true)
+    try {
+      const r = asReply(await window.api.audio.devices(b, refresh))
+      if (r.ok === false) {
+        setError(String(r.error ?? 'Could not list devices.'))
+        return null
+      }
+      const l = parseList(r)
+      if (l) setList(l)
+      return l
+    } finally {
+      setLoading(false)
     }
-    const l = parseList(r)
-    if (l) setList(l)
-    return l
   }, [])
 
   const loadDiag = useCallback(async (b: BackendId) => {
@@ -181,6 +196,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       setBackend(b)
       const l = await fetchList(b, false)
       if (!alive) return
+      setLoading(false)
       if (live.state === 'open') {
         setState(live)
         setOutputId(live.outputId ?? '')
@@ -206,7 +222,12 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       }
       setLoading(false)
       void loadDiag(b)
-    })()
+    })().catch((e: unknown) => {
+      if (alive) {
+        setLoading(false)
+        setError(e instanceof Error ? e.message : 'Could not list audio devices.')
+      }
+    })
     return () => {
       alive = false
     }
@@ -411,7 +432,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       {/* One title: the dialog's "Audio device setup" (UI review row 1). Status text and Refresh share one row. */}
       <div className={`mu-audio-status s-${state.state}`} data-testid="audio-status-row">
         <span className="mu-audio-status-text" role="status" aria-live="polite" data-testid="audio-status">
-          {loading ? 'Looking for audio devices…' : statusText}
+          {audioEnumerationStatus(loading, list ? { inputs: list.inputs.length, outputs: list.outputs.length } : null, statusText)}
         </span>
         {state.state === 'disconnected' && outputId && <Button kind="secondary" onClick={() => void apply(choice())}>Reconnect</Button>}
         <Button kind="secondary" onClick={() => void refresh()} title="List the devices again" data-testid="audio-refresh">Refresh devices</Button>
@@ -503,6 +524,8 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
       </div>
       {presetWarn && <Notice tone="warn" testId="audio-rec-preset-note">{presetWarn}</Notice>}
 
+      <Button kind="secondary" aria-expanded={advancedOpen} aria-controls="audio-advanced-facts" onClick={() => setAdvancedOpen((value) => !value)} data-testid="audio-advanced-toggle">Advanced: latency &amp; dropouts</Button>
+      <div id="audio-advanced-facts" hidden={!advancedOpen}>
       <dl className="mu-audio-facts">
         <dt>Actual buffer</dt>
         <dd data-testid="audio-buffer">
@@ -532,6 +555,10 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         </dd>
         <dt>Dropouts (xruns)</dt><dd data-testid="audio-xruns">{open ? state.xruns : '—'}</dd>
         <dt>Dropouts per minute</dt><dd data-testid="audio-xruns-rate">{open && xrunRate !== null ? xrunRate : '—'}</dd>
+      </dl>
+      </div>
+      {asioIns || pairs.length > 0 ? (
+      <dl className="mu-audio-facts">
         {asioIns ? (
           <>
             <dt>Input channels</dt>
@@ -558,6 +585,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
           </>
         ) : null}
       </dl>
+      ) : null}
       {open && state.backend === 'asio' && state.controlPanel ? (
         <div className="mu-audio-test">
           <Button kind="secondary" onClick={() => void driverSettings()} data-testid="audio-driver-settings">Driver settings…</Button>
@@ -585,8 +613,10 @@ export function AudioDeviceSetup(p: { testHooks?: boolean }): React.JSX.Element 
         </div>
       )}
 
+      <div ref={midiRoot} data-testid="settings-midi-step">
       <MidiInputsSetup />
       <MidiOutputsSetup />
+      </div>
       <h3>Not built yet</h3>
       <ul className="mu-audio-planned">{PLANNED_FEATURES.map((f) => <li key={f}>{f}: planned</li>)}</ul>
 

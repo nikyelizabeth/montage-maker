@@ -5,7 +5,7 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 ## Use it
 
 1. Open **Audio device setup…** from the Music view/menu. Choose the available backend/output/input, sample rate and buffer settings, then apply/open as offered.
-2. Read the actual device/latency status. Some drivers use a fixed actual buffer/rate; requested values do not guarantee lower latency.
+2. Open **Advanced: latency & dropouts** to read the actual buffer, latency and dropout statistics (closed by default). Some drivers use a fixed actual buffer/rate; requested values do not guarantee lower latency.
    - **Buffer size** lists the sizes the open device reports (16, 32, 64 … 4096, and 8192/16384 where the device offers them). If the device reports none, the standard list 16–4096 is shown.
    - **16 and 32 frames**: very low latency, may cause dropouts on busy projects; plugins hosted out of process add one buffer.
    - **4096 frames and above**: highest latency (about 85 ms at 48 kHz for 4096). For very heavy mixing or playback only, not for recording or live playing. Offline render and export do not use the device buffer.
@@ -93,3 +93,13 @@ Protected preferences are encrypted and real ports close at lock/decoy transitio
 ## Interface levels and evidence
 
 Use current controls; full three-level UI is planned. MIDI port pages describe the1.6.7 development foundation rather than claiming released1.6.6 MIDI recording. Prior real-app port harness checks are recorded in the task log; the general [Music screenshot](basics.md) shows the setup entry point. Physical device validation remains outstanding.
+
+## Settings hardware setup wizard
+
+1. Open **Edit > Settings** (or **Preferences**) and choose **Run setup wizard**. It opens Audio & MIDI even if you were viewing a different settings section.
+2. Choose your audio devices. **Looking for audio devices** appears during discovery; an empty completed list says **No devices found**. **Closed** means the engine has no open device, even if devices are listed.
+3. Choose **Next: MIDI** to bring the MIDI inputs into view. Select named ports and connect explicitly. **Back** returns to the audio controls; **Next: cameras** opens Cameras & capture.
+4. Choose a camera and press **Preview** to start its preview. Until then, the preview label says **Press Preview to start the camera**. **Stop preview** stops it.
+5. **Next: done** opens the review step. **Finish** closes the wizard; it does not test hardware. Choices are saved by the individual controls. Rail checkmarks show earlier steps, not a passed hardware test. Section reset is not offered.
+
+![MIDI step in the Settings hardware wizard](images/settings-midi-wizard.png)

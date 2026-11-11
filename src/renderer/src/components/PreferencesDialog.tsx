@@ -124,17 +124,22 @@ export function PreferencesDialog({
   const meta = sectionMeta(active)
   const selectSection = (id: string): void => {
     setActive(id)
-    if (id === 'audio-midi' || id === 'cameras') {
-      /* keep wizard if already open */
+    if (wizardOpen) {
+      if (id === 'cameras') setWizardStep('cameras')
+      else if (id === 'audio-midi') setWizardStep('audio')
+      else setWizardOpen(false)
     }
   }
 
   const openWizard = (): void => {
     setWizardOpen(true)
-    setWizardStep(active === 'cameras' ? 'cameras' : active === 'audio-midi' ? 'audio' : 'audio')
+    setQuery('')
+    setWizardStep(active === 'cameras' ? 'cameras' : 'audio')
+    if (active !== 'cameras') setActive('audio-midi')
   }
 
   const onWizardStep = (step: HardwareWizardStep): void => {
+    setQuery('')
     setWizardStep(step)
     if (step === 'audio' || step === 'midi') setActive('audio-midi')
     else if (step === 'cameras') setActive('cameras')
@@ -188,14 +193,20 @@ export function PreferencesDialog({
         </nav>
 
         <div className="settings-main" data-settings-active={active}>
-          {meta ? (
+          {wizardOpen && wizardStep === 'done' ? (
+            <section className="settings-pane" data-testid="hardware-setup-done">
+              <h2>Review hardware setup</h2>
+              <p>Device choices are kept as you change them. Finish closes the wizard; it does not test your hardware.</p>
+            </section>
+          ) : null}
+          {meta && !(wizardOpen && wizardStep === 'done') ? (
             <header className="settings-main-head">
               <h2 className="settings-main-title">{meta.title}</h2>
               <p className="settings-main-summary">{meta.summary}</p>
             </header>
           ) : null}
 
-          {active === 'general' && show.includes('general') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'general' && show.includes('general') ? (
             <div className="settings-pane" data-settings-section="general">
               <h3 className="settings-subhead">Startup</h3>
               <label className="field">
@@ -540,7 +551,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {active === 'appearance' && show.includes('appearance') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'appearance' && show.includes('appearance') ? (
             <div className="settings-pane" data-settings-section="appearance">
               <div data-setting="appearance-panel">
                 <AppearanceSettings ui={ui} onChange={onChange} />
@@ -552,16 +563,16 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {active === 'audio-midi' && show.includes('audio-midi') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'audio-midi' && show.includes('audio-midi') ? (
             <div className="settings-pane" data-settings-section="audio-midi">
               <div data-setting="audio-device-setup" data-testid="settings-audio-device">
-                <AudioDeviceSetup />
+                <AudioDeviceSetup midiStep={wizardOpen && wizardStep === 'midi'} />
               </div>
               <span className="settings-reach" data-setting="midi-setup" hidden />
             </div>
           ) : null}
 
-          {active === 'video-gpu' && show.includes('video-gpu') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'video-gpu' && show.includes('video-gpu') ? (
             <div className="settings-pane" data-settings-section="video-gpu">
               <p className="hint">Hardware detection, encoders and the preview/export benchmark live in the Video &amp; GPU panel.</p>
               <Button type="button" kind="primary" data-setting="video-gpu-open" data-testid="video-gpu-open" onClick={() => onOpenPerformance?.()}>
@@ -570,7 +581,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {active === 'cameras' && show.includes('cameras') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'cameras' && show.includes('cameras') ? (
             <div className="settings-pane" data-settings-section="cameras">
               <SettingsCamerasPanel
                 onSummary={(summary, done) => setWizardStatus((s) => ({ ...s, camerasSummary: summary, camerasDone: done }))}
@@ -578,13 +589,13 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {active === 'storage' && show.includes('storage') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'storage' && show.includes('storage') ? (
             <div className="settings-pane" data-settings-section="storage">
               <StoragePanel />
             </div>
           ) : null}
 
-          {active === 'shortcuts' && show.includes('shortcuts') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'shortcuts' && show.includes('shortcuts') ? (
             <div className="settings-pane" data-settings-section="shortcuts">
               <p className="hint">Search, edit, import and export keyboard shortcuts in the editor.</p>
               <Button type="button" kind="primary" data-setting="shortcuts-open" data-testid="shortcuts-open" onClick={() => onOpenShortcuts?.()}>
@@ -593,7 +604,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {active === 'privacy-security' && show.includes('privacy-security') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'privacy-security' && show.includes('privacy-security') ? (
             <div className="settings-pane" data-settings-section="privacy-security">
               <PrefsBooleanRow
                 testId="lock-open-projects-when-app-locks-pref"
@@ -610,7 +621,7 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {active === 'profiles' && show.includes('profiles') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'profiles' && show.includes('profiles') ? (
             <div className="settings-pane" data-settings-section="profiles">
               <p className="hint">Add, rename, hide and administer profiles on this computer.</p>
               <Button type="button" kind="primary" data-setting="profiles-open" data-testid="profiles-open" onClick={() => onOpenProfiles?.()}>
@@ -619,13 +630,13 @@ export function PreferencesDialog({
             </div>
           ) : null}
 
-          {active === 'updates' && show.includes('updates') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'updates' && show.includes('updates') ? (
             <div className="settings-pane" data-settings-section="updates" data-setting="updates-panel">
               <UpdateSettingsSection />
             </div>
           ) : null}
 
-          {active === 'advanced' && show.includes('advanced') ? (
+          {!(wizardOpen && wizardStep === 'done') && active === 'advanced' && show.includes('advanced') ? (
             <div className="settings-pane" data-settings-section="advanced">
               <div data-setting="labs-panel">
                 <LabsSettingsSection />

@@ -4,10 +4,10 @@ export type HardwareWizardStep = 'audio' | 'midi' | 'cameras' | 'dmx' | 'done'
 
 const STEPS: { id: HardwareWizardStep; title: string; hint: string }[] = [
   { id: 'audio', title: 'Audio interface', hint: 'pick device, rate, buffer · tone + meter' },
-  { id: 'midi', title: 'MIDI controllers', hint: 'detect, learn and test' },
+  { id: 'midi', title: 'MIDI controllers', hint: 'select and connect inputs' },
   { id: 'cameras', title: 'Cameras', hint: 'pick and preview webcams / capture cards' },
   { id: 'dmx', title: 'DMX interface', hint: 'shown once Lighting studio is installed' },
-  { id: 'done', title: 'Done', hint: 'summary + save as profile' }
+  { id: 'done', title: 'Done', hint: 'review choices and finish' }
 ]
 
 export interface HardwareWizardStatus {
@@ -89,7 +89,7 @@ export function HardwareSetupWizard({ step, status, lightingAvailable, onStep, o
                 onClick={() => onStep(s.id)}
               >
                 <span className="settings-wizard-mark" aria-hidden="true">
-                  {done && !current ? '✓' : ORDER.indexOf(s.id) + 1}
+                  {done && !current ? '✓' : visible.findIndex((item) => item.id === s.id) + 1}
                 </span>
                 <span className="settings-wizard-texts">
                   <span className="settings-wizard-step-title">{s.title}</span>

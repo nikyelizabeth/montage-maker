@@ -242,3 +242,10 @@ export function matchSettingsControls(query: string): SettingsControl[] {
     return words.every((w) => hay.includes(w))
   })
 }
+
+/** Enumeration status is independent of opening a device: populated lists are never still searching. */
+export function audioEnumerationStatus(loading: boolean, counts: { inputs: number; outputs: number } | null, deviceStatus: string): string {
+  if (loading) return 'Looking for audio devices\u2026'
+  if (counts && counts.inputs === 0 && counts.outputs === 0) return 'No devices found'
+  return deviceStatus
+}
