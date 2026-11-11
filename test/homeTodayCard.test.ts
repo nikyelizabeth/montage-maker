@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import {
+  HOME_BOX_LABEL,
+  HOME_SIDE_BOXES,
+  defaultHomeLayout,
+  isBoxHidden,
+  repairHomeLayout,
+  toggleBoxHidden,
+  visibleSideBoxes
+} from '../src/shared/homeLayout'
+import { todayRowsFor, type TodayStepEntry } from '../src/renderer/src/store/todaySteps'
+
+const hub = readFileSync('src/renderer/src/components/HubView.tsx', 'utf8')
+const layoutSrc = readFileSync('src/shared/homeLayout.ts', 'utf8')
+
+test('registry: Today + Storage are hideable Home boxes', () => {
+  assert.ok(HOME_SIDE_BOXES.includes('side:storage'))
+  assert.equal(HOME_BOX_LABEL.today, 'Today card')
+  assert.equal(HOME_BOX_LABEL['side:storage'], 'Storage (sidebar)')
+  assert.ok(layoutSrc.includes("'today'"))
+  let l = defaultHomeLayout()
+  assert.ok(visibleSideBoxes(l).includes('side:storage'))
+  assert.equal(isBoxHidden(l, 'today'), false)
+  l = toggleBoxHidden(l, 'today')
+  assert.equal(isBoxHidden(l, 'today'), true)
+  l = repairHomeLayout(l)
+  assert.ok(l.hiddenBoxes.includes('today'))
+})
+
+test('HubView: Today card empty state + keyboard-reachable rows + Storage confirm clear', () => {
+  assert.match(hub, /data-hub="today"/)
+  assert.match(hub, /data-hub="today-empty"/)
+  assert.match(hub, /data-hub="today-row"/)
+  assert.match(hub, /data-hub="side-storage"/)
+  assert.match(hub, /window\.confirm\(CLEAR_CONFIRM/)
+  assert.match(hub, /clearHomeStorage/)
+  assert.match(hub, /Never deletes source media|never deletes source media/i)
+  const store = readFileSync('src/renderer/src/store/homeStorage.ts', 'utf8')
+  assert.match(store, /window\.api\.storage\.clear/)
+  assert.match(store, /window\.api\.storage\.info/)
+  assert.match(hub, /data-hub-box="today"/)
+  // Rows are real <button> elements (keyboard reachable).
+  assert.match(hub, /className="hub-today-row"/)
+  assert.match(hub, /type="button"/)
+})
+
+test('todayRowsFor: never invents steps for unread recent files', () => {
+  const profile = `__today_test_${Date.now()}`
+  const live: TodayStepEntry = {
+    file: 'C:/a.montage.json',
+    name: 'Sunset',
+    label: 'finish Vox comp',
+    kind: 'comp',
+    at: 1
+  }
+  // Fresh profile key — recent B is omitted (never invent Up to date).
+  assert.deepEqual(
+    todayRowsFor(profile, ['C:/a.montage.json', 'C:/b.montage.json'], live).map((r) => r.file),
+    ['C:/a.montage.json']
+  )
+})

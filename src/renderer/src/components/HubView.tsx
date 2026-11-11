@@ -57,6 +57,10 @@ import {
 } from '../store/homeBackground'
 import { listBrowserBookmarks, openBrowserUrl, useHomeBookmarkFavicon, type BrowserBookmarkRow } from '../store/homeBookmarks'
 import { HubRecentCard, RecentThumb } from './HubRecentCard'
+import { formatBytes } from './StorageDialog'
+import { useTodaySteps, type TodayStepEntry } from '../store/todaySteps'
+import { clearHomeStorage, readHomeStorageInfo } from '../store/homeStorage'
+import type { StorageInfo, StorageKind } from '../../../shared/types'
 
 export { RecentThumb }
 
@@ -93,6 +97,10 @@ interface Props {
   homeHoverPreview?: 'on' | 'off'
   /** QUIET soak: never autoplay Home previews. */
   quiet?: boolean
+  /** Live next-step for the open project (null when nothing is open / unsaved). */
+  todayLive?: TodayStepEntry | null
+  /** Opens a project from a Today row (focus is best-effort after open). */
+  onOpenToday?: (row: TodayStepEntry) => void
 }
 
 type RecentSort = 'recent' | 'name' | 'type'
@@ -372,6 +380,12 @@ function CustomizePanel({
                   {isBoxHidden(layout, 'continue') ? 'Show' : 'Hide'}
                 </Button>
               </li>
+              <li data-hub-box="today">
+                <span className={isBoxHidden(layout, 'today') ? 'muted' : undefined}>{HOME_BOX_LABEL.today}</span>
+                <Button title={isBoxHidden(layout, 'today') ? 'Show' : 'Hide'} onClick={() => onChange(toggleBoxHidden(layout, 'today'))}>
+                  {isBoxHidden(layout, 'today') ? 'Show' : 'Hide'}
+                </Button>
+              </li>
             </ul>
           </div>
         </div>
@@ -628,6 +642,116 @@ function HomeBookmarkFav({ tile }: { tile: HomeBookmarkTile }): React.JSX.Elemen
   )
 }
 
+const STORAGE_ROWS: { kind: StorageKind; label: string; help: string }[] = [
+  { kind: 'proxies', label: 'Preview copies', help: 'Small preview copies. Your source media is never deleted.' },
+  { kind: 'thumbnails', label: 'Cache', help: 'Thumbnails and Home preview cache. Regenerated when needed.' },
+  { kind: 'renderCache', label: 'Old renders', help: 'Prepared export clips. Projects and originals stay untouched.' }
+]
+
+const CLEAR_CONFIRM: Record<StorageKind, string> = {
+  proxies: 'Clear preview copies? They are remade when the preview needs them. Source media is not touched.',
+  thumbnails: 'Clear thumbnail and Home preview cache? They are remade when needed. Source media is not touched.',
+  renderCache: 'Clear prepared export clips? The next export prepares them again. Projects and source media are not touched.',
+  backups: 'Delete project backups from older versions? Current projects are not changed.'
+}
+
+function HubStorageCard({ onCommand }: { onCommand: (id: string) => void }): React.JSX.Element {
+  const [info, setInfo] = useState<StorageInfo | null>(null)
+  const [busy, setBusy] = useState<StorageKind | null>(null)
+  const refresh = (): void => {
+    void readHomeStorageInfo().then(setInfo)
+  }
+  useEffect(() => {
+    refresh()
+  }, [])
+  const clear = async (kind: StorageKind): Promise<void> => {
+    if (!window.confirm(CLEAR_CONFIRM[kind])) return
+    setBusy(kind)
+    try {
+      await clearHomeStorage(kind)
+      refresh()
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <section className="hub-side-card" aria-label="Storage" data-hub="side-storage">
+      <h2>Storage</h2>
+      {!info ? (
+        <p className="muted small">Reading sizes…</p>
+      ) : (
+        <ul className="hub-storage-rows" data-hub="storage-rows">
+          {STORAGE_ROWS.map((r) => {
+            const u = info.usage[r.kind]
+            const bytes = u?.bytes ?? 0
+            const files = u?.files ?? 0
+            return (
+              <li key={r.kind} data-hub="storage-row" data-kind={r.kind}>
+                <div className="hub-storage-meta">
+                  <span className="hub-storage-label">{r.label}</span>
+                  <span className="muted small">
+                    {formatBytes(bytes)}
+                    {files ? ` · ${files} file${files === 1 ? '' : 's'}` : ''}
+                  </span>
+                </div>
+                <Button
+                  data-hub={`storage-clear-${r.kind}`}
+                  disabled={busy !== null || files === 0}
+                  title={files === 0 ? 'Nothing to clear' : r.help}
+                  onClick={() => void clear(r.kind)}
+                >
+                  {busy === r.kind ? 'Clearing…' : 'Clear'}
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <p className="muted small">Clean-up never deletes source media or project files.</p>
+      <Button data-hub="side-storage-more" title="Open the full Storage dialog" onClick={() => onCommand('storage.open')}>
+        Storage details…
+      </Button>
+    </section>
+  )
+}
+
+function HubTodayCard({
+  rows,
+  onOpen
+}: {
+  rows: readonly TodayStepEntry[]
+  onOpen: (row: TodayStepEntry) => void
+}): React.JSX.Element {
+  return (
+    <section className="hub-today-card hub-side-card" aria-label="Today" data-hub="today" style={{ order: 50 }}>
+      <h2>Today</h2>
+      {rows.length === 0 ? (
+        <p className="muted small" data-hub="today-empty">
+          No next steps yet. Open a project to refresh this list from its real state.
+        </p>
+      ) : (
+        <ul className="hub-today-rows" role="list">
+          {rows.map((row) => (
+            <li key={row.file}>
+              <button
+                type="button"
+                className="hub-today-row"
+                data-hub="today-row"
+                data-kind={row.kind}
+                title={`${row.name}: ${row.label}. Open this project.`}
+                onClick={() => onOpen(row)}
+              >
+                <span className="hub-today-name">{row.name}</span>
+                <span className="hub-today-step muted">{row.label}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 /** Home / Project Hub: new and recent projects and the tools that need no project. Light: no media, no thumbnails but saved covers. */
 export function HubView({
   onCommand,
@@ -646,7 +770,9 @@ export function HubView({
   jobs = [],
   coversLoading = false,
   homeHoverPreview,
-  quiet = false
+  quiet = false,
+  todayLive = null,
+  onOpenToday
 }: Props): React.JSX.Element {
   const now = useNow()
   const running = jobs.filter((j) => j.status === 'running').length
@@ -676,6 +802,7 @@ export function HubView({
   const sideVisible = new Set(visibleSideBoxes(layout))
   const createIds = visibleCreateBoxes(layout)
   const toolIds = visibleToolsBoxes(layout)
+  const todayRows = useTodaySteps(userName, recent, todayLive)
 
   const openBookmark = (url: string): void => {
     onCommand('workspace.browser')
@@ -894,6 +1021,15 @@ export function HubView({
             </div>
           )}
         </section>
+        {!isBoxHidden(layout, 'today') && (
+          <HubTodayCard
+            rows={todayRows}
+            onOpen={(row) => {
+              if (onOpenToday) onOpenToday(row)
+              else onOpenRecent(row.file)
+            }}
+          />
+        )}
       </div>
       <aside className="hub-side" aria-label="Home sidebar" data-hub="sidebar">
         {sideVisible.has('side:jobs') && (
@@ -949,6 +1085,7 @@ export function HubView({
             </Button>
           </section>
         )}
+        {sideVisible.has('side:storage') && <HubStorageCard onCommand={onCommand} />}
         <span className="hub-watermark" aria-hidden>
           MONTAGE MIRAGE
         </span>

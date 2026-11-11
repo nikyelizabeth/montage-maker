@@ -28,6 +28,7 @@ import {
   type LockedSession,
   type OpenedProject,
   type PanelConfig,
+  type Project,
   type RelinkMatch,
   type RenderSettings,
   type ScanProgress,
@@ -74,6 +75,8 @@ import { musicShown as isMusicShown, shownStudio, useNavigation } from './naviga
 import { StatusStrip } from './components/StatusStrip'
 import type { StripSave } from '../../shared/statusStrip'
 import { HubView } from './components/HubView'
+import { rememberTodayStep, type TodayStepEntry } from './store/todaySteps'
+import { nextStepInputFromProject, projectNextStep } from '../../shared/projectNextStep'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
 import { runDetachedUiCommand, type DetachedUiDeps } from './components/appDetachedUiRun'
 import { resolveAppGate } from './store/appGate'
@@ -880,6 +883,26 @@ export default function App(): React.JSX.Element {
 
   const updateRender = editRender
 
+  const rememberNextStep = useCallback(
+    (p: Project, filePath: string | null | undefined) => {
+      if (!filePath) return
+      // Job summaries are global (no projectFile on JobSummary); unfinished export steps come from
+      // interrupted/running jobs only when this is the sole open project — never invented for others.
+      const unfinishedExports = jobs
+        .filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused' || j.interrupted)
+        .map((j) => ({ id: j.id, title: j.title, status: j.interrupted ? 'interrupted' : j.status }))
+      const step = projectNextStep(nextStepInputFromProject(p, { name: projectNameOf(filePath), unfinishedExports }))
+      rememberTodayStep(profile?.displayName ?? null, {
+        file: filePath,
+        name: projectNameOf(filePath),
+        label: step.label,
+        kind: step.kind,
+        focus: step.focus
+      })
+    },
+    [profile?.displayName, jobs]
+  )
+
   const loadProject = useCallback(
     ({ project: p, filePath, protection, readOnly: newer }: OpenedProject) => {
       projectLoaded.current = true
@@ -889,8 +912,9 @@ export default function App(): React.JSX.Element {
       setRecovered(null)
       store.load(p, filePath, false, protection ?? null)
       void checkMissing(p.media, p.audio)
+      rememberNextStep(p, filePath)
     },
-    [checkMissing]
+    [checkMissing, rememberNextStep]
   )
 
   function restoreSession(s: SessionData): void {
@@ -1216,6 +1240,7 @@ export default function App(): React.JSX.Element {
         if (how !== 'plain') {
           store.markSaved(saved, s.project)
           addRecent(saved)
+          rememberNextStep(s.project, saved)
           const mode = parseWorkspaceMode(settings?.ui.workspaceMode)
           if (mode === 'music') void window.api.captureMusicHomePreview(saved).catch(() => {})
           void window.api.refreshProjectPreview(saved, mode).catch(() => {})
@@ -1230,7 +1255,7 @@ export default function App(): React.JSX.Element {
         setSaving(false)
       }
     },
-    [addRecent, settings?.ui.workspaceMode]
+    [addRecent, settings?.ui.workspaceMode, rememberNextStep]
   )
 
   /** The "Save Project & Update" save: the same saveProject, with the reason for a failure (none = cancelled). */
@@ -2056,6 +2081,37 @@ export default function App(): React.JSX.Element {
           onContinue={() => openPage('montage')}
           userName={profile?.displayName ?? null}
           jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j) }))}
+          todayLive={
+            doc.filePath
+              ? (() => {
+                  const step = projectNextStep(
+                    nextStepInputFromProject(project, {
+                      name: projectName,
+                      unfinishedExports: jobs
+                        .filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused' || j.interrupted)
+                        .map((j) => ({ id: j.id, title: j.title, status: j.interrupted ? 'interrupted' : j.status }))
+                    })
+                  )
+                  const row: TodayStepEntry = {
+                    file: doc.filePath,
+                    name: projectName,
+                    label: step.label,
+                    kind: step.kind,
+                    focus: step.focus,
+                    at: Date.now()
+                  }
+                  return row
+                })()
+              : null
+          }
+          onOpenToday={(row) => {
+            if (doc.filePath && row.file === doc.filePath) {
+              if (row.focus?.kind === 'comp') switchStudio('music')
+              else openPage('montage')
+              return
+            }
+            openRecent(row.file)
+          }}
         />
       )}
       {(view === 'convert' || view === 'split') && FLAGS.mediaTools && (

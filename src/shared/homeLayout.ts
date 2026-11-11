@@ -17,7 +17,7 @@ export const HOME_CREATE_BOXES = ['new-music', 'new-combined', 'new-video', 'ope
 /** Fixed Tools tiles (order defaults; matches hubTiles tools group). */
 export const HOME_TOOLS_BOXES = ['library', 'browser', 'convert', 'split', 'player', 'jobs'] as const
 /** Sidebar cards (hideable boxes; not section-ordered). */
-export const HOME_SIDE_BOXES = ['side:jobs', 'side:whatsnew', 'side:library'] as const
+export const HOME_SIDE_BOXES = ['side:jobs', 'side:whatsnew', 'side:library', 'side:storage'] as const
 
 export type HomeCreateBoxId = (typeof HOME_CREATE_BOXES)[number]
 export type HomeToolsBoxId = (typeof HOME_TOOLS_BOXES)[number]
@@ -37,7 +37,9 @@ export const HOME_BOX_LABEL: Record<string, string> = {
   'side:jobs': 'Jobs (sidebar)',
   'side:whatsnew': "What's new (sidebar)",
   'side:library': 'Library (sidebar)',
-  continue: 'Continue card'
+  'side:storage': 'Storage (sidebar)',
+  continue: 'Continue card',
+  today: 'Today card'
 }
 
 export type HomeBgFit = 'fill' | 'fit' | 'center'
@@ -194,7 +196,8 @@ export function repairHomeLayout(v: unknown): HomeLayout {
     ...HOME_CREATE_BOXES,
     ...HOME_TOOLS_BOXES,
     ...HOME_SIDE_BOXES,
-    'continue'
+    'continue',
+    'today'
   ])
   const hiddenBoxes = [
     ...new Set(
