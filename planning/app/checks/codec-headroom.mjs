@@ -1,0 +1,88 @@
+// Item 39: audio-engine headroom while previewing (RESEARCH-codec-sources-noprop-dll-headroom, 3514ec2 CP3).
+// Run: npm run codec:interop -- --headroom [--seconds 60] [--port 9381] [--tag <name>]
+// Isolated app (lib/fresh.mjs: MONTAGE_USER_DATA under %TEMP%\mm-h1, MM_TEST_HOOKS=1), audio engine on the realtime null
+// clock (window.api.audio.debugNull(2, { realtime: true }), as combined-e2e-journey step 11). For each case the transport
+// plays N seconds and the engine counters from the play/stop replies are read (callbackOverruns, lateCommands, missingFrames,
+// cpuPeak) plus device xruns from transport reports. Renderer load per case:
+//   none          : no video (baseline)
+//   h264-proxy    : a 720p x264 file made with the exact proxies.ts make() args, looped in a <video> inside the app window
+//                   (the decode the editor preview does today); dropped frames from getVideoPlaybackQuality()
+//   utvideo-dec   : Chromium cannot play UT Video (codec:interop §8), so a UT Video 720p proxy can only be previewed through
+//                   an FFmpeg decode: FFmpeg decodes it at realtime (-re) to null next to the app (what a frame server would add)
+//   dnxhr-dec     : the same for a DNxHR SQ 720p proxy
+// Renderer jank: requestAnimationFrame gaps > 50 ms in the app window during the run.
+// Nothing in the product changes; proxies are made in a temp folder and never registered with the app.
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { startFresh, wait } from './lib/fresh.mjs'
+
+const root = process.cwd()
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d }
+const SECONDS = Number(arg('seconds', '60'))
+const tag = arg('tag', 'headroom')
+const port = Number(arg('port', '9381'))
+const FF = [path.join(root, 'vendor', 'ffmpeg', 'ffmpeg.exe'), path.join(root, 'dist', 'win-unpacked', 'resources', 'ffmpeg', 'ffmpeg.exe')].find(existsSync)
+if (!FF) { console.error('No self-built ffmpeg found.'); process.exit(1) }
+const dir = path.join(os.tmpdir(), 'mm-codec-headroom')
+mkdirSync(dir, { recursive: true })
+const ff = (args) => spawnSync(FF, ['-hide_banner', '-nostdin', '-y', ...args], { encoding: 'utf8', timeout: 300000, windowsHide: true })
+const must = (r, what) => { if (r.status !== 0) { console.error(`${what} FAILED: ${(r.stderr || '').trim().split(/\r?\n/).slice(-2).join(' | ')}`); process.exit(1) } }
+
+// ---------- media (720p = the proxy size; SECONDS long; moving content so every frame decodes) ----------
+const src = ['-f', 'lavfi', '-i', `testsrc2=size=1280x720:rate=30:duration=${SECONDS}`]
+const h264 = path.join(dir, `proxy-x264-${SECONDS}s.mp4`)
+const utv = path.join(dir, `proxy-utvideo-${SECONDS}s.mkv`)
+const dnx = path.join(dir, `proxy-dnxhr-sq-${SECONDS}s.mov`)
+if (!existsSync(h264)) must(ff([...src, '-vf', 'format=yuv420p,setsar=1', '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', '26', '-g', '12', '-keyint_min', '12', '-sc_threshold', '0', '-movflags', '+faststart', '-threads', '2', h264]), 'x264 proxy')
+if (!existsSync(utv)) must(ff([...src, '-c:v', 'utvideo', '-pix_fmt', 'yuv422p', utv]), 'utvideo proxy')
+if (!existsSync(dnx)) must(ff([...src, '-c:v', 'dnxhd', '-profile:v', 'dnxhr_sq', '-pix_fmt', 'yuv422p', dnx]), 'dnxhr proxy')
+
+// ---------- app ----------
+const app = await startFresh({ port })
+const results = []
+try {
+  for (let i = 0; i < 60; i++) { if (await app.ev('return !!window.api?.audio?.debugNull', 3000).catch(() => false)) break; await wait(1000) }
+  const counters = (r) => { const x = r?.result ?? {}; return { callbackOverruns: x.callbackOverruns ?? null, lateCommands: x.lateCommands ?? null, missingFrames: x.missingFrames ?? null, xruns: x.xruns ?? null, blocks: x.blocks ?? null, cpuPeak: x.cpuPeak ?? null } }
+  for (const kase of ['none', 'h264-proxy', 'utvideo-dec', 'dnxhr-dec']) {
+    const open = await app.ev(`await window.api.audio.close().catch(() => null); return await window.api.audio.debugNull(2, { realtime: true })`).catch((e) => ({ error: String(e) }))
+    await wait(1500)
+    await app.ev(`window.__hrOff?.(); window.__hrTs = []; window.__hrOff = window.api.audio.playback.onTransportState((s) => { window.__hrTs.push(s); if (window.__hrTs.length > 4000) window.__hrTs.shift() }); await window.api.audio.playback.setReports(20); return true`).catch(() => null)
+    // renderer jank probe + optional <video>
+    await app.ev(`
+      window.__hrJank = { n: 0, gaps: 0, worst: 0 }; let last = performance.now(); window.__hrRun = true
+      const tick = (t) => { const g = t - last; last = t; window.__hrJank.n++; if (g > 50) window.__hrJank.gaps++; if (g > window.__hrJank.worst) window.__hrJank.worst = g; if (window.__hrRun) requestAnimationFrame(tick) }
+      requestAnimationFrame(tick)
+      ${kase === 'h264-proxy' ? `const v = document.createElement('video'); v.id = '__hrVideo'; v.muted = true; v.loop = true; v.src = ${JSON.stringify('file:///' + h264.replace(/\\/g, '/'))}
+      v.style.cssText = 'position:fixed;right:0;bottom:0;width:640px;height:360px;z-index:99999'; document.body.appendChild(v); await v.play()` : ''}
+      return true`, 20000).catch((e) => ({ error: String(e) }))
+    let child = null
+    if (kase === 'utvideo-dec' || kase === 'dnxhr-dec') child = spawn(FF, ['-hide_banner', '-nostdin', '-re', '-stream_loop', '-1', '-i', kase === 'utvideo-dec' ? utv : dnx, '-f', 'null', '-'], { stdio: 'ignore', windowsHide: true })
+    await wait(1000)
+    const started = await app.ev(`return await window.api.audio.playback.transport({ action: 'play' })`).catch((e) => ({ error: String(e) }))
+    await wait(1000)
+    const t0 = await app.ev(`const s = (window.__hrTs ?? []).at(-1); return s ? { samplePosition: s.samplePosition ?? null, xruns: s.xruns ?? null } : null`).catch(() => null)
+    await wait(SECONDS * 1000)
+    const t1 = await app.ev(`const s = (window.__hrTs ?? []).at(-1); return s ? { samplePosition: s.samplePosition ?? null, xruns: s.xruns ?? null } : null`).catch(() => null)
+    const stopped = await app.ev(`return await window.api.audio.playback.transport({ action: 'stop' })`).catch((e) => ({ error: String(e) }))
+    const r = await app.ev(`window.__hrRun = false; const v = document.getElementById('__hrVideo'); let q = null
+      if (v) { const p = v.getVideoPlaybackQuality(); q = { total: p.totalVideoFrames, dropped: p.droppedVideoFrames, err: v.error ? v.error.code : null }; v.pause(); v.remove() }
+      return { jank: window.__hrJank, video: q }`).catch((e) => ({ error: String(e) }))
+    if (child) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    const c0 = counters(started), c1 = counters(stopped)
+    const delta = Object.fromEntries(Object.keys(c0).filter((k) => k !== 'cpuPeak').map((k) => [k, c0[k] !== null && c1[k] !== null ? c1[k] - c0[k] : null]))
+    const advanced = t0?.samplePosition != null && t1?.samplePosition != null ? Math.round((t1.samplePosition - t0.samplePosition) / 48) / 1000 : null
+    const row = { kase, open: open?.ok ?? open, advancedSeconds: advanced, xrunsDelta: t0?.xruns != null && t1?.xruns != null ? t1.xruns - t0.xruns : null, delta, cpuPeak: c1.cpuPeak, jank: r?.jank ?? null, video: r?.video ?? null, err: started?.error ?? stopped?.error ?? r?.error ?? null }
+    console.log(JSON.stringify(row))
+    results.push(row)
+    await app.ev(`window.__hrOff?.(); return await window.api.audio.close()`).catch(() => null)
+  }
+} finally { await app.stop() }
+
+const meta = { generated: new Date().toISOString(), tag, seconds: SECONDS, ffmpeg: path.relative(root, FF), clock: 'null clock, realtime (debugNull 2)', cpus: os.cpus().length, cpu: os.cpus()[0]?.model }
+let md = `# codec headroom ${tag}\n\n${JSON.stringify(meta)}\n\n| Case | Played (s) | callbackOverruns | lateCommands | missingFrames | xruns | cpuPeak | rAF gaps > 50 ms (frames) | worst rAF gap ms | <video> frames / dropped |\n|---|---|---|---|---|---|---|---|---|---|\n`
+for (const r of results) md += `| ${r.kase} | ${r.advancedSeconds ?? 'n/a'} | ${r.delta.callbackOverruns ?? 'n/a'} | ${r.delta.lateCommands ?? 'n/a'} | ${r.delta.missingFrames ?? 'n/a'} | ${r.xrunsDelta ?? 'n/a'} | ${r.cpuPeak ?? 'n/a'} | ${r.jank ? `${r.jank.gaps} (${r.jank.n})` : 'n/a'} | ${r.jank ? Math.round(r.jank.worst) : 'n/a'} | ${r.video ? `${r.video.total} / ${r.video.dropped}${r.video.err ? ' err ' + r.video.err : ''}` : '-'} |${r.err ? ' ' + r.err : ''}\n`
+writeFileSync(path.join(root, 'planning', 'reports', `codec-${tag}.md`), md)
+writeFileSync(path.join(root, 'planning', 'reports', `codec-${tag}.json`), JSON.stringify({ meta, results }, null, 1))
+console.log(md)

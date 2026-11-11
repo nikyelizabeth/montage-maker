@@ -14,6 +14,8 @@ import path from 'node:path'
 
 // 3514ec2 CP4: `--alpha-matrix` runs the alpha-proxy preview-vs-export colour check instead (codec-interop-alpha.mjs).
 if (process.argv.includes('--alpha-matrix')) { await import('./codec-interop-alpha.mjs'); process.exit(0) }
+// 3514ec2 CP3 (item 39): `--headroom` runs the audio-headroom-while-previewing check (codec-headroom.mjs).
+if (process.argv.includes('--headroom')) { await import('./codec-headroom.mjs'); process.exit(0) }
 
 const root = process.cwd()
 const arg =(k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d }

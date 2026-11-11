@@ -321,6 +321,34 @@ tag BT.709 for SDR exports and x264 proxies that pass through RGB: proposed as
 Not measured: BT.709-tagged YUV camera sources through the export graph (FFmpeg may keep their matrix), and other
 players on untagged exports.
 
+## 8c. Item 39: audio-engine headroom while previewing (3514ec2 CP3, measured 2026-11-11, **NOT quiet**)
+
+```
+npm run codec:interop -- --headroom --seconds 60 --tag headroom-60s-notquiet
+```
+
+Script: `planning/app/checks/codec-headroom.mjs`. Raw: `planning/reports/codec-headroom-60s-notquiet.{md,json}`.
+Isolated app (`lib/fresh.mjs`, `MONTAGE_USER_DATA` under `%TEMP%\mm-h1`, `MM_TEST_HOOKS=1`), audio engine on the
+**realtime null clock** (`audio.debugNull(2, { realtime: true })`, as combined-e2e-journey step 11), transport playing
+60 s; counters from the engine's play/stop replies, xruns from transport reports. i9-10900K, 20 threads.
+
+| Case (60 s each) | Played s | callbackOverruns | lateCommands | missingFrames | xruns | cpuPeak (of budget) | rAF gaps > 50 ms | worst rAF gap | `<video>` frames / dropped |
+|---|---|---|---|---|---|---|---|---|---|
+| none (baseline) | 59.98 | 0 | 0 | 0 | 0 | 0.0047 | 0 / 14909 | 5 ms | - |
+| H.264 720p proxy (exact `proxies.ts` args) looping in a `<video>` in the app window | 60.01 | 0 | 0 | 0 | 0 | 0.0023 | 1 / 14897 | 75 ms | 1868 / 2 |
+| UT Video 720p decoded by FFmpeg at realtime next to the app | 59.96 | 0 | 0 | 0 | 0 | 0.0009 | 0 / 14901 | 10 ms | - |
+| DNxHR SQ 720p decoded by FFmpeg at realtime next to the app | 60.02 | 0 | 0 | 0 | 0 | 0.0005 | 0 / 14906 | 10 ms | - |
+
+**Read with these limits:**
+- **Not quiet**: lanes B and C were running agents (AGENT-LOCK-B/-C present); `planning/QUIET` was not created
+  because the agent cannot move it away afterwards and a stale QUIET stalls both lanes. Indicative, not a soak result.
+- The engine graph was **empty** (no song tracks loaded) and the clock was the null clock, not the Scarlett Solo:
+  cpuPeak ≤ 0.5% of the budget says decode work did not steal the RT thread's time on a 20-thread CPU, not how much
+  headroom a loaded mix has.
+- UT Video and DNxHR **cannot be preview proxies in today's renderer** (Chromium plays neither, §8). Their rows show the
+  cost of an FFmpeg decode beside the engine, i.e. what a frame-server preview would add; that path does not exist.
+- To finish item 39: the same check with a real song loaded, on the Scarlett Solo 3rd gen in QUIET mode (hw.ps1).
+
 ## 9. Chromium without proprietary codecs (Electron's no-proprietary `ffmpeg.dll`)
 
 **Not tested (blocked, again in 3514ec2 on 2026-11-11: no fetch tool, `curl` refused).** The no-proprietary

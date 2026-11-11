@@ -1,0 +1,101 @@
+{
+ "meta": {
+  "generated": "2026-11-11T12:35:38.586Z",
+  "tag": "headroom-60s-notquiet",
+  "seconds": 60,
+  "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+  "clock": "null clock, realtime (debugNull 2)",
+  "cpus": 20,
+  "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz"
+ },
+ "results": [
+  {
+   "kase": "none",
+   "open": true,
+   "advancedSeconds": 59.979,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 11450
+   },
+   "cpuPeak": 0.0047,
+   "jank": {
+    "n": 14909,
+    "gaps": 0,
+    "worst": 5.100000000005821
+   },
+   "video": null,
+   "err": null
+  },
+  {
+   "kase": "h264-proxy",
+   "open": true,
+   "advancedSeconds": 60.011,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 11450
+   },
+   "cpuPeak": 0.0023,
+   "jank": {
+    "n": 14897,
+    "gaps": 1,
+    "worst": 75.10000000000582
+   },
+   "video": {
+    "total": 1868,
+    "dropped": 2,
+    "err": null
+   },
+   "err": null
+  },
+  {
+   "kase": "utvideo-dec",
+   "open": true,
+   "advancedSeconds": 59.963,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 11443
+   },
+   "cpuPeak": 0.0009,
+   "jank": {
+    "n": 14901,
+    "gaps": 0,
+    "worst": 9.60000000000582
+   },
+   "video": null,
+   "err": null
+  },
+  {
+   "kase": "dnxhr-dec",
+   "open": true,
+   "advancedSeconds": 60.021,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 11448
+   },
+   "cpuPeak": 0.0005,
+   "jank": {
+    "n": 14906,
+    "gaps": 0,
+    "worst": 9.700000000011642
+   },
+   "video": null,
+   "err": null
+  }
+ ]
+}

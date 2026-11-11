@@ -1,20 +1,13 @@
-# CODEX-REPORT: RESEARCH-codec-alternatives-sources-and-interop
+# CODEX-REPORT: RESEARCH-codec-sources-noprop-dll-headroom
 
 Agent: claude-opus
-Result: partial (follow-up planning/queue/3514ec2-RESEARCH-codec-sources-noprop-dll-headroom.md)
+Result: partial (follow-up planning/queue/3514ec3-RESEARCH-codec-sources-noprop-dll-quiet-headroom.md)
 
-Journey status: no journey changed. Research only: no product code, defaults, binaries or FFmpeg build were touched.
+Journey status: no journey changed. Research only: no product code, defaults, proxy codecs, binaries or FFmpeg build were touched.
 
-Full report: planning/reports/RESEARCH-codec-alternatives-sources-and-interop.md.
+Full report: planning/reports/RESEARCH-codec-sources-noprop-dll-headroom.md.
 
-- CP1 primary sources: **blocked**, no web access. Every *(unverified)* marker now states that reason, and CODEC-ALTERNATIVES.md §7 lists the pages to fetch.
-- CP2/CP3 interop: new `npm run codec:interop` (ffprobe + VLC + Electron 45.2.3/Chromium 156; colour against BT.709/601; alpha; audio) plus `codec:bench --keep`. Results:
-  - Chromium does **not** play any professional master (ProRes, DNxHR, CineForm, FFV1, UT, MXF), nor EXR, DPX, TIFF or AC-3.
-  - VLC opens everything except EXR and DPX.
-  - Opus, MP3 and FLAC inside MP4 play in both VLC and Chromium.
-  - The editor preview depends on H.264/AAC proxies, so a no-proprietary ffmpeg.dll needs WebM proxies first. The DLL swap itself was not tested (zip unavailable).
-  - Resolve, AME and HandBrake could not be automated.
-- CP4 long-form runs: 120 s at 1080p30 and 4K30, quiet. DNxHR HQX runs at 87 fps (2.9x realtime) at 1080p. The 3514e short runs understated the fast encoders because they read the FFV1 reference. 4K AV1 decodes at only 23.8 fps (no dav1d). Item 39 (audio headroom) was not done → 3514ec2.
-- CP5: matrix rows and the recommendation addendum updated; LEGAL-REVIEW-PACKET §6.3 has questions 21–35.
-- typecheck clean. No src/test change, so no full test run.
-- Manager: delete planning/QUIET (stale).
+- CP4 alpha matrix (**done**, `npm run codec:interop -- --alpha-matrix`): the alpha VP9 proxy previews correctly (0.99 vs RGB truth). The real shift is in untagged SDR x264 output from RGB: Chromium draws it as BT.709, but it was written as BT.601. Preview vs export of the same frame differs by 8.1 (max 21); the opaque x264 proxy of RGB sources is off by 8.4 (max 40). With BT.709 conversion and tags the difference is 0.5. Proposed: planning/replan/proposed-tasks/FIX-sdr-colour-matrix-rgb-sources.md.
+- CP3 item 39 (**indicative**, `npm run codec:interop -- --headroom`): 60 s each with no video, an H.264 proxy in the app window, and UT Video or DNxHR decoded at realtime. Result: 0 overruns, 0 late commands, 0 missing frames and 0 xruns; cpuPeak ≤ 0.5%. Not quiet, null clock, empty engine graph.
+- CP1 sources and CP2 no-prop DLL: **blocked, no web access** (no fetch tool; curl refused).
+- CP5 editor imports: could not automate.

@@ -200,7 +200,15 @@ date. Every date in the patent-expiry table must also say "unverified until coun
 3514ec status (2026-11-11): VLC/Chromium interop, long-form runs and the renderer playback audit are done
 (benchmark doc §7–8). Still open, moved to **3514ec2**: primary-source quotes (§7), the no-proprietary
 `ffmpeg.dll` swap, item 39 (audio headroom while previewing), the alpha-proxy matrix check, and by-hand
-Resolve/AME imports. Original list:
+Resolve/AME imports.
+
+3514ec2 status (2026-11-11): **alpha matrix measured** (benchmark doc §8b: the alpha proxy is correct; untagged SDR
+exports and x264 proxies of RGB sources are shifted, FIX proposed in
+planning/replan/proposed-tasks/FIX-sdr-colour-matrix-rgb-sources.md). **Item 39 measured, not quiet** (benchmark
+doc §8c: no audio deadline misses with an H.264 preview, UT Video or DNxHR decode next to the engine; indicative
+only). Still **blocked: no web access** (no fetch tool, `curl` refused): the §7 primary-source quotes and the
+no-proprietary `ffmpeg.dll` swap; so every *(unverified)* marker keeps its stated reason and matrix row 9 keeps the
+prediction. Resolve/AME imports: still "could not automate" (no desktop control in the session). Original list:
 
 Primary-source licence quotes with dates (items 1, 3, 13, 16, 20, 21, 27, 31, 35, 46); editor import tests
 (Resolve, AME, HandBrake, VLC installed; Premiere not installed); Chromium playback test of each output and
