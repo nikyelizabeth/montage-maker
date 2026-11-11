@@ -4550,22 +4550,16 @@ input.narrow {
   font-variant-numeric: tabular-nums;
   font-size: var(--font-xs);
 }
+/* FIX-mixer-fader-alignment-overflow-c: the level is the shared music Fader (horizontal .mu-slider), thumb in the strip's tone. */
 .mixer-drawer-fader {
   margin: 2px 0 0;
-  accent-color: var(--tone);
 }
-/* The strip header already names the track and shows its dB, so the slider's own label and readout are visually hidden. */
-.mixer-drawer-fader .ui-label,
-.mixer-drawer-fader .ui-slider-readout {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.mixer-drawer-fader .mu-slider-thumb {
+  background: var(--tone);
 }
-.mixer-drawer-fader .ui-range {
-  flex: 1;
-  width: 100%;
+.mixer-drawer-strip.is-disabled .mixer-drawer-fader {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .mixer-drawer-nometer {
   height: 9px;
@@ -6579,7 +6573,8 @@ input.narrow {
   bottom: 8px;
   z-index: 60;
   width: 400px;
-  max-width: calc(100vw - 16px);
+  /* % of the viewport (not vw): under the root zoom (UI scale) 100vw is the unzoomed width and the panel would leave the window. */
+  max-width: calc(100% - 16px);
   overflow-y: auto;
   padding: 10px 12px;
   background: var(--panel);
@@ -6588,7 +6583,15 @@ input.narrow {
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); /* design-check-allow: legacy literal with no token yet */
 }
 .mixer-panel.with-song:not(.windowed) {
-  width: min(960px, calc(100vw - 16px));
+  width: min(960px, calc(100% - 16px));
+}
+/* FIX-mixer-fader-alignment-overflow-c: the panel scrolls, so the song mixer takes its full height (no second short scroll box
+   that hid the dB readouts, M/S row and outputs under the faders); strips still scroll sideways. */
+.mixer-panel [data-testid="mixer-song"] > .mixer {
+  max-height: none;
+  overflow-y: visible;
+  overflow-x: auto;
+  position: static;
 }
 .mixer-panel.windowed {
   position: static;
@@ -6602,7 +6605,8 @@ input.narrow {
 .mixer-panel > header {
   position: sticky;
   top: -10px;
-  z-index: 1;
+  /* above the song mixer's sticky Master card (.mx-master z-index 1) when the panel scrolls */
+  z-index: 5;
   margin: -10px -12px 6px;
   padding: 10px 12px 8px;
   background: var(--panel);

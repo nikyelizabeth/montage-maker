@@ -1,45 +1,32 @@
-﻿## STATE (updated 2026-11-11T00:40 by claude-opus)
-Last commit: (this commit) UX-login-keypad-auto-unlock-setting cp5 (after 5851a2ae cp1-4)
-Done: cp1, cp2, cp3, cp4, cp5 (harness 28/28, help, full test 3670 pass/0 fail, build ok, MAP regenerated)
-Next action: none — task done; UIREVIEW queued as planning/queue/3495b1c1-UIREVIEW-UX-login-keypad-auto-unlock-setting.md.
+﻿## STATE (updated 2026-11-10T23:59 by claude-opus)
+Last commit: (this commit) FIX-mixer-fader-alignment-overflow-c cp1-3
+Done: cp1 (rect test 88/88), cp2 (side-by-sides read, overflow fixed), cp3 (drawer decision, pop-out shared Mixer, full npm test, UIREVIEW queued)
+Next action: none — task done; UIREVIEW 3554n1b1 queued
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
 Status: done
 Model: opus
 Agents: claude-opus
-Id: UX-login-keypad-auto-unlock-setting
-Release: next private build (owner decisions 2026-11-10 21:25 + 21:26)
+Id: FIX-mixer-fader-alignment-overflow-c
+Release: next private build
 Lane: A
 Size: medium
-Depends: FIX-UX-login-keypad-iphone-style-review
-Owns: src/renderer/src/components/SecretPad.tsx, src/renderer/src/components/pinEntry.ts, src/renderer/src/components/LockScreen.tsx, the Preferences â†’ Security settings section (switch row only), src/shared/types.ts (SecurityState: optional pinLength / setting field only), src/main/security.ts (store/expose PIN length metadata only â€” never the PIN, never verification/limiter changes), src/shared/settings or the settings schema file that holds Security preferences, src/shared/helpTopics.ts, docs/help/settings/ (security/accessibility page text + images), test/pinEntry*.test.ts, test/a11yKeyboard.test.tsx, test/security*.test.ts (new cases only), planning/app/checks/ux-login-keypad.mjs, planning/app/shots/ux-login-keypad-*, planning/reports/UX-login-keypad-auto-unlock-setting.md, docs/MAP.md
-Must-not-touch: PIN hashing/key wrapping, attempt counting, lockout/delay rules, hidden-profile rules, native/, any test/ui baseline, planning/reports/fidelity/SIGNOFF.md
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/a11yKeyboard.test.tsx test/lockSession.test.ts test/profilePrivacy.test.ts + the security/pinEntry tests you touch; full npm test before the last commit (CSS/settings change); keep every security/lockout test unchanged and green.
+Depends: none
+Owns: src/renderer/src/components/music/Mixer.tsx, MixerPanel.tsx, MixerDrawer.tsx, ViewPanels.tsx, strip CSS in styles.css, tests, planning/app/checks, planning/reports
+Must-not-touch: audio engine, gain/pan math, automation data, track-header sliders
 
 # Goal
-Owner decisions 2026-11-10 21:25 + correction 21:26 (copied from the parent task FIX-UX-login-keypad-iphone-style-review, which was presentation-only and could not do this):
-- The login keypad unlocks automatically once the full PIN length is entered, through the EXISTING unlock path (`window.api.security.unlock('primary', pin)`); wrong â†’ shake + clear, counted by the existing limiter; Enter still works.
-- Auto-unlock is a **setting**: Preferences â†’ Security â†’ **"Unlock automatically when the PIN is complete"** (shared switch-row pattern; default ON). One setting applies to BOTH the login keypad and the Browser PIN pad.
-- The **âœ“ button stays on screen regardless** of the setting (bottom-right of the keypad). With the setting OFF, the PIN is submitted only by âœ“ or Enter.
-- PIN length is stored with the existing protected PIN metadata (never the PIN). Legacy PINs without a stored length keep âœ“-only until the next successful unlock stores the length.
-
-## Coordination with lane B
-Lane B has `planning/queue-b/3481a13c-UX-browser-pinpad-auto-unlock.md` (same owner request for the Browser pad). The Browser unlock card and the lock screen share `SecretPad.tsx`, so there must be ONE implementation. Before starting, check `git log develop --oneline -- src/renderer/src/components/SecretPad.tsx src/renderer/src/components/pinEntry.ts` and lane-b's diff (`git diff develop...lane-b --stat`):
-- If lane B already landed it in SecretPad: only verify the login keypad (setting ON/OFF, âœ“ always present, legacy path), fill gaps, add the harness check; do not re-implement.
-- If not: implement it in SecretPad/pinEntry (shared) so the Browser pad gets it too, and note in the report that 3481a13c only needs to verify the Browser card.
+Real-app proof for FIX-mixer-fader-alignment-overflow-b (code for checkpoint 2 is committed; see planning/reports/FIX-mixer-fader-alignment-overflow-b.md).
 
 ## Checkpoints
-1. **Senior review of the design** (security-sensitive: new metadata exposed from main to the renderer): write a short design note in the report (where the length is stored, how it reaches SecretPad, why it does not weaken the limiter â€” one unlock call per full-length entry, same as Enter), consult `senior-engineer` (sonnet) once. Done when: the note + review verdict are in the report.
-2. **PIN length metadata.** Store the length at PIN setup (`setPrimary` mode 'pin') and after a successful primary PIN unlock when missing; expose it as optional `pinLength` on the security status the lock screen already receives. Done when: a security test shows setPrimary â†’ status.pinLength === 4..8, legacy vault (no length) â†’ undefined until a successful unlock, wrong unlock never sets it, and existing lockout tests pass unchanged.
-3. **Setting.** "Unlock automatically when the PIN is complete" switch row in Preferences â†’ Security (default ON), readable before unlock by the lock screen (non-secret preference; pick the store that is available while locked and record the choice). Done when: test shows default ON and the toggle persists.
-4. **SecretPad.** `PIN_LENGTH` comes from the status; `shouldAutoSubmit` gated by the setting; âœ“ key always rendered. Done when: a11yKeyboard tests cover ON (4th digit of a 4-digit PIN â†’ exactly one unlock call), OFF (no call until âœ“/Enter), âœ“ present in both, legacy (no length â†’ no auto-submit), wrong â†’ shake + clear + one counted call.
-5. **Evidence.** `npm run build`; extend `planning/app/checks/ux-login-keypad.mjs` with one auto-unlock run (setting ON: type the full PIN with mouse presses â†’ unlocked without âœ“) and one OFF run; help page text for the setting; report with commands and counts.
+1. Harness check (copy fixture to temp first, via planning/hw.ps1): Music page mixer and Music Video "Full mixerâ€¦" panel at 1366x768, 1920x1080, 1366x620, 100/125/150%, mirage + light, mute on/off. Done when every strip fader track/thumb and the master are inside their strip and the viewport, faders share top/bottom within 1 px, and shots exist in planning/app/shots.
+2. Side-by-side shots Music vs Music Video mixer (same project and size). Fix any overflow found (panel width, strip clipping). Done when both shots are read and compared in the report.
+3. Decide with evidence whether MixerDrawer strips should also become `music/Mixer`-based; full npm test + typecheck; UIREVIEW queued per rules.
 
-## Manager decisions (already made by the parent builder)
-- Default ON (owner text). One shared setting for login + Browser pads.
-- âœ“ stays visible in both modes (owner correction 21:26 supersedes "remove âœ“").
-- No intermediate verify-per-digit for legacy PINs (would count as failed attempts): legacy keeps âœ“ until a successful unlock stores the length.
-- The dots show the known length when available (pinDotCount already supports it).
+## Manager decisions
+- Video-only sections stay in MixerPanel; the song section is the shared `Mixer`.
+
+## Manager 2026-11-10 23:12
+The real-app harness IS allowed in unattended sessions. Do not skip it. Allowed commands: `powershell -NoProfile -ExecutionPolicy Bypass -File planning/app/start.ps1` (and `... start.ps1 -Fresh`), `powershell -NoProfile -ExecutionPolicy Bypass -File planning/app/stop.ps1`, and `node planning/app/<script>.mjs` / `node planning/app/checks/<name>.mjs` (write a new check script under planning/app/checks/). Use the exact command forms above (the permission list matches them literally). Copy shared fixtures to a temp folder before opening them. This task is NOT done without: the rect test results at every listed size/scale, side-by-side Music vs Music Video full-mixer shots, mute off/on shots, and you have looked at each shot with Read. Also make the bottom drawer strips (MixerDrawer) and the popped-out mixer (ViewPanels) use the shared strip component.

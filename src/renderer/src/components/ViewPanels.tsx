@@ -4,6 +4,9 @@ import { montageTimeline } from '../../../shared/montage/generate'
 import { shuffle } from '../../../shared/timeline'
 import { PANEL_SECTIONS, windowKey, type PanelId } from '../../../shared/workspace'
 import type { Project } from '../../../shared/types'
+import { readMusic } from '../../../shared/music/model'
+import { FLAGS } from '../../../shared/startup'
+import { useTrackCommands } from './music/useTrackCommands'
 import { editAudio, editMedia, editPanel, editRender } from '../store/renderEdits'
 import { uiCmd, uiSet, useUi } from '../store/viewUi'
 import { useShared } from '../store/viewReplica'
@@ -129,8 +132,21 @@ const TITLES: Record<string, string> = {
   'properties:notes': 'Notes'
 }
 
+/**
+ * The Mixer in a window of its own. When the project has a song with tracks (Music Video), the window shows the same
+ * `music/Mixer` strips as the docked full mixer (MixerPanel `combined`); the editor's workspace is not mounted here, so the
+ * track commands (Add group / Add return) are bound for this window.
+ */
 export function MixerBody(): React.JSX.Element {
-  return <MixerPanel windowed />
+  const shared = useShared()
+  const music = shared?.project.music
+  const song = useMemo(() => {
+    if (!FLAGS.musicStudio) return null
+    const read = readMusic(music)
+    return read.status === 'ok' && read.section.tracks.length > 0 ? read.section : null
+  }, [music])
+  useTrackCommands(song)
+  return <MixerPanel windowed combined={!!song} />
 }
 
 export function JobsBody(): React.JSX.Element | null {

@@ -36,3 +36,12 @@ test('Music Video full mixer mounts the same music/Mixer component as the Music 
   assert.match(panel, /<Mixer section=\{song\} \/>/)
   assert.match(app, /<MixerPanel combined=\{studio === 'combined' && FLAGS\.musicStudio\} \/>/)
 })
+
+test('drawer strips use the shared music Fader and the pop-out mixer shows the song strips', () => {
+  assert.match(drawer, /import \{ Fader \} from '\.\/music\/Strip'/)
+  assert.match(drawer, /<Fader horizontal /)
+  assert.ok(!/from '\.\.\/ui\/Fields'/.test(drawer), 'drawer no longer has its own range slider')
+  const views = readFileSync('src/renderer/src/components/ViewPanels.tsx', 'utf8')
+  assert.match(views, /<MixerPanel windowed combined=\{!!song\} \/>/)
+  assert.match(views, /useTrackCommands\(song\)/)
+})
