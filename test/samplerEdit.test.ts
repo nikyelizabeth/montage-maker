@@ -45,7 +45,7 @@ test('setSampler replaces the plan, keeps unknown keys, refuses zero zones', () 
 
 test('zone cap', () => {
   let i = base
-  for (let n = 0; n < 64; n++) i = ok(addZone(i, 's'))
+  for (let n = 0; n < 1024; n++) i = ok(addZone(i, 's'))
   assert.equal(addZone(i, 's').ok, false)
 })
 

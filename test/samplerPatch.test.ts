@@ -40,8 +40,10 @@ test('SFZ failures: no regions, bad range, too many regions', () => {
   assert.equal(parseSfz('<global> volume=0').ok, false)
   assert.equal(parseSfz('<region> sample=a.wav lokey=70 hikey=60').ok, false)
   assert.equal(parseSfz('<region> sample=a.wav lokey=zz').ok, true) // value not understood is reported, region kept
-  const many = Array.from({ length: 65 }, (_, i) => `<region> sample=s${i}.wav`).join('\n')
+  const many = Array.from({ length: 1025 }, (_, i) => `<region> sample=s${i}.wav`).join('\n')
   assert.equal(parseSfz(many).ok, false)
+  const big = Array.from({ length: 1024 }, (_, i) => `<region> sample=s${i}.wav`).join('\n')
+  assert.equal(parseSfz(big).ok, true) // FIL-SAMPLER-1: >64 regions load up to the new cap
   const bad = parseSfz('<region> sample=a.wav lokey=zz')
   assert.ok(bad.ok && bad.unsupported.some((u) => u.includes('lokey')))
 })

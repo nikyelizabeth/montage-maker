@@ -124,7 +124,7 @@ struct SamplerZoneSpec
     std::shared_ptr<mmrt::ClipBuf> buf;
     mmsampler::Params params; // rootNote, tuneCents, sampleRate (NaN = engine rate), startOffset, gain, ADSR
 };
-constexpr size_t kSamplerMaxZones = 64;
+constexpr size_t kSamplerMaxZones = 1024; // must equal MAX_SAMPLER_ZONES in src/shared/audioProtocol.ts
 
 // Live multisampler on the same MailboxCore as LiveSynthSource. The zone table is immutable after build (control side, before
 // activate()); the audio thread only reads it and touches raw const ClipBuf* (the owning shared_ptrs live in `owners` and

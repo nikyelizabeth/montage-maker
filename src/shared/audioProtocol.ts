@@ -331,7 +331,8 @@ export interface WireSamplerZone {
   tuneCents?: number; startOffset?: number; gain?: number; attack?: number; decay?: number; sustain?: number; release?: number
 }
 export interface WireSampler { voices?: number; zones: WireSamplerZone[] }
-export const MAX_SAMPLER_ZONES = 64
+/** Capacity only (FIL-SAMPLER-1): 1024 zones. Budget: 1024 zones x ~0.5 MB typical decoded clip (many zones share one clip) stays well under the clip cache. Must equal native kSamplerMaxZones. */
+export const MAX_SAMPLER_ZONES = 1024
 export const MAX_SAMPLER_VOICES = 32
 const SAMPLER_ZONE_RANGES: Record<string, [number, number, boolean]> = {
   lowNote: [0, 127, true], highNote: [0, 127, true], lowVel: [1, 127, true], highVel: [1, 127, true], rrIndex: [0, 1023, true], rootNote: [0, 127, true],
