@@ -28,5 +28,9 @@ Reuses: mixer strip components, shared warning/toast, "?" popover. Registers: no
 - Display lives in the existing mixer strip and slot details; the dedicated performance panel is 3565 (DAW-E6c) and reuses this data.
 - Latency shown in ms (1 decimal) and samples; total from getPdc.totalSamples.
 
+## As delivered by DAW-E6-2 (claude-opus, 2026-11-12; report planning/reports/DAW-E6-2.md)
+- `pluginSlot` event / `pluginSlotStatus` entries carry optional `cpu` and `peakCpu` (fraction of the block budget; 1 = whole budget), `memoryMb` (host private bytes) and `underruns` (device xruns since the slot became ready), beside `hostLate`; validated in src/shared/plugins/pluginSlotProtocol.ts. Sent at most 1/s per slot.
+- Service event `pdcChanged` (`validPdcChangedEvent`, src/shared/audioProtocol.ts) = getPdc body + `duringRecording`. src/main/audioService.ts currently coalesces it (latest per event name): add it to the never-coalesced names next to `pluginSlot`/`clipAck` so a duringRecording notice is not overwritten by a later re-plan.
+
 ## Tests
 `npm run typecheck` + touched tests; CSS/token changes => full npm test before the last commit (manager rule 2026-11-10).

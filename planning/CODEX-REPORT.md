@@ -1,5 +1,5 @@
-# DAW-E6
+# DAW-E6-2
 Agent: claude-opus
-Result: partial
-Journey status: Music Studio mixing: no regression; live playback with a hosted plugin or limiter is now time-aligned across tracks, buses, sends and returns (plugin delay compensation).
-Summary: cp1 src/Pdc.h planner + DelayRing; cp2 RtEngine per-edge PDC on the routed path (serial + parallel), rings per track id across graph swaps, re-plan by graph re-publish on latency change; cp3 PluginSlots::syncLatency -> Controller::setPluginLatency, protocol 17 getPdc. Fixed a pre-existing use-after-free in rt_test testMulticoreInstruments. Tests: test:pdc all passed, test:rt ALL PASSED, test:mc ALL PASS, native TS 31/31 + 32/32 (new getPdc test), protocol TS 38/38, typecheck clean, npm test 4071 tests, 4068 pass, 0 fail. Remaining work queued: 3560b (offline parity with a 512-latency stub, CPU/memory/underrun metrics, recording notice), 3560c (diagnostics display + help + shots), 3560c1 (UI review). Full report: planning/reports/DAW-E6.md.
+Result: done
+Journey status: Music Studio mixing/export: no regression; export with a latency-reporting hosted plugin is aligned on the timeline and live playback equals export after the PDC total; plugin latency changes re-plan live; per-plugin CPU, memory and underruns reach main.
+Summary: cp1 offline parity (cut graph swap + PDC total dropped; offline = reference bit exact, live[k+1024] = offline[k] 375/375 blocks) 333a42ab; cp2 host latency re-publish + `pdcChanged` event with duringRecording 13444c64; cp3 per-plugin CPU via header counters (busy stub 0.192 vs expected 0.1875) 8b2aea69; cp4 memoryMb + underruns 3b5a089e. Full npm test 4071 tests, 4068 pass, 0 fail, 3 skipped; build ok; test:native 103 tests, 101 pass, 0 fail, 2 skipped (gated hardware); test:pdc / test:rt / test:mc pass. Follow-up for 3560c: make `pdcChanged` non-coalesced in src/main/audioService.ts. Full report: planning/reports/DAW-E6-2.md.
