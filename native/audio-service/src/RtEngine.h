@@ -259,6 +259,11 @@ public:
     // Must fill every sample, never wait/allocate/deallocate/I/O. Failure silences
     // this source's whole segment. Host owns seek/stop/panic semantics explicitly.
     virtual bool renderMono (float* output, int frames, const MonoSourceContext&) noexcept = 0;
+    // DAW-E3b: a hosted plugin instrument renders stereo (never folded to mono: no channel is dropped). A source that returns
+    // true from stereo() is rendered through renderStereo() instead of renderMono(); the track then mixes it like an audio
+    // clip (balance pan). Same rules: fill every sample, no wait/allocation/I/O. Built-in sources stay mono (default).
+    virtual bool stereo() const noexcept { return false; }
+    virtual bool renderStereo (float* left, float* right, int frames, const MonoSourceContext&) noexcept { (void) left; (void) right; (void) frames; return false; }
 };
 
 // DAW-CARRY-2b: a send tap to a later track of the same graph (index into Graph::tracks, always greater than the sender's).
@@ -514,6 +519,7 @@ public:
         {
             sourceOwner = nextSourceOwner.fetch_add (1, std::memory_order_relaxed);
             sourceScratch.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
+            sourceScratchR.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f); // DAW-E3b: right channel of stereo sources
         }
         scratchMono.assign (kMaxBlock, 0.0f);
         scratchL.assign (kMaxBlock, 0.0);
@@ -605,6 +611,7 @@ public:
         add (accR.data(), accR.size() * sizeof (double));
         add (busIn.data(), busIn.size() * sizeof (double));
         add (sourceScratch.data(), sourceScratch.size() * sizeof (float));
+        add (sourceScratchR.data(), sourceScratchR.size() * sizeof (float));
         add (chains.get(), sizeof (mmdsp::Chain) * ((size_t) kMaxTracks + 1));
         for (auto& s : slots) add (s.mRing.get(), sizeof (s.mRing[0]) * ParamSlot::kMeterRing);
         for (int i = 0; i < heavyUsed; ++i) add (heavyPool[(size_t) i].get(), sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
@@ -917,6 +924,8 @@ private:
     inline static std::atomic<uint64_t> nextSourceOwner { 1 };
     uint64_t sourceOwner = 0;
     std::vector<float> sourceScratch; // optional 128 x4096 samples, allocated at construction only
+    std::vector<float> sourceScratchR; // DAW-E3b: right channel of a stereo source entry (same layout), construction only
+    std::array<uint8_t, kMaxTracks * 2> segmentStereo {}; // DAW-E3b: entry rendered through renderStereo this block
     std::array<MonoSource*, kMaxTracks * 2> segmentSources {}; // nonowning, graph lifetime pins every entry
     int segmentSourceCount = 0;
     // DAW-MC2b: per entry, how many tracks of cur+old use it and whether this block's samples are in sourceScratch yet. A source
@@ -1263,11 +1272,15 @@ private:
         segmentReady[(size_t) index] = 1;
         auto* source = segmentSources[(size_t) index];
         float* buffer = sourceScratch.data() + (size_t) index * kMaxBlock;
+        float* right = sourceScratchR.data() + (size_t) index * kMaxBlock;
         std::fill_n (buffer, n, 0.0f);
+        const bool st = source->stereo();
+        segmentStereo[(size_t) index] = st ? 1 : 0;
+        if (st) std::fill_n (right, n, 0.0f);
         bool ok = source->ownerToken == sourceOwner && source->preparedSampleRate == rate;
-        if (ok) ok = source->renderMono (buffer, n, segmentContext);
-        if (ok) for (int i = 0; i < n; ++i) if (! std::isfinite (buffer[i])) { ok = false; break; }
-        if (! ok) { std::fill_n (buffer, n, 0.0f); sourceFailures.fetch_add (1, std::memory_order_relaxed); }
+        if (ok) ok = st ? source->renderStereo (buffer, right, n, segmentContext) : source->renderMono (buffer, n, segmentContext);
+        if (ok) for (int i = 0; i < n; ++i) if (! std::isfinite (buffer[i]) || (st && ! std::isfinite (right[i]))) { ok = false; break; }
+        if (! ok) { std::fill_n (buffer, n, 0.0f); if (st) std::fill_n (right, n, 0.0f); sourceFailures.fetch_add (1, std::memory_order_relaxed); }
     }
 
     // After the mix (audio thread, workers joined): a deferred source no node rendered still advances once (safety net).
@@ -1498,17 +1511,23 @@ private:
         {
             auto& tr = g->tracks[ti];
             std::memset (mono, 0, sizeof (float) * (size_t) n);
+            float* sl = sc.sl;
+            float* sr = sc.sr;
+            bool stereo = false; // some audio clip overlaps this block (or a stereo instrument source plays, DAW-E3b)
             if (tr.instrument)
                 for (int source = 0; source < segmentSourceCount; ++source)
                     if (segmentSources[(size_t) source] == tr.instrument.get())
                     {
                         renderSegmentSource (source, n); // DAW-MC2b: a deferred (single-user) source renders in this node
-                        std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, mono);
+                        if (segmentStereo[(size_t) source] != 0)
+                        {
+                            std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, sl);
+                            std::copy_n (sourceScratchR.data() + (size_t) source * kMaxBlock, n, sr);
+                            stereo = true;
+                        }
+                        else std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, mono);
                         break;
                     }
-            float* sl = sc.sl;
-            float* sr = sc.sr;
-            bool stereo = false; // some audio clip overlaps this block
             for (auto& c : tr.clips)
             {
                 if (c.start >= pos0 + n) break; // sorted by start

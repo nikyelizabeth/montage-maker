@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E3b cp1 stub instrument VST3
-Done: cp1 (stub instrument MirageStubInstrument.vst3, host test: lockstep sample-exact, cap 6->4 dropped 2 counted, offset clamp, real time 299/299 exact one block latency, crash -> silence + restart; host sends all-notes-off after skipped blocks)
-Next action: cp2 - PluginInstrumentSource (SourceHost.h, HostedSource with mailbox -> MidiEvt, send at block start = 1 block latency, stereo via a MonoSource stereo hook in RtEngine.h) + native test in plugin_engine_test.cpp
+Last commit: (this commit) 1.6.11 plugins: DAW-E3b cp2a PluginInstrumentSource (cp1 = da75e902)
+Done: cp1 (stub instrument, host test); cp2a (SourceHost.h PluginInstrumentSource + PluginInstrumentLink + SourceHost::addPlugin, RtEngine.h MonoSource stereo()/renderStereo hook + sourceScratchR, mm-plugin-instrument-test via test/native/pluginInstrumentNative.test.ts: 3/3 cycles exact one block latency, cap 20->16 dropped 4, kill -> silence, restart, bypassed until re-enable)
+Next action: cp2b - Main.cpp: instrument plugin slot (pluginSlotAdd `instrument: true`, protocol 14, slot -1 = the track's instrument; HostConfig instrument + maxMidi 1024; PluginSlots publishes &host.client into a PluginInstrumentLink per graph track instead of setPluginInsert), instrumentPrepare wire track `plugin: true` -> host->addPlugin(link); latency in the event; native service test in test/native/pluginSlotService.test.ts
 Failing: none
 Files in progress (uncommitted): none
 

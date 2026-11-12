@@ -250,6 +250,20 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-engine-test")
 
+    # DAW-E3b: hosted plugin instrument as an instrument track source (stub instrument through the real host, SourceHost
+    # routing, engine render, crash). JUCE console app because SourceHost.h pulls the built-in synth (juce_audio_basics).
+    juce_add_console_app(mm_plugin_instrument_test PRODUCT_NAME "mm-plugin-instrument-test")
+    target_sources(mm_plugin_instrument_test PRIVATE test/plugin_instrument_test.cpp)
+    target_include_directories(mm_plugin_instrument_test PRIVATE src)
+    target_compile_definitions(mm_plugin_instrument_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 UNICODE _UNICODE)
+    target_link_libraries(mm_plugin_instrument_test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_recommended_config_flags
+        userenv advapi32 ws2_32 ole32 oleaut32 winmm avrt)
+    add_dependencies(mm_plugin_instrument_test mm_plugin_host)
+    set_target_properties(mm_plugin_instrument_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-instrument-test")
+
     # Test-only VST3 effect (never shipped): gain 0.5, mono/stereo. Bundle under build/mm_host_stub_gain_artefacts/.
     juce_add_plugin(mm_host_stub_gain
         PRODUCT_NAME "MirageStubGain"
