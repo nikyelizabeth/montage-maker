@@ -135,6 +135,33 @@ function likelyEncoder(f: ExportFormat, perf: PerfSnapshot | null): EncoderKind 
   return perf?.hardware.formatTests?.some((t) => t.ok && t.id === formatTestId(f.id, planned.testId)) ? planned.kind : 'x264'
 }
 
+function AlsoMake({ offer, off, versions, onChange }: { offer: DeliverableVariant[]; off?: string | null; versions: DeliverableVariant[]; onChange: (v: DeliverableVariant[]) => void }): React.JSX.Element {
+  const on = (v: DeliverableVariant): boolean => versions.some((x) => versionSuffix(x) === versionSuffix(v))
+  const without = (v: DeliverableVariant): DeliverableVariant[] => versions.filter((x) => versionSuffix(x) !== versionSuffix(v))
+  return (
+    <fieldset className="export-also-make" data-testid="export-also-make" disabled={!!off} aria-disabled={!!off || undefined}>
+      <legend>
+        Also make{' '}
+        <InfoTip topic="Also make">
+          {off
+            ? `${off} Your ticks are kept for when you export the whole montage again; nothing extra is made now.`
+            : 'More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.'}
+        </InfoTip>
+      </legend>
+      {offer.map((v) => (
+        <Checkbox
+          key={versionSuffix(v)}
+          testId={`export-also-${v.kind}`}
+          label={v.kind === 'scale' ? `Smaller ${v.height}p copy` : 'Vertical 9:16 crop'}
+          disabled={!!off}
+          checked={on(v)}
+          onChange={(c) => onChange(c ? [...without(v), v] : without(v))}
+        />
+      ))}
+    </fieldset>
+  )
+}
+
 export function ExportSetup(props: Props): React.JSX.Element {
   const { project, outputDir, selectedScenes, presets, onRender, onPresets } = props
   const s = project.render
@@ -188,32 +215,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionOffer, versionsOff, problem } = resolveExport(project, draft)
   // "Also make" (3514nbb): shown when this picture can have versions; the same group in both views. A part that can't
   // have them (Part, Each panel) keeps the group visible but disabled, ticks kept, with the reason in its "i" (3514nbb1a).
-  const versionOn = (v: DeliverableVariant): boolean => draft.versions.some((x) => versionSuffix(x) === versionSuffix(v))
   const alsoMake =
-    versionOffer.length > 0 ? (
-      <fieldset className="export-also-make" data-testid="export-also-make" disabled={!!versionsOff} aria-disabled={!!versionsOff || undefined}>
-        <legend>
-          Also make{' '}
-          <InfoTip topic="Also make">
-            {versionsOff
-              ? `${versionsOff} Your ticks are kept for when you export the whole montage again; nothing extra is made now.`
-              : 'More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.'}
-          </InfoTip>
-        </legend>
-        {versionOffer.map((v) => (
-          <Checkbox
-            key={versionSuffix(v)}
-            testId={`export-also-${v.kind}`}
-            label={v.kind === 'scale' ? `Smaller ${v.height}p copy` : 'Vertical 9:16 crop'}
-            disabled={!!versionsOff}
-            checked={versionOn(v)}
-            onChange={(on) =>
-              editExportDraft({ versions: on ? [...draft.versions.filter((x) => versionSuffix(x) !== versionSuffix(v)), v] : draft.versions.filter((x) => versionSuffix(x) !== versionSuffix(v)) })
-            }
-          />
-        ))}
-      </fieldset>
-    ) : null
+    versionOffer.length > 0 ? <AlsoMake offer={versionOffer} off={versionsOff} versions={draft.versions} onChange={(versions) => editExportDraft({ versions })} /> : null
   const spans = useMemo(
     () => (equal && !splitProblem ? partSpans(usesRange ? Math.max(0, Math.round(range.start * s.fps)) : 0, usesRange ? Math.round(range.end * s.fps) : totalFrames, split.count) : []),
     [equal, splitProblem, usesRange, range.start, range.end, s.fps, totalFrames, split.count]

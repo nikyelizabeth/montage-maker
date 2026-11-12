@@ -1512,6 +1512,38 @@ function actMoveTab(p: Record<string, unknown>, win: number): unknown {
   return moveTabTo(id, dest)
 }
 
+// Still of the active tab for the DOM overlay path (menus/dialogs hide the WebContentsView).
+async function captureActiveStill(win: number): Promise<unknown> {
+  const id = activeOf(wins, win)
+  const tab = id != null ? tabs.get(id) : undefined
+  if (!tab || !tab.url || tab.error || tab.view.webContents.isDestroyed()) {
+    return { ok: false, error: 'No live page to capture.' }
+  }
+  try {
+    const img = await tab.view.webContents.capturePage()
+    const png = img.toPNG()
+    if (!png.length) return { ok: false, error: 'Empty page capture.' }
+    return { ok: true, dataUrl: `data:image/png;base64,${png.toString('base64')}` }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Page capture failed.' }
+  }
+}
+
+async function actTestMenu(p: Record<string, unknown>, win: number): Promise<unknown> {
+  if (!testHooksOn(process.env, app.isPackaged)) return { ok: false, error: 'Not available.' }
+  const tab = tabFor(p['tabId']) ?? tabs.get(activeOf(wins, win) ?? -1)
+  if (!tab) return { ok: false, error: 'No tab.' }
+  const click: MenuClick = {
+    pageUrl: str(p['pageUrl'] ?? tab.view.webContents.getURL()),
+    linkUrl: str(p['linkUrl']),
+    linkText: str(p['linkText'], 200),
+    srcUrl: str(p['srcUrl']),
+    mediaType: str(p['mediaType'], 20)
+  }
+  await chooseMenu(tab, str(p['id'], 40) as MenuId, click)
+  return { ok: true }
+}
+
 async function act(action: string, p: Record<string, unknown>, win: number): Promise<unknown> {
   if (action === 'unlock') return unlockBrowser(p['auth'])
   if (action === 'lock') return lockBrowser()
@@ -1520,35 +1552,11 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
   switch (action) {
     // Park helper: still of the active tab for the DOM overlay path (menus/dialogs hide the WebContentsView).
     case 'captureStill': {
-      const id = activeOf(wins, win)
-      const tab = id != null ? tabs.get(id) : undefined
-      if (!tab || !tab.url || tab.error || tab.view.webContents.isDestroyed()) {
-        return { ok: false, error: 'No live page to capture.' }
-      }
-      try {
-        const img = await tab.view.webContents.capturePage()
-        const png = img.toPNG()
-        if (!png.length) return { ok: false, error: 'Empty page capture.' }
-        return { ok: true, dataUrl: `data:image/png;base64,${png.toString('base64')}` }
-      } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : 'Page capture failed.' }
-      }
+      return captureActiveStill(win)
     }
     // Test hook (a): runs the same menu action function with a synthetic click target. Absent in packaged builds / without MM_TEST_HOOKS=1.
-    case 'testMenu': {
-      if (!testHooksOn(process.env, app.isPackaged)) return { ok: false, error: 'Not available.' }
-      const tab = tabFor(p['tabId']) ?? tabs.get(activeOf(wins, win) ?? -1)
-      if (!tab) return { ok: false, error: 'No tab.' }
-      const click: MenuClick = {
-        pageUrl: str(p['pageUrl'] ?? tab.view.webContents.getURL()),
-        linkUrl: str(p['linkUrl']),
-        linkText: str(p['linkText'], 200),
-        srcUrl: str(p['srcUrl']),
-        mediaType: str(p['mediaType'], 20)
-      }
-      await chooseMenu(tab, str(p['id'], 40) as MenuId, click)
-      return { ok: true }
-    }
+    case 'testMenu':
+      return actTestMenu(p, win)
     case 'open': {
       const typed = str(p['text'])
       const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }

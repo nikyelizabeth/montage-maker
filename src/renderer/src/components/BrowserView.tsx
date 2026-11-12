@@ -770,6 +770,54 @@ function useBrowserState(setSnap: (s: BrowserSnapshot) => void, setNote: (t: str
   }, [setSnap, setNote, setMediaEv])
 }
 
+function ParkedStill({ src }: { src: string | null }): React.JSX.Element {
+  if (!src) return <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>
+  return (
+    <img
+      className="browser-parked-still"
+      data-testid="browser-parked-still"
+      src={src}
+      alt=""
+      draggable={false}
+      style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none', userSelect: 'none' }}
+    />
+  )
+}
+
+const parkHides = (covered: boolean, hideReady: boolean): boolean => covered && hideReady
+
+type ParkAct = (a: string) => Promise<Reply & Record<string, unknown>>
+
+/** Park: capture a still, then hide the WebContentsView; restore when the last overlay closes. */
+function useParkedStill(
+  covered: boolean,
+  pageReady: boolean,
+  tabId: number | undefined,
+  act: ParkAct,
+  setParkedStill: (s: string | null) => void,
+  setParkHideReady: (b: boolean) => void
+): void {
+  useEffect(() => {
+    if (!covered || !pageReady) {
+      setParkedStill(null)
+      setParkHideReady(covered)
+      return
+    }
+    let gone = false
+    setParkHideReady(false)
+    // Use existing `act` → window.api.browser.do call site (do not add another direct IPC site).
+    void act('captureStill').then((r) => {
+      if (gone) return
+      const ok = r.ok && typeof r.dataUrl === 'string' && r.dataUrl.startsWith('data:image/')
+      setParkedStill(ok ? (r.dataUrl as string) : null)
+      setParkHideReady(true)
+    })
+    return () => {
+      gone = true
+    }
+  }, [covered, pageReady, tabId, act, setParkedStill, setParkHideReady])
+}
+
 export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreviewsWhileLocked?: boolean } = {}): React.JSX.Element {
   const [snap, setSnap] = useState<BrowserSnapshot | null>(null)
   const [panel, setPanel] = useState<Panel>(null)
@@ -804,36 +852,9 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   /** Page content is ready; menus/dialogs park it via `covered` (still + hide), they do not clear readiness. */
   const pageReady = !!snap && !snap.state.locked && !!tab && !blank && !tab.error
   // Keep the native view visible until captureStill finishes so the parked <img> is not blank.
-  const pageVisible = pageReady && !(covered && parkHideReady)
+  const pageVisible = pageReady && !parkHides(covered, parkHideReady)
 
-  // Park: capture a still, then hide the WebContentsView; restore when the last overlay closes.
-  useEffect(() => {
-    if (!covered) {
-      setParkedStill(null)
-      setParkHideReady(false)
-      return
-    }
-    if (!pageReady) {
-      setParkedStill(null)
-      setParkHideReady(true)
-      return
-    }
-    let gone = false
-    setParkHideReady(false)
-    // Use existing `act` → window.api.browser.do call site (do not add another direct IPC site).
-    void act('captureStill').then((r) => {
-      if (gone) return
-      if (r.ok && typeof r.dataUrl === 'string' && r.dataUrl.startsWith('data:image/')) {
-        setParkedStill(r.dataUrl)
-      } else {
-        setParkedStill(null)
-      }
-      setParkHideReady(true)
-    })
-    return () => {
-      gone = true
-    }
-  }, [covered, pageReady, tab?.id, act])
+  useParkedStill(covered, pageReady, tab?.id, act, setParkedStill, setParkHideReady)
 
   // Electron + WebContentsView: -webkit-app-region: drag on the integrated title row can ignore nested
   // no-drag holes, so real OS clicks on File/Edit/…, the account button (and sometimes siblings) do nothing
@@ -1310,20 +1331,7 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
             </div>
           )}
           {!tab && <div className="browser-start">No tab is open. Use + to open one.</div>}
-          {tab && covered && !blank && !tab.error && (
-            parkedStill ? (
-              <img
-                className="browser-parked-still"
-                data-testid="browser-parked-still"
-                src={parkedStill}
-                alt=""
-                draggable={false}
-                style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none', userSelect: 'none' }}
-              />
-            ) : (
-              <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>
-            )
-          )}
+          {tab && covered && !blank && !tab.error && <ParkedStill src={parkedStill} />}
         </div>
         {panel && (
           // Each box (Bookmarks, Media, History, Settings) is its own panel, opened from its own button or menu entry; no

@@ -99,6 +99,13 @@ function clipSpeed(c: ClipInstance): number {
   return c.reverse ? -s : s
 }
 
+/** Video clips only: whether the file has a sound stream, and whether the clip's own sound plays. */
+function soundFlags(item: MediaItem | undefined, c: ClipInstance, speed: number): Pick<IxClip, 'fileHasSound' | 'sound'> {
+  if (item?.kind !== 'video') return {}
+  const fileHasSound = item.hasAudio !== false
+  return fileHasSound && !c.muteAudio && speed > 0 ? { fileHasSound, sound: true } : { fileHasSound }
+}
+
 export function interchangeTimeline(project: Project, name = 'Montage'): IxTimeline {
   const a = effectiveArrangement(project)
   const fps = project.render.fps > 0 ? project.render.fps : 30
@@ -149,8 +156,7 @@ export function interchangeTimeline(project: Project, name = 'Montage'): IxTimel
           speed,
           sourceLength: item?.naturalDuration ?? null,
           gainDb: c.gain ?? 0,
-          ...(item?.kind === 'video' ? { fileHasSound: item.hasAudio !== false } : {}),
-          ...(item?.kind === 'video' && item.hasAudio !== false && !c.muteAudio && speed > 0 ? { sound: true } : {}),
+          ...soundFlags(item, c, speed),
           ...(transitionIn ? { transitionIn } : {})
         })
       }
