@@ -499,6 +499,15 @@
       "Tools"
     ]
   },
+  "music.performance": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
   "music.pluginRelink": {
     "shortcut": null,
     "also": [],

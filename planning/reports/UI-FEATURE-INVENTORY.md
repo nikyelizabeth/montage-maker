@@ -6,8 +6,8 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 240
-- menuEntries: 177
+- commands: 241
+- menuEntries: 178
 - withShortcut: 96
 - localShortcuts: 93
 - commandSearchOnly: 65
@@ -147,6 +147,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
+| Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… (DAW-E6c: CPU per track/bus/master/plugin sortable by cost, core load, buffer/rate, xruns, plugin latency, dropout log with culprit + suggestions) |
+| Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… |
 | Show plugin editor | music.pluginEditorShow | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Dock plugin editor | music.pluginEditorDock | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Close plugin editor | music.pluginEditorClose | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -320,7 +322,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 65 of 240 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 65 of 241 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -402,4 +404,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency (ms + samples), load line CPU/peak/memory/underruns (DAW-E6-3), Remove, "Bypassed after a crash" + Re-enable), Mixer latency/CPU row (DAW-E6-3, songs with plugin slots only: per-strip plugin latency ms (samples in tooltip) + "CPU n %" of the audio block, warn badge over 90 %; master "PDC" total (docked/narrow: "PDC" caption under it); "?" in Master options (popover beside the master card, FIX-DAW-E6-3); same figures in the strip ⋯ menu for keyboard users; screen-reader names per row; read-only, no command; recording toast "Plugin latency changed while recording…" once per take), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

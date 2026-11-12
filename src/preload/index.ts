@@ -793,7 +793,11 @@ const api = {
       /** DAW-E6-3: the Mix view is open (main polls plugin delay compensation at most 2 Hz) or closed. */
       watchPdc: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:pdc:watch', open),
       /** DAW-E6-3: PDC figures (graph track ids and sample counts only). */
-      onPdc: (cb: (n: unknown) => void): (() => void) => listen('audio:pdc', cb)
+      onPdc: (cb: (n: unknown) => void): (() => void) => listen('audio:pdc', cb),
+      /** DAW-E6c: the Performance panel is open (main asks the engine for load figures at 2 Hz) or closed. */
+      watchPerf: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:perf:watch', open),
+      /** DAW-E6c: load figures (graph track ids and numbers only). */
+      onPerf: (cb: (n: unknown) => void): (() => void) => listen('audio:perf', cb)
     },
     /** MIDI files (DAW-D15b). The dialog runs in main; replies are `{ ok, ... }`. Editor window only. */
     midiFile: {

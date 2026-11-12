@@ -455,6 +455,12 @@ export function usePluginEditorCommands(): void {
   }), [])
 }
 
+/** DAW-E6c: every slot's runtime state (performance panel rows and dropout attribution). */
+export const allSlotRuntime = (): ReadonlyMap<string, SlotRuntime> => slots
+export function useAllSlotRuntime(): ReadonlyMap<string, SlotRuntime> {
+  return useSyncExternalStore(subscribe, () => slots)
+}
+
 /** Runtime state of every slot of one chain (track id or "@master"). */
 export function useChainRuntime(chain: string): Map<string, SlotRuntime> {
   const all = useSyncExternalStore(subscribe, () => slots)

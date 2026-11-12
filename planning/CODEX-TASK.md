@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp1 commit) DAW-E6c cp1+cp3-logic
-Done: cp1 (native per-node/per-core timing + getPerf protocol 18, overhead +0.43 % / +2.75 % with 3 workers, 0 when off), cp3 pure classifier (src/shared/music/perfDiagnostics.ts, test/perfDiagnostics.test.ts 10/10)
-Next action: cp2 main poller (audio:perf, only while the panel is open) + renderer Performance panel (rows sorted by cost, cores, buffer/rate, xruns) + dropout log wiring, then cp4 help/report.
+Last commit: a0a9199d DAW-E6c cp1 (cp2 commit follows)
+Done: cp1 (native per-node/per-core timing + getPerf protocol 18, overhead +0.43 % / +2.75 % with 3 workers, 0 when off), cp3 classifier + store log, cp2 (main PerfPoller audio:perf/audio:perf:watch, Tools > Performance… panel, perfPanel jsdom 3/3)
+Next action: cp4 in-app harness shot of the panel (1-2 themes min, all 7 per all-themes rule), help page docs/help/music/performance.md, report planning/reports/DAW-E6c.md, UIREVIEW queue file 3565?1, full npm test + build, Status done.
 Failing: none
 Files in progress (uncommitted): none
 

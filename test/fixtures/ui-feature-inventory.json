@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 240,
-    "menuEntries": 177,
+    "commands": 241,
+    "menuEntries": 178,
     "withShortcut": 96,
     "localShortcuts": 93,
     "commandSearchOnly": 65,
@@ -3188,6 +3188,43 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Tools > Plugins…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.performance",
+      "label": "Performance…",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [
+        "Tools > Performance…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowPerformance",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Tools > Performance…",
       "secondaryAccess": [
         "Ctrl K"
       ],

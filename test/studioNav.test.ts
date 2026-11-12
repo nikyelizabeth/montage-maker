@@ -130,7 +130,7 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     // FIX-UX-DAW-D16b-review: Freeze / Bounce (DAW-D9) and Cancel real-time bounce (DAW-D16b), all working features.
     'music.freezeTrack', 'music.bounceTrack', 'music.cancelBounce']
   // Only DAW commands that work are registered: device setup (DAW-B6), Add audio (DAW-B7d3d) and Mix as WAV (DAW-B8); any other must not exist yet.
-  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.pluginBrowser' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || x.id === 'music.importMidi' || x.id === 'music.exportMidi' || MUSIC_KEYS.includes(x.id) || MUSIC_TRANSPORT_TRACK.includes(x.id) || CLIP_EDITS.includes(x.id)), 'no DAW command is registered before it works')
+  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.pluginBrowser' || x.id === 'music.performance' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || x.id === 'music.importMidi' || x.id === 'music.exportMidi' || MUSIC_KEYS.includes(x.id) || MUSIC_TRANSPORT_TRACK.includes(x.id) || CLIP_EDITS.includes(x.id)), 'no DAW command is registered before it works')
 })
 
 // ---- header: the switcher costs no room it does not have ---------------------------------------------------------------

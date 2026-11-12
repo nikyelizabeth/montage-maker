@@ -43,6 +43,7 @@ import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionM
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
 import { PdcPoller } from './audioPdc'
+import { PerfPoller } from './audioPerf'
 import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
 import { pluginHostContext } from './pluginScanIpc'
 import type { DecodeInput } from './audioDecode'
@@ -121,6 +122,9 @@ let pluginSlots: PluginSlotRelay | null = null
 let pdcPoller: PdcPoller | null = null
 /** DAW-E6-3: the editor's Mix view is open (kept across sessions; never creates one). */
 let pdcWatch = false
+/** DAW-E6c: the Performance panel is open (kept across sessions; never creates one). */
+let perfPoller: PerfPoller | null = null
+let perfWatch = false
 let gate: RateGate<TransportState> | null = null
 let hz = 30
 
@@ -150,6 +154,10 @@ function playback(): { s: PlaybackSession } | { error: string } {
     pdcPoller?.dispose()
     pdcPoller = new PdcPoller({ service: svc, emit: (n) => broadcast('audio:pdc', n) })
     pdcPoller.watch(pdcWatch)
+    // DAW-E6c: performance figures (ids and numbers only); getPerf only while the Performance panel is open.
+    perfPoller?.dispose()
+    perfPoller = new PerfPoller({ service: svc, emit: (r) => broadcast('audio:perf', r) })
+    perfPoller.watch(perfWatch)
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
@@ -224,6 +232,8 @@ export function resetPlayback(): void {
   pluginSlots = null // the service (and with it every plugin host, job kill-on-close) is stopped by stopAudioService
   pdcPoller?.dispose() // DAW-E6-3: nothing more is sent after a lock or close
   pdcPoller = null
+  perfPoller?.dispose() // DAW-E6c
+  perfPoller = null
   gate = null
 }
 
@@ -658,6 +668,15 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     pdcWatch = openRaw
     pdcPoller?.watch(openRaw)
     return { ok: true }
+  })
+
+  // DAW-E6c: the Performance panel opened/closed. Never creates the session or starts the service; with a session the
+  // poller asks getPerf at 2 Hz while open and not at all while closed (the service then switches node timing off).
+  handle('audio:perf:watch', (_e, openRaw) => {
+    if (typeof openRaw !== 'boolean') return { ok: false, error: 'Bad value.' }
+    perfWatch = openRaw
+    perfPoller?.watch(openRaw)
+    return { ok: true, session: perfPoller !== null }
   })
 
   // DAW-E3a2: the user's "Re-enable" of a slot bypassed after a crash. Ids only (validated); Music Studio gate as the sync.

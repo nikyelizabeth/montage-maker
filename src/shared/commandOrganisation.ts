@@ -159,6 +159,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'file.sendTimeline': 'advanced',
   'music.deviceSetup': 'advanced',
   'music.pluginBrowser': 'advanced',
+  'music.performance': 'advanced',
   'music.deleteClips': 'primary',
   'music.splitClip': 'primary',
   'music.duplicateClip': 'secondary',

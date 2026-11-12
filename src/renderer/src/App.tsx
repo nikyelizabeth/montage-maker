@@ -109,6 +109,7 @@ import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { PluginBrowser } from './components/music/PluginBrowser'
+import { PerformancePanel } from './components/music/PerformancePanel'
 import { parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
@@ -336,6 +337,7 @@ export default function App(): React.JSX.Element {
   const [newMusicAsk, setNewMusicAsk] = useState<{ sampleRate?: number } | null>(null)
   const [showAudioSetup, setShowAudioSetup] = useState(false)
   const [showPlugins, setShowPlugins] = useState(false)
+  const [showPerformance, setShowPerformance] = useState(false) // DAW-E6c
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
   const [sendTimeline, setSendTimeline] = useState(false)
@@ -2028,6 +2030,7 @@ export default function App(): React.JSX.Element {
     'file.newMusic': { run: newMusicProject },
     'music.deviceSetup': { run: () => setShowAudioSetup(true) },
     'music.pluginBrowser': { run: () => setShowPlugins(true) },
+    'music.performance': { run: () => setShowPerformance(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
@@ -2911,6 +2914,11 @@ export default function App(): React.JSX.Element {
         {showPlugins && (
           <UiDialog title="Plugins" size="L" onClose={() => setShowPlugins(false)} actions={<button onClick={() => setShowPlugins(false)}>Close</button>}>
             <PluginBrowser />
+          </UiDialog>
+        )}
+        {showPerformance && (
+          <UiDialog title="Performance" size="L" onClose={() => setShowPerformance(false)} actions={<button onClick={() => setShowPerformance(false)}>Close</button>}>
+            <PerformancePanel />
           </UiDialog>
         )}
       </>

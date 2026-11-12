@@ -185,6 +185,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('workspace.convert'),
       c('workspace.split'),
       c('music.pluginBrowser'), // DAW-E2; hidden outside Music / Music Video and while the musicStudio flag is off
+      c('music.performance'), // DAW-E6c performance panel; same visibility as Plugins
       // Browser items (were the top-level Browser menu and two File rows): New Browser window, Private Browsing, history, the Browser page.
       {
         submenu: 'Browser',
