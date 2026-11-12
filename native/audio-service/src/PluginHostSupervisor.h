@@ -18,7 +18,9 @@
 #include <chrono>
 #include <cstdio>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace mmph
@@ -97,10 +99,15 @@ public:
     std::wstring lastError;
     uint32_t restarts = 0;
 
-    HostedSlot() = default;
+    HostedSlot() { abortEv = CreateEventW (nullptr, TRUE, FALSE, nullptr); }
     HostedSlot (const HostedSlot&) = delete;
     HostedSlot& operator= (const HostedSlot&) = delete;
-    ~HostedSlot() { stop(); client.attach (nullptr, nullptr, nullptr); cur.reset(); retired.clear(); }
+    ~HostedSlot() { stop(); client.attach (nullptr, nullptr, nullptr); cur.reset(); retired.clear(); if (abortEv) CloseHandle (abortEv); }
+
+    // DAW-E3a2 (review): any thread may call abort(); a ready wait in start() or a restart backoff in poll() returns at once
+    // (state Stopped). Only the owning thread touches the process; it stops the slot after an abort.
+    void abort() { if (abortEv) SetEvent (abortEv); }
+    bool aborted() const { return abortEv && WaitForSingleObject (abortEv, 0) == WAIT_OBJECT_0; }
 
     // Once, before the slot is visible to the audio thread (allocates the client's buffers).
     bool configure (const HostConfig& c, const HostLaunch& l)
@@ -156,7 +163,10 @@ public:
         uint32_t st = 0;
         while ((st = r->view.header()->hostReady.load (std::memory_order_acquire)) == 0)
         {
-            if (WaitForSingleObject (proc.process, 5) == WAIT_OBJECT_0) break;
+            HANDLE hs[2] = { proc.process, abortEv };
+            const DWORD w = WaitForMultipleObjects (abortEv ? 2 : 1, hs, FALSE, 5);
+            if (w == WAIT_OBJECT_0) break;
+            if (w == WAIT_OBJECT_0 + 1) { stopProcess(); return fail (HostState::Stopped, L"aborted"); }
             if (nowMs() > until) { stopProcess(); return fail (HostState::Timeout, L"host did not become ready"); }
         }
         st = r->view.header()->hostReady.load (std::memory_order_acquire);
@@ -192,12 +202,19 @@ public:
         crashes++;
         stopProcess();
         state = dead ? HostState::Crashed : HostState::Hung;
+        lastHung = ! dead;
         if (! autoRestart) return state;
-        const int64_t wait = guard.onCrash (nowMs());
-        if (wait < 0) { state = HostState::Unavailable; return state; }
-        Sleep ((DWORD) wait);
-        if (start() == HostState::Ready) ++restarts;
-        return state;
+        // DAW-E3a2 (review): a failed restart (timeout, launch failure) is another crash for the guard, so a slot never
+        // stays silently dead: it is restarted again after the backoff or becomes Unavailable at the limit. The backoff
+        // wait ends at once on abort().
+        for (;;)
+        {
+            const int64_t wait = guard.onCrash (nowMs());
+            if (wait < 0) { state = HostState::Unavailable; return state; }
+            if (abortEv && WaitForSingleObject (abortEv, (DWORD) wait) == WAIT_OBJECT_0) { state = HostState::Stopped; return state; }
+            if (start() == HostState::Ready) { ++restarts; return state; }
+            if (state == HostState::Stopped) return state; // aborted during the ready wait
+        }
     }
 
     // Kills the host (profile lock, project close, test crash injection). The client falls back to the dry line.
@@ -213,6 +230,7 @@ public:
         return l < 0 ? 0 : (l > 192000 ? 192000 : l); // untrusted: clamped
     }
     uint32_t crashes = 0;
+    bool lastHung = false; // the last detected failure was a hang (no heartbeat), not a dead process
     DWORD pid() const { return proc.pid; }
     uint32_t generation() const { return cur ? cur->view.lay.generation : 0; }
 
@@ -236,6 +254,7 @@ private:
     HostLaunch launchSpec;
     uint64_t lastBeat = 0;
     int64_t lastBeatAt = 0;
+    HANDLE abortEv = nullptr;
 
     static uint32_t nextGeneration() { static std::atomic<uint32_t> g { 0 }; return (g.fetch_add (1) % 0xFFFFFEu) + 1; }
     static void postEvent (void* h) { SetEvent ((HANDLE) h); }
@@ -270,6 +289,168 @@ private:
             if (b >= retired[i]->retiredAtBlock + 2) retired.erase (retired.begin() + (std::ptrdiff_t) i);
             else ++i;
         }
+    }
+};
+
+// ---- DAW-E3a2: service-side slot runner (design section 14) ----------------------------------------------------------------
+
+// Opens the plugin binary that `pluginPath` names (the file itself, or Contents\x86_64-win\<name> inside a bundle folder)
+// with read sharing only (nobody can write, rename or delete it while the handle is held), and checks by handle: not a
+// reparse point (bundle folder and Contents folder too), final path = the requested one, size and mtime (ms, as main's
+// scan cache rounds them) equal to the scan record. Returns the held handle, or INVALID_HANDLE_VALUE with `why`.
+inline HANDLE pinPluginBinary (const std::wstring& pluginPath, uint64_t size, int64_t mtimeMs, std::wstring& why)
+{
+    auto reparse = [] (const std::wstring& p) { const DWORD a = GetFileAttributesW (p.c_str()); return a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_REPARSE_POINT) != 0; };
+    const DWORD a = GetFileAttributesW (pluginPath.c_str());
+    if (a == INVALID_FILE_ATTRIBUTES) { why = L"missing"; return INVALID_HANDLE_VALUE; }
+    std::wstring binary = pluginPath;
+    if (a & FILE_ATTRIBUTE_DIRECTORY)
+    {
+        const std::wstring name = pluginPath.substr (pluginPath.find_last_of (L'\\') + 1);
+        if (reparse (pluginPath) || reparse (pluginPath + L"\\Contents") || reparse (pluginPath + L"\\Contents\\x86_64-win")) { why = L"reparse"; return INVALID_HANDLE_VALUE; }
+        binary = pluginPath + L"\\Contents\\x86_64-win\\" + name;
+    }
+    HANDLE h = CreateFileW (binary.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { why = L"open " + std::to_wstring (GetLastError()); return INVALID_HANDLE_VALUE; }
+    BY_HANDLE_FILE_INFORMATION fi {};
+    wchar_t fin[1100];
+    const DWORD fl = GetFinalPathNameByHandleW (h, fin, 1100, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    std::wstring finalPath = fl > 0 && fl < 1100 ? std::wstring (fin, fl) : std::wstring();
+    if (finalPath.rfind (L"\\\\?\\", 0) == 0) finalPath = finalPath.substr (4);
+    const bool okInfo = GetFileInformationByHandle (h, &fi) != 0;
+    const uint64_t sz = ((uint64_t) fi.nFileSizeHigh << 32) | fi.nFileSizeLow;
+    const uint64_t ft = ((uint64_t) fi.ftLastWriteTime.dwHighDateTime << 32) | fi.ftLastWriteTime.dwLowDateTime;
+    const int64_t ms = (int64_t) ((ft - 116444736000000000ull + 5000ull) / 10000ull); // FILETIME -> Unix ms, rounded
+    if (! okInfo || (fi.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) != 0) why = L"not a plain file";
+    else if (finalPath.empty() || CompareStringOrdinal (finalPath.c_str(), -1, binary.c_str(), -1, TRUE) != CSTR_EQUAL) why = L"path differs";
+    else if (sz != size || (ms - mtimeMs > 1 || mtimeMs - ms > 1)) why = L"file changed since the scan";
+    else return h;
+    CloseHandle (h);
+    return INVALID_HANDLE_VALUE;
+}
+
+// What the control thread reports to main for one slot (event `pluginSlot`).
+struct SlotEvent
+{
+    std::string track;
+    int slot = 0;
+    uint32_t epoch = 0;
+    std::string state, reason; // fixed names only (never a path or plugin-supplied text)
+    int32_t latency = 0;
+    uint32_t crashes = 0, restarts = 0;
+    uint64_t hostLate = 0, sanitised = 0;
+    bool forcedBypass = false;
+};
+
+// One hosted slot with its own supervisor thread: starts the host (bounded ready wait, interruptible), polls every
+// ~100 ms (crash/hang -> forced bypass + restart through the guard), and reports state changes. The control thread
+// publishes `insert` to the engine only after a `ready` state and unpublishes it before reconfigure()/quit().
+class SlotRunner
+{
+public:
+    const std::string track;
+    const int slot;
+    const uint32_t epoch;
+    HostedSlot host;
+    PluginInsert insert;
+
+    SlotRunner (std::string t, int s, uint32_t e, const HostLaunch& l, HANDLE pinned)
+        : track (std::move (t)), slot (s), epoch (e), launch (l), file (pinned)
+    {
+        cmdEv = CreateEventW (nullptr, FALSE, FALSE, nullptr);
+    }
+    ~SlotRunner()
+    {
+        quit();
+        if (th.joinable()) th.join();
+        if (cmdEv) CloseHandle (cmdEv);
+        if (file != INVALID_HANDLE_VALUE && file != nullptr) CloseHandle (file);
+    }
+    SlotRunner (const SlotRunner&) = delete;
+    SlotRunner& operator= (const SlotRunner&) = delete;
+
+    // Control thread. Starts (or restarts with another block size / rate) the host; the insert must be unpublished.
+    void reconfigure (const HostConfig& c)
+    {
+        { std::lock_guard<std::mutex> g (mu); pendingCfg = c; hasCfg = true; }
+        SetEvent (cmdEv);
+        if (! th.joinable()) th = std::thread ([this] { run(); });
+    }
+    // Any thread: stop for good (aborts a ready wait or a backoff at once). The thread ends by itself.
+    void quit() { stopFlag.store (true); host.abort(); if (cmdEv) SetEvent (cmdEv); }
+    bool finished() const { return ! th.joinable() || doneFlag.load(); }
+    // Test hook: crash injection, carried out by the slot's own thread.
+    void killHost() { killFlag.store (true); SetEvent (cmdEv); }
+
+    // Control thread: drains the state changes reported since the last call.
+    std::vector<SlotEvent> takeEvents() { std::lock_guard<std::mutex> g (mu); std::vector<SlotEvent> out; out.swap (events); return out; }
+    SlotEvent snapshot (const char* state) const
+    {
+        SlotEvent e; e.track = track; e.slot = slot; e.epoch = epoch; e.state = state;
+        e.latency = (int32_t) insert.latencySamples() + lat.load(); e.crashes = crashes.load(); e.restarts = restarts.load();
+        e.hostLate = host.client.counters.hostLate.load (std::memory_order_relaxed);
+        e.sanitised = host.client.counters.sanitised.load (std::memory_order_relaxed);
+        e.forcedBypass = host.client.forceBypass.load (std::memory_order_relaxed);
+        return e;
+    }
+    bool readyNow() const { return ready.load(); }
+
+private:
+    HostLaunch launch;
+    HANDLE file = INVALID_HANDLE_VALUE, cmdEv = nullptr;
+    std::thread th;
+    std::mutex mu;
+    std::vector<SlotEvent> events;
+    HostConfig pendingCfg;
+    bool hasCfg = false;
+    std::atomic<bool> stopFlag { false }, doneFlag { false }, killFlag { false }, ready { false };
+    std::atomic<int32_t> lat { 0 };
+    std::atomic<uint32_t> crashes { 0 }, restarts { 0 };
+
+    void post (const char* state, const char* reason = "")
+    {
+        crashes.store (host.crashes); restarts.store (host.restarts);
+        SlotEvent e = snapshot (state); e.reason = reason;
+        std::lock_guard<std::mutex> g (mu);
+        if (events.size() < 64) events.push_back (std::move (e));
+    }
+
+    void run()
+    {
+        while (! stopFlag.load())
+        {
+            WaitForSingleObject (cmdEv, 100);
+            if (stopFlag.load()) break;
+            HostConfig c; bool cfgNow = false;
+            { std::lock_guard<std::mutex> g (mu); if (hasCfg) { c = pendingCfg; hasCfg = false; cfgNow = true; } }
+            if (cfgNow)
+            {
+                ready.store (false);
+                host.stop();
+                if (! host.configure (c, launch)) { post ("refused", hostStateName (host.state)); continue; }
+                insert.prepare (&host.client, c.channels, c.blockFrames);
+                post ("starting");
+                const HostState s = host.start();
+                if (stopFlag.load()) break;
+                lat.store (host.latency());
+                if (s == HostState::Ready) { ready.store (true); post ("ready"); }
+                else post ("refused", hostStateName (s));
+                continue;
+            }
+            if (killFlag.exchange (false)) host.kill();
+            if (host.state != HostState::Ready) continue;
+            const uint32_t before = host.crashes;
+            const HostState s = host.poll (2000, true);
+            if (host.crashes != before)
+            {
+                post ("crashed", host.lastHung ? "hung" : "crashed");
+                if (s == HostState::Ready) { lat.store (host.latency()); post ("restarted"); }
+                else if (s == HostState::Unavailable) post ("unavailable", "restart limit");
+            }
+        }
+        ready.store (false);
+        host.stop();
+        doneFlag.store (true);
     }
 };
 } // namespace mmph

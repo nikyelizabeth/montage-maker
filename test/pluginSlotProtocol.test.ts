@@ -1,0 +1,81 @@
+// DAW-E3a2: protocol 13 hosted plugin slot requests and the pluginSlot event (src/shared/plugins/pluginSlotProtocol.ts).
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { PROTOCOL_VERSION, requiredVersion, validateIncoming, validateRequest } from '../src/shared/audioProtocol'
+import { validPluginPath, validatePluginSlotEvent } from '../src/shared/plugins/pluginSlotProtocol'
+
+const add = (over: Record<string, unknown> = {}) => ({
+  type: 'pluginSlotAdd', id: 1, track: 'a', slot: 0, path: 'C:\\Program Files\\Common Files\\VST3\\X.vst3', uid: 'ABC-123', trusted: true,
+  container: '', memoryLimitMb: 1024, protectedProfile: false, size: 1000, mtimeMs: 1731300000000, bypass: false, mix: 1, ...over,
+})
+
+test('protocol 13: pluginSlot requests need version 13', () => {
+  assert.equal(PROTOCOL_VERSION, 13)
+  for (const t of ['pluginSlotAdd', 'pluginSlotRemove', 'pluginSlotSet', 'pluginSlotStatus', 'pluginSlotUnlock', 'pluginSlotKill']) assert.equal(requiredVersion(t), 13, t)
+  assert.equal(requiredVersion('setEngineWorkers'), 12)
+})
+
+test('pluginSlotAdd: valid trusted and sandboxed requests pass; every field checked; unknown fields refused', () => {
+  assert.ok(validateRequest(add()).ok)
+  assert.ok(validateRequest(add({ trusted: false, container: 'MontageMirage.Plugin.0123456789abcdef' })).ok)
+  assert.ok(validateRequest(add({ track: '@master', slot: 3 })).ok)
+  const refused: [Record<string, unknown>, RegExp][] = [
+    [{ slot: 4 }, /slot out of range/],
+    [{ slot: -1 }, /slot out of range/],
+    [{ track: '' }, /track id/],
+    [{ uid: 'a b' }, /uid/],
+    [{ uid: '' }, /uid/],
+    [{ trusted: 'yes' }, /trust/],
+    [{ trusted: false, container: '' }, /container/],
+    [{ trusted: false, container: 'Other.Name' }, /container/],
+    [{ trusted: true, container: 'MontageMirage.X' }, /container/],
+    [{ memoryLimitMb: 32 }, /memory/],
+    [{ size: 0 }, /size/],
+    [{ mtimeMs: -1 }, /mtime/],
+    [{ mix: 1.5 }, /dry\/wet/],
+    [{ bypass: undefined }, /dry\/wet|bypass/],
+    [{ path: 'relative\\x.vst3' }, /path/],
+  ]
+  for (const [over, re] of refused) {
+    const r = validateRequest(add(over))
+    assert.ok(!r.ok && re.test(r.error), `${JSON.stringify(over)} -> ${JSON.stringify(r)}`)
+  }
+  const extra = validateRequest({ ...add(), env: 'x' })
+  assert.ok(!extra.ok && /unexpected field/.test(extra.error))
+  const nan = validateRequest(add({ mix: Number.NaN }))
+  assert.ok(!nan.ok)
+})
+
+test('plugin path rules: absolute drive path, backslashes, no traversal/UNC/device/quotes, .vst3', () => {
+  for (const p of ['C:\\VST3\\A.vst3', 'D:\\Some Folder\\Plug (x64).VST3', 'C:\\VST3\\Bundle.vst3']) assert.ok(validPluginPath(p), p)
+  for (const p of ['\\\\server\\share\\a.vst3', '\\\\?\\C:\\a.vst3', 'C:/VST3/a.vst3', 'C:\\VST3\\..\\a.vst3', 'C:\\VST3\\.\\a.vst3', 'C:\\VST3\\\\a.vst3',
+    'C:\\VST3\\a.dll', 'C:\\VST3\\a"b.vst3', 'C:\\VST3\\a\u0001.vst3', 'C:\\VST3\\a:stream.vst3', 'C:\\VST3\\*.vst3', `C:\\${'x'.repeat(1100)}.vst3`, 'x.vst3'])
+    assert.ok(!validPluginPath(p), p)
+})
+
+test('pluginSlotRemove / Set / Status / Kill shapes', () => {
+  assert.ok(validateRequest({ type: 'pluginSlotRemove', id: 1, track: 'a', slot: 1 }).ok)
+  assert.ok(validateRequest({ type: 'pluginSlotRemove', id: 1, all: true }).ok)
+  assert.ok(!validateRequest({ type: 'pluginSlotRemove', id: 1, all: false }).ok)
+  assert.ok(!validateRequest({ type: 'pluginSlotRemove', id: 1, all: true, track: 'a' }).ok)
+  assert.ok(validateRequest({ type: 'pluginSlotSet', id: 1, track: 'a', slot: 0, bypass: false }).ok)
+  assert.ok(validateRequest({ type: 'pluginSlotSet', id: 1, track: 'a', slot: 0, mix: 0.25 }).ok)
+  const nothing = validateRequest({ type: 'pluginSlotSet', id: 1, track: 'a', slot: 0 })
+  assert.ok(!nothing.ok && /nothing to set/.test(nothing.error))
+  assert.ok(validateRequest({ type: 'pluginSlotStatus', id: 1 }).ok)
+  assert.ok(validateRequest({ type: 'pluginSlotUnlock', id: 1 }).ok)
+  assert.ok(validateRequest({ type: 'pluginSlotKill', id: 1, track: 'a', slot: 0 }).ok)
+  assert.ok(!validateRequest({ type: 'pluginSlotStatus', id: 1, track: 'a' }).ok)
+})
+
+test('pluginSlot event: strict schema (states, reasons, counters, unknown keys)', () => {
+  const ev = { track: 'a', slot: 0, epoch: 1, state: 'restarted', latency: 512, crashes: 1, restarts: 1, hostLate: 3, sanitised: 0, forcedBypass: true }
+  assert.ok(validatePluginSlotEvent(ev).ok)
+  assert.ok(validatePluginSlotEvent({ ...ev, state: 'refused', reason: 'load-failed' }).ok)
+  assert.ok(!validatePluginSlotEvent({ ...ev, state: 'exploded' }).ok)
+  assert.ok(!validatePluginSlotEvent({ ...ev, reason: 'C:\\secret\\path' }).ok, 'free text never accepted as a reason')
+  assert.ok(!validatePluginSlotEvent({ ...ev, crashes: -1 }).ok)
+  assert.ok(!validatePluginSlotEvent({ ...ev, epoch: 0 }).ok)
+  assert.ok(!validatePluginSlotEvent({ ...ev, name: 'Plugin' }).ok)
+  assert.ok(validateIncoming({ type: 'event', name: 'pluginSlot', data: ev }).ok, 'event name known to the transport')
+})

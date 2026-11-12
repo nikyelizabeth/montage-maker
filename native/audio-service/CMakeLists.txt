@@ -55,6 +55,8 @@ if(WIN32)
     target_link_libraries(mm_audio_service PRIVATE advapi32)
     # RtThread.h: MMCSS (avrt) and 1 ms timer resolution (winmm) for the audio thread
     target_link_libraries(mm_audio_service PRIVATE avrt winmm)
+    # DAW-E3a2: hosted plugin slots launch mm-plugin-host.exe through the RH-2 launcher (src/Sandbox.h)
+    target_link_libraries(mm_audio_service PRIVATE userenv ole32 oleaut32)
 endif()
 
 # Linux (PQ-5): ALSA + JACK back ends. PipeWire is reached through its ALSA (pipewire-alsa) and JACK (pipewire-jack)

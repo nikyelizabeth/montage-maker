@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11T23:30 by claude-opus)
-Last commit: (cp2a) 1.6.11 plugins: DAW-E3a2 cp2a engine plugin insert hook + adapter + native engine test (cp1 = ab1002e6)
-Done: cp1, cp2a (engine hook: Engine::setPluginInsert/pluginInsert/blocksRendered, Controller::nodeOf, mmph::PluginInsert adapter, HandoffClient mix/userBypass; test mm-plugin-engine-test / test/native/pluginEngineNative.test.ts pass)
-Next action: cp2b - service wiring in Main.cpp: protocol 13 pluginSlotAdd/Remove/Set/Status (+ test-hook pluginSlotKill), supervisor thread owning HostedSlots (abort event, poll retry via guard, held file handle size/mtime), pluginSlot events; audioProtocol.ts v13 validators + tests.
+Last commit: (cp2b) 1.6.11 plugins: DAW-E3a2 cp2b service protocol 13 plugin slots (cp1 = ab1002e6, cp2a = a1692f46)
+Done: cp1, cp2a, cp2b (Main.cpp PluginSlots + protocol 13 pluginSlotAdd/Remove/Set/Status/Unlock/Kill(test hook) + pluginSlot event; PluginHostSupervisor.h SlotRunner (thread per slot), pinPluginBinary, HostedSlot abort event + guard retry; src/shared/plugins/pluginSlotProtocol.ts; audioService relays pluginSlot uncoalesced; tests pluginSlotProtocol + native pluginSlotService pass)
+Next action: cp3 - main relay (scan-cache lookup -> loadDecision -> negotiateBus -> pluginSlotAdd from track.pluginSlots, resync on restart, lock -> remove all), renderer plugins store + insert strip "Plugins" row, crash toast, Re-enable.
 Failing: none
 Files in progress (uncommitted): none
 

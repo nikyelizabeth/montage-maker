@@ -31,6 +31,7 @@
 #include "SourceHost.h"
 #include "CrashHandler.h"
 #include "DeviceSession.h"
+#include "PluginHostSupervisor.h" // DAW-E3a2 hosted plugin slots
 
 #include <algorithm>
 #include <atomic>
@@ -50,7 +51,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 12; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers
+constexpr int kProtocolVersion = 13; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -90,6 +91,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t.startsWith ("pluginSlot")) return 13; // DAW-E3a2 hosted plugin slots
     if (t == "setEngineWorkers") return 12;
     if (t == "loudnessTap" || t == "loudnessRead" || t == "loudnessReset") return 11;
     if (t == "measureRoundTrip") return 10;
@@ -378,6 +380,248 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
     return true;
 }
 
+// ---- DAW-E3a2 hosted plugin slots (docs/spec/2026-11-05-plugin-host-design.md section 14) ----------------------------------
+// Control thread only. Each slot = one mmph::SlotRunner (its own supervisor thread + host process). The engine sees a slot
+// only through Engine::setPluginInsert, published here after the runner reported `ready` for the running clock's block size
+// and rate; unpublished before a reconfigure (clock change: the device is stopped then) or a remove; a removed runner is
+// destroyed only after its thread ended and the engine rendered 2 more blocks (or no clock runs).
+struct PluginAddSpec
+{
+    std::wstring path, uid, container;
+    bool trusted = false, protectedProfile = false, bypass = false;
+    uint64_t size = 0;
+    int64_t mtimeMs = 0;
+    uint32_t memoryLimitMb = 2048;
+    float mix = 1.0f;
+};
+
+class PluginSlots
+{
+public:
+    static constexpr int kMaxHosts = 16;
+    mmrt::Engine* rt = nullptr;
+    mmrt::Controller* ctl = nullptr;
+    std::wstring hostExe;
+
+    // Service shutdown: the device and null clock are stopped before this runs (members declared later die first).
+    ~PluginSlots()
+    {
+        for (auto& e : slots) { if (rt != nullptr) unpublish (e, false); e.r->quit(); }
+        for (auto& d : retiring) d.r->quit();
+    }
+
+    std::string add (const std::string& track, int slot, const PluginAddSpec& s, bool clockRunning, int rate, int frames)
+    {
+        if (locked) return "plugin slots are locked";
+        if (ctl == nullptr || ctl->nodeOf (track) < 0) return "unknown track";
+        remove (track, slot);
+        if ((int) slots.size() >= kMaxHosts) return "too many hosted plugins (limit 16)";
+        std::wstring why;
+        HANDLE f = mmph::pinPluginBinary (s.path, s.size, s.mtimeMs, why);
+        if (f == INVALID_HANDLE_VALUE) return "plugin file refused: " + juce::String (why.c_str()).toStdString();
+        mmph::HostLaunch l;
+        l.hostExe = hostExe; l.pluginPath = s.path; l.uid = s.uid.empty() ? L"-" : s.uid; l.sandboxed = ! s.trusted;
+        l.containerName = s.container; l.memoryLimitMb = s.memoryLimitMb; l.uiLimits = true;
+        Entry e;
+        e.r = std::make_unique<mmph::SlotRunner> (track, slot, ++epochs, l, f);
+        e.r->host.client.userBypass.store (s.bypass);
+        e.r->host.client.mix.store (s.mix);
+        e.state = "pending";
+        slots.push_back (std::move (e));
+        auto& n = slots.back();
+        if (clockRunning) configure (n, rate, frames);
+        else pendingEvents.push_back (n.r->snapshot ("pending"));
+        return {};
+    }
+
+    bool remove (const std::string& track, int slot)
+    {
+        for (size_t i = 0; i < slots.size(); ++i)
+            if (slots[i].r->track == track && slots[i].r->slot == slot)
+            {
+                retire (i);
+                return true;
+            }
+        return false;
+    }
+
+    // Profile lock / logout: every slot removed, later adds refused until unlock() (main sends it after the next login).
+    void removeAll (bool lock)
+    {
+        locked = lock;
+        while (! slots.empty()) retire (slots.size() - 1);
+    }
+    void unlock() { locked = false; }
+
+    std::string set (const std::string& track, int slot, std::optional<bool> bypass, std::optional<float> mix)
+    {
+        auto* e = find (track, slot);
+        if (e == nullptr) return "no plugin in this slot";
+        if (bypass)
+        {
+            e->r->host.client.userBypass.store (*bypass);
+            if (! *bypass) e->r->host.client.forceBypass.store (false); // the user's "Re-enable" after a crash
+        }
+        if (mix) e->r->host.client.mix.store (*mix);
+        pendingEvents.push_back (e->r->snapshot (e->state.c_str()));
+        return {};
+    }
+
+    std::string kill (const std::string& track, int slot)
+    {
+        auto* e = find (track, slot);
+        if (e == nullptr) return "no plugin in this slot";
+        e->r->killHost();
+        return {};
+    }
+
+    std::vector<mmph::SlotEvent> status() const
+    {
+        std::vector<mmph::SlotEvent> out;
+        for (auto& e : slots) out.push_back (e.r->snapshot (e.state.c_str()));
+        return out;
+    }
+
+    // A device or the null clock (re)starts with this rate and block size; called while no audio thread runs.
+    void onClock (int rate, int frames)
+    {
+        for (auto& e : slots)
+        {
+            unpublish (e, false);
+            if (e.rate != rate || e.frames != frames) configure (e, rate, frames);
+            else if (e.r->readyNow()) publish (e);
+        }
+    }
+
+    // After a successful setGraph: slots of tracks that left the graph are removed; a track on another engine node is
+    // published there once the engine moved on by 2 blocks (never processed by two nodes in one block).
+    void onGraph()
+    {
+        for (size_t i = slots.size(); i-- > 0;)
+        {
+            auto& e = slots[i];
+            const int n = ctl->nodeOf (e.r->track);
+            if (n < 0) { retire (i); continue; }
+            if (e.node >= 0 && n != e.node) { unpublish (e, true); }
+        }
+    }
+
+    // Control-thread tick: reaps retired runners, publishes ready ones, collects events (state changes; counters at most 1/s).
+    std::vector<mmph::SlotEvent> tick (bool clockRunning, int64_t nowMs)
+    {
+        const uint64_t blocks = rt->blocksRendered();
+        for (size_t i = 0; i < retiring.size();)
+        {
+            if (retiring[i].r->finished() && (! clockRunning || blocks >= retiring[i].atBlock + 2)) retiring.erase (retiring.begin() + (std::ptrdiff_t) i);
+            else ++i;
+        }
+        std::vector<mmph::SlotEvent> out;
+        out.swap (pendingEvents);
+        for (auto& e : slots)
+        {
+            for (auto& ev : e.r->takeEvents())
+            {
+                e.state = ev.state == "restarted" ? "ready" : ev.state;
+                out.push_back (ev);
+            }
+            if (e.node < 0 && e.r->readyNow() && e.frames > 0 && (! clockRunning || blocks >= e.republishAt)) publish (e);
+            const uint64_t late = e.r->host.client.counters.hostLate.load (std::memory_order_relaxed);
+            const uint64_t bad = e.r->host.client.counters.sanitised.load (std::memory_order_relaxed);
+            if ((late != e.lastLate || bad != e.lastBad) && nowMs - e.lastCountersAt >= 1000)
+            {
+                e.lastLate = late; e.lastBad = bad; e.lastCountersAt = nowMs;
+                out.push_back (e.r->snapshot (e.state.c_str()));
+            }
+        }
+        return out;
+    }
+
+private:
+    struct Entry
+    {
+        std::unique_ptr<mmph::SlotRunner> r;
+        int node = -1, rate = 0, frames = 0;
+        uint64_t republishAt = 0, lastLate = 0, lastBad = 0;
+        int64_t lastCountersAt = 0;
+        std::string state;
+    };
+    struct Retired { std::unique_ptr<mmph::SlotRunner> r; uint64_t atBlock = 0; };
+    std::vector<Entry> slots;
+    std::vector<Retired> retiring;
+    std::vector<mmph::SlotEvent> pendingEvents;
+    uint32_t epochs = 0;
+    bool locked = false;
+
+    Entry* find (const std::string& track, int slot)
+    {
+        for (auto& e : slots) if (e.r->track == track && e.r->slot == slot) return &e;
+        return nullptr;
+    }
+    void configure (Entry& e, int rate, int frames)
+    {
+        e.rate = rate; e.frames = frames;
+        mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) frames; c.slots = 4; c.rate = (uint32_t) rate;
+        e.r->reconfigure (c);
+    }
+    void publish (Entry& e)
+    {
+        const int n = ctl->nodeOf (e.r->track);
+        if (n < 0) return;
+        rt->setPluginInsert (n, e.r->slot, &e.r->insert);
+        e.node = n;
+    }
+    void unpublish (Entry& e, bool waitBlocks)
+    {
+        if (e.node >= 0 && rt->pluginInsert (e.node, e.r->slot) == &e.r->insert) rt->setPluginInsert (e.node, e.r->slot, nullptr);
+        e.node = -1;
+        e.republishAt = waitBlocks ? rt->blocksRendered() + 2 : 0;
+    }
+    void retire (size_t i)
+    {
+        auto& e = slots[i];
+        unpublish (e, false);
+        auto ev = e.r->snapshot ("removed");
+        pendingEvents.push_back (ev);
+        e.r->quit();
+        retiring.push_back ({ std::move (e.r), rt->blocksRendered() });
+        slots.erase (slots.begin() + (std::ptrdiff_t) i);
+    }
+};
+
+juce::var slotEventJson (const mmph::SlotEvent& e)
+{
+    auto o = makeObject();
+    put (o, "track", juce::String (e.track));
+    put (o, "slot", e.slot);
+    put (o, "epoch", (juce::int64) e.epoch);
+    put (o, "state", juce::String (e.state));
+    if (! e.reason.empty()) put (o, "reason", juce::String (e.reason));
+    put (o, "latency", e.latency);
+    put (o, "crashes", (juce::int64) e.crashes);
+    put (o, "restarts", (juce::int64) e.restarts);
+    put (o, "hostLate", (juce::int64) e.hostLate);
+    put (o, "sanitised", (juce::int64) e.sanitised);
+    put (o, "forcedBypass", e.forcedBypass);
+    return o;
+}
+
+// pluginSlotAdd path: absolute drive path, backslashes only, no quotes/control characters, no "." / ".." component, no
+// UNC or device prefix, ends in .vst3, at most 1024 characters. The service re-checks the file by handle (pinPluginBinary).
+bool validPluginPath (const juce::String& p)
+{
+    if (p.length() < 8 || p.length() > 1024) return false;
+    if (! (juce::CharacterFunctions::isLetter (p[0]) && p[1] == ':' && p[2] == '\\')) return false;
+    for (int i = 0; i < p.length(); ++i)
+    {
+        const auto c = p[i];
+        if (c < 0x20 || c == '"' || c == '/' || c == '*' || c == '?' || c == '<' || c == '>' || c == '|' || (c == ':' && i != 1)) return false;
+    }
+    juce::StringArray parts;
+    parts.addTokens (p.substring (3), "\\", "");
+    for (auto& s : parts) if (s.isEmpty() || s == "." || s == "..") return false;
+    return p.endsWithIgnoreCase (".vst3");
+}
+
 struct Choice
 {
     juce::String backend, outputId, inputId;
@@ -431,6 +675,12 @@ struct Request
     std::vector<mmrec::RecEngine::TrackConfig> recTracks;
     int insertPos = 0;
     mmrt::InsertSpec insert;
+    // DAW-E3a2 (protocol 13)
+    int pluginSlot = 0;
+    bool pluginAll = false;
+    PluginAddSpec pluginAdd;
+    std::optional<bool> pluginBypass;
+    std::optional<float> pluginMix;
     int64_t recTrack = 0;
     bool hasArmed = false, armed = false, hasRecGain = false, hasMonitor = false, monitorSoftware = false;
     float recGain = 1.0f;
@@ -492,6 +742,12 @@ const char* fieldsFor (const juce::String& t)
     if (t == "loudnessTap") return "on"; // DAW-GAP-MT1 (protocol 11)
     if (t == "loudnessRead" || t == "loudnessReset") return "";
     if (t == "setEngineWorkers") return "workers"; // DAW-MC2 (protocol 12)
+    // DAW-E3a2 (protocol 13)
+    if (t == "pluginSlotAdd") return "track,slot,path,uid,trusted,container,memoryLimitMb,protectedProfile,size,mtimeMs,bypass,mix";
+    if (t == "pluginSlotRemove") return "track,slot,all";
+    if (t == "pluginSlotSet") return "track,slot,bypass,mix";
+    if (t == "pluginSlotStatus" || t == "pluginSlotUnlock") return "";
+    if (t == "pluginSlotKill") return "track,slot";
     if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
@@ -961,6 +1217,66 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         out.workers = (int) i;
         return true;
     }
+    if (t.startsWith ("pluginSlot") && t != "pluginSlotStatus" && t != "pluginSlotUnlock")
+    {
+        // DAW-E3a2 (protocol 13). Track = a graph track id or "@master"; slot 0..3.
+        if (t == "pluginSlotRemove" && obj->hasProperty ("all"))
+        {
+            if (! obj->getProperty ("all").isBool() || ! (bool) obj->getProperty ("all") || obj->hasProperty ("track") || obj->hasProperty ("slot")) { error = "bad remove-all"; return false; }
+            out.pluginAll = true;
+            return true;
+        }
+        const auto tv = obj->getProperty ("track");
+        if (! (tv.isString() && tv.toString() == "@master") && ! validId (tv)) { error = "bad track id"; return false; }
+        out.track = tv.toString();
+        if (! intIn (obj->getProperty ("slot"), 0, mmrt::Engine::kMaxPluginSlots - 1, i)) { error = "plugin slot out of range"; return false; }
+        out.pluginSlot = (int) i;
+        auto optBypass = [&] (bool required) {
+            if (! obj->hasProperty ("bypass")) return ! required;
+            if (! obj->getProperty ("bypass").isBool()) return false;
+            out.pluginBypass = (bool) obj->getProperty ("bypass");
+            return true;
+        };
+        auto optMix = [&] (bool required) {
+            if (! obj->hasProperty ("mix")) return ! required;
+            if (! numIn (obj->getProperty ("mix"), 0.0, 1.0, d)) return false;
+            out.pluginMix = (float) d;
+            return true;
+        };
+        if (t == "pluginSlotSet")
+        {
+            if (! optBypass (false) || ! optMix (false)) { error = "bad bypass or dry/wet"; return false; }
+            if (! out.pluginBypass && ! out.pluginMix) { error = "nothing to set"; return false; }
+            return true;
+        }
+        if (t != "pluginSlotAdd") return true; // pluginSlotRemove / pluginSlotKill: track + slot
+        auto& a = out.pluginAdd;
+        const auto pv = obj->getProperty ("path");
+        if (! pv.isString() || ! validPluginPath (pv.toString())) { error = "bad plugin path"; return false; }
+        a.path = pv.toString().toWideCharPointer();
+        const auto uv = obj->getProperty ("uid");
+        if (! uv.isString() || uv.toString().isEmpty() || uv.toString().length() > 64 || ! uv.toString().containsOnly ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")) { error = "bad plugin uid"; return false; }
+        a.uid = uv.toString().toWideCharPointer();
+        if (! obj->getProperty ("trusted").isBool() || ! obj->getProperty ("protectedProfile").isBool()) { error = "bad trust flags"; return false; }
+        a.trusted = (bool) obj->getProperty ("trusted");
+        a.protectedProfile = (bool) obj->getProperty ("protectedProfile");
+        const auto cv = obj->getProperty ("container");
+        if (! cv.isString()) { error = "bad container"; return false; }
+        const auto cs = cv.toString();
+        const bool goodName = cs.startsWith ("MontageMirage.") && cs.length() > 14 && cs.length() <= 64 && cs.substring (14).containsOnly ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.");
+        if (a.trusted ? cs.isNotEmpty() : ! goodName) { error = "bad container"; return false; }
+        a.container = cs.toWideCharPointer();
+        if (! intIn (obj->getProperty ("memoryLimitMb"), 64, 8192, i)) { error = "memory limit out of range"; return false; }
+        a.memoryLimitMb = (uint32_t) i;
+        if (! intIn (obj->getProperty ("size"), 1, (int64_t) 1 << 40, i)) { error = "bad plugin size"; return false; }
+        a.size = (uint64_t) i;
+        if (! intIn (obj->getProperty ("mtimeMs"), 0, (int64_t) 1 << 50, i)) { error = "bad plugin mtime"; return false; }
+        a.mtimeMs = i;
+        if (! optBypass (true) || ! optMix (true)) { error = "bad bypass or dry/wet"; return false; }
+        a.bypass = *out.pluginBypass;
+        a.mix = *out.pluginMix;
+        return true;
+    }
     if (t == "tunerRead")
     {
         if (! intIn (obj->getProperty ("frames"), 1, 4096, out.frames)) { error = "frames out of range"; return false; }
@@ -1387,6 +1703,10 @@ public:
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
     mmrt::Controller* ctl = nullptr; // control-thread owner of the track model (MX-1 meters); set once at start
+    PluginSlots plugins;             // DAW-E3a2 hosted plugin slots (control thread)
+    bool clockRunning() const { return device != nullptr || nullOpen; }
+    int clockRate() const { return device != nullptr ? lastSr : nullRate; }
+    int clockFrames() const { return device != nullptr ? device->getCurrentBufferSizeSamples() : nullBuf; }
     bool fallbackToNull = true; // device lost -> keep the clock running on the null device instead of stopping
     juce::String master { "audio" };
     int requestedWorkers = 0; // DAW-MC2: graph worker threads asked for (setEngineWorkers); 0 = single thread (default)
@@ -1835,6 +2155,7 @@ public:
         nullInPos = 0;
         rt->setSampleRate ((double) rate);
         applyWorkers();
+        plugins.onClock (rate, bufferFrames); // DAW-E3a2: before the null thread runs
         if (! manualClock)
         {
             rt->setDriven (true); // from here the null thread is the only consumer of the command queue
@@ -2093,6 +2414,7 @@ public:
         toneGain = 0.0f;
         rt->setSampleRate ((double) lastSr);
         applyWorkers();
+        plugins.onClock (lastSr, device->getCurrentBufferSizeSamples()); // DAW-E3a2: before the callback runs
         rt->setDriven (true); // from here the device callback is the only consumer of the command queue
         device->start (this);
         lastReason = note.isNotEmpty() ? note : reason;
@@ -2254,6 +2576,7 @@ public:
         const auto midiNow = juce::Time::getMillisecondCounterHiRes();
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
+        for (auto& ev : plugins.tick (clockRunning(), (int64_t) now)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
         bool changed = checkAsioReset(); // ASIO only; WASAPI never enters it
         if (device != nullptr)
         {
@@ -2717,6 +3040,13 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     Engine engine;
     engine.rt = rt;
     engine.ctl = &ctl;
+    engine.plugins.rt = rt;   // DAW-E3a2
+    engine.plugins.ctl = &ctl;
+    {
+        wchar_t self[MAX_PATH]; const DWORD n = GetModuleFileNameW (nullptr, self, MAX_PATH);
+        const std::wstring p (self, n);
+        engine.plugins.hostExe = p.substr (0, p.find_last_of (L'\\')) + L"\\mm-plugin-host.exe"; // packaged beside the service
+    }
     engine.testHooks = testHooks;
     engine.instrumentsEnabled = testHooks || instruments;
     engine.retainTestRecording = ! streamTestRecording;
@@ -2929,6 +3259,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             {
                 lastSpec = req.graph;
                 haveSpec = true;
+                engine.plugins.onGraph(); // DAW-E3a2: slots follow their track; slots of removed tracks are removed
                 auto r = makeObject();
                 put (r, "tracks", ctl.trackCount());
                 put (r, "graphGen", (int) rt->currentGen());
@@ -2952,6 +3283,33 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         }
             }
             reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, e);
+        }
+        else if (req.type.startsWith ("pluginSlot")) // DAW-E3a2 (protocol 13), design section 14
+        {
+            const auto track = req.track.toStdString();
+            std::string e;
+            auto r = makeObject();
+            if (req.type == "pluginSlotAdd")
+            {
+                e = engine.plugins.add (track, req.pluginSlot, req.pluginAdd, engine.clockRunning(), engine.clockRate(), engine.clockFrames());
+                if (e.empty()) put (r, "accepted", true);
+            }
+            else if (req.type == "pluginSlotRemove")
+            {
+                if (req.pluginAll) engine.plugins.removeAll (true);
+                else put (r, "removed", engine.plugins.remove (track, req.pluginSlot));
+            }
+            else if (req.type == "pluginSlotUnlock") engine.plugins.unlock();
+            else if (req.type == "pluginSlotSet") e = engine.plugins.set (track, req.pluginSlot, req.pluginBypass, req.pluginMix);
+            else if (req.type == "pluginSlotKill") e = engine.testHooks ? engine.plugins.kill (track, req.pluginSlot) : std::string ("test hooks are off");
+            else if (req.type == "pluginSlotStatus")
+            {
+                juce::Array<juce::var> list;
+                for (auto& s : engine.plugins.status()) list.add (slotEventJson (s));
+                r.getDynamicObject()->setProperty ("slots", list);
+            }
+            else e = "unknown plugin slot request";
+            reply = e.empty() ? replyOk (req.id, r) : replyError (req.id, e);
         }
         else if (req.type == "setInsert")
         {
