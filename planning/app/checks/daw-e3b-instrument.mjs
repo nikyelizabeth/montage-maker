@@ -20,6 +20,7 @@ cpSync(stub, path.join(folder, 'MirageStubInstrument.vst3'), { recursive: true }
 const results = []
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, JSON.stringify(detail ?? '')) }
 const size = '1366x768'
+const SYNTH_ONLY = process.argv.includes('--synth')
 const app = await startFresh({ port: 9436, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_PLUGIN_FOLDERS: folder } })
 const poll = async (body, n = 80) => { for (let i = 0; i < n; i++) { const v = await app.ev(body); if (v) return v; await wait(200) } return null }
 const menu = (top, item) => app.ev(`
@@ -53,6 +54,24 @@ try {
   await app.ev(`let b = document.querySelector('[data-studio="music"]'); if (!b) { document.querySelector('button[aria-label="Studio"]')?.click(); await new Promise((r) => setTimeout(r, 300)); b = [...document.querySelectorAll('[role^="menuitem"]')].find((i) => i.textContent.trim() === 'Music Studio'); } for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) b?.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); await new Promise((r) => setTimeout(r, 300)); return !!b`)
   await wait(1500)
   check('MIDI track "Lead" strip in the mixer', await poll(`return !!${STRIP}`, 30))
+
+  // DAW-E3e cp1 baseline (--synth): the same clip on the BUILT-IN synth (no plugin) -> does the master meter move at all?
+  if (SYNTH_ONLY) {
+    await poll(`return /Audio: ready/.test(document.body.innerText)`, 100)
+    await app.ev(`window.__m = { n: 0, max: 0 }; window.api.audio.onMeters((m) => { window.__m.n++; window.__m.max = Math.max(window.__m.max, Number(m?.outputPeak) || 0) }); return true`)
+    console.log('SETUP', JSON.stringify(await app.ev(`const s = await window.api.audio.setup(); return JSON.stringify(s).slice(0, 600)`, 15000)))
+    await app.ev(`await window.api.audio.tone(true); await new Promise((r) => setTimeout(r, 1500)); await window.api.audio.tone(false); await new Promise((r) => setTimeout(r, 300)); return true`, 15000)
+    console.log('TONE meters', JSON.stringify(await app.ev(`const r = { ...window.__m }; window.__m = { n: 0, max: 0 }; return r`)))
+    await app.ev(`document.querySelector('[data-testid="transport-play"]').click();return true`)
+    const trace = []
+    for (let i = 0; i < 8; i++) { await wait(500); trace.push(await app.ev(`return { t: document.querySelector('[data-testid="transport-time"]')?.innerText.replace(/\\s+/g, ' '), peak: document.querySelector('[data-testid="mixer-master-meter"]')?.dataset.peak, play: document.querySelector('[data-testid="transport-play"]')?.getAttribute('aria-pressed') ?? document.querySelector('[data-testid="transport-play"]')?.getAttribute('aria-label'), status: [...document.querySelectorAll('footer, [role="status"]')].map((x) => x.innerText.replace(/\\s+/g, ' ')).join(' | ').slice(0, 200) }`)) }
+    console.log('TRACE', JSON.stringify(trace))
+    console.log('PLAY meters', JSON.stringify(await app.ev(`return { ...window.__m }`)))
+    const p0 = await poll(`const p = Number(document.querySelector('[data-testid="mixer-master-meter"]')?.dataset.peak ?? 0); return p > 0.05 ? p : null`, 60)
+    check('baseline: built-in synth plays the clip (master meter > 0.05)', !!p0, p0 ?? await app.ev(PEAK))
+    await app.shot(path.join(shotsDir, `daw-e3e-synth-baseline-${size}.png`))
+    throw Object.assign(new Error('synth baseline done'), { done: true })
+  }
 
   // 1. scan the folder as Trusted (sandboxed scan of a user folder is offered Trusted after the refusal, as in E3a2)
   check('Tools > Plugins... opens', (await menu('Tools', 'Plugins')) === 'clicked' && await poll(`return !!document.querySelector('[data-testid="plugin-browser"]')`))
@@ -128,8 +147,10 @@ try {
   check('Re-enable clears the crash bypass', !!cleared, await app.ev(SLOT))
   check('app responsive', (await app.ev('return 1 + 1')) === 2)
 } catch (error) {
+  if (error?.done) { /* --synth baseline finished */ } else {
   check('harness completed', false, { error: String(error) })
   await app.shot(path.join(shotsDir, 'daw-e3b-failure.png')).catch(() => {})
+  }
 } finally {
   await app.stop()
   await wait(1000)

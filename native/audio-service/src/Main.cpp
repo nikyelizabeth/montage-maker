@@ -3286,6 +3286,22 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             put (o, "unknownTrack", (juce::int64) s.unknownTrack.load()); put (o, "lateEvents", (juce::int64) s.lateEvents.load());
             put (o, "refusals", (juce::int64) s.refusals.load()); put (o, "dispatches", (juce::int64) s.dispatches.load());
             put (o, "silenced", s.silenced.load());
+            // DAW-E3e: where a live note stops (test-visible, no paths): dormant renders before the first span, the last
+            // source failure (ClockMismatch, HostMuted, ...) and the hosted plugin instruments' link counters.
+            static const char* const kStates[] = { "ready", "playing", "transportStopped", "needsChase", "clockMismatch", "rateChanged",
+                                                   "generationRevoked", "dspRefused", "hostMuted", "mailboxOverflow" };
+            const int f = s.lastFailure.load();
+            put (o, "dormantRenders", (juce::int64) s.dormantRenders.load());
+            put (o, "sourceFailure", juce::String (f >= 0 && f < (int) std::size (kStates) ? kStates[f] : "none"));
+            const auto p = host->pluginStats();
+            if (p.sources > 0)
+            {
+                auto l = makeObject();
+                put (l, "sources", p.sources); put (l, "connected", p.connected);
+                put (l, "blocks", (juce::int64) p.blocks); put (l, "silentBlocks", (juce::int64) p.silentBlocks);
+                put (l, "lateEvents", (juce::int64) p.lateEvents); put (l, "droppedEvents", (juce::int64) p.droppedEvents);
+                put (o, "plugin", l);
+            }
         }
         return o;
     };

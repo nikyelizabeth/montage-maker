@@ -25,7 +25,22 @@ struct HostShared
 {
     std::atomic<bool> silenced { false }; // set by retire() (control) or a refused/stale owner (callback)
     int64_t spanStart = 0, spanEnd = 0;   // audio thread only: the single device span being rendered
+    // DAW-E3e: audio thread only. False until the published host dispatched its first span. instrumentPrepare publishes the
+    // graph (sources included) before instrumentActivate publishes the host, and a running device renders blocks in between:
+    // the sources stay DORMANT (silence, no state change) instead of latching ClockMismatch against the unset span.
+    bool spanValid = false;
     std::atomic<uint64_t> routed { 0 }, unknownTrack { 0 }, unsupported { 0 }, lateEvents { 0 }, refusals { 0 }, dispatches { 0 };
+    std::atomic<uint64_t> dormantRenders { 0 }; // DAW-E3e (status): renders before the first span
+    std::atomic<int> lastFailure { -1 };         // DAW-E3e (status): SourceState of the last source failure, -1 = none
+    void noteFailure (SourceState s) noexcept { lastFailure.store ((int) s, std::memory_order_relaxed); }
+    bool dormant (float* l, float* r, int n) noexcept
+    {
+        if (spanValid) return false;
+        std::fill_n (l, n, 0.0f);
+        if (r != nullptr) std::fill_n (r, n, 0.0f);
+        dormantRenders.fetch_add (1, std::memory_order_relaxed);
+        return true;
+    }
 };
 
 // Fixed-size event mailbox shared by live instrument sources (audio thread only: dispatch and render share the callback).
@@ -71,7 +86,7 @@ class LiveSynthSource final : public HostedSource
     LiveSynthSource (mmrt::Engine& engine, std::shared_ptr<HostShared> s, uint32_t t) : HostedSource (engine, std::move (s), t) {}
     bool fail (SourceState reason, float* output, int n) noexcept
     {
-        state = reason; synth.cancel(); mailbox.clear(); std::fill_n (output, n, 0.0f); return false;
+        state = reason; shared->noteFailure (reason); synth.cancel(); mailbox.clear(); std::fill_n (output, n, 0.0f); return false;
     }
 public:
     bool supports (const mmmidi::Event& e) const noexcept override { return PolySynthSource::supported (e); }
@@ -97,6 +112,7 @@ public:
         if (state != SourceState::Ready && state != SourceState::Playing) { std::fill_n (output, n, 0.0f); return false; }
         if (shared->silenced.load (std::memory_order_acquire)) return fail (SourceState::HostMuted, output, n);
         if (context.sampleRate != preparedSampleRate) return fail (SourceState::RateChanged, output, n);
+        if (shared->dormant (output, nullptr, n)) return true; // DAW-E3e: graph published, host not dispatching yet
         // Render must lie inside the span dispatch() consumed: Handoff clock and engine output clock are locked.
         if (context.outputSample < shared->spanStart || context.outputSample > shared->spanEnd - n
             || (observed && context.outputSample != nextOutput)) return fail (SourceState::ClockMismatch, output, n);
@@ -171,7 +187,7 @@ class LiveSamplerSource final : public HostedSource
     }
     bool fail (SourceState reason, float* output, int n) noexcept
     {
-        state = reason; resetState(); mailbox.clear(); std::fill_n (output, n, 0.0f); return false;
+        state = reason; shared->noteFailure (reason); resetState(); mailbox.clear(); std::fill_n (output, n, 0.0f); return false;
     }
     static bool matches (const SamplerZoneSpec& z, int note, int vel) noexcept
     {
@@ -317,6 +333,7 @@ public:
         if (state != SourceState::Ready && state != SourceState::Playing) return false;
         if (shared->silenced.load (std::memory_order_acquire)) return fail (SourceState::HostMuted, output, n);
         if (context.sampleRate != preparedSampleRate) return fail (SourceState::RateChanged, output, n);
+        if (shared->dormant (output, nullptr, n)) return true; // DAW-E3e: graph published, host not dispatching yet
         if (context.outputSample < shared->spanStart || context.outputSample > shared->spanEnd - n
             || (observed && context.outputSample != nextOutput)) return fail (SourceState::ClockMismatch, output, n);
         observed = true; nextOutput = context.outputSample + n; state = SourceState::Playing;
@@ -401,7 +418,7 @@ class PluginInstrumentSource final : public HostedSource
 
     bool fail (SourceState reason, float* l, float* r, int n) noexcept
     {
-        state = reason; mailbox.clear(); std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); pos = 0; return false;
+        state = reason; shared->noteFailure (reason); mailbox.clear(); std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); pos = 0; return false;
     }
     // Collects mailbox events before `end` as MidiEvt with offsets relative to `start` (late ones at 0, counted).
     int collect (int64_t start, int64_t end, int count = 0) noexcept
@@ -466,6 +483,7 @@ public:
         if (state != SourceState::Ready && state != SourceState::Playing) { std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); return false; }
         if (shared->silenced.load (std::memory_order_acquire)) return fail (SourceState::HostMuted, l, r, n);
         if (context.sampleRate != preparedSampleRate) return fail (SourceState::RateChanged, l, r, n);
+        if (shared->dormant (l, r, n)) return true; // DAW-E3e: graph published, host not dispatching yet
         if (context.outputSample < shared->spanStart || context.outputSample > shared->spanEnd - n
             || (observed && context.outputSample != nextOutput)) return fail (SourceState::ClockMismatch, l, r, n);
         observed = true; nextOutput = context.outputSample + n; state = SourceState::Playing;
@@ -606,7 +624,7 @@ public:
             bound = exp;
         }
         const auto start = int64_t (handoff->outputClock());
-        shared->spanStart = start; shared->spanEnd = start + frames;
+        shared->spanStart = start; shared->spanEnd = start + frames; shared->spanValid = true;
         // Always call: a refused/stale owner still advances the GLOBAL clock (silenced is a latch, generations never return).
         const bool current = handoff->processExpected (frames, exp, observe, [&] (const mmmidi::Event& e, int offset) noexcept {
                 HostedSource* target = nullptr;
@@ -635,6 +653,22 @@ public:
         return dispatch (frames, false, [this] (const mmmidi::Event&, int) noexcept { shared->unknownTrack.fetch_add (1, std::memory_order_relaxed); });
     }
     const HostShared& stats() const noexcept { return *shared; }
+    // DAW-E3e (control thread, status only): summed counters of the hosted plugin instruments' links (atomics).
+    struct PluginStats { int sources = 0, connected = 0; uint64_t blocks = 0, silentBlocks = 0, lateEvents = 0, droppedEvents = 0; };
+    PluginStats pluginStats() const noexcept
+    {
+        PluginStats p;
+        for (size_t i = 0; i < count; ++i)
+            if (auto* s = dynamic_cast<const PluginInstrumentSource*> (sources[i].get()))
+            {
+                const auto& l = *s->link;
+                ++p.sources;
+                if (l.client.load (std::memory_order_acquire) != nullptr) ++p.connected;
+                p.blocks += l.blocks.load (std::memory_order_relaxed); p.silentBlocks += l.silentBlocks.load (std::memory_order_relaxed);
+                p.lateEvents += l.lateEvents.load (std::memory_order_relaxed); p.droppedEvents += l.droppedEvents.load (std::memory_order_relaxed);
+            }
+        return p;
+    }
 };
 
 // Publication guard for the one live SourceHost (DAW-D8c checkpoint 2a, still no Main/service caller).
