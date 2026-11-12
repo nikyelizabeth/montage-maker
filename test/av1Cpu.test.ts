@@ -71,7 +71,8 @@ test('encoder pick: SVT-AV1 first, libaom when the encoder list lacks libsvtav1,
   assert.equal(pickAv1CpuEncoder(null), 'libsvtav1')
 })
 
-const CLIP = path.join(process.cwd(), 'planning', 'spikes', 'tm', 'videos', 'clip01.mp4')
+// Source is generated with lavfi (no file fixture): tests must never read planning/ (absent in release checkouts).
+const SRC = ['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30']
 for (const ext of ['.mp4', '.webm']) {
   test(`real encode: 3 s 1280x720 clip -> AV1 (libsvtav1 preset 8, CRF 32) in ${ext}, probes as av1 and decodes fully`, async (t) => {
     const enc = await run(FFMPEG, ['-hide_banner', '-encoders'])
@@ -83,7 +84,7 @@ for (const ext of ['.mp4', '.webm']) {
       assert.equal(val(a.codec, '-preset'), '8')
       assert.equal(val(a.codec, '-crf'), '32')
       const t0 = Date.now()
-      const r = await run(FFMPEG, ['-hide_banner', '-y', '-i', CLIP, '-t', '3', '-an', '-vf', 'scale=1280:720', ...a.codec, out])
+      const r = await run(FFMPEG, ['-hide_banner', '-y', ...SRC, '-t', '3', '-an', '-vf', 'scale=1280:720', ...a.codec, out])
       const ms = Date.now() - t0
       console.log(`AV1 CPU encode ${ext}: 3 s 1280x720 in ${ms} ms`)
       assert.equal(r.code, 0, r.out.slice(-600))
@@ -112,7 +113,7 @@ test('real encode: libaom fallback (used when libsvtav1 is reported missing) mak
     const a = formatEncodeArgs(av1, CPU_ENCODER, { quality: 'standard', preset: 'veryfast', threads: 4 }, false)
     assert.equal(val(a.codec, '-c:v'), 'libaom-av1')
     const t0 = Date.now()
-    const r = await run(FFMPEG, ['-hide_banner', '-y', '-i', CLIP, '-t', '1', '-an', '-vf', 'scale=640:360', ...a.codec, out])
+    const r = await run(FFMPEG, ['-hide_banner', '-y', ...SRC, '-t', '1', '-an', '-vf', 'scale=640:360', ...a.codec, out])
     console.log(`AV1 libaom encode: 1 s 640x360 in ${Date.now() - t0} ms`)
     assert.equal(r.code, 0, r.out.slice(-600))
     const dec = await run(FFMPEG, ['-hide_banner', '-v', 'error', '-i', out, '-f', 'null', '-'])
