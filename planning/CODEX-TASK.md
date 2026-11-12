@@ -1,35 +1,32 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E7d cp4 + report (cp1-cp3: 2bcd245e)
-Done: cp1, cp2, cp3, cp4
-Next action: none (task done; UIREVIEW 3570c1 queued by the manager runs next)
-Failing: none (rtEngine flood timing failed once under the parallel full suite, passes alone; docs/FLAKY.md)
+Last commit: (this commit) UIREVIEW-DAW-E7d report + fix task
+Done: cp1, cp2, cp3 (FAIL: 1 high, 1 medium -> queue/3570c1a-FIX-DAW-E7d-review.md)
+Next action: none; task done (manager SIGNOFF after the fix).
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: 2bcd245e + final cp4 commit
 Model: opus
 Agents: claude-opus
-Id: DAW-E7d
+Id: UIREVIEW-DAW-E7d
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E7c
-Owns: src/renderer/src/components/music/Mixer.tsx (strip automation mode button only), the track header automation button in src/renderer/src/components/music/Arrangement.tsx, src/renderer/src/components/music/AutomationLane.tsx, src/renderer/src/store (automation mode + recorder wiring), src/shared/music/automation*.ts, src/shared/commands.ts (registry entries), the DAW-E7d block in src/renderer/src/styles.css, docs/help/music (automation page + images), planning/app/checks/daw-e7d-automation.mjs, test/automation*.test.ts, planning/reports/UI-FEATURE-INVENTORY.md (rows)
-Must-not-touch: stable 1.2.0, native/, project format version, baselines
+Size: small
+Depends: DAW-E7d
+Owns: planning/reports/UIREVIEW-DAW-E7d.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only), planning/app/checks/uireview-daw-e7d.mjs
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-The user-facing part of DAW-E7 (DAW-E7b cp4): per-strip automation mode (off / read / write / touch / latch / trim) in the mixer strip and the track header (one shared state, one registry command), live gestures recorded through `AutomationRecorder` + `recordCommand` (src/shared/music/automationRecord.ts, done) as one undo step per gesture, plugin lanes addable from a slot's parameter list.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screens: Music Studio mixer strip automation mode button, track header automation button, automation lanes (incl. a plugin dry/wet lane and the missing-plugin notice), plugin slot "Automate" menu entries.
+Targets: the mixer/arrange boards in planning/designs/concept (MixerV2.png, MainV3.png) for placement and style; docs/spec/ux-guidelines.md.
+Evidence: the daw-e7d-* shots listed in planning/reports/DAW-E7d.md (all 7 themes). If a needed shot is missing, take it with planning/app/checks/daw-e7d-automation.mjs.
 
+UX check (owner philosophy 2026-11-08): duplicate controls; look-alike buttons with different behaviour; wrong priority tier; unclear labels/icons/tooltips; missing command registry / Ctrl K access; 1366x768 and 150 % usability; keyboard/focus; axe (zero serious/critical); every theme readable (all-themes gate). Mode button state must be readable without colour alone.
 ## Checkpoints
-1. Mode state: per strip mode kept in the renderer store and persisted with the project UI state (NOT the music section; no format change); one command `music.automationMode` in src/shared/commands.ts (Ctrl K). Mixer strip button and track header button show the same mode (shared SegmentedControl / menu button from the component library, no one-off control). Done when: a unit test shows both views read one state and the snapshot (`buildAutomationSnapshot` `modeOf`) follows it.
-2. Recording wiring: fader / pan / dry-wet gestures feed `AutomationRecorder` (touch on pointer down, value on move, release on up, transport start/stop from the transport store); a finished gesture goes through `musicCommand(recordCommand(...))`; while a gesture overrides a lane its curve id is in `overridden` for the snapshot. Done when: test that touch/latch/write gestures on a fader produce one undo step each (store level, like test/automationRecord.test.ts).
-3. Plugin lanes: "Automate parameterâ€¦" in the plugin slot menu lists the plugin's parameters (if DAW-E7c cp4 provided a parameter list; otherwise only "Automate dry/wet") and creates a `pluginParam` / `pluginMix` lane via `automationAddPoint` with `create.param`. Done when: unit test creates both lanes from the menu entries.
-4. In-app check + docs: one check (planning/app/checks/daw-e7d-automation.mjs) draws a ramp on a stub effect dry/wet lane, renders offline, compares with `snapshotValueAt`; screenshots in all 7 themes (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768; help page docs/help/music/automation.md (modes, recording, plugin lanes, missing-plugin notice) with real images via `npm run help:shot`; inventory rows; queue UIREVIEW 3570c1. Done when: check passes, shots Read and compared, typecheck + full npm test + build pass.
-
-## Manager decisions (made by DAW-E7b, claude-opus)
-- Mode is UI/project-UI state, not music data (no music format change, no G4 gate).
-- `off` ignores the lane (static value); `trim` records nothing and clamps to the property range (automationModes.ts).
-- A lane whose plugin is missing stays in the project, unapplied, with its notice (automationPlugin.ts; already shown in the lane).
-- Help text stays behind "?"/tooltips; no hint paragraphs in the strip.
+1. Read EVERY target board PNG and EVERY app shot yourself. Check standing owner rules in planning/CURRENT-RULES.md that apply.
+2. Write planning/reports/UIREVIEW-DAW-E7d.md: verdict PASS or FAIL, table element | board | app | difference | severity; second table for usability findings.
+3. If any high or medium difference: write ONE fix task `planning/queue/3570c1a-FIX-DAW-E7d-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3570c, Depends: UIREVIEW-DAW-E7d) with every difference, done-when (re-shoot + Read both images + compare). Review-loop cap: no second UIREVIEW round; remaining lows go to queue-hold. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
