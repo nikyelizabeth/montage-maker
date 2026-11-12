@@ -40,7 +40,7 @@ export function testPickAudio(env: Record<string, string | undefined>, isPackage
 export function testPickMedia(env: Record<string, string | undefined>, isPackaged: boolean): string[] | null {
   if (!testHooksOn(env, isPackaged)) return null
   const p = env['MM_TEST_PICK_MEDIA']
-  const files = p ? p.split('|').filter((f) => /\.(mp4|mov|mkv|webm|avi|m4v|gif|png|jpe?g|webp)$/i.test(f)) : []
+  const files = p ? p.split('|').filter((f) => /\.(mp4|mov|mkv|webm|avi|m4v|mxf|gif|png|jpe?g|webp|jp2|j2k|j2c)$/i.test(f)) : []
   return files.length ? files : null
 }
 
