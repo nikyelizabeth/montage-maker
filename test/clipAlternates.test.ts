@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addAlternate, alternateCount, cleanAlternates, cycleAlternate, pickFinal, removeAlternate, selectAlternate, MAX_ALTERNATES, type WithAlternates } from '../src/shared/montage/alternates'
+import { addAlternate, alternateCount, cleanAlternates, cycleAlternate, cycleMusicAlternate, pickFinal, removeAlternate, selectAlternate, MAX_ALTERNATES, type WithAlternates } from '../src/shared/montage/alternates'
 import { deriveRequires, KNOWN_FEATURES } from '../src/shared/montage/migrate'
 
 const clip = (): WithAlternates => ({ sourceId: 'a', in: 2, title: 'A' })
@@ -59,4 +59,14 @@ test('a project using alternates requires the feature; older files stay free', (
   const arr = (alts?: object[]) => ({ scenes: [{ panels: [{ clips: [{ sourceId: 'a', ...(alts ? { alts } : {}) }] }] }] }) as never
   assert.deepEqual(deriveRequires({ arrangement: arr() }), [])
   assert.deepEqual(deriveRequires({ arrangement: arr([{ id: 'alt1', sourceId: 'b' }]) }), ['alternates'])
+})
+
+test('music pieces cycle takes, keep a numeric in, and require alternates', () => {
+  const m = { id: 'm1', sourceId: 'take1', in: 0, duration: 8 } as WithAlternates & { in: number }
+  addAlternate(m, { sourceId: 'take2', in: 3, kind: 'take' })
+  assert.ok(cycleMusicAlternate(m))
+  assert.deepEqual([m.sourceId, m.in], ['take2', 3])
+  assert.ok(cycleMusicAlternate(m))
+  assert.deepEqual([m.sourceId, m.in], ['take1', 0])
+  assert.ok(deriveRequires({ arrangement: { scenes: [], music: [m] } as never }).includes('alternates'))
 })

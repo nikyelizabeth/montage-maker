@@ -124,6 +124,8 @@ export interface MusicClip {
   kf?: KeyframeMap
   /** Cross-studio hand-off (see `shared/handoff.ts`): the Music Studio clip this piece is edited in. */
   link?: AudioLink
+  /** Other takes / cues stacked on this piece (see `alternates.ts`); the piece itself holds the active one. Older builds ignore them. */
+  alts?: import('./alternates').ClipAlternate[]
 }
 
 /** UX-cross-app-handoff: a soundtrack piece linked to a track in the project's music section. The original audio is always kept. */

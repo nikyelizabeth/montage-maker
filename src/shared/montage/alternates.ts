@@ -87,6 +87,13 @@ export function cycleAlternate(c: WithAlternates, dir: 1 | -1 = 1): boolean {
   return true
 }
 
+/** `cycleAlternate` for a music piece, whose `in` is always a number (0 when the choice starts at the top of its track). */
+export function cycleMusicAlternate(c: WithAlternates & { in: number }, dir: 1 | -1 = 1): boolean {
+  const ok = cycleAlternate(c, dir)
+  c.in ??= 0
+  return ok
+}
+
 /** Makes the stacked alternate `id` active (cycling forward until it is). */
 export function selectAlternate(c: WithAlternates, id: string): boolean {
   const alts = c.alts
