@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-12T15:50 by claude-opus)
-Last commit: af70db2c DAW-E7b cp3 (the cp2-TS commit follows)
+﻿## STATE (updated 2026-11-12T16:05 by claude-opus)
+Last commit: 36edb8c4 DAW-E7b cp2 TS half (report commit follows)
 Done: cp1 (plugin lanes), cp3 (gesture recording, one undo step), cp2 TS half (automationSnapshot.ts compiler + reference evaluator + protocol check)
 Next action: task closed partial; native apply -> queue/3570b, mode button UI -> queue/3570c (+ UIREVIEW 3570c1)
 Failing: none
@@ -7,7 +7,8 @@ Files in progress (uncommitted): none of this task's
 
 # Task
 
-Status: ready
+Status: done
+Output: 0fc7b701, af70db2c, 36edb8c4 (Result: partial, follow-ups queue/3570b, 3570c, 3570c1)
 Model: opus
 Agents: claude-opus
 Id: DAW-E7b
