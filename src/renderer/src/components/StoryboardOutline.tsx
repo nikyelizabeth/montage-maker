@@ -124,6 +124,7 @@ function SceneRow({ project, o, scene, top, on, now, open, paths, kinds, names, 
   const isOpen = open.has(o.id)
   const src = sceneSourceId(scene)
   const path = src ? paths.get(src) : undefined
+  const durationOf = (id?: string | null): number | undefined => (id ? project?.media.find((m) => m.id === id)?.naturalDuration ?? undefined : undefined)
   const body: React.JSX.Element[] = []
   if (isOpen) {
     if (o.musicRef) {
@@ -180,7 +181,7 @@ function SceneRow({ project, o, scene, top, on, now, open, paths, kinds, names, 
                       onClick={() => sp && onPickClip?.(scene, sp.id, c.id, scene.start + c.start)}
                       onKeyDown={(e) => e.key === 'Enter' && sp && onPickClip?.(scene, sp.id, c.id, scene.start + c.start)}
                     >
-                      <div className="sb-pic">{cp ? <Thumb file={cp} kind={(c.sourceId && kinds.get(c.sourceId)) || 'image'} preview /> : null}</div>
+                      <div className="sb-pic">{cp ? <Thumb file={cp} kind={(c.sourceId && kinds.get(c.sourceId)) || 'image'} preview duration={durationOf(c.sourceId)} /> : null}</div>
                     </div>
                   )
                 })}

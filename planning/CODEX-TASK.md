@@ -1,29 +1,31 @@
 ﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this commit) 1.6.11 ux: UX-hover-scrub-previews
-Done: shared scrub logic, media pool + Library video scrub, audio snippet + setting, help text, unit tests
-Next action: none here; remainder is queue/3554ea-UX-hover-scrub-previews-b.md (Home cards, templates, timeline, harness check)
+Last commit: see git log (checkpoint 1 commit)
+Done: 1 (duration passed to ConvertView, Storyboard x2, StoryboardOutline Thumbs; typecheck ok)
+Next action: checkpoint 2 - Home recent cards (HubRecentCard.tsx), template pickers, timeline clip hover line frame.
 Failing: none
-Files in progress (uncommitted): none of mine
+Files in progress (uncommitted): none after cp1 commit
 
 # Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: UX-hover-scrub-previews
-Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
+Id: UX-hover-scrub-previews-b
+Release: 1.6.11
 Lane: A
-Size: medium
-Depends: UX-extensible-ui-architecture
-Owns: src/renderer (related components), src/main (only what this needs), test/, docs/help
-Must-not-touch: native/ audio callback code
+Size: small
+Depends: UX-hover-scrub-previews
+Owns: src/renderer/src/components (HubRecentCard.tsx, template pickers, Storyboard*.tsx, ConvertView.tsx, TimelineView.tsx hover only), src/renderer/src/hover, test/, docs/help, planning/app/checks/ux-hover-scrub.mjs, planning/reports/UX-hover-scrub-previews.md
+Must-not-touch: native/, audio callback code
 
 ## Goal
-Owner 2026-11-07 05:32 PT (roadmap/ADDENDUM-COMBINED-MUSIC-VIDEO-2026-11-07.md, suite editing upgrades). SE-1 hover-scrub previews: moving the pointer across a clip in the media pool, timeline, Home recent cards and template pickers scrubs its frames (cached thumbnails, no decode stalls); audio files play a short snippet on hover (setting, off while recording/playing); keyboard equivalent; tests + harness check. Visual target: concept canvas boards Combined/Main/VideoEditor v2.1.
+Remainder of UX-hover-scrub-previews (parent shipped the shared logic and the media pool + Library cards).
 
 ## Checkpoints
-1. Check existing code/tasks for overlap and extend instead of duplicating.
-2. Build it with the shared component library, registries, theme tokens and the taskbar-safe rule (roadmap/DIRECTIVE-2026-11-07-ui-ux-excellence.md).
-3. Tests as listed in the goal; harness screenshots; feature reachability test passes.
-4. Report planning/reports/UX-hover-scrub-previews.md, Status: done.
+1. Pass `duration` to the other `<Thumb preview>` users (ConvertView 721, Storyboard 189/364, StoryboardOutline 183) so they scrub too.
+2. Home recent cards (HubRecentCard.tsx, homeHoverController) and template pickers: scrub with the same `scrubFrame` / `scrubStrip`; timeline clips: pointer over a clip shows the hover line frame (reuse stripFor, no new decoder).
+3. In-app harness check via `planning/hw.ps1 check planning/app/checks/ux-hover-scrub.mjs` (isolated MM_DATA, one video fixture, one audio fixture): pointer moves over a media card show `.hover-scrub` with changing background-position and `.hover-scrub-bar`; ArrowRight on the focused â–¶ button steps; Audio hover snippet on plays, never while transport playing. One screenshot in Mirage + one in Light. Copy one to docs/help with `npm run help:shot`.
+4. Report planning/reports/UX-hover-scrub-previews.md updated, Status done.
 
-GAPS round 2 (owner 19:44 PT, ADDENDUM-GAPS-2026-11-07.md): also hover-scrub on Library thumbnails (LibraryV2.png).
+## Manager decisions (already made by the parent)
+- Scrub follows the existing Preferences â†’ Hover previews setting; moving the pointer replaces rest-to-play (â–¶ still plays). No new shared pattern.
+- Audio snippet is a separate setting `ui.hoverSnippet` (default off); the snippet's own â–¶ button works regardless of the setting but never while the transport plays (`onTransportState.playing`, which also covers recording).
