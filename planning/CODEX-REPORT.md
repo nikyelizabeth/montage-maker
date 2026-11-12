@@ -1,12 +1,10 @@
-# DAW-E2c-trusted-scan — Trusted plugin scan
+# DAW-E2c2-trusted-scan-real-plugins — Trusted scan of installed real plugins
 
 Agent: claude-opus
-Result: partial (cp1-3 and cp5 done; cp4 done for stubs, real MUtility/TONEX Trusted run -> follow-up 3520d)
+Result: blocked (needs a manager-scheduled, owner-attended run with MM_REAL_PLUGIN_TESTS=1)
 
-Journey status: Music Studio plugin listing journey passes and is unchanged; new: a plugin the sandbox cannot read can be listed after a confirmed "Scan as Trusted…".
+Journey status: unchanged (Music Studio plugin listing passes; Trusted scan proven with stubs in DAW-E2c).
 
-Built `mm-plugin-scanner --trusted` (restricted user token, Job 1 process / 1024 MB / kill on close, launcher-set UI limits, child-side mitigations, staged copy, no container), `plugins:scanTrusted` with a main-built warning (path, SHA-256 prefix, claimed vendor, risk) and a single-use nonce, the shared confirm dialog in the Plugin Browser, the protected/decoy/guest gate, `trustedScan`/`scannerSha256` cache fields, and the once-per-scanner-change rescan of sandbox-refused entries. senior-engineer review: approve with changes, taken (one not taken, reason in report).
+No manager schedule / owner OK for running installed plugins is recorded in planning/, and the session ran unattended at ~22:35 PT, which the task forbids (Melda message boxes). Nothing was run; threat-model section 9 unchanged. Unblock: owner OK + daytime slot + an allowed command form (suggested npm script in the report), then re-queue.
 
-Checks: typecheck ok; runner+scan tests 23/23 + 7/7; scanNative 6 pass / 1 skipped (real plugins); sandbox ALL PASSED; npm test 3948 / 3945 pass / 0 fail / 3 skipped; test:native 90 / 88 pass / 0 fail / 2 skipped; build ok; harness:plugins 28/28; MAP regenerated.
-
-Full report: planning/reports/DAW-E2c-trusted-scan.md. Follow-ups: 3520c1-UIREVIEW-DAW-E2c, 3520d-DAW-E2c2-trusted-scan-real-plugins.
+Full report: planning/reports/DAW-E2c2-trusted-scan-real-plugins.md.
