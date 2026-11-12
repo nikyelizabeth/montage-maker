@@ -1,11 +1,13 @@
 name: Release platforms
-# PQ-5: when a GitHub release is published, build Linux (macOS joins from task 3592) on free hosted runners and
-# attach the artifacts + the updater yml (latest-linux.yml) to THE SAME release. A failed platform uploads nothing.
-# FILES ONLY until the owner enables Actions (docs/process/CI-SETUP-CHECKLIST.md). Windows is NOT built here:
-# it stays with planning/release-auto.ps1. Never creates, edits or deletes a release itself; never changes repo visibility.
+# PQ-5: build Linux (macOS joins from task 3592) on free hosted runners and attach the artifacts + the updater yml
+# (latest-linux.yml) to an EXISTING release in the releases repo (nikyelizabeth/montage-maker-releases, private).
+# Manual dispatch only: release-auto.ps1 creates releases there, so a `release: published` trigger in the source repo
+# never fires. A failed platform uploads nothing. FILES ONLY until the owner enables Actions
+# (docs/process/CI-SETUP-CHECKLIST.md). Windows is NOT built here: it stays with planning/release-auto.ps1.
+# Never creates, edits, publishes or deletes a release (drafts stay drafts); never changes repo visibility.
+# OWNER CREDENTIAL: secret RELEASES_REPO_TOKEN (fine-grained token, contents:write on the releases repo only) must be
+# added by the owner; agents never create or store it.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       upload:
@@ -13,13 +15,17 @@ on:
         type: boolean
         default: false
       tag:
-        description: 'Release tag to upload to (only used when upload is true)'
+        description: 'Existing release tag in the releases repo to upload to (only used when upload is true)'
+        type: string
+        default: ''
+      ref:
+        description: 'Source ref to build (default: the dispatched ref)'
         type: string
         default: ''
 permissions:
-  contents: write   # upload release assets only; no other scope
+  contents: read   # the token for the releases repo is a separate secret
 concurrency:
-  group: release-platforms-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  group: release-platforms-${{ inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,12 +33,13 @@ jobs:
     name: Linux (AppImage + deb, x64)
     runs-on: ubuntu-22.04
     env:
-      DO_UPLOAD: ${{ (github.event_name == 'release' || inputs.upload == true) && 'true' || 'false' }}
-      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      DO_UPLOAD: ${{ inputs.upload == true && 'true' || 'false' }}
+      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_REPO: nikyelizabeth/montage-maker-releases
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+          ref: ${{ inputs.ref || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -57,20 +64,28 @@ jobs:
           done
       - name: Launch smoke (xvfb)
         run: xvfb-run -a node scripts/ci/launch-smoke.mjs
+      # Self-built FFmpeg/ffprobe (same pinned source as Windows, owner option A). There is no Linux build script yet
+      # (scripts/ffmpeg/build.mjs is MSYS2/Windows): until vendor/ffmpeg-linux/{ffmpeg,ffprobe} exist this fails loudly
+      # rather than shipping a package without them or with a distro/ffmpeg-static binary.
+      - name: Self-built FFmpeg present
+        run: |
+          set -e
+          test -x vendor/ffmpeg-linux/ffmpeg && test -x vendor/ffmpeg-linux/ffprobe
+          vendor/ffmpeg-linux/ffmpeg -version | grep -qi montage-mirage
       - name: Package (AppImage + deb, no publish)
         run: npx electron-builder --linux AppImage deb --x64 --publish never
-      - name: Packaged audio service present
+      - name: Packaged audio service and FFmpeg present
         run: npm run ci:packaged-service -- linux dist/linux-unpacked/resources
-      - name: Upload to the published release
+      - name: Upload to the existing release (never publishes a draft)
         if: env.DO_UPLOAD == 'true' && env.RELEASE_TAG != ''
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
         run: |
           set -euo pipefail
           shopt -s nullglob
           files=(dist/Montage-Maker-*-linux-*.AppImage dist/Montage-Maker-*-linux-*.deb dist/latest-linux.yml)
           test "${#files[@]}" -ge 3
-          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber --repo "$RELEASE_REPO"
       - name: Keep artifacts (dry run and audit)
         if: always()
         uses: actions/upload-artifact@v4
