@@ -140,7 +140,7 @@ In **Plugins on <track>**, each running plug-in shows its delay in ms and sample
 
 Every running plug-in lives in a helper process next to Montage Mirage, so a plug-in that crashes never takes down the app or your song. In **Tools › Plugins…**, **Run plugins** chooses how plug-ins share those processes (this profile; it applies at once to the song that is open):
 
-![Plugins dialog: Run plugins set to Shared; the test effect is marked "Runs alone after a crash", with Run alone and Forget under its details](images/plugins-hosting.png)
+![Plugins dialog: Run plugins set to Shared; the test effect is marked "Isolated after a crash"; its details show "Always run alone" (off) and "Isolated automatically after 1 crash" with Forget](images/plugins-hosting.png)
 
 - **Each alone** (default): one process per plug-in. A crash affects only that plug-in: it is bypassed and restarted, and you switch it back on with **Re-enable**.
 - **Per track**: the plug-ins of one track share a process.
@@ -152,8 +152,8 @@ Per track and Shared use less memory and start faster when a song has many plug-
 
 Always alone, whatever the mode:
 
-- plug-ins that crashed, hung or were quarantined in this profile (the list shows **Runs alone after a crash**; select the plug-in and press **Forget** to let it share again),
-- plug-ins you set to **Run alone** (select the plug-in in the list; the switch is under its details),
+- plug-ins that crashed, hung or were quarantined in this profile (the list shows **Isolated after a crash**, the details "Isolated automatically after 1 crash"; this happens by itself, so the **Always run alone** switch stays off; press **Forget** to let the plug-in share again),
+- plug-ins you set to **Always run alone** (select the plug-in in the list; the switch is under its details; the list shows "Runs alone (your choice)"),
 - sandboxed plug-ins share only with copies of the same plug-in; trusted and sandboxed plug-ins, and plug-ins of a password-protected profile, never share a process with others.
 
 The setting and the crash history are stored per profile (encrypted on a profile with encryption on; plug-in ids and counts only).

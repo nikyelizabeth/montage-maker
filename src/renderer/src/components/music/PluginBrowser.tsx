@@ -12,10 +12,11 @@ const HOSTING: { id: HostingMode; label: string }[] = [
   { id: 'grouped', label: 'Per track' },
   { id: 'shared', label: 'Shared' },
 ]
-const ALONE_TEXT = { user: 'Runs alone (your choice)', history: 'Runs alone after a crash', quarantine: 'Runs alone (was quarantined)' } as const
+const ALONE_TEXT = { user: 'Runs alone (your choice)', history: 'Isolated after a crash', quarantine: 'Runs alone (was quarantined)' } as const
+/** "1 crash", "2 crashes, a hang", "quarantine": the cause list after "Isolated automatically after". */
 function historyText(h: HostingSettings['history'][string]): string {
-  const part = (n: number, one: string, many: string): string | null => (n ? `${n} ${n === 1 ? one : many}` : null)
-  return [part(h.crashes, 'crash', 'crashes'), part(h.hangs, 'hang', 'hangs'), part(h.quarantines, 'quarantine', 'quarantines')].filter(Boolean).join(', ')
+  const part = (n: number, one: string, many: string): string | null => (n ? (n === 1 ? one : `${n} ${many}`) : null)
+  return [part(h.crashes, '1 crash', 'crashes'), part(h.hangs, 'a hang', 'hangs'), part(h.quarantines, 'quarantine', 'quarantines')].filter(Boolean).join(', ')
 }
 
 /**
@@ -130,7 +131,7 @@ export function PluginBrowser(): React.JSX.Element {
           <InfoTip topic="Plugin hosting">
             <p><b>Each alone</b> (default): every plugin runs in its own process. A crash affects only that plugin.</p>
             <p><b>Per track</b>: the plugins of one track share a process. <b>Shared</b>: all plugins share as few processes as possible. Both use less memory and start faster; a crash restarts the other plugins of that process with their settings.</p>
-            <p>Plugins that crashed, hung or were quarantined, and plugins set to Run alone, always run alone. Sandboxed plugins only share with copies of the same plugin.</p>
+            <p>Plugins that crashed, hung or were quarantined, and plugins set to Always run alone, always run alone. Sandboxed plugins only share with copies of the same plugin.</p>
           </InfoTip>
         </div>
       ) : null}
@@ -234,17 +235,17 @@ export function PluginBrowser(): React.JSX.Element {
             <dt>File</dt><dd className="mu-plugins-path">{selected.file}</dd>
             {hosting && selected.uid ? (
               <>
-                <dt>Hosting</dt>
+                <dt className="mu-plugins-hosting-dt">Hosting</dt>
                 <dd className="mu-plugins-hosting-row">
                   <Switch
-                    label="Run alone"
+                    label="Always run alone"
                     checked={hosting.alone.includes(selected.uid)}
                     onChange={(on) => void changeHosting({ kind: 'alone', key: selected.uid!, alone: on })}
                     testId="plugin-run-alone"
                   />
                   {hosting.history[selected.uid] ? (
                     <>
-                      <span className="mu-note" data-testid="plugin-history">Runs alone after {historyText(hosting.history[selected.uid]!)}</span>
+                      <span className="mu-note" data-testid="plugin-history">Isolated automatically after {historyText(hosting.history[selected.uid]!)}</span>
                       <Button kind="ghost" onClick={() => void changeHosting({ kind: 'forget', key: selected.uid! })} data-testid="plugin-forget-history" title="Let this plugin share a process again (the next crash isolates it again)">Forget</Button>
                     </>
                   ) : null}

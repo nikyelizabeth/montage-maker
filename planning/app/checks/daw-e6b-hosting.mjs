@@ -2,8 +2,8 @@
 // Stub Gain is scanned (sandboxed), Tools > Plugins... "Run plugins" switched to Shared (persists across reopening the
 // dialog), the stub inserted twice on Audio 1; while playing both slots run in ONE host process (service status `shared`);
 // the first slot's host is killed through the test hook -> slot 1 "Bypassed after a crash", slot 2 restarted by itself
-// (not bypassed) and slot 1 now runs alone; the Plugins dialog lists the stub as "Runs alone after a crash" and offers
-// Forget + Run alone. Shots: daw-e6b-hosting-<theme>-1366x768.png (dialog with the stub selected) in 7 themes.
+// (not bypassed) and slot 1 now runs alone; the Plugins dialog lists the stub as "Isolated after a crash" and offers
+// Forget + the "Always run alone" switch (FIX-DAW-E6b-review: wording + "Hosting" dt alignment). Shots: daw-e6b-hosting-<theme>-1366x768.png (dialog with the stub selected) in 7 themes.
 // Needs: npm run build, npm run build:native. Run: npm run harness:hosting
 import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -101,13 +101,18 @@ try {
   await app.ev(`document.querySelector('[data-testid="transport-play"]').click(); await new Promise((r) => setTimeout(r, 400)); return true`)
   await closeDialog()
 
-  // 4. Plugins dialog: the stub now "Runs alone after a crash"; select it -> history + Forget + Run alone; shots in 7 themes
+  // 4. Plugins dialog: the stub now "Isolated after a crash"; select it -> "Isolated automatically after 1 crash" + Forget +
+  // the "Always run alone" switch (off: the user's choice, separate from the automatic isolation); shots in 7 themes
   await menu('Tools', 'Plugins')
   const note = await poll(`const n = document.querySelector('[data-testid="plugin-alone-note"]'); return n ? n.textContent.trim() : null`, 30)
-  check('list: stub marked "Runs alone after a crash"', !!note && /after a crash/.test(note), note)
+  check('list: stub marked "Isolated after a crash"', !!note && /Isolated after a crash/.test(note), note)
   await app.ev(`[...document.querySelectorAll('[data-testid="plugin-select"]')].find((b) => /Stub ?Gain/i.test(b.textContent))?.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
-  const detail = await app.ev(`return { history: document.querySelector('[data-testid="plugin-history"]')?.textContent ?? null, forget: !!document.querySelector('[data-testid="plugin-forget-history"]'), alone: !!document.querySelector('[data-testid="plugin-run-alone"]') }`)
-  check('selected stub: crash history, Forget and Run alone shown', detail?.history && /1 crash/.test(detail.history) && detail.forget && detail.alone, detail)
+  const detail = await app.ev(`const sw = document.querySelector('[data-testid="plugin-run-alone"]'); return { history: document.querySelector('[data-testid="plugin-history"]')?.textContent ?? null, forget: !!document.querySelector('[data-testid="plugin-forget-history"]'), alone: sw ? sw.closest('.ui-field')?.querySelector('label')?.textContent ?? null : null, on: sw?.getAttribute('aria-checked') ?? null }`)
+  check('selected stub: "Isolated automatically after 1 crash", Forget and an "Always run alone" switch (off) shown', detail?.history === 'Isolated automatically after 1 crash' && detail.forget && detail.alone === 'Always run alone' && detail.on === 'false', detail)
+  const align = await app.ev(`const dt = document.querySelector('.mu-plugins-hosting-dt'); const lab = document.querySelector('[data-testid="plugin-run-alone"]')?.closest('.ui-field')?.querySelector('label');
+    if (!dt || !lab) return null; const mid = (el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return b.top + b.height / 2 };
+    return { dt: Math.round(mid(dt) * 10) / 10, label: Math.round(mid(lab) * 10) / 10, dpr: window.devicePixelRatio }`)
+  check('"Hosting" text centred on the "Always run alone" label (<= 1 px)', align && Math.abs(align.dt - align.label) <= 1, align)
   await app.ev(`document.querySelector('[data-testid="plugin-selected"]')?.scrollIntoView({ block: 'nearest' }); return true`)
   for (const t of THEMES) {
     await app.ev(look(t))

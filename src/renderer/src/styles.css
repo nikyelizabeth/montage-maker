@@ -10692,6 +10692,8 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 /* DAW-E6b hosting mode row (Run plugins: Each alone / Per track / Shared + i) and the selected plugin's Run alone line */
 .mu-plugins-hosting { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .mu-plugins-hosting-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+/* "Hosting" dt: centred on the switch row (the row is as tall as the Forget button), like Vendor..File share a line */
+.mu-plugins-facts dt.mu-plugins-hosting-dt { display: flex; align-items: center; }
 .mu-plugins-folders td:first-child { overflow-wrap: anywhere; }
 .mu-plugins-folders td:last-child { width: 1%; white-space: nowrap; }
 .mu-audio-diag { width: 100%; font-family: var(--font-family-counter); font-size: var(--font-sm); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }

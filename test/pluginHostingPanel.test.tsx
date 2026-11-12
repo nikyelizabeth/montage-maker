@@ -1,6 +1,6 @@
 // DAW-E6b cp5: the hosting controls of the Plugins dialog (components/music/PluginBrowser.tsx) in jsdom: "Run plugins"
 // shows the profile's mode (Each alone by default) and sends a validated change; a plugin with a crash history is marked
-// "Runs alone after a crash"; the selected plugin's Run alone switch and Forget send their changes (ids only).
+// "Isolated after a crash"; the selected plugin's "Always run alone" switch and Forget send their changes (ids only).
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
@@ -66,10 +66,12 @@ test('Plugins dialog: Run plugins mode, crash-history note, Run alone and Forget
   assert.equal(pressed('shared'), 'true')
   const notes = q('[data-testid="plugin-alone-note"]')
   assert.equal(notes.length, 1)
-  assert.match(notes[0]!.textContent ?? '', /Runs alone after a crash/)
-  // select Crashy: history line + Forget; Run alone switch
+  assert.match(notes[0]!.textContent ?? '', /Isolated after a crash/)
+  // select Crashy: history line + Forget; "Always run alone" switch (the user's choice, separate from the automatic isolation)
   await click(q('[data-testid="plugin-select"]').find((b) => b.textContent === 'Crashy'))
-  assert.match(q('[data-testid="plugin-history"]')[0]?.textContent ?? '', /2 crashes/)
+  assert.match(q('[data-testid="plugin-history"]')[0]?.textContent ?? '', /^Isolated automatically after 2 crashes$/)
+  assert.match(q('[data-testid="plugin-selected"]')[0]?.textContent ?? '', /Always run alone/)
+  assert.doesNotMatch(q('[data-testid="plugin-selected"]')[0]?.textContent ?? '', /Runs alone after/)
   await click(q('[data-testid="plugin-forget-history"]')[0])
   assert.deepEqual(changes.at(-1), { kind: 'forget', key: 'CRASHY01' })
   assert.equal(q('[data-testid="plugin-history"]').length, 0)

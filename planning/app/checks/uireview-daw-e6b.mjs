@@ -65,6 +65,11 @@ try {
     const body = document.querySelector('[data-testid="plugin-list"] td')
     return { dtTop: a && Math.round(a.top), dtH: a && Math.round(a.height), rowTop: b && Math.round(b.top), rowH: b && Math.round(b.height), dtMid: a && Math.round(a.top + a.height / 2), rowMid: b && Math.round(b.top + b.height / 2), capFont: cap && getComputedStyle(cap).fontSize, bodyFont: body && getComputedStyle(body).fontSize, dlgBottom: Math.round(document.querySelector('[role="dialog"]').getBoundingClientRect().bottom), vh: innerHeight }`)
   check('layout facts recorded', !!lay, lay)
+  // FIX-DAW-E6b-review cp2: "Hosting" text centre vs the switch label text centre (text boxes, not element boxes)
+  const align = await app.ev(`const dt = document.querySelector('.mu-plugins-hosting-dt'); const lab = document.querySelector('[data-testid="plugin-run-alone"]')?.closest('.ui-field')?.querySelector('label');
+    if (!dt || !lab) return null; const mid = (el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return b.top + b.height / 2 };
+    return { dt: Math.round(mid(dt) * 10) / 10, label: Math.round(mid(lab) * 10) / 10, text: lab.textContent, dpr: window.devicePixelRatio }`)
+  check('"Hosting" text centred on the "Always run alone" label (<= 1 px)', align && Math.abs(align.dt - align.label) <= 1 && align.text === 'Always run alone', align)
   await app.ev(`document.querySelector('[data-testid="plugin-selected"]')?.scrollIntoView({ block: 'nearest' }); return true`)
   await app.shot(path.join(shotsDir, `uireview-daw-e6b-alone-${tag}.png`))
   // keyboard: Tab from the search field until focus reaches the Run plugins row

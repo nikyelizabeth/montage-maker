@@ -1,38 +1,37 @@
-﻿## STATE (updated 2026-11-12T13:45 by claude-opus)
-Last commit: 429d6f5f DAW-E6b cp5 (review commit follows)
-Done: cp1, cp2, cp3 (verdict FAIL, fix task 35661a queued)
-Next action: none (task done; FIX-DAW-E6b-review queued)
+﻿## STATE (updated 2026-11-12T13:55 by claude-opus)
+Last commit: 70371d35 UIREVIEW-DAW-E6b verdict FAIL (this task's commit follows)
+Done: cp1, cp2, cp4 (cp3 optional skipped: needs main/native)
+Next action: none; task done (report planning/reports/FIX-DAW-E6b-review.md)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of this task's
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-DAW-E6b
+Id: FIX-DAW-E6b-review
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: DAW-E6b
-Owns: planning/reports/UIREVIEW-DAW-E6b.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: UIREVIEW-DAW-E6b
+Owns: src/renderer (PluginBrowser hosting controls: src/renderer/src/components/music/PluginBrowser.tsx, the DAW-E6b block in src/renderer/src/styles.css), test/, docs/help (music/plugins.md + its plugins-hosting images), planning/app/checks/daw-e6b-hosting.mjs
+Must-not-touch: native/, src/main, src/shared/plugins/hostGroups.ts (semantics unchanged), planning/reports/fidelity/SIGNOFF.md, any baseline
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Tools > Pluginsâ€¦ dialog additions from DAW-E6b (plugin hosting modes): the "Run plugins" row (SegmentedControl with visible caption: Each alone / Per track / Shared, default Each alone) + "i" tip; the list note "Â· Runs alone after a crash / (your choice) / (was quarantined)" in the Status column; the selected plugin's "Hosting" line (Run alone switch, "Runs alone after N crash(es)" + Forget). Also the "Plugins on <track>" slot dialog after a crash in Shared mode (slot 1 "Bypassed after a crash", slot 2 kept running).
-Target: no concept board exists for these controls. Review against docs/spec/ux-guidelines.md, the existing Plugins dialog (DAW-E2 review shots planning/app/shots/uireview-daw-e2-*.png) and the sibling Performance dialog.
-Evidence: planning/app/shots/daw-e6b-hosting-<theme>-1366x768.png (mirage, studio, hardware, light, gray, pink, hc), daw-e6b-shared-ready-1366x768.png, daw-e6b-crash-isolated-1366x768.png; help images docs/help/music/images/plugins-hosting*.png; check script planning/app/checks/daw-e6b-hosting.mjs (`npm run harness:hosting`, 16/16 at build time; axe was not loaded in that run: "no axe"). If a needed shot is missing (125/150 % scale, 1440x900, keyboard focus on the mode row), extend a COPY of the check under planning/app/checks/uireview-daw-e6b.mjs and run it.
-
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): priority tier (Advanced: Tools > Plugins only; the mode is a rare setting, "i" holds the explanation, no paragraphs in the dialog); labels understandable ("Run plugins", "Each alone", "Per track", "Shared", "Run alone", "Forget"); the "Hosting" dt aligns with its row; the mode row and switch reachable by keyboard; every theme readable (all-themes gate); zero serious/critical axe findings; plugin names never leave the editor window.
+Fix the UIREVIEW-DAW-E6b findings (planning/reports/UIREVIEW-DAW-E6b.md). UI text/layout only; hosting behaviour does not change.
 
 ## Checkpoints
-1. Read EVERY app shot yourself (all 7 themes + the two slot-dialog shots) and the DAW-E2 review shots. Check the standing owner rules in planning/CURRENT-RULES.md that apply.
-2. Write planning/reports/UIREVIEW-DAW-E6b.md: verdict PASS or FAIL, then a table: element | reference | app | difference | severity. List MISSING items with their stated reason separately.
-3. If any high or medium difference: write ONE fix task `planning/queue/35661a-FIX-DAW-E6b-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer (PluginBrowser hosting controls), test/, docs/help, planning/app/checks/daw-e6b-hosting.mjs; Depends: UIREVIEW-DAW-E6b) listing every difference with the done-when (re-shoot + Read both images + compare); review-loop cap: no second review round (lows go to queue-hold). Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. **Medium â€” Run alone switch contradicts the crash note.** Today the "Hosting" line shows the "Run alone" switch Off next to "Runs alone after 1 crash Â· Forget". Make the two states read as different things: caption the switch "Always run alone" (user choice) and reword the note to "Isolated automatically after 1 crash" (and "... after N crashes / a hang / quarantine" per historyText), keeping Forget with its tooltip. Same wording change for the list note ALONE_TEXT.history ("Isolated after a crash") so list and details agree; update help docs/help/music/plugins.md wording to match.
+   Done when: the selected-plugin line and the list note show the new texts (harness check asserts them), and the switch state alone never claims the opposite of what the note says.
+2. **Low â€” "Hosting" dt not baseline-aligned.** Align the "Hosting" dt text with "Always run alone" (like Vendor..File rows), using spacing tokens only.
+   Done when: in the harness, |dt text centre âˆ’ switch label centre| <= 1 px at 1366x768 and 150 %.
+3. Optional (low, only if cheap): slot dialog crash card for a shared-host crash may add the short reason "Will run alone" after "Bypassed after a crash". Skip if it needs main/native changes.
+4. Re-shoot with `npm run harness:hosting` (all 7 themes + crash shots) and `node planning/app/checks/uireview-daw-e6b.mjs --size=1366x768 --dpr=1.5`; Read the new shots AND the previous ones (daw-e6b-hosting-mirage, uireview-daw-e6b-alone-1366x768-150) and compare in the report; refresh docs/help/music/images/plugins-hosting*.png via `npm run help:shot`.
+   Done when: harness passes, both images Read and compared in planning/reports/FIX-DAW-E6b-review.md, typecheck + the PluginBrowser/pluginHostingPanel tests pass.
 
-## Manager decisions (from DAW-E6b)
-- No board exists; the controls reuse SegmentedControl (showLabel), Switch, Button, Badge, InfoTip from the shared library; CSS only adds two flex rows with spacing tokens.
-- Default mode Individual ("Each alone"): containment first (senior-engineer review + cp4 numbers in planning/reports/DAW-E6b.md).
-- A mode change applies at once to the open song: running slots are moved with their LIVE settings; a slot whose settings cannot be read stays where it is (data first).
+Review-loop cap: no second UIREVIEW round; remaining lows go to queue-hold.
+
+## Manager decisions
+- Reviewer decision: keep the switch meaning "user's explicit choice" (stored in `alone`), do not bind it to the effective state; disambiguate by wording (safest: no semantics/storage change).
+- Low items 3â€“5 of the review are not blockers; item 5 (empty list band) and the pre-existing summary sentence are out of scope.
