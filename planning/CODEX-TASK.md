@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E3d cp1-3 sandboxed slot staging
-Done: cp1 (senior-engineer review: proceed with changes; blockers taken), cp2 (staging main+service, native sandboxed test), cp3 (event detail token)
-Next action: cp4 harnesses (daw-e3a2-inserts.mjs expectation update, harness:instrument re-run), then cp5 help + threat model + full checks.
-Failing: none
+Last commit: f0eb7443 DAW-E3d cp1-3 sandboxed slot staging; final commit = harness + help + threat model 5.4 + report
+Done: cp1, cp2, cp3, cp4 (inserts 15/15; instrument 18/19 - live meter check moved to 3530cab), cp5
+Next action: none (task closed partial; follow-up planning/queue/3530cab-DAW-E3e-live-hosted-instrument-audible.md)
+Failing: harness:instrument "the stub instrument plays the clip (master meter > 0.05)" peak 0 -> 3530cab
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: f0eb7443 + final DAW-E3d commit
 Model: opus
 Agents: claude-opus
 Id: DAW-E3d-sandboxed-slot-staging

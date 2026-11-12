@@ -1,5 +1,5 @@
 // DAW-E3a2 cp5 in-app check (isolated test instance, startFresh = temp MM_DATA): the test-only Mirage Stub Gain VST3 is
-// scanned from a user folder, elevated to Trusted with the confirmed warning (sandboxed loading is 3530b), inserted on an
+// scanned from a user folder in the sandbox (DAW-E3d: and run sandboxed from a staged copy, no Trusted step), inserted on an
 // audio track from the mixer strip's Plugins dialog, played, its host killed through the test hook -> crash toast naming
 // plugin + track, slot "Bypassed after a crash" + Re-enable, chip shown off; Re-enable clears it.
 // Needs: npm run build, npm run build:native. Run: npm run harness:inserts
@@ -55,17 +55,13 @@ try {
   await app.ev(`const b = document.querySelector('[data-testid="music-add-audio"]') ?? [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Add audio...'); b?.click(); await new Promise((r) => setTimeout(r, 3500)); return true`)
   check('audio track strip in the mixer', await poll(`return !!document.querySelector('[data-testid="mixer-strip"]')`, 30))
 
-  // 1. scan the user folder; the sandbox cannot load it yet (3530b) -> Scan as Trusted with the confirmed warning
+  // 1. scan the user folder: since DAW-E3c2 the sandboxed scan reads it, so no "Scan as Trusted" is offered; since
+  //    DAW-E3d the slot also RUNS sandboxed (staged copy in a Mirage-owned folder), so the plugin stays sandboxed.
   check('Tools > Plugins... opens', (await menu('Tools', 'Plugins')) === 'clicked' && await poll(`return !!document.querySelector('[data-testid="plugin-browser"]')`))
   await app.ev(`document.querySelector('[data-testid="plugin-scan"]').click();return true`)
-  const offer = await poll(`return document.querySelector('[data-testid="plugin-scan-trusted"]')?.getAttribute('aria-label') ?? null`, 150)
-  check('sandbox scan refused (known limit 3530b): Scan as Trusted offered', /MirageStubGain/.test(offer ?? ''), offer)
-  await app.ev(`document.querySelector('[data-testid="plugin-scan-trusted"]').click();return true`)
-  const confirm = await poll(`const d = [...document.querySelectorAll('[role="dialog"]')].find((x) => /Scan as Trusted\\?/.test(x.textContent)); return d ? d.innerText.replace(/\\s+/g, ' ').trim() : null`, 50)
-  check('Trusted warning shown before anything runs', !!confirm && /can read your files and use the network/.test(confirm), confirm)
-  await app.ev(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Scan as Trusted').click();return true`)
   const found = await poll(`const r = [...document.querySelectorAll('[data-testid="plugin-list"] tbody tr')].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()).find((x) => /Stub ?Gain/i.test(x)); return r && /\\bFound\\b/.test(r) ? r : null`, 150)
-  check('Trusted scan lists the stub effect as Found', !!found, found)
+  check('sandboxed scan lists the stub effect as Found', !!found, found)
+  check('no "Scan as Trusted" offered for a plugin the sandbox reads', !(await app.ev(`return !!document.querySelector('[data-testid="plugin-scan-trusted"]')`)))
   await app.ev(`[...document.querySelectorAll('[role="dialog"] .ui-dialog-actions button')].find((b) => b.textContent.trim() === 'Close')?.click();return true`); await wait(400)
 
   // 2. insert from the strip's chips -> Plugins dialog -> Insert plugin...
