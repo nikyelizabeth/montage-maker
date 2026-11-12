@@ -1,14 +1,18 @@
-# DAW-E5a: native plugin editor surface and wiring
+# UIREVIEW-DAW-E5a: plugin editor UI review
 
 Agent: claude-opus
 Result: done
+Verdict: FAIL (0 high, 3 medium, 6 low)
 
-Journey: Music Studio: insert a VST3 effect, open its own editor window, dock/show it from the music dock, quit, reopen the song: the editor comes back at its saved place. Locking closes every plugin window first. No journey stage regressed.
+Journey: Music Studio, hosted plugin editor: open, dock, show and close all work at 1366x768, 1440x900 and 1366x768 @150 % in all 7 themes. No crash, no data loss, no stage regressed. The findings are usability only.
 
-Evidence: in-app check `hw.ps1 check planning/app/checks/daw-e5a-plugin-editor.mjs`: `daw-e5a-plugin-editor: 28/28 passed` (after the restore fix it found). typecheck ok; pluginEditors 21/21; full npm test exit 0, no failures (first run failed only the shortcut-snapshot and studioNav pins for the 3 new commands, updated); test:native 100 tests, 98 pass, 0 fail, 2 skipped; build ok; MAP regenerated.
+Evidence: `npm run build` ok. New review harness `hw.ps1 check planning/app/checks/uireview-daw-e5a.mjs`: `uireview-daw-e5a: 42/45 as expected`. The 3 NOTEs mean the slot was already running when the song reopened, so there was nothing to refuse.
 
-Not tested here: multi-monitor unplug (manual user check), real third-party plugin editors (MM_REAL_PLUGIN_TESTS only).
+Medium findings:
+- M1: a new editor opens at the first display's work area +80,80, far from the app window or on another monitor, with no cascade.
+- M2: the Editor button is drawn pressed while the editor is shown, but clicking it does not dock it.
+- M3: in Mix view, the Plugin editors list becomes a full-height, mostly empty side column.
 
-Next: UI review planning/queue/3550a1-UIREVIEW-DAW-E5a.md.
+Next: planning/queue/3550a1a-FIX-DAW-E5a-review.md, then the re-review planning/queue/3550a1b-UIREVIEW-DAW-E5a-fix.md.
 
-Full report: planning/reports/DAW-E5a-native-editor-surface-and-wiring.md
+Full report: planning/reports/UIREVIEW-DAW-E5a.md
