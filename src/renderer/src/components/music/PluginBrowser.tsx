@@ -16,7 +16,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'instrument', label: 'Instruments' },
   { id: 'effect', label: 'Effects' },
-  { id: 'quarantined', label: 'Quarantined' },
+  { id: 'quarantined', label: 'Problems' },
 ]
 
 function matches(r: PluginRow, q: string, f: Filter): boolean {
@@ -91,6 +91,13 @@ export function PluginBrowser(): React.JSX.Element {
         value={filter}
         onChange={setFilter}
       />
+      {list && list.rows.length > 0 ? (
+        <p className="mu-note" data-testid="plugin-summary">
+          {list.rows.length - quarantined} plugin{list.rows.length - quarantined === 1 ? '' : 's'}
+          {quarantined ? ` · ${quarantined} problem${quarantined === 1 ? '' : 's'}` : ''}
+          {' · each file is scanned in a separate process; a crash never takes down the app'}
+        </p>
+      ) : null}
       {scanning && progress ? (
         <div data-testid="plugin-scan-progress">
           <ProgressBar label="Scanning plugins" value={progress.total ? progress.done / progress.total : undefined} />
@@ -108,7 +115,7 @@ export function PluginBrowser(): React.JSX.Element {
         <div className="mu-plugins-scroll" data-testid="plugin-list-scroll">
         <table className="mu-audio-table" data-testid="plugin-list">
           <thead>
-            <tr><th scope="col">Name</th><th scope="col">Vendor</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
+            <tr><th scope="col">Name</th><th scope="col">Vendor</th><th scope="col">Type</th><th scope="col">Format</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
@@ -116,6 +123,7 @@ export function PluginBrowser(): React.JSX.Element {
                 <td>{r.name}</td>
                 <td>{r.status === 'quarantined' ? '—' : r.vendor || <span className="mu-note">Unknown</span>}</td>
                 <td>{r.category === 'instrument' ? 'Instrument' : r.category === 'effect' ? 'Effect' : '—'}</td>
+                <td data-testid="plugin-format">{r.format}</td>
                 <td>
                   {r.status === 'quarantined' ? (
                     <>

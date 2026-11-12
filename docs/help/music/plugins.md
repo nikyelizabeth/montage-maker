@@ -6,7 +6,7 @@ Music Studio can **find and list** your VST3 plug-ins, **run VST3 effects on a t
 
 1. In Music or Music Video Studio, open **Tools › Plugins…** (or search "Plugins" with Ctrl K).
 2. Press **Scan**. Montage Mirage reads the standard VST3 folders (`C:\Program Files\Common Files\VST3` and your own `AppData\Local\Programs\Common\VST3`) plus any folders you added.
-3. The list shows each plug-in's name, vendor, type (Instrument or Effect) and status: **Found** (scanned and listed) or **Quarantined**. With many plug-ins only the list scrolls; search, the filters, the folder list and Close stay in view. Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Quarantined** to narrow the list.
+3. The list shows each plug-in's name, vendor, type (Instrument or Effect), format (VST3) and status: **Found** (scanned and listed) or **Quarantined**. With many plug-ins only the list scrolls; search, the filters, the folder list and Close stay in view. Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Problems** (quarantined files) to narrow the list.
 4. **Add folder…** picks another plug-in folder on a local drive. **Remove** takes it off the list; its plug-ins disappear at the next scan. The standard folders are marked **Standard** (point at it for the full name).
 
 Scanning only happens when you press Scan: never when the app starts, never in Video Studio. Files that did not change since the last scan are not read again, so later scans are quick.
