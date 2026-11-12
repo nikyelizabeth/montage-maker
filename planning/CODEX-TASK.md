@@ -1,29 +1,31 @@
 ﻿## STATE (updated 2026-11-11 by Claude)
-Last commit: 2e43c818 3511ya: refresh stale nightly 1920x1080@150 baselines
-Done: CP1, CP2 + CP3 for 1366x768 and 1920x1080 at @100/@150 (re-runs PASS); report planning/reports/3511ya.md
-Next action: run follow-up planning/queue/3511yb (3440x1440 @100/@150).
-Failing: none (state-flake rows music/home/command-search/settings of mirage/light/hc not refreshed, docs/FLAKY.md)
-Files in progress (uncommitted): report, FLAKY.md, queue 3511yb, log (committed with this STATE)
+Last commit: 523d25e4 (@100) + @150 refresh commit
+Done: 1, 2, 3
+Next action: none; task done
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
 Model: sonnet
-Id: 3511ya-QA-nightly-baseline-refresh
+Id: 3511yb-QA-nightly-baseline-refresh-3440
 Release: 1.6.10
 Lane: A
 Size: medium
-Depends: 3511y-QA-nightly-visual-triage
+Depends: 3511ya-QA-nightly-baseline-refresh
 Owns: test/ui/baselines, planning/reports, docs/FLAKY.md
 Must-not-touch: src, security policy, native source
-Tests: `npm run qa:ui -- --matrix=nightly --only=<combo>`, then `node planning/app/restore-baselines.mjs`
+Tests: `npm run qa:ui -- --matrix=nightly --only=3440x1440@100` and `@150`, then `node planning/app/restore-baselines.mjs`
 
 ## Context
-planning/reports/3511y.md classified the nightly failures: no code regression; the large diffs are stale baselines (Settings redesign, Profile inside Settings, Media tools wizard for Convert/Split, Player page, top bar in studio/hardware/gray/pink/hc-light themes, 150% studio-family baselines with a different size) and a DEV-badge difference because `out/` was a stable-channel build.
+3511ya refreshed the stale studio/hardware/gray/pink/hc-light rows plus profile-* rows for 1366x768 and 1920x1080 at @100 and @150 (see planning/reports/3511ya.md). The 3440x1440 @100/@150 combos were not run.
 
 ## Checkpoints
-1. Run `npm run build` with no MM_CHANNEL (dev channel). Re-run nightly `--only=1366x768@100`. Done when the *-mirage/*-light/*-hc DEV-badge rows pass without refresh (if they still fail, that is a real regression: fix it first).
-2. For the stale rows only, Read baseline and new shot for each page family and theme, list the diff in the report, then `--update-baselines` for 1366x768@100 and @150 and the other nightly combos. Commit only rows listed as stale; run `node planning/app/restore-baselines.mjs` so no unrelated baseline stays dirty. Done when a re-run of each combo shows no stale-baseline failures.
-3. Check every theme (Mirage, Studio, Hardware, Light, Gray, Pink, HC) for readable text and visible controls in the new shots. Done when the report has a per-theme line.
+1. Run each combo without `--update-baselines`. Done when the failing rows are listed and classified (stale vs state flake) from a Read of baseline and new shot per page family.
+2. Refresh only stale rows with `--update-baselines`, stage with git add path globs (themes studio, hardware, gray, pink, hc-light, plus profile-*), commit, then `node planning/app/restore-baselines.mjs`. Do NOT refresh music/home/dialog-command-search/settings rows of mirage/light/hc (state flake, docs/FLAKY.md). Done when a plain re-run shows only those flake rows failing.
+3. Per-theme readability line in the report for Mirage, Studio, Hardware, Light, Gray, Pink, HC.
 
 ## Manager decisions
-- No bulk refresh without the per-family review in checkpoint 2.
-- Nightly stays tracked for 1.6.9; any theme failure remains HIGH for 1.6.10 release QA.
+- Same selection rule as 3511ya. No bulk refresh. Nightly stays tracked; any theme failure remains HIGH for 1.6.10 release QA.
+- Optional separate task: make the harness wait for audio `ready` and the coverage chip before shooting (removes the flake rows).
