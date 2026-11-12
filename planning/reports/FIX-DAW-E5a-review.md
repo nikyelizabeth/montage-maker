@@ -61,7 +61,7 @@ docs/help/music/plugins.md "Plug-in editor windows": first placement and cascade
 - L1 remainder (the mixer scroller clips its last row at 1366x768) goes to visual polish. It needs a styles.css change to the shared mixer scroller. No new queue file: the re-review 3550a1b is already queued, and the review-loop cap sends further polish to queue-hold.
 
 ## Manager: delete
-- planning/app/shots/uireview-daw-e5a-failure-{1366x768,1440x900,1366x768-150}.png: these are untracked leftovers from my first harness run. That run's step 2 clicked the new toggle shut, so it failed. They are not committed and can be removed.
+- planning/app/shots/uireview-daw-e5a-failure-{1366x768,1440x900,1366x768-150}.png: these are leftovers from my first harness run. That run's step 2 clicked the new toggle shut, so it failed (fixed in the harness). They were committed by mistake in fda15687 because `git restore --staged` was refused in this session. They are not evidence and can be removed.
 
 ## Not touched
 native/**, protocol 16 / relay, IPC channel names and rules, plugineditors.json format, lock/shutdown order, command ids, shared Dialog and tooltip.
