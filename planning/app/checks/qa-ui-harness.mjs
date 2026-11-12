@@ -165,6 +165,12 @@ for (const size of driversOnly ? [] : M.sizes) {
       const f = await app.makeProject({ name: 'qa-ui', panels: [{ rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' }, { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }], sceneLength: 4 })
       await app.ev(`const r = await window.api.browser.do('prefs', { prefs: { homepageBlank: true, startup: 'blank' } }); if (!r.ok) throw new Error(r.error); return true`)
       await app.open(f)
+      // Deterministic Home "Today" card. makeProject opens the f1 base project in a first process that is killed right
+      // after the save; the app's localStorage (the f1 Today row) is flushed to disk lazily, so whether the row survived
+      // was a race (two rows in the 2026-11-11 baselines, one row in later runs). Write the row the app records when it
+      // opens f1 (same shape as store/todaySteps.ts), so every run shows the same two rows.
+      await app.ev(`const st = await window.api.getSettings(); const f1 = (st?.ui?.recent ?? []).find((p) => /f1\\.montage\\.json$/.test(p)); if (!f1) return false;
+for (const k of Object.keys(localStorage)) { if (!k.startsWith('mm.todaySteps.')) continue; const rows = JSON.parse(localStorage.getItem(k) || '[]').filter((r) => r && r.file !== f1); rows.push({ file: f1, name: 'f1', label: '1 gap in coverage', kind: 'coverage', focus: { kind: 'coverage' }, at: Date.now() - 1000 }); localStorage.setItem(k, JSON.stringify(rows)) } return true`)
       await wait(1500)
       for (const t of M.themes) {
         await app.ev(setTheme(t))
@@ -279,6 +285,35 @@ for (const [fx, fy] of [[0.25, 0.5], [0.12, 0.2], [0.12, 0.85], [0.35, 0.15]]) {
   } finally { await app?.stop().catch(() => {}) }
 }
 if (common && !onlyCombo) await drivers()
+
+// ---- FIX-browser-header-clicks-dead-real-mouse: real OS mouse clicks on Browser chrome (not CDP). ----
+async function browserRealClicks() {
+  const id = 'browser real OS clicks (menus + page pill + account + All bookmarks)'
+  try {
+    const r = await new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [path.resolve('planning/app/checks/browser-real-clicks.mjs')], {
+        env: { ...process.env, MM_TEST_WINDOW_MODE: 'foreground', MM_SHOT_SIZE: '1366x768', MM_SHOT_THEME: 'mirage' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+      })
+      let buf = ''
+      child.stdout.on('data', (b) => { buf += b })
+      child.stderr.on('data', (b) => { buf += b })
+      child.on('error', reject)
+      child.on('exit', (code) => resolve({ code: code ?? 1, buf }))
+    })
+    let parsed = null
+    const start = r.buf.lastIndexOf('{')
+    if (start >= 0) {
+      try { parsed = JSON.parse(r.buf.slice(r.buf.lastIndexOf('\n{') >= 0 ? r.buf.lastIndexOf('\n{') + 1 : start)) } catch { /* keep null */ }
+    }
+    const ok = r.code === 0 && parsed?.ok === true
+    add('driver', id, ok ? 'pass' : 'fail', 'high', ok ? `ok; shots ${parsed?.shots?.length ?? 0}` : `exit ${r.code}; ${String(parsed?.error || r.buf).slice(-280)}`)
+  } catch (e) {
+    add('driver', id, 'fail', 'high', String(e.message).slice(0, 220))
+  }
+}
+if (common && !onlyCombo) await browserRealClicks()
 
 // ---- UX-ui-qa-gate-d cp2: taskbar rule (work area smaller than the display) and uiScale 150 at 1366x768. No app change: the window is resized over DevTools (Browser.setWindowBounds). ----
 async function browserCall(app, method, paramsOf) {
