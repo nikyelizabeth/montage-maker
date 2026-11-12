@@ -302,10 +302,16 @@ async function browserRealClicks() {
       child.on('error', reject)
       child.on('exit', (code) => resolve({ code: code ?? 1, buf }))
     })
+    // The driver prints one pretty-printed JSON object; stderr (warnings) may be interleaved before or after it.
+    // Try each line that starts a top-level object, cut at the last closing brace line, and keep the first that parses.
     let parsed = null
-    const start = r.buf.lastIndexOf('{')
-    if (start >= 0) {
-      try { parsed = JSON.parse(r.buf.slice(r.buf.lastIndexOf('\n{') >= 0 ? r.buf.lastIndexOf('\n{') + 1 : start)) } catch { /* keep null */ }
+    const end = r.buf.lastIndexOf('\n}')
+    if (end >= 0) {
+      const text = r.buf.slice(0, end + 2)
+      for (let at = text.indexOf('{'); at >= 0 && !parsed; at = text.indexOf('\n{', at + 1) < 0 ? -1 : text.indexOf('\n{', at + 1) + 1) {
+        if (at > 0 && text[at - 1] !== '\n') continue
+        try { parsed = JSON.parse(text.slice(at)) } catch { /* try the next candidate */ }
+      }
     }
     const ok = r.code === 0 && parsed?.ok === true
     add('driver', id, ok ? 'pass' : 'fail', 'high', ok ? `ok; shots ${parsed?.shots?.length ?? 0}` : `exit ${r.code}; ${String(parsed?.error || r.buf).slice(-280)}`)

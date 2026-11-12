@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-12 by Claude)
 Last commit: see git log (FIX-QA-1.6.9e-home-today cp1-2)
 Done: cp1 (cause: f1 Today row lost to a localStorage flush race when makeProject kills the app), cp2 (harness writes the f1 Today row deterministically; 6 profile baselines @100/@150 refreshed; --only=1920x1080@100 and @150 pass)
-Next action: cp3 browser real-OS-clicks driver row (run it alone, fix parsing or browser), then cp4 music-*-1366x768 diffs, then the pr matrix once.
-Failing: none at 1920x1080 @100/@150 after this commit; pr matrix not yet re-run
+Next action: none; task done (cp3 parse fix, pr matrix PASS 0 blocking). Music medium diffs go to queue/3498a3-QA-1.6.9f.
+Failing: music-light-1366x768@100 and music-mirage-1366x768@150 (medium, cp4, listed for QA-1.6.9f)
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: FIX-QA-1.6.9e-home-today-browser-driver
 Release: 1.6.9
