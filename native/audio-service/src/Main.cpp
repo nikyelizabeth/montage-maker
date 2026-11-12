@@ -695,10 +695,12 @@ public:
             if (e.node < 0 && e.r->readyNow() && e.frames > 0 && (! clockRunning || blocks >= e.republishAt)) publish (e);
             const uint64_t late = e.r->host.client.counters.hostLate.load (std::memory_order_relaxed);
             const uint64_t bad = e.r->host.client.counters.sanitised.load (std::memory_order_relaxed);
-            if ((late != e.lastLate || bad != e.lastBad) && nowMs - e.lastCountersAt >= 1000)
+            const uint32_t cpu = e.r->cpuNow(); // DAW-E6-2 cp3: CPU reports ride on the same 1/s counters event
+            if ((late != e.lastLate || bad != e.lastBad || cpu != e.lastCpu) && nowMs - e.lastCountersAt >= 1000)
             {
-                e.lastLate = late; e.lastBad = bad; e.lastCountersAt = nowMs;
+                e.lastLate = late; e.lastBad = bad; e.lastCpu = cpu; e.lastCountersAt = nowMs;
                 out.push_back (e.r->snapshot (e.state.c_str()));
+                e.r->resetCpuPeak();
             }
         }
         syncLatency();
@@ -729,6 +731,7 @@ private:
         std::unique_ptr<mmph::SlotRunner> r;
         int node = -1, rate = 0, frames = 0;
         uint64_t republishAt = 0, lastLate = 0, lastBad = 0;
+        uint32_t lastCpu = 0; // DAW-E6-2
         int64_t lastCountersAt = 0;
         std::string state;
         PluginAddSpec spec; // kept for a render session's own host (cp4)
@@ -810,6 +813,9 @@ juce::var slotEventJson (const mmph::SlotEvent& e)
     put (o, "hostLate", (juce::int64) e.hostLate);
     put (o, "sanitised", (juce::int64) e.sanitised);
     put (o, "forcedBypass", e.forcedBypass);
+    // DAW-E6-2 cp3: fraction of the block budget (1 = the whole budget), 3 decimals; peak since the previous report
+    put (o, "cpu", (double) e.cpuMilli / 1000.0);
+    put (o, "peakCpu", (double) e.peakCpuMilli / 1000.0);
     return o;
 }
 

@@ -349,6 +349,16 @@ public:
         const int32_t l = cur->view.header()->latency.load (std::memory_order_relaxed);
         return l < 0 ? 0 : (l > 192000 ? 192000 : l); // untrusted: clamped
     }
+    // DAW-E6-2: the host's CPU counters (thousandths of the block budget, clamped: untrusted); the peak is taken (reset to 0).
+    // Supervisor thread only (the region changes on a restart).
+    void takeCpu (uint32_t& avg, uint32_t& peak)
+    {
+        avg = peak = 0;
+        if (! cur) return;
+        auto* h = cur->view.header();
+        avg = std::min<uint32_t> (h->cpuAvg.load (std::memory_order_relaxed), 1000000u);
+        peak = std::min<uint32_t> (h->cpuPeak.exchange (0, std::memory_order_relaxed), 1000000u);
+    }
     uint32_t crashes = 0;
     bool lastHung = false; // the last detected failure was a hang (no heartbeat), not a dead process
     DWORD pid() const { return proc.pid; }
@@ -536,6 +546,7 @@ struct SlotEvent
     uint32_t crashes = 0, restarts = 0;
     uint64_t hostLate = 0, sanitised = 0;
     bool forcedBypass = false;
+    uint32_t cpuMilli = 0, peakCpuMilli = 0; // DAW-E6-2: host processing time, thousandths of the block budget
 };
 
 // One hosted slot with its own supervisor thread: starts the host (bounded ready wait, interruptible), polls every
@@ -594,8 +605,12 @@ public:
         e.hostLate = host.client.counters.hostLate.load (std::memory_order_relaxed);
         e.sanitised = host.client.counters.sanitised.load (std::memory_order_relaxed);
         e.forcedBypass = host.client.forceBypass.load (std::memory_order_relaxed);
+        e.cpuMilli = cpuAvg.load(); e.peakCpuMilli = std::max (cpuPeak.load(), e.cpuMilli);
         return e;
     }
+    // DAW-E6-2: the service reported the peak; the next report starts a new window.
+    void resetCpuPeak() { cpuPeak.store (0); }
+    uint32_t cpuNow() const { return cpuAvg.load(); }
     // Total latency this slot adds to its track (samples): handoff/adapter + the plugin's reported (clamped) latency. A
     // bypassed plugin keeps it (ME-3: no timing jump). DAW-E3b: an instrument slot (slot -1) has no block adapter: one
     // handoff block live, zero in lockstep. DAW-E6 PDC sums this per track.
@@ -802,6 +817,7 @@ private:
     std::atomic<bool> stopFlag { false }, doneFlag { false }, killFlag { false }, ready { false };
     std::atomic<int32_t> lat { 0 };
     std::atomic<uint32_t> crashes { 0 }, restarts { 0 };
+    std::atomic<uint32_t> cpuAvg { 0 }, cpuPeak { 0 }; // DAW-E6-2: thousandths of the block budget
 
     void post (const char* state, const char* reason = "")
     {
@@ -852,6 +868,13 @@ private:
             if (! offline) serviceEditor(); // DAW-E5a
             if (offline || host.state != HostState::Ready) continue;
             lat.store (host.latency()); // DAW-E6-2: the plugin may change its latency while running (the service re-plans PDC)
+            {   // DAW-E6-2 cp3: CPU of this plugin (average, and the peak since the service last reported it)
+                uint32_t a = 0, p = 0;
+                host.takeCpu (a, p);
+                cpuAvg.store (a);
+                uint32_t held = cpuPeak.load();
+                while (p > held && ! cpuPeak.compare_exchange_weak (held, p)) {}
+            }
             const uint32_t before = host.crashes;
             const HostState s = host.poll (2000, true);
             if (host.crashes != before)

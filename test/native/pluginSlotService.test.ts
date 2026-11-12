@@ -235,6 +235,50 @@ test('DAW-E6-2: a plugin latency change while playing re-plans PDC, the total ho
   }
 })
 
+// DAW-E6-2 cp3: per-plugin CPU. MirageStubBusy busy-waits 1000 us in every processBlock; at 256 frames / 48 kHz the block
+// budget is 5333 us, so the expected figure is 0.1875 of the budget. Stated tolerance band: 0.15 .. 0.45 (lower bound = the
+// busy-wait itself minus timer granularity; upper bound leaves room for scheduling on a loaded test machine). The figure rides
+// on the 1/s counters event, and peakCpu >= cpu.
+const busyStub = path.join(build, 'mm_host_stub_busy_artefacts', 'Release', 'VST3', 'MirageStubBusy.vst3')
+const busyBin = path.join(busyStub, 'Contents', 'x86_64-win', 'MirageStubBusy.vst3')
+const skipBusy = skip || (!fs.existsSync(busyBin) ? 'busy stub not built (npm run build:native)' : false)
+test('DAW-E6-2: per-plugin CPU of a stub with a known cost per block is reported within the band', { skip: skipBusy, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const events: PluginSlotEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name !== 'pluginSlot') return
+    const v = validatePluginSlotEvent(e.data)
+    assert.ok(v.ok, `event passes the strict schema: ${JSON.stringify(e.data)}`)
+    if (v.ok) events.push(v.value)
+  })
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a', 'b']) })).ok)
+    assert.ok((await svc.request({ type: 'transport', action: 'play' })).ok)
+    const st = fs.statSync(busyBin)
+    const add = await svc.request({
+      type: 'pluginSlotAdd', track: 'a', slot: 0, path: busyStub, uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)
+    assert.ok(add.ok && add.result['accepted'] === true, JSON.stringify(add))
+    const end = Date.now() + 20000
+    let hits: PluginSlotEvent[] = []
+    while (Date.now() < end) {
+      hits = events.filter((e) => e.state === 'ready' && (e.cpu ?? 0) > 0)
+      if (hits.length >= 3) break
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    assert.ok(hits.length >= 3, `CPU reports arrived: ${JSON.stringify(events)}`)
+    const last = hits[hits.length - 1]!
+    console.log(`busy stub: cpu ${last.cpu} peak ${last.peakCpu} (expected 0.1875, band 0.15..0.45), reports ${hits.length}`)
+    assert.ok(last.cpu! >= 0.15 && last.cpu! <= 0.45, `cpu ${last.cpu} within 0.15..0.45`)
+    assert.ok(last.peakCpu! >= last.cpu!, 'peak >= average')
+  } finally {
+    await svc.stop()
+  }
+})
+
 // DAW-E3a2 cp4: an offline render runs the slot through its own lockstep host (aligned, no latency); renderPull answers
 // `preparing` while that host starts; a slot bypassed at render start renders dry and is listed in bypassedPlugins.
 test('plugin slots in an offline render: lockstep wet, bypassed slot listed and dry', { skip, timeout: 90000 }, async () => {

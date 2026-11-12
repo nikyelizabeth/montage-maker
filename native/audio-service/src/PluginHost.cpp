@@ -222,7 +222,7 @@ bool applyLayout(juce::AudioPluginInstance& p, uint32_t ch, bool instrument) {
 }  // namespace
 
 static void processLoop(mmph::HandoffServer& server, mmph::Header* header, HANDLE wake, bool instrument, juce::MidiBuffer& midi,
-                        juce::AudioBuffer<float>& scratch, int pluginChannels, juce::AudioPluginInstance& pluginRef);
+                        juce::AudioBuffer<float>& scratch, int pluginChannels, juce::AudioPluginInstance& pluginRef, double rate);
 
 int main() {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
@@ -323,7 +323,7 @@ int main() {
     const int priority = GetThreadPriority(GetCurrentThread());
     std::thread worker([&] {
         SetThreadPriority(GetCurrentThread(), priority);
-        processLoop(server, header, wake, instrument, midi, scratch, pluginChannels, *plugin);
+        processLoop(server, header, wake, instrument, midi, scratch, pluginChannels, *plugin, (double)rate);
     });
     header->hostReady.store(kReady);
 
@@ -356,12 +356,13 @@ int main() {
 
 // Block processing (worker thread). The service never waits on it; it kills the process to stop it.
 static void processLoop(mmph::HandoffServer& server, mmph::Header* header, HANDLE wake, bool instrument, juce::MidiBuffer& midi,
-                        juce::AudioBuffer<float>& scratch, int pluginChannels, juce::AudioPluginInstance& pluginRef) {
+                        juce::AudioBuffer<float>& scratch, int pluginChannels, juce::AudioPluginInstance& pluginRef, double rate) {
     auto* plugin = &pluginRef;
     for (;;) {
         WaitForSingleObject(wake, 50);
         header->heartbeat.fetch_add(1, std::memory_order_relaxed);
         server.pump([&](float* const* io, int nch, int n, const mmph::MidiEvt* ev, int mc) {
+            mmph::CpuMeter meter(*header, n, rate); // DAW-E6-2: this block's processing time against its budget (n / rate)
             midi.clear();
             // DAW-E3b: blocks were skipped (this host was too slow) and their MIDI is lost, possibly a note-off: release
             // every note (CC 123 all notes off, CC 120 all sound off, every channel) before this block's events.

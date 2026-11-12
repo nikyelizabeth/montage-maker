@@ -32,7 +32,7 @@
 namespace mmph
 {
 constexpr uint32_t kMagic = 0x4D4D5048u; // "MMPH"
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2; // 2: DAW-E6-2 CPU counters in the header
 constexpr int kMaxChannels = 32;
 constexpr int kMaxBlock = 4096;
 constexpr int kMaxMidi = 1024;          // per block, design section 12
@@ -48,6 +48,32 @@ struct Header
     std::atomic<uint32_t> hostReady;    // host sets 1 after it attached and prepared its plugins
     std::atomic<int32_t> latency;       // host-reported plugin latency in samples (untrusted, clamped by the reader)
     std::atomic<uint32_t> detail;       // host-reported failure detail (untrusted; logs/diagnostics only)
+    // DAW-E6-2: host-measured processing time per block in thousandths of the block budget (frames / rate; 1000 = the whole
+    // budget). last block, peak since the service last took it (the service exchanges it with 0), moving average (1/16).
+    // Untrusted: the reader clamps them.
+    std::atomic<uint32_t> cpuLast, cpuPeak, cpuAvg;
+};
+
+// DAW-E6-2 (host side): measures one block from construction to destruction and publishes it into the header counters.
+// Only the host's processing thread writes cpuLast / cpuAvg; cpuPeak is a lock-free max (the service may reset it to 0).
+struct CpuMeter
+{
+    Header& h;
+    double budgetNs;
+    std::chrono::steady_clock::time_point t0;
+    CpuMeter (Header& hd, int frames, double rate)
+        : h (hd), budgetNs (rate > 0.0 ? (double) frames / rate * 1e9 : 0.0), t0 (std::chrono::steady_clock::now()) {}
+    ~CpuMeter()
+    {
+        if (! (budgetNs > 0.0)) return;
+        const double ns = (double) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now() - t0).count();
+        const uint32_t x = (uint32_t) std::min (1.0e6, ns / budgetNs * 1000.0 + 0.5);
+        h.cpuLast.store (x, std::memory_order_relaxed);
+        const uint32_t avg = h.cpuAvg.load (std::memory_order_relaxed);
+        h.cpuAvg.store (avg == 0 ? x : (uint32_t) (((uint64_t) avg * 15 + x + 8) / 16), std::memory_order_relaxed);
+        uint32_t p = h.cpuPeak.load (std::memory_order_relaxed);
+        while (x > p && ! h.cpuPeak.compare_exchange_weak (p, x, std::memory_order_relaxed)) {}
+    }
 };
 
 struct SlotStamp { std::atomic<uint64_t> stamp; uint32_t frames; uint32_t midiCount; };

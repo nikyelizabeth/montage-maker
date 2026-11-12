@@ -118,9 +118,16 @@ export interface PluginSlotEvent {
   hostLate: number
   sanitised: number
   forcedBypass: boolean
+  /** DAW-E6-2: the host's processing time per block as a fraction of the block budget (frames / rate; 1 = the whole
+   *  budget), moving average; `peakCpu` = the highest block since the previous report. Absent from older services. */
+  cpu?: number
+  peakCpu?: number
 }
 
-const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass'])
+/** DAW-E6-2: largest CPU fraction the service reports (the host value is clamped to 1000 x the budget). */
+export const MAX_SLOT_CPU = 1000
+
+const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass', 'cpu', 'peakCpu'])
 
 /** Strict check of what the service reports (unknown keys, states or reasons refused). */
 export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSlotEvent } | { ok: false; error: string } {
@@ -135,6 +142,10 @@ export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSl
   if (!whole(o['latency'], 0, 2 ** 20)) return bad('bad latency')
   for (const k of ['crashes', 'restarts', 'hostLate', 'sanitised']) if (!whole(o[k], 0, Number.MAX_SAFE_INTEGER)) return bad(`bad ${k}`)
   if (typeof o['forcedBypass'] !== 'boolean') return bad('bad bypass flag')
+  for (const k of ['cpu', 'peakCpu']) {
+    const x = o[k]
+    if (x !== undefined && !(typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= MAX_SLOT_CPU)) return bad(`bad ${k}`)
+  }
   if (o['detail'] !== undefined && (typeof o['detail'] !== 'string' || o['detail'].length > 32)) return bad('bad detail')
   const value = { ...o } as unknown as PluginSlotEvent
   if (value.detail !== undefined && !(PLUGIN_SLOT_DETAILS as readonly string[]).includes(value.detail)) value.detail = 'other'
