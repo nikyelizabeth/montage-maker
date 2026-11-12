@@ -1,11 +1,12 @@
 ﻿## STATE (updated 2026-11-12 by claude)
-Last commit: (checkpoint 1 commit pending; parent 052fae22)
-Done: cp1 (6 functions back to baseline; health:check OK; typecheck clean; 82 targeted tests pass; docs:map regenerated)
-Next action: cp2 diagnose profile-hc-1920x1080 @100/@150 diff vs baseline (profile page, high-contrast theme).
-Failing: qa:ui pr profile-hc rows and browser real-click row (not yet diagnosed this task)
-Files in progress (uncommitted): none after cp1 commit (test/j2kProbe.scratch.test.ts is a pre-existing untracked file, not mine)
+Last commit: e93258cb FIX-QA-1.6.9e cp1: six functions back to baseline complexity (Claude)
+Done: cp1 (health:check OK); cp2 diagnosed (Home Today card gains an f1 row; no baseline changed)
+Next action: queue/3498a2b: find why f1 gets a Today row, make it deterministic or sign a Home-row refresh, then the browser real-clicks driver row.
+Failing: qa:ui pr Home-based visual rows (mirage/light/hc @1920) and the browser real-click row
+Files in progress (uncommitted): report, CODEX-LOG line, queue/3498a2b (committed next); test/j2kProbe.scratch.test.ts is a pre-existing untracked file, not mine
 
-Status: ready
+Status: done
+Output: e93258cb
 Model: sonnet
 Id: FIX-QA-1.6.9e-health-profile-hc
 Release: 1.6.9
