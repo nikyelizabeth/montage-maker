@@ -1218,6 +1218,112 @@ static void testRoutingOfflineParity()
     off.end();
 }
 
+// DAW-E7c: automation snapshot applied per sample. Reference = snapshotValueAt (src/shared/music/automationSnapshot.ts) in
+// double, the dB -> gain formula and the engine's own glide, so every output sample must match exactly; offline equals live;
+// a graph re-publish keeps the lanes; stale/invalid snapshots refused; objects reclaimed; no allocation while rendering.
+static double refValue (const std::vector<int64_t>& at, const std::vector<double>& v, const std::vector<uint8_t>& h, int64_t s)
+{
+    const size_t n = at.size();
+    if (s <= at[0]) return v[0];
+    if (s >= at[n - 1]) return v[n - 1];
+    size_t lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const size_t mid = (lo + hi) >> 1; if (at[mid] <= s) lo = mid; else hi = mid; }
+    if (h[lo]) return v[lo];
+    return v[lo] + (v[hi] - v[lo]) * ((double) (s - at[lo]) / (double) (at[hi] - at[lo]));
+}
+
+static void testAutomation()
+{
+    std::printf ("DAW-E7c: automation lanes per sample (volume exact incl. hold + glide, pan, live = offline, re-publish, refusals)\n");
+    GraphSpec g;
+    g.master = 1.0f;
+    g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+    g.tracks.push_back (track ("b", 1.0f, 0.0f, { dc (0, 100000, 0.25f) }));
+    AutomationSpec s;
+    s.gen = 3;
+    AutomationSpec::Lane vol;
+    vol.track = "a"; vol.kind = AutoKind::Volume;
+    vol.at = { 0, 48000, 60000, 70000 }; vol.v = { 0.0, -12.0, -6.0, 0.0 }; vol.hold = { 0, 0, 1, 0 };
+    AutomationSpec::Lane pan;
+    pan.track = "b"; pan.kind = AutoKind::Pan;
+    pan.at = { 0, 30000 }; pan.v = { 0.0, 1.0 }; pan.hold = { 0, 0 };
+    s.lanes = { vol, pan };
+    const int frames = 80000;
+
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "graph accepted");
+    int applied = -1, ignored = -1;
+    CHECK (ctl.setAutomation (s, &applied, &ignored).empty() && applied == 2 && ignored == 0, "snapshot accepted, both lanes applied");
+    ctl.play (0);
+    const long before = gAllocs.load();
+    const Out rt = renderAll (e, frames, 333, [&] (int f) { if (f == 20313) ctl.setGraph (g); }); // re-publish mid-ramp
+    CHECK (gAllocs.load() == before, "no allocation while rendering automation");
+
+    // Exact reference: the engine's glides toward the automated gain (a) and pan (b), multiplied and summed the same way.
+    float pl = 0, pr = 0;
+    panGains (0.0f, pl, pr, 1);
+    const float step = 1.0f / (float) kSlewSamples;
+    float sg = 1.0f;
+    double gv = std::numeric_limits<double>::quiet_NaN();
+    float gk = 1.0f;
+    float sp = 0.0f, bpl = pl, bpr = pr;
+    int bad = 0, firstBad = -1;
+    for (int i = 0; i < frames; ++i)
+    {
+        const double v = refValue (vol.at, vol.v, vol.hold, i);
+        if (! (v == gv)) { gv = v; gk = (float) std::clamp (1.0 * std::pow (10.0, v / 20.0), 0.0, (double) kMaxGain); }
+        const float d = gk - sg;
+        sg = d > step ? sg + step : (d < -step ? sg - step : gk);
+        const float tp = (float) std::clamp (refValue (pan.at, pan.v, pan.hold, i), -1.0, 1.0);
+        const float dp = tp - sp;
+        if (sp != tp) { sp = dp > step ? sp + step : (dp < -step ? sp - step : tp); panGains (sp, bpl, bpr, 1); }
+        const float va = 0.5f * sg, vb = 0.25f;
+        const float wantL = (float) (((double) (va * pl) + (double) (vb * bpl)) * 1.0);
+        const float wantR = (float) (((double) (va * pr) + (double) (vb * bpr)) * 1.0);
+        if (i < 20313 || i >= 20313 + kCrossfadeSamples) // the re-publish crossfade mixes two identical graphs in double: checked below
+            if (rt.l[(size_t) i] != wantL || rt.r[(size_t) i] != wantR) { if (firstBad < 0) firstBad = i; ++bad; }
+    }
+    if (bad) std::printf ("  %d mismatches, first at %d: got %.9g / %.9g\n", bad, firstBad, rt.l[(size_t) firstBad], rt.r[(size_t) firstBad]);
+    CHECK (bad == 0, "every sample equals the reference (volume ramp, hold step with glide, pan ramp)");
+    float jump = 0.0f;
+    for (int i = 20313; i < 20313 + kCrossfadeSamples; ++i) jump = std::max (jump, std::fabs (rt.l[(size_t) i] - rt.l[(size_t) i - 1]));
+    CHECK (jump < 1.0e-4f, "a graph re-publish keeps the lanes (no step)");
+
+    // Offline render of the same graph + lanes equals live, sample for sample (no re-publish in either run).
+    Engine e2; e2.setSampleRate (48000.0); Controller c2 (e2);
+    c2.setGraph (g); c2.setAutomation (s); c2.play (0);
+    const Out live = renderAll (e2, frames, 512);
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off; ClipStore store;
+    CHECK (off.begin (g, &store, o).empty() && off.setAutomation (s).empty(), "offline render with lanes starts");
+    std::vector<uint8_t> bytes;
+    while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+    bool exact = bytes.size() == (size_t) frames * 8;
+    for (int i = 0; exact && i < frames; ++i)
+    {
+        float l, r;
+        std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+        std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+        if (l != live.l[(size_t) i] || r != live.r[(size_t) i]) exact = false;
+    }
+    CHECK (exact, "offline automation equals live automation, sample for sample");
+    off.end();
+
+    // Refusals and reclaim.
+    AutomationSpec older = s; older.gen = 2;
+    CHECK (ctl.setAutomation (older) == "stale automation", "an older gen is refused");
+    AutomationSpec badv = s; badv.gen = 9; badv.lanes[0].v[1] = 30.0;
+    CHECK (ctl.setAutomation (badv) == "point value is out of range", "out-of-range value refused");
+    AutomationSpec dup = s; dup.gen = 9; dup.lanes.push_back (s.lanes[0]);
+    CHECK (ctl.setAutomation (dup) == "duplicate lane", "duplicate lane refused");
+    AutomationSpec masterPan = s; masterPan.gen = 10; masterPan.lanes[1].track = "@master";
+    CHECK (ctl.setAutomation (masterPan, &applied, &ignored).empty() && applied == 1 && ignored == 1, "master pan is ignored (no master pan in the engine)");
+    for (int k = 0; k < 20; ++k) { AutomationSpec x = s; x.gen = 11 + (uint64_t) k; ctl.setAutomation (x); renderAll (e, 512, 512); ctl.reclaim(); }
+    CHECK (ctl.automationObjects() <= 2, "applied automation objects are reclaimed");
+    AutomationSpec none; none.gen = 100;
+    CHECK (ctl.setAutomation (none).empty(), "an empty snapshot clears the lanes");
+}
+
 // DAW-CARRY-3d cp2-3: a comp (two takes, one take change with an equal-power crossfade) as overlapping audio clips, exactly as
 // compToClips (src/shared/audioGraph.ts) builds them. The real-time engine, the offline render (twice: stable hash) and an
 // analytic reference agree; no allocation in the callback.
@@ -2199,6 +2305,7 @@ int main (int argc, char** argv)
     testClockSnap();
     testRouting();
     testRoutingOfflineParity();
+    testAutomation();
     testCompCrossfade();
     testRoutedInsertUpdates();
     testDoubleSumming();

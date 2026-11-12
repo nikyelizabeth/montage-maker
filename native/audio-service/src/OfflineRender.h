@@ -110,6 +110,13 @@ public:
             if (t == track) { v += samples; return; }
         pluginLatency.emplace_back (track, samples);
     }
+    // DAW-E7c: the live automation, copied into the render's own controller right after begin() (re-resolved at every
+    // re-publish, e.g. the PDC plan in prime()). Same engine code as playback, so the lanes play identically. "" on success.
+    std::string setAutomation (const AutomationSpec& s)
+    {
+        if (eng == nullptr || ctl == nullptr) return "no render is running";
+        return ctl->setAutomation (s);
+    }
     // Samples the master is late by after compensation (rendered and dropped before the first delivered frame).
     int32_t pdcTotal() const { return ctl != nullptr ? ctl->pdcTotal() : 0; }
     // Why the render failed ("" = no failure, or a feed failure that Main words itself).

@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -298,6 +299,9 @@ struct Track
     // inserts writes them (the dry outgoing graph of a crossfade never does).
     int32_t srcDelay = 0;  // own sources, when the track also has a bus input
     int32_t outDelay = 0;  // main output (bus or master)
+    // DAW-E7c: content-aligned automation. Lanes before the inserts (pan, plugin dry/wet at the insert input) are evaluated at
+    // playhead - autoPre (the PDC arrival of the track's content), the fader at playhead - autoPost (arrival + own latency).
+    int32_t autoPre = 0, autoPost = 0;
     std::shared_ptr<mmpdc::DelayRing> ringSrc, ringPre, ringPost;
 };
 
@@ -410,7 +414,122 @@ struct MeterReading
     uint64_t frames = 0;
 };
 
-enum class CmdType : uint8_t { Play, Stop, Locate, Loop, Swap };
+// ---- DAW-E7c automation snapshot (design docs/spec/2026-11-12-automation-native-apply.md) ----
+// Control side: the validated, track-id keyed snapshot (src/shared/music/automationSnapshot.ts rules). The audio side gets an
+// immutable Automation resolved to engine nodes; it only interpolates linearly or holds (snapshotValueAt semantics, double).
+constexpr int kMaxAutoLanes = 256;
+constexpr uint32_t kMaxAutoPoints = 65536;
+constexpr size_t kMaxAutoTotal = 262144;
+constexpr int kAutoPositions = 4; // hosted effect insert positions per chain (Engine::kMaxPluginSlots)
+enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam };
+
+struct AutomationSpec
+{
+    struct Lane
+    {
+        std::string track; // graph track id or "@master"
+        AutoKind kind = AutoKind::Volume;
+        int pos = -1;       // plugin insert position (PluginMix / PluginParam), else -1
+        uint32_t param = 0; // PluginParam: the plugin's stable parameter id
+        std::vector<int64_t> at;
+        std::vector<double> v;
+        std::vector<uint8_t> hold;
+    };
+    uint64_t gen = 0;
+    std::vector<Lane> lanes;
+};
+
+inline void autoRange (AutoKind k, double& lo, double& hi)
+{
+    if (k == AutoKind::Volume) { lo = -60.0; hi = 24.0; }
+    else if (k == AutoKind::Pan) { lo = -1.0; hi = 1.0; }
+    else { lo = 0.0; hi = 1.0; }
+}
+
+// Whole-snapshot check (the same rules as snapshotProblem + wireLanesProblem in TS). "" = valid.
+inline std::string automationProblem (const AutomationSpec& s)
+{
+    if (s.lanes.size() > (size_t) kMaxAutoLanes) return "lanes are missing or too many";
+    size_t total = 0;
+    for (size_t i = 0; i < s.lanes.size(); ++i)
+    {
+        const auto& l = s.lanes[i];
+        if (l.track.empty() || l.track.size() > 64) return "lane track is invalid";
+        const bool plugin = l.kind == AutoKind::PluginMix || l.kind == AutoKind::PluginParam;
+        if (plugin != (l.pos >= 0) || l.pos >= kAutoPositions) return "lane position is invalid";
+        const size_t n = l.at.size();
+        if (n == 0 || n > kMaxAutoPoints || l.v.size() != n || l.hold.size() != n) return "lane points are invalid";
+        total += n;
+        if (total > kMaxAutoTotal) return "too many points";
+        double lo = 0, hi = 0;
+        autoRange (l.kind, lo, hi);
+        for (size_t k = 0; k < n; ++k)
+        {
+            if (l.at[k] < 0 || l.at[k] > (int64_t) 9007199254740991LL || (k > 0 && l.at[k] <= l.at[k - 1])) return "point samples must be whole and increasing";
+            if (! (l.v[k] >= lo && l.v[k] <= hi)) return "point value is out of range";
+            if (l.hold[k] > 1) return "point hold flag is invalid";
+        }
+        for (size_t j = 0; j < i; ++j)
+            if (s.lanes[j].track == l.track && s.lanes[j].kind == l.kind && s.lanes[j].pos == l.pos && s.lanes[j].param == l.param) return "duplicate lane";
+    }
+    return {};
+}
+
+// Search hint of one lane, one cache line each (lanes of parallel nodes never share a line).
+struct alignas (64) AutoCursor { uint32_t i = 0; };
+
+// Built on the control thread, immutable once published (except the cursors, which only the node owning the lane touches).
+struct Automation
+{
+    uint32_t serial = 0; // engine identity (reclaim); the snapshot gen is only the stale check
+    uint64_t gen = 0;
+    struct Lane { uint32_t first = 0, count = 0; };
+    std::vector<Lane> lanes;
+    std::vector<int64_t> at;
+    std::vector<double> v;
+    std::vector<uint8_t> hold;
+    std::array<int16_t, kMaxTracks + 1> vol {}, pan {};                        // lane index per node, -1 = none
+    std::array<std::array<int16_t, kAutoPositions>, kMaxTracks + 1> mix {};   // lane index per node and insert position
+    std::unique_ptr<AutoCursor[]> cursor;
+    std::atomic<bool> applied { false };
+    int applies = 0, ignored = 0;
+
+    // Value of lane `l` at timeline sample `s`: before the first / after the last point the end value holds; a hold point keeps
+    // its value until the next point; otherwise linear in double, exactly snapshotValueAt. No allocation, no waiting.
+    double value (int l, int64_t s) noexcept
+    {
+        const Lane& ln = lanes[(size_t) l];
+        const int64_t* A = at.data() + ln.first;
+        const double* V = v.data() + ln.first;
+        const uint32_t n = ln.count;
+        if (s <= A[0]) return V[0];
+        if (s >= A[n - 1]) return V[n - 1];
+        uint32_t lo = cursor[(size_t) l].i;
+        bool search = lo >= n - 1 || A[lo] > s;
+        for (int step = 0; ! search && A[lo + 1] <= s; ++step)
+        {
+            if (step == 8) { search = true; break; }
+            ++lo;
+        }
+        if (search)
+        {
+            lo = 0;
+            uint32_t hi = n - 1;
+            while (hi - lo > 1)
+            {
+                const uint32_t mid = (lo + hi) >> 1;
+                if (A[mid] <= s) lo = mid;
+                else hi = mid;
+            }
+        }
+        cursor[(size_t) l].i = lo;
+        const double v0 = V[lo];
+        if (hold[(size_t) ln.first + lo] != 0) return v0;
+        return v0 + (V[lo + 1] - v0) * ((double) (s - A[lo]) / (double) (A[lo + 1] - A[lo]));
+    }
+};
+
+enum class CmdType : uint8_t { Play, Stop, Locate, Loop, Swap, Automation };
 
 struct Command
 {
@@ -419,6 +538,7 @@ struct Command
     int64_t at = -1;       // output sample at which to apply; < 0 = at the start of the next block
     int64_t a = 0, b = 0;  // Locate: a = position. Loop: a = start, b = end
     Graph* graph = nullptr;
+    Automation* automation = nullptr; // Swap: the lanes resolved for this graph (DAW-E7c); Automation: the new lanes
 };
 
 struct Stats
@@ -546,6 +666,7 @@ public:
         scratchDL.assign (kMaxBlock, 0.0);
         scratchDR.assign (kMaxBlock, 0.0);
         busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0);
+        autoMixBuf.assign ((size_t) (kMaxWorkers + 1) * kAutoPositions * kMaxBlock, 0.0f); // DAW-E7c per-sample dry/wet curves
         chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
         for (auto& s : state) s = SlotState {};
         if (auto f = poolFactory.load (std::memory_order_acquire)) setWorkerHost (f (*this));
@@ -621,6 +742,7 @@ public:
         add (accL.data(), accL.size() * sizeof (double));
         add (accR.data(), accR.size() * sizeof (double));
         add (busIn.data(), busIn.size() * sizeof (double));
+        add (autoMixBuf.data(), autoMixBuf.size() * sizeof (float));
         add (sourceScratch.data(), sourceScratch.size() * sizeof (float));
         add (sourceScratchR.data(), sourceScratchR.size() * sizeof (float));
         add (chains.get(), sizeof (mmdsp::Chain) * ((size_t) kMaxTracks + 1));
@@ -716,7 +838,7 @@ public:
         for (size_t p = 0; p < (size_t) parts; ++p)
         {
             float* f = mcFloat.data() + (size_t) kMaxTracks * 4 * B + p * 3 * B;
-            mcScratch[p] = NodeScratch { f, f + B, f + 2 * B };
+            mcScratch[p] = NodeScratch { f, f + B, f + 2 * B, autoMix ((int) p) };
         }
         if (memoryHook != nullptr)
         {
@@ -832,6 +954,8 @@ public:
 
     uint32_t currentGen() const { return curGen.load(); }
     uint32_t fadingGen() const { return oldGen.load(); }
+    uint32_t currentAutoSerial() const { return curAutoSerial.load(); } // DAW-E7c
+    uint32_t fadingAutoSerial() const { return oldAutoSerial.load(); }
 
     Stats stats()
     {
@@ -937,7 +1061,14 @@ private:
     std::vector<double> scratchDL, scratchDR; // DAW-MC2 serial NodeOut terms
 
     // DAW-MC2. Per-thread working buffers of one node render (the audio thread's are the engine's scratch vectors).
-    struct NodeScratch { float* mono = nullptr; float* sl = nullptr; float* sr = nullptr; };
+    struct NodeScratch { float* mono = nullptr; float* sl = nullptr; float* sr = nullptr; float* mix = nullptr; }; // mix: kAutoPositions x kMaxBlock (DAW-E7c)
+    std::vector<float> autoMixBuf; // DAW-E7c: per participant kAutoPositions x kMaxBlock dry/wet curves (construction only)
+    float* autoMix (int participant) { return autoMixBuf.data() + (size_t) participant * kAutoPositions * kMaxBlock; }
+    // DAW-E7c automation: the lanes of the current graph and of the outgoing graph of a crossfade (audio thread; control side
+    // owns the objects and frees one only when its serial is neither published as current nor as fading).
+    Automation* autoCur = nullptr;
+    Automation* autoOld = nullptr;
+    Automation* autoFor (const Graph* g) const noexcept { return g == cur ? autoCur : (g == old ? autoOld : nullptr); }
     // What one track produced this block, instead of adding it straight into the mix (so it can be pushed now or pulled later):
     // pre = post-insert pre-fader (routed path; also the insert path's working buffer), post = routed post-fader output or the
     // plain path's `v * pl` term, d = the insert path's `tl * gain` or the plain path's stereo term. kind says which terms reach
@@ -1016,17 +1147,35 @@ private:
     }
     // Built-in chain or hosted plugins present: the node takes the insert path (and is never skipped as silent).
     bool nodeActive (int node) const { return chains[(size_t) node].active() || hasPlugins (node); }
-    void runPlugins (int node, float* l, float* r, int n)
+    // `mixc[k]` (DAW-E7c): the automated dry/wet of insert k per sample of this block, or nullptr (its atomic mix).
+    void runPlugins (int node, float* l, float* r, int n, const float* const* mixc)
     {
-        for (auto& a : plugins[(size_t) node])
-            if (auto* p = a.load (std::memory_order_acquire))
+        for (int k = 0; k < kMaxPluginSlots; ++k)
+            if (auto* p = plugins[(size_t) node][(size_t) k].load (std::memory_order_acquire))
             {
                 float* io[2] = { l, r };
-                p->process (io, n);
+                p->process (io, n, mixc != nullptr ? mixc[k] : nullptr);
             }
     }
+    // DAW-E7c: fills `buf` (kAutoPositions x kMaxBlock) with the automated dry/wet of every insert of `node` that has a lane,
+    // evaluated at `pos0 + i - lag`; out[k] = nullptr for the others. False when the node has no dry/wet lane.
+    static bool fillMix (Automation* au, int node, int64_t pos0, int32_t lag, int n, float* buf, const float* out[kAutoPositions])
+    {
+        bool any = false;
+        for (int k = 0; k < kAutoPositions; ++k)
+        {
+            out[k] = nullptr;
+            const int l = au != nullptr ? au->mix[(size_t) node][(size_t) k] : -1;
+            if (l < 0) continue;
+            float* m = buf + (size_t) k * kMaxBlock;
+            for (int i = 0; i < n; ++i) m[i] = (float) std::clamp (au->value (l, pos0 + i - lag), 0.0, 1.0);
+            out[k] = m;
+            any = true;
+        }
+        return any;
+    }
     // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
-    bool guardedChain (int node, float* l, float* r, int n, bool master)
+    bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr)
     {
         if (faulted[(size_t) node].load (std::memory_order_relaxed))
         {
@@ -1034,7 +1183,7 @@ private:
             return ! master;
         }
         chains[(size_t) node].process (l, r, n, rate);
-        runPlugins (node, l, r, n);
+        runPlugins (node, l, r, n, mixc);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
         nodeFaults.fetch_add (1, std::memory_order_relaxed);
@@ -1046,6 +1195,7 @@ private:
     // -- published for other threads --
     std::atomic<bool> drivenFlag { false };
     std::atomic<uint32_t> curGen { 0 }, oldGen { 0 };
+    std::atomic<uint32_t> curAutoSerial { 0 }, oldAutoSerial { 0 }; // DAW-E7c
     std::atomic<int64_t> clockMirror { 0 }, playheadMirror { 0 };
     std::atomic<bool> playingMirror { false };
     std::atomic<uint64_t> blocksDone { 0 }, late { 0 }, overrunCount { 0 }, swapCount { 0 }, busyNs { 0 }, budgetNs { 0 };
@@ -1213,11 +1363,26 @@ private:
                 {
                     old = c.flag ? nullptr : cur; // a swap during a fade abandons the older graph (it is no longer referenced here)
                     oldGen.store (old != nullptr ? old->gen : 0);
+                    // DAW-E7c: the outgoing graph keeps the lanes it was resolved against (a reused slot never sees another
+                    // track's lanes); the new graph's lanes come with the swap. Serials are published before `applied`.
+                    autoOld = old != nullptr ? autoCur : nullptr;
+                    oldAutoSerial.store (autoOld != nullptr ? autoOld->serial : 0);
+                    autoCur = c.automation;
+                    curAutoSerial.store (autoCur != nullptr ? autoCur->serial : 0);
+                    if (autoCur != nullptr) autoCur->applied.store (true);
                     cur = c.graph;
                     curGen.store (cur->gen);
                     cur->applied.store (true);
                     fadePos = 0;
                     swapCount.fetch_add (1, std::memory_order_relaxed);
+                }
+                break;
+            case CmdType::Automation: // DAW-E7c: new lanes for the current graph (the outgoing graph of a fade keeps its own)
+                if (c.automation != nullptr)
+                {
+                    autoCur = c.automation;
+                    curAutoSerial.store (autoCur->serial);
+                    autoCur->applied.store (true);
                 }
                 break;
         }
@@ -1419,7 +1584,7 @@ private:
                    bool useInserts = true)
     {
         if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts); addClicks (g, L, R, n, pos0); return; }
-        const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data() };
+        const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data(), autoMix (0) };
         NodeOut o { scratchTL.data(), scratchTR.data(), scratchPL.data(), scratchPR.data(), scratchDL.data(), scratchDR.data(), 0 };
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
             if (g->tracks[ti].hasInput)
@@ -1657,6 +1822,24 @@ private:
             }
             auto& s = st[(size_t) tr.slot];
             const float tgG = tg.gain[tr.slot], tgP = tg.pan[tr.slot];
+            // DAW-E7c automation: an automated value replaces the glide target of its sample (the slew still runs); a node without
+            // lanes uses the static targets exactly as before. Pan and dry/wet act before the inserts (content at pos - autoPre),
+            // the fader after them (pos - autoPost). Volume = dB added to the strip gain (0 while muted: tgG is 0 then).
+            Automation* au = autoFor (g);
+            const int lv = au != nullptr ? au->vol[(size_t) tr.slot] : -1;
+            const int lp = au != nullptr ? au->pan[(size_t) tr.slot] : -1;
+            double gv = std::numeric_limits<double>::quiet_NaN();
+            float gk = tgG;
+            auto gainT = [&] (int i) -> float
+            {
+                if (lv < 0) return tgG;
+                const double v = au->value (lv, pos0 + i - tr.autoPost);
+                if (! (v == gv)) { gv = v; gk = (float) std::clamp ((double) tgG * std::pow (10.0, v / 20.0), 0.0, (double) kMaxGain); }
+                return gk;
+            };
+            auto panT = [&] (int i) -> float { return lp < 0 ? tgP : (float) std::clamp (au->value (lp, pos0 + i - tr.autoPre), -1.0, 1.0); };
+            const float* mixc[kAutoPositions] {};
+            const bool hasMix = sc.mix != nullptr && fillMix (au, tr.slot, pos0, tr.autoPre, n, sc.mix, mixc);
             // MX-1b2 input trim: the track's own sources (instrument, MIDI, audio clips) are scaled before pan and the insert chain.
             // A trim of exactly 1 (0 dB, the default) skips this block, so untrimmed graphs stay bit-exact. No allocation, no waiting.
             if (s.trim != 1.0f || tg.trim[tr.slot] != 1.0f)
@@ -1688,10 +1871,10 @@ private:
                 mmpdc::DelayRing* srcRing = useInserts && tr.srcDelay > 0 && bl != nullptr ? tr.ringSrc.get() : nullptr;
                 for (int i = 0; i < n; ++i)
                 {
-                    if (s.pan != tgP)
+                    if (const float tP = panT (i); s.pan != tP)
                     {
-                        const float d = tgP - s.pan;
-                        s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
+                        const float d = tP - s.pan;
+                        s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tP);
                         panGains (s.pan, s.pl, s.pr, lawApplied);
                     }
                     const float bal_l = s.pan > 0.0f ? 1.0f - s.pan : 1.0f, bal_r = s.pan < 0.0f ? 1.0f + s.pan : 1.0f;
@@ -1719,14 +1902,14 @@ private:
                         tr2[i] = (float) (((double) tr2[i] + br[i] * sl[i]) * pol);
                     }
                 }
-                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false);
+                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr);
                 // tl/tr2 now hold the pre-fader signal (pre sends read it); the fader writes the post-fader copy.
                 for (int i = 0; i < n; ++i)
                 {
-                    if (s.gain != tgG)
+                    if (const float tG = gainT (i); s.gain != tG)
                     {
-                        const float d = tgG - s.gain;
-                        s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
+                        const float d = tG - s.gain;
+                        s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tG);
                     }
                     const float k = s.gain * tr.folderGain;
                     o.postL[i] = tl[i] * k;
@@ -1758,10 +1941,10 @@ private:
                 float* tr2 = o.preR;
                 for (int i = 0; i < n; ++i)
                 {
-                    if (s.pan != tgP)
+                    if (const float tP = panT (i); s.pan != tP)
                     {
-                        const float d = tgP - s.pan;
-                        s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
+                        const float d = tP - s.pan;
+                        s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tP);
                         panGains (s.pan, s.pl, s.pr, lawApplied);
                     }
                     tl[i] = mono[i] * s.pl;
@@ -1772,13 +1955,13 @@ private:
                         tr2[i] += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
                     }
                 }
-                guardedChain (tr.slot, tl, tr2, n, false);
+                guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr);
                 for (int i = 0; i < n; ++i)
                 {
-                    if (s.gain != tgG)
+                    if (const float tG = gainT (i); s.gain != tG)
                     {
-                        const float d = tgG - s.gain;
-                        s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
+                        const float d = tG - s.gain;
+                        s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tG);
                     }
                     const double ol = (double) tl[i] * s.gain, orr = (double) tr2[i] * s.gain;
                     o.dL[i] = ol;
@@ -1790,15 +1973,15 @@ private:
             }
             for (int i = 0; i < n; ++i)
             {
-                if (s.gain != tgG)
+                if (const float tG = gainT (i); s.gain != tG)
                 {
-                    const float d = tgG - s.gain;
-                    s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
+                    const float d = tG - s.gain;
+                    s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tG);
                 }
-                if (s.pan != tgP)
+                if (const float tP = panT (i); s.pan != tP)
                 {
-                    const float d = tgP - s.pan;
-                    s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tgP);
+                    const float d = tP - s.pan;
+                    s.pan = d > step ? s.pan + step : (d < -step ? s.pan - step : tP);
                     panGains (s.pan, s.pl, s.pr, lawApplied);
                 }
                 const float v = mono[i] * s.gain;
@@ -1910,19 +2093,33 @@ private:
         if (old != nullptr)
         {
             fadePos += n;
-            if (fadePos >= kCrossfadeSamples) { old = nullptr; oldGen.store (0); }
+            if (fadePos >= kCrossfadeSamples) { old = nullptr; oldGen.store (0); autoOld = nullptr; oldAutoSerial.store (0); }
         }
         // master: per-sample glide, then output
         AddNs outTimer { acOut, std::chrono::steady_clock::now() };
         const float step = 1.0f / (float) kSlewSamples;
         const float mt = std::clamp (masterGain.load (std::memory_order_relaxed), 0.0f, kMaxGain);
         if (! playing) masterState.gain = mt;
+        // DAW-E7c master lanes (only while playing): the master content is late by the graph's PDC total; the playhead has
+        // already moved past this segment, so its first sample is playhead - n.
+        Automation* am = playing && cur != nullptr ? autoCur : nullptr;
+        const int lmv = am != nullptr ? am->vol[(size_t) kMaxTracks] : -1;
+        const int64_t mpos0 = playhead - n - (cur != nullptr ? cur->pdcTotal : 0);
+        double mv = std::numeric_limits<double>::quiet_NaN();
+        float mk = mt;
         for (int i = 0; i < n; ++i)
         {
-            if (masterState.gain != mt)
+            float tM = mt;
+            if (lmv >= 0)
             {
-                const float d = mt - masterState.gain;
-                masterState.gain = d > step ? masterState.gain + step : (d < -step ? masterState.gain - step : mt);
+                const double v = am->value (lmv, mpos0 + i);
+                if (! (v == mv)) { mv = v; mk = (float) std::clamp ((double) mt * std::pow (10.0, v / 20.0), 0.0, (double) kMaxGain); }
+                tM = mk;
+            }
+            if (masterState.gain != tM)
+            {
+                const float d = tM - masterState.gain;
+                masterState.gain = d > step ? masterState.gain + step : (d < -step ? masterState.gain - step : tM);
             }
             outL[i] = (float) (L[i] * (double) masterState.gain); // the one rounding to float on the master path
             outR[i] = (float) (R[i] * (double) masterState.gain);
@@ -1930,7 +2127,9 @@ private:
         if (playing && nodeActive (kMaxTracks))
         {
             PerfScope perf (*this, kMaxTracks, -1, n); // DAW-E6c
-            guardedChain (kMaxTracks, outL, outR, n, true);
+            const float* mixc[kAutoPositions] {};
+            const bool hasMix = fillMix (am, kMaxTracks, mpos0, 0, n, autoMix (0), mixc);
+            guardedChain (kMaxTracks, outL, outR, n, true, hasMix ? mixc : nullptr);
         }
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
         if (badSamples (outL, outR, n))
@@ -2214,6 +2413,8 @@ public:
             t.sends = routing[i].sends;
             t.srcDelay = routing[i].srcDelay;
             t.outDelay = routing[i].outDelay;
+            t.autoPre = pdc.tracks[i].arrival; // DAW-E7c content-aligned automation
+            t.autoPost = (int32_t) std::min<int64_t> ((int64_t) pdc.tracks[i].out, INT32_MAX);
             t.ringSrc = rings[i].src;
             t.ringPre = rings[i].pre;
             t.ringPost = rings[i].post;
@@ -2228,14 +2429,19 @@ public:
         }
         buildSchedule (*g); // DAW-MC2: pull lists + levels, built here so the audio thread never allocates or sorts
         Graph* raw = g.get();
+        // DAW-E7c: the lanes resolved against THIS graph's slots travel with the swap (one command: never a stale mapping).
+        std::unique_ptr<Automation> au = hasAutomation ? resolveAutomation (lastAutomation, next) : nullptr;
         Command c;
         c.type = CmdType::Swap;
         c.at = atSample;
         c.flag = cut;
         c.graph = raw;
+        c.automation = au.get();
         if (! send (c)) return "engine busy: the command queue is full";
         ++nextGen;
         owned.push_back (std::move (g));
+        lastSwapAt = atSample;
+        if (au) autos.push_back (std::move (au));
         model = std::move (next);
         // DAW-E6: keep what a latency change needs to re-plan (the spec is re-published as is), drop rings of removed tracks
         // (a graph still referencing one keeps it alive until reclaimed).
@@ -2358,7 +2564,51 @@ public:
         owned.erase (std::remove_if (owned.begin(), owned.end(),
                                      [&] (const std::unique_ptr<Graph>& g) { return g->applied.load() && g->gen != c && g->gen != o; }),
                      owned.end());
+        // DAW-E7c: same rule for automation objects (applied first, then current, then fading; see Engine::apply)
+        autos.erase (std::remove_if (autos.begin(), autos.end(),
+                                     [&] (const std::unique_ptr<Automation>& a)
+                                     {
+                                         if (! a->applied.load()) return false;
+                                         const uint32_t ac = engine.currentAutoSerial(), ao = engine.fadingAutoSerial();
+                                         return a->serial != ac && a->serial != ao;
+                                     }),
+                     autos.end());
     }
+
+    // ---- DAW-E7c automation (design docs/spec/2026-11-12-automation-native-apply.md) ----
+    // Validates the whole snapshot, keeps it by track id (re-resolved at every setGraph) and publishes the lanes for the
+    // current slots. A snapshot older than the last one is refused; at most 2 objects wait unapplied ("automation busy").
+    std::string setAutomation (const AutomationSpec& spec, int* applied = nullptr, int* ignored = nullptr)
+    {
+        if (const auto e = automationProblem (spec); ! e.empty()) return e;
+        if (hasAutomation && spec.gen < lastAutomation.gen) return "stale automation";
+        auto waiting = [&]
+        {
+            int w = 0;
+            for (auto& a : autos) if (! a->applied.load()) ++w;
+            return w;
+        };
+        if (waiting() >= 2) { flushIdle(); reclaim(); }
+        if (waiting() >= 2) return "automation busy";
+        auto au = resolveAutomation (spec, model);
+        Command c;
+        c.type = CmdType::Automation;
+        c.automation = au.get();
+        // A swap still waiting for its time: these lanes (resolved against the newest slots) must not apply before it.
+        const Graph* latest = owned.empty() ? nullptr : owned.back().get();
+        c.at = latest != nullptr && latest->gen + 1 == nextGen && ! latest->applied.load() ? lastSwapAt : -1;
+        if (! send (c)) return "engine busy: the command queue is full";
+        if (applied != nullptr) *applied = au->applies;
+        if (ignored != nullptr) *ignored = au->ignored;
+        autos.push_back (std::move (au));
+        lastAutomation = spec;
+        hasAutomation = true;
+        flushIdle();
+        reclaim();
+        return {};
+    }
+    const AutomationSpec* automation() const { return hasAutomation ? &lastAutomation : nullptr; }
+    size_t automationObjects() const { return autos.size(); }
 
     // MX-1 cp1: the post-fader level of every track since the previous call (control thread; reads what the audio thread published).
     std::vector<std::pair<std::string, MeterReading>> takeMeters()
@@ -2437,6 +2687,53 @@ private:
     int32_t pdcTotalSeen = 0;
     bool pdcLimitedSeen = false;
     uint64_t pdcReplans = 0;
+    // DAW-E7c
+    std::vector<std::unique_ptr<Automation>> autos;
+    AutomationSpec lastAutomation;
+    bool hasAutomation = false;
+    int64_t lastSwapAt = -1;
+    uint32_t nextAutoSerial = 1;
+
+    // Lanes by engine node for the slot model `m` (track id -> slot; "@master" = the master node). Lanes the engine cannot play
+    // (unknown track, master pan, plugin parameters until DAW-E7c cp4) are counted in `ignored`. Control thread: allocates.
+    std::unique_ptr<Automation> resolveAutomation (const AutomationSpec& s, const std::vector<std::pair<std::string, int>>& m)
+    {
+        auto a = std::make_unique<Automation>();
+        a->serial = nextAutoSerial++;
+        a->gen = s.gen;
+        a->vol.fill (-1);
+        a->pan.fill (-1);
+        for (auto& row : a->mix) row.fill (-1);
+        size_t total = 0;
+        for (auto& l : s.lanes) total += l.at.size();
+        a->at.reserve (total);
+        a->v.reserve (total);
+        a->hold.reserve (total);
+        for (auto& l : s.lanes)
+        {
+            int node = -1;
+            if (l.track == "@master") node = kMaxTracks;
+            else
+                for (auto& [id, slot] : m)
+                    if (id == l.track) { node = slot; break; }
+            int16_t* target = nullptr;
+            if (node >= 0)
+            {
+                if (l.kind == AutoKind::Volume) target = &a->vol[(size_t) node];
+                else if (l.kind == AutoKind::Pan && node < kMaxTracks) target = &a->pan[(size_t) node];
+                else if (l.kind == AutoKind::PluginMix && l.pos >= 0 && l.pos < kAutoPositions) target = &a->mix[(size_t) node][(size_t) l.pos];
+            }
+            if (target == nullptr) { ++a->ignored; continue; }
+            *target = (int16_t) a->lanes.size();
+            a->lanes.push_back ({ (uint32_t) a->at.size(), (uint32_t) l.at.size() });
+            a->at.insert (a->at.end(), l.at.begin(), l.at.end());
+            a->v.insert (a->v.end(), l.v.begin(), l.v.end());
+            a->hold.insert (a->hold.end(), l.hold.begin(), l.hold.end());
+            ++a->applies;
+        }
+        a->cursor.reset (new AutoCursor[std::max<size_t> (1, a->lanes.size())]);
+        return a;
+    }
 
     int32_t pluginLatencyOf (const std::string& id) const
     {

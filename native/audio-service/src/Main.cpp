@@ -54,7 +54,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 19; // 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 20; // 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -94,6 +94,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "setAutomation") return 20; // DAW-E7c automation snapshot parts
     if (t == "getPerf") return 18; // DAW-E6c performance panel
     if (t == "getPdc") return 17; // DAW-E6 plugin delay compensation report
     if (t == "pluginEditor") return 16; // DAW-E5a plugin editor window
@@ -946,6 +947,11 @@ struct Request
     int64_t roundTripOffset = -1; // measureRoundTrip: -1 = measure now, else read the last recording from this frame
     // DAW-B3
     mmrt::GraphSpec graph;
+    // DAW-E7c: one setAutomation part (lane `i` = index in the whole snapshot; a repeated index continues that lane)
+    struct AutoWireLane { int i = 0; mmrt::AutomationSpec::Lane lane; };
+    uint64_t autoGen = 0;
+    int autoPart = 0, autoParts = 1;
+    std::vector<AutoWireLane> autoLanes;
     int64_t atSample = -1;
     juce::String action;
     int64_t position = 0, loopStart = 0, loopEnd = 0;
@@ -1014,6 +1020,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "testTone") return "on";
     if (t == "debugUnplug") return "plugged";
     if (t == "setGraph") return "graph";
+    if (t == "setAutomation") return "gen,part,parts,lanes";
     if (t == "transport") return "action,position,atSample,start,end,enabled";
     if (t == "setTrack") return "track,gain,pan,trim,mute,solo";
     if (t == "setMaster") return "gain";
@@ -1325,6 +1332,60 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     }
     if (t == "setGraph")
         return parseGraph (obj->getProperty ("graph"), out.graph, error);
+    if (t == "setAutomation") // DAW-E7c: one part, checked like automationPartProblem (shared/music/automationWire.ts)
+    {
+        if (! intIn (obj->getProperty ("gen"), 0, 9007199254740991LL, i)) { error = "gen is invalid"; return false; }
+        out.autoGen = (uint64_t) i;
+        if (! intIn (obj->getProperty ("parts"), 1, 512, i)) { error = "part is invalid"; return false; }
+        out.autoParts = (int) i;
+        if (! intIn (obj->getProperty ("part"), 0, out.autoParts - 1, i)) { error = "part is invalid"; return false; }
+        out.autoPart = (int) i;
+        const auto list = obj->getProperty ("lanes");
+        if (! list.isArray() || list.size() > mmrt::kMaxAutoLanes) { error = "lanes are missing or too many"; return false; }
+        for (int n = 0; n < list.size(); ++n)
+        {
+            auto* e = list[n].getDynamicObject();
+            if (e == nullptr || ! onlyFields (e, "i,track,kind,pos,param,pts")) { error = "a lane is not an object"; return false; }
+            Request::AutoWireLane w;
+            if (! intIn (e->getProperty ("i"), 0, mmrt::kMaxAutoLanes - 1, i)) { error = "lane index is invalid"; return false; }
+            w.i = (int) i;
+            const auto tv = e->getProperty ("track");
+            if (! validId (tv) || tv.toString().length() > 64) { error = "lane track is invalid"; return false; }
+            w.lane.track = tv.toString().toStdString();
+            const auto kv = e->getProperty ("kind").toString();
+            if (! e->getProperty ("kind").isString()) { error = "lane kind is invalid"; return false; }
+            if (kv == "volume") w.lane.kind = mmrt::AutoKind::Volume;
+            else if (kv == "pan") w.lane.kind = mmrt::AutoKind::Pan;
+            else if (kv == "pluginMix") w.lane.kind = mmrt::AutoKind::PluginMix;
+            else if (kv == "pluginParam") w.lane.kind = mmrt::AutoKind::PluginParam;
+            else { error = "lane kind is invalid"; return false; }
+            const bool plugin = w.lane.kind == mmrt::AutoKind::PluginMix || w.lane.kind == mmrt::AutoKind::PluginParam;
+            if (plugin != e->hasProperty ("pos") || (plugin && ! intIn (e->getProperty ("pos"), 0, mmrt::kAutoPositions - 1, i))) { error = "lane position is invalid"; return false; }
+            w.lane.pos = plugin ? (int) i : -1;
+            const bool param = w.lane.kind == mmrt::AutoKind::PluginParam;
+            if (param != e->hasProperty ("param") || (param && ! intIn (e->getProperty ("param"), 0, 0xffffffffLL, i))) { error = "lane param is invalid"; return false; }
+            w.lane.param = param ? (uint32_t) i : 0u;
+            const auto pts = e->getProperty ("pts");
+            if (! pts.isArray() || pts.size() == 0 || pts.size() % 3 != 0 || pts.size() > 1365 * 3) { error = "lane points are invalid"; return false; }
+            double lo = 0, hi = 0;
+            mmrt::autoRange (w.lane.kind, lo, hi);
+            const int np = pts.size() / 3;
+            w.lane.at.reserve ((size_t) np);
+            w.lane.v.reserve ((size_t) np);
+            w.lane.hold.reserve ((size_t) np);
+            for (int k = 0; k < np; ++k)
+            {
+                if (! intIn (pts[k * 3], 0, 9007199254740991LL, i)) { error = "point samples must be whole and increasing"; return false; }
+                w.lane.at.push_back (i);
+                if (! numIn (pts[k * 3 + 1], lo, hi, d)) { error = "point value is out of range"; return false; }
+                w.lane.v.push_back (d);
+                if (! intIn (pts[k * 3 + 2], 0, 1, i)) { error = "point hold flag is invalid"; return false; }
+                w.lane.hold.push_back ((uint8_t) i);
+            }
+            out.autoLanes.push_back (std::move (w));
+        }
+        return true;
+    }
     if (t == "setMaster")
     {
         if (! numIn (obj->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "master gain out of range"; return false; }
@@ -3523,6 +3584,10 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     ctl.store = &clipStore;
     mmrt::GraphSpec lastSpec; // the graph as the real-time engine has it (setGraph / setTrack / setMaster), what an offline render mixes
     bool haveSpec = false;
+    // DAW-E7c setAutomation staging: the parts of one snapshot in order (same rules as AutomationStager in
+    // shared/music/automationWire.ts); dropped on any problem, on another gen, or 5 s after the previous part.
+    struct AutoStage { int64_t gen = -1; int next = 0; mmrt::AutomationSpec spec; size_t points = 0; std::chrono::steady_clock::time_point last {}; };
+    AutoStage autoStage;
     // DAW-D8c checkpoint 4 (test hooks only). The instrument graph is lastSpec plus sources; lastSpec itself never
     // carries sources, so offline renders (own Engine, no sources) stay valid and never claim live parity.
     std::shared_ptr<mmsynth::SourceHost> pendingHost; // prepared, not yet published
@@ -3801,6 +3866,63 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 put (r, "tracks", ctl.trackCount());
                 put (r, "graphGen", (int) rt->currentGen());
                 reply = replyOk (req.id, r);
+            }
+        }
+        else if (req.type == "setAutomation")
+        {
+            // DAW-E7c: stage the part; on the last one the whole snapshot is validated again and published (Controller).
+            auto& st = autoStage;
+            const auto now = std::chrono::steady_clock::now();
+            std::string e;
+            if (req.autoPart == 0) { st = AutoStage {}; st.gen = (int64_t) req.autoGen; }
+            else if (st.gen != (int64_t) req.autoGen || st.next != req.autoPart || now - st.last > std::chrono::seconds (5)) e = "automation part out of order";
+            for (auto& w : req.autoLanes)
+            {
+                if (! e.empty()) break;
+                auto& lanes = st.spec.lanes;
+                const size_t np = w.lane.at.size();
+                if (! lanes.empty() && w.i == (int) lanes.size() - 1)
+                {
+                    auto& last = lanes.back();
+                    if (last.track != w.lane.track || last.kind != w.lane.kind || last.pos != w.lane.pos || last.param != w.lane.param) { e = "lane header changed between parts"; break; }
+                    if (last.at.size() + np > mmrt::kMaxAutoPoints) { e = "lane points are invalid"; break; }
+                    last.at.insert (last.at.end(), w.lane.at.begin(), w.lane.at.end());
+                    last.v.insert (last.v.end(), w.lane.v.begin(), w.lane.v.end());
+                    last.hold.insert (last.hold.end(), w.lane.hold.begin(), w.lane.hold.end());
+                }
+                else
+                {
+                    if (w.i != (int) lanes.size() || lanes.size() >= (size_t) mmrt::kMaxAutoLanes) { e = "lane index is invalid"; break; }
+                    lanes.push_back (std::move (w.lane));
+                }
+                st.points += np;
+                if (st.points > mmrt::kMaxAutoTotal) e = "too many points";
+            }
+            if (! e.empty()) { st = AutoStage {}; reply = replyError (req.id, juce::String (e)); }
+            else if (++st.next < req.autoParts)
+            {
+                st.last = now;
+                auto r = makeObject();
+                put (r, "more", true);
+                reply = replyOk (req.id, r);
+            }
+            else
+            {
+                mmrt::AutomationSpec spec = std::move (st.spec);
+                spec.gen = req.autoGen;
+                st = AutoStage {};
+                int applied = 0, ignored = 0;
+                const auto ce = ctl.setAutomation (spec, &applied, &ignored);
+                if (! ce.empty()) reply = replyError (req.id, juce::String (ce));
+                else
+                {
+                    auto r = makeObject();
+                    put (r, "gen", (juce::int64) spec.gen);
+                    put (r, "lanes", (int) spec.lanes.size());
+                    put (r, "applied", applied);
+                    put (r, "ignored", ignored);
+                    reply = replyOk (req.id, r);
+                }
             }
         }
         else if (req.type == "setTrack" || req.type == "setMaster")
@@ -4307,6 +4429,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     else refusal = zoneError;
                 }
                 auto e = refusal.empty() ? offline.begin (lastSpec, &clipStore, req.offline, std::move (feed)) : refusal;
+                if (e.empty())
+                    if (const auto* a = ctl.automation()) e = offline.setAutomation (*a); // DAW-E7c: the live lanes, same engine code
                 // DAW-E3a2 cp4: hosted plugins render through their own lockstep hosts (started now, attached by renderPull
                 // once ready); bypassed / not running slots render dry and are listed.
                 juce::Array<juce::var> bypassedList;

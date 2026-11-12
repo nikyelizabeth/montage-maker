@@ -173,6 +173,9 @@ public:
         dryBuf.reset (new float[per]());
         wetBuf.reset (new float[per]());
         dw = 0; wet = 0.0f; lastTarget = 0.0f; seq = 0; prevSent = false;
+        curveA.reset (new float[(size_t) kMaxBlock]());
+        curveB.reset (new float[(size_t) kMaxBlock]());
+        curvePrev = curveA.get(); curveCur = curveB.get(); prevCurve = curCurve = false;
     }
 
     // Control thread: attaches a region (nullptr detaches). The audio thread sees it through one atomic load per call and
@@ -193,11 +196,17 @@ public:
 
     // Audio thread. `io` holds `nch` channel pointers of `n` frames, processed in place. MIDI (instruments) is copied into
     // the block, capped at the negotiated maxMidi; the excess is dropped and counted.
-    void process (float* const* io, int n, const MidiEvt* midi = nullptr, int midiCount = 0)
+    // `mixCurve` (DAW-E7c): the automated dry/wet of each sample of THIS block (a negative entry = use `mix`), or nullptr. It is
+    // kept with the block and applied when that block's wet output comes back (next call), so it follows the content exactly.
+    void process (float* const* io, int n, const MidiEvt* midi = nullptr, int midiCount = 0, const float* mixCurve = nullptr)
     {
         if (n <= 0 || ! dly) return;
         counters.blocks.fetch_add (1, std::memory_order_relaxed);
         if (n > kMaxBlock) { counters.oddBlocks.fetch_add (1, std::memory_order_relaxed); return; } // never produced by the engine
+        std::swap (curvePrev, curveCur); // curvePrev = the curve of block seq-1 (mixed below), curveCur = this block's
+        prevCurve = curCurve;
+        curCurve = mixCurve != nullptr && curveCur != nullptr;
+        if (curCurve) std::memcpy (curveCur, mixCurve, sizeof (float) * (size_t) n);
         const RegionView* v = view.load (std::memory_order_acquire);
         const bool full = (uint32_t) n == frames;
         if (! full) counters.oddBlocks.fetch_add (1, std::memory_order_relaxed);
@@ -257,7 +266,8 @@ public:
         // from the first sample of the block. Both paths have the same latency, so only the effect itself switches.
         float m = mix.load (std::memory_order_relaxed);
         m = m >= 0.0f && m <= 1.0f ? m : (m > 1.0f ? 1.0f : 0.0f); // NaN -> 0 (dry)
-        const float target = haveWet && ! forceBypass.load (std::memory_order_relaxed) && ! userBypass.load (std::memory_order_relaxed) ? m : 0.0f;
+        const bool wetOn = haveWet && ! forceBypass.load (std::memory_order_relaxed) && ! userBypass.load (std::memory_order_relaxed);
+        const float target = wetOn ? m : 0.0f;
         if (target != lastTarget) counters.fades.fetch_add (1, std::memory_order_relaxed);
         lastTarget = target;
         if (! haveWet)
@@ -267,9 +277,12 @@ public:
             return;
         }
         float g = wet;
+        const float* pc = wetOn && prevCurve ? curvePrev : nullptr; // bypassed: target 0, the curve does not matter
         for (int i = 0; i < n; ++i)
         {
-            if (g != target) g = target > g ? std::fmin (target, g + 1.0f / kFade) : std::fmax (target, g - 1.0f / kFade);
+            float t = target;
+            if (pc != nullptr) { const float c = pc[i]; t = c >= 0.0f ? (c <= 1.0f ? c : 1.0f) : m; } // DAW-E7c automated dry/wet
+            if (g != t) g = t > g ? std::fmin (t, g + 1.0f / kFade) : std::fmax (t, g - 1.0f / kFade);
             for (uint32_t c = 0; c < nch; ++c)
             {
                 const float d = dryOf (c)[i];
@@ -341,6 +354,10 @@ private:
     float wet = 0.0f, lastTarget = 0.0f;
     std::unique_ptr<float[]> dly, dryBuf, wetBuf; // dly: nch x frames ring; dry/wet: nch x kMaxBlock
     uint32_t dw = 0;
+    std::unique_ptr<float[]> curveA, curveB; // DAW-E7c dry/wet curves of the current and the previous block (kMaxBlock each)
+    float* curvePrev = nullptr;
+    float* curveCur = nullptr;
+    bool prevCurve = false, curCurve = false;
     float* dryOf (uint32_t c) { return dryBuf.get() + (size_t) c * kMaxBlock; }
     float* wetOf (uint32_t c) { return wetBuf.get() + (size_t) c * kMaxBlock; }
 
@@ -386,6 +403,8 @@ public:
         frames = blockFrames < 16 ? 16 : (blockFrames > (uint32_t) kMaxBlock ? (uint32_t) kMaxBlock : blockFrames);
         acc.reset (new float[(size_t) nch * frames]());
         out.reset (new float[(size_t) nch * frames]());
+        accMix.reset (new float[(size_t) frames]());
+        accHasCurve = false;
         pos = 0;
         lockstep = false;
         failedFlag.store (false);
@@ -403,11 +422,13 @@ public:
     }
     bool failed() const { return failedFlag.load (std::memory_order_acquire); }
 
-    // Audio thread: `io` holds `nch` channel pointers of `n` frames (any n), processed in place.
-    void process (float* const* io, int n)
+    // Audio thread: `io` holds `nch` channel pointers of `n` frames (any n), processed in place. `mixc` (DAW-E7c): the automated
+    // dry/wet of each input sample, or nullptr (the client's `mix`). The values travel with their samples through the adapter
+    // block and the handoff, so the dry/wet always applies to the audio it was evaluated for (live and lockstep alike).
+    void process (float* const* io, int n, const float* mixc = nullptr)
     {
         if (client == nullptr || ! acc) return;
-        if (lockstep) { processLockstep (io, n); return; }
+        if (lockstep) { processLockstep (io, n, mixc); return; }
         int done = 0;
         while (done < n)
         {
@@ -419,13 +440,17 @@ public:
                 float* x = io[c] + done;
                 for (int i = 0; i < run; ++i) { const float v = x[i]; x[i] = o[i]; a[i] = v; }
             }
+            float* am = accMix.get() + pos;
+            if (mixc != nullptr) { std::memcpy (am, mixc + done, sizeof (float) * (size_t) run); accHasCurve = true; }
+            else for (int i = 0; i < run; ++i) am[i] = -1.0f; // -1 = the client's own mix
             done += run;
             pos += (uint32_t) run;
             if (pos == frames)
             {
                 float* ch[kMaxChannels];
                 for (uint32_t c = 0; c < nch; ++c) ch[c] = acc.get() + (size_t) c * frames;
-                client->process (ch, (int) frames);
+                client->process (ch, (int) frames, nullptr, 0, accHasCurve ? accMix.get() : nullptr);
+                accHasCurve = false;
                 acc.swap (out); // out = the processed block; acc is overwritten by the next input
                 pos = 0;
             }
@@ -438,11 +463,13 @@ public:
 private:
     uint32_t nch = 2, frames = 512, pos = 0;
     std::unique_ptr<float[]> acc, out;
+    std::unique_ptr<float[]> accMix; // DAW-E7c: dry/wet per sample of the block being accumulated (-1 = the client's mix)
+    bool accHasCurve = false;
     bool lockstep = false;
     int64_t deadline = 2000;
     std::atomic<bool> failedFlag { false };
 
-    void processLockstep (float* const* io, int n)
+    void processLockstep (float* const* io, int n, const float* mixc)
     {
         if (failedFlag.load (std::memory_order_relaxed)) return; // dry; the render job fails on failed()
         const bool bypassed = client->userBypass.load (std::memory_order_relaxed) || client->forceBypass.load (std::memory_order_relaxed);
@@ -474,7 +501,15 @@ private:
                 const float* w = acc.get() + (size_t) c * frames;
                 const float* d = out.get() + (size_t) c * frames;
                 float* x = io[c] + done;
-                for (int i = 0; i < run; ++i) x[i] = m == 1.0f ? w[i] : d[i] + (w[i] - d[i]) * m;
+                if (mixc == nullptr)
+                    for (int i = 0; i < run; ++i) x[i] = m == 1.0f ? w[i] : d[i] + (w[i] - d[i]) * m;
+                else // DAW-E7c: the automated dry/wet of each sample (same formula)
+                    for (int i = 0; i < run; ++i)
+                    {
+                        const float c0 = mixc[done + i];
+                        const float mi = c0 >= 0.0f ? (c0 <= 1.0f ? c0 : 1.0f) : m;
+                        x[i] = mi == 1.0f ? w[i] : d[i] + (w[i] - d[i]) * mi;
+                    }
             }
             done += run;
         }
