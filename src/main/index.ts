@@ -2175,6 +2175,7 @@ function registerIpc(): void {
     },
     session: () => ({ decoy: inDecoy(), locked: isLocked(), projectId: editorProject?.id ?? null, protectedProject: editorProject ? editorProject.protectedProject : null }),
     areas: () => screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea })),
+    anchor: () => (win && !win.isDestroyed() && !win.isMinimized() ? win.getContentBounds() : null),
     readFile: async () => { try { const v = await readAppJson<unknown>('plugineditors'); return v === null ? null : JSON.stringify(v) } catch { return null } },
     writeFile: (text) => writeAppJson('plugineditors', JSON.parse(text)),
     musicStudio: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged),

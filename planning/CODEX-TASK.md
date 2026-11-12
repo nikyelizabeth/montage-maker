@@ -1,43 +1,44 @@
-﻿## STATE (updated 2026-11-12T16:30 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp5 in-app check + help, task done (cp1 = c75b5732, cp2 = 52840a7d, cp3 = 04599993, cp4 = b05b253d)
-Done: cp1-cp5. Task DONE. cp5: restore-order fix in createEditorController (+1 test), harness daw-e5a-plugin-editor 28/28, help plugins.md editors section + 2 images, spec 15 note, command pins (+3), npm test exit 0, test:native 98/100 0 fail 2 skipped, build ok, MAP regenerated.
-Next action: none (UI review planning/queue/3550a1-UIREVIEW-DAW-E5a.md is queued).
+﻿## STATE (updated 2026-11-12T09:30 by claude-opus)
+Last commit: (this commit) FIX-DAW-E5a-review cp1 M1 first placement
+Done: cp1 (code + tests); cp2-cp4 code + store tests written, uncommitted
+Next action: commit cp2-cp4 renderer changes, then cp5 harness runs (uireview-daw-e5a.mjs extended for toggle + cascade, daw-e5a-plugin-editor.mjs), shots, help, report.
 Failing: none
-Files in progress (uncommitted): none of mine (pre-existing dirty paths not mine: package.json, package-lock.json, planning/CURRENT-RULES.md, planning/roadmap/RELEASE-MAP.md, planning/app/shots/daw-e3b-*.png, deleted planning/queue files, Testing/, test/j2kProbe.scratch.test.ts, vendor/ffmpeg-public-safe/)
+Files in progress (uncommitted): src/renderer/src/store/plugins.ts, src/renderer/src/components/music/PluginSlotsDialog.tsx, PluginEditorsList.tsx, pluginEditors.css, test/pluginEditorStore.test.ts
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: DAW-E5a-native-editor-surface-and-wiring
+Id: FIX-DAW-E5a-review
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: DAW-E3a2-service-integration-effect-inserts (3530a), DAW-E5 cp1 (pure logic + broker, this task's parent 3550)
-Owns: native/audio-service/src/PluginHost.cpp, native/audio-service/src/PluginHostSupervisor.h, native/audio-service/src/PluginHandoff.h (editor control only), native/audio-service/src/Main.cpp (editor relay only), native/audio-service/test/*, native/audio-service/CMakeLists.txt (mm_plugin_host GUI modules + stub editor only), src/shared/audioProtocol.ts (editor messages only), src/shared/plugins/editorWindows.ts, src/main/pluginEditors.ts, src/main/storage.ts (APP_FILES 'plugineditors' only), src/main/index.ts (editor broker wiring only), src/main/audio*.ts (editor relay only), src/preload (plugin editor bridge only), src/renderer/src/components/music/* (editor button + dock list only), src/renderer/src/store/plugins.ts, src/shared/commands.ts (editor commands only), docs/help/music/plugins.md, docs/spec/2026-11-05-plugin-host-design.md, test/pluginEditors.test.ts, test/plugin*.test.ts, test/native/plugin*.test.ts
-Must-not-touch: VIEW_INVOKE / VIEW_PANEL_INVOKE / PLAYER_INVOKE in src/main/windows.ts (no plugin channel may be added), windows.json format (src/shared/workspace.ts parseLayout), audio callback DSP, recording path, stable install and its data
-Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/pluginEditors.test.ts test/windows.test.ts test/workspace.test.ts test/native/pluginHostNative.test.ts + new tests; full npm test + npm run test:native + npm run build before the last commit
+Size: medium
+Depends: UIREVIEW-DAW-E5a
+Owns: src/main/pluginEditors.ts (first placement only), src/main/index.ts (editor controller deps wiring only: anchor rect of the main window), test/pluginEditors.test.ts, src/renderer/src/components/music/PluginSlotsDialog.tsx (Editor button only), src/renderer/src/components/music/PluginEditorsList.tsx, src/renderer/src/components/music/pluginEditors.css, src/renderer/src/components/music/MusicWorkspace.tsx (placement of PluginEditorsList in the mixer-only layout only), src/renderer/src/store/plugins.ts (EDITOR_REFUSAL wording, editor command no-op notice only), test/pluginEditorStore.test.ts, test/plugin*.test.tsx, docs/help/music/plugins.md (+ its images), planning/app/checks/uireview-daw-e5a.mjs, planning/app/checks/daw-e5a-plugin-editor.mjs, planning/app/shots/*, planning/reports/FIX-DAW-E5a-review.md, planning/reports/UI-FEATURE-INVENTORY.md
+Must-not-touch: native/**, the relay/protocol (pluginEditorProtocol, protocol 16), IPC channel names and rules, plugineditors.json format, lock/shutdown order, src/shared/commands.ts ids, shared Dialog / tooltip components, stable install and its data
+Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/pluginEditors.test.ts test/pluginEditorStore.test.ts + any test you change; full npm test + npm run build before the last commit (CSS rule, manager 2026-11-10)
 
 ## Goal
-Finish DAW-E5 (parent 3550, done in part). Built and tested in 3550: design section 15 of docs/spec/2026-11-05-plugin-host-design.md (senior-engineer reviewed, findings accepted there), `src/shared/plugins/editorWindows.ts` (keys `pluginEditor:master:<slot>` / `pluginEditor:t.<track>:<slot>`, registry, per-project `plugineditors.json`, monitor recovery, safe titles) and `src/main/pluginEditors.ts` (`PluginEditorBroker` with an injected `EditorSurface`; `UNAVAILABLE_SURFACE` until the host can show editors), `test/pluginEditors.test.ts` 15/15. Left: the native editor in the host, the service relay, main wiring, IPC, dock list UI, in-app checks, help.
+Fix the medium findings of planning/reports/UIREVIEW-DAW-E5a.md (read its Table 1 first) in the plugin editor UI from DAW-E5a, plus the cheap lows. Saved placement, security and the lock path stay as they are.
 
 ## Checkpoints
-1. Native host editor: link juce_audio_processors + juce_gui_basics for mm_plugin_host (not headless), move processing to a second thread, JUCE message loop on the main thread; editor window = top-level tool window (not in taskbar/Alt-Tab, no focus steal on restore), per-monitor DPI v2, DIP<->physical conversion documented, resize via the plugin's constraints, fixed-size reported. Commands from the service over a bounded, versioned control channel: editorShow{bounds,title} / editorMove / editorHide / editorClose; events editorBounds / editorClosed / editorUnavailable{reason}. Give the stub gain VST3 (test only) a minimal editor. Done when: a native test shows, moves, hides and closes the stub editor, a malformed command is refused without crashing, and processing continues (stub output exact) while the editor opens/closes.
-2. Service relay: Main.cpp relays editor commands/events per slot; on lock the service destroys editor windows BEFORE killing the host (design section 12); host death emits editorClosed from the service. Done when: native test proves the lock order and the death event.
-3. Main wiring: `plugineditors` added to storage APP_FILES (encrypted with the profile, converted on encryption on/off); a real `EditorSurface` over the service relay; broker created in index.ts: `save()` before `closeViews()` at shutdown and project close, `closeAll()` from the `onViewsClosed` hook and every lock/logout path (locked set first), `displaysChanged()` from workspaceWindows' display events, `restore()` on project open with `slotView` hostable, `slotsChanged()` on setPluginSlots. IPC `plugin:editor:open|park|close|list` via guardedHandle, editor role only (mayInvoke default), `musicStudio` gate, key validated with parseEditorKey. Done when: unit tests for the IPC validation and wiring order pass, and the existing test pinning that no plugin channel is in a view allowlist still passes.
-4. UI (behind musicStudio, shared components + command registry: "Show plugin editor", "Dock plugin editor", "Close plugin editor"): editor button on each plugin slot; "Plugin editors" list in the music dock (plugin, track, Show, Close); truthful refusal text when the host has no editor. Done when: store tests pass and the list is reachable from the insert strip.
-5. In-app checks (isolated MM_DATA, test instance): (a) open the stub editor, detach it, quit, relaunch: restored at the saved place; (b) lock the profile with an editor open: editor gone, no plugin window visible, no crash. Screenshots in planning/app/shots/. Multi-monitor unplug = manual user check (report it). Help page docs/help/music/plugins.md (editors, docking = parked list, shortcuts do not reach a plugin window). Report, CODEX-LOG line, STATE, Status done. UI review 3550a1 is queued.
+1. **M1: first placement near the app.** When a slot has no saved place, the editor opens on the display of the main app window, inside that display's workArea: at the app window's content top-left + 80,80 (clamped into the workArea). Each further newly opened editor without a saved place cascades +32,+32 from the last one, wrapping back when it would leave the workArea. Saved places are restored unchanged (existing re-fit rules). Implementation: the controller gets an injected `anchor(): Rect | null` (main window bounds, DIP) next to `areas()`. No IPC change. Done when: unit tests in test/pluginEditors.test.ts show (a) an app window on the second display gives an editor on that display, (b) two new editors cascade and stay inside the workArea, (c) the saved place still wins. The harness line "native editor placed inside the work area" shows bounds near the app window (screenX/Y + 80).
+2. **M2: Editor button is a real toggle.** While the slot's editor is shown (detached), the button stays selected (`aria-pressed=true`) and a click **docks** it. Title: "Dock the plugin editor window (the plugin keeps running)". While docked or closed, a click shows it. Title: "Show the plugin editor window". The aria-label follows the action ("Dock â€¦ editor on â€¦" / "Show â€¦ editor on â€¦"). Disabled with its reason when not running, as today. Done when: a render/store test covers both states, and the harness clicks the button twice (shown, then parked).
+3. **M3: Mix view list under the mixer.** In the mixer-only layout (`MusicWorkspace.tsx:276`), PluginEditorsList sits **below** the mixer (column), full width, same compact section as in the Arrange dock. It is never a full-height side column. Done when: mix-view shots (mirage/light/hc at 1366x768, 1440x900 and 1366x768 @150 %) show the strips at full width and the list as one row under them.
+4. **Lows (cheap, same files).** L1: the Arrange dock at 1366x768 must not show a half-cut "Tools" row above the list. Give the list section its own border and spacing, or let the mixer scroller end on a row boundary. If it is not cheap, note it. L2: tooltips on the list buttons: Dock "Hide the window and keep it in this list; the plugin keeps running", Show "Show the plugin editor window", Close "Close the window; the plugin keeps running". Keep the word "Dock" (spec section 15). L3: refusal `not-running` â†’ "The plugin is not running, so its editor cannot open. Play the song, then try again." L4: Ctrl K "Show plugin editor" with no target sets a notice (shared toast or the store's notice): "Open a track's Plugins dialog and pick a plugin first." No silent no-op. L5: one spacing token between plugin name and track in both layouts. Done when: the store test pins L3/L4 text and the shots show L1/L2/L5.
+5. **Evidence + help.** Re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-daw-e5a.mjs` (extend it for the toggle click and the cascade; keep its existing rows) and `planning/app/checks/daw-e5a-plugin-editor.mjs` (must stay 28/28 or better). Read before/after images for every changed element in mirage, light and hc at 1366x768, plus one other theme, 1440x900 and @150 %. Write a before/after table in the report. Update docs/help/music/plugins.md text (toggle, first placement) and its images via `npm run help:shot`. Report, CODEX-LOG line, STATE, Status done. The re-review `planning/queue/3550a1b-UIREVIEW-DAW-E5a-fix.md` is already queued. Do not write another one.
 
-## Manager decisions (made by the builder in DAW-E5, keep them)
-- The editor is a native top-level window owned by mm-plugin-host, never parented into an Electron window (cross-integrity parenting refused by Windows; plugin could draw over app content). Renderer never gets HWND/handle/pid.
-- "Docked" = parked: native window hidden, editor listed in the dock; "detached" = window shown. Closing/parking never unloads the plugin or touches audio.
-- Placement file `plugineditors.json` per profile, grouped by project record id (no names/paths), caps 64 editors/project and 32 projects; never written for protected or unknown-protection projects, decoy or locked sessions. `windows.json` unchanged and never accepts pluginEditor entries.
-- `closeAll()` never writes; callers save first. Host-reported rects are untrusted (finite, bounded, clamped to work areas).
-- Titles carry names only for a known-unprotected project outside decoy/locked; control/bidi stripped, 120 chars.
-- App shortcuts do not reach a plugin editor window (documented limit, no key forwarding).
-- LPAC-sandboxed hosts may not show plugin GUIs: if 3530b has not landed, test with the stub elevated to Trusted (confirmed warning) and say so in help.
-- Commit rule: "1.6.11 plugins: DAW-E5a ... (claude-opus)" with Co-Authored-By line.
+## Manager decisions (made by the reviewer, keep them)
+- No board exists for these controls. Layout follows the existing slot row and music dock.
+- The word "Dock" stays (spec section 15). It gets a tooltip, not a rename.
+- The Editor button becomes a toggle (show â‡„ dock), as in other DAWs. The â‹¯ menu and the list keep Show / Dock / Close as separate entries.
+- First placement = the app window's display, near the app, cascading. Restoring a saved place keeps priority. Multi-monitor unplug and re-fit rules are unchanged.
+- The tooltip covering Dry/wet (E4a-fix N4) belongs to the shared tooltip and is not part of this task.
+- The review harness `planning/app/checks/uireview-daw-e5a.mjs` is review tooling. The fix may extend it.
 
 ## Platform fit
-Reuses: UI13 placement (clampBounds, display re-fit, mayWrite/mayRestore), C10 role allowlists (unchanged), insert strip, command registry, dock list components. Registers: three editor commands, slot context-menu entry. Specialised: native editor surface (host-owned). New shared pattern: no.
+Reuses: shared Button / Badge / Section / ListRow, the command registry, design tokens, the controller's injected display areas. Registers: nothing new. Specialised: none. New shared pattern: no.
+
+## Commit rule
+"1.6.11 plugins: FIX-DAW-E5a-review ... (claude-opus)" with the Co-Authored-By line. One commit per checkpoint. Update STATE before each.

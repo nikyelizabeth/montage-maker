@@ -14,9 +14,9 @@ import {
   withProjectEditors,
   type SavedEditor
 } from '../src/shared/plugins/editorWindows'
-import { PluginEditorBroker, UNAVAILABLE_SURFACE, createEditorController, type EditorRelay, type EditorSession, type EditorSurface } from '../src/main/pluginEditors'
+import { PluginEditorBroker, UNAVAILABLE_SURFACE, createEditorController, firstEditorPlacement, type EditorRelay, type EditorSession, type EditorSurface } from '../src/main/pluginEditors'
 import { PLAYER_INVOKE, VIEW_INVOKE, VIEW_PANEL_INVOKE, mayInvoke } from '../src/main/windows'
-import { parseLayout, type Area } from '../src/shared/workspace'
+import { parseLayout, type Area, type Rect } from '../src/shared/workspace'
 
 const A1: Area = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
 const A2: Area = { id: 2, workArea: { x: 1920, y: 0, width: 1920, height: 1040 } }
@@ -215,6 +215,48 @@ test('broker: display change moves shown editors; removed slots close their edit
   assert.deepEqual(r.broker.slotsChanged(() => false), [K])
   assert.ok(r.calls.includes(`close ${K}`))
   assert.equal(r.broker.list().length, 0)
+})
+
+test('FIX-DAW-E5a M1: a new editor opens on the app window display near the app; new ones cascade inside the workArea; saved place wins', () => {
+  const calls: string[] = []
+  const surf: EditorSurface = { show: (k) => (calls.push(`show ${k}`), { ok: true }), move: () => {}, hide: () => {}, close: () => {} }
+  const s: EditorSession = { decoy: false, locked: false, projectId: 'projA', protectedProject: false }
+  let anchor: Rect | null = { x: 2100, y: 60, width: 1500, height: 900 } // app window on the second display
+  const broker = new PluginEditorBroker({ surface: surf, session: () => s, areas: () => [A1, A2], anchor: () => anchor, readFile: async () => null, writeFile: async () => {} })
+  const a = broker.show(K, names)
+  assert.ok(a.ok)
+  if (!a.ok) return
+  // (a) second display, at the app window's content top-left + 80,80
+  assert.deepEqual({ x: a.editor.bounds.x, y: a.editor.bounds.y, d: a.editor.displayId }, { x: 2180, y: 140, d: 2 })
+  // (b) the next new editor cascades +32,+32 and stays inside the workArea
+  const b = broker.show(KM, names)
+  assert.ok(b.ok)
+  if (!b.ok) return
+  assert.deepEqual({ x: b.editor.bounds.x, y: b.editor.bounds.y, d: b.editor.displayId }, { x: 2212, y: 172, d: 2 })
+  // showing an already open editor again keeps its place (no cascade step)
+  broker.park(K)
+  const again = broker.show(K, names)
+  assert.ok(again.ok && again.editor.bounds.x === 2180 && again.editor.bounds.y === 140)
+  // the cascade wraps back before it would leave the workArea
+  let prev = { bounds: b.ok ? b.editor.bounds : a.editor.bounds, displayId: 2 as number | null }
+  for (let i = 0; i < 40; i++) {
+    const p = firstEditorPlacement(anchor, [A1, A2], prev)
+    const w = A2.workArea
+    assert.ok(p.displayId === 2 && p.bounds.x >= w.x && p.bounds.y >= w.y && p.bounds.x + p.bounds.width <= w.x + w.width && p.bounds.y + p.bounds.height <= w.y + w.height, `step ${i} inside`)
+    prev = p
+  }
+  // an app window near the bottom-right corner: start place clamped into the workArea, cascade still differs
+  anchor = { x: 3600, y: 900, width: 300, height: 120 }
+  const c1 = firstEditorPlacement(anchor, [A1, A2], null)
+  assert.deepEqual(c1.bounds, { x: 3840 - 640, y: 1040 - 420, width: 640, height: 420 })
+  const c2 = firstEditorPlacement(anchor, [A1, A2], c1)
+  assert.notDeepEqual(c2.bounds, c1.bounds)
+  // no anchor (window minimized): first display + 80,80
+  assert.deepEqual(firstEditorPlacement(null, [A1, A2], null), { bounds: { x: 80, y: 80, width: 640, height: 420 }, displayId: 1 })
+  // (c) a saved place still wins over the anchor
+  const KX = editorKey({ kind: 'track', trackId: 'trk9' }, 'slot9')!
+  const saved = broker.show(KX, names, { x: 300, y: 200, width: 500, height: 300 }, 1)
+  assert.ok(saved.ok && saved.editor.bounds.x === 300 && saved.editor.bounds.y === 200 && saved.editor.displayId === 1)
 })
 
 test('IPC: no plugin:editor channel is reachable from a view, monitor or player window', () => {

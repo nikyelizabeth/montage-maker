@@ -104,6 +104,8 @@ export interface EditorBrokerDeps {
   surface: EditorSurface
   session: () => EditorSession
   areas: () => readonly Area[]
+  /** FIX-DAW-E5a M1: the main app window's content bounds (DIP), or null; new editors open near it. */
+  anchor?: () => Rect | null
   /** Reads/writes `plugineditors.json` text for this profile (storage decides plain vs encrypted). */
   readFile: () => Promise<string | null>
   writeFile: (text: string) => Promise<void>
@@ -111,8 +113,48 @@ export interface EditorBrokerDeps {
 
 export type OpenResult = { ok: true; editor: SavedEditor } | { ok: false; reason: string }
 
+/** FIX-DAW-E5a M1: offset of a first editor from the app window's content top-left, and the cascade step. */
+export const EDITOR_FIRST_OFFSET = 80
+export const EDITOR_CASCADE_STEP = 32
+
+/**
+ * FIX-DAW-E5a M1: where an editor without a saved place opens. On the display of the app window (`anchor`, DIP; else the
+ * first display), at the window's content top-left + 80,80, inside that display's workArea. `prev` = the last editor
+ * placed this way: the next one cascades +32,+32 from it and wraps back when it would leave the workArea.
+ */
+export function firstEditorPlacement(anchor: Rect | null, areas: readonly Area[], prev: { bounds: Rect; displayId: number | null } | null, size: { width: number; height: number } = EDITOR_DEFAULT_SIZE): { bounds: Rect; displayId: number | null } {
+  if (!areas.length) {
+    const x = (anchor?.x ?? 0) + EDITOR_FIRST_OFFSET
+    const y = (anchor?.y ?? 0) + EDITOR_FIRST_OFFSET
+    return { bounds: { x, y, ...size }, displayId: null }
+  }
+  const overlap = (a: Rect, b: Rect): number => Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y))
+  let area = areas[0]!
+  if (anchor) {
+    const cx = anchor.x + anchor.width / 2
+    const cy = anchor.y + anchor.height / 2
+    const holds = areas.find((a) => cx >= a.workArea.x && cx < a.workArea.x + a.workArea.width && cy >= a.workArea.y && cy < a.workArea.y + a.workArea.height)
+    area = holds ?? areas.reduce((best, a) => (overlap(a.workArea, anchor) > overlap(best.workArea, anchor) ? a : best), area)
+  }
+  const w = area.workArea
+  const width = Math.min(size.width, w.width)
+  const height = Math.min(size.height, w.height)
+  const fit = (x: number, y: number): Rect => ({ x: Math.min(Math.max(x, w.x), w.x + w.width - width), y: Math.min(Math.max(y, w.y), w.y + w.height - height), width, height })
+  const base = fit((anchor?.x ?? w.x) + EDITOR_FIRST_OFFSET, (anchor?.y ?? w.y) + EDITOR_FIRST_OFFSET)
+  if (!prev || prev.displayId !== area.id) return { bounds: base, displayId: area.id }
+  const nx = prev.bounds.x + EDITOR_CASCADE_STEP
+  const ny = prev.bounds.y + EDITOR_CASCADE_STEP
+  if (nx + width <= w.x + w.width && ny + height <= w.y + w.height) return { bounds: fit(nx, ny), displayId: area.id }
+  // Wrap: back to the start place; when that is where the last one sits (app window near the bottom-right), the workArea's corner.
+  const wrapped = base.x === prev.bounds.x && base.y === prev.bounds.y ? fit(w.x + EDITOR_CASCADE_STEP, w.y + EDITOR_CASCADE_STEP) : base
+  return { bounds: wrapped, displayId: area.id }
+}
+
 export class PluginEditorBroker {
   private readonly open = new EditorWindows()
+
+  /** M1: the last editor placed without a saved place (cascade origin). */
+  private lastPlaced: { bounds: Rect; displayId: number | null } | null = null
 
   private readonly deps: EditorBrokerDeps
 
@@ -136,9 +178,11 @@ export class PluginEditorBroker {
     const r = this.refusal()
     if (r) return { ok: false, reason: r }
     const areas = this.deps.areas()
-    const start = bounds ?? { x: (areas[0]?.workArea.x ?? 0) + 80, y: (areas[0]?.workArea.y ?? 0) + 80, ...EDITOR_DEFAULT_SIZE }
     const existed = this.open.get(key)
-    const e = this.open.open(key, start, displayId, areas)
+    // M1: no saved place and not open yet -> near the app window, cascading. A saved/open place always wins.
+    const first = !bounds && !existed ? firstEditorPlacement(this.deps.anchor?.() ?? null, areas, this.lastPlaced) : null
+    const start = bounds ?? first?.bounds ?? { x: (areas[0]?.workArea.x ?? 0) + EDITOR_FIRST_OFFSET, y: (areas[0]?.workArea.y ?? 0) + EDITOR_FIRST_OFFSET, ...EDITOR_DEFAULT_SIZE }
+    const e = this.open.open(key, start, first ? first.displayId : displayId, areas)
     if (!e) return { ok: false, reason: 'refused' }
     const s = this.deps.session()
     const shown = this.deps.surface.show(key, e.bounds, editorTitle({ ...names, protectedProject: s.protectedProject, decoy: s.decoy, locked: s.locked }))
@@ -147,6 +191,7 @@ export class PluginEditorBroker {
       else this.open.park(key)
       return { ok: false, reason: shown.reason }
     }
+    if (first) this.lastPlaced = { bounds: e.bounds, displayId: first.displayId }
     return { ok: true, editor: e }
   }
 
@@ -257,6 +302,7 @@ export class PluginEditorBroker {
    */
   closeAll(): EditorKey[] {
     const keys = this.open.clear()
+    this.lastPlaced = null
     for (const k of keys) this.deps.surface.close(k)
     return keys
   }
@@ -272,6 +318,8 @@ export interface EditorControllerDeps {
   px: PixelMapper
   session: () => EditorSession
   areas: () => readonly Area[]
+  /** FIX-DAW-E5a M1: main app window content bounds (DIP), or null. */
+  anchor?: () => Rect | null
   readFile: () => Promise<string | null>
   writeFile: (text: string) => Promise<void>
   /** Music Studio flag (or test hooks): the editor IPC refuses without it. */
@@ -304,7 +352,7 @@ function sectionHas(section: unknown, chain: string, slotId: string): boolean {
  * too) and without a project.
  */
 export function createEditorController(deps: EditorControllerDeps) {
-  const broker = new PluginEditorBroker({ surface: serviceEditorSurface(deps.relay, deps.px), session: deps.session, areas: deps.areas, readFile: deps.readFile, writeFile: deps.writeFile })
+  const broker = new PluginEditorBroker({ surface: serviceEditorSurface(deps.relay, deps.px), session: deps.session, areas: deps.areas, anchor: deps.anchor, readFile: deps.readFile, writeFile: deps.writeFile })
   let section: unknown = null
   let restorePending = false
   const tell = (notice: { key: EditorKey; message: string } | null = null): void => deps.changed(broker.list(), notice)
