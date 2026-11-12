@@ -1,0 +1,223 @@
+{
+ "suite": "HW-SCARLETT-2-a6",
+ "started": "2026-11-11T22:28:12.137Z",
+ "host": "NikyPC",
+ "secs": 150,
+ "rate": 44100,
+ "cells": [
+  {
+   "backend": "wasapi-exclusive",
+   "bufferFrames": 132,
+   "rate": 44100,
+   "outputId": "Speakers (Focusrite Usb Audio)",
+   "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+   "open": "ok",
+   "openResult": {
+    "state": "open",
+    "backend": "wasapi-exclusive",
+    "outputId": "Speakers (Focusrite Usb Audio)",
+    "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+    "sampleRate": 44100,
+    "bufferFrames": 132,
+    "xruns": 0,
+    "outputLatencyMs": 6,
+    "inputLatencyMs": 6,
+    "outputChannelStart": 0,
+    "tone": false,
+    "nullClock": false,
+    "fallback": false
+   },
+   "recStart": "ok",
+   "result": {
+    "seconds": 150,
+    "xruns": 9661,
+    "callbackOverruns": 0,
+    "cpuMax": 0.0071,
+    "cpuPeakMax": 0.0228,
+    "recFramesPulled": 1281456,
+    "recExpectedFrames": 6615000,
+    "recDropped": 0,
+    "recGaps": 0,
+    "latency": {
+     "samplePosition": 0,
+     "hostTimeNs": 152444682200,
+     "reportTimeNs": 152455454500,
+     "outputLatencySamples": 264,
+     "inputLatencySamples": 264,
+     "sampleRate": 44100,
+     "playing": false,
+     "xruns": 9702,
+     "seq": 589,
+     "clockSource": "device",
+     "master": "audio",
+     "syncState": "locked"
+    },
+    "recStatus": {
+     "recording": true,
+     "deviceInputs": 2,
+     "samplePosition": 0,
+     "startPosition": 0,
+     "recPosition": 1281720,
+     "recOrigin": 0,
+     "loopCycle": 0,
+     "sinkDroppedFrames": 0,
+     "tracks": [
+      {
+       "armed": true,
+       "gain": 1,
+       "monitor": "off",
+       "peak": 0.000059247016907,
+       "clipped": false,
+       "clippedSamples": 0,
+       "recordedFrames": 1281720,
+       "lostFrames": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "backend": "wasapi-exclusive",
+   "bufferFrames": 512,
+   "rate": 44100,
+   "outputId": "Speakers (Focusrite Usb Audio)",
+   "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+   "open": "ok",
+   "openResult": {
+    "state": "open",
+    "backend": "wasapi-exclusive",
+    "outputId": "Speakers (Focusrite Usb Audio)",
+    "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+    "sampleRate": 44100,
+    "bufferFrames": 512,
+    "xruns": 0,
+    "outputLatencyMs": 23.2,
+    "inputLatencyMs": 23.2,
+    "outputChannelStart": 0,
+    "tone": false,
+    "nullClock": false,
+    "fallback": false
+   },
+   "recStart": "ok",
+   "result": {
+    "seconds": 150,
+    "xruns": 6260,
+    "callbackOverruns": 0,
+    "cpuMax": 0.0031,
+    "cpuPeakMax": 0.0208,
+    "recFramesPulled": 4984320,
+    "recExpectedFrames": 6615000,
+    "recDropped": 0,
+    "recGaps": 0,
+    "latency": {
+     "samplePosition": 0,
+     "hostTimeNs": 302807030500,
+     "reportTimeNs": 302821127500,
+     "outputLatencySamples": 1024,
+     "inputLatencySamples": 1024,
+     "sampleRate": 44100,
+     "playing": false,
+     "xruns": 6271,
+     "seq": 1179,
+     "clockSource": "device",
+     "master": "audio",
+     "syncState": "locked"
+    },
+    "recStatus": {
+     "recording": true,
+     "deviceInputs": 2,
+     "samplePosition": 0,
+     "startPosition": 0,
+     "recPosition": 4985344,
+     "recOrigin": 0,
+     "loopCycle": 0,
+     "sinkDroppedFrames": 0,
+     "tracks": [
+      {
+       "armed": true,
+       "gain": 1,
+       "monitor": "off",
+       "peak": 0.000067353248596,
+       "clipped": false,
+       "clippedSamples": 0,
+       "recordedFrames": 4985344,
+       "lostFrames": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "backend": "wasapi-exclusive",
+   "bufferFrames": 2048,
+   "rate": 44100,
+   "outputId": "Speakers (Focusrite Usb Audio)",
+   "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+   "open": "ok",
+   "openResult": {
+    "state": "open",
+    "backend": "wasapi-exclusive",
+    "outputId": "Speakers (Focusrite Usb Audio)",
+    "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+    "sampleRate": 44100,
+    "bufferFrames": 2048,
+    "xruns": 0,
+    "outputLatencyMs": 92.9,
+    "inputLatencyMs": 92.9,
+    "outputChannelStart": 0,
+    "tone": false,
+    "nullClock": false,
+    "fallback": false
+   },
+   "recStart": "ok",
+   "result": {
+    "seconds": 150,
+    "xruns": 34,
+    "callbackOverruns": 0,
+    "cpuMax": 0.0008,
+    "cpuPeakMax": 0.0011,
+    "recFramesPulled": 6617088,
+    "recExpectedFrames": 6615000,
+    "recDropped": 0,
+    "recGaps": 0,
+    "latency": {
+     "samplePosition": 0,
+     "hostTimeNs": 453157480000,
+     "reportTimeNs": 453192980400,
+     "outputLatencySamples": 4096,
+     "inputLatencySamples": 4096,
+     "sampleRate": 44100,
+     "playing": false,
+     "xruns": 34,
+     "seq": 1769,
+     "clockSource": "device",
+     "master": "audio",
+     "syncState": "locked"
+    },
+    "recStatus": {
+     "recording": true,
+     "deviceInputs": 2,
+     "samplePosition": 0,
+     "startPosition": 0,
+     "recPosition": 6617088,
+     "recOrigin": 0,
+     "loopCycle": 0,
+     "sinkDroppedFrames": 0,
+     "tracks": [
+      {
+       "armed": true,
+       "gain": 1,
+       "monitor": "off",
+       "peak": 0.000061392784119,
+       "clipped": false,
+       "clippedSamples": 0,
+       "recordedFrames": 6617088,
+       "lostFrames": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "finished": "2026-11-11T22:35:45.946Z"
+}

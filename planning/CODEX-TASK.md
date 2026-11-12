@@ -1,26 +1,28 @@
-﻿## STATE (updated 2026-11-11 by Claude)
-Last commit: 03619dfe FIX-QA-1.6.9d: queue 3511y nightly triage (+ report commit of this session)
-Done: content check, real-click check PASS (1366x768 + 1920x1080, screenshots Read), qa:ui --only=1366x768@150 run once (FAIL: menu-row 0.23% on all pages, profile-* high), FINISHED written into QUIET
-Next action: manager decides on qa:ui PR-matrix profile/menu-row failures before PREP; moves QUIET to _to_delete
-Failing: qa:ui 1366x768@150: 36 fail (music-mirage/light 0.23% > 0.2%; profile-* 31-57% > 2%)
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 Status: done
-Model: sonnet
-Id: QA-1.6.9-browser-real-click-recheck
-Release: 1.6.9
+Model: opus
+Id: HW-SCARLETT-2c-loopback-and-exclusive
+Release: 1.6.11 (hardware evidence)
 Lane: A
-Size: small
+Size: medium
 Depends: none
-Overlap-ok: yes
-Owns: planning/reports/QA-1.6.9-browser-real-click-recheck.md
-Must-not-touch: product code (report only)
+Owns: planning/reports/HW-SCARLETT-2c*.{md,json}, planning/hw-results/**, planning/app/checks/hw-scarlett-wasapi-sweep.mjs, planning/reports/HW-SCARLETT-TEST-PLAN.md (matrix cells only)
+Must-not-touch: product code (findings go to a fix task), drivers, Focusrite Control settings, firmware
 
 # Goal
-The Browser real-click product fix IS merged on develop: lane B integration applies lane-b changes as new commits, so lane-b sha c46681b5 is not an ancestor; the merged commit is 756faafb (2026-11-11 14:59, "Merged lane-b 756faafbb8 into develop"). Do not check ancestry; check content (src/main/browserChromeOverlay.ts uses showInactive; BrowserView forces no-drag while mounted).
-1. Write planning/QUIET ("QA-1.6.9 browser recheck"), wait for planning/LANE-B-IDLE (poll 30 s, up to 40 min).
-2. Run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/browser-real-clicks.mjs` on develop; Read the OS screenshots.
-3. Re-run the qa:ui PR rows music-mirage-1366x768@150 and music-light-1366x768@150 once; record.
-4. Write "FINISHED - QA-1.6.9 browser recheck <date>" into QUIET.
-Result done only if the real-click check passes (all menus, page selector, account menu, All bookmarks open). Report planning/reports/QA-1.6.9-browser-real-click-recheck.md and list the manager moves (PREP and release from queue-hold).
+Follow-up of HW-SCARLETT-2b (report planning/reports/HW-SCARLETT-2b-run-sweep.md): the loopback saw only -84 dBFS, and WASAPI exclusive delivers only ~65 callbacks/s below 2048 frames.
+
+# Checkpoints
+1. Loopback: with QUIET, run a short shared cell with testTone and print the peak per input channel; if still ~-84 dBFS, check in native source how testTone is routed (output channel start / which channels) and write the finding. Done when either a measurable level on Input 2 is recorded or the reason (routing vs cable) is documented. Never change hardware gain.
+2. Exclusive pacing: read the WASAPI exclusive callback loop in native/audio-service (event wait / timer resolution) and write a diagnosis with evidence (timing JSON per cell); propose a fix task in the report (no product edits here). Done when the report names the cause or lists what was ruled out.
+3. If checkpoint 1 succeeds: A4 channel map, A5 loopback latency/correlation per cell at 2048 exclusive and shared 441; fill the matrix. A7 1 h soak only at a buffer that runs real time.
+4. Finish with FINISHED written into planning/QUIET.
+
+# Manager decisions already made
+- 44.1 kHz only; no ASIO; contaminated runs are INVALID; metrics JSON only; Input 2 gain/INST are the owner's settings.
+
+## Owner 2026-11-11 15:28 â€” run now
+"Try the soak test again, it goes from right to channel 2." The cable is confirmed: Solo rear output RIGHT -> Input 2. In 2b the test tone never reached Input 2 (-84 dBFS) â€” most likely the tone was only on the LEFT channel (or channel 1) of the output.
+1. First a 5 s probe: play the tone explicitly on output channel 2 (right), then on both channels, then on left only; record inputs 1 and 2 each time and report the levels. Expect a clear level on Input 2 for right/both. If Input 2 stays silent for all three, stop and report the exact levels and the output device/channel count used (do not touch Focusrite Control or gain).
+2. With signal confirmed: A4 channel map, A5 loopback latency + correlation + level (no clipping; lower the test tone if peak > -1 dBFS), in WASAPI SHARED first (it keeps real time), then the 1 h A7 soak in SHARED mode at 441 with the loopback running (xruns, drift, dropouts, latency stability). Exclusive-mode pacing (finding 1) is a separate investigation â€” run exclusive only at 2048 for A5 for comparison.
+Use QUIET + LANE-B-IDLE as before and write FINISHED into QUIET at the end.

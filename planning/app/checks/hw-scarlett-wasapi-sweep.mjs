@@ -27,7 +27,9 @@ const validateIncoming = (v) => (v && typeof v === 'object' && typeof v.type ===
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const exe = path.join(root, 'native', 'audio-service', 'build', 'Release', 'mm-audio-service.exe')
 const mode = process.argv[2] || 'a2'
-const secs = Number(process.argv[3] || (mode === 'a6' ? 600 : 60))
+const secs = Number(process.argv[3] || (mode === 'a6' ? 600 : mode === 'a7' ? 3600 : mode === 'probe' ? 8 : 60))
+// 2c: the engine tone auto-stops after 3 s (Main.cpp setTone/toneStarted), so re-arm it every 2 s and log per-channel input levels
+const toneMode = mode === 'probe' || mode === 'a7'
 const onlyBackend = process.argv[4] || ''
 const onlyBuffers = (process.argv[5] || '').split(',').filter(Boolean).map(Number)
 const rate = 44100
@@ -68,6 +70,9 @@ class Client {
 
 const isFocus = (d) => String(d?.name || d?.id || '').toLowerCase().includes('focusrite')
 const c = new Client()
+const outDir = path.join(root, 'planning', 'hw-results')
+const outFile = path.join(outDir, `HW-SCARLETT-2-${mode}-${onlyBackend || 'all'}-${Date.now()}.json`)
+const saveOut = () => { fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(outFile, JSON.stringify(out, null, 1)) }
 const out = { suite: `HW-SCARLETT-2-${mode}`, started: new Date().toISOString(), host: os.hostname(), secs, rate, cells: [] }
 try {
   await c.start()
@@ -96,13 +101,34 @@ try {
         const samples = []
         let pulled = 0, dropped = 0, gaps = 0, expected = null
         const t0 = Date.now()
+        let lastState = 0, lastTone = 0
+        const ch = [{ peak: 0, minWin: Infinity, wins: 0, low: 0 }, { peak: 0, minWin: Infinity, wins: 0, low: 0 }]
+        const timeline = []
+        let winPk = [0, 0], winStart = Date.now()
         while (Date.now() - t0 < secs * 1000) {
-          await sleep(1000)
-          const es = await c.req({ type: 'getEngineState' }, 5000)
-          if (es.ok) samples.push({ t: Math.round((Date.now() - t0) / 1000), xruns: es.result.xruns, overruns: es.result.callbackOverruns, cpu: es.result.cpuLoad, peak: es.result.cpuPeak })
+          await sleep(40)
+          if (toneMode && Date.now() - lastTone >= 2000) { lastTone = Date.now(); await c.req({ type: 'testTone', on: true }) }
           if (cell.recStart === 'ok') {
-            const p = await c.req({ type: 'recPull', track: 0, frames: 48000 }, 5000)
-            if (p.ok) { pulled += p.result.frames || 0; dropped = p.result.dropped || dropped; if (expected !== null && p.result.frames && p.result.offset !== expected) gaps++; if (p.result.frames) expected = p.result.offset + p.result.frames }
+            // recPull accepts at most 4096 frames (and the service hands out <= 4000 stereo frames): drain the queue each round, like the app does every ~40 ms
+            for (let k = 0; k < 20; k++) {
+              const p = await c.req({ type: 'recPull', track: 0, frames: 4096 }, 5000)
+              if (!p.ok) break
+              if (toneMode && p.result.frames && p.result.channels === 2) { const b = Buffer.from(p.result.data, 'base64'); const f = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); for (let q = 0; q < f.length; q++) { const a = Math.abs(f[q]); if (a > winPk[q & 1]) winPk[q & 1] = a } }
+              pulled += p.result.frames || 0; dropped = p.result.dropped || dropped
+              if (expected !== null && p.result.frames && p.result.offset !== expected) gaps++
+              if (p.result.frames) expected = p.result.offset + p.result.frames
+              if (!p.result.remaining) break
+            }
+          }
+          if (toneMode && Date.now() - winStart >= 5000) { // 5 s windows: the tone is re-armed every 2 s, so a healthy loopback shows a peak in every window
+            for (let k = 0; k < 2; k++) { ch[k].peak = Math.max(ch[k].peak, winPk[k]); ch[k].minWin = Math.min(ch[k].minWin, winPk[k]); ch[k].wins++; if (winPk[k] < 0.01) ch[k].low++ }
+            if (timeline.length < 800) timeline.push([Math.round((Date.now() - t0) / 1000), +winPk[0].toFixed(4), +winPk[1].toFixed(4)])
+            winPk = [0, 0]; winStart = Date.now()
+          }
+          if (Date.now() - lastState >= 1000) {
+            lastState = Date.now()
+            const es = await c.req({ type: 'getEngineState' }, 5000)
+            if (es.ok) samples.push({ t: Math.round((Date.now() - t0) / 1000), xruns: es.result.xruns, overruns: es.result.callbackOverruns, cpu: es.result.cpuLoad, peak: es.result.cpuPeak })
           }
         }
         const lat = await c.req({ type: 'getLatency' })
@@ -111,10 +137,12 @@ try {
         await c.req({ type: 'testTone', on: false })
         const last = samples[samples.length - 1] || {}
         cell.result = { seconds: secs, xruns: last.xruns, callbackOverruns: last.overruns, cpuMax: Math.max(0, ...samples.map((s) => s.cpu || 0)), cpuPeakMax: Math.max(0, ...samples.map((s) => s.peak || 0)), recFramesPulled: pulled, recExpectedFrames: secs * rate, recDropped: dropped, recGaps: gaps, latency: lat.ok ? lat.result : lat.error, recStatus: rstat?.ok ? rstat.result : undefined }
+        if (toneMode) { const db = (v) => (v > 0 ? +(20 * Math.log10(v)).toFixed(1) : null); cell.result.inputs = ch.map((x, k) => ({ input: k + 1, peak: +x.peak.toFixed(5), peakDbfs: db(x.peak), minWindowPeakDbfs: db(x.minWin), windows: x.wins, silentWindows: x.low })); cell.result.timeline = timeline; console.log('inputs', JSON.stringify(cell.result.inputs)) }
         await c.req({ type: 'closeDevice' })
       }
       out.cells.push(cell)
       console.log(JSON.stringify(cell))
+      saveOut() // incremental: a killed long run keeps every finished cell
     }
   }
 } catch (e) {
@@ -123,8 +151,5 @@ try {
   await c.close()
 }
 out.finished = new Date().toISOString()
-const dir = path.join(root, 'planning', 'hw-results')
-fs.mkdirSync(dir, { recursive: true })
-const file = path.join(dir, `HW-SCARLETT-2-${mode}-${onlyBackend || 'all'}-${Date.now()}.json`)
-fs.writeFileSync(file, JSON.stringify(out, null, 1))
-console.log('wrote', file)
+saveOut()
+console.log('wrote', outFile)
