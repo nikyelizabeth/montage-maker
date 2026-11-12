@@ -1,37 +1,50 @@
-﻿## STATE (updated 2026-11-12T13:55 by claude-opus)
-Last commit: 70371d35 UIREVIEW-DAW-E6b verdict FAIL (this task's commit follows)
-Done: cp1, cp2, cp4 (cp3 optional skipped: needs main/native)
-Next action: none; task done (report planning/reports/FIX-DAW-E6b-review.md)
+﻿## STATE (updated 2026-11-12 by Claude)
+Last commit: see git log (DAW-E7 cp1)
+Done: cp1 pure automation modes + per-sample render (automationModes 9/9)
+Next action: DAW-E7b (queue/3570a): plugin lanes, service snapshot, recording, mixer mode button
 Failing: none
-Files in progress (uncommitted): none of this task's
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: FIX-DAW-E6b-review
-Release: 1.6.11
-Lane: A
-Size: small
-Depends: UIREVIEW-DAW-E6b
-Owns: src/renderer (PluginBrowser hosting controls: src/renderer/src/components/music/PluginBrowser.tsx, the DAW-E6b block in src/renderer/src/styles.css), test/, docs/help (music/plugins.md + its plugins-hosting images), planning/app/checks/daw-e6b-hosting.mjs
-Must-not-touch: native/, src/main, src/shared/plugins/hostGroups.ts (semantics unchanged), planning/reports/fidelity/SIGNOFF.md, any baseline
+Model: sonnet
+Id: DAW-E7
 
-# Goal
-Fix the UIREVIEW-DAW-E6b findings (planning/reports/UIREVIEW-DAW-E6b.md). UI text/layout only; hosting behaviour does not change.
+## Goal
+Automation with read, write, touch, latch and trim modes on the ARCH-2 shared automation model, including plugin parameter automation, applied sample-accurately in the audio service.
 
-## Checkpoints
-1. **Medium â€” Run alone switch contradicts the crash note.** Today the "Hosting" line shows the "Run alone" switch Off next to "Runs alone after 1 crash Â· Forget". Make the two states read as different things: caption the switch "Always run alone" (user choice) and reword the note to "Isolated automatically after 1 crash" (and "... after N crashes / a hang / quarantine" per historyText), keeping Forget with its tooltip. Same wording change for the list note ALONE_TEXT.history ("Isolated after a crash") so list and details agree; update help docs/help/music/plugins.md wording to match.
-   Done when: the selected-plugin line and the list note show the new texts (harness check asserts them), and the switch state alone never claims the opposite of what the note says.
-2. **Low â€” "Hosting" dt not baseline-aligned.** Align the "Hosting" dt text with "Always run alone" (like Vendor..File rows), using spacing tokens only.
-   Done when: in the harness, |dt text centre âˆ’ switch label centre| <= 1 px at 1366x768 and 150 %.
-3. Optional (low, only if cheap): slot dialog crash card for a shared-host crash may add the short reason "Will run alone" after "Bypassed after a crash". Skip if it needs main/native changes.
-4. Re-shoot with `npm run harness:hosting` (all 7 themes + crash shots) and `node planning/app/checks/uireview-daw-e6b.mjs --size=1366x768 --dpr=1.5`; Read the new shots AND the previous ones (daw-e6b-hosting-mirage, uireview-daw-e6b-alone-1366x768-150) and compare in the report; refresh docs/help/music/images/plugins-hosting*.png via `npm run help:shot`.
-   Done when: harness passes, both images Read and compared in planning/reports/FIX-DAW-E6b-review.md, typecheck + the PluginBrowser/pluginHostingPanel tests pass.
+## Scope
+- Automation lanes for track parameters (volume, pan, send levels, insert dry/wet) and plugin parameters (stable parameter ids from the host).
+- Modes: read, write, touch (writes while touched, returns to read on release), latch (holds the last value after release until transport stop), trim (offset added to the read value).
+- Breakpoint and curve editing on lanes; each edit is one undo step.
+- Sample-accurate application in the service (value changes at the sample position, not per block).
+- Automation data lives in the ARCH-2 `automation` section of the music project. The audio thread reads a snapshot only; no automation data read from the UI thread.
+- Plugin parameters that are missing (DAW-E4) keep their lanes, unapplied, with a notice.
 
-Review-loop cap: no second UIREVIEW round; remaining lows go to queue-hold.
+## Acceptance criteria (from the addendum, copied)
+- "Effect inserts, bypass, dry/wet, drag reorder, copy/paste chains, effect presets, undoable parameter changes, automation modes (read/write/touch/latch/trim where supported), breakpoint and curve editing, sample-accurate or appropriately timed automation."
+- "Plugin parameter automation."
+- Section 7: "automate effects, save/reopen and render correctly."
 
-## Manager decisions
-- Reviewer decision: keep the switch meaning "user's explicit choice" (stored in `alone`), do not bind it to the effective state; disambiguate by wording (safest: no semantics/storage change).
-- Low items 3â€“5 of the review are not blockers; item 5 (empty list band) and the pre-existing summary sentence are out of scope.
+## Tests
+- Pure mode state machine: touch releases to read; latch holds until transport stop; trim adds offset; write records.
+- Sample-accurate fixture: a linear ramp over known samples on a gain stub; offline render equals expected per-sample values (exact).
+- Save and reopen: lanes unchanged; plugin lane with missing plugin kept.
+- Run touched test files plus `npm run typecheck`.
+
+## In-app checks
+One check: draw a ramp on a stub effect's parameter lane, render offline, compare to expected (the test covers the numbers; the check confirms the UI edits). Screenshot the lane.
+
+## Security notes
+No new IPC surface beyond the existing audio command set; automation values validated (range, finite numbers) before use.
+
+## Depends on
+DAW-E3 (3530), ARCH-2 automation model (3278), DAW-C4 undo (3340), DAW-C8 undoable params (3370).
+
+## Rules
+- Read CLAUDE.md first; docs win on conflicts. Never touch the stable 1.2.0 checkout or real user data.
+- Track B: add a short "Readiness check" to the report.
+- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.11 automation: DAW-E7 ..."), after the relevant tests pass. Never leave finished work uncommitted.
+
+ADDENDUM-MIXER-UX-2026-11-07 (owner 01:39 PT): add a per-strip automation mode button (read/write/touch/latch/trim/off) in the mixer, synced with the track header.
