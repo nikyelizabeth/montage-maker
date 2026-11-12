@@ -83,6 +83,25 @@ try {
     const t = (document.querySelector('.modal.export-dialog') ?? document.body).innerText; document.querySelector('[data-testid="export-view-advanced"]')?.click(); await new Promise((r) => setTimeout(r, 400));
     return { mentionsJ2kOption: /Visually lossless|Image sequence/.test(t) }`)
   check('Normal view shows no JPEG 2000 options', !normal.mentionsJ2kOption, normal)
+  // 3514mb1a: labelled rows ("Quality", "Save as", Bit depth, Colour, Picture files), labels on one line, controls start at one x.
+  const grid = await app.ev(`const rows = [...document.querySelectorAll('[data-testid="j2k-options"] > .field')];
+    return rows.map((f) => { const s = f.querySelector(':scope > span'); const c = f.querySelector(':scope > select, :scope > [role="tablist"]'); const sr = s.getBoundingClientRect();
+      return { label: s.textContent, labelLines: Math.round(sr.height / parseFloat(getComputedStyle(s).lineHeight || '16')), x: Math.round(c.getBoundingClientRect().left), aria: c.getAttribute('aria-label') } })`)
+  const labels = grid.map((r) => r.label).join('|')
+  check('J2K rows labelled Quality | Save as | Bit depth | Colour | Picture files, matching aria-labels', labels === 'Quality|Save as|Bit depth|Colour|Picture files' && grid.every((r) => r.aria === r.label), grid)
+  check('labels on one line and every control starts at the same x', grid.every((r) => r.labelLines <= 1) && new Set(grid.map((r) => r.x)).size === 1, grid)
+  // 3514mb1a #4: the estimate chip follows Quality (visually lossless ≈ 0.58×) and bit depth.
+  const chip = `const t = [...document.querySelectorAll('.export-window *')].find((e) => e.children.length === 0 && /^≈ [\\d.]+ (KB|MB|GB)/.test(e.textContent.trim())); return t ? t.textContent.trim() : null`
+  const mb = (s) => { const m = /≈ ([\d.]+) (KB|MB|GB)/.exec(s ?? ''); return m ? +m[1] * ({ KB: 1e-3, MB: 1, GB: 1e3 })[m[2]] : NaN }
+  const settle = `await new Promise((r) => setTimeout(r, 2500));`
+  const est0 = await app.ev(`${settle} ${chip}`)
+  const estVl = await app.ev(`[...document.querySelectorAll('[role="tablist"][aria-label="Quality"] button')].find((b) => b.textContent === 'Visually lossless').click(); ${settle} ${chip}`)
+  await app.shot(path.join(shotsDir, `j2k-master-estimate-vl-${size}.png`))
+  const estBack = await app.ev(`[...document.querySelectorAll('[role="tablist"][aria-label="Quality"] button')].find((b) => b.textContent === 'Lossless').click(); ${settle} ${chip}`)
+  check('estimate chip returns to the lossless value', estBack === est0, { est0, estBack })
+  const est8 = await app.ev(`const s =document.querySelector('select[aria-label="Bit depth"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '8'); s.dispatchEvent(new Event('change', { bubbles: true })); ${settle} ${chip}`)
+  await app.ev(`const s = document.querySelector('select[aria-label="Bit depth"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '12'); s.dispatchEvent(new Event('change', { bubbles: true })); ${settle} return true`)
+  check('estimate chip: visually lossless and 8-bit are smaller than 12-bit lossless', mb(estVl) < mb(est0) && mb(est8) < mb(est0), { est0, estVl, est8 })
   for (const t of THEMES) {
     await look(app, t)
     const vis = await app.ev(`const o = document.querySelector('[data-testid="j2k-options"]'); const r = o?.getBoundingClientRect(); const cs = o && getComputedStyle(o.querySelector('select'));
@@ -94,9 +113,15 @@ try {
   const xyz = await app.ev(`const s = document.querySelector('select[aria-label="Colour"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
     set.call(s, 'xyz'); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 400));
     return { reason: document.querySelector('[data-testid="j2k-reason"]')?.textContent ?? null, depthDisabled: document.querySelector('select[aria-label="Bit depth"]').disabled, typeDisabled: document.querySelector('select[aria-label="Picture files"]')?.disabled ?? null,
-      depth: document.querySelector('select[aria-label="Bit depth"]').value, type: document.querySelector('select[aria-label="Picture files"]')?.value }`)
-  check('X′Y′Z′ forces 12-bit + .j2c with the reason line', xyz.reason && /12-bit/.test(xyz.reason) && xyz.depthDisabled && xyz.typeDisabled && xyz.depth === '12' && xyz.type === 'j2c', xyz)
-  await app.shot(path.join(shotsDir, `j2k-master-xyz-${size}.png`))
+      depth: document.querySelector('select[aria-label="Bit depth"]').value, type: document.querySelector('select[aria-label="Picture files"]')?.value,
+      looks: ['Bit depth', 'Picture files', 'Colour'].map((n) => { const cs = getComputedStyle(document.querySelector('select[aria-label="' + n + '"]')); return { n, opacity: cs.opacity, cursor: cs.cursor } }) }`)
+  check('X′Y′Z′ forces 12-bit + .j2c with a one-sentence reason line', xyz.reason && /12-bit .*\.j2c/.test(xyz.reason) && xyz.reason.trim().split('. ').length === 1 && xyz.depthDisabled && xyz.typeDisabled && xyz.depth === '12' && xyz.type === 'j2c', xyz)
+  check('locked selects look disabled (dimmed, not-allowed), Colour stays enabled', xyz.looks[0].opacity < 1 && xyz.looks[1].opacity < 1 && xyz.looks[0].cursor === 'not-allowed' && xyz.looks[2].opacity === '1', xyz.looks)
+  for (const t of [THEMES[0], THEMES[3], THEMES[6]]) {
+    await look(app, t)
+    await app.shot(path.join(shotsDir, t.id === 'mirage' ? `j2k-master-xyz-${size}.png` : `j2k-master-xyz-${t.id}-${size}.png`))
+  }
+  await look(app, THEMES[0])
   await app.ev(`const s = document.querySelector('select[aria-label="Colour"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'rgb'); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); return true`)
 
   if (doExport) {

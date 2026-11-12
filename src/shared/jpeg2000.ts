@@ -50,8 +50,10 @@ export function j2kPixFmt(o: Pick<J2kOptions, 'depth' | 'colour'>): string {
 
 /** What is wrong with a combination, in plain words (null = fine). */
 export function j2kProblem(o: J2kOptions): string | null {
-  if (o.colour === 'xyz' && o.depth !== 12) return 'Cinema colour (X′Y′Z′) is always 12-bit.'
-  if (o.colour === 'xyz' && o.wrapper === 'sequence' && o.fileType === 'jp2') return 'Cinema colour (X′Y′Z′) needs the bare codestream (.j2c): a .jp2 header would label it as RGB.'
+  if (o.colour !== 'xyz') return null
+  if (o.depth !== 12 || (o.wrapper === 'sequence' && o.fileType === 'jp2'))
+    // One sentence (3514mb1a): the Advanced view shows it once under both locked selects.
+    return o.wrapper === 'sequence' ? 'Cinema colour (X′Y′Z′) always uses 12-bit .j2c files (a .jp2 header would label it RGB).' : 'Cinema colour (X′Y′Z′) is always 12-bit.'
   return null
 }
 
@@ -121,9 +123,29 @@ export function j2kVideoFilter(o: J2kOptions, lutDir = ''): string {
   return o.colour === 'xyz' ? `${toRgb},${xyzFilter(lutDir)}` : `${toRgb},format=${j2kPixFmt(o)}`
 }
 
-/** Rough bytes per frame for estimates: measured montage-like 1080p content (lossless ≈ 45% of raw RGB, 9/7 q3 ≈ 30%). */
-export function j2kFrameBytes(o: Pick<J2kOptions, 'mode' | 'depth'>, W: number, H: number): number {
-  return ((W * H * 3 * o.depth) / 8) * (o.mode === 'lossless' ? 0.45 : 0.3)
+/**
+ * Visually lossless size / lossless size, measured on real exports (3514mb cp3, 60 s 1080p25 12-bit: sequence 103/181 MB,
+ * MXF 105/181 MB).
+ */
+export const J2K_VISUALLY_LOSSLESS_RATIO = 0.58
+
+/** Rough bytes per frame for estimates: measured montage-like 1080p content (lossless ≈ 45% of raw RGB, 9/7 q3 ≈ 0.58× that). */
+export function j2kFrameBytes(o: Pick<J2kOptions, 'mode' | 'depth' | 'colour'>, W: number, H: number): number {
+  const depth = o.colour === 'xyz' ? 12 : o.depth
+  return ((W * H * 3 * depth) / 8) * 0.45 * (o.mode === 'lossless' ? 1 : J2K_VISUALLY_LOSSLESS_RATIO)
+}
+
+/** These options' size against the defaults the export estimate's JPEG 2000 prior is calibrated on (12-bit lossless). */
+export const j2kSizeRatio = (o: Pick<J2kOptions, 'mode' | 'depth' | 'colour'>): number => j2kFrameBytes(o, 1, 1) / j2kFrameBytes(J2K_DEFAULTS, 1, 1)
+
+/**
+ * A size estimate (`fileSize`) with its picture part scaled by `j2kSizeRatio`; sound and the container overhead stay.
+ * Structural so this file keeps no estimate import.
+ */
+export function scaleJ2kSize<T extends { low: number; mid: number; high: number; videoBytes: { low: number; mid: number; high: number } }>(s: T, ratio: number): T {
+  if (ratio === 1) return s
+  const v = { low: s.videoBytes.low * ratio, mid: s.videoBytes.mid * ratio, high: s.videoBytes.high * ratio }
+  return { ...s, low: s.low + v.low - s.videoBytes.low, mid: s.mid + v.mid - s.videoBytes.mid, high: s.high + v.high - s.videoBytes.high, videoBytes: v }
 }
 
 // ---------- DCI X'Y'Z' ----------

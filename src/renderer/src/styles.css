@@ -3755,6 +3755,35 @@ input.narrow {
 .field.slider {
   grid-template-columns: 60px 1fr 40px;
 }
+/* JPEG 2000 master options (3514mb1a): the rows share one grid, so labels stay on one line and every control starts at
+   the same x as the other formats' Quality select; locked selects use the design-system disabled state. */
+.j2k-options {
+  display: grid;
+  /* Label column = the longest label ("Picture files"), like the other formats' Quality row hugs its label. */
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 6px;
+}
+.export-dialog .j2k-options > .field,
+.j2k-options > .field {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.settings .j2k-options > .field > span:first-child {
+  width: auto;
+  white-space: nowrap;
+}
+.j2k-options > .field > .ui-tabs {
+  justify-self: start;
+}
+.j2k-options select:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: not-allowed;
+}
+.j2k-options > p {
+  grid-column: 1 / -1;
+  margin: 2px 0 6px;
+}
 .field.slider .value {
   text-align: right;
   color: var(--muted);

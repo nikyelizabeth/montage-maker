@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cleanJ2k, j2kOutputExt, j2kPixFmt, j2kSequenceName, j2kVideoFilter, J2K_DEFAULTS, type J2kOptions } from '../src/shared/jpeg2000'
+import { cleanJ2k, j2kOutputExt, j2kPixFmt, j2kSequenceName, j2kVideoFilter, J2K_DEFAULTS, j2kSizeRatio, scaleJ2kSize, type J2kOptions } from '../src/shared/jpeg2000'
 import {
   advancedExportFormats, DEFAULT_FORMAT, EXPORT_FORMATS, exportFormat, exportOutputExt, formatAvailability, formatBackends, hdrRefusal, j2kRequestProblem,
   offeredExportFormats, resolveExportFormatId, workflowCategory
@@ -18,6 +18,24 @@ import { DEFAULT_RENDER_SETTINGS } from '../src/shared/types'
 
 const J2K = exportFormat('j2k-master')
 const opts = (o: Partial<J2kOptions>): J2kOptions => ({ ...J2K_DEFAULTS, ...o })
+
+test('estimate (3514mb1a): quality and bit depth change the J2K size; sound and the default stay', () => {
+  assert.equal(j2kSizeRatio(J2K_DEFAULTS), 1, 'the estimate prior is 12-bit lossless')
+  assert.ok(j2kSizeRatio(opts({ mode: 'visually-lossless' })) < 1)
+  assert.ok(Math.abs(j2kSizeRatio(opts({ mode: 'visually-lossless' })) - 0.58) < 0.01, 'measured cp3: 103-105 MB vs 181 MB')
+  assert.ok(j2kSizeRatio(opts({ depth: 8 })) < j2kSizeRatio(J2K_DEFAULTS))
+  assert.ok(j2kSizeRatio(opts({ depth: 16 })) > 1)
+  assert.equal(j2kSizeRatio(opts({ colour: 'xyz', depth: 8 })), 1, 'X′Y′Z′ is always 12-bit')
+  // A fileSize-shaped estimate: 80 MB picture + 8 MB sound.
+  const s = { low: 60e6, mid: 88e6, high: 130e6, videoBytes: { low: 52e6, mid: 80e6, high: 122e6 }, audioBytes: 8e6, kind: 'content' as const }
+  assert.equal(scaleJ2kSize(s, 1), s)
+  const vl = scaleJ2kSize(s, j2kSizeRatio(opts({ mode: 'visually-lossless' })))
+  const b8 = scaleJ2kSize(s, j2kSizeRatio(opts({ depth: 8 })))
+  assert.ok(vl.mid < s.mid && b8.mid < s.mid && vl.low < s.low && vl.high < s.high)
+  assert.ok(Math.abs(vl.mid - (88e6 - 80e6 + 80e6 * 0.58)) < 1, 'only the picture part scales')
+  assert.equal(vl.audioBytes, 8e6)
+  assert.equal(vl.kind, 'content')
+})
 
 test('format entry: advanced-only, private-only, lossless-master category, FFV1 MOV intermediate; defaults untouched', () => {
   assert.equal(DEFAULT_FORMAT, 'mp4-h264')

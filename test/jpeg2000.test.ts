@@ -38,6 +38,12 @@ test('problems: XYZ is 12-bit only and never in a .jp2 (its header would say RGB
   assert.match(j2kProblem(opts({ colour: 'xyz', depth: 16, fileType: 'j2c' }))!, /12-bit/)
   assert.match(j2kProblem(opts({ colour: 'xyz', fileType: 'jp2' }))!, /\.j2c/)
   assert.equal(j2kProblem(opts({ colour: 'xyz', wrapper: 'mxf' })), null)
+  // 3514mb1a: one sentence, the same for either locked select of a sequence (the Advanced view shows it once).
+  const seq = j2kProblem(opts({ colour: 'xyz', depth: 16, fileType: 'jp2' }))!
+  assert.equal(seq, j2kProblem(opts({ colour: 'xyz', fileType: 'jp2' })))
+  assert.match(seq, /12-bit .*\.j2c/)
+  assert.equal(seq.split('. ').length, 1, 'one sentence')
+  assert.equal(j2kProblem(opts({ colour: 'xyz', wrapper: 'mxf', depth: 8 })), 'Cinema colour (X′Y′Z′) is always 12-bit.')
   assert.throws(() => j2kEncodeArgs(opts({ colour: 'xyz', depth: 8, fileType: 'j2c' })))
 })
 

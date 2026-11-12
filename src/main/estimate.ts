@@ -54,6 +54,7 @@ import { parseResolution } from '../shared/montage/layouts'
 import { audioSummary } from '../shared/audioQuality'
 import { exportAudio, exportRange, formatEncoderLabel, formatOf, hdrOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
 import type { RenderPart, RenderVersion } from '../shared/jobs'
+import { cleanJ2k, j2kSizeRatio, scaleJ2kSize } from '../shared/jpeg2000'
 import { hardwareKey, type BenchmarkResult, type Budget, type OutputQuality } from '../shared/perf'
 import type { Project } from '../shared/types'
 
@@ -354,7 +355,8 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     const { time, stages } = batchTime(w, machine, records, env)
     const usesGpu = w.finalEncoder !== 'x264'
     const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), usesGpu)
-    const size = fileSize(w, sizeF)
+    // JPEG 2000 master (3514mb1a): the prior is 12-bit lossless; the request's quality and bit depth scale the picture part.
+    const size = w.video === 'jpeg2000' ? scaleJ2kSize(fileSize(w, sizeF), j2kSizeRatio(cleanJ2k(snap.request?.j2k))) : fileSize(w, sizeF)
     const segF = factorFor(records, env, segBytesKey(w.segEncoder), freshSegmentBytes(w), w.segEncoder !== 'x264')
     spaceItems.push(batchSpace(w, size, segF, sizeF))
     const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)

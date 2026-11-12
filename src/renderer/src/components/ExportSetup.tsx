@@ -171,13 +171,14 @@ function J2kFields({ value, onChange }: { value: J2kOptions; onChange: (o: J2kOp
   const o = cleanJ2k(value)
   const set = (patch: Partial<J2kOptions>): void => onChange(cleanJ2k({ ...o, ...patch }))
   const xyz = o.colour === 'xyz'
-  const depthReason = xyz ? j2kProblem({ ...o, depth: 16 }) : null
-  const typeReason = xyz ? j2kProblem({ ...o, wrapper: 'sequence', fileType: 'jp2' }) : null
+  // One reason for both locked selects: j2kProblem's X′Y′Z′ text (the same sentence whichever rule trips).
+  const reason = xyz ? j2kProblem({ ...o, depth: 16 }) : null
   return (
     <div className="j2k-options" data-testid="j2k-options">
-      <div className="row">
+      <div className="field" data-testid="j2k-quality">
+        <span>Quality</span>
         <SegmentedControl<J2kMode>
-          label="JPEG 2000 quality"
+          label="Quality"
           value={o.mode}
           onChange={(mode) => set({ mode })}
           items={[
@@ -185,19 +186,22 @@ function J2kFields({ value, onChange }: { value: J2kOptions; onChange: (o: J2kOp
             { id: 'visually-lossless', label: 'Visually lossless', title: 'Irreversible 9/7 wavelet at a fixed high quality: about a third smaller' }
           ]}
         />
+      </div>
+      <div className="field" data-testid="j2k-save-as">
+        <span>Save as</span>
         <SegmentedControl<J2kWrapper>
-          label="JPEG 2000 file"
+          label="Save as"
           value={o.wrapper}
           onChange={(wrapper) => set({ wrapper })}
           items={[
             { id: 'sequence', label: 'Image sequence', title: 'A folder with one picture file per frame and a WAV sound file' },
-            { id: 'mxf', label: 'MXF', title: 'One MXF file holding the pictures and the sound (not a DCP or IMF package)' }
+            { id: 'mxf', label: 'MXF file', title: 'One MXF file holding the pictures and the sound (not a DCP or IMF package)' }
           ]}
         />
       </div>
         <label className="field">
           <span>Bit depth</span>
-          <select aria-label="Bit depth" value={o.depth} disabled={xyz} title={depthReason ?? 'Bits per colour channel'} onChange={(e) => set({ depth: Number(e.target.value) as J2kDepth })}>
+          <select aria-label="Bit depth" value={o.depth} disabled={xyz} aria-disabled={xyz || undefined} title={reason ?? 'Bits per colour channel'} onChange={(e) => set({ depth: Number(e.target.value) as J2kDepth })}>
             {([8, 10, 12, 16] as J2kDepth[]).map((d) => (
               <option key={d} value={d}>
                 {d}-bit
@@ -215,7 +219,7 @@ function J2kFields({ value, onChange }: { value: J2kOptions; onChange: (o: J2kOp
         {o.wrapper === 'sequence' && (
           <label className="field">
             <span>Picture files</span>
-            <select aria-label="Picture files" value={o.fileType} disabled={xyz} title={typeReason ?? '.jp2 opens in image apps; .j2c is the bare codestream'} onChange={(e) => set({ fileType: e.target.value as J2kFileType })}>
+            <select aria-label="Picture files" value={o.fileType} disabled={xyz} aria-disabled={xyz || undefined} title={reason ?? '.jp2 opens in image apps; .j2c is the bare codestream'} onChange={(e) => set({ fileType: e.target.value as J2kFileType })}>
               <option value="jp2">.jp2 (opens in image apps)</option>
               <option value="j2c">.j2c (codestream)</option>
             </select>
@@ -223,7 +227,7 @@ function J2kFields({ value, onChange }: { value: J2kOptions; onChange: (o: J2kOp
         )}
       {xyz && (
         <p className="muted small" data-testid="j2k-reason">
-          {depthReason} {o.wrapper === 'sequence' ? typeReason : ''}
+          {reason}
         </p>
       )}
     </div>
