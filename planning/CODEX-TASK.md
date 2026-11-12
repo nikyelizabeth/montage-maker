@@ -1,33 +1,28 @@
 ﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (see git log) 1.6.11 ux: UX-clip-alternates-b cp2 stacked-edge badge
-Done: cp1, cp2 (drawn, typecheck ok; no shot yet), cp4, cp5 (queued 3554ec1-UIREVIEW-UX-clip-alternates-b.md, which also holds cp3 harness check + shots + music cycling command)
-Next action: none in this task; remaining work lives in 3554ec1
-Failing: none (typecheck ok)
+Last commit: see git log (UIREVIEW-UX-clip-alternates-b)
+Done: cp1 shots (7 themes), cp2 Alt+] playing check 7/7, cp3 gap recorded, cp4 fix task 3554ec1a + review 3554ec1b queued
+Next action: none, task done (verdict FAIL, fix queued)
+Failing: none
 Files in progress (uncommitted): none of mine
 
-# Task
-
 Status: done
-Model: sonnet
-Id: UX-clip-alternates-b
+Model: opus
+Id: UIREVIEW-UX-clip-alternates-b
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: UX-clip-alternates
-Owns: src/renderer (clip alternates UI), src/shared/montage/alternates.ts, src/shared/montage/music*, test/, docs/help/video/clip-alternates.md
-Must-not-touch: native/ audio callback code
+Size: small
+Depends: UX-clip-alternates-b
+Owns: planning/reports/, docs/help/video/clip-alternates.md
+Must-not-touch: native/
 
 ## Goal
-Finish UX-clip-alternates (parent committed the model, ops, Alt+] / Alt+[ / pick-final commands, inspector group, timeline `[nâ–¤]` mark, help page, tests: planning/reports/UX-clip-alternates.md).
+Independent UI review of the clip-alternates stacked-edge badge (template planning/templates/UIREVIEW-TEMPLATE.md). Also does the harness work UX-clip-alternates-b left open.
 
 ## Checkpoints
-1. Music Studio and Music Video: alternates (vocal takes / music cues) on music clips: add `alts` to `MusicClip` reusing `alternates.ts` (`WithAlternates`), cycle/pick-final for the selected music piece, 'alternates' stays in `deriveRequires`. Done when: a test cycles a MusicClip's source and `deriveRequires` lists it.
-2. Stacked-edge badge: draw a small stacked-edge shape (not only the text mark) on the clip block in the timeline, using tokens. Done when: harness shot of a clip with 3 choices in Video, all themes spot-checked.
-3. Cycling during playback: in-app check that Alt+] while the transport plays switches the picture on the next frame without stopping playback. Done when: one harness check passes.
-4. Export parity: a test/export check that the exported clip uses the active choice (segmentGraph reads `sourceId`/`in`, no change expected). Done when: test passes.
-5. UIREVIEW-UX-clip-alternates-b queued after this file (template planning/templates/UIREVIEW-TEMPLATE.md).
+1. Harness shot of a Video clip with 3 choices (stacked edge + `[nÃ¢â€“Â¤]` mark), spot-checked in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast). Done when: shots in planning/app/shots and a difference table in the report.
+2. Harness check: Alt+] while the transport plays switches the picture on the next frame without stopping playback. Done when: one check passes.
+3. Music piece cycling: model exists (cycleMusicAlternate) but no UI/command is wired; wire a command in the registry for Music Studio / Music Video, or record the gap. Done when: command appears in Ctrl K or the gap is in the report.
+4. One fix round max (review-loop cap); the rest goes to queue-hold.
 
 ## Manager decisions already made
-- The clip's own fields hold the active choice; `alts` holds the others (ring). Preview/export need no change.
-- Pick-final drops the stack (undo restores it); no hidden history.
-- Shortcuts Alt+] / Alt+[ (local to the timeline); Pick final has no shortcut.
+- Stacked edge is drawn in TimelineView.tsx (drawTimelineRowBlocks) with readableInk, up to 2 offset edges.
