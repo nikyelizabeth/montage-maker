@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12T10:30 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp2 service relay (cp1 = c75b5732)
-Done: cp1 (native editor in mm-plugin-host, EditorMailbox control channel, stub editor), cp2 (protocol 16 pluginEditor request + event, SlotRunner relay, window-before-kill, host death -> closed/host-ended, src/shared/plugins/pluginEditorProtocol.ts)
-Next action: cp3 main wiring: storage APP_FILES 'plugineditors', real EditorSurface over the service relay (DIP<->physical via screen.dipToScreenRect), broker in index.ts (save before closeViews, closeAll on lock paths, displaysChanged, restore, slotsChanged), IPC plugin:editor:open|park|close|list + preload; tests.
+Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp3 main wiring (cp1 = c75b5732, cp2 = 52840a7d)
+Done: cp1 (native editor), cp2 (protocol 16 service relay), cp3 (storage 'plugineditors', serviceEditorSurface, createEditorController in src/main/pluginEditors.ts, relay hosts/pluginName/editor + events, audioPlaybackIpc setPluginEditorHooks/pluginEditorRelay, index.ts IPC plugin:editor:open|park|close|list|project, onViewsClosed -> closeAll, save before closeViews at shutdown/linger, display events, DELIVERY plugins:editors editor-only, preload plugins.editor*)
+Next action: cp4 renderer UI behind musicStudio: store/plugins.ts editors state (onEditors, editorProject(file) on project open/close/save-as), editor button in each plugin slot row + slot menu entry, "Plugin editors" list in the music dock (plugin, track, Show, Close), commands music.pluginEditorShow / Dock / Close in src/shared/commands.ts (command map + inventory regen), truthful refusal text.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty paths not mine: package.json, package-lock.json, planning/CURRENT-RULES.md, planning/roadmap/RELEASE-MAP.md, planning/app/shots/daw-e3b-*.png, Testing/, test/j2kProbe.scratch.test.ts, vendor/ffmpeg-public-safe/)
 

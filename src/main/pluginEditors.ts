@@ -1,14 +1,16 @@
 /**
  * DAW-E5 plugin editor broker (docs/spec/2026-11-05-plugin-host-design.md section 15). Main decides which editors are
  * open, where, and what is remembered; the native window itself belongs to the plugin host and is reached only through
- * an `EditorSurface` (service relay). The renderer never gets a handle. Not wired to IPC yet: the handlers land with the
- * native surface and the dock list (follow-up), so there is no unused channel.
+ * an `EditorSurface` (service relay). The renderer never gets a handle. DAW-E5a: `serviceEditorSurface` drives the host's
+ * native window through protocol 16; index.ts creates the broker and the `plugin:editor:*` IPC (editor window only).
  */
 import type { Area, Rect } from '../shared/workspace'
 import {
   EDITOR_DEFAULT_SIZE,
   EditorWindows,
+  editorKey,
   editorTitle,
+  parseEditorKey,
   parseEditorLayout,
   restorableEditors,
   serializeEditorLayout,
@@ -32,6 +34,61 @@ export const UNAVAILABLE_SURFACE: EditorSurface = {
   move: () => {},
   hide: () => {},
   close: () => {}
+}
+
+/** DAW-E5a: what the surface needs from the plugin slot relay (main/audioPluginSlots.ts PluginSlotRelay). */
+export interface EditorRelay {
+  /** The service runs this project slot now. */
+  hosts(chain: string, slotId: string): boolean
+  /** Plugin name of a running project slot (for the window title), or null. */
+  pluginName(chain: string, slotId: string): string | null
+  /** Sends a protocol 16 `pluginEditor` request for a running slot; false when it does not run or was refused. */
+  editor(chain: string, slotId: string, msg: { op: 'show' | 'move' | 'hide' | 'close'; x?: number; y?: number; w?: number; h?: number; title?: string; activate?: boolean }): Promise<boolean>
+}
+
+/** Electron DIP <-> physical screen pixels (Windows: screen.dipToScreenRect / screenToDipRect) and the display of a rect. */
+export interface PixelMapper {
+  toPhysical(r: Rect): Rect
+  toDip(r: Rect): Rect
+  displayOf(r: Rect): number | null
+}
+
+/** Relay chain id of an editor key's chain: the music track id, or "@master". */
+export const relayChain = (chain: EditorChain): string => (chain.kind === 'master' ? '@master' : chain.trackId)
+
+/** Editor key of a relay chain + slot id (null for ids that are not valid music ids). */
+export const keyOfRelay = (chain: string, slotId: string): EditorKey | null =>
+  editorKey(chain === '@master' ? { kind: 'master' } : { kind: 'track', trackId: chain }, slotId)
+
+const BOUND = 16384
+const toWire = (r: Rect): { x: number; y: number; w: number; h: number } => {
+  const c = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(Number.isFinite(v) ? v : 0)))
+  return { x: c(r.x, -100000, 100000), y: c(r.y, -100000, 100000), w: c(r.width, 0, BOUND), h: c(r.height, 0, BOUND) }
+}
+
+/**
+ * DAW-E5a: the real surface. Requests go to the slot's host through the audio service (fire and forget: the outcome comes
+ * back as a `pluginEditor` event -> broker.hostEvent). A slot that does not run is refused at once ("not-running").
+ */
+export function serviceEditorSurface(relay: () => EditorRelay | null, px: PixelMapper): EditorSurface {
+  const target = (key: EditorKey): { chain: string; slotId: string; r: EditorRelay } | null => {
+    const k = parseEditorKey(key)
+    const r = relay()
+    if (!k || !r) return null
+    const chain = relayChain(k.chain)
+    return r.hosts(chain, k.slotId) ? { chain, slotId: k.slotId, r } : null
+  }
+  return {
+    show: (key, bounds, title) => {
+      const t = target(key)
+      if (!t) return { ok: false, reason: 'not-running' }
+      void t.r.editor(t.chain, t.slotId, { op: 'show', ...toWire(px.toPhysical(bounds)), title, activate: true })
+      return { ok: true }
+    },
+    move: (key, bounds) => { const t = target(key); if (t) void t.r.editor(t.chain, t.slotId, { op: 'move', ...toWire(px.toPhysical(bounds)) }) },
+    hide: (key) => { const t = target(key); if (t) void t.r.editor(t.chain, t.slotId, { op: 'hide' }) },
+    close: (key) => { const t = target(key); if (t) void t.r.editor(t.chain, t.slotId, { op: 'close' }) }
+  }
 }
 
 export interface EditorSession {
@@ -142,9 +199,37 @@ export class PluginEditorBroker {
   async save(): Promise<boolean> {
     const s = this.deps.session()
     if (s.decoy || s.locked || !s.projectId || s.protectedProject !== false) return false
+    // Snapshot BEFORE the first await: shutdown calls save() and then closeViews() -> closeAll() synchronously.
+    const editors = this.open.snapshot()
+    const projectId = s.projectId
     const layout = parseEditorLayout(await this.deps.readFile())
-    await this.deps.writeFile(serializeEditorLayout(withProjectEditors(layout, s.projectId, this.open.snapshot())))
+    await this.deps.writeFile(serializeEditorLayout(withProjectEditors(layout, projectId, editors)))
     return true
+  }
+
+  /**
+   * DAW-E5a: an event from the host (via the service relay). Bounds are untrusted and already converted to DIP by the
+   * caller. Returns a user notice when the editor could not be shown, else null.
+   */
+  hostEvent(key: EditorKey, e: { kind: 'bounds' | 'closed' | 'unavailable'; state: string; reason?: string; rect?: Rect; displayId?: number | null }): string | null {
+    if (!this.open.get(key)) return null
+    if (e.kind === 'bounds') {
+      if (e.state === 'shown' && e.rect) this.hostMoved(key, e.rect, e.displayId ?? null)
+      return null
+    }
+    if (e.kind === 'closed') {
+      if (e.reason !== 'command') this.hostClosed(key) // user closed the window, the host ended or restarted: listed as parked
+      return null
+    }
+    this.hostClosed(key)
+    return e.reason === 'no-editor' ? 'This plugin has no editor window.'
+      : e.reason === 'not-running' ? 'The plugin is not running, so its editor cannot open.'
+      : 'The plugin editor could not be opened.'
+  }
+
+  /** The audio service restarted or stopped: every editor window went with its host; entries stay, parked. */
+  hostsLost(): void {
+    for (const e of this.open.snapshot()) this.open.park(e.key)
   }
 
   /**
@@ -176,3 +261,139 @@ export class PluginEditorBroker {
     return keys
   }
 }
+
+// ---- DAW-E5a: main wiring (Electron-free; index.ts supplies screen, storage, session and broadcast) -----------------------
+
+/** A validated `pluginEditor` event as the relay forwards it (physical rect). */
+export interface RelayEditorEvent { kind: 'bounds' | 'closed' | 'unavailable'; state: string; reason?: string; x?: number; y?: number; w?: number; h?: number }
+
+export interface EditorControllerDeps {
+  relay: () => EditorRelay | null
+  px: PixelMapper
+  session: () => EditorSession
+  areas: () => readonly Area[]
+  readFile: () => Promise<string | null>
+  writeFile: (text: string) => Promise<void>
+  /** Music Studio flag (or test hooks): the editor IPC refuses without it. */
+  musicStudio: () => boolean
+  /** Tells the editor window what is open now (keys, state, bounds only) and an optional notice. */
+  changed: (list: SavedEditor[], notice: { key: EditorKey; message: string } | null) => void
+}
+
+export type EditorReply = { ok: true } | { ok: false; reason: string }
+
+/** Track name for titles from the last synced music section (names only; the title rule decides whether they are used). */
+function trackNameOf(section: unknown, trackId: string): string | null {
+  const tracks = (section as { tracks?: unknown } | null)?.tracks
+  if (!Array.isArray(tracks)) return null
+  const t = tracks.find((x) => (x as { id?: unknown })?.id === trackId) as { name?: unknown } | undefined
+  return typeof t?.name === 'string' ? t.name : null
+}
+
+/** Project slots that exist in a section, by relay chain id ("@master" or the track id). */
+function sectionHas(section: unknown, chain: string, slotId: string): boolean {
+  const s = section as { tracks?: unknown; master?: unknown } | null
+  const slotsOf = (owner: unknown): unknown[] => { const p = (owner as { pluginSlots?: unknown } | null)?.pluginSlots; return Array.isArray(p) ? p : [] }
+  const owner = chain === '@master' ? s?.master : Array.isArray(s?.tracks) ? s.tracks.find((t) => (t as { id?: unknown })?.id === chain) : null
+  return slotsOf(owner).some((x) => (x as { id?: unknown })?.id === slotId)
+}
+
+/**
+ * DAW-E5a: the broker plus the IPC rules (`plugin:editor:open|park|close|list`, `project`), the relay hooks and the project
+ * switch. Keys are validated with parseEditorKey; refused without Music Studio, while locked (handled by the IPC wrapper
+ * too) and without a project.
+ */
+export function createEditorController(deps: EditorControllerDeps) {
+  const broker = new PluginEditorBroker({ surface: serviceEditorSurface(deps.relay, deps.px), session: deps.session, areas: deps.areas, readFile: deps.readFile, writeFile: deps.writeFile })
+  let section: unknown = null
+  let restorePending = false
+  const tell = (notice: { key: EditorKey; message: string } | null = null): void => deps.changed(broker.list(), notice)
+  const names = (key: EditorKey): { pluginName: string; trackName: string | null } => {
+    const k = parseEditorKey(key)
+    if (!k) return { pluginName: 'Plugin', trackName: null }
+    const chain = relayChain(k.chain)
+    return { pluginName: deps.relay()?.pluginName(chain, k.slotId) ?? 'Plugin', trackName: k.chain.kind === 'master' ? 'Master' : trackNameOf(section, k.chain.trackId) }
+  }
+  const gate = (keyRaw: unknown): { key: EditorKey } | { ok: false; reason: string } => {
+    if (!deps.musicStudio()) return { ok: false, reason: 'music-studio-off' }
+    if (typeof keyRaw !== 'string' || keyRaw.length > 200 || !parseEditorKey(keyRaw)) return { ok: false, reason: 'bad-key' }
+    return { key: keyRaw }
+  }
+  const NOTICE: Record<string, string> = {
+    'not-running': 'The plugin is not running, so its editor cannot open.',
+    locked: 'Montage Maker is locked.',
+    'no-project': 'Open a project first.'
+  }
+
+  return {
+    broker,
+    open(keyRaw: unknown): EditorReply {
+      const g = gate(keyRaw)
+      if (!('key' in g)) return g
+      const e = broker.list().find((x) => x.key === g.key)
+      const r = broker.show(g.key, names(g.key), e?.bounds, e?.displayId ?? null)
+      tell(r.ok ? null : { key: g.key, message: NOTICE[r.reason] ?? 'The plugin editor could not be opened.' })
+      return r.ok ? { ok: true } : { ok: false, reason: r.reason }
+    },
+    park(keyRaw: unknown): EditorReply {
+      const g = gate(keyRaw)
+      if (!('key' in g)) return g
+      const ok = broker.park(g.key)
+      tell()
+      return ok ? { ok: true } : { ok: false, reason: 'not-open' }
+    },
+    close(keyRaw: unknown): EditorReply {
+      const g = gate(keyRaw)
+      if (!('key' in g)) return g
+      const ok = broker.close(g.key)
+      tell()
+      return ok ? { ok: true } : { ok: false, reason: 'not-open' }
+    },
+    list(): SavedEditor[] {
+      return deps.musicStudio() ? broker.list() : []
+    },
+    /** Before the open project changes (open, new, close): saves this project's editors, closes them all. */
+    async leaveProject(): Promise<void> {
+      await broker.save().catch(() => false)
+      broker.closeAll()
+      section = null
+      tell()
+    },
+    /** After the open project changed: its saved editors come back on the next slot sync. */
+    enterProject(): void {
+      restorePending = true
+    },
+    /** Display added / removed / changed: every editor fitted again (parked too), shown ones moved. */
+    displaysChanged(): void {
+      if (broker.displaysChanged().length) tell()
+    },
+    /** Lock, logout, shutdown (onViewsClosed): every window closed, nothing written. */
+    closeAll(): void {
+      broker.closeAll()
+      restorePending = false
+      section = null
+    },
+    /** Relay hooks (audioPlaybackIpc setPluginEditorHooks). */
+    hooks: {
+      event: (chain: string, slotId: string, e: RelayEditorEvent): void => {
+        const key = keyOfRelay(chain, slotId)
+        if (!key) return
+        const rect = e.kind === 'bounds' && e.x !== undefined && e.y !== undefined && e.w !== undefined && e.h !== undefined
+          ? deps.px.toDip({ x: e.x, y: e.y, width: e.w, height: e.h }) : undefined
+        const notice = broker.hostEvent(key, { kind: e.kind, state: e.state, ...(e.reason ? { reason: e.reason } : {}), ...(rect ? { rect, displayId: deps.px.displayOf(rect) } : {}) })
+        tell(notice ? { key, message: notice } : null)
+      },
+      lost: (): void => { broker.hostsLost(); tell() },
+      synced: (s: unknown): void => {
+        section = s
+        const dropped = broker.slotsChanged((chain, slotId) => sectionHas(s, relayChain(chain), slotId))
+        if (restorePending) {
+          restorePending = false
+          const relay = deps.relay()
+          void broker.restore((chain, slotId) => !!relay?.hosts(relayChain(chain), slotId), names).then(() => tell())
+        } else if (dropped.length) tell()
+      }
+    }
+  }
+}
+export type EditorController = ReturnType<typeof createEditorController>

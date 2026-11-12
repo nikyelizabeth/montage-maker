@@ -718,7 +718,19 @@ const api = {
     /** DAW-E3a2: test hooks only (main refuses otherwise): kills a slot's plugin host for the in-app crash check. */
     testKillSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:testKill', chain, slotId),
     /** DAW-E3e test hook: live instrument + slot status for the in-app check (refused without test hooks). */
-    testInstrumentStatus: (): Promise<unknown> => ipcRenderer.invoke('plugins:slot:testStatus')
+    testInstrumentStatus: (): Promise<unknown> => ipcRenderer.invoke('plugins:slot:testStatus'),
+    /**
+     * DAW-E5a plugin editor windows (keys `pluginEditor:master:<slot>` / `pluginEditor:t.<track>:<slot>` only; the native
+     * window belongs to the plugin host, the window never gets a handle). open = show (detach), park = dock (hidden).
+     */
+    editorOpen: (key: string): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('plugin:editor:open', key),
+    editorPark: (key: string): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('plugin:editor:park', key),
+    editorClose: (key: string): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('plugin:editor:close', key),
+    editorList: (): Promise<unknown> => ipcRenderer.invoke('plugin:editor:list'),
+    /** The open project file (null = none / unsaved); main only uses files it opened or saved itself. */
+    editorProject: (file: string | null): Promise<unknown> => ipcRenderer.invoke('plugin:editor:project', file),
+    /** What is open now ({ list, notice }): after every change and every host event. */
+    onEditors: (cb: (v: unknown) => void): (() => void) => listen('plugins:editors', cb)
   },
 
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */

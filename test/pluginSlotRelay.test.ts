@@ -24,7 +24,7 @@ function fakeService() {
   const ev: ((e: AudioEvent) => void)[] = []
   const ready: ((r: boolean) => void)[] = []
   return {
-    sent, fire: (data: Record<string, unknown>) => ev.forEach((f) => f({ type: 'event', name: 'pluginSlot', data })), restart: () => ready.forEach((f) => f(true)),
+    sent, fire: (data: Record<string, unknown>, name: 'pluginSlot' | 'pluginEditor' = 'pluginSlot') => ev.forEach((f) => f({ type: 'event', name, data })), restart: () => ready.forEach((f) => f(true)),
     request: async (r: Record<string, unknown>): Promise<AudioReply> => {
       sent.push(r)
       return { type: 'reply', id: 1, ok: true, result: r['type'] === 'pluginSlotAdd' ? { accepted: true, epoch: ++epoch } : {} }
@@ -250,4 +250,29 @@ test('relay: events -> notices (crash toast once), stale epoch ignored, re-enabl
   await relay.sync(section([newSlot('s1', desc())]))
   assert.deepEqual(relay.runningKeys, [])
   assert.equal(svc.sent.at(-1)!['type'], 'pluginSlotRemove')
+})
+
+test('DAW-E5a relay: editor requests for running slots only (current epoch), editor events by project slot id, restart -> editors lost', async () => {
+  const svc = fakeService()
+  const events: { chain: string; slotId: string; kind: string }[] = []
+  let lost = 0
+  const relay = new PluginSlotRelay({
+    service: svc, hostContext: async () => ({ cache: cache(), ctx: open }), emit: () => {},
+    editorEvent: (chain, slotId, e) => events.push({ chain, slotId, kind: e.kind }), editorsLost: () => { lost++ },
+  })
+  await relay.sync(section([newSlot('s1', desc())]))
+  assert.equal(relay.hosts('t1', 's1'), true)
+  assert.equal(relay.hosts('t1', 'nope'), false)
+  assert.equal(relay.pluginName('t1', 's1'), 'Stub Gain')
+  assert.equal(await relay.editor('t1', 's1', { op: 'show', x: 10, y: 20, w: 0, h: 0, title: 'Stub Gain - t1' }), true)
+  assert.deepEqual(svc.sent.at(-1), { type: 'pluginEditor', track: 't1', slot: 0, epoch: 1, op: 'show', x: 10, y: 20, w: 0, h: 0, title: 'Stub Gain - t1' })
+  assert.equal(await relay.editor('t2', 's1', { op: 'hide' }), false, 'not running: nothing sent')
+  const closed = { track: 't1', slot: 0, kind: 'closed', state: 'closed', reason: 'host-ended' }
+  svc.fire({ ...closed, epoch: 7 }, 'pluginEditor')
+  svc.fire({ ...closed, epoch: 1, reason: 'C:\\x.vst3' }, 'pluginEditor')
+  assert.equal(events.length, 0, 'other epoch / invalid reason ignored')
+  svc.fire({ ...closed, epoch: 1 }, 'pluginEditor')
+  assert.deepEqual(events, [{ chain: 't1', slotId: 's1', kind: 'closed' }])
+  svc.restart()
+  assert.equal(lost, 1, 'service restart: every editor went with its host')
 })

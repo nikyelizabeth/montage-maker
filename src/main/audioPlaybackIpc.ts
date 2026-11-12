@@ -42,6 +42,7 @@ import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, plug
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
+import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
 import { pluginHostContext } from './pluginScanIpc'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
@@ -136,7 +137,11 @@ function playback(): { s: PlaybackSession } | { error: string } {
     session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG, srcQuality: getLiveSrcQuality }), resolveMedia)
     // DAW-E3a2: hosted plugin slots follow each synced section; notices (ids, plugin names, fixed texts) go to the editor only.
     const staging = pluginSlotStaging() // DAW-E3d: sandboxed slots run from a staged copy
-    pluginSlots = new PluginSlotRelay({ service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n), ...(staging ? { stager: fileSlotStager(staging.root, staging.hostExe) } : {}) })
+    pluginSlots = new PluginSlotRelay({
+      service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n), ...(staging ? { stager: fileSlotStager(staging.root, staging.hostExe) } : {}),
+      editorEvent: (chain, slotId, e) => editorHooks?.event(chain, slotId, e), // DAW-E5a
+      editorsLost: () => editorHooks?.lost()
+    })
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
@@ -181,8 +186,22 @@ export const midiCaptureSources = {
   section: (): MusicSection | null => lastSyncedSection
 }
 
+/** DAW-E5a: plugin editor hooks (index.ts wires the PluginEditorBroker). Ids and validated events only. */
+export interface PluginEditorHooks {
+  event(chain: string, slotId: string, e: PluginEditorEvent): void
+  /** The service or the session went: every editor window went with its host. */
+  lost(): void
+  /** The section's plugin slots were synced to the service (restore / dropped slots). */
+  synced(section: MusicSection): void
+}
+let editorHooks: PluginEditorHooks | null = null
+export const setPluginEditorHooks = (h: PluginEditorHooks): void => { editorHooks = h }
+/** The current session's slot relay, or null (never creates the session or starts the service). */
+export const pluginEditorRelay = (): PluginSlotRelay | null => pluginSlots
+
 /** Lock, logout, quit: drop the session (the service itself is stopped by `stopAudioService`). */
 export function resetPlayback(): void {
+  if (pluginSlots) editorHooks?.lost() // DAW-E5a
   void live?.stop()
   live = null
   liveSection = null
@@ -613,6 +632,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const res = await s.sync(m.section, refs, metronome)
     // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
     if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
+    if (res.ok && pluginSlots) editorHooks?.synced(m.section) // DAW-E5a: restore saved editors / close removed slots' editors
     if (res.ok && resumeAt !== null && live && liveSection && instrumentsOn()) {
       const resumed = await locateWithInstruments(s, { live, section: liveSection }, { action: 'locate', position: resumeAt } as TransportAction & { action: 'locate' })
       if (!resumed.ok) broadcast('audio:instrument:notice', { message: resumed.error })

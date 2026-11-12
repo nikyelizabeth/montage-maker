@@ -8,6 +8,7 @@
 import { INSTRUMENT_SLOT, validatePluginSlotEvent, type PluginSlotState } from '../shared/plugins/pluginSlotProtocol'
 import { STATE_NOT_RESTORED_NOTICE, decodeBase64 } from '../shared/plugins/pluginState'
 import { StateAssembler, stateChunks, validatePluginStateEvent, type PluginStateEvent } from '../shared/plugins/pluginStateProtocol'
+import { validatePluginEditorEvent, type PluginEditorEvent, type PluginEditorOp } from '../shared/plugins/pluginEditorProtocol'
 import { hostedSlots, installedPlugins, planSlot, slotStateText, type HostedSlot, type SlotPlanContext } from '../shared/plugins/slotPlan'
 import type { ScanCache } from '../shared/plugins/scan'
 import type { AudioService } from './audioService'
@@ -41,6 +42,10 @@ export interface RelayDeps {
   emit: (n: PluginSlotNotice) => void
   /** DAW-E3d: stages sandboxed slots (host + plugin copy the LPAC can read). Missing = sandboxed slots are refused. */
   stager?: SlotStager
+  /** DAW-E5a: a validated `pluginEditor` event of a slot this relay runs (current epoch only), by project slot id. */
+  editorEvent?: (chain: string, slotId: string, e: PluginEditorEvent) => void
+  /** DAW-E5a: the service restarted: every editor window went with its host. */
+  editorsLost?: () => void
 }
 
 /**
@@ -136,12 +141,45 @@ export class PluginSlotRelay {
       if (!restarted) return
       this.needSweep = true // the old service's stages (its hosts died with its job objects)
       this.running.clear()
+      this.deps.editorsLost?.() // DAW-E5a
       if (this.last) void this.sync(this.last)
     })
     deps.service.addEventListener((e) => {
       if (e.name === 'pluginSlot') this.onEvent(e.data)
       else if (e.name === 'pluginState') this.onStateEvent(e.data)
+      else if (e.name === 'pluginEditor') this.onEditorEvent(e.data)
     })
+  }
+
+  // ---- DAW-E5a plugin editor (protocol 16, design section 15) ----
+  /** The service runs this project slot (an editor can only be shown for a running slot). */
+  hosts(chain: string, slotId: string): boolean {
+    for (const [k, r] of this.running) if (r.slotId === slotId && splitKey(k)[0] === chain) return true
+    return false
+  }
+
+  /** Plugin name of a running project slot (editor window title), or null. */
+  pluginName(chain: string, slotId: string): string | null {
+    for (const [k, r] of this.running) if (r.slotId === slotId && splitKey(k)[0] === chain) return r.name
+    return null
+  }
+
+  /** Sends an editor request for a running slot (ids only; bounds in physical pixels). False when not running / refused. */
+  async editor(chain: string, slotId: string, msg: { op: PluginEditorOp; x?: number; y?: number; w?: number; h?: number; title?: string; activate?: boolean }): Promise<boolean> {
+    for (const [k, r] of this.running) {
+      if (r.slotId !== slotId || splitKey(k)[0] !== chain) continue
+      const reply = await this.deps.service.request({ type: 'pluginEditor', track: chain, slot: splitKey(k)[1], epoch: r.epoch, ...msg } as never)
+      return reply.ok
+    }
+    return false
+  }
+
+  private onEditorEvent(data: unknown): void {
+    const v = validatePluginEditorEvent(data)
+    if (!v.ok) return
+    const r = this.running.get(keyOf(v.value.track, v.value.slot))
+    if (!r || v.value.epoch !== r.epoch) return // a replaced or removed slot's late event
+    this.deps.editorEvent?.(v.value.track, r.slotId, v.value)
   }
 
   /**
