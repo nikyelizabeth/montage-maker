@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-11T23:59 by claude-opus)
-Last commit: (this commit) DAW-E2c cp4 stubs + cp5 help/harness/report, after e4410a9f cp1-3
-Done: cp1, cp2, cp3, cp4 (stubs measured; real plugins -> 3520d), cp5
+﻿## STATE (updated 2026-11-12T00:20 by claude-opus)
+Last commit: (this commit) fix runner autocheck typecheck (test/pluginScanRunner.test.ts:137 container string|null), after 819fab87
+Done: cp1, cp2, cp3, cp4 (stubs measured; real plugins -> 3520d), cp5, autocheck fix (typecheck ok, pluginScanRunner 17/17)
 Next action: none in this task; follow-ups queued: 3520c1-UIREVIEW-DAW-E2c, 3520d-DAW-E2c2-trusted-scan-real-plugins (needs manager-scheduled MM_REAL_PLUGIN_TESTS=1 run)
 Failing: none
 Files in progress (uncommitted): none (test/fixtures/ui-feature-inventory.json was dirty on entry, not mine, not committed)
@@ -8,7 +8,7 @@ Files in progress (uncommitted): none (test/fixtures/ui-feature-inventory.json w
 # Task
 
 Status: done
-Output: e4410a9f + final DAW-E2c commit
+Output: e4410a9f, 819fab87, autocheck fix commit
 Model: opus
 Agents: claude-opus
 Id: DAW-E2c-trusted-scan
@@ -37,3 +37,8 @@ DAW-E2b moved every plugin scan into the RH-2 sandbox (threat model 5.2). Measur
 - Per-scan random container names (`MontageMirage.Scan.<32 hex>`), remembered in `<userData>\plugin-scan\containers.json` before launch, swept after each pass.
 - Staging under `<userData>\plugin-scan\<random>`, 512 MB / 10 000 files / depth 16, links refused, removed after each scan and swept at the next pass.
 - Commit rule: "1.6.11 plugins: DAW-E2c ... (claude-opus)" with Co-Authored-By line.
+
+
+## Runner automatic check FAILED (2026-11-11T22:31:25)
+After commit(s) b933431..819fab8: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261111-223124.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

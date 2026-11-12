@@ -134,7 +134,7 @@ test('sandboxed scan: plugin and scanner copied into a fresh stage under the sta
   const s = seen('Staged.vst3')
   assert.ok(s.scannerStaged && s.pluginInStage, 'launcher got the staged copies, not the original')
   assert.equal(path.dirname(s.stage), sbRoot, 'stage folder lives under the Mirage-owned staging root')
-  assert.match(s.container, /^MontageMirage\.Scan\.[0-9a-f]{32}$/)
+  assert.match(s.container ?? '', /^MontageMirage\.Scan\.[0-9a-f]{32}$/)
   assert.deepEqual(stageDirs(), [], 'stage removed after the scan')
   // Bundle folders are copied whole; a second scan of the same file gets a NEW container name (never reused).
   const bundle = path.join(plugins, 'Bun.vst3')

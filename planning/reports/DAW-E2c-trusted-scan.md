@@ -19,7 +19,8 @@ Touched modules: native scanner (`native/audio-service/src/PluginScanner.cpp`), 
 
 ## Commits
 - e4410a9f — cp1-3 (design, review, native mode, main/IPC/UI, tests)
-- final commit — cp4 matrix rows, cp5 help + harness + report (this commit; sha in CODEX-LOG/git log)
+- 819fab87 — cp4 matrix rows, cp5 help + harness + report
+- autocheck fix (2026-11-12) — runner typecheck failed after 819fab87: `test/pluginScanRunner.test.ts(137,16): error TS2345: Argument of type 'string | null' is not assignable to parameter of type 'string'`; fixed with `s.container ?? ''` (test-only). `npm run typecheck` clean; `pluginScanRunner.test.ts` tests 17, pass 17, fail 0.
 
 ## Tests (real output)
 - `npm run typecheck`: ok (no errors).
