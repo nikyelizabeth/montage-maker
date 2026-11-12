@@ -5,6 +5,7 @@
 // The audio itself is proven by test/native/pluginEngineNative.test.ts. Skipped when the binaries are not built.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
@@ -260,6 +261,110 @@ test('plugin instrument slot in the real service: live ready + crash, offline re
     await waitFor('instrument removed', (e) => e.slot === -1 && e.state === 'removed')
   } finally {
     await svc.stop()
+  }
+})
+
+// DAW-E3d: SANDBOXED slots (LPAC) through the real service. The stubs are first copied outside the build folder (like a
+// plugin in Common Files), staged by main's real stager (host + plugin copy under <root>\<16 hex>), and the service grants
+// the container read+execute on that stage only and hash-checks the staged host. Covers: unstaged path refused, tampered
+// host copy -> refused launch-failed with detail host-hash, effect ready -> crash -> restarted + forced bypass, instrument
+// slot -1 ready, remove -> stage folder deleted by the service.
+test('DAW-E3d: sandboxed slots run from a staged copy (effect + instrument), hash check, crash, stage removed', { skip: skipInst, timeout: 120000 }, async () => {
+  const { fileSlotStager } = await import('../../src/main/audioPluginSlots')
+  const { newScanContainerName, rememberContainer, sweepContainers } = await import('../../src/main/pluginScanner')
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-e3d-'))
+  const root = path.join(tmp, 'plugin-slots')
+  fs.mkdirSync(root)
+  const plugins = path.join(tmp, 'Common Files', 'VST3')
+  const gain = path.join(plugins, 'MirageStubGain.vst3')
+  const inst = path.join(plugins, 'MirageStubInstrument.vst3')
+  fs.cpSync(stub, gain, { recursive: true, preserveTimestamps: true })
+  fs.cpSync(instStub, inst, { recursive: true, preserveTimestamps: true })
+  const stager = fileSlotStager(root, path.join(build, 'Release', 'mm-plugin-host.exe'))
+  const container = newScanContainerName() // the scanner's cleanup tool removes MontageMirage.Scan.* profiles only
+  const scanRoot = path.join(tmp, 'plugin-scan')
+  fs.mkdirSync(scanRoot)
+  await rememberContainer(scanRoot, container)
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks', '--plugin-stage-root', root], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const events: PluginSlotEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name !== 'pluginSlot') return
+    const v = validatePluginSlotEvent(e.data)
+    assert.ok(v.ok, `event passes the strict schema: ${JSON.stringify(e.data)}`)
+    if (v.ok) events.push(v.value)
+  })
+  const waitFor = async (what: string, pred: (e: PluginSlotEvent) => boolean, ms = 20000): Promise<PluginSlotEvent> => {
+    const until = Date.now() + ms
+    for (;;) {
+      const hit = events.find(pred)
+      if (hit) return hit
+      if (Date.now() > until) throw new Error(`timed out waiting for ${what}; events: ${JSON.stringify(events)}`)
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+  const gone = async (dir: string, ms = 15000): Promise<boolean> => {
+    const until = Date.now() + ms
+    while (fs.existsSync(dir)) { if (Date.now() > until) return false; await new Promise((r) => setTimeout(r, 100)) }
+    return true
+  }
+  const stamp = (bundle: string) => { const s = fs.statSync(path.join(bundle, 'Contents', 'x86_64-win', path.basename(bundle))); return { size: s.size, mtimeMs: Math.round(s.mtimeMs) } }
+  const add = (slot: number, p: string, bundle: string) => svc.request({
+    type: 'pluginSlotAdd', track: 'a', slot, path: p, uid: '-', trusted: false, container, memoryLimitMb: 1024,
+    protectedProfile: false, ...stamp(bundle), bypass: false, mix: 1,
+  } as never)
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a']) })).ok)
+    assert.ok((await svc.request({ type: 'transport', action: 'play' })).ok)
+
+    // not staged: the plugin's own folder is never granted to a container
+    const unstaged = await add(0, gain, gain)
+    assert.ok(!unstaged.ok && /stage/.test(unstaged.error), JSON.stringify(unstaged))
+
+    // tampered staged host: accepted, then refused at launch with a diagnosable fixed detail (no path)
+    const bad = await stager.stage(gain)
+    assert.ok(bad.ok)
+    fs.appendFileSync(path.join(bad.dir, 'mm-plugin-host.exe'), Buffer.from([0]))
+    const r0 = await add(0, bad.plugin, gain)
+    assert.ok(r0.ok, JSON.stringify(r0))
+    const refused = await waitFor('refused (hash)', (e) => e.state === 'refused')
+    assert.equal(refused.reason, 'launch-failed')
+    assert.equal(refused.detail, 'host-hash')
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'a', slot: 0 })).ok)
+    assert.ok(await gone(bad.dir), 'the service deletes a refused slot\'s stage too')
+
+    // effect: staged -> ready inside the LPAC
+    const s = await stager.stage(gain)
+    assert.ok(s.ok)
+    assert.ok(s.dir.startsWith(root) && /^[0-9a-f]{16}$/.test(path.basename(s.dir)))
+    assert.ok(fs.existsSync(path.join(s.dir, 'mm-plugin-host.exe')))
+    const r = await add(0, s.plugin, gain)
+    assert.ok(r.ok, JSON.stringify(r))
+    const ready = await waitFor('ready (sandboxed effect)', (e) => e.state === 'ready' && e.slot === 0 && e.epoch > refused.epoch)
+    assert.equal(ready.latency, 512)
+    // crash -> restarted from the same stage (host re-hashed) with forced bypass
+    assert.ok((await svc.request({ type: 'pluginSlotKill', track: 'a', slot: 0 })).ok)
+    await waitFor('crashed', (e) => e.state === 'crashed' && e.epoch === ready.epoch)
+    const restarted = await waitFor('restarted', (e) => e.state === 'restarted' && e.epoch === ready.epoch)
+    assert.equal(restarted.forcedBypass, true)
+
+    // instrument slot -1, sandboxed
+    const si = await stager.stage(inst)
+    assert.ok(si.ok)
+    assert.ok((await add(-1, si.plugin, inst)).ok)
+    await waitFor('ready (sandboxed instrument)', (e) => e.state === 'ready' && e.slot === -1)
+
+    // remove -> the service deletes the stage folders once the hosts are gone
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'a', slot: 0 })).ok)
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'a', slot: -1 })).ok)
+    assert.ok(await gone(s.dir), 'effect stage removed')
+    assert.ok(await gone(si.dir), 'instrument stage removed')
+    assert.ok(fs.existsSync(gain), 'the original plugin is untouched')
+  } finally {
+    await svc.stop()
+    await sweepContainers({ launcher: { command: path.join(build, 'Release', 'mm-plugin-scanner.exe'), args: [] }, scannerExe: path.join(build, 'Release', 'mm-plugin-scanner.exe'), stagingRoot: scanRoot }).catch(() => undefined)
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 })
 

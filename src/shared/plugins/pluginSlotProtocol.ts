@@ -94,6 +94,12 @@ export const PLUGIN_SLOT_STATES: readonly PluginSlotState[] = ['pending', 'start
 /** Fixed reason names the service may send (HostState names + "restart limit"); anything else is refused. */
 export const PLUGIN_SLOT_REASONS = ['load-failed', 'layout-refused', 'bad-region', 'bad-args', 'launch-failed', 'timeout', 'crashed', 'hung', 'stopped', 'restart limit'] as const
 export type PluginSlotReason = (typeof PLUGIN_SLOT_REASONS)[number]
+/**
+ * DAW-E3d: why a host launch failed (reason 'launch-failed' / 'bad-args'), classified by the service from its own error
+ * text into one of these fixed tokens (never a path or Windows message). An unknown token from a newer service = 'other'.
+ */
+export const PLUGIN_SLOT_DETAILS = ['host-hash', 'host-missing', 'sandbox-profile', 'access-denied', 'stage', 'memory', 'other'] as const
+export type PluginSlotDetail = (typeof PLUGIN_SLOT_DETAILS)[number]
 
 /**
  * `pluginSlot` event / `pluginSlotStatus` entry. `latency` = slot latency in samples (effect: 2 x block + the plugin's own;
@@ -105,6 +111,7 @@ export interface PluginSlotEvent {
   epoch: number
   state: PluginSlotState
   reason?: PluginSlotReason
+  detail?: PluginSlotDetail
   latency: number
   crashes: number
   restarts: number
@@ -113,7 +120,7 @@ export interface PluginSlotEvent {
   forcedBypass: boolean
 }
 
-const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass'])
+const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass'])
 
 /** Strict check of what the service reports (unknown keys, states or reasons refused). */
 export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSlotEvent } | { ok: false; error: string } {
@@ -128,5 +135,8 @@ export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSl
   if (!whole(o['latency'], 0, 2 ** 20)) return bad('bad latency')
   for (const k of ['crashes', 'restarts', 'hostLate', 'sanitised']) if (!whole(o[k], 0, Number.MAX_SAFE_INTEGER)) return bad(`bad ${k}`)
   if (typeof o['forcedBypass'] !== 'boolean') return bad('bad bypass flag')
-  return { ok: true, value: o as unknown as PluginSlotEvent }
+  if (o['detail'] !== undefined && (typeof o['detail'] !== 'string' || o['detail'].length > 32)) return bad('bad detail')
+  const value = { ...o } as unknown as PluginSlotEvent
+  if (value.detail !== undefined && !(PLUGIN_SLOT_DETAILS as readonly string[]).includes(value.detail)) value.detail = 'other'
+  return { ok: true, value }
 }

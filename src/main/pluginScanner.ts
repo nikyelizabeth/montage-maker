@@ -151,7 +151,7 @@ export const isScanContainerName = (n: unknown): n is string => typeof n === 'st
 /** Random per scan (never derived from the plugin): a retry can never reuse an old profile, two scans never share a SID. */
 export const newScanContainerName = (): string => `MontageMirage.Scan.${randomBytes(16).toString('hex')}`
 
-const removeStage = (dir: string): Promise<void> => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {})
+export const removeStage = (dir: string): Promise<void> => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {})
 
 /** Creates the staging root if needed; refuses one that is a link/junction (the launcher re-checks each stage folder). */
 export async function prepareStagingRoot(root: string): Promise<void> {
@@ -173,18 +173,19 @@ export async function sweepStages(root: string): Promise<number> {
   return n
 }
 
-export type Staged = { ok: true; dir: string; plugin: string } | { ok: false; outcome: ScanOutcome }
+export type Staged = { ok: true; dir: string; plugin: string; bytes: number } | { ok: false; outcome: ScanOutcome }
 
 /**
  * Copies the scanner and the plugin file or bundle into a new random folder under `root`. Never follows links: a link or
  * junction anywhere in a bundle refuses it ('unsafe-bundle'); more than `maxBytes`/`maxFiles` refuses it ('too-large').
  * Nothing is launched for a refused plugin and its stage folder is removed.
+ * DAW-E3d: hosted slots reuse it with the plugin host instead of the scanner (`exeName` = the copy's file name).
  */
-export async function stagePlugin(root: string, scannerExe: string, pluginPath: string, caps: StageCaps = { maxBytes: MAX_STAGE_BYTES, maxFiles: MAX_STAGE_FILES }): Promise<Staged> {
+export async function stagePlugin(root: string, scannerExe: string, pluginPath: string, caps: StageCaps = { maxBytes: MAX_STAGE_BYTES, maxFiles: MAX_STAGE_FILES }, exeName = SCANNER_EXE): Promise<Staged> {
   const dir = path.join(root, randomBytes(8).toString('hex'))
   await mkdir(dir) // throws if it exists: a stage folder is never reused
   try {
-    await copyFile(scannerExe, path.join(dir, SCANNER_EXE))
+    await copyFile(scannerExe, path.join(dir, exeName))
   } catch (e) {
     await removeStage(dir)
     throw new ScannerUnavailableError(`copying the scanner failed (${(e as NodeJS.ErrnoException).code ?? 'error'})`)
@@ -219,7 +220,7 @@ export async function stagePlugin(root: string, scannerExe: string, pluginPath: 
     refused = { kind: 'sandbox-refused', detail: `could not copy the plugin for scanning (${(e as NodeJS.ErrnoException).code ?? 'error'})` }
   }
   if (refused) { await removeStage(dir); return { ok: false, outcome: refused } }
-  return { ok: true, dir, plugin: path.join(dir, name) }
+  return { ok: true, dir, plugin: path.join(dir, name), bytes }
 }
 
 // containers.json: every scan container name, written BEFORE its launch, so a profile left by a killed launcher or a

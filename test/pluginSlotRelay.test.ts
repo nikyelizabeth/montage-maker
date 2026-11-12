@@ -3,9 +3,10 @@
 // stale-epoch events ignored, crash notice, re-enable, resync after a service restart.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PluginSlotRelay, type PluginSlotNotice } from '../src/main/audioPluginSlots'
+import { PluginSlotRelay, type PluginSlotNotice, type SlotStager } from '../src/main/audioPluginSlots'
+import { validatePluginSlotEvent } from '../src/shared/plugins/pluginSlotProtocol'
 import { newSlot } from '../src/shared/plugins/pluginState'
-import { planSlot, type SlotPlanContext } from '../src/shared/plugins/slotPlan'
+import { planSlot, slotDetailText, slotStateText, type SlotPlanContext } from '../src/shared/plugins/slotPlan'
 import type { PluginDescription, ScanCache } from '../src/shared/plugins/scan'
 import type { AudioEvent, AudioReply } from '../src/shared/audioProtocol'
 
@@ -117,6 +118,104 @@ test('DAW-E3b: attachSamplers sends a hosted-instrument track as plugin: true (n
   }, loaded)
   assert.ok(r.ok)
   assert.deepEqual(r.ok && r.tracks, [{ id: 't1', track: 1, plugin: true }, { id: 't2', track: 2 }])
+})
+
+test('DAW-E3d: sandboxed slots are staged (sweep first, staged path sent), refused stages discarded, unknown outcome kept, remove released', async () => {
+  const log: string[] = []
+  const stager: SlotStager = {
+    sweep: async () => { log.push('sweep') },
+    stage: async (p) => { log.push(`stage ${p}`); return p.includes('Big') ? { ok: false, why: 'too-large' } : { ok: true, dir: `S:\\slots\\${log.length.toString(16).padStart(16, '0')}`, plugin: `S:\\slots\\${log.length.toString(16).padStart(16, '0')}\\Stub.vst3` } },
+    discard: async (d) => { log.push(`discard ${d}`) },
+    released: (d) => { log.push(`released ${d}`) },
+  }
+  const svc = fakeService()
+  let answer: AudioReply | null = null
+  const request = svc.request
+  svc.request = async (r) => { if (answer && r['type'] === 'pluginSlotAdd') { svc.sent.push(r); return answer } return request(r) }
+  const notices: PluginSlotNotice[] = []
+  const sandboxed = cache({ trustedScan: undefined })
+  const relay = new PluginSlotRelay({ service: svc, hostContext: async () => ({ cache: sandboxed, ctx: open }), emit: (n) => notices.push(n), stager })
+  await relay.sync(section([newSlot('s1', desc())]))
+  assert.deepEqual(log.slice(0, 2), ['sweep', 'stage C:\\VST3\\Stub.vst3'], 'swept once before the first add, then staged from the scan path')
+  const add = svc.sent.find((r) => r['type'] === 'pluginSlotAdd')!
+  assert.match(String(add['path']), /^S:\\slots\\[0-9a-f]{16}\\Stub\.vst3$/)
+  assert.equal(add['trusted'], false)
+  assert.equal(add['size'], 1234, 'size/mtime stay the scan record (the copy keeps the mtime; the service re-checks it)')
+  // remove -> the service owns and deletes the stage; main only releases its budget
+  await relay.sync(section([]))
+  assert.ok(log.some((l) => l.startsWith('released S:\\slots\\')))
+  assert.equal(log.filter((l) => l === 'sweep').length, 1, 'no sweep while the same service runs')
+  // explicit refusal -> discarded; timeout -> kept (the service may own it)
+  answer = { type: 'reply', id: 1, ok: false, error: 'plugin stage refused: name' }
+  await relay.sync(section([newSlot('s2', desc())]))
+  assert.ok(log.at(-1)!.startsWith('discard S:\\slots\\'))
+  assert.match(notices.at(-1)!.message ?? '', /could not start/)
+  answer = { type: 'reply', id: 1, ok: false, error: 'timeout' }
+  const before = log.length
+  await relay.sync(section([newSlot('s3', desc())]))
+  assert.ok(!log.slice(before).some((l) => l.startsWith('discard')), 'unknown outcome: not deleted by main')
+  // a copy refused by the caps: plain words, nothing sent
+  answer = null
+  const sent = svc.sent.length
+  const big = cache({ trustedScan: undefined, displayPath: 'C:\\VST3\\Big.vst3' })
+  const relay2 = new PluginSlotRelay({ service: svc, hostContext: async () => ({ cache: big, ctx: open }), emit: (n) => notices.push(n), stager })
+  await relay2.sync(section([newSlot('s4', desc())]))
+  assert.equal(svc.sent.length, sent)
+  assert.match(notices.at(-1)!.message ?? '', /too large to copy into the plugin sandbox\. Audio passes through\./)
+  // service restart -> swept again before re-adding
+  svc.restart()
+  await new Promise((r) => setTimeout(r, 10))
+  assert.equal(log.filter((l) => l === 'sweep').length, 4, 'relay 1 first add, relay 2 first add, then both again after the restart')
+  // no stager -> a sandboxed slot is refused with plain words, never launched unstaged
+  const relay3 = new PluginSlotRelay({ service: fakeService(), hostContext: async () => ({ cache: sandboxed, ctx: open }), emit: (n) => notices.push(n) })
+  await relay3.sync(section([newSlot('s5', desc())]))
+  assert.match(notices.at(-1)!.message ?? '', /plugin sandbox is not available/)
+})
+
+test('DAW-E3d: fileSlotStager copies host + plugin into <root>\\<16 hex>, keeps the mtime, enforces the total budget, sweeps', async () => {
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const { fileSlotStager } = await import('../src/main/audioPluginSlots')
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-e3d-stager-'))
+  try {
+    const host = path.join(tmp, 'host.exe')
+    fs.writeFileSync(host, 'HOST')
+    const plugin = path.join(tmp, 'Fx.vst3')
+    fs.writeFileSync(plugin, Buffer.alloc(100))
+    fs.utimesSync(plugin, new Date(1700000000000), new Date(1700000000000))
+    const root = path.join(tmp, 'plugin-slots')
+    const st = fileSlotStager(root, host, 150)
+    const a = await st.stage(plugin)
+    assert.ok(a.ok)
+    assert.match(path.basename(a.dir), /^[0-9a-f]{16}$/)
+    assert.equal(fs.readFileSync(path.join(a.dir, 'mm-plugin-host.exe'), 'utf8'), 'HOST')
+    assert.equal(Math.round(fs.statSync(a.plugin).mtimeMs), 1700000000000, 'the copy keeps the mtime the service re-checks')
+    const b = await st.stage(plugin)
+    assert.deepEqual(b, { ok: false, why: 'budget' })
+    assert.equal(fs.readdirSync(root).length, 1, 'the over-budget copy is removed')
+    st.released(a.dir)
+    assert.ok((await st.stage(plugin)).ok, 'a released stage frees its budget')
+    await st.sweep()
+    assert.deepEqual(fs.readdirSync(root), [])
+    const missing = fileSlotStager(root, path.join(tmp, 'nope.exe'))
+    assert.deepEqual(await missing.stage(plugin), { ok: false, why: 'host-missing' })
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
+test('DAW-E3d: launch detail token -> plain words; unknown token from a newer service -> other; never a path', () => {
+  const base = { track: 't1', slot: 0, epoch: 1, state: 'refused', reason: 'launch-failed', latency: 0, crashes: 0, restarts: 0, hostLate: 0, sanitised: 0, forcedBypass: false }
+  const v = validatePluginSlotEvent({ ...base, detail: 'host-hash' })
+  assert.ok(v.ok && v.value.detail === 'host-hash')
+  const u = validatePluginSlotEvent({ ...base, detail: 'brand-new' })
+  assert.ok(u.ok && u.value.detail === 'other')
+  assert.ok(!validatePluginSlotEvent({ ...base, detail: 'C:\\Users\\x\\AppData\\Roaming\\Mirage\\plugin-slots\\x' }).ok, 'long text refused')
+  assert.ok(!validatePluginSlotEvent({ ...base, detail: 5 }).ok)
+  assert.equal(slotStateText('Stub', 'refused', 'launch-failed', false, false, 'host-hash'), 'Stub could not start. The plugin host could not start. The plugin host copy did not match the installed one. Audio passes through.')
+  assert.equal(slotStateText('Stub', 'refused', 'launch-failed', false, true, 'other'), 'Stub could not start. The plugin host could not start. The track is silent.')
+  assert.equal(slotDetailText('access-denied'), 'Windows refused to start the sandboxed plugin host.')
 })
 
 test('relay: events -> notices (crash toast once), stale epoch ignored, re-enable, resync after restart, no host context = nothing runs', async () => {

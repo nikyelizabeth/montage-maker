@@ -18,6 +18,9 @@
 #include <aclapi.h>
 #include <sddl.h>
 #include <tlhelp32.h>
+#include <shellapi.h> // DAW-E3d: CommandLineToArgvW
+#include <shlobj.h>   // DAW-E3d: SHGetKnownFolderPath
+#pragma comment (lib, "shell32.lib")
 
 #include "RtEngine.h"
 #include "Loudness.h"
@@ -385,6 +388,79 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
 // only through Engine::setPluginInsert, published here after the runner reported `ready` for the running clock's block size
 // and rate; unpublished before a reconfigure (clock change: the device is stopped then) or a remove; a removed runner is
 // destroyed only after its thread ended and the engine rendered 2 more blocks (or no clock runs).
+std::wstring gPluginStageRoot; // DAW-E3d: --plugin-stage-root as given (canonicalised at engine start)
+
+// DAW-E3d (threat model "Hosted slots: staging"): a sandboxed slot's stage folder <root>\<16 hex>\ holds a copy of the
+// host and of the plugin, made by main. Once an add succeeded the service owns it: the lease is shared by the slot's
+// runner and any render runner made from the same spec, and the last release deletes the folder (never following a
+// link) on a background thread with retries; whatever stays locked is removed by main's sweep at the next service start.
+struct StageLease
+{
+    std::wstring dir;
+    explicit StageLease (std::wstring d) : dir (std::move (d)) {}
+    StageLease (const StageLease&) = delete;
+    StageLease& operator= (const StageLease&) = delete;
+    ~StageLease()
+    {
+        std::thread ([d = dir] {
+            for (int i = 0; i < 40 && ! removeTree (d); ++i) Sleep (250);
+        }).detach();
+    }
+    static bool removeTree (const std::wstring& dir)
+    {
+        WIN32_FIND_DATAW fd;
+        HANDLE f = FindFirstFileW ((dir + L"\\*").c_str(), &fd);
+        if (f != INVALID_HANDLE_VALUE)
+        {
+            do
+            {
+                const std::wstring n = fd.cFileName;
+                if (n == L"." || n == L"..") continue;
+                const std::wstring p = dir + L"\\" + n;
+                if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0)
+                {
+                    if ((fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0) removeTree (p);
+                    RemoveDirectoryW (p.c_str()); // a junction: the link itself, never its target
+                }
+                else
+                {
+                    SetFileAttributesW (p.c_str(), FILE_ATTRIBUTE_NORMAL);
+                    DeleteFileW (p.c_str());
+                }
+            } while (FindNextFileW (f, &fd));
+            FindClose (f);
+        }
+        if (RemoveDirectoryW (dir.c_str())) return true;
+        const DWORD e = GetLastError();
+        return e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
+    }
+};
+
+// The stage folder of a sandboxed add: `pluginPath` = <stage>\<name>.vst3, <stage> = <root>\<16 lower-case hex>, a real
+// folder (not a link) whose final path is exactly that (root canonical, taken at service start). pinPluginBinary then
+// checks the binary's own final path, so everything launched lies inside this folder. Empty + `why` when refused.
+static std::wstring checkStage (const std::wstring& root, const std::wstring& pluginPath, std::string& why)
+{
+    if (root.empty()) { why = "sandboxed plugins need a stage folder"; return {}; }
+    const size_t cut = pluginPath.find_last_of (L'\\');
+    if (cut == std::wstring::npos) { why = "plugin stage refused: path"; return {}; }
+    const std::wstring stage = pluginPath.substr (0, cut);
+    const std::wstring leaf = stage.substr (stage.find_last_of (L'\\') + 1);
+    bool hex = leaf.size() == 16;
+    for (wchar_t c : leaf) hex = hex && ((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f'));
+    if (! hex) { why = "plugin stage refused: name"; return {}; }
+    HANDLE h = CreateFileW (stage.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { why = "plugin stage refused: missing"; return {}; }
+    BY_HANDLE_FILE_INFORMATION fi {};
+    const bool info = GetFileInformationByHandle (h, &fi) != 0;
+    const std::wstring fin = mmsb::finalPathOf (h);
+    CloseHandle (h);
+    if (! info || (fi.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 || (fi.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0) { why = "plugin stage refused: not a folder"; return {}; }
+    if (fin.empty() || fin != root + L"\\" + leaf) { why = "plugin stage refused: outside the stage folder"; return {}; }
+    return stage;
+}
+
 struct PluginAddSpec
 {
     std::wstring path, uid, container;
@@ -393,6 +469,7 @@ struct PluginAddSpec
     int64_t mtimeMs = 0;
     uint32_t memoryLimitMb = 2048;
     float mix = 1.0f;
+    std::shared_ptr<StageLease> stage; // DAW-E3d: sandboxed only, set by PluginSlots::add
 };
 
 class PluginSlots
@@ -412,6 +489,8 @@ public:
     }
     mmrt::Controller* ctl = nullptr;
     std::wstring hostExe;
+    std::wstring stageRoot; // DAW-E3d: canonical (lower-case) --plugin-stage-root; empty = sandboxed adds refused
+    std::wstring hostSha;   // DAW-E3d: SHA-256 of hostExe, every staged copy must match it
 
     // Service shutdown: the device and null clock are stopped before this runs (members declared later die first).
     ~PluginSlots()
@@ -426,12 +505,31 @@ public:
         if (ctl == nullptr || ctl->nodeOf (track) < 0) return "unknown track";
         remove (track, slot);
         if ((int) slots.size() >= kMaxHosts) return "too many hosted plugins (limit 16)";
+        // DAW-E3d: a sandboxed slot runs from main's staged copy; the container gets read+execute on that folder only.
+        std::wstring stage;
+        if (! s.trusted)
+        {
+            std::string bad;
+            stage = checkStage (stageRoot, s.path, bad);
+            if (stage.empty()) return bad;
+            if (! mmsb::isSha256Hex (hostSha)) return "plugin stage refused: no installed plugin host";
+        }
         std::wstring why;
         HANDLE f = mmph::pinPluginBinary (s.path, s.size, s.mtimeMs, why);
         if (f == INVALID_HANDLE_VALUE) return "plugin file refused: " + juce::String (why.c_str()).toStdString();
         Entry e;
         e.spec = s;
-        e.r = std::make_unique<mmph::SlotRunner> (track, slot, ++epochs, launchFor (s), f);
+        if (! s.trusted)
+        {
+            std::wstring err;
+            PSID sid = mmsb::containerSid (s.container, err);
+            const bool granted = sid != nullptr && mmsb::grantContainerReadExecute (stage, sid, err);
+            if (sid != nullptr) FreeSid (sid);
+            if (! granted) { CloseHandle (f); return "plugin stage refused: sandbox access could not be granted"; }
+            e.spec.stage = std::make_shared<StageLease> (stage);
+        }
+        e.r = std::make_unique<mmph::SlotRunner> (track, slot, ++epochs, launchFor (e.spec), f);
+        e.r->keep = e.spec.stage;
         e.r->host.client.userBypass.store (s.bypass);
         e.r->host.client.mix.store (s.mix);
         e.state = "pending";
@@ -508,6 +606,7 @@ public:
         HANDLE f = mmph::pinPluginBinary (s.spec.path, s.spec.size, s.spec.mtimeMs, w);
         if (f == INVALID_HANDLE_VALUE) { why = "plugin file refused: " + juce::String (w.c_str()).toStdString(); return nullptr; }
         auto r = std::make_shared<mmph::SlotRunner> (s.track, s.slot, 0u, launchFor (s.spec), f);
+        r->keep = s.spec.stage; // DAW-E3d: the stage outlives a slot removed during the render
         r->offline = true;
         r->host.client.mix.store (s.mix);
         mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) mmph::kMaxBlock; c.slots = 4; c.rate = (uint32_t) rate;
@@ -592,6 +691,7 @@ private:
         mmph::HostLaunch l;
         l.hostExe = hostExe; l.pluginPath = s.path; l.uid = s.uid.empty() ? L"-" : s.uid; l.sandboxed = ! s.trusted;
         l.containerName = s.container; l.memoryLimitMb = s.memoryLimitMb; l.uiLimits = true;
+        if (s.stage) { l.hostExe = s.stage->dir + L"\\mm-plugin-host.exe"; l.expectedSha256 = hostSha; } // DAW-E3d: staged copy, hash-checked
         return l;
     }
     struct Retired { std::unique_ptr<mmph::SlotRunner> r; uint64_t atBlock = 0; };
@@ -656,6 +756,7 @@ juce::var slotEventJson (const mmph::SlotEvent& e)
     put (o, "epoch", (juce::int64) e.epoch);
     put (o, "state", juce::String (e.state));
     if (! e.reason.empty()) put (o, "reason", juce::String (e.reason));
+    if (! e.detail.empty()) put (o, "detail", juce::String (e.detail)); // DAW-E3d: fixed token (launchDetail)
     put (o, "latency", e.latency);
     put (o, "crashes", (juce::int64) e.crashes);
     put (o, "restarts", (juce::int64) e.restarts);
@@ -3125,6 +3226,26 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         wchar_t self[MAX_PATH]; const DWORD n = GetModuleFileNameW (nullptr, self, MAX_PATH);
         const std::wstring p (self, n);
         engine.plugins.hostExe = p.substr (0, p.find_last_of (L'\\')) + L"\\mm-plugin-host.exe"; // packaged beside the service
+        // DAW-E3d: sandboxed slots run from copies under the stage root main passed; each copy must hash like this host.
+        if (! gPluginStageRoot.empty())
+        {
+            // Main starts the service with a minimal environment (SystemRoot, PATH, TEMP, TMP). CreateProcess for an
+            // AppContainer builds the container's environment from the user's profile variables and fails with 203
+            // (ERROR_ENVVAR_NOT_FOUND) without them (measured DAW-E3d). Missing ones are filled from the known folders
+            // (no secrets: the same variables the sandboxed scanner launcher passes).
+            const struct { const wchar_t* name; REFKNOWNFOLDERID id; } profileVars[] = {
+                { L"USERPROFILE", FOLDERID_Profile }, { L"APPDATA", FOLDERID_RoamingAppData }, { L"LOCALAPPDATA", FOLDERID_LocalAppData },
+            };
+            for (const auto& v : profileVars)
+            {
+                if (GetEnvironmentVariableW (v.name, nullptr, 0) != 0) continue;
+                PWSTR folder = nullptr;
+                if (SUCCEEDED (SHGetKnownFolderPath (v.id, 0, nullptr, &folder)) && folder != nullptr) SetEnvironmentVariableW (v.name, folder);
+                if (folder != nullptr) CoTaskMemFree (folder);
+            }
+            engine.plugins.stageRoot = mmsb::canonicalRoot (gPluginStageRoot);
+            engine.plugins.hostSha = mmsb::sha256File (engine.plugins.hostExe);
+        }
     }
     engine.testHooks = testHooks;
     engine.instrumentsEnabled = testHooks || instruments;
@@ -4048,6 +4169,17 @@ int main (int argc, char** argv)
         const juce::String a = juce::String::fromUTF8 (argv[i]);
         if (a == "--headless") headless = true;
         else if (a == "--crash-dir" && i + 1 < argc) crashDir = juce::String::fromUTF8 (argv[++i]);
+        else if (a == "--plugin-stage-root" && i + 1 < argc)
+        {
+            // DAW-E3d: taken from the UTF-16 command line (argv is the ANSI code page; a profile path may not fit it)
+            ++i;
+            int wn = 0;
+            if (LPWSTR* wa = CommandLineToArgvW (GetCommandLineW(), &wn))
+            {
+                if (i < wn) gPluginStageRoot = wa[i];
+                LocalFree (wa);
+            }
+        }
         else if (a == "--crash-test") crashTest = true;
         else if (a == "--test-hooks") testHooks = true;
         else if (a == "--instruments") instruments = true;

@@ -56,6 +56,26 @@ function crashDirArgs(): string[] {
   return fs.existsSync(dir) ? ['--crash-dir', dir] : []
 }
 
+/**
+ * DAW-E3d: where sandboxed plugin slots are staged (Mirage-owned, plugin binaries only) and the installed host they copy.
+ * The service gets the root as --plugin-stage-root and only ever grants a container access below it. Null = no service.
+ */
+export function pluginSlotStaging(): { root: string; hostExe: string } | null {
+  const opts = nativeServiceOptions([devServiceBinaryPath(app.getAppPath()), serviceBinaryPath(process.resourcesPath)], fs.existsSync)
+  if (!opts) return null
+  return { root: path.join(app.getPath('userData'), 'plugin-slots'), hostExe: path.join(path.dirname(opts.command), 'mm-plugin-host.exe') }
+}
+function stageRootArgs(): string[] {
+  const s = pluginSlotStaging()
+  if (!s) return []
+  try {
+    fs.mkdirSync(s.root, { recursive: true })
+    return fs.lstatSync(s.root).isDirectory() && !fs.lstatSync(s.root).isSymbolicLink() ? ['--plugin-stage-root', s.root] : []
+  } catch {
+    return []
+  }
+}
+
 /** The app's one audio service, created on first use. Music workspaces only: refused (no process started) unless the flag or test hooks are on. */
 export function musicAudioService(): { svc: AudioService } | { error: string } {
   if (recordingLocks) return { error: 'This audio workspace is locking.' }
@@ -65,7 +85,7 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
   const svc = getAudioService(() => ({
     ...opts,
     // `--instruments` is the product capability for instrument sources (DAW-D8c 7d-i); it does not enable test devices.
-    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(testHooks() && process.env['MM_TEST_STREAM_RECORDING'] === '1' ? ['--stream-test-recording'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs()],
+    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(testHooks() && process.env['MM_TEST_STREAM_RECORDING'] === '1' ? ['--stream-test-recording'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs(), ...stageRootArgs()],
     // Test-only spawn counter (journey 2 asserts it stays 0): one line per spawn appended to MM_TEST_SPAWN_LOG.
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {

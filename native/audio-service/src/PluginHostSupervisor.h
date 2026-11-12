@@ -41,7 +41,24 @@ struct HostLaunch
     std::wstring containerName;   // sandboxed only (policy.ts containerNameFor)
     uint64_t memoryLimitMb = 2048;
     bool uiLimits = true;         // sandboxed: job UI restrictions (on in production)
+    // DAW-E3d: SHA-256 of the installed host. Non-empty = hostExe is a staged COPY: every (re)start opens it deny-write,
+    // hashes it through that handle and refuses a mismatch (mmsb::LaunchRequest::expectedSha256).
+    std::wstring expectedSha256;
 };
+
+// DAW-E3d: fixed token for why a launch failed (event field `detail`), classified from HostedSlot::lastError. Never the
+// error text itself (it may hold a path); main maps the token to plain words (slotPlan.ts slotDetailText).
+inline const char* launchDetail (const std::wstring& e)
+{
+    auto has = [&e] (const wchar_t* s) { return e.find (s) != std::wstring::npos; };
+    if (has (L"open host exe") || has (L"CreateProcess failed (2)") || has (L"CreateProcess failed (3)")) return "host-missing";
+    if (has (L"hash")) return "host-hash";
+    if (has (L"stage")) return "stage";
+    if (has (L"AppContainer") || has (L"container name") || has (L"apability")) return "sandbox-profile";
+    if (has (L"memory limit") || has (L"JobObject")) return "memory";
+    if (has (L"CreateProcess failed (5)")) return "access-denied";
+    return "other";
+}
 
 enum class HostState : uint32_t { Stopped = 0, Ready = 1, LoadFailed = 2, LayoutRefused = 3, BadRegion = 4, BadArgs = 5, LaunchFailed = 6, Timeout = 7, Crashed = 8, Hung = 9, Unavailable = 10 };
 
@@ -154,6 +171,7 @@ public:
         q.memoryLimitMb = launchSpec.memoryLimitMb;
         q.allowChildProcesses = false;
         q.uiLimits = launchSpec.uiLimits;
+        q.expectedSha256 = launchSpec.expectedSha256; // DAW-E3d: staged host, re-hashed at every (re)start
         // DAW-E3c: the loader builds an activation context for every plugin DLL with an embedded manifest and needs
         // read on HKLM SideBySide, which an LPAC lacks (load fails with error 5). registryRead = registry read only
         // (threat model 5.3). A refused launch is reported (LaunchFailed); never retried without it or unsandboxed.
@@ -340,6 +358,7 @@ struct SlotEvent
     int slot = 0;
     uint32_t epoch = 0;
     std::string state, reason; // fixed names only (never a path or plugin-supplied text)
+    std::string detail;        // DAW-E3d: launchDetail token for launch-failed / bad-args refusals, else empty
     int32_t latency = 0;
     uint32_t crashes = 0, restarts = 0;
     uint64_t hostLate = 0, sanitised = 0;
@@ -352,6 +371,9 @@ struct SlotEvent
 class SlotRunner
 {
 public:
+    // DAW-E3d: keeps a sandboxed slot's stage folder alive (Main.cpp StageLease). Declared FIRST so it is released LAST:
+    // after the destructor stopped the host, joined the thread and closed the pinned binary.
+    std::shared_ptr<void> keep;
     const std::string track;
     const int slot;                 // 0..3 effect insert; -1 = the track's instrument (DAW-E3b, protocol 14)
     const uint32_t epoch;
@@ -420,7 +442,7 @@ private:
     {
         crashes.store (host.crashes); restarts.store (host.restarts);
         SlotEvent e = snapshot (state); e.reason = reason;
-        std::lock_guard<std::mutex> g (mu);
+        if (std::string (reason) == "launch-failed" || std::string (reason) == "bad-args") e.detail = launchDetail (host.lastError);        std::lock_guard<std::mutex> g (mu);
         if (events.size() < 64) events.push_back (std::move (e));
     }
 

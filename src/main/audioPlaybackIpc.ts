@@ -38,10 +38,10 @@ import { LiveInstruments, attachSamplers, faderOnlyChanges, hasInstrumentClips, 
 import { createSampleLoader } from './sampleLoader'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
-import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService } from './audioIpc'
+import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, pluginSlotStaging } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
-import { PluginSlotRelay } from './audioPluginSlots'
+import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
 import { pluginHostContext } from './pluginScanIpc'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
@@ -135,7 +135,8 @@ function playback(): { s: PlaybackSession } | { error: string } {
     lastTransport = null
     session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG, srcQuality: getLiveSrcQuality }), resolveMedia)
     // DAW-E3a2: hosted plugin slots follow each synced section; notices (ids, plugin names, fixed texts) go to the editor only.
-    pluginSlots = new PluginSlotRelay({ service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n) })
+    const staging = pluginSlotStaging() // DAW-E3d: sandboxed slots run from a staged copy
+    pluginSlots = new PluginSlotRelay({ service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n), ...(staging ? { stager: fileSlotStager(staging.root, staging.hostExe) } : {}) })
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).

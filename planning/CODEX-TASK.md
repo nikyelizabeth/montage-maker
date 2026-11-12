@@ -1,41 +1,39 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: a7f3aff0 FIX-UIREVIEW-DAW-E3b-instruments-midi: STATE + Output sha 15f8c8d4 (claude-opus)
-Done: 1, 2, 3, 4 (report planning/reports/UIREVIEW-FIX-DAW-E3b-instruments-midi.md, verdict PASS 0 high/0 medium/5 low)
-Next action: none (task done; low polish items listed in the report under "For queue-hold")
+Last commit: (this commit) DAW-E3d cp1-3 sandboxed slot staging
+Done: cp1 (senior-engineer review: proceed with changes; blockers taken), cp2 (staging main+service, native sandboxed test), cp3 (event detail token)
+Next action: cp4 harnesses (daw-e3a2-inserts.mjs expectation update, harness:instrument re-run), then cp5 help + threat model + full checks.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-FIX-DAW-E3b-instruments-midi
+Id: DAW-E3d-sandboxed-slot-staging
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: FIX-UIREVIEW-DAW-E3b-instruments-midi
-Owns: planning/reports/UIREVIEW-FIX-DAW-E3b-instruments-midi.md, planning/reports/fidelity (review images only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, planning/queue (review-loop cap: no further fix task)
+Size: medium
+Depends: DAW-E3b-instruments-midi (done), DAW-E3c2 (done)
+Owns: src/main/audioPluginSlots.ts, src/main/pluginScanner.ts (reuse of stagePlugin/sweepStages only), src/shared/plugins/slotPlan.ts, src/shared/audioProtocol.ts (pluginSlotAdd field only if needed), native/audio-service/src/Main.cpp (plugin slot launch only), native/audio-service/src/PluginHostSupervisor.h, native/audio-service/src/Sandbox.h (reuse only), test/plugin*.test.ts, test/native/plugin*.test.ts, native/audio-service/test/*, docs/help/music/plugins.md, docs/security/plugin-threat-model* (staging section), planning/app/checks/daw-e3a2-inserts.mjs, planning/app/checks/daw-e3b-instrument.mjs
+Must-not-touch: recording path, built-in instruments' DSP, encryption/keyring, stable install and its data
+Tests: typecheck; test/pluginSlotRelay.test.ts, test/pluginSlotProtocol.test.ts, test/native/pluginSlotService.test.ts (new sandboxed case), test:native, full npm test + build before the last commit; in-app npm run harness:instrument and npm run harness:inserts
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this fix; review it strictly and independently. Screen: Music Studio mixer strip -> "Plugins on <track>" dialog on an instrument track (instrument picker, DAW-E3b), after the fix round FIX-UIREVIEW-DAW-E3b-instruments-midi.
-Targets (no board exists for this dialog, Flexible tier): planning/reports/UIREVIEW-DAW-E3b-instruments-midi.md (the findings M1-M4, L1-L4 to verify), planning/app/shots/daw-e3a2-slot-ready-1366x768.png (same dialog, effects), planning/designs/concept/MixerV2.png (tokens/typography).
-Evidence: planning/app/shots/daw-e3b-fix-dialog-<theme>-1366x768.png for mirage, studio, hardware, light, gray, pink, hc (shot by `npm run harness:instrument`), and planning/reports/FIX-UIREVIEW-DAW-E3b-instruments-midi.md. If a needed shot is missing, re-run `npm run harness:instrument` (needs npm run build).
+## Why (found by DAW-E3b cp5, 2026-11-12)
+Since DAW-E3c2 the sandboxed scan reads plugins successfully, so they are listed as sandboxed (trust 'sandboxed') and "Scan as Trusted" is no longer offered (canScanTrusted only for quarantined rows). But the app's slot hosting launches a sandboxed host directly: hostExe = native build/install folder beside mm-audio-service.exe and pluginPath = the plugin's own folder (e.g. C:\Users\Public\Documents\...). An LPAC container cannot read either, so every sandboxed slot is refused with `launch-failed` ("X could not start (launch-failed)"). Measured in-app with the stub instrument (planning/app/shots/daw-e3b-instrument-ready-1366x768.png). The native tests pass only because mm-plugin-host-test stages host + plugin into a Mirage-owned folder with grantContainerReadExecute (plugin_host_test.cpp ~L510-548), and pluginSlotService.test.ts only launches trusted:true. Effects are affected the same way: a sandbox-scanned effect can no longer run on a track at all (HIGH: regression for any plugin that scans cleanly in the sandbox).
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike controls with different behaviour; priority tier; unclear labels/tooltips; Ctrl K access (music.insertPlugin description); 1366x768 usability; keyboard/focus (initial focus now lands on the "Instrument" group toggle); honest UI (no "Playing" while silent, no raw codes); all 7 themes readable (rule 2026-11-09 15:03).
+## Goal
+Sandboxed plugin slots (effects and the instrument slot -1) actually run in the LPAC host in the app: the host exe and the plugin bundle are staged into a Mirage-owned folder (same model as the scanner: pluginScanner.ts prepareStagingRoot/stagePlugin/sweepStages, size/file caps, no links/junctions), the container gets read+execute on that stage folder only, the staged host is hash-checked like the scanner launcher, and stages are removed when the slot is removed/the service stops (sweep at start).
 
 ## Checkpoints
-1. Read EVERY evidence shot yourself (all 7 themes) and the previous review. Done when: the report lists each shot read.
-2. Write planning/reports/UIREVIEW-FIX-DAW-E3b-instruments-midi.md: verdict PASS or FAIL, a table element | expected | app | difference | severity, one row per previous finding (M1-M4, L1-L4) marked fixed / not fixed / untested, plus any new difference. Done when: the file exists with the verdict and table.
-3. Review-loop cap (CURRENT-RULES 2026-11-10 04:20): this is the second review of this screen. Do NOT queue a fix task. Remaining high/medium differences go to the report under "For queue-hold (visual polish v5)" with the exact change wanted; the manager moves them.
-4. Commit the report (git add -f), CODEX-LOG line, Status: done.
+1. Design note (short, in the report) + senior-engineer (sonnet) review: where the stage lives (Mirage data folder, per container), who copies (main before pluginSlotAdd vs service), ACL grant (service-side mmsb::grantContainerReadExecute on the stage only), hash check of the staged host (expectedSha256), cleanup and crash sweep, protected-profile rule (no project data in the stage; plugin binaries only). Done when: review verdict recorded and blockers taken.
+2. Implementation: sandboxed pluginSlotAdd launches from the stage; trusted launches unchanged. Done when: test/native/pluginSlotService.test.ts gets a sandboxed case (trusted:false, container name, stub gain + stub instrument copied outside the build folder) -> ready, crash -> restarted + forced bypass, remove -> stage gone; pluginSlotRelay unit tests for the staged path.
+3. Surface the launch error: the supervisor's lastError reaches the slot event/notice as a fixed reason or a bounded detail (no paths), so "launch-failed" is diagnosable. Done when: unit/native test asserts it.
+4. Harnesses: update daw-e3a2-inserts.mjs (it still expects the pre-E3c2 sandbox refusal) and re-run daw-e3b-instrument.mjs: stub instrument ready while playing, master meter > 0.05, kill -> "Bypassed after a crash" + notice naming plugin + track, Re-enable. Done when: both harnesses pass; Read the shots.
+5. Help plugins.md: remove anything implying only Trusted plugins load; full npm test + test:native + build; report, CODEX-LOG, Status done.
 
-## Known untested (from the fix round, not a finding of the fix)
-- Crash notice + Re-enable state of an INSTRUMENT slot: the sandboxed/trusted host does not start in-app (launch-failed, queue/3530ca-DAW-E3d-sandboxed-slot-staging.md not done yet). Mark untested, not FAIL.
-- Raw reason code in a tooltip/diagnostics: the reason does not reach the renderer and src/main was Must-not-touch for the fix; the user text now has plain words only.
-
-## Manager decisions
-- "Level" stays for instruments (no dry signal); the slider is dimmed (not hidden) while the slot does not process.
-- Select label "Instrument" stays; the effect select is "Add effect"; groups "Instrument" / "Effects" use the shared Section component (only on instrument tracks; audio tracks and the master keep the E3a2 layout).
-- No new Ctrl K command for the instrument picker; description text only.
+## Manager decisions (made by the builder in DAW-E3b, keep them)
+- Never "fix" this by launching sandbox-scanned plugins unsandboxed or by re-offering Trusted automatically: the sandboxed host must work (safest option; security gate not weakened).
+- Same handoff, supervisor and crash policy as effects (3530a Manager decisions). Instrument = slot -1, one per instrument track (DAW-E3b).
+- The E3b in-app check (cp5) is completed here: in E3b the UI path (scan -> picker -> Instrument slot -> refusal notice "The track is silent.") was verified in-app; the audible part could not run because of this gap.
+- Commit rule: "1.6.11 plugins: DAW-E3d ... (claude-opus)" with Co-Authored-By line.

@@ -111,7 +111,7 @@ function entryFor(cache: ScanCache, ref: PluginRef): { entry: ScanCacheEntry; de
  * instrument's track source (DAW-E3b) are stereo, so the plugin must run as 2.0 (exact or lossless upmix of a stereo
  * bus); anything else is refused, never silently dropped.
  * Codex decision (E3a2): the container name uses size + mtime as the binary identity until the scan cache records a
- * SHA-256 (sandboxed loading is 3530b; today only Trusted plugins load).
+ * SHA-256. DAW-E3d: sandboxed slots load too; main swaps `path` for the staged copy before the add (audioPluginSlots.ts).
  */
 export function planSlot(ref: PluginRef, cache: ScanCache, ctx: SlotPlanContext): SlotPlan {
   // DAW-E3b: instruments run too (slot -1, the track's source): MIDI in, a stereo main output (no input bus)
@@ -175,14 +175,32 @@ export function instrumentPickerLabel(name: string | null, bypass: boolean, rt?:
   return `${name} (not running)`
 }
 
+/**
+ * DAW-E3d: plain words for the service's launch-failure detail token (PLUGIN_SLOT_DETAILS); 'other'/unknown adds nothing.
+ * Diagnosable without a path: the token says which step failed.
+ */
+const DETAIL_TEXT: Record<string, string> = {
+  'host-hash': 'The plugin host copy did not match the installed one.',
+  'host-missing': 'The plugin host is missing from this installation.',
+  'sandbox-profile': 'The plugin sandbox could not be set up.',
+  'access-denied': 'Windows refused to start the sandboxed plugin host.',
+  'stage': 'The sandbox copy of the plugin was refused.',
+  'memory': 'The memory limit for the plugin could not be applied.',
+}
+export function slotDetailText(detail?: string): string | null {
+  return detail !== undefined && Object.prototype.hasOwnProperty.call(DETAIL_TEXT, detail) ? DETAIL_TEXT[detail]! : null
+}
+
 /** User text for a service refusal / state (fixed reason names only, shown in plain words). */
-export function slotStateText(name: string, state: string, reason?: string, trusted?: boolean, instrument = false): string | null {
+export function slotStateText(name: string, state: string, reason?: string, trusted?: boolean, instrument = false, detail?: string): string | null {
   // DAW-E3b: a hosted instrument that does not run leaves its track silent (there is no input to pass through)
   const after = instrument ? 'The track is silent.' : 'Audio passes through.'
   switch (state) {
-    case 'refused':
+    case 'refused': {
       if (reason === 'load-failed' && trusted === false) return `${name} cannot run in the plugin sandbox yet. Use "Scan as Trusted..." in Plugins only if you trust it.`
-      return `${name} could not start. ${slotReasonText(reason)} ${after}`
+      const why = slotDetailText(detail)
+      return `${name} could not start. ${slotReasonText(reason)}${why ? ` ${why}` : ''} ${after}`
+    }
     case 'crashed': return `${name} stopped responding and was bypassed.`
     case 'unavailable': return `${name} crashed repeatedly and is off for this session. ${after}`
     default: return null
