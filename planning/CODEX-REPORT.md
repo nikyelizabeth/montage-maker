@@ -1,5 +1,5 @@
-# DAW-E6-3
+# UIREVIEW-DAW-E6-3
 Agent: claude-opus
 Result: done
-Journey status: Music Studio mixing: no regression; songs without plugin slots unchanged; with hosted plugins the mixer shows per-track plugin latency + CPU, the master the PDC total, the Plugins dialog per-slot latency and load; a latency change during a take warns once per take.
-Summary: cp1 main PdcPoller (getPdc, protocol >= 17, 2 Hz only while the Mix view is open, pdcChanged never coalesced, ids + numbers only) 23f529c1; cp2+cp3 Mixer/Plugins dialog figures, shared warn badge over 90 %, "?" in Master options, once-per-take recording toast bae93bb1; cp4 in-app harness:pdc 20/20 with shots in 7 themes at 1366x768 + narrow/docked fit fixes; cp5 help page section + images, inventory row, report. Full npm test 4086 tests, 4083 pass, 0 fail, 3 skipped; build ok; typecheck ok. Deviations: preload + package.json touched (outside Owns, required for IPC + harness script). Next: 3560c1-UIREVIEW-DAW-E6-3 (queued). Full report: planning/reports/DAW-E6-3.md.
+Journey status: Music Studio mixing: no regression seen; readouts readable in all 7 themes in the closed state.
+Summary: independent review of the DAW-E6-3 latency/CPU readouts vs MixerV2.png + MainV3.png (all 10 daw-e6 shots Read). Verdict FAIL: 4 medium (Master options panel clips dB/pan law/PDC value; docked master "30.7 ms" unlabelled vs track latency; bare "<1 %" without CPU; readouts lack reliable accessible names: aria-label on <p>, hidden "PDC" word), 5 low. Fix task planning/queue/3560c1a-FIX-DAW-E6-3-review.md (no second review round). No product code changed; no tests run (review-only task). Full report: planning/reports/UIREVIEW-DAW-E6-3.md.

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E6-3 cp4+cp5 wrap-up; cp1 = 23f529c1, cp2+cp3 = bae93bb1
-Done: cp1, cp2, cp3, cp4 (harness:pdc 20/20, 7-theme shots), cp5 (help, inventory, report planning/reports/DAW-E6-3.md)
-Next action: none (task done; 3560c1-UIREVIEW-DAW-E6-3 is queued)
+Last commit: d38737e0 (before this review commit)
+Done: 1, 2, 3 (FAIL: 4 medium, 5 low; fix task 3560c1a queued)
+Next action: none; task done. Manager writes SIGNOFF after 3560c1a.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,34 +10,23 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: DAW-E6-3
+Id: UIREVIEW-DAW-E6-3
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E6-2 (3560b)
-Owns: src/main (audio session: getPdc polling), src/shared, src/renderer (mixer strip latency/CPU readout, plugin slot details), docs/help, test/, planning/app/checks, planning/reports
-Must-not-touch: native/, stable 1.2.0 checkout and data
+Size: small
+Depends: DAW-E6-3
+Owns: planning/reports/UIREVIEW-DAW-E6-3.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-The user-visible half of DAW-E6 (original text: planning/roadmap/tasks/DAW-E6-original.md): show the compensated latency total, latency and CPU per track/plugin, and underruns; warn when a plugin latency changes during recording. The full performance panel and dropout log stay in 3565-DAW-E6c (do not build them here).
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Studio Mix view and docked mixer strips with the DAW-E6-3 latency / CPU / underrun readouts, master "PDC total", plugin slot details, recording-latency toast.
+Targets: planning/designs/concept/MixerV2.png (Mix view) and MainV3.png (docked mixer).
+Evidence: the shots listed in planning/reports/DAW-E6-3.md (planning/app/shots/daw-e6-*.png, all 7 themes, 1366x768). If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>`.
 
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; wrong priority tier (latency/CPU are secondary readouts, must not crowd faders/names); unclear labels/units (ms + samples, % of budget); explanation paragraphs in the working UI (owner rule: behind "?" only); small-window (1366x768) usability; keyboard/focus; every theme readable (all-themes gate); no protected names when locked; screen reader labels for the readouts (zero critical a11y violations).
 ## Checkpoints
-1. Main polls `getPdc` (protocol >= 17, music session only, never for video-only projects) on graph/slot changes and at most 2 Hz while the Mix view is open; ids only cross IPC (no plugin paths; nothing shown for protected items when locked). Done when: unit test of the poller + IPC validator.
-2. Mixer strip + plugin slot details: per-strip latency in ms and samples (ADDENDUM-MIXER-UX), slot CPU % of budget, memory, underruns next to the CPU figure; master shows "PDC total". Overload (cpu > 0.9 of budget) shows the shared warning style; no plugin-count cap. Explanations behind the "?" popover (owner rule: no hint paragraphs). Shared components and tokens only. Done when: renderer tests.
-3. Recording warning: a `pdcChanged` notice with `duringRecording` shows a toast ("Plugin latency changed while recording; timing of this take may be off") once per take. Done when: renderer test.
-4. In-app check (one): stub plugin with latency on a track -> strip shows the latency figure and track CPU figure; screenshot in all 7 themes at 1366x768 (planning/app/shots/daw-e6-*.png). Long-session soak: report as manual.
-5. Help page docs/help (mixer latency/CPU), UI-FEATURE-INVENTORY row, fidelity self-check table vs MixerV2 board; queue 3560c1-UIREVIEW (already queued). Report planning/reports/DAW-E6-3.md, Status: done.
-
-## Platform fit
-Reuses: mixer strip components, shared warning/toast, "?" popover. Registers: nothing new in the command registry (read-only display). Specialised: Music Studio mixer only. Tests: renderer + harness. New shared pattern: no.
-
-## Manager decisions (claude-opus, 2026-11-12)
-- Display lives in the existing mixer strip and slot details; the dedicated performance panel is 3565 (DAW-E6c) and reuses this data.
-- Latency shown in ms (1 decimal) and samples; total from getPdc.totalSamples.
-
-## As delivered by DAW-E6-2 (claude-opus, 2026-11-12; report planning/reports/DAW-E6-2.md)
-- `pluginSlot` event / `pluginSlotStatus` entries carry optional `cpu` and `peakCpu` (fraction of the block budget; 1 = whole budget), `memoryMb` (host private bytes) and `underruns` (device xruns since the slot became ready), beside `hostLate`; validated in src/shared/plugins/pluginSlotProtocol.ts. Sent at most 1/s per slot.
-- Service event `pdcChanged` (`validPdcChangedEvent`, src/shared/audioProtocol.ts) = getPdc body + `duringRecording`. src/main/audioService.ts currently coalesces it (latest per event name): add it to the never-coalesced names next to `pluginSlot`/`clipAck` so a duringRecording notice is not overwritten by a later re-plan.
-
-## Tests
-`npm run typecheck` + touched tests; CSS/token changes => full npm test before the last commit (manager rule 2026-11-10).
+1. Read EVERY target board PNG and EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply.
+2. Write planning/reports/UIREVIEW-DAW-E6-3.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity. List MISSING items with their stated reason separately.
+3. If any high or medium difference: write ONE fix task `planning/queue/3560c1a-FIX-DAW-E6-3-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3560c, Depends: UIREVIEW-DAW-E6-3) listing every difference with the region to match and the done-when (re-shoot + Read both images + compare); review-loop cap: no second review round (lows and leftovers go to queue-hold). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
