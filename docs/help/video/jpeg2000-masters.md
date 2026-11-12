@@ -13,13 +13,18 @@ It is offered in the development (private) builds only.
 
 | Option | Choices | What it does |
 |---|---|---|
-| Quality | **Lossless** (default) / Visually lossless | Lossless uses the reversible 5/3 wavelet: every pixel of the master comes back exactly. Visually lossless uses the 9/7 wavelet at a fixed high quality and is about a third smaller. |
-| File | **Image sequence** (default) / MXF | A folder with one picture per frame and a WAV sound file, or one MXF file holding pictures and sound. |
+| Quality | **Lossless** (default) / Visually lossless | Lossless uses the reversible 5/3 wavelet: every pixel of the master comes back exactly. Visually lossless uses the 9/7 wavelet at a fixed high quality and is about 40% smaller (measured, see below). |
+| Save as | **Image sequence** (default) / MXF file | A folder with one picture per frame and a WAV sound file, or one MXF file holding pictures and sound. |
 | Bit depth | 8, 10, **12** (default), 16-bit | Bits per colour channel. |
 | Colour | **RGB** (default) / Cinema colour X′Y′Z′ (from Rec.709) | RGB keeps the picture's colours. Cinema colour converts the Rec.709 picture to X′Y′Z′ (see below). |
 | Picture files | **.jp2** (default) / .j2c | Image sequence only. `.jp2` files have a header and open in image apps; `.j2c` is the bare codestream. |
 
+The size estimate at the bottom of the window follows the Quality and Bit depth you pick.
+
 3. Choose **Export**. Sound is always uncompressed PCM, 24-bit, 48 kHz (the Audio section says so; there is nothing to set).
+4. When it finishes, the **Done!** window names what was made. For an image sequence it offers **Open folder** and **Show in folder** (a folder of pictures can't be played or cut); an MXF file has the usual Play and Show in folder buttons.
+
+![Done window after an image-sequence export: the folder is named, with Open folder and Show in folder](images/j2k-master-done.png)
 
 What you get, for an export named *Film*:
 - **Image sequence:** a folder `Film_j2k` holding `Film_000001.jp2`, `Film_000002.jp2` … (one per frame, numbered from 1) and `Film.wav` when the montage has sound.
@@ -31,7 +36,7 @@ The files appear only when every frame is written: while the export runs it writ
 
 ![Cinema colour chosen: 12-bit and .j2c are fixed, with the reason](images/j2k-master-cinema-colour.png)
 
-**Cinema colour X′Y′Z′ (from Rec.709)** converts the montage's Rec.709 colours to the X′Y′Z′ colour encoding cinema projection uses (gamma 2.6, 48 cd/m² white). It is always 12-bit, and an image sequence uses `.j2c` files: a `.jp2` header would label the pictures as RGB. The window fixes both and says why.
+**Cinema colour X′Y′Z′ (from Rec.709)** converts the montage's Rec.709 colours to the X′Y′Z′ colour encoding cinema projection uses (gamma 2.6, 48 cd/m² white). It is always 12-bit, and an image sequence uses `.j2c` files: a `.jp2` header would label the pictures as RGB. The window sets both, dims the two locked choices and says why in one line.
 
 This is a colour conversion of an ordinary Rec.709 picture, not a cinema grade, and the result is **not a DCP**: there is no packaging, encryption, subtitles or reel structure, and no check against cinema delivery rules. Use a dedicated mastering tool for cinema delivery.
 

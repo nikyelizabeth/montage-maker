@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-11T21:10 by claude-opus)
-Last commit: (this commit) FIX-UX-jpeg2000-master-export-review cp3 (cp1+cp2 = 4e490dba)
-Done: cp1, cp2, cp3 (keyboard walk, Audio PCM line, Done dialog names folder/.mxf + folder actions for a sequence)
-Next action: cp4 self-check table + help page images/text (Quality/Save as labels, reason sentence, result line), full npm test + build, report; cp5 queue 3514mb1b review.
+Last commit: (this commit) FIX-UX-jpeg2000-master-export-review cp4+cp5 (cp1+cp2 = 4e490dba, cp3 = a26e6431)
+Done: cp1, cp2, cp3, cp4 (self-check table, help page + images, full npm test 3922/0 fail, build, MAP), cp5 (3514mb1b review queued)
+Next action: none — task done; next is 3514mb1b review.
 Failing: none
 Files in progress (uncommitted): none (native/audio-service/src/Main.cpp dirty on entry, not this task's, not committed)
 
 # Task
 
-Status: ready
+Status: done
+Output: 4e490dba, a26e6431, final cp4+cp5 commit
 Model: opus
 Agents: claude-opus
 Id: FIX-UX-jpeg2000-master-export-review

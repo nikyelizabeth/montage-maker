@@ -183,7 +183,7 @@ function J2kFields({ value, onChange }: { value: J2kOptions; onChange: (o: J2kOp
           onChange={(mode) => set({ mode })}
           items={[
             { id: 'lossless', label: 'Lossless', title: 'Reversible 5/3 wavelet: every pixel comes back exactly' },
-            { id: 'visually-lossless', label: 'Visually lossless', title: 'Irreversible 9/7 wavelet at a fixed high quality: about a third smaller' }
+            { id: 'visually-lossless', label: 'Visually lossless', title: 'Irreversible 9/7 wavelet at a fixed high quality: about 40% smaller' }
           ]}
         />
       </div>

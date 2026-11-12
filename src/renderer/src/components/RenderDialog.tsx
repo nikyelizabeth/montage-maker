@@ -62,6 +62,8 @@ const STAGES: Record<string, string> = {
 }
 
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
+/** A JPEG 2000 image-sequence export is a folder (3514mb1a). */
+const folderOut = (p: string): boolean => j2kResultLine(p)?.kind === 'sequence'
 
 export function RenderDialog(props: Props): React.JSX.Element {
   const { project, jobs, outputDir, selectedScenes, presets, onRender, onPresets, onChooseOutputDir, onRelink, onClose } = props
@@ -331,25 +333,23 @@ export function RenderDialog(props: Props): React.JSX.Element {
                     <li key={o}>
                       {isProtectedPath(o) ? (
                         <span>An encrypted Library item</span>
-                      ) : j2kResultLine(o)?.kind === 'sequence' ? (
-                        // JPEG 2000 sequence (3514mb1a): a folder of pictures, so it is opened, not played or split.
-                        <>
-                          <span title={o}>{o}</span>
-                          <button title="Opens the folder with the picture files" onClick={() => window.api.openPath(o)}>Open folder</button>
-                          <button title="Opens the folder that holds it, with the folder selected" onClick={() => window.api.showItem(o)}>Show in folder</button>
-                        </>
                       ) : (
                         <>
                           <span title={o}>{o}</span>
-                          <button title="Opens this file in your default video player" onClick={() => window.api.openPath(o)}>Play</button>
-                          <button title="Plays this export (and the job’s other files) in the Montage Maker player" onClick={() => setPlayNote(playOutputs(job.outputs, o) ? null : 'Nothing in this export can be played in the player.')}>Play in player</button>
+                          {/* A JPEG 2000 sequence (3514mb1a) is a folder of pictures: the same button opens it; it isn't played or split. */}
+                          <button title={folderOut(o) ? 'Opens the folder with the picture files' : 'Opens this file in your default video player'} onClick={() => window.api.openPath(o)}>
+                            {folderOut(o) ? 'Open folder' : 'Play'}
+                          </button>
+                          {!folderOut(o) && (
+                            <button title="Plays this export (and the job’s other files) in the Montage Maker player" onClick={() => setPlayNote(playOutputs(job.outputs, o) ? null : 'Nothing in this export can be played in the player.')}>Play in player</button>
+                          )}
                           <button title="Opens its folder with the file selected" onClick={() => window.api.showItem(o)}>Show in folder</button>
                           {canEmbedCover(o) && (
                             <button title="Write a cover picture into this finished video (MP4, M4V, MOV, MKV). Players and websites decide for themselves whether they show it." onClick={() => openThumbnailDialog({ target: { kind: 'export', file: o } })}>Set cover…</button>
                           )}
                         </>
                       )}
-                      {j2kResultLine(o)?.kind !== 'sequence' && (
+                      {!folderOut(o) && (
                         <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
                           Open in Split / Trim
                         </button>

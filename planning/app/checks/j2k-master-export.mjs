@@ -98,7 +98,7 @@ try {
   const estVl = await app.ev(`[...document.querySelectorAll('[role="tablist"][aria-label="Quality"] button')].find((b) => b.textContent === 'Visually lossless').click(); ${settle} ${chip}`)
   await app.shot(path.join(shotsDir, `j2k-master-estimate-vl-${size}.png`))
   const estBack = await app.ev(`[...document.querySelectorAll('[role="tablist"][aria-label="Quality"] button')].find((b) => b.textContent === 'Lossless').click(); ${settle} ${chip}`)
-  check('estimate chip returns to the lossless value', estBack === est0, { est0, estBack })
+  check('estimate chip returns to the lossless size (the free-space part may move)', mb(estBack) === mb(est0), { est0, estBack })
   const est8 = await app.ev(`const s =document.querySelector('select[aria-label="Bit depth"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '8'); s.dispatchEvent(new Event('change', { bubbles: true })); ${settle} ${chip}`)
   await app.ev(`const s = document.querySelector('select[aria-label="Bit depth"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '12'); s.dispatchEvent(new Event('change', { bubbles: true })); ${settle} return true`)
   check('estimate chip: visually lossless and 8-bit are smaller than 12-bit lossless', mb(estVl) < mb(est0) && mb(est8) < mb(est0), { est0, estVl, est8 })
