@@ -50,7 +50,8 @@
 |---|---|---|---|
 | Onboard Realtek | — | — | tester |
 | Odyssey/NVIDIA HDMI | 480 frames only | 144–704 frames only | owner PC |
-| USB class-compliant interface (Focusrite/Behringer) | — | — | tester or purchase (O-9) |
+| **Focusrite Scarlett 2i2 (owner-owned; 3rd gen; driver recorded by 3462i0)** | WASAPI shared + exclusive | ASIO (internal opt-in build only) | owner PC — official matrix device, plan in reports/HW-SCARLETT-TEST-PLAN.md |
+| Other USB interfaces (Behringer etc.) | — | — | testers |
 | Bluetooth output | — | — | latency warning check |
 
 Pass = 1 h at 128 frames with 0 overruns, plus device hot-unplug recovery.
@@ -72,6 +73,6 @@ Pass = 1 h at 128 frames with 0 overruns, plus device hot-unplug recovery.
 - **Cost**:
   - GitHub Actions minutes: Windows runners bill at 2×. A rough budget is about 6,000–10,000 Windows minutes per month for PR plus nightly; check the plan quota.
   - Owner time to recruit 3–5 testers.
-  - A USB interface (optional purchase, O-9).
+  - (Removed 2026-11-09: no USB interface purchase — the owner already owns a Focusrite Scarlett 2i2.)
 - **Risk**: hosted-runner flakiness (GPU-less, so ffmpeg must use software encoders), and secrets exposure on the self-hosted runner if misconfigured. Mitigation: PR jobs never run on self-hosted.
 - **Impact on 1.0**: the install, packaging and hardware matrix rows are 1.0 acceptance criteria. Without testers, 1.0 can only claim "tested on NVIDIA and the owner's audio setup".

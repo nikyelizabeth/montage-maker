@@ -1,5 +1,8 @@
 ﻿ M planning/CODEX-LOG-C.md
+ M planning/CODEX-LOG.md
+ M planning/CODEX-REPORT.md
  M planning/CODEX-TASK-C.md
+ M planning/CODEX-TASK.md
  M planning/CURRENT-RULES.md
  M planning/MANAGER-DECISIONS/G1-studio-framework.md
  M planning/adr/ADR-001-studio-framework-contracts.md
@@ -463,6 +466,8 @@
  D planning/replan/proposed-tasks/1.6.13/06-R13f-arch-briefs/3765-ARCH-D01.md
  M planning/replan/proposed-tasks/1.6.15/00-INDEX.md
  M planning/replan/proposed-tasks/1.6.15/05-R15e-platform/3941b-MO-readiness.md
+ M planning/reports/ARCH-complexity-paydown-rest-entry-status.txt
+ M planning/reports/ARCH-complexity-paydown-rest.md
  D planning/reports/FIX-UX-music-docked-mixer-and-meter-strip-review.md
  D planning/reports/FIX-UX-music-docked-mixer-and-meter-strip-review2.md
  M planning/reports/OVERNIGHT-2026-11-07.md

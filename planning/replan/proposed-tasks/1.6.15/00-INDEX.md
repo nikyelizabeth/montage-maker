@@ -95,4 +95,12 @@
 
 ## Readiness check (Track B / FOUNDATIONS)
 
-Existing preview + FFmpeg remain authoritative (ARCH-7). Extend keyframes/VOR/overlays/text — no second effects engine, no GPU compositor. E06 TextSpec evaluation remains EXPERIMENT; Chromium path continues until adopted. CP-1 may instrument an existing safe capture hook; backend replacement waits G-CAPTURE (scheduled after this milestone historically). FC1/project compatibility remains Depends for any schema that stores presets/brand/keyframes. No G-DATA/G-MIGRATE/G-MEDIA/G-GPU production adoption authorised by this pack.
+**Authoritative note:** `planning/reports/MO-readiness.md` (Lane C 2026-11-10). Living `docs/roadmap/ARCHITECTURE-READINESS.md` is absent — propose creation from that report (Lane C does not edit contended docs).
+
+**Extension points (extend only — never fork):**
+1. **VOR registration** — `src/shared/vor/{types,registry,plan}.ts` Stage A descriptive (`OPERATIONS`; nothing reads registry at render time); `test/vor.test.ts`.
+2. **Keyframe contract (K1)** — `shared/montage/keyframes.ts` + `kfExpr` / `kfVisual` + `KeyframeControls` / `KeyframeLane` / `keyframeEdits`; SF-2 extends this model.
+3. **Preset providers** — today `overlayPresets.ts` `OVERLAY_PRESETS`/`drawPreset` + A2–A4 filters/effects/transitions only; W1/CX-4/SF-8 stores+browser **missing**; `brand.ts` = app name ≠ brand kit.
+4. **CP-1 capture metadata** — **no** product desktopCapturer/MediaRecorder/WebCodecs; schema/safe-hook only; Ken Burns ≠ CP-1; fixture-only ≠ capture; full backend waits **G-CAPTURE** (see CAP-contract-audit).
+
+**Non-approvals (this pack never self-approves):** no GPU compositor / G-GPU; E06 remains EXPERIMENT (no TextSpec in src; no `text-decision.md`) — keep Chromium `drawTextBlock`/`textRender`; no G-TEXT / G-CAPTURE / G-DATA / G-MIGRATE / G-MEDIA. Existing preview compositor + FFmpeg remain authoritative (ARCH-7). FC1/project compatibility remains Depends for preset/brand/keyframe schema. CP-1 never silently dropped.

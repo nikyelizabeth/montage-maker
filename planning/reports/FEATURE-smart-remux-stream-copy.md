@@ -6,4 +6,4 @@ Depends: 3514d. It is not done. The CODEX-LOG line for RESEARCH-codec-alternativ
 
 Nothing was changed or run. CODEX-TASK.md has no STATE block and its Status stays `ready`.
 
-Note for the manager: the Goal text does not obviously need the 3514d backend registry. If you decide stream copy can go ahead without it, remove or replace `Depends: 3514d` and re-queue. Otherwise re-queue 3514d. This is the first waiting result for this task.
+Note for the manager: the Goal text does not obviously need the 3514d backend registry. If you decide stream copy can go ahead without it, remove or replace `Depends: 3514d` and re-queue. Otherwise re-queue 3514d. This is the second waiting result for this task (re-checked 2026-11-11: still no 3514d commit or queue file).

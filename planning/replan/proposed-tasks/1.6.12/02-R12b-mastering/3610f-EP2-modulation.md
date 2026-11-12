@@ -30,3 +30,8 @@ EP-2 general modulation: LFO/envelope/step/audio follower/MIDI-MPE modulators on
 - User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
 - Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
 - Unfinished controls stay dark/labelled; never mark mocks done.
+
+## Owner 2026-11-11 19:24 PT (ADDENDUM-OWNER-DAW-EXTRAS-2026-11-11.md): UNIVERSAL modulation (binding)
+Model: opus for this task (design + RT engine). Design the modulation system as ONE suite-wide system from the start, not audio-only:
+0. Before code: a target registry design reviewed by senior-engineer: any automatable parameter in any studio is a target (audio/plugin params, MIDI, video effect/panel scale/opacity/position/colour, text/titles, image adjustments, and later lighting/show cues), with typed ranges, sample-accurate audio targets and frame-accurate visual targets, one project-saved assignment model, undo. Audio-thread side stays RT-safe; visual targets are evaluated from the same time-indexed modulator output (no IPC on the audio thread). Done when the design doc is in docs/spec and reviewed.
+Then checkpoints 1-3 above implement the audio side; R14-modulation-video (3630) and later lighting/text tasks only ADD targets to this registry - never a second modulation system.

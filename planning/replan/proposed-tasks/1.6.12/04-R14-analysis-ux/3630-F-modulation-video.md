@@ -29,3 +29,6 @@ ARCH-3: time-indexed audio envelopes/MIDI drive panel scale/opacity/position/col
 - User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
 - Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
 - Unfinished controls stay dark/labelled; never mark mocks done.
+
+## Owner 2026-11-11 19:24 PT (ADDENDUM-OWNER-DAW-EXTRAS-2026-11-11.md)
+Use the universal target registry from R12b-EP2-modulation (no second system). Scope also: text/title parameters as targets, and a "kick drum -> zoom / bass envelope -> effect" preset set for Combined Studio. Model: sonnet (not haiku).

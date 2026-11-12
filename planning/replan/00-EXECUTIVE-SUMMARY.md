@@ -49,7 +49,7 @@ Not on the path: ASIO, plugins, Foundations, other studios.
 | **O-6** | Allow agents to push `agent/*` branches; enable GitHub Actions and accept its budget | Fine-grained token, no tag, release or secret rights | Takes about 40 % of test load off the PC. CI is needed for credible gates. Minutes cost (08 §4). |
 | **O-7** | GitHub Issues + one Project as the authoritative task state; queue files generated | Phased migration, dry run first | One shared truth. Cost: runner change of about 2–3 tasks. |
 | **O-8** | Approvals on high-risk paths (CODEOWNERS): the owner personally, or the manager session as delegate | Manager delegate, owner for release and identity | Keeps velocity without unreviewed security changes. |
-| **O-9** | Optional: buy one USB audio interface; recruit 3–5 testers with AMD/Intel GPUs | Yes, before beta | Without it, 1.0 can only claim NVIDIA plus the owner's audio setup. |
+| **O-9** | Recruit 3–5 testers with AMD/Intel GPUs | Yes, before beta | No interface purchase needed: the owner's Focusrite Scarlett 2i2 is in the official matrix (2026-11-09). Without testers, claims stay NVIDIA + the owner's devices. |
 | **O-10** | Defer Foundations, 1.6.11 pro-plugin breadth, the Image/Live/Docs studios and the 1.8.x rounds until after 1.0; archive version-slot PLAN files (13) | Yes (archive, never delete) | Removes about 45 version slots and the planning load from the path. |
 
 ## Throughput and bottleneck findings (04 §9; owner questions 3 and 4)

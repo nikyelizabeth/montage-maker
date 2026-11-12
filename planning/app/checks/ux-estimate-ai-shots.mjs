@@ -16,7 +16,7 @@ const THEMES = [
 const setTheme = (t) => `const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 400)); return true`
 // Click a studio-bar button by its visible label (Video / Music / Combined) or a page mode button.
 const clickByText = (text) => `const b = [...document.querySelectorAll('.studio-bar button, .studio-bar [role="tab"]')].find((x) => x.textContent.trim().replace(/[●▾]/g, '').trim() === ${JSON.stringify(text)}); if (b) b.click(); await new Promise((x) => setTimeout(x, 900)); return !!b`
-const barState = `const bar = document.querySelector('.studio-bar'); const chip = bar?.querySelector('[data-testid="studio-estimate"]'); const exp = document.querySelector('[data-testid="export-tab"]'); const ai = document.querySelector('[data-testid="assistant-btn"]'); const kids = bar ? [...bar.querySelectorAll('[data-testid="studio-estimate"], [data-testid="export-tab"]')] : []; return { bar: !!bar, chip: !!chip, chipText: chip?.textContent.trim().slice(0, 60) ?? null, chipBeforeExport: !!chip && !!exp && (chip.compareDocumentPosition(exp) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, ai: !!ai, order: kids.map((k) => k.dataset.testid), studioTabs: [...document.querySelectorAll('.studio-bar button')].map((b) => b.textContent.trim()).slice(0, 8) }`
+const barState = `const bar = document.querySelector('.studio-bar'); const chip = bar?.querySelector('[data-testid="studio-estimate"]'); const exp = document.querySelector('[data-testid="export-video-btn"], [data-testid="export-mix-btn"]'); const ai = document.querySelector('[data-testid="assistant-btn"]'); const kids = bar ? [...bar.querySelectorAll('[data-testid="studio-estimate"], [data-testid="export-video-btn"], [data-testid="export-mix-btn"]')] : []; return { bar: !!bar, chip: !!chip, chipText: chip?.textContent.trim().slice(0, 60) ?? null, chipBeforeExport: !!chip && !!exp && (chip.compareDocumentPosition(exp) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, ai: !!ai, order: kids.map((k) => k.dataset.testid), studioTabs: [...document.querySelectorAll('.studio-bar button')].map((b) => b.textContent.trim()).slice(0, 8) }`
 try {
   for (const t of THEMES) {
     await app.ev(setTheme(t))
@@ -44,10 +44,13 @@ try {
     await app.ev(setTheme(t))
     await app.shot(path.join(shotsDir, `estimate-ai-video-advanced-${t.id}-1440x900.png`))
   }
-  await app.ev(clickByText('Combined'))
+  const mvFound = await app.ev(clickByText('Music Video'))
+  check('Music Video tab found and clicked (studio label renamed from Combined)', mvFound === true, { found: mvFound })
   await app.ev(`const m = document.querySelector('[data-mode="advanced"]'); if (m) m.click(); await new Promise((x) => setTimeout(x, 900)); return true`)
   const combined = await app.ev(barState)
-  check('Combined: estimate chip in the studio bar, before Export', combined.chip && combined.chipBeforeExport, combined)
+  const mvLabel = await app.ev(`return /Music Video/.test(document.body.innerText)`)
+  check('Music Video studio label visible', mvLabel === true, { mvLabel })
+  check('Music Video: estimate chip in the studio bar, before Export', mvFound === true && combined.chip && combined.chipBeforeExport, combined)
   for (const t of THEMES) {
     await app.ev(setTheme(t))
     await app.shot(path.join(shotsDir, `estimate-ai-combined-${t.id}-1440x900.png`))

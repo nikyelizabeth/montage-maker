@@ -17,4 +17,4 @@ Result: partial
 
 ## Not done (remain F15)
 - track Mute/Solo/Arm, Add group/return, Library selection actions, Browser Back/Forward/Reload/New tab commands; step 3 (render buttons from registry label/enabled state).
-- Follow-up queue file not written; remaining F15 work is not in the task's stated "Done when" (inventory regenerated; Music rows drop).
+- Follow-up queued: planning/queue/3500a0b-UX-registry-music-track-actions.md.

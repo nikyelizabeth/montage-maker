@@ -1,5 +1,5 @@
 {
-  "at": "2026-11-10T19:31:44.371Z",
+  "at": "2026-11-11T04:10:11.285Z",
   "fails": [],
   "results": {
     "bar-1024x768": {
@@ -22,6 +22,7 @@
         "studio-pill",
         "mode-switch",
         "save-status",
+        "header-undo-redo",
         "studio-transport-slot",
         "header-spacer",
         "studio-estimate",
@@ -50,6 +51,7 @@
         "studio-pill",
         "mode-switch",
         "save-status",
+        "header-undo-redo",
         "studio-transport-slot",
         "header-spacer",
         "studio-estimate",
@@ -65,7 +67,7 @@
       "tabs": 3,
       "transport": true,
       "transportMode": "full",
-      "timecode": "on",
+      "timecode": "off",
       "estimate": true,
       "exports": 1,
       "exportText": "Export video",
@@ -79,6 +81,7 @@
         "studio-pill",
         "mode-switch",
         "save-status",
+        "header-undo-redo",
         "studio-transport-slot",
         "header-spacer",
         "studio-estimate",
@@ -169,11 +172,12 @@
         "studio-pill",
         "mode-switch",
         "save-status",
+        "header-undo-redo",
         "studio-transport-slot",
         "header-spacer",
+        "mode-switch",
         "studio-estimate",
         "export-video-btn",
-        "mode-switch",
         "assistant-btn"
       ],
       "problems": []

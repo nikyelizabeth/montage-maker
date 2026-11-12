@@ -42,3 +42,7 @@ Read planning/roadmap/drafts/1.6.15/00-overview.md + source-acceptance.txt; ever
 
 ## Preservation note
 Release: 1.6.15. Historical prep destinations resolve to 3948 / per-slice gates at activation; no criterion removed. Companion tasks share common original M1/M2/W1 criteria where applicable.
+
+## Readiness outcome (Lane C 2026-11-10)
+
+Executed from promoted `planning/CODEX-TASK-C.md`. Full ledger: **`planning/reports/MO-readiness.md`**. INDEX § Readiness check updated. Extension points confirmed (VOR Stage A registry, K1/kfExpr/KeyframeControls, overlayPresets-only providers, CP-1 schema absent / no capture backend). Non-approvals recorded: no GPU compositor; E06 EXPERIMENT; no G-TEXT/G-CAPTURE/G-GPU/G-DATA/G-MIGRATE/G-MEDIA self-approve. This file stays **proposed** for archive/traceability; do not re-run unless symbols drift.

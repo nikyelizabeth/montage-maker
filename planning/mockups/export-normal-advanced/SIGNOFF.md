@@ -22,9 +22,9 @@
 
 | Field | Value |
 |---|---|
-| Verdict | _pending_ (PASS / PASS-with-notes / FAIL) |
-| Date | |
-| Reviewer | |
-| Notes | |
+| Verdict | PASS-with-notes |
+| Date | 2026-11-11 00:45 |
+| Reviewer | Manager (Claude), boards rendered in Chrome: Normal Video/Mirage, Music Video/High contrast, Music/Light "Nothing verified", Advanced Video/Mirage |
+| Notes | Criteria 1-4, 8-11 pass on the boards reviewed. Build must also fix: (a) Music "Nothing verified for a goal" variant shows no removed goal + one-line reason (criterion 6) — show it in every studio; (b) Music footer says "WAV 24-bit" while the summary says "32-bit float" — footer and summary must come from the same settings; (c) at 1280x800 with 8 Music Video cards the dialog reaches the studio top bar — keep a top/bottom margin and let the body scroll; (d) dashed "not built" controls stay hidden in the app (never shown disabled). |
 
 **Agent:** claude-opus — boards + spec + exportGoals.ts delivered 2026-11-10; awaiting manager.

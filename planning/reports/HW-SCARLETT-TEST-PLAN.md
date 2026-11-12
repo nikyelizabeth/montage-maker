@@ -114,8 +114,8 @@ Buffers: **from inventory after A1** (candidates 64 / 128 / 256 / 512 / …).
 
 | Backend | Mode | Playback | Record | Full-duplex | Loopback latency | Bit-exact 1 h | Buffer sweep | Disconnect | 1 h soak | 8 h soak |
 |---|---|---|---|---|---|---|---|---|---|---|
-| WASAPI | Shared | | | | | | | | | |
-| WASAPI | Exclusive | | | | | | | | | |
+| WASAPI | Shared | 441: ok (no overruns) | 441: 100% frames, 0 lost (HW-SCARLETT-2b) | 441: 517 xruns/60 s | | | 441 only | | | |
+| WASAPI | Exclusive | 2048 ok; <=1024 xruns | 2048: 100%; 132..1024: 19-86% of real time, 0 lost | 2048: 34 xruns/150 s; 132: 9661/150 s | not measured (no signal on Input 2) | | 132-2048 (see 2b report) | | | |
 | ASIO | Internal build only | | | | | | | | | |
 
 Prior art: Music Video real-device harness already opened WASAPI shared Speakers @ 48 kHz / 441 frames on this Solo (QA-reference-production-real-device); that is journey coverage, not this matrix.

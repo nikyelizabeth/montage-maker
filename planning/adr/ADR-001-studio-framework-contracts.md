@@ -1,6 +1,6 @@
 # ADR-001: Studio framework contracts
 
-Status: **PROPOSED**. G1 has not been approved, and nothing in this ADR is built.
+Status: ACCEPTED (G1, manager 2026-11-09; minimal contract set D1(b)). Nothing in this ADR is built yet; B0–B2 are queued for 1.6.10.
 Date: 2026-11-09. Author: claude-opus (task ARCH-AUDIT-studio-infrastructure, roadmap A4).
 Evidence: `planning/reports/arch/AUDIT-STUDIOS-2026-11.md`. Decision file: `planning/MANAGER-DECISIONS/G1-studio-framework.md`.
 Related: `planning/roadmap/ADDENDUM-PLATFORM-ARCHITECTURE-2026-11-08.md`, `docs/ARCHITECTURE-UI.md`, `docs/design-system/PATTERNS.md`.

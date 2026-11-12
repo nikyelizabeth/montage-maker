@@ -30,3 +30,8 @@ Focused implementation, test evidence, report and refreshed MAP. Update STATE be
 
 ## Manager decisions
 2026-11-11 12:02: accept feature growth from owner-requested work for 1.6.9; do bounded cleanup in 1.6.11, one hot file per task. No behavioural, policy or schema change authorized. Existing security and release gates remain authoritative.
+
+
+## Manager 2026-11-11 19:52: moved to lane B (lane B idle). Behaviour-preserving refactor only; full npm test + build before commit.
+
+## Manager 19:53: kept out of lane B until 1.6.9 (Browser menus) is released.

@@ -1,6 +1,6 @@
 # G1: Studio framework contracts (manager decision needed)
 
-Status: **awaiting manager**. The owner delegated gate approvals to the manager on 2026-11-08 17:49 PT. The 1.6.9 release does not depend on this decision.
+Status: **APPROVED by manager 2026-11-09 02:55 PT** — D1(b), D2(a), D3(a), D4(a), D5(a), D6(a), D7(a), D8(a) exactly as recommended. Queued B0 (3501), B1 (3502), B2 (3503 + 3503a review) for 1.6.10; G2 review is the manager after 3503a. Superseded gated tasks z2/z4/z5/z6/z7 stay in queue-gated as reference for B3. Previously: The owner delegated gate approvals to the manager on 2026-11-08 17:49 PT. The 1.6.9 release does not depend on this decision.
 Prepared by claude-opus on 2026-11-09 (task ARCH-AUDIT-studio-infrastructure).
 Evidence:
 - `planning/reports/arch/AUDIT-STUDIOS-2026-11.md`

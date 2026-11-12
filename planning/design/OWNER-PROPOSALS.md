@@ -1,5 +1,7 @@
 # Owner proposals (UX audit 2026-11)
 
+**Owner decisions 2026-11-09 04:46:** OP-1 yes (queued 3510, 1.6.10), OP-2 yes (queued 3511, 1.6.10), OP-3 keep folders for now.
+
 These are the "approval required" items from planning/reports/ux/UX-AUDIT-2026-11.md. Each has one recommendation and a one-line reason. Nothing here blocks other work; the Flexible fixes in the audit go ahead without these.
 
 ## OP-1: Ctrl K opens Command Search everywhere (audit F1)

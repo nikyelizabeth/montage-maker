@@ -37,10 +37,10 @@
 
 | Field | Value |
 |---|---|
-| Verdict | _pending_ (PASS / PASS-with-notes / FAIL) |
-| Date | |
-| Reviewer | |
-| Notes | |
+| Verdict | PASS-with-notes |
+| Date | 2026-11-11 15:35 |
+| Reviewer | Manager (Claude); boards 01-04 rendered in Chrome |
+| Notes | Criteria 1-12 met in intent. Build notes: (a) board 02 swatch row cells render empty — in the build show each accent swatch; (b) "Light" section heading and the board 01 "Login / sign-in (always default brand)" heading are near-invisible light-on-light text — headings must meet contrast in every theme; (c) the Match option must default ON for a custom accent as specified (board shows it unchecked with the default pink, which is fine); (d) avatar picker: hide Library/Project frame sources when empty (as specified); crop circle draggable + zoom. |
 | PNG follow-up needed? | Yes — optional harness shots after build; design SIGNOFF may proceed on HTML |
 
 **Agent:** cursor — boards + SPEC delivered 2026-11-10; awaiting manager.

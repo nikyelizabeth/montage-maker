@@ -1,7 +1,7 @@
 Status: queued
 Model: sonnet
 Id: UX-cross-app-handoff-b
-Release: 1.6.9
+Release: 1.6.10 (manager 2026-11-12 00:15: moved out of the 1.6.9 cut)
 Lane: A
 Size: small
 Depends: UX-cross-app-handoff
