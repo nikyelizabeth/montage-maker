@@ -176,6 +176,16 @@ export class PluginSlotRelay {
     return false
   }
 
+  /** DAW-E7c: service insert position (0..3) of a running EFFECT slot, or null (not running, or the instrument slot). */
+  positionOf(chain: string, slotId: string): number | null {
+    for (const [k, r] of this.running) {
+      if (r.slotId !== slotId || splitKey(k)[0] !== chain) continue
+      const pos = splitKey(k)[1]
+      return pos >= 0 ? pos : null
+    }
+    return null
+  }
+
   /** Plugin name of a running project slot (editor window title), or null. */
   pluginName(chain: string, slotId: string): string | null {
     for (const [k, r] of this.running) if (r.slotId === slotId && splitKey(k)[0] === chain) return r.name

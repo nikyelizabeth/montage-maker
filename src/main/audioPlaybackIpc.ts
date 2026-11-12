@@ -154,6 +154,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
       pluginFailed: recordPluginFailure,
     })
     const relay = pluginSlots
+    session.automationPos = (chain, slotId) => relay.positionOf(chain, slotId) // DAW-E7c: plugin automation lanes
     onHostingChange(() => { void relay.resync() })
     // DAW-E6-3: PDC figures for the Mix view (ids and numbers only); polls only while the Mix view says it is open.
     pdcPoller?.dispose()

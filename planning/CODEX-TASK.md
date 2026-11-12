@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp1) design note docs/spec/2026-11-12-automation-native-apply.md
-Done: cp1 (design + senior-engineer review: approve with changes, accepted findings in section 7)
-Next action: cp2 — shared automationWire.ts (split into <64 KiB parts) + setAutomation request in audioProtocol.ts (PROTOCOL_VERSION 20) + main send (10 Hz, hash dedupe).
+Last commit: (cp2) setAutomation protocol 20 + main sender
+Done: cp1 (design 38b12492), cp2 (shared/music/automationWire.ts, audioProtocol setAutomation v20, AudioEngineSession.queueAutomation/flushAutomation 10 Hz + dedupe + rebuild resend, PlaybackSession.doSync queues the section's automation, PluginSlotRelay.positionOf; native still protocol 19 so main refuses setAutomation locally until cp3)
+Next action: cp3 — native: Main.cpp setAutomation staging (mirror AutomationStager) + kProtocolVersion 20; RtEngine.h Automation object/CmdType carried by Swap, per-sample volume/pan/pluginMix apply (design section 4 + 7); PluginHandoff mix curve; OfflineRender copies lastAutomation; native test test/native/automationNative.test.ts.
 Failing: none
 Files in progress (uncommitted): none
 

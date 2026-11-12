@@ -9,7 +9,11 @@
 import { validateRequest, type AudioReply, type TransportAction } from '../shared/audioProtocol'
 import { insertRequest, type MusicInsert } from '../shared/audioInserts'
 import { validateGraphDescription, type GraphDescription, type GraphTrack } from '../shared/audioGraph'
+import { automationParts, wireKey, wireLanesProblem, type WireLane } from '../shared/music/automationWire'
 import type { AudioService } from './audioService'
+
+/** DAW-E7c: automation snapshots go to the service at most this often (trailing edge, the newest wins). */
+export const AUTOMATION_MIN_INTERVAL_MS = 100
 
 export interface EngineSessionState {
   graph: GraphDescription | null
@@ -102,6 +106,62 @@ export class AudioEngineSession {
     return r
   }
 
+  // ---- DAW-E7c automation snapshot (design docs/spec/2026-11-12-automation-native-apply.md section 2) ----
+  private autoWanted: WireLane[] | null = null
+  private autoSentKey: string | null = null
+  private autoGen = 0
+  private autoLast = 0
+  private autoTimer: ReturnType<typeof setTimeout> | null = null
+  private autoChain: Promise<unknown> = Promise.resolve()
+  /** Last automation send problem (diagnostics), null after a successful send. */
+  lastAutomationError: string | null = null
+
+  /**
+   * The automation the service should play (wire lanes, see shared/music/automationWire.ts). Sent at most every
+   * AUTOMATION_MIN_INTERVAL_MS, skipped when equal to what the service already has, re-sent after a service restart. The service
+   * keeps the lanes by track id across graph swaps, so a new graph needs no re-send.
+   */
+  queueAutomation(lanes: WireLane[]): void {
+    const p = wireLanesProblem(lanes)
+    if (p) { this.lastAutomationError = p; return }
+    this.autoWanted = lanes
+    if (this.autoTimer) return
+    const wait = Math.max(0, this.autoLast + AUTOMATION_MIN_INTERVAL_MS - Date.now())
+    this.autoTimer = setTimeout(() => { this.autoTimer = null; void this.flushAutomation() }, wait)
+    this.autoTimer.unref?.()
+  }
+
+  /** Sends the wanted automation now (one stream at a time: parts of two snapshots never interleave). Null = nothing to send. */
+  flushAutomation(): Promise<AudioReply | null> {
+    const run = this.autoChain.then(() => this.sendAutomation())
+    this.autoChain = run.catch(() => undefined)
+    return run
+  }
+
+  private async sendAutomation(): Promise<AudioReply | null> {
+    const lanes = this.autoWanted
+    if (!lanes || !this.ready()) return null
+    if (lanes.length === 0 && this.autoSentKey === null) return null // the service starts without automation: nothing to clear
+    const key = wireKey(lanes)
+    if (key === this.autoSentKey) return null
+    this.autoLast = Date.now()
+    const parts = automationParts(++this.autoGen, lanes)
+    if (!parts) { this.lastAutomationError = 'too much automation to send'; return fail(this.lastAutomationError) }
+    let r: AudioReply = fail('nothing sent')
+    for (const p of parts) {
+      r = await this.service.request({ type: 'setAutomation', ...p })
+      if (!r.ok) break
+    }
+    if (r.ok) {
+      this.autoSentKey = key
+      this.lastAutomationError = null
+    } else {
+      this.lastAutomationError = r.error
+      if (/busy/.test(r.error) && this.autoWanted === lanes) this.queueAutomation(lanes) // the service applies queued objects first
+    }
+    return r
+  }
+
   /**
    * Main-owned transport pass authority (DAW-D3): bumps on every accepted transport action (play, stop, locate, loop)
    * and on every service restart/rebuild. A MIDI take records the value at start and fails closed if it ever differs.
@@ -140,6 +200,11 @@ export class AudioEngineSession {
           const { type, ...rest } = req
           const ir = await this.service.request({ type, ...rest })
           if (!ir.ok) this.lastRebuildError = `insert ${req.track}#${req.pos}: ${ir.error}`
+        }
+        this.autoSentKey = null // a fresh service has no automation
+        if (this.autoWanted && this.autoWanted.length > 0) {
+          const ar = await this.sendAutomation()
+          if (ar && !ar.ok) this.lastRebuildError = `automation: ${ar.error}`
         }
       }
       if (this.loop) {

@@ -10,6 +10,7 @@ import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
 import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
+import { automationPartProblem, type AutomationPart } from './music/automationWire'
 import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
 import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
@@ -37,8 +38,12 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * switches it off 3 s after the last call.
  * Version19 (DAW-E6b) adds the optional `hostGroup` of `pluginSlotAdd` (hosting modes: plugins with the same token share a
  * host process), the `shared` flag and the `host-shared` restart reason of the `pluginSlot` event.
+ * Version20 (DAW-E7c) adds `setAutomation`: the automation snapshot in ordered parts (shared/music/automationWire.ts,
+ * design docs/spec/2026-11-12-automation-native-apply.md).
  */
-export const PROTOCOL_VERSION = 19
+export const PROTOCOL_VERSION = 20
+/** DAW-E7c: first protocol version with `setAutomation`. */
+export const AUTOMATION_PROTOCOL = 20
 /** DAW-E6c: first protocol version with `getPerf`. */
 export const PERF_PROTOCOL = 18
 /** DAW-E6: first protocol version with `getPdc`. */
@@ -125,6 +130,8 @@ export type AudioRequest =
   | { type: 'measureRoundTrip'; id: number; offset?: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
+  /** DAW-E7c (protocol 20): one ordered part of the automation snapshot (see shared/music/automationWire.ts). */
+  | ({ type: 'setAutomation'; id: number } & AutomationPart)
   | ({ type: 'transport'; id: number } & TransportAction)
   | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean }
   | { type: 'setMaster'; id: number; gain: number }
@@ -368,6 +375,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
   if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c
   if (type === 'getPdc') return PDC_PROTOCOL // DAW-E6
   if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
@@ -541,6 +549,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   deviceControlPanel: [],
   measureRoundTrip: ['offset'],
   setGraph: ['graph'],
+  setAutomation: ['gen', 'part', 'parts', 'lanes'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
   setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo'],
   setMaster: ['gain'],
@@ -730,6 +739,10 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])
       return g.ok ? null : bad(g.error)
+    }
+    case 'setAutomation': {
+      const e = automationPartProblem(m)
+      return e ? bad(e) : null
     }
     case 'setMaster':
       return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
