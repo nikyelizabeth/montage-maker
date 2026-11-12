@@ -6,6 +6,7 @@ import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
 import { DEFAULT_MIX_CHOICES, exportViewOf, goalCapabilities, mixRenderRequest, mixSummary, type ExportView, type MixChoices } from '../../../../shared/exportGoals'
 import * as store from '../../store/project'
+import { engineSectionNow } from '../../store/automationControl'
 import { Button, Checkbox, Dialog, Popover, SegmentedControl, Select, TextField } from '../../ui'
 import { ExportHelp, MusicNormal } from '../ExportNormal'
 
@@ -82,7 +83,9 @@ export function RenderMixDialog({
     if (!v.ok) return setError(v.error === 'bad tail length' ? `The tail must be between 0 and ${MAX_TAIL_SECONDS} seconds.` : v.error)
     setBusy(true)
     setError('')
-    const reply = (await window.api.audio.render.start(music, sectionRefs(music), request)) as Reply | undefined
+    // DAW-E7d: strips in automation mode Off render without their lanes, as they play
+    const played = engineSectionNow(music)
+    const reply = (await window.api.audio.render.start(played, sectionRefs(played), request)) as Reply | undefined
     setBusy(false)
     if (reply?.cancelled) return
     if (!reply || reply.ok === false) return setError(reply?.error ?? 'The audio engine did not answer.')

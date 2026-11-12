@@ -11249,3 +11249,22 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
   border-radius: var(--radius-sm);
   object-fit: cover;
 }
+
+/* DAW-E7d: automation mode button (library Menu) on the mixer strip and the arrangement track header. Compact; the mode
+   that records (touch / latch / write) carries the accent, Off is muted. */
+.auto-mode { display: inline-flex; flex: none; min-width: 0; }
+.auto-mode > .ui-tooltip-anchor > .ui-btn {
+  min-height: 0;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  font-size: var(--font-xs);
+  line-height: 1.6;
+  border-radius: var(--radius-sm);
+}
+.mx-strip > .auto-mode { align-self: center; margin-block: var(--space-1); }
+.mx-strip > .auto-mode > .ui-tooltip-anchor > .ui-btn { min-width: 52px; }
+.auto-mode[data-mode='off'] .ui-btn { color: var(--muted); }
+.auto-mode[data-mode='touch'] .ui-btn,
+.auto-mode[data-mode='latch'] .ui-btn,
+.auto-mode[data-mode='write'] .ui-btn { border-color: var(--accent); background: var(--state-selected); }
+.music-lane[data-compact='true'] .auto-mode { display: none; }

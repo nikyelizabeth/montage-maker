@@ -8,6 +8,28 @@ import { getKeyClip, hasKeyClip, setKeyClip } from '../../store/keyframeEdits'
 import { musicCommand } from '../../store/musicEdits'
 import { musicPlayhead } from '../../store/musicTransport'
 import { CurveLane, useCurveSelection, type CurveItem } from '../curve/CurveLane'
+import { AUTOMATION_MODES } from '../../../../shared/music/automationModes'
+import { AUTOMATION_MODE_HINT, AUTOMATION_MODE_LABEL } from '../../../../shared/music/automationControl'
+import { setAutomationMode, useAutomationMode } from '../../store/automationControl'
+import { Menu } from '../../ui'
+
+/**
+ * DAW-E7d: a strip's automation mode (off / read / touch / latch / write / trim). One shared state (store/automationControl.ts),
+ * shown by the mixer strip and the arrangement track header with this same library menu button; Ctrl K "Automation mode" cycles it.
+ */
+export function AutomationModeButton({ target, name, testId }: { target: string; name: string; testId: string }): React.JSX.Element {
+  const mode = useAutomationMode(target)
+  return (
+    <span className="auto-mode" data-testid={testId} data-mode={mode}>
+      <Menu
+        label={`Automation mode of ${name}: ${AUTOMATION_MODE_LABEL[mode]}`}
+        title={`Automation: ${AUTOMATION_MODE_LABEL[mode]}. ${AUTOMATION_MODE_HINT[mode]}`}
+        trigger={<span className="auto-mode-text">{AUTOMATION_MODE_LABEL[mode]}</span>}
+        entries={AUTOMATION_MODES.map((m) => ({ id: m, label: AUTOMATION_MODE_LABEL[m], checked: m === mode, run: () => setAutomationMode(target, m) }))}
+      />
+    </span>
+  )
+}
 
 /**
  * One automation lane of the Music Studio arrangement (SE-5 cp3): the curve polyline with the shared curve-lane behaviour on top

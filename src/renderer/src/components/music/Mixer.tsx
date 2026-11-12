@@ -31,6 +31,8 @@ import { Badge } from '../../ui/Display'
 import { sectionHasPluginSlots } from '../../../../shared/plugins/pluginState'
 import { cpuPercent, latencyMs, pdcTotalSpoken, pdcTotalText, stripPerf, stripPerfSpoken, stripPerfText, type PdcNotice, type SlotLoad } from '../../../../shared/music/pdcDisplay'
 import { usePdc } from '../../store/pdc'
+import { laneRelease, laneValue } from '../../store/automationControl'
+import { AutomationModeButton } from './AutomationLane'
 
 /** DAW-E3a2: hosted plugin slots need the editor's plugin bridge (Music Studio; main refuses everything else). */
 const musicPluginsOn = pluginSlotsAvailable()
@@ -450,7 +452,21 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const installed = useInstalledPlugins() // UIREVIEW-DAW-E4a M3: slot status (missing / other version) on the chips
   const chipSrc: { type: string; bypass: boolean; crashed?: boolean; idle?: boolean; status?: ChipStatus }[] = [...(track.inserts ?? []), ...pluginChips(track.pluginSlots, runtime, undefined, installed)]
   const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
-  const [pan, setPan, endPan] = useGesture(track.pan, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) })))
+  // DAW-E7d: in write / touch / latch while playing, a pan move is recorded into the pan lane instead of the pan setting
+  const panRecorded = useRef(false)
+  const [pan, setPanLocal, endPanLocal] = useGesture(track.pan, (v) => {
+    if (panRecorded.current) { panRecorded.current = false; return }
+    setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
+  })
+  const setPan = (v: number): void => {
+    if (!track.locked && laneValue({ target: track.id, prop: 'pan' }, Math.max(-1, Math.min(1, v)))) panRecorded.current = true
+    setPanLocal(v)
+  }
+  const endPan = (): void => {
+    laneRelease({ target: track.id, prop: 'pan' })
+    endPanLocal()
+    panRecorded.current = false
+  }
   const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v })))
   const faderMove = (v: number, alt: boolean): void => {
     if (track.locked) { setWhy(lockedNote); return }
@@ -516,6 +532,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; faderMove(clampDb(v), false); onFaderEnd(); return true }}
       />
+      <AutomationModeButton target={track.id} name={track.name} testId="mixer-automation-mode" />
       <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
         <Button className="mu-toggle t-mute" selected={!!track.mute} data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
           M
@@ -574,7 +591,21 @@ function PanLawControl({ panLawDb }: { panLawDb: number }): React.JSX.Element {
 
 function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: number; panLawDb: number; inserts?: MusicInsert[]; pdc?: PdcNotice | null; sampleRate: number }): React.JSX.Element {
   const faderTop = useFaderTop()
-  const [db, setDb, end] = useGesture(gainDb, (v) => musicCommand({ op: 'setMaster', gainDb: clampDb(v) }))
+  // DAW-E7d: in write / touch / latch while playing, a master fader move is recorded into the master volume lane (dB offset)
+  const recorded = useRef(false)
+  const [db, setDbLocal, endLocal] = useGesture(gainDb, (v) => {
+    if (recorded.current) { recorded.current = false; return }
+    musicCommand({ op: 'setMaster', gainDb: clampDb(v) })
+  })
+  const setDb = (v: number): void => {
+    if (laneValue({ target: 'master', prop: 'volume' }, v - gainDb)) recorded.current = true
+    setDbLocal(v)
+  }
+  const end = (): void => {
+    laneRelease({ target: 'master', prop: 'volume' })
+    endLocal()
+    recorded.current = false
+  }
   return (
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" aria-hidden="true" />
@@ -597,6 +628,7 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
         testId="mixer-master-db" label="Master volume" text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; setDb(clampDb(v)); end(); return true }}
       />
+      <AutomationModeButton target="master" name="Master" testId="mixer-master-automation-mode" />
       {/* The master has no mute / solo in the model: the row is kept as space so dB lines up with the strips. */}
       <GhostToggles />
       <DetailsMenu className="mx-menu mx-master-menu" data-testid="mixer-master-menu" summaryLabel="Master options" summaryTitle={pdc === undefined ? 'Master options: pan law' : 'Master options: pan law, plugin latency'}>
@@ -690,14 +722,18 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
     const out = groupGains(g.starts, anchorId, clampDb(db), alt, MIN_GAIN_DB, MAX_GAIN_DB)
     g.latest = out
     setLive(out)
+    // DAW-E7d: in write / touch / latch while playing, the move is recorded as a volume lane offset from the fader setting
+    for (const id of Object.keys(out)) laneValue({ target: id, prop: 'volume' }, out[id] - g.starts[id])
   }
   const faderEnd = (): void => {
     const g = gesture.current
     gesture.current = null
     setLive(null)
     if (!g) return
+    // DAW-E7d: strips whose gesture was recorded into their volume lane keep their fader setting (one undo step per gesture)
+    const recorded = new Set(Object.keys(g.latest).filter((id) => laneRelease({ target: id, prop: 'volume' })))
     const cmds = Object.keys(g.latest)
-      .filter((id) => g.latest[id] !== g.starts[id])
+      .filter((id) => !recorded.has(id) && g.latest[id] !== g.starts[id])
       .map((id) => ({ op: 'setTrack' as const, id, gainDb: g.latest[id] }))
     if (cmds.length === 0) return
     musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })

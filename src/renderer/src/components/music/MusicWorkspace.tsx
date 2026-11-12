@@ -5,6 +5,7 @@ import { INSTRUMENT_HOST_TRACK_TYPES, readMusic, type MusicSection } from '../..
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
+import { useEngineSection } from '../../store/automationControl'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { panelsFor, useMusicViewMode } from './musicViewMode'
@@ -295,7 +296,8 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   // The insert-effects notice can be hidden for this session; a different limitation text (another project or feature) shows again.
   // Mix render keeps refusing on its own (RenderMixDialog / main), so hiding the notice never hides the refusal.
   const { noticeHidden, hideNotice } = useHiddenNotice(limitation)
-  const syncError = useEngineSync(ready, section)
+  // DAW-E7d: the engine plays the section with the strips' automation modes and live gesture overrides applied
+  const syncError = useEngineSync(ready, useEngineSection(section))
   return (
     <div className="music-workspace" data-testid="music-workspace">
       {syncError && (

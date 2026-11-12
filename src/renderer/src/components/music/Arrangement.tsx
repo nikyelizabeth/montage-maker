@@ -6,7 +6,7 @@ import { useTimelineView } from '../../store/timelineView'
 import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
-import { AutomationLane } from './AutomationLane'
+import { AutomationLane, AutomationModeButton } from './AutomationLane'
 import { isPluginAutomationProp } from '../../../../shared/music/automation'
 import { pluginLaneLabel, pluginLaneState } from '../../../../shared/music/automationPlugin'
 import { useInstalledPlugins } from '../../store/plugins'
@@ -713,6 +713,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   </button>
                   {!inView && arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
+                  {t.type !== 'folder' ? <AutomationModeButton target={t.id} name={t.name} testId="arr-automation-mode" /> : null}
                   <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕
                   </button>

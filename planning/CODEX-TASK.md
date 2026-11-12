@@ -1,43 +1,34 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp3+cp4) host side, stub, native test, help, report
-Done: cp1 (97a2daa4), cp2 (3d1eebd4), cp3, cp4 — task done (planning/reports/DAW-E7c2.md)
-Next action: none (task done)
+Last commit: (this commit) DAW-E7d cp1-cp3
+Done: cp1, cp2, cp3
+Next action: cp4 in-app check planning/app/checks/daw-e7d-automation.mjs + 7-theme shots, help page docs/help/music/automation.md, inventory rows, queue 3570c1 UIREVIEW.
 Failing: none
-Notes: `npm run test:handoff` added (runs mm-plugin-handoff-test.exe; direct exe calls are refused). Untracked Testing/ (empty ctest probe) -> Manager: delete.
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Output: 97a2daa4 3d1eebd4 + final commit (see CODEX-LOG)
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: DAW-E7c2
+Id: DAW-E7d
 Release: 1.6.11
 Lane: A
-Size: large
+Size: medium
 Depends: DAW-E7c
-Owns: native/audio-service/src (PluginHandoff.h region layout: per-block parameter-change area; RtEngine.h pluginParam lanes; PluginHost.cpp / host side IParameterChanges; Main.cpp only if the reply counts change), native/audio-service/test (plugin_handoff_test.cpp, rt_test.cpp, stub plugin with a readable parameter if needed: native/audio-service/test/stubs), test/native/automationNative.test.ts, docs/spec/2026-11-12-automation-native-apply.md (new section), docs/help/music/view-modes.md (one line), package.json (test:native list only)
-Must-not-touch: stable 1.2.0; real-time thread rules (no IPC/disk/locks/allocation/waiting on the audio thread); project format version; src/renderer (UI is DAW-E7d); the setAutomation wire format (protocol 20) unless a reviewed reason
-Tests: npm run typecheck; npm run test:rt; node --import ./test/ts-hooks.mjs --test test/native/automationNative.test.ts test/native/pluginEngineNative.test.ts test/native/pluginSlotService.test.ts test/native/audioRenderNative.test.ts; full npm test + npm run test:native + npm run build:native + npm run build before the last commit
+Owns: src/renderer/src/components/music/Mixer.tsx (strip automation mode button only), the track header automation button in src/renderer/src/components/music/Arrangement.tsx, src/renderer/src/components/music/AutomationLane.tsx, src/renderer/src/store (automation mode + recorder wiring), src/shared/music/automation*.ts, src/shared/commands.ts (registry entries), the DAW-E7d block in src/renderer/src/styles.css, docs/help/music (automation page + images), planning/app/checks/daw-e7d-automation.mjs, test/automation*.test.ts, planning/reports/UI-FEATURE-INVENTORY.md (rows)
+Must-not-touch: stable 1.2.0, native/, project format version, baselines
 
 ## Goal
-Play `pluginParam` automation lanes (normalised 0..1, stable VST3 ParamID) sample-accurately in hosted plugins, live and offline, through the existing plugin host process. This is DAW-E7c checkpoint 4, split off as the task allowed.
-
-## Context (done by DAW-E7c, do not redo)
-- Design: docs/spec/2026-11-12-automation-native-apply.md (sections 2-4 and the accepted review in section 7).
-- `setAutomation` (protocol 20) already carries `pluginParam` lanes `{ track, kind: 'pluginParam', pos, param, pts }`; the service validates and stores them (`mmrt::AutomationSpec`), and `Controller::resolveAutomation` currently counts them as `ignored` (reply `ignored`).
-- `Automation` (RtEngine.h) has per-node `vol`/`pan`/`mix[pos]` lane tables, `value(lane, sample)` = snapshotValueAt in double, cursor per lane; `fillMix` shows how per-sample curves are built for insert positions at `pos - autoPre`.
-- Dry/wet automation travels with the audio block through `PluginInsert` (accMix) and `HandoffClient` (curvePrev/curveCur) so it follows the content exactly; lockstep applies it per sample.
+The user-facing part of DAW-E7 (DAW-E7b cp4): per-strip automation mode (off / read / write / touch / latch / trim) in the mixer strip and the track header (one shared state, one registry command), live gestures recorded through `AutomationRecorder` + `recordCommand` (src/shared/music/automationRecord.ts, done) as one undo step per gesture, plugin lanes addable from a slot's parameter list.
 
 ## Checkpoints
-1. Design section + review: per-block parameter changes in the handoff region (fixed-capacity area per ToHost block: up to N changes `{paramId, sampleOffset, value}`; overflow = thin to the last value per parameter per 32 samples, counted), how the host applies them (VST3 `IParameterChanges` / JUCE `AudioProcessorParameter` with sample offsets via the host's process call), and how the engine produces them (per node and insert position: lane table `param[node][pos]` -> list of lanes; changes only where the value changes, linear ramps as points every 32 samples or VST3 ramp segments). Consult `senior-engineer` (sonnet) ONCE (new shared-memory layout = security/RT sensitive). Done when: section committed with the verdict and accepted findings.
-2. Engine side: `Automation` gains param lanes per (node, pos); `PluginInsert`/`HandoffClient` carry the block's parameter changes beside the audio (same block alignment as the dry/wet curve); region layout version bumped, host and service refuse a mismatched layout. Done when: plugin_handoff_test covers changes arriving in the block they belong to, overflow thinning, no allocation (rt guard).
-3. Host side: mm-plugin-host applies the changes at their sample offsets before processing the block. Done when: a stub with a readable gain parameter (add `MirageStubParam` if no stub exposes one) renders a 0 -> 1 parameter ramp offline and every output sample matches the expected value within the stub's own parameter smoothing (exact if the stub applies parameters per sample), and live equals offline after the handoff latency.
-4. Reply: `ignored` no longer counts pluginParam lanes of running slots; help line updated ("plugin parameter lanes play").
+1. Mode state: per strip mode kept in the renderer store and persisted with the project UI state (NOT the music section; no format change); one command `music.automationMode` in src/shared/commands.ts (Ctrl K). Mixer strip button and track header button show the same mode (shared SegmentedControl / menu button from the component library, no one-off control). Done when: a unit test shows both views read one state and the snapshot (`buildAutomationSnapshot` `modeOf`) follows it.
+2. Recording wiring: fader / pan / dry-wet gestures feed `AutomationRecorder` (touch on pointer down, value on move, release on up, transport start/stop from the transport store); a finished gesture goes through `musicCommand(recordCommand(...))`; while a gesture overrides a lane its curve id is in `overridden` for the snapshot. Done when: test that touch/latch/write gestures on a fader produce one undo step each (store level, like test/automationRecord.test.ts).
+3. Plugin lanes: "Automate parameterâ€¦" in the plugin slot menu lists the plugin's parameters (if DAW-E7c cp4 provided a parameter list; otherwise only "Automate dry/wet") and creates a `pluginParam` / `pluginMix` lane via `automationAddPoint` with `create.param`. Done when: unit test creates both lanes from the menu entries.
+4. In-app check + docs: one check (planning/app/checks/daw-e7d-automation.mjs) draws a ramp on a stub effect dry/wet lane, renders offline, compares with `snapshotValueAt`; screenshots in all 7 themes (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768; help page docs/help/music/automation.md (modes, recording, plugin lanes, missing-plugin notice) with real images via `npm run help:shot`; inventory rows; queue UIREVIEW 3570c1. Done when: check passes, shots Read and compared, typecheck + full npm test + build pass.
 
-## Manager decisions (made by DAW-E7c, claude-opus)
-- The audio thread never evaluates easing or tempo; TS compiles everything into linear/hold breakpoints (unchanged).
-- Content alignment rule stays: lanes before an insert are evaluated at `pos - arrival`; parameter values travel with their audio block like the dry/wet curve.
-- Master pan stays ignored (the engine has no master pan); instrument-slot (slot -1) dry/wet and parameters are a later task.
-- Main sends at most 10 Hz with content dedupe; modes/overrides come from DAW-E7d (main plays every lane in read until then).
+## Manager decisions (made by DAW-E7b, claude-opus)
+- Mode is UI/project-UI state, not music data (no music format change, no G4 gate).
+- `off` ignores the lane (static value); `trim` records nothing and clamps to the property range (automationModes.ts).
+- A lane whose plugin is missing stays in the project, unapplied, with its notice (automationPlugin.ts; already shown in the lane).
+- Help text stays behind "?"/tooltips; no hint paragraphs in the strip.

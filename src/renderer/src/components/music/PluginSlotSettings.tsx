@@ -8,6 +8,8 @@ import { runCommand } from '../../store/commands'
 import { getState as getProjectState } from '../../store/project'
 import { editorOf, editorsAvailable, pluginService, refreshPluginStatesForSave, setFocusedSlot, type PresetRow } from '../../store/plugins'
 import { Button, Menu, Notice, Section, Select, TextField } from '../../ui'
+import { automateSlotEntries, type PluginParamInfo } from '../../../../shared/music/automationControl'
+import { addAutomationLane } from '../../store/automationControl'
 
 /**
  * DAW-E4a2: the saved-settings part of a plugin slot row: its notices (missing -> Relink, other version -> Apply saved
@@ -39,7 +41,16 @@ export function runSlotCommand(chain: string, slotId: string, action: SlotAction
 
 /** The slot's menu ("⋯" button; right-click on the row opens the same entries). */
 export function slotMenuEntries(chain: string, slot: PluginSlot, view: SlotView): { id: string; label: string; run: () => void }[] {
-  return [...slotActions(slot, view).map((a) => ({ id: a, label: SLOT_ACTION_LABEL[a], run: () => runSlotCommand(chain, slot.id, a) })), ...editorMenuEntries(chain, slot, view)]
+  return [...slotActions(slot, view).map((a) => ({ id: a, label: SLOT_ACTION_LABEL[a], run: () => runSlotCommand(chain, slot.id, a) })), ...editorMenuEntries(chain, slot, view), ...automateMenuEntries(chain, slot)]
+}
+
+/**
+ * DAW-E7d: "Automate dry/wet" (instrument: "Automate level") and, once the host lists a plugin's parameters, one
+ * "Automate <parameter>" per parameter. Each creates the lane under the track (one undo step); an existing lane is kept.
+ */
+export function automateMenuEntries(chain: string, slot: PluginSlot, params: readonly PluginParamInfo[] = []): { id: string; label: string; run: () => void }[] {
+  const target = chain === '@master' ? 'master' : chain
+  return automateSlotEntries(target, slot.id, slot.plugin.category === 'instrument', params).map((e) => ({ id: e.id, label: e.label, run: () => { addAutomationLane(e.lane) } }))
 }
 
 /**

@@ -6,6 +6,7 @@ import { musicCommand } from './musicEdits'
 import { musicLoop, musicPlayhead, validLoop } from './musicTransport'
 import * as store from './project'
 import { noteTakeStarted } from './pdc'
+import { engineSectionNow } from './automationControl'
 
 /**
  * Recording in the Music Studio (DAW-C11): what the record button sends and what happens to the finished take. The window is the
@@ -22,7 +23,7 @@ let recordingOrigin: { serial: number } | null = null
 /** Only a successful explicit start binds a take to the editor document that requested it. */
 export async function startRecording(
   send: (options: RecordStart) => Promise<unknown> = options => window.api.audio.rec.start(options),
-  syncClicks: (section: MusicSection, extra: MetronomeExtra) => Promise<unknown> = (section, extra) => window.api.audio.playback.sync(section, sectionRefs(section), extra)
+  syncClicks: (section: MusicSection, extra: MetronomeExtra) => Promise<unknown> = (section, extra) => window.api.audio.playback.sync(engineSectionNow(section), sectionRefs(section), extra)
 ): Promise<RecordingReply> {
   const origin = { serial: store.getDocumentSerial() }
   const options = recordStart()

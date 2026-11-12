@@ -5,6 +5,8 @@ import type { PluginDescription, PluginRow } from '../../../../shared/plugins/sc
 import { MAX_HOSTED_SLOTS } from '../../../../shared/plugins/pluginSlotProtocol'
 import { SLOT_ACTION_LABEL, installedFromRows, runSlotAction, unreadableSlotHeading } from '../../../../shared/plugins/slotActions'
 import { musicCommand } from '../../store/musicEdits'
+import { laneRelease, laneValue } from '../../store/automationControl'
+import type { LaneRef } from '../../../../shared/music/automationControl'
 import { clearSlotActionRequest, dockEditor, editorKeyOf, editorOf, editorToggle, editorsAvailable, pluginService, setFocusedSlot, setInstalledPlugins, showEditor, useChainRuntime, useEditors, useSlotActionRequest } from '../../store/plugins'
 import { instrumentPickerLabel } from '../../../../shared/plugins/slotPlan'
 import { Badge, Button, ContextMenu, Dialog, Notice, Section, Select, Slider } from '../../ui'
@@ -55,6 +57,7 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, s
     else if (!r.edit.ok) setWhy(r.edit.reason)
     else send(r.edit.slots, r.edit.label)
   }, [req, chain, installed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const mixLane = (slotId: string): LaneRef => ({ target: chain === '@master' ? 'master' : chain, prop: 'pluginMix', param: { slot: slotId } })
   const change = (id: string, patch: Partial<PluginSlot>, label: string): void =>
     send(list.map((x) => (typeof x === 'object' && x !== null && (x as PluginSlot).id === id ? { ...(x as PluginSlot), ...patch } : x)), label)
   const insert = (key: string): void => {
@@ -144,9 +147,11 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, s
                       <Slider label="Level" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change instrument level')} />
                     </div>
                   // UIREVIEW-DAW-E4a L5: same rule for an effect that is not processing (missing, crashed, not running)
+                  // DAW-E7d: in write / touch / latch while playing, the move is recorded into the slot's dry/wet lane instead
                   : <div data-testid="plugin-slot-mix" data-processing={processing ? 'yes' : 'no'} title={processing || s.bypass ? undefined : 'The plugin is not running; dry/wet applies when it runs.'}
-                      style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}>
-                      <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change plugin dry/wet')} />
+                      style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}
+                      onPointerUp={() => laneRelease(mixLane(s.id))} onKeyUp={() => laneRelease(mixLane(s.id))} onBlur={() => laneRelease(mixLane(s.id))}>
+                      <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => { if (!laneValue(mixLane(s.id), v / 100)) change(s.id, { mix: v / 100 }, 'Change plugin dry/wet') }} />
                     </div>}
                 {/* DAW-E6-3: the slot's load (service counters, 1/s): CPU share of the audio block, peak, host memory, underruns */}
                 {processing && rt?.metrics ? (

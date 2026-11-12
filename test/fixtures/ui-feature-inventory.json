@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 241,
+    "commands": 242,
     "menuEntries": 178,
     "withShortcut": 96,
     "localShortcuts": 93,
-    "commandSearchOnly": 65,
+    "commandSearchOnly": 66,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -3883,6 +3883,50 @@
           "where": "Mixer › Add routing track",
           "label": "Add return",
           "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.automationMode",
+      "label": "Automation mode",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.automationMode",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer / Arrangement track strip",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Automation mode"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer / Arrangement track strip",
+          "label": "Automation mode",
+          "via": "direct"
         }
       ],
       "permission": null

@@ -3,6 +3,7 @@ import type { MusicSection } from '../../../shared/music/model'
 import { stripArm } from '../../../shared/music/recording'
 import { registerCommands } from './commands'
 import { musicCommand } from './musicEdits'
+import { cycleAutomationMode } from './automationControl'
 import { pickedStrips } from './mixerSelection'
 import { musicSelection } from './musicSelection'
 import { getRecStrips, useRecStrips } from './recStrips'
@@ -53,6 +54,8 @@ export function useTrackCommands(section: MusicSection | null): void {
         if (arm?.enabled) void window.api.audio.rec.track(ordinal, { armed: !arm.armed })
       }
     },
+    // DAW-E7d: the same per-strip mode the mixer strip and the arrangement header show (view state, not music data)
+    'music.automationMode': { run: () => { const s = ref.current; const t = s && targetTrack(s); if (t) cycleAutomationMode(t.id) } },
     'music.addGroupTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'bus') } },
     'music.addReturnTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'aux') } },
     // DAW-E3a2: opens the selected track's Plugins dialog (shown by its mixer strip; editor window only). UIREVIEW-DAW-E3a2 M3:
