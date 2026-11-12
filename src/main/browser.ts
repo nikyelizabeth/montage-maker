@@ -5,7 +5,7 @@
  * The renderer draws the toolbar and sends the rectangle the page should fill; this file owns tabs, navigation
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
-import { app, clipboard, dialog, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import { app, clipboard, dialog, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session, type WebContents } from 'electron'
 import {
   applyBrowserSessionIdentity,
   browserPageIdentityScript,
@@ -25,8 +25,6 @@ import {
   bookmarkOutcome,
   addFolder,
   addHistory,
-  checkHomepage,
-  checkSearchTemplate,
   checkUrl,
   clearHistoryRange,
   decidePopup,
@@ -34,14 +32,12 @@ import {
   emptyData,
   findBookmark,
   fromTyped,
-  HISTORY_RANGES,
   LOCKED_STATE,
   MAX_HISTORY,
   MAX_TABS,
   mayNavigate,
   moveOnBar,
   normalizeData,
-  normalizePrefs,
   pruneHistory,
   removeBookmark,
   removeFolder,
@@ -114,6 +110,21 @@ import {
 } from '../shared/pageMedia'
 import { EXTRACT_NOTICE } from '../shared/extract'
 import { testHooksOn, testWindowMode } from '../shared/testHooks'
+import {
+  applyPrefsPatch,
+  bookmarkEditFields,
+  isAddHomeMenuId,
+  isBookmarkMenuId,
+  isHistoryClearRange,
+  isHomeMenuId,
+  isMediaFetchMenuId,
+  isNavChromeAction,
+  isSignOutSiteHost,
+  mediaFetchMode,
+  mediaPickMode,
+  pwDismissKey,
+  resolveTypedOpen
+} from './browserComplexityHelpers'
 import { guardedHandle, registry, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
@@ -1201,143 +1212,188 @@ function menuItemFor(tab: Tab, click: MenuClick, link: boolean): MediaItem | nul
   return item
 }
 
+type ChooseCtx = {
+  tab: Tab
+  click: MenuClick
+  d: BrowserData
+  say: (text: string) => void
+  opened: (url: string) => void
+  link: ReturnType<typeof checkUrl>
+  page: ReturnType<typeof checkUrl>
+  src: ReturnType<typeof checkUrl>
+}
+
+function chooseMenuBookmark(ctx: ChooseCtx, url: string, title: string, onBar: boolean): void {
+  const { d, say } = ctx
+  const next = addBookmark(d.bookmarks, { id: randomUUID(), title, url, showOnBar: onBar }, d.folders)
+  const outcome = bookmarkOutcome(d.bookmarks, next, url)
+  d.bookmarks = next
+  if (outcome === 'added' || outcome === 'bar-changed') {
+    touch()
+    push()
+  }
+  say(bookmarkMessage(outcome, onBar))
+}
+
+function chooseMenuFetchMedia(ctx: ChooseCtx, mode: 'download' | 'library' | 'convert', fromLink: boolean): void {
+  const { tab, click, d, say } = ctx
+  const item = menuItemFor(tab, click, fromLink)
+  if (!item) return say('That media cannot be fetched by address, so it cannot be downloaded.')
+  if (mode === 'download' && d.prefs.extractNotice) {
+    const sel = pickedMedia(tab.id, [item.id], 'download')
+    if (!sel || !mediaHandler) return say(sel ? 'Extraction is not available.' : 'That media cannot be fetched by address, so it cannot be downloaded.')
+    void mediaHandler(sel).then((r) => say(r.ok ? 'Download started. Progress is in the Jobs tab.' : (r.error ?? 'The download could not be started.')))
+    return
+  }
+  sendMenu(tab, {
+    type: 'media',
+    mode,
+    tabId: tab.id,
+    ids: [item.id],
+    title: item.title,
+    needsNotice: !d.prefs.extractNotice,
+    kinds: [item.kind],
+    size: item.size,
+    duration: item.duration,
+    detail: describeMedia(item)
+  })
+}
+
+function chooseMenuChrome(tab: Tab, id: MenuId, wc: WebContents): boolean {
+  if (id === 'back') {
+    if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
+    return true
+  }
+  if (id === 'forward') {
+    if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
+    return true
+  }
+  if (id === 'reload') {
+    if (tab.url) wc.reload()
+    return true
+  }
+  if (id === 'copy') {
+    wc.copy()
+    return true
+  }
+  if (id === 'paste') {
+    wc.paste()
+    return true
+  }
+  if (id === 'selectAll') {
+    wc.selectAll()
+    return true
+  }
+  return false
+}
+
+function chooseMenuLinkPage(ctx: ChooseCtx, id: MenuId): boolean {
+  const { tab, click, d, say, opened, link, page } = ctx
+  if (id === 'link:newtab') {
+    if (link.ok) opened(link.url)
+    return true
+  }
+  if (id === 'link:newwindow') {
+    if (link.ok) {
+      const r = newWindow(link.url)
+      if (!r.ok && r.error) say(r.error)
+    }
+    return true
+  }
+  if (id === 'page:tabwindow') {
+    const r = moveTabTo(tab.id, 'new')
+    if (!r.ok && r.error) say(r.error)
+    return true
+  }
+  if (id === 'link:copy') {
+    if (link.ok) clipboard.writeText(link.url)
+    return true
+  }
+  if (id === 'link:download') {
+    if (link.ok) chooseMenuFetchMedia(ctx, 'download', true)
+    return true
+  }
+  if (isHomeMenuId(id)) {
+    const r = id === 'link:home' ? link : page
+    if (r.ok) {
+      d.prefs.homepage = r.url
+      touch()
+      push()
+      say('Home page set.')
+    }
+    return true
+  }
+  if (isBookmarkMenuId(id)) {
+    if (id === 'link:bm-bar' || id === 'link:bm-list') {
+      if (link.ok) chooseMenuBookmark(ctx, link.url, click.linkText || link.url, id === 'link:bm-bar')
+    } else if (page.ok) {
+      chooseMenuBookmark(ctx, page.url, tab.title || page.url, id === 'page:bm-bar')
+    }
+    return true
+  }
+  return false
+}
+
+async function chooseMenuAddHome(ctx: ChooseCtx, id: 'link:add-home' | 'page:add-home'): Promise<void> {
+  const { tab, click, d, say, link, page } = ctx
+  const r = id === 'link:add-home' ? link : page
+  if (!r.ok) return
+  const title = id === 'link:add-home' ? click.linkText || r.url : tab.title || r.url
+  const existing = findBookmark(d.bookmarks, r.url)
+  let bmId = existing?.id
+  if (!existing) {
+    bmId = randomUUID()
+    d.bookmarks = addBookmark(d.bookmarks, { id: bmId, title, url: r.url, showOnBar: false }, d.folders)
+    touch()
+    push()
+  }
+  const favicons = id === 'page:add-home' ? tab.faviconUrls : []
+  const faviconKey = (await fetchAndSealHomeFavicon(browserSession(tab.private), r.url, favicons)) ?? undefined
+  sendMenu(tab, { type: 'add-home', tile: { id: bmId!, url: r.url, title: existing?.title || title, faviconKey } })
+  say('Added to Home.')
+}
+
+function chooseMenuMediaItems(ctx: ChooseCtx, id: MenuId): boolean {
+  const { opened, src } = ctx
+  if (id === 'media:newtab') {
+    if (src.ok) opened(src.url)
+    return true
+  }
+  if (id === 'media:copy') {
+    if (src.ok) clipboard.writeText(src.url)
+    return true
+  }
+  if (isMediaFetchMenuId(id)) {
+    chooseMenuFetchMedia(ctx, mediaFetchMode(id), false)
+    return true
+  }
+  return false
+}
+
 async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void> {
   const wc = tab.view.webContents
   if (locked || hooks?.appLocked() || !data || !tabs.has(tab.id) || wc.isDestroyed()) return
-  const d = data
-  const say = (text: string): void => sendMenu(tab, { type: 'message', text })
+  if (chooseMenuChrome(tab, id, wc)) return
   const here = winIdOf(tab.id)
-  const opened = (url: string): void => {
-    if (!openTab(url, true, here)) say(tabRefusal(wins, here) ?? 'The page could not be opened.')
+  const say = (text: string): void => sendMenu(tab, { type: 'message', text })
+  const ctx: ChooseCtx = {
+    tab,
+    click,
+    d: data,
+    say,
+    opened: (url: string): void => {
+      if (!openTab(url, true, here)) say(tabRefusal(wins, here) ?? 'The page could not be opened.')
+    },
+    link: checkUrl(click.linkUrl),
+    page: checkUrl(click.pageUrl),
+    src: checkUrl(click.srcUrl)
   }
-  const link = checkUrl(click.linkUrl)
-  const page = checkUrl(click.pageUrl)
-  const src = checkUrl(click.srcUrl)
-  const bookmark = (url: string, title: string, onBar: boolean): void => {
-    const next = addBookmark(d.bookmarks, { id: randomUUID(), title, url, showOnBar: onBar }, d.folders)
-    const outcome = bookmarkOutcome(d.bookmarks, next, url)
-    d.bookmarks = next
-    if (outcome === 'added' || outcome === 'bar-changed') {
-      touch()
-      push()
-    }
-    say(bookmarkMessage(outcome, onBar))
+  if (chooseMenuLinkPage(ctx, id)) return
+  if (isAddHomeMenuId(id)) {
+    await chooseMenuAddHome(ctx, id)
+    return
   }
-  const media = (mode: 'download' | 'library' | 'convert', fromLink: boolean): void => {
-    const item = menuItemFor(tab, click, fromLink)
-    if (!item) return say('That media cannot be fetched by address, so it cannot be downloaded.')
-    if (mode === 'download' && d.prefs.extractNotice) {
-      const sel = pickedMedia(tab.id, [item.id], 'download')
-      if (!sel || !mediaHandler) return say(sel ? 'Extraction is not available.' : 'That media cannot be fetched by address, so it cannot be downloaded.')
-      void mediaHandler(sel).then((r) => say(r.ok ? 'Download started. Progress is in the Jobs tab.' : (r.error ?? 'The download could not be started.')))
-      return
-    }
-    sendMenu(tab, {
-      type: 'media',
-      mode,
-      tabId: tab.id,
-      ids: [item.id],
-      title: item.title,
-      needsNotice: !d.prefs.extractNotice,
-      kinds: [item.kind],
-      size: item.size,
-      duration: item.duration,
-      detail: describeMedia(item)
-    })
-  }
-  switch (id) {
-    case 'back':
-      if (wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
-      break
-    case 'forward':
-      if (wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
-      break
-    case 'reload':
-      if (tab.url) wc.reload()
-      break
-    case 'copy':
-      wc.copy()
-      break
-    case 'paste':
-      wc.paste()
-      break
-    case 'selectAll':
-      wc.selectAll()
-      break
-    case 'link:newtab':
-      if (link.ok) opened(link.url)
-      break
-    case 'link:newwindow':
-      if (link.ok) {
-        const r = newWindow(link.url)
-        if (!r.ok && r.error) say(r.error)
-      }
-      break
-    case 'page:tabwindow': {
-      const r = moveTabTo(tab.id, 'new')
-      if (!r.ok && r.error) say(r.error)
-      break
-    }
-    case 'link:copy':
-      if (link.ok) clipboard.writeText(link.url)
-      break
-    case 'link:download':
-      if (link.ok) media('download', true)
-      break
-    case 'link:home':
-    case 'page:home': {
-      const r = id === 'link:home' ? link : page
-      if (r.ok) {
-        d.prefs.homepage = r.url
-        touch()
-        push()
-        say('Home page set.')
-      }
-      break
-    }
-    case 'link:bm-bar':
-    case 'link:bm-list':
-      if (link.ok) bookmark(link.url, click.linkText || link.url, id === 'link:bm-bar')
-      break
-    case 'page:bm-bar':
-    case 'page:bm-list':
-      if (page.ok) bookmark(page.url, tab.title || page.url, id === 'page:bm-bar')
-      break
-    case 'link:add-home':
-    case 'page:add-home': {
-      const r = id === 'link:add-home' ? link : page
-      if (!r.ok) break
-      const title = id === 'link:add-home' ? click.linkText || r.url : tab.title || r.url
-      const existing = findBookmark(d.bookmarks, r.url)
-      let bmId = existing?.id
-      if (!existing) {
-        bmId = randomUUID()
-        d.bookmarks = addBookmark(d.bookmarks, { id: bmId, title, url: r.url, showOnBar: false }, d.folders)
-        touch()
-        push()
-      }
-      const favicons = id === 'page:add-home' ? tab.faviconUrls : []
-      const faviconKey = (await fetchAndSealHomeFavicon(browserSession(tab.private), r.url, favicons)) ?? undefined
-      sendMenu(tab, { type: 'add-home', tile: { id: bmId!, url: r.url, title: existing?.title || title, faviconKey } })
-      say('Added to Home.')
-      break
-    }
-    case 'media:newtab':
-      if (src.ok) opened(src.url)
-      break
-    case 'media:copy':
-      if (src.ok) clipboard.writeText(src.url)
-      break
-    case 'media:download':
-      media('download', false)
-      break
-    case 'media:library':
-      media('library', false)
-      break
-    case 'media:convert':
-      media('convert', false)
-      break
-  }
+  chooseMenuMediaItems(ctx, id)
 }
 
 // --- Start, lock, unlock ---------------------------------------------------------------------------------------------
@@ -1544,481 +1600,470 @@ async function actTestMenu(p: Record<string, unknown>, win: number): Promise<unk
   return { ok: true }
 }
 
+async function actWindows(action: string, p: Record<string, unknown>, win: number, d: BrowserData): Promise<unknown> {
+  if (action === 'open') {
+    const r = resolveTypedOpen(str(p['text']), d.prefs)
+    if (!r.ok) return r
+    const tab = openTab(r.url, true, win)
+    return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
+  }
+  if (action === 'newWindow') {
+    const r = resolveTypedOpen(str(p['text']), d.prefs)
+    if (!r.ok) return r
+    return newWindow(r.url)
+  }
+  if (action === 'newPrivateWindow') {
+    const r = resolveTypedOpen(str(p['text']), d.prefs)
+    if (!r.ok) return r
+    return newWindow(r.url, { private: true })
+  }
+  if (action === 'togglePrivate') {
+    if (!isPrivateWin(win)) return newWindow(d.prefs.homepage, { private: true })
+    for (const t of tabsOf(win)) closeTab(t.id)
+    const main = hostOf(MAIN_WINDOW)
+    if (main && !main.isDestroyed() && testWindowMode(process.env, app.isPackaged) !== 'hidden') main.focus()
+    return { ok: true }
+  }
+  return null
+}
+
+function actHistoryMutate(action: string, p: Record<string, unknown>, win: number, d: BrowserData): unknown {
+  if (action === 'historyDelete') {
+    if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
+    d.history = removeHistoryEntry(d.history, str(p['url']), typeof p['at'] === 'number' ? p['at'] : -1)
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'historyClear') {
+    if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
+    if (!isHistoryClearRange(p['range'])) return { ok: false, error: 'Choose what to clear.' }
+    d.history = clearHistoryRange(d.history, p['range'], Date.now())
+    touch()
+    push()
+    return { ok: true }
+  }
+  return null
+}
+
+async function actTabNav(action: string, p: Record<string, unknown>, win: number, d: BrowserData): Promise<unknown> {
+  if (action === 'moveTab') return actMoveTab(p, win)
+  if (action === 'mergeAll') return mergeInto(win)
+  if (action === 'activate') {
+    if (tabFor(p['id'])) {
+      wins = activateTab(wins, p['id'] as number)
+      layout()
+      push()
+      if (mediaWins.has(winIdOf(p['id'] as number))) void scanMedia(tabs.get(p['id'] as number)!)
+    }
+    return { ok: true }
+  }
+  if (action === 'close') {
+    closeTab(p['id'] as number)
+    return { ok: true }
+  }
+  if (action === 'go') {
+    const tab = tabFor(p['id'])
+    if (!tab) return { ok: false, error: 'No such tab.' }
+    const r = fromTyped(str(p['text']), d.prefs)
+    if (!r.ok) {
+      tab.error = r.error
+      layout()
+      push()
+      return r
+    }
+    navigate(tab, r.url)
+    layout()
+    push()
+    return { ok: true }
+  }
+  if (action === 'home') {
+    const tab = tabFor(p['id'])
+    if (tab) {
+      if (d.prefs.homepage) navigate(tab, d.prefs.homepage)
+      else if (!tab.view.webContents.isDestroyed()) {
+        tab.url = ''
+        tab.title = ''
+        tab.error = null
+        tab.view.webContents.loadURL('about:blank').catch(() => {})
+      }
+      layout()
+      push()
+    }
+    return { ok: true }
+  }
+  if (isNavChromeAction(action)) {
+    const tab = tabFor(p['id'])
+    if (!tab || tab.view.webContents.isDestroyed()) return { ok: false }
+    const wc = tab.view.webContents
+    if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
+    else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
+    else if (action === 'reload') {
+      if (!tab.url) return { ok: true }
+      tab.error = null
+      wc.reload()
+      layout()
+    } else if (action === 'stop') wc.stop()
+    return { ok: true }
+  }
+  if (action === 'external') {
+    const tab = tabFor(p['id'])
+    const r = tab ? checkUrl(tab.url) : { ok: false as const, error: '' }
+    if (r.ok) await shell.openExternal(r.url)
+    return { ok: r.ok }
+  }
+  if (action === 'popup') {
+    const tab = tabFor(p['id'])
+    const b = tab?.blocked.find((x) => x.id === p['popupId'])
+    if (!tab || !b) return { ok: false }
+    const mode = p['mode']
+    tab.blocked = tab.blocked.filter((x) => x.id !== b.id)
+    if (mode === 'always' && b.site) {
+      d.prefs.allowedSites = setSiteAllowed(d.prefs.allowedSites, b.site, true)
+      touch()
+    }
+    if (mode === 'once' || mode === 'always') openTab(b.url, true, winIdOf(tab.id))
+    push()
+    return { ok: true }
+  }
+  return null
+}
+
+async function actPrefsActions(action: string, p: Record<string, unknown>, d: BrowserData): Promise<unknown> {
+  if (action === 'prefsGet') {
+    return { ok: true, prefs: d.prefs, historyCount: d.history.length, canProtect: !!hooks?.lockConfigured() }
+  }
+  if (action === 'prefs') {
+    const before = d.prefs
+    const patch = (p['prefs'] ?? {}) as Record<string, unknown>
+    const applied = applyPrefsPatch(before, patch, !!hooks?.lockConfigured())
+    if (!applied.ok) return applied
+    const next = applied.prefs
+    d.prefs = next
+    d.history = pruneHistory(d.history, next.historyDays, Date.now())
+    if (before.rememberSignIns !== next.rememberSignIns && started) {
+      const h = captureHeld()
+      closeBrowserViews()
+      if (before.rememberSignIns === false) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
+      if (next.saveHistory === false) d.history = []
+      openInitial(h.urls.length ? h.urls : [''], h.active)
+      openExtra(h.extra)
+    } else if (before.rememberSignIns === false && next.rememberSignIns) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
+    if (!next.saveHistory) d.history = []
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'useCurrent') {
+    const tab = tabFor(p['id'])
+    if (tab && checkUrl(tab.url).ok) {
+      d.prefs.homepage = tab.url
+      touch()
+      push()
+    }
+    return { ok: true }
+  }
+  return null
+}
+
+async function actBookmarkActions(action: string, p: Record<string, unknown>, d: BrowserData): Promise<unknown> {
+  if (action === 'bookmark') {
+    const tab = tabFor(p['id'])
+    if (!tab || !checkUrl(tab.url).ok) return { ok: false }
+    const existing = findBookmark(d.bookmarks, tab.url)
+    d.bookmarks = existing ? removeBookmark(d.bookmarks, existing.id) : addBookmark(d.bookmarks, { id: randomUUID(), title: tab.title, url: tab.url, showOnBar: true }, d.folders)
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'bookmarkAdd') {
+    d.bookmarks = addBookmark(d.bookmarks, { id: randomUUID(), title: str(p['title'], 200), url: str(p['url']), folder: p['folder'] == null ? null : str(p['folder'], 64), ...(typeof p['showOnBar'] === 'boolean' ? { showOnBar: p['showOnBar'] } : {}) }, d.folders)
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'bookmarkEdit') {
+    const patch = (p['patch'] ?? {}) as Record<string, unknown>
+    d.bookmarks = updateBookmark(d.bookmarks, str(p['id'], 64), bookmarkEditFields(patch), d.folders)
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'bookmarkImagePick') {
+    const id = str(p['id'], 64)
+    const bm = d.bookmarks.find((b) => b.id === id)
+    if (!bm) return { ok: false, error: 'That bookmark was not found.' }
+    const fromLibrary = p['source'] === 'library'
+    const host = hooks?.editor() ?? null
+    if (!host) return { ok: false, error: 'No window to choose a picture.' }
+    const res = await dialog.showOpenDialog(host, {
+      title: fromLibrary ? 'Choose a bookmark image from the library folder' : 'Choose a bookmark image',
+      defaultPath: fromLibrary ? libraryDir() : undefined,
+      properties: ['openFile'],
+      filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+    })
+    if (res.canceled || !res.filePaths[0]) return { ok: false }
+    const stored = await storeHomeBookmarkImageFromFile(res.filePaths[0])
+    if ('error' in stored) return { ok: false, error: stored.error }
+    d.bookmarks = updateBookmark(d.bookmarks, id, { customImageKey: stored.cacheKey }, d.folders)
+    touch()
+    push()
+    return { ok: true, customImageKey: stored.cacheKey }
+  }
+  if (action === 'bookmarkImageReset') {
+    const id = str(p['id'], 64)
+    if (!d.bookmarks.some((b) => b.id === id)) return { ok: false, error: 'That bookmark was not found.' }
+    d.bookmarks = updateBookmark(d.bookmarks, id, { customImageKey: null }, d.folders)
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'bookmarkMove') {
+    d.bookmarks = moveOnBar(d.bookmarks, str(p['id'], 64), p['before'] == null ? null : str(p['before'], 64))
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'bookmarkRemove') {
+    d.bookmarks = removeBookmark(d.bookmarks, str(p['id'], 64))
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'folderAdd') {
+    d.folders = addFolder(d.folders, randomUUID(), str(p['name'], 200))
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'folderRename') {
+    d.folders = renameFolder(d.folders, str(p['id'], 64), str(p['name'], 200))
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'folderRemove') {
+    const r = removeFolder(d.folders, d.bookmarks, str(p['id'], 64))
+    d.folders = r.folders
+    d.bookmarks = r.bookmarks
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'clearBookmarks') {
+    d.bookmarks = []
+    d.folders = []
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'bookmarkList') return { ok: true, bookmarks: d.bookmarks, folders: d.folders }
+  if (action === 'addToHome') {
+    const id = str(p['id'], 64)
+    const bm = d.bookmarks.find((b) => b.id === id)
+    if (!bm) return { ok: false, error: 'That bookmark was not found.' }
+    const tab = [...tabs.values()].find((t) => t.url === bm.url)
+    const faviconKey =
+      (await fetchAndSealHomeFavicon(browserSession(tab?.private ?? false), bm.url, tab?.faviconUrls ?? [])) ?? undefined
+    return {
+      ok: true,
+      tile: {
+        id: bm.id,
+        url: bm.url,
+        title: bm.title || bm.url,
+        faviconKey,
+        ...(bm.customImageKey ? { customImageKey: bm.customImageKey } : {})
+      }
+    }
+  }
+  if (action === 'homeFaviconRead') {
+    const key = str(p['key'], 64)
+    if (!key) return { ok: false, dataUrl: null }
+    const dataUrl = await readHomeFaviconDataUrl(key)
+    return { ok: !!dataUrl, dataUrl }
+  }
+  return null
+}
+
+async function actPasswordActions(action: string, p: Record<string, unknown>): Promise<unknown> {
+  if (action === 'pwSave' || action === 'pwNever' || action === 'pwDismiss') {
+    const tab = tabFor(p['id'])
+    const pend = tab?.pending
+    if (!tab || !pend) return { ok: false }
+    tab.pending = null
+    try {
+      if (action === 'pwSave') await updateStore((st) => saveLogin(st, { id: randomUUID(), origin: pend.origin, username: pend.username, password: pend.password, now: Date.now() }))
+      else if (action === 'pwNever') await updateStore((st) => neverFor(st, pend.origin))
+      else tab.dismissed = pwDismissKey(pend.origin, pend.username, pend.password)
+    } catch (e) {
+      push()
+      return { ok: false, error: e instanceof Error ? e.message : 'Could not save.' }
+    }
+    storeRev++
+    tab.loginKey = ''
+    push()
+    return { ok: true }
+  }
+  if (action === 'pwFill') {
+    const tab = tabFor(p['id'])
+    if (!tab) return { ok: false }
+    const wc = tab.view.webContents
+    const origin = wc.isDestroyed() || wc.isLoading() ? null : savableOrigin(wc.getURL())
+    const cur = await readStore()
+    const login = origin && cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64) && l.origin === origin) : undefined
+    if (!login) return { ok: false, error: 'That saved password is for a different website.' }
+    const r: unknown = await (wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: fillScript(login.origin, login.username, login.password) }]) as Promise<unknown>).catch(() => 'error')
+    return r === 'ok' ? { ok: true } : { ok: false, error: 'No sign-in form was found to fill on this page.' }
+  }
+  if (action === 'pwState') {
+    const avail = storeAvailability()
+    const cur = await readStore()
+    return {
+      ok: true,
+      available: avail.ok,
+      reason: avail.ok ? '' : avail.reason,
+      unreadable: cur.state === 'unreadable',
+      needsAuth: !!hooks?.lockConfigured(),
+      logins: cur.state === 'ok' ? cur.store.logins.map(infoOf) : [],
+      never: cur.state === 'ok' ? cur.store.never : []
+    }
+  }
+  if (action === 'pwReveal' || action === 'pwCopy') {
+    const err = await checkAuth(p['auth'])
+    if (!err) logSecurityEvent('reveal', undefined, action === 'pwCopy' ? 'copy' : 'reveal')
+    if (err) return { ok: false, error: err }
+    const cur = await readStore()
+    const login = cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64)) : undefined
+    if (!login) return { ok: false, error: 'That saved password was not found.' }
+    if (action === 'pwCopy') {
+      copySecret(login.password)
+      return { ok: true }
+    }
+    return { ok: true, password: login.password }
+  }
+  if (action === 'pwEdit' || action === 'pwDelete' || action === 'pwNeverRemove') {
+    try {
+      const id = str(p['loginId'], 64)
+      await updateStore((st) =>
+        action === 'pwDelete'
+          ? deleteLogin(st, id)
+          : action === 'pwNeverRemove'
+            ? { ...st, never: st.never.filter((o) => o !== str(p['origin'])) }
+            : editLogin(st, id, { ...(typeof p['username'] === 'string' ? { username: p['username'] } : {}), ...(typeof p['password'] === 'string' ? { password: p['password'] } : {}) }, Date.now())
+      )
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : 'Could not change that.' }
+    }
+    storeRev++
+    push()
+    return { ok: true }
+  }
+  if (action === 'pwDeleteAll' || action === 'pwReset') {
+    await removeStore()
+    storeRev++
+    for (const t of tabs.values()) {
+      t.logins = []
+      t.pending = null
+      t.loginKey = ''
+    }
+    push()
+    return { ok: true }
+  }
+  return null
+}
+
+async function actSessionMedia(action: string, p: Record<string, unknown>, win: number, d: BrowserData): Promise<unknown> {
+  if (action === 'clearHistory') {
+    d.history = []
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'clearSiteData') {
+    const ses = browserSession()
+    await ses.clearStorageData()
+    await ses.clearCache()
+    await ses.clearAuthCache()
+    return { ok: true }
+  }
+  if (action === 'resetSites') {
+    d.prefs.allowedSites = []
+    touch()
+    push()
+    return { ok: true }
+  }
+  if (action === 'signins') {
+    const counts = new Map()
+    for (const c of await browserSession().cookies.get({})) {
+      const host = (c.domain ?? '').replace(/^\./, '').toLowerCase()
+      if (host) counts.set(host, (counts.get(host) ?? 0) + 1)
+    }
+    return { ok: true, sites: [...counts].map(([site, count]) => ({ site, count })).sort((a, b) => a.site.localeCompare(b.site)).slice(0, 500) }
+  }
+  if (action === 'signOutSite') {
+    const site = str(p['site'], 253).toLowerCase()
+    if (!isSignOutSiteHost(site)) return { ok: false }
+    const ses = browserSession()
+    for (const c of await ses.cookies.get({})) {
+      const host = (c.domain ?? '').replace(/^\./, '').toLowerCase()
+      if (host === site) await ses.cookies.remove(`${c.secure ? 'https' : 'http'}://${host}${c.path ?? '/'}`, c.name).catch(() => {})
+    }
+    for (const scheme of ['https', 'http']) await ses.clearStorageData({ origin: `${scheme}://${site}` }).catch(() => {})
+    return { ok: true }
+  }
+  if (action === 'mediaOpen') {
+    if (p['open'] === true) mediaWins.add(win)
+    else mediaWins.delete(win)
+    const tab = tabs.get(activeOf(wins, win) ?? -1)
+    if (mediaWins.has(win) && tab && !tab.loading) void scanMedia(tab)
+    return { ok: true }
+  }
+  if (action === 'mediaScan') {
+    const tab = tabFor(p['id'])
+    if (!tab) return { ok: false, error: 'No such tab.' }
+    await scanMedia(tab)
+    return { ok: true }
+  }
+  if (action === 'mediaList') {
+    const tab = tabFor(p['id'])
+    return { ok: true, items: tab ? mediaList(tab) : [], rev: tab?.media.rev ?? 0 }
+  }
+  if (action === 'mediaPick') {
+    const mode = mediaPickMode(p['mode'])
+    const sel = pickedMedia(typeof p['id'] === 'number' ? p['id'] : -1, p['ids'], mode, p['options'])
+    if (!sel) return { ok: false, error: 'Pick at least one item that can be fetched by address.' }
+    if (!d.prefs.extractNotice) return { ok: false, notice: true, error: EXTRACT_NOTICE }
+    if (!mediaHandler) return { ok: false, error: 'Extraction is not available.' }
+    return mediaHandler(sel)
+  }
+  return null
+}
+
 async function act(action: string, p: Record<string, unknown>, win: number): Promise<unknown> {
   if (action === 'unlock') return unlockBrowser(p['auth'])
   if (action === 'lock') return lockBrowser()
   if (locked) return { ok: false, error: 'The Browser is locked.' }
   const d = await load()
-  switch (action) {
-    // Park helper: still of the active tab for the DOM overlay path (menus/dialogs hide the WebContentsView).
-    case 'captureStill': {
-      return captureActiveStill(win)
-    }
-    // Test hook (a): runs the same menu action function with a synthetic click target. Absent in packaged builds / without MM_TEST_HOOKS=1.
-    case 'testMenu':
-      return actTestMenu(p, win)
-    case 'open': {
-      const typed = str(p['text'])
-      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
-      if (!r.ok) return r
-      const tab = openTab(r.url, true, win)
-      return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
-    }
-    // G7: several Browser windows. `text` is an optional address for the first tab of the new window.
-    case 'newWindow': {
-      const typed = str(p['text'])
-      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
-      if (!r.ok) return r
-      return newWindow(r.url)
-    }
-    // Private Browsing: a window with its own in-memory session. The toggle opens one from a normal window and closes (wipes) it from a private one.
-    case 'newPrivateWindow': {
-      // Optional `text`: a bookmark's address opens in the new private window (default: the homepage).
-      const typed = str(p['text'])
-      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
-      if (!r.ok) return r
-      return newWindow(r.url, { private: true })
-    }
-    case 'togglePrivate': {
-      if (!isPrivateWin(win)) return newWindow(d.prefs.homepage, { private: true })
-      for (const t of tabsOf(win)) closeTab(t.id)
-      const main = hostOf(MAIN_WINDOW)
-      // Under test background/hidden mode, BrowserWindow.focus is a no-op (installed in index.ts).
-      if (main && !main.isDestroyed() && testWindowMode(process.env, app.isPackaged) !== 'hidden') main.focus()
-      return { ok: true }
-    }
-    case 'historyList':
-    case 'historyOpen':
-      return actHistory(action, p, win, d)
-    case 'historyDelete': {
-      if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
-      d.history = removeHistoryEntry(d.history, str(p['url']), typeof p['at'] === 'number' ? p['at'] : -1)
-      touch()
-      push()
-      return { ok: true }
-    }
-    case 'historyClear': {
-      if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
-      const range = HISTORY_RANGES.find((r) => r === p['range'])
-      if (!range) return { ok: false, error: 'Choose what to clear.' }
-      d.history = clearHistoryRange(d.history, range, Date.now())
-      touch()
-      push()
-      return { ok: true }
-    }
-    case 'moveTab':
-      return actMoveTab(p, win)
-    case 'mergeAll':
-      return mergeInto(win)
-    case 'activate':
-      if (tabFor(p['id'])) {
-        wins = activateTab(wins, p['id'] as number)
-        layout()
-        push()
-        if (mediaWins.has(winIdOf(p['id'] as number))) void scanMedia(tabs.get(p['id'] as number)!)
-      }
-      return { ok: true }
-    case 'close':
-      closeTab(p['id'] as number)
-      return { ok: true }
-    case 'go': {
-      const tab = tabFor(p['id'])
-      if (!tab) return { ok: false, error: 'No such tab.' }
-      const r = fromTyped(str(p['text']), d.prefs)
-      if (!r.ok) {
-        tab.error = r.error
-        layout()
-        push()
-        return r
-      }
-      navigate(tab, r.url)
-      layout()
-      push()
-      return { ok: true }
-    }
-    case 'home': {
-      const tab = tabFor(p['id'])
-      if (tab) {
-        if (d.prefs.homepage) navigate(tab, d.prefs.homepage)
-        else if (!tab.view.webContents.isDestroyed()) {
-          // Blank homepage: an empty tab, as a new blank tab shows.
-          tab.url = ''
-          tab.title = ''
-          tab.error = null
-          tab.view.webContents.loadURL('about:blank').catch(() => {})
-        }
-        layout()
-        push()
-      }
-      return { ok: true }
-    }
-    case 'back':
-    case 'forward':
-    case 'reload':
-    case 'stop': {
-      const tab = tabFor(p['id'])
-      if (!tab || tab.view.webContents.isDestroyed()) return { ok: false }
-      const wc = tab.view.webContents
-      if (action === 'back' && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack()
-      else if (action === 'forward' && wc.navigationHistory.canGoForward()) wc.navigationHistory.goForward()
-      else if (action === 'reload') {
-        if (!tab.url) return { ok: true }
-        tab.error = null
-        wc.reload()
-        layout()
-      } else if (action === 'stop') wc.stop()
-      return { ok: true }
-    }
-    case 'external': {
-      const tab = tabFor(p['id'])
-      const r = tab ? checkUrl(tab.url) : { ok: false as const, error: '' }
-      if (r.ok) await shell.openExternal(r.url)
-      return { ok: r.ok }
-    }
-    case 'popup': {
-      const tab = tabFor(p['id'])
-      const b = tab?.blocked.find((x) => x.id === p['popupId'])
-      if (!tab || !b) return { ok: false }
-      const mode = p['mode']
-      tab.blocked = tab.blocked.filter((x) => x.id !== b.id)
-      if (mode === 'always' && b.site) {
-        d.prefs.allowedSites = setSiteAllowed(d.prefs.allowedSites, b.site, true)
-        touch()
-      }
-      if (mode === 'once' || mode === 'always') openTab(b.url, true, winIdOf(tab.id))
-      push()
-      return { ok: true }
-    }
-    // Settings > Security > Browser: the saved preferences and counts only (no tabs, addresses or history entries).
-    case 'prefsGet':
-      return { ok: true, prefs: d.prefs, historyCount: d.history.length, canProtect: !!hooks?.lockConfigured() }
-    case 'prefs': {
-      const before = d.prefs
-      const patch = (p['prefs'] ?? {}) as Record<string, unknown>
-      const next = normalizePrefs({ ...before, ...patch })
-      if (patch['homepageBlank'] === true) next.homepage = ''
-      else if ('homepage' in patch) {
-        const h = checkHomepage(str(patch['homepage']))
-        if (!h.ok) return h
-        next.homepage = h.url
-      }
-      if ('searchCustom' in patch || patch['searchEngine'] === 'custom') {
-        const c = checkSearchTemplate(str(patch['searchCustom'] ?? before.searchCustom))
-        if (!c.ok) return c
-        next.searchCustom = c.template
-      }
-      if (next.protect && !hooks?.lockConfigured()) return { ok: false, error: 'Turn on a PIN or password lock in Security first; the Browser lock uses it.' }
-      d.prefs = next
-      d.history = pruneHistory(d.history, next.historyDays, Date.now())
-      // Another sign-in session: open pages move to it by reloading (a temporary session is wiped when it is left).
-      // (Changed from Settings > Security > Browser before the Browser was opened: there are no pages to move.)
-      if (before.rememberSignIns !== next.rememberSignIns && started) {
-        const h = captureHeld()
-        closeBrowserViews()
-        if (before.rememberSignIns === false) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
-        if (next.saveHistory === false) d.history = []
-        openInitial(h.urls.length ? h.urls : [''], h.active)
-        openExtra(h.extra)
-      } else if (before.rememberSignIns === false && next.rememberSignIns) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
-      if (!next.saveHistory) d.history = []
-      touch()
-      push()
-      return { ok: true }
-    }
-    case 'useCurrent': {
-      const tab = tabFor(p['id'])
-      if (tab && checkUrl(tab.url).ok) {
-        d.prefs.homepage = tab.url
-        touch()
-        push()
-      }
-      return { ok: true }
-    }
-    case 'bookmark': {
-      const tab = tabFor(p['id'])
-      if (!tab || !checkUrl(tab.url).ok) return { ok: false }
-      const existing = findBookmark(d.bookmarks, tab.url)
-      // The star puts a new bookmark on the bar (as other browsers do), so it shows where the user expects it.
-      d.bookmarks = existing ? removeBookmark(d.bookmarks, existing.id) : addBookmark(d.bookmarks, { id: randomUUID(), title: tab.title, url: tab.url, showOnBar: true }, d.folders)
-      touch()
-      push()
-      return { ok: true }
-    }
-    case 'bookmarkAdd': {
-      d.bookmarks = addBookmark(d.bookmarks, { id: randomUUID(), title: str(p['title'], 200), url: str(p['url']), folder: p['folder'] == null ? null : str(p['folder'], 64), ...(typeof p['showOnBar'] === 'boolean' ? { showOnBar: p['showOnBar'] } : {}) }, d.folders)
-      touch()
-      push()
-      return { ok: true }
-    }
-    case 'bookmarkEdit': {
-      const patch = (p['patch'] ?? {}) as Record<string, unknown>
-      d.bookmarks = updateBookmark(
-        d.bookmarks,
-        str(p['id'], 64),
-        {
-          ...('title' in patch ? { title: str(patch['title'], 200) } : {}),
-          ...('url' in patch ? { url: str(patch['url']) } : {}),
-          ...('folder' in patch ? { folder: patch['folder'] == null ? null : str(patch['folder'], 64) } : {}),
-          ...(typeof patch['showOnBar'] === 'boolean' ? { showOnBar: patch['showOnBar'] } : {}),
-          ...('customImageKey' in patch
-            ? { customImageKey: patch['customImageKey'] == null ? null : str(patch['customImageKey'], 64) }
-            : {})
-        },
-        d.folders
-      )
-      touch()
-      push()
-      return { ok: true }
-    }
-    /** Pick a custom bookmark image (PNG/JPG/WebP), seal it, and attach to the bookmark. */
-    case 'bookmarkImagePick': {
-      const id = str(p['id'], 64)
-      const bm = d.bookmarks.find((b) => b.id === id)
-      if (!bm) return { ok: false, error: 'That bookmark was not found.' }
-      const fromLibrary = p['source'] === 'library'
-      const host = hooks?.editor() ?? null
-      if (!host) return { ok: false, error: 'No window to choose a picture.' }
-      const res = await dialog.showOpenDialog(host, {
-        title: fromLibrary ? 'Choose a bookmark image from the library folder' : 'Choose a bookmark image',
-        defaultPath: fromLibrary ? libraryDir() : undefined,
-        properties: ['openFile'],
-        filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
-      })
-      if (res.canceled || !res.filePaths[0]) return { ok: false }
-      const stored = await storeHomeBookmarkImageFromFile(res.filePaths[0])
-      if ('error' in stored) return { ok: false, error: stored.error }
-      d.bookmarks = updateBookmark(d.bookmarks, id, { customImageKey: stored.cacheKey }, d.folders)
-      touch()
-      push()
-      return { ok: true, customImageKey: stored.cacheKey }
-    }
-    case 'bookmarkImageReset': {
-      const id = str(p['id'], 64)
-      if (!d.bookmarks.some((b) => b.id === id)) return { ok: false, error: 'That bookmark was not found.' }
-      d.bookmarks = updateBookmark(d.bookmarks, id, { customImageKey: null }, d.folders)
-      touch()
-      push()
-      return { ok: true }
-    }
-    // Drag to reorder on the bookmarks bar: `before` is the bookmark it is dropped in front of (null: at the end).
-    case 'bookmarkMove':
-      d.bookmarks = moveOnBar(d.bookmarks, str(p['id'], 64), p['before'] == null ? null : str(p['before'], 64))
-      touch()
-      push()
-      return { ok: true }
-    case 'bookmarkRemove':
-      d.bookmarks = removeBookmark(d.bookmarks, str(p['id'], 64))
-      touch()
-      push()
-      return { ok: true }
-    case 'folderAdd':
-      d.folders = addFolder(d.folders, randomUUID(), str(p['name'], 200))
-      touch()
-      push()
-      return { ok: true }
-    case 'folderRename':
-      d.folders = renameFolder(d.folders, str(p['id'], 64), str(p['name'], 200))
-      touch()
-      push()
-      return { ok: true }
-    case 'folderRemove': {
-      const r = removeFolder(d.folders, d.bookmarks, str(p['id'], 64))
-      d.folders = r.folders
-      d.bookmarks = r.bookmarks
-      touch()
-      push()
-      return { ok: true }
-    }
-    case 'clearHistory':
-      d.history = []
-      touch()
-      push()
-      return { ok: true }
-    case 'clearSiteData': {
-      // Cookies, local storage, caches and cached sign-ins; usually signs the user out of every site.
-      const ses = browserSession()
-      await ses.clearStorageData()
-      await ses.clearCache()
-      await ses.clearAuthCache()
-      return { ok: true }
-    }
-    case 'clearBookmarks':
-      d.bookmarks = []
-      d.folders = []
-      touch()
-      push()
-      return { ok: true }
-    case 'resetSites':
-      d.prefs.allowedSites = []
-      touch()
-      push()
-      return { ok: true }
-    case 'bookmarkList':
-      return { ok: true, bookmarks: d.bookmarks, folders: d.folders }
-    /** Add an existing bookmark to Home: seal favicon via Browser session; renderer applies the layout tile. */
-    case 'addToHome': {
-      const id = str(p['id'], 64)
-      const bm = d.bookmarks.find((b) => b.id === id)
-      if (!bm) return { ok: false, error: 'That bookmark was not found.' }
-      const tab = [...tabs.values()].find((t) => t.url === bm.url)
-      const faviconKey =
-        (await fetchAndSealHomeFavicon(browserSession(tab?.private ?? false), bm.url, tab?.faviconUrls ?? [])) ?? undefined
-      return {
-        ok: true,
-        tile: {
-          id: bm.id,
-          url: bm.url,
-          title: bm.title || bm.url,
-          faviconKey,
-          ...(bm.customImageKey ? { customImageKey: bm.customImageKey } : {})
-        }
-      }
-    }
-    case 'homeFaviconRead': {
-      const key = str(p['key'], 64)
-      if (!key) return { ok: false, dataUrl: null }
-      const dataUrl = await readHomeFaviconDataUrl(key)
-      return { ok: !!dataUrl, dataUrl }
-    }
-    // --- Saved passwords (D5) ---
-    case 'pwSave':
-    case 'pwNever':
-    case 'pwDismiss': {
-      const tab = tabFor(p['id'])
-      const pend = tab?.pending
-      if (!tab || !pend) return { ok: false }
-      tab.pending = null
-      try {
-        if (action === 'pwSave') await updateStore((st) => saveLogin(st, { id: randomUUID(), origin: pend.origin, username: pend.username, password: pend.password, now: Date.now() }))
-        else if (action === 'pwNever') await updateStore((st) => neverFor(st, pend.origin))
-        else tab.dismissed = `${pend.origin}\n${pend.username}\n${pend.password}`
-      } catch (e) {
-        push()
-        return { ok: false, error: e instanceof Error ? e.message : 'Could not save.' }
-      }
-      storeRev++
-      tab.loginKey = ''
-      push()
-      return { ok: true }
-    }
-    case 'pwFill': {
-      const tab = tabFor(p['id'])
-      if (!tab) return { ok: false }
-      const wc = tab.view.webContents
-      // Only after the user's click on a suggestion, only on the exact origin the login was saved for, never while loading.
-      const origin = wc.isDestroyed() || wc.isLoading() ? null : savableOrigin(wc.getURL())
-      const cur = await readStore()
-      const login = origin && cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64) && l.origin === origin) : undefined
-      if (!login) return { ok: false, error: 'That saved password is for a different website.' }
-      const r: unknown = await (wc.executeJavaScriptInIsolatedWorld(WORLD, [{ code: fillScript(login.origin, login.username, login.password) }]) as Promise<unknown>).catch(() => 'error')
-      return r === 'ok' ? { ok: true } : { ok: false, error: 'No sign-in form was found to fill on this page.' }
-    }
-    case 'pwState': {
-      const avail = storeAvailability()
-      const cur = await readStore()
-      return {
-        ok: true,
-        available: avail.ok,
-        reason: avail.ok ? '' : avail.reason,
-        unreadable: cur.state === 'unreadable',
-        needsAuth: !!hooks?.lockConfigured(),
-        logins: cur.state === 'ok' ? cur.store.logins.map(infoOf) : [],
-        never: cur.state === 'ok' ? cur.store.never : []
-      }
-    }
-    case 'pwReveal':
-    case 'pwCopy': {
-      const err = await checkAuth(p['auth'])
-      if (!err) logSecurityEvent('reveal', undefined, action === 'pwCopy' ? 'copy' : 'reveal')
-      if (err) return { ok: false, error: err }
-      const cur = await readStore()
-      const login = cur.state === 'ok' ? cur.store.logins.find((l) => l.id === str(p['loginId'], 64)) : undefined
-      if (!login) return { ok: false, error: 'That saved password was not found.' }
-      if (action === 'pwCopy') {
-        copySecret(login.password)
-        return { ok: true }
-      }
-      return { ok: true, password: login.password }
-    }
-    case 'pwEdit':
-    case 'pwDelete':
-    case 'pwNeverRemove': {
-      try {
-        const id = str(p['loginId'], 64)
-        await updateStore((st) =>
-          action === 'pwDelete'
-            ? deleteLogin(st, id)
-            : action === 'pwNeverRemove'
-              ? { ...st, never: st.never.filter((o) => o !== str(p['origin'])) }
-              : editLogin(st, id, { ...(typeof p['username'] === 'string' ? { username: p['username'] } : {}), ...(typeof p['password'] === 'string' ? { password: p['password'] } : {}) }, Date.now())
-        )
-      } catch (e) {
-        return { ok: false, error: e instanceof Error ? e.message : 'Could not change that.' }
-      }
-      storeRev++
-      push()
-      return { ok: true }
-    }
-    case 'pwDeleteAll':
-    case 'pwReset':
-      await removeStore()
-      storeRev++
-      for (const t of tabs.values()) {
-        t.logins = []
-        t.pending = null
-        t.loginKey = ''
-      }
-      push()
-      return { ok: true }
-    // Remembered sign-ins: which sites hold cookies, and signing out of one site without clearing everything.
-    case 'signins': {
-      const counts = new Map<string, number>()
-      for (const c of await browserSession().cookies.get({})) {
-        const host = (c.domain ?? '').replace(/^\./, '').toLowerCase()
-        if (host) counts.set(host, (counts.get(host) ?? 0) + 1)
-      }
-      return { ok: true, sites: [...counts].map(([site, count]) => ({ site, count })).sort((a, b) => a.site.localeCompare(b.site)).slice(0, 500) }
-    }
-    case 'signOutSite': {
-      const site = str(p['site'], 253).toLowerCase()
-      if (!/^[a-z0-9.-]+$/.test(site)) return { ok: false }
-      const ses = browserSession()
-      for (const c of await ses.cookies.get({})) {
-        const host = (c.domain ?? '').replace(/^\./, '').toLowerCase()
-        if (host === site) await ses.cookies.remove(`${c.secure ? 'https' : 'http'}://${host}${c.path ?? '/'}`, c.name).catch(() => {})
-      }
-      for (const scheme of ['https', 'http']) await ses.clearStorageData({ origin: `${scheme}://${site}` }).catch(() => {})
-      return { ok: true }
-    }
-    case 'mediaOpen': {
-      if (p['open'] === true) mediaWins.add(win)
-      else mediaWins.delete(win)
-      const tab = tabs.get(activeOf(wins, win) ?? -1)
-      if (mediaWins.has(win) && tab && !tab.loading) void scanMedia(tab)
-      return { ok: true }
-    }
-    case 'mediaScan': {
-      const tab = tabFor(p['id'])
-      if (!tab) return { ok: false, error: 'No such tab.' }
-      await scanMedia(tab)
-      return { ok: true }
-    }
-    case 'mediaList': {
-      const tab = tabFor(p['id'])
-      return { ok: true, items: tab ? mediaList(tab) : [], rev: tab?.media.rev ?? 0 }
-    }
-    case 'mediaPick': {
-      const mode = p['mode'] === 'convert' ? 'convert' : 'download'
-      const sel = pickedMedia(typeof p['id'] === 'number' ? p['id'] : -1, p['ids'], mode, p['options'])
-      if (!sel) return { ok: false, error: 'Pick at least one item that can be fetched by address.' }
-      if (!d.prefs.extractNotice) return { ok: false, notice: true, error: EXTRACT_NOTICE }
-      if (!mediaHandler) return { ok: false, error: 'Extraction is not available.' }
-      return mediaHandler(sel)
-    }
-    default:
-      return { ok: false, error: 'Unknown Browser action.' }
-  }
+  if (action === 'captureStill') return captureActiveStill(win)
+  if (action === 'testMenu') return actTestMenu(p, win)
+  if (action === 'historyList' || action === 'historyOpen') return actHistory(action, p, win, d)
+  const hist = actHistoryMutate(action, p, win, d)
+  if (hist !== null) return hist
+  const windows = await actWindows(action, p, win, d)
+  if (windows !== null) return windows
+  const nav = await actTabNav(action, p, win, d)
+  if (nav !== null) return nav
+  const prefs = await actPrefsActions(action, p, d)
+  if (prefs !== null) return prefs
+  const bookmarks = await actBookmarkActions(action, p, d)
+  if (bookmarks !== null) return bookmarks
+  const passwords = await actPasswordActions(action, p)
+  if (passwords !== null) return passwords
+  const session = await actSessionMedia(action, p, win, d)
+  if (session !== null) return session
+  return { ok: false, error: 'Unknown Browser action.' }
 }
+
 
 export function initBrowser(h: BrowserHooks): void {
   hooks = h

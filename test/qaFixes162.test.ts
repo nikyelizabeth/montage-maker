@@ -31,7 +31,9 @@ test('R3: the player probe only accepts queued paths', () => {
 test('R4: history deletion is refused from private windows', () => {
   const b = src('main/browser.ts')
   for (const a of ['historyDelete', 'historyClear']) {
-    const m = new RegExp(`case '${a}': \\{\\n\\s+if \\(isPrivateWin\\(win\\)\\) return \\{ ok: false`).exec(b)
+    const m = new RegExp(
+      `action === '${a}'[\\s\\S]{0,200}if \\(isPrivateWin\\(win\\)\\) return \\{ ok: false`
+    ).exec(b)
     assert.ok(m, a)
   }
 })

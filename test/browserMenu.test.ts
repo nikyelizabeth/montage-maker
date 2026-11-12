@@ -145,7 +145,7 @@ test('older mixed bookmarks keep their bar flags; all-list-only sets are promote
 
 test('the star puts a new bookmark on the bar; the bar has an "All bookmarks" menu for the rest', () => {
   const src = readSource(new URL('../src/main/browser.ts', import.meta.url))
-  assert.match(src, /case 'bookmark':[\s\S]{0,500}showOnBar: true/)
+  assert.match(src, /action === 'bookmark'[\s\S]{0,500}showOnBar: true/)
   const bar = readSource(new URL('../src/renderer/src/components/BookmarksBar.tsx', import.meta.url))
   assert.match(bar, /data-testid="bookmarks-bar-all"/)
   assert.match(bar, /bookmarks\.length > 0/)
