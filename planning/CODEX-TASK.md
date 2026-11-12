@@ -1,15 +1,16 @@
-﻿## STATE (updated 2026-11-11T22:05 by claude-opus)
-Last commit: (cp2 commit, see git log) FEATURE-jpeg2000-master-export cp2
-Done: cp1 (format j2k-master, FFV1 MOV intermediate + src/main/jpeg2000Export.ts master step, ExportRequest.j2k, output names .mxf / _j2k folder, registry implemented); cp2 (Advanced view J2kFields + draft.j2k → request.j2k, PCM audio line, harness planning/app/checks/j2k-master-export.mjs 7 themes x 1366x768/1440x900 + real sequence/MXF export PASS)
+﻿## STATE (updated 2026-11-11T22:50 by claude-opus)
+Last commit: c9dea05e FEATURE-jpeg2000-master-export cp4 (cp5 report commit follows)
+Done: cp1, cp2, cp3, cp4, cp5. cp1 (format j2k-master, FFV1 MOV intermediate + src/main/jpeg2000Export.ts master step, ExportRequest.j2k, output names .mxf / _j2k folder, registry implemented); cp2 (Advanced view J2kFields + draft.j2k → request.j2k, PCM audio line, harness planning/app/checks/j2k-master-export.mjs 7 themes x 1366x768/1440x900 + real sequence/MXF export PASS)
 cp3 numbers (i9-10900K, 60 s 1920x1080 25 fps, 12-bit): real app job 2x2 photos — seq-lossless 50.8 s/181 MB, mxf-lossless 43.8 s/181 MB, seq-vl 55.5 s/103 MB, mxf-vl 62.5 s/105 MB; master step on testsrc2+grain worst case — seq-lossless 159 s (9.42 fps)/9075 MB, mxf-lossless 158 s (9.50)/9077 MB, seq-vl 175 s (8.55)/5745 MB, mxf-vl 169 s (8.89)/5747 MB.
 cp4 done: help page docs/help/video/jpeg2000-masters.md (+4 harness images) linked from docs/help/README.md, import check j2k-import.mjs 5/5 PASS, CODEC-LICENSING row, MM_TEST_PICK_MEDIA accepts .jp2/.j2k/.j2c/.mxf.
-Next action: cp5 — full npm test, npm run build, docs:map, report planning/reports/FEATURE-jpeg2000-master-export.md + CODEX-REPORT.md, Status done, CODEX-LOG line.
+cp5 done: full npm test 3914 / 3911 pass / 0 fail / 3 skipped, build ok, docs:map regenerated, report planning/reports/FEATURE-jpeg2000-master-export.md, CODEX-REPORT.md, log line. Task DONE.
+Next action: none (runner promotes 3514mb1-UIREVIEW next).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FEATURE-jpeg2000-master-export
@@ -18,6 +19,7 @@ Lane: A
 Size: medium
 Depends: FEATURE-jpeg2000-and-cinema-delivery (3514m, done: commits ae9131a8, 48f49554)
 Owns: src/shared/exportFormats.ts (one new format entry), src/shared/jpeg2000.ts, src/main/render.ts (final J2K transcode step only), src/main/encoderArgs.ts (J2K args only), src/main/jpeg2000Export.ts (new), src/renderer/src/components/ExportSetup.tsx (Advanced view J2K options only), docs/help/video/jpeg2000-masters.md (new), docs/help/README.md (one link), planning/app/checks (new check script), test/jpeg2000*.test.ts, planning/reports
+Output: f05aaaec, 4852daaf, 77df71c6, c9dea05e + cp5 report commit
 Must-not-touch: existing export defaults (mp4-h264 stays default), argument lists of every existing format, project format (G4), public-safe allow-list (jpeg2000 stays private), Normal export view (J2K appears there only after a verified "Best quality / Archive" pass â€” not in this task)
 
 # Goal
