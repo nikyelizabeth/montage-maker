@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { KEY_EPS, type EasingKind, type KfProp } from '../../../shared/montage/keyframes'
 import { usePreviewState, useActivePreview } from '../preview/active'
-import { allKeys, moveKeys, PROP_LABELS, removeKeys, setEasingKeys, useKfSubject } from '../store/keyframeEdits'
+import { allKeys, copyKeysOf, hasKeyClip, moveKeys, pasteKeysOn, PROP_LABELS, removeKeys, setEasingKeys, useKfSubject } from '../store/keyframeEdits'
 import { Playhead } from '../ui'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
@@ -200,6 +200,8 @@ export function KeyframeLane({ pps, scrollX, labelW }: { pps: number; scrollX: n
       })),
       { label: 'Custom curve…', title: 'Open the curve editor', onSelect: () => setCurve({ x: e.clientX, y: e.clientY }) },
       { label: '', separator: true },
+      { label: targets.length > 1 ? `Copy ${targets.length} keyframes` : 'Copy keyframe', shortcut: 'Ctrl+C', onSelect: () => setNote(copyKeysOf(s, targets)) },
+      { label: 'Paste at playhead', shortcut: 'Ctrl+V', disabled: !hasKeyClip(), onSelect: () => setNote(pasteKeysOn(s)) },
       { label: targets.length > 1 ? `Delete ${targets.length} keyframes` : 'Delete keyframe', shortcut: 'Del', onSelect: () => setNote(removeKeys(s, targets)) }
     ]
     void firstKey
@@ -250,6 +252,14 @@ export function KeyframeLane({ pps, scrollX, labelW }: { pps: number; scrollX: n
                 e.preventDefault()
                 e.stopPropagation()
                 del()
+              } else if ((e.key === 'c' || e.key === 'C') && (e.ctrlKey || e.metaKey) && sel.size) {
+                e.preventDefault()
+                e.stopPropagation()
+                setNote(copyKeysOf(s, selected()))
+              } else if ((e.key === 'v' || e.key === 'V') && (e.ctrlKey || e.metaKey) && hasKeyClip()) {
+                e.preventDefault()
+                e.stopPropagation()
+                setNote(pasteKeysOn(s))
               } else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault()
                 e.stopPropagation()
