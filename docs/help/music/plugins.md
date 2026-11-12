@@ -136,6 +136,28 @@ In **Plugins on <track>**, each running plug-in shows its delay in ms and sample
 - The figures only exist while Music Studio plays; they are not saved in the song. A longer performance view and a dropout log come later.
 - The pictures come from a test run with Montage Mirage's own latency test effect (MirageStubLatency, 512 samples of delay; the slot adds two audio buffers for the sandbox handoff, 1472 samples at 48 kHz here).
 
+## Plug-in processes (Each alone, Per track, Shared)
+
+Every running plug-in lives in a helper process next to Montage Mirage, so a plug-in that crashes never takes down the app or your song. In **Tools › Plugins…**, **Run plugins** chooses how plug-ins share those processes (this profile; it applies at once to the song that is open):
+
+![Plugins dialog: Run plugins set to Shared; the test effect is marked "Runs alone after a crash", with Run alone and Forget under its details](images/plugins-hosting.png)
+
+- **Each alone** (default): one process per plug-in. A crash affects only that plug-in: it is bypassed and restarted, and you switch it back on with **Re-enable**.
+- **Per track**: the plug-ins of one track share a process.
+- **Shared**: all plug-ins share as few processes as possible.
+
+Per track and Shared use less memory and start faster when a song has many plug-ins; the audio delay is the same in every mode. The price: when one plug-in crashes, the other plug-ins of its process restart too. They come back by themselves with their settings and are not bypassed; changes since you last saved may be lost and their editor windows close (a notice says "… restarted because another plug-in in its host stopped"). The plug-in that crashed is bypassed and from then on runs in a process of its own.
+
+![Plugins on Audio 1 in Shared mode after the first test effect crashed: it is "Bypassed after a crash" with Re-enable; the second one kept running](images/plugins-hosting-crash.png)
+
+Always alone, whatever the mode:
+
+- plug-ins that crashed, hung or were quarantined in this profile (the list shows **Runs alone after a crash**; select the plug-in and press **Forget** to let it share again),
+- plug-ins you set to **Run alone** (select the plug-in in the list; the switch is under its details),
+- sandboxed plug-ins share only with copies of the same plug-in; trusted and sandboxed plug-ins, and plug-ins of a password-protected profile, never share a process with others.
+
+The setting and the crash history are stored per profile (encrypted on a profile with encryption on; plug-in ids and counts only).
+
 ## Shortcuts
 
 None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected). Ctrl K also has **Relink plugin...**, **Save plugin preset...**, **Load plugin preset...**, **Apply saved plugin settings** and **Discard old plugin settings**: they act on the plug-in slot you used last in a Plugins dialog, otherwise on the first slot of the selected track that offers them. Ctrl K **Show plugin editor**, **Dock plugin editor** and **Close plugin editor** act on the slot you used last in a Plugins dialog (Show: otherwise the first docked editor; Dock / Close: otherwise the last opened editor). When there is nothing to act on they say so (for example "Open a track's Plugins dialog and pick a plugin first."). They have no default keys.

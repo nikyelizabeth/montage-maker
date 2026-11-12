@@ -146,7 +146,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
-| Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
+| Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… (DAW-E6b: Run plugins Each alone / Per track / Shared + i; selected plugin: Run alone switch, crash history + Forget; list note "Runs alone …") |
 | Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… (DAW-E6c: CPU per track/bus/master/plugin sortable by cost, core load, buffer/rate, xruns, plugin latency, dropout log with culprit + suggestions) |
 | Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… |
 | Show plugin editor | music.pluginEditorShow | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |

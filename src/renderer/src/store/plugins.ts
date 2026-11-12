@@ -9,6 +9,12 @@ import { SAVE_PLUGIN_SETTINGS, blobProblem, readChain, readSlot, saveRefreshComm
 import { installedFromRows, type SlotAction } from '../../../shared/plugins/slotActions'
 import { editorKey, parseEditorKey } from '../../../shared/plugins/editorWindows'
 import { registerCommands } from './commands'
+import { parseHostingSettings, type HostingChange, type HostingSettings } from '../../../shared/plugins/hostGroups'
+
+/** DAW-E6b: the settings object of a `plugins:hosting:*` reply (a decoy or odd reply = defaults). */
+function hostingFrom(r: unknown): HostingSettings {
+  return parseHostingSettings(r && typeof r === 'object' ? (r as { settings?: unknown }).settings : null)
+}
 
 /** Plugin Browser service (DAW-E2): the only renderer code that talks to the `plugins:*` IPC. Main validates everything. */
 export const pluginService = {
@@ -18,6 +24,12 @@ export const pluginService = {
   /** DAW-E2c: first call (no nonce) returns the confirmation main wants shown; the second carries its nonce. */
   scanTrusted: (file: string, nonce?: string): Promise<TrustedScanReply> => window.api.plugins.scanTrusted(file, nonce),
   clearQuarantine: (file: string): Promise<PluginListResult> => window.api.plugins.clearQuarantine(file),
+  /** DAW-E6b hosting modes: settings come back validated (anything odd = defaults); a change returns the new settings. */
+  getHosting: async (): Promise<HostingSettings> => hostingFrom(await window.api.plugins.getHosting()),
+  setHosting: async (change: HostingChange): Promise<HostingSettings | null> => {
+    const r = await window.api.plugins.setHosting(change)
+    return r && typeof r === 'object' && (r as { ok?: unknown }).ok === true ? hostingFrom(r) : null
+  },
   addFolder: (): Promise<PluginListResult> => window.api.plugins.addFolder(),
   removeFolder: (folder: string): Promise<PluginListResult> => window.api.plugins.removeFolder(folder),
   onProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => window.api.plugins.onProgress(cb),

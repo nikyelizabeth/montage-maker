@@ -1,8 +1,22 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Badge, Button, ErrorNotice, Notice, ProgressBar, SearchField, SegmentedControl } from '../../ui'
+import { Badge, Button, ErrorNotice, Notice, ProgressBar, SearchField, SegmentedControl, Switch } from '../../ui'
 import type { PluginList, PluginListResult, PluginRow } from '../../../../shared/plugins/scan'
+import { aloneReason, type HostingChange, type HostingMode, type HostingSettings } from '../../../../shared/plugins/hostGroups'
 import { pluginService } from '../../store/plugins'
 import { ConfirmDialog } from '../JobsCleanup'
+import { InfoTip } from '../InfoTip'
+
+// DAW-E6b hosting modes (design section 16): how hosted plugins share processes. Individual is the default.
+const HOSTING: { id: HostingMode; label: string }[] = [
+  { id: 'individual', label: 'Each alone' },
+  { id: 'grouped', label: 'Per track' },
+  { id: 'shared', label: 'Shared' },
+]
+const ALONE_TEXT = { user: 'Runs alone (your choice)', history: 'Runs alone after a crash', quarantine: 'Runs alone (was quarantined)' } as const
+function historyText(h: HostingSettings['history'][string]): string {
+  const part = (n: number, one: string, many: string): string | null => (n ? `${n} ${n === 1 ? one : many}` : null)
+  return [part(h.crashes, 'crash', 'crashes'), part(h.hangs, 'hang', 'hangs'), part(h.quarantines, 'quarantine', 'quarantines')].filter(Boolean).join(', ')
+}
 
 /**
  * Plugin Browser (DAW-E2). Lists the VST3 plugins found by the out-of-process scanner, searchable, with quarantined files
@@ -40,6 +54,17 @@ export function PluginBrowser(): React.JSX.Element {
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [rebuiltSeen, setRebuiltSeen] = useState(false)
   const [confirm, setConfirm] = useState<{ file: string; title: string; body: string; nonce: string } | null>(null)
+  const [hosting, setHosting] = useState<HostingSettings | null>(null)
+  useEffect(() => {
+    let live = true
+    void pluginService.getHosting().then((h) => { if (live) setHosting(h) })
+    return () => { live = false }
+  }, [])
+  const changeHosting = async (c: HostingChange): Promise<void> => {
+    const next = await pluginService.setHosting(c)
+    if (next) setHosting(next)
+    else setError('The plugin hosting setting could not be changed.')
+  }
 
   const take = useCallback((r: PluginListResult): void => {
     if (r.ok) { setList(r); setError(null) } else setError(r.error)
@@ -93,6 +118,22 @@ export function PluginBrowser(): React.JSX.Element {
         value={filter}
         onChange={setFilter}
       />
+      {hosting ? (
+        <div className="mu-plugins-hosting" data-testid="plugin-hosting">
+          <SegmentedControl
+            label="Run plugins"
+            showLabel
+            items={HOSTING.map((h) => ({ ...h, testId: `plugin-hosting-${h.id}` }))}
+            value={hosting.mode}
+            onChange={(mode) => void changeHosting({ kind: 'mode', mode })}
+          />
+          <InfoTip topic="Plugin hosting">
+            <p><b>Each alone</b> (default): every plugin runs in its own process. A crash affects only that plugin.</p>
+            <p><b>Per track</b>: the plugins of one track share a process. <b>Shared</b>: all plugins share as few processes as possible. Both use less memory and start faster; a crash restarts the other plugins of that process with their settings.</p>
+            <p>Plugins that crashed, hung or were quarantined, and plugins set to Run alone, always run alone. Sandboxed plugins only share with copies of the same plugin.</p>
+          </InfoTip>
+        </div>
+      ) : null}
       {list && list.rows.length > 0 ? (
         <p className="mu-note" data-testid="plugin-summary">
           {list.rows.length - quarantined} plugin{list.rows.length - quarantined === 1 ? '' : 's'}
@@ -139,6 +180,10 @@ export function PluginBrowser(): React.JSX.Element {
                     <>
                       <Badge tone="neutral">Found</Badge>
                       {r.trustedScan ? <span className="mu-note" data-testid="plugin-trusted-scan" title="Read by a Trusted scan, outside the plugin sandbox"> Trusted scan</span> : null}
+                      {(() => {
+                        const why = hosting && r.uid ? aloneReason(hosting, r.uid) : null
+                        return why ? <span className="mu-note" data-testid="plugin-alone-note"> · {ALONE_TEXT[why]}</span> : null
+                      })()}
                     </>
                   )}
                 </td>
@@ -187,6 +232,25 @@ export function PluginBrowser(): React.JSX.Element {
             <dt>Status</dt><dd>{selected.status === 'quarantined' ? `Quarantined${selected.reason ? `: ${selected.reason}` : ''}` : 'Found'}{selected.trustedScan ? ' (Trusted scan)' : ''}</dd>
             {selected.detail ? <><dt>Detail</dt><dd>{selected.detail}</dd></> : null}
             <dt>File</dt><dd className="mu-plugins-path">{selected.file}</dd>
+            {hosting && selected.uid ? (
+              <>
+                <dt>Hosting</dt>
+                <dd className="mu-plugins-hosting-row">
+                  <Switch
+                    label="Run alone"
+                    checked={hosting.alone.includes(selected.uid)}
+                    onChange={(on) => void changeHosting({ kind: 'alone', key: selected.uid!, alone: on })}
+                    testId="plugin-run-alone"
+                  />
+                  {hosting.history[selected.uid] ? (
+                    <>
+                      <span className="mu-note" data-testid="plugin-history">Runs alone after {historyText(hosting.history[selected.uid]!)}</span>
+                      <Button kind="ghost" onClick={() => void changeHosting({ kind: 'forget', key: selected.uid! })} data-testid="plugin-forget-history" title="Let this plugin share a process again (the next crash isolates it again)">Forget</Button>
+                    </>
+                  ) : null}
+                </dd>
+              </>
+            ) : null}
           </dl>
         </section>
       ) : null}

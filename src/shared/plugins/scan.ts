@@ -349,6 +349,8 @@ export interface PluginRow {
   trustedScan: boolean
   /** DAW-E2c: "Scan as Trusted…" is offered (quarantined because of a sandbox limit). */
   canScanTrusted: boolean
+  /** DAW-E6b: the plugin class id (hosting settings key: "Run alone", crash history); absent for a quarantined file row. */
+  uid?: string
 }
 
 function baseName(p: string): string {
@@ -364,7 +366,7 @@ export function pluginRows(cache: ScanCache, query = '', filter: 'all' | 'instru
       rows.push({ key: `q:${e.path}`, name: baseName(e.displayPath), vendor: '', version: '', category: null, format: 'VST3', file: e.displayPath, status: 'quarantined', reason: QUARANTINE_TEXT[e.quarantine.reason], detail: e.quarantine.detail || null, trustedScan: !!e.trustedScan, canScanTrusted: canScanTrusted(e) })
       continue
     }
-    for (const p of e.plugins) rows.push({ key: `p:${e.path}:${p.uid}`, name: p.name, vendor: p.vendor, version: p.version, category: p.category, format: p.format, file: e.displayPath, status: 'ok', reason: null, detail: null, trustedScan: !!e.trustedScan, canScanTrusted: false })
+    for (const p of e.plugins) rows.push({ key: `p:${e.path}:${p.uid}`, name: p.name, vendor: p.vendor, version: p.version, category: p.category, format: p.format, file: e.displayPath, status: 'ok', reason: null, detail: null, trustedScan: !!e.trustedScan, canScanTrusted: false, uid: p.uid })
   }
   const q = query.trim().toLowerCase()
   return rows

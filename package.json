@@ -27,6 +27,7 @@
     "harness:instrument": "node --import ./test/ts-hooks.mjs planning/app/checks/daw-e3b-instrument.mjs",
     "harness:pdc": "node planning/app/checks/daw-e6-latency.mjs",
     "harness:perf": "node planning/app/checks/daw-e6c-performance.mjs",
+    "harness:hosting": "node planning/app/checks/daw-e6b-hosting.mjs",
     "harness:pluginstate":"node --import ./test/ts-hooks.mjs planning/app/checks/daw-e4a2-plugin-state.mjs",
     "ui:inventory": "node --import ./test/ts-hooks.mjs scripts/ui-audit/inventory.ts",
     "ui:tokens": "node --import ./test/ts-hooks.mjs scripts/ui-tokens.ts",

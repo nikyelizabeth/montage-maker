@@ -174,6 +174,7 @@ const REASON_TEXT: Record<string, string> = {
   'hung': 'The plugin stopped responding.',
   'stopped': 'The plugin host stopped.',
   'restart limit': 'It crashed too often.',
+  'host-shared': 'Another plug-in in its host stopped.', // DAW-E6b: a group mate was restarted
 }
 export function slotReasonText(reason?: string): string {
   return (reason !== undefined && Object.prototype.hasOwnProperty.call(REASON_TEXT, reason) ? REASON_TEXT[reason] : undefined) ?? 'The plugin host reported a problem.'
