@@ -52,10 +52,15 @@ try {
   log(res.masterRight <= res.vw + 1, 'master not cut off', { right: res.masterRight, vw: res.vw })
   log(res.firstLeft - res.mixerLeft < 40, 'strips start at the left edge', { gap: res.firstLeft - res.mixerLeft })
   const shotDir = path.join(process.cwd(), 'planning', 'reports', 'fidelity')
+  // The fixture has no signal: for the screenshot only, force a visible level on the strip meters (check-side, the app is unchanged).
+  const forceLevel = () => app.ev(`const bars = [...document.querySelectorAll('.mixer .mx-meters .mu-meter-bar')]; bars.forEach((b, i) => { b.style.height = (60 + (i % 4) * 12) + '%' }); return bars.length`)
+  const lvl = await forceLevel()
+  log(lvl > 0, 'strip meter bars carry a forced level for the gradient shot', { bars: lvl })
   await app.shot(path.join(shotDir, `music-mix-mirage-${size}.png`))
   await app.shot(path.join(process.cwd(), 'planning', 'app', 'shots', `music-mix-mirage-${size}.png`)) // source for `npm run help:shot`
   for (const t of [{ name: 'light', skin: 'light', contrast: false }, { name: 'hc', skin: 'mirage', contrast: true }]) {
     await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 500)); return true`)
+    await forceLevel()
     await app.shot(path.join(shotDir, `music-mix-${t.name}-${size}.png`))
   }
   // UX-music-docked-mixer-and-meter-strip: rows aligned (same fader top and M/S row in every strip) and Master right after the last strip.
