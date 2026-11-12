@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-11T19:10 by claude-opus)
-Last commit: 0014dce2 3514gb cp2 harness check + shots (cp3 = this commit)
-Done: cp1 (files checked from the real app; Resolve import itself untested: needs a person), cp2 (check passes 1366x768 + 1440x900, 24 shots), cp3 (4 help images linked)
-Next action: cp4 encoder decision, cp5 full test/build + report.
+Last commit: 7e0fb823 3514gb cp3 help images (cp4/cp5 report = this commit)
+Done: cp1 (Resolve import untested: needs a person), cp2, cp3, cp4 (decision: not in Jobs after-export; proposed task), cp5 (npm test 0 fail, build ok, report)
+Next action: none — task done; UI review 3514gb1 runs next. docs:map regen deferred to a clean tree (foreign dirty Main.cpp).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FEATURE-timeline-interchange-roundtrip-and-shots
