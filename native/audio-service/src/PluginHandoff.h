@@ -32,7 +32,7 @@
 namespace mmph
 {
 constexpr uint32_t kMagic = 0x4D4D5048u; // "MMPH"
-constexpr uint32_t kVersion = 2; // 2: DAW-E6-2 CPU counters in the header
+constexpr uint32_t kVersion = 3; // 2: DAW-E6-2 CPU counters in the header; 3: DAW-E6b `busy` (group host blame)
 constexpr int kMaxChannels = 32;
 constexpr int kMaxBlock = 4096;
 constexpr int kMaxMidi = 1024;          // per block, design section 12
@@ -52,7 +52,11 @@ struct Header
     // budget). last block, peak since the service last took it (the service exchanges it with 0), moving average (1/16).
     // Untrusted: the reader clamps them.
     std::atomic<uint32_t> cpuLast, cpuPeak, cpuAvg;
+    // DAW-E6b (design section 16): the host's processing thread sets 1 around the plugin's processBlock. After a group host
+    // died the service blames the unit(s) caught inside a block. Untrusted (diagnostics/blame only).
+    std::atomic<uint32_t> busy;
 };
+static_assert (sizeof (Header) <= 128, "the header must stay within the first two cache lines (region offsets)");
 
 // DAW-E6-2 (host side): measures one block from construction to destruction and publishes it into the header counters.
 // Only the host's processing thread writes cpuLast / cpuAvg; cpuPeak is a lock-free max (the service may reset it to 0).
@@ -924,4 +928,49 @@ private:
     uint32_t gen, lastSeq = 0, received = 0, setTotal = 0;
     std::vector<uint8_t> getBuf, setBuf;
 };
+
+// ---- DAW-E6b: group host control mailbox (design section 16) -------------------------------------------------------------
+// One fixed section per group host process (`mm-plugin-host.exe --group <map> <req> <rep>`, the three handles inherited at
+// launch). The service writes one request at a time (load / unload a unit) and waits for the reply; the host writes the
+// reply, and `busyUnit` / `faultUnit` for blame. Handle values in a load request are values in the HOST's handle table
+// (the service duplicated them with minimal access). Every host-written field is untrusted: the service range-checks it.
+constexpr uint32_t kGroupMagic = 0x43474D4Du;  // "MMGC"
+constexpr uint32_t kGroupVersion = 1;
+constexpr uint32_t kGroupMaxUnits = 8;         // plugins per group process (design section 16)
+constexpr uint32_t kGroupPathMax = 32767;      // UTF-16 units, as the single-plugin path rule
+enum GroupOp : uint32_t { kGrLoad = 1, kGrUnload = 2 };
+// Reply status: 1 loaded / unloaded, 2..5 as the single-plugin hostReady codes (load failed, layout refused, bad region,
+// bad args), 6 no free unit, 7 unknown unit.
+enum GroupStatus : uint32_t { kGrOk = 1, kGrLoadFailed = 2, kGrLayoutRefused = 3, kGrBadRegion = 4, kGrBadArgs = 5, kGrFull = 6, kGrNoUnit = 7 };
+
+struct GroupCtl
+{
+    uint32_t magic, version, maxUnits, reserved;                 // service, written once before the host starts
+    std::atomic<uint32_t> reqSeq;                                // service; published last (release)
+    uint32_t op, unit;                                           // unit: service-chosen id 1..0xFFFF (unique per process)
+    uint64_t hRegion, hWake, hState, hReq, hRep;                 // handle values in the host process
+    uint32_t generation, channels, blockFrames, slots, maxMidi, rate;
+    uint32_t kind;                                               // 'e' or 'i'
+    uint32_t uidLen; uint16_t uid[64];
+    uint32_t pathLen; uint16_t path[kGroupPathMax + 1];
+    std::atomic<uint32_t> repSeq;                                // host; published last (release)
+    uint32_t status, detail;
+    std::atomic<uint32_t> busyUnit;                              // host: unit inside a message-thread plugin call, else 0
+    std::atomic<uint32_t> faultUnit;                             // host: unit whose module raised a fatal exception, else 0
+    std::atomic<uint32_t> alive;                                 // host: 1 once its message loop runs
+};
+inline size_t groupCtlBytes() { return align64 (sizeof (GroupCtl)); }
+inline void groupCtlInit (uint8_t* base)
+{
+    std::memset (base, 0, groupCtlBytes());
+    auto* g = reinterpret_cast<GroupCtl*> (base);
+    g->magic = kGroupMagic; g->version = kGroupVersion; g->maxUnits = kGroupMaxUnits;
+}
+// Exception codes that end the process (blame), as opposed to first-chance exceptions a plugin handles itself.
+inline bool groupFatalCode (uint32_t code)
+{
+    return code == 0xC0000005u /* access violation */ || code == 0xC00000FDu /* stack overflow */ || code == 0xC000001Du /* illegal instruction */
+        || code == 0xC0000096u /* privileged instruction */ || code == 0xC0000094u /* int divide by zero */ || code == 0xC0000409u /* stack buffer overrun */
+        || code == 0xC0000006u /* in-page error */ || code == 0xC0000374u /* heap corruption */;
+}
 } // namespace mmph

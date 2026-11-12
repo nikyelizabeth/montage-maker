@@ -10,7 +10,7 @@ import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
 import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
-import { INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
+import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
 import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
 
@@ -35,8 +35,10 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version18 (DAW-E6c) adds `getPerf`: per-track/bus/master and per-core load for the performance panel
  * (reply checked by shared/music/perfDiagnostics.ts validPerfReport). A call switches per-node timing on; the service
  * switches it off 3 s after the last call.
+ * Version19 (DAW-E6b) adds the optional `hostGroup` of `pluginSlotAdd` (hosting modes: plugins with the same token share a
+ * host process), the `shared` flag and the `host-shared` restart reason of the `pluginSlot` event.
  */
-export const PROTOCOL_VERSION = 18
+export const PROTOCOL_VERSION = 19
 /** DAW-E6c: first protocol version with `getPerf`. */
 export const PERF_PROTOCOL = 18
 /** DAW-E6: first protocol version with `getPdc`. */
@@ -370,6 +372,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (type === 'getPdc') return PDC_PROTOCOL // DAW-E6
   if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
   if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, type)) return PLUGIN_STATE_PROTOCOL // DAW-E4a
+  if (type === 'pluginSlotAdd' && msg && msg['hostGroup'] !== undefined) return HOST_GROUP_PROTOCOL // DAW-E6b: field-level
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }

@@ -10,10 +10,21 @@ const add = (over: Record<string, unknown> = {}) => ({
 })
 
 test('protocol 13: pluginSlot requests need version 13', () => {
-  assert.equal(PROTOCOL_VERSION, 18) // 18 DAW-E6c getPerf; 17 DAW-E6 getPdc; DAW-E4a: pluginState* (pluginStateProtocol.test.ts); 16 DAW-E5a pluginEditor
+  assert.equal(PROTOCOL_VERSION, 19) // 19 DAW-E6b hostGroup; 18 DAW-E6c getPerf; 17 DAW-E6 getPdc; DAW-E4a: pluginState* (pluginStateProtocol.test.ts); 16 DAW-E5a pluginEditor
   for (const t of ['pluginSlotAdd', 'pluginSlotRemove', 'pluginSlotSet', 'pluginSlotStatus', 'pluginSlotUnlock', 'pluginSlotKill']) assert.equal(requiredVersion(t), 13, t)
   assert.equal(requiredVersion('pluginSlotAdd', add()), 13)
   assert.equal(requiredVersion('setEngineWorkers'), 12)
+})
+
+test('DAW-E6b protocol 19: optional hostGroup token, shared flag and host-shared reason', () => {
+  assert.equal(requiredVersion('pluginSlotAdd', add({ hostGroup: 's' })), 19)
+  assert.equal(requiredVersion('pluginSlotAdd', add({ hostGroup: '' })), 19, 'any hostGroup field needs 19 (older services refuse unknown fields)')
+  for (const g of ['', 's', 't:3', 'g-1']) assert.ok(validateRequest(add({ hostGroup: g })).ok, g)
+  for (const g of ['Track A', 'x'.repeat(49), 't/1', 3, null]) assert.ok(!validateRequest(add({ hostGroup: g })).ok, String(g))
+  const ev = { track: 'a', slot: 0, epoch: 1, state: 'restarted', reason: 'host-shared', latency: 512, crashes: 0, restarts: 0, hostLate: 0, sanitised: 0, forcedBypass: false, shared: true }
+  assert.ok(validatePluginSlotEvent(ev).ok)
+  assert.ok(!validatePluginSlotEvent({ ...ev, shared: false }).ok, 'shared is only ever true')
+  assert.ok(!validatePluginSlotEvent({ ...ev, shared: 'yes' }).ok)
 })
 
 test('DAW-E3b protocol 14: instrument slot -1 and instrument track `plugin: true`', () => {

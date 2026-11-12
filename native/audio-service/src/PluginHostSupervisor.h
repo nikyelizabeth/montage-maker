@@ -19,7 +19,9 @@
 
 #include <chrono>
 #include <cstdio>
+#include <algorithm>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <new>
@@ -111,6 +113,274 @@ struct RestartGuard
 
 inline int64_t nowMs() { return std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
+// ---- DAW-E6b: one group host process shared by several HostedSlots (design section 16) ------------------------------------
+// Owns the process (+ job) and its control mailbox. Members (HostedSlot, each on its own runner thread) load / unload their
+// unit through it; the request slot is serialised by `reqMu`, process state by `mu` (short sections; the launch holds it
+// for the bounded alive wait only). Never touched by the audio thread. Blame for a dead incarnation is computed ONCE (first
+// member to ask, before any relaunch) from: a hang / kill recorded by a member, the host's faultUnit (unhandled exception in
+// a unit's module), busyUnit (message-thread plugin call), the units' `busy` flags (inside processBlock); nothing = all.
+class HostProcess
+{
+public:
+    // `identity`: hostExe, sandboxed, container, memory limit, staged hash (the pool key guarantees members share them).
+    explicit HostProcess (const HostLaunch& identity) : spec (identity) {}
+    ~HostProcess() { std::lock_guard<std::mutex> g (mu); terminateLocked(); }
+    HostProcess (const HostProcess&) = delete;
+    HostProcess& operator= (const HostProcess&) = delete;
+
+    struct LoadReq
+    {
+        uint32_t unit = 0;
+        HANDLE region = nullptr, wake = nullptr, state = nullptr, stateReq = nullptr, stateRep = nullptr;
+        uint32_t generation = 0;
+        HostConfig cfg;
+        std::wstring uid, path;
+        Header* header = nullptr; // the unit's region header (blame: busy flag), valid until unload / stop
+    };
+
+    // Loads one unit (launching the process first if none runs). On success `procDup` is a handle to the process (the
+    // caller's own copy, closed by the caller) and `incarnation` the process it lives in. `abortEv` ends a wait at once.
+    HostState load (const LoadReq& r, HANDLE abortEv, DWORD timeoutMs, HANDLE& procDup, uint32_t& incarnation, std::wstring& err)
+    {
+        std::lock_guard<std::mutex> rq (reqMu);
+        procDup = nullptr; incarnation = 0;
+        HANDLE proc = nullptr; uint8_t* ctlBase = nullptr; HANDLE req = nullptr, rep = nullptr; uint32_t inc = 0;
+        {
+            std::lock_guard<std::mutex> g (mu);
+            if (! ensureLocked (err)) return HostState::LaunchFailed;
+            proc = cur.proc.process; ctlBase = cur.base; req = cur.req; rep = cur.rep; inc = cur.incarnation;
+            if (! DuplicateHandle (GetCurrentProcess(), proc, GetCurrentProcess(), &procDup, 0, FALSE, DUPLICATE_SAME_ACCESS)) { err = mmsb::lastErr (L"DuplicateHandle process"); procDup = nullptr; return HostState::LaunchFailed; }
+            members[r.unit] = r.header;
+        }
+        // The unit's five handles go into the host with minimal access (design section 16, review): views read/write,
+        // events wait + set. A duplicate made here and not taken over by the host is closed in the host again.
+        HANDLE in[5] = { r.region, r.wake, r.state, r.stateReq, r.stateRep };
+        const DWORD acc[5] = { FILE_MAP_READ | FILE_MAP_WRITE, SYNCHRONIZE | EVENT_MODIFY_STATE, FILE_MAP_READ | FILE_MAP_WRITE, SYNCHRONIZE | EVENT_MODIFY_STATE, SYNCHRONIZE | EVENT_MODIFY_STATE };
+        HANDLE out[5] = {};
+        for (int i = 0; i < 5; ++i)
+            if (! DuplicateHandle (GetCurrentProcess(), in[i], proc, &out[i], acc[i], FALSE, 0))
+            {
+                err = mmsb::lastErr (L"DuplicateHandle into host");
+                closeInHost (proc, out, i);
+                return unloadFailed (r.unit, procDup, HostState::LaunchFailed);
+            }
+        auto* g = reinterpret_cast<GroupCtl*> (ctlBase);
+        g->op = kGrLoad; g->unit = r.unit;
+        g->hRegion = (uint64_t) (uintptr_t) out[0]; g->hWake = (uint64_t) (uintptr_t) out[1]; g->hState = (uint64_t) (uintptr_t) out[2];
+        g->hReq = (uint64_t) (uintptr_t) out[3]; g->hRep = (uint64_t) (uintptr_t) out[4];
+        g->generation = r.generation; g->channels = r.cfg.channels; g->blockFrames = r.cfg.blockFrames; g->slots = r.cfg.slots;
+        g->maxMidi = r.cfg.maxMidi; g->rate = r.cfg.rate; g->kind = r.cfg.instrument ? 'i' : 'e';
+        g->uidLen = (uint32_t) std::min<size_t> (r.uid.size(), 64);
+        for (uint32_t i = 0; i < g->uidLen; ++i) g->uid[i] = (uint16_t) r.uid[i];
+        g->pathLen = (uint32_t) std::min<size_t> (r.path.size(), kGroupPathMax);
+        for (uint32_t i = 0; i < g->pathLen; ++i) g->path[i] = (uint16_t) r.path[i];
+        uint32_t status = 0;
+        const int w = request (g, req, rep, proc, abortEv, timeoutMs, status);
+        if (w == 0 && status == kGrOk) { incarnation = inc; return HostState::Ready; }
+        if (w == 0)
+        {   // refused: the host closed the handles it was given (Unit destructor)
+            err = L"host exit 0 detail " + std::to_wstring (g->detail & 0xFFFF) + L" win32 " + std::to_wstring (g->detail >> 16);
+            return unloadFailed (r.unit, procDup, status >= 2 && status <= 5 ? (HostState) status : HostState::BadArgs);
+        }
+        if (w == 3) { closeInHost (proc, out, 5); err = L"aborted"; return unloadFailed (r.unit, procDup, HostState::Stopped); }
+        if (w == 1)
+        {   // the load hangs the host's message thread: this unit is to blame, the process goes (others restart)
+            blameKill (inc, r.unit);
+            err = L"host did not become ready";
+            return unloadFailed (r.unit, procDup, HostState::Timeout);
+        }
+        err = L"group host died while loading";
+        return unloadFailed (r.unit, procDup, HostState::Crashed);
+    }
+
+    // Unloads a unit from a live incarnation (bounded); a host that does not answer is killed with this unit blamed.
+    void unload (uint32_t unit, uint32_t incarnation)
+    {
+        std::lock_guard<std::mutex> rq (reqMu);
+        HANDLE proc = nullptr, req = nullptr, rep = nullptr; uint8_t* ctlBase = nullptr;
+        {
+            std::lock_guard<std::mutex> g (mu);
+            members.erase (unit);
+            if (! cur.proc.process || cur.incarnation != incarnation || WaitForSingleObject (cur.proc.process, 0) == WAIT_OBJECT_0) return;
+            if (members.empty()) { terminateLocked(); return; } // nothing left to host
+            proc = cur.proc.process; req = cur.req; rep = cur.rep; ctlBase = cur.base;
+        }
+        auto* g = reinterpret_cast<GroupCtl*> (ctlBase);
+        g->op = kGrUnload; g->unit = unit;
+        uint32_t status = 0;
+        if (request (g, req, rep, proc, nullptr, 3000, status) == 1) blameKill (incarnation, unit);
+    }
+
+    // A member kills the process (hang, protocol fault, test crash injection): this unit is the one to blame.
+    void blameKill (uint32_t incarnation, uint32_t unit)
+    {
+        std::lock_guard<std::mutex> g (mu);
+        if (cur.incarnation != incarnation || ! cur.proc.process) return; // a stale observer never kills a newer process
+        if (verdictInc != incarnation) { verdictInc = incarnation; verdict.clear(); verdict.push_back (unit); recorded = true; identified = true; }
+        TerminateProcess (cur.proc.process, 0xDEAD);
+    }
+    // A member's heartbeat stopped: the units caught inside a block are to blame (a process-wide stall stops every
+    // heartbeat at once), else this one; then the process is killed.
+    void blameHang (uint32_t incarnation, uint32_t unit)
+    {
+        std::lock_guard<std::mutex> g (mu);
+        if (cur.incarnation != incarnation || ! cur.proc.process) return;
+        if (verdictInc != incarnation)
+        {
+            verdictInc = incarnation; verdict.clear(); recorded = true; identified = true;
+            for (auto& [u, h] : members) if (h && h->busy.load (std::memory_order_relaxed)) verdict.push_back (u);
+            if (verdict.empty()) verdict.push_back (unit);
+        }
+        TerminateProcess (cur.proc.process, 0xDEAD);
+    }
+    // After `incarnation` died: is `unit` to blame? Computed once per incarnation (see class comment).
+    bool blamed (uint32_t incarnation, uint32_t unit)
+    {
+        std::lock_guard<std::mutex> g (mu);
+        if (verdictInc != incarnation && cur.incarnation == incarnation) computeVerdictLocked();
+        if (verdictInc != incarnation) return true; // unknown incarnation: conservative
+        return identified == false || std::find (verdict.begin(), verdict.end(), unit) != verdict.end();
+    }
+    // Diagnostics (tests, getPerf): the live process id, member count.
+    DWORD pid() { std::lock_guard<std::mutex> g (mu); return cur.proc.process ? cur.proc.pid : 0; }
+    size_t memberCount() { std::lock_guard<std::mutex> g (mu); return members.size(); }
+    const HostLaunch& identity() const { return spec; }
+
+private:
+    struct Incarnation
+    {
+        mmsb::Launched proc;
+        HANDLE map = nullptr, req = nullptr, rep = nullptr;
+        uint8_t* base = nullptr;
+        uint32_t incarnation = 0;
+    };
+    HostLaunch spec;
+    std::mutex mu, reqMu;
+    Incarnation cur;
+    uint32_t nextInc = 0, reqSeq = 0;
+    std::map<uint32_t, Header*> members;
+    RestartGuard guard;                 // group-level crash loop: past the limit no relaunch (members go alone)
+    uint32_t verdictInc = 0;
+    std::vector<uint32_t> verdict;
+    bool identified = true, recorded = false;
+
+    // mu held. Blame from what the dead host and the members' regions show (unless a member recorded it already).
+    void computeVerdictLocked()
+    {
+        verdictInc = cur.incarnation; identified = true;
+        if (recorded) return;
+        verdict.clear();
+        auto* g = cur.base ? reinterpret_cast<GroupCtl*> (cur.base) : nullptr;
+        auto known = [this] (uint32_t u) { return u != 0 && members.count (u) != 0; };
+        if (g && known (g->faultUnit.load())) verdict.push_back (g->faultUnit.load());
+        else if (g && known (g->busyUnit.load())) verdict.push_back (g->busyUnit.load());
+        else for (auto& [u, h] : members) if (h && h->busy.load (std::memory_order_relaxed)) verdict.push_back (u);
+        if (verdict.empty()) identified = false;
+    }
+
+    // mu held. A live process for the current incarnation, or a new one (the dead one's verdict is taken first).
+    bool ensureLocked (std::wstring& err)
+    {
+        if (cur.proc.process && WaitForSingleObject (cur.proc.process, 0) != WAIT_OBJECT_0) return true;
+        if (cur.proc.process)
+        {
+            if (verdictInc != cur.incarnation) computeVerdictLocked();
+            if (guard.onCrash (nowMs()) < 0) { err = L"group host crash limit"; return false; }
+        }
+        terminateLocked();
+        Incarnation n;
+        SECURITY_ATTRIBUTES sa { sizeof sa, nullptr, TRUE };
+        const size_t bytes = groupCtlBytes();
+        n.map = CreateFileMappingW (INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0, (DWORD) bytes, nullptr);
+        if (n.map) n.base = static_cast<uint8_t*> (MapViewOfFile (n.map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, bytes));
+        n.req = CreateEventW (&sa, FALSE, FALSE, nullptr);
+        n.rep = CreateEventW (&sa, FALSE, FALSE, nullptr);
+        if (! n.map || ! n.base || ! n.req || ! n.rep) { err = mmsb::lastErr (L"group mailbox"); release (n); return false; }
+        groupCtlInit (n.base);
+        wchar_t hm[24], hq[24], hr[24];
+        std::swprintf (hm, 24, L"%llx", (unsigned long long) (uintptr_t) n.map);
+        std::swprintf (hq, 24, L"%llx", (unsigned long long) (uintptr_t) n.req);
+        std::swprintf (hr, 24, L"%llx", (unsigned long long) (uintptr_t) n.rep);
+        mmsb::LaunchRequest q;
+        q.exePath = spec.hostExe;
+        q.commandLine = L"\"" + spec.hostExe + L"\" --group " + hm + L" " + hq + L" " + hr;
+        q.sandboxed = spec.sandboxed;
+        q.containerName = spec.containerName;
+        // one job limit for the whole process: the members' limit times the unit cap (launcher range 64..16384 MiB)
+        q.memoryLimitMb = std::min<uint64_t> (spec.memoryLimitMb * kGroupMaxUnits, 16384);
+        q.allowChildProcesses = false;
+        q.uiLimits = spec.uiLimits;
+        q.expectedSha256 = spec.expectedSha256;
+        if (spec.sandboxed) q.lpacCapabilities = { L"registryRead" };
+        q.inherit = { n.map, n.req, n.rep };
+        if (! mmsb::launch (q, n.proc, err)) { release (n); return false; }
+        const int64_t until = nowMs() + 10000;
+        auto* g = reinterpret_cast<GroupCtl*> (n.base);
+        while (g->alive.load (std::memory_order_acquire) == 0)
+        {
+            if (WaitForSingleObject (n.proc.process, 5) == WAIT_OBJECT_0 || nowMs() > until)
+            {
+                err = L"group host did not start";
+                TerminateProcess (n.proc.process, 0xDEAD);
+                release (n);
+                return false;
+            }
+        }
+        n.incarnation = ++nextInc;
+        cur = n;
+        reqSeq = 0; recorded = false;
+        return true;
+    }
+
+    // One request round trip. 0 = replied (status set), 1 = timeout, 2 = the process died, 3 = aborted.
+    int request (GroupCtl* g, HANDLE req, HANDLE rep, HANDLE proc, HANDLE abortEv, DWORD timeoutMs, uint32_t& status)
+    {
+        const uint32_t s = ++reqSeq;
+        g->reqSeq.store (s, std::memory_order_release);
+        SetEvent (req);
+        const int64_t until = nowMs() + timeoutMs;
+        for (;;)
+        {
+            if (g->repSeq.load (std::memory_order_acquire) == s) { status = g->status; return 0; }
+            HANDLE hs[3] = { rep, proc, abortEv };
+            const DWORD w = WaitForMultipleObjects (abortEv ? 3 : 2, hs, FALSE, 20);
+            if (g->repSeq.load (std::memory_order_acquire) == s) { status = g->status; return 0; }
+            if (w == WAIT_OBJECT_0 + 1) return 2;
+            if (abortEv && w == WAIT_OBJECT_0 + 2) return 3;
+            if (nowMs() > until) return 1;
+        }
+    }
+
+    static void closeInHost (HANDLE proc, HANDLE* hs, int n)
+    {
+        for (int i = 0; i < n; ++i) if (hs[i]) DuplicateHandle (proc, hs[i], nullptr, nullptr, 0, FALSE, DUPLICATE_CLOSE_SOURCE);
+    }
+    HostState unloadFailed (uint32_t unit, HANDLE& procDup, HostState s)
+    {
+        { std::lock_guard<std::mutex> g (mu); members.erase (unit); if (members.empty()) terminateLocked(); }
+        if (procDup) { CloseHandle (procDup); procDup = nullptr; }
+        return s;
+    }
+    static void release (Incarnation& n)
+    {
+        if (n.base) UnmapViewOfFile (n.base);
+        if (n.map) CloseHandle (n.map);
+        if (n.req) CloseHandle (n.req);
+        if (n.rep) CloseHandle (n.rep);
+        if (n.proc.process) CloseHandle (n.proc.process);
+        if (n.proc.job) CloseHandle (n.proc.job); // kill-on-close
+        n = Incarnation {};
+    }
+    // mu held. Ends the current process (if any) and frees its mailbox. The incarnation number is kept for verdicts.
+    void terminateLocked()
+    {
+        if (cur.proc.process) { TerminateProcess (cur.proc.process, 0xDEAD); WaitForSingleObject (cur.proc.process, 2000); }
+        const uint32_t inc = cur.incarnation;
+        release (cur);
+        cur.incarnation = inc;
+    }
+};
+
 class HostedSlot
 {
 public:
@@ -171,6 +441,23 @@ public:
         r->stateRep = CreateEventW (&sa, FALSE, FALSE, nullptr);
         if (! r->stateReq || ! r->stateRep) return fail (HostState::LaunchFailed, mmsb::lastErr (L"CreateEvent state"));
 
+        // DAW-E6b (design section 16): a group member loads its unit into the shared process. A group that cannot launch
+        // (or is past its crash limit) leaves this slot alone: the E3 path below.
+        bool launched = false;
+        if (group)
+        {
+            HostProcess::LoadReq lr;
+            lr.unit = unitId; lr.region = r->map; lr.wake = r->event; lr.state = r->stateMap; lr.stateReq = r->stateReq; lr.stateRep = r->stateRep;
+            lr.generation = r->view.lay.generation; lr.cfg = cfg; lr.uid = launchSpec.uid; lr.path = launchSpec.pluginPath; lr.header = r->view.header();
+            HANDLE pd = nullptr; uint32_t inc = 0; std::wstring err;
+            const HostState s = group->load (lr, abortEv, readyTimeoutMs, pd, inc, err);
+            if (s == HostState::Ready) { proc = mmsb::Launched {}; proc.process = pd; proc.pid = GetProcessId (pd); groupInc = inc; launched = true; }
+            else if (s == HostState::Stopped) return fail (HostState::Stopped, L"aborted");
+            else if (s == HostState::LaunchFailed) leaveGroup();
+            else return fail (s, err);
+        }
+        if (! launched)
+        {
         wchar_t hm[24], he[24], hs[24], hq[24], hr[24];
         std::swprintf (hm, 24, L"%llx", (unsigned long long) (uintptr_t) r->map);
         std::swprintf (he, 24, L"%llx", (unsigned long long) (uintptr_t) r->event);
@@ -216,6 +503,7 @@ public:
             const HostState s = st >= 2 && st <= 5 ? (HostState) st : HostState::Crashed;
             return fail (s, L"host exit " + std::to_wstring (code) + L" detail " + std::to_wstring (r->view.header()->detail.load() & 0xFFFF) + L" win32 " + std::to_wstring (r->view.header()->detail.load() >> 16));
         }
+        } // ! launched (alone)
         // DAW-E4a (review): the state mailbox opens with the new host, and `onReady` (the runner: apply the pending or last
         // good state) runs BEFORE the audio client attaches, on the first start and on a restart inside poll() alike, so
         // the plugin never processes audible blocks with default settings when a state exists.
@@ -253,12 +541,32 @@ public:
         if (beat != lastBeat) { lastBeat = beat; lastBeatAt = nowMs(); }
         const bool hung = ! dead && nowMs() - lastBeatAt > (int64_t) hangMs;
         if (! dead && ! hung) return state;
-        client.forceBypass.store (true, std::memory_order_relaxed); // blamed plugin stays bypassed until re-enabled
-        crashes++;
+        // DAW-E6b (design section 16): in a group host only the blamed unit(s) count as crashed; the others were collateral.
+        bool blame = true;
+        if (group)
+        {
+            if (hung) group->blameHang (groupInc, unitId);
+            blame = group->blamed (groupInc, unitId);
+        }
+        lastCollateral = ! blame;
+        if (blame)
+        {
+            client.forceBypass.store (true, std::memory_order_relaxed); // blamed plugin stays bypassed until re-enabled
+            crashes++;
+        }
+        else ++collateral;
         stopProcess();
         state = dead ? HostState::Crashed : HostState::Hung;
-        lastHung = ! dead;
+        lastHung = ! dead && blame;
+        if (blame && group) leaveGroup(); // auto-isolation at once: the blamed plugin restarts alone
         if (! autoRestart) return state;
+        // Collateral: back into a fresh group process with its state restored (onReady), no crash count, no bypass.
+        if (! blame)
+        {
+            if (abortEv && WaitForSingleObject (abortEv, 0) == WAIT_OBJECT_0) { state = HostState::Stopped; return state; }
+            if (start() == HostState::Ready) return state;
+            if (state == HostState::Stopped) return state;
+        }
         // DAW-E3a2 (review): a failed restart (timeout, launch failure) is another crash for the guard, so a slot never
         // stays silently dead: it is restarted again after the backoff or becomes Unavailable at the limit. The backoff
         // wait ends at once on abort().
@@ -340,7 +648,19 @@ public:
     uint32_t editorFaults = 0;
 
     // Kills the host (profile lock, project close, test crash injection). The client falls back to the dry line.
-    void kill() { if (proc.process) TerminateProcess (proc.process, 0xDEAD); }
+    // DAW-E6b: a group member kills the shared process with itself recorded as the one to blame.
+    void kill()
+    {
+        if (! proc.process) return;
+        if (group) group->blameKill (groupInc, unitId);
+        else TerminateProcess (proc.process, 0xDEAD);
+    }
+
+    // ---- DAW-E6b: group membership (design section 16). Set before start(); nullptr = alone (the E3 path). ----
+    void joinGroup (std::shared_ptr<HostProcess> g) { group = std::move (g); grouped.store (group != nullptr); }
+    bool inGroup() const { return grouped.load(); } // any thread
+    uint32_t collateral = 0;       // restarts caused by another unit of the same group process
+    bool lastCollateral = false;   // the last detected failure was another unit's (this one restarted, not bypassed)
 
     // Stops for good: kills the host and detaches the client. Regions stay until the audio thread moved on.
     void stop() { stopProcess(); state = HostState::Stopped; }
@@ -420,7 +740,13 @@ private:
     uint64_t lastBeat = 0;
     int64_t lastBeatAt = 0;
     HANDLE abortEv = nullptr;
+    std::shared_ptr<HostProcess> group;  // DAW-E6b: shared process, or nullptr (alone); owning thread only
+    std::atomic<bool> grouped { false };
+    void leaveGroup() { group.reset(); grouped.store (false); }
+    const uint32_t unitId = nextUnit();
+    uint32_t groupInc = 0;
 
+    static uint32_t nextUnit() { static std::atomic<uint32_t> u { 0 }; return (u.fetch_add (1) % 0xFFFEu) + 1; }
     static uint32_t nextGeneration() { static std::atomic<uint32_t> g { 0 }; return (g.fetch_add (1) % 0xFFFFFEu) + 1; }
     static void postEvent (void* h) { SetEvent ((HANDLE) h); }
 
@@ -429,6 +755,13 @@ private:
     void stopProcess()
     {
         stateClient.detach(); editorClient.detach(); stateRegion = nullptr; stateFaultsSeen = stateClient.faults;
+        if (group && proc.process)
+        {   // DAW-E6b: leave the group process (unload, bounded); the process itself belongs to the group
+            group->unload (unitId, groupInc);
+            CloseHandle (proc.process);
+            proc = mmsb::Launched {};
+            return;
+        }
         if (proc.process)
         {
             TerminateProcess (proc.process, 0xDEAD);
@@ -561,6 +894,7 @@ struct SlotEvent
     uint32_t cpuMilli = 0, peakCpuMilli = 0; // DAW-E6-2: host processing time, thousandths of the block budget
     uint32_t memoryMb = 0;                   // DAW-E6-2 cp4: host process private bytes (MiB)
     uint64_t underruns = 0;                  // DAW-E6-2 cp4: device xruns since the slot became ready (set by the service)
+    bool shared = false;                     // DAW-E6b: runs in a group host process (memoryMb is the whole process's)
 };
 
 // One hosted slot with its own supervisor thread: starts the host (bounded ready wait, interruptible), polls every
@@ -621,6 +955,7 @@ public:
         e.forcedBypass = host.client.forceBypass.load (std::memory_order_relaxed);
         e.cpuMilli = cpuAvg.load(); e.peakCpuMilli = std::max (cpuPeak.load(), e.cpuMilli);
         e.memoryMb = memMb.load();
+        e.shared = host.inGroup();
         return e;
     }
     uint32_t memoryNow() const { return memMb.load(); }
@@ -893,13 +1228,21 @@ private:
                 while (p > held && ! cpuPeak.compare_exchange_weak (held, p)) {}
                 memMb.store (host.memoryMb()); // cp4
             }
-            const uint32_t before = host.crashes;
+            const uint32_t before = host.crashes, collBefore = host.collateral;
             const HostState s = host.poll (2000, true);
             if (host.crashes != before)
             {
                 editorGone ("host-ended"); // DAW-E5a: the service reports it (the host cannot)
                 post ("crashed", host.lastHung ? "hung" : "crashed");
                 if (s == HostState::Ready) { lat.store (host.latency()); post ("restarted"); }
+                else if (s == HostState::Unavailable) post ("unavailable", "restart limit");
+            }
+            else if (host.collateral != collBefore)
+            {
+                // DAW-E6b: another plugin of the same group process failed; this one was restarted with its state, not
+                // bypassed and not counted as a crash (design section 16).
+                editorGone ("host-ended");
+                if (s == HostState::Ready) { lat.store (host.latency()); post ("restarted", "host-shared"); }
                 else if (s == HostState::Unavailable) post ("unavailable", "restart limit");
             }
         }

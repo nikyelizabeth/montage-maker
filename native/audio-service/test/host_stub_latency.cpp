@@ -21,6 +21,11 @@
 #ifndef MM_STUB_BUSY_US
  #define MM_STUB_BUSY_US 0
 #endif
+// DAW-E6b: after CRASH_AT processed samples the plugin writes through a null pointer inside processBlock (a real access
+// violation in the plugin's own module: crash isolation and blame in group hosts). 0 = never.
+#ifndef MM_STUB_CRASH_AT
+ #define MM_STUB_CRASH_AT 0
+#endif
 
 class MirageStubLatency final : public juce::AudioProcessor
 {
@@ -55,6 +60,11 @@ public:
             while (std::chrono::steady_clock::now() < until) {}
         }
         const int n = b.getNumSamples(), ch = juce::jmin (b.getNumChannels(), 2);
+        if (MM_STUB_CRASH_AT > 0 && processed >= (int64_t) MM_STUB_CRASH_AT)
+        {
+            volatile int* nowhere = nullptr;
+            *nowhere = 1; // deliberate crash (test-only plugin)
+        }
         for (int i = 0; i < n; ++i)
         {
             if (MM_STUB_SWITCH_AT > 0 && processed == (int64_t) MM_STUB_SWITCH_AT && delay != MM_STUB_SWITCH_TO)

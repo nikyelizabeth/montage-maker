@@ -54,7 +54,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 18; // 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 19; // 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -474,6 +474,7 @@ struct PluginAddSpec
     uint32_t memoryLimitMb = 2048;
     float mix = 1.0f;
     std::shared_ptr<StageLease> stage; // DAW-E3d: sandboxed only, set by PluginSlots::add
+    std::string hostGroup;             // DAW-E6b (protocol 19): "" = alone, else main's opaque group token (design section 16)
 };
 
 class PluginSlots
@@ -534,6 +535,7 @@ public:
         }
         e.r = std::make_unique<mmph::SlotRunner> (track, slot, ++epochs, launchFor (e.spec), f);
         e.r->keep = e.spec.stage;
+        if (! s.hostGroup.empty()) e.r->host.joinGroup (groupFor (e.spec)); // DAW-E6b: before the runner thread starts
         e.r->host.client.userBypass.store (s.bypass);
         e.r->host.client.mix.store (s.mix);
         e.state = "pending";
@@ -560,6 +562,7 @@ public:
     {
         locked = lock;
         while (! slots.empty()) retire (slots.size() - 1);
+        groups.clear(); // DAW-E6b: a group process is never reused across a lock / logout (members are gone with it)
     }
     void unlock() { locked = false; }
     uint32_t lastEpoch() const { return epochs; }
@@ -759,6 +762,29 @@ private:
         if (s.stage) { l.hostExe = s.stage->dir + L"\\mm-plugin-host.exe"; l.expectedSha256 = hostSha; } // DAW-E3d: staged copy, hash-checked
         return l;
     }
+    // DAW-E6b (design section 16): group host processes by main's token + the launch identity (sandbox flag, container,
+    // memory limit, profile protection, host exe), so grouping never mixes containment. Control thread only; the pool keeps
+    // weak references (a process lives while members hold it); at most kGroupMaxUnits members per process.
+    std::map<std::wstring, std::vector<std::weak_ptr<mmph::HostProcess>>> groups;
+    std::shared_ptr<mmph::HostProcess> groupFor (const PluginAddSpec& s)
+    {
+        const auto l = launchFor (s);
+        const std::wstring key = juce::String (s.hostGroup).toWideCharPointer() + std::wstring (L"|") + (s.trusted ? L"t" : L"s:" + s.container)
+            + L"|" + std::to_wstring (s.memoryLimitMb) + L"|" + (s.protectedProfile ? L"p" : L"u") + L"|" + l.hostExe;
+        auto& list = groups[key];
+        for (auto it = list.begin(); it != list.end();)
+        {
+            if (auto p = it->lock())
+            {
+                if (p.use_count() - 1 < (long) mmph::kGroupMaxUnits) return p; // -1: this temporary
+                ++it;
+            }
+            else it = list.erase (it);
+        }
+        auto p = std::make_shared<mmph::HostProcess> (l);
+        list.push_back (p);
+        return p;
+    }
     struct Retired { std::unique_ptr<mmph::SlotRunner> r; uint64_t atBlock = 0; };
     std::vector<Entry> slots;
     std::map<std::string, std::shared_ptr<mmsynth::PluginInstrumentLink>> links; // DAW-E3b, by graph track id
@@ -833,6 +859,7 @@ juce::var slotEventJson (const mmph::SlotEvent& e)
     put (o, "peakCpu", (double) e.peakCpuMilli / 1000.0);
     put (o, "memoryMb", (juce::int64) e.memoryMb);   // cp4: host process private bytes
     put (o, "underruns", (juce::int64) e.underruns); // cp4: device xruns since the slot became ready (beside hostLate)
+    if (e.shared) put (o, "shared", true);            // DAW-E6b (protocol 19): runs in a group host (memoryMb = the whole process)
     return o;
 }
 
@@ -1016,7 +1043,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "loudnessRead" || t == "loudnessReset") return "";
     if (t == "setEngineWorkers") return "workers"; // DAW-MC2 (protocol 12)
     // DAW-E3a2 (protocol 13)
-    if (t == "pluginSlotAdd") return "track,slot,path,uid,trusted,container,memoryLimitMb,protectedProfile,size,mtimeMs,bypass,mix";
+    if (t == "pluginSlotAdd") return "track,slot,path,uid,trusted,container,memoryLimitMb,protectedProfile,size,mtimeMs,bypass,mix,hostGroup";
     if (t == "pluginSlotRemove") return "track,slot,all";
     if (t == "pluginSlotSet") return "track,slot,bypass,mix";
     if (t == "pluginSlotStatus" || t == "pluginSlotUnlock") return "";
@@ -1658,6 +1685,12 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! optBypass (true) || ! optMix (true)) { error = "bad bypass or dry/wet"; return false; }
         a.bypass = *out.pluginBypass;
         a.mix = *out.pluginMix;
+        if (obj->hasProperty ("hostGroup"))
+        {   // DAW-E6b (protocol 19): opaque token from main's hosting policy; "" = alone
+            const auto gv = obj->getProperty ("hostGroup");
+            if (! gv.isString() || gv.toString().length() > 48 || ! gv.toString().containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789:-")) { error = "bad host group"; return false; }
+            a.hostGroup = gv.toString().toStdString();
+        }
         return true;
     }
     if (t == "tunerRead")

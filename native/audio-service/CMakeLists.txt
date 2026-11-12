@@ -259,6 +259,17 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-host-test")
 
+    # DAW-E6b: hosting modes (group host processes: shared / grouped / individual, crash isolation and blame).
+    add_executable(mm_plugin_group_test test/plugin_group_test.cpp)
+    target_compile_definitions(mm_plugin_group_test PRIVATE UNICODE _UNICODE)
+    target_include_directories(mm_plugin_group_test PRIVATE src)
+    target_link_libraries(mm_plugin_group_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 winmm)
+    add_dependencies(mm_plugin_group_test mm_plugin_host)
+    set_target_properties(mm_plugin_group_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-group-test")
+
     # DAW-E3a2: hosted plugin insert in the real-time engine (stub gain through the real host, paced render, crash).
     add_executable(mm_plugin_engine_test test/plugin_engine_test.cpp)
     target_compile_definitions(mm_plugin_engine_test PRIVATE UNICODE _UNICODE)
@@ -319,6 +330,10 @@ if(WIN32)
     # source, compile-time variants: fixed 512; 512 switching to 256 after 1 s of audio; no delay + a 1000 us busy-wait per
     # block (per-plugin CPU). Bundles under build/mm_host_stub_<name>_artefacts/.
     function(mm_stub_latency target product code lat at to busy)
+        set(crash 0)
+        if(ARGC GREATER 7)
+            set(crash ${ARGV7})
+        endif()
         juce_add_plugin(${target}
             PRODUCT_NAME "${product}"
             COMPANY_NAME "Montage Mirage Test"
@@ -332,12 +347,14 @@ if(WIN32)
             COPY_PLUGIN_AFTER_BUILD FALSE)
         target_sources(${target} PRIVATE test/host_stub_latency.cpp)
         target_compile_definitions(${target} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
-            MM_STUB_LATENCY=${lat} MM_STUB_SWITCH_AT=${at} MM_STUB_SWITCH_TO=${to} MM_STUB_BUSY_US=${busy})
+            MM_STUB_LATENCY=${lat} MM_STUB_SWITCH_AT=${at} MM_STUB_SWITCH_TO=${to} MM_STUB_BUSY_US=${busy} MM_STUB_CRASH_AT=${crash})
         target_link_libraries(${target} PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
     endfunction()
     mm_stub_latency(mm_host_stub_latency "MirageStubLatency" Mgsl 512 0 0 0)
     mm_stub_latency(mm_host_stub_latency_switch "MirageStubLatencySwitch" Mgss 512 48000 256 0)
     mm_stub_latency(mm_host_stub_busy "MirageStubBusy" Mgsb 0 0 0 1000)
+    # DAW-E6b: pass-through that crashes (null write in processBlock) after 0.5 s of audio at 48 kHz (crash isolation).
+    mm_stub_latency(mm_host_stub_crash "MirageStubCrash" Mgsc 0 0 0 0 24000)
     # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs / tries to read a secret file in the user
     # profile (DAW-E2b sandbox proof). Output: build/Release/scan-stubs/*.vst3
     foreach(mode CRASH HANG SECRET)
