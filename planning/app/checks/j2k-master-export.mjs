@@ -3,7 +3,7 @@
 // Shots: planning/app/shots/j2k-master-<theme>-<size>.png, j2k-master-xyz-<size>.png (READ them).
 // Run: node planning/app/checks/j2k-master-export.mjs [1366x768|1440x900] [--export]   (after `npm run build`)
 import path from 'node:path'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 
@@ -24,6 +24,45 @@ const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); co
 const look = (app, t) =>
   app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : `delete r.dataset.contrast`}; await new Promise((x) => setTimeout(x, 400)); return true`)
 const probe = (file, what) => spawnSync(ffprobe, ['-v', 'error', '-count_packets', '-show_entries', what, '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout.trim().replace(/\r\n/g, '\n')
+
+// --measure=seq-lossless,mxf-vl,…: cp3 — real exports of a 60 s 1920x1080 25 fps timeline (2x2 test photos), whole job timed.
+const measure = process.argv.find((a) => a.startsWith('--measure='))?.slice(10).split(',')
+if (measure) {
+  const app = await startFresh({ port: 9494, env: { MM_TEST_WINDOW_SIZE: size } })
+  try {
+    const q = (x, y, m) => ({ rect: { x, y, w: 0.5, h: 0.5 }, media: `images/${m}.png` })
+    const file = await app.makeProject({ name: 'j2k-measure', resolution: '1920x1080', fps: 25, sceneLength: 60, panels: [q(0, 0, 'photo01'), q(0.5, 0, 'photo02'), q(0, 0.5, 'photo03'), q(0.5, 0.5, 'photo04')] })
+    await app.open(file)
+    await wait(1500)
+    await app.ev(`const p = JSON.parse(JSON.stringify(window.__mmPreview.project)); p.render.format = 'j2k-master'; await window.api.saveProject(p, { filePath: ${JSON.stringify(file)} }); return true`)
+    await app.open(file)
+    const outDir = app.path('measure')
+    for (const v of measure) {
+      const j2k = { mode: v.endsWith('-vl') ? 'visually-lossless' : 'lossless', depth: 12, colour: 'rgb', wrapper: v.startsWith('mxf') ? 'mxf' : 'sequence', fileType: 'jp2' }
+      const t0 = Date.now()
+      const res = await app.ev(`
+        const s = await window.api.getSettings(); await window.api.setSettings({ ...s, outputDir: ${JSON.stringify(outDir)} });
+        const project = JSON.parse(JSON.stringify(window.__mmPreview.project));
+        if (project.render.format !== 'j2k-master') return { status: 'wrong format ' + project.render.format };
+        const id = await window.api.addRenderJob(project, [], { scope: 'full', name: ${JSON.stringify(`M ${v}`)}, collision: 'replace', j2k: ${JSON.stringify(j2k)} });
+        let job = null;
+        for (let i = 0; i < 1100; i++) { await new Promise((r) => setTimeout(r, 500)); job = (await window.api.jobs.list()).find((j) => j.id === id); if (job && ['done', 'failed', 'cancelled'].includes(job.status)) break; }
+        return { status: job?.status ?? null, error: job?.error ?? null, out: job?.outputs?.[0] ?? null }`, 590000)
+      const ms = Date.now() - t0
+      const out = res.out
+      const bytes = !out || !existsSync(out) ? 0 : j2k.wrapper === 'mxf' ? statSync(out).size : readdirSync(out).reduce((n, f) => n + statSync(path.join(out, f)).size, 0)
+      const n = out && j2k.wrapper === 'sequence' && existsSync(out) ? readdirSync(out).length : null
+      check(`measure ${v}`, res.status === 'done', { ...res, files: n, seconds: +(ms / 1000).toFixed(1), fps: +(1500 / (ms / 1000)).toFixed(1), MB: +(bytes / 1e6).toFixed(1), MBperFrame: +(bytes / 1e6 / 1500).toFixed(3) })
+      if (out && existsSync(out)) rmSync(out, { recursive: true, force: true })
+    }
+  } catch (e) {
+    check('script error', false, String(e?.stack ?? e))
+  } finally {
+    await app.stop()
+    console.log(JSON.stringify({ pass: results.every((r) => r.pass) }))
+    process.exit(results.every((r) => r.pass) ? 0 : 1)
+  }
+}
 
 const app = await startFresh({ port: 9493, env: { MM_TEST_WINDOW_SIZE: size } })
 try {

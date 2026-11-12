@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-11T22:05 by claude-opus)
 Last commit: (cp2 commit, see git log) FEATURE-jpeg2000-master-export cp2
 Done: cp1 (format j2k-master, FFV1 MOV intermediate + src/main/jpeg2000Export.ts master step, ExportRequest.j2k, output names .mxf / _j2k folder, registry implemented); cp2 (Advanced view J2kFields + draft.j2k → request.j2k, PCM audio line, harness planning/app/checks/j2k-master-export.mjs 7 themes x 1366x768/1440x900 + real sequence/MXF export PASS)
-Next action: cp3 — speed/size on a 60 s 1080p timeline (lossless vs visually lossless, sequence vs MXF): extend j2k-master-export.mjs with a --measure mode (makeProject sceneLength 60, 1920x1080), record fps/MB in the report + help page.
+cp3 numbers (i9-10900K, 60 s 1920x1080 25 fps, 12-bit): real app job 2x2 photos — seq-lossless 50.8 s/181 MB, mxf-lossless 43.8 s/181 MB, seq-vl 55.5 s/103 MB, mxf-vl 62.5 s/105 MB; master step on testsrc2+grain worst case — seq-lossless 159 s (9.42 fps)/9075 MB, mxf-lossless 158 s (9.50)/9077 MB, seq-vl 175 s (8.55)/5745 MB, mxf-vl 169 s (8.89)/5747 MB.
+Next action: cp4 — help page docs/help/video/jpeg2000-masters.md + README link + import check (planning/app/checks/j2k-import.mjs PASS), CODEC-LICENSING row; then cp5 full npm test, build, MAP, report, log.
 Failing: none
 Files in progress (uncommitted): none
 
