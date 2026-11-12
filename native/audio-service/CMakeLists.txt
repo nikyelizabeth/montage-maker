@@ -77,6 +77,20 @@ set_target_properties(mm_rt_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-rt-test")
 
+# DAW-MC1 multicore graph prototype (src/ParallelGraph.h, disabled in the service): determinism test + paced benchmark.
+# Run: build/Release/mm-mc-bench.exe test | bench [seconds]
+add_executable(mm_mc_bench test/mc_bench.cpp)
+target_include_directories(mm_mc_bench PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_mc_bench PRIVATE Threads::Threads)
+if(WIN32)
+    target_link_libraries(mm_mc_bench PRIVATE avrt winmm)
+endif()
+set_target_properties(mm_mc_bench PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-mc-bench")
+
 # Built-in processor tests (DAW-C8): plain C++17, deterministic fixtures. Run: build/Release/mm-dsp-test.exe
 add_executable(mm_dsp_test test/dsp_test.cpp)
 target_include_directories(mm_dsp_test PRIVATE src)

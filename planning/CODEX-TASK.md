@@ -1,43 +1,29 @@
-﻿## STATE (updated 2026-11-11T18:50 by claude-opus)
-Last commit: (this commit) 3514nbb1a: export versions UI review fixes
-Done: 1, 2, 3, 4
-Next action: none (task done; polish parked in planning/queue-hold/3514nbb1b-POLISH-export-versions.md)
-Failing: none
-Files in progress (uncommitted): none of mine (docs/MAP.md and other entry-dirty paths left untouched)
+﻿## STATE (updated 2026-11-11T19:30 by claude-opus)
+Last commit: (this commit) DAW-MC1 cp1+cp2: multicore design doc + disabled ParallelGraph prototype + mm-mc-bench determinism test
+Done: cp1, cp2
+Next action: cp3 run `npm run bench:mc -- 3` and write planning/reports/DAW-MC1.md with the table and go/no-go for 3516.
+Failing: none (npm run test:mc ALL PASS)
+Files in progress (uncommitted): none of mine (pre-existing dirty paths not mine: native/audio-service/src/Main.cpp line endings, planning/* runner files)
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: FIX-UIREVIEW-UX-export-several-versions
-Release: 1.6.11
+Id: DAW-MC1
+Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
 Lane: A
-Size: small
-Depends: UIREVIEW-UX-export-several-versions
-Owns: src/renderer/src/components/ExportSetup.tsx, src/renderer/src/components/ExportEstimate.tsx, src/shared/estimate.ts, src/renderer/src/store/exportRequest.ts, src/renderer/src/styles.css (token-only), test/exportVersions.test.ts, planning/app/checks/ux-export-versions.mjs, planning/app/shots/ux-export-versions-*, docs/help/video/export-estimate-and-assistant.md (+ images), planning/reports/FIX-UIREVIEW-UX-export-several-versions.md, planning/reports/UI-FEATURE-INVENTORY.md
-Must-not-touch: src/main/render.ts, src/main/sharedOutputs.ts, native/, any baseline, planning/reports/fidelity/SIGNOFF.md
+Size: medium
+Depends: none
+Owns: docs/spec (multicore design), native/audio-service bench prototype (disabled flag), planning/reports
+Must-not-touch: native/third_party, shipping defaults
 
-# Goal
-Fix the medium findings of planning/reports/UIREVIEW-UX-export-several-versions.md (read it first) in the Export window "Also make" / estimate text.
-Only one fix round (review-loop cap): no further UIREVIEW is queued after this; remaining polish goes to queue-hold.
+## Goal
+EP-1 in planning/roadmap/ADDENDUM-ENGINE-PRIORITIES-2026-11-07.txt: design + benchmark multicore processing of the native audio graph before VST3 hosting.
 
 ## Checkpoints
-1. Encoder label agrees everywhere (review item 1, medium). The Normal goal summary line ("â€¦ Â· graphics card") must name the same
-   encoder the estimate uses (e.g. "CPU (x264)" when Settings â€º Performance picks the CPU encoder). One source of truth for the label.
-   Done when: a unit test (or the existing estimate test) shows the summary label follows the effective encoder, and the in-app check
-   asserts the summary contains the same encoder word as the estimate in both its GPU and CPU runs.
-2. "Video length" row truthful with versions (review item 2, medium). With versions on, do not claim 1920Ã—1080 for every file: e.g.
-   "3 videos Â· 0:03 each Â· 1920Ã—1080, 1280Ã—720, 608Ã—1080 Â· 30 fps Â· â€¦" or move sizes to the per-file rows.
-   Done when: test/exportVersions.test.ts (or estimate test) checks the row text; in-app check asserts it.
-3. Cheap extras (low): footer/summary size says it is the total when several files ("â‰ˆ 3.1 MB for 3 files"); "Also make" stays visible
-   but disabled for Part / Each panel with the reason in its "i" (ticks kept, not exported) instead of disappearing.
-   Done when: in-app check covers both.
-4. Re-shoot with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-export-versions.mjs`
-   (1366x768 and 1440x900, all 7 themes). Read both the ExportV2 board and the new mirage/light/hc shots yourself and compare against the
-   review table; write the result table in the report. Help page text/images updated if wording changed. typecheck + covered tests;
-   full npm test once before the last commit (CSS rule).
+1. Design doc docs/spec/<date>-multicore-audio-graph.md: dependency scheduling (topological levels or work-stealing), real-time-safe worker pool (pre-allocated, no locks/allocations on audio threads, priority/MMCSS on Windows), how plugin-host processes (DAW-E1, AE-1) and PDC fit, fallback, worker-count setting. Done when: doc covers each item.
+2. Prototype behind a disabled flag: parallel processing of independent tracks/buses. Done when: native test shows output bit-identical (or within float tolerance documented) to single-thread on fixture projects.
+3. Benchmark: heavy fixture (e.g. 64 tracks with built-in effects) at 64/128/512 frames: CPU headroom, xruns, scaling 1..N cores. Done when: table in planning/reports/DAW-MC1.md with go/no-go for 3516. Status: done.
 
-## Manager decisions (already made by the reviewer)
-- The compact "Also make" checkbox row is accepted (no ExportV2 thumbnail cards); 720p + vertical only; vertical 608Ã—1080 accepted.
-- Repeated "Made together" reasons (item 6) and dialog-wide theme sameness (item 7) are not in this fix.
+ADDENDUM-MIX-ENGINE-2026-11-07 ME-2 (owner 01:44 PT): the design also defines one mixer control layer (faders, control surfaces, OSC, AI actions, automation -> same validated undoable operations; lock-free state updates to the engine; deterministic offline parity).
