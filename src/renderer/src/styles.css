@@ -872,6 +872,9 @@ h3:first-child {
 .mixer:not(.docked).narrow .mx-master { width: 92px; }
 .mx-top { align-self: stretch; height: 4px; margin: 0 -6px; background: var(--strip-color, var(--border)); flex: none; }
 .mixer .mx-name { align-self: stretch; text-align: center; max-width: 100%; box-sizing: border-box; font-size: var(--font-sm); font-weight: 600; color: color-mix(in srgb, var(--strip-color, var(--text)) 70%, var(--text)); background: none; }
+/* Light: a 70 % track tint on the white card is too pale (Hats/Bass/Snare); keep only a hint of the colour so names stay >= 4.5:1 (D3). High contrast: plain text. */
+:root[data-theme='light'] .mixer .mx-name { color: color-mix(in srgb, var(--strip-color, var(--text)) 35%, var(--text)); }
+:root[data-contrast='high'] .mixer .mx-name { color: var(--text); }
 .mixer .mx-name-edit { width: 100%; box-sizing: border-box; }
 .mixer .mx-rows, .mixer .mx-io { display: none; }
 .mx-chips { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 3px; }
@@ -7189,7 +7192,8 @@ input.narrow {
   padding: 6px 0 10px;
   border-bottom: 1px solid var(--border);
 }
-.mixer-section h4 {
+/* Only the section's own heading: the song strips' h4.mx-name inside the section keep the Music page look (D1). */
+.mixer-section > h4 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -7201,6 +7205,18 @@ input.narrow {
 }
 .mixer-section .clip-light {
   text-transform: none;
+}
+/* "?" explanations next to a heading (help-text rule): the popover text reads as body text, not as the heading. */
+.mixer-section > h4 .ui-popover,
+.mixer-panel > header .ui-popover {
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: normal;
+  color: var(--text);
+  max-width: 320px;
+}
+.mixer-panel > header .mixer-header-gap {
+  flex: 1;
 }
 .strip {
   padding: 4px 0;

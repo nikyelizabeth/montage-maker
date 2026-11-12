@@ -1,5 +1,5 @@
-# UIREVIEW-FIX-mixer-fader-alignment-overflow-c
+# FIX-mixer-fader-alignment-overflow-review
 Agent: claude-opus
 Result: done
-Journey status: Music Studio Mix and Music Video full mixer/drawer: no regression, faders aligned and red M mute on every surface; open issues are look/readability only.
-Summary: Verdict FAIL (5 medium, 0 high). Read MixerV2.png and 7 app shots. Medium: Music Video song strip names uppercase/left (leaking `.mixer-section h4` rule), pop-out Mixer hides strip names and cuts faders at 520x320, Light-theme strip names low contrast, no High contrast evidence, explanation paragraphs in the full mixer panel. Fix queued: planning/queue/3554n1b1a-FIX-mixer-fader-alignment-overflow-review.md. Full report: planning/reports/UIREVIEW-FIX-mixer-fader-alignment-overflow-c.md. No product code changed; no tests run (review-only).
+Journey status: Music Studio Mix and Music Video full mixer/drawer/pop-out: no regression; song strips now look the same on both surfaces in Mirage, Light and High contrast.
+Summary: D1 `.mixer-section h4` scoped to `> h4` (MV strip names centred mixed case); D2 pop-out Mixer default 900x560 (work-area clamped, saved size wins), names/faders/dB/M/S/output visible at scroll 0; D3 Light strip names 35 % track tint (5.59–8.54:1 measured), HC plain text; D4 HC shots of Music page, MV full mixer, drawer; D5 three explanation texts behind shared "?" popovers. Tests: typecheck clean; mixerFaderLayout+windowPlacement 19/19; harness mixer-fader-alignment-d DONE all PASS; npm test 4071 tests, 4068 pass, 0 fail. Lows + remaining paragraphs + help page + HC keyboard ring on the MV panel parked in planning/queue-hold/3554n1b1c-POLISH-mixer-review.md. Full report: planning/reports/FIX-mixer-fader-alignment-overflow-review.md.

@@ -29,7 +29,9 @@ export const PANEL_SIZE: Readonly<Record<PanelId, { w: number; h: number }>> = {
   library: { w: 520, h: 700 },
   properties: { w: 460, h: 700 },
   preview: { w: 960, h: 600 },
-  mixer: { w: 520, h: 320 },
+  // Room for one full song strip (name, inserts, sends, fader, dB, M/S/R, output) without scrolling; placeWindow clamps it
+  // into the display work area and a size the user saved still wins (FIX-mixer-fader-alignment-overflow-review D2).
+  mixer: { w: 900, h: 560 },
   jobs: { w: 560, h: 400 },
   browser: { w: 1100, h: 760 },
   transport: { w: 720, h: 160 },
