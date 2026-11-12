@@ -36,6 +36,7 @@ import {
   type SessionData
 } from '../../shared/types'
 import * as store from './store/project'
+import { refreshPluginStatesForSave } from './store/plugins'
 import { createDebouncedSave, type DebouncedSave } from './store/debouncedSave'
 import { autosaveDelayMs, autosaveSecondsFor } from '../../shared/autosavePolicy'
 import { classifyPath } from '../../shared/filter'
@@ -1399,8 +1400,10 @@ export default function App(): React.JSX.Element {
         saveErrorRef.current = 'This project is locked. Unlock it first.'
         return false
       }
-      const s = store.getState()
       setSaving(true)
+      // DAW-E4a2: the running plugins' current settings go into their slots first (no undo step; failures keep the old ones)
+      await refreshPluginStatesForSave()
+      const s = store.getState()
       try {
         // A read-only file is never saved over: Save asks for a new name.
         const overwrite = how === 'save' && !(s.filePath && readOnlyRef.current?.file === s.filePath)

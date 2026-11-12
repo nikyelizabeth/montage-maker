@@ -625,6 +625,18 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
     return { ok: (await pluginSlots?.reenable(chainRaw, slotIdRaw)) ?? false }
   }))
+  // DAW-E4a2: save refresh. Reads the current settings of every running hosted slot (relay.captureStates: one slot after the
+  // other, bounded, failures keep the old blob and emit a notice). Never starts the audio service: without a relay nothing runs,
+  // so there is nothing to read. Music Studio gate as the sync; refused while locked by the handle wrapper; editor window only.
+  handle('plugins:captureStates', async () => {
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (!pluginSlots) return { ok: true, items: [] }
+    const got = await pluginSlots.captureStates()
+    return { ok: true, items: got.map((c) => c.ok
+      ? { chain: c.chain, slotId: c.slotId, ok: true, data: Buffer.from(c.bytes.buffer, c.bytes.byteOffset, c.bytes.byteLength).toString('base64'), pluginVersion: c.pluginVersion }
+      : { chain: c.chain, slotId: c.slotId, ok: false, message: c.message }) }
+  })
   // DAW-E3a2 cp5: test hooks only (in-app crash check); the service refuses pluginSlotKill without its own --test-hooks too.
   handle('plugins:slot:testKill', wrap(async (_s, chainRaw, slotIdRaw) => {
     if (!isTestHooks()) return { ok: false, error: 'Not available.' }

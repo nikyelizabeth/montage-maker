@@ -17,8 +17,10 @@ import { editMidiControls, type ControlEdit } from '../../../shared/music/midiCo
  * Only `Project.music` is written, so video data and video steps are never touched. Returns null on success or the
  * reason it was refused (unsupported track, newer/corrupt section, bad value); a refusal changes nothing.
  */
-export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string } = {}): string | null {
+export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string; noUndo?: boolean } = {}): string | null {
   let refused: string | null = null
+  // DAW-E4a2: `noUndo` = the save refresh of plugin settings only: no history step, the stored steps are kept.
+  const how = opts.noUndo ? { record: false, keepHistory: true } : opts.coalesce ? { coalesce: opts.coalesce, sticky: true } : {}
   store.edit(
     commandLabel(cmd),
     (d) => {
@@ -29,7 +31,7 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string } = {}
       }
       d.music = castDraft(r.section)
     },
-    { scope: 'music', ...(opts.coalesce ? { coalesce: opts.coalesce, sticky: true } : {}) }
+    { scope: 'music', ...how }
   )
   return refused
 }

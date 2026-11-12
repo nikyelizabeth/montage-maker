@@ -3,6 +3,8 @@ import type { PluginListResult, TrustedScanReply } from '../../../shared/plugins
 import { MAX_HOSTED_SLOTS } from '../../../shared/plugins/pluginSlotProtocol'
 import { pushToastNotification } from './notifications'
 import { getState as getProjectState } from './project'
+import { musicCommand } from './musicEdits'
+import { SAVE_PLUGIN_SETTINGS, saveRefreshCommands, sectionHasPluginSlots } from '../../../shared/plugins/pluginState'
 
 /** Plugin Browser service (DAW-E2): the only renderer code that talks to the `plugins:*` IPC. Main validates everything. */
 export const pluginService = {
@@ -18,6 +20,40 @@ export const pluginService = {
   onChanged: (cb: () => void): (() => void) => window.api.plugins.onChanged(cb),
   /** DAW-E3a2: clears the forced bypass of a slot that crashed ("Re-enable"). */
   reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => window.api.plugins.reenableSlot(chain, slotId),
+}
+
+// ---- DAW-E4a2 save refresh ----
+
+export interface SaveRefreshDeps {
+  /** Main's `plugins:captureStates` (absent in windows without the bridge). */
+  capture: (() => Promise<unknown>) | null
+  /** The open project's music section. */
+  music: () => unknown
+  /** Runs ONE `setPluginSlots` without an undo entry; returns the refusal or null. */
+  run: (target: string, slots: unknown[]) => string | null
+}
+
+const defaultSaveDeps = (): SaveRefreshDeps => ({
+  capture: typeof window !== 'undefined' && typeof window.api?.plugins?.captureStates === 'function' ? () => window.api.plugins.captureStates() : null,
+  music: () => (getProjectState().project as { music?: unknown }).music,
+  run: (target, slots) => musicCommand({ op: 'setPluginSlots', target, slots, label: SAVE_PLUGIN_SETTINGS }, { noUndo: true }),
+})
+
+/**
+ * DAW-E4a2: before a project is written, the current settings of every running hosted plugin go into its slot (one
+ * undo-free `setPluginSlots` per changed chain). A slot main could not read keeps its old blob (main showed a notice);
+ * a project without plugin slots never asks main. Never throws: a failed refresh only means the old settings are saved.
+ * Returns the number of chains updated.
+ */
+export async function refreshPluginStatesForSave(over: Partial<SaveRefreshDeps> = {}): Promise<number> {
+  const deps = { ...defaultSaveDeps(), ...over }
+  if (!deps.capture || !sectionHasPluginSlots(deps.music())) return 0
+  let reply: unknown
+  try { reply = await deps.capture() } catch { return 0 }
+  let n = 0
+  // the section is read again after the await: an edit made meanwhile is kept (refreshChainStates works on the live chain)
+  for (const c of saveRefreshCommands(deps.music(), reply)) if (deps.run(c.target, c.slots) === null) n++
+  return n
 }
 
 // ---- DAW-E3a2 hosted plugin slot state (from main's `plugins:slot` notices) ----
