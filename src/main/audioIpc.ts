@@ -10,7 +10,7 @@ import { findMeasured } from '../shared/audioRoundTrip'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../shared/screenNote'
 import { FLAGS } from '../shared/startup'
-import { testHooksOn } from '../shared/testHooks'
+import { testHooksOn, testNoAudioService } from '../shared/testHooks'
 import { sanitizeTrackMeters } from '../shared/trackMeters'
 import { DEFAULT_ENGINE_WORKERS, normalizeEngineWorkers, resolveEngineWorkers, type EngineWorkersSetting } from '../shared/engineWorkers'
 import os from 'node:os'
@@ -80,6 +80,7 @@ function stageRootArgs(): string[] {
 export function musicAudioService(): { svc: AudioService } | { error: string } {
   if (recordingLocks) return { error: 'This audio workspace is locking.' }
   if (!enabled()) return { error: NOT_ENABLED.error }
+  if (testNoAudioService(process.env, app.isPackaged)) return { error: 'engine stopped' }
   const opts = nativeServiceOptions([devServiceBinaryPath(app.getAppPath()), serviceBinaryPath(process.resourcesPath)], fs.existsSync)
   if (!opts) return { error: 'The audio engine is not installed in this build.' }
   const svc = getAudioService(() => ({

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { testCrashTarget, testHooksOn, testOpenPath, testPickMedia } from '../src/shared/testHooks'
+import { testCrashTarget, testHooksOn, testNoAudioService, testOpenPath, testPickMedia } from '../src/shared/testHooks'
 
 test('the Import files answer is honoured only by an unpackaged hooks build, and only for photo/GIF/video paths', () => {
   const env = { MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'x', MM_TEST_PICK_MEDIA: 'C:\\a\\one.mp4|C:\\a\\notes.txt|C:\\a\\two.PNG' }
@@ -37,4 +37,12 @@ test('the Open dialog answer is honoured only by an unpackaged hooks build, and 
   assert.equal(testOpenPath({ ...env, MM_TEST_HOOKS: undefined }, false), null)
   assert.equal(testOpenPath({ ...env, MM_TEST_OPEN_PATH: 'C:\\Windows\\system32\\evil.exe' }, false), null)
   assert.equal(testOpenPath({ ...env, MM_TEST_OPEN_PATH: undefined }, false), null)
+})
+
+test('MM_TEST_NO_AUDIO_SERVICE is honoured only by an unpackaged hooks build', () => {
+  const on = { MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'x', MM_TEST_NO_AUDIO_SERVICE: '1' }
+  assert.equal(testNoAudioService(on, false), true)
+  assert.equal(testNoAudioService(on, true), false)
+  assert.equal(testNoAudioService({ MM_TEST_NO_AUDIO_SERVICE: '1' }, false), false)
+  assert.equal(testNoAudioService({ MM_TEST_HOOKS: '1', MONTAGE_USER_DATA: 'x' }, false), false)
 })

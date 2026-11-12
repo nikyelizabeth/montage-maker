@@ -161,7 +161,7 @@ for (const size of driversOnly ? [] : M.sizes) {
       // This path is never created or deleted. Reject an occupied fixture instead of using somebody's data.
       const missingLibrary = path.join(process.env.MM_QA_FIXTURE_ROOT ?? tmpdir(), 'mm-qa-fixtures', 'missing-library')
       if (existsSync(missingLibrary)) throw new Error(`QA missing-library fixture exists: ${missingLibrary}`)
-      app = await startFresh({ initialSettings: { libraryDir: missingLibrary }, port: port++, args: launchArgs, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_DPR: String(scale) } })
+      app = await startFresh({ initialSettings: { libraryDir: missingLibrary }, port: port++, args: launchArgs, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_NO_AUDIO_SERVICE: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_DPR: String(scale) } })
       const f = await app.makeProject({ name: 'qa-ui', panels: [{ rect: { x: 0, y: 0, w: 0.5, h: 1 }, media: 'images/photo01.png' }, { rect: { x: 0.5, y: 0, w: 0.5, h: 1 }, media: 'images/photo02.png' }], sceneLength: 4 })
       await app.ev(`const r = await window.api.browser.do('prefs', { prefs: { homepageBlank: true, startup: 'blank' } }); if (!r.ok) throw new Error(r.error); return true`)
       await app.open(f)

@@ -28,6 +28,11 @@ export function devMusicStudioFlag(env: Record<string, string | undefined>, isPa
   return testHooksOn(env, isPackaged) && env['MM_FLAG_MUSIC_STUDIO'] === '1'
 }
 
+/** Test-only: MM_TEST_NO_AUDIO_SERVICE=1 makes the music audio service report "engine stopped" without spawning (qa:ui rows independent of the machine's engine). Same conditions as every hook. */
+export function testNoAudioService(env: Record<string, string | undefined>, isPackaged: boolean): boolean {
+  return testHooksOn(env, isPackaged) && env['MM_TEST_NO_AUDIO_SERVICE'] === '1'
+}
+
 /** Test-only counterpart for the "Add audio" file dialog: MM_TEST_PICK_AUDIO holds audio paths separated by `|` (same conditions). */
 export function testPickAudio(env: Record<string, string | undefined>, isPackaged: boolean): string[] | null {
   if (!testHooksOn(env, isPackaged)) return null
