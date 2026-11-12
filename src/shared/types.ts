@@ -20,6 +20,7 @@ import type { StartupPref } from './startup'
 import type { WorkspaceMode } from './workspaceMode'
 import type { InspectorPrefs } from './inspector'
 import type { KeymapState } from './keymap'
+import { J2K_EXTS } from './jpeg2000'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -935,9 +936,11 @@ export const DEFAULT_RENDER_SETTINGS: RenderSettings = {
   quality: 'standard'
 }
 
-export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.jfif', '.heic', '.heif', '.avif']
+export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.jfif', '.heic', '.heif', '.avif', ...J2K_EXTS]
+/** Photo formats the preview (Chromium) can't decode itself: shown through a JPEG proxy. */
+export const PROXY_IMAGE_EXTS: readonly string[] = ['.heic', '.heif', '.tif', '.tiff', ...J2K_EXTS]
 export const GIF_EXTS = ['.gif']
-export const VIDEO_EXTS = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.wmv', '.flv', '.mpg', '.mpeg', '.3gp', '.ts']
+export const VIDEO_EXTS = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.wmv', '.flv', '.mpg', '.mpeg', '.3gp', '.ts', '.mxf']
 export const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wma']
 
 export const FILTER_LABELS: Record<FilterName, string> = {

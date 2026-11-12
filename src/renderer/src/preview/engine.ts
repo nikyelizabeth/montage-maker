@@ -30,7 +30,7 @@ import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { autoFrame, autoStart, choiceScale, type AutoState, type QualityChoice } from './quality'
 import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
-import { CUT, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
+import { CUT, PROXY_IMAGE_EXTS, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
 import { frameAt, isPlayRate, reverseSkipped } from '../../../shared/transport'
 import { reportPlaying } from '../store/playback'
@@ -81,7 +81,6 @@ export interface PreviewState {
   preparing: { ready: number; total: number; failed: number }
 }
 
-const PROXY_IMAGE_EXTS = ['.heic', '.heif', '.tif', '.tiff']
 const ext = (p: string): string => p.slice(p.lastIndexOf('.')).toLowerCase()
 export const needsProxy = (m: MediaItem): boolean => m.kind !== 'image' || PROXY_IMAGE_EXTS.includes(ext(m.path))
 

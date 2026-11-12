@@ -9,6 +9,19 @@ import {
   J2K_DEFAULTS, xyzCubes, xyzFilter, type J2kOptions
 } from '../src/shared/jpeg2000'
 import { backendById, isAllowed } from '../src/shared/codecBackends'
+import { IMAGE_EXTS, PROXY_IMAGE_EXTS, VIDEO_EXTS } from '../src/shared/types'
+import { needsImagePipeFor } from '../src/shared/stillGif'
+import { decodeJ2k } from '../src/main/j2kDecode'
+import sharp from 'sharp'
+import { readFileSync } from 'node:fs'
+
+test('import lists: J2K stills are photos with a preview proxy and an app-side decode; MXF is video', () => {
+  for (const e of ['.jp2', '.j2k', '.j2c']) {
+    assert.ok(IMAGE_EXTS.includes(e) && PROXY_IMAGE_EXTS.includes(e) && needsImagePipeFor(e), e)
+  }
+  assert.ok(VIDEO_EXTS.includes('.mxf'))
+  assert.ok(PROXY_IMAGE_EXTS.includes('.heic') && PROXY_IMAGE_EXTS.includes('.tiff'), 'existing proxy formats kept')
+})
 
 const opts = (o: Partial<J2kOptions>): J2kOptions => ({ ...J2K_DEFAULTS, ...o })
 
@@ -33,7 +46,7 @@ test('paths, muxers, extensions, DCI numbers', () => {
   assert.equal(j2kOutputPath('C:/out/film', opts({ wrapper: 'mxf' })), 'C:/out/film.mxf')
   assert.deepEqual(j2kMuxArgs(J2K_DEFAULTS), ['-f', 'image2', '-start_number', '1'])
   assert.deepEqual(j2kMuxArgs(opts({ wrapper: 'mxf' })), ['-f', 'mxf'])
-  assert.ok(['.JP2', '.j2k', '.j2c', '.jpf', '.jpx'].every(isJ2kExt) && !isJ2kExt('.jpg'))
+  assert.ok(['.JP2', '.j2k', '.j2c'].every(isJ2kExt) && !isJ2kExt('.jpg') && !isJ2kExt('.jpx'))
   // D65 Rec.709 white at 48 cd/m² → the X'Y'Z' code values DCP tools write for it.
   assert.deepEqual(dciCodeValues([1, 1, 1]), [3883, 3960, 4092])
   assert.deepEqual(dciCodeValues([0, 0, 0]), [0, 0, 0])
@@ -111,6 +124,30 @@ test('real: MXF wrapper holds the frames as JPEG 2000 and decodes bit-exact (los
   assert.equal(probe(out), 'jpeg2000,320,240,3')
   assert.deepEqual(md5s(['-i', out, '-pix_fmt', 'gbrp10le']), md5s([...SRC, '-pix_fmt', 'gbrp10le']))
 }))
+
+test('real: import decode — .jp2 (8-bit) and .j2c (12-bit) bytes → PNG on stdout → sharp, pixels match the source', real, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mm-j2k-dec-'))
+  try {
+    // format=rgb24 pins the picture (testsrc2 draws differently per output format); 12-bit holds the same 8-bit values.
+    const src = ['-f', 'lavfi', '-i', 'testsrc2=size=96x64,format=rgb24', '-frames:v', '1']
+    const want = ff([...src, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'])
+    for (const o of [opts({ depth: 8 }), opts({ depth: 12, fileType: 'j2c' })]) {
+      const out = j2kOutputPath(join(dir, `s${o.depth}`), o)
+      ff([...src, ...j2kEncodeArgs(o), ...j2kMuxArgs(o), out])
+      const png = await decodeJ2k(FF, readFileSync(out.replace('%06d', '000001')))
+      const meta = await sharp(png).metadata()
+      assert.deepEqual([meta.format, meta.width, meta.height], ['png', 96, 64])
+      assert.equal(meta.depth, o.depth === 8 ? 'uchar' : 'ushort')
+      const px = await sharp(png).removeAlpha().toColourspace('srgb').raw({ depth: 'uchar' }).toBuffer()
+      let maxDiff = 0
+      for (let i = 0; i < want.length; i++) maxDiff = Math.max(maxDiff, Math.abs(px[i] - want[i]))
+      assert.ok(maxDiff <= 1, `${o.depth}-bit max diff ${maxDiff}`)
+    }
+    await assert.rejects(decodeJ2k(FF, Buffer.from('not a jpeg 2000 file')), /Could not decode JPEG 2000/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 test('real: visually lossless 9/7 is smaller than 5/3 and stays above 50 dB PSNR (12-bit)', real, () => withDir((dir) => {
   const src = ['-f', 'lavfi', '-i', 'testsrc2=size=640x360,noise=alls=12', '-frames:v', '1']

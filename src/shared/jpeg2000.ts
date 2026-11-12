@@ -29,8 +29,11 @@ export interface J2kOptions {
 
 export const J2K_DEFAULTS: J2kOptions = { mode: 'lossless', depth: 12, colour: 'rgb', wrapper: 'sequence', fileType: 'jp2' }
 
-/** Still image extensions read through FFmpeg's JPEG 2000 decoder (sharp's libvips has no OpenJPEG). */
-export const J2K_EXTS = ['.jp2', '.j2k', '.j2c', '.jpf', '.jpx'] as const
+/**
+ * Still image extensions read through FFmpeg's JPEG 2000 decoder (sharp's libvips has no OpenJPEG). Part 1 only:
+ * `.jpf`/`.jpx` (Part 2 extensions) are not offered until a real file proves the native decoder reads them.
+ */
+export const J2K_EXTS = ['.jp2', '.j2k', '.j2c'] as const
 export const isJ2kExt = (ext: string): boolean => (J2K_EXTS as readonly string[]).includes(ext.toLowerCase())
 
 /**

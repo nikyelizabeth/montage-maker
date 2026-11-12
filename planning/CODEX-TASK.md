@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: (cp1 commit, see git log) FEATURE-jpeg2000 cp1
-Done: cp1 (src/shared/jpeg2000.ts encode args + DCI X'Y'Z' filter, registry backend `jpeg2000` private-only, legal packet 6.4, DISTRIBUTION-PROFILES row, test/jpeg2000.test.ts 9/9)
-Next action: cp2 import/decode of .jp2/.j2k/.j2c/.jpf/.jpx stills via FFmpeg → sharp (src/main/j2kDecode.ts, images.ts, DECODE_EXTS, IMAGE_EXTS, proxy ext lists); then cp3 planning/design/CINEMA-DELIVERY.md + follow-up queue files (export wiring, DCP); cp4 report/log.
+Last commit: ae9131a8 FEATURE-jpeg2000 cp1 (cp2 commit follows)
+Done: cp1 (src/shared/jpeg2000.ts encode args + DCI X'Y'Z' filter, registry backend `jpeg2000` private-only, legal packet 6.4, DISTRIBUTION-PROFILES row); cp2 (import: .jp2/.j2k/.j2c stills decoded by FFmpeg stdin→PNG→sharp via images.ts sharpInput, shared PROXY_IMAGE_EXTS, DECODE_EXTS, .mxf in VIDEO_EXTS; jpeg2000 11/11)
+Next action: cp3 planning/design/CINEMA-DELIVERY.md + follow-up queue files (export wiring + help/harness, DCP); cp4 report/log.
 Failing: none
 Files in progress (uncommitted): none of mine (test/j2kProbe.scratch.test.ts is an empty scratch file: Manager delete)
 

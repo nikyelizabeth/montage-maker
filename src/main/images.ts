@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Worker } from 'node:worker_threads'
 import sharp, { type Sharp } from 'sharp'
@@ -7,6 +8,9 @@ import { isProtectedPath } from '../shared/library'
 import { DECODE_EXTS, needsImagePipeFor } from '../shared/stillGif'
 import type { Budget } from '../shared/perf'
 import { localFile, protectedBuffer } from './protectedPaths'
+import { FFMPEG } from './ffmpeg'
+import { decodeJ2k } from './j2kDecode'
+import { isJ2kExt } from '../shared/jpeg2000'
 import type { WorkerRequest, WorkerResponse } from './workers/image-worker'
 
 // libvips keeps its own decode cache; thousands of files would otherwise pile up in RAM.
@@ -101,8 +105,24 @@ export interface ImageMeta {
   hasAlpha: boolean
 }
 
-/** sharp's input: the path, or the decrypted bytes of an encrypted Library photo (kept in memory only). */
-export const sharpInput = async (file: string): Promise<string | Buffer> => (isProtectedPath(file) ? protectedBuffer(file) : file)
+/**
+ * sharp's input: the path, or the decrypted bytes of an encrypted Library photo (kept in memory only). JPEG 2000
+ * (no OpenJPEG in libvips) comes back as PNG bytes decoded by our FFmpeg from the file's (decrypted) bytes.
+ */
+export const sharpInput = async (file: string): Promise<string | Buffer> =>
+  isJ2kExt(extOf(file)) ? j2kPng(file) : isProtectedPath(file) ? protectedBuffer(file) : file
+
+/** The last decoded JPEG 2000 still, so header read + thumbnail + proxy of one import decode once (memory only). */
+let j2kLast: { file: string; png: Promise<Buffer>; timer: NodeJS.Timeout } | null = null
+function j2kPng(file: string): Promise<Buffer> {
+  if (j2kLast?.file === file) return j2kLast.png
+  if (j2kLast) clearTimeout(j2kLast.timer)
+  const png = (isProtectedPath(file) ? protectedBuffer(file) : readFile(file)).then((data) => decodeJ2k(FFMPEG, data))
+  const entry = { file, png, timer: setTimeout(() => j2kLast === entry && (j2kLast = null), 20_000) }
+  j2kLast = entry
+  png.catch(() => j2kLast === entry && (j2kLast = null))
+  return png
+}
 
 /** HEIC decoding needs a file, so an encrypted HEIC is read from a temporary decrypted copy. */
 async function withHeifFile<T>(file: string, fn: (f: string) => Promise<T>): Promise<T> {

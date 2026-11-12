@@ -13,7 +13,7 @@ import { keyring } from './keyring'
 import { cacheDir, readEncrypted, resolveProtected, stagingTemp, writeEncrypted } from './library/access'
 import { scheduler } from './scheduler'
 import { proxiesDir } from './storage'
-import { IMAGE_EXTS, proxyKey } from '../shared/types'
+import { IMAGE_EXTS, PROXY_IMAGE_EXTS, proxyKey } from '../shared/types'
 import type { ProxyRequest, ProxyResult } from '../shared/types'
 
 export type { ProxyRequest, ProxyResult }
@@ -29,7 +29,7 @@ const CAP_BYTES = 6e9
 const PROXY_SHORT = 540
 const IMAGE_MAX = 1920
 /** Photo formats the preview can't decode itself. */
-const IMAGE_PROXY_EXTS = ['.heic', '.heif', '.tif', '.tiff']
+const IMAGE_PROXY_EXTS = PROXY_IMAGE_EXTS
 
 export type ProxyPriority = 'interactive' | 'background'
 
