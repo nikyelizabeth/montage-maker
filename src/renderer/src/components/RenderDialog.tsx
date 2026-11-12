@@ -21,6 +21,7 @@ import { useLibrary } from '../store/library'
 import { openThumbnailDialog } from '../store/thumbDialog'
 import { canEmbedCover } from '../../../shared/thumbCrop'
 import { playOutputs } from '../store/player'
+import { j2kResultLine } from '../../../shared/jpeg2000'
 
 interface Props {
   project: Project
@@ -330,6 +331,13 @@ export function RenderDialog(props: Props): React.JSX.Element {
                     <li key={o}>
                       {isProtectedPath(o) ? (
                         <span>An encrypted Library item</span>
+                      ) : j2kResultLine(o)?.kind === 'sequence' ? (
+                        // JPEG 2000 sequence (3514mb1a): a folder of pictures, so it is opened, not played or split.
+                        <>
+                          <span title={o}>{o}</span>
+                          <button title="Opens the folder with the picture files" onClick={() => window.api.openPath(o)}>Open folder</button>
+                          <button title="Opens the folder that holds it, with the folder selected" onClick={() => window.api.showItem(o)}>Show in folder</button>
+                        </>
                       ) : (
                         <>
                           <span title={o}>{o}</span>
@@ -341,12 +349,22 @@ export function RenderDialog(props: Props): React.JSX.Element {
                           )}
                         </>
                       )}
-                      <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
-                        Open in Split / Trim
-                      </button>
+                      {j2kResultLine(o)?.kind !== 'sequence' && (
+                        <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
+                          Open in Split / Trim
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
+                {job.outputs.map((o) => {
+                  const line = isProtectedPath(o) ? null : j2kResultLine(o)
+                  return line ? (
+                    <p key={`j2k-${o}`} className="small" data-testid="j2k-result-name">
+                      {line.text}
+                    </p>
+                  ) : null
+                })}
                 {playNote && <p className="muted small" role="status">{playNote}</p>}
               </>
             )}

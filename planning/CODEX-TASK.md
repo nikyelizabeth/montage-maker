@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11T21:10 by claude-opus)
-Last commit: (this commit) FIX-UX-jpeg2000-master-export-review cp1+cp2
-Done: cp1 (labelled J2K grid, disabled look, one-sentence reason), cp2 (estimate follows quality/bit depth)
-Next action: cp3 evidence shots (result message seq + MXF, Audio PCM line, keyboard walk mirage+hc).
+Last commit: (this commit) FIX-UX-jpeg2000-master-export-review cp3 (cp1+cp2 = 4e490dba)
+Done: cp1, cp2, cp3 (keyboard walk, Audio PCM line, Done dialog names folder/.mxf + folder actions for a sequence)
+Next action: cp4 self-check table + help page images/text (Quality/Save as labels, reason sentence, result line), full npm test + build, report; cp5 queue 3514mb1b review.
 Failing: none
 Files in progress (uncommitted): none (native/audio-service/src/Main.cpp dirty on entry, not this task's, not committed)
 

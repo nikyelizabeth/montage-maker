@@ -111,6 +111,18 @@ export const j2kOutputExt = (o: Pick<J2kOptions, 'wrapper'>): string => (o.wrapp
 export const j2kSequenceName = (folderName: string): string =>
   folderName.endsWith(J2K_FOLDER_SUFFIX) && folderName.length > J2K_FOLDER_SUFFIX.length ? folderName.slice(0, -J2K_FOLDER_SUFFIX.length) : folderName
 
+/**
+ * The export result names a JPEG 2000 master in words (3514mb1a): its path is cut short on screen, and a sequence is a
+ * folder (no Play / Split). `null` for any other output (no other format writes `_j2k` folders or `.mxf` files).
+ */
+export function j2kResultLine(output: string): { kind: 'sequence' | 'mxf'; name: string; text: string } | null {
+  const name = output.split(/[\\/]/).pop() ?? output
+  if (/\.mxf$/i.test(name)) return { kind: 'mxf', name, text: `MXF file ${name} (JPEG 2000 pictures and the sound in one file)` }
+  if (name.endsWith(J2K_FOLDER_SUFFIX) && name.length > J2K_FOLDER_SUFFIX.length)
+    return { kind: 'sequence', name, text: `Folder ${name} (one picture file per frame, plus ${j2kSequenceName(name)}.wav when the montage has sound)` }
+  return null
+}
+
 /** Sound of a master: uncompressed 24-bit PCM at 48 kHz (a `.wav` next to a sequence's frames, or inside the MXF). */
 export const J2K_AUDIO_ARGS = ['-c:a', 'pcm_s24le', '-ar', '48000'] as const
 

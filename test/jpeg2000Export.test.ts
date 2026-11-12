@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cleanJ2k, j2kOutputExt, j2kPixFmt, j2kSequenceName, j2kVideoFilter, J2K_DEFAULTS, j2kSizeRatio, scaleJ2kSize, type J2kOptions } from '../src/shared/jpeg2000'
+import { cleanJ2k, j2kOutputExt, j2kPixFmt, j2kSequenceName, j2kVideoFilter, J2K_DEFAULTS, j2kSizeRatio, j2kResultLine, scaleJ2kSize, type J2kOptions } from '../src/shared/jpeg2000'
 import {
   advancedExportFormats, DEFAULT_FORMAT, EXPORT_FORMATS, exportFormat, exportOutputExt, formatAvailability, formatBackends, hdrRefusal, j2kRequestProblem,
   offeredExportFormats, resolveExportFormatId, workflowCategory
@@ -35,6 +35,18 @@ test('estimate (3514mb1a): quality and bit depth change the J2K size; sound and 
   assert.ok(Math.abs(vl.mid - (88e6 - 80e6 + 80e6 * 0.58)) < 1, 'only the picture part scales')
   assert.equal(vl.audioBytes, 8e6)
   assert.equal(vl.kind, 'content')
+})
+
+test('result line (3514mb1a): names the sequence folder and its WAV, or the MXF file; nothing for other outputs', () => {
+  const seq = j2kResultLine('C:\\Out\\Film_j2k')!
+  assert.equal(seq.kind, 'sequence')
+  assert.equal(seq.name, 'Film_j2k')
+  assert.match(seq.text, /^Folder Film_j2k \(.*Film\.wav/)
+  const mxf = j2kResultLine('C:/Out/Film.mxf')!
+  assert.equal(mxf.kind, 'mxf')
+  assert.match(mxf.text, /^MXF file Film\.mxf/)
+  assert.equal(j2kResultLine('C:\\Out\\Film.mp4'), null)
+  assert.equal(j2kResultLine('C:\\Out\\_j2k'), null)
 })
 
 test('format entry: advanced-only, private-only, lossless-master category, FFV1 MOV intermediate; defaults untouched', () => {
