@@ -2,8 +2,10 @@
 // VST3 (gain 0.5) hosted by mm-plugin-host.exe through the RH-2 launcher, trusted containment and sandboxed (LPAC, staged
 // copy); real-time output = 0.5 x previous block; host killed mid-run -> callback keeps running on the dry line, crash
 // detected, host restarted with a new region, blamed plugin stays bypassed until re-enabled; offline lockstep bit-exact and
-// failing on a dead host; 5.1 refused by a stereo plugin; missing plugin; restart guard. Sandboxed (LPAC): KNOWN LIMIT, the
-// plugin module does not load inside the container yet (Win32 error 5); the test requires a clean reported refusal.
+// failing on a dead host; 5.1 refused by a stereo plugin; missing plugin; restart guard. Sandboxed (LPAC, DAW-E3c): the host
+// gets the registryRead capability (the loader's SxS activation context reads HKLM SideBySide), the plugin loads and the
+// same real-time + crash test runs inside the container; launcher refuses unlisted/duplicate/non-LPAC capabilities, and
+// with registryRead a user-profile file, HKCU Run, registry writes and sockets stay refused (threat model 5.3).
 // Skipped (with the reason) off Windows or when `npm run build:native` has not built the programs.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -28,8 +30,8 @@ test('native plugin host: real child process hosts the stub VST3, crash -> bypas
   console.log(out)
   assert.equal(r.status, 0, out)
   assert.match(out, /ALL PASSED/)
-  for (const part of ['restart guard', 'refusals', 'offline lockstep', 'real host, trusted containment', 'sandboxed (LPAC) launch'])
+  for (const part of ['restart guard', 'refusals', 'offline lockstep', 'real host, trusted containment', 'LPAC + registryRead',
+    'sandboxed (LPAC) launch', 'real host, sandboxed (LPAC)'])
     assert.ok(out.includes(part), `ran: ${part}`)
-  // Known limit until the LPAC follow-up lands: reported, never silently passed.
-  if (out.includes('KNOWN-LIMIT')) console.log('NOTE: sandboxed (LPAC) plugin load is refused cleanly; see the DAW-E3 report (follow-up task).')
+  assert.ok(!out.includes('KNOWN-LIMIT'), 'sandboxed plugin load is no longer a known limit')
 })

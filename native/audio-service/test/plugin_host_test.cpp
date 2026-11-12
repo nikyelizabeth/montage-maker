@@ -3,8 +3,10 @@
 // no audio device (a "callback" thread paces blocks).
 //   mm-plugin-host-test.exe <path to MirageStubGain.vst3>      exit 0 = all passed
 #include "../src/PluginHostSupervisor.h"
+#include <winsock2.h>
 #include <timeapi.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -166,8 +168,258 @@ static void removeTree (const std::wstring& p)
     RemoveDirectoryW (p.c_str());
 }
 
+// ---- DAW-E3c: which object does the LPAC refuse? A copy of this test exe runs ONE operation inside the container and
+// exits with its Win32 error (0 = ok). No pipes, no handles: the exit code is the whole answer.
+static int lpacProbeChild (const std::wstring& mode, const std::wstring& arg)
+{
+    SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+    auto rc = [] (bool ok) { if (ok) return 0; const DWORD e = GetLastError(); return (int) (e ? e : 0xFFFF); };
+    if (mode == L"read" || mode == L"readx" || mode == L"section")
+    {
+        const DWORD acc = mode == L"read" ? GENERIC_READ : GENERIC_READ | GENERIC_EXECUTE;
+        HANDLE h = CreateFileW (arg.c_str(), acc, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return rc (false);
+        if (mode != L"section") { CloseHandle (h); return 0; }
+        HANDLE s = CreateFileMappingW (h, nullptr, PAGE_EXECUTE_READ | SEC_IMAGE, 0, 0, nullptr);
+        const int r = rc (s != nullptr);
+        if (s) CloseHandle (s);
+        CloseHandle (h);
+        return r;
+    }
+    if (mode == L"datafile") { HMODULE m = LoadLibraryExW (arg.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE); const int r = rc (m != nullptr); if (m) FreeLibrary (m); return r; }
+    if (mode == L"imageres") { HMODULE m = LoadLibraryExW (arg.c_str(), nullptr, LOAD_LIBRARY_AS_IMAGE_RESOURCE); const int r = rc (m != nullptr); if (m) FreeLibrary (m); return r; }
+    if (mode == L"load") { HMODULE m = LoadLibraryExW (arg.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR); return rc (m != nullptr); }
+    if (mode == L"loadname") { HMODULE m = LoadLibraryExW (arg.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); return rc (m != nullptr); }
+    if (mode == L"actctx")
+    {
+        ACTCTXW a {}; a.cbSize = sizeof a; a.dwFlags = ACTCTX_FLAG_RESOURCE_NAME_VALID; a.lpSource = arg.c_str(); a.lpResourceName = MAKEINTRESOURCEW (2);
+        HANDLE c = CreateActCtxW (&a);
+        if (c == INVALID_HANDLE_VALUE) return rc (false);
+        ReleaseActCtx (c); return 0;
+    }
+    if (mode == L"actctxfile")
+    {
+        ACTCTXW a {}; a.cbSize = sizeof a; a.lpSource = arg.c_str();
+        HANDLE c = CreateActCtxW (&a);
+        if (c == INVALID_HANDLE_VALUE) return rc (false);
+        ReleaseActCtx (c); return 0;
+    }
+    if (mode == L"reg" || mode == L"regcu" || mode == L"regwrite" || mode == L"regcuwrite")
+    {
+        HKEY k = nullptr;
+        const bool cu = mode == L"regcu" || mode == L"regcuwrite", write = mode == L"regwrite" || mode == L"regcuwrite";
+        const LSTATUS s = RegOpenKeyExW (cu ? HKEY_CURRENT_USER : HKEY_LOCAL_MACHINE, arg.c_str(), 0, write ? KEY_SET_VALUE | KEY_CREATE_SUB_KEY : KEY_READ, &k);
+        if (k) RegCloseKey (k);
+        return (int) s;
+    }
+    if (mode == L"socket")
+    {
+        WSADATA w; if (WSAStartup (MAKEWORD (2, 2), &w) != 0) return 0xFFFD;
+        SOCKET s = socket (AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        const int r = s == INVALID_SOCKET ? (int) WSAGetLastError() : 0;
+        if (s != INVALID_SOCKET) closesocket (s);
+        WSACleanup();
+        return r;
+    }
+    if (mode == L"dir") { WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW ((arg + L"\\*").c_str(), &fd); if (h == INVALID_HANDLE_VALUE) return rc (false); FindClose (h); return 0; }
+    if (mode == L"attr") return rc (GetFileAttributesW (arg.c_str()) != INVALID_FILE_ATTRIBUTES);
+    return 0xFFFE;
+}
+
+static DWORD probeInContainer (const std::wstring& self, const std::wstring& mode, const std::wstring& arg, bool lpac, DWORD64 mit, bool registryRead = false)
+{
+    mmsb::LaunchRequest r;
+    if (registryRead) r.lpacCapabilities = { L"registryRead" };
+    r.exePath = self;
+    r.commandLine = L"\"" + self + L"\" --lpac-probe " + mode + L" \"" + arg + L"\"";
+    r.sandboxed = true; r.containerName = L"MontageMirage.PluginHostTest"; r.lessPrivileged = lpac; r.mitigations = mit; r.memoryLimitMb = 512;
+    mmsb::Launched l; std::wstring err;
+    if (! mmsb::launch (r, l, err)) { std::printf ("    launch refused: %ls\n", err.c_str()); return 0xFFFFFFFF; }
+    DWORD code = 0xFFFFFFFE;
+    if (WaitForSingleObject (l.process, 10000) == WAIT_OBJECT_0) GetExitCodeProcess (l.process, &code);
+    mmsb::closeLaunched (l);
+    return code;
+}
+
+// Names of the DLLs a PE file imports (read from the file; no load).
+static std::vector<std::string> peImports (const std::wstring& file)
+{
+    std::vector<std::string> out;
+    HANDLE h = CreateFileW (file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    LARGE_INTEGER sz {}; GetFileSizeEx (h, &sz);
+    std::vector<uint8_t> b ((size_t) sz.QuadPart); DWORD got = 0;
+    ReadFile (h, b.data(), (DWORD) b.size(), &got, nullptr); CloseHandle (h);
+    if (got < sizeof (IMAGE_DOS_HEADER)) return out;
+    auto* dos = (IMAGE_DOS_HEADER*) b.data();
+    if ((size_t) dos->e_lfanew + sizeof (IMAGE_NT_HEADERS64) > b.size()) return out;
+    auto* nt = (IMAGE_NT_HEADERS64*) (b.data() + dos->e_lfanew);
+    if (nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) return out;
+    auto* sec = IMAGE_FIRST_SECTION (nt);
+    auto off = [&] (DWORD rva) -> size_t { for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i)
+        if (rva >= sec[i].VirtualAddress && rva < sec[i].VirtualAddress + std::max (sec[i].Misc.VirtualSize, sec[i].SizeOfRawData))
+            return (size_t) (rva - sec[i].VirtualAddress + sec[i].PointerToRawData);
+        return (size_t) -1; };
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    size_t o = off (dir.VirtualAddress);
+    for (; o != (size_t) -1 && o + sizeof (IMAGE_IMPORT_DESCRIPTOR) <= b.size(); o += sizeof (IMAGE_IMPORT_DESCRIPTOR))
+    {
+        auto* d = (IMAGE_IMPORT_DESCRIPTOR*) (b.data() + o);
+        if (d->Name == 0) break;
+        const size_t n = off (d->Name);
+        if (n == (size_t) -1 || n >= b.size()) break;
+        out.emplace_back ((const char*) b.data() + n, strnlen ((const char*) b.data() + n, b.size() - n));
+    }
+    return out;
+}
+
+// The ACEs on a file that matter to a container: its package SID, ALL APPLICATION PACKAGES (S-1-15-2-1), ALL RESTRICTED
+// APPLICATION PACKAGES (S-1-15-2-2).
+static std::string containerAces (const std::wstring& file, PSID pkg)
+{
+    PACL dacl = nullptr; PSECURITY_DESCRIPTOR sd = nullptr;
+    if (GetNamedSecurityInfoW (file.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &dacl, nullptr, &sd) != ERROR_SUCCESS) return "acl unreadable";
+    std::string s;
+    for (DWORD i = 0; dacl && i < dacl->AceCount; ++i)
+    {
+        ACE_HEADER* a = nullptr; if (! GetAce (dacl, i, (void**) &a) || a->AceType != ACCESS_ALLOWED_ACE_TYPE) continue;
+        auto* al = (ACCESS_ALLOWED_ACE*) a; PSID sid = &al->SidStart;
+        LPWSTR str = nullptr; if (! ConvertSidToStringSidW (sid, &str)) continue;
+        const std::wstring w = str; LocalFree (str);
+        const char* who = (pkg && EqualSid (sid, pkg)) ? "package" : w == L"S-1-15-2-1" ? "ALL_APP_PACKAGES" : w == L"S-1-15-2-2" ? "ALL_RESTRICTED_APP_PACKAGES" : nullptr;
+        if (! who) continue;
+        char b[96]; std::snprintf (b, sizeof b, "%s%s:%08lX%s", s.empty() ? "" : " ", who, (unsigned long) al->Mask, (a->AceFlags & INHERITED_ACE) ? "(inh)" : "");
+        s += b;
+    }
+    LocalFree (sd);
+    return s.empty() ? "none" : s;
+}
+
+static void diagnoseLpac (const std::wstring& stage, const std::wstring& stagedPlugin)
+{
+    std::printf ("LPAC diagnosis (DAW-E3c): one operation per container launch, Win32 error per candidate (0 = ok)\n");
+    wchar_t self[MAX_PATH]; GetModuleFileNameW (nullptr, self, MAX_PATH);
+    const std::wstring stagedSelf = stage + L"\\mm-plugin-host-test.exe";
+    if (! CopyFileW (self, stagedSelf.c_str(), FALSE)) { std::printf ("  copy of the test exe failed\n"); return; }
+    std::wstring err; PSID pkg = mmsb::containerSid (L"MontageMirage.PluginHostTest", err);
+    std::wstring dll = stagedPlugin;
+    if (GetFileAttributesW (dll.c_str()) & FILE_ATTRIBUTE_DIRECTORY) { const std::wstring n = dll.substr (dll.find_last_of (L'\\')); dll += L"\\Contents\\x86_64-win" + n; }
+    std::printf ("  staged dll ACEs: %s\n", containerAces (dll, pkg).c_str());
+    std::printf ("  stage dir ACEs:  %s\n", containerAces (stage, pkg).c_str());
+    const DWORD64 mit = mmsb::LaunchRequest{}.mitigations;
+    struct C { const wchar_t* mode; std::wstring arg; } cands[] = {
+        { L"attr", stage }, { L"dir", stage }, { L"read", stagedSelf }, { L"read", dll }, { L"readx", dll }, { L"section", dll },
+        { L"datafile", dll }, { L"imageres", dll }, { L"actctx", dll }, { L"load", dll } };
+    if (HMODULE m = LoadLibraryExW (dll.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE))
+    {
+        if (HRSRC r = FindResourceW (m, MAKEINTRESOURCEW (2), RT_MANIFEST))
+        {
+            const DWORD n = SizeofResource (m, r); const char* p = (const char*) LockResource (LoadResource (m, r));
+            std::string t = p ? std::string (p, n) : std::string(); for (auto& ch : t) if (ch == '\r' || ch == '\n') ch = ' ';
+            std::printf ("  dll manifest (resource 2, %lu bytes): %s\n", (unsigned long) n, t.c_str());
+        }
+        else std::printf ("  dll manifest: none (no RT_MANIFEST resource 2)\n");
+        FreeLibrary (m);
+    }
+    // Activation-context pieces: a manifest without dependencies, one with only the Common-Controls v6 dependency, the
+    // WinSxS store and the SideBySide registry keys the activation-context generator reads.
+    auto writeText = [] (const std::wstring& p, const std::string& t) { HANDLE h = CreateFileW (p.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return; DWORD w = 0; WriteFile (h, t.data(), (DWORD) t.size(), &w, nullptr); CloseHandle (h); };
+    const std::string head = "<?xml version='1.0' encoding='UTF-8' standalone='yes'?><assembly xmlns='urn:schemas-microsoft-com:asm.v1' manifestVersion='1.0'>";
+    writeText (stage + L"\\nodep.manifest", head + "<trustInfo xmlns='urn:schemas-microsoft-com:asm.v3'><security><requestedPrivileges><requestedExecutionLevel level='asInvoker' uiAccess='false'/></requestedPrivileges></security></trustInfo></assembly>");
+    writeText (stage + L"\\comctl.manifest", head + "<dependency><dependentAssembly><assemblyIdentity type='Win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'/></dependentAssembly></dependency></assembly>");
+    wchar_t win[MAX_PATH]; GetWindowsDirectoryW (win, MAX_PATH);
+    const std::wstring sxs = std::wstring (win) + L"\\WinSxS", man = sxs + L"\\Manifests";
+    std::wstring comctlMan;
+    { WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW ((man + L"\\amd64_microsoft.windows.common-controls_6595b64144ccf1df_6.0.*.manifest").c_str(), &fd);
+      if (h != INVALID_HANDLE_VALUE) { comctlMan = man + L"\\" + fd.cFileName; FindClose (h); } }
+    std::printf ("  WinSxS ACEs: %s | Manifests ACEs: %s | comctl v6 manifest ACEs: %s\n", containerAces (sxs, nullptr).c_str(), containerAces (man, nullptr).c_str(),
+                 comctlMan.empty() ? "(not found)" : containerAces (comctlMan, nullptr).c_str());
+    struct C2 { const wchar_t* mode; std::wstring arg; } sx[] = {
+        { L"actctxfile", stage + L"\\nodep.manifest" }, { L"actctxfile", stage + L"\\comctl.manifest" }, { L"dir", sxs }, { L"dir", man }, { L"read", comctlMan },
+        { L"reg", L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SideBySide" }, { L"reg", L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SideBySide\\Winners" },
+        { L"reg", L"SYSTEM\\CurrentControlSet\\Control\\SideBySide" } };
+    for (const auto& c : sx)
+        std::printf ("  %-10ls lpac+mit %5lu  lpac+mit+registryRead %5lu  appcontainer %5lu  %ls\n", c.mode, (unsigned long) probeInContainer (stagedSelf, c.mode, c.arg, true, mit),
+                     (unsigned long) probeInContainer (stagedSelf, c.mode, c.arg, true, mit, true), (unsigned long) probeInContainer (stagedSelf, c.mode, c.arg, false, mit), c.arg.c_str());
+    for (const auto& c : cands)
+        std::printf ("  %-9ls lpac+mit %5lu  lpac %5lu  lpac+mit+registryRead %5lu  appcontainer %5lu  %ls\n", c.mode, (unsigned long) probeInContainer (stagedSelf, c.mode, c.arg, true, mit),
+                     (unsigned long) probeInContainer (stagedSelf, c.mode, c.arg, true, 0), (unsigned long) probeInContainer (stagedSelf, c.mode, c.arg, true, mit, true),
+                     (unsigned long) probeInContainer (stagedSelf, c.mode, c.arg, false, mit), c.arg.c_str());
+    // which HKLM keys registryRead opens that matter beyond SideBySide (disclosure surface, threat model)
+    struct C3 { const wchar_t* key; } wide[] = { { L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion" }, { L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall" },
+        { L"SYSTEM\\CurrentControlSet\\Services" }, { L"SAM" }, { L"SECURITY" }, { L"SOFTWARE\\Policies" } };
+    for (const auto& w : wide)
+        std::printf ("  reg        lpac+mit %5lu  lpac+mit+registryRead %5lu  appcontainer %5lu  HKLM\\%ls\n", (unsigned long) probeInContainer (stagedSelf, L"reg", w.key, true, mit),
+                     (unsigned long) probeInContainer (stagedSelf, L"reg", w.key, true, mit, true), (unsigned long) probeInContainer (stagedSelf, L"reg", w.key, false, mit), w.key);
+    // what registryRead must NOT open: user-profile files (T1), HKCU, HKLM write
+    struct C4 { const wchar_t* mode; std::wstring arg; } deny[] = { { L"read", std::wstring (self) }, { L"regcu", L"Software" },
+        { L"regcu", L"Environment" }, { L"regcu", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs" },
+        { L"regcu", L"Software\\Microsoft\\Windows\\CurrentVersion\\Run" }, { L"regcu", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\TypedPaths" },
+        { L"regcu", L"Software\\Classes" }, { L"regwrite", L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SideBySide" } };
+    for (const auto& d : deny)
+        std::printf ("  %-10ls lpac+mit %5lu  lpac+mit+registryRead %5lu  appcontainer %5lu  %ls\n", d.mode, (unsigned long) probeInContainer (stagedSelf, d.mode, d.arg, true, mit),
+                     (unsigned long) probeInContainer (stagedSelf, d.mode, d.arg, true, mit, true), (unsigned long) probeInContainer (stagedSelf, d.mode, d.arg, false, mit), d.arg.c_str());
+    wchar_t sys[MAX_PATH]; GetSystemDirectoryW (sys, MAX_PATH);
+    for (const auto& imp : peImports (dll))
+    {
+        const std::wstring name (imp.begin(), imp.end());
+        const std::wstring sysPath = std::wstring (sys) + L"\\" + name;
+        const DWORD e = probeInContainer (stagedSelf, L"loadname", name, true, mit);
+        std::printf ("  import %-28s load %5lu  system32 ACEs: %s\n", imp.c_str(), (unsigned long) e,
+                     GetFileAttributesW (sysPath.c_str()) == INVALID_FILE_ATTRIBUTES ? "(not in system32)" : containerAces (sysPath, nullptr).c_str());
+    }
+    if (pkg) FreeSid (pkg);
+    DeleteFileW (stagedSelf.c_str());
+}
+
+// DAW-E3c (threat model 5.3): the launcher's named-capability rules, and what LPAC + registryRead still refuses.
+static void testLpacCapability (const std::wstring& stage, const std::wstring& stagedPlugin)
+{
+    std::printf ("LPAC + registryRead: launcher refusals, plugin load, still refused (file, HKCU Run, registry writes, socket)\n");
+    auto refused = [] (void (*edit) (mmsb::LaunchRequest&), const char* what) {
+        mmsb::LaunchRequest r; r.exePath = exeDir() + L"\\mm-plugin-host-test.exe"; r.commandLine = L"\"" + r.exePath + L"\"";
+        r.containerName = L"MontageMirage.PluginHostTest"; r.lpacCapabilities = { L"registryRead" }; edit (r);
+        mmsb::Launched l; std::wstring err;
+        const bool ok = mmsb::launch (r, l, err);
+        if (ok) { TerminateProcess (l.process, 0); mmsb::closeLaunched (l); }
+        std::printf ("  refused %-34s %ls\n", what, err.c_str());
+        CHECK (! ok, what);
+    };
+    refused ([] (mmsb::LaunchRequest& r) { r.lpacCapabilities = { L"internetClient" }; }, "capability not on the allow-list");
+    refused ([] (mmsb::LaunchRequest& r) { r.lpacCapabilities = { L"lpacCom" }; }, "lpacCom not on the allow-list");
+    refused ([] (mmsb::LaunchRequest& r) { r.lpacCapabilities = { L"registryRead", L"registryRead" }; }, "same capability twice");
+    refused ([] (mmsb::LaunchRequest& r) { r.lpacCapabilities = { L"registryRead", L"registryRead", L"registryRead" }; }, "more than 2 capabilities");
+    refused ([] (mmsb::LaunchRequest& r) { r.lessPrivileged = false; }, "named capability on a plain AppContainer");
+    refused ([] (mmsb::LaunchRequest& r) { r.sandboxed = false; }, "named capability on a Trusted launch");
+
+    wchar_t self[MAX_PATH]; GetModuleFileNameW (nullptr, self, MAX_PATH);
+    const std::wstring stagedSelf = stage + L"\\mm-plugin-host-test.exe";
+    CHECK (CopyFileW (self, stagedSelf.c_str(), FALSE) != 0, "staged probe copy");
+    std::wstring dll = stagedPlugin;
+    if (GetFileAttributesW (dll.c_str()) & FILE_ATTRIBUTE_DIRECTORY) { const std::wstring n = dll.substr (dll.find_last_of (L'\\')); dll += L"\\Contents\\x86_64-win" + n; }
+    const DWORD64 mit = mmsb::LaunchRequest{}.mitigations;
+    const DWORD without = probeInContainer (stagedSelf, L"load", dll, true, mit), with = probeInContainer (stagedSelf, L"load", dll, true, mit, true);
+    std::printf ("  staged plugin LoadLibrary: LPAC %lu, LPAC + registryRead %lu\n", (unsigned long) without, (unsigned long) with);
+    CHECK (with == 0, "LPAC + registryRead: the plugin module loads");
+    struct D { const wchar_t* mode; std::wstring arg; const char* what; } deny[] = {
+        { L"read", std::wstring (self), "user-profile file read refused (T1)" },
+        { L"regcu", L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", "HKCU Run read refused" },
+        { L"regwrite", L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SideBySide", "HKLM write refused" },
+        { L"regcuwrite", L"Software", "HKCU write refused" },
+        { L"socket", L"-", "socket refused (T3)" } };
+    for (const auto& d : deny)
+    {
+        const DWORD e = probeInContainer (stagedSelf, d.mode, d.arg, true, mit, true);
+        std::printf ("  %-10ls -> %lu  %s\n", d.mode, (unsigned long) e, d.what);
+        CHECK (e != 0 && e < 0xFFFFFFFE, d.what);
+    }
+    DeleteFileW (stagedSelf.c_str());
+}
+
 int wmain (int argc, wchar_t** argv)
 {
+    if (argc == 4 && std::wstring (argv[1]) == L"--lpac-probe") ExitProcess ((UINT) lpacProbeChild (argv[2], argv[3]));
     if (argc != 2) { std::printf ("usage: mm-plugin-host-test <MirageStubGain.vst3>\n"); return 2; }
     const std::wstring stub = argv[1];
     timeBeginPeriod (1); // ~5 ms "callback" pacing (a device callback is periodic; Sleep alone ticks at 15.6 ms)
@@ -198,26 +450,23 @@ int wmain (int argc, wchar_t** argv)
     (void) bundleName;
     if (staged)
     {
-        // KNOWN LIMIT (measured 2026-11-10, Windows 11 26300): inside the Less-Privileged AppContainer the plugin module
-        // does not load (Win32 error 5, with or without job UI limits, static or dynamic CRT). Until the follow-up task
-        // makes LPAC loading work, the requirement here is a CLEAN refusal: launched in the container, reported as
-        // load-failed with a reason, no hang, no crash. If it ever loads, the full real-time + crash test runs instead.
+        // DAW-E3c: the loader needs HKLM SideBySide read for the plugin's manifest; the supervisor adds the registryRead
+        // capability to every sandboxed host (threat model 5.3). MM_LPAC_DIAG=1 prints the full measurement table.
+        wchar_t diag[8] = {};
+        if (GetEnvironmentVariableW (L"MM_LPAC_DIAG", diag, 8) && diag[0] == L'1') diagnoseLpac (stage, stagedPlugin);
+        testLpacCapability (stage, stagedPlugin);
         std::printf ("sandboxed (LPAC) launch: staged host + plugin\n");
-        HostState s = HostState::Stopped;
-        std::wstring why;
         for (bool ui : { false, true })
         {
             HostedSlot d; HostLaunch l = launchFor (stagedPlugin, true, stagedHost); l.uiLimits = ui;
             d.configure (cfg(), l);
             const int64_t t0 = nowMs();
-            s = d.start (10000);
-            why = d.lastError;
-            std::printf ("  ui limits %s: %s %ls (%lld ms)\n", ui ? "on" : "off", hostStateName (s), why.c_str(), (long long) (nowMs() - t0));
-            CHECK (s == HostState::Ready || s == HostState::LoadFailed, "sandboxed: ready, or a clean reported load failure (no hang/crash)");
+            const HostState s = d.start (10000);
+            std::printf ("  ui limits %s: %s %ls (%lld ms)\n", ui ? "on" : "off", hostStateName (s), d.lastError.c_str(), (long long) (nowMs() - t0));
+            CHECK (s == HostState::Ready, "sandboxed: plugin loads inside the LPAC");
             d.stop();
         }
-        if (s == HostState::Ready) testRealtimeAndCrash (stagedPlugin, true, stagedHost);
-        else std::printf ("KNOWN-LIMIT sandboxed plugin load refused inside LPAC: %ls\n", why.c_str());
+        testRealtimeAndCrash (stagedPlugin, true, stagedHost);
     }
     mmsb::removeContainer (L"MontageMirage.PluginHostTest");
     removeTree (stage);

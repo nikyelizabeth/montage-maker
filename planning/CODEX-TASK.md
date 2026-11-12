@@ -1,41 +1,36 @@
-﻿## STATE (updated 2026-11-12T00:10 by claude-opus)
-Last commit: bb02c2c3 UIREVIEW-DAW-E3a2 (fix commit follows this STATE update)
-Done: cp1 (M1/M2 + L2/L3/L4), cp2 (M3 fallback target), cp3 (M4/L6 chips + test), cp4 (re-shoot fix-daw-e3a2-*, report, help, full npm test)
-Next action: none - task done; manager moves L1 / "+n" visible cue to visual polish
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-12 by claude-opus)
+Last commit: (DAW-E3c commit, sha in CODEX-LOG / Output) 1.6.11 plugins: DAW-E3c plugin loads inside the LPAC host (registryRead)
+Done: cp1 (denied object = HKLM SideBySide keys via SxS activation context), cp2 (threat model 5.3 + senior-engineer approve-with-changes), cp3 (registryRead on sandboxed hosts; sandboxed real-time + crash test passes, KNOWN-LIMIT gone, hostile probe passes), cp4 (report, matrix, log)
+Next action: none in this task; follow-up planning/queue/3530bb-DAW-E3c2-scanner-registryRead-policy.md
+Failing: none (npm test 3963/3966 0 fail; test:native 92/94 0 fail)
+Files in progress (uncommitted): none of this task's (runner/manager planning files left dirty, not committed)
 
 # Task
 
 Status: done
+Output: see STATE / CODEX-LOG
 Model: opus
 Agents: claude-opus
-Id: FIX-UIREVIEW-DAW-E3a2
+Id: DAW-E3c-lpac-plugin-load
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: UIREVIEW-DAW-E3a2
-Owns: src/renderer/src/components/music/PluginSlotsDialog.tsx, src/renderer/src/components/music/Mixer.tsx (insert chips only), src/renderer/src/store/musicTrackCommands.ts, src/renderer/src/store/plugins.ts, src/shared/commands.ts (music.insertPlugin entry only), src/renderer/src/styles.css (.mu-plugslot*, mixer chip rules only), test/pluginSlotStore.test.ts, test/fixtures/ui-feature-inventory.json, docs/help/music/plugins.md, planning/app/checks/uireview-daw-e3a2-themes.mjs, planning/app/shots/fix-daw-e3a2-*.png, planning/reports/FIX-UIREVIEW-DAW-E3a2.md
-Must-not-touch: native/, src/main/ (no protocol or relay change), project format
-Tests: typecheck + test/pluginSlotStore.test.ts + the registry set (commands, shortcutSnapshot, uiReachability, commandOrganisation) + full npm test before the last commit (CSS change, manager rule 2026-11-10 00:50)
+Size: medium
+Depends: DAW-E3 cp3 (6acc5805); coordinate with DAW-E2b-sandboxed-scanner (3520b): same staging design, do not duplicate it
+Owns: native/audio-service/src/PluginHost.cpp, native/audio-service/src/PluginHostSupervisor.h, native/audio-service/src/Sandbox.h (host launch helpers only), native/audio-service/test/plugin_host_test.cpp, native/audio-service/test/host_stub_gain.cpp, native/audio-service/CMakeLists.txt, test/native/pluginHostNative.test.ts, docs/security/plugin-threat-model.md
+Must-not-touch: Sandbox.h launch/broker semantics proven by mm-sandbox-test (the hostile probe test must keep passing, never quarantined), RtEngine.h, Main.cpp audio callback, stable install and its data
+Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/native/pluginHostNative.test.ts test/native/pluginSandboxNative.test.ts (after npm run build:native); full npm test + npm run test:native before the last commit
 
 ## Goal
-Fix the medium findings of planning/reports/UIREVIEW-DAW-E3a2.md (read its difference table first; shots in planning/app/shots/uireview-daw-e3a2-*.png). UI state only; the engine/relay behaviour is correct.
-
-## Platform fit
-- Reuses: shared Button/Notice/Dialog, design tokens, command registry entry `music.insertPlugin`.
-- Registers: nothing new.
-- Specialised: plugin slot row state only.
-- New shared pattern: no.
+Make a VST3 plugin load inside the Less-Privileged AppContainer (the Sandboxed default). Measured in DAW-E3 (2026-11-10, Windows 11 26300): mm-plugin-host.exe starts inside the LPAC from a staged Mirage-owned folder with the container ACE and maps its region, but loading the plugin module fails with Win32 error 5 (ERROR_ACCESS_DENIED) â€” with and without job UI limits, with static or dynamic CRT in the plugin. The test currently only requires a clean, reported refusal ("KNOWN-LIMIT" line). Security-sensitive: senior-engineer (sonnet) reviews the written fix design before implementing.
 
 ## Checkpoints
-1. M1 + M2 (slot shows its real state): when a slot is force-bypassed after a crash, or not running (beyond the 4 hosted slots), its bypass toggle must not show green "Active"/"click to bypass". Show it as not processing (e.g. not selected + tooltip "Bypassed after a crash: use Re-enable" / "Not running: up to 4 plugins per track"), and do not let a click silently turn a crash into a user bypass. Hide the latency text while not processing (L3). Use the shared `Notice tone="warn"` for the crash line (L4). Keep the toggle the same width in both states (L2). Done when: harness shots crashed + overflow in mirage/light/hc at 1366x768 show the toggle not active, and the builder's harness:inserts still passes 16/16.
-2. M3 (Ctrl K Insert plugin): with no selected track the command opens the Plugins dialog of the first audio/instrument track (or shows the shared "select a track first" style reason through the registry's disabled state, whichever the registry supports without a new pattern; record the choice). Done when: the review script's `Ctrl K Insert plugin opens the dialog` check passes at both sizes in a fresh song.
-3. M4 (+L6): a crashed plugin's strip chip is distinguishable from a user bypass (warning token colour / marker, tooltip "<name>: bypassed after a crash"), and a not-running slot is not counted as running in the chip tooltip. Done when: strip-crashed shots in all 7 themes show the cue and the measurements show the new title; pluginSlotStore test covers the chip state for crashed vs user bypass.
-4. Re-shoot with planning/app/checks/uireview-daw-e3a2-themes.mjs (via hw.ps1 check; rename outputs fix-daw-e3a2-*), Read the board MixerV1.png and your shots, write the difference table (element | before | after | fixed/MISSING-with-reason) in planning/reports/FIX-UIREVIEW-DAW-E3a2.md, update docs/help/music/plugins.md wording if the crash/not-running look changed, full npm test, commit, Status done.
+1. Find the denied object: e.g. Process Monitor-free method inside the test (LoadLibraryEx with LOAD_LIBRARY_AS_DATAFILE on the module vs. full load; enumerate the stub's imports and LoadLibraryEx each from inside the container; check the ACL of each dependency for ALL RESTRICTED APPLICATION PACKAGES vs ALL APPLICATION PACKAGES; check the staged files really carry the container ACE after copy). Record the evidence. Done when: the report names the denied file/object with the measured error per candidate.
+2. Design note in docs/security/plugin-threat-model.md (section "Host: loading in the LPAC"): the fix (e.g. grant the container read/execute on additional Mirage-owned copies only, never on system or user folders; or a documented capability) and what it does NOT weaken (T1-T7 still pass). senior-engineer review. Done when: note + verdict in the report.
+3. Implement; the sandboxed run in mm-plugin-host-test runs the full real-time + crash test (ready, 0.5 x input, kill -> dry, restart) and the KNOWN-LIMIT line is gone; the hostile probe test still passes. Done when: both tests PASS with output quoted.
+4. Report, CODEX-LOG line, STATE, Status done; update the compatibility matrix (section 9) for the stub.
 
-Low items L1 (chip width/truncation), L5 (tooltip over the crash line) are optional; if not done, list them under "Not done" in the report (they go to visual polish, not a new review).
-
-## Manager decisions
-- Review-loop cap (manager 2026-11-10 04:20): this is the ONE fix round for UIREVIEW-DAW-E3a2. Do NOT queue another UIREVIEW; remaining differences go to the report's "Not done" (manager moves them to queue-hold visual polish).
-- Reviewer decisions: adapted-layout and refusal notices were not reachable with the stereo stub; they share the `.mu-plugslot-note` line, so no separate work unless the fix changes that line.
+## Manager decisions (made by the builder in DAW-E3, keep them)
+- Plugins are Sandboxed by default; Trusted only after the confirmed warning, never in protected projects/sessions (policy.ts). Do not change these rules to make loading work.
+- The host gets only its two inherited handles (region, event) and the plugin path; no extra handles, no pipes, no key material.
+- Never grant the container access to user folders or system folders; only Mirage-owned staging copies.
+- Commit rule: "1.6.11 plugins: DAW-E3c ... (claude-opus)" with Co-Authored-By line.

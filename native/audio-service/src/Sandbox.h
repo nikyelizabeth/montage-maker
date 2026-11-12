@@ -53,7 +53,11 @@ struct LaunchRequest {
     // Less-Privileged AppContainer: opts out of "ALL APPLICATION PACKAGES", so resources granted only to that group
     // (not to ALL RESTRICTED APPLICATION PACKAGES or this container's SID) are refused.
     bool lessPrivileged = true;
-    std::vector<HANDLE> inherit;       // the only handles the child may inherit (must be inheritable)
+    // DAW-E3c: named LPAC capabilities (DeriveCapabilitySidsFromName). Empty by default; only names in
+    // allowedLpacCapability are accepted (anything else refuses the launch). "registryRead" lets the loader read the
+    // HKLM SideBySide keys it needs to build a DLL's activation context (threat model "Host: loading in the LPAC").
+    std::vector<std::wstring> lpacCapabilities;
+    std::vector<HANDLE> inherit;      // the only handles the child may inherit (must be inheritable)
     // SHA-256 of the host exe (64 hex chars, any case) as registered at approval time. Non-empty = the exe is opened
     // deny-write/deny-delete, hashed through that handle and kept locked until the process exists; any mismatch or
     // malformed value refuses the launch (closes swap-after-approval). Empty = not checked (test-only callers).
@@ -223,6 +227,26 @@ inline bool containerExists(const std::wstring& name) {
     return ok;
 }
 
+// DAW-E3c: the only named capabilities a launch may add (threat model "Host: loading in the LPAC").
+inline bool allowedLpacCapability(const std::wstring& name) { return name == L"registryRead"; }
+
+// Capability SID for a capability name (DeriveCapabilitySidsFromName, KernelBase; resolved at run time).
+inline bool capabilitySid(const std::wstring& name, std::vector<BYTE>& out, std::wstring& err) {
+    using Fn = BOOL(WINAPI*)(LPCWSTR, PSID**, DWORD*, PSID**, DWORD*);
+    HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
+    auto derive = kb ? (Fn)(void*)GetProcAddress(kb, "DeriveCapabilitySidsFromName") : nullptr;
+    if (!derive) { err = L"DeriveCapabilitySidsFromName unavailable"; return false; }
+    PSID* groups = nullptr; PSID* sids = nullptr; DWORD gc = 0, sc = 0;
+    if (!derive(name.c_str(), &groups, &gc, &sids, &sc)) { err = lastErr(L"DeriveCapabilitySidsFromName"); return false; }
+    bool ok = sc >= 1 && sids[0] && IsValidSid(sids[0]);
+    if (ok) { const DWORD n = GetLengthSid(sids[0]); out.assign(n, 0); ok = CopySid(n, out.data(), sids[0]) != FALSE; }
+    for (DWORD i = 0; i < gc; ++i) LocalFree(groups[i]);
+    for (DWORD i = 0; i < sc; ++i) LocalFree(sids[i]);
+    LocalFree(groups); LocalFree(sids);
+    if (!ok) err = L"capability SID not derived";
+    return ok;
+}
+
 // Read+execute for one container SID on a Mirage-owned directory (inherited by its files). Never call on user folders.
 inline bool grantContainerReadExecute(const std::wstring& dir, PSID sid, std::wstring& err) {
     PACL oldDacl = nullptr; PSECURITY_DESCRIPTOR sd = nullptr;
@@ -287,20 +311,35 @@ inline bool launch(const LaunchRequest& r, Launched& out, std::wstring& err) {
         if (got != lower(r.expectedSha256)) { err = L"host exe hash does not match the approved binary"; return false; }
     }
 
+    if (!r.lpacCapabilities.empty() && !(r.sandboxed && r.lessPrivileged)) { err = L"named capabilities are for LPAC launches only"; return false; }
+    if (r.lpacCapabilities.size() > 2) { err = L"too many named capabilities"; return false; }
+    for (size_t i = 0; i < r.lpacCapabilities.size(); ++i) {
+        if (!allowedLpacCapability(r.lpacCapabilities[i])) { err = L"capability not allowed: " + r.lpacCapabilities[i]; return false; }
+        for (size_t j = 0; j < i; ++j)
+            if (r.lpacCapabilities[j] == r.lpacCapabilities[i]) { err = L"capability named twice"; return false; }
+    }
+
     PSID sid = nullptr;
     BYTE capSid[SECURITY_MAX_SID_SIZE];
-    SID_AND_ATTRIBUTES caps[1]{};
+    SID_AND_ATTRIBUTES caps[3]{};
+    std::vector<std::vector<BYTE>> namedCaps;
     SECURITY_CAPABILITIES sc{};
     if (r.sandboxed) {
         sid = containerSid(r.containerName, err);
         if (!sid) return false;
         sc.AppContainerSid = sid;
+        DWORD count = 0;
         if (r.internetClient) {
             DWORD n = sizeof capSid;
             if (!CreateWellKnownSid(WinCapabilityInternetClientSid, nullptr, capSid, &n)) { err = lastErr(L"CreateWellKnownSid"); FreeSid(sid); return false; }
-            caps[0].Sid = capSid; caps[0].Attributes = SE_GROUP_ENABLED;
-            sc.Capabilities = caps; sc.CapabilityCount = 1;
+            caps[count].Sid = capSid; caps[count].Attributes = SE_GROUP_ENABLED; ++count;
         }
+        for (const auto& name : r.lpacCapabilities) {
+            namedCaps.emplace_back();
+            if (!capabilitySid(name, namedCaps.back(), err)) { FreeSid(sid); return false; }
+        }
+        for (auto& c : namedCaps) { caps[count].Sid = (PSID)c.data(); caps[count].Attributes = SE_GROUP_ENABLED; ++count; }
+        if (count) { sc.Capabilities = caps; sc.CapabilityCount = count; }
     }
 
     const bool cp = r.sandboxed && r.childPolicy, mit = r.sandboxed && r.mitigations != 0, lpac = r.sandboxed && r.lessPrivileged;

@@ -154,6 +154,10 @@ public:
         q.memoryLimitMb = launchSpec.memoryLimitMb;
         q.allowChildProcesses = false;
         q.uiLimits = launchSpec.uiLimits;
+        // DAW-E3c: the loader builds an activation context for every plugin DLL with an embedded manifest and needs
+        // read on HKLM SideBySide, which an LPAC lacks (load fails with error 5). registryRead = registry read only
+        // (threat model 5.3). A refused launch is reported (LaunchFailed); never retried without it or unsandboxed.
+        if (launchSpec.sandboxed) q.lpacCapabilities = { L"registryRead" };
         q.inherit = { r->map, r->event };
         std::wstring err;
         if (! mmsb::launch (q, proc, err)) return fail (HostState::LaunchFailed, err);
