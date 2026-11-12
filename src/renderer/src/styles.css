@@ -11267,4 +11267,10 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .auto-mode[data-mode='touch'] .ui-btn,
 .auto-mode[data-mode='latch'] .ui-btn,
 .auto-mode[data-mode='write'] .ui-btn { border-color: var(--accent); background: var(--state-selected); }
-.music-lane[data-compact='true'] .auto-mode { display: none; }
+/* Track header: the button shares the name row (the name ellipsizes); the M / S / R / dB / height row keeps its room. */
+.arr-head:has(> .auto-mode) > .arr-track-name { flex: 1 1 calc(100% - 52px); min-width: 0; }
+.arr-head > .auto-mode { flex: 0 0 48px; }
+.arr-head > .auto-mode > .ui-tooltip-anchor { display: flex; width: 100%; }
+.arr-head > .auto-mode .ui-btn { flex: 1; min-height: 20px; }
+.music-lane[data-compact='true'] .auto-mode,
+.arrangement[data-linked='true'] .arr-head > .auto-mode { display: none; }

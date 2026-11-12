@@ -31,6 +31,8 @@ Hover a diamond to see its value with the unit (volume in dB, pan as L/C/R perce
 
 Every change is one Undo step. A track that is locked refuses the edit.
 
+To record lanes by moving the fader, pan or a plugin's dry/wet while the song plays, and to switch a strip's lanes off, see [Automation modes, recording and plugin lanes](automation.md).
+
 **What you hear.** Playback and a mixdown export follow the lanes to the exact sample, and both sound the same: a volume lane adds its dB to the strip's fader (a muted strip stays silent), a pan lane replaces the strip's pan, and a plugin's **Dry/wet** lane moves that plugin's dry/wet, and a plugin parameter lane moves that parameter inside the plugin (up to 16 automated parameters per plugin; the value is updated every 32 samples, under a millisecond). Edits reach playback within about a tenth of a second. Master pan lanes are kept and shown, but they do not play yet.
 
 ## The Mix view

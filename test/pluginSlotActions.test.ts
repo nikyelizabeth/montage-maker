@@ -58,7 +58,8 @@ test('actions per slot and the slot menu entries', () => {
   assert.deepEqual(slotActions(s, viewOf(s, [])), ['relink'])
   assert.deepEqual(slotActions(s, viewOf(s, [STUB2])), ['applySaved', 'savePreset', 'loadPreset'])
   assert.deepEqual(slotActions(null, slotView(readSlot(CORRUPT), [STUB])), [])
-  assert.deepEqual(slotMenuEntries('t1', s, viewOf(s, [])).map((e) => e.label), ['Relink plugin...'])
+  // DAW-E7d: every slot menu ends with the lane entries ("Automate dry/wet"; an instrument: "Automate level")
+  assert.deepEqual(slotMenuEntries('t1', s, viewOf(s, [])).map((e) => e.label), ['Relink plugin...', 'Automate dry/wet'])
 })
 
 test('the five commands are in the registry (Ctrl K), music scope, behind the Music Studio needs', () => {

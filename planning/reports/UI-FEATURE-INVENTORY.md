@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 241
+- commands: 242
 - menuEntries: 178
 - withShortcut: 96
 - localShortcuts: 93
-- commandSearchOnly: 65
+- commandSearchOnly: 66
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -88,6 +88,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Record-arm selected track | music.armTrack | Ctrl K only |  | music | unlocked, studio:music+combined | music | P | Mixer / Arrangement track strip |
 | Add group track | music.addGroupTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Add return track | music.addReturnTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
+| Automation mode | music.automationMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer / Arrangement track strip |
 | Insert plugin... | music.insertPlugin | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips |
 | Relink plugin... | music.pluginRelink | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save plugin preset... | music.pluginSavePreset | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -146,8 +147,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
-| Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… (DAW-E6b: Run plugins Each alone / Per track / Shared + i; selected plugin: Run alone switch, crash history + Forget; list note "Runs alone …") |
-| Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… (DAW-E6c: CPU per track/bus/master/plugin sortable by cost, core load, buffer/rate, xruns, plugin latency, dropout log with culprit + suggestions) |
+| Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… |
 | Show plugin editor | music.pluginEditorShow | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Dock plugin editor | music.pluginEditorDock | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -322,7 +322,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 65 of 241 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 66 of 242 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -342,6 +342,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.armTrack (Record-arm selected track)
   - music.addGroupTrack (Add group track)
   - music.addReturnTrack (Add return track)
+  - music.automationMode (Automation mode)
   - music.insertPlugin (Insert plugin...)
   - music.pluginRelink (Relink plugin...)
   - music.pluginSavePreset (Save plugin preset...)
