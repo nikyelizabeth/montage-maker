@@ -1,12 +1,12 @@
 # Plug-ins (VST3)
 
-Music Studio can **find and list** your VST3 plug-ins. It does **not yet load them into tracks**: inserting a VST3 instrument or effect, its editor window and project recall are later work (DAW-E3/E4). Built-in Music Studio processors (EQ, Comp and the other insert chips in the mixer) are separate and work as before.
+Music Studio can **find and list** your VST3 plug-ins and **run VST3 effects on a track** (see [Effects on a track](#effects-on-a-track)). VST3 **instruments** cannot be used on tracks yet. Built-in Music Studio processors (EQ, Comp and the other insert chips in the mixer) are separate and work as before.
 
 ## Use it
 
 1. In Music or Music Video Studio, open **Tools › Plugins…** (or search "Plugins" with Ctrl K).
 2. Press **Scan**. Montage Mirage reads the standard VST3 folders (`C:\Program Files\Common Files\VST3` and your own `AppData\Local\Programs\Common\VST3`) plus any folders you added.
-3. The list shows each plug-in's name, vendor, type (Instrument or Effect) and status: **Found** (scanned and listed; not usable in tracks yet) or **Quarantined**. With many plug-ins only the list scrolls; search, the filters, the folder list and Close stay in view. Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Quarantined** to narrow the list.
+3. The list shows each plug-in's name, vendor, type (Instrument or Effect) and status: **Found** (scanned and listed) or **Quarantined**. With many plug-ins only the list scrolls; search, the filters, the folder list and Close stay in view. Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Quarantined** to narrow the list.
 4. **Add folder…** picks another plug-in folder on a local drive. **Remove** takes it off the list; its plug-ins disappear at the next scan. The standard folders are marked **Standard** (point at it for the full name).
 
 Scanning only happens when you press Scan: never when the app starts, never in Video Studio. Files that did not change since the last scan are not read again, so later scans are quick.
@@ -34,17 +34,31 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 
 - Only do this for plug-ins from vendors you trust. The scan still runs in its own short-lived program (one process, at most 1 GB of memory, no clipboard or other windows, no Montage Mirage keys or settings) and is stopped after 30 seconds.
 - **Not available** while this profile has encryption on, while any protected Library folder or project is unlocked, in a guest session, or while a scan runs. Lock them (or use a profile without protection) first.
-- A plug-in found this way shows **Found · Trusted scan**. It only means the plug-in was listed; it does not make it Trusted for use in tracks.
+- A plug-in found this way shows **Found · Trusted scan**. If you insert it on a track it also **runs outside the sandbox** there (in its own program, without Montage Mirage keys or project paths), except while a protected profile, Library folder or project is unlocked: then it is not loaded.
 - If the file changes (an update), the next scan reads it **inside the sandbox** again; choose Scan as Trusted again if it still needs it.
 - When Montage Mirage's scanner itself is updated, plug-ins quarantined with "could not be read inside the plugin sandbox" are read once more automatically at the next scan, in the sandbox.
 
+## Effects on a track
+
+1. In the mixer, click a track's **insert chips** (the list under the track name). **Plugins on <track>** opens. Ctrl K **Insert plugin...** opens it for the selected track (with the mixer shown).
+2. Choose a scanned effect under **Insert plugin...**. It runs while the song plays; the slot shows the added delay in samples.
+3. On each plug-in: the round button **bypasses** it (the chip in the mixer is crossed out), **Dry/wet** mixes the original sound back in, **Remove** takes it off. Each change is one undo step.
+
+![Plugins on Audio 1: a test effect bypassed after a crash, with Re-enable](images/plugins-slot-crash.png)
+
+- **If a plug-in crashes or stops answering**, the track keeps playing without it: the plug-in is restarted but stays **bypassed** ("Bypassed after a crash") until you press **Re-enable**. A notice names the plug-in and the track (while the song plays it goes to the notification centre, the bell). A plug-in that crashes 3 times within a minute stays off for the session.
+- **Export:** a mix or stems export runs each plug-in again, block by block, so the file is not delayed by the plug-in. A plug-in that is bypassed (or crashed and was not re-enabled) is left out and the export report says so ("... was bypassed, so this render does not include it."). If a plug-in stops answering during an export, the export fails with its name and nothing is saved.
+- Plug-ins run in the **sandbox** by default, but most cannot load there yet: the slot then says the plug-in "cannot run in the plugin sandbox yet". Use [Scan as Trusted](#scan-as-trusted) only for plug-ins you trust.
+- Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through). While the song plays, a track with a plug-in sounds slightly late by the delay shown on the slot; exports are not affected.
+- The picture comes from a test run with Montage Mirage's own test effect (MirageStubGain).
+
 ## Shortcuts
 
-None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan.
+None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins.
 
 ## Limits and troubleshooting
 
-- "Listed" does **not** mean the plug-in runs. Hosting comes in a later release; until then nothing in a project uses a VST3 plug-in.
+- "Listed" does **not** mean the plug-in runs: only effects you insert on a track run, and only while Music Studio plays or exports.
 - The scanner runs **inside the plug-in sandbox**: it reads a temporary copy of the plug-in (kept in Montage Mirage's own data folder and deleted after each file), cannot open your other files, cannot use the network or start other programs, and gets no Montage Mirage keys, passwords or project paths.
 - Plug-ins larger than 512 MB, or plug-in folders that contain links, are not scanned ("too large to scan" / "contains links").
 - Many plug-ins cannot yet be read inside the sandbox. They show as quarantined with "could not be read inside the plugin sandbox" (or "took too long"); see [Scan as Trusted](#scan-as-trusted) for plug-ins you trust.

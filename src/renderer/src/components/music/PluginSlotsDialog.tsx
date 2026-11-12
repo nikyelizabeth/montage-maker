@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { newSlot, readChain, type PluginSlot } from '../../../../shared/plugins/pluginState'
 import type { PluginDescription, PluginRow } from '../../../../shared/plugins/scan'
 import { MAX_HOSTED_SLOTS } from '../../../../shared/plugins/pluginSlotProtocol'
@@ -33,7 +34,9 @@ export function PluginSlotsDialog({ chain, name, raw, onClose }: { chain: string
     send([...list, newSlot(crypto.randomUUID().slice(0, 12), d)], `Insert ${row.name}`)
   }
   let hosted = 0
-  return (
+  // Portal: opened from a mixer strip, the dialog must not stay inside the mixer's stacking context (the arrangement
+  // playhead was drawn over it while playing).
+  return createPortal(
     <Dialog title={`Plugins on ${name}`} onClose={onClose} size="M" actions={<Button onClick={onClose}>Close</Button>}>
       <div className="mu-plugslots" data-testid="plugin-slots" role="group" aria-label={`Plugins on ${name}`}>
         {!editable ? <Notice tone="warn">{read.status === 'corrupt' ? read.notice : ''}</Notice> : null}
@@ -46,7 +49,7 @@ export function PluginSlotsDialog({ chain, name, raw, onClose }: { chain: string
             const over = hosted++ >= MAX_HOSTED_SLOTS
             const crashed = rt?.forcedBypass === true && !s.bypass
             return (
-              <li key={s.id} className={`mu-plugslot${s.bypass || crashed ? ' bypassed' : ''}`} data-testid="plugin-slot" data-state={rt?.state ?? 'none'}>
+              <li key={s.id} className={`mu-plugslot${s.bypass || crashed ? ' bypassed' : ''}`} data-testid="plugin-slot" data-state={rt?.state ?? 'none'} data-chain={chain} data-slot-id={s.id}>
                 <div className="mu-plugslot-head">
                   <Button selected={!s.bypass} tone="ok" aria-label={`${s.bypass ? 'Enable' : 'Bypass'} ${s.plugin.name} on ${name}`} title={s.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="plugin-slot-bypass" onClick={() => change(s.id, { bypass: !s.bypass }, s.bypass ? 'Enable plugin' : 'Bypass plugin')}>●</Button>
                   <span className="mu-plugslot-name" title={`${s.plugin.name}${s.plugin.vendor ? ` (${s.plugin.vendor})` : ''}`}>{s.plugin.name}</span>
@@ -77,6 +80,7 @@ export function PluginSlotsDialog({ chain, name, raw, onClose }: { chain: string
         ) : null}
         {why ? <p className="mu-plugslot-note" role="status">{why}</p> : null}
       </div>
-    </Dialog>
+    </Dialog>,
+    document.body
   )
 }

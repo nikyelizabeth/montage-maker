@@ -1,10 +1,8 @@
-# DAW-E2c2-trusted-scan-real-plugins — Trusted scan of installed real plugins
+# DAW-E3a2-service-integration-effect-inserts: hosted VST3 effects on track inserts
 
 Agent: claude-opus
-Result: blocked (needs a manager-scheduled, owner-attended run with MM_REAL_PLUGIN_TESTS=1)
+Result: done
 
-Journey status: unchanged (Music Studio plugin listing passes; Trusted scan proven with stubs in DAW-E2c).
+Journey: Music Studio "effect plug-in on a track -> play -> plug-in crash -> Re-enable -> export" is newly possible for Trusted effects (sandboxed loading = 3530b). No regression: npm test 3962/3965 pass (0 fail, 3 skipped), test:native 92/94 pass (0 fail, 2 skipped), harness:inserts 16/16.
 
-No manager schedule / owner OK for running installed plugins is recorded in planning/, and the session ran unattended at ~22:35 PT, which the task forbids (Melda message boxes). Nothing was run; threat-model section 9 unchanged. Unblock: owner OK + daytime slot + an allowed command form (suggested npm script in the report), then re-queue.
-
-Full report: planning/reports/DAW-E2c2-trusted-scan-real-plugins.md.
+Full report: planning/reports/DAW-E3a2-service-integration-effect-inserts.md

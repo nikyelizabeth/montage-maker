@@ -1,16 +1,18 @@
-﻿## STATE (updated 2026-11-12T00:45 by claude-opus)
-Last commit: (cp4) 1.6.11 plugins: DAW-E3a2 cp4 offline render (cp1 = ab1002e6, cp2a = a1692f46, cp2b = 0435a869, cp3a = cc5119fe, cp3b = 88bb4942)
+﻿## STATE (updated 2026-11-12T01:20 by claude-opus)
+Last commit: (cp5) 1.6.11 plugins: DAW-E3a2 cp5 in-app check + help (cp1 = ab1002e6, cp2a = a1692f46, cp2b = 0435a869, cp3a = cc5119fe, cp3b = 88bb4942, cp4 = 103bd4ca)
+Done: cp1, cp2a, cp2b, cp3a, cp3b, cp4, cp5. TASK DONE. Report planning/reports/DAW-E3a2-service-integration-effect-inserts.md.
+cp5 done: harness:inserts 16/16 (planning/app/checks/daw-e3a2-inserts.mjs), test-hooks-only plugins:slot:testKill, PluginSlotsDialog via portal, help music/plugins.md + images/plugins-slot-crash.png, inventory line; npm test 3962/3965 0 fail, test:native 92/94 0 fail, build ok.
 cp4 done: PluginInsert::prepareLockstep (zero latency, mix vs dry, 2 s deadline -> failed()), processLockstep accepts a bool wait (deadline), SlotRunner.offline (no restarts), OfflineRender hold/attachPlugin/failure(), Main.cpp PluginSlots::forRender/renderRunner + renderOffline bypassedPlugins/plugins + renderPull preparing/attach/failure; main audioRender pluginRenderError + bypassedPluginWarnings (job warnings = export report), describeSlot from relay nameOf; tests: mm-plugin-engine-test offline case, pluginSlotService 3/3, pluginRenderReport 2/2. Deviation: OfflineRender.h (not in Owns) edited because cp4 needs it.
 cp3b done: store/plugins.ts slot runtime + notices (crash toast naming plugin + track) + pluginChips + pluginsDialog state + pluginSlotsAvailable; components/music/PluginSlotsDialog.tsx (insert scanned effect, bypass, dry/wet, Re-enable after crash, remove; one setPluginSlots per edit); Mixer strip insert chips open it (editor only); "Insert plugin..." command music.insertPlugin (registry, organisation, command map, snapshot, inventory); styles for mu-plugslot*; test/pluginSlotStore.test.ts 3/3. Runner lint:boundaries failure (Mixer.tsx window.api) fixed: availability check moved into store/plugins.ts.
 Done: cp1, cp2a, cp2b (Main.cpp PluginSlots + protocol 13 pluginSlotAdd/Remove/Set/Status/Unlock/Kill(test hook) + pluginSlot event; PluginHostSupervisor.h SlotRunner (thread per slot), pinPluginBinary, HostedSlot abort event + guard retry; src/shared/plugins/pluginSlotProtocol.ts; audioService relays pluginSlot uncoalesced; tests pluginSlotProtocol + native pluginSlotService pass)
 cp3a done: shared/plugins/slotPlan.ts (hostedSlots, planSlot), main/audioPluginSlots.ts PluginSlotRelay (after audio:playback:sync; plugins:slot events; plugins:slot:reenable), pluginScanIpc.pluginHostContext, preload plugins.onSlot/reenableSlot; test/pluginSlotRelay.test.ts 4/4.
-Next action: cp5 - in-app check (isolated MM_DATA: scan stub from a user folder, Trusted elevation, insert on a track, play, kill host via test hook, bypass notice; screenshot planning/app/shots/), help docs/help/music/plugins.md, full npm test + npm run test:native + npm run build, report + CODEX-LOG line, Status done.
+Next action: none (task done; 3530a1 UIREVIEW already queued).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-E3a2-service-integration-effect-inserts

@@ -129,6 +129,16 @@ export class PluginSlotRelay {
     return false
   }
 
+  /** Test hooks only (the caller checks): kills a running slot's host (crash injection for the in-app check). */
+  async testKill(chain: string, slotId: string): Promise<boolean> {
+    for (const [k, r] of this.running) {
+      if (r.slotId !== slotId || splitKey(k)[0] !== chain) continue
+      const reply = await this.deps.service.request({ type: 'pluginSlotKill', track: chain, slot: splitKey(k)[1] })
+      return reply.ok
+    }
+    return false
+  }
+
   private refused(w: HostedSlot, message: string): void {
     this.deps.emit({ chain: w.chain, slotId: w.slotId, pluginName: w.plugin.name, state: 'refused', message, forcedBypass: false, latency: 0, crashed: false })
   }

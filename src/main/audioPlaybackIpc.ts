@@ -614,6 +614,12 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
     return { ok: (await pluginSlots?.reenable(chainRaw, slotIdRaw)) ?? false }
   }))
+  // DAW-E3a2 cp5: test hooks only (in-app crash check); the service refuses pluginSlotKill without its own --test-hooks too.
+  handle('plugins:slot:testKill', wrap(async (_s, chainRaw, slotIdRaw) => {
+    if (!isTestHooks()) return { ok: false, error: 'Not available.' }
+    if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
+    return { ok: (await pluginSlots?.testKill(chainRaw, slotIdRaw)) ?? false }
+  }))
 
   handle('audio:playback:import', async (_e, raw: unknown) => {
     const q = validateImportRequest(raw)
