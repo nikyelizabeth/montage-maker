@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11T23:30 by claude-opus)
-Last commit: (cp1 commit) 1.6.11 plugins: DAW-E3a2 cp1 design section 14 + senior-engineer review
-Done: cp1
-Next action: cp2 - HandoffClient mix/userBypass, HostedSlot abort event + poll retry, RtEngine plugin slot hook with block adapter, service test with stub gain.
+Last commit: (cp2a) 1.6.11 plugins: DAW-E3a2 cp2a engine plugin insert hook + adapter + native engine test (cp1 = ab1002e6)
+Done: cp1, cp2a (engine hook: Engine::setPluginInsert/pluginInsert/blocksRendered, Controller::nodeOf, mmph::PluginInsert adapter, HandoffClient mix/userBypass; test mm-plugin-engine-test / test/native/pluginEngineNative.test.ts pass)
+Next action: cp2b - service wiring in Main.cpp: protocol 13 pluginSlotAdd/Remove/Set/Status (+ test-hook pluginSlotKill), supervisor thread owning HostedSlots (abort event, poll retry via guard, held file handle size/mtime), pluginSlot events; audioProtocol.ts v13 validators + tests.
 Failing: none
 Files in progress (uncommitted): none
 

@@ -237,6 +237,17 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-host-test")
 
+    # DAW-E3a2: hosted plugin insert in the real-time engine (stub gain through the real host, paced render, crash).
+    add_executable(mm_plugin_engine_test test/plugin_engine_test.cpp)
+    target_compile_definitions(mm_plugin_engine_test PRIVATE UNICODE _UNICODE)
+    target_include_directories(mm_plugin_engine_test PRIVATE src)
+    target_link_libraries(mm_plugin_engine_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 winmm avrt)
+    add_dependencies(mm_plugin_engine_test mm_plugin_host)
+    set_target_properties(mm_plugin_engine_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-engine-test")
+
     # Test-only VST3 effect (never shipped): gain 0.5, mono/stereo. Bundle under build/mm_host_stub_gain_artefacts/.
     juce_add_plugin(mm_host_stub_gain
         PRODUCT_NAME "MirageStubGain"

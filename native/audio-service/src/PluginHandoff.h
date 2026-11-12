@@ -17,6 +17,7 @@
 // sanitised (NaN/Inf/denormal -> 0, clamp at +-kClamp) and counted.
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
@@ -151,6 +152,10 @@ public:
 
     // Control thread: forces bypass (host died / blamed plugin / user bypass). Takes effect on the next block (faded).
     std::atomic<bool> forceBypass { false };
+    // DAW-E3a2 (C8 controls): the user's bypass (separate from the forced one) and dry/wet 0..1. The output glides to
+    // `mix` (or to dry when bypassed) over kFade samples against the same-latency dry line, so alignment never changes.
+    std::atomic<bool> userBypass { false };
+    std::atomic<float> mix { 1.0f };
 
     // Audio thread. `io` holds `nch` channel pointers of `n` frames, processed in place. MIDI (instruments) is copied into
     // the block, capped at the negotiated maxMidi; the excess is dropped and counted.
@@ -216,7 +221,9 @@ public:
         // 4. mix. With the host's block available: glide toward wet (or toward dry when bypass is forced) over kFade
         // samples. Without it there is no wet signal to fade from (stale data is never repeated): the dry line is used
         // from the first sample of the block. Both paths have the same latency, so only the effect itself switches.
-        const float target = haveWet && ! forceBypass.load (std::memory_order_relaxed) ? 1.0f : 0.0f;
+        float m = mix.load (std::memory_order_relaxed);
+        m = m >= 0.0f && m <= 1.0f ? m : (m > 1.0f ? 1.0f : 0.0f); // NaN -> 0 (dry)
+        const float target = haveWet && ! forceBypass.load (std::memory_order_relaxed) && ! userBypass.load (std::memory_order_relaxed) ? m : 0.0f;
         if (target != lastTarget) counters.fades.fetch_add (1, std::memory_order_relaxed);
         lastTarget = target;
         if (! haveWet)
@@ -318,6 +325,63 @@ private:
             if (++w == frames) w = 0;
         }
     }
+};
+
+// ---- engine adapter (DAW-E3a2, design section 14) ------------------------------------------------------------------------
+// The engine cuts a callback block into segments of any size (command times, loop end); the handoff needs full blocks of
+// `blockFrames`. Input is accumulated into a fixed block; when it is full the client processes it in place and the result
+// becomes the next output block. Latency is exactly 2 x blockFrames (adapter + handoff) whatever the segment sizes.
+// Buffers are allocated in prepare() (control/supervisor thread); process() never allocates, locks or waits.
+class PluginInsert
+{
+public:
+    HandoffClient* client = nullptr;
+
+    // Control thread, before the insert is published to the audio thread. `c` is prepared with the same channels/frames.
+    void prepare (HandoffClient* c, uint32_t channels, uint32_t blockFrames)
+    {
+        client = c;
+        nch = channels < 1 ? 1 : (channels > (uint32_t) kMaxChannels ? (uint32_t) kMaxChannels : channels);
+        frames = blockFrames < 16 ? 16 : (blockFrames > (uint32_t) kMaxBlock ? (uint32_t) kMaxBlock : blockFrames);
+        acc.reset (new float[(size_t) nch * frames]());
+        out.reset (new float[(size_t) nch * frames]());
+        pos = 0;
+    }
+
+    // Audio thread: `io` holds `nch` channel pointers of `n` frames (any n), processed in place.
+    void process (float* const* io, int n)
+    {
+        if (client == nullptr || ! acc) return;
+        int done = 0;
+        while (done < n)
+        {
+            const int run = (int) std::min<uint32_t> ((uint32_t) (n - done), frames - pos);
+            for (uint32_t c = 0; c < nch; ++c)
+            {
+                float* a = acc.get() + (size_t) c * frames + pos;
+                float* o = out.get() + (size_t) c * frames + pos;
+                float* x = io[c] + done;
+                for (int i = 0; i < run; ++i) { const float v = x[i]; x[i] = o[i]; a[i] = v; }
+            }
+            done += run;
+            pos += (uint32_t) run;
+            if (pos == frames)
+            {
+                float* ch[kMaxChannels];
+                for (uint32_t c = 0; c < nch; ++c) ch[c] = acc.get() + (size_t) c * frames;
+                client->process (ch, (int) frames);
+                acc.swap (out); // out = the processed block; acc is overwritten by the next input
+                pos = 0;
+            }
+        }
+    }
+
+    uint32_t channels() const { return nch; }
+    uint32_t latencySamples() const { return 2 * frames; }
+
+private:
+    uint32_t nch = 2, frames = 512, pos = 0;
+    std::unique_ptr<float[]> acc, out;
 };
 
 // ---- host side (plugin-host process, its own processing thread; not real-time critical for the service) ---------------

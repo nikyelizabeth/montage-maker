@@ -34,6 +34,7 @@
 
 #include "Dsp.h"
 #include "MeterTap.h"
+#include "PluginHandoff.h"
 #if MM_HAS_MXCSR
  #include <emmintrin.h> // _mm_pause (DAW-MC2 level barrier)
 #endif
@@ -544,6 +545,24 @@ public:
     ParamSlot& slot (int i) { return slots[(size_t) i]; }
     // Insert chain of a track slot, or of the master when i == kMaxTracks (DAW-C8).
     mmdsp::Chain& chain (int i) { return chains[(size_t) i]; }
+
+    // DAW-E3a2 hosted plugin inserts (design section 14): per chain (tracks + master at kMaxTracks) up to kMaxPluginSlots,
+    // run after the built-in chain, before the fader, inside the node's fault guard. Control/supervisor thread publishes a
+    // fully prepared stereo insert (its host already ready) and gets the previous one back; the caller frees the previous
+    // insert only once blocksRendered() moved on by 2 (or no device drives the engine).
+    static constexpr int kMaxPluginSlots = 4;
+    mmph::PluginInsert* setPluginInsert (int node, int slot, mmph::PluginInsert* p)
+    {
+        if (node < 0 || node > kMaxTracks || slot < 0 || slot >= kMaxPluginSlots) return p;
+        if (p != nullptr && p->channels() != 2) return p; // the engine is stereo
+        return plugins[(size_t) node][(size_t) slot].exchange (p, std::memory_order_acq_rel);
+    }
+    mmph::PluginInsert* pluginInsert (int node, int slot) const
+    {
+        if (node < 0 || node > kMaxTracks || slot < 0 || slot >= kMaxPluginSlots) return nullptr;
+        return plugins[(size_t) node][(size_t) slot].load (std::memory_order_acquire);
+    }
+    uint64_t blocksRendered() const { return blocksDone.load (std::memory_order_relaxed); }
     // Control thread: a zeroed delay/reverb buffer (2 x kHeavyFrames floats), allocated on first use and kept for the engine's
     // life; nullptr when the pool is used up. The audio thread only sees it after the insert's `heavy` pointer is published.
     float* claimHeavy()
@@ -921,6 +940,23 @@ private:
             if (! (std::fabs (a[i]) <= kExtremeSample) || ! (std::fabs (b[i]) <= kExtremeSample)) return true; // NaN fails both
         return false;
     }
+    std::array<std::array<std::atomic<mmph::PluginInsert*>, kMaxPluginSlots>, kMaxTracks + 1> plugins {};
+    bool hasPlugins (int node) const
+    {
+        for (auto& a : plugins[(size_t) node]) if (a.load (std::memory_order_relaxed) != nullptr) return true;
+        return false;
+    }
+    // Built-in chain or hosted plugins present: the node takes the insert path (and is never skipped as silent).
+    bool nodeActive (int node) const { return chains[(size_t) node].active() || hasPlugins (node); }
+    void runPlugins (int node, float* l, float* r, int n)
+    {
+        for (auto& a : plugins[(size_t) node])
+            if (auto* p = a.load (std::memory_order_acquire))
+            {
+                float* io[2] = { l, r };
+                p->process (io, n);
+            }
+    }
     // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
     bool guardedChain (int node, float* l, float* r, int n, bool master)
     {
@@ -930,6 +966,7 @@ private:
             return ! master;
         }
         chains[(size_t) node].process (l, r, n, rate);
+        runPlugins (node, l, r, n);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
         nodeFaults.fetch_add (1, std::memory_order_relaxed);
@@ -1532,7 +1569,7 @@ private:
                     tl[i] = (float) (a * pol);
                     tr2[i] = (float) (b * pol);
                 }
-                if (useInserts && chains[(size_t) tr.slot].active()) guardedChain (tr.slot, tl, tr2, n, false);
+                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false);
                 // tl/tr2 now hold the pre-fader signal (pre sends read it); the fader writes the post-fader copy.
                 for (int i = 0; i < n; ++i)
                 {
@@ -1549,7 +1586,7 @@ private:
                 o.kind = tr.outTo == -1 ? 1 : 0;
                 return;
             }
-            if (useInserts && chains[(size_t) tr.slot].active())
+            if (useInserts && nodeActive (tr.slot))
             {
                 // Insert path (DAW-C8): pan, then the insert chain (pre-fader), then the fader gain.
                 float* tl = o.preL;
@@ -1725,7 +1762,7 @@ private:
             outL[i] = (float) (L[i] * (double) masterState.gain); // the one rounding to float on the master path
             outR[i] = (float) (R[i] * (double) masterState.gain);
         }
-        if (playing && chains[(size_t) kMaxTracks].active()) guardedChain (kMaxTracks, outL, outR, n, true);
+        if (playing && nodeActive (kMaxTracks)) guardedChain (kMaxTracks, outL, outR, n, true);
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
         if (badSamples (outL, outR, n))
         {
@@ -2045,6 +2082,15 @@ public:
         ip.type.store (s.type);
         if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
         return {};
+    }
+
+    // DAW-E3a2: engine node of a graph track id, kMaxTracks for "@master", -1 when the current graph has no such track.
+    int nodeOf (const std::string& id) const
+    {
+        if (id == "@master") return kMaxTracks;
+        for (auto& [tid, slot] : model)
+            if (tid == id) return slot;
+        return -1;
     }
 
     // Look-ahead latency (frames) of the processors on a chain; 0 for an unknown id.
