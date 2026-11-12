@@ -1,35 +1,36 @@
-﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: DAW-MC2 cp1b (service setEngineWorkers, main setting, soak option, report) after 35f4cd33 cp1a
-Done: design 8a + senior-engineer review; cp1a engine + pool + rt_test parity; cp1b protocol 12 setEngineWorkers, main audioengine.workers (auto dark), DeviceController applies before open, soak:tracks workers=N, docs; cp2 parity (rt + offline engine with pool bit-identical) in rt_test; cp4 fallback (0 workers = serial push path, pool refused while driven)
-Next action: none in this task — remainder is planning/queue/3516b-DAW-MC2b-processing-threads-ui-quiet-soak.md (UI, help, QUIET soak/bench, instruments in nodes) then 3516b1 review.
+﻿## STATE (updated 2026-11-11T21:40 by claude-opus)
+Last commit: (cp1) DAW-MC2b cp1: instrument sources render inside graph nodes
+Done: cp1
+Next action: cp2 Settings UI "Processing threads" (preload audio:engineWorkers get/set, Audio device setup control, Ctrl K registration, unit test, harness check)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: DAW-MC2
-Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
+Id: DAW-MC2b
+Release: 1.6.11
 Lane: A
-Size: large
-Depends: DAW-MC1
-Owns: native/audio-service (graph scheduler, worker pool), src/main + renderer (worker-count setting), test/, docs/help
+Size: medium
+Depends: DAW-MC2
+Owns: native/audio-service (RtEngine.h instrument sources in nodes, rt_test), src/shared/engineWorkers.ts, src/main/audioIpc.ts, src/preload/index.ts, src/renderer (Audio device setup "Processing threads" control), test/, docs/help
 Must-not-touch: native/third_party
 
 ## Goal
-EP-1: implement multicore graph processing per the DAW-MC1 design (only if MC1 report says GO; otherwise write the blocker and a DEFERRED-FEATURES row and stop).
+Finish DAW-MC2 (EP-1 multicore graph): expose the "Processing threads" setting, measure on a QUIET PC, enable auto only if the numbers allow it, and move instrument rendering into graph nodes. Read planning/reports/DAW-MC2.md and docs/spec/2026-11-11-multicore-audio-graph.md Â§8a first.
 
 ## Checkpoints
-1. Scheduler + worker pool in the service, enabled by default with "auto" worker count; setting Auto/1..N. Done when: native tests for dependency order, sidechain/bus dependencies, feedback-free graphs.
-2. Parity: render-parity tests single vs multi thread on fixtures; offline render uses the same scheduler deterministically. Done when: parity passes on all fixtures.
-3. Real-time safety: no allocations/locks on audio threads (instrumented test or assertion build), xrun soak at 128 frames on the heavy fixture via hw.ps1 soak-rt. Done when: soak clean, numbers in report.
-4. Fallback: on worker failure or setting=1, single-thread path identical. Help page; report planning/reports/DAW-MC2.md, Status: done.
+1. Instrument sources inside nodes: a track's `MonoSource::renderMono` runs in `renderTrack` (its own node, so on the worker that claims it) instead of serially in `prepareMonoSources` (keep the owner/rate/finite checks and `sourceFailures`; a source shared by the outgoing and current graph in a crossfade must still render once per block â€” render it in the current graph's node and let the outgoing graph read that buffer, or keep those few serial). Done when: rt_test ALL PASSED at 0/1/3 workers incl. the instrument tests, multicore parity bit-identical, test:native passes.
+2. Settings UI: "Processing threads" in Settings > Audio (Audio device setup, or the EP-4 Performance panel if 3565 has landed): Auto (recommended) / 1 (single) / 2..(logical cores - 1); uses `audio:engineWorkers:get/set` via preload; a short line says it applies at the next device open; registered for Ctrl K search like other audio settings; design-system controls only; all themes. Done when: unit test for the control, harness check opens the dialog and sets 3 then reopens the device and `getEngineState.workers === 3`, shots in every theme at 1366x768.
+3. Help page docs/help/music (multicore / Processing threads: what it does, Auto, when to lower it, identical output) + real shots; feature inventory row. Done when: page linked from help README, inventory test passes.
+4. QUIET-PC measurement (create planning/QUIET per CURRENT-RULES, write FINISHED into it at the end): `npm run bench:mc -- 10` and `npm run soak:tracks -- 60 64 64 workers=N` / `... 128 ...` for N = 0 and the auto value. Enable auto (`AUTO_MULTICORE_ENABLED = true`, update its test) ONLY if p99/peak CPU and misses at 64 and 128 frames do not regress versus 0 workers; otherwise keep it dark and record the numbers. Done when: numbers in the report with the QUIET note.
+5. Full npm test, test:native, build, MAP; report planning/reports/DAW-MC2b.md; queue 3516b1-UIREVIEW-DAW-MC2b.md (exists) runs after.
 
-## DAW-MC1 result (added by claude-opus 2026-11-11): GO with conditions
-Read planning/reports/DAW-MC1.md (table) and docs/spec/2026-11-11-multicore-audio-graph.md. Start from the proven prototype native/audio-service/src/ParallelGraph.h (level scheduler, generation-tagged claims, pull summing; `npm run test:mc`).
-- Auto worker count: min(physical cores - 1, 4) at <= 64 frames, min(physical cores - 1, 8) above; 0 below 4 logical cores or when nodes < 2 x participants (64 frames stopped scaling at 4 workers: 2.8x; 128: 5.2x at 15; 512: 9.3x at 15).
-- "Enabled by default" only after a QUIET-PC `npm run bench:mc -- 10` + soak-rt at 64/128 shows no p99 regression vs single thread; until then ship with the setting default 0 (dark). MC1 numbers were measured with lanes B/C running (contaminated).
-- Bit-identical to the 1-worker reference is a hard test; re-run every rt_test bit-exact fixture at 0/1/N workers. Keep each node's serial addition sequence (design section 3).
-- The level-barrier spin is the one RT-rule exception: get the integration design reviewed by senior-engineer (Sonnet) before coding; publish worst join wait into Engine::stalls / EP-4.
+## Manager decisions (already made in DAW-MC2)
+- Setting values: `auto | 0..15`; protocol 12 `setEngineWorkers`, applied only when the engine is not driven (next device open); output bit-identical for every count.
+- Auto rule (DAW-MC1): 0 below 4 logical cores; min(physical - 1, 4) at <= 64 frames, else min(physical - 1, 8); physical = logical / 2 in main (Node has no physical count).
+- Auto stays 0 (dark) until checkpoint 4's QUIET numbers allow it.
+- No barrier spin timeout (a late node would race the next block); the spin is measured (`worstJoinUs`).
+- The service's offline render keeps its single-thread engine (identical output); revisit only if export speed needs it.

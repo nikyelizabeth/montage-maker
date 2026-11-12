@@ -1844,7 +1844,9 @@ static void testInputTrim()
 // ---- DAW-MC2: multicore graph ------------------------------------------------------------------------------------------
 // 58 sources + 4 group buses + 2 aux returns (64 tracks, the engine maximum): pre/post sends, polarity, folder gains, inserts
 // on sources and buses, a master insert. `v` changes a few levels so a swap to the next variant is audible.
-static GraphSpec mcGraph (int v)
+using McInstruments = std::vector<std::shared_ptr<MonoSource>>; // DAW-MC2b: per source track, nullptr = none
+
+static GraphSpec mcGraph (int v, const McInstruments* inst = nullptr)
 {
     GraphSpec g;
     g.master = 0.8f;
@@ -1855,6 +1857,7 @@ static GraphSpec mcGraph (int v)
         if (t % 5 == 0) clips.push_back (dc (1000 + t * 11, 3000, 0.01f));
         if (t % 7 == 3) clips.push_back (click (2000 + t * 101, 0.3f));
         TrackSpec ts = track (id, 0.5f + 0.01f * (float) ((t + v) % 9), ((t % 11) - 5) / 6.0f, std::move (clips), t == 13);
+        if (inst != nullptr && (*inst)[(size_t) t] != nullptr) ts.instrument = (*inst)[(size_t) t];
         if (t % 4 != 3) ts.outTo = t % 3 == 0 ? "busA" : (t % 3 == 1 ? "busB" : "busC"); // every 4th source stays on the master
         if (t % 6 == 1) ts.sends.push_back ({ "aux1", 0.3f, false });
         if (t % 6 == 2) ts.sends.push_back ({ "aux2", 0.25f + 0.05f * (float) v, true });
@@ -1910,6 +1913,63 @@ static Out mcRender (Engine& e, int frames)
         ++k;
     }
     return o;
+}
+
+// DAW-MC2b: the same fixture with stateful instrument sources on 12 source tracks. The timed swap keeps 11 of them (the same
+// objects in the outgoing and current graph during the crossfade: must still render once per block) and replaces one. A
+// stateful source rendered twice, or not at all, in a block changes the output.
+static Out mcRenderInstruments (Engine& e, int frames)
+{
+    McInstruments a (58), b;
+    for (int t = 2; t < 58; t += 5) a[(size_t) t] = std::make_shared<StandInVoices> (e.monoSourceOwner(), 48000.0, t);
+    b = a;
+    b[7] = std::make_shared<StandInVoices> (e.monoSourceOwner(), 48000.0, 99);
+    Controller c (e);
+    CHECK (c.setGraph (mcGraph (0, &a)).empty(), "mc instrument fixture accepted");
+    mcInserts (c);
+    c.play (0);
+    Out o;
+    o.l.resize ((size_t) frames);
+    o.r.resize ((size_t) frames);
+    int f = 0, k = 0;
+    while (f < frames)
+    {
+        if (k == 20) c.setGraph (mcGraph (1, &b), (int64_t) f + 700);
+        if (k == 40) { ParamUpdate u; u.gain = 1.2f; c.setTrack ("s7", u); }
+        const int n = std::min (k % 3 == 0 ? 256 : (k % 3 == 1 ? 333 : 1024), frames - f);
+        { RtGuard guard; e.render (o.l.data() + f, o.r.data() + f, n); }
+        f += n;
+        ++k;
+    }
+    return o;
+}
+
+static void testMulticoreInstruments()
+{
+    std::printf ("multicore: instrument sources render inside their nodes; bit-identical at 0, 1, 3 and 7 workers incl. a crossfade\n");
+    const int frames = 48000;
+    Engine e0 (true); e0.setSampleRate (48000.0);
+    const Out ref = mcRenderInstruments (e0, frames);
+    const Out plain = mcRender (e0, frames);
+    CHECK (! same (ref, plain), "instruments are audible in the fixture");
+    CHECK (e0.stats().sourceFailures == 0, "no source failures single-thread");
+    for (int w : { 1, 3, 7 })
+    {
+        Engine e (true); e.setSampleRate (48000.0);
+        CHECK (e.setWorkerHost (std::make_unique<GraphWorkers> (e, w, false)), "pool installed");
+        const long before = gAllocs.load();
+        gWorkerGuard.store (true);
+        const Out o = mcRenderInstruments (e, frames);
+        gWorkerGuard.store (false);
+        char msg[112];
+        std::snprintf (msg, sizeof msg, "%d workers: instrument fixture bit-identical to the single-thread render", w);
+        CHECK (same (o, ref), msg);
+        std::snprintf (msg, sizeof msg, "%d workers: no allocation with instruments in nodes", w);
+        CHECK (gAllocs.load() == before, msg);
+        CHECK (e.stats().sourceFailures == 0, "no source failures with workers");
+        const McStats s = e.mcStats();
+        CHECK (s.nodesWorkers > 0, "workers rendered nodes (and so instruments)");
+    }
 }
 
 static void testMulticoreParity()
@@ -2052,6 +2112,7 @@ int main (int argc, char** argv)
 #endif
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: a crash still shows how far the run got
     testMulticoreParity();
+    testMulticoreInstruments();
     testMulticoreLateWorkers();
     // DAW-MC2: every fixture below runs single-threaded, then with 1 and 3 graph workers in every engine (offline renders too):
     // the bit-exact references must hold at any worker count.

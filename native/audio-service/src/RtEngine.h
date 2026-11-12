@@ -900,6 +900,12 @@ private:
     std::vector<float> sourceScratch; // optional 128 x4096 samples, allocated at construction only
     std::array<MonoSource*, kMaxTracks * 2> segmentSources {}; // nonowning, graph lifetime pins every entry
     int segmentSourceCount = 0;
+    // DAW-MC2b: per entry, how many tracks of cur+old use it and whether this block's samples are in sourceScratch yet. A source
+    // used by exactly one track is rendered inside that track's node (any thread; only that node touches the entry); shared ones
+    // are rendered serially before the mix. Written by one thread per block, read after the mix's join (happens-before).
+    std::array<uint8_t, kMaxTracks * 2> segmentRefs {};
+    std::array<uint8_t, kMaxTracks * 2> segmentReady {};
+    MonoSourceContext segmentContext {};
     std::atomic<uint64_t> sourceFailures { 0 };
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
@@ -1177,10 +1183,14 @@ private:
 
     // Same context is shared by old/current graphs. Dedup by source identity, NOT
     // parameter slot (a slot can be reused by another tenant). No shared_ptr copies.
+    // DAW-MC2b: sources used by one track only are deferred to that track's node (renderTrack -> renderSegmentSource) when the
+    // block mixes a graph; shared sources (a crossfade's outgoing + current graph) and every source of a block that mixes nothing
+    // (stopped, no graph) render here, serially, exactly once per block as before.
     void prepareMonoSources (int n, int64_t outputSample)
     {
         segmentSourceCount = 0;
         if (sourceOwner == 0) return;
+        segmentContext = MonoSourceContext { outputSample, playhead, rate, playing };
         for (const Graph* g : { cur, old })
         {
             if (g == nullptr) continue;
@@ -1190,19 +1200,43 @@ private:
                 if (source == nullptr) continue;
                 int index = 0;
                 while (index < segmentSourceCount && segmentSources[(size_t) index] != source) ++index;
-                if (index < segmentSourceCount) continue;
+                if (index < segmentSourceCount)
+                {
+                    if (segmentRefs[(size_t) index] < 255) ++segmentRefs[(size_t) index];
+                    continue;
+                }
                 // Controller bounds each graph to64tracks; two graphs fit128entries.
                 if (segmentSourceCount == kMaxTracks * 2) { sourceFailures.fetch_add (1, std::memory_order_relaxed); continue; }
-                segmentSources[(size_t) segmentSourceCount++] = source;
-                float* buffer = sourceScratch.data() + (size_t) index * kMaxBlock;
-                std::fill_n (buffer, n, 0.0f);
-                const MonoSourceContext context { outputSample, playhead, rate, playing };
-                bool ok = source->ownerToken == sourceOwner && source->preparedSampleRate == rate;
-                if (ok) ok = source->renderMono (buffer, n, context);
-                if (ok) for (int i = 0; i < n; ++i) if (! std::isfinite (buffer[i])) { ok = false; break; }
-                if (! ok) { std::fill_n (buffer, n, 0.0f); sourceFailures.fetch_add (1, std::memory_order_relaxed); }
+                segmentSources[(size_t) segmentSourceCount] = source;
+                segmentRefs[(size_t) segmentSourceCount] = 1;
+                segmentReady[(size_t) segmentSourceCount] = 0;
+                ++segmentSourceCount;
             }
         }
+        const bool mixes = playing && cur != nullptr;
+        for (int index = 0; index < segmentSourceCount; ++index)
+            if (! mixes || segmentRefs[(size_t) index] > 1) renderSegmentSource (index, n);
+    }
+
+    // Renders entry `index` into its sourceScratch block once (owner/rate/finite checks, failures counted). Any thread: called
+    // serially, or from the one node whose track is the entry's only user.
+    void renderSegmentSource (int index, int n) noexcept
+    {
+        if (segmentReady[(size_t) index] != 0) return;
+        segmentReady[(size_t) index] = 1;
+        auto* source = segmentSources[(size_t) index];
+        float* buffer = sourceScratch.data() + (size_t) index * kMaxBlock;
+        std::fill_n (buffer, n, 0.0f);
+        bool ok = source->ownerToken == sourceOwner && source->preparedSampleRate == rate;
+        if (ok) ok = source->renderMono (buffer, n, segmentContext);
+        if (ok) for (int i = 0; i < n; ++i) if (! std::isfinite (buffer[i])) { ok = false; break; }
+        if (! ok) { std::fill_n (buffer, n, 0.0f); sourceFailures.fetch_add (1, std::memory_order_relaxed); }
+    }
+
+    // After the mix (audio thread, workers joined): a deferred source no node rendered still advances once (safety net).
+    void finishMonoSources (int n)
+    {
+        for (int index = 0; index < segmentSourceCount; ++index) renderSegmentSource (index, n);
     }
 
     // Audio thread: writes one record for a track's block. Wait-free, no allocation.
@@ -1431,6 +1465,7 @@ private:
                 for (int source = 0; source < segmentSourceCount; ++source)
                     if (segmentSources[(size_t) source] == tr.instrument.get())
                     {
+                        renderSegmentSource (source, n); // DAW-MC2b: a deferred (single-user) source renders in this node
                         std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, mono);
                         break;
                     }
@@ -1669,6 +1704,7 @@ private:
         }
         else
             snapStates (tg);
+        finishMonoSources (n);
         if (old != nullptr)
         {
             fadePos += n;

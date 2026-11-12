@@ -147,6 +147,13 @@ setting field.
    service treats `auto` as 0 (DAW-MC1 condition); explicit numbers take effect. Offline render: same engine, same rule.
 8. **Failure:** pool creation failure or any worker thread refused -> 0 workers (serial path), reported in the device status
    (`workersActive`).
+9. **Instrument sources in nodes (DAW-MC2b):** `prepareMonoSources` only collects the block's unique sources (cur + old graph)
+   and the context. A source used by exactly one track renders inside that track's node (`renderTrack` ->
+   `renderSegmentSource`, on whichever thread claims the node; only that node touches the entry). A source used by both graphs
+   of a crossfade, and every source of a block that mixes nothing (stopped, no graph), renders serially before the mix, once.
+   `finishMonoSources` after the join renders any deferred entry no node reached. Owner/rate/finite checks and
+   `sourceFailures` are unchanged; a graph never holds the same source twice (Controller refuses it). rt_test: 12 stateful
+   instruments, swap keeping 11 and replacing 1, bit-identical at 0/1/3/7 workers, no allocation.
 
 ## 8. Acceptance for 3516 (implementation)
 
