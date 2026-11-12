@@ -147,7 +147,8 @@ function playback(): { s: PlaybackSession } | { error: string } {
         const t = liveSection?.tracks.find((x) => x.id === trackId)
         return samplerFromInstrument(t?.instrument as { [k: string]: unknown } | undefined)
       },
-      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] })
+      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] }),
+      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b: the hosted instrument is the track's source
     }
     live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> }, (message) => {
       void eng.transport({ action: 'stop' }).catch(() => undefined)
@@ -315,7 +316,8 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
   const loaded: number[] = []
   const samplers: SamplerSources = {
     plan: (trackId) => samplerFromInstrument(sec.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
-    loader: createSampleLoader({ pump: c.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] })
+    loader: createSampleLoader({ pump: c.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] }),
+    plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b hosted instrument
   }
   return {
     job: {
@@ -437,7 +439,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const renderLoaded: number[] = []
     const renderSamplers: SamplerSources = {
       plan: (trackId) => samplerFromInstrument(section.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
-      loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] })
+      loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] }),
+      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b hosted instrument
     }
     const r = renderJobs(k.s.service).add({
       ...(instruments ? { instruments, samples: {

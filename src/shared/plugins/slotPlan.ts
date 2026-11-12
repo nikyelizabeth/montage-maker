@@ -7,10 +7,10 @@ import { getStandardLayout } from '../music/channelLayout'
 import { containerNameFor, loadDecision, type ProjectPluginPolicy, type SandboxSubject } from '../sandbox/policy'
 import { negotiateBus } from './busNegotiation'
 import { readChain, slotView, type PluginRef } from './pluginState'
-import { MASTER_CHAIN, MAX_HOSTED_SLOTS, validPluginPath } from './pluginSlotProtocol'
+import { INSTRUMENT_SLOT, MASTER_CHAIN, MAX_HOSTED_SLOTS, validPluginPath } from './pluginSlotProtocol'
 import type { PluginDescription, ScanCache, ScanCacheEntry } from './scan'
 
-/** One project slot the service should run: `chain` = graph track id or "@master", `slot` = service slot index 0..3. */
+/** One project slot the service should run: `chain` = graph track id or "@master", `slot` = service slot index 0..3, or -1 = the track's instrument (DAW-E3b). */
 export interface HostedSlot {
   chain: string
   slot: number
@@ -24,6 +24,9 @@ export interface HostedSlot {
 export interface SlotSkip { chain: string; slotId: string; message: string }
 
 export const HOSTED_LIMIT_NOTICE = `Not running: up to ${MAX_HOSTED_SLOTS} hosted plugins per track for now. Audio passes through this slot.`
+/** DAW-E3b: a track plays one hosted instrument (the first instrument slot of its chain). */
+export const ONE_INSTRUMENT_NOTICE = 'Not running: a track plays one instrument plugin (the first one in its list).'
+export const MASTER_INSTRUMENT_NOTICE = 'Not running: an instrument plugin needs an instrument track, not the master.'
 
 interface SectionLike { tracks?: unknown; master?: unknown }
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -35,7 +38,10 @@ export function installedPlugins(cache: ScanCache): PluginDescription[] {
 
 /**
  * The slots of a music section that start a host: per chain, in list order, slots whose view says `host` (installed,
- * readable, not newer), at most MAX_HOSTED_SLOTS; later ones are listed in `skipped`.
+ * readable, not newer), at most MAX_HOSTED_SLOTS effects; later ones are listed in `skipped`. DAW-E3b: the first INSTRUMENT
+ * slot of a track chain is the track's instrument and runs as service slot -1 (INSTRUMENT_SLOT, its own host, the track's
+ * source); further instrument slots and an instrument slot on the master are skipped with a notice. The project format is
+ * unchanged (an instrument is a `pluginSlots` entry with `plugin.category: 'instrument'`).
  */
 export function hostedSlots(section: SectionLike, installed: readonly PluginDescription[]): { slots: HostedSlot[]; skipped: SlotSkip[] } {
   const slots: HostedSlot[] = []
@@ -47,10 +53,19 @@ export function hostedSlots(section: SectionLike, installed: readonly PluginDesc
     const c = readChain(raw)
     if (c.status !== 'ok') continue
     let n = 0
+    let instrument = false
     for (const r of c.slots) {
       if (r.status !== 'ok' || slotView(r, installed).engine !== 'host') continue
+      const mix = Number.isFinite(r.slot.mix) ? Math.min(1, Math.max(0, r.slot.mix)) : 1
+      if (r.slot.plugin.category === 'instrument') {
+        if (chain === MASTER_CHAIN) { skipped.push({ chain, slotId: r.slot.id, message: MASTER_INSTRUMENT_NOTICE }); continue }
+        if (instrument) { skipped.push({ chain, slotId: r.slot.id, message: ONE_INSTRUMENT_NOTICE }); continue }
+        instrument = true
+        slots.push({ chain, slot: INSTRUMENT_SLOT, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix })
+        continue
+      }
       if (n >= MAX_HOSTED_SLOTS) { skipped.push({ chain, slotId: r.slot.id, message: HOSTED_LIMIT_NOTICE }); continue }
-      slots.push({ chain, slot: n++, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix: Number.isFinite(r.slot.mix) ? Math.min(1, Math.max(0, r.slot.mix)) : 1 })
+      slots.push({ chain, slot: n++, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix })
     }
   }
   return { slots, skipped }
@@ -92,13 +107,14 @@ function entryFor(cache: ScanCache, ref: PluginRef): { entry: ScanCacheEntry; de
 }
 
 /**
- * Launch request for one hosted slot, or the message shown on the slot. Effects only (instruments: 3530c). The engine's
- * insert point is stereo, so the plugin must run as 2.0 (exact or lossless upmix of a stereo bus); anything else is refused.
+ * Launch request for one hosted slot, or the message shown on the slot. The engine's insert point (effects) and an
+ * instrument's track source (DAW-E3b) are stereo, so the plugin must run as 2.0 (exact or lossless upmix of a stereo
+ * bus); anything else is refused, never silently dropped.
  * Codex decision (E3a2): the container name uses size + mtime as the binary identity until the scan cache records a
  * SHA-256 (sandboxed loading is 3530b; today only Trusted plugins load).
  */
 export function planSlot(ref: PluginRef, cache: ScanCache, ctx: SlotPlanContext): SlotPlan {
-  if (ref.category !== 'effect') return { ok: false, message: `${ref.name}: instrument plugins cannot run yet.` }
+  // DAW-E3b: instruments run too (slot -1, the track's source): MIDI in, a stereo main output (no input bus)
   const hit = entryFor(cache, ref)
   if (!hit) {
     const q = cache.entries.find((e) => e.quarantine && e.plugins.some((p) => p.uid === ref.uid))
@@ -114,9 +130,9 @@ export function planSlot(ref: PluginRef, cache: ScanCache, ctx: SlotPlanContext)
   if (!d.load) return { ok: false, message: `${desc.name} is not loaded: ${d.reason}.` }
   const stereo = getStandardLayout('2.0')
   if (!stereo) return { ok: false, message: 'Stereo layout unavailable.' }
-  const bus = negotiateBus(stereo, 'effect', desc.layouts, desc.name)
+  const bus = negotiateBus(stereo, ref.category, desc.layouts, desc.name)
   if (!bus.ok) return { ok: false, message: bus.message }
-  if (bus.pluginChannels !== 2) return { ok: false, message: `${desc.name} runs as ${bus.pluginLayout.name ?? `${bus.pluginChannels} channels`}; only stereo plugins can run on a track for now.` }
+  if (bus.pluginChannels !== 2) return { ok: false, message: `${desc.name} runs as ${bus.pluginLayout.name ?? `${bus.pluginChannels} channels`}; only stereo ${ref.category === 'instrument' ? 'instruments' : 'plugins'} can run on a track for now.` }
   if (!validPluginPath(entry.displayPath)) return { ok: false, message: `${desc.name}: the plugin path is not supported.` }
   if (!UID.test(desc.uid)) return { ok: false, message: `${desc.name}: unsupported plugin id.` }
   const launch: SlotLaunch = {

@@ -44,7 +44,8 @@ test('planSlot: refusals (missing, quarantined, instrument, protected rules, non
   const r = (c: ScanCache, ctx = open, d = ref) => { const p = planSlot(d, c, ctx); return p.ok ? 'ok' : p.message }
   assert.match(r(cache({}, [desc({ uid: 'OTHER' })])), /not installed/)
   assert.match(r(cache({ quarantine: { reason: 'crash', detail: '', at: '' } })), /quarantined/)
-  assert.match(r(cache(), open, { ...ref, category: 'instrument' }), /instrument/)
+  // DAW-E3b: an instrument slot needs an instrument scan record (category is part of the lookup)
+  assert.match(r(cache(), open, { ...ref, category: 'instrument' }), /not installed/)
   assert.match(r(cache(), { ...open, protectedSessionUnlocked: true }), /Trusted plugins are not loaded while a protected profile is unlocked/)
   assert.match(r(cache(), { ...open, protectedProject: true }), /Trusted plugins are not allowed in this protected project/)
   const sandboxed = planSlot(ref, cache({ trustedScan: undefined }), { ...open, protectedProject: true })
@@ -76,6 +77,43 @@ test('relay: add, set on change, remove when gone; 5th slot reported as not runn
   await relay.sync(section([]))
   assert.deepEqual(relay.runningKeys, [])
   assert.equal(svc.sent.filter((r) => r['type'] === 'pluginSlotRemove').length, 1 + 4)
+})
+
+test('DAW-E3b: the first instrument slot of a track runs as slot -1 (stereo out, no input), others and the master are not running', async () => {
+  const inst = desc({ uid: 'INST1', name: 'Stub Instrument', category: 'instrument', layouts: [{ inputs: [], outputs: [2] }] })
+  const c = cache({}, [desc(), inst])
+  const p = planSlot(newSlot('i1', inst).plugin, c, open)
+  assert.ok(p.ok, p.ok ? '' : p.message)
+  const mono = planSlot(newSlot('i1', inst).plugin, cache({}, [{ ...inst, layouts: [{ inputs: [], outputs: [1] }] }]), open)
+  assert.ok(mono.ok ? mono.notice !== null : true, 'a mono instrument is adapted with a notice or refused, never silently')
+  const svc = fakeService()
+  const notices: PluginSlotNotice[] = []
+  const relay = new PluginSlotRelay({ service: svc, hostContext: async () => ({ cache: c, ctx: open }), emit: (n) => notices.push(n) })
+  const sec = { tracks: [{ id: 't1', pluginSlots: [newSlot('i1', inst), newSlot('e1', desc()), newSlot('i2', inst)] }], master: { pluginSlots: [newSlot('im', inst)] } }
+  await relay.sync(sec)
+  const adds = svc.sent.filter((r) => r['type'] === 'pluginSlotAdd')
+  assert.deepEqual(adds.map((r) => [r['track'], r['slot'], r['uid']]), [['t1', -1, 'INST1'], ['t1', 0, 'ABC123']])
+  assert.deepEqual(relay.runningKeys, ['t1#-1', 't1#0'])
+  assert.deepEqual([...relay.instrumentTracks()], ['t1'])
+  assert.ok(notices.some((n) => n.slotId === 'i2' && n.state === 'not-running' && /one instrument plugin/.test(n.message ?? '')))
+  assert.ok(notices.some((n) => n.slotId === 'im' && n.state === 'not-running' && /not the master/.test(n.message ?? '')))
+  // crash of the instrument -> notice naming it; re-enable sends slot -1
+  svc.fire({ track: 't1', slot: -1, epoch: 1, state: 'crashed', reason: 'crashed', latency: 256, crashes: 1, restarts: 0, hostLate: 0, sanitised: 0, forcedBypass: true })
+  assert.ok(notices.some((n) => n.slotId === 'i1' && n.crashed && /Stub Instrument stopped responding/.test(n.message ?? '')))
+  assert.equal(await relay.reenable('t1', 'i1'), true)
+  assert.deepEqual(svc.sent.at(-1), { type: 'pluginSlotSet', track: 't1', slot: -1, bypass: false })
+  await relay.sync({ tracks: [{ id: 't1', pluginSlots: [newSlot('e1', desc())] }], master: {} })
+  assert.deepEqual([...relay.instrumentTracks()], [])
+})
+
+test('DAW-E3b: attachSamplers sends a hosted-instrument track as plugin: true (no voice, no sampler)', async () => {
+  const { attachSamplers } = await import('../src/main/instrumentLive')
+  const loaded: number[] = []
+  const r = await attachSamplers([{ id: 't1', track: 1, voice: undefined }, { id: 't2', track: 2 }], {
+    plan: () => null, loader: { load: async () => ({ ok: false, error: 'x' }), unload: async () => {} }, plugin: (id) => id === 't1',
+  }, loaded)
+  assert.ok(r.ok)
+  assert.deepEqual(r.ok && r.tracks, [{ id: 't1', track: 1, plugin: true }, { id: 't2', track: 2 }])
 })
 
 test('relay: events -> notices (crash toast once), stale epoch ignored, re-enable, resync after restart, no host context = nothing runs', async () => {

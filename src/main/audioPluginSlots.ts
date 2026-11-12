@@ -5,7 +5,7 @@
  * service's `pluginSlot` events into slot notices for the renderer (only ids, plugin names and fixed texts; no paths).
  * Electron-free; works with any AudioService. One instance per playback session (the main window's music session).
  */
-import { validatePluginSlotEvent, type PluginSlotState } from '../shared/plugins/pluginSlotProtocol'
+import { INSTRUMENT_SLOT, validatePluginSlotEvent, type PluginSlotState } from '../shared/plugins/pluginSlotProtocol'
 import { hostedSlots, installedPlugins, planSlot, slotStateText, type HostedSlot, type SlotPlanContext } from '../shared/plugins/slotPlan'
 import type { ScanCache } from '../shared/plugins/scan'
 import type { AudioService } from './audioService'
@@ -61,6 +61,16 @@ export class PluginSlotRelay {
 
   /** Slots the service runs now (tests, diagnostics). */
   get runningKeys(): string[] { return [...this.running.keys()].sort() }
+
+  /**
+   * DAW-E3b: graph track ids whose hosted instrument (slot -1) the service runs. The live instrument route and the render
+   * job send those tracks as `plugin: true` (the plugin is the track's source instead of the built-in synth).
+   */
+  instrumentTracks(): Set<string> {
+    const out = new Set<string>()
+    for (const k of this.running.keys()) { const [chain, slot] = splitKey(k); if (slot === INSTRUMENT_SLOT) out.add(chain) }
+    return out
+  }
 
   /** Brings the service's slots in line with `section`. Calls run one after the other. */
   sync(section: SectionLike): Promise<void> {
