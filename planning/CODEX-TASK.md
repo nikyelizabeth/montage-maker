@@ -1,9 +1,8 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: 15f8c8d4 1.6.11 plugins: FIX-UIREVIEW-DAW-E3b instrument picker (cp1-7)
-Output: 15f8c8d4
-Done: cp1 (M1), cp2 (M2), cp3 (M3), cp4 (L1-L4), cp5 (7 theme shots; crash state untested, 3530ca), cp6 (typecheck, tests, full npm test, build), cp7 (review queue/3530c1b)
-Next action: none (task done); next is review 3530c1b.
-Failing: harness:instrument 6 pre-existing checks (host launch-failed in-app, 3530ca); no unit test failures
+Last commit: a7f3aff0 FIX-UIREVIEW-DAW-E3b-instruments-midi: STATE + Output sha 15f8c8d4 (claude-opus)
+Done: 1, 2, 3, 4 (report planning/reports/UIREVIEW-FIX-DAW-E3b-instruments-midi.md, verdict PASS 0 high/0 medium/5 low)
+Next action: none (task done; low polish items listed in the report under "For queue-hold")
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
@@ -11,31 +10,32 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-UIREVIEW-DAW-E3b-instruments-midi
+Id: UIREVIEW-FIX-DAW-E3b-instruments-midi
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: UIREVIEW-DAW-E3b-instruments-midi
-Owns: src/renderer/src/components/music/PluginSlotsDialog.tsx, src/shared/plugins/slotPlan.ts (texts only), docs/help/music/plugins.md, src/shared/commands.ts (music.insertPlugin description text only), planning/app/checks/daw-e3b-instrument.mjs, planning/reports/FIX-UIREVIEW-DAW-E3b-instruments-midi.md, planning/queue (one review file only)
-Must-not-touch: native/, src/main/, project format, planning/reports/fidelity/SIGNOFF.md, any baseline
+Depends: FIX-UIREVIEW-DAW-E3b-instruments-midi
+Owns: planning/reports/UIREVIEW-FIX-DAW-E3b-instruments-midi.md, planning/reports/fidelity (review images only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, planning/queue (review-loop cap: no further fix task)
 
 # Goal
-Fix the findings of planning/reports/UIREVIEW-DAW-E3b-instruments-midi.md (read it first) in the "Plugins on <track>" dialog on an instrument track. Text/state display only; no engine or protocol change.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this fix; review it strictly and independently. Screen: Music Studio mixer strip -> "Plugins on <track>" dialog on an instrument track (instrument picker, DAW-E3b), after the fix round FIX-UIREVIEW-DAW-E3b-instruments-midi.
+Targets (no board exists for this dialog, Flexible tier): planning/reports/UIREVIEW-DAW-E3b-instruments-midi.md (the findings M1-M4, L1-L4 to verify), planning/app/shots/daw-e3a2-slot-ready-1366x768.png (same dialog, effects), planning/designs/concept/MixerV2.png (tokens/typography).
+Evidence: planning/app/shots/daw-e3b-fix-dialog-<theme>-1366x768.png for mirage, studio, hardware, light, gray, pink, hc (shot by `npm run harness:instrument`), and planning/reports/FIX-UIREVIEW-DAW-E3b-instruments-midi.md. If a needed shot is missing, re-run `npm run harness:instrument` (needs npm run build).
 
-## Platform fit
-Reuses: shared Dialog, Select, Slider, Button, Badge/Chip, Notice. Registers: nothing new (music.insertPlugin description text only). Specialised: instrument slot rows. Tests: existing PluginSlotsDialog / slotPlan tests updated for texts. New shared pattern: no.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike controls with different behaviour; priority tier; unclear labels/tooltips; Ctrl K access (music.insertPlugin description); 1366x768 usability; keyboard/focus (initial focus now lands on the "Instrument" group toggle); honest UI (no "Playing" while silent, no raw codes); all 7 themes readable (rule 2026-11-09 15:03).
 
 ## Checkpoints
-1. M1: the Instrument select value text follows the RUNTIME slot state, not the scan status. Running: "<name>" (e.g. "Current: <name>"); refused/crashed/not running: "<name> (not running)". Never "Playing" while the track is silent. Done when: a unit test (or harness assertion) shows a refused instrument slot never yields a label containing "Playing".
-2. M2: refusal reasons are shown in plain words (map service reason codes such as launch-failed, timeout, quarantined to short sentences, e.g. "The plugin host could not start."); raw codes only in the tooltip/diagnostics. Done when: the dialog text for launch-failed contains no "launch-failed" (test on the mapping in slotPlan.ts texts).
-3. M3: make the two selects distinguishable: label "Instrument" stays; rename "Insert plugin..." to "Add effect" (no ellipsis on a select), and give the instrument row its own lead-in (e.g. section heading "Instrument" above the slot + picker, "Effects" above inserts). Done when: re-shot dialog shows two clearly labelled groups.
-4. L1: when the instrument slot is not processing, the Level slider is shown in the not-processing style (dimmed, still operable; value kept). L3: "Instrument" tag uses the shared Badge/Chip. L4: music.insertPlugin description mentions choosing an instrument. L2: help page music/plugins.md explains Level (instrument) vs Dry/wet (effect).
-5. M4 evidence: extend planning/app/checks/daw-e3b-instrument.mjs (or a review copy) to shoot the dialog with an instrument slot in all 7 themes (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768, plus the crash + Re-enable state if 3530ca has landed (sandboxed host starts); if not, record crash state as untested. Done when: you Read the shots yourself (at least Mirage, Light, High contrast, Pink) and list the differences vs the review table as fixed / MISSING-with-reason in the report.
-6. typecheck + the relevant test files; full npm test before the last commit (CSS/text change rule). Commit, report, CODEX-LOG line, Status done.
-7. Queue the follow-up review planning/queue/3530c1b-UIREVIEW-FIX-DAW-E3b-instruments-midi.md (Opus, template planning/templates/UIREVIEW-TEMPLATE.md). Review-loop cap: this is the only fix round; remaining differences after 3530c1b go to queue-hold.
+1. Read EVERY evidence shot yourself (all 7 themes) and the previous review. Done when: the report lists each shot read.
+2. Write planning/reports/UIREVIEW-FIX-DAW-E3b-instruments-midi.md: verdict PASS or FAIL, a table element | expected | app | difference | severity, one row per previous finding (M1-M4, L1-L4) marked fixed / not fixed / untested, plus any new difference. Done when: the file exists with the verdict and table.
+3. Review-loop cap (CURRENT-RULES 2026-11-10 04:20): this is the second review of this screen. Do NOT queue a fix task. Remaining high/medium differences go to the report under "For queue-hold (visual polish v5)" with the exact change wanted; the manager moves them.
+4. Commit the report (git add -f), CODEX-LOG line, Status: done.
 
-## Manager decisions (made by the reviewer, take as given)
-- "Level" stays for instruments (no dry signal); no change of the slider itself.
-- Do not hide the Level slider on a non-running slot (value is stored); dim it only.
-- No new Ctrl K command for the instrument picker in this round; description text only.
-- If 3530ca is not done, the crash/Re-enable shot is untested, not a blocker for this fix.
+## Known untested (from the fix round, not a finding of the fix)
+- Crash notice + Re-enable state of an INSTRUMENT slot: the sandboxed/trusted host does not start in-app (launch-failed, queue/3530ca-DAW-E3d-sandboxed-slot-staging.md not done yet). Mark untested, not FAIL.
+- Raw reason code in a tooltip/diagnostics: the reason does not reach the renderer and src/main was Must-not-touch for the fix; the user text now has plain words only.
+
+## Manager decisions
+- "Level" stays for instruments (no dry signal); the slider is dimmed (not hidden) while the slot does not process.
+- Select label "Instrument" stays; the effect select is "Add effect"; groups "Instrument" / "Effects" use the shared Section component (only on instrument tracks; audio tracks and the master keep the E3a2 layout).
+- No new Ctrl K command for the instrument picker; description text only.
