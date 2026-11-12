@@ -1572,8 +1572,13 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       return newWindow(r.url)
     }
     // Private Browsing: a window with its own in-memory session. The toggle opens one from a normal window and closes (wipes) it from a private one.
-    case 'newPrivateWindow':
-      return newWindow(d.prefs.homepage, { private: true })
+    case 'newPrivateWindow': {
+      // Optional `text`: a bookmark's address opens in the new private window (default: the homepage).
+      const typed = str(p['text'])
+      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
+      if (!r.ok) return r
+      return newWindow(r.url, { private: true })
+    }
     case 'togglePrivate': {
       if (!isPrivateWin(win)) return newWindow(d.prefs.homepage, { private: true })
       for (const t of tabsOf(win)) closeTab(t.id)

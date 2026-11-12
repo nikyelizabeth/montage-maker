@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { barBookmarks, barFit, listOnlyBookmarks, showBookmarkPreviews, siteOf, type Bookmark } from '../../../shared/browser'
 import { ContextMenu } from './ContextMenu'
+import { bookmarkMenuItems, type BookmarkMenuVariant } from './bookmarkMenu'
 import { Button } from '../ui'
 import type { MenuItem } from './Menu'
 import {
@@ -143,26 +144,41 @@ export function BookmarksBar({
     { label: 'From computer', onSelect: () => void pickBookmarkCustomImage(b.id, 'computer') },
     { label: 'Reset to site icon', onSelect: () => void resetBookmarkCustomImage(b.id) }
   ]
-  const itemsFor = (b: Bookmark): MenuItem[] => [
-    { label: 'Open', onSelect: () => onOpen(b.url) },
-    { label: 'Open in new tab', onSelect: () => onNewTab(b.url) },
-    { label: 'Rename…', onSelect: () => startRename(b) },
-    { label: 'Edit…', onSelect: () => onEdit(b.id) },
-    { label: 'Change image…', items: imageItems(b) },
-    { label: 'Add to Home', onSelect: () => addToHome(b) },
-    { label: 'Move to bookmarks list only', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: false } }) },
-    { label: 'Delete', onSelect: () => void act('bookmarkRemove', { id: b.id }) }
-  ]
-  const panelItems = (list: Bookmark[]): MenuItem[] =>
-    list.map((b) => ({
-      label: b.title,
-      onSelect: () => onOpen(b.url),
-      items: [
-        { label: 'Rename…', onSelect: () => startRename(b) },
-        { label: 'Change image…', items: imageItems(b) },
-        { label: 'Add to Home', onSelect: () => addToHome(b) }
-      ]
-    }))
+  const itemsFor = (b: Bookmark, variant: BookmarkMenuVariant = 'bar'): MenuItem[] =>
+    bookmarkMenuItems(b, variant, {
+      open: onOpen,
+      openInNewTab: onNewTab,
+      openInNewWindow: (url) => void act('newWindow', { text: url }),
+      openInPrivateWindow: (url) => void act('newPrivateWindow', { text: url }),
+      rename: startRename,
+      edit: onEdit,
+      imageItems,
+      addToHome,
+      setShowOnBar: (id, show) => void act('bookmarkEdit', { id, patch: { showOnBar: show } }),
+      remove: (id) => void act('bookmarkRemove', { id })
+    })
+  // A plain row per bookmark (a click opens it in the current tab); right-click gives the shared bookmark menu (see the effect below).
+  const panelItems = (list: Bookmark[]): MenuItem[] => list.map((b) => ({ label: b.title, onSelect: () => onOpen(b.url) }))
+  const panelList = useRef<Bookmark[]>([])
+  const openPanel = (x: number, y: number, list: Bookmark[]): void => {
+    panelList.current = list
+    setMenu({ x, y, items: panelItems(list), overlayKind: 'bookmarks-panel' })
+  }
+  const panelOpen = menu?.overlayKind === 'bookmarks-panel'
+  useEffect(() => {
+    if (!panelOpen) return
+    const onCtx = (e: MouseEvent): void => {
+      const row = (e.target as HTMLElement | null)?.closest<HTMLElement>('.menu-row[data-i]')
+      const b = row ? panelList.current[Number(row.dataset['i'])] : undefined
+      if (!b) return
+      e.preventDefault()
+      e.stopPropagation()
+      setMenu({ x: e.clientX, y: e.clientY, items: itemsFor(b, 'all') })
+    }
+    document.addEventListener('contextmenu', onCtx, true)
+    return () => document.removeEventListener('contextmenu', onCtx, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelOpen])
   const button = (b: Bookmark, live: boolean): React.JSX.Element =>
     renaming?.id === b.id ? (
       <form
@@ -255,7 +271,7 @@ export function BookmarksBar({
           title="More bookmarks"
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
-            setMenu({ x: r.left, y: r.bottom, items: panelItems(more), overlayKind: 'bookmarks-panel' })
+            openPanel(r.left, r.bottom, more)
           }}
         >
           »
@@ -270,7 +286,7 @@ export function BookmarksBar({
           title={rest.length > 0 ? 'Bookmarks that are not on the bar' : 'All bookmarks'}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect()
-            setMenu({ x: r.left, y: r.bottom, items: panelItems(allMenu), overlayKind: 'bookmarks-panel' })
+            openPanel(r.left, r.bottom, allMenu)
           }}
         >
           <span className="bm-title">All bookmarks ▾</span>
