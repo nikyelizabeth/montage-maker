@@ -13,7 +13,7 @@ export function expectedServiceFiles(platform) {
     return ['audio-service/mm-audio-service.exe', 'audio-service/mm-plugin-scanner.exe', 'audio-service/mm-plugin-host.exe']
   }
   // Linux also ships the self-built FFmpeg (owner option A: same pinned source, GPL corresponding-source archive).
-  if (platform === 'linux') return ['audio-service/mm-audio-service', 'ffmpeg/ffmpeg', 'ffmpeg/ffprobe']
+  if (platform === 'linux' || platform === 'darwin') return ['audio-service/mm-audio-service', 'ffmpeg/ffmpeg', 'ffmpeg/ffprobe']
   throw new Error(`unsupported platform: ${platform}`)
 }
 
@@ -36,8 +36,8 @@ export function checkPackagedService(platform, resourcesDir, fsApi = { existsSyn
     const full = path.join(resourcesDir, rel)
     if (!fsApi.existsSync(full)) problems.push(`missing ${rel}`)
     else if (fsApi.statSync(full).size === 0) problems.push(`empty ${rel}`)
-    else if (platform === 'linux' && (fsApi.statSync(full).mode & 0o111) === 0) problems.push(`not executable ${rel}`)
-    else if (platform === 'linux' && rel.startsWith('ffmpeg/') && !/montage-mirage/i.test(versionOf(full))) {
+    else if (platform !== 'win32' && (fsApi.statSync(full).mode & 0o111) === 0) problems.push(`not executable ${rel}`)
+    else if (platform !== 'win32' && rel.startsWith('ffmpeg/') && !/montage-mirage/i.test(versionOf(full))) {
       problems.push(`${rel} -version lacks 'montage-mirage' (not the self-built FFmpeg)`)
     }
   }

@@ -81,7 +81,8 @@ test('packaged-service check is platform-aware', () => {
   const linuxFiles = ['audio-service/mm-audio-service', 'ffmpeg/ffmpeg', 'ffmpeg/ffprobe']
   assert.deepEqual(expectedServiceFiles('linux'), linuxFiles)
   assert.equal(expectedServiceFiles('win32').length, 3)
-  assert.throws(() => expectedServiceFiles('darwin'))
+  assert.deepEqual(expectedServiceFiles('darwin'), linuxFiles)
+  assert.throws(() => expectedServiceFiles('freebsd'))
   const fsOk = { existsSync: () => true, statSync: () => ({ size: 10, mode: 0o755 }) }
   const fsNoExec = { existsSync: () => true, statSync: () => ({ size: 10, mode: 0o644 }) }
   const fsMissing = { existsSync: () => false, statSync: () => ({ size: 0, mode: 0 }) }
@@ -102,6 +103,31 @@ test('packaged-service check: FFmpeg missing or not the self-build fails (stub r
   assert.equal(problems.length, 2)
   assert.ok(problems.every((p: string) => p.includes("lacks 'montage-mirage'")))
   assert.equal(checkPackagedService('linux', '/r', fsAll, () => '').length, 2) // cannot run = fail
+})
+
+test('macOS: unsigned build only notifies; a signed build auto-updates', () => {
+  assert.equal(installKind('darwin', {}), 'mac-unsigned')
+  assert.equal(installKind('darwin', {}, '', true), 'installer')
+  assert.equal(updateNoticeOnly('mac-unsigned'), true)
+  assert.equal(updateNoticeOnly(installKind('darwin', {}, '', true)), false)
+})
+
+test('macOS build config: dmg + zip arm64/x64, hardened runtime, entitlements, mic string, service shipped', () => {
+  const mac = JSON.parse(readFileSync('package.json', 'utf8')).build.mac
+  assert.deepEqual(mac.target.map((t: { target: string }) => t.target), ['dmg', 'zip'])
+  for (const t of mac.target) assert.deepEqual(t.arch, ['arm64', 'x64'])
+  assert.equal(mac.hardenedRuntime, true)
+  assert.ok(mac.extendInfo.NSMicrophoneUsageDescription)
+  assert.match(readFileSync(mac.entitlements, 'utf8'), /device\.audio-input/)
+  assert.ok(mac.extraResources.some((r: { to: string }) => r.to === 'audio-service/mm-audio-service'))
+  assert.ok(!('identity' in mac) && !('notarize' in mac), 'signing stays driven by secrets, not config')
+})
+
+test('release-platforms macos job: off unless MAC_CI_ENABLED, unsigned unless secrets, never publishes', () => {
+  const y = readFileSync('.github/workflows/release-platforms.yml', 'utf8')
+  assert.match(y, /vars\.MAC_CI_ENABLED == 'true'/)
+  assert.match(y, /CSC_IDENTITY_AUTO_DISCOVERY=false/)
+  assert.match(y, /latest-mac\.yml/)
 })
 
 test('release-platforms workflow: uploads only to the same release and is a dry run by default', () => {

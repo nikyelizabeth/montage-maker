@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
 // electron-updater is CJS; default import keeps Node test runners and the Electron bundle happy.
@@ -179,6 +179,11 @@ function makeUpdater(): UpdaterLike & FeedConfigurable {
   return u as unknown as UpdaterLike & FeedConfigurable
 }
 
+/** True when CI signed + notarized this mac build (it packs `out/mac-signed`); unsigned builds only show a notice. */
+function macBuildSigned(): boolean {
+  return process.platform === 'darwin' && existsSync(path.join(app.getAppPath(), 'out', 'mac-signed'))
+}
+
 let checker: UpdateChecker | null = null
 let timer: NodeJS.Timeout | null = null
 
@@ -225,7 +230,7 @@ export function initUpdates(h: UpdateHooks): UpdateChecker {
     build: CHANNEL,
     version: app.getVersion(),
     packaged: app.isPackaged,
-    noticeOnly: app.isPackaged && updateNoticeOnly(installKind(process.platform, process.env, process.execPath)),
+    noticeOnly: app.isPackaged && updateNoticeOnly(installKind(process.platform, process.env, process.execPath, macBuildSigned())),
     updater: ensureUpdater,
     loadPrefs: async () => (isEncrypted() && !getDataKey() ? null : cleanPrefs(await readAppJson('updates').catch(() => null))),
     savePrefs: (p) => writeAppJson('updates', p),

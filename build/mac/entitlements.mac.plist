@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened-runtime entitlements (PQ-5). Used for signing only when CSC_LINK/APPLE_ID secrets exist; harmless unsigned. -->
+<plist version="1.0">
+  <dict>
+    <!-- Electron/V8 JIT -->
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <!-- Native audio service and (later) third-party plugins are not signed by us -->
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <!-- Audio input (recording) and camera (Live Studio, later) -->
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
+    <key>com.apple.security.device.camera</key>
+    <true/>
+  </dict>
+</plist>

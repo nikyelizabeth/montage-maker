@@ -167,15 +167,25 @@ export interface InstallResult {
  * A Linux .deb is owned by the system package manager, so it only shows a notice with a link to the download page.
  * `APPIMAGE` is set by the AppImage runtime; a .deb installs under /opt/<productName>/.
  */
-export type InstallKind = 'installer' | 'appimage' | 'deb' | 'linux-unpacked'
-export function installKind(platform: string, env: Record<string, string | undefined>, execPath = ''): InstallKind {
+export type InstallKind = 'installer' | 'appimage' | 'deb' | 'linux-unpacked' | 'mac-unsigned'
+/**
+ * `macSigned` is true only for a build signed + notarized in CI (marker file packed by release-platforms.yml); an unsigned
+ * mac build cannot use Squirrel.Mac, so it only shows an "update available" notice and the download link.
+ */
+export function installKind(
+  platform: string,
+  env: Record<string, string | undefined>,
+  execPath = '',
+  macSigned = false
+): InstallKind {
+  if (platform === 'darwin') return macSigned ? 'installer' : 'mac-unsigned'
   if (platform !== 'linux') return 'installer'
   if (env['APPIMAGE']) return 'appimage'
   if (execPath.startsWith('/opt/Montage Maker/')) return 'deb'
   return 'linux-unpacked'
 }
 /** True when the app may only tell the user about an update (no in-app download or install). */
-export const updateNoticeOnly = (kind: InstallKind): boolean => kind === 'deb' || kind === 'linux-unpacked'
+export const updateNoticeOnly = (kind: InstallKind): boolean => kind === 'deb' || kind === 'linux-unpacked' || kind === 'mac-unsigned'
 
 /** What the About / Updates area shows. */
 export interface UpdatesView {

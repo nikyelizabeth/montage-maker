@@ -68,6 +68,14 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(mm_audio_service PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 
+# macOS (PQ-5): JUCE's CoreAudio/CoreMIDI back ends are on by default; link the system frameworks they need.
+# Not yet built or run on a Mac from this repo (CI job `macos` in release-platforms.yml is the first run).
+if(APPLE)
+    target_compile_definitions(mm_audio_service PRIVATE JUCE_COREAUDIO=1 JUCE_COREMIDI=1)
+    find_package(Threads REQUIRED)
+    target_link_libraries(mm_audio_service PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
 # Real-time core tests: plain C++17, no JUCE, no device (fixed clock). Run: build/Release/mm-rt-test.exe [soak <seconds>]
 add_executable(mm_rt_test test/rt_test.cpp)
 target_include_directories(mm_rt_test PRIVATE src)

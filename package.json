@@ -149,7 +149,46 @@
     },
     "mac": {
       "icon": "build/icon.png",
-      "category": "public.app-category.video"
+      "category": "public.app-category.video",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Montage-Maker-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/mac/entitlements.mac.plist",
+      "entitlementsInherit": "build/mac/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Montage Mirage uses the microphone to record audio into your projects.",
+        "NSCameraUsageDescription": "Montage Mirage uses the camera for recording and live features."
+      },
+      "extraResources": [
+        {
+          "from": "native/audio-service/build/Release/mm-audio-service",
+          "to": "audio-service/mm-audio-service"
+        },
+        {
+          "from": "vendor/ffmpeg-mac",
+          "to": "ffmpeg",
+          "filter": ["ffmpeg", "ffprobe"]
+        }
+      ]
+    },
+    "dmg": {
+      "artifactName": "Montage-Maker-${version}-mac-${arch}.${ext}"
     },
     "linux": {
       "icon": "build/icon.png",
