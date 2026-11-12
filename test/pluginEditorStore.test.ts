@@ -2,7 +2,7 @@
 // main's list is untrusted (checked field by field), which editor a command acts on, and the names the dock list shows.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyEditorList, editorKeyOf, editorNames, editorOf, editorTarget, type EditorEntry } from '../src/renderer/src/store/plugins'
+import { EDITOR_LIST_TIPS, EDITOR_NO_TARGET, EDITOR_REFUSAL, applyEditorList, editorKeyOf, editorNames, editorOf, editorTarget, editorToggle, focusedSlot, runEditorCommand, type EditorEntry } from '../src/renderer/src/store/plugins'
 import { COMMANDS } from '../src/shared/commands'
 
 test('editor list from main: keys parsed, unknown states / bad keys dropped; which editor a command acts on', () => {
@@ -40,6 +40,29 @@ test('dock list names: plugin from the slot, track name, "Master"; unknown -> ge
   assert.equal(typeof n.plugin, 'string')
   assert.deepEqual(editorNames(section, { chain: '@master', slotId: 'zz' }), { plugin: 'Plugin', track: 'Master' })
   assert.deepEqual(editorNames(section, { chain: 'gone', slotId: 'zz' }), { plugin: 'Plugin', track: 'Track' })
+})
+
+test('FIX-DAW-E5a M2: the Editor button is a toggle (shown -> pressed, docks; docked/closed -> shows)', () => {
+  const shown = editorToggle('detached', 'Comp', 'Vox')
+  assert.deepEqual(shown, { action: 'dock', pressed: true, title: 'Dock the plugin editor window (the plugin keeps running)', label: 'Dock Comp editor on Vox' })
+  for (const st of ['parked', undefined] as const) {
+    assert.deepEqual(editorToggle(st, 'Comp', 'Vox'), { action: 'show', pressed: false, title: 'Show the plugin editor window', label: 'Show Comp editor on Vox' }, String(st))
+  }
+})
+
+test('FIX-DAW-E5a L2/L3/L4: list tooltips, plain not-running text, Ctrl K with nothing to act on tells the user', () => {
+  assert.equal(EDITOR_REFUSAL['not-running'], 'The plugin is not running, so its editor cannot open. Play the song, then try again.')
+  assert.ok(!/sync/i.test(EDITOR_REFUSAL['not-running']!))
+  assert.deepEqual(EDITOR_LIST_TIPS, {
+    dock: 'Hide the window and keep it in this list; the plugin keeps running',
+    show: 'Show the plugin editor window',
+    close: 'Close the window; the plugin keeps running',
+  })
+  applyEditorList({ list: [] })
+  assert.equal(focusedSlot(), null)
+  const said: string[] = []
+  for (const cmd of ['show', 'dock', 'close'] as const) runEditorCommand(cmd, (t) => void said.push(t))
+  assert.deepEqual(said, ["Open a track's Plugins dialog and pick a plugin first.", EDITOR_NO_TARGET.dock, EDITOR_NO_TARGET.close])
 })
 
 test('the three editor commands are in the registry (Ctrl K), music scope, no shortcut taken', () => {

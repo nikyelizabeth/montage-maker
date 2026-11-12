@@ -1,5 +1,5 @@
 import type { MusicSection } from '../../../../shared/music/model'
-import { closeEditor, dockEditor, editorNames, editorsAvailable, showEditor, useEditors } from '../../store/plugins'
+import { EDITOR_LIST_TIPS, closeEditor, dockEditor, editorNames, editorsAvailable, showEditor, useEditors } from '../../store/plugins'
 import { Badge, Button, ListRow, Section } from '../../ui'
 import './pluginEditors.css'
 
@@ -24,9 +24,9 @@ export function PluginEditorsList({ section }: { section: MusicSection }): React
                   <span className="mu-editors-track">{n.track}</span>
                   {e.state === 'parked' ? <Badge>Docked</Badge> : null}
                   {e.state === 'parked'
-                    ? <Button data-testid="plugin-editor-show" aria-label={`Show ${n.plugin} editor on ${n.track}`} onClick={() => void showEditor(e.chain, e.slotId)}>Show</Button>
-                    : <Button data-testid="plugin-editor-dock" aria-label={`Dock ${n.plugin} editor on ${n.track}`} onClick={() => void dockEditor(e.key)}>Dock</Button>}
-                  <Button data-testid="plugin-editor-close" aria-label={`Close ${n.plugin} editor on ${n.track}`} onClick={() => void closeEditor(e.key)}>Close</Button>
+                    ? <Button data-testid="plugin-editor-show" aria-label={`Show ${n.plugin} editor on ${n.track}`} title={EDITOR_LIST_TIPS.show} onClick={() => void showEditor(e.chain, e.slotId)}>Show</Button>
+                    : <Button data-testid="plugin-editor-dock" aria-label={`Dock ${n.plugin} editor on ${n.track}`} title={EDITOR_LIST_TIPS.dock} onClick={() => void dockEditor(e.key)}>Dock</Button>}
+                  <Button data-testid="plugin-editor-close" aria-label={`Close ${n.plugin} editor on ${n.track}`} title={EDITOR_LIST_TIPS.close} onClick={() => void closeEditor(e.key)}>Close</Button>
                 </ListRow>
                 {notice?.key === e.key ? <p className="mu-plugslot-note" role="status">{notice.message}</p> : null}
               </li>

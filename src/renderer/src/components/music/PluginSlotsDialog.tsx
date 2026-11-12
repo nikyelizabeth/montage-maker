@@ -5,7 +5,7 @@ import type { PluginDescription, PluginRow } from '../../../../shared/plugins/sc
 import { MAX_HOSTED_SLOTS } from '../../../../shared/plugins/pluginSlotProtocol'
 import { SLOT_ACTION_LABEL, installedFromRows, runSlotAction, unreadableSlotHeading } from '../../../../shared/plugins/slotActions'
 import { musicCommand } from '../../store/musicEdits'
-import { clearSlotActionRequest, editorKeyOf, editorOf, editorsAvailable, pluginService, setFocusedSlot, setInstalledPlugins, showEditor, useChainRuntime, useEditors, useSlotActionRequest } from '../../store/plugins'
+import { clearSlotActionRequest, dockEditor, editorKeyOf, editorOf, editorToggle, editorsAvailable, pluginService, setFocusedSlot, setInstalledPlugins, showEditor, useChainRuntime, useEditors, useSlotActionRequest } from '../../store/plugins'
 import { instrumentPickerLabel } from '../../../../shared/plugins/slotPlan'
 import { Badge, Button, ContextMenu, Dialog, Notice, Section, Select, Slider } from '../../ui'
 import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type SlotPanel } from './PluginSlotSettings'
@@ -123,11 +123,16 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                   {inst ? <span data-testid="plugin-slot-kind"><Badge tone="accent">Instrument</Badge></span> : null}
                   {processing && rt && rt.latency > 0 ? <span className="mu-plugslot-lat" title="Added latency (samples)">{rt.latency} smp</span> : null}
                   {/* DAW-E5a: the plugin's own editor window (host-owned); refused truthfully when the plugin does not run */}
-                  {view?.engine === 'host' && editorsAvailable() ? (
-                    <Button data-testid="plugin-slot-editor" selected={editorOf(chain, s.id)?.state === 'detached'} disabled={over || down}
-                      aria-label={`Show ${s.plugin.name} editor on ${name}`} title={over || down ? 'The plugin is not running, so its editor cannot open' : 'Show the plugin editor window'}
-                      onClick={() => { setFocusedSlot(chain, s.id); void showEditor(chain, s.id) }}>Editor</Button>
-                  ) : null}
+                  {/* FIX-DAW-E5a M2: a real toggle, shown (pressed) -> dock, docked/closed -> show */}
+                  {view?.engine === 'host' && editorsAvailable() ? (() => {
+                    const ed = editorOf(chain, s.id)
+                    const tg = editorToggle(ed?.state, s.plugin.name, name)
+                    return (
+                      <Button data-testid="plugin-slot-editor" selected={tg.pressed} disabled={over || down}
+                        aria-label={tg.label} title={over || down ? 'The plugin is not running, so its editor cannot open' : tg.title}
+                        onClick={() => { setFocusedSlot(chain, s.id); if (tg.action === 'dock' && ed) void dockEditor(ed.key); else void showEditor(chain, s.id) }}>Editor</Button>
+                    )
+                  })() : null}
                   {view ? <SlotMenu chain={chain} slot={s} view={view} track={name} /> : null}
                   <Button aria-label={`Remove ${s.plugin.name}`} data-testid="plugin-slot-remove" onClick={() => send(list.filter((x) => (x as PluginSlot)?.id !== s.id), `Remove ${s.plugin.name}`)}>Remove</Button>
                 </div>

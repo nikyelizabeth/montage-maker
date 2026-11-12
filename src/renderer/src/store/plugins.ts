@@ -345,7 +345,7 @@ export function editorNames(section: { tracks: readonly { id: string; name?: str
 
 /** Plain words for main's refusal reasons (truthful: what happened, what to do). */
 export const EDITOR_REFUSAL: Record<string, string> = {
-  'not-running': 'The plugin is not running, so its editor cannot open. Play or sync the song first.',
+  'not-running': 'The plugin is not running, so its editor cannot open. Play the song, then try again.',
   'no-project': 'Open a project first.',
   'music-studio-off': 'Music Studio is not enabled in this build.',
   locked: 'Montage Maker is locked.',
@@ -396,12 +396,45 @@ export function useEditorProject(): void {
   useEffect(() => { if (!isViewWindow()) setEditorProject(filePath) }, [filePath])
 }
 
+/**
+ * FIX-DAW-E5a M2: what the slot row's Editor button does now. Shown (detached) -> it docks the window (button pressed);
+ * docked or closed -> it shows it. Exported for tests.
+ */
+export function editorToggle(state: EditorEntry['state'] | undefined, pluginName: string, trackName: string): { action: 'show' | 'dock'; pressed: boolean; title: string; label: string } {
+  return state === 'detached'
+    ? { action: 'dock', pressed: true, title: 'Dock the plugin editor window (the plugin keeps running)', label: `Dock ${pluginName} editor on ${trackName}` }
+    : { action: 'show', pressed: false, title: 'Show the plugin editor window', label: `Show ${pluginName} editor on ${trackName}` }
+}
+
+/** FIX-DAW-E5a L2: tooltips of the Plugin editors list buttons ("Dock" stays, spec section 15; the tooltip explains it). */
+export const EDITOR_LIST_TIPS = {
+  dock: 'Hide the window and keep it in this list; the plugin keeps running',
+  show: 'Show the plugin editor window',
+  close: 'Close the window; the plugin keeps running'
+} as const
+
+/** FIX-DAW-E5a L4: the notice when an editor command has nothing to act on (never a silent no-op). */
+export const EDITOR_NO_TARGET: Record<'show' | 'dock' | 'close', string> = {
+  show: "Open a track's Plugins dialog and pick a plugin first.",
+  dock: 'No plugin editor window is shown.',
+  close: 'No plugin editor is open.'
+}
+
+/** Runs one editor command against the current list and focused slot; with no target it tells the user (exported for tests). */
+export function runEditorCommand(cmd: 'show' | 'dock' | 'close', notify: (text: string) => void = pushToastNotification): void {
+  const t = editorTarget(cmd, editors, focused)
+  if (!t) { notify(EDITOR_NO_TARGET[cmd]); return }
+  if (cmd === 'show') void showEditor(t.chain, t.slotId)
+  else if (cmd === 'dock') void dockEditor(t.key)
+  else void closeEditor(t.key)
+}
+
 /** Registry bindings of the three editor commands (music workspace, editor window). */
 export function usePluginEditorCommands(): void {
   useEffect(() => registerCommands({
-    'music.pluginEditorShow': { run: () => { const t = editorTarget('show', editors, focused); if (t) void showEditor(t.chain, t.slotId) } },
-    'music.pluginEditorDock': { run: () => { const t = editorTarget('dock', editors, focused); if (t) void dockEditor(t.key) } },
-    'music.pluginEditorClose': { run: () => { const t = editorTarget('close', editors, focused); if (t) void closeEditor(t.key) } },
+    'music.pluginEditorShow': { run: () => runEditorCommand('show') },
+    'music.pluginEditorDock': { run: () => runEditorCommand('dock') },
+    'music.pluginEditorClose': { run: () => runEditorCommand('close') },
   }), [])
 }
 

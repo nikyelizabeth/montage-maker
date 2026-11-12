@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-12T09:30 by claude-opus)
-Last commit: (this commit) FIX-DAW-E5a-review cp1 M1 first placement
-Done: cp1 (code + tests); cp2-cp4 code + store tests written, uncommitted
-Next action: commit cp2-cp4 renderer changes, then cp5 harness runs (uireview-daw-e5a.mjs extended for toggle + cascade, daw-e5a-plugin-editor.mjs), shots, help, report.
+Last commit: (this commit) FIX-DAW-E5a-review cp2-cp4 renderer (toggle, Mix list under mixer, lows); before it 5e9586b cp1 M1
+Done: cp1, cp2-cp4 code + unit tests (harness evidence pending in cp5)
+Next action: cp5 harness runs (extend planning/app/checks/uireview-daw-e5a.mjs for toggle + cascade, rerun daw-e5a-plugin-editor.mjs), read shots, help text/images, full npm test + build, report, CODEX-LOG, Status done.
 Failing: none
-Files in progress (uncommitted): src/renderer/src/store/plugins.ts, src/renderer/src/components/music/PluginSlotsDialog.tsx, PluginEditorsList.tsx, pluginEditors.css, test/pluginEditorStore.test.ts
+Files in progress (uncommitted): none
 
 # Task
 
