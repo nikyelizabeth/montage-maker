@@ -1,7 +1,7 @@
 # QA-1.6.9 report
 
 Agent: claude
-Result: partial (qa:ui gate FAIL, 88 blocking; hardware/long checks not run)
+Result: done (QA-1.6.9g, 2026-11-12: qa:ui pr PASS, 731 checks, 0 blocking; other checks green at 8626e5f1 per QA-1.6.9f, no product source change since e93258cb). See planning/reports/QA-1.6.9g.md. Earlier text below is history.
 Date: 2026-11-10, develop at fb31b6fe (package version still 1.6.8)
 
 ## What was run (real output seen)
