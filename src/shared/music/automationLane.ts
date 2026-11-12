@@ -1,5 +1,4 @@
-import { KF_PROPS, type KfProp } from '../montage/keyframes'
-import { automationAtSample, type AutomationCurve } from './automation'
+import { automationAtSample, automationRange, type AutomationCurve } from './automation'
 import type { AutomationCommand } from './automationOps'
 import type { TempoMap } from './timebase'
 
@@ -10,7 +9,7 @@ import type { TempoMap } from './timebase'
  */
 export const LANE_STEPS_PER_SEGMENT = 12
 
-const rangeOf = (prop: AutomationCurve['prop']): { min: number; max: number } => (prop === 'pan' ? { min: -1, max: 1 } : KF_PROPS[prop as KfProp])
+const rangeOf = automationRange
 
 /** Curves that target `trackId` and have at least one point. */
 export const curvesForTrack = (curves: readonly AutomationCurve[] | undefined, trackId: string): AutomationCurve[] =>
@@ -96,6 +95,8 @@ export const automationValueText = (p: AutomationCurve['prop'], v: number): stri
     const pct = Math.round(Math.abs(v) * 100)
     return pct === 0 ? 'C' : `${v < 0 ? 'L' : 'R'} ${pct}%`
   }
+  if (p === 'pluginParam' || p === 'pluginMix') return `${Math.round(v * 100)}%`
   return v.toFixed(2)
 }
-export const propLabel =(p: AutomationCurve['prop']): string => (p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p.charAt(0).toUpperCase() + p.slice(1))
+export const propLabel = (p: AutomationCurve['prop']): string =>
+  p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p === 'pluginParam' ? 'Plugin parameter' : p === 'pluginMix' ? 'Dry/wet' : p.charAt(0).toUpperCase() + p.slice(1)

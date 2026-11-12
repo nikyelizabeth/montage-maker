@@ -14,7 +14,7 @@ import { CurveLane, useCurveSelection, type CurveItem } from '../curve/CurveLane
  * (diamonds, drag, box select, easing menu, Delete, copy/paste shared with the keyframe lane). Every edit is one music command,
  * so one undo step; the curve keeps its anchoring (musical ticks follow the tempo map, absolute samples do not).
  */
-export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo, onSeek }: { curve: AutomationCurve; trackName: string; sr: number; pps: number; width: number; height: number; tempo: TempoMap | null; onSeek: (sample: number) => void }): React.JSX.Element {
+export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo, onSeek, notice }: { curve: AutomationCurve; trackName: string; sr: number; pps: number; width: number; height: number; tempo: TempoMap | null; onSeek: (sample: number) => void; notice?: string | null }): React.JSX.Element {
   const t = tempo ?? undefined
   const [note, setNote] = useState<string | null>(null)
   useEffect(() => {
@@ -63,7 +63,7 @@ export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo
   }
 
   return (
-    <div className="arr-auto-lane" style={{ position: 'relative', width, height, flex: 'none' }} data-testid="arr-automation-curve">
+    <div className="arr-auto-lane" style={{ position: 'relative', width, height, flex: 'none' }} data-testid="arr-automation-curve" data-applied={notice ? 'false' : 'true'}>
       <CurveLane
         rows={rows}
         rowH={height}
@@ -107,6 +107,11 @@ export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo
         keepInside
         style={{ left: 0, right: 'auto', width, background: 'transparent' }}
       />
+      {notice && !note && (
+        <span className="kf-note small" role="note" data-testid="arr-automation-notice" title={notice} style={{ position: 'absolute', right: 8, top: 2, pointerEvents: 'none' }}>
+          {notice}
+        </span>
+      )}
       {note && (
         <span className="kf-note small" role="status" style={{ position: 'absolute', right: 8, top: 2, pointerEvents: 'none' }}>
           {note}

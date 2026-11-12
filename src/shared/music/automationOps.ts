@@ -4,13 +4,15 @@
  * strictly increasing positions). One command = one undo step. A point is addressed by its `pos` (tick for musical curves,
  * sample for absolute ones), the same way keyframes are addressed by `t`.
  */
-import { cleanEasing, KF_PROPS, type Easing, type KfProp } from '../montage/keyframes'
-import { AUTOMATION_CAPS, AUTOMATION_PROPS, type AutomationAnchor, type AutomationCurve, type AutomationPoint, type AutomationProp } from './automation'
+import { cleanEasing, type Easing } from '../montage/keyframes'
+import { AUTOMATION_CAPS, AUTOMATION_PROPS, automationRange, isPluginAutomationProp, type AutomationAnchor, type AutomationCurve, type AutomationParamRef, type AutomationPoint, type AutomationProp } from './automation'
 import type { MusicSection } from './model'
 
+export { automationRange }
+
 export type AutomationCommand =
-  /** Adds a point; `create` makes the curve first when `curveId` does not exist yet. */
-  | { op: 'automationAddPoint'; curveId: string; pos: number; v: number; e?: Easing; create?: { target: string; prop: AutomationProp; anchor: AutomationAnchor } }
+  /** Adds a point; `create` makes the curve first when `curveId` does not exist yet (plugin lanes also give `param`). */
+  | { op: 'automationAddPoint'; curveId: string; pos: number; v: number; e?: Easing; create?: { target: string; prop: AutomationProp; anchor: AutomationAnchor; param?: AutomationParamRef } }
   /** Changes the value and/or easing of the point at `pos`. */
   | { op: 'automationSetPoint'; curveId: string; pos: number; v?: number; e?: Easing }
   /** Moves the point at `pos` to `to`, optionally with a new value. */
@@ -23,8 +25,6 @@ export const AUTOMATION_OPS = ['automationAddPoint', 'automationSetPoint', 'auto
 export const automationCommandLabel = (c: AutomationCommand): string =>
   c.op === 'automationAddPoint' ? 'Add automation point' : c.op === 'automationSetPoint' ? 'Change automation point' : c.op === 'automationMovePoint' ? 'Move automation point' : 'Remove automation point'
 
-/** The value range of an automatable property (the keyframe ranges, plus pan). */
-export const automationRange = (p: AutomationProp): { min: number; max: number } => (p === 'pan' ? { min: -1, max: 1 } : KF_PROPS[p as KfProp])
 const clampV = (p: AutomationProp, v: number): number => {
   const r = automationRange(p)
   return Math.min(r.max, Math.max(r.min, v))
@@ -55,7 +55,8 @@ export function runAutomation(s: MusicSection, cmd: AutomationCommand): MusicSec
       if (!(AUTOMATION_PROPS as readonly string[]).includes(cmd.create.prop)) return 'that property cannot be automated'
       if (list.length >= AUTOMATION_CAPS.curves) return `a project holds at most ${AUTOMATION_CAPS.curves} automation curves`
       if (cmd.create.target !== 'master' && !s.tracks.some((t) => t.id === cmd.create!.target)) return 'that track is not there'
-      base = { id: cmd.curveId, prop: cmd.create.prop, target: cmd.create.target, anchor: cmd.create.anchor, points: [] }
+      if (isPluginAutomationProp(cmd.create.prop) !== (cmd.create.param !== undefined)) return 'only plugin lanes name a plugin slot, and they must'
+      base = { id: cmd.curveId, prop: cmd.create.prop, target: cmd.create.target, anchor: cmd.create.anchor, points: [], ...(cmd.create.param ? { param: { ...cmd.create.param } } : {}) }
     }
     if (indexOfPos(base, cmd.pos) !== -1) return 'there is already a point at that position: use automationSetPoint'
     if (base.points.length >= AUTOMATION_CAPS.points) return `a curve holds at most ${AUTOMATION_CAPS.points} points`

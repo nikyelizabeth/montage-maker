@@ -7,6 +7,9 @@ import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
 import { AutomationLane } from './AutomationLane'
+import { isPluginAutomationProp } from '../../../../shared/music/automation'
+import { pluginLaneLabel, pluginLaneState } from '../../../../shared/music/automationPlugin'
+import { useInstalledPlugins } from '../../store/plugins'
 import { ContextMenu } from '../ContextMenu'
 import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../../store/musicAddTrack'
 import type { MenuItem } from '../Menu'
@@ -154,6 +157,7 @@ function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boole
 
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const rec = useRecStrips()
+  const installedPlugins = useInstalledPlugins()
   // DAW-CARRY-5b: in its own window record arm and file drops (editor-only audio IPC) are not offered; edits go as music intents.
   const inView = projectStore.isViewWindow()
   const sr = section.sampleRate
@@ -811,12 +815,16 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   })}
                 </div>
               </div>
-              {curvesForTrack(section.automation, t.id).map((c) => (
+              {curvesForTrack(section.automation, t.id).map((c) => {
+                const pl = pluginLaneState(section, c, installedPlugins ?? undefined)
+                const laneLabel = isPluginAutomationProp(c.prop) ? pluginLaneLabel(c, pl.slot) : propLabel(c.prop)
+                return (
                 <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} style={{ height: AUTO_H }}>
                   <div className="arr-head" style={{ width: HEADER_W }}>
-                    <span className="arr-auto-label" title={`${t.name}: ${propLabel(c.prop)} automation. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}>{propLabel(c.prop)}</span>
+                    <span className="arr-auto-label" title={`${t.name}: ${laneLabel} automation. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}>{laneLabel}</span>
                   </div>
                   <AutomationLane
+                    notice={pl.notice}
                     curve={c}
                     trackName={t.name}
                     sr={sr}
@@ -830,7 +838,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                     }}
                   />
                 </div>
-              ))}
+                )
+              })}
               </Fragment>
                         )
                       })

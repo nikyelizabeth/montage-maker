@@ -1,50 +1,33 @@
-﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: see git log (DAW-E7 cp1)
-Done: cp1 pure automation modes + per-sample render (automationModes 9/9)
-Next action: DAW-E7b (queue/3570a): plugin lanes, service snapshot, recording, mixer mode button
+﻿## STATE (updated 2026-11-12T15:10 by claude-opus)
+Last commit: e9ac8e67 DAW-E7 cp1 (this cp1 commit follows)
+Done: cp1 (plugin lanes: pluginParam/pluginMix + param {slot,id}, automationPlugin.ts notice, lane shows notice)
+Next action: cp3 gesture recording -> one batch command per gesture (shared automationRecord.ts + test), then cp2 service snapshot
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of this task's
 
 # Task
 
-Status: done
-Model: sonnet
-Id: DAW-E7
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: DAW-E7b
+Release: 1.6.11
+Lane: A
+Size: large
+Depends: DAW-E7 (cp1 done: src/shared/music/automationModes.ts)
+Owns: src/shared/music/automation*.ts, src/renderer/src/components/music/AutomationLane.tsx, Mixer strip + track header automation button, native/audio-service (automation snapshot + per-sample apply), docs/help/music, test/automation*.test.ts
+Must-not-touch: stable 1.2.0, real-time thread rules (no IPC/disk/locks on the audio thread)
 
 ## Goal
-Automation with read, write, touch, latch and trim modes on the ARCH-2 shared automation model, including plugin parameter automation, applied sample-accurately in the audio service.
+Finish DAW-E7 (see planning/CODEX-TASK.md for the full scope and acceptance criteria). Checkpoint 1 is done: pure mode state machine (`stepMode`/`applyMode`) and `renderLaneBlock` per-sample evaluation with tests (automationModes 9/9).
 
-## Scope
-- Automation lanes for track parameters (volume, pan, send levels, insert dry/wet) and plugin parameters (stable parameter ids from the host).
-- Modes: read, write, touch (writes while touched, returns to read on release), latch (holds the last value after release until transport stop), trim (offset added to the read value).
-- Breakpoint and curve editing on lanes; each edit is one undo step.
-- Sample-accurate application in the service (value changes at the sample position, not per block).
-- Automation data lives in the ARCH-2 `automation` section of the music project. The audio thread reads a snapshot only; no automation data read from the UI thread.
-- Plugin parameters that are missing (DAW-E4) keep their lanes, unapplied, with a notice.
+## Checkpoints
+1. Plugin parameter lanes: extend `AUTOMATION_PROPS`/validation with stable plugin parameter ids (target = slot id + param id); a lane whose plugin is missing is kept, unapplied, with a notice. Done when: save/reopen test with a missing-plugin lane passes and the notice text is shown in the lane.
+2. Service: audio-protocol command that sends an immutable automation snapshot (validated: range, finite) to the audio service; the audio thread reads the snapshot only and applies values at the sample position (volume, pan, send levels, insert dry/wet). Done when: offline render of a linear ramp on a gain stub equals the expected per-sample values exactly (native or offline test).
+3. Recording: UI gesture -> `stepMode` events -> ONE `automationAddPoint` batch command per touch/write gesture (one undo step). Done when: test that touch/latch/write gestures produce one undo step each.
+4. UI: per-strip automation mode button (off/read/write/touch/latch/trim) in the mixer, synced with the track header; lane editing reuses CurveLane. Done when: one in-app check draws a ramp on a stub effect lane, renders offline, compares; screenshot in 7 themes; help page updated; UIREVIEW queued.
 
-## Acceptance criteria (from the addendum, copied)
-- "Effect inserts, bypass, dry/wet, drag reorder, copy/paste chains, effect presets, undoable parameter changes, automation modes (read/write/touch/latch/trim where supported), breakpoint and curve editing, sample-accurate or appropriately timed automation."
-- "Plugin parameter automation."
-- Section 7: "automate effects, save/reopen and render correctly."
-
-## Tests
-- Pure mode state machine: touch releases to read; latch holds until transport stop; trim adds offset; write records.
-- Sample-accurate fixture: a linear ramp over known samples on a gain stub; offline render equals expected per-sample values (exact).
-- Save and reopen: lanes unchanged; plugin lane with missing plugin kept.
-- Run touched test files plus `npm run typecheck`.
-
-## In-app checks
-One check: draw a ramp on a stub effect's parameter lane, render offline, compare to expected (the test covers the numbers; the check confirms the UI edits). Screenshot the lane.
-
-## Security notes
-No new IPC surface beyond the existing audio command set; automation values validated (range, finite numbers) before use.
-
-## Depends on
-DAW-E3 (3530), ARCH-2 automation model (3278), DAW-C4 undo (3340), DAW-C8 undoable params (3370).
-
-## Rules
-- Read CLAUDE.md first; docs win on conflicts. Never touch the stable 1.2.0 checkout or real user data.
-- Track B: add a short "Readiness check" to the report.
-- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.11 automation: DAW-E7 ..."), after the relevant tests pass. Never leave finished work uncommitted.
-
-ADDENDUM-MIXER-UX-2026-11-07 (owner 01:39 PT): add a per-strip automation mode button (read/write/touch/latch/trim/off) in the mixer, synced with the track header.
+## Manager decisions
+- Modes stay a pure shared module (no Electron dependency); recording is returned as a flag and applied through the command registry.
+- `off` ignores the lane entirely (static value); trim records nothing and clamps to the property range.
+- No new IPC surface beyond the existing audio command set.
