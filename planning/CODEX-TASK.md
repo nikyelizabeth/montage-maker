@@ -1,44 +1,36 @@
-﻿## STATE (updated 2026-11-12T00:20 by claude-opus)
-Last commit: (this commit) fix runner autocheck typecheck (test/pluginScanRunner.test.ts:137 container string|null), after 819fab87
-Done: cp1, cp2, cp3, cp4 (stubs measured; real plugins -> 3520d), cp5, autocheck fix (typecheck ok, pluginScanRunner 17/17)
-Next action: none in this task; follow-ups queued: 3520c1-UIREVIEW-DAW-E2c, 3520d-DAW-E2c2-trusted-scan-real-plugins (needs manager-scheduled MM_REAL_PLUGIN_TESTS=1 run)
+﻿## STATE (updated 2026-11-11T23:00 by claude-opus)
+Last commit: e52abc6a (before this review commit)
+Done: 1, 2, 4 (PASS, no fix task)
+Next action: none; manager writes SIGNOFF
 Failing: none
-Files in progress (uncommitted): none (test/fixtures/ui-feature-inventory.json was dirty on entry, not mine, not committed)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: e4410a9f, 819fab87, autocheck fix commit
 Model: opus
 Agents: claude-opus
-Id: DAW-E2c-trusted-scan
+Id: UIREVIEW-DAW-E2c
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E2b-sandboxed-scanner (done)
-Owns: native/audio-service/src/PluginScanner.cpp, src/main/pluginScanner.ts, src/main/pluginScanIpc.ts, src/shared/plugins/scan.ts, src/renderer/src/components/music/PluginBrowser.tsx and src/renderer/src/store/plugins.ts (Trusted action + confirmation only), src/preload/index.ts (one new plugins:* call only), test/pluginScan.test.ts, test/pluginScanRunner.test.ts, test/native/pluginScanNative.test.ts, docs/security/plugin-threat-model.md, docs/help/music/plugins.md
-Must-not-touch: native/audio-service/src/Sandbox.h launch/broker semantics (mm-sandbox-test must keep passing), src/shared/sandbox/policy.ts trust rules, RtEngine.h, Main.cpp audio callback, stable install and its data
-Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/pluginScan.test.ts test/pluginScanRunner.test.ts test/native/pluginScanNative.test.ts test/native/pluginSandboxNative.test.ts (after npm run build:native); full npm test + npm run test:native + npm run build before the last commit
+Size: small
+Depends: DAW-E2c-trusted-scan
+Owns: planning/reports/UIREVIEW-DAW-E2c.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-DAW-E2b moved every plugin scan into the RH-2 sandbox (threat model 5.2). Measured: real plugins do not scan there yet (TONEX: module load refused, Win32 5; MUtility: no answer within 60 s), so they stay quarantined with no way forward for the user. Add the Trusted path for scanning, matching the plugin trust levels (threat model section 4): the user can scan one quarantined plugin as **Trusted** after the same confirmed warning used for hosting, and scans of `sandbox-refused` entries are retried automatically once the LPAC load fix (3530b) changes the scanner.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music Studio > Tools > Pluginsâ€¦ (Plugin Browser), the new row action **Scan as Trustedâ€¦** on quarantined rows the sandbox could not read, the shared confirm dialog it opens ("Scan as Trusted?"), and the "Trusted scan" note on Found rows. No mockup board exists for this dialog: judge against docs/spec/ux-guidelines.md, the neighbouring Plugins dialog (reviewed in UIREVIEW-DAW-E2 / FIX-DAW-E2) and the shared ConfirmDialog used elsewhere (Jobs, Timeline).
+Evidence: planning/app/shots/daw-e2c-trusted-confirm-<theme>-1366x768.png (7 themes: mirage, studio, hardware, light, gray, pink, hc), daw-e2c-trusted-after-1366x768.png, daw-e2-plugins-1366x768.png; help page docs/help/music/plugins.md ("Scan as Trusted") and its images plugins-trusted-scan.png, plugins-quarantine.png; builder report planning/reports/DAW-E2c-trusted-scan.md. If a needed shot is missing, re-run `npm run harness:plugins` (isolated test instance; needs npm run build + npm run build:native).
+
+UX check (owner philosophy 2026-11-08): duplicate/look-alike controls ("Try again" vs "Scan as Trustedâ€¦" on one row), priority tier (a risky action must not look primary), clarity of the warning text (names file, SHA-256 prefix, claimed vendor, the risk; not too long to read), danger styling of the OK button, Cancel as safe default, keyboard/focus order (Tab reaches the row action; the dialog traps focus, Esc cancels), 1366x768 fit, all 7 themes readable.
 
 ## Checkpoints
-1. Design note (threat model 5.2, "Trusted scan"): launcher `--trusted` mode = `mmsb::launch` with `sandboxed = false` (restricted token, Job kill-on-close, 1024 MB, 1 process, explicit handle list), still staged copy + answer pipe; refused while any protected profile is unlocked or in a decoy session (same rule as Trusted hosting); the confirmation text names the plugin, vendor and says it can read the user's files. senior-engineer (sonnet) reviews. Done when: note + verdict in the report.
-2. Main + UI: a "Scan as Trustedâ€¦" action on a quarantined row whose reason is `sandbox-refused` or `timeout`, through the shared confirm dialog; the cache entry records `trustedScan: true` (parseEntry accepts it, old caches still load). Done when: runner tests cover refused-without-confirmation, refused-while-protected-unlocked, and an ok Trusted scan via the fake launcher.
-3. Retry after a scanner change: entries quarantined `sandbox-refused` are rescanned once when the scanner binary's SHA-256 differs from the one stored with the entry (not on every pass: a plugin can exit 67 itself, review 2026-11-11). Done when: a unit test shows rescanned-once on a changed scanner hash and skipped on an unchanged one.
-4. Native: pluginScanNative runs MUtility/TONEX Trusted (when installed) and records the result in the compatibility matrix (section 9). Done when: matrix rows updated with measured results.
-5. Help page + real harness screenshot of the confirmation, report, CODEX-LOG line, STATE, Status done.
+1. Read EVERY listed shot yourself (Read the images) and the help page. Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, "Music Video" naming, help text stays out of the way, all-themes gate, honest UI).
+2. Write planning/reports/UIREVIEW-DAW-E2c.md: verdict PASS or FAIL, then a table: element | expected (guideline / neighbouring UI) | app | difference | severity (high / medium / low), and a second table for the UX check.
+3. If any high or medium finding: write ONE fix task `planning/queue/3520c1a-FIX-DAW-E2c-trusted-scan-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/PluginBrowser.tsx, src/shared/plugins/scan.ts (warning text only), docs/help/music/plugins.md, planning/app/checks/daw-e2-plugins.mjs; Depends: UIREVIEW-DAW-E2c) listing every finding with its done-when (re-shoot + Read the images + compare). Review-loop cap (manager 2026-11-10 04:20): at most this one review + one fix round. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f). Commit subject ends with "(claude-opus)".
 
-## Manager decisions (made by the builder in DAW-E2b, keep them)
-- Every scan is sandboxed by default; a failed sandboxed scan is never retried unsandboxed automatically.
-- Launcher failures are reported only on the launcher's own stderr (`MMSB-LAUNCH-FAILED`, exit 70); a plugin's own exit 70 is a crash.
-- `sandbox-refused` (exit 67) is an ordinary quarantine; the user clears it or the file changes.
-- Per-scan random container names (`MontageMirage.Scan.<32 hex>`), remembered in `<userData>\plugin-scan\containers.json` before launch, swept after each pass.
-- Staging under `<userData>\plugin-scan\<random>`, 512 MB / 10 000 files / depth 16, links refused, removed after each scan and swept at the next pass.
-- Commit rule: "1.6.11 plugins: DAW-E2c ... (claude-opus)" with Co-Authored-By line.
-
-
-## Runner automatic check FAILED (2026-11-11T22:31:25)
-After commit(s) b933431..819fab8: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261111-223124.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
+## Manager decisions (made by the builder in DAW-E2c, keep them)
+- The warning text is built in main (path + SHA-256 prefix first, vendor only as a claim) and shown in the shared ConfirmDialog (danger OK "Scan as Trusted", Cancel); a main-owned native message box was considered and not used (UX rules: shared dialog).
+- "Scan as Trustedâ€¦" appears only for quarantine reasons `sandbox-refused` and `timeout`.
