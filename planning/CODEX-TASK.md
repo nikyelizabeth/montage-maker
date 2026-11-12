@@ -1,14 +1,15 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp2) engine side + region v4
-Done: cp1 (97a2daa4), cp2
-Next action: cp3 host side: PluginHost.cpp 7-arg pump proc, paramId map, sub-block split + setValue; MirageStubParam stub (CMake target + test/host_stub_param.cpp); automationNative pluginParam offline exact + live = offline.
+Last commit: (cp3+cp4) host side, stub, native test, help, report
+Done: cp1 (97a2daa4), cp2 (3d1eebd4), cp3, cp4 — task done (planning/reports/DAW-E7c2.md)
+Next action: none (task done)
 Failing: none
 Notes: `npm run test:handoff` added (runs mm-plugin-handoff-test.exe; direct exe calls are refused). Untracked Testing/ (empty ctest probe) -> Manager: delete.
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 97a2daa4 3d1eebd4 + final commit (see CODEX-LOG)
 Model: opus
 Agents: claude-opus
 Id: DAW-E7c2

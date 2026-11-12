@@ -28,6 +28,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cwchar>
+#include <limits>
 #include <memory>
 #include <string>
 #include <thread>
@@ -286,6 +287,10 @@ struct Unit {
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> scratch;
     int pluginChannels = 0;
+    // DAW-E7c2: automatable parameters by VST3 ParamID (sorted, built at load) and the value this host last set on each.
+    std::vector<std::pair<uint32_t, juce::AudioProcessorParameter*>> params;
+    std::vector<float> paramLast;
+    uint64_t paramsUnknown = 0;
     std::unique_ptr<mmph::HandoffServer> server;
     std::unique_ptr<mmph::StateServer> stateServer;
     std::unique_ptr<mmph::EditorServer> editorServer;
@@ -378,6 +383,17 @@ uint32_t loadUnit(Unit& u) {
     u.midi.ensureSize((size_t)(a.maxMidi ? a.maxMidi : 1) * 16);
     u.pluginChannels = juce::jmax(u.plugin->getTotalNumInputChannels(), u.plugin->getTotalNumOutputChannels());
     u.scratch.setSize(juce::jmax(u.pluginChannels, (int)a.ch), (int)a.frames);
+    // DAW-E7c2: hosted VST3 parameters report their ParamID as the decimal parameter id string.
+    for (auto* p : u.plugin->getParameters())
+        if (auto* hp = dynamic_cast<juce::HostedAudioProcessorParameter*>(p)) {
+            const auto s = hp->getParameterID();
+            if (s.isNotEmpty() && s.containsOnly("0123456789")) {
+                const auto id = s.getLargeIntValue();
+                if (id >= 0 && id <= 0xFFFFFFFFll) u.params.emplace_back((uint32_t)id, p);
+            }
+        }
+    std::sort(u.params.begin(), u.params.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+    u.paramLast.assign(u.params.size(), std::numeric_limits<float>::quiet_NaN());
     u.server = std::make_unique<mmph::HandoffServer>(u.view);
     u.stateServer = std::make_unique<mmph::StateServer>(u.stateBase, (uint32_t)a.gen);
     u.editorServer = std::make_unique<mmph::EditorServer>(u.stateBase, (uint32_t)a.gen);
@@ -444,37 +460,65 @@ void processLoop(Unit& u) {
     while (!u.stop.load(std::memory_order_relaxed)) {
         WaitForSingleObject(u.wake(), 50);
         header->heartbeat.fetch_add(1, std::memory_order_relaxed);
-        server.pump([&](float* const* io, int nch, int n, const mmph::MidiEvt* ev, int mc) {
+        server.pump([&](float* const* io, int nch, int n, const mmph::MidiEvt* ev, int mc, const mmph::ParamEvt* pe, int pc) {
             mmph::CpuMeter meter(*header, n, rate); // DAW-E6-2: this block's processing time against its budget (n / rate)
             auto& midi = u.midi;
-            midi.clear();
             // DAW-E3b: blocks were skipped (this host was too slow) and their MIDI is lost, possibly a note-off: release
             // every note (CC 123 all notes off, CC 120 all sound off, every channel) before this block's events.
-            if (server.gap() && u.a.instrument) {
-                for (int c = 1; c <= 16; ++c) {
-                    midi.addEvent(juce::MidiMessage::allNotesOff(c), 0);
-                    midi.addEvent(juce::MidiMessage::allSoundOff(c), 0);
+            const bool gap = server.gap() && u.a.instrument;
+            // DAW-E7c2 (automation spec 8.4): JUCE hands parameter changes to a VST3 plugin only at the start of processBlock, so
+            // the block is split where a change takes effect; the values are set before each sub-block. The entries were
+            // validated by the server (offsets ascending and < n, values 0..1); unknown ids are skipped and counted.
+            auto slotOf = [&](uint32_t id) -> int {
+                const auto it = std::lower_bound(u.params.begin(), u.params.end(), id, [](const auto& e, uint32_t v) { return e.first < v; });
+                return it != u.params.end() && it->first == id ? (int)(it - u.params.begin()) : -1;
+            };
+            auto differs = [&](const mmph::ParamEvt& e) { const int k = slotOf(e.id); return k >= 0 && !(u.paramLast[(size_t)k] == e.value); };
+            int k = 0;
+            for (int start = 0; start < n;) {
+                for (; k < pc && (int)pe[k].offset <= start; ++k) {
+                    const int s = slotOf(pe[k].id);
+                    if (s < 0) { ++u.paramsUnknown; continue; }
+                    if (u.paramLast[(size_t)s] == pe[k].value) continue;
+                    u.paramLast[(size_t)s] = pe[k].value;
+                    u.params[(size_t)s].second->setValue(pe[k].value);
                 }
+                int end = n;
+                for (int j = k; j < pc; ++j)
+                    if (differs(pe[j])) { end = (int)pe[j].offset; break; }
+                const int len = end - start;
+                midi.clear();
+                if (gap && start == 0) {
+                    for (int c = 1; c <= 16; ++c) {
+                        midi.addEvent(juce::MidiMessage::allNotesOff(c), 0);
+                        midi.addEvent(juce::MidiMessage::allSoundOff(c), 0);
+                    }
+                }
+                for (int i = 0; i < mc; ++i) {
+                    const int off = (int)ev[i].offset;
+                    if (off < start || off >= end) continue;
+                    const int size = ev[i].data[3] >= 1 && ev[i].data[3] <= 3 ? ev[i].data[3] : 3;
+                    midi.addEvent(ev[i].data, size, off - start);
+                }
+                header->busy.store(1, std::memory_order_relaxed); // DAW-E6b blame: inside the plugin
+                // The plugin may want more channels than the bus (e.g. disabled aux buses still counted): process in a
+                // scratch buffer sized at prepare time, copy the main bus back (the sub-block's range only).
+                if (u.pluginChannels <= nch) {
+                    float* sub[mmph::kMaxChannels];
+                    for (int c = 0; c < nch; ++c) sub[c] = io[c] + start;
+                    juce::AudioBuffer<float> buf(sub, nch, len);
+                    plugin->processBlock(buf, midi);
+                } else {
+                    auto& scratch = u.scratch;
+                    scratch.clear();
+                    for (int c = 0; c < nch; ++c) scratch.copyFrom(c, 0, io[c] + start, len);
+                    juce::AudioBuffer<float> buf(scratch.getArrayOfWritePointers(), u.pluginChannels, len);
+                    plugin->processBlock(buf, midi);
+                    for (int c = 0; c < nch; ++c) std::memcpy(io[c] + start, scratch.getReadPointer(c), sizeof(float) * (size_t)len);
+                }
+                header->busy.store(0, std::memory_order_relaxed);
+                start = end;
             }
-            for (int i = 0; i < mc; ++i) {
-                const int size = ev[i].data[3] >= 1 && ev[i].data[3] <= 3 ? ev[i].data[3] : 3;
-                midi.addEvent(ev[i].data, size, (int)ev[i].offset);
-            }
-            header->busy.store(1, std::memory_order_relaxed); // DAW-E6b blame: inside the plugin
-            // The plugin may want more channels than the bus (e.g. disabled aux buses still counted): process in a
-            // scratch buffer sized at prepare time, copy the main bus back.
-            if (u.pluginChannels <= nch) {
-                juce::AudioBuffer<float> buf(io, nch, n);
-                plugin->processBlock(buf, midi);
-            } else {
-                auto& scratch = u.scratch;
-                scratch.clear();
-                for (int c = 0; c < nch; ++c) scratch.copyFrom(c, 0, io[c], n);
-                juce::AudioBuffer<float> buf(scratch.getArrayOfWritePointers(), u.pluginChannels, n);
-                plugin->processBlock(buf, midi);
-                for (int c = 0; c < nch; ++c) std::memcpy(io[c], scratch.getReadPointer(c), sizeof(float) * (size_t)n);
-            }
-            header->busy.store(0, std::memory_order_relaxed);
         });
     }
 }

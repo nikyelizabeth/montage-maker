@@ -194,3 +194,6 @@ Accepted (they override 8.1-8.5 where they differ):
   saves), as in other DAWs; restoring a baseline is a later choice.
 - Overflow drops (17th id per insert, entries above the cap) stay counted and visible (`paramDropped`), and resolve-time excess
   lanes stay in `ignored`.
+- As built (cp2): a carried id keeps its place in the 16-entry table for the one block it is carried in, so when a snapshot swaps
+  one of 16 automated parameters for another, the new one starts one handoff block later (counted once in `paramDropped`).
+  Test stubs: `MirageStubParam` uses a continuous range (JUCE's short `AudioParameterFloat` constructor snaps to 0.01 steps).

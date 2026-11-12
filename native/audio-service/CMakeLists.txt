@@ -310,6 +310,23 @@ if(WIN32)
     target_sources(mm_host_stub_gain PRIVATE test/host_stub_gain.cpp)
     target_compile_definitions(mm_host_stub_gain PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(mm_host_stub_gain PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-E7c2 test-only VST3 effect (never shipped): one automatable "gain" parameter (legacy ParamID 0) applied per block.
+    # Bundle under build/mm_host_stub_param_artefacts/.
+    juce_add_plugin(mm_host_stub_param
+        PRODUCT_NAME "MirageStubParam"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubparam"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsp
+        FORMATS VST3
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_param PRIVATE test/host_stub_param.cpp)
+    target_compile_definitions(mm_host_stub_param PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_FORCE_USE_LEGACY_PARAM_IDS=1)
+    target_link_libraries(mm_host_stub_param PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
     # DAW-E3b test-only VST3 instrument (never shipped): 0.25 on every channel while a note is held, sample-exact at the
     # MIDI offsets, no input bus. Bundle under build/mm_host_stub_inst_artefacts/.
     juce_add_plugin(mm_host_stub_inst
