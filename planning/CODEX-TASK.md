@@ -1,29 +1,25 @@
-﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: see git log (FIX-QA-1.6.9e-home-today cp1-2)
-Done: cp1 (cause: f1 Today row lost to a localStorage flush race when makeProject kills the app), cp2 (harness writes the f1 Today row deterministically; 6 profile baselines @100/@150 refreshed; --only=1920x1080@100 and @150 pass)
-Next action: none; task done (cp3 parse fix, pr matrix PASS 0 blocking). Music medium diffs go to queue/3498a3-QA-1.6.9f.
-Failing: music-light-1366x768@100 and music-mirage-1366x768@150 (medium, cp4, listed for QA-1.6.9f)
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-12 by claude)
+Last commit: 8626e5f1 FIX-QA-1.6.9e home-today cp3 (QA-1.6.9f commit follows)
+Done: QA-1.6.9f cp1 (command set re-run), report written
+Next action: QA-1.6.9g (queue/3498a3b) re-runs qa:ui pr with lanes B/C idle.
+Failing: qa:ui pr not reproducibly green (run 1: browser real-click row; run 2: launch port bind collisions on 1920x1080)
+Files in progress (uncommitted): none of mine (other dirty planning files pre-existed)
 
 Status: done
 Model: sonnet
-Id: FIX-QA-1.6.9e-home-today-browser-driver
+Id: QA-1.6.9f
 Release: 1.6.9
 Lane: A
 Size: medium
 Depends: FIX-QA-1.6.9e-health-profile-hc
-Owns: src/renderer/src/components/HubView.tsx, src/renderer/src/store/todaySteps.ts, scripts/qa-ui, planning/app/checks/qa-ui-harness.mjs, planning/reports, planning/CODEX-LOG.md, planning/CODEX-TASK.md
-Must-not-touch: security policy, native source, encryption, test/ui/baselines except the Home-based rows named below after a manager-signed decision
-Tests: typecheck, test/todaySteps*.test.ts if present, `npm run qa:ui -- --only=1920x1080@100` (about 3 min), then the pr matrix once at the end (qa:ui with run_in_background + wait-qa-ui.mjs)
-
-## Findings from FIX-QA-1.6.9e-health-profile-hc (cp1 done, cp2 diagnosed)
-`npm run qa:ui -- --only=1920x1080@100` fails 9 rows: home/dialog-command-search/settings x mirage/light/hc. In every row the diff region is x24-1579 y624-954 (the Home page behind the dialog). The Settings > Profiles dialog itself is pixel-identical to its baseline (both images read). Cause: the Home "Today" card shows TWO rows (qa-ui and f1, both "1 gap in coverage") where the baseline (refreshed 2026-11-11, 0065743a) shows one, so the Tools cards sit about 38 px lower. The Today rows come from per-profile localStorage (store/todaySteps.ts todayRowsFor). High contrast fails hardest (4.3-6.5%) only because its borders/text are sharper; there is no HC-specific regression.
+Owns: planning/reports, planning/CODEX-LOG.md, planning/CODEX-TASK.md, docs/FLAKY.md
+Must-not-touch: product source, native source, security policy, test/ui/baselines
+Tests: typecheck, npm test, build, build:native, test:native, audit:release, drill:restore, drill:crash, bench:budgets, qa:ui (pr, wait in-session), health:check
+Output: report planning/reports/QA-1.6.9f.md (Result: partial)
 
 ## Checkpoints
-1. Find why f1 gets a Today row in this run and not when the baselines were made (what opens or records f1 before the Home shots: harness order, a recorded step, or a code change). Done when the cause is named in the report.
-2. Make it deterministic: either the harness gives the same Today state in every run (preferred), or, if the two-row state is the correct steady state, a manager-signed refresh of ONLY the Home-based rows at 1920x1080 @100/@150 (home, dialog-command-search, settings, profile in mirage/light/hc), followed by `node planning/app/restore-baselines.mjs`. Done when `--only=1920x1080@100` and `--only=1920x1080@150` pass.
-3. Browser real OS clicks driver row (high in QA-1.6.9e; it printed every sub-check true with exit 0): the `--only` run does not execute it. Find how the pr matrix runs this driver (grep planning/app/checks and scripts/qa-ui/run.mjs for the browser driver id), run it alone with full output. If all sub-checks are true and the row still fails, fix the result parsing; if a sub-check is false, fix the browser. Done when the row passes in a pr run.
-4. music-*-1366x768@100 (0.38-0.44%) mirage/light diffs: fix if cheap, else list for QA-1.6.9f.
+1. Re-run the QA-1.6.9e command set (planning/reports/QA-1.6.9e.md). Done when outputs are preserved.
+2. qa-engineer review and report. Result done only with health passing, qa:ui pr blocking zero, native passing, no critical/high open; write Result: done in planning/reports/QA-1.6.9.md so PREP-1.6.9 can proceed. Else queue repair and a fresh QA.
 
 ## Manager decisions
-No gate weakening; no baseline refresh without cause named and the Home-based scope above. Hidden profiles never shown. Keep `health:check` passing (cp1 of the parent task already restored it; run it again after any change).
+Same as QA-1.6.9e; nightly matrix is tracked, not a gate.
