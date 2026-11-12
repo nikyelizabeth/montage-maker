@@ -5,6 +5,18 @@ import { createUpdateChecker, type UpdaterLike } from '../src/main/updateCheck'
 import { installKind, updateNoticeOnly } from '../src/shared/updates'
 // @ts-expect-error plain .mjs script without types
 import { checkPackagedService, expectedServiceFiles } from '../scripts/ci/check-packaged-service.mjs'
+// @ts-expect-error plain .mjs build helper without types
+import { configureFlagsFor } from '../scripts/ffmpeg/profiles.mjs'
+
+test('linux ffmpeg configure flags drop Windows-only flags and keep the montage-mirage marker', () => {
+  const flags: string[] = configureFlagsFor('private', 'linux')
+  for (const bad of ['d3d11va', 'dxva2', 'amf', 'libvpl', 'schannel', 'mingw']) {
+    assert.ok(!flags.some((f) => f.includes(bad)), `linux flags must not contain ${bad}`)
+  }
+  assert.ok(flags.includes('--extra-version=montage-mirage'))
+  assert.ok(flags.includes('--enable-libx264'))
+  assert.ok(configureFlagsFor('private', 'win').includes('--enable-d3d11va'), 'windows flags unchanged')
+})
 
 // PQ-5: Linux packaging config, updater install kinds, and the platform-aware packaged-service check.
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
