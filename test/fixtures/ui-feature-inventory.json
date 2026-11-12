@@ -4004,7 +4004,7 @@
     },
     {
       "id": "music.pluginApplySaved",
-      "label": "Apply saved settings",
+      "label": "Apply saved plugin settings",
       "shortLabel": null,
       "category": "Edit",
       "menus": [],
@@ -4040,7 +4040,7 @@
     },
     {
       "id": "music.pluginDiscardOld",
-      "label": "Discard old settings",
+      "label": "Discard old plugin settings",
       "shortLabel": null,
       "category": "Edit",
       "menus": [],

@@ -2,7 +2,7 @@
  * DAW-E4a2: the per-slot actions of the Plugins dialog and their `setPluginSlots` payloads (pure). Each action changes ONE
  * slot of a chain; every other entry (corrupt / newer ones included) is carried over unchanged, so the model's
  * `chainEditProblem` accepts the list. The commands "Relink plugin...", "Save plugin preset...", "Load plugin preset...",
- * "Apply saved settings" and "Discard old settings" run these through the registry (Ctrl K) and the slot's menu.
+ * "Apply saved plugin settings" and "Discard old plugin settings" (Ctrl K labels) run these through the registry (Ctrl K) and the slot's menu.
  */
 import type { PluginDescription, PluginRow } from './scan'
 import { discardPrevious, readChain, relinkCandidates, relinkSlot, setApplyAnyway, slotView, withState, type PluginSlot, type PluginStateBlob, type SlotView } from './pluginState'
@@ -24,8 +24,28 @@ export const SLOT_ACTION_LABEL: Record<SlotAction, string> = {
   relink: 'Relink plugin...',
   savePreset: 'Save plugin preset...',
   loadPreset: 'Load plugin preset...',
+  // in a slot row / slot menu the plugin is named next to it; the Ctrl K labels (commands.ts) say "plugin" (UIREVIEW-DAW-E4a L3)
   applySaved: 'Apply saved settings',
   discardOld: 'Discard old settings',
+}
+
+/**
+ * UIREVIEW-DAW-E4a M1: title of a slot's Relink / Save preset / Load preset panel. When the chain holds the same plugin
+ * more than once, the slot's position in the list (1-based) names WHICH one ("Load preset into X (slot 3)").
+ */
+export function slotPanelTitle(action: 'relink' | 'savePreset' | 'loadPreset', raw: unknown, slotId: string): string {
+  const list = Array.isArray(raw) ? raw : []
+  const at = list.findIndex((x) => (x as PluginSlot | null)?.id === slotId)
+  const s = at >= 0 ? (list[at] as PluginSlot) : null
+  const name = typeof s?.plugin?.name === 'string' ? s.plugin.name : 'plugin'
+  const twins = list.filter((x) => (x as PluginSlot | null)?.plugin?.name === name).length
+  const who = twins > 1 ? `${name} (slot ${at + 1})` : name
+  return action === 'relink' ? `Relink ${who}` : action === 'savePreset' ? `Save preset of ${who}` : `Load preset into ${who}`
+}
+
+/** UIREVIEW-DAW-E4a M2: heading line of a slot that cannot be read (kept unchanged, not editable). */
+export function unreadableSlotHeading(status: 'corrupt' | 'newer'): string {
+  return status === 'newer' ? 'Plugin slot from a newer version' : 'Damaged plugin slot'
 }
 
 /**

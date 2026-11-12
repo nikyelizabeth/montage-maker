@@ -881,6 +881,11 @@ h3:first-child {
 /* UIREVIEW-DAW-E3a2 M4: a plugin bypassed after a crash is not a user bypass: warning colour + marker (non-colour cue). */
 .mx-chip.crashed { color: var(--warn); box-shadow: inset 2px 0 0 var(--warn); }
 .mx-chip.crashed::before { content: '\26A0'; margin-right: 2px; text-decoration: none; display: inline-block; }
+/* UIREVIEW-DAW-E4a M3: a missing / unreadable plugin slot shows its problem in the strip (PluginsV1 status language:
+   warning marker + colour); a slot whose saved settings come from another version gets a subtle amber dot. */
+.mx-chip.problem { color: var(--warn); box-shadow: inset 2px 0 0 var(--warn); }
+.mx-chip.problem::before { content: '\26A0'; margin-right: var(--space-1); text-decoration: none; display: inline-block; }
+.mx-chip.differs::before { content: '\25CF'; color: var(--warn); margin-right: var(--space-1); font-size: var(--font-xs); text-decoration: none; display: inline-block; }
 /* DAW-E3a2 hosted plugin slots: the chip list opens the track's Plugins dialog */
 .mx-chips[data-plugins] { cursor: pointer; border-radius: 3px; }
 .mx-chips[data-plugins]:hover .mx-chip { background: color-mix(in srgb, var(--strip-color, var(--border)) 34%, var(--panel)); }
@@ -894,6 +899,16 @@ h3:first-child {
 .mu-plugslot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .mu-plugslot-lat { color: var(--muted); font-size: var(--font-xs); }
 .mu-plugslot-crash .ui-notice-text { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1; }
+/* UIREVIEW-DAW-E4a L1 / M2: slot notices stack text, then the action button on its own line; an unreadable slot gets a heading */
+.mu-plugslot-settings { display: flex; flex-direction: column; gap: var(--space-2); }
+.mu-plugslot-settings .ui-notice-text, .mu-plugslot.is-problem .ui-notice-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); flex: 1; }
+.mu-plugslot.is-problem { border-color: var(--warn); }
+.mu-plugslot-problem-head { font-weight: 600; }
+/* UIREVIEW-DAW-E4a M1 / L4: the slot's Relink / preset panel sits in its row; one action row (primary, then Cancel) */
+.mu-plugpanel { border-top: var(--border-thin) solid var(--border); padding-top: var(--space-2); }
+.mu-plugpanel-form { display: flex; flex-direction: column; gap: var(--space-3); }
+.mu-plugpanel .ui-section-body { display: flex; flex-direction: column; gap: var(--space-3); }
+.mu-plugpanel-actions { display: flex; align-items: center; gap: var(--space-3); }
 /* L2: the on/off toggle keeps one width whether or not the tick is shown. */
 .mu-plugslot-power { min-width: 50px; justify-content: center; }
 /* Meter column: the clip latch is a thin bar, the numeric peak/max readouts stay for assistive tech and the meter title but not as clutter */

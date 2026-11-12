@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom'
 import { newSlot, readChain, slotView, type PluginSlot } from '../../../../shared/plugins/pluginState'
 import type { PluginDescription, PluginRow } from '../../../../shared/plugins/scan'
 import { MAX_HOSTED_SLOTS } from '../../../../shared/plugins/pluginSlotProtocol'
-import { SLOT_ACTION_LABEL, installedFromRows, runSlotAction } from '../../../../shared/plugins/slotActions'
+import { SLOT_ACTION_LABEL, installedFromRows, runSlotAction, unreadableSlotHeading } from '../../../../shared/plugins/slotActions'
 import { musicCommand } from '../../store/musicEdits'
-import { clearSlotActionRequest, pluginService, setFocusedSlot, useChainRuntime, useSlotActionRequest } from '../../store/plugins'
+import { clearSlotActionRequest, pluginService, setFocusedSlot, setInstalledPlugins, useChainRuntime, useSlotActionRequest } from '../../store/plugins'
 import { instrumentPickerLabel } from '../../../../shared/plugins/slotPlan'
 import { Badge, Button, ContextMenu, Dialog, Notice, Section, Select, Slider } from '../../ui'
 import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type SlotPanel } from './PluginSlotSettings'
@@ -34,6 +34,7 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
       setRows(r.rows.filter((x) => x.status === 'ok' && x.category === 'effect'))
       setInstRows(r.rows.filter((x) => x.status === 'ok' && x.category === 'instrument'))
       setInstalled(installedFromRows(r.rows))
+      setInstalledPlugins(installedFromRows(r.rows)) // the mixer chips use the same list (UIREVIEW-DAW-E4a M3)
     })
     return () => { live = false }
   }, [])
@@ -80,7 +81,18 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
   const currentLabel = instrumentPickerLabel(current?.status === 'ok' ? current.slot.plugin.name : null, current?.status === 'ok' && current.slot.bypass === true,
     current?.status === 'ok' ? runtime.get(current.slot.id) : undefined)
   const renderSlot = ({ r, i }: (typeof slotRows)[number]): React.JSX.Element => {
-            if (r.status !== 'ok') return <li key={`bad${i}`} className="mu-plugslot" data-testid="plugin-slot"><span>{r.notice}</span></li>
+            // UIREVIEW-DAW-E4a M2: an unreadable slot looks like the other problem states (warn Notice + heading); it stays
+            // unchanged and offers no actions (keeping the data wins)
+            if (r.status !== 'ok') return (
+              <li key={`bad${i}`} className="mu-plugslot is-problem" data-testid="plugin-slot" data-status={r.status}>
+                <div data-testid="plugin-slot-unreadable">
+                  <Notice tone="warn">
+                    <strong className="mu-plugslot-problem-head">{unreadableSlotHeading(r.status)}</strong>
+                    <span>{r.notice}</span>
+                  </Notice>
+                </div>
+              </li>
+            )
             const s = r.slot
             const rt = runtime.get(s.id)
             const inst = s.plugin.category === 'instrument'
@@ -118,7 +130,11 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                       style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}>
                       <Slider label="Level" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change instrument level')} />
                     </div>
-                  : <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change plugin dry/wet')} />}
+                  // UIREVIEW-DAW-E4a L5: same rule for an effect that is not processing (missing, crashed, not running)
+                  : <div data-testid="plugin-slot-mix" data-processing={processing ? 'yes' : 'no'} title={processing || s.bypass ? undefined : 'The plugin is not running; dry/wet applies when it runs.'}
+                      style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}>
+                      <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change plugin dry/wet')} />
+                    </div>}
                 {crashed ? (
                   <div className="mu-plugslot-crash" data-testid="plugin-slot-crashed">
                     <Notice tone="warn">
@@ -129,6 +145,11 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                 ) : null}
                 {over ? <p className="mu-plugslot-note">{overText}</p> : rt?.message && !crashed ? <p className="mu-plugslot-note" role="status">{rt.message}</p> : null}
                 {view ? <SlotSettingsNotices chain={chain} slot={s} view={view} settings={rt?.settings ?? null} /> : null}
+                {/* UIREVIEW-DAW-E4a M1: Relink / Save preset / Load preset open inside the row of the slot that asked */}
+                {panel?.slotId === s.id && installed ? (
+                  <SlotActionPanel key={`${panel.action}:${s.id}`} chain={chain} raw={raw} installed={installed} panel={panel}
+                    onEdit={(e) => { if (e.ok) send(e.slots, e.label) }} onClose={() => setPanel(null)} />
+                ) : null}
               </li>
             )
   }
@@ -180,10 +201,6 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
             {effectPicker}
           </>
         )}
-        {panel && installed ? (
-          <SlotActionPanel chain={chain} raw={raw} installed={installed} panel={panel}
-            onEdit={(e) => { if (e.ok) send(e.slots, e.label) }} onClose={() => setPanel(null)} />
-        ) : null}
         {why ? <p className="mu-plugslot-note" role="status">{why}</p> : null}
         {menuAt && installed ? (() => {
           const r = read.status === 'ok' ? read.slots.find((x) => x.status === 'ok' && x.slot.id === menuAt.slotId) : undefined

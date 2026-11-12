@@ -59,6 +59,12 @@ async function run(size, port) {
   const slotMenu = (open) => app.ev(`const b = document.querySelector('[data-testid="plugin-slot-menu"] button'); if (!b) return null; if ((b.getAttribute('aria-expanded') === 'true') !== ${open}) b.click(); await new Promise((r) => setTimeout(r, 400)); return b.getAttribute('aria-expanded')`)
   const menuPick = (re) => app.ev(`const it = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((e) => ${re}.test(e.textContent)); it?.click(); await new Promise((r) => setTimeout(r, 400)); return !!it`)
   const shot = (name) => app.shot(path.join(shotsDir, `uireview-daw-e4a-${name}-${size}.png`))
+  // FIX-DAW-E4a-review M1: where the panel opened (which slot row), whether it is fully on screen without a manual scroll,
+  // its title and where focus is
+  const panelAt = (id) => app.ev(`const p = document.querySelector('[data-testid="plugin-panel-${id}"]'); if (!p) return null; const r = p.getBoundingClientRect(); const a = document.activeElement
+    return { inRow: p.closest('[data-testid="plugin-slot"]')?.dataset.slotId ?? null, top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight, visible: r.top >= 0 && r.bottom <= innerHeight,
+      focusIn: p.contains(a), focus: a?.dataset?.testid ?? a?.textContent?.trim() ?? a?.tagName, title: p.querySelector('.ui-section-toggle')?.textContent?.replace(/^\\W+/, '').trim() }`)
+  const panelOk = (v, slotId) => !!v && v.inRow === slotId && v.visible && v.focusIn
   const play = async (ms) => {
     await app.ev(`document.querySelector('[data-testid="transport-play"]')?.click(); return true`)
     await wait(ms)
@@ -109,7 +115,13 @@ async function run(size, port) {
     await app.open(file, { music: true })
     await poll(`return !!document.querySelector('[data-testid="mixer-strip"]')`, 40)
     await play(3000)
+    // FIX-DAW-E4a-review M3: the strip's insert chips show the missing plugin (problem marker + tooltip)
+    const chips = await poll(`const c = [...document.querySelectorAll('[data-testid="mixer-chip"]')].map((e) => ({ t: e.textContent, cls: e.className, st: e.dataset.status ?? null, title: e.title })); return c.some((x) => /problem/.test(x.cls)) ? c : null`, 40)
+    check(`${size} mixer chip shows the missing plugin`, (chips ?? []).some((c) => /problem/.test(c.cls) && /Missing plugin: Studio Plate Reverb|missing/.test(c.title)), chips)
+    check(`${size} mixer chip marks other-version settings`, (chips ?? []).some((c) => /differs/.test(c.cls)), chips?.map((c) => [c.t, c.cls, c.st]))
     await shot('mixer-strip')
+    for (const t of THEMES.filter((x) => ['mirage', 'light', 'hc', 'pink'].includes(x.id))) { await setTheme(t); await shot(`mixer-chips-${t.id}`) }
+    await setTheme(THEMES[0])
     await openSlots()
     await poll(`return document.querySelectorAll('[data-testid="plugin-slot"]').length >= 5`, 40)
     await wait(1500)
@@ -134,9 +146,11 @@ async function run(size, port) {
       // relink panel (missing slot)
       await app.ev(`document.querySelector('[data-testid="plugin-slot-relink"]')?.click(); return true`)
       await poll(`return !!document.querySelector('[data-testid="plugin-panel-relink"]')`, 20)
-      await app.ev(`document.querySelector('[data-testid="plugin-panel-relink"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); return true`)
+      await wait(400) // no harness scroll: the panel must bring itself into view (M1)
+      if (t.id === 'mirage') { const v = await panelAt('relink'); check(`${size} relink panel in the missing slot's row, on screen, focused`, panelOk(v, 'uir-missing'), v) }
       await shot(`relink-${t.id}`)
       await app.ev(`[...document.querySelectorAll('[data-testid="plugin-panel-relink"] button')].find((b) => b.textContent.trim() === 'Cancel')?.click(); await new Promise((r) => setTimeout(r, 300)); return true`)
+      if (t.id === 'mirage') check(`${size} Cancel returns focus to the slot menu`, await app.ev(`return document.activeElement?.closest('[data-testid="plugin-slot-menu"]')?.closest('[data-testid="plugin-slot"]')?.dataset.slotId ?? null`) === 'uir-missing')
     }
     await setTheme(THEMES[0])
     // save a preset from the first slot (menu), then the load panel lists it
@@ -145,8 +159,10 @@ async function run(size, port) {
     await menuPick('/Save plugin preset/')
     const savePanel = await poll(`return !!document.querySelector('[data-testid="plugin-panel-savePreset"]')`, 20)
     check(`${size} save preset panel opens from the slot menu`, savePanel)
+    await wait(400)
+    { const v = await panelAt('savePreset'); check(`${size} save preset panel in the first slot's row, on screen, focused`, panelOk(v, 'uir-other'), v) }
     await app.ev(`const i = document.querySelector('[data-testid="plugin-preset-name"] input, input[data-testid="plugin-preset-name"]'); if (!i) return false; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Warm half gain'); i.dispatchEvent(new Event('input', { bubbles: true })); return true`)
-    for (const t of THEMES) { await setTheme(t); await app.ev(`document.querySelector('[data-testid="plugin-panel-savePreset"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 200)); return true`); await shot(`savepreset-${t.id}`) }
+    for (const t of THEMES) { await setTheme(t); await shot(`savepreset-${t.id}`) }
     await setTheme(THEMES[0])
     await app.ev(`document.querySelector('[data-testid="plugin-preset-save"]')?.click(); return true`)
     const saved = await poll(`return !document.querySelector('[data-testid="plugin-panel-savePreset"]') || document.querySelector('[data-testid="plugin-panel-why"]')?.textContent || null`, 80)
@@ -155,7 +171,9 @@ async function run(size, port) {
     await menuPick('/Load plugin preset/')
     const loadList = await poll(`const p = document.querySelector('[data-testid="plugin-panel-loadPreset"]'); return p && !/Loading presets/.test(p.innerText) ? p.innerText.replace(/\\s+/g, ' ').trim() : null`, 40)
     check(`${size} load preset panel lists the preset`, /Choose a preset|Warm half gain/.test(loadList ?? ''), loadList)
-    for (const t of THEMES) { await setTheme(t); await app.ev(`document.querySelector('[data-testid="plugin-panel-loadPreset"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 200)); return true`); await shot(`loadpreset-${t.id}`) }
+    await wait(400)
+    { const v = await panelAt('loadPreset'); check(`${size} load preset panel in the first slot's row, on screen, list focused`, panelOk(v, 'uir-other') && v.focus === 'plugin-preset-pick', v) }
+    for (const t of THEMES) { await setTheme(t); await shot(`loadpreset-${t.id}`) }
     await setTheme(THEMES[0])
     await app.ev(`[...document.querySelectorAll('[data-testid="plugin-panel-loadPreset"] button')].find((b) => b.textContent.trim() === 'Cancel')?.click(); return true`)
     // Ctrl K: the five slot commands are searchable

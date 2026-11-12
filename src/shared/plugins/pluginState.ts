@@ -283,7 +283,8 @@ export function slotView(r: SlotRead, installed: readonly PluginDescription[], p
 }
 
 /** Shown when the host could not apply a state: runtime only, the blob stays in the project. */
-export const STATE_NOT_RESTORED_NOTICE = 'The saved settings of this plugin could not be restored. They are kept in the project; the plugin runs with its defaults.'
+// lower-case start: main shows it as "<Name>: the saved settings ..." like the version-differs notice (UIREVIEW-DAW-E4a L2)
+export const STATE_NOT_RESTORED_NOTICE = 'the saved settings of this plugin could not be restored. They are kept in the project; the plugin runs with its defaults.'
 
 // ---- edits (pure; each returns a new slot, unknown keys kept) ----
 

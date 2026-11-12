@@ -65,7 +65,9 @@ test('the five commands are in the registry (Ctrl K), music scope, behind the Mu
   for (const a of SLOT_ACTIONS) {
     const c = commandById(SLOT_ACTION_COMMAND[a])
     assert.ok(c, a)
-    assert.equal(c!.label, SLOT_ACTION_LABEL[a])
+    // UIREVIEW-DAW-E4a L3: every Ctrl K label says "plugin"; the in-row labels stay short (the plugin is named next to them)
+    assert.match(c!.label, /plugin/i, a)
+    assert.equal(c!.label.replace(' plugin settings', ' settings'), SLOT_ACTION_LABEL[a])
     assert.ok(c!.needs?.includes('unlocked') && c!.needs?.includes('studio:music+combined'), a)
   }
   assert.equal(COMMANDS.filter((c) => c.id.startsWith('music.plugin') && c.id !== 'music.pluginBrowser').length, 5)

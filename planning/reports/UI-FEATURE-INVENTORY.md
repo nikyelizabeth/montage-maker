@@ -92,8 +92,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Relink plugin... | music.pluginRelink | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save plugin preset... | music.pluginSavePreset | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Load plugin preset... | music.pluginLoadPreset | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
-| Apply saved settings | music.pluginApplySaved | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
-| Discard old settings | music.pluginDiscardOld | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Apply saved plugin settings | music.pluginApplySaved | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Discard old plugin settings | music.pluginDiscardOld | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Delete selected clips | music.deleteClips | Edit > Music clip > Delete selected clips | `Del` (local) | music | unlocked, studio:music+combined | music | P | Arrangement (keyboard) |
 | Split clip at playhead | music.splitClip | Edit > Music clip > Split clip at playhead | `S` (local) | music | unlocked, studio:music+combined, project-writable | music | P | Arrangement (keyboard) |
 | Duplicate clip | music.duplicateClip | Edit > Music clip > Duplicate clip | `Ctrl+D` (local) | music | unlocked, studio:music+combined, project-writable | music | S | Arrangement (keyboard) |
@@ -336,8 +336,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.pluginRelink (Relink plugin...)
   - music.pluginSavePreset (Save plugin preset...)
   - music.pluginLoadPreset (Load plugin preset...)
-  - music.pluginApplySaved (Apply saved settings)
-  - music.pluginDiscardOld (Discard old settings)
+  - music.pluginApplySaved (Apply saved plugin settings)
+  - music.pluginDiscardOld (Discard old plugin settings)
   - music.loopIn (Set loop start at playhead)
   - music.loopOut (Set loop end at playhead)
   - music.metronomeToggle (Metronome on/off)

@@ -1,11 +1,11 @@
-import { useSyncExternalStore } from 'react'
-import type { PluginListResult, TrustedScanReply } from '../../../shared/plugins/scan'
+import { useEffect, useSyncExternalStore } from 'react'
+import type { PluginDescription, PluginListResult, TrustedScanReply } from '../../../shared/plugins/scan'
 import { MAX_HOSTED_SLOTS } from '../../../shared/plugins/pluginSlotProtocol'
 import { pushToastNotification } from './notifications'
 import { getState as getProjectState } from './project'
 import { musicCommand } from './musicEdits'
-import { SAVE_PLUGIN_SETTINGS, blobProblem, saveRefreshCommands, sectionHasPluginSlots, type PluginStateBlob } from '../../../shared/plugins/pluginState'
-import type { SlotAction } from '../../../shared/plugins/slotActions'
+import { SAVE_PLUGIN_SETTINGS, blobProblem, readSlot, saveRefreshCommands, sectionHasPluginSlots, slotView, type PluginStateBlob, type SlotView } from '../../../shared/plugins/pluginState'
+import { installedFromRows, type SlotAction } from '../../../shared/plugins/slotActions'
 
 /** Plugin Browser service (DAW-E2): the only renderer code that talks to the `plugins:*` IPC. Main validates everything. */
 export const pluginService = {
@@ -203,8 +203,38 @@ export function usePluginsDialog(): string | null {
   return useSyncExternalStore((l) => { dialogListeners.add(l); return () => dialogListeners.delete(l) }, () => dialogChain)
 }
 
-/** One plugin chip: `crashed` = force-bypassed after a crash (not by the user); `idle` = beyond the hosted slots, not running. */
-export interface PluginChip { type: string; bypass: boolean; crashed: boolean; idle: boolean }
+// ---- UIREVIEW-DAW-E4a M3: the scan cache's installed plugins (the same `plugins:list` the Plugins dialog reads; no new IPC) ----
+let installedCache: PluginDescription[] | null = null
+let installedAsked = false
+const installedListeners = new Set<() => void>()
+/** Sets the installed list (the Plugins dialog passes on what it just read; tests). */
+export function setInstalledPlugins(list: PluginDescription[] | null): void {
+  installedCache = list
+  installedListeners.forEach((l) => l())
+}
+function loadInstalled(): void {
+  if (installedAsked || typeof window === 'undefined' || typeof window.api?.plugins?.list !== 'function' || !pluginSlotsAvailable()) return
+  installedAsked = true
+  const read = (): void => { void pluginService.list().then((r) => setInstalledPlugins(r.ok ? installedFromRows(r.rows) : null), () => undefined) }
+  read()
+  if (typeof window.api.plugins.onChanged === 'function') window.api.plugins.onChanged(read)
+}
+/** Installed plugins for slot status in the mixer chips; null until known (no "missing" flash, nothing shown). */
+export function useInstalledPlugins(): PluginDescription[] | null {
+  const v = useSyncExternalStore((l) => { installedListeners.add(l); return () => installedListeners.delete(l) }, () => installedCache)
+  useEffect(loadInstalled, [])
+  return v
+}
+
+/** Load status of a hosted slot as the mixer chip shows it (slotView's status). */
+export type ChipStatus = SlotView['status']
+
+/**
+ * One plugin chip: `crashed` = force-bypassed after a crash (not by the user); `idle` = beyond the hosted slots, not running;
+ * `status` (only when the installed list is known) = the slot's load status: missing / corrupt / newer pass audio through.
+ */
+export interface PluginChip { type: string; bypass: boolean; crashed: boolean; idle: boolean; status?: ChipStatus }
+const PASS_THROUGH: readonly ChipStatus[] = ['missing', 'corrupt', 'newer']
 
 /**
  * Chip entries of a chain's plugin slots for the mixer chip list (same shape as built-in inserts: `type` is the label,
@@ -212,7 +242,7 @@ export interface PluginChip { type: string; bypass: boolean; crashed: boolean; i
  * tell those apart from a user bypass (UIREVIEW-DAW-E3a2 M4/L6). Slots count toward the hosted limit in chain order,
  * bypassed ones included (same rule as slotPlan.hostedSlots and the Plugins dialog).
  */
-export function pluginChips(raw: unknown, runtime: Map<string, SlotRuntime>, maxHosted = MAX_HOSTED_SLOTS): PluginChip[] {
+export function pluginChips(raw: unknown, runtime: Map<string, SlotRuntime>, maxHosted = MAX_HOSTED_SLOTS, installed: readonly PluginDescription[] | null = null): PluginChip[] {
   if (!Array.isArray(raw)) return []
   const out: PluginChip[] = []
   let hosted = 0
@@ -223,19 +253,33 @@ export function pluginChips(raw: unknown, runtime: Map<string, SlotRuntime>, max
     const user = s.bypass === true
     const crashed = !user && typeof s.id === 'string' && runtime.get(s.id)?.forcedBypass === true
     const idle = typeof s.id === 'string' && hosted++ >= maxHosted
-    out.push({ type: name, bypass: user || crashed || idle, crashed, idle })
+    // UIREVIEW-DAW-E4a M3: with the installed list known, the slot's load status (a pass-through slot is not processing)
+    const status = installed ? slotView(readSlot(x), installed).status : undefined
+    const through = status !== undefined && PASS_THROUGH.includes(status)
+    out.push({ type: name, bypass: user || crashed || idle || through, crashed, idle, ...(status !== undefined ? { status } : {}) })
   }
   return out
 }
+
+/** Chip has a problem status (missing / unreadable slot): warning marker in the strip. */
+export const chipProblem = (chip?: Partial<PluginChip>): boolean => chip?.status !== undefined && PASS_THROUGH.includes(chip.status)
 
 /** Tooltip of a mixer chip; `folded` = the chips hidden behind a "+n" chip (crashed / not running ones are named). */
 export function chipTitle(c: { label: string; bypass: boolean; more?: number }, chip?: Partial<PluginChip>, folded: readonly Partial<PluginChip>[] = []): string {
   if (c.more) {
     const crashed = folded.filter((f) => f.crashed).length, idle = folded.filter((f) => f.idle).length
-    return [`${c.more} more inserts`, crashed ? `${crashed} bypassed after a crash` : '', idle ? `${idle} not running` : ''].filter(Boolean).join(', ')
+    const missing = folded.filter((f) => f.status === 'missing').length, unreadable = folded.filter((f) => f.status === 'corrupt' || f.status === 'newer').length
+    return [`${c.more} more inserts`, crashed ? `${crashed} bypassed after a crash` : '', missing ? `${missing} missing` : '', unreadable ? `${unreadable} could not be read` : '',
+      idle ? `${idle} not running` : ''].filter(Boolean).join(', ')
   }
   if (chip?.crashed) return `${c.label}: bypassed after a crash`
+  // UIREVIEW-DAW-E4a M3: the full plugin name (the chip label may be shortened)
+  const full = chip?.type ?? c.label
+  if (chip?.status === 'missing') return `Missing plugin: ${full}. Audio passes through.`
+  if (chip?.status === 'corrupt') return `Damaged plugin slot (${full}). Audio passes through.`
+  if (chip?.status === 'newer') return `${full}: plugin slot from a newer version. Audio passes through.`
   if (chip?.idle) return `${c.label}: not running (up to ${MAX_HOSTED_SLOTS} plugins per track)`
+  if (chip?.status === 'version-differs') return `${full}: saved settings from another version, not applied${c.bypass ? ' (bypassed)' : ''}`
   return `${c.label}${c.bypass ? ' (bypassed)' : ''}`
 }
 

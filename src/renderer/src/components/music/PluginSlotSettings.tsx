@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PluginSlot, SlotView } from '../../../../shared/plugins/pluginState'
 import type { PluginDescription } from '../../../../shared/plugins/scan'
 import {
-  SLOT_ACTION_COMMAND, SLOT_ACTION_LABEL, loadPresetEdit, relinkEdit, relinkOptions, slotActions, slotNotices, type SlotAction, type SlotEdit,
+  SLOT_ACTION_COMMAND, SLOT_ACTION_LABEL, loadPresetEdit, relinkEdit, relinkOptions, slotActions, slotNotices, slotPanelTitle, type SlotAction, type SlotEdit,
 } from '../../../../shared/plugins/slotActions'
 import { runCommand } from '../../store/commands'
 import { getState as getProjectState } from '../../store/project'
@@ -23,7 +23,8 @@ export function SlotSettingsNotices({ chain, slot, view, settings }: { chain: st
         <div key={n.kind} data-testid={`plugin-slot-notice-${n.kind}`} data-status={view.status}>
           <Notice tone="warn">
             <span role="status">{n.text}</span>
-            {n.action ? <Button data-testid={`plugin-slot-${n.action}`} onClick={() => runSlotCommand(chain, slot.id, n.action!)}>{SLOT_ACTION_LABEL[n.action]}</Button> : null}
+            {/* UIREVIEW-DAW-E4a L1: the action button on its own line, not wrapped into the sentence */}
+            {n.action ? <div className="mu-plugslot-notice-act"><Button data-testid={`plugin-slot-${n.action}`} onClick={() => runSlotCommand(chain, slot.id, n.action!)}>{SLOT_ACTION_LABEL[n.action]}</Button></div> : null}
           </Notice>
         </div>
       ))}
@@ -65,6 +66,24 @@ export function SlotActionPanel({ chain, raw, installed, panel, onEdit, onClose 
   const [presets, setPresets] = useState<PresetRow[] | null>(null)
   const [pick, setPick] = useState('')
   const uid = slot?.plugin?.uid ?? ''
+  const box = useRef<HTMLDivElement>(null)
+  // UIREVIEW-DAW-E4a M1: the panel sits in its slot's row; on open (and once the presets are listed) it scrolls into view
+  // and its first control takes focus (Relink: first "Relink" button; Load: the preset list; Save: the name field;
+  // nothing to choose: Cancel).
+  const ready = panel.action !== 'loadPreset' || presets !== null
+  useEffect(() => {
+    const el = box.current
+    if (!el || !ready) return
+    el.scrollIntoView?.({ block: 'nearest' })
+    const first = el.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), [data-panel-first]:not([disabled]), [data-testid="plugin-panel-cancel"]')
+    first?.focus()
+  }, [panel.action, panel.slotId, ready])
+  // Cancel (and a finished action) hands focus back to the slot's "⋯" button
+  const close = (): void => {
+    const menu = box.current?.closest('[data-testid="plugin-slot"]')?.querySelector<HTMLElement>('[data-testid="plugin-slot-menu"] button')
+    onClose()
+    menu?.focus()
+  }
   useEffect(() => {
     if (panel.action !== 'loadPreset' || !uid) return
     let live = true
@@ -79,9 +98,12 @@ export function SlotActionPanel({ chain, raw, installed, panel, onEdit, onClose 
   const done = (e: SlotEdit): void => {
     if (!e.ok) { setWhy(e.reason); return }
     onEdit(e)
-    onClose()
+    close()
   }
-  const title = panel.action === 'relink' ? `Relink ${slot.plugin.name}` : panel.action === 'savePreset' ? `Save preset of ${slot.plugin.name}` : `Load preset into ${slot.plugin.name}`
+  const title = slotPanelTitle(panel.action, raw, slot.id)
+  const cancel = <Button onClick={close} data-testid="plugin-panel-cancel">Cancel</Button>
+  // UIREVIEW-DAW-E4a L4: one action row for both preset panels (primary, then Cancel)
+  let primary: React.JSX.Element | null = null
   let body: React.JSX.Element
   if (panel.action === 'relink') {
     const options = relinkOptions(raw, slot.id, installed)
@@ -91,57 +113,59 @@ export function SlotActionPanel({ chain, raw, installed, panel, onEdit, onClose 
           <li key={d.uid} className="mu-plugslot">
             <div className="mu-plugslot-head">
               <span className="mu-plugslot-name">{d.name}{d.vendor ? ` - ${d.vendor}` : ''}{d.version ? ` ${d.version}` : ''}</span>
-              <Button data-testid="plugin-relink-pick" onClick={() => done(relinkEdit(raw, slot.id, d))}>Relink</Button>
+              <Button data-testid="plugin-relink-pick" data-panel-first="" onClick={() => done(relinkEdit(raw, slot.id, d))}>Relink</Button>
             </div>
           </li>
         ))}
       </ul>
     ) : <p className="mu-plugslot-note" data-testid="plugin-relink-none">No installed {slot.plugin.category} matches. Install the plugin or scan its folder in Plugins, then try again.</p>
   } else if (panel.action === 'savePreset') {
-    body = (
-      <form onSubmit={(ev) => {
-        ev.preventDefault()
-        if (busy) return
-        setBusy(true)
-        void (async () => {
-          // the plugin's current settings first (same read as a project save), then the slot's saved state is the preset
-          await refreshPluginStatesForSave()
-          const music = (getProjectState().project as { music?: { tracks?: { id?: unknown; pluginSlots?: unknown }[]; master?: { pluginSlots?: unknown } } }).music
-          const list = chain === '@master' ? music?.master?.pluginSlots : music?.tracks?.find((t) => t?.id === chain)?.pluginSlots
-          const live = (Array.isArray(list) ? (list as PluginSlot[]) : []).find((x) => x?.id === slot.id)
-          if (!live?.state) { setBusy(false); setWhy('This plugin has no settings to save yet.'); return }
-          const r = await pluginService.savePreset(live.plugin.uid, name, live.state, getProjectState().protection != null)
-          setBusy(false)
-          if (!r.ok) setWhy(r.error)
-          else onClose()
-        })()
-      }}>
-        <TextField label="Preset name" value={name} maxLength={100} onChange={setName} data-testid="plugin-preset-name" autoFocus />
-        <Button type="submit" kind="primary" loading={busy} disabled={!name.trim()} data-testid="plugin-preset-save">Save preset</Button>
-      </form>
-    )
+    body = <TextField label="Preset name" value={name} maxLength={100} onChange={setName} data-testid="plugin-preset-name" />
+    primary = <Button type="submit" kind="primary" loading={busy} disabled={!name.trim()} data-testid="plugin-preset-save">Save preset</Button>
   } else {
     body = presets === null ? <p className="mu-plugslot-note">Loading presets...</p> : presets.length ? (
-      <>
-        <Select label="Preset" testId="plugin-preset-pick" value={pick} onChange={setPick}
-          options={[{ value: '', label: 'Choose a preset' }, ...presets.map((p) => ({ value: p.id, label: p.name }))]} />
-        <Button kind="primary" loading={busy} disabled={!pick} data-testid="plugin-preset-load" onClick={() => {
-          setBusy(true)
-          void pluginService.getPreset(pick).then((r) => {
-            setBusy(false)
-            if (!r.ok) setWhy(r.error)
-            else done(loadPresetEdit(raw, slot.id, r.state, r.name))
-          })
-        }}>Load preset</Button>
-      </>
+      <Select label="Preset" testId="plugin-preset-pick" value={pick} onChange={setPick}
+        options={[{ value: '', label: 'Choose a preset' }, ...presets.map((p) => ({ value: p.id, label: p.name }))]} />
     ) : <p className="mu-plugslot-note" data-testid="plugin-preset-none">No presets for {slot.plugin.name} yet. Use "Save plugin preset..." to make one.</p>
+    primary = presets?.length ? (
+      <Button kind="primary" loading={busy} disabled={!pick} data-testid="plugin-preset-load" onClick={() => {
+        setBusy(true)
+        void pluginService.getPreset(pick).then((r) => {
+          setBusy(false)
+          if (!r.ok) setWhy(r.error)
+          else done(loadPresetEdit(raw, slot.id, r.state, r.name))
+        })
+      }}>Load preset</Button>
+    ) : null
+  }
+  const content = (
+    <>
+      {body}
+      {why ? <p className="mu-plugslot-note" role="status" data-testid="plugin-panel-why">{why}</p> : null}
+      <div className="mu-plugpanel-actions">{primary}{cancel}</div>
+    </>
+  )
+  const savePreset = (ev: React.FormEvent): void => {
+    ev.preventDefault()
+    if (busy) return
+    setBusy(true)
+    void (async () => {
+      // the plugin's current settings first (same read as a project save), then the slot's saved state is the preset
+      await refreshPluginStatesForSave()
+      const music = (getProjectState().project as { music?: { tracks?: { id?: unknown; pluginSlots?: unknown }[]; master?: { pluginSlots?: unknown } } }).music
+      const list = chain === '@master' ? music?.master?.pluginSlots : music?.tracks?.find((t) => t?.id === chain)?.pluginSlots
+      const live = (Array.isArray(list) ? (list as PluginSlot[]) : []).find((x) => x?.id === slot.id)
+      if (!live?.state) { setBusy(false); setWhy('This plugin has no settings to save yet.'); return }
+      const r = await pluginService.savePreset(live.plugin.uid, name, live.state, getProjectState().protection != null)
+      setBusy(false)
+      if (!r.ok) setWhy(r.error)
+      else close()
+    })()
   }
   return (
-    <div data-testid={`plugin-panel-${panel.action}`}>
+    <div ref={box} className="mu-plugpanel" data-testid={`plugin-panel-${panel.action}`} data-slot-id={slot.id}>
       <Section title={title}>
-        {body}
-        {why ? <p className="mu-plugslot-note" role="status" data-testid="plugin-panel-why">{why}</p> : null}
-        <Button onClick={onClose}>Cancel</Button>
+        {panel.action === 'savePreset' ? <form className="mu-plugpanel-form" onSubmit={savePreset}>{content}</form> : content}
       </Section>
     </div>
   )
