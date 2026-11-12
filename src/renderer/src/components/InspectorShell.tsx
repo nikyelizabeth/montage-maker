@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   clipTabGroups,
-  displayPropertiesMode,
   inspectorRegistry,
   normalizeInspector,
-  pickCategory,
-  pickTab,
   preferredPropertiesMode,
   resetInspectorView,
   searchEntries,
   SECTION_KEYWORDS,
-  selectionHeaderLabel,
   setPreferredPropertiesMode,
   togglePin,
   type InspectorKind,
@@ -32,6 +28,19 @@ import { Section } from './Section'
 import { InInspector } from './InspectorGroup'
 import { Icon } from './icons'
 import { InfoTip } from './InfoTip'
+import {
+  inspectorPanelKeyAction,
+  inspectorRevealMode,
+  inspectorSearchKind,
+  inspectorStudioTitlePath,
+  inspectorTabIds,
+  inspectorTabLabel,
+  inspectorTitleText,
+  isInspectorOverview,
+  resolveInspectorCategory,
+  resolveInspectorPresentation,
+  sectionIdsForCategory
+} from './inspectorShellComplexityHelpers'
 
 const MONTAGE_TIP =
   'Whole-video settings live in the sections below (layout, timing, effects, sound, notes, export). Rename the project from the title bar. Export opens the existing export settings.'
@@ -74,7 +83,6 @@ function useInspectorHead(kind: string): Head {
 }
 const reg0 = inspectorRegistry
 
-const PINNED = '@pinned'
 const SAVE_DELAY = 300
 
 interface Props {
@@ -132,10 +140,13 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   }, [hasSelection])
 
   const preferred = studio ? preferredPropertiesMode(local, studio) : 'selection'
-  const mode: PropertiesMode = studio ? displayPropertiesMode(preferred, hasSelection, autoSelect) : hasSelection ? 'selection' : 'montage'
-  // Montage always uses the project categories; Selection empty shows no sections.
-  const viewKind: InspectorKind = !studio ? kind : mode === 'montage' ? 'none' : kind
-  const selectionEmpty = !!studio && mode === 'selection' && !hasSelection
+  const { mode, viewKind, selectionEmpty, montage } = resolveInspectorPresentation({
+    studio,
+    preferred,
+    hasSelection,
+    autoSelect,
+    kind
+  })
 
   const flush = useCallback((): void => {
     if (timer.current) clearTimeout(timer.current)
@@ -181,14 +192,23 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   // A selected clip shows Video / Audio / Colour / Speed / More; other kinds keep one tab per category.
   const groups = clipTabGroups(viewKind, categories)
   const tabKeys = groups ? groups.map((g) => g.id) : categories
-  const tabs = hasPins ? [PINNED, ...tabKeys] : tabKeys
-  const category = local.category === PINNED && hasPins ? PINNED : groups ? pickTab(local.category, groups) : pickCategory(local.category, categories, viewKind)
+  const tabs = inspectorTabIds(hasPins, tabKeys)
+  const category = resolveInspectorCategory({
+    savedCategory: local.category,
+    hasPins,
+    groups,
+    categories,
+    viewKind
+  })
 
-  const sectionIds = (cat: string): string[] => {
-    if (cat === PINNED) return local.pins.filter((p) => available.has(p))
-    const cats = groups?.find((g) => g.id === cat)?.categories ?? [cat]
-    return cats.flatMap((c) => reg.sectionsOf(c)).filter((s) => available.has(s))
-  }
+  const sectionIds = (cat: string): string[] =>
+    sectionIdsForCategory({
+      cat,
+      pins: local.pins,
+      availableHas: (id) => available.has(id),
+      groupCategories: groups?.find((g) => g.id === cat)?.categories ?? null,
+      sectionsOf: (c) => reg.sectionsOf(c)
+    })
   const searching = local.search.trim().length > 0
   const shown: SectionDef[] = useMemo(() => {
     if (selectionEmpty) return []
@@ -214,11 +234,9 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
       const d = (e as CustomEvent<InspectorShowDetail>).detail
       if (!d || !available.has(d.id)) return
       // Reveal implies Selection (or Montage if the section is project-only and nothing is selected).
-      if (studio) {
-        const projectOnly = reg.applicable('none', available).some((c) => reg.sectionsOf(c).includes(d.id))
-        if (hasSelection) chooseMode('selection')
-        else if (projectOnly) chooseMode('montage')
-      }
+      const projectOnly = reg.applicable('none', available).some((c) => reg.sectionsOf(c).includes(d.id))
+      const reveal = inspectorRevealMode({ studio: !!studio, hasSelection, projectOnly })
+      if (reveal) chooseMode(reveal)
       const cat = tabKeys.find((c) => sectionIds(c).includes(d.id)) ?? tabKeys[0]
       d.handled = true
       change((p) => ({ ...p, search: '', category: cat }), true)
@@ -228,7 +246,12 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
   })
 
   const isOpen = (d: SectionDef): boolean => local.open[d.id] ?? d.open.advanced
-  const label = (c: string): string => (c === PINNED ? '★ Pinned' : (groups?.find((g) => g.id === c)?.label ?? reg.labelOf(c)))
+  const label = (c: string): string =>
+    inspectorTabLabel({
+      id: c,
+      groupLabel: groups?.find((g) => g.id === c)?.label,
+      categoryLabel: reg.labelOf(c)
+    })
   const pinButton = (d: SectionDef): React.JSX.Element => {
     const on = local.pins.includes(d.id)
     return (
@@ -238,24 +261,28 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
     )
   }
 
-  const overview = !selectionEmpty && (groups ? category === 'tab-more' : category === 'general') && !searching
-  const montage = mode === 'montage'
-  const titleText = montage
-    ? `Montage: ${head.projectName}`
-    : hasSelection
-      ? selectionHeaderLabel(kind, sel.keys.size > 1 && kind === 'clip' ? '' : head.name, sel.keys.size)
-      : 'Selection'
-  const searchKind = montage ? 'montage' : reg.kindLabel(viewKind).toLowerCase()
+  const overview = isInspectorOverview({ selectionEmpty, searching, category, hasGroups: !!groups })
+  const titleText = inspectorTitleText({
+    montage,
+    hasSelection,
+    kind,
+    projectName: head.projectName,
+    headName: head.name,
+    selCount: sel.keys.size
+  })
+  const searchKind = inspectorSearchKind(montage, reg.kindLabel(viewKind))
 
   const onPanelKey = (e: React.KeyboardEvent): void => {
-    if (!studio || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
-    if (e.key === '1') {
-      e.preventDefault()
-      chooseMode('montage')
-    } else if (e.key === '2') {
-      e.preventDefault()
-      chooseMode('selection')
-    }
+    const action = inspectorPanelKeyAction({
+      studio: !!studio,
+      ctrlOrMeta: e.ctrlKey || e.metaKey,
+      alt: e.altKey,
+      shift: e.shiftKey,
+      key: e.key
+    })
+    if (!action) return
+    e.preventDefault()
+    chooseMode(action)
   }
 
   // SegmentedControl has no aria-keyshortcuts prop; set it on the tab buttons after paint.
@@ -265,36 +292,36 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
     document.querySelector<HTMLElement>('[data-testid="properties-mode-selection"]')?.setAttribute('aria-keyshortcuts', 'Control+2')
   }, [studio, mode])
 
-  return (
-    <InInspector.Provider value={true}>
-    <div
-      className="inspector"
-      data-kind={viewKind}
-      data-properties-mode={studio ? mode : undefined}
-      data-testid="inspector-shell"
-      onKeyDown={onPanelKey}
-    >
-      {studio && (
-        <SegmentedControl
-          className="inspector-mode"
-          label="Properties mode"
-          items={[
-            { id: 'montage', label: 'Montage', title: 'Whole-video properties (Ctrl+1)', testId: 'properties-mode-montage' },
-            { id: 'selection', label: 'Selection', title: 'Selected clip or item (Ctrl+2)', testId: 'properties-mode-selection' }
-          ]}
-          value={mode}
-          onChange={chooseMode}
-        />
-      )}
-      {studio && mode === 'selection' && hasSelection && headCard ? (
-        <>
-          <div className="inspector-title inspector-title-mode" data-testid="inspector-title">
-            <Icon name="select" size={16} />
-            <strong className="inspector-name" title={titleText}>{titleText}</strong>
-          </div>
-          {headCard}
-        </>
-      ) : studio ? (
+  function inspectorShellMode(): React.JSX.Element | null {
+    if (!studio) return null
+    return (
+      <SegmentedControl
+        className="inspector-mode"
+        label="Properties mode"
+        items={[
+          { id: 'montage', label: 'Montage', title: 'Whole-video properties (Ctrl+1)', testId: 'properties-mode-montage' },
+          { id: 'selection', label: 'Selection', title: 'Selected clip or item (Ctrl+2)', testId: 'properties-mode-selection' }
+        ]}
+        value={mode}
+        onChange={chooseMode}
+      />
+    )
+  }
+
+  function inspectorShellTitle(): React.JSX.Element | null {
+    if (studio) {
+      if (inspectorStudioTitlePath({ mode, hasSelection, hasHeadCard: !!headCard }) === 'selection-card') {
+        return (
+          <>
+            <div className="inspector-title inspector-title-mode" data-testid="inspector-title">
+              <Icon name="select" size={16} />
+              <strong className="inspector-name" title={titleText}>{titleText}</strong>
+            </div>
+            {headCard}
+          </>
+        )
+      }
+      return (
         <div className="inspector-title" data-testid="inspector-title">
           <Icon name={montage ? 'film' : 'select'} size={16} />
           <strong className="inspector-name" title={titleText}>{titleText}</strong>
@@ -304,115 +331,127 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
             </span>
           )}
         </div>
-      ) : headCard ? (
-        headCard
-      ) : (
-        <div className="inspector-title">
-          <strong className="inspector-name" title={head.name}>{head.name}</strong>
-          {head.proxy && (
-            <span className="proxy-badge" title="This clip plays from a small proxy copy in the preview. The export always reads the original file.">
-              PROXY
-            </span>
-          )}
-        </div>
-      )}
-      {!selectionEmpty && (
-        <div className="inspector-head">
-          <input
-            type="search"
-            className="inspector-search"
-            aria-label="Search properties"
-            placeholder={`Search ${searchKind} properties…`}
-            value={local.search}
-            onChange={(e) => change((p) => ({ ...p, search: e.target.value }))}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && local.search) {
-                e.preventDefault()
-                change((p) => ({ ...p, search: '' }), true)
-              }
-            }}
-          />
-          <button className="icon-btn" aria-label="Reset the Inspector view" title="Collapse sections, clear the search and pins. No project setting changes." onClick={() => change((p) => ({ ...resetInspectorView(), modeByStudio: p.modeByStudio }), true)}>
-            ⟲
-          </button>
-        </div>
-      )}
-      {!selectionEmpty && !searching && (
-        <Tabs
-          className="inspector-tabs"
-          label="Inspector categories"
-          items={tabs.map((c) => ({ id: c, label: label(c) }))}
-          value={category}
-          onChange={(c) => change((p) => ({ ...p, category: c }))}
+      )
+    }
+    if (headCard) return <>{headCard}</>
+    return (
+      <div className="inspector-title">
+        <strong className="inspector-name" title={head.name}>{head.name}</strong>
+        {head.proxy && (
+          <span className="proxy-badge" title="This clip plays from a small proxy copy in the preview. The export always reads the original file.">
+            PROXY
+          </span>
+        )}
+      </div>
+    )
+  }
+
+  function inspectorShellSearch(): React.JSX.Element | null {
+    if (selectionEmpty) return null
+    return (
+      <div className="inspector-head">
+        <input
+          type="search"
+          className="inspector-search"
+          aria-label="Search properties"
+          placeholder={`Search ${searchKind} properties…`}
+          value={local.search}
+          onChange={(e) => change((p) => ({ ...p, search: e.target.value }))}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && local.search) {
+              e.preventDefault()
+              change((p) => ({ ...p, search: '' }), true)
+            }
+          }}
         />
-      )}
-      <div
-        className="inspector-body"
-        ref={body}
-        role={selectionEmpty || searching ? 'region' : 'tabpanel'}
-        aria-label={selectionEmpty ? 'No selection' : searching ? `${shown.length} matching properties` : label(category)}
-        onScroll={(e) => {
-          const top = e.currentTarget.scrollTop
-          if (scrollKey !== '@search') change((p) => ({ ...p, scroll: { ...p.scroll, [scrollKey]: top } }))
-        }}
-      >
-        {selectionEmpty && (
-          <div className="inspector-empty-selection" data-testid="properties-selection-empty">
-            <p className="muted">Select a clip to see its properties</p>
-            <Button data-testid="properties-show-montage" onClick={() => chooseMode('montage')} title="Show whole-video properties">
-              Show Montage properties
-            </Button>
+        <button className="icon-btn" aria-label="Reset the Inspector view" title="Collapse sections, clear the search and pins. No project setting changes." onClick={() => change((p) => ({ ...resetInspectorView(), modeByStudio: p.modeByStudio }), true)}>
+          ⟲
+        </button>
+      </div>
+    )
+  }
+
+  function inspectorShellTabs(): React.JSX.Element | null {
+    if (selectionEmpty || searching) return null
+    return (
+      <Tabs
+        className="inspector-tabs"
+        label="Inspector categories"
+        items={tabs.map((c) => ({ id: c, label: label(c) }))}
+        value={category}
+        onChange={(c) => change((p) => ({ ...p, category: c }))}
+      />
+    )
+  }
+
+  function inspectorShellEmpty(): React.JSX.Element | null {
+    if (!selectionEmpty) return null
+    return (
+      <div className="inspector-empty-selection" data-testid="properties-selection-empty">
+        <p className="muted">Select a clip to see its properties</p>
+        <Button data-testid="properties-show-montage" onClick={() => chooseMode('montage')} title="Show whole-video properties">
+          Show Montage properties
+        </Button>
+      </div>
+    )
+  }
+
+  function inspectorShellOverview(): React.JSX.Element | null {
+    if (!overview) return null
+    return (
+      <div className="inspector-overview">
+        {montage && (
+          <div className="inspector-summary-wrap" data-testid="properties-montage-summary">
+            <dl className="inspector-summary" aria-label="Montage summary">
+              <dt>Name</dt>
+              <dd>{head.projectName}</dd>
+              <dt>Format</dt>
+              <dd>{head.format}</dd>
+              <dt>Length</dt>
+              <dd>{head.length}</dd>
+              <dt>Scenes</dt>
+              <dd>{head.scenes}</dd>
+              <dt>Tracks</dt>
+              <dd>{head.tracks}</dd>
+            </dl>
+            <InfoTip topic="Montage properties">{MONTAGE_TIP}</InfoTip>
           </div>
         )}
-        {overview && (
-          <div className="inspector-overview">
-            {montage && (
-              <div className="inspector-summary-wrap" data-testid="properties-montage-summary">
-                <dl className="inspector-summary" aria-label="Montage summary">
-                  <dt>Name</dt>
-                  <dd>{head.projectName}</dd>
-                  <dt>Format</dt>
-                  <dd>{head.format}</dd>
-                  <dt>Length</dt>
-                  <dd>{head.length}</dd>
-                  <dt>Scenes</dt>
-                  <dd>{head.scenes}</dd>
-                  <dt>Tracks</dt>
-                  <dd>{head.tracks}</dd>
-                </dl>
-                <InfoTip topic="Montage properties">{MONTAGE_TIP}</InfoTip>
-              </div>
-            )}
-            {!montage && hasSelection && <strong>{`${reg.kindLabel(kind)} overview`}</strong>}
-            <details className="inspector-all" open={!montage}>
-              <summary>{montage ? 'Montage sections' : 'All sections'}</summary>
-            <ul>
-              {ids
-                .filter((i) => defs[i])
-                .map((i) => (
-                  <li key={i}>
-                    <button
-                      className="link"
-                      onClick={() => {
-                        const cat = groups ? tabKeys.find((c) => sectionIds(c).includes(i)) : categories.find((c) => c !== 'general' && reg.sectionsOf(c).includes(i))
-                        want.current = i
-                        if (cat) change((p) => ({ ...p, category: cat }), true)
-                      }}
-                    >
-                      {defs[i]!.title}
-                    </button>
-                    {defs[i]!.summary && <span className="muted"> · {defs[i]!.summary}</span>}
-                  </li>
-                ))}
-            </ul>
-            </details>
-            {onPreferences && (
-              <button onClick={onPreferences} title="Global settings that apply to every project, such as start-up mode and workspace">
-                Preferences…
-              </button>
-            )}
-          </div>
+        {!montage && hasSelection && <strong>{`${reg.kindLabel(kind)} overview`}</strong>}
+        <details className="inspector-all" open={!montage}>
+          <summary>{montage ? 'Montage sections' : 'All sections'}</summary>
+          <ul>
+            {ids
+              .filter((i) => defs[i])
+              .map((i) => (
+                <li key={i}>
+                  <button
+                    className="link"
+                    onClick={() => {
+                      const cat = groups ? tabKeys.find((c) => sectionIds(c).includes(i)) : categories.find((c) => c !== 'general' && reg.sectionsOf(c).includes(i))
+                      want.current = i
+                      if (cat) change((p) => ({ ...p, category: cat }), true)
+                    }}
+                  >
+                    {defs[i]!.title}
+                  </button>
+                  {defs[i]!.summary && <span className="muted"> · {defs[i]!.summary}</span>}
+                </li>
+              ))}
+          </ul>
+        </details>
+        {onPreferences && (
+          <button onClick={onPreferences} title="Global settings that apply to every project, such as start-up mode and workspace">
+            Preferences…
+          </button>
         )}
+      </div>
+    )
+  }
+
+  function inspectorShellSections(): React.JSX.Element {
+    return (
+      <>
         {shown.map((d) => {
           const gone = away?.(d)
           if (gone) return <div key={d.id}>{gone}</div>
@@ -433,8 +472,44 @@ export function InspectorShell({ defs, ids, prefs, onPrefs, away, actions, onPre
           )
         })}
         {!selectionEmpty && !overview && shown.length === 0 && <p className="muted inspector-empty">{searching ? `Nothing matches “${local.search.trim()}”.` : 'Nothing to show for this category yet.'}</p>}
+      </>
+    )
+  }
+
+  function inspectorShellBody(): React.JSX.Element {
+    return (
+      <div
+        className="inspector-body"
+        ref={body}
+        role={selectionEmpty || searching ? 'region' : 'tabpanel'}
+        aria-label={selectionEmpty ? 'No selection' : searching ? `${shown.length} matching properties` : label(category)}
+        onScroll={(e) => {
+          const top = e.currentTarget.scrollTop
+          if (scrollKey !== '@search') change((p) => ({ ...p, scroll: { ...p.scroll, [scrollKey]: top } }))
+        }}
+      >
+        {inspectorShellEmpty()}
+        {inspectorShellOverview()}
+        {inspectorShellSections()}
       </div>
-    </div>
+    )
+  }
+
+  return (
+    <InInspector.Provider value={true}>
+      <div
+        className="inspector"
+        data-kind={viewKind}
+        data-properties-mode={studio ? mode : undefined}
+        data-testid="inspector-shell"
+        onKeyDown={onPanelKey}
+      >
+        {inspectorShellMode()}
+        {inspectorShellTitle()}
+        {inspectorShellSearch()}
+        {inspectorShellTabs()}
+        {inspectorShellBody()}
+      </div>
     </InInspector.Provider>
   )
 }
