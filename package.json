@@ -42,6 +42,7 @@
     "test:repeat": "node scripts/repeat-test.mjs",
     "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioDeviceSessionNative.test.ts test/native/audioAsioNative.test.ts test/native/audioRenderNative.test.ts test/native/audioStemsNative.test.ts test/native/audioLoudnessNative.test.ts test/native/pluginSandboxNative.test.ts test/native/pluginHostNative.test.ts test/native/pluginEngineNative.test.ts test/native/pluginSlotService.test.ts test/native/pluginScanNative.test.ts test/native/pluginInstrumentNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
+    "test:pdc": "native\\audio-service\\build\\Release\\mm-pdc-test.exe",
     "test:loudness": "native\\audio-service\\build\\Release\\mm-loudness-test.exe",
     "test:mc": "native\\audio-service\\build\\Release\\mm-mc-bench.exe test",
     "bench:mc": "native\\audio-service\\build\\Release\\mm-mc-bench.exe bench",

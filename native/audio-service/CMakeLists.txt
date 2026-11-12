@@ -147,6 +147,16 @@ set_target_properties(mm_plugin_handoff_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-plugin-handoff-test")
 
+# DAW-E6 plugin delay compensation (src/Pdc.h + RtEngine PDC): plain C++17, built-in limiter as the latency source.
+# Run: build/Release/mm-pdc-test.exe
+add_executable(mm_pdc_test test/pdc_test.cpp)
+target_include_directories(mm_pdc_test PRIVATE src)
+target_link_libraries(mm_pdc_test PRIVATE Threads::Threads)
+set_target_properties(mm_pdc_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-pdc-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
 find_package(Threads REQUIRED)

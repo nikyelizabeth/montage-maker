@@ -1950,7 +1950,10 @@ static void testMulticoreInstruments()
     const int frames = 48000;
     Engine e0 (true); e0.setSampleRate (48000.0);
     const Out ref = mcRenderInstruments (e0, frames);
-    const Out plain = mcRender (e0, frames);
+    // A fresh engine: e0 still points at the graph its (destroyed) Controller freed, so a second Controller on e0 would
+    // crossfade out of freed memory (use-after-free, crashed intermittently once DAW-E6 changed the heap pattern).
+    Engine e1 (true); e1.setSampleRate (48000.0);
+    const Out plain = mcRender (e1, frames);
     CHECK (! same (ref, plain), "instruments are audible in the fixture");
     CHECK (e0.stats().sourceFailures == 0, "no source failures single-thread");
     for (int w : { 1, 3, 7 })

@@ -34,6 +34,7 @@
 
 #include "Dsp.h"
 #include "MeterTap.h"
+#include "Pdc.h"
 #include "PluginHandoff.h"
 #if MM_HAS_MXCSR
  #include <emmintrin.h> // _mm_pause (DAW-MC2 level barrier)
@@ -272,6 +273,7 @@ struct SendTap
     int to = -1;
     float level = 1.0f; // linear
     bool post = false;  // post-fader: follows the track fader and the folder gain
+    int32_t delay = 0;  // DAW-E6 PDC: compensating delay of this edge (samples, from Pdc.h)
 };
 
 struct Track
@@ -288,8 +290,15 @@ struct Track
     std::vector<SendTap> sends;
     // DAW-MC2 pull list (control side, Controller::setGraph): every send/output that feeds THIS track, in the exact order the serial
     // push path adds them (sender ascending; per sender pre sends, post sends, main output), so a pulled bus sums bit-identically.
-    struct InEdge { int from = -1; uint8_t kind = 0; float level = 1.0f; }; // kind 0 pre send, 1 post send, 2 main output
+    struct InEdge { int from = -1; uint8_t kind = 0; float level = 1.0f; int32_t delay = 0; }; // kind 0 pre send, 1 post send, 2 main output
     std::vector<InEdge> inputs;
+    // DAW-E6 plugin delay compensation (control side, Controller::setGraph + mmpdc::plan). All zero / null = no PDC on this
+    // track (plain paths unchanged). A delay > 0 always comes with its ring. Rings are owned per track id by the Controller
+    // and shared by consecutive graphs, so a graph swap keeps the delayed history (no gap); only the current graph with
+    // inserts writes them (the dry outgoing graph of a crossfade never does).
+    int32_t srcDelay = 0;  // own sources, when the track also has a bus input
+    int32_t outDelay = 0;  // main output (bus or master)
+    std::shared_ptr<mmpdc::DelayRing> ringSrc, ringPre, ringPost;
 };
 
 // Immutable once handed to the engine.
@@ -310,6 +319,8 @@ struct Graph
     // A track's level is 1 + the highest level of the tracks that feed it, so every level only reads finished earlier levels.
     std::vector<uint8_t> mcOrder, mcLevelStart;
     int mcWidest = 0; // tracks in the widest level; < 2 = nothing to run in parallel
+    int32_t pdcTotal = 0;     // DAW-E6: compensated plugin latency of the whole graph at the master (samples)
+    bool pdcLimited = false;  // DAW-E6: some compensating delay was clamped to mmpdc::kMaxPdc
     int mcLevels() const { return mcLevelStart.empty() ? 0 : (int) mcLevelStart.size() - 1; }
 };
 
@@ -322,9 +333,9 @@ inline void buildSchedule (Graph& g)
     {
         const auto& t = g.tracks[(size_t) i];
         if (! t.routed) continue;
-        for (auto& sd : t.sends) if (! sd.post && sd.to > i && sd.to < n) g.tracks[(size_t) sd.to].inputs.push_back ({ i, 0, sd.level });
-        for (auto& sd : t.sends) if (sd.post && sd.to > i && sd.to < n) g.tracks[(size_t) sd.to].inputs.push_back ({ i, 1, sd.level });
-        if (t.outTo > i && t.outTo < n) g.tracks[(size_t) t.outTo].inputs.push_back ({ i, 2, 1.0f });
+        for (auto& sd : t.sends) if (! sd.post && sd.to > i && sd.to < n) g.tracks[(size_t) sd.to].inputs.push_back ({ i, 0, sd.level, sd.delay });
+        for (auto& sd : t.sends) if (sd.post && sd.to > i && sd.to < n) g.tracks[(size_t) sd.to].inputs.push_back ({ i, 1, sd.level, sd.delay });
+        if (t.outTo > i && t.outTo < n) g.tracks[(size_t) t.outTo].inputs.push_back ({ i, 2, 1.0f, t.outDelay });
     }
     std::vector<int> level ((size_t) n, 0);
     int maxLevel = -1;
@@ -1113,9 +1124,9 @@ private:
     {
         switch (c.type)
         {
-            case CmdType::Play: playing = true; break;
+            case CmdType::Play: if (! playing) clearPdc(); playing = true; break;
             case CmdType::Stop: playing = false; break;
-            case CmdType::Locate: playhead = c.a; break;
+            case CmdType::Locate: playhead = c.a; clearPdc(); break;
             case CmdType::Loop: loopStart = c.a; loopEnd = c.b; loopOn = c.flag; break;
             case CmdType::Swap:
                 if (c.graph != nullptr)
@@ -1130,6 +1141,17 @@ private:
                 }
                 break;
         }
+    }
+
+    // DAW-E6: a locate or a fresh start forgets the delayed history (no audio from the old position plays late); a loop wrap
+    // keeps it (the delayed tail continues like a plugin's own tail). O(tracks), no allocation.
+    void clearPdc()
+    {
+        for (const Graph* g : { cur, old })
+            if (g != nullptr)
+                for (auto& t : g->tracks)
+                    for (auto* r : { t.ringSrc.get(), t.ringPre.get(), t.ringPost.get() })
+                        if (r != nullptr) r->clear();
     }
 
     void applyDue (int64_t now)
@@ -1329,14 +1351,15 @@ private:
         {
             const bool in = g->tracks[ti].hasInput;
             renderTrack (g, ti, st, tg, n, pos0, useInserts, sc, o, in ? busL (ti) : nullptr, in ? busR (ti) : nullptr);
-            pushTrack (g, ti, tg, o, L, R, n);
+            pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
         }
         addClicks (g, L, R, n, pos0);
     }
 
     // Serial push of one rendered track: pre sends, post sends, then the main output (a later track's bus or the master), the same
     // additions in the same order as the engine before DAW-MC2.
-    void pushTrack (const Graph* g, size_t ti, const Targets& tg, const NodeOut& o, double* L, double* R, int n)
+    void pushTrack (const Graph* g, size_t ti, const Targets& tg, const NodeOut& o, double* L, double* R, int n, bool useInserts,
+                    const NodeScratch& sc)
     {
         const auto& tr = g->tracks[ti];
         if (tr.routed)
@@ -1344,27 +1367,32 @@ private:
             const float audibleMul = tg.audible[tr.slot] ? 1.0f : 0.0f;
             for (auto& sd : tr.sends)
                 if (! sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
-                {
-                    double* dl = busL ((size_t) sd.to);
-                    double* dr = busR ((size_t) sd.to);
-                    const float k = sd.level * audibleMul;
-                    for (int i = 0; i < n; ++i) { dl[i] += o.preL[i] * k; dr[i] += o.preR[i] * k; }
-                }
+                    addEdge (busL ((size_t) sd.to), busR ((size_t) sd.to), o.preL, o.preR, sd.level * audibleMul,
+                             useInserts ? tr.ringPre.get() : nullptr, sd.delay, sc, n);
             for (auto& sd : tr.sends)
                 if (sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
-                {
-                    double* dl = busL ((size_t) sd.to);
-                    double* dr = busR ((size_t) sd.to);
-                    for (int i = 0; i < n; ++i) { dl[i] += o.postL[i] * sd.level; dr[i] += o.postR[i] * sd.level; }
-                }
+                    addEdge (busL ((size_t) sd.to), busR ((size_t) sd.to), o.postL, o.postR, sd.level,
+                             useInserts ? tr.ringPost.get() : nullptr, sd.delay, sc, n);
             if (tr.outTo > (int) ti && tr.outTo < (int) g->tracks.size())
-            {
-                double* dl = busL ((size_t) tr.outTo);
-                double* dr = busR ((size_t) tr.outTo);
-                for (int i = 0; i < n; ++i) { dl[i] += o.postL[i]; dr[i] += o.postR[i]; }
-            }
+                addEdge (busL ((size_t) tr.outTo), busR ((size_t) tr.outTo), o.postL, o.postR, 1.0f,
+                         useInserts ? tr.ringPost.get() : nullptr, tr.outDelay, sc, n);
         }
         addMasterTerms (o, L, R, n);
+    }
+
+    // Adds one routing edge (send or main output into a later track's bus) scaled by k. DAW-E6: an edge with a compensating
+    // delay reads its sender's ring (written by renderTrack this block) through the node's float scratch; without one it reads
+    // the sender's block directly (the additions are the same as before PDC, so plain graphs stay bit-exact: x * 1.0f == x).
+    static void addEdge (double* dl, double* dr, const float* sl, const float* sr, float k, const mmpdc::DelayRing* ring,
+                         int32_t delay, const NodeScratch& sc, int n) noexcept
+    {
+        if (ring != nullptr && delay > 0)
+        {
+            ring->read (sc.sl, sc.sr, n, delay);
+            sl = sc.sl;
+            sr = sc.sr;
+        }
+        for (int i = 0; i < n; ++i) { dl[i] += sl[i] * k; dr[i] += sr[i] * k; }
     }
 
     static void addMasterTerms (const NodeOut& o, double* L, double* R, int n)
@@ -1483,15 +1511,15 @@ private:
             for (const auto& e : tr.inputs)
             {
                 const NodeOut& so = mcNodes[(size_t) e.from];
+                const auto& sender = r.g->tracks[(size_t) e.from];
                 if (e.kind == 0)
                 {
-                    const float k = e.level * (r.tg->audible[r.g->tracks[(size_t) e.from].slot] ? 1.0f : 0.0f);
-                    for (int i = 0; i < n; ++i) { dl[i] += so.preL[i] * k; dr[i] += so.preR[i] * k; }
+                    const float k = e.level * (r.tg->audible[sender.slot] ? 1.0f : 0.0f);
+                    addEdge (dl, dr, so.preL, so.preR, k, r.useInserts ? sender.ringPre.get() : nullptr, e.delay, mcScratch[(size_t) p], n);
                 }
-                else if (e.kind == 1)
-                    for (int i = 0; i < n; ++i) { dl[i] += so.postL[i] * e.level; dr[i] += so.postR[i] * e.level; }
                 else
-                    for (int i = 0; i < n; ++i) { dl[i] += so.postL[i]; dr[i] += so.postR[i]; }
+                    addEdge (dl, dr, so.postL, so.postR, e.kind == 1 ? e.level : 1.0f, r.useInserts ? sender.ringPost.get() : nullptr,
+                             e.delay, mcScratch[(size_t) p], n);
             }
             bl = dl;
             br = dr;
@@ -1573,6 +1601,9 @@ private:
                 float* tr2 = o.preR;
                 if (! tr.hasInput) bl = br = nullptr;
                 const float pol = tr.invert ? -1.0f : 1.0f;
+                // DAW-E6: own sources delayed by the bus input's arrival time. The sources are panned first (per-sample balance
+                // kept in mono/sl, which are free once read), delayed through the ring, then the bus input is added.
+                mmpdc::DelayRing* srcRing = useInserts && tr.srcDelay > 0 && bl != nullptr ? tr.ringSrc.get() : nullptr;
                 for (int i = 0; i < n; ++i)
                 {
                     if (s.pan != tgP)
@@ -1584,9 +1615,27 @@ private:
                     const float bal_l = s.pan > 0.0f ? 1.0f - s.pan : 1.0f, bal_r = s.pan < 0.0f ? 1.0f + s.pan : 1.0f;
                     double a = mono[i] * s.pl, b = mono[i] * s.pr;
                     if (stereo) { a += sl[i] * bal_l; b += sr[i] * bal_r; }
+                    if (srcRing != nullptr)
+                    {
+                        tl[i] = (float) a;
+                        tr2[i] = (float) b;
+                        mono[i] = bal_l;
+                        sl[i] = bal_r;
+                        continue;
+                    }
                     if (bl != nullptr) { a += bl[i] * bal_l; b += br[i] * bal_r; }
                     tl[i] = (float) (a * pol);
                     tr2[i] = (float) (b * pol);
+                }
+                if (srcRing != nullptr)
+                {
+                    srcRing->write (tl, tr2, n);
+                    srcRing->read (tl, tr2, n, tr.srcDelay);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        tl[i] = (float) (((double) tl[i] + bl[i] * mono[i]) * pol);
+                        tr2[i] = (float) (((double) tr2[i] + br[i] * sl[i]) * pol);
+                    }
                 }
                 if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false);
                 // tl/tr2 now hold the pre-fader signal (pre sends read it); the fader writes the post-fader copy.
@@ -1603,6 +1652,21 @@ private:
                     meter.acc.add (o.postL[i], o.postR[i]);
                 }
                 o.kind = tr.outTo == -1 ? 1 : 0;
+                if (useInserts)
+                {
+                    // DAW-E6: history for the delayed edges (read by pushTrack / the pulling node), and the delayed master term.
+                    if (tr.ringPre) tr.ringPre->write (tl, tr2, n);
+                    if (tr.ringPost)
+                    {
+                        tr.ringPost->write (o.postL, o.postR, n);
+                        if (tr.outTo == -1 && tr.outDelay > 0)
+                        {
+                            tr.ringPost->read (sl, sr, n, tr.outDelay);
+                            for (int i = 0; i < n; ++i) { o.dL[i] = sl[i]; o.dR[i] = sr[i]; }
+                            o.kind = 2;
+                        }
+                    }
+                }
                 return;
             }
             if (useInserts && nodeActive (tr.slot))
@@ -2012,9 +2076,41 @@ public:
                 fresh[i] = true;
             }
 
+        // DAW-E6 PDC: own latency per track (built-in look-ahead on its slot + hosted plugins), then the per-edge delays.
+        std::vector<int32_t> latencies (spec.tracks.size(), 0);
+        std::vector<mmpdc::TrackIn> pin (spec.tracks.size());
+        for (size_t i = 0; i < spec.tracks.size(); ++i)
+        {
+            latencies[i] = mmpdc::clampLatency ((int64_t) builtinLatency (next[i].second) + pluginLatencyOf (spec.tracks[i].id));
+            pin[i].latency = latencies[i];
+            pin[i].outTo = routing[i].outTo;
+            for (auto& sd : routing[i].sends) pin[i].sends.push_back ({ sd.to, sd.post });
+        }
+        const mmpdc::Plan pdc = mmpdc::plan (pin);
+        std::vector<RingSet> rings (spec.tracks.size());
+        for (size_t i = 0; i < spec.tracks.size(); ++i)
+        {
+            auto& r = routing[i];
+            const auto& tp = pdc.tracks[i];
+            r.srcDelay = tp.srcDelay;
+            r.outDelay = tp.outDelay;
+            int32_t preMax = 0, postMax = r.outTo == -2 ? 0 : tp.outDelay;
+            for (size_t k = 0; k < r.sends.size(); ++k)
+            {
+                r.sends[k].delay = tp.sendDelay[k];
+                (r.sends[k].post ? postMax : preMax) = std::max (r.sends[k].post ? postMax : preMax, tp.sendDelay[k]);
+            }
+            const bool ownSources = ! spec.tracks[i].clips.empty() || spec.tracks[i].instrument != nullptr;
+            const int32_t srcMax = r.hasInput && ownSources ? tp.srcDelay : 0;
+            if (srcMax > 0 || preMax > 0 || postMax > 0) r.routed = true; // PDC runs on the routed path only
+            rings[i] = ringsFor (spec.tracks[i].id, srcMax, preMax, postMax);
+        }
+
         auto g = std::make_unique<Graph>();
         g->gen = nextGen;
         g->panLaw = spec.panLaw;
+        g->pdcTotal = pdc.total;
+        g->pdcLimited = pdc.limited;
         g->clicks = spec.clicks;
         g->clickGain = spec.clickGain;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
@@ -2028,6 +2124,11 @@ public:
             t.routed = routing[i].routed;
             t.folderGain = routing[i].folderGain;
             t.sends = routing[i].sends;
+            t.srcDelay = routing[i].srcDelay;
+            t.outDelay = routing[i].outDelay;
+            t.ringSrc = rings[i].src;
+            t.ringPre = rings[i].pre;
+            t.ringPost = rings[i].post;
             t.clips = spec.tracks[i].clips;
             // A handle that is not loaded (media missing, or not streamed yet) leaves buf null: the clip is silent, not an error.
             if (store != nullptr)
@@ -2047,6 +2148,16 @@ public:
         ++nextGen;
         owned.push_back (std::move (g));
         model = std::move (next);
+        // DAW-E6: keep what a latency change needs to re-plan (the spec is re-published as is), drop rings of removed tracks
+        // (a graph still referencing one keeps it alive until reclaimed).
+        if (&spec != &lastSpec) lastSpec = spec;
+        hasLastSpec = true;
+        lastLatencies = latencies;
+        pdcTotalSeen = pdc.total;
+        pdcLimitedSeen = pdc.limited;
+        ringCache.clear();
+        for (size_t i = 0; i < spec.tracks.size(); ++i)
+            if (rings[i].src || rings[i].pre || rings[i].post) ringCache.push_back ({ spec.tracks[i].id, rings[i] });
         for (size_t i = 0; i < spec.tracks.size(); ++i)
             if (! fresh[i]) writeParams (model[i].second, spec.tracks[i], false);
         engine.masterGain.store (spec.master);
@@ -2098,8 +2209,10 @@ public:
         for (int i = 0; i < mmdsp::kParams; ++i) ip.p[(size_t) i].store (s.p[(size_t) i], std::memory_order_relaxed);
         ip.mix.store (s.mix);
         ip.bypass.store (s.bypass);
-        ip.type.store (s.type);
+        const uint8_t wasType = ip.type.exchange (s.type);
         if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
+        // DAW-E6: a processor with look-ahead came or went on a track: re-plan PDC (no-op when the latency is unchanged).
+        if (ci < kMaxTracks && wasType != s.type) return refreshPdc();
         return {};
     }
 
@@ -2167,6 +2280,45 @@ public:
         return out;
     }
 
+    // ---- DAW-E6 plugin delay compensation (control thread) ----
+    // Hosted plugin latency of a track (sum of its plugin slots: handoff + the plugin's reported latency; a bypassed plugin
+    // keeps it). Re-plans when anything changed: the last graph is re-published, so the new delays apply at the next graph
+    // swap with the usual crossfade (a safe boundary, no click). Returns "" or the setGraph error.
+    std::string setPluginLatency (const std::string& id, int32_t samples)
+    {
+        const int32_t v = mmpdc::clampLatency (samples);
+        bool found = false;
+        for (auto& [tid, l] : pluginLatency)
+            if (tid == id) { l = v; found = true; break; }
+        if (! found && v > 0) pluginLatency.emplace_back (id, v);
+        return refreshPdc();
+    }
+    // Re-plans after an insert/plugin change; "" when nothing changed or the graph was re-published.
+    std::string refreshPdc()
+    {
+        if (! hasLastSpec) return {};
+        bool changed = lastLatencies.size() != lastSpec.tracks.size();
+        for (size_t i = 0; ! changed && i < lastSpec.tracks.size(); ++i)
+        {
+            int slot = -1;
+            for (auto& [tid, s] : model) if (tid == lastSpec.tracks[i].id) { slot = s; break; }
+            changed = mmpdc::clampLatency ((int64_t) builtinLatency (slot) + pluginLatencyOf (lastSpec.tracks[i].id)) != lastLatencies[i];
+        }
+        if (! changed) return {};
+        ++pdcReplans;
+        return setGraph (lastSpec);
+    }
+    int32_t pdcTotal() const { return pdcTotalSeen; }      // samples the master is late by after compensation
+    bool pdcLimited() const { return pdcLimitedSeen; }
+    uint64_t pdcReplanCount() const { return pdcReplans; }
+    // Own latency per track of the last graph (diagnostics; ids only, never a path).
+    std::vector<std::pair<std::string, int32_t>> trackLatencies() const
+    {
+        std::vector<std::pair<std::string, int32_t>> out;
+        for (size_t i = 0; i < lastSpec.tracks.size() && i < lastLatencies.size(); ++i) out.emplace_back (lastSpec.tracks[i].id, lastLatencies[i]);
+        return out;
+    }
+
     size_t ownedGraphs() const { return owned.size(); }
     int trackCount() const { return (int) model.size(); }
     int64_t loopStartOf() const { return loopStartSeen; }
@@ -2182,6 +2334,43 @@ private:
     uint32_t nextGen = 1;
     int64_t loopStartSeen = 0, loopEndSeen = 0;
     bool loopOnSeen = false;
+    // DAW-E6
+    struct RingSet { std::shared_ptr<mmpdc::DelayRing> src, pre, post; };
+    std::vector<std::pair<std::string, RingSet>> ringCache;  // per track id of the last graph
+    std::vector<std::pair<std::string, int32_t>> pluginLatency;
+    GraphSpec lastSpec;
+    bool hasLastSpec = false;
+    std::vector<int32_t> lastLatencies;
+    int32_t pdcTotalSeen = 0;
+    bool pdcLimitedSeen = false;
+    uint64_t pdcReplans = 0;
+
+    int32_t pluginLatencyOf (const std::string& id) const
+    {
+        for (auto& [tid, l] : pluginLatency) if (tid == id) return l;
+        return 0;
+    }
+    int32_t builtinLatency (int slot) const
+    {
+        if (slot < 0 || slot >= kMaxTracks) return 0;
+        int32_t sum = 0;
+        for (auto& ip : engine.chain (slot).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), engine.sampleRate());
+        return sum;
+    }
+    // Rings for a track: the cached ones when big enough (history kept across graph swaps), otherwise new zeroed ones.
+    RingSet ringsFor (const std::string& id, int32_t srcMax, int32_t preMax, int32_t postMax)
+    {
+        RingSet was;
+        for (auto& [tid, rs] : ringCache) if (tid == id) { was = rs; break; }
+        auto pick = [] (const std::shared_ptr<mmpdc::DelayRing>& have, int32_t need) -> std::shared_ptr<mmpdc::DelayRing>
+        {
+            if (need <= 0) return {};
+            const uint32_t cap = mmpdc::ringCapacity (need, kMaxBlock);
+            if (have && have->capacity() >= cap) return have;
+            return std::make_shared<mmpdc::DelayRing> (cap);
+        };
+        return RingSet { pick (was.src, srcMax), pick (was.pre, preMax), pick (was.post, postMax) };
+    }
 
     void writeParams (int slot, const TrackSpec& t, bool fresh)
     {
