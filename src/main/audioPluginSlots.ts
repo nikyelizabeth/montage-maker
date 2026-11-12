@@ -162,7 +162,7 @@ export class PluginSlotRelay {
     if (e.state === 'removed') return
     this.deps.emit({
       chain: e.track, slotId: r.slotId, pluginName: r.name, state: e.state,
-      message: slotStateText(r.name, e.state, e.reason, r.trusted), forcedBypass: e.forcedBypass, latency: e.latency, crashed: e.state === 'crashed',
+      message: slotStateText(r.name, e.state, e.reason, r.trusted, e.slot === INSTRUMENT_SLOT), forcedBypass: e.forcedBypass, latency: e.latency, crashed: e.state === 'crashed',
     })
   }
 }

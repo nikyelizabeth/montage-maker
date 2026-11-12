@@ -89,20 +89,23 @@ test('DAW-E3b: the first instrument slot of a track runs as slot -1 (stereo out,
   const svc = fakeService()
   const notices: PluginSlotNotice[] = []
   const relay = new PluginSlotRelay({ service: svc, hostContext: async () => ({ cache: c, ctx: open }), emit: (n) => notices.push(n) })
-  const sec = { tracks: [{ id: 't1', pluginSlots: [newSlot('i1', inst), newSlot('e1', desc()), newSlot('i2', inst)] }], master: { pluginSlots: [newSlot('im', inst)] } }
+  const sec = { tracks: [{ id: 't1', type: 'instrument', pluginSlots: [newSlot('i1', inst), newSlot('e1', desc()), newSlot('i2', inst)] }, { id: 'au', type: 'audio', pluginSlots: [newSlot('ia', inst)] }], master: { pluginSlots: [newSlot('im', inst)] } }
   await relay.sync(sec)
   const adds = svc.sent.filter((r) => r['type'] === 'pluginSlotAdd')
   assert.deepEqual(adds.map((r) => [r['track'], r['slot'], r['uid']]), [['t1', -1, 'INST1'], ['t1', 0, 'ABC123']])
   assert.deepEqual(relay.runningKeys, ['t1#-1', 't1#0'])
   assert.deepEqual([...relay.instrumentTracks()], ['t1'])
   assert.ok(notices.some((n) => n.slotId === 'i2' && n.state === 'not-running' && /one instrument plugin/.test(n.message ?? '')))
-  assert.ok(notices.some((n) => n.slotId === 'im' && n.state === 'not-running' && /not the master/.test(n.message ?? '')))
+  assert.ok(notices.some((n) => n.slotId === 'im' && n.state === 'not-running' && /needs an instrument track/.test(n.message ?? '')))
+  assert.ok(notices.some((n) => n.slotId === 'ia' && n.state === 'not-running' && /needs an instrument track/.test(n.message ?? '')), 'audio track: not running')
   // crash of the instrument -> notice naming it; re-enable sends slot -1
   svc.fire({ track: 't1', slot: -1, epoch: 1, state: 'crashed', reason: 'crashed', latency: 256, crashes: 1, restarts: 0, hostLate: 0, sanitised: 0, forcedBypass: true })
   assert.ok(notices.some((n) => n.slotId === 'i1' && n.crashed && /Stub Instrument stopped responding/.test(n.message ?? '')))
+  svc.fire({ track: 't1', slot: -1, epoch: 1, state: 'unavailable', reason: 'crashed', latency: 256, crashes: 3, restarts: 2, hostLate: 0, sanitised: 0, forcedBypass: true })
+  assert.ok(notices.some((n) => n.slotId === 'i1' && /The track is silent/.test(n.message ?? '')), 'instrument: no "audio passes through"')
   assert.equal(await relay.reenable('t1', 'i1'), true)
   assert.deepEqual(svc.sent.at(-1), { type: 'pluginSlotSet', track: 't1', slot: -1, bypass: false })
-  await relay.sync({ tracks: [{ id: 't1', pluginSlots: [newSlot('e1', desc())] }], master: {} })
+  await relay.sync({ tracks: [{ id: 't1', type: 'instrument', pluginSlots: [newSlot('e1', desc())] }], master: {} })
   assert.deepEqual([...relay.instrumentTracks()], [])
 })
 

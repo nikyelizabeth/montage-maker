@@ -26,7 +26,7 @@ export interface SlotSkip { chain: string; slotId: string; message: string }
 export const HOSTED_LIMIT_NOTICE = `Not running: up to ${MAX_HOSTED_SLOTS} hosted plugins per track for now. Audio passes through this slot.`
 /** DAW-E3b: a track plays one hosted instrument (the first instrument slot of its chain). */
 export const ONE_INSTRUMENT_NOTICE = 'Not running: a track plays one instrument plugin (the first one in its list).'
-export const MASTER_INSTRUMENT_NOTICE = 'Not running: an instrument plugin needs an instrument track, not the master.'
+export const MASTER_INSTRUMENT_NOTICE = 'Not running: an instrument plugin needs an instrument track.'
 
 interface SectionLike { tracks?: unknown; master?: unknown }
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -46,10 +46,10 @@ export function installedPlugins(cache: ScanCache): PluginDescription[] {
 export function hostedSlots(section: SectionLike, installed: readonly PluginDescription[]): { slots: HostedSlot[]; skipped: SlotSkip[] } {
   const slots: HostedSlot[] = []
   const skipped: SlotSkip[] = []
-  const chains: { chain: string; raw: unknown }[] = []
-  if (Array.isArray(section.tracks)) for (const t of section.tracks) if (isObj(t) && typeof t['id'] === 'string') chains.push({ chain: t['id'], raw: t['pluginSlots'] })
-  if (isObj(section.master)) chains.push({ chain: MASTER_CHAIN, raw: section.master['pluginSlots'] })
-  for (const { chain, raw } of chains) {
+  const chains: { chain: string; raw: unknown; midi: boolean }[] = []
+  if (Array.isArray(section.tracks)) for (const t of section.tracks) if (isObj(t) && typeof t['id'] === 'string') chains.push({ chain: t['id'], raw: t['pluginSlots'], midi: t['type'] === 'instrument' }) // same rule as the model's setPluginSlots
+  if (isObj(section.master)) chains.push({ chain: MASTER_CHAIN, raw: section.master['pluginSlots'], midi: false })
+  for (const { chain, raw, midi } of chains) {
     const c = readChain(raw)
     if (c.status !== 'ok') continue
     let n = 0
@@ -58,7 +58,7 @@ export function hostedSlots(section: SectionLike, installed: readonly PluginDesc
       if (r.status !== 'ok' || slotView(r, installed).engine !== 'host') continue
       const mix = Number.isFinite(r.slot.mix) ? Math.min(1, Math.max(0, r.slot.mix)) : 1
       if (r.slot.plugin.category === 'instrument') {
-        if (chain === MASTER_CHAIN) { skipped.push({ chain, slotId: r.slot.id, message: MASTER_INSTRUMENT_NOTICE }); continue }
+        if (!midi) { skipped.push({ chain, slotId: r.slot.id, message: MASTER_INSTRUMENT_NOTICE }); continue }
         if (instrument) { skipped.push({ chain, slotId: r.slot.id, message: ONE_INSTRUMENT_NOTICE }); continue }
         instrument = true
         slots.push({ chain, slot: INSTRUMENT_SLOT, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix })
@@ -143,13 +143,15 @@ export function planSlot(ref: PluginRef, cache: ScanCache, ctx: SlotPlanContext)
 }
 
 /** User text for a service refusal / state (fixed reason names only). */
-export function slotStateText(name: string, state: string, reason?: string, trusted?: boolean): string | null {
+export function slotStateText(name: string, state: string, reason?: string, trusted?: boolean, instrument = false): string | null {
+  // DAW-E3b: a hosted instrument that does not run leaves its track silent (there is no input to pass through)
+  const after = instrument ? 'The track is silent.' : 'Audio passes through.'
   switch (state) {
     case 'refused':
       if (reason === 'load-failed' && trusted === false) return `${name} cannot run in the plugin sandbox yet. Use "Scan as Trusted..." in Plugins only if you trust it.`
-      return `${name} could not start (${reason ?? 'unknown'}). Audio passes through.`
+      return `${name} could not start (${reason ?? 'unknown'}). ${after}`
     case 'crashed': return `${name} stopped responding and was bypassed.`
-    case 'unavailable': return `${name} crashed repeatedly and is off for this session. Audio passes through.`
+    case 'unavailable': return `${name} crashed repeatedly and is off for this session. ${after}`
     default: return null
   }
 }

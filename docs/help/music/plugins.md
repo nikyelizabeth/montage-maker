@@ -1,6 +1,6 @@
 # Plug-ins (VST3)
 
-Music Studio can **find and list** your VST3 plug-ins and **run VST3 effects on a track** (see [Effects on a track](#effects-on-a-track)). VST3 **instruments** cannot be used on tracks yet. Built-in Music Studio processors (EQ, Comp and the other insert chips in the mixer) are separate and work as before.
+Music Studio can **find and list** your VST3 plug-ins, **run VST3 effects on a track** (see [Effects on a track](#effects-on-a-track)) and **play a VST3 instrument on an instrument track** (see [Instruments on a track](#instruments-on-a-track)). Built-in Music Studio processors (EQ, Comp and the other insert chips in the mixer) are separate and work as before.
 
 ## Use it
 
@@ -52,13 +52,24 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 - Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through; their slot says "Not running" with a grey button, and the mixer chip's tooltip counts them as not running). While the song plays, a track with a plug-in sounds slightly late by the delay shown on the slot; exports are not affected.
 - The picture comes from a test run with Montage Mirage's own test effect (MirageStubGain).
 
+## Instruments on a track
+
+1. On an **instrument track**, open **Plugins on <track>** from the mixer chips (as above).
+2. Choose a scanned instrument under **Instrument**. It plays the track's notes instead of the built-in synth, while the song plays and in exports. Choosing another instrument replaces it (one undo step); **Remove** goes back to the built-in synth.
+3. The slot is marked **Instrument**. **Level** sets its volume; the round button bypasses it (the track is then silent).
+
+- **If the instrument crashes or stops answering**, the track goes silent (other tracks keep playing): it is restarted but stays bypassed ("Bypassed after a crash") until you press **Re-enable**, and a notice names it and the track. Notes held at the moment of the crash are released.
+- **Export:** the instrument plays the notes again, block by block, exactly on time. A bypassed instrument is left out (the track is silent in the file) and the export report says so. If it stops answering during an export, the export fails with its name and nothing is saved.
+- One instrument per track: a second instrument slot, or an instrument on an audio track or the master, shows "Not running". Stereo instruments only.
+- While the song plays, the instrument sounds one audio buffer late (the slot shows the delay in samples); exports are exactly on time.
+
 ## Shortcuts
 
 None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected).
 
 ## Limits and troubleshooting
 
-- "Listed" does **not** mean the plug-in runs: only effects you insert on a track run, and only while Music Studio plays or exports.
+- "Listed" does **not** mean the plug-in runs: only effects you insert on a track (and the instrument you choose for an instrument track) run, and only while Music Studio plays or exports.
 - The scanner runs **inside the plug-in sandbox**: it reads a temporary copy of the plug-in (kept in Montage Mirage's own data folder and deleted after each file), cannot open your other files, cannot use the network or start other programs, and gets no Montage Mirage keys, passwords or project paths.
 - Plug-ins larger than 512 MB, or plug-in folders that contain links, are not scanned ("too large to scan" / "contains links").
 - Many plug-ins cannot yet be read inside the sandbox. They show as quarantined with "could not be read inside the plugin sandbox" (or "took too long"); see [Scan as Trusted](#scan-as-trusted) for plug-ins you trust.
