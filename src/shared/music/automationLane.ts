@@ -1,5 +1,6 @@
 import { KF_PROPS, type KfProp } from '../montage/keyframes'
 import { automationAtSample, type AutomationCurve } from './automation'
+import type { AutomationCommand } from './automationOps'
 import type { TempoMap } from './timebase'
 
 /**
@@ -21,6 +22,38 @@ export function valueToY(prop: AutomationCurve['prop'], v: number, height: numbe
   const t = max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0
   const pad = 2
   return pad + (1 - t) * Math.max(0, height - 2 * pad)
+}
+
+/** Sample of a point on the project timeline (null: a musical curve without a tempo map). */
+export const pointSample = (c: AutomationCurve, pos: number, tempo?: TempoMap): number | null => (c.anchor === 'absolute' ? pos : tempo ? tempo.ticksToSamples(pos) : null)
+/** Point position (whole tick or sample, 0 or more) for a sample of the timeline. */
+export const posAtSample = (c: AutomationCurve, sample: number, tempo?: TempoMap): number | null =>
+  c.anchor === 'absolute' ? Math.max(0, Math.round(sample)) : tempo ? Math.max(0, Math.round(tempo.samplesToTicks(Math.max(0, sample)))) : null
+
+/**
+ * Commands that move the points at `positions` by `deltaSec` seconds (anchoring kept: ticks follow the tempo map). Ordered so a
+ * point never lands on one that has not moved yet: rightmost first when moving later, leftmost first when moving earlier.
+ */
+export function planAutomationMove(c: AutomationCurve, positions: readonly number[], deltaSec: number, sr: number, tempo?: TempoMap): AutomationCommand[] {
+  const want = new Set(positions)
+  const picked = c.points.filter((p) => want.has(p.pos)).sort((a, b) => (deltaSec > 0 ? b.pos - a.pos : a.pos - b.pos))
+  const out: AutomationCommand[] = []
+  for (const p of picked) {
+    const s = pointSample(c, p.pos, tempo)
+    const to = s === null ? null : posAtSample(c, s + deltaSec * sr, tempo)
+    if (to === null || to === p.pos) continue
+    out.push({ op: 'automationMovePoint', curveId: c.id, pos: p.pos, to })
+  }
+  return out
+}
+
+/** y inside a lane `height` px high -> value (the inverse of `valueToY`, clamped to the property range). */
+export function yToValue(prop: AutomationCurve['prop'], y: number, height: number): number {
+  const { min, max } = rangeOf(prop)
+  const pad = 2
+  const span = Math.max(1, height - 2 * pad)
+  const t = Math.min(1, Math.max(0, 1 - (y - pad) / span))
+  return min + t * (max - min)
 }
 
 /**

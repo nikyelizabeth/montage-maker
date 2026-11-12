@@ -1,0 +1,200 @@
+[
+ {
+  "name": "keyframe lane shows 3 diamonds",
+  "pass": true,
+  "detail": 3
+ },
+ {
+  "name": "dragging a keyframe moves it (time changed, 3 keys)",
+  "pass": true,
+  "detail": {
+   "before": [
+    1,
+    2,
+    3
+   ],
+   "after": [
+    1,
+    2.19,
+    3
+   ],
+   "info": {
+    "head": "3 keyframes",
+    "selected": 0,
+    "pps": "203.667px"
+   },
+   "from": {
+    "x": 572.328125,
+    "y": 837.609375,
+    "left": 565.328125,
+    "top": 830.609375,
+    "w": 14,
+    "h": 14,
+    "sel": false
+   }
+  }
+ },
+ {
+  "name": "box-select on empty space selects the keys inside",
+  "pass": true,
+  "detail": 3
+ },
+ {
+  "name": "right-click opens easing presets, Custom curve, Copy, Paste, Delete",
+  "pass": true,
+  "detail": [
+   "File",
+   "Edit",
+   "View",
+   "Media",
+   "AI",
+   "Tools",
+   "Window",
+   "Help",
+   "●Linear",
+   "Ease in",
+   "Ease out",
+   "Ease in-out",
+   "Hold",
+   "Custom curve…",
+   "Copy 3 keyframesCtrl+C",
+   "Paste at playheadCtrl+V",
+   "Delete 3 keyframesDel"
+  ]
+ },
+ {
+  "name": "two automation lanes use the shared curve lane",
+  "pass": true,
+  "detail": 2
+ },
+ {
+  "name": "volume lane shows 4 diamonds",
+  "pass": true,
+  "detail": 4
+ },
+ {
+  "name": "dragging an automation point moves it, still 4 points, sorted",
+  "pass": true,
+  "detail": {
+   "before": [
+    0,
+    3,
+    6,
+    10
+   ],
+   "moved": [
+    0,
+    4.5,
+    6,
+    10
+   ]
+  }
+ },
+ {
+  "name": "one Undo restores the point",
+  "pass": true,
+  "detail": {
+   "before": [
+    0,
+    3,
+    6,
+    10
+   ],
+   "restored": [
+    0,
+    3,
+    6,
+    10
+   ]
+  }
+ },
+ {
+  "name": "double-click on the lane adds a point",
+  "pass": true,
+  "detail": [
+   0,
+   3,
+   6,
+   7.5,
+   10
+  ]
+ },
+ {
+  "name": "Undo removes the added point",
+  "pass": true,
+  "detail": [
+   0,
+   3,
+   6,
+   10
+  ]
+ },
+ {
+  "name": "Ctrl+C on a selected point copies it (note shown)",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "name": "Delete removes the selected point",
+  "pass": true,
+  "detail": [
+   0,
+   3,
+   10
+  ]
+ },
+ {
+  "name": "Undo brings it back",
+  "pass": true,
+  "detail": [
+   0,
+   3,
+   6,
+   10
+  ]
+ },
+ {
+  "name": "pan lane (musical anchor) shows 3 diamonds",
+  "pass": true,
+  "detail": 3
+ },
+ {
+  "name": "easing menu opens on an automation point",
+  "pass": true,
+  "detail": [
+   "File",
+   "Edit",
+   "View",
+   "Media",
+   "AI",
+   "Tools",
+   "Window",
+   "Help",
+   "●Linear",
+   "Ease in",
+   "Ease out",
+   "Ease in-out",
+   "Hold",
+   "Custom curve…",
+   "Copy pointCtrl+C",
+   "Paste at playheadCtrl+V",
+   "Delete pointDel"
+  ]
+ },
+ {
+  "name": "choosing an easing changes the point and keeps its position",
+  "pass": true,
+  "detail": {
+   "hold": [
+    "Audio 2 Pan point at 0.00 s, Linear",
+    "Audio 2 Pan point at 1.00 s, Hold",
+    "Audio 2 Pan point at 2.00 s, Linear"
+   ],
+   "panBefore": [
+    0,
+    1,
+    2
+   ]
+  }
+ }
+]

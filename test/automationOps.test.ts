@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AUTOMATION_CAPS } from '../src/shared/music/automation'
+import { planAutomationMove, valueToY, yToValue } from '../src/shared/music/automationLane'
+import { TempoMap } from '../src/shared/music/timebase'
 import { applyMusicCommand, commandLabel, type MusicCommand, type MusicSection } from '../src/shared/music/model'
 
 function base(): MusicSection {
@@ -60,6 +62,22 @@ test('caps and bad input are refused', () => {
   assert.equal(applyMusicCommand(s, { op: 'automationAddPoint', curveId: 'c9', pos: 1, v: 0, create: { ...create, target: 'missing' } }).ok, false)
   s = run(s, { op: 'automationAddPoint', curveId: 'p1', pos: 0, v: 5, create: { target: 't1', prop: 'pan', anchor: 'musical' } })
   assert.equal(s.automation?.find((c) => c.id === 'p1')?.points[0].v, 1, 'pan clamped to +1')
+})
+
+test('lane helpers: moves keep order, y <-> value round trips, musical moves follow the tempo map', () => {
+  let s = run(base(), { op: 'automationAddPoint', curveId: 'c1', pos: 48000, v: -6, create })
+  s = run(s, { op: 'automationAddPoint', curveId: 'c1', pos: 96000, v: -12 })
+  const curve = s.automation![0]
+  // Move both later by 1 s: the rightmost goes first so nothing collides.
+  const cmds = planAutomationMove(curve, [48000, 96000], 1, 48000)
+  assert.deepEqual(cmds.map((c) => (c.op === 'automationMovePoint' ? [c.pos, c.to] : null)), [[96000, 144000], [48000, 96000]])
+  for (const c of cmds) s = run(s, c)
+  assert.deepEqual(points(s)?.map((p) => p.pos), [96000, 144000])
+  assert.ok(Math.abs(yToValue('volume', valueToY('volume', -20, 40), 40) - -20) < 0.5)
+  const tempo = new TempoMap({ tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, 48000)
+  const musical = { ...curve, anchor: 'musical' as const, points: [{ pos: 960, v: 0, e: { k: 'linear' as const } }] }
+  const m = planAutomationMove(musical, [960], 0.5, 48000, tempo)
+  assert.equal(m[0].op === 'automationMovePoint' ? m[0].to : -1, 960 + 480, 'half a second at 120 bpm is one quarter note (480 ticks)')
 })
 
 test('a locked track refuses automation edits', () => {

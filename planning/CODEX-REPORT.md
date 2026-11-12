@@ -1,8 +1,7 @@
-# FIX-UX-clip-alternates-badge-review
-Agent: claude-opus
+# UX-shared-curve-editor-b
+Agent: Claude
 Result: done
-Journey status: Video editing journey unchanged; clip alternates now visible in Advanced filmstrip rows.
-Summary: The alternates chip `n▤` and the stacked edges are drawn above thumbnails. The edges are wider, have a contrast outline and stay clear of the trim grip. Next/Previous music alternate is an undoable command (timeline.musicAltNext/Prev, and Alt+] when no clip is selected). Fixed a syncMusic bug that re-added a stacked take as a new piece.
-Checks: clipAlternates 7/7, registry tests 47/47, full suite 0 fail, typecheck ok, build ok, harness ux-clip-alternates-badge 10/10.
-Full report: planning/reports/FIX-UX-clip-alternates-badge-review.md
-Follow-up: planning/queue/3554ec1b-UIREVIEW-UX-clip-alternates-badge-fix.md
+Journey status: Video editing journey unchanged (keyframe lane behaves as before). Music Studio: volume/pan automation can now be edited in the arrangement (add, move, ease, copy/paste, delete, undo).
+Summary: Shared `CurveLane` component used by the Video keyframe lane and the new `AutomationLane` in the Music arrangement; automation point ops (`automationAddPoint/SetPoint/MovePoint/RemovePoint`, one undo step each, caps and locked tracks enforced); volume/pan clipboard between video keys and audio automation through the tempo map; help pages; 7-theme shots.
+Checks: automationOps 6/6, automationClipboard 4/4, keyClipboard+keyframes+musicArch2 30/30, typecheck ok, build ok, docs:map:check current, harness ux-curve-lane 16/16 (real mouse/keys), full suite 4067 tests: 4063 pass, 3 skipped, 1 fail (qaUi raw-control allowlist, fixed, qaUi 13/13).
+Full report: planning/reports/UX-shared-curve-editor-b.md. Follow-up: 3554eb1-UIREVIEW-UX-shared-curve-editor-b (queued).

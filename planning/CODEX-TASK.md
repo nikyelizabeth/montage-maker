@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this commit) 1.6.11 ux: UX-shared-curve-editor-b cp2+cp4
-Done: cp2 (automationOps.ts + MusicCommand wiring, test/automationOps.test.ts 5/5), cp4 (automationClipboard.ts, test/automationClipboard.test.ts 4/4; ClipKey.prop widened with 'pan')
-Next action: cp1 extract shared curve component from KeyframeLane.tsx into components/curve/, then cp3 Arrangement automation rows (arr-auto-row) using it + musicCommand ops, cp5 shots/help/UIREVIEW/report
+Last commit: 8fce5314 (cp2+cp4); cp1+cp3+cp5 commit follows (see git log "UX-shared-curve-editor-b cp1+cp3+cp5")
+Done: cp1, cp2, cp3, cp4, cp5 (report planning/reports/UX-shared-curve-editor-b.md, UIREVIEW queued as 3554eb1)
+Next action: none (task done); the runner promotes 3554eb1-UIREVIEW-UX-shared-curve-editor-b
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: UX-shared-curve-editor-b
 Release: 1.6.11

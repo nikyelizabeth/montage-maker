@@ -5,7 +5,8 @@ import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayhe
 import { useTimelineView } from '../../store/timelineView'
 import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
-import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
+import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
+import { AutomationLane } from './AutomationLane'
 import { ContextMenu } from '../ContextMenu'
 import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../../store/musicAddTrack'
 import type { MenuItem } from '../Menu'
@@ -813,11 +814,21 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
               {curvesForTrack(section.automation, t.id).map((c) => (
                 <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} style={{ height: AUTO_H }}>
                   <div className="arr-head" style={{ width: HEADER_W }}>
-                    <span className="arr-auto-label" title={`${t.name}: ${propLabel(c.prop)} automation (read-only)`}>{propLabel(c.prop)}</span>
+                    <span className="arr-auto-label" title={`${t.name}: ${propLabel(c.prop)} automation. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}>{propLabel(c.prop)}</span>
                   </div>
-                  <svg className="arr-auto-svg" width={width} height={AUTO_H} aria-label={`${propLabel(c.prop)} automation of ${t.name}, read only`} role="img">
-                    <polyline className="arr-auto-line" data-testid="arr-automation-line" points={laneLine(c, sr, pps, width, AUTO_H, map ?? undefined).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
-                  </svg>
+                  <AutomationLane
+                    curve={c}
+                    trackName={t.name}
+                    sr={sr}
+                    pps={pps}
+                    width={width}
+                    height={AUTO_H}
+                    tempo={map}
+                    onSeek={(at) => {
+                      void locateMusic(at)
+                      if (linked) musicSeekedLinked(at)
+                    }}
+                  />
                 </div>
               ))}
               </Fragment>

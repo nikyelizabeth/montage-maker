@@ -243,6 +243,11 @@ export function moveKeys(s: KfSubject, keys: { prop: KfProp; t: number }[], delt
 
 let keyClip: KeyClip | null = null
 export const hasKeyClip = (): boolean => keyClip !== null
+/** The shared key clipboard, also read and written by the arrangement automation lanes (SE-5 cp4). */
+export const getKeyClip = (): KeyClip | null => keyClip
+export const setKeyClip = (c: KeyClip | null): void => {
+  keyClip = c
+}
 
 /** Copies keys of the subject into the shared key clipboard (works between clips and music). Returns a short note. */
 export function copyKeysOf(s: KfSubject, keys: { prop: KfProp; t: number }[]): string | null {
