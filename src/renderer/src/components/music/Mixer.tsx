@@ -25,6 +25,11 @@ import { TunerPanel } from './TunerPanel'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
+import { pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, usePluginsDialog } from '../../store/plugins'
+import { PluginSlotsDialog } from './PluginSlotsDialog'
+
+/** DAW-E3a2: hosted plugin slots need the editor's plugin bridge (Music Studio; main refuses everything else). */
+const musicPluginsOn = pluginSlotsAvailable()
 
 /**
  * Mixer of the Music Studio (DAW-B9c), docked inside the Music workspace: one strip per audio track (fader, pan, mute, solo) and
@@ -405,6 +410,9 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const arm = track.type === 'audio' && !isViewWindow() ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
   // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
   const [why, setWhy] = useState<string | null>(null)
+  const pluginsOpen = usePluginsDialog() === track.id // DAW-E3a2 (strip click or the "Insert plugin..." command)
+  const setPluginsOpen = (open: boolean): void => setPluginsDialog(open ? track.id : null)
+  const runtime = useChainRuntime(track.id)
   const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) })))
   const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v })))
@@ -429,13 +437,17 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
       <StripName track={track} selected={selected} />
-      <ul className="mx-chips" data-testid="mixer-chips" aria-label={`${track.name} inserts`}>
-        {stripChips(track).map((c, i) => c ? (
+      {/* DAW-E3a2: hosted plugins follow the built-in inserts in the same chips; the list opens the track's Plugins dialog
+          (editor window only: plugin hosting is not reachable from pop-outs). */}
+      <ul className="mx-chips" data-testid="mixer-chips" aria-label={`${track.name} inserts`}
+        {...(musicPluginsOn && !isViewWindow() ? { role: 'button', tabIndex: 0, title: `Plugins on ${track.name}...`, 'aria-label': `Plugins on ${track.name}`, 'data-plugins': 'true', onClick: () => setPluginsOpen(true), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPluginsOpen(true) } } } : {})}>
+        {stripChips({ inserts: [...(track.inserts ?? []), ...pluginChips(track.pluginSlots, runtime)] }).map((c, i) => c ? (
           <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}`} data-testid="mixer-chip" title={c.more ? `${c.more} more inserts` : `${c.label}${c.bypass ? ' (bypassed)' : ''}`}>{c.label}</li>
         ) : (
           <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
         ))}
       </ul>
+      {pluginsOpen ? <PluginSlotsDialog chain={track.id} name={track.name} raw={track.pluginSlots} onClose={() => setPluginsOpen(false)} /> : null}
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       {/* The send area is always reserved (SEND_SLOTS rows) so faders, dB and M/S line up across the row; empty slots are invisible. */}
       {sends.length > 0 ? (
@@ -558,6 +570,7 @@ function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: 
  * step) when it ends. With no selection only the dragged strip moves. Nothing here creates a group or changes the mix ordering.
  */
 export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
+  useEffect(() => { if (musicPluginsOn && !isViewWindow()) startSlotNotices() }, []) // DAW-E3a2: once per editor window
   const selection = useMixerSelection()
   const view = useMixerView()
   const pinned = usePinnedStrips()

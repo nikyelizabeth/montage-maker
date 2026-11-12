@@ -1,4 +1,7 @@
+import { useSyncExternalStore } from 'react'
 import type { PluginListResult, TrustedScanReply } from '../../../shared/plugins/scan'
+import { pushToastNotification } from './notifications'
+import { getState as getProjectState } from './project'
 
 /** Plugin Browser service (DAW-E2): the only renderer code that talks to the `plugins:*` IPC. Main validates everything. */
 export const pluginService = {
@@ -12,4 +15,114 @@ export const pluginService = {
   removeFolder: (folder: string): Promise<PluginListResult> => window.api.plugins.removeFolder(folder),
   onProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => window.api.plugins.onProgress(cb),
   onChanged: (cb: () => void): (() => void) => window.api.plugins.onChanged(cb),
+  /** DAW-E3a2: clears the forced bypass of a slot that crashed ("Re-enable"). */
+  reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => window.api.plugins.reenableSlot(chain, slotId),
+}
+
+// ---- DAW-E3a2 hosted plugin slot state (from main's `plugins:slot` notices) ----
+
+/** Runtime state of one project plugin slot as main reports it (never stored in the project). */
+export interface SlotRuntime {
+  chain: string
+  slotId: string
+  pluginName: string
+  state: string
+  message: string | null
+  forcedBypass: boolean
+  latency: number
+}
+
+const MAX_SLOTS = 256
+let slots = new Map<string, SlotRuntime>()
+const listeners = new Set<() => void>()
+const keyOf = (chain: string, slotId: string): string => `${chain}#${slotId}`
+const str = (v: unknown, max = 300): string | null => (typeof v === 'string' && v.length <= max ? v : null)
+
+/**
+ * Applies one notice (exported for tests). Untrusted shape: checked field by field; a crash returns the toast text
+ * naming the plugin and the track (`trackName` resolves the chain id; "@master" = Master).
+ */
+export function applySlotNotice(raw: unknown, trackName: (chain: string) => string): string | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const n = raw as Record<string, unknown>
+  const chain = str(n['chain'], 128), slotId = str(n['slotId'], 128), state = str(n['state'], 32)
+  if (!chain || !slotId || !state) return null
+  const s: SlotRuntime = {
+    chain, slotId, state, pluginName: str(n['pluginName'], 200) ?? '', message: str(n['message']),
+    forcedBypass: n['forcedBypass'] === true, latency: typeof n['latency'] === 'number' && Number.isFinite(n['latency']) ? n['latency'] : 0,
+  }
+  const next = new Map(slots)
+  next.set(keyOf(chain, slotId), s)
+  if (next.size > MAX_SLOTS) next.delete(next.keys().next().value as string)
+  slots = next
+  listeners.forEach((l) => l())
+  return n['crashed'] === true ? `${s.pluginName || 'A plugin'} on ${trackName(chain)} stopped responding and was bypassed. Re-enable it in the track's plugins.` : null
+}
+
+/** Clears the runtime state (project change, tests). */
+export function resetSlotRuntime(): void {
+  slots = new Map()
+  listeners.forEach((l) => l())
+}
+
+/** True in a window whose bridge exposes hosted plugin slots (the editor; main refuses everything else). */
+export const pluginSlotsAvailable = (): boolean => typeof window !== 'undefined' && typeof window.api?.plugins?.onSlot === 'function'
+
+let started = false
+/** Track name of a chain id in the open project ("@master" = Master); the id itself when unknown. */
+function projectTrackName(chain: string): string {
+  if (chain === '@master') return 'Master'
+  const music = (getProjectState().project as { music?: { tracks?: { id?: unknown; name?: unknown }[] } }).music
+  const t = Array.isArray(music?.tracks) ? music.tracks.find((x) => x?.id === chain) : undefined
+  return typeof t?.name === 'string' ? t.name : chain
+}
+/** Starts listening once (editor window). */
+export function startSlotNotices(trackName: (chain: string) => string = projectTrackName): void {
+  if (started || !window.api?.plugins?.onSlot) return
+  started = true
+  window.api.plugins.onSlot((raw) => {
+    const toast = applySlotNotice(raw, trackName)
+    if (toast) pushToastNotification(toast)
+  })
+}
+
+const subscribe = (l: () => void): (() => void) => { listeners.add(l); return () => listeners.delete(l) }
+
+// ---- which chain's Plugins dialog is open (strip click or the "Insert plugin..." command) ----
+let dialogChain: string | null = null
+const dialogListeners = new Set<() => void>()
+/** Opens the Plugins dialog of a chain (track id or "@master"); null closes it. */
+export function setPluginsDialog(chain: string | null): void {
+  if (dialogChain === chain) return
+  dialogChain = chain
+  dialogListeners.forEach((l) => l())
+}
+/** Chain whose Plugins dialog is open, or null. */
+export function usePluginsDialog(): string | null {
+  return useSyncExternalStore((l) => { dialogListeners.add(l); return () => dialogListeners.delete(l) }, () => dialogChain)
+}
+
+/**
+ * Chip entries of a chain's plugin slots for the mixer chip list (same shape as built-in inserts: `type` is the label,
+ * which the chip shows as-is). A slot bypassed by the user or after a crash shows as off.
+ */
+export function pluginChips(raw: unknown, runtime: Map<string, SlotRuntime>): { type: string; bypass: boolean }[] {
+  if (!Array.isArray(raw)) return []
+  const out: { type: string; bypass: boolean }[] = []
+  for (const x of raw) {
+    if (typeof x !== 'object' || x === null) continue
+    const s = x as { id?: unknown; bypass?: unknown; plugin?: { name?: unknown } }
+    const name = typeof s.plugin?.name === 'string' ? s.plugin.name : 'Plugin'
+    const forced = typeof s.id === 'string' && runtime.get(s.id)?.forcedBypass === true
+    out.push({ type: name, bypass: s.bypass === true || forced })
+  }
+  return out
+}
+
+/** Runtime state of every slot of one chain (track id or "@master"). */
+export function useChainRuntime(chain: string): Map<string, SlotRuntime> {
+  const all = useSyncExternalStore(subscribe, () => slots)
+  const out = new Map<string, SlotRuntime>()
+  for (const s of all.values()) if (s.chain === chain) out.set(s.slotId, s)
+  return out
 }

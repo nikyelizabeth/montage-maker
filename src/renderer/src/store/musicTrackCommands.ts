@@ -7,6 +7,7 @@ import { pickedStrips } from './mixerSelection'
 import { musicSelection } from './musicSelection'
 import { getRecStrips, useRecStrips } from './recStrips'
 import { isViewWindow } from './project'
+import { pluginSlotsAvailable, setPluginsDialog } from './plugins'
 
 /**
  * Registry bindings for the track toggles (UX audit F15): music.muteTrack / soloTrack / armTrack act on the selected track
@@ -43,6 +44,8 @@ export function useTrackCommands(section: MusicSection | null): void {
       }
     },
     'music.addGroupTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'bus') } },
-    'music.addReturnTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'aux') } }
+    'music.addReturnTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'aux') } },
+    // DAW-E3a2: opens the selected track's Plugins dialog (shown by its mixer strip; editor window only).
+    'music.insertPlugin': { run: () => { const s = ref.current; const t = s && targetTrack(s); if (t && pluginSlotsAvailable() && !isViewWindow()) setPluginsDialog(t.id) } }
   }), [])
 }

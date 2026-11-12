@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 226,
+    "commands": 227,
     "menuEntries": 177,
     "withShortcut": 94,
     "localShortcuts": 88,
-    "commandSearchOnly": 51,
+    "commandSearchOnly": 52,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -3846,6 +3846,51 @@
           "where": "Mixer › Add routing track",
           "label": "Add return",
           "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.insertPlugin",
+      "label": "Insert plugin...",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.insertPlugin",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer track strip insert chips",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Plugins on <track>"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer track strip insert chips",
+          "label": "Plugins on <track>",
+          "via": "direct"
         }
       ],
       "permission": null

@@ -1,8 +1,9 @@
-﻿## STATE (updated 2026-11-11T23:30 by claude-opus)
-Last commit: (cp3a) 1.6.11 plugins: DAW-E3a2 cp3a main plugin slot relay (cp1 = ab1002e6, cp2a = a1692f46, cp2b = 0435a869)
+﻿## STATE (updated 2026-11-12T00:10 by claude-opus)
+Last commit: (cp3b) 1.6.11 plugins: DAW-E3a2 cp3b renderer plugin slots (cp1 = ab1002e6, cp2a = a1692f46, cp2b = 0435a869, cp3a = cc5119fe)
+cp3b done: store/plugins.ts slot runtime + notices (crash toast naming plugin + track) + pluginChips + pluginsDialog state + pluginSlotsAvailable; components/music/PluginSlotsDialog.tsx (insert scanned effect, bypass, dry/wet, Re-enable after crash, remove; one setPluginSlots per edit); Mixer strip insert chips open it (editor only); "Insert plugin..." command music.insertPlugin (registry, organisation, command map, snapshot, inventory); styles for mu-plugslot*; test/pluginSlotStore.test.ts 3/3. Runner lint:boundaries failure (Mixer.tsx window.api) fixed: availability check moved into store/plugins.ts.
 Done: cp1, cp2a, cp2b (Main.cpp PluginSlots + protocol 13 pluginSlotAdd/Remove/Set/Status/Unlock/Kill(test hook) + pluginSlot event; PluginHostSupervisor.h SlotRunner (thread per slot), pinPluginBinary, HostedSlot abort event + guard retry; src/shared/plugins/pluginSlotProtocol.ts; audioService relays pluginSlot uncoalesced; tests pluginSlotProtocol + native pluginSlotService pass)
 cp3a done: shared/plugins/slotPlan.ts (hostedSlots, planSlot), main/audioPluginSlots.ts PluginSlotRelay (after audio:playback:sync; plugins:slot events; plugins:slot:reenable), pluginScanIpc.pluginHostContext, preload plugins.onSlot/reenableSlot; test/pluginSlotRelay.test.ts 4/4.
-Next action: cp3b - renderer: store/plugins.ts slot notices, insert strip "Plugins" row (add from Plugin Browser list -> setPluginSlots, bypass, dry/wet, Re-enable, Remove), crash toast naming plugin + track, "Insert plugin..." command. Then cp4 (offline lockstep + export report) and cp5 (in-app check, help).
+Next action: cp4 (offline render via HandoffClient::processLockstep, host failure fails the render visibly, export report lists slots bypassed before the render) then cp5 (in-app check, help page, full npm test + test:native + build, report).
 Failing: none
 Files in progress (uncommitted): none
 
@@ -41,3 +42,8 @@ Finish DAW-E3a (effects): put a hosted VST3 effect into a track's insert chain i
 
 ## Platform fit
 Reuses: insert strip (MX5/C8), Plugin Browser store, command registry, toast/notice component. Registers: "Insert plugin..." command, insert-slot context menu entries. Specialised: none. New shared pattern: no.
+
+
+## Runner automatic check FAILED (2026-11-11T23:09:43) - FIXED in cp3b
+lint:boundaries failed on uncommitted cp3b work (Mixer.tsx called window.api); fixed (store/plugins.ts pluginSlotsAvailable), lint:boundaries ratchet ok.
+
