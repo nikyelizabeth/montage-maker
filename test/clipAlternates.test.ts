@@ -2,6 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { addAlternate, alternateCount, cleanAlternates, cycleAlternate, cycleMusicAlternate, pickFinal, removeAlternate, selectAlternate, MAX_ALTERNATES, type WithAlternates } from '../src/shared/montage/alternates'
 import { deriveRequires, KNOWN_FEATURES } from '../src/shared/montage/migrate'
+import { musicClips } from '../src/shared/montage/audio'
+import { DEFAULT_RENDER_SETTINGS, type AudioTrack } from '../src/shared/types'
+import { commandById } from '../src/shared/commands'
+import * as store from '../src/renderer/src/store/project'
+import { cycleSelectedMusicAlternate } from '../src/renderer/src/store/clipEdits'
+import { selectMusic } from '../src/renderer/src/store/music'
 
 const clip = (): WithAlternates => ({ sourceId: 'a', in: 2, title: 'A' })
 
@@ -59,6 +65,26 @@ test('a project using alternates requires the feature; older files stay free', (
   const arr = (alts?: object[]) => ({ scenes: [{ panels: [{ clips: [{ sourceId: 'a', ...(alts ? { alts } : {}) }] }] }] }) as never
   assert.deepEqual(deriveRequires({ arrangement: arr() }), [])
   assert.deepEqual(deriveRequires({ arrangement: arr([{ id: 'alt1', sourceId: 'b' }]) }), ['alternates'])
+})
+
+test('timeline.musicAltNext cycles the selected piece as one undo step, without re-adding the stacked take', () => {
+  const p = store.emptyProject(DEFAULT_RENDER_SETTINGS)
+  const track = (id: string) => ({ id, path: `C:/${id}.wav`, name: `${id}.wav`, duration: 8 }) as AudioTrack
+  p.audio = [track('take1'), track('take2')]
+  p.arrangement.music = [{ id: 'm0', sourceId: 'take1', in: 0, duration: 8, alts: [{ id: 'alt1', sourceId: 'take2', in: 3, kind: 'take' }] }] as never
+  store.load(p, null)
+  selectMusic(null)
+  assert.equal(cycleSelectedMusicAlternate(1), false)
+  selectMusic('m0')
+  assert.ok(cycleSelectedMusicAlternate(1))
+  const music = () => musicClips(store.getState().project!, store.getState().project!.arrangement)
+  assert.equal(music().length, 1)
+  assert.deepEqual([music()[0].sourceId, music()[0].in], ['take2', 3])
+  assert.equal(store.getState().undoLabel, 'Cycle music alternate')
+  store.undo()
+  assert.deepEqual([music()[0].sourceId, music()[0].in], ['take1', 0])
+  assert.ok(commandById('timeline.musicAltNext'))
+  selectMusic(null)
 })
 
 test('music pieces cycle takes, keep a numeric in, and require alternates', () => {

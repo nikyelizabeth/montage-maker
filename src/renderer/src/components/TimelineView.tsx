@@ -35,7 +35,7 @@ import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, SECTION_H, sectionBa
 import { CUT, FILTER_LABELS, type AudioTrack, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
-import { applyToRefs, cycleSelectedAlternates, pickFinalSelected, duplicateSelected, effectFields, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
+import { applyToRefs, cycleSelectedAlternates, cycleSelectedMusicAlternate, pickFinalSelected, duplicateSelected, effectFields, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
 import { parseClipLength } from '../../../shared/montage/ripple'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trySplitSelectedMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
@@ -3078,8 +3078,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.split': () => void editKey('s', false),
     'timeline.bladeSelected': () => void editKey('b', true),
     'timeline.bladeAll': () => void editKey('k', true, true),
-    'timeline.altNext': () => { if (editable) cycleSelectedAlternates(1) },
-    'timeline.altPrev': () => { if (editable) cycleSelectedAlternates(-1) },
+    // Alt+] / Alt+[ act on the selected music piece when no clip is selected (same rule as S / split)
+    'timeline.altNext': () => { if (editable && !(getSelection().keys.size === 0 && cycleSelectedMusicAlternate(1))) cycleSelectedAlternates(1) },
+    'timeline.altPrev': () => { if (editable && !(getSelection().keys.size === 0 && cycleSelectedMusicAlternate(-1))) cycleSelectedAlternates(-1) },
+    'timeline.musicAltNext': () => { if (editable) cycleSelectedMusicAlternate(1) },
+    'timeline.musicAltPrev': () => { if (editable) cycleSelectedMusicAlternate(-1) },
     'timeline.altPickFinal': () => { if (editable) pickFinalSelected() },
     'timeline.bladeTool': () => void editKey('c', false),
     'timeline.selectRight': () => void selectFromPlayhead(playhead.current, 1, false),
@@ -3806,23 +3809,17 @@ function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number]
       c.lineWidth = 2
       c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
     }
-    const altN = alternateCount(b.clip)
-    if (altN > 0 && w > 10 && rowH >= 14) {
-      // stacked-edge: up to 2 offset edges at the clip's right side suggest a stack of choices
-      c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: stack edge ink on clip colour
-      c.globalAlpha = 0.7
-      for (let k = 0; k < Math.min(2, altN); k++) c.fillRect(x + w - 3 - k * 3, y + 5 + k, 2, rowH - 10 - k * 2)
-      c.globalAlpha = 1
-    }
     if (w > 44 && rowH >= 18) {
       c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: label ink on clip colour
       const badge = speedBadge(b.clip)
-      const marks = `${alternateCount(b.clip) ? `[${alternateCount(b.clip)}▤] ` : ''}${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
+      const marks = `${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
+      // the [n▤] alternates chip is drawn later by drawTimelineRowAltBadges (above thumbnails); leave room for it
+      const chipW = alternateCount(b.clip) > 0 ? altChipWidth(c, alternateCount(b.clip)) + 3 : 0
       c.save()
       c.beginPath()
-      c.rect(x + 3, y, w - 6, rowH)
+      c.rect(x + 3, y, w - 6 - ALT_EDGE_RESERVE * (alternateCount(b.clip) > 0 ? 1 : 0), rowH)
       c.clip()
-      c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4, y + rowH / 2)
+      c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4 + chipW, y + rowH / 2)
       c.restore()
     }
   }
@@ -3862,6 +3859,56 @@ function drawTimelineRowThumbs(
       c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
       c.lineWidth = 2
       c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
+    }
+  }
+}
+
+/** Width kept free at a clip's right end for the stacked edges (also clear of the selected clip's trim grip). */
+const ALT_EDGE_RESERVE = 16
+
+function altChipWidth(c: CanvasRenderingContext2D, n: number): number {
+  return Math.ceil(c.measureText(`${n}▤`).width) + 6
+}
+
+/**
+ * Alternates signal, drawn after clip bars AND thumbnails so frames never cover it:
+ * up to 2 stacked edges near the clip's right end (3 px, full alpha, 1 px contrast outline, any row height >= 8)
+ * and an `[n▤]` chip with its own backing at the clip's left (rows >= 14 px), independent of the title label.
+ */
+function drawTimelineRowAltBadges(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number): void {
+  const { c, kinds, rowH, t0, t1, X, pps } = d
+  if (rowH < 8) return
+  for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
+    const b = row[i]
+    const n = alternateCount(b.clip)
+    if (n <= 0) continue
+    const x = X(b.x0)
+    const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
+    if (w <= 14) continue
+    const fill = b.item ? kinds[b.item.kind] : '#000000' // design-check-allow: missing-media clip body
+    const ink = readableInk(fill)
+    const edge = ink === '#ffffff' ? '#000000' : '#ffffff' // design-check-allow: contrast outline opposite the readable ink
+    c.lineWidth = 1
+    for (let k = 0; k < Math.min(2, n); k++) {
+      const ex = Math.round(x + w - 7 - k * 5)
+      const ey = y + 3 + k
+      const eh = Math.max(2, rowH - 6 - k * 2)
+      c.fillStyle = ink
+      c.fillRect(ex, ey, 3, eh)
+      c.strokeStyle = edge
+      c.strokeRect(ex - 0.5, ey - 0.5, 4, eh + 1)
+    }
+    const cw = altChipWidth(c, n)
+    if (rowH >= 14 && w > cw + ALT_EDGE_RESERVE + 6) {
+      const ch = Math.min(14, rowH - 6)
+      const cx = Math.round(x + 3)
+      const cy = Math.round(y + (rowH - ch) / 2)
+      c.fillStyle = fill
+      c.fillRect(cx, cy, cw, ch)
+      c.strokeStyle = ink
+      c.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1)
+      c.fillStyle = ink
+      c.fillText(`${n}▤`, cx + 3, y + rowH / 2)
     }
   }
 }
@@ -4050,6 +4097,7 @@ function drawTimelinePanelRows(c: CanvasRenderingContext2D,
     const merged = row.length * 2 > (t1 - t0) * pps
     drawTimelineRowClipBars(rowCtx, row, y, merged)
     if (visual) drawTimelineRowThumbs(rowCtx, row, y, visual, tileBudget, requestDraw)
+    drawTimelineRowAltBadges(rowCtx, row, y)
     drawTimelineRowDecor(rowCtx, row, y, r, model, hatch)
   }
   drawTimelinePanelRowOverlays(c, g, col, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowH, t0, t1, X, pps, d, posOf, spans, panelsOpen, shownRows, selectedScenes, a, scenes, model)

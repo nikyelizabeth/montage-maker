@@ -71,7 +71,32 @@ try {
     await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 600)); return true`)
     await app.shot(path.join(shotsDir, `ux-clip-alternates-${t.id}-1366x768.png`))
   }
-  await app.ev(`const r = document.documentElement; r.dataset.skin = 'mirage'; r.dataset.theme = 'dark'; delete r.dataset.contrast; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 300)); return true`)
+  // FIX-UX-clip-alternates-badge-review: the same clip unselected (no trim grip) in mirage, light, hc; then small rows (edge only).
+  const setTheme = (t) => app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 600)); return true`)
+  await app.ev(`document.querySelector('.tl-scroll')?.focus(); const o = { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }; (document.querySelector('.tl-scroll') ?? document.body).dispatchEvent(new KeyboardEvent('keydown', o)); return true`)
+  await wait(400)
+  const unselected = await app.ev(`return document.querySelectorAll('[data-testid="timeline-trim-start"]').length === 0`)
+  rec('selection cleared (no trim grips) for the unselected shots', unselected, null)
+  for (const t of THEMES.filter((x) => ['mirage', 'light', 'hc'].includes(x.id))) {
+    await setTheme(t)
+    await app.shot(path.join(shotsDir, `ux-clip-alternates-unselected-${t.id}-1366x768.png`))
+  }
+  await setTheme(THEMES[0])
+  const small = await app.ev(`const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'S'); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  rec('row size S button clicked', small, small)
+  await app.shot(path.join(shotsDir, 'ux-clip-alternates-rows-s-1366x768.png'))
+  await app.ev(`const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'L'); b?.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  if (sel) {
+    for (const dy of [34, 44, 56, 70]) {
+      const x = sel.x + 400, y = sel.y + dy
+      await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y)
+      await wait(300)
+      if (await app.ev(`return document.querySelectorAll('[data-testid="timeline-trim-start"]').length > 0`)) break
+    }
+  }
+  await app.ev(`const o = { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true, cancelable: true }; document.body.dispatchEvent(new KeyboardEvent('keydown', o)); return true`)
+  await wait(400)
+  rec('clips re-selected before Alt+]', await app.ev(`document.querySelector('.tl-scroll')?.focus(); return document.querySelectorAll('[data-testid="timeline-trim-start"]').length > 0`), null)
 
   // Alt+] with the transport playing: picture source changes, transport keeps playing.
   const playing = () => app.ev(`return !!document.querySelector('[aria-label="Pause"], [title^="Pause"]')`)

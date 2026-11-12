@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 238
+- commands: 240
 - menuEntries: 177
 - withShortcut: 96
-- localShortcuts: 91
-- commandSearchOnly: 63
+- localShortcuts: 93
+- commandSearchOnly: 65
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -291,6 +291,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Blade at playhead (selected clips) | timeline.bladeSelected | Edit > Trim > Blade at playhead (selected clips) | `Ctrl+B` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Next alternate | timeline.altNext | Ctrl K only | `Alt+]` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Previous alternate | timeline.altPrev | Ctrl K only | `Alt+[` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Next music alternate | timeline.musicAltNext | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Previous music alternate | timeline.musicAltPrev | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Pick final alternate | timeline.altPickFinal | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Blade across all panels | timeline.bladeAll | Edit > Trim > Blade across all panels | `Ctrl+Shift+K` (local) | global | unlocked, workspace:montage | video | S | Timeline edit toolbar |
 | Edit audio in Music Studio | timeline.handoffSend | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
@@ -318,7 +320,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 63 of 238 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 65 of 240 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -375,6 +377,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - properties.modeSelection (Selection Properties)
   - timeline.altNext (Next alternate)
   - timeline.altPrev (Previous alternate)
+  - timeline.musicAltNext (Next music alternate)
+  - timeline.musicAltPrev (Previous music alternate)
   - timeline.altPickFinal (Pick final alternate)
   - timeline.handoffSend (Edit audio in Music Studio)
   - timeline.handoffUse (Use edited audio from Music Studio)

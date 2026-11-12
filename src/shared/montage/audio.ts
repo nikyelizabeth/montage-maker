@@ -235,7 +235,8 @@ export function setMusicFields(clips: MusicClip[], id: string, patch: Partial<Om
 export function syncMusic(clips: MusicClip[], tracks: AudioTrack[]): MusicClip[] {
   const ids = new Set(tracks.map((t) => t.id))
   const kept = clips.filter((c) => ids.has(c.sourceId))
-  const used = new Set(kept.map((c) => c.sourceId))
+  // a track stacked as an alternate take on a piece counts as used (else cycling would add it back as a new piece)
+  const used = new Set(kept.flatMap((c) => [c.sourceId, ...(c.alts ?? []).map((a) => a.sourceId)]))
   let n = 0
   const id = (): string => {
     while (kept.some((c) => c.id === `m${n}`)) n++

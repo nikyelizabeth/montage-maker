@@ -1,4 +1,6 @@
-import { castDraft, type Draft } from 'immer'
+import { castDraft, current, type Draft } from 'immer'
+import { musicClips } from '../../../shared/montage/audio'
+import { getMusicSelection } from './music'
 import {
   allRefs,
   duplicateClips,
@@ -23,7 +25,7 @@ import {
   type MoveTarget,
   type SpeedChange
 } from '../../../shared/montage/edit'
-import { addAlternate, cycleAlternate, pickFinal, type AlternateKind } from '../../../shared/montage/alternates'
+import { addAlternate, cycleAlternate, cycleMusicAlternate, pickFinal, type AlternateKind } from '../../../shared/montage/alternates'
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
@@ -350,6 +352,25 @@ export function cycleSelectedAlternates(dir: 1 | -1 = 1): number {
     }
   })
   return n
+}
+
+/**
+ * `timeline.musicAltNext` / `timeline.musicAltPrev`: shows the next (or previous) stacked alternate on the selected music piece,
+ * one undo step. Returns false when no piece is selected or it has no alternates.
+ */
+export function cycleSelectedMusicAlternate(dir: 1 | -1 = 1): boolean {
+  const id = getMusicSelection()
+  if (!id) return false
+  let changed = false
+  store.edit('Cycle music alternate', (d) => {
+    const p = current(d) as Project
+    const clips = musicClips(p, p.arrangement).map((c) => structuredClone(c))
+    const c = clips.find((x) => x.id === id)
+    if (!c || !cycleMusicAlternate(c, dir)) return
+    d.arrangement.music = castDraft(clips)
+    changed = true
+  })
+  return changed
 }
 
 /** Keeps the shown choice on the selected clips and drops their other alternates (undo brings them back). */

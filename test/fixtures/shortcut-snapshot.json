@@ -1403,6 +1403,20 @@
     "local": true,
     "menu": []
   },
+  "timeline.musicAltNext": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.musicAltPrev": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "timeline.handoffSend": {
     "shortcut": null,
     "also": [],
