@@ -26,7 +26,7 @@ import {
   formatTestId,
   hdrOf,
   hdrRefusal,
-  offeredExportFormats,
+  advancedExportFormats,
   panelFilesProblem,
   qualityDetail,
   resolveExportFormatId,
@@ -55,6 +55,7 @@ import {
 import { exportCodecs } from '../../../shared/exportFormats'
 import { Button, Checkbox, ListRow, SegmentedControl } from '../ui'
 import { InfoTip } from './InfoTip'
+import { cleanJ2k, j2kProblem, type J2kColour, type J2kDepth, type J2kFileType, type J2kMode, type J2kOptions, type J2kWrapper } from '../../../shared/jpeg2000'
 import { ExportHelp, ExportNormal } from './ExportNormal'
 
 interface Props {
@@ -162,6 +163,73 @@ function AlsoMake({ offer, off, versions, onChange }: { offer: DeliverableVarian
   )
 }
 
+/**
+ * JPEG 2000 master options (Advanced view, Format section; 3514mb). Combinations X′Y′Z′ rules out are disabled with
+ * `j2kProblem`'s words as the reason; `cleanJ2k` keeps the stored options valid.
+ */
+function J2kFields({ value, onChange }: { value: J2kOptions; onChange: (o: J2kOptions) => void }): React.JSX.Element {
+  const o = cleanJ2k(value)
+  const set = (patch: Partial<J2kOptions>): void => onChange(cleanJ2k({ ...o, ...patch }))
+  const xyz = o.colour === 'xyz'
+  const depthReason = xyz ? j2kProblem({ ...o, depth: 16 }) : null
+  const typeReason = xyz ? j2kProblem({ ...o, wrapper: 'sequence', fileType: 'jp2' }) : null
+  return (
+    <div className="j2k-options" data-testid="j2k-options">
+      <div className="row">
+        <SegmentedControl<J2kMode>
+          label="JPEG 2000 quality"
+          value={o.mode}
+          onChange={(mode) => set({ mode })}
+          items={[
+            { id: 'lossless', label: 'Lossless', title: 'Reversible 5/3 wavelet: every pixel comes back exactly' },
+            { id: 'visually-lossless', label: 'Visually lossless', title: 'Irreversible 9/7 wavelet at a fixed high quality: about a third smaller' }
+          ]}
+        />
+        <SegmentedControl<J2kWrapper>
+          label="JPEG 2000 file"
+          value={o.wrapper}
+          onChange={(wrapper) => set({ wrapper })}
+          items={[
+            { id: 'sequence', label: 'Image sequence', title: 'A folder with one picture file per frame and a WAV sound file' },
+            { id: 'mxf', label: 'MXF', title: 'One MXF file holding the pictures and the sound (not a DCP or IMF package)' }
+          ]}
+        />
+      </div>
+        <label className="field">
+          <span>Bit depth</span>
+          <select aria-label="Bit depth" value={o.depth} disabled={xyz} title={depthReason ?? 'Bits per colour channel'} onChange={(e) => set({ depth: Number(e.target.value) as J2kDepth })}>
+            {([8, 10, 12, 16] as J2kDepth[]).map((d) => (
+              <option key={d} value={d}>
+                {d}-bit
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Colour</span>
+          <select aria-label="Colour" value={o.colour} title="RGB keeps the picture's colours; cinema colour converts Rec.709 to X′Y′Z′ (12-bit)" onChange={(e) => set({ colour: e.target.value as J2kColour })}>
+            <option value="rgb">RGB</option>
+            <option value="xyz">Cinema colour X′Y′Z′ (from Rec.709)</option>
+          </select>
+        </label>
+        {o.wrapper === 'sequence' && (
+          <label className="field">
+            <span>Picture files</span>
+            <select aria-label="Picture files" value={o.fileType} disabled={xyz} title={typeReason ?? '.jp2 opens in image apps; .j2c is the bare codestream'} onChange={(e) => set({ fileType: e.target.value as J2kFileType })}>
+              <option value="jp2">.jp2 (opens in image apps)</option>
+              <option value="j2c">.j2c (codestream)</option>
+            </select>
+          </label>
+        )}
+      {xyz && (
+        <p className="muted small" data-testid="j2k-reason">
+          {depthReason} {o.wrapper === 'sequence' ? typeReason : ''}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function ExportSetup(props: Props): React.JSX.Element {
   const { project, outputDir, selectedScenes, presets, onRender, onPresets } = props
   const s = project.render
@@ -184,7 +252,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const [targets, setTargets] = useState<ExportTargets | null>(null)
   const [presetName, setPresetName] = useState<string | null>(null)
   const [space, setSpace] = useState<SpaceStatus | null>(null)
-  const offered = useMemo(() => offeredExportFormats(), [])
+  // The Advanced format list: the offered formats plus advanced-only ones (JPEG 2000 master, private builds).
+  const offered = useMemo(() => advancedExportFormats(), [])
 
   useEffect(() => {
     void window.api.perf.hardware().then(setPerf)
@@ -516,6 +585,9 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </p>
           )}
           <p className="hint">Transparent video isn’t offered: the montage is always composited onto its background.</p>
+          {fmt.video === 'jpeg2000' ? (
+            <J2kFields value={draft.j2k} onChange={(j2k) => editExportDraft({ j2k })} />
+          ) : (
           <label className="field">
             <span>Quality</span>
             <select value={quality} title="Encoding quality of the exported video: higher looks better but makes bigger files. Each option shows the encoder setting used." onChange={(e) => onRender({ quality: e.target.value as OutputQuality })}>
@@ -526,6 +598,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
               ))}
             </select>
           </label>
+          )}
         </section>
         )}
 
@@ -653,7 +726,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
         {cur === 'audio' && (
         <section>
           <h3>Audio</h3>
-          <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
+          {fmt.video === 'jpeg2000' ? (
+            <p className="muted small" data-testid="j2k-audio">
+              Uncompressed PCM, 24-bit, 48 kHz{draft.j2k.wrapper === 'mxf' ? ', inside the MXF file.' : ', as a WAV file next to the pictures.'}
+            </p>
+          ) : (
+            <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
+          )}
         </section>
         )}
 

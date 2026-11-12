@@ -1,0 +1,97 @@
+// FEATURE-jpeg2000-master-export (3514mb) cp2: Export video › Advanced › Format "JPEG 2000 master" with its options, in every
+// theme, the X′Y′Z′ reason line, then one real sequence export and one MXF export (files checked with ffprobe).
+// Shots: planning/app/shots/j2k-master-<theme>-<size>.png, j2k-master-xyz-<size>.png (READ them).
+// Run: node planning/app/checks/j2k-master-export.mjs [1366x768|1440x900] [--export]   (after `npm run build`)
+import path from 'node:path'
+import { existsSync, readdirSync, statSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
+
+const size = process.argv.find((a) => /^\d+x\d+$/.test(a)) ?? '1366x768'
+const doExport = process.argv.includes('--export')
+const THEMES = [
+  { id: 'mirage', skin: 'mirage', theme: 'dark' },
+  { id: 'studio', skin: 'studio', theme: 'dark' },
+  { id: 'hardware', skin: 'hardware', theme: 'dark' },
+  { id: 'light', skin: 'mirage', theme: 'light' },
+  { id: 'gray', skin: 'gray', theme: 'dark' },
+  { id: 'pink', skin: 'pink', theme: 'dark' },
+  { id: 'hc', skin: 'mirage', theme: 'dark', contrast: 'high' }
+]
+const ffprobe = path.join(process.cwd(), 'vendor', 'ffmpeg', 'ffprobe.exe')
+const results = []
+const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log(pass ? 'PASS' : 'FAIL', name, JSON.stringify(detail ?? '')) }
+const look = (app, t) =>
+  app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : `delete r.dataset.contrast`}; await new Promise((x) => setTimeout(x, 400)); return true`)
+const probe = (file, what) => spawnSync(ffprobe, ['-v', 'error', '-count_packets', '-show_entries', what, '-of', 'csv=p=0', file], { encoding: 'utf8' }).stdout.trim().replace(/\r\n/g, '\n')
+
+const app = await startFresh({ port: 9493, env: { MM_TEST_WINDOW_SIZE: size } })
+try {
+  const file = await app.makeProject({ name: 'j2k-master', resolution: '1280x720', fps: 25, sceneLength: 2, panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'images/photo01.png' }] })
+  await app.open(file)
+  await wait(1500)
+  await app.ev(`const b = [...document.querySelectorAll('button')].find((x) => /Export video/.test(x.textContent)); if (b) b.click(); await new Promise((r) => setTimeout(r, 1200)); return !!b`)
+  await app.ev(`document.querySelector('[data-testid="export-view-advanced"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+  const pick = await app.ev(`
+    const row = [...document.querySelectorAll('.format-list label.format-row')].find((l) => /JPEG 2000 master/.test(l.textContent));
+    if (!row) return { found: false, rows: [...document.querySelectorAll('.format-list label')].map((l) => l.textContent.slice(0, 40)) };
+    const input = row.querySelector('input'); input.click(); await new Promise((r) => setTimeout(r, 600));
+    const opts = document.querySelector('[data-testid="j2k-options"]');
+    return { found: true, disabled: input.disabled, checked: input.checked, options: !!opts, text: opts?.innerText ?? '', format: window.__mmPreview.project.render.format,
+      quality: [...(opts?.closest('section')?.querySelectorAll('label.field > span') ?? [])].some((s) => s.textContent === 'Quality') }`)
+  check('Advanced format list has JPEG 2000 master (enabled) and selecting it shows its options instead of Quality', pick.found && !pick.disabled && pick.checked && pick.options && !pick.quality && pick.format === 'j2k-master', pick)
+  const normal = await app.ev(`document.querySelector('[data-testid="export-view-normal"]')?.click(); await new Promise((r) => setTimeout(r, 400));
+    const t = (document.querySelector('.modal.export-dialog') ?? document.body).innerText; document.querySelector('[data-testid="export-view-advanced"]')?.click(); await new Promise((r) => setTimeout(r, 400));
+    return { mentionsJ2kOption: /Visually lossless|Image sequence/.test(t) }`)
+  check('Normal view shows no JPEG 2000 options', !normal.mentionsJ2kOption, normal)
+  for (const t of THEMES) {
+    await look(app, t)
+    const vis = await app.ev(`const o = document.querySelector('[data-testid="j2k-options"]'); const r = o?.getBoundingClientRect(); const cs = o && getComputedStyle(o.querySelector('select'));
+      return o ? { inView: r.bottom <= innerHeight && r.right <= innerWidth && r.width > 0, color: cs.color, bg: cs.backgroundColor } : null`)
+    check(`options visible (${t.id})`, vis?.inView, vis)
+    await app.shot(path.join(shotsDir, `j2k-master-${t.id}-${size}.png`))
+  }
+  await look(app, THEMES[0])
+  const xyz = await app.ev(`const s = document.querySelector('select[aria-label="Colour"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+    set.call(s, 'xyz'); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 400));
+    return { reason: document.querySelector('[data-testid="j2k-reason"]')?.textContent ?? null, depthDisabled: document.querySelector('select[aria-label="Bit depth"]').disabled, typeDisabled: document.querySelector('select[aria-label="Picture files"]')?.disabled ?? null,
+      depth: document.querySelector('select[aria-label="Bit depth"]').value, type: document.querySelector('select[aria-label="Picture files"]')?.value }`)
+  check('X′Y′Z′ forces 12-bit + .j2c with the reason line', xyz.reason && /12-bit/.test(xyz.reason) && xyz.depthDisabled && xyz.typeDisabled && xyz.depth === '12' && xyz.type === 'j2c', xyz)
+  await app.shot(path.join(shotsDir, `j2k-master-xyz-${size}.png`))
+  await app.ev(`const s = document.querySelector('select[aria-label="Colour"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'rgb'); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); return true`)
+
+  if (doExport) {
+    const outDir = app.path('export')
+    for (const [name, j2k] of [['Seq master', { mode: 'lossless', depth: 12, colour: 'rgb', wrapper: 'sequence', fileType: 'jp2' }], ['Mxf master', { mode: 'lossless', depth: 10, colour: 'rgb', wrapper: 'mxf', fileType: 'jp2' }]]) {
+      const t0 = Date.now()
+      const res = await app.ev(`
+        const s = await window.api.getSettings(); await window.api.setSettings({ ...s, outputDir: ${JSON.stringify(outDir)} });
+        const project = JSON.parse(JSON.stringify(window.__mmPreview.project));
+        const id = await window.api.addRenderJob(project, [], { scope: 'full', name: ${JSON.stringify(name)}, collision: 'replace', j2k: ${JSON.stringify(j2k)} });
+        let job = null;
+        for (let i = 0; i < 360; i++) { await new Promise((r) => setTimeout(r, 500)); job = (await window.api.jobs.list()).find((j) => j.id === id); if (job && ['done', 'failed', 'cancelled'].includes(job.status)) break; }
+        return { status: job?.status ?? null, error: job?.error ?? null, out: job?.outputs?.[0] ?? null }`, 200000)
+      const ms = Date.now() - t0
+      const out = res.out
+      if (j2k.wrapper === 'sequence') {
+        const files = out && existsSync(out) ? readdirSync(out) : []
+        const frames = files.filter((f) => /^Seq master_\d{6}\.jp2$/.test(f)).length
+        // The test project has no sound (makeProject sets audio = []), so no WAV is written; the WAV path is covered by test/jpeg2000Export.test.ts.
+        check('sequence export: Seq master_j2k/ with exactly 50 .jp2 frames (silent project: no WAV)', res.status === 'done' && /Seq master_j2k$/.test(out) && frames === 50 && files.length === 50, { ...res, frames, n: files.length, ms })
+        const f1 = probe(path.join(out, 'Seq master_000001.jp2'), 'stream=codec_name,width,height,bits_per_raw_sample')
+        check('sequence frame is 12-bit JPEG 2000 1280x720', f1 === 'jpeg2000,1280,720,12', f1)
+      } else {
+        const p = out && existsSync(out) ? probe(out, 'stream=codec_name,nb_read_packets,bits_per_raw_sample') : ''
+        check('MXF export: one Mxf master.mxf with 50 10-bit JPEG 2000 frames (silent project: no audio track)', res.status === 'done' && /Mxf master\.mxf$/.test(out) && p === 'jpeg2000,10,50', { ...res, probe: p, bytes: out && existsSync(out) ? statSync(out).size : 0, ms })
+      }
+    }
+    const left = readdirSync(outDir).filter((f) => /\.part/.test(f))
+    check('no .part files left in the output folder', left.length === 0, left)
+  }
+} catch (e) {
+  check('script error', false, String(e?.stack ?? e))
+} finally {
+  await app.stop()
+  console.log(JSON.stringify({ pass: results.every((r) => r.pass) }))
+  process.exit(results.every((r) => r.pass) ? 0 : 1)
+}

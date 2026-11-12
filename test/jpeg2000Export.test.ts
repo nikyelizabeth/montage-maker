@@ -6,12 +6,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cleanJ2k, j2kOutputExt, j2kPixFmt, j2kSequenceName, j2kVideoFilter, J2K_DEFAULTS, type J2kOptions } from '../src/shared/jpeg2000'
 import {
-  advancedExportFormats, DEFAULT_FORMAT, EXPORT_FORMATS, exportFormat, exportOutputExt, formatBackends, hdrRefusal, j2kRequestProblem,
+  advancedExportFormats, DEFAULT_FORMAT, EXPORT_FORMATS, exportFormat, exportOutputExt, formatAvailability, formatBackends, hdrRefusal, j2kRequestProblem,
   offeredExportFormats, resolveExportFormatId, workflowCategory
 } from '../src/shared/exportFormats'
 import { formatEncodeArgs, J2K_INTERMEDIATE_ARGS, PROBE_NAMES } from '../src/main/encoderArgs'
 import { CPU_ENCODER } from '../src/shared/perf'
 import { j2kPartPath, j2kTranscodeArgs, writeJ2kMaster } from '../src/main/jpeg2000Export'
+import * as store from '../src/renderer/src/store/project'
+import { editExportDraft, getExportDraft, resolveExport } from '../src/renderer/src/store/exportRequest'
+import { DEFAULT_RENDER_SETTINGS } from '../src/shared/types'
 
 const J2K = exportFormat('j2k-master')
 const opts = (o: Partial<J2kOptions>): J2kOptions => ({ ...J2K_DEFAULTS, ...o })
@@ -30,8 +33,8 @@ test('format entry: advanced-only, private-only, lossless-master category, FFV1 
   assert.equal(resolveExportFormatId('j2k-master', { hevcEncode: false, jpeg2000Encode: false }).id, DEFAULT_FORMAT)
   assert.equal(resolveExportFormatId('j2k-master', { hevcEncode: true, jpeg2000Encode: true }).id, 'j2k-master')
   // Registry: implemented, private only.
-  assert.equal(formatBackends(J2K, { profile: 'private', os: 'win' }).video.backend?.encoder, 'jpeg2000')
-  assert.equal(formatBackends(J2K, { profile: 'public-safe', os: 'win' }).video.backend, null)
+  assert.equal(formatBackends(J2K, { profile: 'private', os: 'win', present: null }).video.backend?.encoder, 'jpeg2000')
+  assert.equal(formatBackends(J2K, { profile: 'public-safe', os: 'win', present: null }).video.backend, null)
   // The pipeline's file is FFV1 (validated as such); other formats' arguments unchanged.
   const a = formatEncodeArgs(J2K, CPU_ENCODER, { quality: 'standard', preset: 'veryfast', threads: 4 }, false)
   assert.deepEqual(a.codec, J2K_INTERMEDIATE_ARGS('4'))
@@ -57,6 +60,27 @@ test('options: cleanJ2k repairs X′Y′Z′, names, refusals', () => {
   const seq = j2kTranscodeArgs('in.mov', join('o', 'Film_j2k.part'), J2K_DEFAULTS, '', true)
   assert.ok(seq.includes(join('o', 'Film_j2k.part', 'Film_%06d.jp2')) && seq.includes(join('o', 'Film_j2k.part', 'Film.wav')))
   assert.ok(!j2kTranscodeArgs('in.mov', 'o.part.mxf', opts({ wrapper: 'mxf' }), '', false).includes('0:a:0'))
+})
+
+test('export draft: J2K options go into the request only for the J2K format; no versions; equal parts refused', () => {
+  const p = store.emptyProject({ ...DEFAULT_RENDER_SETTINGS, layout: 2 })
+  const media = [{ id: 'm0', path: 'C:/x/0.jpg', name: '0.jpg', kind: 'image' as const, naturalDuration: null, width: 1920, height: 1080, durationOverride: null, filter: 'inherit' as const, panels: [] }]
+  store.load({ ...p, media }, 'C:/j2k.montage.json')
+  store.edit('seed', (d) => void (d.media = media as never))
+  const h264 = store.getState().project
+  editExportDraft({ j2k: opts({ wrapper: 'mxf', depth: 16 }) })
+  assert.equal(resolveExport(h264, getExportDraft()).request.j2k, undefined)
+  const j = { ...h264, render: { ...h264.render, format: 'j2k-master' as const } }
+  let r = resolveExport(j, getExportDraft())
+  assert.deepEqual(r.request.j2k, opts({ wrapper: 'mxf', depth: 16 }))
+  assert.deepEqual(r.versionOffer, [])
+  assert.equal(r.problem, null)
+  editExportDraft({ scope: 'range', split: { mode: 'equal', count: 2, over: 'all' } })
+  r = resolveExport(j, getExportDraft())
+  assert.match(r.problem ?? '', /equal parts/)
+  // Availability: a format-test cache from before JPEG 2000 existed doesn't hold it back; a failed row does.
+  assert.equal(formatAvailability(J2K, [], false).ok, true)
+  assert.equal(formatAvailability(J2K, [{ id: 'j2k-master@cpu', format: 'j2k-master', encoder: 'x264', testId: null, device: 0, ok: false, reason: 'x' }], false).ok, false)
 })
 
 // ---------- real FFmpeg ----------

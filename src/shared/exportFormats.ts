@@ -346,6 +346,9 @@ export function formatAvailability(f: ExportFormat, tests: FormatTest[] | undefi
   const mine = (tests ?? []).filter((t) => t.format === f.id)
   const passed = mine.filter((t) => t.ok)
   if (passed.length) return { ok: true, checking: false, encoders: passed }
+  // JPEG 2000 master: FFV1 + FFmpeg's own JPEG 2000 encoder, both always in the private build; format tests cached before
+  // it existed have no row for it, so it isn't held back as "not checked" (a failed test row still disables it).
+  if (!mine.length && f.video === 'jpeg2000') return { ok: true, checking: false, encoders: [] }
   if (!mine.length) {
     // Not tested yet: H.264 MP4 always works (it is what the app has always made); others wait.
     if (testing) return { ok: f.id === DEFAULT_FORMAT, checking: true, encoders: [] }

@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-11T21:40 by claude-opus)
-Last commit: (cp1 commit, see git log) FEATURE-jpeg2000-master-export cp1
-Done: cp1 (format entry j2k-master: FFV1 MOV intermediate + src/main/jpeg2000Export.ts master step; ExportRequest.j2k; jobs output names .mxf / _j2k folder; registry implemented)
-Next action: cp2 — ExportSetup Advanced view: use advancedExportFormats(), J2K options (mode/depth/colour/wrapper/fileType) + j2kProblem line, store j2k in the export draft (renderer store/exportRequest.ts) and pass request.j2k; hide Quality/HDR/audio pickers for J2K; harness shots.
+﻿## STATE (updated 2026-11-11T22:05 by claude-opus)
+Last commit: (cp2 commit, see git log) FEATURE-jpeg2000-master-export cp2
+Done: cp1 (format j2k-master, FFV1 MOV intermediate + src/main/jpeg2000Export.ts master step, ExportRequest.j2k, output names .mxf / _j2k folder, registry implemented); cp2 (Advanced view J2kFields + draft.j2k → request.j2k, PCM audio line, harness planning/app/checks/j2k-master-export.mjs 7 themes x 1366x768/1440x900 + real sequence/MXF export PASS)
+Next action: cp3 — speed/size on a 60 s 1080p timeline (lossless vs visually lossless, sequence vs MXF): extend j2k-master-export.mjs with a --measure mode (makeProject sceneLength 60, 1920x1080), record fps/MB in the report + help page.
 Failing: none
 Files in progress (uncommitted): none
 

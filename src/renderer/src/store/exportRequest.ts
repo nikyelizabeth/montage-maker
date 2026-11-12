@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import type { DeliverableVariant, ExportEstimate } from '../../../shared/estimate'
+import { cleanJ2k, J2K_DEFAULTS, type J2kOptions } from '../../../shared/jpeg2000'
 import {
+  formatOf,
+  j2kRequestProblem,
   panelFilesProblem,
   variantProblem,
   VERSION_720P,
@@ -37,9 +40,12 @@ export interface ExportDraft {
   collision: ExportRequest['collision']
   /** "Also make" (3514nbb): extra versions of the same picture; used only where `versionChoices` allows them. */
   versions: DeliverableVariant[]
+  /** JPEG 2000 master options (Advanced view, 3514mb); sent only when the format is `j2k-master`. */
+  j2k: J2kOptions
 }
 
 const DEFAULT_DRAFT: ExportDraft = {
+  j2k: J2K_DEFAULTS,
   versions: [],
   scope: 'full',
   range: null,
@@ -135,8 +141,11 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
   const splitProblem = equal ? partsProblem(d.split.count, splitFrames) : null
   const chosen = d.scope === 'panels' ? panels.filter((p) => picked.includes(p.panel)) : undefined
   const [W, H] = parseResolution(s.resolution)
+  const fmt = formatOf(s)
+  const j2k = fmt.video === 'jpeg2000'
   // The versions this picture can have when the whole montage is exported; the chosen part (Part, Each panel) may rule them out.
-  const versionOffer = versionsProblem(project, { scope: 'full' }) ? [] : [VERSION_720P, VERSION_VERTICAL].filter((v) => !variantProblem(v, W, H))
+  // A JPEG 2000 master has none (`j2kRequestProblem`).
+  const versionOffer = j2k || versionsProblem(project, { scope: 'full' }) ? [] : [VERSION_720P, VERSION_VERTICAL].filter((v) => !variantProblem(v, W, H))
   const versionsOff = versionOffer.length ? versionsProblem(project, { scope: d.scope, ...(equal ? { split: d.split } : {}) }) : null
   const versionChoices = versionsOff ? [] : versionOffer
   // Choices that no longer apply (a range, several scenes, a smaller size) are kept in the draft but not asked for.
@@ -148,14 +157,15 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
     name: d.name,
     collision: d.collision,
     ...(equal ? { split: d.split } : {}),
-    ...(versions.length ? { versions } : {})
+    ...(versions.length ? { versions } : {}),
+    ...(j2k ? { j2k: cleanJ2k(d.j2k) } : {})
   }
   const panelProblem = d.scope === 'panels' ? (panelFilesProblem(project) ?? (chosen?.length ? null : 'Choose at least one panel.')) : null
   const problem = !project.media.length
     ? 'Add media first.'
     : usesRange && !rangeOk
       ? `Choose a part between 0 and the end of the montage.`
-      : (splitProblem ?? panelProblem)
+      : (splitProblem ?? panelProblem ?? j2kRequestProblem(fmt, request))
   return { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionChoices, versionOffer, versionsOff, problem }
 }
 
