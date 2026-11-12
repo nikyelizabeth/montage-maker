@@ -1,0 +1,103 @@
+{
+  "label": "baseline",
+  "measuredAt": "2026-11-09T10:29:37.731Z",
+  "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz x20, 32 GB",
+  "window": "1440x900",
+  "results": {
+    "startup": {
+      "domContentLoadedMs": 190.8,
+      "loadMs": 193.8,
+      "firstContentfulPaintMs": 548
+    },
+    "heap": {
+      "video": {
+        "usedMB": 24.4,
+        "totalMB": 55.6,
+        "domNodes": 3134
+      },
+      "music": {
+        "usedMB": 36.1,
+        "totalMB": 56.3,
+        "domNodes": 881
+      },
+      "combined": {
+        "usedMB": 27.3,
+        "totalMB": 69.3,
+        "domNodes": 2018
+      }
+    },
+    "scroll": {
+      "video": {
+        "frames": 79,
+        "fps": 26,
+        "longFrames": 75,
+        "scrollWidth": 9206,
+        "clientWidth": 1423,
+        "p95GapMs": 44.7,
+        "maxGapMs": 59.6
+      },
+      "music": {
+        "frames": 721,
+        "fps": 240.1,
+        "longFrames": 0,
+        "scrollWidth": 6036,
+        "clientWidth": 999,
+        "p95GapMs": 5.5,
+        "maxGapMs": 9.1
+      },
+      "combined": {
+        "frames": 82,
+        "fps": 27.3,
+        "longFrames": 78,
+        "scrollWidth": 9206,
+        "clientWidth": 1425,
+        "p95GapMs": 43,
+        "maxGapMs": 45.5
+      }
+    },
+    "studioSwitch": {
+      "music": {
+        "n": 5,
+        "p50": 39.8,
+        "max": 74.2,
+        "all": [
+          74.2,
+          36.3,
+          39.8,
+          39.3,
+          50.9
+        ]
+      },
+      "combined": {
+        "n": 5,
+        "p50": 111.5,
+        "max": 124.5,
+        "all": [
+          124.5,
+          111.5,
+          83.5,
+          66.3,
+          113.1
+        ]
+      },
+      "video": {
+        "n": 5,
+        "p50": 88.4,
+        "max": 90,
+        "all": [
+          89,
+          86.3,
+          88.4,
+          75.6,
+          90
+        ]
+      }
+    },
+    "heapAfterCycle": {
+      "usedMB": 27.8,
+      "totalMB": 72.1,
+      "domNodes": 3134
+    }
+  },
+  "notes": []
+}

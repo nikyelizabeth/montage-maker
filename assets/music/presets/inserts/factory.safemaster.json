@@ -1,0 +1,19 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.safemaster",
+  "name": "Safe master ceiling",
+  "type": "limiter",
+  "mix": 1,
+  "params": [
+    -1,
+    100,
+    0
+  ]
+}

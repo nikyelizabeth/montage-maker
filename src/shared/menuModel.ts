@@ -8,7 +8,7 @@ export type MenuNode =
   | { command: string }
   | { separator: true }
   | { submenu: string; items: MenuNode[] }
-  | { dynamic: 'recent' | 'presets' | 'windows' }
+  | { dynamic: 'recent' | 'presets' | 'windows' | 'undoSteps' | 'redoSteps' }
 
 export interface TopMenu {
   id: string
@@ -29,18 +29,18 @@ export const MENU_MODEL: readonly TopMenu[] = [
       { submenu: 'New', items: [c('file.newMusic')] }, // empty (so left out) while the musicStudio flag is off
       c('file.open'),
       { dynamic: 'recent' },
-      c('file.newBrowserWindow'),
-      c('browser.newPrivateWindow'),
       SEP,
       c('file.save'),
       c('file.saveAs'),
       c('file.rename'),
       c('file.cover'),
+      c('file.versionHistory'),
       c('file.restoreBackup'),
       c('file.saveUnencrypted'),
       SEP,
       c('file.export'),
-      { submenu: 'Export', items: [c('music.exportWav')] } // empty (so left out) while the musicStudio flag is off
+      { submenu: 'Import', items: [c('music.importMidi')] }, // empty (so left out) while the musicStudio flag is off
+      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi')] } // music rows left out while the musicStudio flag is off
     ]
   },
   {
@@ -49,6 +49,9 @@ export const MENU_MODEL: readonly TopMenu[] = [
     items: [
       c('edit.undo'),
       c('edit.redo'),
+      c('edit.history'),
+      { dynamic: 'undoSteps' },
+      { dynamic: 'redoSteps' },
       SEP,
       c('timeline.duplicate'),
       c('timeline.delete'),
@@ -57,16 +60,58 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('timeline.copyAttributes'),
       c('timeline.pasteAttributes'),
       SEP,
-      c('prefs.open')
+      // Owner menu row (File Edit View Media AI Tools Window Help): the former top-level Trim, Timeline, Clip and Playback menus.
+      // A command already listed above or in View (duplicate, delete, expand/collapse sections) appears once per menu, so it is not repeated here.
+      {
+        submenu: 'Trim',
+        items: [c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')]
+      },
+      {
+        submenu: 'Timeline',
+        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers')]
+      },
+      { submenu: 'Clip', items: [c('timeline.split'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
+      {
+        submenu: 'Playback',
+        items: [c('preview.playPause'), c('playback.stop'), c('playback.reverse'), SEP, c('preview.stepBack'), c('preview.stepForward'), SEP, c('playback.slower'), c('playback.faster'), c('playback.normal')]
+      },
+      // UX-music-add-audio-visible (F6/F7): Music clip + Arrangement hold existing music.* commands. Named "Music clip"
+      // (not a second "Clip") until UX-music-commands-studio-scope hides the video Clip submenu in Music context.
+      {
+        submenu: 'Music clip',
+        items: [
+          c('music.splitClip'),
+          c('music.deleteClips'),
+          c('music.duplicateClip'),
+          SEP,
+          c('music.clipGain'),
+          c('music.clipFades'),
+          c('music.clipEnvelopeClear')
+        ]
+      },
+      { submenu: 'Arrangement', items: [c('music.panLaw')] },
+      SEP,
+      c('prefs.open'),
+      // Security lives under Preferences (was the top-level Security menu; same ids and shortcuts).
+      {
+        submenu: 'Security',
+        items: [
+          c('security.lockNow'),
+          c('security.open'),
+          c('profile.open'),
+          c('security.signOut'),
+          SEP,
+          c('project.unlock'),
+          c('project.lock'),
+          c('project.protect'),
+          c('project.changePassword'),
+          c('project.recovery'),
+          c('project.removePassword'),
+          c('project.collect')
+        ]
+      }
     ]
   },
-  { id: 'trim', label: 'Trim', items: [c('timeline.split'), c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')] },
-  {
-    id: 'timeline',
-    label: 'Timeline',
-    items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), SEP, c('view.expandSections'), c('view.collapseSections')]
-  },
-  { id: 'clip', label: 'Clip', items: [c('timeline.split'), c('timeline.duplicate'), c('timeline.delete'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
   {
     id: 'view',
     label: 'View',
@@ -91,35 +136,22 @@ export const MENU_MODEL: readonly TopMenu[] = [
       { dynamic: 'presets' }
     ]
   },
+  // Media menu. Its last group is the former Player menu (the player.* rows are bound only while the media player is open,
+  // so rows for a closed player are left out, never dead rows). Same ids and shortcuts as Ctrl K and the player keys.
   {
-    id: 'playback',
-    label: 'Playback',
+    id: 'media',
+    label: 'Media',
     items: [
-      c('preview.playPause'),
-      c('playback.stop'),
-      c('playback.reverse'),
+      c('media.importFiles'),
+      c('media.importFolder'),
+      c('media.fromLibrary'),
       SEP,
-      c('preview.stepBack'),
-      c('preview.stepForward'),
+      // UX-music-commands-studio-scope (F8): in Music Studio video imports hide; Add audio + Import MIDI stay.
+      c('music.addAudio'),
+      c('music.importMidi'),
       SEP,
-      c('playback.slower'),
-      c('playback.faster'),
-      c('playback.normal')
-    ]
-  },
-  { id: 'media', label: 'Media', items: [c('media.importFiles'), c('media.importFolder'), SEP, c('workspace.library'), c('player.openFile')] },
-  // Browser menu (UX-studio-organization-pass-b): File keeps its two Browser entries as aliases; nothing is removed.
-  {
-    id: 'browser',
-    label: 'Browser',
-    items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.history'), c('workspace.browser')]
-  },
-  // Player menu: the player.* commands are bound only while the media player is open, so rows for a closed player are
-  // left out (never dead rows); Open stays available. Same ids and shortcuts as Ctrl K and the player keys.
-  {
-    id: 'player',
-    label: 'Player',
-    items: [
+      c('workspace.library'),
+      SEP,
       c('player.open'),
       c('player.openFile'),
       SEP,
@@ -152,29 +184,16 @@ export const MENU_MODEL: readonly TopMenu[] = [
     items: [
       c('workspace.convert'),
       c('workspace.split'),
-      c('workspace.browser'),
+      c('music.pluginBrowser'), // DAW-E2; hidden outside Music / Music Video and while the musicStudio flag is off
+      // Browser items (were the top-level Browser menu and two File rows): New Browser window, Private Browsing, history, the Browser page.
+      {
+        submenu: 'Browser',
+        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.home'), c('browser.media'), c('browser.history'), c('browser.bookmarks'), c('browser.bookmarksBar'), c('browser.settings'), SEP, c('browser.lock'), c('workspace.browser')]
+      },
       SEP,
       c('perf.open'),
       c('storage.open'),
       c('workspace.jobs')
-    ]
-  },
-  {
-    id: 'security',
-    label: 'Security',
-    items: [
-      c('security.lockNow'),
-      c('security.open'),
-      c('profile.open'),
-      c('security.signOut'),
-      SEP,
-      c('project.unlock'),
-      c('project.lock'),
-      c('project.protect'),
-      c('project.changePassword'),
-      c('project.recovery'),
-      c('project.removePassword'),
-      c('project.collect')
     ]
   },
   {
@@ -191,13 +210,17 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('window.savePreset'),
       c('window.managePresets'),
-      c('window.restoreDefault')
+      c('window.restoreDefault'),
+      SEP,
+      c('window.popOutMusicMixer'),
+      c('window.popOutPianoRoll'),
+      c('window.popOutArrangement')
     ]
   },
   {
     id: 'help',
     label: 'Help',
-    items: [c('help.tutorial'), c('search.open'), c('help.shortcuts'), c('help.setup'), c('help.replayIntro'), SEP, c('help.checkUpdates'), c('help.reportProblem'), c('help.about')]
+    items: [c('notifications.open'), c('help.tutorial'), c('help.whatsNew'), c('search.open'), c('help.shortcuts'), c('help.setup'), c('help.replayIntro'), SEP, c('help.checkUpdates'), c('help.reportProblem'), c('help.sendFeedback'), c('help.about')]
   }
 ]
 

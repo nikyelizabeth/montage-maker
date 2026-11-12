@@ -43,6 +43,22 @@ export function placePopover(
   return { left, top: Math.max(MARGIN, Math.min(top, vh - h - MARGIN)), maxHeight: room, side }
 }
 
+/** The intersection of `base` with every box in `clips` (empty boxes keep width/height 0 at the clamped position). */
+export function clipRect(base: Box, clips: readonly Box[]): Box {
+  let l = base.left, t = base.top, r = base.left + base.width, b = base.top + base.height
+  for (const c of clips) {
+    l = Math.max(l, c.left); t = Math.max(t, c.top)
+    r = Math.min(r, c.left + c.width); b = Math.min(b, c.top + c.height)
+  }
+  return { left: l, top: t, width: Math.max(0, r - l), height: Math.max(0, b - t) }
+}
+
+/** True when the anchor (a zero-size point anchor too) is fully inside the visible area (1 px tolerance for sub-pixel layout). */
+export function anchorInView(anchor: Box, area: Box): boolean {
+  return anchor.left >= area.left - 1 && anchor.top >= area.top - 1 &&
+    anchor.left + anchor.width <= area.left + area.width + 1 && anchor.top + anchor.height <= area.top + area.height + 1
+}
+
 export interface FlyoutPlacement {
   left: number
   top: number

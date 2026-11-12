@@ -116,6 +116,136 @@ test('conversion refuses a non-drum track, an existing clip id, an empty pattern
   assert.equal(commandLabel({ op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c', startTick: 0 }), 'Convert drum pattern to MIDI clip')
 })
 
+test('DAW-D14 repeat: one clip holds N consecutive cycles, equal to the cycles in order; the pattern is not changed; tempo does not move ticks', () => {
+  let s = run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 4, stepTicks: 120 })
+  s = run(s, { op: 'addDrumRow', patternId: 'beat-1', row: { id: 'kick', name: 'Kick', pitch: 36 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 0, patch: { on: true, probability: 50 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 3, patch: { on: true } })
+  s = run(s, { op: 'addDrumTrack', id: 'drums', name: 'Drums' })
+  s.drumSeed = 'fixed'
+  const before = JSON.stringify(s.drumPatterns)
+  const pattern = validateDrumPattern((s.drumPatterns as unknown[])[0])
+  const expected: Array<[number, number, number]> = []
+  // Cycle c of the pattern starts at c * 480 ticks; the clip starts at cycle 0, so the event ticks are already clip-relative.
+  for (let c = 0; c < 3; c++) for (const e of drumPatternEvents(pattern, { seed: 'fixed|beat-1', cycle: c })) expected.push([e.tick, e.pitch, e.velocity])
+  const converted = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c3', startTick: 0, repeat: 3 })
+  const clip = (converted.midi as { clips: Array<{ lengthTicks: number; notes: Array<{ tick: number; pitch: number; velocity: number }> }> }).clips[0]!
+  assert.equal(clip.lengthTicks, 3 * 480)
+  assert.deepEqual(clip.notes.map((n) => [n.tick, n.pitch, n.velocity]), expected)
+  assert.equal(JSON.stringify(converted.drumPatterns), before, 'the source pattern is never changed by converting it')
+  const tempo = run(converted, { op: 'setTempo', tick: 0, bpm: 140 })
+  assert.deepEqual((tempo.midi as { clips: unknown[] }).clips, (converted.midi as { clips: unknown[] }).clips, 'a tempo change leaves the clip in ticks untouched')
+  for (const bad of [0, 17, 1.5]) {
+    const r = applyMusicCommand(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c', startTick: 0, repeat: bad })
+    assert.equal(r.ok, false, `repeat ${bad} is refused`)
+  }
+})
+
+function drumSetup(): Record<string, unknown> {
+  let s = run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 4, stepTicks: 120 })
+  s = run(s, { op: 'addDrumRow', patternId: 'beat-1', row: { id: 'kick', name: 'Kick', pitch: 36 } })
+  s = run(s, { op: 'addDrumRow', patternId: 'beat-1', row: { id: 'snare', name: 'Snare', pitch: 38 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'kick', index: 0, patch: { on: true, velocity: 110 } })
+  s = run(s, { op: 'setDrumStep', patternId: 'beat-1', rowId: 'snare', index: 2, patch: { on: true, velocity: 80 } })
+  return run(s, { op: 'addDrumTrack', id: 'drums', name: 'Drums' })
+}
+type Step = { on: boolean; velocity: number }
+const stepsOf = (s: Record<string, unknown>) => (s.drumPatterns as Array<{ rows: Array<{ steps: Step[] }> }>)[0]!.rows.map((r) => r.steps.map((x) => [x.on, x.velocity]))
+
+test('DAW-D14b clip back to pattern: on/velocity steps are recovered; the clip is unchanged', () => {
+  const s = drumSetup()
+  const withClip = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c1', startTick: 0 })
+  // Clear the steps on a second pattern, then read the clip into it.
+  let t = run(withClip, { op: 'addDrumPattern', id: 'beat-2', length: 4, stepTicks: 120 })
+  t = run(t, { op: 'addDrumRow', patternId: 'beat-2', row: { id: 'k', name: 'K', pitch: 36 } })
+  t = run(t, { op: 'addDrumRow', patternId: 'beat-2', row: { id: 's', name: 'S', pitch: 38 } })
+  const back = run(t, { op: 'midiClipToDrumPattern', patternId: 'beat-2', clipId: 'c1' }) as { drumPatterns: Array<{ rows: Array<{ steps: Step[] }> }>; midi: unknown }
+  assert.deepEqual(back.drumPatterns[1]!.rows.map((r) => r.steps.map((x) => [x.on, x.velocity])), stepsOf(s))
+  assert.equal(JSON.stringify(back.midi), JSON.stringify(t.midi))
+  assert.equal(commandLabel({ op: 'midiClipToDrumPattern', patternId: 'beat-2', clipId: 'c1' }), 'Read MIDI clip into drum pattern')
+})
+
+test('DAW-D14b clip back to pattern refuses unknown pitch, off-grid notes and length mismatch; nothing changes', () => {
+  const s = run(drumSetup(), { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'c1', startTick: 0 })
+  const bad = (mut: (c: Record<string, any>) => void, re: RegExp) => {
+    const copy = JSON.parse(JSON.stringify(s)) as Record<string, any>
+    mut(copy.midi.clips[0])
+    const r = applyMusicCommand(copy, { op: 'midiClipToDrumPattern', patternId: 'beat-1', clipId: 'c1' })
+    assert.equal(r.ok, false)
+    if (!r.ok) assert.match(r.reason, re)
+  }
+  bad((c) => { c.notes[0].pitch = 60 }, /no row/)
+  bad((c) => { c.notes[0].tick = 30 }, /step grid/)
+  bad((c) => { c.lengthTicks = 960 }, /cycle is 480/)
+  assert.equal(applyMusicCommand(s, { op: 'midiClipToDrumPattern', patternId: 'beat-1', clipId: 'nope' }).ok, false)
+})
+
+test('DAW-D14b consolidate: contiguous clips of one pattern become one clip; a gap or other pattern stays; label', () => {
+  let s = drumSetup()
+  s = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'a', startTick: 0, cycle: 0 })
+  s = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'b', startTick: 480, cycle: 1 })
+  const one = run(s, { op: 'consolidateDrumClips', trackId: 'drums' }) as { midi: { clips: Array<{ id: string; lengthTicks: number; drumRepeat: number; notes: Array<{ tick: number; pitch: number }> }> } }
+  assert.equal(one.midi.clips.length, 1)
+  const c = one.midi.clips[0]!
+  assert.equal(c.lengthTicks, 960)
+  assert.equal(c.drumRepeat, 2)
+  const direct = run(drumSetup(), { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'x', startTick: 0, repeat: 2 }) as { midi: { clips: Array<{ notes: Array<{ tick: number; pitch: number }> }> } }
+  assert.deepEqual(c.notes.map((n) => [n.tick, n.pitch]), direct.midi.clips[0]!.notes.map((n) => [n.tick, n.pitch]))
+  assert.equal(commandLabel({ op: 'consolidateDrumClips', trackId: 'drums' }), 'Consolidate drum clips')
+  // Gap: second clip starts later, stays two.
+  let gap = drumSetup()
+  gap = run(gap, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'a', startTick: 0, cycle: 0 })
+  gap = run(gap, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'b', startTick: 960, cycle: 1 })
+  assert.equal(applyMusicCommand(gap, { op: 'consolidateDrumClips', trackId: 'drums' }).ok, false)
+  // Different pattern: stays two.
+  let other = run(drumSetup(), { op: 'addDrumPattern', id: 'beat-2', length: 4, stepTicks: 120 })
+  other = run(other, { op: 'addDrumRow', patternId: 'beat-2', row: { id: 'k', name: 'K', pitch: 36 } })
+  other = run(other, { op: 'setDrumStep', patternId: 'beat-2', rowId: 'k', index: 1, patch: { on: true } })
+  other = run(other, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'a', startTick: 0 })
+  other = run(other, { op: 'drumPatternToMidiClip', patternId: 'beat-2', trackId: 'drums', clipId: 'b', startTick: 480 })
+  assert.equal(applyMusicCommand(other, { op: 'consolidateDrumClips', trackId: 'drums' }).ok, false)
+})
+
+test('DAW-D14c moveMidiClip: start moves, notes and drum link kept, pattern untouched, refusals, label', () => {
+  let s = drumSetup()
+  s = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'a', startTick: 0, cycle: 1, repeat: 2 })
+  const before = (s.midi as { clips: Array<Record<string, unknown>> }).clips[0]!
+  const moved = run(s, { op: 'moveMidiClip', id: 'a', startTick: 1920 }) as { midi: { clips: Array<Record<string, unknown>> }; drumPatterns: unknown }
+  const after = moved.midi.clips[0]!
+  assert.equal(after.startTick, 1920)
+  assert.deepEqual({ ...after, startTick: 0 }, before)
+  assert.equal(after.drumPatternId, 'beat-1')
+  assert.equal(after.drumCycle, 1)
+  assert.equal(after.drumRepeat, 2)
+  assert.equal(JSON.stringify(moved.drumPatterns), JSON.stringify(s.drumPatterns))
+  assert.equal(commandLabel({ op: 'moveMidiClip', id: 'a', startTick: 1 }), 'Move MIDI clip')
+  const t = run(s, { op: 'addMidiTrack', id: 'keys', name: 'Keys' })
+  assert.equal(applyMusicCommand(t, { op: 'moveMidiClip', id: 'a', startTick: 0, trackId: 'keys' }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'moveMidiClip', id: 'a', startTick: 2 ** 40 }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'moveMidiClip', id: 'a', startTick: -1 }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'moveMidiClip', id: 'nope', startTick: 0 }).ok, false)
+})
+
+test('DAW-D14d duplicateMidiClip: copy equals source except id/start/track, source and pattern untouched, refusals, label', () => {
+  let s = drumSetup()
+  s = run(s, { op: 'drumPatternToMidiClip', patternId: 'beat-1', trackId: 'drums', clipId: 'a', startTick: 0, cycle: 1, repeat: 2 })
+  s = run(s, { op: 'addDrumTrack', id: 'drums2', name: 'Drums 2' })
+  const clips = (r: unknown) => (r as { midi: { clips: Array<Record<string, unknown>> } }).midi.clips
+  const d = run(s, { op: 'duplicateMidiClip', id: 'a', newId: 'b', startTick: 1920, trackId: 'drums2' })
+  assert.equal(clips(d).length, 2)
+  assert.deepEqual(clips(d).find((c) => c.id === 'a'), clips(s)[0])
+  const copy = clips(d).find((c) => c.id === 'b')!
+  assert.deepEqual({ ...copy, id: 'a', startTick: 0, trackId: 'drums' }, clips(s)[0])
+  assert.equal(copy.startTick, 1920)
+  assert.equal(copy.trackId, 'drums2')
+  assert.equal(JSON.stringify((d as { drumPatterns: unknown }).drumPatterns), JSON.stringify(s.drumPatterns))
+  assert.equal(commandLabel({ op: 'duplicateMidiClip', id: 'a', newId: 'b', startTick: 1 }), 'Duplicate MIDI clip')
+  assert.equal(applyMusicCommand(s, { op: 'duplicateMidiClip', id: 'a', newId: 'a', startTick: 0 }).ok, false)
+  const t = run(s, { op: 'addMidiTrack', id: 'keys', name: 'Keys' })
+  assert.equal(applyMusicCommand(t, { op: 'duplicateMidiClip', id: 'a', newId: 'b', startTick: 0, trackId: 'keys' }).ok, false)
+  assert.equal(applyMusicCommand(s, { op: 'duplicateMidiClip', id: 'a', newId: 'b', startTick: 2 ** 40 }).ok, false)
+})
+
 test('a stored drum pattern that breaks the rules makes the section fail validation (kept, not repaired)', () => {
   const s = JSON.parse(JSON.stringify(run(undefined, { op: 'addDrumPattern', id: 'beat-1', length: 4, stepTicks: 120 }))) as Record<string, any>
   s.drumPatterns.push({ ...s.drumPatterns[0], id: 'beat-1' })

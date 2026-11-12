@@ -1,5 +1,5 @@
 import type { ConvertKind, ConvertSettings } from './convert'
-import type { Basis, ExportEstimate, Range, StageId } from './estimate'
+import type { Basis, DeliverableVariant, ExportEstimate, Range, StageId } from './estimate'
 import type { ExportRequest, PanelFile } from './exportFormats'
 import type { Budget } from './perf'
 import type { SplitSettings, SplitSource } from './split'
@@ -97,6 +97,18 @@ export interface RenderBatch {
   panel?: PanelFile
   /** Equal-part exports: every part's file and frames [f0, f1) of the montage (`out` is the first part's file). */
   parts?: RenderPart[]
+  /**
+   * More versions of the same picture (3514nbb), made with the main file `out`. The batch is done when the main
+   * file and every version are; `mainDone` lets a resumed job make only the unfinished versions.
+   */
+  versions?: RenderVersion[]
+  mainDone?: boolean
+}
+
+export interface RenderVersion {
+  out: string
+  variant: DeliverableVariant
+  status: 'pending' | 'done'
 }
 
 export interface RenderPart {
@@ -107,7 +119,41 @@ export interface RenderPart {
 }
 
 /** Every file a render batch writes. */
-export const batchOutputs = (b: Pick<RenderBatch, 'out' | 'parts'>): string[] => (b.parts ? b.parts.map((p) => p.out) : b.out ? [b.out] : [])
+export const batchOutputs = (b: Pick<RenderBatch, 'out' | 'parts' | 'versions'>): string[] =>
+  b.parts ? b.parts.map((p) => p.out) : b.out ? [b.out, ...(b.versions ?? []).map((v) => v.out)] : []
+
+/** The files of a render batch that are finished now (parts and versions count one by one). */
+export const batchDoneFiles = (b: Pick<RenderBatch, 'out' | 'parts' | 'versions' | 'status' | 'mainDone'>): string[] =>
+  b.parts
+    ? b.parts.filter((p) => p.status === 'done').map((p) => p.out)
+    : !b.out
+      ? []
+      : b.status === 'done'
+        ? batchOutputs(b)
+        : [...(b.mainDone ? [b.out] : []), ...(b.versions ?? []).filter((v) => v.status === 'done').map((v) => v.out)]
+
+/** The one batch of an export with versions: `files` are the main file then one per version, in order (3514nbb). */
+export function versionsBatch(files: readonly string[], versions: readonly DeliverableVariant[]): { index: number; out: string; versions: RenderVersion[] } {
+  if (files.length !== versions.length + 1) throw new Error('Each version needs its own file name.')
+  return { index: 0, out: files[0], versions: versions.map((variant, i) => ({ out: files[i + 1], variant, status: 'pending' })) }
+}
+
+/**
+ * What a (resumed) run of a batch with versions makes: `left` the unfinished versions, `skipMain` when the main
+ * file is finished, `finished` when nothing is left (stopped after the last version was named).
+ */
+export function versionsResume(b: Pick<RenderBatch, 'versions' | 'mainDone'>): { left: RenderVersion[]; skipMain: boolean; finished: boolean } {
+  const left = (b.versions ?? []).filter((v) => v.status !== 'done')
+  const skipMain = !!b.mainDone && left.length > 0
+  return { left, skipMain, finished: !!b.versions?.length && !!b.mainDone && !left.length }
+}
+
+/** The files a render batch has still to write. */
+export const batchPendingFiles = (b: Pick<RenderBatch, 'out' | 'parts' | 'versions' | 'status' | 'mainDone'>): string[] => {
+  if (b.status === 'done') return []
+  const done = new Set(batchDoneFiles(b))
+  return batchOutputs(b).filter((f) => !done.has(f))
+}
 
 export interface RenderJob extends JobPerf, JobOutput {
   id: string
@@ -224,7 +270,7 @@ export interface ExtractProgress {
 
 export interface JobSummary {
   id: string
-  type: Job['type'] | 'extract' | 'audio-render'
+  type: Job['type'] | 'extract' | 'audio-render' | 'library-combine'
   title: string
   status: JobStatus
   createdAt: number

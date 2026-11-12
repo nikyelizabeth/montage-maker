@@ -39,8 +39,19 @@ export interface ClipInstance {
   id: string
   /** Library item id, or null for a black filler. */
   sourceId: string | null
-  /** Seconds from the start of the panel's lane. */
+  /** Seconds from the start of the panel's lane (resolved display / absolute default). */
   start: number
+  /**
+   * FC3 / TIME-ANCHORING: how `start` is anchored. Absent = `absolute` (legacy projects).
+   * `beat` follows tempo via `anchorTick`; `frame` / `sample` keep their indices; `absolute` ignores tempo.
+   */
+  timeAnchor?: 'beat' | 'frame' | 'sample' | 'absolute'
+  /** Musical tick of clip start when `timeAnchor` is `beat`. */
+  anchorTick?: number
+  /** Frame index of clip start when `timeAnchor` is `frame`. */
+  anchorFrame?: number
+  /** Sample index of clip start when `timeAnchor` is `sample`. */
+  anchorSample?: number
   duration: number
   /** Trailing seconds of `duration` spent frozen on the last frame. */
   hold: number
@@ -109,6 +120,22 @@ export interface MusicClip {
   eq?: Eq | null
   /** Keyframes (volume only; times from the piece's start). */
   kf?: KeyframeMap
+  /** Cross-studio hand-off (see `shared/handoff.ts`): the Music Studio clip this piece is edited in. */
+  link?: AudioLink
+}
+
+/** UX-cross-app-handoff: a soundtrack piece linked to a track in the project's music section. The original audio is always kept. */
+export interface AudioLink {
+  studio: 'music'
+  trackId: string
+  clipId: string
+  /** `AudioTrack` id the piece used before any bounce (the original; never removed). */
+  originalSourceId: string
+  originalIn: number
+  /** `AudioTrack` id of the bounce that currently replaces the original, once bounced. */
+  bouncedSourceId?: string
+  /** Signature of the music track when it was bounced (a later change makes the bounce stale). */
+  bouncedSignature?: string
 }
 
 export interface ScenePanel {

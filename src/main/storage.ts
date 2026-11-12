@@ -5,14 +5,19 @@ import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { DEFAULT_BACKUP_POLICY, planBackupRetention, type BackupEntry, type BackupPolicy } from '../shared/backupPolicy'
 import { writeAtomic } from './atomic'
+import { createSnapshot, hourlyDue, listSnapshots, pruneSnapshots, restoreSnapshot, sealPlainCopy, sealPlainSnapshots, type SealPlainOps, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
 import { getDataKey, isEncrypted } from './security'
 import { isProtectedEnvelope } from './projectFile'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'midi-devices'
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'midi-devices']
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'audioroundtrips' | 'midi-devices' | 'plugincache' | 'pluginpresets' | 'audioengine'
+// 'audioroundtrips' (DAW-ASIO2c §5): measured round trips of this profile, per backend + driver + buffer + rate.
+// 'audioengine' (DAW-MC2): engine options of this profile ({ workers: 'auto' | 0..15 }).
+// 'plugincache' (DAW-E2) is read/written by pluginScanner.ts, 'pluginpresets' (DAW-E4) by pluginPresets.ts, with the
+// same .json/.enc naming; listed so encryption on/off converts them and removing app data deletes them.
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'audioroundtrips', 'midi-devices', 'plugincache', 'pluginpresets', 'audioengine']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
@@ -116,6 +121,51 @@ export const rollingBackupsDir = (): string => path.join(backupsDir(), 'rolling'
 const ROLLING_MIN_GAP_MS = 5 * 60 * 1000
 
 const projectKey = (file: string): string => createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 12)
+
+/** Project snapshots live beside the rolling backups: `backups/snapshots/<pathhash>/` (never carries the project name). */
+export const snapshotDirFor = (file: string): string => path.join(backupsDir(), 'snapshots', projectKey(file))
+
+/** Seal options for snapshots: an encrypted file stays as is, a plain one is wrapped while app encryption is on. */
+export const snapshotSealOptions = (): SnapshotOptions => ({
+  isSealed: (b) => isEncryptedBuffer(b),
+  seal: (b) => (isEncrypted() ? encryptBuffer(requireKey(), b) : null)
+})
+
+/**
+ * Best-effort snapshot of the committed project file (never throws, never blocks a save).
+ * `hourly` kind is taken only when the last one is an hour old; automatic ones are pruned to `keep`.
+ */
+export async function snapshotProject(file: string, kind: SnapshotKind, keep: number, label?: string): Promise<SnapshotInfo | null> {
+  try {
+    const dir = snapshotDirFor(file)
+    const made = await createSnapshot(file, dir, kind, { ...snapshotSealOptions(), ...(label ? { label } : {}) })
+    if (made && kind !== 'manual') await pruneSnapshots(dir, keep)
+    return made
+  } catch {
+    return null
+  }
+}
+
+export const listProjectSnapshots = (file: string): Promise<SnapshotInfo[]> => listSnapshots(snapshotDirFor(file))
+
+/** Names the current committed version (manual snapshots are never pruned). Throws when there is nothing saved yet. */
+export async function createManualSnapshot(file: string, label: string): Promise<SnapshotInfo> {
+  const made = await createSnapshot(file, snapshotDirFor(file), 'manual', { ...snapshotSealOptions(), label })
+  if (!made) throw new Error('Save the project first, then name this version.')
+  return made
+}
+
+/** Copy-forward restore inside this project's own snapshot folder only; a foreign or unknown id is refused. */
+export async function restoreProjectSnapshot(file: string, id: string): Promise<SnapshotInfo> {
+  const { restored } = await restoreSnapshot(file, snapshotDirFor(file), id, snapshotSealOptions())
+  return restored
+}
+
+/** Saves take a 'save' snapshot, and an 'hourly' one when due (so a long session keeps older versions). */
+export async function snapshotOnSave(file: string, keep: number): Promise<void> {
+  if (await hourlyDue(snapshotDirFor(file)).catch(() => false)) await snapshotProject(file, 'hourly', keep)
+  await snapshotProject(file, 'save', keep)
+}
 
 /**
  * Copies the project file's current bytes (before they are overwritten) into the rolling set, then
@@ -298,7 +348,40 @@ export async function encryptAll(key: Buffer): Promise<void> {
   await rm(renderCacheDir(), { recursive: true, force: true })
   await rm(proxiesDir(), { recursive: true, force: true })
   await convertBackups(key, true)
+  await sealPlainHistory(key)
   await convertProjects(key, true)
+}
+
+/** Already sealed: app-key bytes, or a project protected by its own password (that password must stay sufficient). */
+function isSealedHistoryCopy(buf: Buffer): boolean {
+  if (isEncryptedBuffer(buf)) return true
+  try {
+    return isProtectedEnvelope(JSON.parse(buf.toString('utf8').replace(/^﻿/, '')))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * FIX-REVIEW-1.6.9 cp2: plain project snapshots (`backups/snapshots/**`) and rolling copies (`backups/rolling/`)
+ * written before encryption was turned on are sealed with copy-over-delete (a plain copy is removed only after its
+ * sealed copy is verified to open to the same bytes). A copy that cannot be sealed is kept as it is.
+ */
+export async function sealPlainHistory(key: Buffer): Promise<{ sealed: number; failed: number }> {
+  const ops: SealPlainOps = {
+    seal: (b) => encryptBuffer(key, b),
+    open: (b) => decryptBuffer(key, b),
+    isSealed: isSealedHistoryCopy
+  }
+  const snaps = await sealPlainSnapshots(path.join(backupsDir(), 'snapshots'), ops)
+  let sealed = snaps.sealed, failed = snaps.failed
+  for (const n of await readdir(rollingBackupsDir()).catch(() => [] as string[])) {
+    if (!n.endsWith('.json')) continue
+    const r = await sealPlainCopy(path.join(rollingBackupsDir(), n), ops)
+    if (r === 'sealed') sealed++
+    else if (r === 'failed') failed++
+  }
+  return { sealed, failed }
 }
 
 export async function decryptAll(key: Buffer): Promise<void> {

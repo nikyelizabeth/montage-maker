@@ -135,7 +135,9 @@ export const BUILTIN_PRESETS: readonly WorkspacePreset[] = [
   { id: 'builtin-video-studio', name: 'Video Studio', mode: 'advanced', studio: 'video', layout: { sizes: { left: 300, right: 340, bottom: 360 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   // DAW presets (1.6.5 and later): registered now, offered only once the flag is on. Their panels arrive with the DAW.
   { id: 'builtin-music-studio', name: 'Music Studio', mode: 'advanced', studio: 'music', requires: 'musicStudio', layout: { sizes: { left: 300, right: 340, bottom: 320 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
-  { id: 'builtin-combined-production', name: 'Combined Production', mode: 'advanced', studio: 'combined', requires: 'musicStudio', layout: { sizes: { left: 380, right: 340, bottom: 280 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
+  // DAW-CARRY-5b: Music Studio for two monitors: the music mixer fills the other display (one display: placed automatically, with a note).
+  { id: 'builtin-music-dual', name: 'Music Studio, two monitors', mode: 'advanced', studio: 'music', requires: 'musicStudio', layout: { sizes: { left: 300, right: 340, bottom: 320 }, hidden: { left: false, right: false, bottom: false } }, windows: [{ key: 'musicMixer', rel: full('other'), maximized: true }] },
+  { id: 'builtin-combined-production', name: 'Music Video Production', mode: 'advanced', studio: 'combined', requires: 'musicStudio', layout: { sizes: { left: 380, right: 340, bottom: 280 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   { id: 'builtin-editing', name: 'Editing', mode: 'advanced', layout: { sizes: { left: 300, right: 340, bottom: 360 }, hidden: { left: false, right: false, bottom: false } }, windows: [] },
   {
     id: 'builtin-dual',

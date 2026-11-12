@@ -21,11 +21,12 @@ test('sampler: refuses bad shape, unknown fields, ranges and handles', () => {
   bad({ zones: [zone({ lowNote: 70, highNote: 60 })] }); bad({ zones: [zone({ lowVel: 100, highVel: 50 })] })
   bad({ zones: [zone({ tuneCents: 4801 })] }); bad({ zones: [zone({ gain: NaN })] }); bad({ zones: [zone({ sustain: 2 })] })
   bad({ zones: [zone({ rootNote: 60.5 })] }); bad({ zones: [zone({ attack: '1' })] })
-  bad({ zones: Array.from({ length: 65 }, () => zone()) })
+  bad({ zones: Array.from({ length: 1025 }, () => zone()) })
 })
 
-test('sampler: 64 zones ok; a track is a synth or a sampler, never both', () => {
+test('sampler: 64 and 1024 zones ok; a track is a synth or a sampler, never both', () => {
   assert.ok(prepare({ zones: Array.from({ length: 64 }, () => zone()) }).ok)
+  assert.ok(prepare({ zones: Array.from({ length: 1024 }, () => zone()) }).ok)
   const voice = { attack: 0, decay: 0, sustain: 1, release: 0, filter: false, cutoff: 1000, q: 0.5, lfoHz: 0, lfoDepth: 0, gain: 0.1 }
   assert.equal(prepare({ zones: [zone()] }, { voice }).ok, false)
 })

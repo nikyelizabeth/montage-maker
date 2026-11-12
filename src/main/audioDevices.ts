@@ -6,6 +6,8 @@
  */
 import {
   CLOSED_STATE,
+  asioErrorFallsBack,
+  asioFallbackChoice,
   buildDiagnostics,
   isBackendId,
   parseDeviceState,
@@ -16,9 +18,11 @@ import {
   type DeviceInfo,
   type DeviceList,
   type DeviceState,
-  type Resolved
+  type Resolved,
+  parseChannelNames
 } from '../shared/audioDevices'
 import type { AudioRequest } from '../shared/audioProtocol'
+import { findMeasured, findRoundTrip, makeImpulse, normalizeRoundTrips, storeRoundTrip, type MeasuredRoundTrip, type RoundTripKey } from '../shared/audioRoundTrip'
 import type { AudioService } from './audioService'
 
 type Svc = Pick<AudioService, 'ensureStarted' | 'request' | 'status'>
@@ -31,14 +35,16 @@ const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'obje
 
 function parseDevice(v: unknown): DeviceInfo | null {
   if (!isPlain(v) || typeof v['id'] !== 'string' || typeof v['name'] !== 'string') return null
-  const nums = (x: unknown): number[] => (Array.isArray(x) ? x.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 16) : [])
+  // ASIO drivers report every granular size (Focusrite USB ASIO: 64 sizes, FL Studio ASIO: 240), so up to 512 are kept.
+  const nums = (x: unknown): number[] => (Array.isArray(x) ? x.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 512) : [])
   return {
     id: v['id'].slice(0, 128),
     name: v['name'].slice(0, 128),
     isDefault: v['isDefault'] === true,
     channels: typeof v['channels'] === 'number' && Number.isFinite(v['channels']) ? v['channels'] : 0,
     sampleRates: nums(v['sampleRates']),
-    bufferSizes: nums(v['bufferSizes'])
+    bufferSizes: nums(v['bufferSizes']),
+    ...(Array.isArray(v['channelNames']) ? { channelNames: parseChannelNames(v['channelNames']) } : {})
   }
 }
 
@@ -56,6 +62,32 @@ export function parseDeviceList(v: unknown): DeviceList | null {
   if (!isPlain(v) || !isBackendId(v['backend'])) return null
   const each = (x: unknown): DeviceInfo[] => (Array.isArray(x) ? x.map(parseDevice).filter((d): d is DeviceInfo => d !== null).slice(0, 64) : [])
   return { backend: v['backend'], outputs: each(v['outputs']), inputs: each(v['inputs']) }
+}
+
+/** Shown when the recording holds no clear copy of the impulse (no cable, monitoring feedback, too quiet). */
+export const NO_LOOPBACK_MESSAGE = 'No loopback signal found. Connect output 1 to input 1 and try again.'
+
+const MAX_ROUND_TRIP_FRAMES = 192_000 + 64 + 4096
+
+/** Reassembles the base64 float32 chunks of a `measureRoundTrip` recording; null on any inconsistency (untrusted reply). */
+export function readRoundTripChunks(first: Record<string, unknown>): { samples: Float32Array; next: number | null; add: (r: Record<string, unknown>) => boolean } | null {
+  const total = first['frames']
+  if (typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > MAX_ROUND_TRIP_FRAMES) return null
+  const samples = new Float32Array(total)
+  const state = { samples, next: 0 as number | null, add: (r: Record<string, unknown>): boolean => {
+    const off = r['offset'], n = r['count'], data = r['data']
+    if (r['frames'] !== total || off !== state.next || typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 8000 || (off as number) + n > total || typeof data !== 'string') return false
+    const bytes = Buffer.from(data, 'base64')
+    if (bytes.length !== n * 4) return false
+    for (let i = 0; i < n; i++) {
+      const v = bytes.readFloatLE(i * 4)
+      if (!Number.isFinite(v)) return false
+      samples[(off as number) + i] = v
+    }
+    state.next = (off as number) + n >= total ? null : (off as number) + n
+    return true
+  } }
+  return state.add(first) ? state : null
 }
 
 export class DeviceController {
@@ -99,8 +131,14 @@ export class DeviceController {
   /** Feeds a service event in (wired by the owner of the AudioService). */
   handleEvent(name: string, data: Record<string, unknown>): void {
     if (name !== 'deviceState') return
-    this.current = parseDeviceState(data)
+    const s = parseDeviceState(data)
+    // The WASAPI device opened by a fallback keeps its notice until the person opens something themselves.
+    this.current = this.fallbackNotice && s.backend === 'wasapi-shared' ? { ...s, asioFallback: this.fallbackNotice } : s
     this.onState?.(this.current)
+    if (s.state === 'disconnected' && s.backend === 'asio' && this.lastAsio && !this.fallingBack && this.allowAutoFallback()) {
+      this.fallingBack = true
+      void this.fallbackFromAsio(this.lastAsio, s.reason ?? 'the ASIO driver stopped').finally(() => (this.fallingBack = false))
+    }
   }
 
   async backends(refresh = false): Promise<Result<BackendInfo[]>> {
@@ -128,14 +166,118 @@ export class DeviceController {
     const listed = this.lists.get(rawObj['backend'] as never)?.outputs.find((d) => d.id === rawObj['outputId'])?.bufferSizes
     const c = validateChoice(raw, listed)
     if (!c.ok) return fail(c.error)
-    const { backend, outputId, inputId, sampleRate, bufferFrames } = c.value
-    const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames })
+    const { backend, outputId, inputId, sampleRate, bufferFrames, outputChannelStart } = c.value
+    // A driver that crashed the engine in this session is not loaded again (the service restarts after a crash).
+    if (backend === 'asio' && this.crashedAsio.has(outputId)) {
+      const fb = await this.fallbackFromAsio(c.value, 'this ASIO driver stopped the audio engine earlier in this session')
+      if (fb) return fb
+      return fail('This ASIO driver stopped the audio engine earlier in this session; choose another driver or WASAPI.')
+    }
+    await this.applyWorkers(bufferFrames)
+    const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames, ...(outputChannelStart ? { outputChannelStart } : {}) })
     if (!r.ok) {
+      if (backend === 'asio' && /engine stopped/i.test(r.error)) this.crashedAsio.add(outputId)
+      if (backend === 'asio' && asioErrorFallsBack(r.error)) {
+        const fb = await this.fallbackFromAsio(c.value, r.error)
+        if (fb) return fb
+      }
       this.current = { ...CLOSED_STATE, reason: r.error.slice(0, 120) }
       return r
     }
+    this.fallbackNotice = null
+    if (backend === 'wasapi-shared') this.lastWasapi = c.value
+    if (backend === 'asio') this.lastAsio = c.value
     this.current = parseDeviceState(r.value)
     return { ok: true, value: this.current }
+  }
+
+  // DAW-ASIO2 §9: an ASIO driver that fails to open or disappears is replaced by WASAPI (shared): the last WASAPI setup that
+  // worked, else the system default. The saved choice stays ASIO (main saves only what the person picks), so the next start
+  // tries ASIO again; the notice offers "Use WASAPI" to switch for good.
+  private lastWasapi: DeviceChoice | undefined
+  private lastAsio: DeviceChoice | undefined
+  private fallbackNotice: string | null = null
+  private fallingBack = false
+  private crashedAsio = new Set<string>()
+  /** Main sets this: false while a take is open, so an automatic fallback never closes the device mid-take. */
+  allowAutoFallback: () => boolean = () => true
+  /** DAW-MC2: main sets this to the resolved graph worker count for a buffer size (src/shared/engineWorkers.ts); null = leave it. */
+  workersFor: (bufferFrames: number) => Promise<number | null> | number | null = () => null
+
+  // DAW-MC2: the service applies the count at this open (it is never changed while a device runs). A refusal (an older service
+  // that does not speak protocol 12) leaves the engine single-threaded, which is the default anyway.
+  private async applyWorkers(bufferFrames: number): Promise<void> {
+    const workers = await Promise.resolve(this.workersFor(bufferFrames)).catch(() => null)
+    if (workers === null) return
+    await this.call({ type: 'setEngineWorkers', workers })
+  }
+
+  private async fallbackFromAsio(failed: DeviceChoice, reason: string): Promise<Result<DeviceState> | null> {
+    const list = await this.devices('wasapi-shared', true)
+    if (!list.ok) return null
+    const plan = asioFallbackChoice(failed, this.lastWasapi, list.value)
+    if (!plan) return null
+    const { backend, outputId, inputId, sampleRate, bufferFrames } = plan.choice
+    await this.applyWorkers(bufferFrames)
+    const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames })
+    if (!r.ok) return null
+    this.lastWasapi = plan.choice
+    this.fallbackNotice = `${plan.notice} Reason: ${reason.slice(0, 120)}`
+    this.current = { ...parseDeviceState(r.value), asioFallback: this.fallbackNotice }
+    this.notices = [this.fallbackNotice]
+    this.onState?.(this.current)
+    return { ok: true, value: this.current }
+  }
+
+  /** §7: the open ASIO driver's own settings window. The service re-opens the device when something changed there. */
+  async controlPanel(): Promise<Result<DeviceState>> {
+    if (this.current.state !== 'open' || this.current.backend !== 'asio') return fail('Driver settings are only available for an open ASIO device.')
+    const r = await this.call({ type: 'deviceControlPanel' })
+    if (!r.ok) return r
+    this.current = parseDeviceState(r.value)
+    return { ok: true, value: this.current }
+  }
+
+  // ---- DAW-ASIO2c §5: measured round trip ----
+  /** Profile storage for measured round trips (main wires it to the profile's `audioroundtrips` app file). */
+  roundTripStore: { read: () => Promise<unknown>; write: (list: MeasuredRoundTrip[]) => Promise<void> } | null = null
+  /** Main sets this: false while a take is open (a measurement plays a click and records input 1). */
+  allowMeasure: () => boolean = () => true
+
+  /** The key of the open device's setup, or null when no device is open. */
+  roundTripKeyNow(): RoundTripKey | null {
+    const s = this.current
+    if (s.state !== 'open' || !s.backend || !s.outputId || !s.sampleRate || !s.bufferFrames) return null
+    return { backend: s.backend, driver: s.outputId, bufferFrames: s.bufferFrames, sampleRate: s.sampleRate }
+  }
+
+  async roundTrips(): Promise<MeasuredRoundTrip[]> {
+    return normalizeRoundTrips(this.roundTripStore ? await this.roundTripStore.read().catch(() => null) : null)
+  }
+
+  /**
+   * Plays the impulse once on output 1 + 2, records input 1 (service), finds the impulse in the recording (findRoundTrip) and
+   * stores the result for this backend + driver + buffer + rate. A failed measurement stores nothing.
+   */
+  async measureRoundTrip(now = new Date()): Promise<Result<MeasuredRoundTrip>> {
+    if (!this.allowMeasure()) return fail('Stop recording before measuring the round trip.')
+    const key = this.roundTripKeyNow()
+    if (!key) return fail('Open an audio device first.')
+    if (!this.current.inputId) return fail('Choose an input first: the measurement records input 1.')
+    const first = await this.call({ type: 'measureRoundTrip' })
+    if (!first.ok) return first
+    const rec = readRoundTripChunks(first.value)
+    if (!rec) return fail('The audio engine sent a recording that could not be read.')
+    while (rec.next !== null) {
+      const more = await this.call({ type: 'measureRoundTrip', offset: rec.next })
+      if (!more.ok) return more
+      if (!rec.add(more.value)) return fail('The audio engine sent a recording that could not be read.')
+    }
+    const r = findRoundTrip(makeImpulse(64), rec.samples)
+    if (!r.ok) return fail(NO_LOOPBACK_MESSAGE)
+    const list = storeRoundTrip(await this.roundTrips(), key, r, now)
+    if (this.roundTripStore) await this.roundTripStore.write(list)
+    return { ok: true, value: findMeasured(list, key)! }
   }
 
   async close(): Promise<Result<DeviceState>> {

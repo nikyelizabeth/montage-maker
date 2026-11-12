@@ -4,6 +4,7 @@ import { opByName } from '../../../shared/oplayer/defs'
 import type { CloudStatus } from '../../../shared/assistant/cloud'
 import { CLOUD_CHANGED_EVENT, canAskOnline } from '../../../shared/assistant/cloudUi'
 import { MAX_TARGET_SECONDS, MIN_TARGET_SECONDS, PACES } from '../../../shared/assistant/montagePlan'
+import { useAppOverlay } from '../store/appOverlay'
 import { approveChange, chooseOption, chatIsAboutOther, currentProject, deleteChat, newChat, openChat, refreshChats, rejectChange, renameChat, sendCloudQuestion, sendExportCheck, sendGuidedForm, sendQuestion, stopAnswer, toggleOp, undoChange, useAssistantChat, type ChatMessage, type GuidedForm } from '../store/assistant'
 import { ModelDialog } from './ModelDialog'
 
@@ -265,6 +266,7 @@ function ChatList({ onPicked }: { onPicked: () => void }): React.JSX.Element {
 
 /** Assistant dock: one conversation, many chats. The assistant answers and, when asked for a change, shows a change card to approve. Everything is decided in main. */
 export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClose }: Props): React.JSX.Element {
+  useAppOverlay()
   const { messages, busy, chats, activeId, activeProject } = useAssistantChat()
   const [text, setText] = useState('')
   const [showModel, setShowModel] = useState(false)
@@ -309,14 +311,14 @@ export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClo
   const other = chatIsAboutOther(activeProject, currentProject())
 
   return (
-    <aside className="assistant-panel" role="complementary" aria-label="Assistant" data-testid="assistant-panel">
+    <aside className="assistant-panel" role="complementary" aria-label="AI" data-testid="assistant-panel">
       <div className="tutorial-head">
-        <h2>Assistant</h2>
+        <h2>AI</h2>
         <span className="spacer" />
         <button onClick={() => { newChat(); setShowList(false) }} disabled={busy} title="Start a new chat (the current one stays in the list)" data-testid="assistant-new-chat">
           New chat
         </button>
-        <button onClick={onClose} aria-label="Close the assistant">
+        <button onClick={onClose} aria-label="Close AI">
           ✕
         </button>
       </div>
@@ -332,7 +334,7 @@ export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClo
       {showList && <ChatList onPicked={() => setShowList(false)} />}
       {other && activeProject && (
         <div className="assistant-banner" role="status" data-testid="assistant-other-project">
-          This chat was about “{activeProject.name}”. The open project is different, so the assistant now sees the open project.
+          This chat was about “{activeProject.name}”. The open project is different, so AI now sees the open project.
         </div>
       )}
       <div className="assistant-autoapply">
@@ -342,7 +344,7 @@ export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClo
       </div>
       {canOnline && (
         <div className="assistant-online" data-testid="assistant-online">
-          <label className="inline" title="Send this question to your online provider instead of the local assistant. You see the exact text first and can cancel.">
+          <label className="inline" title="Send this question to your online provider instead of local AI. You see the exact text first and can cancel.">
             <input type="checkbox" checked={useOnline} disabled={busy} onChange={(e) => setOnline(e.target.checked)} /> Ask online
           </label>
           {useOnline && <span className="hint"> Answers only; a dialog shows exactly what is sent. No media or protected text.</span>}
@@ -350,16 +352,16 @@ export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClo
       )}
       {state === 'ready' && status?.allowProtected && (
         <div className="assistant-banner" role="status" data-testid="assistant-protected-banner">
-          Protected content is visible to the assistant this session. Locking ends the conversation.
+          Protected content is visible to AI this session. Locking ends the conversation.
         </div>
       )}
       <div className="assistant-body" aria-live="polite">
-        {state === 'unavailable' && <p className="assistant-note">The assistant is not available right now. If the app is locked, unlock it first.</p>}
+        {state === 'unavailable' && <p className="assistant-note">AI is not available right now. If the app is locked, unlock it first.</p>}
         {state === 'not-installed' && (
           <div className="assistant-note" data-testid="assistant-not-installed">
-            <p>The assistant’s language model is not installed yet. It is a large one-time download and runs only on this PC.</p>
+            <p>AI’s language model is not installed yet. It is a large one-time download and runs only on this PC.</p>
             {status?.canManage ? (
-              <button onClick={() => setShowModel(true)}>Download assistant model…</button>
+              <button onClick={() => setShowModel(true)}>Download AI model…</button>
             ) : (
               <p>Ask the administrator of this installation to download it.</p>
             )}
@@ -401,7 +403,7 @@ export function AssistantPanel({ status, autoApply, onAutoApply, onStatus, onClo
           maxLength={1000}
           placeholder={useOnline ? 'Ask online…' : state !== 'ready' ? 'Not available' : 'Ask a question or describe a change…'}
           disabled={!inputOk}
-          aria-label="Question for the assistant"
+          aria-label="Question for AI"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {

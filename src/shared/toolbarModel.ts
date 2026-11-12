@@ -60,7 +60,7 @@ export const TOOLBARS: Record<string, readonly ToolDef[]> = {
     { id: 'media.importFolder', label: 'Folder', icon: 'importFolder', group: 'media', defaultIn: ADV },
     { id: 'section.text', label: 'Text', icon: 'text', group: 'tools', defaultIn: BOTH },
     { id: 'section.effects', label: 'Effects', icon: 'effects', group: 'tools', defaultIn: BOTH },
-    { id: 'view.mixer', label: 'Audio', icon: 'mixer', group: 'tools', defaultIn: BOTH },
+    { id: 'view.mixer', label: 'Mixer', icon: 'mixer', group: 'tools', defaultIn: BOTH },
     { id: 'view.focusPreview', label: 'Focus', icon: 'focus', group: 'view', defaultIn: ADV }
   ]
 }

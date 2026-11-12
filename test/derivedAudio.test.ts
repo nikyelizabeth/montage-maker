@@ -5,6 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { derivedCommands, planDerived, reverseWav } from '../src/shared/music/derivedAudio'
+import { planInstrumentBounce } from '../src/shared/music/instrumentBounce'
 import { applyMusicCommand, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 import { wavHeader } from '../src/shared/audioRender'
 import { AudioRenderJobs } from '../src/main/audioRender'
@@ -211,6 +212,59 @@ test('cancelling a derive job mid-render leaves no file in derived-audio and no 
     assert.deepEqual(r, { ok: false, error: 'There is not enough free space for this audio on that drive.' })
     assert.equal(asked, 6000 * 2 * 4, 'asked for the real size of the new audio')
     assert.deepEqual(await readdir(dir), [])
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+// DAW-D16c cp3: the instrument bounce/freeze derive job (same deriveAudio path as audioPlaybackIpc 'audio:derive:instrumentBounce').
+test('instrument freeze: ENOSPC and an engine crash leave no file in derived-audio and no project change', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-derived-i-'))
+  try {
+    const s = emptyMusicSection(48000)
+    s.tracks = [{ id: 'i1', type: 'instrument', name: 'Keys', gainDb: 0, pan: 0, mute: false, solo: false, instrument: { preset: 'pad' } } as never]
+    ;(s as { midi?: unknown }).midi = { formatVersion: 1, clips: [{ id: 'c1', trackId: 'i1', startTick: 0, lengthTicks: 1920, events: [], notes: [{ id: 'n1', tick: 0, duration: 480, channel: 0, pitch: 60, velocity: 100 }] }] }
+    const before = JSON.stringify(s)
+    const planned = planInstrumentBounce(s, 'i1', { freeze: true })
+    assert.ok(planned.ok)
+    if (!planned.ok) return
+    const prep = async () => ({ ok: true, missing: [], failed: [] })
+    let n = 0
+    const newId = (): string => `x${++n}`
+    const key = randomBytes(32)
+    const dests = [
+      ['plain', () => plainDest(dir)],
+      ['encrypted', () => encryptedDest(dir, randomBytes(16), () => key)]
+    ] as const
+    // ENOSPC: refused up front with the message, nothing rendered, nothing written.
+    for (const [dname, mk] of dests) {
+      let asked = 0
+      const r = await deriveAudio({ plan: planned.plan, jobs: new AudioRenderJobs(fakeService()), dest: mk(), newId, prepare: prep, spaceProblem: async (bytes) => { asked = bytes; return 'There is not enough free space for this audio on that drive.' } })
+      assert.deepEqual(r, { ok: false, error: 'There is not enough free space for this audio on that drive.' }, dname)
+      assert.ok(asked > 0, `${dname}: asked for the size of the new audio`)
+      assert.deepEqual(await readdir(dir), [], `${dname}: nothing left after ENOSPC`)
+    }
+    // Engine crash: the service throws, and answers { ok: false }, on a pull in the middle of the render.
+    for (const mode of ['throws', 'fails'] as const) {
+      for (const [dname, mk] of dests) {
+        const svc = fakeService()
+        const inner = svc.request.bind(svc)
+        let pulls = 0
+        ;(svc as { request: unknown }).request = async (r: { type: string }) => {
+          if (r.type === 'renderPull' && ++pulls === 3) {
+            if (mode === 'throws') throw new Error('audio service crashed')
+            return { ok: false, error: 'audio service crashed' }
+          }
+          return (inner as (x: unknown) => Promise<unknown>)(r)
+        }
+        const jobs = new AudioRenderJobs(svc)
+        const r = await deriveAudio({ plan: planned.plan, jobs, dest: mk(), newId, prepare: prep })
+        assert.equal(r.ok, false, `${mode}/${dname}`)
+        assert.notEqual(jobs.list()[0]?.status, 'done', `${mode}/${dname}`)
+        assert.deepEqual(await readdir(dir), [], `${mode}/${dname}: nothing left in derived-audio (no .part, no .mmenc)`)
+        assert.equal(JSON.stringify(s), before, 'the section is untouched')
+      }
+    }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

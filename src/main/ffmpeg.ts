@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -11,12 +12,27 @@ import { localArgs, localFile } from './protectedPaths'
 import { getRole, workFolderName } from './profileContext'
 import { gifDuration } from '../shared/stillGif'
 import { isVfr } from '../shared/player'
+import { chooseTool } from '../shared/toolResolve'
 
-// Binaries can't execute from inside an asar archive.
-const unpacked = (p: string): string => p.replace('app.asar', 'app.asar.unpacked')
+/** Prefer self-built GPL FFmpeg (3495f2); fall back to npm static packages. */
+export function resolveTool(kind: 'ffmpeg' | 'ffprobe'): string {
+  const exe = process.platform === 'win32' ? `${kind}.exe` : kind
+  const candidates: string[] = []
+  if (typeof process.resourcesPath === 'string' && process.resourcesPath) {
+    candidates.push(path.join(process.resourcesPath, 'ffmpeg', exe))
+  }
+  // Packaged layout next to the exe when resourcesPath is unset or incomplete (portable/NSIS).
+  if (typeof process.execPath === 'string' && process.execPath) {
+    candidates.push(path.join(path.dirname(process.execPath), 'resources', 'ffmpeg', exe))
+  }
+  candidates.push(path.join(process.cwd(), 'vendor', 'ffmpeg', exe))
+  candidates.push(path.join(process.cwd(), 'artifacts', 'ffmpeg', 'bin', exe))
+  const fallback = kind === 'ffmpeg' ? (ffmpegStatic as unknown as string) : ffprobeStatic.path
+  return chooseTool(kind, candidates, existsSync, fallback)
+}
 
-export const FFMPEG = unpacked(ffmpegStatic as unknown as string)
-export const FFPROBE = unpacked(ffprobeStatic.path)
+export const FFMPEG = resolveTool('ffmpeg')
+export const FFPROBE = resolveTool('ffprobe')
 
 export interface RunOptions {
   signal?: AbortSignal

@@ -440,7 +440,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'HDR export (Advanced)',
         points: [
           'Tick "HDR (HLG / HDR10)" in the export dialog to make an HDR file. It is off by default. HLG is the safe choice (no extra data, and it still looks right on ordinary screens); PQ is HDR10.',
-          'Use MP4/MKV HEVC or MOV ProRes (AV1 only as HLG). H.264 and WebM cannot carry HDR here, and the dialog says so.',
+          'Use MP4/MKV HEVC or Edit master (MOV) (AV1 only as HLG). H.264 and WebM cannot carry HDR here, and the dialog says so.',
           'HDR clips stay HDR. Standard clips, photos, text and overlays are placed at the Reference white (203 nits by default). HDR clips that have effects or coloured bars are tone-mapped to standard range first.',
           'The preview stays standard range. "Export an HDR sample (5 s)" under the preview exports five seconds from the playhead with your settings; open it from Jobs. Changing the type or the white re-renders every clip.',
           'HDR needs an HDR display and player to look right; on other screens an HLG file looks close to normal and a PQ file looks dull.'
@@ -600,8 +600,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Everyday use',
         points: [
-          'Type an address or a search in the bar. The star bookmarks the page; Bookmarks has folders and search.',
-          'Settings sets the homepage ("Use current page", "Reset to default") and what opens at start: the homepage, a blank tab, or your previous tabs.',
+          'Type an address or a search in the bar. Home (next to Reload) goes to your homepage. The star bookmarks the page and puts it on the bookmarks bar.',
+          'The bookmarks bar shows whenever you have bookmarks; "All bookmarks" at its end lists the ones not on the bar. Show or hide it with Ctrl+Shift+B or "Show bookmarks bar" in the ⋯ menu.',
+          'Bookmarks, History (Ctrl+H) and Media are buttons in the toolbar; each opens its own box. Browser settings is in the ⋯ menu.',
+          'Browser settings sets the homepage ("Use current page", "Use blank page"), the search engine, what opens at start (the homepage, a blank tab, or your previous tabs), the bookmarks bar and popups.',
           'Popups a page opens by itself are blocked; a strip offers Allow once or Always allow for that site. This is not an ad blocker and does not make a site safe.',
           'Some sites refuse sign-in in an embedded browser. Use Open externally for those.'
         ]
@@ -610,29 +612,33 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Saving media from a page',
         points: [
           'Only download media you have the right to save. Montage Mirage saves files and standard streams (HLS) that the page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections, and refuses such media with an explanation.',
-          'Open "Media on this page", tick items, and choose Download selected or Extract & Convert selected. "Where the files go" picks a normal file in the Downloads folder, a Library folder, or both; an encrypted Library folder stores an encrypted copy.',
+          'Click Media in the toolbar (the number is how many items were found), tick items, and choose Download selected or Extract & Convert selected. Every item shows a small preview or an icon for its kind; hover the icon to see why there is no preview (for example a streamed video, audio, or a picture format that is not previewed).',
+          '"Where the files go" picks a normal file in the Downloads folder, a Library folder, or both; an encrypted Library folder stores an encrypted copy.',
           'Downloads use your Browser session (so pages you signed in to work), but the session itself never leaves the Browser. Progress, Pause, Resume and Cancel are in the Jobs tab. Locking the Browser pauses downloads; they carry on when you unlock.',
           'While a result is converted or added to an encrypted folder, the downloaded original is an ordinary file in a private temporary folder until the job ends.'
         ]
       },
       {
-        heading: 'Sign-ins, history and clearing',
+        heading: 'Sign-ins, history and clearing (Settings › Security › Browser)',
         points: [
-          'Staying signed in (cookies) and saving passwords are different. This version keeps sign-ins only; it does not save passwords.',
-          'Clearing history, clearing cookies and site data (usually signs you out), and deleting bookmarks are separate buttons.',
+          'These are with the other security settings: Settings › Security › Browser ("Security settings…" in Browser settings opens it).',
+          'Clearing history and clearing cookies and site data (usually signs you out) are separate buttons there. Deleting all bookmarks is in Browser settings.',
           'With "Stay signed in" off, a temporary session is used and wiped when the app closes. Websites and your PC may still keep traces elsewhere.'
         ]
       },
       {
         heading: 'Passwords and staying signed in',
         text: [
-          'Staying signed in (cookies) and saving a password are separate. Settings lists the websites that remember you and lets you sign out of one, or clear all cookies and site data.',
-          'When you sign in, the Browser can ask "Save password?" (Save, Never for this site, Not now). Saved passwords are filled only after you click the suggestion above the page, only on the exact website, and are kept sealed with your Windows account and your app lock. Reveal and Copy ask for your PIN or password. Delete them in Browser settings; clearing cookies or history does not delete them.'
+          'Staying signed in (cookies) and saving a password are separate. Settings › Security › Browser lists the websites that remember you and lets you sign out of one, or clear all cookies and site data.',
+          'When you sign in, the Browser can ask "Save password?" (Save, Never for this site, Not now). Saved passwords are filled only after you click the suggestion above the page, only on the exact website, and are kept sealed with your Windows account and your app lock. Reveal and Copy ask for your PIN or password. Delete them in Settings › Security › Browser; clearing cookies or history does not delete them.'
         ]
       },
       {
         heading: 'Locking the Browser',
-        text: ['With a PIN or password lock set, Lock Browser closes every page and hides addresses, titles, bookmarks and history until you enter your PIN or password. Unlocking reloads the pages. It is an access lock; it does not encrypt the browser data, and it keeps your sign-ins and bookmarks.']
+        text: [
+          'With a PIN or password lock set, the Lock button in the Browser toolbar closes every page and hides addresses, titles, bookmarks and history. Opening the Browser then shows the usual unlock card (the PIN pad, or a password field) and nothing else until you unlock; your pages open again afterwards.',
+          '"Browser starts locked" is in Settings › Security › Browser. It is an access lock; it does not encrypt the browser data, and it keeps your sign-ins and bookmarks.'
+        ]
       }
     ],
     related: ['protection']
@@ -648,7 +654,7 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Three kinds of protection',
         points: [
           'App lock: Settings → Security… → Lock sets a PIN or password. Lock it with 🔒 Lock or Ctrl+L. The Encryption tab can also encrypt the app\'s own files (settings, projects, thumbnails).',
-          'The unlock screen shows your name and asks for your PIN or password. "Sign in a different way" lists the other ways you set up: master password, recovery key or security questions. After any of these you choose a new PIN or password. "Switch user / home" goes back to the home page; the app stays locked.',
+          'When the app starts you see the profile tiles only; click your profile and the unlock screen shows your picture and name with the PIN dots and a round keypad (you can also type the digits; Backspace removes one). A password profile shows a password box instead. After a lock inside a running session the tiles come first again. "Sign in a different way" lists the other ways you set up: master password, recovery key or security questions. After any of these you choose a new PIN or password. "Switch user / Home" goes back to the home page; the app stays locked.',
           'Protected folders: in the Library\'s "Protected folders" section, set up a shared password, then "+ New protected folder". A folder can have its own password instead, which no other password opens. "Encrypt the whole Library…" moves everything into the encrypted area.',
           'Project password: Project ▾ → Protect with password… encrypts that project, its autosave and its export jobs. It opens on any installation with its password.'
         ]
@@ -704,7 +710,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         heading: 'Hidden and unlisted profiles',
         points: [
-          '"Unlisted" keeps a profile out of the picker; you reach it with "Sign in with a username". A hidden profile is not stored in the visible list at all: it is found only by its username and password together, and a wrong entry gives the same answer as no profile. A hidden profile needs a password (8 or more characters) and app-file encryption, and is never an administrator.',
+          '"Unlisted" keeps a profile out of the picker; you reach it with the "Sign in with username and password" button under the profile tiles. A hidden profile is not stored in the visible list at all: it is found only by its username and password together, and a wrong entry gives the same answer as no profile. A hidden profile needs a password (8 or more characters) and app-file encryption, and is never an administrator.',
           'Your first (existing) profile can be unlisted but not hidden.',
           'Hidden does not mean undetectable. Someone who looks at the folders, Task Manager or the registry files with Windows administrator rights can tell that something is there.'
         ]
@@ -776,15 +782,15 @@ export const HELP_TOPICS: HelpTopic[] = [
   },
   {
     id: 'assistant',
-    title: 'The assistant and its chats',
-    summary: 'One assistant that answers questions and proposes changes you approve, and how its chats are kept.',
+    title: 'AI and its chats',
+    summary: 'AI that answers questions and proposes changes you approve, and how its chats are kept.',
     keywords: ['assistant', 'chat', 'chats', 'ai', 'ask', 'question', 'change', 'approve', 'undo', 'new chat', 'rename chat', 'delete chat', 'automatically', 'safe changes', 'language model'],
     view: 'montage',
     sections: [
       {
-        heading: 'One assistant',
+        heading: 'One AI',
         text: [
-          'Open the assistant with the Assistant button. There is one conversation and no modes: ask about your project ("How long is scene 2?") or about how the app works, or describe a change ("make scene 1 longer"). The assistant decides for itself whether to answer or to answer and propose changes.',
+          'Open AI with the AI button. There is one conversation and no modes: ask about your project ("How long is scene 2?") or about how the app works, or describe a change ("make scene 1 longer"). AI decides for itself whether to answer or to answer and propose changes.',
           'It runs on this computer with a language model you download once (Settings → Storage and cache…). It cannot open files or change anything by itself.'
         ]
       },
@@ -800,8 +806,8 @@ export const HELP_TOPICS: HelpTopic[] = [
         heading: 'Chats',
         points: [
           'Chats lists your earlier chats, newest first. Search finds them by title. Each chat gets a title from its first message; rename it with the pencil, delete it with the bin (you are asked first). New chat starts a fresh one; the old one stays in the list.',
-          'A chat remembers which project it was about and says so when you open it with a different project open. The assistant always looks at the project that is open now.',
-          'Chats belong to your profile and are kept on this computer, encrypted when the app is encrypted, so they cannot be read while it is locked. Guest sessions keep chats only until the guest session ends. Turns written while protected content was visible to the assistant are hidden again when that is switched off.'
+          'A chat remembers which project it was about and says so when you open it with a different project open. AI always looks at the project that is open now.',
+          'Chats belong to your profile and are kept on this computer, encrypted when the app is encrypted, so they cannot be read while it is locked. Guest sessions keep chats only until the guest session ends. Turns written while protected content was visible to AI are hidden again when that is switched off.'
         ]
       }
     ],

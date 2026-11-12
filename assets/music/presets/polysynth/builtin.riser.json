@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.riser",
+  "name": "Riser FX",
+  "category": "fx",
+  "voice": {
+    "attack": 2.5,
+    "decay": 0.2,
+    "sustain": 0.9,
+    "release": 0.8,
+    "filter": true,
+    "cutoff": 200,
+    "q": 1,
+    "lfoHz": 8,
+    "lfoDepth": 0.4,
+    "gain": 0.15
+  }
+}

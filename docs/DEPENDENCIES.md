@@ -35,7 +35,57 @@ Add a row each time the gate is run for a release. Advisories for Electron/FFmpe
 | 2026-11-06 | Agent: Codex. Public npm registry refresh: Electron 45.1.0 -> 45.2.3, Vite 8.3.5 -> 8.3.6, @vitejs/plugin-react 6.1.2 -> 6.2.1. All three remain MIT in both old/new lockfile metadata and registry responses; no licence changes or new packages. Integrity hashes committed in package-lock.json. |
 | 2026-11-06 | `deps:outdated` after refresh reports only @babel/parser 7.29.12 -> 8.1.0; major upgrade deferred to a separate planned upgrade. FFmpeg/sharp and other direct npm packages have no wanted update. JUCE stays 9.0.5. |
 | 2026-11-07 | Agent: Claude. Added devDependencies for accessibility tests (test-only, not packaged): `axe-core` (licence **MPL-2.0**, not MIT as the task assumed; unmodified, file-level copyleft, never bundled into the app, so no obligation on product code) and `jsdom` (MIT). `npm audit --omit=dev`: 0 vulnerabilities. |
+| 2026-11-10 | Agent: Claude. Self-built FFmpeg gains **SVT-AV1 1.8.0** (`--enable-libsvtav1`; licence **BSD-3-Clause-Clear + AOMedia Patent License 1.0**, GPL-compatible; static, encoder only) for the CPU AV1 export option (owner decision 2026-11-10). **libaom 3.8.2** (BSD-2-Clause + AOM patent licence) stays as the last fallback. Pinned in `scripts/ffmpeg/versions.json`. No npm package added; no purchase. |
+| 2026-11-11 | Agent: claude-opus. DAW-GAP-MT1 live loudness/true-peak meters: **own code** (`native/audio-service/src/Loudness.h`, `MeterTap.h`; ITU-R BS.1770-4 / EBU R128 algorithms implemented from the public recommendations), no library added. libebur128 (MIT) was not vendored either: one small header avoids a new dependency and its review. FFmpeg's `ebur128` filter stays a QA/offline cross-check only, never linked into `mm-audio-service`. No licence change. |
 
 Refresh sources: [Electron 45.2.0](https://releases.electronjs.org/release/v45.2.0), [45.2.1](https://releases.electronjs.org/release/v45.2.1), [45.2.2](https://releases.electronjs.org/release/v45.2.2), [45.2.3](https://releases.electronjs.org/release/v45.2.3), [JUCE 9.0.5](https://github.com/juce-framework/JUCE/releases/tag/9.0.5), [minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249).
 
 Codex decision: retain the existing FFmpeg binary/export defaults and JUCE licence arrangement. No codec/build/licence switch is part of this refresh. Release QA still owes the complete Electron/FFmpeg/libvips/JUCE advisory assessment; EN-10 inventory/policy and PQ-9 budgets remain in the original task.
+
+## G-3 plugin format SDKs (draft — not yet linked in product builds)
+
+Primary-source matrix: `planning/legal/G3-PLUGIN-FORMAT-LICENCES.md` (R12a-G3-licence-matrix, Agent: cursor, verified 2026-11-10). No SDK blobs in git; builders fetch per that note. VST2 explicitly out.
+
+| Format | Version / pin | Licence | Source (primary) | Ship OK? | Obligations |
+|---|---|---|---|---|---|
+| CLAP | fetch at implement (record SHA) | MIT | https://github.com/free-audio/clap (`LICENSE`) | **YES** | Keep copyright + MIT text in shipped notices |
+| LV2 | fetch at implement (record SHA) | ISC | https://github.com/lv2/lv2 (`COPYING`) | **YES** | Keep copyright + ISC notice on distributed headers; do not ship GPL plugins inside Mirage |
+| AU host (macOS) | Xcode / macOS SDK | Apple platform frameworks (not redistributed) | System `AudioUnit` / `AudioToolbox` | **YES** | Dynamic link only; never vendor system SDK into git; Win/Linux = N/A |
+| Apple AudioUnitSDK (optional helpers) | fetch at implement if needed | Apache-2.0 | https://github.com/apple/AudioUnitSDK (`LICENSE.txt`) | **YES** if used | Apache licence + NOTICE retention; no Apple trademark/logo grant (§6) |
+| AU Logo (marketing) | — | Apple Logo License Agreement | https://developer.apple.com/licensing-trademarks/files/audio_units_host.pdf | **NO** | Deferred — host without Apple logo until owner-signed agreement |
+| VST2 | — | Steinberg (SDK no longer licensed) | — | **NO** | See DEFERRED-FEATURES; do not fetch |
+
+| Date | Change |
+|---|---|
+| 2026-11-10 | Agent: cursor (Lane C). G-3 licence matrix draft rows added from primary fetches; no packages installed; no product link yet. |
+
+## Optional external video I/O SDKs (not shipped until go)
+
+Packet: `planning/legal/VIDEO-IO-SDK.md` (LEGAL-video-io-sdk-licence-review, 2026-11-10). **No SDK files are committed.** Phase 2 backends stay optional (user-installed vendor runtime). Do not activate About/`notices.ts` rows until manager accepts the packet go/no-go and 3514j4 ships a backend.
+
+| Component | Licence | Fee | Redistributed today | Notice status |
+|---|---|---|---|---|
+| Blackmagic Design Desktop Video SDK (DeckLink / UltraStudio interfaces) | Blackmagic SDK EULA (royalty-free) | None identified | **No** — not shipped until go | Placeholder below; headers-only build against `MM_BLACKMAGIC_SDK_DIR` planned |
+| AJA libajantv2 (NTV2 open-source path) | MIT (Copyright (c) 2023 AJA Video Systems) | None (MIT); Developer Program enrollment terms untested | **No** — not shipped until go | Placeholder below; Win/macOS drivers stay user-installed retail (not MIT) |
+
+### Intended About / third-party notices text (do not wire until go)
+
+**Blackmagic** (not shipped until go):
+
+```text
+Name: Blackmagic Design Desktop Video SDK (DeckLink / UltraStudio interfaces)
+Use: Optional professional video output / capture via user-installed Desktop Video runtime
+Licence: Blackmagic Software Development Kit EULA (royalty-free). SDK headers used at build time only; runtime libraries come from the user's Desktop Video installation. DeckLink, UltraStudio and Blackmagic Design are trademarks of Blackmagic Design Pty. Ltd.
+Source: https://www.blackmagicdesign.com/developer/products/capture-and-playback/sdk-and-software
+Status: NOT SHIPPED until manager accepts planning/legal/VIDEO-IO-SDK.md go/no-go; no SDK files in Mirage packages.
+```
+
+**AJA** (not shipped until go):
+
+```text
+Name: AJA libajantv2 (NTV2 SDK, open-source path)
+Use: Optional professional video I/O via user-installed AJA desktop drivers (Windows/macOS retail installer)
+Licence: MIT License, Copyright (c) 2023 AJA Video Systems. Full permission notice retained in third-party notices when the library (or substantial portions) is redistributed. AJA drivers are not open-source and are not redistributed by Montage Mirage.
+Source: https://github.com/aja-video/libajantv2
+Status: NOT SHIPPED until manager accepts planning/legal/VIDEO-IO-SDK.md go/no-go; no proprietary AJA drivers in Mirage packages.
+```

@@ -6,7 +6,7 @@ Studio views, interaction state and preview presentation. Ownership: Studio UI m
 
 ## Public interfaces and entry points
 
-src/App.tsx; src/store; src/components/InspectorShell.tsx; src/preview. Reuse existing module APIs; inspect relevant source comments/specs before substantial edits. Internal helpers are not automatic public extension APIs.
+src/App.tsx; src/store; src/navigation (the only place page/studio state changes, see its README); src/components/InspectorShell.tsx; src/preview. Reuse existing module APIs; inspect relevant source comments/specs before substantial edits. Internal helpers are not automatic public extension APIs.
 
 ## Permitted and forbidden dependencies
 

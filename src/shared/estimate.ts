@@ -1,5 +1,5 @@
 import type { AudioCodecId, Container, ExportFormatId, VideoCodecId } from './exportFormats'
-import { PRORES_PROFILE } from './exportFormats'
+import { PRORES_PROFILE, resolveBuildProfile, type BuildProfileId } from './exportFormats'
 import type { EncoderKind, OutputQuality } from './perf'
 
 /**
@@ -135,6 +135,150 @@ export interface BatchWorkload {
   backgrounds?: { segments: number; fresh: number; mpf: number; srcMpf: number; stills: number; filterMpf: number; joinMpf: number; presetMpf: number; padMpf?: number; stackMpf?: number }
   /** `measure`: loudness normalization reads the summed mix once more before the master pass. */
   audio: { mode: 'none' | 'tracks' | 'mix'; inputs: number; events: number; partials: number; sums: number; trackSeconds: number; measure?: boolean }
+  /**
+   * Picture-stream cache (3514na): `cached` the finished picture is in the render cache (the file is a remux of it
+   * with the sound), `new` it is encoded and kept. Unset: this output keeps none (MKV/WebM, equal parts, joined scenes copied).
+   */
+  picture?: 'cached' | 'new'
+}
+
+/** How an output is made (render planner, RENDER-ARCHITECTURE.md §5). `shared`: one compose feeds several versions. */
+export type ExportStrategy = 'copy' | 'remux' | 'shared' | 'full'
+
+// ---------- One render, many deliverables (RENDER-ARCHITECTURE.md §4, 3514nb) ----------
+
+/**
+ * What one version of the finished picture changes after the compose: `main` nothing, `scale` a smaller
+ * copy `height` pixels high (width kept to the aspect, even), `vertical` a centred 9:16 crop at full height.
+ */
+export type DeliverableVariant = { kind: 'main' } | { kind: 'scale'; height: number } | { kind: 'vertical' }
+
+/** One output to plan: `source` is the picture before its per-output filter (scene keys, overlays, cut, size, fps). */
+export interface DeliverableSource {
+  source: string
+  /** Protected content: only grouped with other protected outputs of the same picture (never mixed). */
+  protected: boolean
+  /** Encoded on the graphics card: runs alone (session limits), CPU outputs share. */
+  hardware: boolean
+}
+
+/**
+ * Outputs that can be made from one compose, as lists of indexes in the input order (first appearance).
+ * Equal `source` + same protection share; a hardware output is always its own group.
+ */
+export function groupDeliverables(list: readonly DeliverableSource[]): number[][] {
+  const groups: number[][] = []
+  const byKey = new Map<string, number[]>()
+  list.forEach((d, i) => {
+    if (d.hardware) {
+      groups.push([i])
+      return
+    }
+    const key = `${d.protected ? 'p' : 'o'}\n${d.source}`
+    const g = byKey.get(key)
+    if (g) g.push(i)
+    else {
+      const fresh = [i]
+      byKey.set(key, fresh)
+      groups.push(fresh)
+    }
+  })
+  return groups
+}
+
+/** Peak memory (MB) of one shared compose with `n` encoders at `pixels` per frame (measured: 1 -> 1.1 GB, 4 -> 2.2 GB at 1080p). */
+export function sharedMemMB(n: number, pixels: number): number {
+  const per1080 = 1110 + (Math.max(1, n) - 1) * 365
+  return Math.round(per1080 * Math.max(0.25, pixels / (1920 * 1080)))
+}
+
+/** Share only when the estimate fits in 60 % of the free memory; otherwise one after another (today's path). */
+export const shareFits = (n: number, pixels: number, freeMB: number): boolean => n > 1 && sharedMemMB(n, pixels) <= freeMB * 0.6
+
+/** Size of a version of a `W`x`H` picture. */
+export function variantSize(v: DeliverableVariant, W: number, H: number): { width: number; height: number } {
+  const even = (x: number): number => Math.max(2, 2 * Math.round(x / 2))
+  if (v.kind === 'scale') {
+    const h = even(Math.min(H, v.height))
+    return { width: even((W * h) / H), height: h }
+  }
+  if (v.kind === 'vertical') return { width: even(Math.min(W, (H * 9) / 16)), height: H }
+  return { width: W, height: H }
+}
+
+/** The per-output filter (FFmpeg filter chain, '' for none) that turns the composed `W`x`H` picture into this version. */
+export function variantFilter(v: DeliverableVariant, W: number, H: number): string {
+  const { width, height } = variantSize(v, W, H)
+  if (v.kind === 'scale') return width === W && height === H ? '' : `scale=${width}:${height}:flags=bicubic,setsar=1`
+  if (v.kind === 'vertical') return width === W ? '' : `crop=${width}:${height}:${(W - width) >> 1}:0,setsar=1`
+  return ''
+}
+
+/**
+ * Plan for a group of `n` outputs of one picture: `shared` when memory allows, else `full` one after another,
+ * each with one plain sentence for the Export window.
+ */
+export function sharedStrategy(n: number, pixels: number, freeMB: number): { strategy: ExportStrategy; reason: string } {
+  if (n < 2) return { strategy: 'full', reason: 'The picture is new or changed, so the video is rendered.' }
+  if (shareFits(n, pixels, freeMB)) return { strategy: 'shared', reason: `${n} versions are made from one pass over the panels.` }
+  return { strategy: 'full', reason: `The ${n} versions are made one after another: there is not enough free memory to make them together.` }
+}
+
+/** Row label of a version in the estimate ("720p copy", "Vertical 9:16"). */
+export function variantLabel(v: DeliverableVariant): string {
+  return v.kind === 'scale' ? `${v.height}p copy` : v.kind === 'vertical' ? 'Vertical 9:16' : 'Video'
+}
+
+/**
+ * Estimate rows for the versions made with the main file `main` of a `W`x`H` picture (3514nbb). Sizes scale with
+ * each version's pixels (`variantSize`, the sound stays); time is one more encoder when made together, about another
+ * compose when made one after another. `main` takes the shared strategy when they are made together (render.ts
+ * tries that first); a graphics card encoder makes them one after another.
+ */
+export function versionRows(
+  main: BatchEstimate,
+  versions: readonly DeliverableVariant[],
+  W: number,
+  H: number,
+  freeMB: number,
+  hardware: boolean
+): { main: BatchEstimate; rows: BatchEstimate[] } {
+  if (!versions.length) return { main, rows: [] }
+  const plan = hardware
+    ? { strategy: 'full' as const, reason: 'The graphics card encoder makes one version at a time.' }
+    : sharedStrategy(versions.length + 1, W * H, freeMB)
+  const together = plan.strategy === 'shared'
+  const scale = (r: Range, k: number, plus = 0): Range => ({ low: r.low * k + plus, mid: r.mid * k + plus, high: r.high * k + plus })
+  const rows = versions.map((v): BatchEstimate => {
+    const { width, height } = variantSize(v, W, H)
+    const k = (width * height) / Math.max(1, W * H)
+    const video = scale(main.size.videoBytes, k)
+    return {
+      label: variantLabel(v),
+      time: scale(main.time, together ? 0.5 * Math.max(0.25, k) : Math.max(0.5, k)),
+      stages: [],
+      size: { ...main.size, ...scale(video, 1, main.size.audioBytes), videoBytes: video },
+      segments: { total: 0, cached: 0, shared: 0, fresh: 0 },
+      composites: { total: 0, cached: 0 },
+      ...plan,
+      dims: { W: width, H: height }
+    }
+  })
+  return { main: together ? { ...main, ...plan } : main, rows }
+}
+
+/**
+ * The cheapest way to an identical file and one plain sentence for the Export window:
+ * `copy` cached scenes joined by stream copy, `remux` the cached picture with the sound, `full` the picture is rendered
+ * (cached clips and scenes still count).
+ */
+export function exportStrategy(w: Pick<BatchWorkload, 'picture' | 'final' | 'parts' | 'multiScene' | 'compose' | 'segments'>): { strategy: ExportStrategy; reason: string } {
+  if (w.picture === 'cached') return { strategy: 'remux', reason: 'The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded.' }
+  const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)
+  if (w.multiScene && w.final === 'copy' && !w.parts && w.compose.cached === w.compose.composites && !fresh) {
+    return { strategy: 'copy', reason: 'Every scene is already rendered: they are joined and copied, nothing is re-encoded.' }
+  }
+  return { strategy: 'full', reason: 'The picture is new or changed, so the video is rendered.' }
 }
 
 /** How the job runs: limits fixed by the performance plan. */
@@ -213,6 +357,8 @@ const ENCODE: Record<string, [number, number]> = {
   'hevc:x264': [0.06, 0],
   'hevc:nvenc': [0.0006, 0.0012],
   'av1:nvenc': [0.0006, 0.0015],
+  /** SVT-AV1 preset 6–8: slower than x264, roughly x265 speed. */
+  'av1:x264': [0.07, 0],
   'prores:x264': [0.008, 0],
   'vp9:x264': [0.05, 0]
 }
@@ -295,7 +441,8 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
   }
   // Panel streams: copied together from segments, no re-encoding.
   {
-    const bytes = SEG_KINDS.reduce((n, k) => n + w.lanes.mpfByKind[k] * SEGMENT_BYTES_PER_MPF[k], 0)
+    const per = segmentBytesPerMpf()
+    const bytes = SEG_KINDS.reduce((n, k) => n + w.lanes.mpfByKind[k] * per[k], 0)
     const chunks = w.lanes.maxSegments > 500 ? 2 : 1
     out.push({
       stage: 'assemble',
@@ -355,7 +502,9 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       stage: 'compose',
       key: `compose|${w.video}|${w.finalEncoder}`,
       seconds,
-      detail: !c.passes
+      detail: w.picture === 'cached'
+        ? 'The finished picture is reused from the cache: nothing to compose or encode.'
+        : !c.passes
         ? `All ${plural(c.composites, 'scene')} are already composed (reused from the cache).`
         : w.multiScene
           ? `${plural(c.composites - c.cached, 'scene')} of ${c.composites} to compose and encode${c.cached ? ` (${c.cached} reused)` : ''}`
@@ -371,7 +520,9 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
     if (w.final === 'copy') {
       const bytes = (w.joinedMpf * videoBpp(w, null).mid) / 8 * 1e6
       seconds += R.copyOverhead * 2 + (bytes * 2) / R.copyBps
-      detail = 'Joining the scenes and adding the sound without re-encoding, then checking the file.'
+      detail = w.picture === 'cached'
+        ? 'Adding the sound to the cached picture without re-encoding, then checking the file.'
+        : 'Joining the scenes and adding the sound without re-encoding, then checking the file.'
     } else if (w.final === 'reencode') {
       const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
       const cores = usableCores(m.cores, m.composeThreads)
@@ -381,6 +532,11 @@ export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
       detail = w.parts
         ? 'Joining the scenes, then one more encode with a keyframe at every part boundary.'
         : 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
+    }
+    if (w.picture === 'new') {
+      // The picture is encoded on its own (kept in the cache), then copied into the file with the sound.
+      seconds += R.copyOverhead + ((outMpf * videoBpp(w, null).mid * 1e6) / 8) * 2 / R.copyBps
+      detail = `${detail} The picture is kept for quick re-exports.`
     }
     if (w.parts) {
       // Each part: its sound encoded and muxed with its picture (copied), then checked; a few at a time.
@@ -508,7 +664,8 @@ export function factorFor(records: PerfRecord[], env: Environment, key: string, 
 // ---------- sizes ----------
 
 /** Bits per pixel per frame at Standard quality for montage footage (photos barely move). */
-const VIDEO_BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0.055, av1: 0.04, prores: 0 }
+/** JPEG 2000 master: 12-bit RGB 5/3 lossless ≈ 45% of 36 bits (`j2kFrameBytes`). */
+const VIDEO_BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0.055, av1: 0.04, prores: 0, jpeg2000: 16 }
 const QUALITY_BPP: Record<OutputQuality, number> = { high: 1.35, standard: 1, small: 0.7 }
 /** Apple's ProRes target rates at 1920×1080, 29.97 fps. */
 const PRORES_BPS: Record<number, number> = { 1: 102e6, 2: 147e6, 3: 220e6 }
@@ -518,6 +675,18 @@ export const audioBps = (w: Pick<BatchWorkload, 'audioCodec' | 'audioBps'>): num
 const CONTAINER_OVERHEAD: Record<Container, number> = { mp4: 0.004, mov: 0.004, mkv: 0.006, webm: 0.006 }
 /** Bytes per megapixel-frame of a prepared segment (x264 CRF 18 veryfast or NVENC, panel size). */
 export const SEGMENT_BYTES_PER_MPF: Record<SegKind, number> = { video: 0.12e6 / 8, gif: 0.1e6 / 8, image: 0.03e6 / 8, imagePipe: 0.03e6 / 8, black: 0.0005e6 / 8, join: 0.1e6 / 8 }
+/**
+ * Public-safe segments are lossless FFV1 (`segmentBitsPerPixel` = 8 bits/px). FFV1 is intra-only, so a still photo
+ * costs as much per frame as moving video (no temporal saving like x264's): every picture kind gets 8 bits/px; black
+ * frames compress to almost nothing in FFV1 too, so black stays scaled like the private table (×66.7).
+ */
+export const SEGMENT_BYTES_PER_MPF_PUBLIC_SAFE: Record<SegKind, number> = { video: 8e6 / 8, gif: 8e6 / 8, image: 8e6 / 8, imagePipe: 8e6 / 8, black: (0.0005e6 / 8) * (8 / 0.12), join: 8e6 / 8 }
+/** Segment byte priors for the build profile; private is exactly `SEGMENT_BYTES_PER_MPF`. */
+export const segmentBytesPerMpf = (profile: BuildProfileId = resolveBuildProfile()): Record<SegKind, number> =>
+  profile === 'public-safe' ? SEGMENT_BYTES_PER_MPF_PUBLIC_SAFE : SEGMENT_BYTES_PER_MPF
+/** Learned segment-size key. Public-safe gets its own `segbytes|ffv1|…` so FFV1 sizes never feed private priors. */
+export const segBytesKey = (segEncoder: string, profile: BuildProfileId = resolveBuildProfile()): string =>
+  profile === 'public-safe' ? `segbytes|ffv1|${segEncoder}` : `segbytes|${segEncoder}`
 
 export interface Range {
   low: number
@@ -602,7 +771,8 @@ export interface SpaceItem {
 /** Extra bytes one output needs while it renders, by where they go. Peak per role, not a running total. */
 export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Factor | null, compositeBytes: Factor | null): SpaceItem[] {
   const seg = (mpf: Record<SegKind, number>): Range => {
-    const base = SEG_KINDS.reduce((n, k) => n + mpf[k] * SEGMENT_BYTES_PER_MPF[k], 0)
+    const per = segmentBytesPerMpf()
+    const base = SEG_KINDS.reduce((n, k) => n + mpf[k] * per[k], 0)
     const f = segBytes && segBytes.basis !== 'rough' ? segBytes : { low: 0.4, mid: 1, high: 2.5 }
     return { low: base * f.low, mid: base * f.mid, high: base * f.high }
   }
@@ -639,6 +809,8 @@ export function batchSpace(w: BatchWorkload, size: SizeEstimate, segBytes: Facto
     items.push({ role: 'work', label: 'Overlay and text images', bytes: { low: n * per * 0.2, mid: n * per * 0.5, high: n * per + 1e6 } })
   }
   if (w.multiScene) items.push({ role: 'work', label: 'Joined scenes', bytes: scale(bpp, (w.joinedMpf * 1e6) / 8) })
+  // The finished picture is kept in the cache (about the video's size) so a sound-only change is a quick remux.
+  if (w.picture === 'new') items.push({ role: 'cache', label: 'Picture stream (kept for quick re-exports)', bytes: size.videoBytes })
   if (w.parts) {
     // The picture cut into parts waits in the work folder (with the sound as 32-bit float) until every part is muxed.
     const wav = (w.outFrames / w.fps) * 48000 * 2 * 4
@@ -778,6 +950,16 @@ export interface BatchEstimate {
   size: SizeEstimate
   segments: { total: number; cached: number; shared: number; fresh: number }
   composites: { total: number; cached: number }
+  /** How this output is made (`exportStrategy`) and why, in one plain sentence. */
+  strategy: ExportStrategy
+  reason: string
+  /** Picture size of this output when it differs from the estimate's W×H (a version row, 3514nbb1a). */
+  dims?: { W: number; H: number }
+}
+
+/** Every picture size the estimate's files have, in order, each once: "1920×1080, 1280×720, 608×1080". */
+export function estimateSizesText(est: Pick<ExportEstimate, 'W' | 'H' | 'batches'>): string {
+  return [...new Set([`${est.W}×${est.H}`, ...est.batches.map((b) => `${b.dims?.W ?? est.W}×${b.dims?.H ?? est.H}`)])].join(', ')
 }
 
 /** A step that can be added to an export later (e.g. upscaling), with its own measured time and space. */

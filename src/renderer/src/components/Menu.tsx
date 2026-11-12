@@ -26,10 +26,12 @@ interface Props {
   /** Accessible name when `label` is an icon. */
   ariaLabel?: string
   align?: 'left' | 'right'
+  /** Set when the menu button also stands for something that is open (e.g. a box it opened): sets aria-pressed. */
+  pressed?: boolean
 }
 
 /** Button with a dropdown list (a portal popup). Keyboard: Enter/Space/ArrowDown open, arrows move, Right/Left open/close submenus, Escape closes. */
-export function Menu({ label, items, title, className, ariaLabel, align = 'left' }: Props): React.JSX.Element {
+export function Menu({ label, items, title, className, ariaLabel, align = 'left', pressed }: Props): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
@@ -37,7 +39,7 @@ export function Menu({ label, items, title, className, ariaLabel, align = 'left'
 
   const close = useCallback((reason: PopupCloseReason): void => {
     setOpen(false)
-    if (reason === 'select' || reason === 'escape') button.current?.focus()
+    if (reason !== 'replaced') button.current?.focus()
   }, [])
   const anchor = useCallback(() => {
     const r = button.current?.getBoundingClientRect()
@@ -52,6 +54,7 @@ export function Menu({ label, items, title, className, ariaLabel, align = 'left'
         title={title}
         aria-label={ariaLabel}
         aria-haspopup="menu"
+        aria-pressed={pressed}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => (open ? close('escape') : setOpen(true))}

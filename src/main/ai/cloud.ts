@@ -9,7 +9,7 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../atomic'
 import { readCapped } from './assistant'
-import { dataDir, sealText, sealerAvailable, unsealText } from '../platform'
+import { dataDir, sealText, sealerProblem, unsealText } from '../platform'
 import {
   CLOUD_ADAPTERS, MAX_CLOUD_QUESTION, buildCloudMessages, cleanApiKey, cleanCloudAnswer, cleanCloudConfig, destinationHost, outgoingText,
   type CloudAskResult, type CloudConfig, type CloudStatus
@@ -44,7 +44,8 @@ export async function saveCloudKey(configIn: unknown, keyIn: unknown): Promise<{
   if (!config) return { ok: false, error: 'Check the provider address (https), the model name and the provider.' }
   const key = cleanApiKey(keyIn)
   if (!key) return { ok: false, error: 'That does not look like an API key.' }
-  if (!sealerAvailable()) return { ok: false, error: 'Windows data protection is not available, so the key cannot be saved safely.' }
+  const problem = sealerProblem()
+  if (problem) return { ok: false, error: problem }
   await writeAtomic(file(), sealText(JSON.stringify({ v: 1, config, key } satisfies Stored)))
   return { ok: true }
 }

@@ -20,7 +20,8 @@ const qualities: OutputQuality[] = ['high', 'standard', 'small']
 
 export function capture(m: typeof enc): Record<string, unknown> {
   const out: Record<string, unknown> = {}
-  for (const f of EXPORT_FORMATS) {
+  // The JPEG 2000 master (3514mb) is checked in jpeg2000Export.test.ts; the golden keeps proving the others unchanged.
+  for (const f of EXPORT_FORMATS.filter((x) => x.id !== 'j2k-master')) {
     out[`container/${f.id}`] = m.containerArgs(f)
     for (const e of encoders) {
       for (const q of qualities) {

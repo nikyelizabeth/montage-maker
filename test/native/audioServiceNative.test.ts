@@ -60,6 +60,55 @@ test('native service: rejects a bad request with an error reply', { skip }, asyn
   }
 })
 
+// FIX-QA-1.6.9c enumeration diagnosis: times every stage with a long client deadline so a late reply is told apart from a hang.
+test('native service: WASAPI enumeration timing (late reply vs hang)', { skip, timeout: 120000 }, async () => {
+  const svc = new AudioService({ ...opts!, startTimeoutMs: 15000, requestTimeoutMs: 60000 })
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    const pid0 = svc.pid
+    const rows: string[] = []
+    for (const [label, req] of [['getState', { type: 'getState' }], ['listBackends', { type: 'listBackends' }], ['listDevices', { type: 'listDevices', backend: 'wasapi-shared' }]] as const) {
+      for (let i = 0; i < 6; i++) {
+        const t0 = Date.now()
+        const r = await svc.request(req as never)
+        const ms = Date.now() - t0
+        const n = r.ok && Array.isArray(r.result['outputs']) ? (r.result['outputs'] as unknown[]).length : -1
+        assert.ok(ms < 10000, `${label} took ${ms} ms`)
+        const native = r.ok && label === 'listDevices' ? ` native scan ${String(r.result['scanMs'])} ms total ${String(r.result['totalMs'])} ms [${(r.result['deviceMs'] as string[]).join('; ')}]` : ''
+        rows.push(`${label}#${i} ok=${r.ok} ${r.ok ? '' : (r as { error: string }).error} ${ms} ms outputs=${n}${native}`)
+      }
+    }
+    console.log('ENUM TIMING\n' + rows.join('\n'))
+    const ping = await svc.request({ type: 'ping' })
+    assert.equal(ping.ok, true, 'service still responsive after enumeration')
+    assert.equal(svc.pid, pid0, 'the service was not restarted by the watchdog during enumeration')
+  } finally {
+    await svc.stop()
+  }
+})
+
+// The original failure: with the DEFAULT deadlines, enumeration must succeed while every core is busy (JS/build load).
+test('native service: WASAPI enumeration succeeds with default deadlines under full CPU load', { skip, timeout: 120000 }, async () => {
+  const { Worker } = await import('node:worker_threads')
+  const os = await import('node:os')
+  const workers = Array.from({ length: os.cpus().length }, () => new Worker('const e=Date.now()+30000;while(Date.now()<e){}', { eval: true }))
+  const svc = new AudioService({ ...opts!, startTimeoutMs: 30000 })
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    const pid0 = svc.pid
+    for (let i = 0; i < 3; i++) {
+      const t0 = Date.now()
+      const r = await svc.request({ type: 'listDevices', backend: 'wasapi-shared' })
+      console.log(`ENUM UNDER LOAD #${i}: ok=${r.ok} ${Date.now() - t0} ms`)
+      assert.ok(r.ok, `enumeration failed under load: ${JSON.stringify(r)}`)
+    }
+    assert.equal(svc.pid, pid0, 'service not restarted')
+  } finally {
+    await svc.stop()
+    await Promise.all(workers.map((w) => w.terminate()))
+  }
+})
+
 // ---- DAW-B2 on real hardware (skips with "no device" when the machine has no output device) ----
 test('native service: backends, devices, open 44.1/48 kHz x 256/512, tone, latency, unplug simulation', { skip, timeout: 60000 }, async () => {
   const events: { name: string; data: Record<string, unknown> }[] = []
@@ -74,7 +123,7 @@ test('native service: backends, devices, open 44.1/48 kHz x 256/512, tone, laten
       assert.match(b.value.find((x) => x.id === 'asio')?.reason ?? '', /not available in this build/)
     }
     const l = await ctl.devices('wasapi-shared')
-    assert.ok(l.ok)
+    assert.ok(l.ok, `WASAPI device enumeration failed: ${JSON.stringify(l)}`)
     assert.equal((await ctl.devices('asio')).ok, false)
     if (!l.ok || l.value.outputs.length === 0) {
       console.log('REAL DEVICE CHECKS: no device (no output device found)')

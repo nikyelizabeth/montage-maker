@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { DAW_STYLES, DAW_STYLE_LABEL, ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, SKIN_SURFACES, themePreviewSkins, checkCustomAccent, cleanAppearance, type AccentName, type ThemeMode } from '../../../shared/appearance'
+import { DAW_STYLES, DAW_STYLE_LABEL, ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, SKIN_SURFACES, themePreviewSkins, checkCustomAccent, cleanAppearance, type AccentName } from '../../../shared/appearance'
 import type { UiPrefs } from '../../../shared/types'
 import { resolvedTheme } from '../appearance'
 
@@ -32,25 +32,16 @@ export function AppearanceSettings({ ui, onChange }: Props): React.JSX.Element {
     } else setProblem(r.reason ?? 'This colour cannot be used.')
   }
   return (
-    <section data-testid="appearance-settings" aria-labelledby="appearance-title">
-      <h3 id="appearance-title">Appearance</h3>
-      <label className="field">
-        <span>Theme</span>
-        <select
-          data-testid="theme-pref"
-          value={a.theme}
-          title="Light or dark colours for the whole app. Follow system switches when Windows does, without restarting."
-          onChange={(e) => set({ theme: e.target.value as ThemeMode })}>
-          {THEME_MODES.map((m) => (
-            <option key={m} value={m}>
-              {THEME_LABEL[m]}
-            </option>
-          ))}
-        </select>
-      </label>
+    <section data-testid="appearance-settings" aria-label="Appearance">
       <div className="field">
-        <span id="theme-preview-label">Theme previews</span>
-        <span className="theme-previews" role="radiogroup" aria-labelledby="theme-preview-label" data-testid="theme-previews">
+        <span id="theme-preview-label">Theme</span>
+        <span
+          className="theme-previews"
+          role="radiogroup"
+          aria-labelledby="theme-preview-label"
+          data-testid="theme-previews"
+          title="Light or dark colours for the whole app. Follow system switches when Windows does, without restarting."
+        >
           {THEME_MODES.map((m) => (
             <button
               key={m}

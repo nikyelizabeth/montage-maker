@@ -62,7 +62,7 @@ Why: manager compared real screenshots with the boards at 19:58 PT. Home (18:59 
 - Logo symbol above MONTAGE / MIRAGE stacked wordmark; "Choose a profile".
 - Profile cards (avatar circle with initial and accent colour, name, Protected/Shared label), selected card accent border; "+ Add profile".
 - Unlock card under the selected profile: title "Unlock <name>", PIN/password field, primary Unlock button, "Use password instead" (Forgot PIN only if a real reset flow exists).
-- "Open a Private Browsing window" button (Private Browsing exists in the app).
+- ~~"Open a Private Browsing window" button~~ — owner decision 2026-11-08: NOT on the lock screen (no Private Browsing before unlock). Intentionally omitted.
 - Footer: version · "Profiles are encrypted on this device" · theme.
 - Faint logo watermark background.
 ### Onboarding (Onboarding.png)

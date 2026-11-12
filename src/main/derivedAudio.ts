@@ -12,7 +12,7 @@ import path from 'node:path'
 import { RENDER_CHANNELS, type RenderRequest } from '../shared/audioRender'
 import { reverseWav, type DerivedPlan, type MadeAudio } from '../shared/music/derivedAudio'
 import type { MusicSource } from '../shared/music/sources'
-import { encryptedSink, plainSink, type AudioRenderJobs, type MediaPrep, type RenderSink } from './audioRender'
+import { encryptedSink, plainSink, type AudioRenderJobs, type MediaPrep, type RealtimeCapture, type RenderSink } from './audioRender'
 
 /** Where a new derived file is created. `open` returns the sink and the `ref` the music source will carry. */
 export interface DerivedDest {
@@ -94,6 +94,10 @@ export interface DeriveParams {
   /** Loads the plan's `renderSection` clips and sets the graph in the service. */
   prepare: () => Promise<MediaPrep>
   spaceProblem?: (bytes: number) => Promise<string | null>
+  /** DAW-D16b: record in real time instead of rendering offline (see `RenderJobParams.realtime`). */
+  realtime?: RealtimeCapture
+  /** Called with the render job id once it is queued (so it can be cancelled). */
+  onQueued?: (jobId: string) => void
 }
 
 export type DeriveResult = { ok: true; made: MadeAudio; bytes: number } | { ok: false; error: string }
@@ -136,9 +140,11 @@ export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
         }
       })
     },
-    ...(p.spaceProblem ? { spaceProblem: p.spaceProblem } : {})
+    ...(p.spaceProblem ? { spaceProblem: p.spaceProblem } : {}),
+    ...(p.realtime ? { realtime: p.realtime } : {})
   })
   if (!added.ok) return { ok: false, error: added.error }
+  p.onQueued?.(added.id)
   await p.jobs.idle()
   const job = p.jobs.list().find((j) => j.id === added.id)
   const res = p.jobs.result(added.id)

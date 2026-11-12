@@ -1,13 +1,16 @@
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { hoverController, hoverSource, type HoverSource, type HoverTarget } from '../hover/hoverPreview'
-import { isProtectedPath } from '../../../shared/library'
+import { isProtectedPath, type AssetKind } from '../../../shared/library'
 import type { MediaKind } from '../../../shared/types'
 import { mediaUrl } from '../util'
 import { thumbQueue } from '../thumbQueue'
+import { setThumbRefreshHandler } from '../store/thumbRefreshBus'
+import { fetchThumbnail, fetchWaveform, peekVideoProxy } from '../store/thumbPreview'
 
 /** Recently resolved thumbnail URLs (just strings; the images themselves are released on unmount). */
 const cache = new Map<string, string | null>()
+const waveCache = new Map<string, Uint8Array | null>()
 const MAX_CACHE = 5000
 
 function remember(file: string, url: string | null): void {
@@ -38,23 +41,105 @@ export function refreshThumb(file: string): void {
   refreshSubs.forEach((fn) => fn(file))
   cache.delete(file)
   cache.delete(file + "#hdr")
+  waveCache.delete(file)
   lockGeneration++
   lockSubs.forEach((fn) => fn())
 }
+
+setThumbRefreshHandler(refreshThumb)
 
 /** Protected folders locked: their thumbnails are dropped and asked for again (refused while locked). */
 export function forgetProtectedThumbs(): void {
   for (const k of [...cache.keys()]) if (isProtectedPath(k)) cache.delete(k)
+  for (const k of [...waveCache.keys()]) if (isProtectedPath(k)) waveCache.delete(k)
   lockGeneration++
   lockSubs.forEach((fn) => fn())
 }
 
-const ICONS: Record<MediaKind | 'audio', string> = { image: '🖼', gif: '🎞', video: '🎬', audio: '🎵' }
+const ICONS: Record<AssetKind, string> = { image: '🖼', gif: '🎞', video: '🎬', audio: '🎵' }
 
 /** A small cached preview; requested only after the card has stayed on screen briefly. */
-export const Thumb = memo(function Thumb({ file, kind, missing, preview, hdr }: { file: string; kind: MediaKind; missing?: boolean; preview?: boolean; hdr?: boolean }) {
+export const Thumb = memo(function Thumb({ file, kind, missing, preview, hdr }: { file: string; kind: AssetKind; missing?: boolean; preview?: boolean; hdr?: boolean }) {
+  if (kind === 'audio') return <AudioWaveThumb file={file} missing={missing} />
   const still = <ThumbImage file={file} kind={kind} missing={missing} hdr={hdr} />
   return preview && !missing && (kind === 'video' || kind === 'gif') ? <HoverPreview file={file} kind={kind} hdr={hdr}>{still}</HoverPreview> : still
+})
+
+/** Loudness outline for a Library / Media card; uses the same preview:waveform path as Split/timeline. */
+const AudioWaveThumb = memo(function AudioWaveThumb({ file, missing }: { file: string; missing?: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const locks = useSyncExternalStore(subscribeLock, () => lockGeneration)
+  const [peaks, setPeaks] = useState<Uint8Array | null | undefined>(() => (missing ? null : waveCache.get(file)))
+  useEffect(() => {
+    if (missing) {
+      setPeaks(null)
+      return
+    }
+    if (waveCache.has(file)) {
+      setPeaks(waveCache.get(file))
+      return
+    }
+    setPeaks(undefined)
+    let cancel: (() => void) | null = null
+    const t = window.setTimeout(() => {
+      cancel = thumbQueue.enqueue(
+        () => fetchWaveform(file),
+        (p) => {
+          const peaks = p ? new Uint8Array(p) : null
+          waveCache.set(file, peaks)
+          if (waveCache.size > MAX_CACHE) waveCache.delete(waveCache.keys().next().value!)
+          setPeaks(peaks)
+        },
+        () => {
+          waveCache.set(file, null)
+          setPeaks(null)
+        }
+      )
+    }, 120)
+    return () => {
+      cancel?.()
+      window.clearTimeout(t)
+    }
+  }, [file, missing, locks])
+  useLayoutEffect(() => {
+    const c = canvas.current
+    if (!c || !peaks?.length) return
+    const draw = (): void => {
+      const w = Math.max(1, c.clientWidth)
+      const h = Math.max(1, c.clientHeight)
+      c.width = w * devicePixelRatio
+      c.height = h * devicePixelRatio
+      const g = c.getContext('2d')
+      if (!g) return
+      g.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
+      g.clearRect(0, 0, w, h)
+      g.fillStyle = getComputedStyle(c).color
+      const per = peaks.length / w
+      for (let x = 0; x < w; x++) {
+        let m = 0
+        for (let i = Math.floor(x * per), e = Math.min(peaks.length, Math.floor((x + 1) * per) + 1); i < e; i++) m = Math.max(m, peaks[i] ?? 0)
+        const bar = (m / 255) * h * 0.85
+        g.fillRect(x, (h - bar) / 2, 1, Math.max(1, bar))
+      }
+    }
+    draw()
+    const ro = new ResizeObserver(draw)
+    ro.observe(c)
+    return () => ro.disconnect()
+  }, [peaks])
+  if (missing) return <div className="thumb-placeholder missing">missing</div>
+  if (peaks === null) {
+    return (
+      <div className="thumb-placeholder" title={isProtectedPath(file) ? 'Protected item (locked or no picture yet)' : undefined}>
+        {isProtectedPath(file) ? '🔒' : ICONS.audio}
+      </div>
+    )
+  }
+  return (
+    <div className="thumb-wave" title="Sound waveform">
+      {peaks === undefined ? <div className="thumb-placeholder" /> : <canvas ref={canvas} aria-label="Sound waveform" />}
+    </div>
+  )
 })
 
 const ThumbImage = memo(function ThumbImage({ file, kind, missing, hdr }: { file: string; kind: MediaKind; missing?: boolean; hdr?: boolean }) {
@@ -72,7 +157,7 @@ const ThumbImage = memo(function ThumbImage({ file, kind, missing, hdr }: { file
     // Skip cards that only flash past while scrolling quickly; the rest wait in a bounded, cancellable queue.
     const t = window.setTimeout(() => {
       cancel = thumbQueue.enqueue(
-        () => window.api.thumbnail(file),
+        () => fetchThumbnail(file),
         (p) => {
           const url = p ? mediaUrl(p) : null
           remember(ck, url)
@@ -123,7 +208,7 @@ function HoverPreview({ file, kind, hdr, children }: { file: string; kind: Media
       start: () => {
         const g = ++gen.current
         setPhase('loading')
-        const peek = kind === 'video' ? window.api.preview.peekProxy({ path: file, kind: 'video' }).catch(() => null) : Promise.resolve(null)
+        const peek = kind === 'video' ? peekVideoProxy(file) : Promise.resolve(null)
         void peek.then((proxy) => {
           if (g !== gen.current) return
           const s = hoverSource(kind, file, proxy, mediaUrl, !!hdr)

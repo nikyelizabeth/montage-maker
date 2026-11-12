@@ -12,6 +12,7 @@ import { ask, randomPipeName, tryAcquire, type HeldLock } from './ipcLock'
 import { canStartProfile } from './runRegistry'
 import { isFolderId } from './profileContext'
 import type { VisibleEntry } from '../shared/profiles'
+import { parsePlacement, type WindowPlacement } from './windowHandoff'
 
 const HANDOFF_RE = /^mm-handoff-[0-9a-f]{24}$/
 const PROJECT_MAX = 1000
@@ -42,9 +43,23 @@ export function profileArgs(folderId: string, handoff: string | null, projectPat
   return out
 }
 
-export const pickerArgs = (projectPath: string | null = null): string[] => {
+/**
+ * Arguments for a picker process. `from` (optional) is a random pipe name the PROFILE process holds while its window is still up
+ * (Choose another profile / Switch user): the picker reads the window's placement from it and says "shown" there once its own
+ * window is visible, so the profile window goes without a visible swap.
+ */
+export const pickerArgs = (projectPath: string | null = null, from: string | null = null): string[] => {
   if (projectPath !== null && !isProjectPath(projectPath)) throw new Error('bad project path')
-  return projectPath === null ? ['--mm-picker'] : ['--mm-picker', projectPath]
+  if (from !== null && !isHandoffName(from)) throw new Error('bad handoff name')
+  return ['--mm-picker', ...(from === null ? [] : [`--mm-from=${from}`]), ...(projectPath === null ? [] : [projectPath])]
+}
+
+export function parseFromName(argv: readonly string[]): string | null {
+  for (const a of argv) {
+    const m = /^--mm-from=(.*)$/.exec(a)
+    if (m && isHandoffName(m[1])) return m[1]
+  }
+  return null
 }
 
 export function parseHandoffName(argv: readonly string[]): string | null {
@@ -66,10 +81,16 @@ export interface HandoffMessage {
   slotKey?: Buffer
   /** The picker's "+ Add account" with admin approval: after unlocking, the administrator lands on Add profile. */
   intent?: 'add-account'
+  /** Where the picker window is, so the profile's window opens exactly there (seamless hand-off). Numbers only. */
+  placement?: WindowPlacement
+  /** One-shot pipe the PICKER holds: the profile process says "shown" on it once its window is painted and visible. */
+  shownPipe?: string
 }
 
 export function encodeHandoff(m: HandoffMessage): string {
-  const o: Record<string, string | number> = { v: 1 }
+  const o: Record<string, unknown> = { v: 1 }
+  if (m.placement !== undefined) o['placement'] = m.placement
+  if (m.shownPipe !== undefined) o['shownPipe'] = m.shownPipe
   if (m.intent !== undefined) o['intent'] = m.intent
   if (m.location !== undefined) o['location'] = m.location
   if (m.projectPath !== undefined) o['projectPath'] = m.projectPath
@@ -95,6 +116,15 @@ export function decodeHandoff(line: string): HandoffMessage | null {
     if ('intent' in o) {
       if (o['intent'] !== 'add-account') return null
       m.intent = 'add-account'
+    }
+    if ('placement' in o) {
+      const p = parsePlacement(o['placement'])
+      if (!p) return null
+      m.placement = p
+    }
+    if ('shownPipe' in o) {
+      if (typeof o['shownPipe'] !== 'string' || !isHandoffName(o['shownPipe'])) return null
+      m.shownPipe = o['shownPipe']
     }
     if ('slotKey' in o) {
       if (typeof o['slotKey'] !== 'string' || o['slotKey'].length > 200 || !/^[A-Za-z0-9+/=]+$/.test(o['slotKey'])) return null
@@ -155,6 +185,62 @@ export async function sendHandoff(name: string, msg: HandoffMessage, totalMs = 3
   }
 }
 
+// ---- "shown": the profile window is up, the picker may go ----
+
+const SHOWN_LINE = 'shown'
+const PLACEMENT_LINE = 'placement'
+
+/** Picker side of the way back: the placement of the profile window that started it, or null (then it opens the usual way). */
+export async function askPlacement(name: string): Promise<WindowPlacement | null> {
+  if (!isHandoffName(name)) return null
+  const r = await ask(name, PLACEMENT_LINE, 2000)
+  if (r === null || r === 'failed' || r.length > 400) return null
+  try {
+    return parsePlacement(JSON.parse(r))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Picker side: holds the one-shot `shownPipe` and resolves true when the profile process says its window is painted and
+ * visible, false after `timeoutMs` or when the pipe could not be created. `onReady` runs once the pipe exists (send the
+ * hand-off only then, so the profile can never answer into nothing).
+ */
+export function awaitShown(name: string, timeoutMs: number, placement: WindowPlacement | null = null): { ready: Promise<boolean>; shown: Promise<boolean> } {
+  if (!isHandoffName(name)) return { ready: Promise.resolve(false), shown: Promise.resolve(false) }
+  let lock: HeldLock | null = null
+  let settle: (v: boolean) => void = () => {}
+  let done = false
+  const shown = new Promise<boolean>((resolve) => {
+    settle = (v) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      void (lock?.release() ?? Promise.resolve()).then(() => resolve(v))
+    }
+  })
+  const timer = setTimeout(() => settle(false), timeoutMs)
+  const ready = tryAcquire(name, (line, reply) => {
+    // The way back (profile -> picker): the picker first asks where the window is.
+    if (line === PLACEMENT_LINE) return reply(placement && !done ? JSON.stringify(placement) : 'failed')
+    reply(line === SHOWN_LINE && !done ? 'ok' : 'failed')
+    if (line === SHOWN_LINE) settle(true)
+  }).then((l) => {
+    lock = l
+    if (!l) settle(false)
+    else if (done) void l.release()
+    return l !== null
+  })
+  return { ready, shown }
+}
+
+/** Profile side: tells the picker the window is visible. Best effort; a picker that is gone just times out on its own. */
+export async function tellShown(name: string): Promise<boolean> {
+  if (!isHandoffName(name)) return false
+  return (await ask(name, SHOWN_LINE, 2000)) === 'ok'
+}
+
 // ---- reaching a profile that already runs ----
 
 const OPEN_PREFIX = 'open:'
@@ -193,7 +279,8 @@ export async function launchProfile(
   deps: LaunchDeps,
   entry: { id: string; location?: string; guest?: boolean },
   projectPath: string | null,
-  intent?: 'add-account'
+  intent?: 'add-account',
+  handover?: { placement?: WindowPlacement; shownPipe?: string }
 ): Promise<LaunchResult> {
   if (await deps.isRunning(entry.id)) return (await deps.deliverToRunning(entry.id, projectPath, intent)) ? 'reached' : 'failed'
   if (!canStartProfile(await deps.liveCount(), deps.cap)) return 'cap'
@@ -201,6 +288,8 @@ export async function launchProfile(
   deps.spawn(profileArgs(entry.id, handoff, null, entry.guest === true))
   const msg: HandoffMessage = {}
   if (intent) msg.intent = intent
+  if (handover?.placement) msg.placement = handover.placement
+  if (handover?.shownPipe) msg.shownPipe = handover.shownPipe
   if (entry.location) msg.location = entry.location
   if (projectPath !== null) msg.projectPath = projectPath
   return (await deps.send(handoff, msg)) ? 'started' : 'failed'

@@ -1,5 +1,6 @@
 import { cleanAppearance, UI_SCALE_STEPS } from '../../../shared/appearance'
 import type { UiPrefs } from '../../../shared/types'
+import { PrefsBooleanRow } from './PrefsBooleanRow'
 
 interface Props {
   ui: UiPrefs
@@ -19,8 +20,7 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
     onChange({ ...ui, appearance: pct === 100 ? rest : { ...rest, uiScale: pct } })
   }
   return (
-    <section data-testid="accessibility-settings" aria-labelledby="accessibility-title">
-      <h3 id="accessibility-title">Accessibility</h3>
+    <section data-testid="accessibility-settings" aria-label="Accessibility">
       <label className="field">
         <span>Reduce motion</span>
         <select data-testid="reduce-motion-pref" value={motion} title="Turns animations off. Follow Windows uses the Windows animation setting." onChange={(e) => setMotion(e.target.value)}>
@@ -39,42 +39,33 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
           ))}
         </select>
       </label>
-      <label className="field">
-        <input
-          type="checkbox"
-          data-testid="color-blind-pref"
-          checked={a.colorBlindTracks === true}
-          onChange={(e) => {
-            const { colorBlindTracks: _c, ...rest } = a
-            onChange({ ...ui, appearance: e.target.checked ? { ...rest, colorBlindTracks: true } : rest })
-          }}
-        />
-        <span>Colour-blind-safe track colours</span>
-      </label>
-      <label className="field">
-        <input
-          type="checkbox"
-          data-testid="high-contrast-pref"
-          checked={a.highContrast === true}
-          onChange={(e) => {
-            const { highContrast: _h, ...rest } = a
-            onChange({ ...ui, appearance: e.target.checked ? { ...rest, highContrast: true } : rest })
-          }}
-        />
-        <span>High contrast (dark themes)</span>
-      </label>
-      <label className="field">
-        <input
-          type="checkbox"
-          data-testid="plain-counter-pref"
-          checked={a.plainCounter === true}
-          onChange={(e) => {
-            const { plainCounter: _p, ...rest } = a
-            onChange({ ...ui, appearance: e.target.checked ? { ...rest, plainCounter: true } : rest })
-          }}
-        />
-        <span>Plain counter font</span>
-      </label>
+      <PrefsBooleanRow
+        testId="color-blind-pref"
+        label="Colour-blind-safe track colours"
+        checked={a.colorBlindTracks === true}
+        onChange={(on) => {
+          const { colorBlindTracks: _c, ...rest } = a
+          onChange({ ...ui, appearance: on ? { ...rest, colorBlindTracks: true } : rest })
+        }}
+      />
+      <PrefsBooleanRow
+        testId="high-contrast-pref"
+        label="High contrast (dark themes)"
+        checked={a.highContrast === true}
+        onChange={(on) => {
+          const { highContrast: _h, ...rest } = a
+          onChange({ ...ui, appearance: on ? { ...rest, highContrast: true } : rest })
+        }}
+      />
+      <PrefsBooleanRow
+        testId="plain-counter-pref"
+        label="Plain counter font"
+        checked={a.plainCounter === true}
+        onChange={(on) => {
+          const { plainCounter: _p, ...rest } = a
+          onChange({ ...ui, appearance: on ? { ...rest, plainCounter: true } : rest })
+        }}
+      />
       <p className="hint">Each profile keeps its own choice. The Preview and your exports are never changed by these settings.</p>
     </section>
   )

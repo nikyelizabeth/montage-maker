@@ -48,6 +48,46 @@ test('engine: block-size independent mix through the real service (64..4096)', {
   assert.equal(sums.size, 1, `one checksum for every block size, got ${[...sums].join(', ')}`)
 })
 
+// DAW-MC2: graph worker threads change nothing in the output (checksum of the exact floats), on a routed graph.
+test('engine: setEngineWorkers 0 / 1 / 3 renders the same bits; bad counts refused; stats report the workers', { skip, timeout: 40000 }, async () => {
+  const routed = (): GraphDescription => {
+    const src = (i: number) => ({
+      id: `s${i}`, gain: 0.5 + 0.03 * i, pan: (i % 5 - 2) / 3, outputTo: i % 3 === 2 ? undefined : (i % 2 ? 'busA' : 'busB'),
+      sends: i % 4 === 1 ? [{ to: 'aux', level: 0.3, post: i % 8 === 1 }] : undefined, invert: i === 6 || undefined,
+      clips: [{ start: 37 * i, length: 30000, source: { kind: 'sine' as const, freq: 110 + 37 * i, amp: 0.2 } }]
+    })
+    return {
+      master: 0.8,
+      tracks: [...Array.from({ length: 12 }, (_, i) => src(i)), { id: 'busA', gain: 0.7, outputTo: 'busB' }, { id: 'busB', gain: 0.6 }, { id: 'aux', gain: 0.5 }]
+    }
+  }
+  const sums = new Set<string>()
+  for (const workers of [0, 1, 3]) {
+    const svc = make()
+    try {
+      assert.equal(await svc.ensureStarted(), true)
+      const w = await svc.request({ type: 'setEngineWorkers', workers })
+      assert.ok(w.ok && w.result['workers'] === workers && w.result['requested'] === workers, JSON.stringify(w))
+      for (const bad of [-1, 16, 1.5]) assert.equal((await svc.request({ type: 'setEngineWorkers', workers: bad })).ok, false)
+      assert.ok((await svc.request({ type: 'setGraph', graph: routed() })).ok)
+      assert.ok((await svc.request({ type: 'transport', action: 'play', atSample: 0 })).ok)
+      const r = await render(svc, 256, 24000)
+      assert.ok(Number(r['peak']) > 0.05)
+      sums.add(String(r['checksum']))
+      const st = await svc.request({ type: 'getEngineState' })
+      assert.ok(st.ok, 'engine state')
+      if (st.ok) {
+        assert.equal(st.result['workers'], workers)
+        if (workers > 0) assert.ok(Number(st.result['parallelRuns']) > 0, 'parallel runs counted')
+        else assert.equal(st.result['parallelRuns'], 0)
+      }
+    } finally {
+      await svc.stop()
+    }
+  }
+  assert.equal(sums.size, 1, `one checksum for 0, 1 and 3 workers, got ${[...sums].join(', ')}`)
+})
+
 test('engine: sample-accurate start, rejected graph keeps the old one, state survives device calls', { skip, timeout: 30000 }, async () => {
   const svc = make()
   try {

@@ -3,7 +3,9 @@
 //   mm-rt-test.exe soak <s>   paced run of <s> seconds at 4 buffer sizes; prints xrun (deadline miss) and CPU numbers
 // A global operator new counts allocations made while a "real-time" guard is active: render() must make none.
 #include "../src/OfflineRender.h"
+#include "../src/Loudness.h"
 #include "../src/RtEngine.h"
+#include "../src/RtThread.h"
 
 #include <chrono>
 #include <cstdio>
@@ -15,16 +17,32 @@
 
 #ifdef _WIN32
  #define NOMINMAX
+ #define PSAPI_VERSION 2
  #include <windows.h>
+ #include <psapi.h>
  #pragma comment(lib, "winmm.lib")
 #endif
+#include "../src/GraphWorkers.h"
+
+// QB-music-pro-readiness-2: process working set in MB (0 when unavailable), sampled by the long soak.
+static double workingSetMb ()
+{
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS pmc {};
+    if (K32GetProcessMemoryInfo (GetCurrentProcess(), &pmc, sizeof pmc)) return (double) pmc.WorkingSetSize / (1024.0 * 1024.0);
+#endif
+    return 0.0;
+}
 
 static thread_local bool gRtGuard = false;
 static std::atomic<long> gAllocs { 0 };
+// DAW-MC2: while set, allocations on any thread other than the test's main thread count too (graph workers).
+static std::atomic<bool> gWorkerGuard { false };
+static std::thread::id gMainThread;
 
 void* operator new (std::size_t n)
 {
-    if (gRtGuard) gAllocs.fetch_add (1);
+    if (gRtGuard || (gWorkerGuard.load (std::memory_order_relaxed) && std::this_thread::get_id() != gMainThread)) gAllocs.fetch_add (1);
     if (void* p = std::malloc (n ? n : 1)) return p;
     throw std::bad_alloc();
 }
@@ -318,6 +336,69 @@ static void testOverrunCounter()
     CHECK (e.stats().lateCommands == 1, "late command counted and still applied");
 }
 
+// NATIVE-rt-thread-priority-and-stall-fix: the worst-blocks recorder (audio thread, allocation-free), its phase attribution and
+// reset; the Windows thread/timer/memory helpers apply and revert.
+static void testStallRecorder()
+{
+    std::printf ("stall recorder: worst blocks, phases, reset, no allocation; rt thread/memory helpers\n");
+    Engine e; e.setSampleRate (48000.0);
+    Controller c (e);
+    StallRecord r[Engine::kStallSlots];
+    CHECK (e.stalls (r) == 0, "no stalls before the first block");
+    c.setGraph (fixtureGraph()); c.play (0);
+    c.setGraph (fixtureGraph(), 2000); // a swap + crossfade inside the run
+    e.budgetScale = 1.0e-6;             // every block is far over budget
+    const long before = gAllocs.load();
+    renderAll (e, 8192, 256);
+    CHECK (gAllocs.load() == before, "stall recording allocates nothing on the audio thread");
+    const int n = e.stalls (r);
+    CHECK (n == Engine::kStallSlots, "worst list full after 32 over-budget blocks");
+    bool sorted = true, sane = true;
+    for (int i = 0; i < n; ++i)
+    {
+        if (i > 0 && r[i].score > r[i - 1].score) sorted = false;
+        if (! (r[i].score > 1.0f) || r[i].frames != 256 || r[i].busyNs < r[i].drainNs || r[i].phase > (uint8_t) StallPhase::Schedule) sane = false;
+    }
+    CHECK (sorted, "stalls come worst first");
+    CHECK (sane, "stall records: over budget, block size, busy >= drain, valid phase");
+    // A block whose start is late by far more than its work is attributed to scheduling.
+    e.budgetScale = 1.0;
+    e.resetStalls();
+    renderAll (e, 256, 256);
+    std::this_thread::sleep_for (std::chrono::milliseconds (30));
+    renderAll (e, 256, 256);
+    const int m = e.stalls (r);
+    CHECK (m == 2, "reset forgets the old list");
+    CHECK (m >= 1 && r[0].phase == (uint8_t) StallPhase::Schedule && r[0].lateNs > 20000000, "a 30 ms late start is phase schedule");
+    // setDriven (a device (re)start) is not a late block
+    e.resetStalls(); e.setDriven (false);
+    std::this_thread::sleep_for (std::chrono::milliseconds (30));
+    renderAll (e, 256, 256);
+    CHECK (e.stalls (r) == 1 && r[0].lateNs == 0, "first block after setDriven has no lateness");
+
+    // Thread priority and memory helpers (no device needed).
+    std::thread t ([] {
+        mmrt::ScopedRtThread rt;
+#ifdef _WIN32
+        CHECK (rt.priority() == mmrt::RtPriority::Mmcss || rt.priority() == mmrt::RtPriority::TimeCritical, "audio-thread priority applied (MMCSS or TIME_CRITICAL)");
+        CHECK (rt.priority() != mmrt::RtPriority::TimeCritical || GetThreadPriority (GetCurrentThread()) == THREAD_PRIORITY_TIME_CRITICAL, "fallback really set TIME_CRITICAL");
+#endif
+    });
+    t.join();
+    mmrt::ScopedTimerResolution tr;
+#ifdef _WIN32
+    CHECK (tr.active(), "1 ms timer resolution granted");
+    CHECK (mmrt::reserveWorkingSet() > 0, "working-set floor accepted");
+    std::vector<float> buf (1 << 18, 0.0f);
+    const auto lockedBefore = mmrt::rtMemoryCounters().lockedBytes;
+    CHECK (mmrt::lockRealtimeMemory (buf.data(), buf.size() * sizeof (float)), "engine-lifetime buffer locked");
+    CHECK (mmrt::rtMemoryCounters().lockedBytes - lockedBefore == buf.size() * sizeof (float), "locked bytes counted");
+    VirtualUnlock (buf.data(), buf.size() * sizeof (float));
+    Engine e2; e2.setSampleRate (48000.0);
+    CHECK (e2.lockRealtimeRegions (&mmrt::lockRealtimeMemory) > (size_t) 4 << 20, "engine regions include the bus buffers");
+#endif
+}
+
 static void testNoAllocation()
 {
     std::printf ("no allocation in render (guarded)\n");
@@ -331,13 +412,203 @@ static void testNoAllocation()
 }
 
 // ---- soak: paced like a real device ----
-static void soak (int seconds)
+// QB-music-pro-readiness-1 cp2: the old pacer slept with sleep_for(1 ms). On this Windows 11 build a process-wide timeBeginPeriod(1) is
+// not honoured for a console process without a visible window, so sleep_for(1 ms) can take ~15.6 ms; for 256/512-frame buffers
+// (5.3/10.7 ms) one late wake already misses the deadline. `legacy` keeps that pacer for comparison; the default waits on a
+// high-resolution waitable timer (falls back to legacy when the OS lacks it) so the soak measures the engine, not the OS timer.
+static void sleepStats ()
 {
+    double mx = 0, sum = 0; const int n = 200;
+    for (int i = 0; i < n; ++i)
+    {
+        const auto a = std::chrono::steady_clock::now();
+        std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        const double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - a).count();
+        sum += ms; mx = std::max (mx, ms);
+    }
+    std::printf ("SLEEP sleep_for(1 ms) x%d: mean %.2f ms, max %.2f ms\n", n, sum / n, mx);
+}
+
+// NATIVE-rt-thread-priority-and-stall-fix: the pacer thread gets what the service's audio thread gets (MMCSS Pro Audio high,
+// 1 ms timer resolution, working-set floor, engine buffers prefaulted + locked), unless `noprio` asks for the old baseline.
+struct PacerRt
+{
+    bool on;
+    mmrt::ScopedTimerResolution timer;
+    std::optional<mmrt::ScopedRtThread> prio;
+    int ws = 0;
+    explicit PacerRt (bool enable) : on (enable)
+    {
+        if (! on) { std::printf ("SOAKRT baseline (noprio): normal thread priority, no working-set floor, no memory locking\n"); return; }
+        prio.emplace();
+        ws = mmrt::reserveWorkingSet();
+        std::printf ("SOAKRT thread: %s; timer 1 ms: %s; working-set floor: %s\n", mmrt::rtPriorityName (prio->priority()),
+                     timer.active() ? "yes" : "no", ws == 2 ? "hard 128 MB" : (ws == 1 ? "soft 128 MB" : "refused"));
+    }
+    void lock (Engine& e)
+    {
+        if (! on) return;
+        const size_t b = e.lockRealtimeRegions (&mmrt::lockRealtimeMemory);
+        const auto& c = mmrt::rtMemoryCounters();
+        std::printf ("SOAKRT engine regions %.1f MB passed to lock; locked total %.1f MB, lock failures %llu\n", (double) b / 1048576.0,
+                     (double) c.lockedBytes / 1048576.0, (unsigned long long) c.lockFailures);
+    }
+};
+
+// How long before each due time the pacer stops waiting on the timer and spins. The old fixed 2 ms meant that at 64 frames
+// (1.33 ms period) the pacer spun ~100 % of the time; an MMCSS thread that never blocks exhausts its share (SystemResponsiveness)
+// and is demoted, which a real WASAPI thread (blocks on an event every period) never does. Default: min(2 ms, period / 4).
+// NATIVE-rt-64frame-real-device-and-pacer cp3: periods under 2 ms (64 frames at 48 kHz = 1333 us) spin 3/4 of the period
+// (1000 us at 64): the timer wake lands about one 1 ms tick late, so a 333 us margin missed 14 times in 240 s, 667 us once,
+// 1000 us never (quiet PC, benchmarks doc). The thread still blocks every period. 128 frames and up keep period / 4.
+// `spin<us>` on the command line forces a margin (e.g. spin2000 = the old pacer) for A/B runs.
+static long gSpinUs = -1;
+static std::chrono::steady_clock::duration spinMargin (double periodSeconds)
+{
+    const double periodUs = periodSeconds * 1.0e6;
+    const long us = gSpinUs >= 0 ? gSpinUs : (periodUs < 2000.0 ? (long) (periodUs * 0.75) : std::min (2000L, (long) (periodUs / 4.0)));
+    return std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::microseconds (us));
+}
+
+// NATIVE-rt-64frame-real-device-and-pacer cp2: `pacer=event` makes the soak look like a WASAPI event-driven device. A separate
+// ticker thread (same real-time setup as the audio thread) waits for each period boundary on the high-resolution timer (+ the
+// spin margin) and signals an auto-reset event; the audio thread only blocks on that event, renders, and blocks again. The
+// ticker publishes the period index it signalled, so a block that finds periods already gone (the event coalesces) counts
+// those periods as misses, like a device that skipped them.
+static bool gEventPacer = false;
 #ifdef _WIN32
-    timeBeginPeriod (1);
+class EventTicker
+{
+public:
+    EventTicker (std::chrono::steady_clock::time_point start, double periodSeconds, std::chrono::steady_clock::duration spin, bool rtSetup)
+        : t0 (start), period (periodSeconds), margin (spin), rt (rtSetup)
+    {
+        ev = CreateEventW (nullptr, FALSE, FALSE, nullptr);
+        timer = CreateWaitableTimerExW (nullptr, nullptr, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+        th = std::thread ([this] { run(); });
+    }
+    ~EventTicker() { stopFlag = true; th.join(); CloseHandle (ev); if (timer != nullptr) CloseHandle (timer); }
+    // Blocks until the next signal; returns the newest period index signalled so far.
+    long long wait() { WaitForSingleObject (ev, INFINITE); return tick.load (std::memory_order_acquire); }
+    const char* priorityName() const { return prioName.load(); }
+private:
+    void run()
+    {
+        std::optional<mmrt::ScopedRtThread> prio;
+        if (rt) { prio.emplace(); prioName = mmrt::rtPriorityName (prio->priority()); }
+        for (long long k = 1; ! stopFlag; ++k)
+        {
+            const auto due = t0 + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
+            while (std::chrono::steady_clock::now() < due)
+            {
+                const auto left = due - std::chrono::steady_clock::now();
+                if (left <= margin) continue;
+                if (timer == nullptr) { std::this_thread::sleep_for (std::chrono::milliseconds (1)); continue; }
+                LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - margin).count() / 100);
+                SetWaitableTimer (timer, &dueTime, 0, nullptr, nullptr, FALSE);
+                WaitForSingleObject (timer, INFINITE);
+            }
+            tick.store (k, std::memory_order_release);
+            SetEvent (ev);
+        }
+    }
+    std::chrono::steady_clock::time_point t0;
+    double period;
+    std::chrono::steady_clock::duration margin;
+    bool rt;
+    HANDLE ev = nullptr, timer = nullptr;
+    std::atomic<long long> tick { 0 };
+    std::atomic<bool> stopFlag { false };
+    std::atomic<const char*> prioName { "normal (noprio)" };
+    std::thread th;
+};
 #endif
+
+// NATIVE-rt-64frame-preemption-gaps cp1: `gaps` adds a test-only, allocation-free gap recorder to the timer pacer. For every block
+// whose render starts more than 2 ms after its due time it keeps: wall time, the CPU the thread ran on when it started waiting
+// and when it started rendering (GetCurrentProcessorNumber), how late the last high-resolution timer wait returned, and the
+// longest step between two consecutive spin samples together with the thread's own cycle count across that step
+// (QueryThreadCycleTime: interrupt/DPC time is not charged to the thread, so ~0 cycles = the thread was not running).
+// Classes: wake-late (the timer returned > 1 ms late: the thread was not run after its timer expired), spin-preempted (a spin
+// step > 1 ms during which the thread ran < 20 % of the time), spin-running (a long step with the thread running: should not
+// happen), catch-up (no wait at all: the block was already due because an earlier block started late). `affinity=last` pins the pacer thread to the last logical CPU, `affinity=not0` to every CPU but CPU 0.
+static bool gGaps = false;
+static bool gLoudness = false; // DAW-GAP-MT1: soak/soakbuf with the master tap on and a loudness analyser thread draining it
+static const char* gAffinity = nullptr;
+#ifdef _WIN32
+struct GapRecord { double atS, lateUs, wakeLateUs, stepUs, stepRanUs; int cpuBefore, cpuAfter; const char* cls; };
+struct GapRecorder
+{
+    static constexpr int kSlots = 64;
+    GapRecord rec[kSlots] {};
+    int n = 0;
+    long long total = 0, wakeLate = 0, spinPreempted = 0, spinRunning = 0, catchUp = 0, cpuChanged = 0;
+    double cyclesPerUs = 0.0;
+    void add (const GapRecord& g)
+    {
+        ++total;
+        if (g.cls[0] == 'w') ++wakeLate; else if (g.cls[5] == 'p') ++spinPreempted; else if (g.cls[0] == 's') ++spinRunning; else ++catchUp;
+        if (g.cpuBefore != g.cpuAfter) ++cpuChanged;
+        if (n < kSlots) rec[n++] = g;
+    }
+};
+static unsigned long long threadCycles() { ULONG64 c = 0; QueryThreadCycleTime (GetCurrentThread(), &c); return (unsigned long long) c; }
+static double calibrateCyclesPerUs()
+{
+    const auto a = std::chrono::steady_clock::now(); const auto c0 = threadCycles();
+    while (std::chrono::steady_clock::now() - a < std::chrono::milliseconds (20)) {}
+    const double us = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - a).count();
+    return (double) (threadCycles() - c0) / us;
+}
+static void applyAffinity()
+{
+    if (gAffinity == nullptr) { std::printf ("SOAKAFFINITY default (no pinning)\n"); return; }
+    DWORD_PTR proc = 0, sys = 0;
+    GetProcessAffinityMask (GetCurrentProcess(), &proc, &sys);
+    DWORD_PTR mask = 0;
+    if (std::string (gAffinity) == "last") { for (int i = (int) (sizeof (DWORD_PTR) * 8) - 1; i >= 0; --i) if (proc & ((DWORD_PTR) 1 << i)) { mask = (DWORD_PTR) 1 << i; break; } }
+    else if (std::string (gAffinity) == "not0") mask = proc & ~(DWORD_PTR) 1;
+    const DWORD_PTR old = mask != 0 ? SetThreadAffinityMask (GetCurrentThread(), mask) : 0;
+    std::printf ("SOAKAFFINITY %s: process mask 0x%llx, pacer thread mask 0x%llx (%s)\n", gAffinity, (unsigned long long) proc,
+                 (unsigned long long) mask, old != 0 ? "applied" : "FAILED");
+}
+static void printGaps (int bs, const GapRecorder& g)
+{
+    std::printf ("SOAKGAP %d frames: blocks starting > 2 ms late %lld: wake-late %lld, spin-preempted %lld, spin-running %lld, catch-up %lld; cpu changed across the gap %lld (thread cycles/us %.0f)\n",
+                 bs, g.total, g.wakeLate, g.spinPreempted, g.spinRunning, g.catchUp, g.cpuChanged, g.cyclesPerUs);
+    for (int i = 0; i < g.n; ++i)
+        std::printf ("SOAKGAP %d: t=%.3f s, late %.0f us, timer wake late %.0f us, longest spin step %.0f us (thread ran %.0f us), cpu %d -> %d, %s\n",
+                     i + 1, g.rec[i].atS, g.rec[i].lateUs, g.rec[i].wakeLateUs, g.rec[i].stepUs, g.rec[i].stepRanUs, g.rec[i].cpuBefore, g.rec[i].cpuAfter, g.rec[i].cls);
+}
+#endif
+
+static void printStalls (const char* tag, Engine& e)
+{
+    StallRecord r[Engine::kStallSlots];
+    const int n = e.stalls (r);
+    for (int i = 0; i < n; ++i)
+        std::printf ("%s %d: score %.2f, phase %s, busy %.0f us (drain %.0f, swap %.0f, mix %.0f, out %.0f), late start %.0f us, budget %.0f us, at output sample %lld (t=%.1f s)\n",
+                     tag, i + 1, r[i].score, stallPhaseName ((StallPhase) r[i].phase), r[i].busyNs / 1000.0, r[i].drainNs / 1000.0, r[i].swapNs / 1000.0,
+                     r[i].mixNs / 1000.0, r[i].outNs / 1000.0, r[i].lateNs / 1000.0, r[i].budgetNs / 1000.0, (long long) r[i].clock, (double) r[i].clock / e.sampleRate());
+}
+
+// `onlyBs` > 0 runs just that buffer size (QB-music-pro-readiness-2 long soak: `soak <s> [legacy] <buffer>` via soakbuf); every
+// 60 s of a long run prints a progress line with the working set so RAM growth is visible.
+static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
+{
+    PacerRt pacer (rtSetup);
+#ifdef _WIN32
+    applyAffinity();
+    static GapRecorder gapRec; // static: no allocation in the loop, too big for a comfortable stack frame
+    HANDLE hrTimer = legacy ? nullptr : CreateWaitableTimerExW (nullptr, nullptr, 0x00000002 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
+#else
+    void* hrTimer = nullptr;
+#endif
+    sleepStats();
+    std::printf ("SOAK pacer: %s\n", hrTimer != nullptr ? "high-resolution waitable timer" : "sleep_for(1 ms) (legacy)");
     const double sr = 48000.0;
-    for (int bs : { 64, 256, 512, 1024 })
+    const std::vector<int> sizes = onlyBs > 0 ? std::vector<int> { onlyBs } : std::vector<int> { 64, 256, 512, 1024 };
+    for (int bs : sizes)
     {
         Engine e; e.setSampleRate (sr); e.setDriven (true);
         Controller c (e);
@@ -348,31 +619,418 @@ static void soak (int seconds)
             g.tracks.push_back (track (id, 0.5f, (t - 8) / 8.0f, { sine (0, (int64_t) 100000000, 110.0f * (float) (t + 1), 0.05f) }));
         }
         c.setGraph (g); c.play(); c.setLoop (0, 48000 * 5, true);
+        pacer.lock (e);
         std::atomic<bool> stopP { false };
         std::thread prod ([&] { int i = 0; while (! stopP) { ParamUpdate u; u.gain = 0.4f + 0.1f * (float) (i++ % 5); c.setTrack ("t3", u); std::this_thread::sleep_for (std::chrono::milliseconds (10)); } });
+        // DAW-GAP-MT1 `loudness`: the audio thread copies its output into the tap; this thread drains it every 20 ms into the
+        // BS.1770 meter, as the service's control thread does (there every tick, at least every 100 ms).
+        mmloud::Meter loud; loud.prepare (sr);
+        uint64_t loudFrames = 0;
+        std::thread analyser;
+        if (gLoudness)
+        {
+            e.enableMasterTap (true);
+            analyser = std::thread ([&] {
+                std::vector<float> buf (2 * 8192);
+                for (;;)
+                {
+                    const bool last = stopP.load();
+                    for (int n; (n = e.masterTap.read (buf.data(), 8192)) > 0;) { loud.process (buf.data(), n); loudFrames += (uint64_t) n; }
+                    if (last) break;
+                    std::this_thread::sleep_for (std::chrono::milliseconds (20));
+                }
+            });
+        }
         std::vector<float> l ((size_t) bs), r ((size_t) bs);
         const double period = (double) bs / sr;
         const long long total = (long long) (seconds * sr / bs);
         long long misses = 0;
+        const auto spin = spinMargin (period);
+        std::printf ("SOAKPACER %d frames: spin margin %lld us\n", bs, (long long) std::chrono::duration_cast<std::chrono::microseconds> (spin).count());
+        const double ramStart = workingSetMb();
+        double ramMax = ramStart;
+#ifdef _WIN32
+        if (gGaps) { gapRec = GapRecorder {}; gapRec.cyclesPerUs = calibrateCyclesPerUs(); } // before the clock starts
+#endif
         const auto start = std::chrono::steady_clock::now();
+#ifdef _WIN32
+        if (gEventPacer && ! legacy)
+        {
+            EventTicker ticker (start, period, spin, rtSetup);
+            const long long minute = (long long) (60.0 * sr / bs);
+            long long done = -1; // period index of the last block rendered (block 0 starts at `start`)
+            long long skipped = 0;
+            for (long long k = 0; k < total; )
+            {
+                if (k > 0)
+                {
+                    long long n = ticker.wait();
+                    while (n < k) n = ticker.wait(); // a stale signal left over after a skip: never render ahead of the device
+                    if (n > k) { skipped += n - k; misses += n - k; k = n; } // periods that went by without a block
+                }
+                if (onlyBs > 0 && k / minute != done / minute && k > 0)
+                {
+                    ramMax = std::max (ramMax, workingSetMb());
+                    if ((k / minute) % 10 == 0) std::printf ("SOAKPROGRESS %d frames: %lld s, misses %lld, ram %.1f MB\n", bs, (long long) (k * bs / sr), misses, workingSetMb());
+                }
+                e.render (l.data(), r.data(), bs);
+                const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+                if (std::chrono::steady_clock::now() > nextDue) ++misses;
+                done = k;
+                ++k;
+            }
+            std::printf ("SOAKPACER %d frames: event pacer (ticker thread %s), periods skipped %lld\n", bs, ticker.priorityName(), skipped);
+        }
+        else if (gGaps && hrTimer != nullptr)
+        {
+            // Same pacing as the default loop below, plus the gap probe (cp1).
+            using clk = std::chrono::steady_clock;
+            const auto us = [] (clk::duration d) { return std::chrono::duration<double, std::micro> (d).count(); };
+            for (long long k = 0; k < total; ++k)
+            {
+                if (onlyBs > 0 && k > 0 && k % (long long) (60.0 * sr / bs) == 0)
+                {
+                    ramMax = std::max (ramMax, workingSetMb());
+                    if (k % (long long) (600.0 * sr / bs) == 0) std::printf ("SOAKPROGRESS %d frames: %lld s, misses %lld, ram %.1f MB\n", bs, (long long) (k * bs / sr), misses, workingSetMb());
+                }
+                const auto due = start + std::chrono::duration_cast<clk::duration> (std::chrono::duration<double> (period * (double) k));
+                const int cpuBefore = (int) GetCurrentProcessorNumber();
+                auto prevT = clk::now(); auto prevC = threadCycles();
+                double stepUs = 0.0, stepRanUs = 0.0, wakeLateUs = 0.0;
+                clk::time_point t;
+                for (;;)
+                {
+                    t = clk::now();
+                    const auto c = threadCycles();
+                    const double s = us (t - prevT);
+                    if (s > stepUs) { stepUs = s; stepRanUs = (double) (c - prevC) / gapRec.cyclesPerUs; }
+                    prevT = t; prevC = c;
+                    if (t >= due) break;
+                    const auto left = due - t;
+                    if (left <= spin) continue; // spin the last part only
+                    LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - spin).count() / 100);
+                    SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
+                    WaitForSingleObject (hrTimer, INFINITE);
+                    prevT = clk::now(); prevC = threadCycles(); // the blocked wait itself is not a spin step
+                    wakeLateUs = std::max (0.0, us (prevT - (t + (left - spin))));
+                }
+                const double lateUs = us (t - due);
+                if (lateUs > 2000.0)
+                {
+                    const bool longStep = stepUs > 1000.0;
+                    const char* cls = wakeLateUs > 1000.0 && wakeLateUs >= stepUs ? "wake-late"
+                                    : longStep && stepRanUs < 0.2 * stepUs ? "spin-preempted"
+                                    : longStep ? "spin-running" : "catch-up"; // no wait needed: follows a late block
+                    gapRec.add ({ us (t - start) / 1.0e6, lateUs, wakeLateUs, stepUs, stepRanUs, cpuBefore, (int) GetCurrentProcessorNumber(), cls });
+                }
+                e.render (l.data(), r.data(), bs);
+                const auto nextDue = start + std::chrono::duration_cast<clk::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+                if (clk::now() > nextDue) ++misses;
+            }
+        }
+        else
+#endif
         for (long long k = 0; k < total; ++k)
         {
+            if (onlyBs > 0 && k > 0 && k % (long long) (60.0 * sr / bs) == 0)
+            {
+                ramMax = std::max (ramMax, workingSetMb());
+                if (k % (long long) (600.0 * sr / bs) == 0) std::printf ("SOAKPROGRESS %d frames: %lld s, misses %lld, ram %.1f MB\n", bs, (long long) (k * bs / sr), misses, workingSetMb());
+            }
             const auto due = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
             while (std::chrono::steady_clock::now() < due)
             {
-                if (due - std::chrono::steady_clock::now() > std::chrono::milliseconds (2)) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+                const auto left = due - std::chrono::steady_clock::now();
+                if (left <= spin) continue; // spin the last part only
+#ifdef _WIN32
+                if (hrTimer != nullptr)
+                {
+                    LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - spin).count() / 100);
+                    SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
+                    WaitForSingleObject (hrTimer, INFINITE);
+                    continue;
+                }
+#endif
+                std::this_thread::sleep_for (std::chrono::milliseconds (1));
             }
             e.render (l.data(), r.data(), bs);
             const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
             if (std::chrono::steady_clock::now() > nextDue) ++misses;
         }
         stopP = true; prod.join();
+        if (analyser.joinable()) analyser.join();
         const auto s = e.stats();
         std::printf ("SOAK %4d frames: %d s, 16 tracks sine + loop: deadline misses (xruns) %lld, callback overruns %llu, cpu avg %.2f%%, cpu peak %.2f%%, late commands %llu\n",
                      bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
+        if (gLoudness)
+        {
+            const auto lr = loud.read();
+            std::printf ("SOAKLOUD %4d frames: analysis on: %llu frames analysed, tap drops %llu blocks (%llu frames), integrated %.2f LUFS, short-term %.2f LUFS, LRA %.2f LU, true peak %.2f dBTP\n",
+                         bs, (unsigned long long) loudFrames, (unsigned long long) e.masterTap.drops.load(), (unsigned long long) e.masterTap.droppedFrames.load(),
+                         lr.integrated, lr.shortTerm, lr.lra, mmloud::dbOf (std::max (lr.truePeak[0], lr.truePeak[1])));
+        }
+        else std::printf ("SOAKLOUD %4d frames: analysis off\n", bs);
+        std::printf ("SOAKRAM %4d frames: working set start %.1f MB, max %.1f MB, end %.1f MB\n", bs, ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
+        printStalls ("SOAKSTALL", e);
+#ifdef _WIN32
+        if (gGaps && hrTimer != nullptr && ! gEventPacer) printGaps (bs, gapRec);
+#endif
     }
 #ifdef _WIN32
-    timeEndPeriod (1);
+    if (hrTimer != nullptr) CloseHandle (hrTimer);
+#endif
+}
+
+// QB-music-pro-readiness-3 cp1: many-track project under real-time pacing. Even tracks play a sine clip, odd tracks an instrument
+// STAND-IN (8 saw voices + one-pole low pass, a polyphonic-synth-sized load; NOT the shipped PolySynth, which needs JUCE and
+// cannot link into this plain C++ test). Every track has real Eq + Compressor inserts; the first 8 also a real Reverb.
+// Three equal phases: steady, dynamic edits (insert add/remove every 100 ms, graph swap with 4 tracks fewer/more every 2 s),
+// seek storm (loop on, locate every 100 ms). Misses are counted per phase against the device period.
+class StandInVoices final : public MonoSource
+{
+public:
+    StandInVoices (uint64_t owner, double rate, int seed) : MonoSource (owner, rate), base (55.0 * (1 + seed % 5)) {}
+    bool renderMono (float* out, int frames, const MonoSourceContext&) noexcept override
+    {
+        for (int i = 0; i < frames; ++i)
+        {
+            float s = 0.0f;
+            for (int v = 0; v < 8; ++v) { ph[v] += (float) (base * (1.0 + 0.5 * v) / preparedSampleRate); if (ph[v] >= 1.0f) ph[v] -= 1.0f; s += (2.0f * ph[v] - 1.0f); }
+            lp += 0.2f * (s * 0.02f - lp);
+            out[i] = lp;
+        }
+        return true;
+    }
+private:
+    double base; float ph[8] {}; float lp = 0.0f;
+};
+
+static GraphSpec manyTracksGraph (Engine& e, int n, double sr)
+{
+    GraphSpec g;
+    for (int t = 0; t < n; ++t)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "t%d", t);
+        TrackSpec ts = track (id, 0.4f, ((t % 9) - 4) / 5.0f, { sine (0, (int64_t) 100000000, 110.0f * (float) (1 + t % 12), 0.03f) });
+        if (t % 2 == 1) { ts.clips.clear(); ts.instrument = std::make_shared<StandInVoices> (e.monoSourceOwner(), sr, t); }
+        g.tracks.push_back (std::move (ts));
+    }
+    return g;
+}
+
+static int gSoakWorkers = 0; // DAW-MC2: trailing `workers=N` installs N graph workers (MMCSS unless `noprio`)
+
+static void tracksSoak (int seconds, int nTracks, int bs, bool rtSetup = true)
+{
+    PacerRt pacer (rtSetup);
+#ifdef _WIN32
+    HANDLE hrTimer = CreateWaitableTimerExW (nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
+#else
+    void* hrTimer = nullptr;
+#endif
+    const double sr = 48000.0;
+    Engine e (true); e.setSampleRate (sr);
+    if (gSoakWorkers > 0) e.setWorkerHost (std::make_unique<GraphWorkers> (e, gSoakWorkers, rtSetup));
+    e.setDriven (true);
+    Controller c (e);
+    using mmdsp::FxType;
+    auto fx = [] (FxType t) { InsertSpec s; s.type = (uint8_t) t; s.mix = 1.0f; mmdsp::defaultParams (t, s.p.data()); return s; };
+    std::string err = c.setGraph (manyTracksGraph (e, nTracks, sr));
+    if (! err.empty()) { std::printf ("TRACKS setGraph refused: %s\n", err.c_str()); return; }
+    int heavyFail = 0, insertFail = 0;
+    for (int t = 0; t < nTracks; ++t)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "t%d", t);
+        if (! c.setInsert (id, 0, fx (FxType::Eq)).empty()) ++insertFail;
+        if (! c.setInsert (id, 1, fx (FxType::Compressor)).empty()) ++insertFail;
+        if (t < 8 && ! c.setInsert (id, 2, fx (FxType::Reverb)).empty()) ++heavyFail;
+    }
+    c.play();
+    pacer.lock (e);
+    std::atomic<int> phase { 0 };
+    std::atomic<bool> stopC { false };
+    std::atomic<long> edits { 0 }, swaps { 0 }, seeks { 0 }, editFail { 0 };
+    std::thread ctl ([&] {
+        int i = 0; int tick = 0;
+        while (! stopC)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (100)); ++tick;
+            const int ph = phase.load();
+            if (ph == 1)
+            {
+                char id[8]; std::snprintf (id, sizeof id, "t%d", (i * 7) % nTracks);
+                InsertSpec s = (i & 1) ? fx (FxType::LowPass) : InsertSpec {};
+                const std::string er = c.setInsert (id, 3, s);
+                if (! er.empty()) { if (++editFail == 1) std::printf ("TRACKSREFUSED first: setInsert %s: %s\n", id, er.c_str()); } else ++edits;
+                ++i;
+                if (tick % 20 == 0)
+                {
+                    const int n2 = ((tick / 20) & 1) ? std::max (2, nTracks - 4) : nTracks;
+                    const std::string eg = c.setGraph (manyTracksGraph (e, n2, sr));
+                    if (! eg.empty()) { ++editFail; std::printf ("TRACKSREFUSED setGraph(%d): %s\n", n2, eg.c_str()); } else ++swaps;
+                }
+            }
+            else if (ph == 2)
+            {
+                if (tick % 50 == 0) c.setLoop (0, 48000 * 5, true);
+                const std::string el = c.locate ((int64_t) ((i * 48271) % (48000 * 5)));
+                if (! el.empty()) { if (++editFail == 1) std::printf ("TRACKSREFUSED first: locate: %s\n", el.c_str()); } else ++seeks;
+                ++i;
+            }
+        }
+    });
+    std::vector<float> l ((size_t) bs), r ((size_t) bs);
+    const double period = (double) bs / sr;
+    const long long total = (long long) (seconds * sr / bs);
+    long long misses[3] = { 0, 0, 0 };
+    const auto spin = spinMargin (period);
+    std::printf ("TRACKSPACER spin margin %lld us\n", (long long) std::chrono::duration_cast<std::chrono::microseconds> (spin).count());
+    const double ramStart = workingSetMb(); double ramMax = ramStart;
+    const auto start = std::chrono::steady_clock::now();
+    for (long long k = 0; k < total; ++k)
+    {
+        const int ph = (int) std::min<long long> (2, k * 3 / std::max<long long> (1, total));
+        if (ph != phase.load()) { phase.store (ph); if (ph == 2) c.setLoop (0, 48000 * 5, true); }
+        if (k % (long long) (10.0 * sr / bs) == 0) ramMax = std::max (ramMax, workingSetMb());
+        const auto due = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
+        while (std::chrono::steady_clock::now() < due)
+        {
+            const auto left = due - std::chrono::steady_clock::now();
+            if (left <= spin) continue;
+#ifdef _WIN32
+            if (hrTimer != nullptr)
+            {
+                LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - spin).count() / 100);
+                SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
+                WaitForSingleObject (hrTimer, INFINITE);
+                continue;
+            }
+#endif
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        }
+        e.render (l.data(), r.data(), bs);
+        const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+        if (std::chrono::steady_clock::now() > nextDue) ++misses[ph];
+    }
+    stopC = true; ctl.join();
+    const auto s = e.stats();
+    std::printf ("TRACKS %d tracks (%d sine + %d instrument stand-in, 8-voice), Eq+Compressor on all, Reverb on 8, %d frames @ 48 kHz, %d s (3 phases)\n",
+                 nTracks, (nTracks + 1) / 2, nTracks / 2, bs, seconds);
+    std::printf ("TRACKSRESULT misses steady %lld, dynamic %lld, seek %lld; callback overruns %llu; cpu avg %.2f%%, cpu peak %.2f%%; late commands %llu\n",
+                 misses[0], misses[1], misses[2], (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
+    std::printf ("TRACKSEDITS insert edits %ld, graph swaps %ld, seeks %ld, refused edits %ld, initial insert refusals %d (reverb %d)\n",
+                 edits.load(), swaps.load(), seeks.load(), editFail.load(), insertFail, heavyFail);
+    std::printf ("TRACKSRAM working set start %.1f MB, max %.1f MB, end %.1f MB\n", ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
+    printStalls ("TRACKSSTALL", e);
+    const McStats mc = e.mcStats(); // DAW-MC2 (trailing option workers=N)
+    std::printf ("TRACKSMC workers %d, parallel runs %llu, nodes audio %llu / workers %llu, mean join %.1f us, worst join %.1f us\n", mc.workers,
+                 (unsigned long long) mc.runs, (unsigned long long) mc.nodesAudio, (unsigned long long) mc.nodesWorkers,
+                 mc.runs > 0 ? (double) mc.joinNs / (double) mc.runs / 1000.0 : 0.0, (double) mc.worstJoinNs / 1000.0);
+#ifdef _WIN32
+    if (hrTimer != nullptr) CloseHandle (hrTimer);
+#endif
+}
+
+// QB-seek-loop-soak-gap: loop-boundary sample accuracy plus a paced loop/seek soak.
+// Accuracy (unpaced, `seconds` of audio time): clicks on the first and last sample of the loop region and one in the middle must
+// reappear at exactly the expected output sample every pass, at the given block size.
+// Paced: half the time plain loop playback, half the time loop plus a locate every 20 ms from a control thread; misses are
+// counted per phase against the device period (same pacing and stall attribution as the other soaks).
+static void seekLoopSoak (int seconds, int bs, bool rtSetup = true)
+{
+    const double sr = 48000.0;
+    const int64_t L0 = 2000, L1 = 2000 + 48000 * 5 - 123; // odd length: boundaries never align with any block size
+    {
+        Engine e; e.setSampleRate (sr);
+        Controller c (e);
+        GraphSpec g;
+        g.tracks.push_back (track ("k", 1.0f, 0.0f, { click (L0, 0.9f), click (L0 + 777, 0.5f), click (L1 - 1, 0.7f) }));
+        CHECK (c.setGraph (g).empty(), "seekloop setGraph");
+        CHECK (c.setLoop (L0, L1, true).empty(), "seekloop setLoop");
+        CHECK (c.locate (L0).empty() && c.play().empty(), "seekloop locate to loop start, play");
+        const int64_t total = (int64_t) (seconds * sr), len = L1 - L0;
+        std::vector<float> l ((size_t) bs), r ((size_t) bs);
+        long long bad = 0, clicks = 0;
+        for (int64_t f = 0; f < total; f += bs)
+        {
+            const int n = (int) std::min<int64_t> (bs, total - f);
+            { RtGuard guard; e.render (l.data(), r.data(), n); }
+            for (int i = 0; i < n; ++i)
+            {
+                const int64_t rel = (f + i) % len;
+                const bool expect = rel == 0 || rel == 777 || rel == len - 1;
+                const bool got = std::abs (l[(size_t) i]) + std::abs (r[(size_t) i]) > 1e-6f;
+                if (expect) ++clicks;
+                if (expect != got) { if (++bad <= 6) std::printf ("SEEKLOOPBAD output sample %lld (loop offset %lld): expected %s, got %s (l %g)\n", (long long) (f + i), (long long) rel, expect ? "click" : "silence", got ? "signal" : "silence", (double) l[(size_t) i]); }
+            }
+        }
+        std::printf ("SEEKLOOPACC %d frames: %d s audio, %lld loop clicks expected, wrong samples %lld\n", bs, seconds, clicks, bad);
+        CHECK (bad == 0, "loop boundary sample-accurate");
+    }
+    PacerRt pacer (rtSetup);
+#ifdef _WIN32
+    HANDLE hrTimer = CreateWaitableTimerExW (nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
+#else
+    void* hrTimer = nullptr;
+#endif
+    Engine e (true); e.setSampleRate (sr); e.setDriven (true);
+    Controller c (e);
+    std::string err = c.setGraph (manyTracksGraph (e, 16, sr));
+    if (! err.empty()) { std::printf ("SEEKLOOP setGraph refused: %s\n", err.c_str()); return; }
+    c.setLoop (0, 48000 * 5, true); c.play();
+    pacer.lock (e);
+    std::atomic<int> phase { 0 };
+    std::atomic<bool> stopC { false };
+    std::atomic<long> seeks { 0 }, refused { 0 };
+    std::thread ctl ([&] {
+        int i = 0;
+        while (! stopC)
+        {
+            std::this_thread::sleep_for (std::chrono::milliseconds (20));
+            if (phase.load() != 1) continue;
+            const std::string el = c.locate ((int64_t) (((long long) i * 48271) % (48000 * 5)));
+            if (! el.empty()) { if (++refused == 1) std::printf ("SEEKLOOPREFUSED first: locate: %s\n", el.c_str()); } else ++seeks;
+            ++i;
+        }
+    });
+    std::vector<float> l ((size_t) bs), r ((size_t) bs);
+    const double period = (double) bs / sr;
+    const long long total = (long long) (seconds * sr / bs);
+    long long misses[2] = { 0, 0 };
+    const auto spin = spinMargin (period);
+    const auto start = std::chrono::steady_clock::now();
+    for (long long k = 0; k < total; ++k)
+    {
+        const int ph = k * 2 >= total ? 1 : 0;
+        if (ph != phase.load()) phase.store (ph);
+        const auto due = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) k));
+        while (std::chrono::steady_clock::now() < due)
+        {
+            const auto left = due - std::chrono::steady_clock::now();
+            if (left <= spin) continue;
+#ifdef _WIN32
+            if (hrTimer != nullptr)
+            {
+                LARGE_INTEGER dueTime; dueTime.QuadPart = -(std::chrono::duration_cast<std::chrono::nanoseconds> (left - spin).count() / 100);
+                SetWaitableTimer (hrTimer, &dueTime, 0, nullptr, nullptr, FALSE);
+                WaitForSingleObject (hrTimer, INFINITE);
+                continue;
+            }
+#endif
+            std::this_thread::sleep_for (std::chrono::milliseconds (1));
+        }
+        e.render (l.data(), r.data(), bs);
+        const auto nextDue = start + std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (period * (double) (k + 1)));
+        if (std::chrono::steady_clock::now() > nextDue) ++misses[ph];
+        if (k % (long long) (60.0 * sr / bs) == 0) std::printf ("SEEKLOOPPROGRESS %d frames: %lld s, misses %lld/%lld\n", bs, (long long) (k * bs / sr), misses[0], misses[1]);
+    }
+    stopC = true; ctl.join();
+    const auto s = e.stats();
+    std::printf ("SEEKLOOPRESULT %d frames: %d s (loop 5 s, then loop + locate every 20 ms): misses loop %lld, seek %lld; seeks %ld, refused %ld; callback overruns %llu; cpu avg %.2f%%, cpu peak %.2f%%; late commands %llu\n",
+                 bs, seconds, misses[0], misses[1], seeks.load(), refused.load(), (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
+    printStalls ("SEEKLOOPSTALL", e);
+#ifdef _WIN32
+    if (hrTimer != nullptr) CloseHandle (hrTimer);
 #endif
 }
 
@@ -1183,13 +1841,285 @@ static void testInputTrim()
     }
 }
 
+// ---- DAW-MC2: multicore graph ------------------------------------------------------------------------------------------
+// 58 sources + 4 group buses + 2 aux returns (64 tracks, the engine maximum): pre/post sends, polarity, folder gains, inserts
+// on sources and buses, a master insert. `v` changes a few levels so a swap to the next variant is audible.
+using McInstruments = std::vector<std::shared_ptr<MonoSource>>; // DAW-MC2b: per source track, nullptr = none
+
+static GraphSpec mcGraph (int v, const McInstruments* inst = nullptr)
+{
+    GraphSpec g;
+    g.master = 0.8f;
+    for (int t = 0; t < 58; ++t)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "s%d", t);
+        std::vector<Clip> clips { sine ((t * 37) % 900, 200000, 90.0f + 23.0f * (float) t, 0.05f) };
+        if (t % 5 == 0) clips.push_back (dc (1000 + t * 11, 3000, 0.01f));
+        if (t % 7 == 3) clips.push_back (click (2000 + t * 101, 0.3f));
+        TrackSpec ts = track (id, 0.5f + 0.01f * (float) ((t + v) % 9), ((t % 11) - 5) / 6.0f, std::move (clips), t == 13);
+        if (inst != nullptr && (*inst)[(size_t) t] != nullptr) ts.instrument = (*inst)[(size_t) t];
+        if (t % 4 != 3) ts.outTo = t % 3 == 0 ? "busA" : (t % 3 == 1 ? "busB" : "busC"); // every 4th source stays on the master
+        if (t % 6 == 1) ts.sends.push_back ({ "aux1", 0.3f, false });
+        if (t % 6 == 2) ts.sends.push_back ({ "aux2", 0.25f + 0.05f * (float) v, true });
+        if (t % 9 == 4) { ts.sends.push_back ({ "aux1", 0.1f, true }); ts.sends.push_back ({ "aux2", 0.2f, false }); }
+        if (t % 8 == 5) ts.invert = true;
+        if (t % 10 == 7) ts.folderGain = 0.6f;
+        g.tracks.push_back (std::move (ts));
+    }
+    auto bus = [] (const char* id, float gain) { return track (id, gain, 0.0f, {}); };
+    auto a = bus ("busA", 0.7f); a.outTo = "busD"; a.sends.push_back ({ "aux1", 0.2f, true });
+    auto b = bus ("busB", 0.6f); b.outTo = "busD";
+    auto c = bus ("busC", 0.65f + 0.05f * (float) v);
+    auto d = bus ("busD", 0.9f); d.sends.push_back ({ "aux2", 0.15f, false });
+    g.tracks.push_back (a); g.tracks.push_back (b); g.tracks.push_back (c); g.tracks.push_back (d);
+    g.tracks.push_back (bus ("aux1", 0.5f)); g.tracks.push_back (bus ("aux2", 0.4f));
+    return g;
+}
+
+static void mcInserts (Controller& c)
+{
+    using mmdsp::FxType;
+    auto fx = [] (FxType t) { InsertSpec s; s.type = (uint8_t) t; s.mix = 1.0f; mmdsp::defaultParams (t, s.p.data()); return s; };
+    for (int t = 0; t < 58; t += 3)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "s%d", t);
+        c.setInsert (id, 0, fx (t % 2 == 0 ? FxType::Eq : FxType::Compressor));
+    }
+    c.setInsert ("busA", 0, fx (FxType::Compressor));
+    c.setInsert ("aux1", 0, fx (FxType::Reverb));
+    c.setInsert ("busD", 0, fx (FxType::Eq));
+    c.setInsert ("@master", 0, fx (FxType::Compressor));
+}
+
+// Renders the heavy fixture: a timed swap with crossfade, a fader move and a mute toggle while playing, odd block sizes.
+static Out mcRender (Engine& e, int frames)
+{
+    Controller c (e);
+    CHECK (c.setGraph (mcGraph (0)).empty(), "mc fixture accepted");
+    mcInserts (c);
+    c.play (0);
+    Out o;
+    o.l.resize ((size_t) frames);
+    o.r.resize ((size_t) frames);
+    int f = 0, k = 0;
+    while (f < frames)
+    {
+        if (k == 20) c.setGraph (mcGraph (1), (int64_t) f + 700); // sample-accurate swap inside a later block
+        if (k == 40) { ParamUpdate u; u.gain = 1.2f; c.setTrack ("s7", u); }
+        if (k == 55) { ParamUpdate u; u.mute = true; c.setTrack ("busB", u); }
+        const int n = std::min (k % 3 == 0 ? 256 : (k % 3 == 1 ? 333 : 1024), frames - f);
+        { RtGuard guard; e.render (o.l.data() + f, o.r.data() + f, n); }
+        f += n;
+        ++k;
+    }
+    return o;
+}
+
+// DAW-MC2b: the same fixture with stateful instrument sources on 12 source tracks. The timed swap keeps 11 of them (the same
+// objects in the outgoing and current graph during the crossfade: must still render once per block) and replaces one. A
+// stateful source rendered twice, or not at all, in a block changes the output.
+static Out mcRenderInstruments (Engine& e, int frames)
+{
+    McInstruments a (58), b;
+    for (int t = 2; t < 58; t += 5) a[(size_t) t] = std::make_shared<StandInVoices> (e.monoSourceOwner(), 48000.0, t);
+    b = a;
+    b[7] = std::make_shared<StandInVoices> (e.monoSourceOwner(), 48000.0, 99);
+    Controller c (e);
+    CHECK (c.setGraph (mcGraph (0, &a)).empty(), "mc instrument fixture accepted");
+    mcInserts (c);
+    c.play (0);
+    Out o;
+    o.l.resize ((size_t) frames);
+    o.r.resize ((size_t) frames);
+    int f = 0, k = 0;
+    while (f < frames)
+    {
+        if (k == 20) c.setGraph (mcGraph (1, &b), (int64_t) f + 700);
+        if (k == 40) { ParamUpdate u; u.gain = 1.2f; c.setTrack ("s7", u); }
+        const int n = std::min (k % 3 == 0 ? 256 : (k % 3 == 1 ? 333 : 1024), frames - f);
+        { RtGuard guard; e.render (o.l.data() + f, o.r.data() + f, n); }
+        f += n;
+        ++k;
+    }
+    return o;
+}
+
+static void testMulticoreInstruments()
+{
+    std::printf ("multicore: instrument sources render inside their nodes; bit-identical at 0, 1, 3 and 7 workers incl. a crossfade\n");
+    const int frames = 48000;
+    Engine e0 (true); e0.setSampleRate (48000.0);
+    const Out ref = mcRenderInstruments (e0, frames);
+    const Out plain = mcRender (e0, frames);
+    CHECK (! same (ref, plain), "instruments are audible in the fixture");
+    CHECK (e0.stats().sourceFailures == 0, "no source failures single-thread");
+    for (int w : { 1, 3, 7 })
+    {
+        Engine e (true); e.setSampleRate (48000.0);
+        CHECK (e.setWorkerHost (std::make_unique<GraphWorkers> (e, w, false)), "pool installed");
+        const long before = gAllocs.load();
+        gWorkerGuard.store (true);
+        const Out o = mcRenderInstruments (e, frames);
+        gWorkerGuard.store (false);
+        char msg[112];
+        std::snprintf (msg, sizeof msg, "%d workers: instrument fixture bit-identical to the single-thread render", w);
+        CHECK (same (o, ref), msg);
+        std::snprintf (msg, sizeof msg, "%d workers: no allocation with instruments in nodes", w);
+        CHECK (gAllocs.load() == before, msg);
+        CHECK (e.stats().sourceFailures == 0, "no source failures with workers");
+        const McStats s = e.mcStats();
+        CHECK (s.nodesWorkers > 0, "workers rendered nodes (and so instruments)");
+    }
+}
+
+static void testMulticoreParity()
+{
+    std::printf ("multicore: 64-track bus/send/insert fixture is bit-identical at 0, 1, 2, 3 and 7 workers; no allocation on any thread\n");
+    const int frames = 48000;
+    Engine e0; e0.setSampleRate (48000.0);
+    CHECK (e0.setWorkerHost (nullptr), "single-thread engine");
+    const Out ref = mcRender (e0, frames);
+    float peak = 0.0f;
+    for (float v : ref.l) peak = std::max (peak, std::fabs (v));
+    CHECK (peak > 0.05f && peak < 4.0f, "fixture is audible and finite");
+    CHECK (e0.mcStats().runs == 0, "no pool: never runs in parallel");
+    for (int w : { 1, 2, 3, 7 })
+    {
+        Engine e; e.setSampleRate (48000.0);
+        CHECK (e.setWorkerHost (std::make_unique<GraphWorkers> (e, w, false)), "pool installed");
+        CHECK (e.workerCount() == w, "worker count");
+        const long before = gAllocs.load();
+        gWorkerGuard.store (true);
+        const Out o = mcRender (e, frames);
+        gWorkerGuard.store (false);
+        char msg[96];
+        std::snprintf (msg, sizeof msg, "%d workers: bit-identical to the single-thread render", w);
+        CHECK (same (o, ref), msg);
+        std::snprintf (msg, sizeof msg, "%d workers: no allocation on the audio thread or a worker", w);
+        CHECK (gAllocs.load() == before, msg);
+        const McStats s = e.mcStats();
+        CHECK (s.runs > 0 && s.nodesAudio + s.nodesWorkers >= s.runs * 2, "parallel runs happened");
+        std::printf ("    %d workers: runs %llu, nodes audio %llu / workers %llu, worst join %.1f us\n", w,
+                     (unsigned long long) s.runs, (unsigned long long) s.nodesAudio, (unsigned long long) s.nodesWorkers,
+                     (double) s.worstJoinNs / 1000.0);
+    }
+    { // offline render with a pool equals the real-time single-thread engine on the same routed fixture
+        Engine::poolFactory.store ([] (Engine& en) -> std::unique_ptr<WorkerHost> { return std::make_unique<GraphWorkers> (en, 3, false); });
+        GraphSpec g = mcGraph (0);
+        OfflineSpec os; os.sampleRate = 48000; os.start = 0; os.length = 9600; os.bitDepth = 32;
+        OfflineRender off;
+        ClipStore store;
+        CHECK (off.begin (g, &store, os).empty(), "offline render with a pool starts");
+        std::vector<uint8_t> bytes;
+        while (! off.done()) if (off.pull (9600, bytes) <= 0) break;
+        off.end();
+        Engine::poolFactory.store (nullptr);
+        Engine es; es.setSampleRate (48000.0);
+        Controller cs (es);
+        cs.setGraph (g);
+        cs.play (0);
+        const Out rt = renderAll (es, 9600, 256);
+        bool exact = bytes.size() == (size_t) 9600 * 8;
+        for (int i = 0; exact && i < 9600; ++i)
+        {
+            float l, r;
+            std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+            std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+            if (l != rt.l[(size_t) i] || r != rt.r[(size_t) i]) exact = false;
+        }
+        CHECK (exact, "offline render with 3 workers equals the single-thread real-time engine");
+    }
+}
+
+// A host whose wake() does nothing: two "chaos" threads call mcWork at random moments instead, so workers arrive late, early,
+// during swaps and after graphs were freed. Output must still equal the single-thread render, and nothing may crash.
+struct ChaosHost final : WorkerHost
+{
+    int count() const noexcept override { return 2; }
+    void wake() noexcept override {}
+};
+
+static void testMulticoreLateWorkers()
+{
+    std::printf ("multicore: workers that wake late or at random never change the output\n");
+    const int frames = 24000;
+    Engine e0; e0.setSampleRate (48000.0);
+    const Out ref = mcRender (e0, frames);
+    Engine e; e.setSampleRate (48000.0);
+    CHECK (e.setWorkerHost (std::make_unique<ChaosHost>()), "chaos host installed");
+    std::atomic<bool> stop { false };
+    auto chaos = [&] (int p) {
+        uint32_t x = 0x9e3779b9u * (uint32_t) p;
+        while (! stop.load())
+        {
+            e.mcWork (p);
+            x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+            if ((x & 7u) == 0) std::this_thread::yield();
+        }
+    };
+    std::thread t1 (chaos, 1), t2 (chaos, 2);
+    const Out o = mcRender (e, frames);
+    stop.store (true);
+    t1.join();
+    t2.join();
+    CHECK (same (o, ref), "random/late workers: bit-identical to the single-thread render");
+    const McStats s = e.mcStats();
+    CHECK (s.nodesWorkers > 0, "the random workers did render nodes");
+    std::printf ("    runs %llu, nodes audio %llu / workers %llu\n", (unsigned long long) s.runs, (unsigned long long) s.nodesAudio,
+                 (unsigned long long) s.nodesWorkers);
+    // A pool cannot be swapped while driven.
+    e.setDriven (true);
+    CHECK (! e.setWorkerHost (nullptr), "pool change refused while driven");
+    e.setDriven (false);
+    CHECK (e.setWorkerHost (nullptr) && e.workerCount() == 0, "pool removed while not driven");
+}
+
+static Engine::PoolFactory gSuiteFactory (int w)
+{
+    static int workers = 0;
+    workers = w;
+    if (w <= 0) return nullptr;
+    return [] (Engine& en) -> std::unique_ptr<WorkerHost> { return std::make_unique<GraphWorkers> (en, workers, false); };
+}
+
 int main (int argc, char** argv)
 {
-    if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2])); return 0; }
+    gMainThread = std::this_thread::get_id();
+    // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
+    std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: long soaks show progress, a crash still shows how far the run got
+    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0`, `loudness` (soak/soakbuf only).
+    bool rtSetup = true;
+    while (argc >= 3)
+    {
+        const std::string last = argv[argc - 1];
+        if (last == "noprio") rtSetup = false;
+        else if (last.rfind ("spin", 0) == 0 && last.size() > 4) gSpinUs = std::atol (last.c_str() + 4);
+        else if (last == "pacer=event") gEventPacer = true;
+        else if (last == "gaps") gGaps = true;
+        else if (last == "loudness") gLoudness = true;
+        else if (last == "affinity=last") gAffinity = "last";
+        else if (last == "affinity=not0") gAffinity = "not0";
+        else if (last.rfind ("workers=", 0) == 0) gSoakWorkers = std::clamp (std::atoi (last.c_str() + 8), 0, kMaxWorkers);
+        else break;
+        --argc;
+    }
+    if (argc >= 5 && std::string (argv[1]) == "tracksbuf") { tracksSoak (std::atoi (argv[2]), std::atoi (argv[3]), std::atoi (argv[4]), rtSetup); return 0; }
+    if (argc >= 4 && std::string (argv[1]) == "seekloop") { seekLoopSoak (std::atoi (argv[2]), std::atoi (argv[3]), rtSetup); return 0; }
+    if (argc >= 4 && std::string (argv[1]) == "soakbuf") { soak (std::atoi (argv[2]), false, std::atoi (argv[3]), rtSetup); return 0; }
+    if (argc >= 3 && std::string (argv[1]) == "soak") { soak (std::atoi (argv[2]), argc >= 4 && std::string (argv[3]) == "legacy", 0, rtSetup); return 0; }
 #ifdef _WIN32
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
 #endif
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: a crash still shows how far the run got
+    testMulticoreParity();
+    testMulticoreInstruments();
+    testMulticoreLateWorkers();
+    // DAW-MC2: every fixture below runs single-threaded, then with 1 and 3 graph workers in every engine (offline renders too):
+    // the bit-exact references must hold at any worker count.
+    for (int workers : { 0, 1, 3 })
+    {
+    std::printf ("==== engine graph workers: %d ====\n", workers);
+    Engine::poolFactory.store (gSuiteFactory (workers));
     testBlockIndependence();
     testSampleAccurate();
     testSwapContinuity();
@@ -1197,6 +2127,7 @@ int main (int argc, char** argv)
     testGraphRejected();
     testOverrunCounter();
     testNoAllocation();
+    testStallRecorder();
     testStopSupersedesFuturePlay();
     testClockSnap();
     testRouting();
@@ -1213,6 +2144,8 @@ int main (int argc, char** argv)
     testTrackMeters();
     testInputTrim();
     testMetronomeClicks();
+    }
+    Engine::poolFactory.store (nullptr);
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

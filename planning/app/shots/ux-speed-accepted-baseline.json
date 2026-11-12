@@ -1,0 +1,13 @@
+{
+  "measuredAt": "2026-11-10T12:00:15.665Z",
+  "cache": "warm OS cache; new Electron process each run",
+  "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+  "viewport": { "width": 1440, "height": 900 },
+  "runs": [
+    { "run": 1, "homeMs": 860, "openMs": 185 },
+    { "run": 2, "homeMs": 886, "openMs": 184 },
+    { "run": 3, "homeMs": 829, "openMs": 190 }
+  ],
+  "metrics": { "ux.homeProcessColdWarmCacheMs": 886, "ux.projectOpenMs": 190 },
+  "note": "Accepted baseline retained from successful harness output before the final helper-injection verification rerun; latest run is ux-speed-baseline.json."
+}

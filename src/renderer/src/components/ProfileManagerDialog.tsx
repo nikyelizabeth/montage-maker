@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
-import { defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
+import { ACCOUNT_SETTINGS_CHANGED, defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
 import { PRIVACY_KEYS, PRIVACY_LABELS, shownOption, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
 
@@ -147,7 +147,11 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
     )
   } else if (mode.k === 'accounts') {
     submitLabel = 'Save'
-    submit = () => run(async () => window.api.profiles.setAccountSettings(draft, auth), 'Saved. The profile picker shows the change the next time it opens.')
+    submit = () => run(async () => {
+      const r = await window.api.profiles.setAccountSettings(draft, auth)
+      if (r.ok) window.dispatchEvent(new Event(ACCOUNT_SETTINGS_CHANGED))
+      return r
+    }, 'Saved. The profile picker shows the change the next time it opens.')
     body = (
       <>
         <h3>New accounts and Guest</h3>

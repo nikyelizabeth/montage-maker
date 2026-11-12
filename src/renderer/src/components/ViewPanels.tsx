@@ -4,12 +4,16 @@ import { montageTimeline } from '../../../shared/montage/generate'
 import { shuffle } from '../../../shared/timeline'
 import { PANEL_SECTIONS, windowKey, type PanelId } from '../../../shared/workspace'
 import type { Project } from '../../../shared/types'
+import { readMusic } from '../../../shared/music/model'
+import { FLAGS } from '../../../shared/startup'
+import { useTrackCommands } from './music/useTrackCommands'
 import { editAudio, editMedia, editPanel, editRender } from '../store/renderEdits'
 import { uiCmd, uiSet, useUi } from '../store/viewUi'
 import { useShared } from '../store/viewReplica'
 import { AudioPanel } from './AudioPanel'
 import { InspectorShell } from './InspectorShell'
 import { JobsPanel } from './JobsPanel'
+import { HistoryPanel } from './HistoryPanel'
 import { MediaLibrary } from './MediaLibrary'
 import { MixerPanel } from './MixerPanel'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
@@ -90,7 +94,8 @@ function DetachedInspector({ ctx, ids }: { ctx: MontageCtx; ids: readonly string
   const ui = useUi()
   const defs = montageSections(ctx, true)
   useEffect(() => setInspectorKind(ui.kind), [ui.kind])
-  return <InspectorShell defs={defs} ids={ids} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
+  // Pop-out Properties from Video / Music Video: same Montage | Selection switcher (studio remembered as video by default).
+  return <InspectorShell defs={defs} ids={ids} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} studio="video" />
 }
 
 /** A panel with sections (Properties, Library), or one section of it on its own. */
@@ -129,8 +134,21 @@ const TITLES: Record<string, string> = {
   'properties:notes': 'Notes'
 }
 
+/**
+ * The Mixer in a window of its own. When the project has a song with tracks (Music Video), the window shows the same
+ * `music/Mixer` strips as the docked full mixer (MixerPanel `combined`); the editor's workspace is not mounted here, so the
+ * track commands (Add group / Add return) are bound for this window.
+ */
 export function MixerBody(): React.JSX.Element {
-  return <MixerPanel windowed />
+  const shared = useShared()
+  const music = shared?.project.music
+  const song = useMemo(() => {
+    if (!FLAGS.musicStudio) return null
+    const read = readMusic(music)
+    return read.status === 'ok' && read.section.tracks.length > 0 ? read.section : null
+  }, [music])
+  useTrackCommands(song)
+  return <MixerPanel windowed combined={!!song} />
 }
 
 export function JobsBody(): React.JSX.Element | null {
@@ -147,4 +165,9 @@ export function JobsBody(): React.JSX.Element | null {
       onOpenSplit={(file) => uiCmd('openSplit', file, true)}
     />
   )
+}
+
+/** Edit History in its own window (E7); jumps go to the editor as intents. */
+export function HistoryBody(): React.JSX.Element {
+  return <HistoryPanel windowed />
 }

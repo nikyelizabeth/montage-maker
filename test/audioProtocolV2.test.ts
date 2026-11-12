@@ -19,14 +19,40 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 7)
+  assert.equal(PROTOCOL_VERSION, 15) // 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
   assert.equal(negotiateVersion(4), 4)
   assert.equal(negotiateVersion(6), 6)
   assert.equal(negotiateVersion(7), 7)
-  assert.equal(negotiateVersion(8), 7)
+  assert.equal(negotiateVersion(8), 8)
+  assert.equal(negotiateVersion(9), 9)
+  assert.equal(negotiateVersion(10), 10)
+  assert.equal(negotiateVersion(11), 11)
+  assert.equal(negotiateVersion(12), 12)
+  assert.equal(negotiateVersion(13), 13)
+  assert.equal(negotiateVersion(14), 14)
+  assert.equal(negotiateVersion(15), 15)
+  assert.equal(negotiateVersion(16), 15)
+  // DAW-MC2 (v12): setEngineWorkers {workers: 0..15}
+  assert.equal(requiredVersion('setEngineWorkers'), 12)
+  assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: 0 }).ok, true)
+  assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: 15 }).ok, true)
+  for (const w of [-1, 16, 2.5, '3', null]) assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: w }).ok, false)
+  assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1 }).ok, false)
+  assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: 2, auto: true }).ok, false)
+  // DAW-ASIO2c (v10): measureRoundTrip (optional read offset) and the null device's simulated loopback cable.
+  assert.equal(requiredVersion('measureRoundTrip'), 10)
+  assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1 }).ok, true)
+  assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1, offset: 8000 }).ok, true)
+  assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1, offset: -1 }).ok, false)
+  assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1, frames: 5 }).ok, false)
+  assert.equal(validateRequest({ type: 'openNullDevice', id: 1, sampleRate: 48000, bufferFrames: 256, manual: true, loopbackDelayFrames: 37 }).ok, true)
+  assert.equal(validateRequest({ type: 'openNullDevice', id: 1, sampleRate: 48000, bufferFrames: 256, loopbackDelayFrames: 5000 }).ok, false)
+  assert.equal(validateRequest({ type: 'openDevice', id: 1, backend: 'asio', outputId: 'X', sampleRate: 48000, bufferFrames: 256, outputChannelStart: 2 }).ok, true)
+  assert.equal(validateRequest({ type: 'openDevice', id: 1, backend: 'asio', outputId: 'X', sampleRate: 48000, bufferFrames: 256, outputChannelStart: 3 }).ok, false)
+  assert.equal(validateRequest({ type: 'openDevice', id: 1, backend: 'wasapi-shared', outputId: 'X', sampleRate: 48000, bufferFrames: 256, outputChannelStart: 2 }).ok, false)
   for (const t of ['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead']) assert.equal(requiredVersion(t), 5)
   assert.equal(negotiateVersion(7, 2), 2) // a v2 service
   for (const t of ['renderPull', 'renderCancel', 'captureStart', 'captureRead']) assert.equal(requiredVersion(t), 4)

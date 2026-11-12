@@ -7,8 +7,12 @@ import { cleanAudio, type AudioQuality } from './audioQuality'
 import { alternateRef, tolerantPlaylist, type CompatRules, type FailureCode } from './extractCompat'
 import type { OutputQuality } from './perf'
 import type { LibraryOutputChoice } from './jobs'
+import type { OutputTarget } from './outputTarget'
 import type { MediaKind } from './pageMedia'
+import type { BrowserDownloadPrefs } from './types'
 import { redactUrl } from './redactUrl'
+
+export type { BrowserDownloadPrefs }
 
 export const MAX_FILE_BYTES = 40 * 1024 ** 3
 export const MAX_PLAYLIST_BYTES = 2 * 1024 * 1024
@@ -520,6 +524,69 @@ export interface FormatMemory {
   format: string
   quality: OutputQuality
   maxSize: number | null
+}
+
+/**
+ * Per-profile remembered Browser download / Extract & Convert options (UiPrefs.browserDownload).
+ * First use / absent key: Library on, Downloads folder off. Once the user changes them, the saved
+ * values stick across dialogs, pages and restarts. Format/quality/maxSize stay even when the current
+ * media type does not show those controls.
+ */
+/** New-profile / never-changed defaults (owner 2026-11-10): Library selected, Downloads off. */
+export const DEFAULT_BROWSER_DOWNLOAD: BrowserDownloadPrefs = { keepFile: false, library: true, folderId: null }
+
+/** Clean a saved prefs object; undefined when absent or corrupt so callers apply DEFAULT_BROWSER_DOWNLOAD. */
+export function cleanBrowserDownload(raw: unknown): BrowserDownloadPrefs | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const o = raw as Record<string, unknown>
+  if (typeof o['keepFile'] !== 'boolean' || typeof o['library'] !== 'boolean') return undefined
+  const folderId = typeof o['folderId'] === 'string' ? o['folderId'].slice(0, 80) : null
+  const q = o['quality']
+  const s = o['maxSize']
+  return {
+    keepFile: o['keepFile'],
+    library: o['library'],
+    folderId,
+    ...(typeof o['format'] === 'string' && o['format'] ? { format: o['format'].slice(0, 40) } : {}),
+    ...(q === 'high' || q === 'standard' || q === 'small' ? { quality: q } : {}),
+    ...(s === null || (typeof s === 'number' && Number.isFinite(s) && s >= 16 && s <= 16384) ? { maxSize: s === null ? null : Math.round(s) } : {})
+  }
+}
+
+/** Absent or corrupt → new defaults; a prior explicit save is kept as-is. */
+export function resolvedBrowserDownload(raw: unknown): BrowserDownloadPrefs {
+  return cleanBrowserDownload(raw) ?? { ...DEFAULT_BROWSER_DOWNLOAD }
+}
+
+export function targetFromDownloadPrefs(p: BrowserDownloadPrefs): OutputTarget {
+  return { keepFile: p.keepFile, library: p.library, folderId: p.folderId }
+}
+
+/** Options object for mediaPick / silent download (library omitted when not selected). */
+export function extractOptionsFromDownloadPrefs(p: BrowserDownloadPrefs): { keepFile: boolean; library: { folderId: string | null } | null } {
+  return { keepFile: p.keepFile, library: p.library ? { folderId: p.folderId } : null }
+}
+
+/** Merge a destination choice into remembered prefs without wiping format/quality when those controls are hidden. */
+export function downloadPrefsFromTarget(t: OutputTarget, prev?: BrowserDownloadPrefs): BrowserDownloadPrefs {
+  return {
+    keepFile: t.keepFile,
+    library: t.library,
+    folderId: t.folderId,
+    ...(prev?.format !== undefined ? { format: prev.format } : {}),
+    ...(prev?.quality !== undefined ? { quality: prev.quality } : {}),
+    ...(prev && 'maxSize' in prev ? { maxSize: prev.maxSize ?? null } : {})
+  }
+}
+
+/**
+ * Persist format memory after Start. When the saved format does not apply to this media and the user
+ * did not change the format control, keep the saved format (do not replace it with the display fallback).
+ */
+export function mergeFormatMemory(prev: BrowserDownloadPrefs, mem: FormatMemory, formatTouched: boolean, available: readonly FormatChoice[]): BrowserDownloadPrefs {
+  const offered = available.some((f) => f.id === prev.format)
+  const format = formatTouched || !prev.format || offered ? mem.format : prev.format
+  return { ...prev, format, quality: mem.quality, maxSize: mem.maxSize }
 }
 
 /** Reads the remembered choice (stored text or object, so anything can be in it); a format this item does not offer falls back to the first real conversion on offer. */

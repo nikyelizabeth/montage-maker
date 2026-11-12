@@ -7,7 +7,7 @@ import { currentBudget, setPerformance } from './performance'
 import { getDataKey, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_CONVERT, type ConvertSettings } from '../shared/convert'
-import { exportFormat } from '../shared/exportFormats'
+import { exportFormat, resolveExportFormatId } from '../shared/exportFormats'
 import { cleanAudio } from '../shared/audioQuality'
 import { DEFAULT_PERFORMANCE, qualityFromCrf, type PerformanceSettings } from '../shared/perf'
 import { DEFAULT_AUTO_LOCK } from '../shared/library'
@@ -15,6 +15,7 @@ import { draftFrom, initialSetup, normalizeSetup, ZOOMS } from '../shared/setup'
 import { normalizeBackground } from '../shared/background'
 import { indexingForDisk, normalizeAi, normalizeIndexing } from '../shared/ai'
 import { cleanTooltips } from '../shared/help'
+import { cleanFirstUse } from '../shared/firstUseTips'
 import { cleanAppearance } from '../shared/appearance'
 import { normalizeRecentMeta } from '../shared/recentMeta'
 import { normalizeMediaOrder } from '../shared/mediaOrder'
@@ -24,6 +25,10 @@ import { parseStartupPref } from '../shared/startup'
 import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
 import { normalizeInspector } from '../shared/inspector'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
+import { normalizeKnownLibraries } from '../shared/knownLibraries'
+import { parseKeymapState } from '../shared/keymap'
+import { cleanBrowserDownload } from '../shared/extract'
+import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLock } from '../shared/lockOpenProjectsWhenAppLocks'
 import {
   DEFAULT_ADVANCED_LAYOUT,
   DEFAULT_LIBRARY_PREFS,
@@ -43,7 +48,9 @@ export function defaultSettings(): AppSettings {
     taskConcurrency: 2,
     convertPresets: [],
     convert: { ...DEFAULT_CONVERT },
-    performance: { ...DEFAULT_PERFORMANCE }
+    performance: { ...DEFAULT_PERFORMANCE },
+    // Default ON: new profiles lock open protected projects when the app locks.
+    lockOpenProjectsWhenAppLocks: true
   }
 }
 
@@ -52,6 +59,9 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
   const last = saved?.mode === 'advanced' ? 'advanced' : 'quick'
   const recent = Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent]
   const recentMeta = normalizeRecentMeta(saved?.recentMeta, recent)
+  const keymap = parseKeymapState(saved?.keymap)
+  // Absent / corrupt → omitted so callers apply DEFAULT_BROWSER_DOWNLOAD (Library on, Downloads off).
+  const browserDownload = cleanBrowserDownload(saved?.browserDownload)
   return {
     mode: startMode === 'last' ? last : startMode,
     startMode,
@@ -68,8 +78,11 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(saved?.motion === 'reduce' || saved?.motion === 'full' || saved?.motion === 'system' ? { motion: saved.motion } : {}),
     ...(saved?.appearance && typeof saved.appearance === 'object' ? { appearance: cleanAppearance(saved.appearance) } : {}),
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
+    ...(cleanFirstUse(saved?.firstUse) ? { firstUse: cleanFirstUse(saved?.firstUse) } : {}),
     ...(saved?.inspector ? { inspector: normalizeInspector(saved.inspector) } : {}),
     ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
+    ...(saved?.homeHoverPreview === 'on' || saved?.homeHoverPreview === 'off' ? { homeHoverPreview: saved.homeHoverPreview } : {}),
+    ...(saved?.showBrowserPreviewsWhileLocked === true ? { showBrowserPreviewsWhileLocked: true } : {}),
     ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),
     ...(typeof saved?.maxMonitors === 'number' ? { maxMonitors: clampMaxMonitors(saved.maxMonitors) } : {}),
     ...(parseToolbarPrefs(saved?.toolbar) ? { toolbar: parseToolbarPrefs(saved?.toolbar) } : {}),
@@ -85,7 +98,10 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
             ...(typeof saved.window.restoreFullscreen === 'boolean' ? { restoreFullscreen: saved.window.restoreFullscreen } : {})
           }
         }
-      : {})
+      : {}),
+    // Corrupt / wrong-version maps are refused (omitted); default Mirage applies.
+    ...(keymap ? { keymap } : {}),
+    ...(browserDownload ? { browserDownload } : {})
   }
 }
 
@@ -163,14 +179,18 @@ export async function loadSettings(): Promise<AppSettings | null> {
           .map((p) => ({
             id: String(p.id),
             name: p.name.slice(0, 80),
-            format: exportFormat(p.format).id,
+            format: resolveExportFormatId(p.format).id,
             quality: p.quality === 'high' || p.quality === 'small' ? p.quality : 'standard',
             resolution: p.resolution,
             fps: Number(p.fps) || 30,
-            ...(p.audio ? { audio: cleanAudio(exportFormat(p.format).container, p.audio) } : {})
+            ...(p.audio ? { audio: cleanAudio(exportFormat(resolveExportFormatId(p.format).id).container, p.audio) } : {})
           }))
       : [],
     ...(typeof saved.libraryDir === 'string' && saved.libraryDir ? { libraryDir: saved.libraryDir } : { libraryDir: undefined }),
+    knownLibraries: normalizeKnownLibraries(
+      saved.knownLibraries,
+      typeof saved.libraryDir === 'string' && saved.libraryDir ? saved.libraryDir : undefined
+    ),
     // Saved as a boolean by versions before the AI work (true/false), or as 'off' | 'basic' | 'smart'.
     indexing: normalizeIndexing(saved.indexing),
     indexProtected: typeof saved.indexProtected === 'boolean' ? saved.indexProtected : undefined,
@@ -179,6 +199,8 @@ export async function loadSettings(): Promise<AppSettings | null> {
     preparation: ['basic', 'balanced', 'editing', 'pause'].includes(saved.preparation as string) ? saved.preparation : undefined,
     folders: normalizeFolders(saved.folders),
     protectNewProjects: saved.protectNewProjects === true ? true : undefined,
+    // Absent on existing profiles → ON (migration). Only explicit false stays off.
+    lockOpenProjectsWhenAppLocks: lockProjectsOnAppLock(saved.lockOpenProjectsWhenAppLocks),
     exportCollision: saved.exportCollision === 'replace' ? 'replace' : undefined,
     background: normalizeBackground(saved.background, isEncrypted())
   }

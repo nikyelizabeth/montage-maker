@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
 import { readSource } from './helpers/source'
 import path from 'node:path'
-import { addBookmark, bookmarkMessage, bookmarkOutcome, MAX_BOOKMARKS, barBookmarks, barFit, barVisible, checkUrl, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
+import { addBookmark, bookmarkMessage, bookmarkOutcome, MAX_BOOKMARKS, barBookmarks, barFit, barVisible, checkUrl, ensureBarChips, listOnlyBookmarks, moveOnBar, normalizeData, normalizePrefs, setOnBar, updateBookmark, type Bookmark } from '../src/shared/browser'
 import { buildMenu, entryLabel, menuTarget, type MenuId, type MenuInput } from '../src/shared/browserMenu'
 import { itemFromAddress, kindOfAddress } from '../src/shared/pageMedia'
 
@@ -25,22 +25,24 @@ const entry = (i: Partial<MenuInput>, id: MenuId) => buildMenu({ ...base, ...i }
 
 test('no target: page items and the standard items only', () => {
   assert.equal(menuTarget(base), 'none')
-  assert.deepEqual(ids({}), ['page:home', 'page:bm-bar', 'page:bm-list', 'back', 'forward', 'reload', 'page:tabwindow', 'copy', 'selectAll'])
+  assert.deepEqual(ids({}), ['page:home', 'page:bm-bar', 'page:bm-list', 'page:add-home', 'back', 'forward', 'reload', 'page:tabwindow', 'copy', 'selectAll'])
   assert.equal(entry({}, 'back')?.enabled, true)
   assert.equal(entry({}, 'forward')?.enabled, false)
   assert.equal(entry({}, 'copy')?.enabled, false)
+  assert.equal(entry({}, 'page:add-home')?.label, 'Add to Home')
 })
 
 test('link: open, download, copy, home page and the two bookmark choices', () => {
   const m = ids({ linkUrl: 'https://example.com/a.html' })
   assert.equal(menuTarget({ ...base, linkUrl: 'https://example.com/a.html' }), 'link')
-  for (const id of ['link:newtab', 'link:newwindow', 'link:download', 'link:copy', 'link:home', 'link:bm-bar', 'link:bm-list'] as MenuId[]) assert.ok(m.includes(id), id)
+  for (const id of ['link:newtab', 'link:newwindow', 'link:download', 'link:copy', 'link:home', 'link:bm-bar', 'link:bm-list', 'link:add-home'] as MenuId[]) assert.ok(m.includes(id), id)
   assert.ok(!m.includes('page:home'))
   // A page is not a file: the download item is there but disabled with a reason; a media file enables it.
   const page = entry({ linkUrl: 'https://example.com/a.html' }, 'link:download')!
   assert.equal(page.enabled, false)
   assert.match(entryLabel(page), /Only video, audio and image files/)
   assert.equal(entry({ linkUrl: 'https://example.com/clip.mp4' }, 'link:download')?.enabled, true)
+  assert.equal(entry({ linkUrl: 'https://example.com/a.html' }, 'link:add-home')?.label, 'Add link to Home')
 })
 
 test('non-web links get no link items', () => {
@@ -123,7 +125,7 @@ test('addresses are judged by extension and built into list entries', () => {
 
 const bm = (id: string, showOnBar: boolean): Bookmark => ({ id, title: id, url: `https://${id}.example.com/`, folder: null, showOnBar })
 
-test('older bookmarks load as not on the bar; the flag is kept', () => {
+test('older mixed bookmarks keep their bar flags; all-list-only sets are promoted to chips', () => {
   const d = normalizeData({
     bookmarks: [
       { id: 'a', title: 'A', url: 'https://a.com/' },
@@ -133,7 +135,24 @@ test('older bookmarks load as not on the bar; the flag is kept', () => {
   })
   assert.deepEqual(d.bookmarks.map((b) => b.showOnBar), [false, true, false])
   assert.equal(barVisible(d.prefs.showBar, d.bookmarks), true)
-  assert.equal(barVisible(true, normalizeData({ bookmarks: [{ id: 'a', title: 'A', url: 'https://a.com/' }] }).bookmarks), false)
+  // Owner 2026-11-08: the bar shows whenever there is a bookmark, even one that is only in the list (it is in "All bookmarks").
+  const onlyList = normalizeData({ bookmarks: [{ id: 'a', title: 'A', url: 'https://a.com/' }] }).bookmarks
+  assert.equal(barVisible(true, onlyList), true)
+  // Owner 2026-11-10: a profile with only list-only bookmarks still gets chips on the bar.
+  assert.equal(onlyList[0]?.showOnBar, true)
+  assert.deepEqual(listOnlyBookmarks(d.bookmarks).map((b) => b.id), ['a', 'c'])
+})
+
+test('the star puts a new bookmark on the bar; the bar has an "All bookmarks" menu for the rest', () => {
+  const src = readSource(new URL('../src/main/browser.ts', import.meta.url))
+  assert.match(src, /case 'bookmark':[\s\S]{0,500}showOnBar: true/)
+  const bar = readSource(new URL('../src/renderer/src/components/BookmarksBar.tsx', import.meta.url))
+  assert.match(bar, /data-testid="bookmarks-bar-all"/)
+  assert.match(bar, /bookmarks\.length > 0/)
+  assert.match(bar, /ctrlKey|\.metaKey/)
+  assert.match(bar, /onAuxClick/)
+  const cmds = readSource(new URL('../src/shared/commands.ts', import.meta.url))
+  assert.match(cmds, /'browser\.bookmarksBar', 'Show bookmarks bar'[\s\S]{0,200}shortcut: 'Mod\+Shift\+B'/)
 })
 
 test('showBar preference defaults to on and the bar is hidden when empty or switched off', () => {
@@ -150,8 +169,27 @@ test('adding with a bar choice; the same address only changes its bar setting', 
   assert.equal(l.length, 1)
   assert.equal(l[0]?.showOnBar, false)
   l = addBookmark(l, { id: '3', title: 'Two', url: 'https://two.com/' }, [])
-  assert.equal(l[1]?.showOnBar, false)
-  assert.equal(addBookmark(l, { id: '4', title: 'x', url: 'javascript:1', showOnBar: true }, []).length, 2)
+  // Owner 2026-11-10: omit showOnBar → on the bar by default (chips, not only All bookmarks).
+  assert.equal(l[1]?.showOnBar, true)
+  l = addBookmark(l, { id: '5', title: 'List', url: 'https://list.com/', showOnBar: false }, [])
+  assert.equal(l[2]?.showOnBar, false)
+  assert.equal(addBookmark(l, { id: '4', title: 'x', url: 'javascript:1', showOnBar: true }, []).length, 3)
+})
+
+test('ensureBarChips promotes an all-list-only set; mixed lists stay mixed', () => {
+  const none = [bm('a', false), bm('b', false)]
+  assert.deepEqual(ensureBarChips(none).map((b) => b.showOnBar), [true, true])
+  const mixed = [bm('a', true), bm('b', false)]
+  assert.deepEqual(ensureBarChips(mixed).map((b) => [b.id, b.showOnBar]), [['a', true], ['b', false]])
+  assert.deepEqual(barBookmarks(ensureBarChips(none)).map((b) => b.id), ['a', 'b'])
+  const loaded = normalizeData({
+    bookmarks: [
+      { id: 'x', title: 'X', url: 'https://x.example/' },
+      { id: 'y', title: 'Y', url: 'https://y.example/' }
+    ]
+  })
+  assert.deepEqual(barBookmarks(loaded.bookmarks).map((b) => b.id), ['x', 'y'])
+  assert.equal(listOnlyBookmarks(loaded.bookmarks).length, 0)
 })
 
 test('the menu reports what really happened: added, moved on the bar, already there, limit, invalid', () => {

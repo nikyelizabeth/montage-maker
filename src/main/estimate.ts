@@ -25,6 +25,7 @@ import {
   dominantBasis,
   ESTIMATE_PIPELINE,
   ESTIMATE_RATES,
+  exportStrategy,
   factorFor,
   fileSize,
   fixedSeconds,
@@ -33,7 +34,8 @@ import {
   partKeyframeFactor,
   priorVideoBytes,
   SEG_KINDS,
-  SEGMENT_BYTES_PER_MPF,
+  segBytesKey,
+  segmentBytesPerMpf,
   sizeKey,
   volumeNeeds,
   type BatchEstimate,
@@ -45,11 +47,14 @@ import {
   type Range,
   type Role,
   type SpaceItem,
-  type Volume
+  type Volume,
+  versionRows
 } from '../shared/estimate'
+import { parseResolution } from '../shared/montage/layouts'
 import { audioSummary } from '../shared/audioQuality'
 import { exportAudio, exportRange, formatEncoderLabel, formatOf, hdrOf, panelProject, qualityDetail, type ExportRequest, type PanelFile } from '../shared/exportFormats'
-import type { RenderPart } from '../shared/jobs'
+import type { RenderPart, RenderVersion } from '../shared/jobs'
+import { cleanJ2k, j2kSizeRatio, scaleJ2kSize } from '../shared/jpeg2000'
 import { hardwareKey, type BenchmarkResult, type Budget, type OutputQuality } from '../shared/perf'
 import type { Project } from '../shared/types'
 
@@ -129,6 +134,12 @@ async function addRecords(list: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg'
  * against what the built-in rates predicted for the same workload, plus file and segment sizes.
  * Stages that switched encoder part-way are left out; very short stages say little and are skipped.
  */
+/** Prior bytes of the batch's newly prepared segments, for this build profile (public-safe: FFV1 sizes). */
+function freshSegmentBytes(w: BatchWorkload): number {
+  const per = segmentBytesPerMpf()
+  return SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * per[k], 0)
+}
+
 export async function recordStats(stats: BatchStats, plan: Budget, source: PerfRecord['source'] = 'export', ref?: string): Promise<void> {
   const w = stats.workload
   const records: Omit<PerfRecord, 'at' | 'cpu' | 'gpu' | 'ffmpeg' | 'pipeline'>[] = []
@@ -143,8 +154,8 @@ export async function recordStats(stats: BatchStats, plan: Budget, source: PerfR
   }
   const video = stats.outputBytes - (w.audio.mode === 'none' ? 0 : (audioBps(w) * (w.outFrames / w.fps)) / 8)
   if (w.video !== 'prores' && video > 0 && !stats.fellBack.includes('compose') && w.outFrames >= w.fps) records.push({ ...tag, key: sizeKey(w), prior: priorVideoBytes(w), actual: video / partKeyframeFactor(w).mid })
-  const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
-  if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ ...tag, key: `segbytes|${w.segEncoder}`, prior: fresh, actual: stats.segmentBytes })
+  const fresh = freshSegmentBytes(w)
+  if (fresh > 1e6 && stats.segmentBytes > 0 && !stats.fellBack.includes('prepare')) records.push({ ...tag, key: segBytesKey(w.segEncoder), prior: fresh, actual: stats.segmentBytes })
   await addRecords(records)
 }
 
@@ -255,6 +266,8 @@ export interface SnapshotBatch {
   out?: string
   panel?: PanelFile
   parts?: RenderPart[]
+  /** More versions of this picture, written with the main file (3514nbb). */
+  versions?: RenderVersion[]
 }
 
 export interface ExportSnapshot {
@@ -290,6 +303,12 @@ const yieldNow = (): Promise<void> => new Promise((r) => setImmediate(r))
  * event loop and stop as soon as `signal` aborts (a newer estimate replaced this one). Nothing is
  * decoded: file details come from stat (reused for a minute) and the metadata cache.
  */
+/** Output size of one video; a JPEG 2000 master scales the picture part by the request's quality and bit depth. */
+function batchFileSize(w: BatchWorkload, sizeF: ReturnType<typeof factorFor>, request: ExportSnapshot['request']): ReturnType<typeof fileSize> {
+  const base = fileSize(w, sizeF)
+  return w.video === 'jpeg2000' ? scaleJ2kSize(base, j2kSizeRatio(cleanJ2k(request?.j2k))) : base
+}
+
 export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal, ahead: QueueAhead | null = null): Promise<ExportEstimate> {
   const t0 = Date.now()
   const { project } = snap
@@ -342,9 +361,9 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     const { time, stages } = batchTime(w, machine, records, env)
     const usesGpu = w.finalEncoder !== 'x264'
     const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), usesGpu)
-    const size = fileSize(w, sizeF)
-    const segPrior = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
-    const segF = factorFor(records, env, `segbytes|${w.segEncoder}`, segPrior, w.segEncoder !== 'x264')
+    // JPEG 2000 master (3514mb1a): the prior is 12-bit lossless; the request's quality and bit depth scale the picture part.
+    const size = batchFileSize(w, sizeF, snap.request)
+    const segF = factorFor(records, env, segBytesKey(w.segEncoder), freshSegmentBytes(w), w.segEncoder !== 'x264')
     spaceItems.push(batchSpace(w, size, segF, sizeF))
     const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)
     batches.push({
@@ -353,8 +372,18 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
       stages,
       size,
       segments: { total: w.segments.total, cached: w.segments.cached, shared: w.segments.shared, fresh },
-      composites: { total: w.compose.composites, cached: w.compose.cached }
+      composites: { total: w.compose.composites, cached: w.compose.cached },
+      ...exportStrategy(w)
     })
+  }
+  // Versions of the first video (3514nbb): one row each, after it; their files count on the output drive.
+  const versions = snap.batches[0]?.versions ?? []
+  if (versions.length && batches[0]) {
+    const [W, H] = parseResolution(project.render.resolution)
+    const v = versionRows(batches[0], versions.map((x) => x.variant), W, H, getHardware().freeRamBytes / 1048576, finalEnc.encoder.kind !== 'x264')
+    batches[0] = v.main
+    batches.push(...v.rows)
+    for (const r of v.rows) spaceItems.push([{ role: 'output', label: r.label, bytes: { low: r.size.low, mid: r.size.mid, high: r.size.high } }])
   }
 
   // Drives: the same volume reached through different paths counts once.
@@ -413,14 +442,14 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const est: ExportEstimate = {
     snapshot: snap.id,
     at: Date.now(),
-    durations: workloads.map((w) => w.outFrames / w.fps),
+    durations: [...workloads.map((w) => w.outFrames / w.fps), ...versions.map(() => (w0 ? w0.outFrames / w0.fps : 0))],
     W: w0?.W ?? 0,
     H: w0?.H ?? 0,
     fps: project.render.fps,
     formatLabel: `${fmt.label.replace(/ \+ .*$/, '')} + ${audioSummary(exportAudio(project.render))}`,
     encoderLabel: formatEncoderLabel(fmt, finalEnc.encoder),
     qualityDetail: qualityDetail(fmt, project.render.quality ?? 'standard', finalEnc.encoder.kind),
-    outputs: snap.batches.map((b) => (b.out ? path.basename(b.out) : '')),
+    outputs: [...snap.batches.map((b) => (b.out ? path.basename(b.out) : '')), ...versions.map((x) => path.basename(x.out))],
     batches,
     time,
     basis,
@@ -501,8 +530,7 @@ export async function workloadSpace(w: BatchWorkload, ref?: string): Promise<Spa
   const env = environment()
   const records = usable(await loadHistory(), ref)
   const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), w.finalEncoder !== 'x264')
-  const segPrior = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf * SEGMENT_BYTES_PER_MPF[k], 0)
-  const segF = factorFor(records, env, `segbytes|${w.segEncoder}`, segPrior, w.segEncoder !== 'x264')
+  const segF = factorFor(records, env, segBytesKey(w.segEncoder), freshSegmentBytes(w), w.segEncoder !== 'x264')
   return batchSpace(w, fileSize(w, sizeF), segF, sizeF)
 }
 

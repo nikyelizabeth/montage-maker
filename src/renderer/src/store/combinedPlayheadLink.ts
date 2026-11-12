@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { SAMPLE_RATES, secondsToSamples as timebaseSecondsToSamples } from '../../../shared/music/timebase'
 import { locateMusic, setMusicPlayhead } from './musicTransport'
 
 /** The linked playhead time (seconds) the one Combined overlay draws; written by the video timeline's draw loop. */
@@ -20,8 +21,13 @@ export const useCombinedPlayheadSeconds = (): number =>
  * The video timeline keeps its playhead in seconds (frame-snapped); the music transport keeps samples. While a Combined
  * Studio is mounted, a scrub from either side moves both, so one Playhead element is truthful. A scrub on the video side
  * calls the music locate; a scrub on the music side calls the registered video seek. Neither side re-triggers the other.
+ * Sample conversion uses `timebase.ts` (FC3 contract); UI clamps non-positive times to 0.
  */
-export const secondsToSamples = (t: number, sr: number): number => (Number.isFinite(t) && t > 0 ? Math.round(t * sr) : 0)
+function linkedSecondsToMusicSamples(t: number, sr: number): number {
+  if (!Number.isFinite(t) || t <= 0) return 0
+  if (!(SAMPLE_RATES as readonly number[]).includes(sr)) return 0
+  return timebaseSecondsToSamples(t, sr)
+}
 
 /** Music samples to a video time: frame-snapped and kept inside the montage (last frame at most). */
 export function samplesToVideoSeconds(samples: number, sr: number, fps: number, videoDuration: number): number {
@@ -60,7 +66,7 @@ export function scrubCombined(seconds: number): void {
 
 /** Video scrub/seek -> music playhead (sync shown position at once; the engine locate follows). */
 export function videoSeekedLinked(seconds: number): void {
-  const samples = secondsToSamples(seconds, sampleRate)
+  const samples = linkedSecondsToMusicSamples(seconds, sampleRate)
   setMusicPlayhead(samples)
   void locateMusic(samples)
 }

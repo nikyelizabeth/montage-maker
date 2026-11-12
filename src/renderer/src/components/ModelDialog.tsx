@@ -73,7 +73,7 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
   }
 
   const pct = progress && progress.total > 0 ? Math.min(100, Math.floor((progress.done / progress.total) * 100)) : null
-  const title = assistant ? 'Assistant model' : 'Search model'
+  const title = assistant ? 'AI model' : 'Search model'
 
   return (
     <Dialog
@@ -95,9 +95,9 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
           {all && status?.canManage && installed && !busy && (
             <Button
               onClick={() => void remove()}
-              title={assistant ? 'Deletes the assistant from this PC (all profiles). It stops working until it is downloaded again.' : 'Deletes the model from this PC (all profiles). Search by meaning stops working until it is downloaded again.'}
+              title={assistant ? 'Deletes AI from this PC (all profiles). It stops working until it is downloaded again.' : 'Deletes the model from this PC (all profiles). Search by meaning stops working until it is downloaded again.'}
             >
-              Remove {assistant ? 'assistant' : 'model'}
+              Remove {assistant ? 'AI' : 'model'}
             </Button>
           )}
           <Button onClick={onClose} disabled={busy} autoFocus>
@@ -113,14 +113,14 @@ export function ModelDialog({ kind = 'search', onClose }: Props): React.JSX.Elem
           <p className="muted">Models aren’t available right now.</p>
         ) : !all ? (
           <p className="muted">
-            {assistant ? 'The assistant isn’t part of this version yet.' : 'The search model isn’t part of this version yet. Basic analysis (brightness, loudness, silence, shots) works without it.'}
+            {assistant ? 'AI isn’t part of this version yet.' : 'The search model isn’t part of this version yet. Basic analysis (brightness, loudness, silence, shots) works without it.'}
           </p>
         ) : (
           <>
             <p>
               {assistant ? (
                 <>
-                  The assistant needs a one-time download of {sizeEl} (a language model and the program that runs it). It runs on this PC only; your media and
+                  AI needs a one-time download of {sizeEl} (a language model and the program that runs it). It runs on this PC only; your media and
                   project never leave it. It is shared by every profile on this PC.
                 </>
               ) : (

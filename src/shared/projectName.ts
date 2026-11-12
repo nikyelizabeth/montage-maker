@@ -1,19 +1,47 @@
 /**
  * Project names and renaming a saved project file (same folder). Plain string work, so the window
  * and the main process share it; the main process does the file checks and the rename itself.
+ *
+ * Display and rename fields show the base name only. Known project extensions stay on the file;
+ * typing one at the end of a rename is stripped so it is never doubled.
  */
 
-const EXT_RE = /(\.montage)?\.json$/i
+/** File-name suffixes used for Montage project files (longest first for matching). */
+export const PROJECT_EXTENSIONS = ['.montage.json', '.json'] as const
+
+/**
+ * Suffixes a user may type that mean “the project extension” and must not become part of the base
+ * name. Includes bare `.montage` so “Holiday.montage” does not become Holiday.montage.montage.json.
+ */
+export const TYPED_PROJECT_EXTENSIONS = ['.montage.json', '.montage', '.json'] as const
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const EXT_RE = new RegExp(`(?:${PROJECT_EXTENSIONS.map((e) => escapeRe(e)).join('|')})$`, 'i')
+const TYPED_EXT_RE = new RegExp(`(?:${TYPED_PROJECT_EXTENSIONS.map((e) => escapeRe(e)).join('|')})$`, 'i')
 const MAX_NAME = 150
 
-/** The name shown for a project file: its file name without `.montage.json` / `.json`. */
+/** The base name for display / rename fields: file name without any project extension. */
 export const projectNameOf = (file: string): string => (file.split(/[\\/]/).pop() ?? file).replace(EXT_RE, '')
 
 export const isProjectFileName = (file: string): boolean => EXT_RE.test(file)
 
-/** Why a name can't be used for a project file, or null when it can. The name is used as typed (trimmed). */
+/** Extension on `file` (one of PROJECT_EXTENSIONS), or `.montage.json` when unknown. */
+export function projectExtensionOf(file: string): string {
+  const m = (file.split(/[\\/]/).pop() ?? file).match(EXT_RE)
+  return m?.[0] || '.montage.json'
+}
+
+/**
+ * Base name from what the user typed or from a display string: trims and strips a trailing
+ * project extension so rename never doubles it.
+ */
+export function projectBaseName(raw: string): string {
+  return raw.trim().replace(TYPED_EXT_RE, '')
+}
+
+/** Why a name can't be used for a project file, or null when it can. Extension suffixes are ignored. */
 export function projectNameProblem(raw: string): string | null {
-  const name = raw.trim()
+  const name = projectBaseName(raw)
   if (!name) return 'Type a name.'
   const bad = name.match(/[<>:"/\\|?*\u0000-\u001f]/)
   if (bad) return `A name can't contain ${/[\u0000-\u001f]/.test(bad[0]) ? 'control characters' : bad[0]} (not allowed: < > : " / \\ | ? *).`
@@ -27,8 +55,7 @@ export function projectNameProblem(raw: string): string | null {
 export function projectFileFor(file: string, name: string): string {
   const cut = Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\'))
   const dir = cut >= 0 ? file.slice(0, cut + 1) : ''
-  const ext = file.match(EXT_RE)?.[0] || '.montage.json'
-  return `${dir}${name.trim()}${ext}`
+  return `${dir}${projectBaseName(name)}${projectExtensionOf(file)}`
 }
 
 /** Windows paths are compared without regard to case or slash direction. */
@@ -36,7 +63,7 @@ export const samePath = (a: string, b: string): boolean => a.replace(/\//g, '\\'
 
 /** "Name (2)", "Name (3)"… the first one not taken. */
 export function freeProjectName(name: string, taken: (candidate: string) => boolean): string {
-  const base = name.trim().replace(/ \(\d+\)$/, '')
+  const base = projectBaseName(name).replace(/ \(\d+\)$/, '')
   for (let n = 2; n < 1000; n++) {
     const candidate = `${base} (${n})`
     if (!taken(candidate)) return candidate
@@ -53,12 +80,13 @@ export type RenamePlan = { kind: 'same' } | { kind: 'case'; to: string } | { kin
 export function planRename(file: string, name: string, exists: (file: string) => boolean): RenamePlan {
   const problem = projectNameProblem(name)
   if (problem) return { kind: 'refused', error: problem }
-  const to = projectFileFor(file, name)
+  const base = projectBaseName(name)
+  const to = projectFileFor(file, base)
   if (to === file) return { kind: 'same' }
   if (samePath(to, file)) return { kind: 'case', to }
   if (!exists(to)) return { kind: 'move', to }
-  const suggestion = freeProjectName(name, (n) => exists(projectFileFor(file, n)))
-  return { kind: 'refused', error: `A project called “${name.trim()}” is already in that folder.`, suggestion }
+  const suggestion = freeProjectName(base, (n) => exists(projectFileFor(file, n)))
+  return { kind: 'refused', error: `A project called “${base}” is already in that folder.`, suggestion }
 }
 
 /** The recent list after a rename: the old entry becomes the new one, in the same place. */

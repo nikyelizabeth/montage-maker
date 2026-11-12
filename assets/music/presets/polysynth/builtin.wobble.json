@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.wobble",
+  "name": "Wobble bass",
+  "category": "bass",
+  "voice": {
+    "attack": 0.01,
+    "decay": 0.25,
+    "sustain": 0.65,
+    "release": 0.15,
+    "filter": true,
+    "cutoff": 800,
+    "q": 0.95,
+    "lfoHz": 2.5,
+    "lfoDepth": 0.55,
+    "gain": 0.22
+  }
+}

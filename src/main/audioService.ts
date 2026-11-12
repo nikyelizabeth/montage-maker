@@ -46,6 +46,12 @@ export interface AudioServiceOptions {
   serviceCreatesPipe?: boolean
   startTimeoutMs?: number
   requestTimeoutMs?: number
+  /**
+   * Deadline for `listDevices`. WASAPI enumeration constructs every endpoint on the service's request thread: measured 1.6-2.3 s
+   * idle on the dev PC (two endpoints ~0.5 s each), so the 3 s default deadline had no margin under load (FIX-QA-1.6.9c). A real
+   * hang is still caught by the ping watchdog (pingTimeoutMs), which restarts the service; this only bounds a slow reply.
+   */
+  enumerationTimeoutMs?: number
   pingIntervalMs?: number
   pingTimeoutMs?: number
   backoffBaseMs?: number
@@ -80,6 +86,8 @@ export class AudioService {
   /** Generation counter: callbacks from an earlier launch are ignored. */
   private gen = 0
   private version = 1
+  /** listDevices requests in flight (pings are deferred meanwhile). */
+  private enumerating = 0
 
   constructor(options: AudioServiceOptions) {
     this.o = {
@@ -88,6 +96,7 @@ export class AudioService {
       envAllow: DEFAULT_ENV_ALLOW,
       startTimeoutMs: 5000,
       requestTimeoutMs: 3000,
+      enumerationTimeoutMs: 15000,
       pingIntervalMs: 2000,
       pingTimeoutMs: 1500,
       backoffBaseMs: 200,
@@ -134,9 +143,13 @@ export class AudioService {
   request(req: DistributiveOmit<AudioRequest, 'id'>): Promise<AudioReply> {
     const sock = this.sock
     if (!sock || this.state !== 'ready') return Promise.resolve({ type: 'reply', id: 0, ok: false, error: 'engine not ready' })
-    const need = requiredVersion(req.type)
+    const need = requiredVersion(req.type, req as unknown as Record<string, unknown>) // DAW-E3b: field-level protocol 14
     if (need > this.version) return Promise.resolve({ type: 'reply', id: 0, ok: false, error: `needs protocol ${need}` })
-    return this.send(sock, req)
+    if (req.type !== 'listDevices') return this.send(sock, req)
+    this.enumerating++
+    return this.send(sock, req, Math.max(this.o.enumerationTimeoutMs, this.o.requestTimeoutMs)).finally(() => {
+      this.enumerating--
+    })
   }
 
   /**
@@ -311,7 +324,8 @@ export class AudioService {
       p.resolve(m.value)
     } else {
       // clipAck is the credit return of a clip stream (B7c note): every ack must arrive, so it is never coalesced.
-      if (m.value.name === 'clipAck') {
+      // DAW-E3a2: every pluginSlot state change (crashed, then restarted) must arrive too.
+      if (m.value.name === 'clipAck' || m.value.name === 'pluginSlot') {
         this.o.onEvent?.(m.value)
         for (const fn of this.eventListeners) fn(m.value)
         return
@@ -352,6 +366,9 @@ export class AudioService {
     this.pingTimer = setTimeout(async () => {
       const sock = this.sock
       if (gen !== this.gen || !sock) return
+      // The service has one request thread: a ping would queue behind a slow enumeration and be mistaken for a hang.
+      // A truly hung service is caught by the enumeration deadline, then by the next ping.
+      if (this.enumerating > 0) return this.schedulePing(gen)
       const r = await this.send(sock, { type: 'ping' }, this.o.pingTimeoutMs)
       if (gen !== this.gen) return
       if (!r.ok) return this.fail(gen)

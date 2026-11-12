@@ -1,40 +1,52 @@
 import { useEffect } from 'react'
 import { isProtectedPath } from '../../../shared/library'
-import { playerQueueOf, queueFrom } from '../../../shared/player'
+import { floatShown } from '../../../shared/playerFloat'
 import {
   closePlayer,
   dropProtectedFromPlayer,
   forgetPlayerRecents,
-  openPlayer,
   setPlayerIndex,
   setPlayerQueue,
-  usePlayerLauncher,
+  usePlayerFloat,
   usePlayerQueue,
-  usePlayerRecents
+  type PlayerQueue
 } from '../store/player'
 import { runPlayerAction, setPlayerHost, type PlayerHost } from '../store/playerActions'
+import { runCommand } from '../store/commands'
 import { MediaPlayer } from './MediaPlayer'
 
+/** The media player for a queue, as shown on the Player page and in the floating player. */
+export function QueuePlayer({ q, exportBusy, variant }: { q: PlayerQueue; exportBusy?: boolean; variant: 'page' | 'float' }): React.JSX.Element {
+  return (
+    <MediaPlayer
+      variant={variant}
+      onOpenPage={variant === 'float' ? () => void runCommand('player.open') : undefined}
+      items={q.items}
+      index={q.index}
+      onIndex={setPlayerIndex}
+      onQueue={setPlayerQueue}
+      onClose={closePlayer}
+      onAction={runPlayerAction}
+      exportBusy={exportBusy}
+      onDetach={() =>
+        void window.api.player.detach(q).then((ok) => {
+          if (ok) closePlayer()
+        })
+      }
+    />
+  )
+}
+
 /**
- * The docked media player (MP-1): a floating panel over the workspace that stays open while the user works. It closes, and
- * forgets its queue, when the app locks or a protected folder locks. It is also where the editor answers the player's editing
- * actions (MP-2), whether they come from this docked player or from the detached window.
+ * The floating media player (MP-1, scope narrowed by OP-2): only for "Play next" / "Add to queue" asked on another page. It
+ * shows on that page, closes with ✕, and never follows the user to another page (shared/playerFloat). Playing anything else
+ * opens the Player page (PlayerPage). Always mounted: it closes the player and forgets its queue and recents when the app
+ * locks or a protected folder locks, and it is where the editor answers the player's editing actions (MP-2), whether they
+ * come from the Player page, this float or the detached window.
  */
-export function PlayerDock({
-  unlocked,
-  host,
-  exportBusy,
-  onFromLibrary
-}: {
-  unlocked: boolean
-  host: PlayerHost
-  exportBusy?: boolean
-  /** Opens the Library picker; the App answers it with openPlayer. */
-  onFromLibrary?: () => void
-}): React.JSX.Element | null {
+export function PlayerDock({ unlocked, view, host, exportBusy }: { unlocked: boolean; view: string; host: PlayerHost; exportBusy?: boolean }): React.JSX.Element | null {
   const q = usePlayerQueue()
-  const launcher = usePlayerLauncher()
-  const recents = usePlayerRecents()
+  const float = usePlayerFloat()
   useEffect(() => {
     if (!unlocked) {
       closePlayer()
@@ -56,70 +68,10 @@ export function PlayerDock({
       }),
     []
   )
-  if (!q && launcher && unlocked) {
-    return (
-      <div className="player-dock player-launcher" role="dialog" aria-label="Media Player" onKeyDown={(e) => e.key === 'Escape' && closePlayer()}>
-        <div className="player">
-          <div className="player-head">
-            <span className="player-title">Media Player</span>
-            <button type="button" title="Close the player" aria-label="Close the player" onClick={closePlayer}>
-              ✕
-            </button>
-          </div>
-          <div className="player-launch-body">
-            <div className="player-launch-actions">
-              <button
-                type="button"
-                className="primary"
-                autoFocus
-                data-player="open-files"
-                title="Choose videos, sounds, GIFs or pictures to play. No project is created."
-                onClick={() => void window.api.pickFiles('media').then((paths) => openPlayer(playerQueueOf(paths)))}
-              >
-                Open file(s)…
-              </button>
-              {onFromLibrary && (
-                <button type="button" data-player="open-library" title="Pick items from the Library to play" onClick={onFromLibrary}>
-                  Open from Library…
-                </button>
-              )}
-            </div>
-            <h3>Recent</h3>
-            {recents.length === 0 ? (
-              <p className="muted small">Nothing played yet in this session.</p>
-            ) : (
-              <ul className="player-recents">
-                {recents.map((x) => (
-                  <li key={x.path}>
-                    <button type="button" data-player="recent" title={x.path} onClick={() => openPlayer(queueFrom(recents, x.path))}>
-                      {x.title}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      </div>
-    )
-  }
-  if (!q || !unlocked) return null
+  if (!q || !unlocked || !floatShown(float, view, true)) return null
   return (
-    <div className="player-dock">
-      <MediaPlayer
-        items={q.items}
-        index={q.index}
-        onIndex={setPlayerIndex}
-        onQueue={setPlayerQueue}
-        onClose={closePlayer}
-        onAction={runPlayerAction}
-        exportBusy={exportBusy}
-        onDetach={() =>
-          void window.api.player.detach(q).then((ok) => {
-            if (ok) closePlayer()
-          })
-        }
-      />
+    <div className="player-dock player-float" data-testid="player-float">
+      <QueuePlayer q={q} exportBusy={exportBusy} variant="float" />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { isProtectedPath, type CollectResult, type DomainRecord, type LibrarySnapshot } from '../../../shared/library'
 import type { AudioTrack, MediaItem, Project } from '../../../shared/types'
 import { Dialog } from '../ui'
@@ -172,6 +172,7 @@ export function ProtectProjectDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [key, setKey] = useState<string | null>(null)
+  const pwHintId = useId()
   const problem = pw.length < MIN ? `Use at least ${MIN} characters.` : pw !== again ? 'The two passwords are different.' : !recovery && !understood ? 'Confirm that you understand there is no way back without the password.' : null
 
   if (key) return <RecoveryKeyShown title="Save the recovery key for this project" value={key} onDone={onClose} />
@@ -236,18 +237,24 @@ export function ProtectProjectDialog({
         )}
         <label className="field">
           <span>Password</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            title={`At least ${MIN} characters. Opens this project only`}
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
-            autoFocus
-          />
+          {/* Shared field-hint pattern (ui/Fields TextField): the hint sits under the input, never as a hover tip over the next field. */}
+          <span className="ui-textfield">
+            <input
+              type="password"
+              autoComplete="new-password"
+              aria-describedby={pwHintId}
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              autoFocus
+            />
+            <span id={pwHintId} className="ui-hint" data-testid="protect-password-hint">
+              At least {MIN} characters. Opens this project only.
+            </span>
+          </span>
         </label>
         <label className="field">
           <span>The same password again</span>
-          <input type="password" autoComplete="new-password" title="Type the password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
         </label>
         <label className="check">
           <input

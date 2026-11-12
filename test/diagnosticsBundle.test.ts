@@ -6,6 +6,23 @@ import { join } from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 import { buildBundleEntries, bundlePreview, crc32, zipEntries } from '../src/main/diagnosticsBundle'
 
+test('feedback bundle (PQ-6): note redacted, no screenshot unless supplied, entries match the preview', () => {
+  const base = { versions: { app: '1' }, hardware: {}, logFiles: [], dumpFiles: [] }
+  const without = buildBundleEntries({ ...base, feedback: { note: 'crash at C:\\Users\\alice\\Videos\\trip.mp4 please', workspace: 'video' } })
+  const names = without.map((e) => e.name)
+  assert.ok(names.includes('feedback.txt'))
+  assert.ok(!names.includes('screenshot.png'))
+  const fb = without.find((e) => e.name === 'feedback.txt')!.text!
+  assert.ok(fb.startsWith('Workspace: video'))
+  assert.ok(!fb.includes('alice'), fb)
+  assert.ok(without.find((e) => e.name === 'README.txt')!.text!.includes('No screenshot'))
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47])
+  const withShot = buildBundleEntries({ ...base, feedback: { note: 'x', workspace: 'music', screenshotPng: png } })
+  assert.ok(withShot.some((e) => e.name === 'screenshot.png' && e.bytes === 4))
+  assert.equal(bundlePreview(withShot).find((e) => e.name === 'screenshot.png')!.binary, true)
+  assert.ok(!buildBundleEntries(base).some((e) => e.name === 'feedback.txt'))
+})
+
 test('bundle redacts logs again, previews every entry, and zips with valid crc', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mm-bundle-'))
   const log = join(dir, 'mirage.log')

@@ -2,6 +2,7 @@
 // latency indicator. Pure and Electron-free. Recording itself runs in the native audio service (native/audio-service/src/
 // RecEngine.h); the renderer only sends commands and shows reports, so none of this touches audio samples.
 import { layoutChannelCount, type Layout } from './channelLayout'
+import { compensationSource, type MeasuredRoundTrip } from '../audioRoundTrip'
 
 /** Same limits as the native side (RecEngine.h kMaxTrackChannels, kMaxInputGain, kMaxDeviceInputs). */
 export const MAX_TRACK_INPUT_CHANNELS = 8
@@ -162,21 +163,30 @@ export interface LatencyIndicator {
   label: string
   /** Samples to shift a recorded take earlier by (input + output latency). Null when the report is absent: DAW-C3/C7 must not compensate then. */
   compensationSamples: number | null
+  /** DAW-ASIO2c §5: where compensationSamples comes from. A loopback measurement for this exact setup wins over the driver report. */
+  source: 'Measured' | 'Reported' | null
 }
 
-export function latencyIndicator(r: LatencyReport | null | undefined): LatencyIndicator {
+/**
+ * `measured` (DAW-ASIO2c §5) = the stored round trip for the open backend + driver + buffer + rate (findMeasured); it wins
+ * over the driver-reported input + output latency (compensationSource in audioRoundTrip.ts).
+ */
+export function latencyIndicator(r: LatencyReport | null | undefined, measured?: MeasuredRoundTrip): LatencyIndicator {
   if (!r || !(r.sampleRate > 0) || !Number.isFinite(r.inputLatencySamples) || !Number.isFinite(r.outputLatencySamples)) {
-    return { state: 'no-report', inputMs: null, outputMs: null, roundTripMs: null, label: 'Latency unknown (no report from the audio service)', compensationSamples: null }
+    return { state: 'no-report', inputMs: null, outputMs: null, roundTripMs: null, label: 'Latency unknown (no report from the audio service)', compensationSamples: null, source: null }
   }
   if (r.clockSource === 'null') {
-    return { state: 'no-device', inputMs: null, outputMs: null, roundTripMs: null, label: 'No device (latency not measured)', compensationSamples: null }
+    return { state: 'no-device', inputMs: null, outputMs: null, roundTripMs: null, label: 'No device (latency not measured)', compensationSamples: null, source: null }
   }
   const ms = (s: number): number => Math.round((s / r.sampleRate) * 10000) / 10
   const inputMs = ms(r.inputLatencySamples), outputMs = ms(r.outputLatencySamples)
-  const roundTripMs = Math.round((inputMs + outputMs) * 10) / 10
+  const use = measured && measured.sampleRate === r.sampleRate ? measured : undefined
+  const comp = compensationSource(use, r.inputLatencySamples + r.outputLatencySamples)!
+  const roundTripMs = comp.source === 'Measured' ? ms(comp.samples) : Math.round((inputMs + outputMs) * 10) / 10
   return {
     state: 'measured', inputMs, outputMs, roundTripMs,
-    label: `Latency in ${inputMs} ms + out ${outputMs} ms = ${roundTripMs} ms`,
-    compensationSamples: Math.max(0, Math.round(r.inputLatencySamples + r.outputLatencySamples))
+    label: comp.source === 'Measured' ? `Measured round trip ${roundTripMs} ms` : `Reported latency in ${inputMs} ms + out ${outputMs} ms = ${roundTripMs} ms`,
+    compensationSamples: comp.samples,
+    source: comp.source
   }
 }

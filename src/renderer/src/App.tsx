@@ -28,6 +28,7 @@ import {
   type LockedSession,
   type OpenedProject,
   type PanelConfig,
+  type Project,
   type RelinkMatch,
   type RenderSettings,
   type ScanProgress,
@@ -36,17 +37,23 @@ import {
 } from '../../shared/types'
 import * as store from './store/project'
 import { createDebouncedSave, type DebouncedSave } from './store/debouncedSave'
+import { autosaveDelayMs, autosaveSecondsFor } from '../../shared/autosavePolicy'
 import { classifyPath } from '../../shared/filter'
 import { jobPercent, type JobSummary } from '../../shared/jobs'
-import { ConvertView } from './components/ConvertView'
-import { SplitView } from './components/SplitView'
+import {
+  LazyConvertView as ConvertView,
+  LazyMediaToolsView as MediaToolsView,
+  LazyMusicWorkspace as MusicWorkspace,
+  LazySplitView as SplitView
+} from './components/lazyViews'
 import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
-import { LockScreen } from './components/LockScreen'
-import { HomePage, NamePrompt, ProfileDialog } from './components/HomePage'
+import { FailedUnlockNotice, LockScreen, formatFailedUnlockAlert } from './components/LockScreen'
+import { HomePage, NamePrompt } from './components/HomePage'
 import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
-import { SecurityDialog, type Tab as SecurityTab } from './components/SecurityDialog'
+import { type Tab as SecurityTab } from './components/SecurityDialog'
+import { queuePrefsJump } from './components/prefsSectionMemory'
 import { SectionLock } from './components/SectionLock'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
@@ -64,39 +71,59 @@ import { TimelineView } from './components/TimelineView'
 import { BrowserView, requestBrowserPanel } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
-import { Header, type View } from './components/Header'
+import { Header } from './components/Header'
+import { musicShown as isMusicShown, shownStudio, useNavigation } from './navigation'
 import { StatusStrip } from './components/StatusStrip'
 import type { StripSave } from '../../shared/statusStrip'
 import { HubView } from './components/HubView'
+import { rememberTodayStep, type TodayStepEntry } from './store/todaySteps'
+import { nextStepInputFromProject, projectNextStep } from '../../shared/projectNextStep'
+import { recordEditMs } from './store/weekEditTime'
+import { applyResumePosition, requestResumeAfterOpen, snapshotResumePosition, takePendingResume } from './store/homeResume'
 import { FLAGS, resolveLaunch } from '../../shared/startup'
+import { runDetachedUiCommand, type DetachedUiDeps } from './components/appDetachedUiRun'
+import { resolveAppGate } from './store/appGate'
+import { markUnlockedOnce } from './store/lockSession'
+import { AppStartupGate } from './components/AppStartupGate'
+import { recentProjectMenuItems } from './components/mediaLibraryToolbar'
+import { appLockTitle, hubContinueName, montageExportProps } from './store/appHubProps'
+import { addProjectToHome } from './store/homeProjects'
 import { touchRecentMeta } from '../../shared/recentMeta'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
-import { MusicWorkspace } from './components/music/MusicWorkspace'
+import { demoMusicSection } from '../../shared/music/demoProject'
+import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
+import { CombinedAudioStatus } from './components/music/CombinedAudioStatus'
 import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
-import { runClipEdit } from './store/musicEdits'
-import { focusClipField } from './components/music/MusicInspector'
-import { focusPanLaw } from './components/music/Mixer'
+import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
+import { focusClipField, focusPanLaw } from './components/music/focusFields'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
+import { MidiFileDialog } from './components/music/MidiFileDialog'
+import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
+import { exportTimelineFile, sendTimelineTo } from './store/timelineInterchange'
+import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
-import { availableModes, MODE_LABEL, parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
+import { PluginBrowser } from './components/music/PluginBrowser'
+import { parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
 import { CrashNotice } from './components/CrashNotice'
 import { DiagnosticsReportDialog } from './components/DiagnosticsReportDialog'
+import { t } from './store/i18n'
 import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
-import { EMPTY_STATE_COMMANDS } from '../../shared/emptyStates'
+import { cancelInstrumentBounce, getBounceUi, subscribeBounceUi } from './store/instrumentBounce'
 import { useShortcuts } from './useShortcuts'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
 import { commandById, isCommandId, type CommandContext } from '../../shared/commands'
+import { CommandContextMirror } from './components/CommandContextMirror'
 import { QuickView } from './components/QuickView'
 import { AdvancedView } from './components/AdvancedView'
 import { SECTION_IDS, type MontageCtx } from './components/montageSections'
@@ -107,7 +134,30 @@ import { InstallUpdateFlow, type ProjectInfo, type SaveOutcome } from './compone
 import { PreferencesDialog } from './components/PreferencesDialog'
 import { backupPolicyFor } from '../../shared/backupPolicy'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
-import { TutorialPanel } from './help/TutorialPanel'
+import { TutorialPanel, type HelpTab } from './help/TutorialPanel'
+import { useWhatsThis } from './help/WhatsThis'
+import { FirstUseTipCard } from './help/FirstUseTip'
+import { NotificationCentre } from './components/NotificationCentre'
+import {
+  pushNotification,
+  pushToastNotification,
+  seedDemoNotifications,
+  setNotificationsOpen,
+  syncJobNotifications,
+  syncUpdateNotification,
+  toggleNotificationsOpen,
+  useNotificationState
+} from './store/notifications'
+import { shouldSuppressToast } from '../../shared/notifications'
+import { musicPlaying } from './store/musicTransport'
+import { getRecStrips } from './store/recStrips'
+import { isAnythingPlaying } from './store/playback'
+import { NOTIFICATION_STRIP_HINT } from '../../shared/statusStrip'
+import { dismissTip } from '../../shared/firstUseTips'
+import { helpScreenOf } from '../../shared/screenHelp'
+import { appFirstUseWhere, appStripSaveStatus, appStudioStripLine } from './store/appComplexityHelpers'
+import { getMusicViewMode } from './components/music/musicViewMode'
+import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
 import { clearChat } from './store/assistant'
 import type { AssistantStatus } from '../../shared/ai'
@@ -122,10 +172,13 @@ import { initialSetup, startupPrompt } from '../../shared/setup'
 import { UnsavedDialog } from './components/UnsavedDialog'
 import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
+import { initKeymapFromStorage } from './store/keymap'
 import { CommandSearch } from './components/CommandSearch'
 import { AddAccountDialog } from './components/AddAccountDialog'
+import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
+import { HistoryPanel } from './components/HistoryPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
 import { assetToMedia, assetToTrack, forgetLibrary, movedAssets, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
 import {
@@ -149,8 +202,12 @@ import {
 } from './components/ProjectProtection'
 import { displayTitle } from '../../shared/titles'
 import { startProjectLifetime } from './store/projectLifetime'
-import { projectNameOf, projectNameProblem, renamedRecent } from '../../shared/projectName'
+import { projectBaseName, projectNameOf, projectNameProblem, renamedRecent, samePath } from '../../shared/projectName'
+import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLockPref } from '../../shared/lockOpenProjectsWhenAppLocks'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
+import { captureHistoryLocation, jumpHistory, setHistoryOpen, setHistoryStudioHooks, useHistoryOpen } from './store/historyPanel'
+import { setHistoryLocationProvider } from './store/project'
+import { HISTORY_MENU_LIMIT } from '../../shared/history'
 import { setAdvancedMode } from './store/editorMode'
 import { addTitle, forgetProtectedText } from './store/texts'
 import { addTransitionToSelection } from './store/clipEdits'
@@ -160,12 +217,15 @@ import { forgetProtectedThumbs } from './components/Thumb'
 import { PlayerDock } from './components/PlayerDock'
 import { ContextMenu } from './components/ContextMenu'
 import type { PlayerHost } from './store/playerActions'
-import { openLauncher, openPlayer } from './store/player'
-import { playerQueueOf, queueFrom } from '../../shared/player'
+import { notePlayerView, openPlayer, pickAndPlay, usePlayerPageAsk, usePlayerQueue } from './store/player'
+import { displayTitle as playerItemTitle } from '../../shared/player'
+import { PlayerPage } from './components/PlayerPage'
+import { queueFrom } from '../../shared/player'
 import { forgetProtectedSceneShots } from './preview/sceneShots'
 import { forgetCapture } from './preview/capture'
 import { ThumbnailDialog } from './components/ThumbnailDialog'
 import { Dialog as UiDialog } from './ui/Dialog'
+import { Button as UiButton } from './ui/Button'
 import { closeThumbnailDialog, openThumbnailDialog } from './store/thumbDialog'
 import { applyIntent } from './store/intents'
 import { startReplication } from './store/replication'
@@ -177,6 +237,7 @@ import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
 import { WorkspacePresetDialog } from './components/WorkspacePresetDialog'
 import { RestoreBackupDialog } from './components/RestoreBackupDialog'
+import { SnapshotsDialog } from './components/SnapshotsDialog'
 import { applyLayout, builtinPresets, layoutOf, type WorkspacePreset } from '../../shared/workspacePreset'
 import { mediaUrl, unloadProtectedMedia } from './util'
 
@@ -248,12 +309,22 @@ export default function App(): React.JSX.Element {
   const [installing, setInstalling] = useState(false)
   readOnlyRef.current = readOnly
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
-  const [view, setView] = useState<View>('montage')
-  /** Studio the window shows when it is one that cannot be persisted (Music/Combined while the DAW flag is off). Null: the saved one. */
-  const [studioAsk, setStudioAsk] = useState<WorkspaceMode | null>(null)
+  // Navigation store (ARCH-navigation-store): the only place page and session studio change. App renders by its state.
+  const nav = useNavigation(FLAGS)
+  const { openPage, enterEditor } = nav
+  const view = nav.state.page
+  const playerQ = usePlayerQueue()
+  const playerNow = playerQ ? playerQ.items[playerQ.index] : null
+  // OP-2: the Player is a page. Every "Play" (lists, jobs, Open file…) asks for it; the player store learns the shown page
+  // so the floating player (queue actions only) stays on the page where it started.
+  const playerPageAsk = usePlayerPageAsk()
+  useEffect(() => {
+    if (playerPageAsk) openPage('player')
+  }, [playerPageAsk, openPage])
+  useEffect(() => notePlayerView(view), [view])
   const [jobs, setJobs] = useState<JobSummary[]>([])
   const [security, setSecurity] = useState<SecurityState | null>(null)
-  const [showSecurity, setShowSecurity] = useState(false)
+  const [prefsEpoch, setPrefsEpoch] = useState(0)
   const [securityTab, setSecurityTab] = useState<SecurityTab | undefined>(undefined)
   const [showPerf, setShowPerf] = useState(false)
   const [showStorage, setShowStorage] = useState(false)
@@ -262,14 +333,18 @@ export default function App(): React.JSX.Element {
   /** New Music Project: the first-run sheet is open (with the saved sample rate, if any). */
   const [newMusicAsk, setNewMusicAsk] = useState<{ sampleRate?: number } | null>(null)
   const [showAudioSetup, setShowAudioSetup] = useState(false)
+  const [showPlugins, setShowPlugins] = useState(false)
   const [showRenderMix, setShowRenderMix] = useState(false)
-  const [showProfile, setShowProfile] = useState(false)
+  const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
+  const [sendTimeline, setSendTimeline] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
   const [atHome, setAtHome] = useState<boolean | null>(null)
   const [showSetup, setShowSetup] = useState(false)
   const [showIntro, setShowIntro] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
+  const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null)
+  const [helpTab, setHelpTab] = useState<HelpTab>('screen')
   const [showAssistant, setShowAssistant] = useState(false)
   const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null)
   const refreshAssistant = useCallback(() => {
@@ -287,19 +362,31 @@ export default function App(): React.JSX.Element {
   /** Bumped by Project ▾ → Rename…: the top bar opens the name for editing. */
   const [renameAsk, setRenameAsk] = useState(0)
   const [backupAsk, setBackupAsk] = useState<string | null>(null)
+  const [snapshotsAsk, setSnapshotsAsk] = useState<string | null>(null)
   const [pending, setPending] = useState<{ action: string; run: () => void } | null>(null)
   const [showSignOut, setShowSignOut] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [showReportProblem, setShowReportProblem] = useState(false)
+  const [showWhatsNew, setShowWhatsNew] = useState(false)
+  const [showSendFeedback, setShowSendFeedback] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
   const [addMode, setAddMode] = useState<string | null>(null)
   const [guest, setGuest] = useState<boolean | null>(null)
   const [showAddAccount, setShowAddAccount] = useState(false)
   const wantAdd = useRef(false)
+  const [guestOn, setGuestOn] = useState(false)
   useEffect(() => {
-    void window.api.profiles.accountInfo().then((i) => setAddMode(i.mode))
+    const refresh = (): void => void window.api.profiles.accountInfo().then((i) => { setAddMode(i.mode); setGuestOn(i.guestEnabled) }).catch(() => {})
+    refresh()
     void window.api.profile.signOutInfo().then((i) => setGuest(i.guest))
+    // Account settings can change while the app is open (Manage profiles…): re-read them then, and when the window regains focus.
+    window.addEventListener(ACCOUNT_SETTINGS_CHANGED, refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener(ACCOUNT_SETTINGS_CHANGED, refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
   const [focusPreview, setFocusPreview] = useState(false)
   const [picker, setPicker] = useState<LibraryPicker | null>(null)
@@ -307,15 +394,27 @@ export default function App(): React.JSX.Element {
   const isUnlocked = useCallback(() => unlockedRef.current, [])
   const studioRef = useRef<WorkspaceMode>('video')
   const getStudio = useCallback(() => studioRef.current, [])
+  const openStudioRef = useRef<(s: WorkspaceMode) => void>(() => undefined)
+  useEffect(() => {
+    // UX-cross-app-handoff: "Edit audio in Music Studio" asks App to show the Music Studio.
+    const h = (e: Event): void => {
+      const want = parseWorkspaceMode((e as CustomEvent<string>).detail)
+      openStudioRef.current(want)
+    }
+    window.addEventListener('mm:open-studio', h)
+    return () => window.removeEventListener('mm:open-studio', h)
+  }, [])
   const [sessionLoaded, setSessionLoaded] = useState(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const sessionSave = useRef<DebouncedSave | null>(null)
   if (!sessionSave.current) {
+    const interval = (): number => autosaveDelayMs(settingsRef.current?.autosaveSeconds)
+    // maxWait: continuous editing is still written once per interval (a crash loses at most that much), never starved.
     sessionSave.current = createDebouncedSave(() => {
       // While locked the workspace holds an empty stand-in; the sealed autosave must stay as it is.
       if (projectLockRef.current) return
       window.api.setSession(sessionOf(store.getState())).catch(() => {})
-    }, 1000)
+    }, interval, { maxWait: interval })
   }
   const projectLoaded = useRef(false)
   /** The project in the workspace is locked: none of it is loaded and nothing is autosaved. */
@@ -344,7 +443,10 @@ export default function App(): React.JSX.Element {
     const off = startWorkspaceState()
     const offLifetime = startProjectLifetime()
     const offLoad = store.onLoad((p, filePath) => {
-      void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0)
+      // DAW-CARRY-5b: a music project with clips (audio or MIDI) has content too, so its remembered music pop-outs come back.
+      const m = readMusic(p.music)
+      const musicContent = m.status === 'ok' && (m.section.tracks.some((t) => (t.clips ?? []).length > 0) || (m.section.midi?.clips.length ?? 0) > 0)
+      void window.api.workspace.projectLoaded(!!filePath || p.media.length > 0 || musicContent)
       // A new/opened/closed project ends any MIDI take: main bumps its project generation (DAW-D3 cp1c3). Failure is harmless.
       // When it has settled, the music transport re-checks for finished takes of this project that were never placed.
       void Promise.resolve(window.api.audio.midiCapture({ action: 'projectChanged' })).catch(() => undefined).then(() => window.dispatchEvent(new Event('mm:midi-project-changed')))
@@ -359,6 +461,7 @@ export default function App(): React.JSX.Element {
   const monitors = useOpenMonitors()
   // Only the yes/no is subscribed, so a changing selection re-renders App when it becomes empty or non-empty, not on every click.
   const clipSelected = useSyncExternalStore(subscribeSelection, () => getSelection().keys.size > 0)
+  const instrumentBounce = useSyncExternalStore(subscribeBounceUi, getBounceUi)
 
   // Command bindings (H2b): registered once; they call the latest closures that App assigns each render (below the early returns).
   const appCommands = useRef<Record<string, AppCommand>>({})
@@ -389,8 +492,8 @@ export default function App(): React.JSX.Element {
       feed.resend() // a monitor that just opened also needs the clock and media urls
     })
     // A view's edit/undo/redo intent runs through the store; the answer goes back to that view only.
-    const offIntent = window.api.replica.onIntent(({ from, intent }) => {
-      window.api.replica.resultTo(from, applyIntent(intent, rep.rev))
+    const offIntent = window.api.replica.onIntent(({ from, panel, intent }) => {
+      window.api.replica.resultTo(from, applyIntent(intent, rep.rev, panel ?? null))
     })
     return () => {
       offViews()
@@ -411,10 +514,74 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+  // Post failed-unlock alert to the notification centre once per alert (never in a decoy session).
+  const postedUnlockAlert = useRef<string | null>(null)
+  useEffect(() => {
+    if (!unlocked || !security || security.decoy || !security.alert) {
+      if (!security?.alert) postedUnlockAlert.current = null
+      return
+    }
+    const key = `${security.alert.count}:${security.alert.lastAt}`
+    if (postedUnlockAlert.current === key) return
+    postedUnlockAlert.current = key
+    const text = formatFailedUnlockAlert(security.alert)
+    pushNotification({
+      id: `failed-unlock:${key}`,
+      kind: 'warning',
+      tone: 'warn',
+      title: 'Failed unlock attempts',
+      body: text,
+      createdAt: Date.now(),
+      read: false,
+      actions: [{ id: 'view', label: 'View security log' }]
+    })
+  }, [unlocked, security])
+  const openHelpShortcuts = useCallback(() => {
+    setHelpTab('shortcuts')
+    setHelpTopic(null)
+    setShowTutorial(true)
+  }, [])
+  const { card: whatsThisCard } = useWhatsThis({ unlocked, onOpenShortcuts: openHelpShortcuts })
   useEffect(() => {
     if (!unlocked) setShowSearch(false) // Command Search must not reappear after the next unlock
+    else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
   }, [unlocked])
   unlockedRef.current = unlocked
+
+  // Home Round 4: accumulate real edit time while unlocked with a project open (never invent offline).
+  useEffect(() => {
+    if (!unlocked || !doc.filePath) return
+    const profileName = profile?.displayName ?? null
+    const tick = window.setInterval(() => recordEditMs(profileName, 15_000), 15_000)
+    return () => window.clearInterval(tick)
+  }, [unlocked, doc.filePath, profile?.displayName])
+  // Snapshot resume position when arriving on Home; apply pending seek after Continue-at.
+  useEffect(() => {
+    if (view === 'home' && doc.filePath && unlocked) {
+      snapshotResumePosition(
+        profile?.displayName ?? null,
+        doc.filePath,
+        parseWorkspaceMode(settings?.ui.workspaceMode),
+        project.music,
+        project.render?.fps ?? 30
+      )
+    }
+  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps -- snapshot once on navigation to home
+  useEffect(() => {
+    if (view !== 'montage' || !doc.filePath || !unlocked) return
+    if (!takePendingResume(doc.filePath)) return
+    const kind = parseWorkspaceMode(settings?.ui.workspaceMode)
+    const profileName = profile?.displayName ?? null
+    const file = doc.filePath
+    let tries = 0
+    const id = window.setInterval(() => {
+      tries++
+      void applyResumePosition(profileName, file, kind).then((ok) => {
+        if (ok || tries >= 20) window.clearInterval(id)
+      })
+    }, 250)
+    return () => window.clearInterval(id)
+  }, [view, doc.filePath, unlocked, settings?.ui.workspaceMode, profile?.displayName])
 
   const libraryOpen = security?.sections.library.on !== true || security.sections.library.open
   const jobsOpen = security?.sections.jobs.on !== true || security.sections.jobs.open
@@ -448,28 +615,58 @@ export default function App(): React.JSX.Element {
     [refreshAssistant]
   )
 
-  /** Project covers for the Open recent list. A protected project's cover (an in-memory data URL) is kept only while that project is open and unlocked. */
+  /** Home / Open-recent stills. Locked password projects stay without a still (plain black card). */
   const [recentCovers, setRecentCovers] = useState<Record<string, string>>({})
+  const [recentPlayUrls, setRecentPlayUrls] = useState<Record<string, string>>({})
+  const [lockedHomeFiles, setLockedHomeFiles] = useState<string[]>([])
+  const [homeQuiet, setHomeQuiet] = useState(false)
+  /** Bumped after Home card protect/lock/rename so locked cards refresh immediately. */
+  const [homeCoversEpoch, setHomeCoversEpoch] = useState(0)
   const recentKey = settings?.ui.recent.join('|') ?? ''
+  const recentMetaKey = JSON.stringify(settings?.ui.recentMeta ?? {})
+  const [coversLoading, setCoversLoading] = useState(true)
   useEffect(() => {
     let live = true
+    setCoversLoading(true)
     const files = recentKey ? recentKey.split('|') : []
-    void Promise.all(files.map((f) => window.api.projectCover(f).catch(() => null))).then((urls) => {
+    const meta = settings?.ui.recentMeta
+    void Promise.all(
+      files.map((f) => {
+        const kind = meta?.[f]?.kind
+        return window.api.projectPreview(f, kind).catch(() => null)
+      })
+    ).then((rows) => {
       if (!live) return
       const next: Record<string, string> = {}
+      const plays: Record<string, string> = {}
+      const locked: string[] = []
       files.forEach((f, i) => {
-        const u = urls[i]
-        if (!u) return
-        if (u.startsWith('data:')) {
-          if (f === doc.filePath && !projectLock) next[f] = u
-        } else next[f] = mediaUrl(u)
+        const row = rows[i]
+        if (!row) return
+        if (row.locked) {
+          locked.push(f)
+          return
+        }
+        const u = row.stillUrl
+        if (u) {
+          if (u.startsWith('data:')) {
+            if (f === doc.filePath && !projectLock) next[f] = u
+          } else next[f] = mediaUrl(u)
+        }
+        if (row.playUrl) plays[f] = row.playUrl
       })
       setRecentCovers(next)
+      setRecentPlayUrls(plays)
+      setLockedHomeFiles(locked)
+      setCoversLoading(false)
     })
     return () => {
       live = false
     }
-  }, [recentKey, doc.filePath, projectLock])
+  }, [recentKey, recentMetaKey, doc.filePath, projectLock, settings?.ui.recentMeta, homeCoversEpoch])
+  useEffect(() => {
+    void window.api.homePreviewQuiet().then((q) => setHomeQuiet(!!q)).catch(() => setHomeQuiet(false))
+  }, [view])
 
   // Items moved to differently protected Library folders keep their id; the project follows them.
   useEffect(() => {
@@ -534,8 +731,8 @@ export default function App(): React.JSX.Element {
         else if (s) restoreSession(s)
         else store.load(store.emptyProject(settings.render), null)
         // "Music Studio" as the preferred workspace opens the Montage area as the Music studio (a view of the project; remembered per profile).
-        if (!launch.hub && launch.view === 'music') setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), 'music'))
-        setView(launch.hub ? 'home' : launch.view === 'music' ? 'montage' : launch.view)
+        const remember = nav.launch(launch.hub, launch.view)
+        if (remember) setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), remember))
       })
     }
   }, [unlocked, settings, sessionLoaded, checkMissing])
@@ -545,6 +742,30 @@ export default function App(): React.JSX.Element {
     void window.api.jobs.list().then(setJobs)
     return window.api.jobs.onChanged(setJobs)
   }, [unlocked, jobsOpen])
+
+  // UQ-8: finished/failed jobs land in the notification centre (toasts still come from finish actions).
+  useEffect(() => {
+    if (!unlocked) return
+    syncJobNotifications(jobs)
+  }, [unlocked, jobs])
+
+  useEffect(() => {
+    if (!unlocked) return
+    const apply = (v: { status?: { state?: string; version?: string } } | null): void => {
+      const s = v?.status
+      if (!s || (s.state !== 'downloaded' && s.state !== 'available') || typeof s.version !== 'string') return
+      syncUpdateNotification({ version: s.version, state: s.state })
+    }
+    void window.api.updates.get().then(apply)
+    return window.api.updates.onChanged(apply)
+  }, [unlocked])
+
+  // Harness: seed NotifyHelpV1 sample cards when empty (custom event from checks).
+  useEffect(() => {
+    const onSeed = (): void => seedDemoNotifications()
+    window.addEventListener('mm-seed-notifications', onSeed)
+    return () => window.removeEventListener('mm-seed-notifications', onSeed)
+  }, [])
 
   // The app locks (or quits) inside the autosave delay: write an unprotected project's pending edits now instead of
   // dropping them. A protected project keeps its own flush (project.onFlush → sealed in main), so it is only cancelled.
@@ -557,10 +778,15 @@ export default function App(): React.JSX.Element {
     }
   }, [unlocked])
 
+  // Dropped only when the workspace stops being ready/unlocked; a new revision must not cancel the pending write
+  // (that restarted the maxWait window on every edit, so continuous editing was never written).
+  useEffect(() => {
+    if (!doc.ready || !unlocked) return
+    return () => sessionSave.current!.cancel()
+  }, [doc.ready, unlocked])
   useEffect(() => {
     if (!doc.ready || !unlocked) return
     sessionSave.current!.schedule()
-    return () => sessionSave.current!.cancel()
   }, [doc.revision, doc.ready, unlocked])
 
   // Before a project key is dropped (Lock project, the app's lock), main asks for the latest autosave.
@@ -584,6 +810,11 @@ export default function App(): React.JSX.Element {
     []
   )
 
+  // UQ-3: load profile-local shortcut overlay before the global key listener.
+  useEffect(() => {
+    initKeymapFromStorage()
+  }, [])
+
   // The one global key listener (H2c): undo/redo, lock, tutorial, new/open/save/save as, via the command registry.
   useShortcuts(isUnlocked, getStudio)
 
@@ -600,17 +831,60 @@ export default function App(): React.JSX.Element {
     return () => events.forEach((e) => window.removeEventListener(e, ping))
   }, [])
 
-  const lockNow = useCallback(() => {
-    if (security?.mode === 'off') setShowSecurity(true)
-    else void window.api.security.lock()
-  }, [security?.mode])
+  /** Open Settings at a section (remounts so jumps apply even if Settings was already open). */
+  const openPrefsAt = useCallback((sectionId: string, opts?: { pref?: string; securityTab?: SecurityTab }) => {
+    queuePrefsJump(sectionId, opts?.pref)
+    setSecurityTab(opts?.securityTab)
+    setShowPrefs(true)
+    setPrefsEpoch((n) => n + 1)
+  }, [])
 
+  const lockNow = useCallback(() => {
+    if (security?.mode === 'off') {
+      openPrefsAt('privacy-security')
+      return
+    }
+    // Preferences → Security: lock open protected projects before the app lock (default ON).
+    void (async () => {
+      if (lockProjectsOnAppLockPref(settingsRef.current?.lockOpenProjectsWhenAppLocks)) {
+        const s = store.getState()
+        if (s.protection && !projectLockRef.current) {
+          try {
+            await window.api.project.lock(s.protection.id)
+            setHomeCoversEpoch((n) => n + 1)
+          } catch (err) {
+            setNotice(`Couldn't lock the project: ${(err as Error).message}`)
+            return
+          }
+        }
+      }
+      void window.api.security.lock()
+    })()
+  }, [security?.mode, openPrefsAt])
+  // "Security settings…" in the Browser's settings box opens Settings > Privacy & security on its Browser tab.
+  useEffect(() => {
+    const on = (e: Event): void => {
+      if ((e as CustomEvent<unknown>).detail !== 'browser') return
+      openPrefsAt('privacy-security', { securityTab: 'browser' })
+    }
+    window.addEventListener('mm-open-security', on)
+    return () => window.removeEventListener('mm-open-security', on)
+  }, [openPrefsAt])
 
   useEffect(() => {
     if (!notice) return
+    pushToastNotification(notice)
     const t = window.setTimeout(() => setNotice(null), 5000)
     return () => window.clearTimeout(t)
   }, [notice])
+
+  const notifUi = useNotificationState()
+  const toastQuiet = shouldSuppressToast({
+    now: Date.now(),
+    dndUntil: notifUi.dndUntil,
+    playing: musicPlaying() || isAnythingPlaying(),
+    recording: getRecStrips().status?.recording === true
+  })
 
   const layout = maxPanelsShown(project.render)
   layoutRef.current = project.render.autoLayout?.enabled ? 1 : project.render.layout
@@ -639,19 +913,7 @@ export default function App(): React.JSX.Element {
   const needName =
     !!profile && !!settings && atHome !== true && needsNamePrompt({ hasName: !!profile.displayName, unlocked, setupOpen: showSetup, setupWillOpen: setupWillAsk })
   // What covers the app: the home page, the unlock screen or the name prompt (null: the app itself).
-  const gate: 'home' | 'unlock' | 'name' | 'wait' | null = !unlocked
-    ? atHome === false
-      ? 'unlock'
-      : atHome
-        ? 'home'
-        : 'wait'
-    : needName
-      ? 'name'
-      : atHome === false
-        ? null
-        : atHome
-          ? 'home'
-          : 'wait'
+  const gate = resolveAppGate(unlocked, atHome, needName)
   unlockedRef.current = unlocked && gate === null
 
   // Where the app starts, decided once the profile (and, without a lock, the settings) are known.
@@ -744,6 +1006,18 @@ export default function App(): React.JSX.Element {
     [setUi]
   )
   const mixerOpen = useMixerOpen()
+  const historyOpen = useHistoryOpen()
+  useEffect(() => {
+    setHistoryLocationProvider(captureHistoryLocation)
+    setHistoryStudioHooks({
+      getStudio: () => (studioRef.current === 'music' || studioRef.current === 'combined' ? studioRef.current : 'video'),
+      switchStudio: (s) => openStudioRef.current(s)
+    })
+    return () => {
+      setHistoryLocationProvider(null)
+      setHistoryStudioHooks(null)
+    }
+  }, [])
   const setModeLayout = useCallback(
     (patch: Partial<ModeLayout>) => setUi((ui) => ({ ...ui, [ui.mode]: { ...ui[ui.mode], ...patch } })),
     [setUi]
@@ -778,6 +1052,26 @@ export default function App(): React.JSX.Element {
 
   const updateRender = editRender
 
+  const rememberNextStep = useCallback(
+    (p: Project, filePath: string | null | undefined) => {
+      if (!filePath) return
+      // Job summaries are global (no projectFile on JobSummary); unfinished export steps come from
+      // interrupted/running jobs only when this is the sole open project — never invented for others.
+      const unfinishedExports = jobs
+        .filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused' || j.interrupted)
+        .map((j) => ({ id: j.id, title: j.title, status: j.interrupted ? 'interrupted' : j.status }))
+      const step = projectNextStep(nextStepInputFromProject(p, { name: projectNameOf(filePath), unfinishedExports }))
+      rememberTodayStep(profile?.displayName ?? null, {
+        file: filePath,
+        name: projectNameOf(filePath),
+        label: step.label,
+        kind: step.kind,
+        focus: step.focus
+      })
+    },
+    [profile?.displayName, jobs]
+  )
+
   const loadProject = useCallback(
     ({ project: p, filePath, protection, readOnly: newer }: OpenedProject) => {
       projectLoaded.current = true
@@ -787,8 +1081,9 @@ export default function App(): React.JSX.Element {
       setRecovered(null)
       store.load(p, filePath, false, protection ?? null)
       void checkMissing(p.media, p.audio)
+      rememberNextStep(p, filePath)
     },
-    [checkMissing]
+    [checkMissing, rememberNextStep]
   )
 
   function restoreSession(s: SessionData): void {
@@ -834,10 +1129,10 @@ export default function App(): React.JSX.Element {
         return false
       }
       loadProject(r)
-      setView((v) => (v === 'home' ? 'montage' : v))
+      enterEditor()
       return true
     },
-    [loadProject]
+    [loadProject, enterEditor]
   )
 
   useEffect(() => window.api.onProjectLoaded((r) => void openedOrLocked(r)), [openedOrLocked])
@@ -1061,7 +1356,7 @@ export default function App(): React.JSX.Element {
   const playerHost = useMemo<PlayerHost>(
     () => ({
       notice: setNotice,
-      setView: (v) => setView(v),
+      setView: (v) => openPage(v),
       projectLocked: () => !!projectLockRef.current,
       addAssets: (assets) => addAssets(assets),
       addFile: (path) => importPaths([path], false),
@@ -1078,7 +1373,7 @@ export default function App(): React.JSX.Element {
           }))
         })
     }),
-    [addAssets, importPaths]
+    [addAssets, importPaths, openPage]
   )
 
   const autoCrossfade = project.render.audioMix?.autoCrossfade ?? 0
@@ -1090,8 +1385,10 @@ export default function App(): React.JSX.Element {
       if (!ui) return
       const recent = [file, ...ui.recent.filter((f) => f !== file)].slice(0, 10)
       patchSettings({ ui: { ...ui, recent, recentMeta: touchRecentMeta(ui.recentMeta, recent, file, parseWorkspaceMode(ui.workspaceMode), Date.now()) } })
+      // Opening/saving a project restores it onto Home if it was removed (owner: Add / From computer).
+      addProjectToHome(profile?.displayName ?? null, file)
     },
-    [patchSettings]
+    [patchSettings, profile?.displayName]
   )
 
   /** Save: to the open file, or asks where (Save as / first save). Resolves true when written. */
@@ -1112,6 +1409,10 @@ export default function App(): React.JSX.Element {
         if (how !== 'plain') {
           store.markSaved(saved, s.project)
           addRecent(saved)
+          rememberNextStep(s.project, saved)
+          const mode = parseWorkspaceMode(settings?.ui.workspaceMode)
+          if (mode === 'music') void window.api.captureMusicHomePreview(saved).catch(() => {})
+          void window.api.refreshProjectPreview(saved, mode).catch(() => {})
         }
         setNotice(how === 'plain' ? `Saved unencrypted copy to ${saved}` : `Saved ${saved}`)
         return true
@@ -1123,7 +1424,7 @@ export default function App(): React.JSX.Element {
         setSaving(false)
       }
     },
-    [addRecent]
+    [addRecent, settings?.ui.workspaceMode, rememberNextStep]
   )
 
   /** The "Save Project & Update" save: the same saveProject, with the reason for a failure (none = cancelled). */
@@ -1168,16 +1469,17 @@ export default function App(): React.JSX.Element {
       const s = store.getState()
       const problem = projectNameProblem(name)
       if (problem) return { error: problem }
+      const base = projectBaseName(name)
       if (projectLockRef.current) return { error: 'This project is locked. Unlock it first.' }
       if (!s.filePath) {
-        store.setName(name)
+        store.setName(base)
         return null
       }
-      if (name.trim() === projectNameOf(s.filePath)) return null
+      if (base === projectNameOf(s.filePath)) return null
       setSaving(true)
       try {
         const from = s.filePath
-        const res = await window.api.project.rename(from, name.trim(), s.project, s.protection)
+        const res = await window.api.project.rename(from, base, s.project, s.protection)
         if ('error' in res) return res
         store.markSaved(res.filePath, s.project)
         const ui = settingsRef.current?.ui
@@ -1211,10 +1513,10 @@ export default function App(): React.JSX.Element {
         setProjectLock(null)
         store.load(store.emptyProject(settingsRef.current!.render), null)
         setSelectedPanel(0)
-        setView((v) => (v === 'home' ? 'montage' : v))
+        enterEditor()
         if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
       }),
-    [guard]
+    [guard, enterEditor]
   )
   /** The auto-close rule came due while the app was locked: save if there is a file to save to, then return to the home screen. Nothing is deleted. */
   const closeSecurityRef = useRef(false)
@@ -1241,7 +1543,8 @@ export default function App(): React.JSX.Element {
         store.load(store.emptyProject(settingsRef.current!.render), null)
         setSelectedPanel(0)
         await window.api.setSession(sessionOf(store.getState())).catch(() => {})
-        setAtHome(true)
+        // Straight to the unlock screen (its tiles are the one picker), not the home page first.
+        setAtHome(false)
         setNotice('The project was closed because the app was locked.')
       } finally {
         await window.api.security.ackClose()
@@ -1300,13 +1603,13 @@ export default function App(): React.JSX.Element {
     if (!pendingAfter().length) lockedWithExports.current = false
   }, [jobs, unlocked, closeAfterExport])
   useEffect(() => {
-    const a = window.api.background.onShowJobs(() => setView('jobs'))
-    const b = window.api.background.onShowLibrary(() => setView('library'))
+    const a = window.api.background.onShowJobs(() => openPage('jobs'))
+    const b = window.api.background.onShowLibrary(() => openPage('library'))
     return () => {
       a()
       b()
     }
-  }, [])
+  }, [openPage])
   const openProject = useCallback(
     () =>
       guard('opening another project', async () => {
@@ -1376,10 +1679,128 @@ export default function App(): React.JSX.Element {
     if (!p) return
     try {
       await window.api.project.lock(p.id)
+      setHomeCoversEpoch((n) => n + 1)
     } catch (err) {
       setNotice(`Couldn't lock the project: ${(err as Error).message}`)
     }
   }, [])
+
+  /**
+   * Tiny project-lock / project.lock: lock this protected project, clear the workspace, return Home.
+   * The app and other projects stay unlocked (existing project:lock IPC only).
+   */
+  const lockProjectAndGoHome = useCallback(async () => {
+    const p = store.getState().protection
+    if (!p || projectLockRef.current) return
+    try {
+      await window.api.project.lock(p.id)
+      projectLoaded.current = true
+      projectLockRef.current = null
+      setProjectLock(null)
+      store.load(store.emptyProject(settingsRef.current!.render), null)
+      setSelectedPanel(0)
+      await window.api.setSession(sessionOf(store.getState())).catch(() => {})
+      setHomeCoversEpoch((n) => n + 1)
+      setAtHome(true)
+    } catch (err) {
+      setNotice(`Couldn't lock the project: ${(err as Error).message}`)
+    }
+  }, [])
+
+  /**
+   * Home card ⋯ actions: load THAT project into the store without enterEditor (stay on Home),
+   * then open the existing ProjectProtection dialog / rename / lock path. documentLifetime
+   * requires the open document to match the file being protected.
+   */
+  const loadHomeTarget = useCallback(
+    async (file: string): Promise<'ok' | 'locked' | 'error'> => {
+      const cur = store.getState().filePath
+      if (cur && samePath(cur, file) && !projectLockRef.current) return 'ok'
+      if (cur && samePath(cur, file) && projectLockRef.current) {
+        setUnlockAsk({ kind: 'session', recovery: projectLockRef.current.recovery })
+        return 'locked'
+      }
+      const res = await window.api.openRecent(file)
+      if ('error' in res) {
+        setNotice(res.error)
+        const ui = settingsRef.current?.ui
+        if (ui && res.gone) patchSettings({ ui: { ...ui, recent: ui.recent.filter((f) => f !== file) } })
+        return 'error'
+      }
+      if ('locked' in res) {
+        setUnlockAsk({ kind: 'file', filePath: res.locked.filePath, recovery: res.locked.recovery })
+        return 'locked'
+      }
+      loadProject(res)
+      addRecent(file)
+      return 'ok'
+    },
+    [loadProject, addRecent, patchSettings]
+  )
+
+  const homePasswordDialog = useCallback(
+    (file: string, mode: 'protect' | 'change' | 'remove') => {
+      const run = (): void => {
+        void (async () => {
+          const r = await loadHomeTarget(file)
+          if (r !== 'ok') return
+          const prot = store.getState().protection
+          if (mode === 'protect') {
+            if (prot) {
+              setNotice('That project already has a password.')
+              return
+            }
+            setProjectDialog('protect')
+            return
+          }
+          if (!prot) {
+            setNotice('That project does not have a password.')
+            return
+          }
+          setProjectDialog(mode)
+        })()
+      }
+      const cur = store.getState().filePath
+      if (cur && samePath(cur, file) && !projectLockRef.current) run()
+      else guard('opening another project', run)
+    },
+    [loadHomeTarget, guard]
+  )
+
+  const homeRenameRecent = useCallback(
+    async (file: string, name: string): Promise<{ error: string; suggestion?: string } | null> => {
+      const problem = projectNameProblem(name)
+      if (problem) return { error: problem }
+      const base = projectBaseName(name)
+      const cur = store.getState().filePath
+      if (cur && samePath(cur, file)) {
+        if (projectLockRef.current) return { error: 'This project is locked. Unlock it first.' }
+        return renameProject(base)
+      }
+      const s = store.getState()
+      const unsaved = s.dirty || (!s.filePath && (s.project.media.length > 0 || s.project.audio.length > 0))
+      if (unsaved) return { error: 'Save or close the open project first, then rename this one.' }
+      const r = await loadHomeTarget(file)
+      if (r === 'locked') return { error: 'This project is locked. Unlock it first.' }
+      if (r !== 'ok') return { error: 'Could not open that project to rename it.' }
+      const out = await renameProject(base)
+      setHomeCoversEpoch((n) => n + 1)
+      return out
+    },
+    [loadHomeTarget, renameProject]
+  )
+
+  const homeLockNow = useCallback(
+    (file: string) => {
+      const s = store.getState()
+      if (!s.filePath || !samePath(s.filePath, file) || !s.protection || projectLockRef.current) {
+        setNotice('Open that protected project first, then use Lock now.')
+        return
+      }
+      void lockProject()
+    },
+    [lockProject]
+  )
 
   /**
    * The demo project: a new, unsaved project with generated sample media. Unsaved work is asked about
@@ -1397,7 +1818,7 @@ export default function App(): React.JSX.Element {
           setProjectLock(null)
           store.load(store.emptyProject(settingsRef.current!.render), null)
           setSelectedPanel(0)
-          setView('montage')
+          openPage('montage')
           await importPaths([demo.dir], false)
           setNotice('Demo project opened. It is a new, unsaved project: try anything, and save it somewhere only if you want to keep it.')
         } catch (err) {
@@ -1406,7 +1827,7 @@ export default function App(): React.JSX.Element {
           setDemoBusy(false)
         }
       }),
-    [guard, importPaths]
+    [guard, importPaths, openPage]
   )
 
   /** Starts a page tour, switching to its workspace and mode first (neither changes the project). */
@@ -1414,97 +1835,39 @@ export default function App(): React.JSX.Element {
     (id: TourId) => {
       const t = tourFor(id)
       setShowTutorial(false)
-      setView(t.view)
+      openPage(t.view)
       if (t.mode) setMode(t.mode)
       setTour({ id, run: Date.now() })
     },
-    [setMode]
+    [setMode, openPage]
   )
 
   // Pop-out windows share the editor's UI state (D3.6): a view's commands run the editor's own handlers (dialogs, import,
   // export, saved looks); selection, scenes, the preview clock, saved looks, import progress and jobs are published to it.
+  const detachedUiDeps = useRef<DetachedUiDeps | null>(null)
+  detachedUiDeps.current = {
+    importPaths,
+    setAssign,
+    openPanelAdd,
+    startRelink,
+    setPicker,
+    addAssets,
+    scanRef,
+    setRendering,
+    patchSettings,
+    applyPerformance: (perf) => {
+      if (settingsRef.current) patchSettings({ ...settingsRef.current, performance: perf })
+    },
+    useJobOutputs,
+    addJobOutputs,
+    setShowPerf,
+    openPage,
+    setUi
+  }
   const uiRun = useRef<(name: string, args: unknown) => void>(() => {})
   uiRun.current = (name, args) => {
-    const a = (args ?? {}) as Record<string, unknown>
-    const ids = Array.isArray(args) ? (args as string[]) : []
-    switch (name) {
-      case 'import':
-        void importPaths(a['paths'] as string[], a['recursive'] !== false)
-        break
-      case 'assign':
-        setAssign({ ids, title: `Assign ${ids.length.toLocaleString()} items to panels` })
-        break
-      case 'addToPanel':
-        openPanelAdd(a['panel'] as number, a['ids'] ? { ids: a['ids'] as string[] } : {})
-        break
-      case 'relink':
-        void startRelink(ids)
-        break
-      case 'fromLibrary':
-        setPicker(
-          args === 'music'
-            ? {
-                title: 'Add to music',
-                multiple: true,
-                accept: (x) => !!x.src && (x.kind === 'audio' || (x.kind === 'video' && !!x.hasAudio)),
-                onPick: (assets) => {
-                  setPicker(null)
-                  addAssets(assets, 'music')
-                },
-                onCancel: () => setPicker(null)
-              }
-            : {
-                title: 'Add to project',
-                multiple: true,
-                accept: (x) => x.kind !== 'audio' && !!x.src,
-                onPick: (assets) => {
-                  setPicker(null)
-                  addAssets(assets, 'media')
-                },
-                onCancel: () => setPicker(null)
-              }
-        )
-        break
-      case 'command':
-        // A pop-out's empty state asks the editor to run one of the few commands it offers.
-        if (typeof args === 'string' && EMPTY_STATE_COMMANDS.includes(args)) void runCommand(args)
-        break
-      case 'cancelScan':
-        if (scanRef.current.id > 0) void window.api.cancelScan(scanRef.current.id)
-        break
-      case 'reroll':
-        if (store.getState().project.arrangement.edited && !window.confirm('The timeline has hand edits. Reshuffling replaces them (Undo brings them back). Reshuffle anyway?')) break
-        store.regenerate('Reshuffle panels', true)
-        break
-      case 'export':
-        setRendering({ details: false })
-        break
-      case 'performance':
-        if (settingsRef.current) updateSettings({ ...settingsRef.current, performance: args as PerformanceSettings })
-        break
-      case 'jobOutputs':
-        if (a['use'] === true) void useJobOutputs(a['id'] as string)
-        else void addJobOutputs(a['id'] as string)
-        break
-      case 'openPerformance':
-        setShowPerf(true)
-        break
-      case 'openSplit':
-        setView('split')
-        void openSplitFile(args as string)
-        break
-      case 'inspector':
-        setUi((u) => ({ ...u, inspector: args as InspectorPrefs }))
-        break
-      case 'presets': {
-        const list = a['list'] as never[]
-        if (a['kind'] === 'layout') patchSettings({ layoutPresets: list })
-        else if (a['kind'] === 'layer') patchSettings({ layerPresets: list })
-        else if (a['kind'] === 'text') patchSettings({ textPresets: list })
-        else if (a['kind'] === 'filter') patchSettings({ filterPresets: list })
-        break
-      }
-    }
+    const d = detachedUiDeps.current
+    if (d) runDetachedUiCommand(name, args, d)
   }
   const uiSync = useRef<UiSync | null>(null)
   // Declared before the early returns below (hooks must not be conditional). Used by toggleFocusMode (SE-7).
@@ -1537,24 +1900,27 @@ export default function App(): React.JSX.Element {
 
   if (!security) return <div className="loading">Loading…</div>
   const displayName = profile?.displayName ?? FALLBACK_NAME
-  const gateView =
-    gate === 'home' ? (
-      <HomePage name={displayName} hasLock={hasLock} autoOpen={!!profile?.autoOpen} onOpen={() => setAtHome(false)}
-        onAutoOpen={(on) => void saveProfile({ autoOpen: on })}
-        addMode={addMode}
-        onAddAccount={() => {
-          wantAdd.current = true
-          setAtHome(false)
-        }}
-      />
-    ) : gate === 'unlock' ? (
-      <LockScreen state={security} name={displayName} onHome={() => setAtHome(true)} />
-    ) : gate === 'name' ? (
-      <NamePrompt onSave={(name) => saveProfile({ displayName: name })} />
-    ) : gate === 'wait' ? (
-      <div className="lock-screen" />
-    ) : null
+  const gateView = (
+    <AppStartupGate
+      gate={gate}
+      displayName={displayName}
+      security={security}
+      hasLock={hasLock}
+      autoOpen={!!profile?.autoOpen}
+      onOpenHome={() => setAtHome(false)}
+      onAutoOpen={(on) => void saveProfile({ autoOpen: on })}
+      addMode={addMode}
+      guestOn={guestOn}
+      onHome={() => setAtHome(true)}
+      onSaveName={(name) => saveProfile({ displayName: name })}
+      wantAdd={wantAdd}
+      onLeaveHome={() => setAtHome(false)}
+    />
+  )
   if (!settings || !doc.ready) return gateView ?? <div className="loading">Loading…</div>
+  // Nested shell helpers close over these aliases so TS keeps the post-gate non-null types.
+  const readySettings = settings
+  const readySecurity = security
   const r = project.render
 
   const activeJobs = jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'paused').length
@@ -1563,12 +1929,12 @@ export default function App(): React.JSX.Element {
   const inspectorPrefs = settings.ui.inspector ?? DEFAULT_INSPECTOR
   // Workspace (SH-2): a view of the one project. A switch changes this value and the window layout only, never the project.
   const savedStudio = parseWorkspaceMode(settings.ui.workspaceMode)
-  const studio = studioAsk ?? savedStudio
+  const studio = shownStudio(nav.state, savedStudio)
   studioRef.current = studio
   const switchStudio = (want: WorkspaceMode): void => {
-    setStudioAsk(want)
+    // A studio tab leaves whatever page is open (Library, Browser, Player, Split, Convert, Jobs, Home) for the studio's editor.
     // Only a studio that exists is remembered and gets a layout of its own; Music/Combined without the DAW are a notice for this session.
-    if (availableModes(FLAGS).includes(want)) {
+    if (nav.openStudio(want).remember) {
       const from = parseWorkspaceMode(settings.ui.workspaceMode)
       setUi((ui) => switchStudioLayouts(ui, parseWorkspaceMode(ui.workspaceMode), want, detached))
       // Each workspace keeps its own detached windows (UI-13): the project stays open; only windows are docked or reopened.
@@ -1579,9 +1945,17 @@ export default function App(): React.JSX.Element {
       }
     }
   }
+  openStudioRef.current = switchStudio
   const studioView = workspaceView(studio, project, FLAGS, isCommandId)
   /** Music Studio shows its own area (status line, empty state); the video editor is not drawn under it. */
-  const musicShown = studio === 'music' && FLAGS.musicStudio
+  const musicShown = isMusicShown(studio, FLAGS)
+  const helpScreen = helpScreenOf({
+    view,
+    studio: musicShown ? 'music' : studio === 'combined' ? 'combined' : 'video',
+    musicView: musicShown ? getMusicViewMode() : undefined,
+    mode
+  })
+  const firstUseWhere = appFirstUseWhere(helpScreen)
   /** New Music Project: the same empty project as New, plus a starter music section; it opens in Music Studio. No media import, no second file. */
   const startMusicProject = (o: StarterOptions): void => {
     projectLoaded.current = true
@@ -1589,10 +1963,21 @@ export default function App(): React.JSX.Element {
     setProjectLock(null)
     store.load({ ...store.emptyProject(settingsRef.current!.render), music: starterMusicSection(o) }, null)
     setSelectedPanel(0)
-    setView('montage')
     switchStudio('music')
     if (settingsRef.current?.protectNewProjects) setProjectDialog('protect')
   }
+  /** What's new (PQ-7): the 1.6.9 demo, a copy of generated Keys and Bass tracks with MIDI clips. Opened unsaved; no file is written. */
+  const openMusicDemo = (): void =>
+    guard('with the demo project', () => {
+      projectLoaded.current = true
+      projectLockRef.current = null
+      setProjectLock(null)
+      store.load({ ...store.emptyProject(settingsRef.current!.render), music: demoMusicSection() }, null)
+      setSelectedPanel(0)
+      setShowWhatsNew(false)
+      switchStudio('music')
+      setNotice('Demo project opened. It is a new, unsaved project: try anything, and save it somewhere only if you want to keep it.')
+    })
   const newMusicProject = (): void =>
     guard('with a new project', () => {
       setNewMusicAsk({})
@@ -1606,10 +1991,9 @@ export default function App(): React.JSX.Element {
         .catch(() => {})
     })
   const projectName = doc.filePath ? projectNameOf(doc.filePath) : (doc.name ?? 'Untitled')
+  const montageExport = montageExportProps(media.length, rendering)
 
-  const recentItems: MenuItem[] = settings.ui.recent.length
-    ? settings.ui.recent.map((f) => ({ label: f.split(/[\\/]/).pop()!, title: f, picture: recentCovers[f], onSelect: () => openRecent(f) }))
-    : [{ label: 'No recent projects', disabled: true }]
+  const recentItems = recentProjectMenuItems(settings.ui.recent, recentCovers, openRecent)
   const setAllSections = (open: boolean): void => setModeLayout({ sections: Object.fromEntries(SECTION_IDS.map((id) => [id, open])) })
   // Focus mode (SE-7): hides the side/lower regions and the mixer; the snapshot is view state per mode, restored exactly on the second press.
   const toggleFocusMode = (): void => {
@@ -1621,16 +2005,32 @@ export default function App(): React.JSX.Element {
   const noticeIfRefused = (reason: string | null): void => {
     if (reason) setNotice(reason)
   }
+  // Back / Forward / Reload act on the active Browser tab (same calls as the Browser toolbar buttons).
+  const browserTabAction = (action: 'back' | 'forward' | 'reload'): void => {
+    openPage('browser')
+    void window.api.browser.get().then((s) => {
+      if (!s.data) return setNotice('Unlock the Browser first.')
+      const id = s.state.active
+      if (!id) return
+      void window.api.browser.do(action, { id }).then((r) => !r.ok && r.error && setNotice(r.error))
+    })
+  }
   // Handlers moved out of the old item lists (H2b); labels that depend on state stay dynamic.
   appCommands.current = {
-    'file.home': { run: () => setView('home') },
+    'file.home': { run: () => openPage('home') },
     'file.new': { run: newProject },
     'file.newMusic': { run: newMusicProject },
     'music.deviceSetup': { run: () => setShowAudioSetup(true) },
+    'music.pluginBrowser': { run: () => setShowPlugins(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
-    // Keys for these live in the Arrangement (local); these entries are the Command Search path to the same edit.
+    'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
+    'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
+    'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
+    'file.sendTimeline': { run: () => setSendTimeline(true) },
+    // Keys for these live in the Arrangement (local); App bindings are the menu + Command Search path to the same edit.
     'music.splitClip': { run: () => noticeIfRefused(runClipEdit('split')) },
+    'music.deleteClips': { run: () => noticeIfRefused(runDeleteSelectedClips()) },
     'music.duplicateClip': { run: () => noticeIfRefused(runClipEdit('duplicate')) },
     'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
@@ -1639,15 +2039,62 @@ export default function App(): React.JSX.Element {
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },
     'music.showKeyboard': { run: () => { window.dispatchEvent(new CustomEvent('mm-open-lower', { detail: 'keys' })) } },
     'music.toggleComputerKeys': { run: () => { window.dispatchEvent(new CustomEvent('mm-toggle-computer-keys')) } },
+    // Bound here (not in InstrumentFreeze) so Cancel still works if the piano roll closes while the bounce records.
+    'music.cancelBounce': { run: () => void cancelInstrumentBounce() },
     'file.open': { run: openProject },
     'browser.newPrivateWindow': { run: () => void window.api.browser.do('newPrivateWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'browser.privateToggle': { run: () => void window.api.browser.do('togglePrivate').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'browser.history': {
       run: () => {
-        setView('browser')
+        openPage('browser')
         requestBrowserPanel('history')
       }
     },
+    'browser.bookmarks': {
+      run: () => {
+        openPage('browser')
+        requestBrowserPanel('bookmarks')
+      }
+    },
+    'browser.settings': {
+      run: () => {
+        openPage('browser')
+        requestBrowserPanel('settings')
+      }
+    },
+    'browser.bookmarksBar': {
+      run: () =>
+        void window.api.browser.get().then((s) => {
+          if (!s.data) return setNotice('Unlock the Browser first.')
+          void window.api.browser.do('prefs', { prefs: { showBar: !s.data.prefs.showBar } }).then((r) => !r.ok && r.error && setNotice(r.error))
+        })
+    },
+    'browser.media': {
+      run: () => {
+        openPage('browser')
+        requestBrowserPanel('media')
+      }
+    },
+    'browser.home': {
+      run: () => {
+        openPage('browser')
+        void window.api.browser.get().then((s) => {
+          if (!s.data) return setNotice('Unlock the Browser first.')
+          const id = s.state.active
+          void window.api.browser.do(id ? 'home' : 'open', id ? { id } : {}).then((r) => !r.ok && r.error && setNotice(r.error))
+        })
+      }
+    },
+    'browser.back': { run: () => browserTabAction('back') },
+    'browser.forward': { run: () => browserTabAction('forward') },
+    'browser.reload': { run: () => browserTabAction('reload') },
+    'browser.newTab': {
+      run: () => {
+        openPage('browser')
+        void window.api.browser.do('open', {}).then((r) => !r.ok && r.error && setNotice(r.error))
+      }
+    },
+    'browser.lock': { run: () => void window.api.browser.do('lock').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'file.newBrowserWindow': { run: () => void window.api.browser.do('newWindow').then((r) => !r.ok && r.error && setNotice(r.error)) },
     'file.save': { run: () => void saveProject('save') },
     'file.saveAs': { run: () => void saveProject('saveAs') },
@@ -1660,41 +2107,66 @@ export default function App(): React.JSX.Element {
         else setNotice('Save the project first. Backups are made from saved projects.')
       }
     },
+    'file.versionHistory': {
+      run: () => {
+        const f = store.getState().filePath
+        if (!f) setNotice('Save the project first. Versions are kept for saved projects.')
+        else if (store.getState().dirty) setNotice('Save the project first, so the current work is kept as a version.')
+        else setSnapshotsAsk(f)
+      }
+    },
     'file.saveUnencrypted': { run: () => void saveProject('plain') },
     'file.export': { run: () => setRendering({ details: false }) },
     'project.unlock': { run: () => {
         if (projectLock) setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })
       }
     },
-    'project.lock': { run: () => void lockProject() },
+    'project.lock': { run: () => void lockProjectAndGoHome() },
     'project.changePassword': { run: () => setProjectDialog('change') },
     'project.recovery': { run: () => setProjectDialog('recovery'), label: () => (doc.protection?.recovery ? 'Replace recovery key…' : 'Create recovery key…') },
     'project.removePassword': { run: () => setProjectDialog('remove') },
     'project.protect': { run: () => setProjectDialog('protect') },
     'project.collect': { run: () => setProjectDialog('collect') },
     'security.lockNow': { run: lockNow },
-    'security.open': { run: () => setShowSecurity(true) },
-    'profile.open': { run: () => setShowProfile(true) },
+    'security.open': { run: () => openPrefsAt('privacy-security') },
+    'profile.open': { run: () => openPrefsAt('profiles') },
     'security.signOut': { run: () => guard('to sign out', () => setShowSignOut(true)) },
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
     'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
-    'player.open': { run: () => openLauncher() },
-    'player.openFile': { run: async () => void openPlayer(playerQueueOf(await window.api.pickFiles('media'))) },
+    'player.open': { run: () => openPage('player') },
+    'player.openFile': { run: () => pickAndPlay() },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
     'search.open': { run: () => setShowSearch(true) },
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
     'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
-    'prefs.open': { run: () => setShowPrefs(true) },
+    'edit.history': {
+      run: () => {
+        if (detached.includes('history')) void window.api.workspace.popOut('history')
+        else setHistoryOpen(true)
+      }
+    },
+    'prefs.open': {
+      run: () => {
+        setSecurityTab(undefined)
+        setShowPrefs(true)
+      }
+    },
+    'account.saveAndExit': {
+      run: () =>
+        guard('before exiting', () => {
+          window.close()
+        })
+    },
     'studio.video': { run: () => switchStudio('video'), checked: () => studio === 'video' },
     'studio.music': { run: () => switchStudio('music'), checked: () => studio === 'music' },
     'studio.combined': { run: () => switchStudio('combined'), checked: () => studio === 'combined' },
-    'workspace.montage': { run: () => setView('montage') },
-    'workspace.library': { run: () => setView('library') },
-    'workspace.convert': { run: () => setView('convert') },
-    'workspace.split': { run: () => setView('split') },
-    'workspace.jobs': { run: () => setView('jobs') },
-    'workspace.browser': { run: () => setView('browser') },
+    'workspace.montage': { run: () => openPage('montage') },
+    'workspace.library': { run: () => openPage('library') },
+    'workspace.convert': { run: () => openPage('convert') },
+    'workspace.split': { run: () => openPage('split') },
+    'workspace.jobs': { run: () => openPage('jobs') },
+    'workspace.browser': { run: () => openPage('browser') },
     'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
     'view.modeQuick': { run: () => setUi((ui) => ({ ...ui, mode: 'quick' })), checked: () => mode === 'quick' },
     'view.modeAdvanced': { run: () => setUi((ui) => ({ ...ui, mode: 'advanced' })), checked: () => mode === 'advanced' },
@@ -1727,18 +2199,45 @@ export default function App(): React.JSX.Element {
         setMixerOpen(false)
       }
     },
+    'window.popOutMusicMixer': { run: () => void window.api.workspace.popOut('musicMixer'), checked: () => detached.includes('musicMixer') },
+    'window.popOutPianoRoll': { run: () => void window.api.workspace.popOut('pianoRoll'), checked: () => detached.includes('pianoRoll') },
+    'window.popOutArrangement': { run: () => void window.api.workspace.popOut('arrangement'), checked: () => detached.includes('arrangement') },
     'window.rememberPopouts': {
       run: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false })),
       label: () => (settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on')
     },
     'perf.open': { run: () => setShowPerf(true) },
     'storage.open': { run: () => setShowStorage(true) },
+    'home.pinTools': {
+      run: () => {
+        openPage('home')
+        window.setTimeout(() => document.querySelector<HTMLElement>('[data-hub="tool-pin"]')?.focus(), 120)
+      }
+    },
     'ai.openAssistant': { run: () => setShowAssistant((v) => !v) },
-    'help.tutorial': { run: () => setShowTutorial(!showTutorial) },
+    'notifications.open': {
+      run: () => {
+        toggleNotificationsOpen()
+      }
+    },
+    'help.tutorial': {
+      run: () => {
+        if (showTutorial) {
+          setShowTutorial(false)
+          setHelpTopic(null)
+        } else {
+          setHelpTab('screen')
+          setHelpTopic(null)
+          setShowTutorial(true)
+        }
+      }
+    },
     'help.setup': { run: () => setShowSetup(true) },
     'help.replayIntro': { run: () => setShowIntro(true) },
     'help.checkUpdates': { run: () => { void window.api.updates.check(); setShowUpdates(true) } },
+    'help.whatsNew': { run: () => setShowWhatsNew(true) },
     'help.reportProblem': { run: () => setShowReportProblem(true) },
+    'help.sendFeedback': { run: () => setShowSendFeedback(true) },
     'help.about': { run: () => setShowUpdates(true) }
   }
   const cmdCtx: CommandContext = {
@@ -1750,6 +2249,7 @@ export default function App(): React.JSX.Element {
     workspace: view,
     studio,
     clipSelected,
+    instrumentBounce,
     musicStudio: FLAGS.musicStudio,
     capabilities: { assistant: true, aiModels: true }
   }
@@ -1759,7 +2259,23 @@ export default function App(): React.JSX.Element {
     ...(presets.length ? [{ separator: true, label: '' } as MenuItem] : []),
     ...presets.map((p) => ({ label: p.name, onSelect: () => void applyPresetById(p.id) }))
   ]
-  const headerMenus = MENU_MODEL.map((m) => ({ id: m.id, label: m.label, items: resolveMenu(m.items, { ctx: cmdCtx, dynamic: { recent: recentItems, presets: presetItems } }) })).filter((m) => m.items.length > 0)
+  const hist = store.getHistory()
+  const undoStepItems: MenuItem[] = [...hist.undo]
+    .reverse()
+    .slice(0, HISTORY_MENU_LIMIT)
+    .map((s) => ({ label: s.label, onSelect: () => jumpHistory(s.id) }))
+  const redoStepItems: MenuItem[] = [...hist.redo]
+    .reverse()
+    .slice(0, HISTORY_MENU_LIMIT)
+    .map((s) => ({ label: s.label, onSelect: () => jumpHistory(s.id) }))
+  const headerMenus = MENU_MODEL.map((m) => ({
+    id: m.id,
+    label: m.label,
+    items: resolveMenu(m.items, {
+      ctx: cmdCtx,
+      dynamic: { recent: recentItems, presets: presetItems, undoSteps: undoStepItems, redoSteps: redoStepItems }
+    })
+  })).filter((m) => m.items.length > 0)
 
   const ctx: MontageCtx = {
     project,
@@ -1857,12 +2373,879 @@ export default function App(): React.JSX.Element {
   }))
   const autoScenes = !!r.autoLayout?.enabled && project.arrangement.scenes.length > 1
 
-  const saveStatus: StripSave = saving ? 'saving' : doc.dirty || (!doc.filePath && (media.length > 0 || audio.length > 0)) ? 'unsaved' : 'saved'
+  const saveStatus: StripSave = appStripSaveStatus(saving, doc.dirty, doc.filePath, media.length, audio.length)
+  function appShellPages(): React.JSX.Element {
+    return (
+      <>
+        {view === 'home' && (
+          <HubView
+            onCommand={(id) => void runCommand(id)}
+            recent={readySettings.ui.recent}
+            recentMeta={readySettings.ui.recentMeta}
+            covers={recentCovers}
+            playUrls={recentPlayUrls}
+            lockedFiles={lockedHomeFiles}
+            openProtected={!!doc.protection}
+            openLocked={!!projectLock}
+            coversLoading={coversLoading}
+            homeHoverPreview={readySettings.ui.homeHoverPreview}
+            allowPreviewsWhileLocked={readySettings.ui.showBrowserPreviewsWhileLocked === true}
+            quiet={homeQuiet}
+            onOpenRecent={openRecent}
+            onRevealRecent={(f) => void window.api.showItem(f)}
+            onAddFromComputer={() => void runCommand('file.open')}
+            onRenameRecent={homeRenameRecent}
+            onAddPassword={(f) => homePasswordDialog(f, 'protect')}
+            onChangePassword={(f) => homePasswordDialog(f, 'change')}
+            onRemovePassword={(f) => homePasswordDialog(f, 'remove')}
+            onLockNow={homeLockNow}
+            continueName={hubContinueName(doc.filePath, doc.dirty, media.length, audio.length, projectName)}
+            continueFile={doc.filePath}
+            continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
+            onContinue={(atStored) => {
+              if (doc.filePath) {
+                snapshotResumePosition(
+                  profile?.displayName ?? null,
+                  doc.filePath,
+                  parseWorkspaceMode(readySettings?.ui.workspaceMode),
+                  project.music,
+                  project.render?.fps ?? 30
+                )
+                requestResumeAfterOpen(doc.filePath, !!atStored)
+              }
+              openPage('montage')
+            }}
+            userName={profile?.displayName ?? null}
+            jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j), finishedAt: j.finishedAt, type: j.type }))}
+            todayLive={
+              doc.filePath
+                ? (() => {
+                    const step = projectNextStep(
+                      nextStepInputFromProject(project, {
+                        name: projectName,
+                        unfinishedExports: jobs
+                          .filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'paused' || j.interrupted)
+                          .map((j) => ({ id: j.id, title: j.title, status: j.interrupted ? 'interrupted' : j.status }))
+                      })
+                    )
+                    const row: TodayStepEntry = {
+                      file: doc.filePath,
+                      name: projectName,
+                      label: step.label,
+                      kind: step.kind,
+                      focus: step.focus,
+                      at: Date.now()
+                    }
+                    return row
+                  })()
+                : null
+            }
+            onOpenToday={(row) => {
+              requestResumeAfterOpen(row.file, true)
+              if (doc.filePath && row.file === doc.filePath) {
+                if (row.focus?.kind === 'comp') switchStudio('music')
+                else openPage('montage')
+                return
+              }
+              openRecent(row.file)
+            }}
+          />
+        )}
+        {(view === 'convert' || view === 'split') && FLAGS.mediaTools && (
+          <MediaToolsView
+            entry={view === 'convert' ? 'convert' : 'split'}
+            media={media}
+            audio={audio}
+            settings={readySettings}
+            scan={scan}
+            jobs={jobs}
+            onSettings={updateSettings}
+            onImport={importPaths}
+            onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
+            onQueued={(msg) => setNotice(msg)}
+            onOpenJobs={() => openPage('jobs')}
+            defaultSplitDir={readySettings.folders?.split ?? null}
+            onBatchConvert={(items, convert) => window.api.jobs.addConvert(items, convert, null, null)}
+            onFromLibrary={() =>
+              setPicker({
+                title: 'Open in Media tools',
+                multiple: false,
+                accept: (a) => !!a.src && (a.kind === 'video' || a.kind === 'audio'),
+                onPick: ([a]) => {
+                  setPicker(null)
+                  if (a?.src) void openSplitFile(a.src)
+                },
+                onCancel: () => setPicker(null)
+              })
+            }
+          />
+        )}
+        {view === 'convert' && !FLAGS.mediaTools && (
+          <ConvertView
+            media={media}
+            audio={audio}
+            settings={readySettings}
+            scan={scan}
+            onSettings={updateSettings}
+            onImport={importPaths}
+            onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
+            onQueued={(msg) => {
+              setNotice(msg)
+              openPage('jobs')
+            }}
+          />
+        )}
+        {view === 'split' && !FLAGS.mediaTools && (
+          <SplitView
+            defaultDir={readySettings.folders?.split ?? null}
+            onQueued={(msg) => {
+              setNotice(msg)
+              openPage('jobs')
+            }}
+            onFromLibrary={() =>
+              setPicker({
+                title: 'Open in Split / Trim',
+                multiple: false,
+                accept: (a) => !!a.src && (a.kind === 'video' || a.kind === 'audio'),
+                onPick: ([a]) => {
+                  setPicker(null)
+                  if (a?.src) void openSplitFile(a.src)
+                },
+                onCancel: () => setPicker(null)
+              })
+            }
+          />
+        )}
+        {view === 'library' && !libraryOpen && <SectionLock name="library" />}
+        {view === 'library' && libraryOpen && (
+          <LibraryView
+            prefs={readySettings.ui.library ?? DEFAULT_LIBRARY_PREFS}
+            onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
+            onAddToProject={(assets) => addAssets(assets)}
+            panelCount={r.autoLayout?.enabled ? 0 : r.layout}
+            onAddToPanel={(assets, panel) => openPanelAdd(panel, { assets })}
+            onNotice={setNotice}
+            projectFiles={projectFiles}
+            onUseOneFile={useOneFile}
+            favorites={readySettings.folders?.favorites}
+          />
+        )}
+        {picker && (
+          <LibraryPickerDialog
+            picker={picker}
+            prefs={readySettings.ui.library ?? DEFAULT_LIBRARY_PREFS}
+            onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
+            onNotice={setNotice}
+          />
+        )}
+        {view === 'browser' &&
+          (detached.includes('browser') ? (
+            <DetachedRail id="browser" title="Browser" direction="horizontal" banner />
+          ) : (
+            <BrowserView allowPreviewsWhileLocked={readySettings.ui.showBrowserPreviewsWhileLocked === true} />
+          ))}
+        {view === 'jobs' && detached.includes('jobs') && <DetachedRail id="jobs" title="Jobs" direction="horizontal" banner />}
+        {view === 'jobs' && !jobsOpen && <SectionLock name="jobs" />}
+        {view === 'jobs' && jobsOpen && !detached.includes('jobs') && (
+          <JobsPanel
+            jobs={jobs}
+            performance={readySettings.performance}
+            onPerformance={(p) => updateSettings({ ...readySettings, performance: p })}
+            onOpenPerformance={() => setShowPerf(true)}
+            onAddOutputs={(id) => void addJobOutputs(id)}
+            onUseOutputs={(id) => void useJobOutputs(id)}
+            onOpenSplit={(file) => {
+              openPage('split')
+              void openSplitFile(file)
+            }}
+          />
+        )}
+        {view === 'player' && unlocked && (
+          <PlayerPage
+            exportBusy={jobs.some((j) => j.status === 'running')}
+            onFromLibrary={() =>
+              setPicker({
+                title: 'Open in the player',
+                multiple: true,
+                accept: (a) => !!a.src,
+                onPick: (assets) => {
+                  setPicker(null)
+                  openPlayer(queueFrom(assets.map((a) => ({ path: a.src, title: a.title })), assets[0]?.src ?? ''))
+                },
+                onCancel: () => setPicker(null)
+              })
+            }
+          />
+        )}
+      </>
+    )
+  }
+
+  function appShellMontage(): React.JSX.Element {
+    return (
+      <>
+        {view === 'montage' && !projectLock && musicShown && <MusicWorkspace music={project.music} view={studioView} />}
+        {view === 'montage' && !projectLock && !musicShown && studioView.state !== 'ready' && studio !== 'video' && <StudioNotice view={studioView} />}
+        {view === 'montage' && projectLock && (
+          <LockedProjectPanel
+            onUnlock={() => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })}
+            onNew={newProject}
+            onOpen={openProject}
+          />
+        )}
+        {view === 'montage' &&
+          !projectLock &&
+          !musicShown &&
+          (studio === 'video' || studioView.state === 'ready') &&
+          (mode === 'quick' ? (
+            <QuickView
+              ctx={ctx}
+              layout={modeLayout}
+              onLayout={setModeLayout}
+              footer={
+                <div className="quick-timeline">
+                  <TimelineView project={project} timeline={timeline} editable={false} scenes={sceneStrip} />
+                </div>
+              }
+            />
+          ) : (
+            <AdvancedView
+              detached={detached}
+              ctx={ctx}
+              projectName={projectName}
+              layout={modeLayout}
+              onLayout={setModeLayout}
+              inspector={inspectorPrefs}
+              onInspector={(inspector) => setUi((u) => ({ ...u, inspector }))}
+              combined={studio === 'combined' && FLAGS.musicStudio}
+              timeline={(() => {
+                const videoTimeline = (
+                  <TimelineView
+                    project={project}
+                    timeline={timeline}
+                    editable
+                    hideTransport={!detached.includes('preview')}
+                    linkAxis={studio === 'combined' && FLAGS.musicStudio}
+                    songLanes={studio === 'combined' && FLAGS.musicStudio && (() => { const r = readMusic(project.music); return r.status === 'ok' && r.section.tracks.length > 0 })()}
+                    scenes={sceneStrip}
+                    selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
+                    onSelectScenes={setSelectedScenes}
+                    mediaProblem={mediaProblem}
+                    onRegenerateScenes={autoScenes ? (ids) => store.regenerateSceneLayouts(ids) : undefined}
+                    onAddMusic={() => uiRun.current('fromLibrary', 'music')}
+                    onWantHeight={(px) => {
+                      if (modeLayout.bottom < px) setModeLayout({ bottom: px })
+                    }}
+                  />
+                )
+                // Combined Studio: video tracks on top, the song's music tracks (waveforms) in a band below.
+                return studio === 'combined' && FLAGS.musicStudio ? (
+                  <div className="combined-timeline" data-testid="combined-timeline">
+                    <div className="combined-video">{videoTimeline}</div>
+                    <CombinedPlayhead />
+                    <CombinedMusicLanes
+                      music={project.music}
+                      onWantHeight={(px) => {
+                        if (modeLayout.bottom < px) setModeLayout({ bottom: px })
+                      }}
+                    />
+                  </div>
+                ) : (
+                  videoTimeline
+                )
+              })()}
+            />
+          ))}
+
+        {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel combined={studio === 'combined' && FLAGS.musicStudio} />}
+        {!projectLock && historyOpen && !detached.includes('history') && <HistoryPanel />}
+      </>
+    )
+  }
+
+  function appShellTransient(): React.JSX.Element {
+    return (
+      <>
+        {added && !added.open && (
+          <div className="recovery-bar added-bar" role="status">
+            <span>
+              Added {(added.media.length + added.audio.length).toLocaleString()} file{added.media.length + added.audio.length === 1 ? '' : 's'}. Titles can be shown instead of file names.
+            </span>
+            <button onClick={() => setAdded({ ...added, open: true })}>Give them titles…</button>
+            <button className="icon" aria-label="Dismiss" onClick={() => setAdded(null)}>
+              ✕
+            </button>
+          </div>
+        )}
+        {added?.open && (
+          <TitlesDialog
+            media={((ids) => media.filter((m) => ids.has(m.id)))(new Set(added.media))}
+            audio={((ids) => audio.filter((t) => ids.has(t.id)))(new Set(added.audio))}
+            onApply={renameAdded}
+            onClose={() => setAdded(null)}
+          />
+        )}
+        {recovered && (
+          <div className="recovery-bar" role="status">
+            <span>
+              We recovered {recovered.filePath ? `“${recovered.filePath.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '')}”` : 'your unsaved project'}: unsaved changes from your last session
+              {recovered.savedAt ? ` (autosaved ${new Date(recovered.savedAt).toLocaleString()})` : ''}. The saved file is untouched until you save.
+            </span>
+            {recovered.filePath && (
+              <UiButton
+                title="Keep the recovered changes as a new file; the original stays as last saved"
+                onClick={() => { void saveProject('saveAs'); setRecovered(null) }}
+              >
+                Save as a copy…
+              </UiButton>
+            )}
+            {recovered.filePath && (
+              <UiButton
+                title="Throw away the recovered changes and reopen the project as last saved"
+                onClick={async () => {
+                  const file = recovered.filePath!
+                  const res = await window.api.openRecent(file)
+                  if ('error' in res) setNotice(res.error)
+                  else openedOrLocked(res)
+                }}
+              >
+                Discard and open saved file
+              </UiButton>
+            )}
+            <UiButton kind="primary" onClick={() => setRecovered(null)}>
+              Keep changes
+            </UiButton>
+          </div>
+        )}
+        {readOnly && doc.filePath === readOnly.file && (
+          <div className="recovery-bar read-only-bar" role="status">
+            <span>Opened read-only: {readOnly.reason} Changes can be saved under another name; the file itself stays as it is.</span>
+            <button className="primary" title="Save this project as a new file" onClick={() => void saveProject('saveAs')}>
+              Save as…
+            </button>
+          </div>
+        )}
+        {unlocked && readySecurity && !readySecurity.decoy && readySecurity.alert && (
+          <FailedUnlockNotice
+            alert={readySecurity.alert}
+            onViewLog={() => {
+              openPrefsAt('privacy-security', { securityTab: 'activity' })
+              void window.api.security.dismissAlert()
+            }}
+            onDismiss={() => void window.api.security.dismissAlert()}
+          />
+        )}
+        {notice && !toastQuiet && (
+          <div
+            className="toast"
+            data-testid="app-toast"
+            title="Open in notification centre"
+            onClick={() => {
+              setNotificationsOpen(true)
+              setNotice(null)
+            }}
+          >
+            {notice}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  function appShellWorkDialogs(): React.JSX.Element {
+    return (
+      <>
+        {assign && (
+          <AssignDialog
+            count={assign.ids.length}
+            layout={layout}
+            panels={panels}
+            title={assign.title}
+            onApply={applyAssign}
+            onClose={() => setAssign(null)}
+          />
+        )}
+        {panelAdd && (
+          <PanelAddDialog
+            panel={panelAdd.panel}
+            cfg={normalizePanels(panels, panelAdd.panel + 1)[panelAdd.panel]}
+            media={media}
+            ids={panelAdd.ids}
+            assets={panelAdd.assets}
+            mediaProblem={mediaProblem}
+            onApply={(c) => applyPanelAdd(panelAdd, c)}
+            onClose={() => setPanelAdd(null)}
+          />
+        )}
+        <ThumbnailDialog />
+        {relinkMatches && (
+          <RelinkDialog matches={relinkMatches} onApply={applyRelink} onClose={() => setRelinkMatches(null)} />
+        )}
+        {rendering && (
+          <RenderDialog
+            project={project}
+            jobs={jobs}
+            outputDir={readySettings.outputDir}
+            selectedScenes={selectedScenes}
+            presets={readySettings.exportPresets ?? []}
+            onRender={updateRender}
+            onPresets={(exportPresets) => patchSettings({ exportPresets })}
+            studio={studio === 'combined' && FLAGS.musicStudio ? 'combined' : 'video'}
+            exportView={readySettings.exportView}
+            onExportView={(exportView) => patchSettings({ exportView })}
+            audioRender={studio === 'combined' && FLAGS.musicStudio && (() => { const r = readMusic(project.music); return r.status === 'ok' && r.section.tracks.length > 0 })()}
+            onAudioGoal={() => {
+              setRendering(false)
+              setShowRenderMix(true)
+            }}
+            onChooseOutputDir={async () => {
+              const dir = await window.api.chooseOutputDir()
+              if (dir) patchSettings({ outputDir: dir })
+            }}
+            onRelink={(paths) => {
+              const wanted = new Set(paths)
+              void startRelink([...media, ...audio].filter((m) => wanted.has(m.path)).map((m) => m.id))
+            }}
+            onClose={() => setRendering(false)}
+            onOpenSplit={(file) => {
+              setRendering(false)
+              openPage('split')
+              void openSplitFile(file)
+            }}
+            quick={mode === 'quick'}
+            openDetails={rendering.details}
+          />
+        )}
+        {showPerf && (
+          <PerformanceDialog
+            settings={readySettings.performance}
+            activeJobs={activeJobs}
+            quality={r.quality}
+            onChange={(p) => updateSettings({ ...readySettings, performance: p })}
+            onClose={() => setShowPerf(false)}
+          />
+        )}
+        {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
+        {!showUpdates && !installing && <UpdateNotice onInstall={() => setInstalling(true)} unlocked={unlocked} />}
+        {showUpdates && !installing && <UpdatesDialog onClose={() => setShowUpdates(false)} onInstall={() => setInstalling(true)} />}
+        {installing && (
+          <InstallUpdateFlow
+            info={projectInfo}
+            save={saveForUpdate}
+            onClose={() => {
+              setInstalling(false)
+              setShowUpdates(false)
+            }}
+          />
+        )}
+        {afterAsk !== null && (
+          <UiDialog
+            title="An export has finished"
+            size="S"
+            onClose={() => setAfterAsk(null)}
+            actions={
+              <>
+                <button onClick={() => setAfterAsk(null)}>Keep it open</button>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    const st = store.getState()
+                    const same = projectKey(st.filePath, st.protection?.id ?? null) === afterAsk
+                    setAfterAsk(null)
+                    if (same) void closeAfterExport()
+                    else setNotice('A different project is open now, so nothing was closed.')
+                  }}>
+                  Save and close project
+                </button>
+              </>
+            }>
+            <p className="muted">Save and close the project it came from? Closing a project does not quit the app or delete any file.</p>
+          </UiDialog>
+        )}
+        {newMusicAsk !== null && (
+          <NewMusicDialog
+            sampleRate={newMusicAsk.sampleRate}
+            onCancel={() => setNewMusicAsk(null)}
+            onCreate={(o) => {
+              setNewMusicAsk(null)
+              startMusicProject(o)
+            }}
+          />
+        )}
+        {showRenderMix && (
+          <RenderMixDialog
+            onClose={() => setShowRenderMix(false)}
+            onNotice={setNotice}
+            exportView={readySettings.exportView}
+            onExportView={(exportView) => patchSettings({ exportView })}
+            quick={readySettings.ui.mode === 'quick'}
+          />
+        )}
+        {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
+        {sendTimeline && (
+          <SendTimelineDialog
+            onClose={() => setSendTimeline(false)}
+            onPick={(a) => {
+              setSendTimeline(false)
+              void sendTimelineTo(a.id).then((o) => o && setMidiFile({ title: `Send timeline to ${a.name}`, outcome: o }))
+            }}
+          />
+        )}
+        {showAudioSetup && (
+          <UiDialog
+            title="Audio device setup"
+            size="L"
+            onClose={() => setShowAudioSetup(false)}
+            actions={<button onClick={() => setShowAudioSetup(false)}>Close</button>}>
+            <div data-testid="audio-setup-dialog">
+              <AudioDeviceSetup />
+            </div>
+          </UiDialog>
+        )}
+        {showPlugins && (
+          <UiDialog title="Plugins" size="L" onClose={() => setShowPlugins(false)} actions={<button onClick={() => setShowPlugins(false)}>Close</button>}>
+            <PluginBrowser />
+          </UiDialog>
+        )}
+      </>
+    )
+  }
+
+  function appShellShellDialogs(): React.JSX.Element {
+    return (
+      <>
+        {showPrefs && readySettings && (
+          <PreferencesDialog
+            key={prefsEpoch}
+            ui={readySettings.ui}
+            onChange={(ui) => patchSettings({ ui })}
+            background={normalizeBackground(readySettings.background, !!readySecurity?.encrypted)}
+            onBackground={(background) => patchSettings({ background })}
+            encrypted={!!readySecurity?.encrypted}
+            backupKeep={backupPolicyFor(readySettings.backupKeep).keepLast}
+            onBackupKeep={(backupKeep) => patchSettings({ backupKeep })}
+            autosaveSeconds={autosaveSecondsFor(readySettings.autosaveSeconds)}
+            onAutosaveSeconds={(autosaveSeconds) => patchSettings({ autosaveSeconds })}
+            lockOpenProjectsWhenAppLocks={lockProjectsOnAppLockPref(readySettings.lockOpenProjectsWhenAppLocks)}
+            onLockOpenProjectsWhenAppLocks={(on) => patchSettings({ lockOpenProjectsWhenAppLocks: on })}
+            onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
+            onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_ADVANCED_LAYOUT }))}
+            onOpenPerformance={() => setShowPerf(true)}
+            onOpenShortcuts={() => setShowShortcuts(true)}
+            security={readySecurity}
+            securityInitialTab={securityTab}
+            profile={profile}
+            hasLock={hasLock}
+            onSaveProfile={saveProfile}
+            onSignOut={() => {
+              setShowPrefs(false)
+              guard('to sign out', () => setShowSignOut(true))
+            }}
+            onClose={() => {
+              setShowPrefs(false)
+              setSecurityTab(undefined)
+            }}
+          />
+        )}
+        {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
+        {backupAsk && unlocked && (
+          <RestoreBackupDialog
+            file={backupAsk}
+            onClose={() => setBackupAsk(null)}
+            onRestored={(restored) => {
+              setBackupAsk(null)
+              addRecent(restored)
+              setNotice(`Restored as a new copy: ${restored}. Open it from the recent list.`)
+            }}
+          />
+        )}
+        {snapshotsAsk && unlocked && (
+          <SnapshotsDialog
+            file={snapshotsAsk}
+            onClose={() => setSnapshotsAsk(null)}
+            onRestored={(restored) => {
+              setSnapshotsAsk(null)
+              openRecent(restored)
+              setNotice('Version restored. The earlier state was kept as a version.')
+            }}
+          />
+        )}
+        {presetDialog && unlocked && (
+          <WorkspacePresetDialog
+            kind={presetDialog}
+            presets={presets}
+            assistantAllowed={assistantAllowed}
+            onClose={() => setPresetDialog(null)}
+            onApply={(id) => void applyPresetById(id)}
+            onSave={async (name) => {
+              const r = await window.api.workspace.presetSave({ name, mode: mode, layout: layoutOf(modeLayout), mixer: mixerOpen, assistant: showAssistant })
+              if (!r.ok) return r.error
+              setPresets(r.presets)
+              return null
+            }}
+            onRename={async (id, name) => {
+              const r = await window.api.workspace.presetRename(id, name)
+              if (!r.ok) return r.error
+              setPresets(r.presets)
+              return null
+            }}
+            onDelete={async (id) => {
+              const r = await window.api.workspace.presetDelete(id)
+              if (r.ok) setPresets(r.presets)
+            }}
+          />
+        )}
+        {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
+        {showSearch && unlocked && (
+          <CommandSearch
+            ctx={cmdCtx}
+            onClose={() => setShowSearch(false)}
+            onOpenHelpTopic={(id) => {
+              setHelpTopic(id)
+              setHelpTab('guides')
+              setShowTutorial(true)
+            }}
+          />
+        )}
+        <PlayerDock unlocked={unlocked} view={view} host={playerHost} exportBusy={jobs.some((j) => j.status === 'running')} />
+        {scopeMenu && unlocked && (
+          <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
+        )}
+        {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
+        {showSetup && readySecurity && (
+          <SetupWizard
+            settings={readySettings}
+            security={readySecurity}
+            onPatch={patchSettings}
+            onClose={() => setShowSetup(false)}
+            onNotice={setNotice}
+            onOpenTutorial={() => setShowTutorial(true)}
+            profileName={profile?.displayName ?? null}
+            onSaveName={(name) => saveProfile({ displayName: name })}
+          />
+        )}
+        {showTutorial && (
+          <TutorialPanel
+            view={view === 'home' || view === 'player' ? 'montage' : view}
+            mode={mode}
+            screen={helpScreen}
+            initialTopic={helpTopic}
+            initialTab={helpTab}
+            onTour={startTour}
+            onDemo={() => void openDemo()}
+            demoBlocked={demoBusy ? 'The demo project is being prepared…' : null}
+            onClose={() => {
+              setShowTutorial(false)
+              setHelpTopic(null)
+            }}
+          />
+        )}
+        {notifUi.open && (
+          <NotificationCentre
+            onClose={() => setNotificationsOpen(false)}
+            onAction={(n, action) => {
+              if (action === 'open-centre') {
+                setNotificationsOpen(true)
+                return
+              }
+              if (action === 'retry' && n.jobId) {
+                void window.api.jobs.retry(n.jobId)
+                return
+              }
+              if (action === 'open-folder' && n.jobId) {
+                const job = jobs.find((j) => j.id === n.jobId)
+                if (job?.destRoot) void window.api.openPath(job.destRoot)
+                else void runCommand('workspace.jobs')
+                return
+              }
+              if (action === 'play' && n.jobId) {
+                const job = jobs.find((j) => j.id === n.jobId)
+                const out = job?.outputs?.[0]
+                if (out) void window.api.openPath(out)
+                return
+              }
+              if (action === 'change-folder') {
+                void runCommand('workspace.jobs')
+                return
+              }
+              if (action === 'restart-update') {
+                setInstalling(true)
+                return
+              }
+              if (action === 'tonight-update') {
+                void window.api.updates.installWhenClosed(true)
+                return
+              }
+              if (action === 'view' && n.kind === 'update') {
+                setShowUpdates(true)
+                return
+              }
+              if (action === 'view' && n.kind === 'warning') {
+                openPrefsAt('privacy-security', { securityTab: 'activity' })
+                void window.api.security.dismissAlert()
+                return
+              }
+              if (action === 'view' && n.kind === 'backup') {
+                setSnapshotsAsk(doc.filePath)
+                return
+              }
+              if (action === 'details') {
+                void runCommand('workspace.jobs')
+              }
+            }}
+          />
+        )}
+        {unlocked &&
+          !showTutorial &&
+          !tour &&
+          !showSetup &&
+          !showIntro &&
+          (readySettings.setup?.status === 'done' || readySettings.setup?.status === 'skipped') && (
+          <FirstUseTipCard
+            where={firstUseWhere}
+            prefs={readySettings?.ui.firstUse}
+            onDismiss={(id) => setUi((ui) => ({ ...ui, firstUse: dismissTip(ui.firstUse, id) }))}
+          />
+        )}
+        {whatsThisCard}
+        {showAssistant && assistantStatus && <AssistantPanel
+            status={assistantStatus}
+            autoApply={readySettings?.ai?.autoApply === true}
+            onAutoApply={(autoApply) => {
+              patchSettings({ ai: { ...settingsRef.current?.ai, autoApply } })
+              window.clearTimeout(saveTimer.current)
+              if (settingsRef.current) void window.api.setSettings(settingsRef.current).catch(() => {})
+            }}
+            onStatus={refreshAssistant} onClose={() => setShowAssistant(false)} />}
+        {tour && <TourOverlay key={tour.run} tour={tourFor(tour.id)} onClose={() => setTour(null)} />}
+        {showIntro && (
+          <SetupIntro
+            onSetup={() => {
+              setShowIntro(false)
+              // A replayed intro (setup already done or skipped) leaves the recorded status alone.
+              if (!readySettings.setup || readySettings.setup.status === 'pending') patchSettings({ setup: { ...(readySettings.setup ?? initialSetup('existing')), status: 'started' } })
+              setShowSetup(true)
+            }}
+            onDismiss={() => {
+              setShowIntro(false)
+              if (!readySettings.setup || readySettings.setup.status === 'pending') patchSettings({ setup: { ...(readySettings.setup ?? initialSetup('existing')), status: 'skipped' } })
+            }}
+          />
+        )}
+        {pending && (
+          <UnsavedDialog
+            name={projectName}
+            action={pending.action}
+            onSave={async () => {
+              const run = pending.run
+              setPending(null)
+              if (await saveProject('save')) run()
+            }}
+            onDiscard={() => {
+              const run = pending.run
+              setPending(null)
+              run()
+            }}
+            onCancel={() => setPending(null)}
+          />
+        )}
+      </>
+    )
+  }
+
+
+  function appShellProjectDialogs(): React.JSX.Element {
+    return (
+      <>
+        {unlockAsk && (
+          <ProjectUnlockDialog
+            name={unlockAsk.kind === 'file' ? `“${unlockAsk.filePath.split(/[\\/]/).pop()!.replace(/(\.montage)?\.json$/i, '')}”` : 'the project'}
+            recovery={unlockAsk.recovery}
+            unlock={async (pw) => {
+              if (unlockAsk.kind === 'session') return sessionUnlocked(await window.api.unlockSession(pw))
+              const r = await window.api.project.unlockFile(unlockAsk.filePath, pw)
+              if ('error' in r) return r.error
+              setUnlockAsk(null)
+              loadProject(r)
+              addRecent(r.filePath)
+              return null
+            }}
+            recover={async (rk, next) => {
+              if (unlockAsk.kind === 'session') return sessionUnlocked(await window.api.recoverSession(rk, next))
+              const r = await window.api.project.recoverFile(unlockAsk.filePath, rk, next)
+              if ('error' in r) return r.error
+              setUnlockAsk(null)
+              loadProject(r)
+              addRecent(r.filePath)
+              return null
+            }}
+            onCancel={() => setUnlockAsk(null)}
+          />
+        )}
+        {projectDialog === 'protect' && (
+          <ProtectProjectDialog
+            filePath={doc.filePath}
+            external={new Set(externalSources(project).map((m) => m.path.toLowerCase())).size}
+            onProtected={async (record) => {
+              if (!await protectedNow(record, documentSerial)) throw new Error('Project protection could not be confirmed for this document. Keep the original project and check it before continuing.')
+              setHomeCoversEpoch((n) => n + 1)
+            }}
+            onClose={() => setProjectDialog(null)}
+          />
+        )}
+        {unlocked && !readySecurity?.decoy && <CrashNotice />}
+        {showWhatsNew && !readySecurity?.decoy && <WhatsNewDialog onClose={() => setShowWhatsNew(false)} onDemo={openMusicDemo} />}
+        {showReportProblem && !readySecurity?.decoy && <DiagnosticsReportDialog title="Report a problem" onClose={() => setShowReportProblem(false)}
+          intro={<p>Build a diagnostics report from this computer's recent logs and settings. Review exactly what it contains, then save it as a .zip. Nothing is uploaded automatically.</p>} />}
+        {showSendFeedback && !readySecurity?.decoy && <DiagnosticsReportDialog title={t('feedback.title')}onClose={() => setShowSendFeedback(false)}
+          feedback={{ workspace: studio, screenshotAllowed: !readySecurity?.encrypted && !doc.protection }}
+          intro={<p>Write a note and save a feedback file on this computer. It holds your note, the workspace you are in, versions and recent redacted logs. A screenshot is added only if you tick it. Nothing is uploaded; you decide whether to share the file.</p>} />}
+        {unlocked && !readySecurity?.decoy && !projectLock && !projectDialog && (doc.protection || readySecurity?.encrypted) && <AudioOriginalsNotice key={doc.protection?.id ?? 'profile'} domain={doc.protection?.id ?? null} onMappings={protectedAudioMappings} />}
+        {projectDialog === 'change' && doc.protection && (
+          <ProjectPasswordDialog
+            record={doc.protection}
+            filePath={doc.filePath}
+            onChanged={async (record) => {
+              if (!await protectedNow(record, documentSerial)) return
+              setProjectDialog(null)
+              setHomeCoversEpoch((n) => n + 1)
+              setNotice('Project password changed.')
+            }}
+            onCancel={() => setProjectDialog(null)}
+          />
+        )}
+        {projectDialog === 'recovery' && doc.protection && (
+          <ProjectRecoveryKeyDialog record={doc.protection} filePath={doc.filePath} onChanged={(record) => void protectedNow(record, documentSerial)} onClose={() => setProjectDialog(null)} />
+        )}
+        {projectDialog === 'remove' && doc.protection && (
+          <RemoveProjectPasswordDialog
+            record={doc.protection}
+            filePath={doc.filePath}
+            appEncrypted={readySecurity.encrypted}
+            onRemoved={async () => {
+              if (!await protectedNow(null, documentSerial)) return
+              setProjectDialog(null)
+              setHomeCoversEpoch((n) => n + 1)
+              setNotice('The project no longer has its own password.')
+            }}
+            onCancel={() => setProjectDialog(null)}
+          />
+        )}
+        {projectDialog === 'collect' && <CollectSourcesDialog project={project} lib={lib} onCollected={collected} onClose={() => setProjectDialog(null)} />}
+      </>
+    )
+  }
+
   const content = (
-    <div className="app" inert={gate !== null} aria-hidden={gate !== null}>
+    <div
+      className="app"
+      inert={gate !== null}
+      aria-hidden={gate !== null}
+      data-notifications-open={notifUi.open ? '1' : undefined}
+    >
       <Header
         view={view}
-        onView={setView}
+        onView={openPage}
         mode={mode}
         onMode={setMode}
         assistantShown={assistantStatus !== null && assistantStatus.state !== 'unavailable'}
@@ -1878,8 +3261,6 @@ export default function App(): React.JSX.Element {
         status={saveStatus}
         undoLabel={doc.undoLabel}
         redoLabel={doc.redoLabel}
-        onUndo={store.undo}
-        onRedo={store.redo}
         menus={headerMenus}
         commandCtx={cmdCtx}
         studio={studio}
@@ -1888,599 +3269,48 @@ export default function App(): React.JSX.Element {
         onExport={() => setRendering({ details: false })}
         onEstimate={() => !rendering && setRendering({ details: true })}
         project={project}
-        exportDisabled={media.length === 0 || !!rendering}
-        exportTitle={media.length === 0 ? 'Add photos, GIFs or videos first' : 'Export the montage as a video'}
-        lockTitle={security.mode === 'off' ? 'Set up a PIN or password' : 'Lock now (Ctrl+L)'}
+        exportDisabled={montageExport.exportDisabled}
+        exportTitle={montageExport.exportTitle}
+        lockTitle={appLockTitle(security.mode)}
         onLock={lockNow}
+        showProjectLock={!!doc.protection && !projectLock}
+        onLockProject={() => void lockProjectAndGoHome()}
         userName={profile?.displayName ?? null}
+        guest={guest === true}
+        unlocked={unlocked}
       />
 
-      {view === 'home' && (
-        <HubView
-          onCommand={(id) => void runCommand(id)}
-          recent={settings.ui.recent}
-          recentMeta={settings.ui.recentMeta}
-          covers={recentCovers}
-          onOpenRecent={openRecent}
-          onRevealRecent={(f) => void window.api.showItem(f)}
-          onRemoveRecent={(f) => settings.ui && patchSettings({ ui: { ...settings.ui, recent: settings.ui.recent.filter((r) => r !== f) } })}
-          continueName={doc.filePath || doc.dirty || media.length > 0 || audio.length > 0 ? projectName || 'Open project' : null}
-          continueCover={doc.filePath ? recentCovers[doc.filePath] ?? null : null}
-          onContinue={() => setView('montage')}
-          userName={profile?.displayName ?? null}
-          jobs={jobs.map((j) => ({ status: j.status, title: j.title, percent: jobPercent(j) }))}
-        />
-      )}
-      {view === 'convert' && (
-        <ConvertView
-          media={media}
-          audio={audio}
-          settings={settings}
-          scan={scan}
-          onSettings={updateSettings}
-          onImport={importPaths}
-          onCancelScan={() => scanRef.current.id > 0 && void window.api.cancelScan(scanRef.current.id)}
-          onQueued={(msg) => {
-            setNotice(msg)
-            setView('jobs')
-          }}
-        />
-      )}
-      {view === 'split' && (
-        <SplitView
-          defaultDir={settings.folders?.split ?? null}
-          onQueued={(msg) => {
-            setNotice(msg)
-            setView('jobs')
-          }}
-          onFromLibrary={() =>
-            setPicker({
-              title: 'Open in Split / Trim',
-              multiple: false,
-              accept: (a) => !!a.src && (a.kind === 'video' || a.kind === 'audio'),
-              onPick: ([a]) => {
-                setPicker(null)
-                if (a?.src) void openSplitFile(a.src)
-              },
-              onCancel: () => setPicker(null)
-            })
-          }
-        />
-      )}
-      {view === 'library' && !libraryOpen && <SectionLock name="library" />}
-      {view === 'library' && libraryOpen && (
-        <LibraryView
-          prefs={settings.ui.library ?? DEFAULT_LIBRARY_PREFS}
-          onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
-          onAddToProject={(assets) => addAssets(assets)}
-          panelCount={r.autoLayout?.enabled ? 0 : r.layout}
-          onAddToPanel={(assets, panel) => openPanelAdd(panel, { assets })}
-          onNotice={setNotice}
-          projectFiles={projectFiles}
-          onUseOneFile={useOneFile}
-          favorites={settings.folders?.favorites}
-        />
-      )}
-      {picker && (
-        <LibraryPickerDialog
-          picker={picker}
-          prefs={settings.ui.library ?? DEFAULT_LIBRARY_PREFS}
-          onPrefs={(library) => setUi((ui) => ({ ...ui, library }))}
-          onNotice={setNotice}
-        />
-      )}
-      {view === 'browser' &&
-        (detached.includes('browser') ? (
-          <DetachedRail id="browser" title="Browser" direction="horizontal" banner />
-        ) : (
-          <BrowserView />
-        ))}
-      {view === 'jobs' && detached.includes('jobs') && <DetachedRail id="jobs" title="Jobs" direction="horizontal" banner />}
-      {view === 'jobs' && !jobsOpen && <SectionLock name="jobs" />}
-      {view === 'jobs' && jobsOpen && !detached.includes('jobs') && (
-        <JobsPanel
-          jobs={jobs}
-          performance={settings.performance}
-          onPerformance={(p) => updateSettings({ ...settings, performance: p })}
-          onOpenPerformance={() => setShowPerf(true)}
-          onAddOutputs={(id) => void addJobOutputs(id)}
-          onUseOutputs={(id) => void useJobOutputs(id)}
-          onOpenSplit={(file) => {
-            setView('split')
-            void openSplitFile(file)
-          }}
-        />
-      )}
-      {view === 'montage' && !projectLock && musicShown && <MusicWorkspace music={project.music} view={studioView} />}
-      {view === 'montage' && !projectLock && !musicShown && studioView.state !== 'ready' && studio !== 'video' && <StudioNotice view={studioView} />}
-      {view === 'montage' && projectLock && (
-        <LockedProjectPanel
-          onUnlock={() => setUnlockAsk({ kind: 'session', recovery: projectLock.recovery })}
-          onNew={newProject}
-          onOpen={openProject}
-        />
-      )}
-      {view === 'montage' &&
-        !projectLock &&
-        !musicShown &&
-        (studio === 'video' || studioView.state === 'ready') &&
-        (mode === 'quick' ? (
-          <QuickView
-            ctx={ctx}
-            layout={modeLayout}
-            onLayout={setModeLayout}
-            footer={
-              <div className="quick-timeline">
-                <TimelineView project={project} timeline={timeline} editable={false} scenes={sceneStrip} />
-              </div>
-            }
-          />
-        ) : (
-          <AdvancedView
-            detached={detached}
-            ctx={ctx}
-            projectName={projectName}
-            layout={modeLayout}
-            onLayout={setModeLayout}
-            inspector={inspectorPrefs}
-            onInspector={(inspector) => setUi((u) => ({ ...u, inspector }))}
-            combined={studio === 'combined' && FLAGS.musicStudio}
-            timeline={(() => {
-              const videoTimeline = (
-                <TimelineView
-                  project={project}
-                  timeline={timeline}
-                  editable
-                  linkAxis={studio === 'combined' && FLAGS.musicStudio}
-                  songLanes={studio === 'combined' && FLAGS.musicStudio && (() => { const r = readMusic(project.music); return r.status === 'ok' && r.section.tracks.length > 0 })()}
-                  scenes={sceneStrip}
-                  selectedScenes={selectedScenes.filter((id) => sceneStrip.some((s) => s.id === id))}
-                  onSelectScenes={setSelectedScenes}
-                  mediaProblem={mediaProblem}
-                  onRegenerateScenes={autoScenes ? (ids) => store.regenerateSceneLayouts(ids) : undefined}
-                  onAddMusic={() => uiRun.current('fromLibrary', 'music')}
-                  onWantHeight={(px) => {
-                    if (modeLayout.bottom < px) setModeLayout({ bottom: px })
-                  }}
-                />
-              )
-              // Combined Studio: video tracks on top, the song's music tracks (waveforms) in a band below.
-              return studio === 'combined' && FLAGS.musicStudio ? (
-                <div className="combined-timeline" data-testid="combined-timeline">
-                  <div className="combined-video">{videoTimeline}</div>
-                  <CombinedPlayhead />
-                  <CombinedMusicLanes
-                    music={project.music}
-                    onWantHeight={(px) => {
-                      if (modeLayout.bottom < px) setModeLayout({ bottom: px })
-                    }}
-                  />
-                </div>
-              ) : (
-                videoTimeline
-              )
-            })()}
-          />
-        ))}
-
-      {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel />}
-      {added && !added.open && (
-        <div className="recovery-bar added-bar" role="status">
-          <span>
-            Added {(added.media.length + added.audio.length).toLocaleString()} file{added.media.length + added.audio.length === 1 ? '' : 's'}. Titles can be shown instead of file names.
-          </span>
-          <button onClick={() => setAdded({ ...added, open: true })}>Give them titles…</button>
-          <button className="icon" aria-label="Dismiss" onClick={() => setAdded(null)}>
-            ✕
-          </button>
-        </div>
-      )}
-      {added?.open && (
-        <TitlesDialog
-          media={((ids) => media.filter((m) => ids.has(m.id)))(new Set(added.media))}
-          audio={((ids) => audio.filter((t) => ids.has(t.id)))(new Set(added.audio))}
-          onApply={renameAdded}
-          onClose={() => setAdded(null)}
-        />
-      )}
-      {recovered && (
-        <div className="recovery-bar" role="status">
-          <span>
-            Recovered unsaved changes from your last session
-            {recovered.savedAt ? ` (autosaved ${new Date(recovered.savedAt).toLocaleString()})` : ''}.
-          </span>
-          {recovered.filePath && (
-            <button
-              title="Throw away the recovered changes and reopen the project as last saved"
-              onClick={async () => {
-                const file = recovered.filePath!
-                const res = await window.api.openRecent(file)
-                if ('error' in res) setNotice(res.error)
-                else openedOrLocked(res)
-              }}
-            >
-              Discard and open saved file
-            </button>
-          )}
-          <button className="primary" onClick={() => setRecovered(null)}>
-            Keep changes
-          </button>
-        </div>
-      )}
-      {readOnly && doc.filePath === readOnly.file && (
-        <div className="recovery-bar read-only-bar" role="status">
-          <span>Opened read-only: {readOnly.reason} Changes can be saved under another name; the file itself stays as it is.</span>
-          <button className="primary" title="Save this project as a new file" onClick={() => void saveProject('saveAs')}>
-            Save as…
-          </button>
-        </div>
-      )}
-      {unlocked && security.alert && (
-        <div className="toast" data-notice="failed-attempts" style={{ cursor: 'default' }}>
-          {security.alert.count} failed sign-in {security.alert.count === 1 ? 'attempt' : 'attempts'} since you last unlocked (last: {new Date(security.alert.lastAt).toLocaleString()}, {security.alert.lastMethod}).{' '}
-          <button
-            className="link"
-            onClick={() => {
-              setSecurityTab('activity')
-              setShowSecurity(true)
-              void window.api.security.dismissAlert()
-            }}
-          >
-            View activity
-          </button>{' '}
-          <button className="link" onClick={() => void window.api.security.dismissAlert()}>
-            Dismiss
-          </button>
-        </div>
-      )}
-      {notice && (
-        <div className="toast" onClick={() => setNotice(null)}>
-          {notice}
-        </div>
-      )}
-      {assign && (
-        <AssignDialog
-          count={assign.ids.length}
-          layout={layout}
-          panels={panels}
-          title={assign.title}
-          onApply={applyAssign}
-          onClose={() => setAssign(null)}
-        />
-      )}
-      {panelAdd && (
-        <PanelAddDialog
-          panel={panelAdd.panel}
-          cfg={normalizePanels(panels, panelAdd.panel + 1)[panelAdd.panel]}
-          media={media}
-          ids={panelAdd.ids}
-          assets={panelAdd.assets}
-          mediaProblem={mediaProblem}
-          onApply={(c) => applyPanelAdd(panelAdd, c)}
-          onClose={() => setPanelAdd(null)}
-        />
-      )}
-      <ThumbnailDialog />
-      {relinkMatches && (
-        <RelinkDialog matches={relinkMatches} onApply={applyRelink} onClose={() => setRelinkMatches(null)} />
-      )}
-      {rendering && (
-        <RenderDialog
-          project={project}
-          jobs={jobs}
-          outputDir={settings.outputDir}
-          selectedScenes={selectedScenes}
-          presets={settings.exportPresets ?? []}
-          onRender={updateRender}
-          onPresets={(exportPresets) => patchSettings({ exportPresets })}
-          onChooseOutputDir={async () => {
-            const dir = await window.api.chooseOutputDir()
-            if (dir) patchSettings({ outputDir: dir })
-          }}
-          onRelink={(paths) => {
-            const wanted = new Set(paths)
-            void startRelink([...media, ...audio].filter((m) => wanted.has(m.path)).map((m) => m.id))
-          }}
-          onClose={() => setRendering(false)}
-          onOpenSplit={(file) => {
-            setRendering(false)
-            setView('split')
-            void openSplitFile(file)
-          }}
-          quick={mode === 'quick'}
-          openDetails={rendering.details}
-        />
-      )}
-      {showSecurity && <SecurityDialog state={security} initialTab={securityTab} onClose={() => { setShowSecurity(false); setSecurityTab(undefined) }} />}
-      {showPerf && (
-        <PerformanceDialog
-          settings={settings.performance}
-          activeJobs={activeJobs}
-          quality={r.quality}
-          onChange={(p) => updateSettings({ ...settings, performance: p })}
-          onClose={() => setShowPerf(false)}
-        />
-      )}
-      {showStorage && <StorageDialog onClose={() => setShowStorage(false)} />}
-      {!showUpdates && !installing && <UpdateNotice onInstall={() => setInstalling(true)} unlocked={unlocked} />}
-      {showUpdates && !installing && <UpdatesDialog onClose={() => setShowUpdates(false)} onInstall={() => setInstalling(true)} />}
-      {installing && (
-        <InstallUpdateFlow
-          info={projectInfo}
-          save={saveForUpdate}
-          onClose={() => {
-            setInstalling(false)
-            setShowUpdates(false)
-          }}
-        />
-      )}
-      {afterAsk !== null && (
-        <UiDialog
-          title="An export has finished"
-          size="S"
-          onClose={() => setAfterAsk(null)}
-          actions={
-            <>
-              <button onClick={() => setAfterAsk(null)}>Keep it open</button>
-              <button
-                className="primary"
-                onClick={() => {
-                  const st = store.getState()
-                  const same = projectKey(st.filePath, st.protection?.id ?? null) === afterAsk
-                  setAfterAsk(null)
-                  if (same) void closeAfterExport()
-                  else setNotice('A different project is open now, so nothing was closed.')
-                }}>
-                Save and close project
-              </button>
-            </>
-          }>
-          <p className="muted">Save and close the project it came from? Closing a project does not quit the app or delete any file.</p>
-        </UiDialog>
-      )}
-      {newMusicAsk !== null && (
-        <NewMusicDialog
-          sampleRate={newMusicAsk.sampleRate}
-          onCancel={() => setNewMusicAsk(null)}
-          onCreate={(o) => {
-            setNewMusicAsk(null)
-            startMusicProject(o)
-          }}
-        />
-      )}
-      {showRenderMix && <RenderMixDialog onClose={() => setShowRenderMix(false)} onNotice={setNotice} />}
-      {showAudioSetup && (
-        <UiDialog
-          title="Audio device setup"
-          size="L"
-          onClose={() => setShowAudioSetup(false)}
-          actions={<button onClick={() => setShowAudioSetup(false)}>Close</button>}>
-          <div data-testid="audio-setup-dialog">
-            <AudioDeviceSetup />
-          </div>
-        </UiDialog>
-      )}
-      {showPrefs && (
-        <PreferencesDialog
-          ui={settings.ui}
-          onChange={(ui) => patchSettings({ ui })}
-          background={normalizeBackground(settings.background, !!security?.encrypted)}
-          onBackground={(background) => patchSettings({ background })}
-          encrypted={!!security?.encrypted}
-          backupKeep={backupPolicyFor(settings.backupKeep).keepLast}
-          onBackupKeep={(backupKeep) => patchSettings({ backupKeep })}
-          onCloudEnabled={(enabled) => patchSettings({ ai: { ...settingsRef.current?.ai, cloud: { enabled } } })}
-          onRestoreWorkspace={() => setUi((ui) => ({ ...ui, quick: DEFAULT_MODE_LAYOUT, advanced: DEFAULT_ADVANCED_LAYOUT }))}
-          onClose={() => setShowPrefs(false)}
-        />
-      )}
-      {showProfile && profile && (
-        <ProfileDialog
-          profile={profile}
-          hasLock={hasLock}
-          onSave={saveProfile}
-          onClose={() => setShowProfile(false)}
-          onSignOut={() => {
-            setShowProfile(false)
-            guard('to sign out', () => setShowSignOut(true))
-          }}
-        />
-      )}
-      {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
-      {backupAsk && unlocked && (
-        <RestoreBackupDialog
-          file={backupAsk}
-          onClose={() => setBackupAsk(null)}
-          onRestored={(restored) => {
-            setBackupAsk(null)
-            addRecent(restored)
-            setNotice(`Restored as a new copy: ${restored}. Open it from the recent list.`)
-          }}
-        />
-      )}
-      {presetDialog && unlocked && (
-        <WorkspacePresetDialog
-          kind={presetDialog}
-          presets={presets}
-          assistantAllowed={assistantAllowed}
-          onClose={() => setPresetDialog(null)}
-          onApply={(id) => void applyPresetById(id)}
-          onSave={async (name) => {
-            const r = await window.api.workspace.presetSave({ name, mode: mode, layout: layoutOf(modeLayout), mixer: mixerOpen, assistant: showAssistant })
-            if (!r.ok) return r.error
-            setPresets(r.presets)
-            return null
-          }}
-          onRename={async (id, name) => {
-            const r = await window.api.workspace.presetRename(id, name)
-            if (!r.ok) return r.error
-            setPresets(r.presets)
-            return null
-          }}
-          onDelete={async (id) => {
-            const r = await window.api.workspace.presetDelete(id)
-            if (r.ok) setPresets(r.presets)
-          }}
-        />
-      )}
-      {showShortcuts && <ShortcutsDialog onClose={() => setShowShortcuts(false)} />}
-      {showSearch && unlocked && <CommandSearch ctx={cmdCtx} onClose={() => setShowSearch(false)} />}
-      <PlayerDock
-        unlocked={unlocked}
-        host={playerHost}
-        exportBusy={jobs.some((j) => j.status === 'running')}
-        onFromLibrary={() =>
-          setPicker({
-            title: 'Open in the player',
-            multiple: true,
-            accept: (a) => !!a.src,
-            onPick: (assets) => {
-              setPicker(null)
-              openPlayer(queueFrom(assets.map((a) => ({ path: a.src, title: a.title })), assets[0]?.src ?? ''))
-            },
-            onCancel: () => setPicker(null)
-          })
+      {appShellPages()}
+      {appShellMontage()}
+      {appShellTransient()}
+      {appShellWorkDialogs()}
+      {appShellShellDialogs()}
+      {appShellProjectDialogs()}
+      <StatusStrip
+        status={saveStatus}
+        studioLine={appStudioStripLine({
+          view,
+          studio,
+          projectName,
+          mediaTools: !!FLAGS.mediaTools,
+          playerTitle: playerNow ? playerItemTitle(playerNow.title, playerNow.kind) : null,
+          queueLen: playerQ?.items.length ?? 0
+        })}
+        notice={
+          <>
+            {view !== 'player' && studio === 'combined' && FLAGS.musicStudio ? <CombinedAudioStatus /> : null}
+            <span className="strip-hint" data-testid="notification-strip-hint">
+              {NOTIFICATION_STRIP_HINT}
+            </span>
+          </>
         }
       />
-      {scopeMenu && unlocked && (
-        <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
-      )}
-      {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
-      {showSetup && security && (
-        <SetupWizard
-          settings={settings}
-          security={security}
-          onPatch={patchSettings}
-          onClose={() => setShowSetup(false)}
-          onNotice={setNotice}
-          onOpenTutorial={() => setShowTutorial(true)}
-          profileName={profile?.displayName ?? null}
-          onSaveName={(name) => saveProfile({ displayName: name })}
-        />
-      )}
-      {showTutorial && (
-        <TutorialPanel
-          view={view === 'home' ? 'montage' : view}
-          mode={mode}
-          onTour={startTour}
-          onDemo={() => void openDemo()}
-          demoBlocked={demoBusy ? 'The demo project is being prepared…' : null}
-          onClose={() => setShowTutorial(false)}
-        />
-      )}
-      {showAssistant && assistantStatus && <AssistantPanel
-          status={assistantStatus}
-          autoApply={settings?.ai?.autoApply === true}
-          onAutoApply={(autoApply) => {
-            patchSettings({ ai: { ...settingsRef.current?.ai, autoApply } })
-            window.clearTimeout(saveTimer.current)
-            if (settingsRef.current) void window.api.setSettings(settingsRef.current).catch(() => {})
-          }}
-          onStatus={refreshAssistant} onClose={() => setShowAssistant(false)} />}
-      {tour && <TourOverlay key={tour.run} tour={tourFor(tour.id)} onClose={() => setTour(null)} />}
-      {showIntro && (
-        <SetupIntro
-          onSetup={() => {
-            setShowIntro(false)
-            // A replayed intro (setup already done or skipped) leaves the recorded status alone.
-            if (!settings.setup || settings.setup.status === 'pending') patchSettings({ setup: { ...(settings.setup ?? initialSetup('existing')), status: 'started' } })
-            setShowSetup(true)
-          }}
-          onDismiss={() => {
-            setShowIntro(false)
-            if (!settings.setup || settings.setup.status === 'pending') patchSettings({ setup: { ...(settings.setup ?? initialSetup('existing')), status: 'skipped' } })
-          }}
-        />
-      )}
-      {pending && (
-        <UnsavedDialog
-          name={projectName}
-          action={pending.action}
-          onSave={async () => {
-            const run = pending.run
-            setPending(null)
-            if (await saveProject('save')) run()
-          }}
-          onDiscard={() => {
-            const run = pending.run
-            setPending(null)
-            run()
-          }}
-          onCancel={() => setPending(null)}
-        />
-      )}
-      {unlockAsk && (
-        <ProjectUnlockDialog
-          name={unlockAsk.kind === 'file' ? `“${unlockAsk.filePath.split(/[\\/]/).pop()!.replace(/(\.montage)?\.json$/i, '')}”` : 'the project'}
-          recovery={unlockAsk.recovery}
-          unlock={async (pw) => {
-            if (unlockAsk.kind === 'session') return sessionUnlocked(await window.api.unlockSession(pw))
-            const r = await window.api.project.unlockFile(unlockAsk.filePath, pw)
-            if ('error' in r) return r.error
-            setUnlockAsk(null)
-            loadProject(r)
-            addRecent(r.filePath)
-            return null
-          }}
-          recover={async (rk, next) => {
-            if (unlockAsk.kind === 'session') return sessionUnlocked(await window.api.recoverSession(rk, next))
-            const r = await window.api.project.recoverFile(unlockAsk.filePath, rk, next)
-            if ('error' in r) return r.error
-            setUnlockAsk(null)
-            loadProject(r)
-            addRecent(r.filePath)
-            return null
-          }}
-          onCancel={() => setUnlockAsk(null)}
-        />
-      )}
-      {projectDialog === 'protect' && (
-        <ProtectProjectDialog
-          filePath={doc.filePath}
-          external={new Set(externalSources(project).map((m) => m.path.toLowerCase())).size}
-          onProtected={async (record) => { if (!await protectedNow(record, documentSerial)) throw new Error('Project protection could not be confirmed for this document. Keep the original project and check it before continuing.') }}
-          onClose={() => setProjectDialog(null)}
-        />
-      )}
-      {unlocked && !security?.decoy && <CrashNotice />}
-      {showReportProblem && !security?.decoy && <DiagnosticsReportDialog title="Report a problem" onClose={() => setShowReportProblem(false)}
-        intro={<p>Build a diagnostics report from this computer's recent logs and settings. Review exactly what it contains, then save it as a .zip. Nothing is uploaded automatically.</p>} />}
-      {unlocked && !security?.decoy && !projectLock && !projectDialog && (doc.protection || security?.encrypted) && <AudioOriginalsNotice key={doc.protection?.id ?? 'profile'} domain={doc.protection?.id ?? null} onMappings={protectedAudioMappings} />}
-      {projectDialog === 'change' && doc.protection && (
-        <ProjectPasswordDialog
-          record={doc.protection}
-          filePath={doc.filePath}
-          onChanged={async (record) => {
-            if (!await protectedNow(record, documentSerial)) return
-            setProjectDialog(null)
-            setNotice('Project password changed.')
-          }}
-          onCancel={() => setProjectDialog(null)}
-        />
-      )}
-      {projectDialog === 'recovery' && doc.protection && (
-        <ProjectRecoveryKeyDialog record={doc.protection} filePath={doc.filePath} onChanged={(record) => void protectedNow(record, documentSerial)} onClose={() => setProjectDialog(null)} />
-      )}
-      {projectDialog === 'remove' && doc.protection && (
-        <RemoveProjectPasswordDialog
-          record={doc.protection}
-          filePath={doc.filePath}
-          appEncrypted={security.encrypted}
-          onRemoved={async () => {
-            if (!await protectedNow(null, documentSerial)) return
-            setProjectDialog(null)
-            setNotice('The project no longer has its own password.')
-          }}
-          onCancel={() => setProjectDialog(null)}
-        />
-      )}
-      {projectDialog === 'collect' && <CollectSourcesDialog project={project} lib={lib} onCollected={collected} onClose={() => setProjectDialog(null)} />}
-      <StatusStrip status={saveStatus} studioLine={`${MODE_LABEL[studio]} · ${projectName}`} />
     </div>
   )
 
   return (
     <>
+      <CommandContextMirror ctx={cmdCtx} />
       {content}
       {gateView}
     </>

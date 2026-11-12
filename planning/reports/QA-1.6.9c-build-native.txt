@@ -1,0 +1,36 @@
+
+> montage-maker@1.6.8 build:native
+> node scripts/build-native.mjs
+
+MSBuild version 17.8.3+195e7f5a3 for .NET Framework
+
+  Checking File Globs
+  mm_audio_service_rc_lib.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_audio_service_rc_lib.dir\Release\mm_audio_service_rc_lib.lib
+  mm_device_test_rc_lib.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_device_test_rc_lib.dir\Release\mm_device_test_rc_lib.lib
+  mm_host_stub_gain_rc_lib.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_host_stub_gain_rc_lib.dir\Release\mm_host_stub_gain_rc_lib.lib
+  mm_host_stub_gain.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_host_stub_gain_artefacts\Release\MirageStubGain_SharedCode.lib
+  mm_host_stub_gain_VST3.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_host_stub_gain_artefacts\Release\VST3\MirageStubGain.vst3\Contents\x86_64-win\MirageStubGain.vst3
+  removing moduleinfo.json
+  mm_plugin_host_rc_lib.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_plugin_host_rc_lib.dir\Release\mm_plugin_host_rc_lib.lib
+  mm_plugin_scanner_rc_lib.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_plugin_scanner_rc_lib.dir\Release\mm_plugin_scanner_rc_lib.lib
+  mm_synth_api_check.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_synth_api_check.dir\Release\mm_synth_api_check.lib
+  mm_synth_test_rc_lib.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\mm_synth_test_rc_lib.dir\Release\mm_synth_test_rc_lib.lib
+  mm_audio_service.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-audio-service.exe
+  mm_device_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-device-test.exe
+  mm_dsp_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-dsp-test.exe
+  mm_loudness_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-loudness-test.exe
+  mm_midi_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-midi-test.exe
+  mm_plugin_handoff_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-plugin-handoff-test.exe
+  mm_plugin_host.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-plugin-host.exe
+  mm_plugin_host_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-plugin-host-test.exe
+  mm_plugin_scanner.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-plugin-scanner.exe
+  mm_rec_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-rec-test.exe
+  mm_rt_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-rt-test.exe
+  mm_sampler_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-sampler-test.exe
+  mm_sandbox_probe.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-sandbox-probe.exe
+  mm_sandbox_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-sandbox-test.exe
+  mm_scan_stub_crash.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\scan-stubs\StubCRASH.vst3
+  mm_scan_stub_hang.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\scan-stubs\StubHANG.vst3
+  mm_scan_stub_secret.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\scan-stubs\StubSECRET.vst3
+  mm_synth_test.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-synth-test.exe
+  mm_wasapi_format_probe.vcxproj -> C:\Users\nickh\Projects\montage-maker-dev\native\audio-service\build\Release\mm-wasapi-format-probe.exe

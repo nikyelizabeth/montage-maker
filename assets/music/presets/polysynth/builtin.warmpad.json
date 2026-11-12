@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.warmpad",
+  "name": "Warm pad",
+  "category": "pads",
+  "voice": {
+    "attack": 0.9,
+    "decay": 1,
+    "sustain": 0.8,
+    "release": 2,
+    "filter": true,
+    "cutoff": 2800,
+    "q": 0.4,
+    "lfoHz": 0.15,
+    "lfoDepth": 0.2,
+    "gain": 0.18
+  }
+}

@@ -23,6 +23,7 @@ const fail = (reason: string): { ok: false; reason: string } => ({ ok: false, re
 export function planInstrumentBounce(section: MusicSection, trackId: string, opts: { freeze?: boolean } = {}): DerivedPlanResult {
   const track = section.tracks.find((t) => t.id === trackId)
   if (!track || !INSTRUMENT_TYPES.includes(track.type)) return fail('Select an instrument track.')
+  if (track.frozen) return fail('The track is frozen; unfreeze it first.')
   if (track.mute) return fail('The track is muted; unmute it to bounce it.')
   const clips = (section.midi?.clips ?? []).filter((c) => c.trackId === trackId) as MidiClip[]
   if (!clips.some((c) => c.notes.length > 0)) return fail('The track has no notes to bounce.')

@@ -12,6 +12,8 @@ Investigate on first observation; target repair within one release. **Never quar
 | JS audioProtected file-level exit `0xC0000005` (MT-F1, resolves the D8a/MT row above) |2026-11-06 MT| ~1 run in 30-125 sequential runs (19/30, 4/80, 106+141/250): subtests 1-3 ok, the file process dies with exit 3221225477 (access violation) while the peaks-worker subtest runs; no assertion failure, no stderr. | Audio lifecycle/QA maintainers | `getPeaks` force-called `worker.terminate()` in `finally` on every path, immediately after the idle peaks worker posted its result; terminating a worker thread right then crashed the node process intermittently on Windows. Not the test's TEMP/TMP mutation (disabled in an A/B run: still 2/250 failures), not AV/cleanup, not detached transfer buffers (decode chunks are fresh arrays). | `getPeaks` now sends `{op:'close'}`; the worker closes its port and exits by itself, awaited via the `exit` event. `terminate()` remains only for error/abort paths. Test and assertions unchanged. | Before: 3 reproductions above. After: 400/400 (subtests 3+4) and 30/30 (full file) via `npm run test:repeat`; full `npm test` 2302 pass/0 fail/1 skip; typecheck clean. |
 | App harness `fresh.mjs` music-open session probe after unsupported future-message fixture |2026-11-06 D5 | One run timed out comparing `getSession().filePath` after the visible known controller project had loaded; full subsequent run passed29/29 incl actual save/reopen. The temporary200ms project-lock assertion also ran before async lock completion; replaced with condition polling and all privacy assertions retained. | App-harness/recovery maintainers | Session-probe cause not established; source audit confirms1s autosave debounce and swallowed IPC error remain existing behavior. No production data-loss inference from the helper timeout alone. | Diagnose probe/session ordering in queued1.6.7 RH-1/recovery QA; no quarantine or UI-only substitute for durable persistence proof. | Final D5 exact same open/save/reopen29/29; protected1109events/SysEx/unknown data and84file marker scan pass; final full2279pass/1skip. Prior failed probe retained in D5 report. |
 | qa:ui harness `launch 1920x1080@150` ("The base project did not open") | 2026-11-08 QA-1.6.8 | Full pr matrix: harness row failed (high). Isolated rerun `npm run qa:ui -- --only=1920x1080@150`: launched and ran all 164 rows with no launch failure (twice). | Harness maintainers | Not proven; app opened the project fine alone, so most likely load/timing in the long full-matrix run (project open after ~13 min of app restarts), not an app bug. | New `--only=<size>@<scale>` option to reproduce a single combo; if it recurs in a full run, capture the open error. No UI/app change. | 2 isolated passes. Reopen if it fails again in a full pr run. |
+| Native `audioServiceNative.test.ts:77` `ctl.devices('wasapi-shared')` not ok (recurrence of the PQ-8 note below) | 2026-11-09 NATIVE-rt-thread-priority-and-stall-fix | Full `test:native`: 71 tests, 70 pass, 1 fail at `assert.ok(l.ok)` (the WASAPI device list request returned an error). Immediate rerun of the file: 5/5 pass, real "Odyssey G95SC" opened at 44.1/48 kHz x 256/512. | Native audio maintainers | Not established. Common factor with the PQ-8 occurrence: first enumeration in a freshly started service while other device-using processes run; JUCE's WASAPI scan creates a device per endpoint, which may fail transiently. | Capture the service's error text on the next failure (the assertion prints only `false`) before changing enumeration; no retry added, assertion unchanged. | 5/5 rerun; not cleared. |
+| qa:ui harness `launch 1366x768@150` (nightly matrix, sharded) | 2026-11-10 (QA-all-themes-sweep-now) | 2 of 4 full nightly runs: high "The base project did not open" / "The project did not open: ...qa-ui.montage.json: {"how":{"menu":true,"open":false,...}}"; the whole 1366x768@150 combo is then missing (2449 instead of 2872 checks). Rerun `npm run qa:ui -- --matrix=nightly --only=1366x768@150`: 428 pass, 0 fail. | Claude | Suspected: File > Open of the fixture project races app start when 4 shards launch together (only the @150 shard, 1366 window); unproven | Follow-up 3462hb: wait for the open-project menu/ready signal and retry the open once in the harness (no product change) | Not quarantined; next nightly runs must show the combo present |
 
 **Recording in QA (MT-4):** when a test fails and then passes on rerun during a QA gate, add a row here in the same pass (test, first observed, the failing output, suspected cause, owner, fix target). A rerun never erases the failure. Tests in the never-quarantine list above (security, data integrity, encryption, project recovery, recording safety) always block the gate until the cause is fixed or a human decision is logged; they are never skipped or retried silently. `npm run health:check` (see `scripts/health/`) is a separate ratchet on cycles, boundary violations and function complexity and does not touch test status.
 
@@ -84,3 +86,56 @@ The diff bounding box (now printed in each visual result, `scripts/qa-ui/png.mjs
 First run 10/12: FAIL "select test MIDI input" and FAIL "take started" (stop then said "No MIDI take in progress"; the stall, lock and restart assertions passed). Immediate rerun 12/12. Suspected cause: harness races the MIDI test input becoming selectable after profile encryption; unproven. Owner: Claude. Fix target: wait for the input list before selecting (harness only; product recording-safety assertions unchanged). Not quarantined; a rerun does not erase the failure.
 
 **Fixed (QA-1.6.7k CP6, Claude, 2026-11-07):** the check now refreshes `audio.midi.devices()` and polls `selectInputs(['mm-test-midi-input'])` until it returns `ok` (up to 20 s). No product code or recording-safety assertion changed. Three consecutive runs via `hw.ps1 check`: 12/12, 12/12, 12/12.
+
+
+## FIX-QA-1.6.9c-health-native recurrence (Agent: codex, 2026-11-11)
+
+The prior QA-1.6.9c locked native run failed `assert.ok(l.ok)` (86 tests,
+84 passed, 1 failed, 1 skipped). This task first reran the locked native suite:
+86 tests, 85 passed, 0 failed, 1 skipped. The unchanged passing retry did not
+resolve the failure. An assertion-message-only diagnostic then captured the
+recurrence in a second locked full run: 86 tests, 84 passed, 1 failed, 1 skipped.
+Actual output:
+
+```text
+AssertionError [ERR_ASSERTION]: WASAPI device enumeration failed: {"ok":false,"error":"timeout"}
+at TestContext.<anonymous> (.../test/native/audioServiceNative.test.ts:77:12)
+```
+
+Evidence: `planning/reports/FIX-QA-1.6.9c-native-diagnostic.txt`.
+The client defaults to a 3000 ms request deadline; native
+`describeBackendDevices` synchronously scans and constructs/probes each WASAPI
+endpoint through JUCE `createDevice`/`initialise`. The timed-out operation is
+now known, but which driver call stalled, and its interaction with watchdog
+pings, remain unmeasured. The second run overlapped JS/build load; no quiet-PC
+performance claim is made. The hardware lock serializes lanes, not the suite's
+own concurrent service processes. Do not infer a contention root cause.
+
+No timeout, assertion, native behavior or quarantine changed. This remains an
+open native/QA blocker, carried to `FIX-QA-1.6.9c-native-enumeration-timeout`.
+A passing retry or deadline extension alone is insufficient evidence of repair.
+
+### Resolution (FIX-QA-1.6.9c-native-enumeration-timeout, 2026-11-11, Agent: Claude)
+
+Measured under HW-LOCK (WASAPI shared, 7 outputs / 4 inputs on the dev PC):
+`listDevices` is a **late reply, not a hang**: 1.6-2.3 s per call, idle. Native
+`scanForDevices` is ~10 ms; the time is `createDevice` + capability reads, ~0.5-0.75 s
+for two outputs (index 0 and 4), 40-110 ms for each other endpoint. `getState`
+33-86 ms, `listBackends` 11 ms. The service was never restarted by the ping watchdog
+and answered ping afterwards. Against a 3000 ms deadline that leaves ~1 s of margin,
+so any JS/build load on the same PC turned a slow reply into `timeout`.
+
+Repair: `listDevices` has its own bounded deadline (`enumerationTimeoutMs`, 15 s);
+all other requests keep 3000 ms; the ping watchdog still kills and restarts a service
+that is really hung. Native `listDevices` now also returns `scanMs`, `totalMs` and
+per-device `deviceMs` for diagnosis. No device or capability is omitted. Deterministic
+regression: `test/audioService.test.ts` (slow-but-alive reply succeeds without a
+restart; a hung service still gets an explicit `timeout` at the enumeration deadline).
+Limit: a 100%-CPU-load native run did not push enumeration past 1.7 s here, so the
+original >3 s overrun was not reproduced natively again; the evidence for the cause is
+the measured margin plus the original captured timeout. Fail-then-pass is recorded here:
+locked native run 84/1 fail -> repaired locked native run 88 tests, 86 passed, 0 failed, 2 skipped.
+
+## qa:ui nightly state-dependent visual rows (3511ya, 2026-11-11)
+
+Not security/data tests. Rows `music-{mirage,light}`, `home-{mirage,light,hc}`, `dialog-command-search-{mirage,light,hc}` and `settings-{mirage,light,hc}` fail by 0.28-0.44% (1366x768) up to 2-6% (1920x1080, hc) between identical runs of the same build. Evidence (Read of baseline and new shot): the Music page shows `Audio: starting...` with dimmed transport in one shot and `Audio: ready, 48 kHz` with a meter in the other; Home shows the f1 card chip `1 gap in coverage` and the TODAY row for f1 in one shot and not in the other. Cause: the harness captures before the audio-service start and the coverage analysis of the f1 fixture settle (timing, not a layout change). These baselines were NOT refreshed (a refresh would pin one of two valid states). Target: the harness waits for audio state `ready` and for the coverage chip before shooting (future task; do not widen the pixel limit).

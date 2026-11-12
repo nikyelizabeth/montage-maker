@@ -1,16 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAppOverlayOpen } from '../store/appOverlay'
 import type { LoginInfo } from '../../../shared/passwords'
 import { PageMedia } from './PageMedia'
 import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
 import { Menu, type MenuItem } from './Menu'
-import { Badge, Button, IconButton, Tabs, Toolbar } from '../ui'
+import { Badge, Button, IconButton, Toolbar } from '../ui'
+import { Icon } from './icons'
+import { SecretPad, type PadSecurity } from './SecretPad'
+import { InfoTip } from './InfoTip'
+
+/** Opens Settings > Security on the Browser tab (App listens; from the Browser's own settings box). */
+export function openBrowserSecurity(): void {
+  window.dispatchEvent(new CustomEvent('mm-open-security', { detail: 'browser' }))
+}
+import type { LockMode } from '../../../shared/types'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
+import {
+  addBrowserBookmarkToHome,
+  applyBookmarkTileToHome,
+  listBrowserBookmarks,
+  pickBookmarkCustomImage,
+  renameBrowserBookmark,
+  resetBookmarkCustomImage
+} from '../store/homeBookmarks'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
+/** Tooltip tail of a toolbar box button while its box is open (the button is pressed; clicking again closes the box). */
+const BOX_OPEN_HINT = 'open. Click again to close it'
+const PANEL_NAMES: Record<Exclude<Panel, null>, string> ={ bookmarks: 'Bookmarks', settings: 'Browser settings', media: 'Media on this page', history: 'History' }
 
 /** Commands (Command Search, Ctrl+H) ask the Browser to show a panel; if it is not mounted yet the request waits for it. */
 let pendingPanel: Panel = null
@@ -22,46 +43,69 @@ type Reply = { ok: boolean; error?: string }
 
 const ASK = 'Some sites (for example ones that use passkeys or refuse embedded browsers) will not let you sign in here. Use "Open in external browser" for those.'
 
-/** True while an app dialog or menu is open: the page is a separate native view and would draw over it. */
+/**
+ * True while anything that paints in the DOM over the Browser page is open (menus via Popup/appOverlay,
+ * Help/Notifications/AI, modal/scrim/sheet). The native WebContentsView is parked (still + hide) until clear.
+ */
 function useCovered(): boolean {
   const [covered, setCovered] = useState(false)
+  const panelOpen = useAppOverlayOpen()
   useEffect(() => {
-    const check = (): void => setCovered(!!document.querySelector('.modal-backdrop, .ui-scrim, .browser-sheet, .menu[role="menu"], .lock-screen'))
+    const check = (): void => setCovered(!!document.querySelector('.modal-backdrop, .ui-scrim, .browser-sheet, .lock-screen'))
     check()
     const mo = new MutationObserver(check)
     mo.observe(document.body, { childList: true, subtree: true })
     return () => mo.disconnect()
   }, [])
-  return covered
+  // Menus/panels/dialogs register through the shared app-overlay counter (or a full-area scrim).
+  return covered || panelOpen
 }
 
-function Unlock({ onUnlock }: { onUnlock: (secret: string) => Promise<Reply> }): React.JSX.Element {
-  const [secret, setSecret] = useState('')
-  const [err, setErr] = useState('')
+/**
+ * The locked Browser: the standard unlock card (PIN pad for PIN profiles, password field otherwise; the same SecretPad the
+ * lock screen uses). Nothing of the Browser is rendered or loaded behind it: the main process sends no tabs, bookmarks,
+ * history or thumbnails while locked. One try = one call to the existing Browser unlock, which checks through the app's own
+ * attempt counter. After unlocking, the pages that were open (and a page asked for while locked) open again.
+ *
+ * PIN length + "Unlock automatically when the PIN is complete" come from the same security.get() as the mode (never the PIN);
+ * SecretPad auto-submits through this onUnlock path when the setting is on and the length is known — same rules as the lock
+ * screen (UX-browser-pinpad-auto-unlock / shared pinEntry).
+ */
+export function BrowserUnlock({ onUnlock }: { onUnlock: (secret: string) => Promise<Reply> }): React.JSX.Element {
+  const [mode, setMode] = useState<LockMode | null>(null)
+  const [padSec, setPadSec] = useState<PadSecurity | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    void window.api.security.get().then(
+      (s) => {
+        if (!live) return
+        setMode(s.mode === 'pin' ? 'pin' : 'password')
+        setPadSec({ pinLength: s.pinLength, autoUnlockPin: s.autoUnlockPin, shuffleKeypad: s.shuffleKeypad })
+      },
+      () => live && setMode('password')
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+  const submit = useCallback((secret: string) => onUnlock(secret), [onUnlock])
   return (
-    <form
-      className="browser-locked"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void onUnlock(secret).then((r) => {
-          setSecret('')
-          setErr(r.ok ? '' : (r.error ?? 'Could not unlock.'))
-        })
-      }}
-    >
-      <h2>The Browser is locked</h2>
-      <p className="muted">Pages, addresses, bookmarks and history are hidden and nothing is loading. Enter your PIN or password to open it again; your pages are reloaded when you do.</p>
-      <input type="password" autoFocus value={secret} onChange={(e) => setSecret(e.target.value)} aria-label="PIN or password" placeholder="PIN or password" autoComplete="off" />
-      <button className="primary" type="submit" disabled={!secret}>
-        Unlock Browser
-      </button>
-      {err && (
-        <p className="error" role="alert">
-          {err}
-        </p>
-      )}
-      <p className="muted small">This is an access lock for the Browser tab. It does not encrypt the saved sign-ins and site data, which are kept in this app&apos;s data folder.</p>
-    </form>
+    <div className="browser-locked" data-testid="browser-locked">
+      <div className="lock-box login-card">
+        <div className="login-card-head">
+          <span className="login-card-title">
+            <span aria-hidden="true" className="login-lock-icon">
+              <Icon name="lock" size={18} />
+            </span>{' '}
+            The Browser is locked
+          </span>
+        </div>
+        {mode && (
+          <SecretPad mode={mode} submit={submit} security={padSec} idBase="browser-unlock-secret" unlockLabel="Unlock Browser" />
+        )}
+        <p className="muted small browser-locked-note">Pages, addresses, bookmarks and history stay hidden until you unlock. This is an access lock; it does not encrypt the Browser data.</p>
+      </div>
+    </div>
   )
 }
 
@@ -72,6 +116,7 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
   const [edit, setEdit] = useState<string | null>(null)
   const [draft, setDraft] = useState({ title: '', url: '' })
   const [folder, setFolder] = useState('')
+  const [addingFolder, setAddingFolder] = useState(false)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   useEffect(() => setList(data.bookmarks), [data.bookmarks])
   // "Edit…" on the bookmarks bar opens this list with that bookmark in edit mode.
@@ -89,20 +134,44 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
   const groups: (string | null)[] = [null, ...data.folders.map((f) => f.id)]
   return (
     <aside className="browser-side" aria-label="Bookmarks">
-      <h3>Bookmarks</h3>
+      <div className="browser-card-head browser-side-head">
+        <h3>Bookmarks</h3>
+        <InfoTip topic="Bookmarks">
+          <p className="small">Right-click a bookmark to show it on the bookmarks bar (▤) or keep it in this list only. Show or hide the bar with Ctrl+Shift+B or in Browser settings.</p>
+        </InfoTip>
+        <span className="spacer" />
+        <IconButton label="New folder" selected={addingFolder} data-testid="browser-bm-new-folder" onClick={() => setAddingFolder((v) => !v)}>
+          <Icon name="folderAdd" />
+        </IconButton>
+      </div>
       <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bookmarks" aria-label="Search bookmarks" />
-      <div className="row">
-        <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="New folder name" aria-label="New folder name" />
-        <button
-          disabled={!folder.trim()}
-          onClick={() => {
+      {addingFolder && (
+        <form
+          className="browser-card"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!folder.trim()) return
             void act('folderAdd', { name: folder })
             setFolder('')
+            setAddingFolder(false)
           }}
         >
-          Add folder
-        </button>
-      </div>
+          <input autoFocus value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="New folder name" aria-label="New folder name" />
+          <div className="row">
+            <Button kind="primary" type="submit" disabled={!folder.trim()}>
+              Add folder
+            </Button>
+            <Button
+              onClick={() => {
+                setFolder('')
+                setAddingFolder(false)
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
       {shown.length === 0 && <p className="muted small">{data.bookmarks.length ? 'Nothing matches.' : 'No bookmarks yet. Use the star in the toolbar to keep a page.'}</p>}
       {groups.map((g) => {
         const items = shown.filter((b) => b.folder === g)
@@ -111,21 +180,23 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
         return (
           <section key={g ?? 'top'} className="browser-folder">
             {f && (
-              <header className="row">
+              <header className="browser-card-head">
                 <strong>{f.name}</strong>
                 <span className="spacer" />
-                <button
-                  className="link small"
-                  onClick={() => {
-                    const n = window.prompt('Rename folder', f.name)
-                    if (n) void act('folderRename', { id: f.id, name: n })
-                  }}
-                >
-                  Rename
-                </button>
-                <button className="link small" title="The bookmarks in it are kept" onClick={() => void act('folderRemove', { id: f.id })}>
-                  Delete folder
-                </button>
+                <span className="browser-row-actions">
+                  <IconButton
+                    label={`Rename folder ${f.name}`}
+                    onClick={() => {
+                      const n = window.prompt('Rename folder', f.name)
+                      if (n) void act('folderRename', { id: f.id, name: n })
+                    }}
+                  >
+                    <Icon name="edit" />
+                  </IconButton>
+                  <IconButton label={`Delete folder ${f.name} (the bookmarks in it are kept)`} onClick={() => void act('folderRemove', { id: f.id })}>
+                    <Icon name="trash" />
+                  </IconButton>
+                </span>
               </header>
             )}
             {items.map((b) =>
@@ -142,16 +213,18 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
                     ))}
                   </select>
                   <div className="row">
-                    <button
-                      className="primary"
+                    <Button
+                      kind="primary"
                       onClick={() => {
-                        void act('bookmarkEdit', { id: b.id, patch: draft })
-                        setEdit(null)
+                        void renameBrowserBookmark(b.id, draft.title, b.title || b.url).then(() => {
+                          if (draft.url !== b.url) void act('bookmarkEdit', { id: b.id, patch: { url: draft.url } })
+                          setEdit(null)
+                        })
                       }}
                     >
                       Save
-                    </button>
-                    <button onClick={() => setEdit(null)}>Cancel</button>
+                    </Button>
+                    <Button onClick={() => setEdit(null)}>Cancel</Button>
                   </div>
                 </div>
               ) : (
@@ -165,6 +238,22 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
                       y: e.clientY,
                       items: [
                         { label: 'Open', onSelect: () => onOpen(b.url) },
+                        {
+                          label: 'Rename…',
+                          onSelect: () => {
+                            setEdit(b.id)
+                            setDraft({ title: b.title, url: b.url })
+                          }
+                        },
+                        {
+                          label: 'Change image…',
+                          items: [
+                            { label: 'From library', onSelect: () => void pickBookmarkCustomImage(b.id, 'library') },
+                            { label: 'From computer', onSelect: () => void pickBookmarkCustomImage(b.id, 'computer') },
+                            { label: 'Reset to site icon', onSelect: () => void resetBookmarkCustomImage(b.id) }
+                          ]
+                        },
+                        { label: 'Add to Home', onSelect: () => void addBrowserBookmarkToHome({ id: b.id, url: b.url, title: b.title || b.url, customImageKey: b.customImageKey }) },
                         b.showOnBar
                           ? { label: 'Move to bookmarks list only', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: false } }) }
                           : { label: 'Show on bookmarks bar', onSelect: () => void act('bookmarkEdit', { id: b.id, patch: { showOnBar: true } }) }
@@ -172,32 +261,33 @@ function Bookmarks({ snap, act, onOpen, startEdit }: { snap: BrowserSnapshot; ac
                     })
                   }}
                 >
-                  <button className="link" title={`${b.url}\n${folderName(b.folder)}${b.showOnBar ? '\nOn the bookmarks bar' : ''}`} onClick={() => onOpen(b.url)}>
-                    {b.showOnBar ? '▤ ' : ''}
-                    {b.title}
+                  <button type="button" className="browser-row-open" title={`${b.url}\n${folderName(b.folder)}${b.showOnBar ? '\nOn the bookmarks bar' : ''}`} onClick={() => onOpen(b.url)}>
+                    <span className="browser-row-title">{b.title}</span>
+                    <span className="browser-row-meta muted small">
+                      {b.showOnBar ? '▤ On the bar · ' : ''}
+                      {siteOf(b.url) || b.url}
+                    </span>
                   </button>
-                  <button
-                    className="link small"
-                    onClick={() => {
-                      setEdit(b.id)
-                      setDraft({ title: b.title, url: b.url })
-                    }}
-                  >
-                    Edit
-                  </button>
-                  <button className="link small" onClick={() => void act('bookmarkRemove', { id: b.id })}>
-                    Delete
-                  </button>
+                  <span className="browser-row-actions">
+                    <IconButton
+                      label={`Edit ${b.title}`}
+                      onClick={() => {
+                        setEdit(b.id)
+                        setDraft({ title: b.title, url: b.url })
+                      }}
+                    >
+                      <Icon name="edit" />
+                    </IconButton>
+                    <IconButton label={`Delete ${b.title}`} onClick={() => void act('bookmarkRemove', { id: b.id })}>
+                      <Icon name="trash" />
+                    </IconButton>
+                  </span>
                 </div>
               )
             )}
           </section>
         )
       })}
-      <label className="check">
-        <input type="checkbox" checked={data.prefs.showBar} onChange={(e) => void act('prefs', { prefs: { showBar: e.target.checked } })} /> Show bookmarks bar
-      </label>
-      <p className="muted small">Right-click a bookmark to show it on the bar (▤) or keep it in this list only.</p>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </aside>
   )
@@ -207,7 +297,7 @@ type PwState = { available: boolean; reason: string; unreadable: boolean; needsA
 type Act = (a: string, p?: Record<string, unknown>) => Promise<Reply & Record<string, unknown>>
 
 /** Saved passwords: review, reveal/copy (needs the PIN or password), edit, delete. Separate from cookies and history. */
-function Passwords({ act, offer, setOffer }: { act: Act; offer: boolean; setOffer: (v: boolean) => void }): React.JSX.Element {
+export function Passwords({ act, offer, setOffer }: { act: Act; offer: boolean; setOffer: (v: boolean) => void }): React.JSX.Element {
   const [st, setSt] = useState<PwState | null>(null)
   const [auth, setAuth] = useState('')
   const [shown, setShown] = useState<{ id: string; text: string } | null>(null)
@@ -351,46 +441,58 @@ function History({ act, isPrivate, onOpen }: { act: Act; isPrivate: boolean; onO
   }, [load])
   const groups = useMemo(() => groupHistoryByDay(entries ?? [], Date.now()), [entries])
   const RANGE_LABEL: Record<HistoryRange, string> = { hour: 'Last hour', day: 'Last 24 hours', week: 'Last 7 days', all: 'All time' }
+  // The four ranges are a rare, destructive action: one "Clear history…" menu in the box header (3451yi1a; the same
+  // clearing also stays in Settings > Security > Browser). Choosing a range asks once more before deleting.
+  const clearItems: MenuItem[] = HISTORY_RANGES.map((r) => ({ label: RANGE_LABEL[r], title: `Delete history: ${RANGE_LABEL[r].toLowerCase()}`, onSelect: () => setSure(r) }))
   return (
     <aside className="browser-side" aria-label="Browsing history" data-testid="browser-history">
-      <h3>History</h3>
+      <div className="browser-card-head browser-side-head">
+        <h3>History</h3>
+        <span className="spacer" />
+        {!isPrivate && <Menu label="Clear history…" ariaLabel="Clear history" className="ui-btn ui-btn-secondary browser-head-btn" title="Delete history from the last hour, day, week or all time" align="right" items={clearItems} />}
+      </div>
       {isPrivate ? (
         <p className="muted small">Private Browsing keeps no history. Close this private window to wipe everything it held.</p>
       ) : (
         <>
           <input type="search" value={query} placeholder="Search history" aria-label="Search history" onChange={(e) => setQuery(e.target.value)} />
+          {sure && (
+            <div className="browser-card" role="alertdialog" aria-label="Clear history" data-testid="browser-history-confirm">
+              <span className="small">Delete history: {RANGE_LABEL[sure].toLowerCase()}?</span>
+              <div className="row">
+                <Button
+                  kind="danger"
+                  onClick={() => {
+                    const r = sure
+                    setSure(null)
+                    void act('historyClear', { range: r }).then(load)
+                  }}
+                >
+                  Delete
+                </Button>
+                <Button onClick={() => setSure(null)}>Cancel</Button>
+              </div>
+            </div>
+          )}
           {!keep && <p className="muted small">History is off (Settings). Nothing new is being saved.</p>}
-          <div className="row wrap">
-            {HISTORY_RANGES.map((r) => (
-              <button
-                key={r}
-                className={sure === r ? 'danger' : ''}
-                title={`Delete history: ${RANGE_LABEL[r].toLowerCase()}`}
-                onClick={() => {
-                  if (sure !== r) return setSure(r)
-                  setSure(null)
-                  void act('historyClear', { range: r }).then(load)
-                }}
-              >
-                {sure === r ? 'Click again to confirm' : `Clear: ${RANGE_LABEL[r]}`}
-              </button>
-            ))}
-          </div>
           {entries !== null && groups.length === 0 && <p className="muted small">{query ? 'Nothing matches.' : 'No history yet.'}</p>}
           {groups.map((g) => (
-            <section key={g.day}>
+            <section key={g.day} className="browser-history-day">
               <h4>{g.day}</h4>
-              <ul className="browser-sites">
+              <ul className="browser-list">
                 {g.entries.map((h) => (
-                  <li key={`${h.at}:${h.url}`} className="row">
-                    <button className="link" title={h.url} onClick={() => onOpen(h.url)}>
-                      {h.title || siteOf(h.url) || h.url}
+                  <li key={`${h.at}:${h.url}`} className="browser-bm">
+                    <button type="button" className="browser-row-open" title={h.url} onClick={() => onOpen(h.url)}>
+                      <span className="browser-row-title">{h.title || siteOf(h.url) || h.url}</span>
+                      <span className="browser-row-meta muted small">
+                        {`${siteOf(h.url) || h.url} · ${new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                      </span>
                     </button>
-                    <span className="muted small">{new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    <span className="spacer" />
-                    <button className="link small" aria-label="Delete this entry" onClick={() => void act('historyDelete', { url: h.url, at: h.at }).then(load)}>
-                      Delete
-                    </button>
+                    <span className="browser-row-actions">
+                      <IconButton label="Delete this entry" onClick={() => void act('historyDelete', { url: h.url, at: h.at }).then(load)}>
+                        <Icon name="trash" />
+                      </IconButton>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -403,7 +505,7 @@ function History({ act, isPrivate, onOpen }: { act: Act; isPrivate: boolean; onO
 }
 
 /** Websites that hold cookies (remembered sign-ins), with sign-out per site. */
-function SignIns({ act }: { act: Act }): React.JSX.Element {
+export function SignIns({ act }: { act: Act }): React.JSX.Element {
   const [sites, setSites] = useState<{ site: string; count: number }[] | null>(null)
   const load = useCallback(() => void act('signins').then((r) => setSites((r['sites'] as { site: string; count: number }[]) ?? [])), [act])
   return (
@@ -443,67 +545,95 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
   useEffect(() => setHome(p.homepage), [p.homepage])
   useEffect(() => setCustom(p.searchCustom), [p.searchCustom])
   const set = (patch: Record<string, unknown>): void => void act('prefs', { prefs: patch }).then((r) => setMsg(r.ok ? '' : (r.error ?? '')))
-  const clear = (what: 'clearHistory' | 'clearSiteData' | 'clearBookmarks', done: string): React.JSX.Element => (
-    <button
-      className={sure === what ? 'danger' : ''}
+  const clear = (what: 'clearBookmarks', done: string): React.JSX.Element => (
+    // Destructive: danger styling from the start (3451yi1b1a L5); the second click still confirms.
+    <Button
+      kind="danger"
       onClick={() => {
         if (sure !== what) return setSure(what)
         setSure(null)
         void act(what).then(() => setMsg(done))
       }}
     >
-      {sure === what ? 'Click again to confirm' : done.startsWith('History') ? 'Clear browsing history' : done.startsWith('Cookies') ? 'Clear cookies and site data' : 'Delete all bookmarks'}
-    </button>
+      {sure === what ? 'Click again to confirm' : 'Delete all bookmarks'}
+    </Button>
   )
   return (
     <aside className="browser-side" aria-label="Browser settings">
-      <h3>Browser settings</h3>
-      <label className="field">
-        <span>Homepage</span>
-        <input value={home} onChange={(e) => setHome(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ homepage: home })} />
-      </label>
-      <div className="row">
-        <button onClick={() => set({ homepage: home })}>Save homepage</button>
-        <button disabled={!tab?.url} title="Use the page open in this tab" onClick={() => void act('useCurrent', { id: tab?.id })}>
-          Use current page
-        </button>
-        <button onClick={() => set({ homepage: DEFAULT_HOMEPAGE })}>Use Google</button>
-        <button onClick={() => set({ homepageBlank: true })}>Use blank page</button>
-      </div>
-      {!p.homepage && <p className="muted small">The homepage is a blank page.</p>}
-      <label className="field">
-        <span>Search engine</span>
-        <select data-testid="browser-search-engine" value={p.searchEngine} onChange={(e) => set({ searchEngine: e.target.value })}>
-          {SEARCH_ENGINES.map((s) => (
-            <option key={s} value={s}>
-              {SEARCH_ENGINE_LABELS[s]}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field">
-        <span>Custom search address (https, with %s for the search text)</span>
-        <input value={custom} placeholder="https://example.com/search?q=%s" onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ searchEngine: 'custom', searchCustom: custom })} />
-      </label>
-      <div className="row">
-        <button onClick={() => set({ searchEngine: 'custom', searchCustom: custom })}>Use custom search</button>
-      </div>
-      <label className="field">
-        <span>When the Browser opens</span>
-        <select value={p.startup} onChange={(e) => set({ startup: e.target.value })}>
-          <option value="homepage">Open the homepage</option>
-          <option value="blank">Open a blank tab</option>
-          <option value="restore">Restore the previous tabs</option>
-        </select>
-      </label>
-      <h4>Popups</h4>
-      <label className="check">
-        <input type="checkbox" checked={p.showBar} onChange={(e) => set({ showBar: e.target.checked })} /> Show bookmarks bar
-      </label>
-      <label className="check">
-        <input type="checkbox" checked={p.blockPopups} onChange={(e) => set({ blockPopups: e.target.checked })} /> Block popups
-      </label>
-      <p className="muted small">Windows a page opens without a click or key press are blocked, and a link you click opens as a new tab here. This is not an ad blocker and does not make a site safe.</p>
+      <h3 className="browser-side-head">Browser settings</h3>
+      {/* 3451yi1a: single-column form (label above field) so no value is truncated; explanations sit behind "i" tips. */}
+      <section className="browser-card" aria-label="Start">
+        <h4>Homepage</h4>
+        <label className="field">
+          <span>Homepage address</span>
+          <input value={home} title={home} onChange={(e) => setHome(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ homepage: home })} />
+        </label>
+        {/* 3451yi1b1a M1: one button style in the group. Save, plus one "Use…" menu holding the three presets (none removed). */}
+        <div className="row wrap" data-testid="browser-homepage-actions">
+          <Button onClick={() => set({ homepage: home })}>Save</Button>
+          <Menu
+            label="Use…"
+            ariaLabel="Use a preset homepage"
+            title="Use the current page, Google or a blank page as the homepage"
+            className="ui-btn ui-btn-secondary"
+            items={[
+              { label: 'Use current page', title: 'Use the page open in this tab', disabled: !tab?.url, onSelect: () => void act('useCurrent', { id: tab?.id }) },
+              { label: 'Use Google', onSelect: () => set({ homepage: DEFAULT_HOMEPAGE }) },
+              { label: 'Use blank page', onSelect: () => set({ homepageBlank: true }) }
+            ]}
+          />
+        </div>
+        {!p.homepage && <p className="muted small">The homepage is a blank page.</p>}
+        <label className="field">
+          <span>When the Browser opens</span>
+          <select value={p.startup} onChange={(e) => set({ startup: e.target.value })}>
+            <option value="homepage">Open the homepage</option>
+            <option value="blank">Open a blank tab</option>
+            <option value="restore">Restore the previous tabs</option>
+          </select>
+        </label>
+      </section>
+      <section className="browser-card" aria-label="Search">
+        <label className="field">
+          <span>Search engine</span>
+          <select data-testid="browser-search-engine" value={p.searchEngine} onChange={(e) => set({ searchEngine: e.target.value })}>
+            {SEARCH_ENGINES.map((s) => (
+              <option key={s} value={s}>
+                {SEARCH_ENGINE_LABELS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="field">
+          <span className="browser-card-head">
+            Custom search address
+            <InfoTip topic="Custom search address">
+              <p className="small">An https address with %s where the search text goes, for example https://example.com/search?q=%s</p>
+            </InfoTip>
+          </span>
+          <input aria-label="Custom search address" value={custom} placeholder="https://example.com/search?q=%s" onChange={(e) => setCustom(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && set({ searchEngine: 'custom', searchCustom: custom })} />
+        </div>
+        <div className="row">
+          <Button onClick={() => set({ searchEngine: 'custom', searchCustom: custom })}>Use custom search</Button>
+        </div>
+      </section>
+      <section className="browser-card" aria-label="Bookmarks">
+        <h4>Bookmarks</h4>
+        <label className="check" title="Ctrl+Shift+B">
+          <input type="checkbox" checked={p.showBar} onChange={(e) => set({ showBar: e.target.checked })} /> Show bookmarks bar
+        </label>
+        <div className="row wrap">{clear('clearBookmarks', 'Bookmarks deleted.')}</div>
+      </section>
+      <section className="browser-card" aria-label="Popups">
+        <div className="browser-card-head">
+          <h4>Popups</h4>
+          <InfoTip topic="Popups">
+            <p className="small">Windows a page opens without a click or key press are blocked, and a link you click opens as a new tab here. This is not an ad blocker and does not make a site safe.</p>
+          </InfoTip>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={p.blockPopups} onChange={(e) => set({ blockPopups: e.target.checked })} /> Block popups
+        </label>
       {p.allowedSites.length > 0 && (
         <ul className="browser-sites">
           {p.allowedSites.map((s) => (
@@ -522,68 +652,45 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
           </li>
         </ul>
       )}
-      <h4>History and sign-ins</h4>
-      <label className="check">
-        <input type="checkbox" checked={p.saveHistory} onChange={(e) => set({ saveHistory: e.target.checked })} /> Keep browsing history between sessions ({d.historyCount} saved)
-      </label>
-      <label className="field">
-        <span>Keep history for</span>
-        <select data-testid="browser-history-days" value={p.historyDays} disabled={!p.saveHistory} onChange={(e) => set({ historyDays: Number(e.target.value) })}>
-          {HISTORY_RETENTION.map((n) => (
-            <option key={n} value={n}>
-              {n === 0 ? 'Until I clear it' : n === 365 ? '1 year' : `${n} days`}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="muted small">History is stored with the rest of this profile's data. It is encrypted only when the profile is; when app encryption is off, history is saved as plain text on this computer and anyone with access to your Windows account can read it. Turn history off here to keep none. Private Browsing windows never add to it.</p>
-      <label className="check">
-        <input type="checkbox" checked={p.rememberSignIns} onChange={(e) => set({ rememberSignIns: e.target.checked })} /> Stay signed in to websites (keep cookies and site data)
-      </label>
-      <p className="muted small">
-        Staying signed in is not saving passwords. With it off, this app uses a temporary session that is wiped when you close the app; that does not remove anything your websites or your PC keep elsewhere. Open tabs reload when you change it.
-      </p>
-      <SignIns act={act} />
-      <h4>Saved passwords</h4>
-      <Passwords act={act} offer={p.offerPasswords} setOffer={(v) => set({ offerPasswords: v })} />
-      <h4>Media extraction</h4>
-      <label>
-        <span>Compatibility</span>
-        <select value={p.extractCompat} onChange={(e) => set({ extractCompat: e.target.value })}>
-          <option value="standard">Standard (recommended)</option>
-          <option value="enhanced">Enhanced Compatibility</option>
-        </select>
-      </label>
-      <p className="muted small">
-        Applies to the next media you save from a page. Enhanced Compatibility is for media that fails in Standard mode. It only makes the app more patient and tolerant when reading what a website sends:
-      </p>
-      <ul className="muted small">
-        {COMPAT_CHANGES.map((c) => (
-          <li key={c}>{c}</li>
-        ))}
-      </ul>
-      <p className="muted small">Never changed by either mode:</p>
-      <ul className="muted small">
-        {HARD_GUARDS.map((c) => (
-          <li key={c}>{c}</li>
-        ))}
-      </ul>
-      <h4>Clear</h4>
-      <p className="muted small">Each of these is separate, and none of them touches saved passwords (delete those above). Clearing cookies and site data usually signs you out of websites.</p>
-      <div className="row wrap">
-        {clear('clearHistory', 'History cleared.')}
-        {clear('clearSiteData', 'Cookies and site data cleared.')}
-        {clear('clearBookmarks', 'Bookmarks deleted.')}
-      </div>
-      <h4>Protect</h4>
-      <label className="check">
-        <input type="checkbox" checked={p.protect} disabled={!snap.state.canProtect} onChange={(e) => set({ protect: e.target.checked })} /> Protect the Browser tab (starts locked, asks for your PIN or password)
-      </label>
-      <p className="muted small">
-        {snap.state.canProtect
-          ? 'Uses your existing lock: no second password. Locking closes every page and hides addresses, titles, bookmarks and history until you unlock. It does not encrypt the browser data, and it keeps your sign-ins and bookmarks.'
-          : 'Set up a PIN or password lock in Security first; the Browser lock uses it.'}
-      </p>
+      </section>
+      <section className="browser-card" aria-label="Media extraction">
+        <div className="browser-card-head">
+          <h4>Media extraction</h4>
+          <InfoTip topic="Media extraction compatibility">
+            <p className="small">
+              Applies to the next media you save from a page. Enhanced Compatibility is for media that fails in Standard mode. It only makes the app more patient and tolerant when reading what a website sends:
+            </p>
+            <ul className="small">
+              {COMPAT_CHANGES.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+            <p className="small">Never changed by either mode:</p>
+            <ul className="small">
+              {HARD_GUARDS.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </InfoTip>
+        </div>
+        <label className="field">
+          <span>Compatibility</span>
+          <select value={p.extractCompat} onChange={(e) => set({ extractCompat: e.target.value })}>
+            <option value="standard">Standard (recommended)</option>
+            <option value="enhanced">Enhanced Compatibility</option>
+          </select>
+        </label>
+      </section>
+      {/* Lock, sign-ins, history, saved passwords and clearing live in Settings > Security > Browser (owner 2026-11-08). */}
+      <section className="browser-card" aria-label="Privacy and lock">
+        <h4>Privacy and lock</h4>
+        <span className="muted small">Lock, history, sign-ins, saved passwords and clearing:</span>
+        <div className="row">
+          <Button data-testid="browser-security-link" onClick={openBrowserSecurity}>
+            Security settings…
+          </Button>
+        </div>
+      </section>
       {msg && (
         <p className="muted small" role="status">
           {msg}
@@ -593,18 +700,41 @@ function Settings({ snap, tab, act }: { snap: BrowserSnapshot; tab: TabView | un
   )
 }
 
-export function BrowserView(): React.JSX.Element {
-  const [snap, setSnap] = useState<BrowserSnapshot | null>(null)
-  const [panel, setPanel] = useState<Panel>(null)
-  const [text, setText] = useState('')
-  const [editing, setEditing] = useState(false)
-  const [note, setNote] = useState('')
-  const [mediaEv, setMediaEv] = useState<MediaDialogRequest | null>(null)
-  const [editBm, setEditBm] = useState<string | null>(null)
-  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
-  const page = useRef<HTMLDivElement>(null)
-  const covered = useCovered()
+interface BrowserMenuArgs {
+  act: (a: string, p?: Record<string, unknown>) => Promise<unknown>
+  setPanel: (p: Panel) => void
+  isPrivate: boolean
+  hasOthers: boolean
+  tab: TabView | undefined
+  showBar: boolean
+}
 
+/** The window items (shared with the tab context menu) and the "more" menu. */
+function browserMenus({ act, setPanel, isPrivate, hasOthers, tab, showBar }: BrowserMenuArgs): { windowItems: MenuItem[]; moreItems: MenuItem[] } {
+  const windowItems: MenuItem[] = [
+    { label: 'New Browser window', shortcut: 'Ctrl+N', onSelect: () => void act('newWindow', {}) },
+    { label: 'New private window', shortcut: 'Ctrl+Shift+N', onSelect: () => void act('newPrivateWindow', {}) },
+    { label: isPrivate ? 'Turn off Private Browsing (closes this window)' : 'Turn on Private Browsing', onSelect: () => void act('togglePrivate', {}) },
+    { label: 'History', shortcut: 'Ctrl+H', onSelect: () => setPanel('history') },
+    { label: 'Merge all windows into this one', disabled: !hasOthers, onSelect: () => void act('mergeAll', {}) }
+  ]
+  const popOut: MenuItem[] = window.location.search.includes('view=') ? [] : [{ label: 'Pop out', title: 'Show the Browser in a window of its own, for a second monitor', onSelect: () => void window.api.workspace.popOut('browser') }]
+  // Home, Media, Bookmarks, History and Lock are toolbar buttons; this menu holds the rest (no duplicate controls).
+  const moreItems: MenuItem[] = [
+    { label: 'Open externally', title: 'Open this page in your usual browser, for sign-ins that do not work here', disabled: !tab?.url, onSelect: () => void act('external', { id: tab?.id }) },
+    { separator: true, label: '' },
+    { label: 'Browser settings…', onSelect: () => setPanel('settings') },
+    { label: showBar ? 'Hide bookmarks bar' : 'Show bookmarks bar', shortcut: 'Ctrl+Shift+B', onSelect: () => void act('prefs', { prefs: { showBar: !showBar } }) },
+    { separator: true, label: '' },
+    { label: 'New tab', onSelect: () => void act('open', {}) },
+    ...windowItems,
+    ...popOut
+  ]
+  return { windowItems, moreItems }
+}
+
+/** Opens the panel another part of the app asked for (before or after this view mounted). */
+function usePanelRequests(setPanel: (p: Panel) => void): void {
   useEffect(() => {
     if (pendingPanel) {
       setPanel(pendingPanel)
@@ -616,16 +746,20 @@ export function BrowserView(): React.JSX.Element {
     }
     window.addEventListener('mm-browser-panel', on)
     return () => window.removeEventListener('mm-browser-panel', on)
-  }, [])
+  }, [setPanel])
+}
 
+/** The Browser snapshot (first read + pushes) and the page right-click menu's choices that need this panel. */
+function useBrowserState(setSnap: (s: BrowserSnapshot) => void, setNote: (t: string) => void, setMediaEv: (e: MediaDialogRequest) => void): void {
   useEffect(() => {
     let live = true
     // A refused read (decoy session) shows an ordinary blank Browser, not a loading screen.
     void window.api.browser.get().then((s) => live && setSnap(s), () => live && setSnap(blankBrowserSnapshot()))
     const off = window.api.browser.onState((s) => setSnap(s))
-    // Choices from the page's right-click menu that need this panel: a message, or the media dialog.
+    // Choices from the page's right-click menu that need this panel: a message, Add to Home, or the media dialog.
     const offMenu = window.api.browser.onMenu((e) => {
       if (e.type === 'message') setNote(e.text)
+      else if (e.type === 'add-home') void applyBookmarkTileToHome(e.tile)
       else setMediaEv(e)
     })
     return () => {
@@ -633,25 +767,170 @@ export function BrowserView(): React.JSX.Element {
       off()
       offMenu()
     }
-  }, [])
+  }, [setSnap, setNote, setMediaEv])
+}
+
+function ParkedStill({ src }: { src: string | null }): React.JSX.Element {
+  if (!src) return <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>
+  return (
+    <img
+      className="browser-parked-still"
+      data-testid="browser-parked-still"
+      src={src}
+      alt=""
+      draggable={false}
+      style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none', userSelect: 'none' }}
+    />
+  )
+}
+
+const parkHides = (covered: boolean, hideReady: boolean): boolean => covered && hideReady
+
+type ParkAct = (a: string) => Promise<Reply & Record<string, unknown>>
+
+/** Park: capture a still, then hide the WebContentsView; restore when the last overlay closes. */
+function useParkedStill(
+  covered: boolean,
+  pageReady: boolean,
+  tabId: number | undefined,
+  act: ParkAct,
+  setParkedStill: (s: string | null) => void,
+  setParkHideReady: (b: boolean) => void
+): void {
+  useEffect(() => {
+    if (!covered || !pageReady) {
+      setParkedStill(null)
+      setParkHideReady(covered)
+      return
+    }
+    let gone = false
+    setParkHideReady(false)
+    // Use existing `act` → window.api.browser.do call site (do not add another direct IPC site).
+    void act('captureStill').then((r) => {
+      if (gone) return
+      const ok = r.ok && typeof r.dataUrl === 'string' && r.dataUrl.startsWith('data:image/')
+      setParkedStill(ok ? (r.dataUrl as string) : null)
+      setParkHideReady(true)
+    })
+    return () => {
+      gone = true
+    }
+  }, [covered, pageReady, tabId, act, setParkedStill, setParkHideReady])
+}
+
+export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreviewsWhileLocked?: boolean } = {}): React.JSX.Element {
+  const [snap, setSnap] = useState<BrowserSnapshot | null>(null)
+  const [panel, setPanel] = useState<Panel>(null)
+  const [text, setText] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [note, setNote] = useState('')
+  const [mediaEv, setMediaEv] = useState<MediaDialogRequest | null>(null)
+  const [editBm, setEditBm] = useState<string | null>(null)
+  const [addBm, setAddBm] = useState<{ id: string; title: string; url: string } | null>(null)
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [parkedStill, setParkedStill] = useState<string | null>(null)
+  /** After a capture (or when there is nothing to capture), allow bounds(visible=false). */
+  const [parkHideReady, setParkHideReady] = useState(false)
+  const page = useRef<HTMLDivElement>(null)
+  const covered = useCovered()
+
+  usePanelRequests(setPanel)
+  useBrowserState(setSnap, setNote, setMediaEv)
 
   const act = useCallback(async (a: string, p?: Record<string, unknown>): Promise<Reply & Record<string, unknown>> => {
     const r = await window.api.browser.do(a, p)
+    // Park captures are best-effort; never surface "No live page" in the Browser note strip.
+    if (a === 'captureStill') return r
     if (!r.ok && r.error) setNote(r.error)
     else setNote('')
     return r
   }, [])
+  const unlock = useCallback((secret: string) => act('unlock', { auth: secret }), [act])
 
   const tab = snap?.state.tabs.find((t) => t.id === snap.state.active)
   const blank = !!tab && !tab.url && !tab.error
-  const pageVisible = !!snap && !snap.state.locked && !!tab && !blank && !tab.error && !covered
+  /** Page content is ready; menus/dialogs park it via `covered` (still + hide), they do not clear readiness. */
+  const pageReady = !!snap && !snap.state.locked && !!tab && !blank && !tab.error
+  // Keep the native view visible until captureStill finishes so the parked <img> is not blank.
+  const pageVisible = pageReady && !parkHides(covered, parkHideReady)
+
+  useParkedStill(covered, pageReady, tab?.id, act, setParkedStill, setParkHideReady)
+
+  // Electron + WebContentsView: -webkit-app-region: drag on the integrated title row can ignore nested
+  // no-drag holes, so real OS clicks on File/Edit/…, the account button (and sometimes siblings) do nothing
+  // while CDP/DOM clicks still work (FIX-browser-header-clicks-dead-real-mouse). While Browser is mounted
+  // (before the native page view attaches), force chrome rows to no-drag and leave a thin drag strip.
+  // Apply on mount — not only when pageReady — so the native drag map is updated before WebContentsView.
+  useEffect(() => {
+    const root = document.documentElement
+    root.setAttribute('data-browser-page-live', '1')
+    const style = document.createElement('style')
+    style.setAttribute('data-mm-browser-nodrag', '1')
+    style.textContent = `
+html[data-chrome='integrated'][data-browser-page-live] .header-row1,
+html[data-chrome='integrated'][data-browser-page-live] .home-menu-row,
+html[data-chrome='integrated'][data-browser-page-live] .view-head {
+  -webkit-app-region: no-drag !important;
+}
+html[data-chrome='integrated'][data-browser-page-live] .header-row1 :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .save-status),
+html[data-chrome='integrated'][data-browser-page-live] .home-menu-row :is(button, input, select, textarea, a, nav, label, [role='radiogroup'], [role='menu'], [role='menubar'], .home-menu-hint),
+html[data-chrome='integrated'][data-browser-page-live] .view-head :is(button, input, select, a),
+html[data-chrome='integrated'][data-browser-page-live] .menubar,
+html[data-chrome='integrated'][data-browser-page-live] .header-spacer,
+html[data-chrome='integrated'][data-browser-page-live] .header-row2,
+html[data-chrome='integrated'][data-browser-page-live] .header-row3,
+html[data-chrome='integrated'][data-browser-page-live] .studio-bar,
+html[data-chrome='integrated'][data-browser-page-live] .browser-view,
+html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
+  -webkit-app-region: no-drag !important;
+}
+`
+    document.head.appendChild(style)
+    // CRITICAL: with WebContentsView attached, ANY remaining drag region can make Chromium treat the
+    // whole window as caption (real clicks swallowed; CDP still works). Zero drag regions while Browser is up.
+    const markNoDrag = (): void => {
+      for (const el of document.querySelectorAll<HTMLElement>(
+        '.header-row1, .header-row2, .header-row3, .header-spacer, .menubar, .menubar-btn, .studio-bar, .studio-pill, .home-avatar, .view-head, [data-testid="account-menu"], [data-testid="bookmarks-bar-all"], .bm-chip, .browser-view'
+      )) {
+        el.style.setProperty('-webkit-app-region', 'no-drag')
+      }
+    }
+    markNoDrag()
+    // Force Chromium to republish draggable regions (dynamic CSS alone can leave a stale native map).
+    const bump = (): void => {
+      markNoDrag()
+      const prev = root.style.transform
+      root.style.transform = 'translateZ(0)'
+      void root.offsetHeight
+      root.style.transform = prev
+    }
+    bump()
+    // jsdom (unit tests) has no rAF; schedule a second bump when available.
+    const raf =
+      typeof requestAnimationFrame === 'function'
+        ? requestAnimationFrame
+        : (cb: FrameRequestCallback) => setTimeout(() => cb(Date.now()), 0) as unknown as number
+    raf(bump)
+    return () => {
+      root.removeAttribute('data-browser-page-live')
+      style.remove()
+      for (const el of document.querySelectorAll<HTMLElement>(
+        '.header-row1, .header-row2, .header-row3, .header-spacer, .menubar, .menubar-btn, .studio-bar, .studio-pill, .home-avatar, .view-head, [data-testid="account-menu"], [data-testid="bookmarks-bar-all"], .bm-chip, .browser-view'
+      )) {
+        el.style.removeProperty('-webkit-app-region')
+      }
+      bump()
+    }
+  }, [])
 
   // The page is a native view: tell the main process where it goes and whether it shows.
   const report = useCallback(() => {
     const el = page.current
     if (!el) return
     const r = el.getBoundingClientRect()
-    void window.api.browser.bounds({ x: r.x, y: r.y, width: r.width, height: r.height }, pageVisible).catch(() => {})
+    // Never report zero-size while the page is ready and only a menu/tooltip is open.
+    const show = pageVisible
+    void window.api.browser.bounds({ x: r.x, y: r.y, width: r.width, height: r.height }, show).catch(() => {})
   }, [pageVisible])
   useEffect(() => {
     report()
@@ -674,7 +953,7 @@ export function BrowserView(): React.JSX.Element {
   if (state.locked || !data) {
     return (
       <div className="browser-view">
-        <Unlock onUnlock={(secret) => act('unlock', { auth: secret })} />
+        <BrowserUnlock onUnlock={unlock} />
       </div>
     )
   }
@@ -687,31 +966,13 @@ export function BrowserView(): React.JSX.Element {
     { label: 'Move to window', disabled: !others.length, items: others.map((w) => ({ label: w.label, onSelect: () => void act('moveTab', { id, to: w.id }) })) }
   ]
   const isPrivate = state.private
-  const windowItems: MenuItem[] = [
-    { label: 'New Browser window', shortcut: 'Ctrl+N', onSelect: () => void act('newWindow', {}) },
-    { label: 'New private window', shortcut: 'Ctrl+Shift+N', onSelect: () => void act('newPrivateWindow', {}) },
-    { label: isPrivate ? 'Turn off Private Browsing (closes this window)' : 'Turn on Private Browsing', onSelect: () => void act('togglePrivate', {}) },
-    { label: 'History', shortcut: 'Ctrl+H', onSelect: () => setPanel('history') },
-    { label: 'Merge all windows into this one', disabled: !others.length, onSelect: () => void act('mergeAll', {}) }
-  ]
-  const moreItems: MenuItem[] = [
-    { label: 'Home', title: 'Go to the homepage', disabled: !tab, onSelect: () => void act('home', { id: tab?.id }) },
-    { label: 'Open externally', title: 'Open this page in your usual browser, for sign-ins that do not work here', disabled: !tab?.url, onSelect: () => void act('external', { id: tab?.id }) },
-    { separator: true, label: '' },
-    { label: 'Bookmarks', onSelect: () => setPanel('bookmarks') },
-    { label: `Media${tab && tab.media.count > 0 ? ` (${tab.media.count})` : ''}`, disabled: !tab?.url, onSelect: () => setPanel('media') },
-    { label: 'Settings', onSelect: () => setPanel('settings') },
-    { separator: true, label: '' },
-    { label: 'New tab', onSelect: () => void act('open', {}) },
-    ...windowItems,
-    ...(!window.location.search.includes('view=') ? [{ label: 'Pop out', title: 'Show the Browser in a window of its own, for a second monitor', onSelect: () => void window.api.workspace.popOut('browser') }] : []),
-    ...(state.canProtect ? [{ label: 'Lock Browser', title: 'Close every page and hide the Browser until you unlock it', onSelect: () => void act('lock') }] : [])
-  ]
+  const { windowItems, moreItems } = browserMenus({ act, setPanel, isPrivate, hasOthers: others.length > 0, tab, showBar: data.prefs.showBar })
   const MIME = 'application/x-mm-browser-tab'
   return (
     <div
       className={`browser-view${isPrivate ? ' private' : ''}`}
       data-private={isPrivate ? 'true' : undefined}
+      data-page-live={pageReady ? 'true' : undefined}
       onKeyDown={(e) => {
         if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'h') {
           e.preventDefault()
@@ -773,7 +1034,7 @@ export function BrowserView(): React.JSX.Element {
               {t.loading ? '… ' : ''}
               {t.title || (t.url ? siteOf(t.url) : '') || (isPrivate ? 'New Private tab' : 'New tab')}
             </button>
-            <button className="icon-btn" aria-label="Close tab" title="Close this tab" onClick={() => void act('close', { id: t.id })}>
+            <button className="icon-btn browser-tab-close" aria-label="Close tab" title="Close this tab" onClick={() => void act('close', { id: t.id })}>
               ✕
             </button>
           </div>
@@ -790,7 +1051,8 @@ export function BrowserView(): React.JSX.Element {
           items={[
             { id: 'back', label: 'Back', icon: '◀', group: 'nav', disabled: !tab?.canBack, run: () => void act('back', { id: tab?.id }) },
             { id: 'forward', label: 'Forward', icon: '▶', group: 'nav', disabled: !tab?.canForward, run: () => void act('forward', { id: tab?.id }) },
-            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id }) }
+            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id }) },
+            { id: 'home', testId: 'browser-home', label: 'Home', icon: <Icon name="home" />, hint: 'go to the Browser homepage', group: 'nav', disabled: !tab, run: () => void act('home', { id: tab?.id }) }
           ]}
         />
         <form
@@ -800,6 +1062,8 @@ export function BrowserView(): React.JSX.Element {
             if (!tab) return
             void act('go', { id: tab.id, text })
             setEditing(false)
+            // The page gets the attention after Enter (as in other browsers): the field does not keep focus + full selection.
+            e.currentTarget.querySelector('input')?.blur()
           }}
         >
           <span className="browser-address-lock" aria-hidden="true">
@@ -830,36 +1094,124 @@ export function BrowserView(): React.JSX.Element {
           <IconButton
             className="browser-address-star"
             label={bookmarked ? 'Remove bookmark' : 'Bookmark this page'}
-            selected={bookmarked}
+            aria-pressed={bookmarked}
             disabled={!tab?.url}
-            onClick={() => void act('bookmark', { id: tab?.id })}
+            title={bookmarked ? 'Bookmark (right-click: Add to Home)' : 'Bookmark this page'}
+            onClick={() => {
+              if (!tab?.url) return
+              if (bookmarked) {
+                setAddBm(null)
+                void act('bookmark', { id: tab.id })
+                return
+              }
+              // Add immediately (bar + list), then open the name dialog prefilled with the page title.
+              void act('bookmark', { id: tab.id }).then(async () => {
+                const rows = await listBrowserBookmarks()
+                const bm = rows.find((b) => b.url === tab.url)
+                if (bm) setAddBm({ id: bm.id, title: bm.title || tab.title || tab.url, url: bm.url })
+              })
+            }}
+            onContextMenu={(e) => {
+              e.preventDefault()
+              if (!tab?.url) return
+              const existing = data.bookmarks.find((b) => b.url === tab.url)
+              const items: MenuItem[] = existing
+                ? [
+                    {
+                      label: 'Rename…',
+                      onSelect: () => {
+                        setEditBm(existing.id)
+                        setPanel('bookmarks')
+                      }
+                    },
+                    {
+                      label: 'Change image…',
+                      items: [
+                        { label: 'From library', onSelect: () => void pickBookmarkCustomImage(existing.id, 'library') },
+                        { label: 'From computer', onSelect: () => void pickBookmarkCustomImage(existing.id, 'computer') },
+                        { label: 'Reset to site icon', onSelect: () => void resetBookmarkCustomImage(existing.id) }
+                      ]
+                    },
+                    { label: 'Add to Home', onSelect: () => void addBrowserBookmarkToHome({ id: existing.id, url: existing.url, title: existing.title || existing.url, customImageKey: existing.customImageKey }) },
+                    { label: 'Remove bookmark', onSelect: () => void act('bookmark', { id: tab.id }) }
+                  ]
+                : [
+                    {
+                      label: 'Bookmark and add to Home',
+                      onSelect: () => {
+                        void (async () => {
+                          await act('bookmark', { id: tab.id })
+                          const rows = await listBrowserBookmarks()
+                          const bm = rows.find((b) => b.url === tab.url)
+                          if (bm) await addBrowserBookmarkToHome({ id: bm.id, url: bm.url, title: bm.title || bm.url })
+                        })()
+                      }
+                    }
+                  ]
+              setTabMenu({ x: e.clientX, y: e.clientY, items })
+            }}
           >
-            {bookmarked ? '★' : '☆'}
+            <Icon name="star" />
           </IconButton>
         </form>
-        <Button kind="primary" disabled={!tab?.url} title="List the video, audio and images on this page and save them to the Library" onClick={() => setPanel('media')}>
-          Save to Library
+        <Button
+          kind="primary"
+          data-testid="browser-media"
+          aria-pressed={panel === 'media'}
+          disabled={!tab?.url}
+          title={panel === 'media' ? `Media on this page: ${BOX_OPEN_HINT}` : 'Media on this page: list the video, audio and images found here and save them to the Library'}
+          onClick={() => setPanel((cur) => (cur === 'media' ? null : 'media'))}
+        >
+          <Icon name="media" /> Media
+          {tab && tab.media.count > 0 ? <Badge tone="neutral">{tab.media.count}</Badge> : null}
         </Button>
         <Toolbar
           label="Browser tools"
+          pressedLook
           items={[
+            { id: 'bookmarks', testId: 'browser-bookmarks', label: 'Bookmarks', icon: <Icon name="bookmarks" />, hint: panel === 'bookmarks' ? BOX_OPEN_HINT : 'search, open and edit your bookmarks', group: 'boxes', pressed: panel === 'bookmarks', run: () => setPanel((cur) => (cur === 'bookmarks' ? null : 'bookmarks')) },
+            { id: 'history', testId: 'browser-history-btn', label: 'History', icon: <Icon name="history" />, shortcut: 'Ctrl+H', hint: panel === 'history' ? BOX_OPEN_HINT : undefined, group: 'boxes', pressed: panel === 'history', run: () => setPanel((cur) => (cur === 'history' ? null : 'history')) },
             {
               id: 'private',
               testId: 'browser-private-toggle',
-              label: 'Private',
-              hint: isPrivate ? 'Private Browsing is on in this window. Click to turn it off (closes this window and wipes it)' : 'turn on Private Browsing (opens a private window; nothing is kept)',
+              label: 'Private Browsing',
+              icon: <Icon name="private" />,
+              shortcut: isPrivate ? undefined : 'Ctrl+Shift+N',
+              hint: isPrivate ? 'on in this window. Click to turn it off (closes this window and wipes it)' : 'opens a private window; nothing is kept',
               group: 'safety',
               pressed: isPrivate,
               run: () => void act('togglePrivate', {})
+            },
+            // The Browser lock reuses the app lock (no second password); without one it says where to set it up. Its own
+            // glyph (page + padlock) and, at wide windows, a "Lock Browser" text label keep it apart from the app "Lock".
+            {
+              id: 'lock',
+              testId: 'browser-lock',
+              label: 'Lock Browser',
+              icon: <><Icon name="browserLock" /><span className="browser-tb-label">Lock Browser</span></>,
+              hint: state.canProtect ? 'hides the Browser pages until you enter your PIN or password (the app stays open)' : 'set up a PIN or password in Settings > Security first',
+              group: 'safety',
+              disabled: !state.canProtect,
+              run: () => void act('lock')
             }
           ]}
         />
-        <Menu label="⋯" ariaLabel="More Browser actions" title="Home, open externally, panels, windows" align="right" items={moreItems} />
+        {/* The ⋯ button opens the Settings box, so it shows the same pressed state while that box is open (3451yi1b1a M2). */}
+        <Menu
+          label="⋯"
+          ariaLabel="More Browser actions"
+          className="browser-more"
+          pressed={panel === 'settings'}
+          title={panel === 'settings' ? 'Browser settings are open (close them with × in the box). Also: open externally, bookmarks bar, tabs and windows' : 'Open externally, Browser settings, bookmarks bar, tabs and windows'}
+          align="right"
+          items={moreItems}
+        />
       </div>
       {barVisible(data.prefs.showBar, data.bookmarks) && (
         <BookmarksBar
           bookmarks={data.bookmarks}
           act={act}
+          allowPreviewsWhileLocked={allowPreviewsWhileLocked}
           onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))}
           onNewTab={(url) => void act('open', { text: url })}
           onEdit={(id) => {
@@ -867,6 +1219,39 @@ export function BrowserView(): React.JSX.Element {
             setPanel('bookmarks')
           }}
         />
+      )}
+      {addBm && (
+        <form
+          className="browser-add-bm"
+          data-testid="browser-add-bookmark"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void renameBrowserBookmark(addBm.id, addBm.title, addBm.url).then(() => setAddBm(null))
+          }}
+        >
+          <strong>Bookmark name</strong>
+          <input /* qa-ui-allow: Add bookmark name field (prefilled page title) */
+            autoFocus
+            aria-label="Bookmark name"
+            value={addBm.title}
+            onChange={(e) => setAddBm({ ...addBm, title: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                setAddBm(null)
+              }
+            }}
+          />
+          <p className="muted small">{addBm.url}</p>
+          <div className="row">
+            <Button kind="primary" type="submit">
+              Save
+            </Button>
+            <Button type="button" onClick={() => setAddBm(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
       )}
       {mediaEv && <BrowserMediaDialog key={`${mediaEv.mode}:${mediaEv.ids.join(',')}`} ev={mediaEv} act={act} onClose={() => setMediaEv(null)} />}
       {blocked.length > 0 && tab && (
@@ -921,14 +1306,18 @@ export function BrowserView(): React.JSX.Element {
           {blank && (
             <div className="browser-start">
               <h2>New tab</h2>
-              <p className="muted">Type an address or a search above, or open a bookmark.</p>
+              <p className="muted browser-start-line">
+                Type an address or a search above, or open a bookmark.
+                <InfoTip topic="Signing in to websites">
+                  <p className="small">{ASK}</p>
+                </InfoTip>
+              </p>
               <button onClick={() => void act('home', { id: tab?.id })}>Open the homepage</button>
               {data.bookmarks.slice(0, 12).map((b) => (
                 <button key={b.id} className="link" onClick={() => void act('go', { id: tab?.id, text: b.url })}>
                   {b.title}
                 </button>
               ))}
-              <p className="muted small">{ASK}</p>
             </div>
           )}
           {tab?.error && (
@@ -942,27 +1331,15 @@ export function BrowserView(): React.JSX.Element {
             </div>
           )}
           {!tab && <div className="browser-start">No tab is open. Use + to open one.</div>}
-          {tab && covered && !blank && !tab.error && <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>}
+          {tab && covered && !blank && !tab.error && <ParkedStill src={parkedStill} />}
         </div>
         {panel && (
-          <div className="browser-sidewrap">
-            <Tabs
-              label="Browser side panel"
-              variant="segmented"
-              value={panel}
-              onChange={(id) => setPanel(id)}
-              items={[
-                { id: 'bookmarks', label: 'Bookmarks' },
-                { id: 'media', label: 'Media', badge: tab && tab.media.count > 0 ? tab.media.count : undefined, disabled: !tab?.url },
-                { id: 'history', label: 'History' },
-                { id: 'settings', label: 'Settings' }
-              ]}
-              trailing={
-                <IconButton label="Collapse side panel" onClick={() => setPanel(null)}>
-                  ✕
-                </IconButton>
-              }
-            />
+          // Each box (Bookmarks, Media, History, Settings) is its own panel, opened from its own button or menu entry; no
+          // shared tab strip (owner 2026-11-08: "History and settings should be their own box"; Media is not with Bookmarks).
+          <div className="browser-sidewrap" data-panel={panel}>
+            <IconButton className="browser-side-close" label={`Close ${PANEL_NAMES[panel]}`} onClick={() => setPanel(null)}>
+              ✕
+            </IconButton>
             {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
             {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
             {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}

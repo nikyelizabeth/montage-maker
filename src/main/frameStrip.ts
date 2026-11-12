@@ -65,7 +65,7 @@ async function makeProtected(file: string, duration: number): Promise<string | n
       for (let k = 0; k < times.length; k++) {
         const part = await stagingTemp(r.domain, '.jpg')
         try {
-          await runFfmpeg(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-threads', '1', part]).catch(() => {})
+          await runFfmpeg(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-threads', '1', '-update', '1', part]).catch(() => {})
           if (existsSync(part)) tiles.push({ input: await readFile(part), left: k * STRIP_TILE_W, top: 0 })
         } finally {
           await rm(part, { force: true }).catch(() => {})
@@ -99,7 +99,7 @@ async function make(file: string, duration: number): Promise<string | null> {
         const part = tmp(k)
         const vf = tileFilter
         try {
-          await runFfmpeg(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-threads', '1', part])
+          await runFfmpeg(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-threads', '1', '-update', '1', part])
         } catch {
           // A seek past the end gives no frame; the tile is left dark.
         }

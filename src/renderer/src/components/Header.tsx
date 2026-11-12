@@ -1,50 +1,56 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { JobSummary } from '../../../shared/jobs'
-import { BrandLockup, BrandMark } from './BrandMark'
+import { readMusic } from '../../../shared/music/model'
+import { BrandLockup } from './BrandMark'
 import type { EditorMode, Project } from '../../../shared/types'
-import { headerLayout, toolButtonWidth, TOOL_ICON_WIDTH, type RightItem } from '../../../shared/headerLayout'
-import { commandById, commandState, type CommandContext } from '../../../shared/commands'
-import { visibleTools, type ToolDef, type ToolbarPrefs } from '../../../shared/toolbarModel'
-import { getBinding, hasBinding, runCommand } from '../store/commands'
-import { navFor, type NavFlags } from '../../../shared/navModel'
-import { availableModes, MODE_LABEL, STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
+import {
+  CAPTION_RESERVE_PX,
+  headerLayout,
+  studioBarLayout,
+  toolButtonWidth,
+  TOOL_ICON_WIDTH,
+  type RightItem,
+  type StudioBarStudio
+} from '../../../shared/headerLayout'
+import type { CommandContext } from '../../../shared/commands'
+import type { ToolbarPrefs } from '../../../shared/toolbarModel'
+import { runCommand } from '../store/commands'
+import type { NavFlags } from '../../../shared/navModel'
+import { currentPage } from '../../../shared/pageDestinations'
+import { STUDIO_ACCENT, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { MenuBar, type BarMenu } from './MenuBar'
 import { HomeTopBar } from './HomeTopBar'
 import { Icon } from './icons'
-import { setMusicViewMode, useMusicViewMode, type MusicViewMode } from './music/musicViewMode'
 import { Button } from '../ui/Button'
 import { useWindowChrome } from '../store/windowChrome'
 import { usePlayerQueue } from '../store/player'
-import { displayTitle } from '../../../shared/player'
 import { ToolbarEstimate } from './ToolbarEstimate'
 import { SplitToolbarEstimate } from './SplitToolbarEstimate'
+import { projectSaveStatus, type SaveStatus } from './headerSaveStatus'
+import { projectBaseName } from '../../../shared/projectName'
+import { resolveHeaderTools } from './headerTools'
+import { buildHeaderOverflowMore } from './headerOverflow'
+import {
+  HeaderAiButton,
+  HeaderModeSwitch,
+  HeaderMontageStudioBar,
+  HeaderMusicStudioBar,
+  HeaderPagePill,
+  HeaderPlayerStudioBar,
+  HeaderStudioBarSlot,
+  HeaderStudioTabs,
+  HeaderToolRow,
+  HeaderWorkspaceStudioBar,
+  headerStudioModes
+} from './HeaderStudioBars'
+import { AccountMenu } from './AccountMenu'
+import { NotificationBellButton } from './NotificationCentre'
 
 import type { View } from './viewTypes'
 export type { View }
 
-const STUDIO_SHORT: Record<WorkspaceMode, string> = { video: 'Video', music: 'Music', combined: 'Combined' }
-const STUDIO_TITLE: Record<WorkspaceMode, string> = {
-  video: 'Video Studio: build montages (Ctrl+Alt+1)',
-  music: 'Music Studio (Ctrl+Alt+2)',
-  combined: 'Combined Studio: video and music together (Ctrl+Alt+3)'
-}
-/** The destinations of the nav registry that are real views of this app. */
-const VIEW_IDS: readonly string[] = ['montage', 'library', 'convert', 'split', 'jobs', 'browser']
-
-const VIEW_LABELS: Record<View, { label: string; title: string }> = {
-  home: { label: 'Home', title: 'New and recent projects, and the tools that need no project' },
-  montage: { label: 'Montage', title: 'Build a montage' },
-  library: { label: 'Library', title: 'Media kept for reuse in any project: folders, collections, favourites and finished exports' },
-  convert: { label: 'Convert', title: 'Convert files to MP4 and other formats' },
-  split: { label: 'Split / Trim', title: 'Cut a video or sound file into parts, or save From/To extracts' },
-  jobs: { label: 'Jobs', title: 'Queued, running and finished jobs' },
-  browser: { label: 'Browser', title: 'Browse the web in an isolated window that cannot reach your projects or media' }
-}
-export type SaveStatus = 'saved' | 'unsaved' | 'saving'
-
-/** Room kept at the right of row 1 for the OS caption buttons when the window draws its own title bar. */
-const CAPTION_RESERVE = 140
+export type { SaveStatus } from './headerSaveStatus'
 
 interface Props {
   view: View
@@ -67,8 +73,6 @@ interface Props {
   status: SaveStatus
   undoLabel: string | null
   redoLabel: string | null
-  onUndo: () => void
-  onRedo: () => void
   /** The top-level menus, already resolved against the command registry (empty menus are dropped here). */
   menus: BarMenu[]
   /** Facts for the command state of the toolbar tools (same context the menus use). */
@@ -86,15 +90,18 @@ interface Props {
   exportTitle: string
   lockTitle: string
   onLock: () => void
-  /** The profile's display name (Home's avatar). */
+  /**
+   * Tiny project-lock (studio bar, left of the title): password-protected + unlocked only.
+   * Distinct from the app Lock; locks this project and returns Home.
+   */
+  showProjectLock?: boolean
+  onLockProject?: () => void
+  /** The profile's display name (Home's avatar / account menu). */
   userName?: string | null
-}
-
-interface ResolvedTool {
-  def: ToolDef
-  enabled: boolean
-  checked: boolean
-  title: string
+  /** Guest session: account menu disables Security. */
+  guest?: boolean
+  /** When false, username click goes to login instead of opening the menu. */
+  unlocked?: boolean
 }
 
 const ACTIVE = new Set(['running', 'queued', 'paused'])
@@ -111,12 +118,14 @@ function NameEdit({ name, onRename, onDone }: { name: string; onRename: Props['o
   }, [])
   const keep = async (value: string): Promise<void> => {
     if (busy) return
-    if (value.trim() === name) return onDone()
+    const base = projectBaseName(value)
+    if (base === name) return onDone()
     setBusy(true)
-    const res = await onRename(value).catch((err: Error) => ({ error: err.message }))
+    const res = await onRename(base).catch((err: Error) => ({ error: err.message }))
     setBusy(false)
     if (res) {
       setProblem(res)
+      setText(base)
       input.current?.focus()
     } else onDone()
   }
@@ -131,7 +140,10 @@ function NameEdit({ name, onRename, onDone }: { name: string; onRename: Props['o
         readOnly={busy}
         size={Math.max(8, Math.min(40, text.length + 1))}
         onChange={(e) => {
-          setText(e.target.value)
+          const next = e.target.value
+          const stripped = projectBaseName(next)
+          // Drop a completed trailing project extension as soon as it is typed (never show .montage).
+          setText(stripped !== next.trim() ? stripped : next)
           setProblem(null)
         }}
         onKeyDown={(e) => {
@@ -170,39 +182,11 @@ function NameEdit({ name, onRename, onDone }: { name: string; onRename: Props['o
   )
 }
 
-/** Average progress of unfinished jobs, 0..1. */
-function jobsProgress(jobs: JobSummary[]): number {
-  const active = jobs.filter((j) => ACTIVE.has(j.status))
-  if (!active.length) return 0
-  const sum = active.reduce((n, j) => {
-    if (j.type === 'render') return n + (j.render?.fraction ?? 0)
-    return n + (j.total ? (j.done + j.failed + j.skipped) / j.total : 0)
-  }, 0)
-  return sum / active.length
-}
-
-function Ring({ value }: { value: number }): React.JSX.Element {
-  const r = 7
-  const c = 2 * Math.PI * r
-  return (
-    <svg className="ring" width="18" height="18" viewBox="0 0 18 18" aria-hidden>
-      <circle cx="9" cy="9" r={r} className="ring-bg" />
-      <circle cx="9" cy="9" r={r} className="ring-fg" strokeDasharray={`${c * Math.min(1, value)} ${c}`} transform="rotate(-90 9 9)" />
-    </svg>
-  )
-}
-
 /**
  * The header (UI plan 2.1): row 1 is the title bar (brand, menu bar, project name and save status, Lock); row 2 holds the workspace
  * tabs and the always-visible controls. What fits where is decided by the pure `headerLayout` from one ResizeObserver on the header.
  * Every interactive element is no-drag (CSS); the menu popups are portalled outside the header.
  */
-const MUSIC_PAGES: { id: MusicViewMode; label: string; title: string }[] = [
-  { id: 'arrange', label: 'Arrange', title: 'Arrangement, lower panel and mixer' },
-  { id: 'mix', label: 'Mix', title: 'Mixer only' },
-  { id: 'edit', label: 'Edit', title: 'Arrangement with the piano roll and clip editor' }
-]
-
 export function Header(p: Props): React.JSX.Element {
   const bar = useRef<HTMLElement>(null)
   const nameBox = useRef<HTMLDivElement>(null)
@@ -221,7 +205,8 @@ export function Header(p: Props): React.JSX.Element {
     const ro = new ResizeObserver(() => setWidth(el.clientWidth))
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+    // Home renders HomeTopBar instead of this <header>, so the observer must attach when the header first mounts (leaving Home).
+  }, [p.view === 'home'])
   // The studio accent (shared shell): tokens for the accent line and wash, written to <html> for the active studio.
   useLayoutEffect(() => {
     const root = document.documentElement
@@ -241,15 +226,7 @@ export function Header(p: Props): React.JSX.Element {
     if (!p.canRename) setEditing(false)
   }, [p.canRename])
 
-  const statusText = p.status === 'saving' ? 'Saving…' : p.status === 'unsaved' ? 'Unsaved' : 'Saved'
-  const statusTip =
-    p.status === 'saving'
-      ? 'Saving the project…'
-      : p.status === 'unsaved'
-        ? p.filePath
-          ? 'Changes not saved to the file yet. Press Ctrl+S to save. A recovery copy is kept meanwhile.'
-          : 'Not saved to a file yet. Press Ctrl+S to choose where. A recovery copy is kept meanwhile.'
-        : 'All changes are saved to the project file.'
+  const { text: statusText, tip: statusTip } = projectSaveStatus(p.status, p.filePath)
   // The name's width changes with the text, measured when the text changes (not on every render).
   useLayoutEffect(() => {
     const w = nameBox.current?.offsetWidth
@@ -257,17 +234,7 @@ export function Header(p: Props): React.JSX.Element {
   }, [p.projectName, p.status, editing])
 
   const menus = useMemo(() => p.menus.filter((m) => m.items.length > 0), [p.menus])
-  // Contextual tools: the model's list for this workspace and mode, minus what the user hid, minus commands with no bound handler or not visible now.
-  const tools: ResolvedTool[] = []
-  for (const t of visibleTools(p.view, p.mode, p.toolbar)) {
-    const c = commandById(t.id)
-    if (!c || !hasBinding(t.id)) continue
-    const st = commandState(c, p.commandCtx)
-    if (!st.visible) continue
-    const checked = getBinding(t.id)?.checked?.()
-    const title = [c.description, !st.enabled && st.why ? `(${st.why})` : ''].filter(Boolean).join(' ')
-    tools.push({ def: t, enabled: st.enabled, checked: !!checked, title })
-  }
+  const tools = useMemo(() => resolveHeaderTools(p.view, p.mode, p.toolbar, p.commandCtx), [p.view, p.mode, p.toolbar, p.commandCtx])
   const layout = headerLayout({
     width,
     workspace: p.view === 'montage' && !montage ? 'library' : p.view,
@@ -276,119 +243,50 @@ export function Header(p: Props): React.JSX.Element {
     dev: chrome?.channel === 'dev',
     assistant: !!p.assistantShown,
     nameWidth,
-    reserveRight: chrome?.integrated ? CAPTION_RESERVE : 0,
-    studioSwitch: true,
+    reserveRight: chrome?.integrated ? CAPTION_RESERVE_PX : 0,
+    // The Video | Music | Music Video switcher lives in the studio bar (row 2), not in row 1, so it must not push the menu row into the compact button.
+    studioSwitch: false,
     tools: tools.map((t) => ({ id: t.def.id, width: toolButtonWidth(t.def.label), compact: TOOL_ICON_WIDTH }))
   })
-  const toolRow = (row: 2 | 3): React.JSX.Element | null => {
-    if (layout.toolsRow !== row || !layout.tools.length) return null
-    let prev = ''
-    return (
-      <div className="header-tools" data-slot="tools" role="toolbar" aria-label="Tools">
-        {layout.tools.map((id) => {
-          const t = tools.find((x) => x.def.id === id)
-          if (!t) return null
-          const div = prev && prev !== t.def.group
-          prev = t.def.group
-          return (
-            <Fragment key={id}>
-              {div && <span className="tool-div" aria-hidden />}
-              <button
-                className={`tool-btn${t.checked ? ' active' : ''}`}
-                data-tool={id}
-                disabled={!t.enabled}
-                aria-label={t.def.label}
-                aria-pressed={t.checked || undefined}
-                title={`${t.def.label}: ${t.title}`}
-                onClick={() => void runCommand(id)}
-              >
-                <Icon name={t.def.icon} />
-                {layout.toolLabels && ` ${t.def.label}`}
-              </button>
-            </Fragment>
-          )
-        })}
-      </div>
-    )
-  }
   // While the name is being edited it stays in the bar even when the window is narrow.
   const showName = layout.showName || editing || ((montage ? p.mode === 'advanced' : musicBarOn) && width >= 900)
   const has = (k: RightItem): boolean => layout.right.includes(k)
-
-  const more: MenuItem[] = []
-  for (const k of layout.rightOverflow) {
-    if (k === 'mode') {
-      more.push({ label: 'Quick', checked: p.mode === 'quick', radio: true, onSelect: () => p.onMode('quick') })
-      more.push({ label: 'Advanced', checked: p.mode === 'advanced', radio: true, onSelect: () => p.onMode('advanced') })
-    } else if (k === 'estimate') more.push({ label: 'Export estimate…', onSelect: p.onEstimate })
-    else if (k === 'assistant') more.push({ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant })
-  }
-  for (const id of layout.toolsOverflow) {
-    const t = tools.find((x) => x.def.id === id)
-    if (t) more.push({ label: t.def.label, disabled: !t.enabled, checked: t.checked || undefined, title: t.title, onSelect: () => void runCommand(id) })
-  }
-  // Navigation follows the workspace: the destinations that are always there plus this studio's (SH-2).
-  // The view being shown always stays in the bar (the notice of a studio that has no content yet is shown in it).
-  const nav = navFor({ studio: p.studio, flags: p.flags, pinned: [p.view] })
-  const navViews = nav.tabs.filter((id): id is View => VIEW_IDS.includes(id))
-  const otherViews = nav.overflow.filter((id): id is View => VIEW_IDS.includes(id))
-  const viewItems = (ids: View[]): MenuItem[] =>
-    ids.map((v) => ({ label: VIEW_LABELS[v].label, checked: p.view === v, radio: true, title: VIEW_LABELS[v].title, onSelect: () => p.onView(v) }))
-  // With the `musicStudio` flag off only Video Studio is offered (docs/spec/2026-11-04-workspace-lifecycle.md).
-  const modes = availableModes(p.flags)
-  const studioSwitch = (forceTabs = false): React.JSX.Element =>
-    (layout.studio === 'menu' && !forceTabs) || p.studio === 'combined' ? (
-      <Menu
-        label={p.studio === 'combined' ? <>● Combined studio ▾</> : <>{STUDIO_SHORT[p.studio]} ▾</>}
-        ariaLabel={`${p.studio === 'combined' ? 'Combined studio' : STUDIO_SHORT[p.studio]} (switch Studio)`}
-        title="Switch between Video, Music and Combined Studio"
-        items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
-      />
-    ) : (
-      <div
-        className="mode-switch studio-switch"
-        role="radiogroup"
-        aria-label="Studio"
-        onKeyDown={(e) => {
-          if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return
-          e.preventDefault()
-          const i = modes.indexOf(p.studio)
-          const next = modes[(i + (e.key === 'ArrowRight' ? 1 : modes.length - 1)) % modes.length]
-          void runCommand(`studio.${next}`)
-          const group = e.currentTarget
-          requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-studio="${next}"]`)?.focus())
-        }}
-      >
-        {modes.map((m) => (
-          <button
-            key={m}
-            role="radio"
-            data-studio={m}
-            tabIndex={p.studio === m ? 0 : -1}
-            aria-checked={p.studio === m}
-            className={p.studio === m ? 'active' : ''}
-            title={m !== 'video' && !p.flags.musicStudio ? `${MODE_LABEL[m]} arrives in 1.6.5` : STUDIO_TITLE[m]}
-            onClick={() => void runCommand(`studio.${m}`)}
-          >
-            {STUDIO_SHORT[m]}
-          </button>
-        ))}
-      </div>
-    )
+  const more = buildHeaderOverflowMore(layout.rightOverflow, p.mode, p.onMode, p.onEstimate, p.assistantOpen, p.onAssistant, layout.toolsOverflow, tools)
+  const modes = headerStudioModes(p.flags, p.studio)
+  const page = currentPage(p.view)
+  const pagePillNull = <HeaderPagePill page={null} studio={p.studio} modes={modes} />
+  const pagePillPage = <HeaderPagePill page={page} studio={p.studio} modes={modes} />
+  // Menus that do not fit go into one trailing "…" menu (submenus), never the whole row into a single button.
+  const barMenus: BarMenu[] =
+    layout.menusShown >= menus.length
+      ? menus
+      : [...menus.slice(0, layout.menusShown), { id: 'overflow', label: '…', items: menus.slice(layout.menusShown).map((m) => ({ label: m.label.replace('&', ''), items: m.items })) }]
   const compactItems: MenuItem[] = menus.map((m) => ({ label: m.label.replace('&', ''), items: m.items }))
 
   const estimate = montage ? (
-    <ToolbarEstimate project={p.project} verb="export" short={false} onOpen={p.onEstimate} />
+    <ToolbarEstimate project={p.project} verb="export" short={width < 1440} onOpen={p.onEstimate} />
   ) : p.view === 'split' ? (
     <SplitToolbarEstimate short={false} />
   ) : null
 
-  // Advanced montage: row 2 is the studio bar of the VideoEditorV3 board (logo symbol, studio tabs, title, page tabs, Quick/Advanced).
-  // Everything the old second row offered stays reachable: workspaces, tools and Undo/Redo through the menus and Ctrl K, Export as a page tab,
-  // the estimate, Assistant and (narrow windows) Quick/Advanced through More.
+  // Advanced montage: row 2 is the studio bar (logo, studio tabs, title, estimate, one Export, Quick/Advanced, AI).
+  // F2/F3: no Edit|Export page tabs; one primary export via the registry; combined transport sizes from studioBarLayout.
   const studioBarOn = montage && p.mode === 'advanced'
   const nameBlock = showName && (
     <div ref={nameBox} className={`save-status ${p.status}`} title={editing ? undefined : p.filePath ?? 'Not saved to a file yet'}>
+      {p.showProjectLock && p.onLockProject && (
+        <Button
+          kind="ghost"
+          className="project-lock-btn"
+          data-testid="project-lock-btn"
+          title="Lock this project"
+          aria-label="Lock this project"
+          aria-keyshortcuts="Control+Alt+L"
+          onClick={p.onLockProject}
+        >
+          <Icon name="lock" size={12} />
+        </Button>
+      )}
       {editing ? (
         <NameEdit name={p.projectName} onRename={p.onRename} onDone={() => setEditing(false)} />
       ) : (
@@ -407,153 +305,101 @@ export function Header(p: Props): React.JSX.Element {
       </span>
     </div>
   )
-  const wide = width >= 1100
+  const barStudio: StudioBarStudio = p.studio === 'music' ? 'music' : p.studio === 'combined' ? 'combined' : 'video'
+  // FIX-ARCH-B2 #1: the docked preview shows BAR|BEAT|TICK (and « 1x ») only when the music section has clips — the same
+  // condition as PreviewPlayer's tempo map — so the bar fit budgets those song-only centre items.
+  const song = useMemo(() => {
+    const r = readMusic(p.project?.music)
+    const s = r.status === 'ok' ? r.section : null
+    return !!s && s.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (s.midi?.clips.length ?? 0) > 0
+  }, [p.project?.music])
+  const barFit = studioBarLayout({
+    width,
+    studio: musicBarOn ? 'music' : barStudio,
+    assistant: !!p.assistantShown,
+    nameWidth,
+    song
+  })
   const barMore: MenuItem[] = [
-    ...(wide
-      ? []
-      : [
+    ...(!barFit.mode && barStudio !== 'music'
+      ? [
           { label: 'Quick', checked: p.mode === 'quick', radio: true, onSelect: () => p.onMode('quick') } as MenuItem,
           { label: 'Advanced', checked: p.mode === 'advanced', radio: true, onSelect: () => p.onMode('advanced') } as MenuItem
-        ]),
-    { label: 'Export estimate…', onSelect: p.onEstimate },
-    ...(p.assistantShown ? [{ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant } as MenuItem] : [])
+        ]
+      : [])
   ]
+  const aiButton = <HeaderAiButton shown={!!p.assistantShown} open={p.assistantOpen} onClick={p.onAssistant} />
+  const modeSwitch = <HeaderModeSwitch mode={p.mode} onMode={p.onMode} asButtons />
   const studioBar = (
-    <div className="studio-bar" data-testid="studio-bar">
-      <span className="studio-bar-mark" aria-hidden>
-        <BrandMark size={22} />
-      </span>
-      {studioSwitch(width >= 700)}
-      {p.studio !== 'combined' && <div className="header-spacer" />}
-      {nameBlock}
-      {p.studio === 'combined' && <div className="studio-bar-transport" data-testid="studio-transport-slot" />}
-      <div className="header-spacer" />
-      {active > 0 && (
-        <Button kind="ghost" className="tool-btn jobs-chip" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done. Open Jobs`} onClick={() => p.onView('jobs')}>
-          <Ring value={jobsProgress(p.jobs)} />
-          {active}
-        </Button>
-      )}
-      <nav className="page-tabs" aria-label="Page">
-        <Button kind="ghost" className="active" aria-current="page" title="Arrange, trim and style the montage" onClick={() => p.onView('montage')}>
-          Edit
-        </Button>
-        <Button kind="ghost" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-tab" onClick={p.onExport}>
-          Export
-        </Button>
-      </nav>
-      {/* Share: no sharing feature exists yet (MISSING, no task yet), so no button. */}
-      {p.studio === 'combined' && (
-        <Button kind="primary" className="studio-export-btn" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-video-btn" onClick={p.onExport}>
-          Export video
-        </Button>
-      )}
-      {wide && (
-        <div
-          className="mode-switch"
-          role="radiogroup"
-          aria-label="Editor mode"
-          onKeyDown={(e) => {
-            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
-            e.preventDefault()
-            const group = e.currentTarget
-            const next: EditorMode = p.mode === 'quick' ? 'advanced' : 'quick'
-            p.onMode(next)
-            requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus())
-          }}
-        >
-          {(['quick', 'advanced'] as EditorMode[]).map((m) => (
-            <Button
-              kind="ghost"
-              key={m}
-              role="radio"
-              data-mode={m}
-              tabIndex={p.mode === m ? 0 : -1}
-              aria-checked={p.mode === m}
-              className={p.mode === m ? 'active' : ''}
-              title={m === 'quick' ? 'Guided steps with the essentials' : 'Library, preview, properties and timeline side by side'}
-              onClick={() => p.onMode(m)}
-            >
-              {m === 'quick' ? 'Quick' : 'Advanced'}
-            </Button>
-          ))}
-        </div>
-      )}
-      <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={barMore} align="right" />
-    </div>
+    <HeaderMontageStudioBar
+      pagePill={pagePillNull}
+      studioTabs={<HeaderStudioTabs show={width >= 700} page={null} studio={p.studio} modes={modes} flags={p.flags} />}
+      nameBlock={nameBlock}
+      studio={p.studio}
+      barFit={barFit}
+      active={active}
+      jobs={p.jobs}
+      onView={p.onView}
+      project={p.project}
+      width={width}
+      onEstimate={p.onEstimate}
+      exportDisabled={p.exportDisabled}
+      exportTitle={p.exportTitle}
+      mode={p.mode}
+      modeSwitch={modeSwitch}
+      barMore={barMore}
+      aiButton={aiButton}
+      undoLabel={p.undoLabel}
+      redoLabel={p.redoLabel}
+    />
   )
-
-  // Music Studio: the same studio bar with Arrange / Mix / Edit as page tabs (the view modes of the workspace).
-  // Library, Convert, Jobs, Browser, Save, Import and Assistant stay reachable through the menus, Ctrl K and More.
-  const musicMode = useMusicViewMode()
   const playerQ = usePlayerQueue()
-  const musicBar = (
-    <div className="studio-bar" data-testid="studio-bar" data-studio="music">
-      <span className="studio-bar-mark" aria-hidden>
-        <BrandMark size={22} />
-      </span>
-      {studioSwitch(width >= 700)}
-      <div className="header-spacer" />
-      {nameBlock}
-      <div className="header-spacer" />
-      {active > 0 && (
-        <Button kind="ghost" className="tool-btn jobs-chip" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done. Open Jobs`} onClick={() => p.onView('jobs')}>
-          <Ring value={jobsProgress(p.jobs)} />
-          {active}
-        </Button>
-      )}
-      <nav className="page-tabs" aria-label="Page">
-        {MUSIC_PAGES.map((t) => (
-          <Button
-            kind="ghost"
-            key={t.id}
-            className={musicMode === t.id ? 'active' : ''}
-            aria-current={musicMode === t.id ? 'page' : undefined}
-            data-testid={`music-view-${t.id}`}
-            title={t.title}
-            onClick={() => setMusicViewMode(t.id)}
-          >
-            {t.label}
-          </Button>
-        ))}
-      </nav>
-      <Menu
-        label={<Icon name="more" />}
-        ariaLabel="More"
-        title="More"
-        className="more-btn"
-        items={p.assistantShown ? [{ label: 'Assistant', checked: !!p.assistantOpen, onSelect: p.onAssistant } as MenuItem] : [{ label: 'Library', onSelect: () => p.onView('library') } as MenuItem]}
-        align="right"
-      />
-    </div>
-  )
-
-  // The docked Player is its own page (PlayerV3): its studio bar names the playing item and offers Compare, never the Video edit actions.
   const playing = playerQ ? playerQ.items[playerQ.index] : null
-  const playerBar = playing && (
-    <div className="studio-bar" data-testid="studio-bar" data-page="player">
-      <span className="studio-bar-mark" aria-hidden>
-        <BrandMark size={22} />
-      </span>
-      <Menu
-        label={<>● Player studio ▾</>}
-        ariaLabel="Player studio (switch Studio)"
-        title="Switch between Video, Music and Combined Studio"
-        items={modes.map((m) => ({ label: MODE_LABEL[m], checked: p.studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }))}
-      />
-      <div className="header-spacer" />
-      <div className="save-status saved player-bar-title" title={playing.path.startsWith('mmlib:') ? undefined : playing.path}>
-        <span className="project-name">{displayTitle(playing.title, playing.kind)}</span>
-        <span className="status-text" role="status">Saved</span>
-      </div>
-      <div className="header-spacer" />
-      {playing.kind !== 'audio' && (
-        <Button kind="ghost" title="Compare with another queued item, side by side or with a wipe divider (Shift+C). Nothing is added to a project." onClick={() => void runCommand('player.compare')}>
-          Compare A/B
-        </Button>
-      )}
-      {/* Share review link: no such feature exists (MISSING, no task yet), so no button. */}
-    </div>
+  const musicBar = (
+    <HeaderMusicStudioBar
+      pagePill={pagePillNull}
+      studioTabs={<HeaderStudioTabs show page={null} studio={p.studio} modes={modes} flags={p.flags} />}
+      nameBlock={nameBlock}
+      barFit={barFit}
+      active={active}
+      jobs={p.jobs}
+      onView={p.onView}
+      project={p.project}
+      width={width}
+      aiButton={aiButton}
+      undoLabel={p.undoLabel}
+      redoLabel={p.redoLabel}
+    />
+  )
+  // OP-2: the Player page always has the player's own bar (empty or playing: same layout, no studio tabs, no project; UIREVIEW
+  // D3). The floating player never changes the bar.
+  const playerBar = p.view === 'player' ? <HeaderPlayerStudioBar playing={playing} pagePill={pagePillPage} aiButton={aiButton} /> : null
+  const workspaceBar = (
+    <HeaderWorkspaceStudioBar
+      view={p.view}
+      pagePill={pagePillPage}
+      studioTabs={<HeaderStudioTabs show={width >= 700} page={page} studio={p.studio} modes={modes} flags={p.flags} />}
+      nameBlock={nameBlock}
+      active={active}
+      jobs={p.jobs}
+      onView={p.onView}
+      layoutToolsRow={layout.toolsRow}
+      layoutToolsLen={layout.tools.length}
+      toolRow={<HeaderToolRow row={2} layoutToolsRow={layout.toolsRow} tools={tools} layoutTools={layout.tools} layoutToolLabels={layout.toolLabels} />}
+      showUndo={p.view === 'montage'}
+      undoLabel={p.undoLabel}
+      redoLabel={p.redoLabel}
+      montage={montage}
+      showMode={montage && has('mode')}
+      mode={p.mode}
+      onMode={p.onMode}
+      estimate={has('estimate') ? estimate : null}
+      exportDisabled={p.exportDisabled}
+      exportTitle={p.exportTitle}
+      more={more}
+      aiButton={aiButton}
+      showAssistant={has('assistant')}
+    />
   )
 
   if (p.view === 'home') {
@@ -562,6 +408,8 @@ export function Header(p: Props): React.JSX.Element {
         menus={menus}
         onView={p.onView}
         userName={p.userName}
+        guest={p.guest}
+        unlocked={p.unlocked}
         dev={chrome?.channel === 'dev'}
         assistantShown={p.assistantShown}
         assistantOpen={p.assistantOpen}
@@ -593,15 +441,27 @@ export function Header(p: Props): React.JSX.Element {
             </span>
           )}
         </div>
-        {layout.menu === 'full' ? <MenuBar menus={menus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
+        {layout.menu === 'full' ? <MenuBar menus={barMenus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
         <div className="header-spacer" />
         <div className="header-spacer" />
-        <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command and setting (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
+        <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command, setting and help article (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
+        </Button>
+        <NotificationBellButton />
+        <Button
+          className="lock-btn help-btn"
+          data-testid="topbar-help"
+          aria-keyshortcuts="F1"
+          title="Help (F1). Point at a control and press F1 or ? for what's this."
+          aria-label="Help"
+          onClick={() => void runCommand('help.tutorial')}
+        >
+          ? Help
         </Button>
         <button className="lock-btn" title={p.lockTitle} aria-label="Lock" onClick={p.onLock}>
           <Icon name="lock" /> Lock
         </button>
+        <AccountMenu userName={p.userName} guest={p.guest} unlocked={p.unlocked} />
         {chrome?.fullscreen && (
           <button className="exit-fullscreen" title="Leave fullscreen (F11)" onClick={() => void window.api.window.toggleFullscreen()}>
             <Icon name="exitFullscreen" /> Exit fullscreen (F11)
@@ -609,103 +469,14 @@ export function Header(p: Props): React.JSX.Element {
         )}
       </div>
 
-      {playerBar ? (
-        playerBar
-      ) : musicBarOn ? (
-        musicBar
-      ) : studioBarOn ? (
-        studioBar
-      ) : (
-      <div className="studio-bar" data-testid="studio-bar" data-page={p.view}>
-        <span className="studio-bar-mark" aria-hidden>
-          <BrandMark size={22} />
-        </span>
-        {studioSwitch(width >= 700)}
-        <div className="header-spacer" />
-        {/* The page title, centred; it is also the page picker (Library, Convert, Split / Trim, Jobs, Browser, Montage). */}
-        <Menu
-          label={<>{VIEW_LABELS[p.view].label}{active > 0 && ` (${active})`} ▾</>}
-          ariaLabel={`Page: ${VIEW_LABELS[p.view].label}${active > 0 ? ` (${active})` : ''} ▾`}
-          title="Switch page"
-          className="studio-bar-title"
-          items={[...viewItems(navViews), ...(otherViews.length ? [{ separator: true, label: '' } as MenuItem, ...viewItems(otherViews)] : [])]}
-        />
-        {/* The project name lives in the studio bar only (not in the menu row above), so no page shows it twice. */}
-        {nameBlock}
-        <div className="header-spacer" />
-        {active > 0 && (
-          <Button kind="ghost" className="tool-btn jobs-chip" title={`${active} unfinished job${active === 1 ? '' : 's'}, ${Math.round(jobsProgress(p.jobs) * 100)}% done. Open Jobs`} onClick={() => p.onView('jobs')}>
-            <Ring value={jobsProgress(p.jobs)} />
-            {active}
-          </Button>
-        )}
-        {layout.toolsRow === 2 && layout.tools.length > 0 && <span className="header-divider" aria-hidden />}
-        {toolRow(2)}
-
-        <div className="undo-redo">
-          <button
-            className="icon-btn"
-            aria-label={p.undoLabel ? `Undo ${p.undoLabel}` : 'Undo'}
-            title={p.undoLabel ? `Undo ${p.undoLabel} (Ctrl+Z)` : 'Nothing to undo'}
-            disabled={!p.undoLabel}
-            onClick={p.onUndo}
-          >
-            <Icon name="undo" />
-          </button>
-          <button
-            className="icon-btn"
-            aria-label={p.redoLabel ? `Redo ${p.redoLabel}` : 'Redo'}
-            title={p.redoLabel ? `Redo ${p.redoLabel} (Ctrl+Y)` : 'Nothing to redo'}
-            disabled={!p.redoLabel}
-            onClick={p.onRedo}
-          >
-            <Icon name="redo" />
-          </button>
-        </div>
-        {montage && has('mode') && (
-          <div
-            className="mode-switch"
-            role="radiogroup"
-            aria-label="Editor mode"
-            onKeyDown={(e) => {
-              if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
-              e.preventDefault()
-              const group = e.currentTarget
-              const next: EditorMode = p.mode === 'quick' ? 'advanced' : 'quick'
-              p.onMode(next)
-              requestAnimationFrame(() => group.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus())
-            }}
-          >
-            {(['quick', 'advanced'] as EditorMode[]).map((m) => (
-              <button
-                key={m}
-                role="radio"
-                data-mode={m}
-                tabIndex={p.mode === m ? 0 : -1}
-                aria-checked={p.mode === m}
-                className={p.mode === m ? 'active' : ''}
-                title={m === 'quick' ? 'Guided steps with the essentials' : 'Library, preview, properties and timeline side by side'}
-                onClick={() => p.onMode(m)}
-              >
-                {m === 'quick' ? 'Quick' : 'Advanced'}
-              </button>
-            ))}
-          </div>
-        )}
-        {has('estimate') && estimate}
-        {montage && (
-          <button className="export-btn" disabled={p.exportDisabled} title={p.exportTitle} onClick={p.onExport}>
-            Export
-          </button>
-        )}
-        {p.assistantShown && has('assistant') && (
-          <button className={`tutorial-btn${p.assistantOpen ? ' active' : ''}`} data-testid="assistant-btn" aria-pressed={!!p.assistantOpen} title="Ask the assistant about your project or the app" onClick={p.onAssistant}>
-            <Icon name="assistant" /> Assistant
-          </button>
-        )}
-        {more.length > 0 && <Menu label={<Icon name="more" />} ariaLabel="More" title="More" className="more-btn" items={more} align="right" />}
-      </div>
-      )}
+      <HeaderStudioBarSlot
+        playerBar={playerBar}
+        musicBarOn={musicBarOn}
+        studioBarOn={studioBarOn}
+        musicBar={musicBar}
+        studioBar={studioBar}
+        workspaceBar={workspaceBar}
+      />
     </header>
   )
 }

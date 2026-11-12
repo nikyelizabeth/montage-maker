@@ -11,7 +11,7 @@ import { GUEST_MARKER, WIPE_HELPER_SCRIPT, createGuestFolder, guestFolder, guest
 import { ADD_START_URL, GUEST_URL, adminChoiceHtml, parsePickerUrl, pickerHtml, signupFormHtml } from '../src/main/pickerPage'
 import { decodeHandoff, decodeOpenLine, encodeHandoff, encodeOpenLine, profileArgs } from '../src/main/launcher'
 import { isGuestRole, parseRole, userDataFor } from '../src/main/profileContext'
-import { addAccountMode, applyAccountPatch, defaultAccountSettings, normalizeAccountSettings, pickerExtras } from '../src/shared/accounts'
+import { ACCOUNT_SETTINGS_CHANGED, addAccountMode, showsAddProfile, applyAccountPatch, defaultAccountSettings, normalizeAccountSettings, pickerExtras } from '../src/shared/accounts'
 import type { VisibleEntry } from '../src/shared/profiles'
 
 const CHEAP = { alg: 'argon2id', v: 19, m: 64, t: 1, p: 1 } as const
@@ -51,22 +51,73 @@ test('Home page Add account by situation', () => {
   assert.equal(addAccountMode(f), 'refused')
   assert.equal(addAccountMode({ ...f, guest: true, isAdmin: true }), 'none')
   assert.equal(addAccountMode({ ...f, role: 'picker' }), 'none')
+  // Self-signup on: administrators also get the no-password form (they keep an "Add as administrator" link in the dialog).
+  assert.equal(addAccountMode({ ...f, isAdmin: true, selfSignup: true }), 'signup')
+  assert.equal(addAccountMode({ ...f, role: 'legacy', selfSignup: true }), 'setup')
+  assert.equal(addAccountMode({ ...f, guest: true, selfSignup: true }), 'none')
+})
+
+test('"+ Add profile" is drawn only for an administrator, self-signup or single-user setup', () => {
+  for (const m of ['manager', 'signup', 'setup']) assert.equal(showsAddProfile(m), true, m)
+  for (const m of ['refused', 'none', null, undefined, '']) assert.equal(showsAddProfile(m), false, String(m))
+})
+
+test('account settings round-trip so a change shows after the refresh event', () => {
+  const on = applyAccountPatch(defaultAccountSettings(), { selfSignup: true, guest: true })
+  assert.deepEqual(normalizeAccountSettings(JSON.parse(JSON.stringify(on))), { selfSignup: true, guest: true })
+  assert.equal(ACCOUNT_SETTINGS_CHANGED, 'mm-account-settings-changed')
+})
+
+test('profiles:guestFromLock: no arguments, allowed while locked, refused for guests/hidden/off/running work, reveals nothing', async () => {
+  const src = await readFile(path.join(import.meta.dirname, '..', 'src', 'main', 'index.ts'), 'utf8')
+  const start = src.indexOf("handle('profiles:guestFromLock'")
+  assert.ok(start > 0)
+  const end = src.indexOf('}, true)', start)
+  const body = src.slice(start, end)
+  assert.ok(/async \(\) =>/.test(body), 'takes no arguments')
+  assert.ok(body.includes('isGuestRole()'), 'a guest has no Guest tile')
+  assert.ok(body.includes('.hidden'), 'hidden profile refused')
+  assert.ok(body.includes('readAccountSettings(profilesRoot)).guest'), 'setting off refused')
+  assert.ok(body.includes("runningWork() !== 'none'") && body.includes('Work is still running'), 'refused while work runs')
+  assert.ok(body.indexOf('runningWork()') < body.indexOf('shutDown('), 'checked before anything is closed')
+  assert.ok(body.includes('startGuestSession') && body.includes('startPickerProcess'), 'existing launch path, picker fallback')
+  // the info handler only offers the tile when it would be accepted
+  assert.ok(/guestEnabled: settings\.guest && !hidden && !isGuestRole\(\)/.test(src))
 })
 
 test('picker shows or hides the cards by setting', () => {
   const shown = [entry('Sam', true)]
   const off = pickerHtml(shown, { offerAuto: false, ...pickerExtras(defaultAccountSettings()) })
-  assert.ok(off.includes('id="add-account"') && off.includes('Add account') && off.includes('Asks an administrator'))
+  assert.ok(off.includes('id="add-account"') && off.includes('+ Add profile') && off.includes('Asks an administrator'))
   assert.ok(!off.includes('id="guest-account"'))
   assert.ok(!off.includes('No PIN needed'))
   const open = pickerHtml(shown, { offerAuto: false, ...pickerExtras({ selfSignup: true, guest: true }) })
-  assert.ok(open.includes('Create account') && open.includes('No PIN needed'))
+  assert.ok(open.includes('+ Add profile') && open.includes('no PIN needed'))
   assert.ok(open.includes('id="guest-account"') && open.includes(GUEST_URL))
+  // no administrator on the list and no open sign-up: nothing to add through, so no button
+  assert.ok(!pickerHtml([entry('Sam', false)], { offerAuto: false, ...pickerExtras(defaultAccountSettings()) }).includes('id="add-account"'))
   // the sign-up form is a plain GET form to the intercepted scheme, the admin route lists administrators only
   assert.ok(signupFormHtml(null).includes('mm-new://go'))
   const route = adminChoiceHtml([{ entry: entry('Sam', true), index: 0 }])
   assert.ok(route.includes('mm-addadmin://0') && route.includes('Sam'))
   assert.ok(adminChoiceHtml([]).includes('no administrator is shown'))
+})
+
+test('picker page: login look, strict CSP, no script, last-used profile focused and never Guest', () => {
+  const html = pickerHtml([entry('Sam', true), entry('Alex', false)], { offerAuto: false, guest: true, add: 'admin', version: '1.2.3' })
+  assert.ok(html.includes("default-src 'none'") && html.includes("style-src 'unsafe-inline'") && html.includes('img-src data:'))
+  assert.ok(!/<script/i.test(html) && !/\son[a-z]+=/i.test(html), 'no script or handlers')
+  assert.ok(html.includes('Choose a profile') && html.includes('MONTAGE') && html.includes('MIRAGE'))
+  assert.ok(html.includes('Version 1.2.3') && html.includes('Profiles are encrypted on this device') && html.includes('Theme:'))
+  assert.ok(html.includes('Nothing is kept') && html.includes('Last used'))
+  assert.equal((html.match(/autofocus/g) ?? []).length, 1, 'exactly one autofocus')
+  const first = html.indexOf('autofocus')
+  assert.ok(first > html.indexOf('mm-pick://0') && first < html.indexOf('mm-pick://1'), 'autofocus is on the last-used profile')
+  assert.ok(!/id="guest-account"[^>]*autofocus|autofocus[^>]*id="guest-account"/.test(html))
+  assert.ok(!/class="tile selected"[^>]*GUEST/.test(html) && !html.includes('class="tile selected" id="guest-account"'))
+  // guests off: no Guest tile; no profiles: no autofocus at all
+  assert.ok(!pickerHtml([entry('Sam', true)], { offerAuto: false }).includes('guest-account'))
+  assert.ok(!pickerHtml([], { offerAuto: false, guest: true }).includes('autofocus'))
 })
 
 test('picker links: add, sign-up, administrator and guest', () => {

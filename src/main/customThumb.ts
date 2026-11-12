@@ -76,7 +76,7 @@ export async function frameOfFile(file: string, atSec = 0): Promise<{ data: Buff
   const tmp = path.join(thumbsDir(), `capture-${Date.now()}.jpg`)
   await mkdir(thumbsDir(), { recursive: true })
   try {
-    await runFfmpeg(['-ss', String(Math.max(0, atSec)), '-i', file, '-frames:v', '1', '-q:v', '2', '-threads', '1', tmp])
+    await runFfmpeg(['-ss', String(Math.max(0, atSec)), '-i', file, '-frames:v', '1', '-q:v', '2', '-threads', '1', '-update', '1', tmp])
     if (!existsSync(tmp)) throw new Error('No picture could be read from that file.')
     return { data: await readFile(tmp), sourceProtected: false }
   } finally {

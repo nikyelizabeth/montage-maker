@@ -14,6 +14,22 @@
 - [ ] Hardware unverified: audible sampler, drum, metronome and tuner output, physical MIDI keyboards, 4K display at 150 %, real multichannel input. macOS and Linux unverified.
 - [ ] Not in 1.6.8: time stretch, EXS/NKI import, FLAC/MP3/stems export, plugin hosting.
 
+## 1.6.9 release checkpoint (2026-11-12)
+
+- [x] QA-1.6.9 gate `Result: done` (planning/reports/QA-1.6.9.md, from QA-1.6.9g): qa:ui pr 731 checks, 0 blocking.
+- [x] PREP-1.6.9: package and lockfile 1.6.9, release notes [RELEASE-1.6.9.md](RELEASE-1.6.9.md), HANDOFF updated; full `npm test` (3972 pass, 0 fail, 3 skipped), typecheck and build run for this commit.
+- [ ] Scope not re-audited in PREP-1.6.9: D14 patterns and arrangement regions, D15 MIDI import/export, D17 song format and stems, CARRY-5, PQ-5, PQ-6, PQ-7.
+- [ ] Release build source to be decided by the manager: develop HEAD includes later 1.6.10/1.6.11 work; the QA gate covered 853ba05e.
+
+## 1.6.9 PQ-3 i18n foundation (2026-11-09, partial)
+
+- [x] ADR [adr/2026-11-09-i18n-layer.md](adr/2026-11-09-i18n-layer.md): in-house layer on platform `Intl`, no new dependency.
+- [x] `src/shared/i18n.ts` + `i18nCatalogue.ts`: ICU-subset placeholders and plurals, number/date/duration/file-size formatting, `en-XA` pseudo-locale; `test/i18n.test.ts` 6/6.
+- [x] `npm run lint:i18n`: fails on new hard-coded user-facing text in changed renderer TSX and on new physical CSS properties (calibrated with a probe line in each file type, reverted).
+- [x] PQ-3b: the New Music Project dialog (`NewMusicDialog.tsx`) now reads its text through `t()` (`newMusic.*` keys); `MM_LOCALE=en-XA` (isolated unpackaged runs only) switches it to the pseudo-locale; `planning/app/checks/i18n-pseudo-locale.mjs` 5/5 at 1280x800 (150 %) and 3840x2160 (100 %), no clipping or overlap.
+- [ ] Next screen to extract: the template names from `shared/music/starter` (still English inside the dialog), then the next 1.6.9 screen.
+- [ ] Not done: RTL testing (logical CSS rule only). No translations produced or bought.
+
 ## 1.6.7 release checkpoint (2026-11-07)
 
 - [x] QA-1.6.7 gate `Result: done` (planning/reports/QA-1.6.7.md, final status from QA-1.6.7k): tempo-change MIDI record/play, take lock/unlock recovery, PQ-1 crash diagnostics, 610 s real-workload benchmark with 0 xruns, `test:native` 48/48, stall-check race fixed (3x 12/12).

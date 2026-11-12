@@ -38,6 +38,43 @@ export function TextField({
   )
 }
 
+/** Labelled multi-line text field (import JSON, notes). Same label/error pattern as TextField. */
+export function TextArea({
+  label,
+  value,
+  onChange,
+  hint,
+  error,
+  className,
+  rows = 4,
+  ...rest
+}: FieldCommon & { value: string; onChange: (v: string) => void; rows?: number } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>): React.JSX.Element {
+  const id = useId()
+  const note = error ?? hint
+  return (
+    <div className={`ui-textfield ${className ?? ''}`.trim()}>
+      <label htmlFor={id} className="ui-label">
+        {label}
+      </label>
+      <textarea
+        {...rest}
+        id={id}
+        rows={rows}
+        className={`ui-input${error ? ' is-error' : ''}`}
+        value={value}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={note ? `${id}-note` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {note ? (
+        <span id={`${id}-note`} className={error ? 'ui-hint ui-tone-error' : 'ui-hint'}>
+          {note}
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
 /** Search box: type=search, Escape clears. */
 export function SearchField({ label, value, onChange, placeholder, testId }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; testId?: string }): React.JSX.Element {
   return (
@@ -70,7 +107,8 @@ export function Select<T extends string>({
   hint,
   className,
   testId,
-}: FieldCommon & { value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean; testId?: string }): React.JSX.Element {
+  title,
+}: FieldCommon & { value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean; testId?: string; title?: string }): React.JSX.Element {
   const id = useId()
   const note = error ?? hint
   return (
@@ -83,6 +121,7 @@ export function Select<T extends string>({
         data-testid={testId}
         className={`ui-input${error ? ' is-error' : ''}`}
         value={value}
+        title={title}
         disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? `${id}-note` : undefined}

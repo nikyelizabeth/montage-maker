@@ -50,6 +50,12 @@ export async function startFresh(opts = {}) {
   const data = opts.data ?? path.join(root, `fresh-${stamp}`)
   if (!path.resolve(data).toLowerCase().startsWith(path.resolve(tmpdir()).toLowerCase() + path.sep)) throw new Error(`Refusing data folder outside %TEMP%: ${data}`)
   mkdirSync(data, { recursive: true })
+  // Optional synthetic first-run settings. Never replace an existing profile or encrypted settings.
+  // QA uses this because the normal settings IPC deliberately preserves the Library directory.
+  if (opts.initialSettings) {
+    if (existsSync(path.join(data, 'settings.enc'))) throw new Error('Refusing to seed encrypted settings')
+    writeFileSync(path.join(data, 'settings.json'), JSON.stringify(opts.initialSettings), { flag: 'wx' })
+  }
   const work = path.join(root, `work-${stamp}`)
   mkdirSync(work, { recursive: true })
   let child = null
@@ -158,8 +164,13 @@ export async function startFresh(opts = {}) {
       await send('Page.bringToFront')
       // The real OS cursor may rest over the window (hover): park a synthetic pointer outside the content first.
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
-      await wait(500)
+      // A run with MM_TEST_WINDOW_SIZE + MM_TEST_DPR pins the viewport for the shot: at a fractional scale the OS window frame rounds the content size
+      // (2057x1158 or 2052x1157 for 1366x768@150, expected 2049x1152), so the shot size drifted per machine/placement.
+      const pin = /^(\d+)x(\d+)$/.exec(opts.env?.MM_TEST_WINDOW_SIZE ?? '') && Number(opts.env?.MM_TEST_DPR) > 0 ? [0, ...opts.env.MM_TEST_WINDOW_SIZE.split('x'), opts.env.MM_TEST_DPR] : null
+      if (pin) await send('Emulation.setDeviceMetricsOverride', { width: Number(pin[1]), height: Number(pin[2]), deviceScaleFactor: Number(pin[3]), mobile: false })
+      await wait(pin ? 700 : 500)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+      if (pin) await send('Emulation.clearDeviceMetricsOverride')
       writeFileSync(file, Buffer.from(s.result.data, 'base64'))
       return file
     }, 20000)
@@ -297,8 +308,15 @@ return { imported: n, keys: Object.keys(s).slice(0, 12), total: (s.assets ?? s.i
       // (The app reopens its last project at start-up; the file is opened over it the way the user does, Project > Open….)
       const how = await openByMenu()
       if (music) {
+        // The recovery session is written up to the autosave interval (default 60 s) after the open, so it is not a
+        // signal here. The open adds the file to the top of the recent list (settings written ~0.4 s later); with no
+        // dialog left and a music project live (Music studio lanes/mixer, or the Video editor's project), it is open.
+        const f = JSON.stringify(file)
         for (let i = 0; i < 30; i++) {
-          if (await ev(`return (await window.api.getSession())?.filePath === ${JSON.stringify(file)}`, 5000).catch(() => false)) return file
+          if (await ev(`const s = await window.api.getSession(); if (s?.filePath === ${f}) return true;
+const st = await window.api.getSettings(); if (st?.ui?.recent?.[0] !== ${f}) return false;
+if (document.querySelector('.modal, [role="dialog"], [role="alertdialog"]')) return false;
+return !!(window.__mmPreview?.project?.music || document.querySelector('[data-testid="arrangement"], [data-testid="music-lanes"], [data-testid="mixer-db"]'))`, 5000).catch(() => false)) return file
           await wait(500)
         }
       } else if (await waitLoaded(15000, file)) return file
@@ -317,8 +335,13 @@ return { imported: n, keys: Object.keys(s).slice(0, 12), total: (s.assets ?? s.i
         })
       }
       // The base is the small legacy project (8 photos), which the app opens and upgrades; the spec replaces its content.
-      const base = path.join(tm, 'f1.montage.json')
-      if (!existsSync(base)) throw new Error(`Base project missing: ${base}`)
+      // Work on a COPY in the temp folder, so a check that protects/renames/saves can never alter the shared fixture (CURRENT-RULES 2026-11-10).
+      const shared = path.join(tm, 'f1.montage.json')
+      if (!existsSync(shared)) throw new Error(`Base project missing: ${shared}`)
+      const baseDir = path.join(work, 'base')
+      mkdirSync(baseDir, { recursive: true })
+      const base = path.join(baseDir, 'f1.montage.json')
+      writeFileSync(base, readFileSync(shared))
       kill()
       await wait(500)
       launch(base)

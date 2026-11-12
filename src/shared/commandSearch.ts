@@ -1,9 +1,11 @@
 /**
  * Command Search (H9): pure fuzzy ranking over the static command table. Only `label`, `category` and `description` of
  * registry descriptors are indexed, so no project, scene, profile, preset, recent-file or window name can appear in results.
+ * Help articles (UQ-5) come from the static HELP_TOPICS table and appear in a HELP group when the query matches.
  */
 import { commandState, COMMANDS, type CommandContext, type CommandDef } from './commands'
 import { formatAccelerator, parseAccelerator, type AccPlatform } from './accelerator'
+import { HELP_TOPICS, searchHelp, type HelpTopicId } from './helpTopics'
 
 export interface SearchResult {
   id: string
@@ -18,8 +20,17 @@ export interface SearchResult {
   marks: number[]
 }
 
-export type SearchGroup = 'PROJECT' | 'MEDIA' | 'TOOL' | 'SETTING' | 'COMMAND'
-export const SEARCH_GROUP_ORDER: readonly SearchGroup[] = ['PROJECT', 'MEDIA', 'TOOL', 'SETTING', 'COMMAND']
+export type SearchGroup = 'PROJECT' | 'MEDIA' | 'TOOL' | 'SETTING' | 'COMMAND' | 'HELP'
+export const SEARCH_GROUP_ORDER: readonly SearchGroup[] = ['PROJECT', 'MEDIA', 'TOOL', 'SETTING', 'COMMAND', 'HELP']
+
+/** Prefix for synthetic help-article result ids (`help.topic.<HelpTopicId>`). */
+export const HELP_TOPIC_CMD_PREFIX = 'help.topic.'
+
+export function helpTopicIdFromResult(id: string): HelpTopicId | null {
+  if (!id.startsWith(HELP_TOPIC_CMD_PREFIX)) return null
+  const topic = id.slice(HELP_TOPIC_CMD_PREFIX.length)
+  return HELP_TOPICS.some((t) => t.id === topic) ? (topic as HelpTopicId) : null
+}
 
 /** Group shown in the Ctrl K dropdown, derived only from the command's registry category (nothing user-specific is indexed). */
 export function groupOfCategory(category: string): SearchGroup {
@@ -35,9 +46,35 @@ export function groupOfCategory(category: string): SearchGroup {
     case 'Window':
     case 'Help':
       return 'SETTING'
+    case 'Help article':
+      return 'HELP'
     default:
       return 'COMMAND'
   }
+}
+
+/**
+ * Ranked help articles for Ctrl K (UQ-5). Empty query returns nothing (commands stay first); non-empty uses searchHelp.
+ * Ids are static (`help.topic.<id>`); labels/summaries come only from HELP_TOPICS.
+ */
+export function searchHelpArticles(query: string, limit = 12): SearchResult[] {
+  const q = query.trim()
+  if (!q) return []
+  const out: SearchResult[] = []
+  for (const topic of searchHelp(q)) {
+    if (out.length >= limit) break
+    const label = topic.title
+    const hit = fuzzy(q, `${topic.title} ${topic.summary} ${topic.keywords.join(' ')}`)
+    out.push({
+      id: `${HELP_TOPIC_CMD_PREFIX}${topic.id}`,
+      label,
+      category: 'Help article',
+      enabled: true,
+      keys: [],
+      marks: hit?.marks.filter((i) => i < label.length) ?? []
+    })
+  }
+  return out
 }
 
 /** Splits ranked results into non-empty groups (fixed group order, rank preserved inside each group). */

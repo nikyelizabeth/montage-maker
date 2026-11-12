@@ -14,7 +14,9 @@ export type CommandCategory = 'File' | 'Edit' | 'View' | 'Playback' | 'Timeline'
 /** Closed list of context requirements, evaluated by `commandState`. */
 export type NeedKey =
   | 'unlocked' //            the app is not on the lock screen
-  | 'music-studio' //        the `musicStudio` flag is on (hidden everywhere while it is off)
+  | 'music-studio' //        the `musicStudio` flag is on (navigation / New Music; hidden everywhere while off)
+  | 'studio:music+combined' // flag on AND this window is Music or Music Video (editing / Mix as WAV; UX audit F8)
+  | 'studio:not-music' //     hidden in Music Studio (video Media imports, View › Montage; UX audit F8)
   | 'project-writable' //     the open project is not locked with its own password (disabled when it is)
   | 'project-locked' //       only while the project is locked
   | 'project-protected' //    has a project password and is unlocked
@@ -23,6 +25,10 @@ export type NeedKey =
   | 'windows-open' //         at least one pop-out or monitor window (disabled otherwise)
   | 'workspace:montage' //    only in the Montage workspace
   | 'selection:clip' //       disabled until a timeline item is selected
+  | 'instrument-track' //     disabled until an unfrozen instrument track is open in the piano roll, and while its bounce runs
+  | 'bounce-realtime' //      disabled unless a real-time bounce is running
+  | 'audio-engine' //         disabled while the audio engine is not ready (unknown = met)
+  | 'music-record-target' //  disabled until one MIDI or instrument track is selected and nothing is recording (unknown = met)
 
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
@@ -36,6 +42,11 @@ export interface CommandDef {
   /** Scope of this command's key. Unset: global. A scoped key may repeat in the other workspace's scope but never a global key. */
   scope?: ShortcutScope
   label: string
+  /**
+   * Compact label for tabs, pills and toolbars (UX audit F14). Menus and Ctrl K keep `label`.
+   * When unset, compact surfaces use `label`.
+   */
+  shortLabel?: string
   description: string
   category: CommandCategory
   /** Platform-neutral accelerator ("Mod+Shift+S"); parsed by shared/accelerator.ts. */
@@ -69,72 +80,108 @@ export const COMMANDS: readonly CommandDef[] = [
   def('browser.newPrivateWindow', 'New private window', 'File', 'window.api.browser.do(newPrivateWindow)', 'Open a Browser window with Private Browsing: no history, nothing kept', { needs: ['unlocked'], shortcut: 'Mod+Shift+N' }),
   def('browser.privateToggle', 'Private Browsing', 'Tools', 'window.api.browser.do(togglePrivate)', 'Turn Private Browsing on (opens a private window) or off (closes and wipes it)', { needs: ['unlocked'] }),
   def('browser.history', 'Browser history', 'Tools', 'App.setView(browser) + requestBrowserPanel(history)', 'Show the Browser history: search, open, delete, clear', { needs: ['unlocked'], shortcut: 'Mod+H' }),
+  def('browser.bookmarks', 'Browser bookmarks', 'Tools', 'App.setView(browser) + requestBrowserPanel(bookmarks)', 'Show the Browser bookmarks: search, open, edit, folders', { needs: ['unlocked'] }),
+  def('browser.settings', 'Browser settings', 'Tools', 'App.setView(browser) + requestBrowserPanel(settings)', 'Browsing preferences: homepage, search engine, bookmarks bar, popups, history', { needs: ['unlocked'] }),
+  def('browser.bookmarksBar', 'Show bookmarks bar', 'Tools', 'window.api.browser.do(prefs showBar toggle)', 'Show or hide the Browser bookmarks bar', { needs: ['unlocked'], shortcut: 'Mod+Shift+B' }),
+  def('browser.media', 'Media on this page', 'Tools', 'App.setView(browser) + requestBrowserPanel(media)', 'Show the Browser Media box: the video, audio and images found on the open page, to download', { needs: ['unlocked'] }),
+  def('browser.home', 'Browser home page', 'Tools', 'App.setView(browser) + window.api.browser.do(home)', 'Go to the Browser homepage in the open tab', { needs: ['unlocked'] }),
+  def('library.addToProject', 'Library: Add selection to project', 'Edit', 'LibraryView registerCommands(addToProject)', 'Add the selected Library items to the open project', { needs: ['unlocked', 'project-writable'] }),
+  def('library.favorite', 'Library: Favourite selection', 'Edit', 'LibraryView registerCommands(favorite)', 'Mark the selected Library items as favourites, or take them out if all already are', { needs: ['unlocked'] }),
+  def('browser.back', 'Browser: Back', 'Tools', 'window.api.browser.do(back)', 'Go back one page in the open Browser tab', { needs: ['unlocked'] }),
+  def('browser.forward', 'Browser: Forward', 'Tools', 'window.api.browser.do(forward)', 'Go forward one page in the open Browser tab', { needs: ['unlocked'] }),
+  def('browser.reload', 'Browser: Reload page', 'Tools', 'window.api.browser.do(reload)', 'Reload the page in the open Browser tab', { needs: ['unlocked'] }),
+  def('browser.newTab', 'Browser: New tab', 'Tools', 'App.setView(browser) + window.api.browser.do(open)', 'Open a new blank Browser tab', { needs: ['unlocked'] }),
+  def('browser.lock', 'Lock Browser', 'Tools', 'window.api.browser.do(lock)', 'Close every Browser page and hide it until you enter your PIN or password', { needs: ['unlocked'] }),
   def('file.save', 'Save', 'File', 'App.saveProject(save)', 'Save the project', { shortcut: 'Mod+S', needs: ['unlocked', 'project-writable'] }),
   def('file.saveAs', 'Save as…', 'File', 'App.saveProject(saveAs)', 'Save the project under a new name', { shortcut: 'Mod+Shift+S', needs: ['unlocked', 'project-writable'] }),
   def('file.rename', 'Rename…', 'File', 'App.setRenameAsk', 'Rename the project', { shortcut: 'F2', needs: ['unlocked', 'project-writable'] }),
   def('file.cover', 'Project cover…', 'File', 'App.openThumbnailDialog(project)', 'Choose the picture that stands for the saved project', { needs: ['unlocked', 'project-writable'] }),
   def('file.restoreBackup', 'Restore from backup…', 'File', 'App.setBackupAsk', 'List the automatic backups of this project and restore one as a new copy', { needs: ['unlocked'] }),
+  def('file.versionHistory', 'Version history…', 'File', 'App.setSnapshotsAsk', 'Name a version of this project or restore an earlier one; the current project is kept as a version first', { needs: ['unlocked'] }),
   def('file.saveUnencrypted', 'Save unencrypted copy…', 'File', 'App.saveProject(plain)', 'Save a normal project file that opens without encryption', { needs: ['unlocked', 'project-writable', 'project-secured'] }),
-  def('file.export', 'Export…', 'File', 'App.setRendering', 'Open the export dialog', { needs: ['unlocked'] }),
+  def('file.export', 'Export video…', 'File', 'App.setRendering', 'Open the export dialog', { needs: ['unlocked'], shortLabel: 'Export video' }),
+  def('file.exportTimeline', 'Timeline for other editors…', 'File', 'App.exportTimelineFile', 'Save the timeline as OpenTimelineIO (.otio), Final Cut Pro 7 XML (Premiere, Resolve) or EDL to finish it in another editor; the media stays linked where it is. Not available for protected projects, because the file is not encrypted', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Export timeline' }),
+  def('file.sendTimeline', 'Send timeline to…', 'File', 'App.setSendTimeline', 'Save the timeline for DaVinci Resolve or Adobe Premiere Pro (when installed), start it and show the file to import. Not available for protected projects', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Send timeline' }),
   // Security: project password (App.tsx projectItems)
   def('project.unlock', 'Unlock project…', 'Security', 'App.setUnlockAsk(session)', 'Enter the project password', { needs: ['unlocked', 'project-locked'] }),
-  def('project.lock', 'Lock project', 'Security', 'App.lockProject', 'Autosave, then forget the project until its password is entered', { needs: ['unlocked', 'project-protected'] }),
+  def('project.lock', 'Lock project', 'Security', 'App.lockProjectAndGoHome', 'Autosave, forget the project until its password is entered, and return to Home (app stays unlocked)', { shortcut: 'Mod+Alt+L', needs: ['unlocked', 'project-protected'] }),
   def('project.changePassword', 'Change project password…', 'Security', 'App.setProjectDialog(change)', 'Change the project password', { needs: ['unlocked', 'project-protected'] }),
   def('project.recovery', 'Recovery key…', 'Security', 'App.setProjectDialog(recovery)', 'Create or replace the project recovery key', { needs: ['unlocked', 'project-protected'] }),
   def('project.removePassword', 'Remove project password…', 'Security', 'App.setProjectDialog(remove)', 'Remove the project password', { needs: ['unlocked', 'project-protected'] }),
   def('project.protect', 'Protect with password…', 'Security', 'App.setProjectDialog(protect)', 'Encrypt this project with a password of its own', { needs: ['unlocked', 'project-unprotected'] }),
   def('project.collect', 'Collect external sources…', 'Security', 'App.setProjectDialog(collect)', 'Copy files used from outside protected folders into a protected Library folder', { needs: ['unlocked', 'project-writable'] }),
-  def('security.lockNow', 'Lock now', 'Security', 'App.lockNow', 'Lock the app', { shortcut: 'Mod+L', needs: ['unlocked'] }),
+  def('security.lockNow', 'Lock now', 'Security', 'App.lockNow', 'Lock the app', { shortcut: 'Mod+L', needs: ['unlocked'], shortLabel: 'Lock' }),
   def('security.open', 'Security…', 'Security', 'App.setShowSecurity', 'Lock, recovery, retry limit and encryption', { needs: ['unlocked'] }),
   def('profile.open', 'Profile…', 'Security', 'App.setShowProfile', 'Your name on the home page, and whether the app opens without it', { needs: ['unlocked'] }),
   def('security.signOut', 'Sign out…', 'Security', 'App.guard(setShowSignOut)', 'Leave this profile and return to the profile list', { needs: ['unlocked'] }),
   // Edit
   def('edit.undo', 'Undo', 'Edit', 'store.undo', 'Undo the last change', { shortcut: 'Mod+Z', needs: ['unlocked'] }),
   def('edit.redo', 'Redo', 'Edit', 'store.redo', 'Redo the change that was undone', { shortcut: 'Mod+Y', also: ['Mod+Shift+Z'], needs: ['unlocked'] }),
+  def('edit.history', 'Undo history…', 'Edit', 'App.setHistoryOpen', 'Show the History panel: named undo and redo steps for this session; click one to jump', { needs: ['unlocked'] }),
   def('prefs.open', 'Preferences…', 'Edit', 'App.setShowPrefs', 'Start-up mode and workspace', { needs: ['unlocked'] }),
+  // Account menu (UX-username-account-menu): Save and exit composes the existing dirty-project guard + window close.
+  def('account.saveAndExit', 'Save and exit', 'File', 'App.guard(window.close)', 'Save open work (with the usual unsaved prompt), then quit', { needs: ['unlocked'] }),
   // Workspaces (App.tsx setView)
-  def('workspace.montage', 'Montage', 'View', 'App.setView(montage)', 'Go to the Montage workspace', { needs: ['unlocked'] }),
+  def('workspace.montage', 'Montage', 'View', 'App.setView(montage)', 'Go to the Montage workspace', { needs: ['unlocked', 'studio:not-music'] }),
   def('workspace.library', 'Library', 'View', 'App.setView(library)', 'Go to the Library workspace', { needs: ['unlocked'] }),
   def('workspace.convert', 'Convert', 'Tools', 'App.setView(convert)', 'Go to the Convert workspace', { needs: ['unlocked'] }),
-  def('workspace.split', 'Split/Trim', 'Tools', 'App.setView(split)', 'Go to the Split/Trim workspace', { needs: ['unlocked'] }),
-  def('workspace.jobs', 'Background jobs', 'Tools', 'App.setView(jobs)', 'Go to the Jobs workspace', { needs: ['unlocked'] }),
+  def('workspace.split', 'Split / Trim', 'Tools', 'App.setView(split)', 'Go to the Split / Trim workspace', { needs: ['unlocked'] }),
+  def('workspace.jobs', 'Jobs', 'Tools', 'App.setView(jobs)', 'Go to the Jobs workspace', { needs: ['unlocked'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
   // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
-  def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'] }),
-  def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'] }),
-  def('studio.combined', 'Combined Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Combined Studio; the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked', 'music-studio'] }),
-  def('music.deviceSetup', 'Audio device setup…', 'View', 'App.setShowAudioSetup', 'Choose the audio output and input device, sample rate and buffer size', { needs: ['unlocked', 'music-studio'] }),
-  def('music.exportWav', 'Mix as WAV…', 'File', 'App.setShowRenderMix', 'Render the music arrangement to a WAV file (16/24-bit or 32-bit float) as a job; the video export is unaffected', { needs: ['unlocked', 'music-studio'] }),
-  def('music.addAudio', 'Add audio…', 'Edit', 'App.addMusicAudio', 'Choose audio files and place them at the playhead on an audio track of the music; the files are referenced, not copied', { needs: ['unlocked', 'music-studio', 'project-writable'] }),
+  def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'], shortLabel: 'Video' }),
+  def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'], shortLabel: 'Music' }),
+  def('studio.combined', 'Music Video Studio', 'View', 'App.switchStudio(combined)', 'Switch this window to Music Video Studio (formerly Combined Studio); the project is unchanged', { shortcut: 'Mod+Alt+3', needs: ['unlocked', 'music-studio'], shortLabel: 'Music Video' }),
+  def('music.deviceSetup', 'Audio device setup…', 'View', 'App.setShowAudioSetup', 'Choose the audio output and input device, sample rate, buffer size and processing threads', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.pluginBrowser', 'Plugins…', 'View', 'App.setShowPlugins', 'List your VST3 plugins, scan plugin folders in a separate process, and see or clear quarantined plugins', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.exportWav', 'Mix as audio file…', 'File', 'App.setShowRenderMix', 'Render the music arrangement to WAV, AIFF, FLAC or MP3, or export stems (one file per track or group), as a job; the video export is unaffected', { needs: ['unlocked', 'studio:music+combined'], shortLabel: 'Export mix' }),
+  def('music.addAudio', 'Add audio…', 'Edit', 'App.addMusicAudio', 'Choose audio files and place them at the playhead on an audio track of the music; the files are referenced, not copied', { needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.importMidi', 'Import MIDI…', 'File', 'App.importMidiFile', 'Choose a .mid file and add its tracks as new MIDI tracks, merging its tempo and time signatures, as one undo step; anything not kept is listed', { needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.exportMidi', 'Export MIDI…', 'File', 'App.exportMidiFile', 'Save the MIDI clips and tempo map as a .mid file (not available for protected projects, because the file is not encrypted)', { needs: ['unlocked', 'studio:music+combined'] }),
   // Music Studio keys (DAW-B9d): scope music, so they never collide with the video keys or typed text.
-  def('music.playStop', 'Play / stop music', 'Playback', 'musicShortcuts.playStop', 'Start or stop the music transport', { shortcut: 'Space', scope: 'music', needs: ['unlocked', 'music-studio'] }),
-  def('music.loopToggle', 'Music loop on/off', 'Playback', 'musicShortcuts.loopToggle', 'Turn the music loop range on or off', { shortcut: 'L', scope: 'music', needs: ['unlocked', 'music-studio'] }),
-  def('music.locateBack', 'Music playhead back one beat', 'Playback', 'musicShortcuts.locateBack', 'Move the music playhead to the previous beat', { shortcut: 'Left', scope: 'music', needs: ['unlocked', 'music-studio'] }),
-  def('music.locateForward', 'Music playhead forward one beat', 'Playback', 'musicShortcuts.locateForward', 'Move the music playhead to the next beat', { shortcut: 'Right', scope: 'music', needs: ['unlocked', 'music-studio'] }),
-  def('music.metronomeToggle', 'Metronome on/off', 'Playback', 'musicShortcuts.metronomeToggle', 'Turn the metronome click on or off; the clicks follow the song tempo and are never part of an exported mix', { shortcut: 'C', scope: 'music', needs: ['unlocked', 'music-studio'] }),
-  def('music.tunerToggle', 'Tuner on/off', 'Playback', 'musicShortcuts.tunerToggle', 'Turn the input tuner on or off (it listens to input 1 only while on, never plays it back and never saves it)', { shortcut: 'Mod+Alt+U', scope: 'music', needs: ['unlocked', 'music-studio'] }),
-  def('music.deleteClips', 'Delete selected clips', 'Edit', 'Arrangement.onKeyDown(Delete)', 'Remove the selected clips from the arrangement (the audio files stay); Undo brings them back', { shortcut: 'Delete', scope: 'music', local: true, needs: ['unlocked', 'music-studio'] }),
-  def('music.splitClip', 'Split clip at playhead', 'Edit', 'Arrangement.onKeyDown(S)', 'Split the selected audio clip at the playhead (the playhead must be inside it); Undo joins the halves again', { shortcut: 'S', scope: 'music', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('music.duplicateClip', 'Duplicate clip', 'Edit', 'Arrangement.onKeyDown(Mod+D)', 'Copy the selected audio clip right after itself on the same track; Undo removes the copy', { shortcut: 'Mod+D', scope: 'music', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('music.clipSlip', 'Clip source offset…', 'Edit', 'MusicInspector.focusClipField(insp-clip-slip)', 'Go to the selected audio clip\'s source offset field in the Inspector (the value is typed there, not run from search)', { needs: ['unlocked', 'music-studio'] }),
-  def('music.clipGain', 'Clip gain…', 'Edit', 'MusicInspector.focusClipField(insp-clip-gain)', 'Go to the selected audio clip\'s gain field in the Inspector (the value is typed there, not run from search)', { needs: ['unlocked', 'music-studio'] }),
-  def('music.clipEnvelopeClear', 'Remove clip gain envelope', 'Edit', 'musicEdits.runClipEdit(clearEnvelope)', 'Remove the gain envelope from the selected audio clip (the clip keeps its gain and fades); Undo brings the points back', { needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('music.panLaw', 'Pan law…', 'Edit', 'Mixer.focusPanLaw(mixer-pan-law)', 'Go to the project Pan law choice (0, -3, -4.5 or -6 dB) on the Mixer master strip; it applies to mono sources and Undo restores the previous law', { needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('music.clipFades', 'Clip fades…', 'Edit', 'MusicInspector.focusClipField(insp-clip-fade-in)', 'Go to the selected audio clip\'s fade fields in the Inspector (the values are typed there, not run from search)', { needs: ['unlocked', 'music-studio'] }),
-  def('music.showKeyboard', 'Show keyboard', 'View', 'LowerPanel.openKeysTab', 'Open the on-screen MIDI keyboard (Keyboard tab of the bottom editor)', { needs: ['unlocked', 'music-studio'] }),
-  def('music.toggleComputerKeys', 'Toggle computer keys', 'View', 'OnScreenKeyboard.toggleComputerKeys', 'Turn playing the on-screen keyboard with the computer keys on or off', { needs: ['unlocked', 'music-studio'] }),
-  def('piano.addNote','Add MIDI note', 'Edit', 'PianoRoll.keyDown(Insert)', 'Add a data-only note to this MIDI clip', { shortcut: 'Insert', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('piano.deleteNotes', 'Delete selected MIDI notes', 'Edit', 'PianoRoll.keyDown(Delete)', 'Remove selected notes in one undo step', { shortcut: 'Delete', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('piano.moveLeft', 'Move MIDI notes earlier', 'Edit', 'PianoRoll.keyDown(Left)', 'Move selected notes one grid step earlier', { shortcut: 'Left', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('piano.moveRight', 'Move MIDI notes later', 'Edit', 'PianoRoll.keyDown(Right)', 'Move selected notes one grid step later', { shortcut: 'Right', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('piano.pitchUp', 'Raise MIDI notes', 'Edit', 'PianoRoll.keyDown(Up)', 'Raise selected notes one semitone', { shortcut: 'Up', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('piano.pitchDown', 'Lower MIDI notes', 'Edit', 'PianoRoll.keyDown(Down)', 'Lower selected notes one semitone', { shortcut: 'Down', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('piano.shorten', 'Shorten MIDI notes', 'Edit', 'PianoRoll.keyDown(Shift+Left)', 'Shorten selected notes one grid step', { shortcut: 'Shift+Left', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('piano.lengthen', 'Lengthen MIDI notes', 'Edit', 'PianoRoll.keyDown(Shift+Right)', 'Lengthen selected notes one grid step', { shortcut: 'Shift+Right', scope: 'piano', local: true, needs: ['unlocked', 'music-studio', 'project-writable'] }),
-  def('piano.selectAll', 'Select all MIDI notes', 'Edit', 'PianoRoll.keyDown(Mod+A)', 'Select every note in the active MIDI clip', { shortcut: 'Mod+A', scope: 'piano', local: true, needs: ['unlocked', 'music-studio'] }),
+  def('music.playStop', 'Play / stop music', 'Playback', 'musicShortcuts.playStop', 'Start or stop the music transport', { shortcut: 'Space', scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.loopToggle', 'Music loop on/off', 'Playback', 'musicShortcuts.loopToggle', 'Turn the music loop range on or off', { shortcut: 'L', scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.locateBack', 'Music playhead back one beat', 'Playback', 'musicShortcuts.locateBack', 'Move the music playhead to the previous beat', { shortcut: 'Left', scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.locateForward', 'Music playhead forward one beat', 'Playback', 'musicShortcuts.locateForward', 'Move the music playhead to the next beat', { shortcut: 'Right', scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
+  // UX-registry-music-transport (F15): no default keys (G4); the Music transport binds them while it is mounted.
+  def('music.toStart', 'Music playhead to start', 'Playback', 'TransportBar.toStart', 'Move the music playhead to the start of the song', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'audio-engine'] }),
+  def('music.record', 'Record MIDI on the selected track', 'Playback', 'TransportBar.record', 'Arm the selected MIDI or instrument track and record a take; it is placed as one undo step when you stop', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable', 'audio-engine', 'music-record-target'] }),
+  def('music.muteTrack', 'Mute selected track', 'Edit', 'useTrackCommands.mute', 'Mute or unmute the selected music track (the track picked in the arrangement or mixer)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.soloTrack', 'Solo selected track', 'Edit', 'useTrackCommands.solo', 'Solo or unsolo the selected music track', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.armTrack', 'Record-arm selected track', 'Edit', 'useTrackCommands.arm', 'Arm or disarm the selected audio track for recording (needs an open input)', { scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.addGroupTrack', 'Add group track', 'Edit', 'useTrackCommands.addGroup', 'Add a group (bus) track to the mix', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.addReturnTrack', 'Add return track', 'Edit', 'useTrackCommands.addReturn', 'Add a return (aux) track to the mix', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.insertPlugin', 'Insert plugin...', 'Edit', 'useTrackCommands.insertPlugin', 'Open the plugins of the selected music track to add a scanned effect, choose a plugin instrument (instrument tracks), bypass a plugin or change its dry/wet or level', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.loopIn', 'Set loop start at playhead', 'Playback', 'TransportBar.loopIn', 'Set the loop start at the music playhead', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'audio-engine'] }),
+  def('music.loopOut', 'Set loop end at playhead', 'Playback', 'TransportBar.loopOut', 'Set the loop end at the music playhead (it must be after the loop start)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'audio-engine'] }),
+  def('music.metronomeToggle', 'Metronome on/off', 'Playback', 'musicShortcuts.metronomeToggle', 'Turn the metronome click on or off; the clicks follow the song tempo and are never part of an exported mix', { shortcut: 'C', scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.tunerToggle', 'Tuner on/off', 'Playback', 'musicShortcuts.tunerToggle', 'Turn the input tuner on or off (it listens to input 1 only while on, never plays it back and never saves it)', { shortcut: 'Mod+Alt+U', scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.deleteClips', 'Delete selected clips', 'Edit', 'Arrangement.onKeyDown(Delete)', 'Remove the selected clips from the arrangement (the audio files stay); Undo brings them back', { shortcut: 'Delete', scope: 'music', local: true, needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.splitClip', 'Split clip at playhead', 'Edit', 'Arrangement.onKeyDown(S)', 'Split the selected audio clip at the playhead (the playhead must be inside it); Undo joins the halves again', { shortcut: 'S', scope: 'music', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.duplicateClip', 'Duplicate clip', 'Edit', 'Arrangement.onKeyDown(Mod+D)', 'Copy the selected audio clip right after itself on the same track; Undo removes the copy', { shortcut: 'Mod+D', scope: 'music', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.clipSlip', 'Clip source offset…', 'Edit', 'MusicInspector.focusClipField(insp-clip-slip)', 'Go to the selected audio clip\'s source offset field in the Inspector (the value is typed there, not run from search)', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.clipGain', 'Clip gain…', 'Edit', 'MusicInspector.focusClipField(insp-clip-gain)', 'Go to the selected audio clip\'s gain field in the Inspector (the value is typed there, not run from search)', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.clipEnvelopeClear', 'Remove clip gain envelope', 'Edit', 'musicEdits.runClipEdit(clearEnvelope)', 'Remove the gain envelope from the selected audio clip (the clip keeps its gain and fades); Undo brings the points back', { needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.panLaw', 'Pan law…', 'Edit', 'Mixer.focusPanLaw(mixer-pan-law)', 'Go to the project Pan law choice (0, -3, -4.5 or -6 dB) on the Mixer master strip; it applies to mono sources and Undo restores the previous law', { needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.clipFades', 'Clip fades…', 'Edit', 'MusicInspector.focusClipField(insp-clip-fade-in)', 'Go to the selected audio clip\'s fade fields in the Inspector (the values are typed there, not run from search)', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.showKeyboard', 'Show keyboard', 'View', 'LowerPanel.openKeysTab', 'Open the on-screen MIDI keyboard (Keyboard tab of the bottom editor)', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.toggleComputerKeys', 'Toggle computer keys', 'View', 'OnScreenKeyboard.toggleComputerKeys', 'Turn playing the on-screen keyboard with the computer keys on or off', { needs: ['unlocked', 'studio:music+combined'] }),
+  // DAW-D9/D16b Freeze / Bounce of the instrument track open in the piano roll (InstrumentFreeze binds them while mounted).
+  def('music.freezeTrack', 'Freeze track', 'Edit', 'InstrumentFreeze.run(freeze)', 'Render the instrument track open in the piano roll to audio and mute the instrument, as one undo step', { needs: ['unlocked', 'studio:music+combined', 'project-writable', 'instrument-track'] }),
+  def('music.bounceTrack', 'Bounce to audio', 'Edit', 'InstrumentFreeze.run(bounce)', 'Render the instrument track open in the piano roll to a new audio track; the instrument stays', { needs: ['unlocked', 'studio:music+combined', 'project-writable', 'instrument-track'] }),
+  def('music.cancelBounce', 'Cancel real-time bounce', 'Edit', 'instrumentBounce.cancelInstrumentBounce', 'Stop the real-time bounce that is recording; nothing is saved or added', { needs: ['unlocked', 'studio:music+combined', 'bounce-realtime'] }),
+  def('piano.addNote','Add MIDI note', 'Edit', 'PianoRoll.keyDown(Insert)', 'Add a data-only note to this MIDI clip', { shortcut: 'Insert', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('piano.deleteNotes', 'Delete selected MIDI notes', 'Edit', 'PianoRoll.keyDown(Delete)', 'Remove selected notes in one undo step', { shortcut: 'Delete', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('piano.moveLeft', 'Move MIDI notes earlier', 'Edit', 'PianoRoll.keyDown(Left)', 'Move selected notes one grid step earlier', { shortcut: 'Left', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('piano.moveRight', 'Move MIDI notes later', 'Edit', 'PianoRoll.keyDown(Right)', 'Move selected notes one grid step later', { shortcut: 'Right', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('piano.pitchUp', 'Raise MIDI notes', 'Edit', 'PianoRoll.keyDown(Up)', 'Raise selected notes one semitone', { shortcut: 'Up', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('piano.pitchDown', 'Lower MIDI notes', 'Edit', 'PianoRoll.keyDown(Down)', 'Lower selected notes one semitone', { shortcut: 'Down', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('piano.shorten', 'Shorten MIDI notes', 'Edit', 'PianoRoll.keyDown(Shift+Left)', 'Shorten selected notes one grid step', { shortcut: 'Shift+Left', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('piano.lengthen', 'Lengthen MIDI notes', 'Edit', 'PianoRoll.keyDown(Shift+Right)', 'Lengthen selected notes one grid step', { shortcut: 'Shift+Right', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('piano.selectAll', 'Select all MIDI notes', 'Edit', 'PianoRoll.keyDown(Mod+A)', 'Select every note in the active MIDI clip', { shortcut: 'Mod+A', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined'] }),
   // View (App.tsx viewItems)
-  def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'] }),
-  def('view.focusMode', 'Focus mode', 'View', 'App.toggleFocusMode', 'Hide every side and lower panel so the preview and timeline fill the window; press again to restore the exact layout', { shortcut: 'F', scope: 'video', needs: ['unlocked', 'workspace:montage'] }),
+  def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Focus' }),
+  def('view.focusMode', 'Focus mode', 'View', 'App.toggleFocusMode', 'Hide every side and lower panel so the preview and timeline fill the window; press again to restore the exact layout', { shortcut: 'F', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Focus' }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),
   def('view.expandSections', 'Expand all sections', 'View', 'App.setAllSections(true)', 'Open every Properties section', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.collapseSections', 'Collapse all sections', 'View', 'App.setAllSections(false)', 'Close every Properties section', { needs: ['unlocked', 'workspace:montage'] }),
@@ -149,24 +196,31 @@ export const COMMANDS: readonly CommandDef[] = [
   def('window.savePreset', 'Save workspace layout…', 'Window', 'App.setPresetDialog(save)', 'Save the panel layout and pop-out windows under a name', { needs: ['unlocked'] }),
   def('window.managePresets', 'Manage presets…', 'Window', 'App.setPresetDialog(manage)', 'Apply, rename or delete saved workspace layouts', { needs: ['unlocked'] }),
   def('window.restoreDefault', 'Restore default workspace', 'Window', 'App.applyPreset(builtin-editing)+workspace.reset', 'Back to the Editing layout with every window docked', { needs: ['unlocked'] }),
+  def('window.popOutMusicMixer', 'Music mixer in its own window', 'Window', 'workspace.popOut(musicMixer)', 'Show the Music Studio mixer in a window of its own (for a second monitor); edits there are part of the same undo history', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('window.popOutPianoRoll', 'Piano roll in its own window', 'Window', 'workspace.popOut(pianoRoll)', 'Show the Music Studio piano roll in a window of its own (for a second monitor); note edits there are part of the same undo history', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('window.popOutArrangement', 'Arrangement in its own window', 'Window', 'workspace.popOut(arrangement)', 'Show the Music Studio arrangement in a window of its own (for a second monitor); clip edits there are part of the same undo history', { needs: ['unlocked', 'studio:music+combined'] }),
   def('window.rememberPopouts', 'Remember pop-outs', 'Window', 'App.setUi(rememberPopouts)', 'Bring pop-out windows back at the next start', { needs: ['unlocked'] }),
   // Tools (App.tsx settingsItems)
   def('perf.open', 'Performance…', 'Tools', 'App.setShowPerf', 'Hardware, encoders and how much of the computer jobs may use', { needs: ['unlocked'] }),
+  def('home.pinTools', 'Pin tools to Home…', 'Tools', 'App.openPage(home)+focus(tool-pin)', 'Go to Home and choose which tools stay first (star on each tool)', { needs: ['unlocked'] }),
   def('storage.open', 'Storage and cache…', 'Tools', 'App.setShowStorage', 'Disk space used by caches and backups', { needs: ['unlocked'] }),
   // Media (App.importPaths, the same call MediaLibrary's Add buttons make)
-  def('media.importFiles', 'Import files…', 'Media', 'App.importPaths(pickFiles)', 'Choose photos, GIFs and videos to add to the end of this project\'s media', { needs: ['unlocked', 'project-writable'] }),
-  def('media.importFolder', 'Import folder…', 'Media', 'App.importPaths(pickFolder)', 'Choose a folder whose media to add to this project', { needs: ['unlocked', 'project-writable'] }),
-  def('media.fromLibrary', 'Add from Library…', 'Media', 'App.setPicker(media)', 'Pick photos, GIFs and videos kept in the Library to add to this project\'s media', { needs: ['unlocked', 'project-writable'] }),
+  def('media.importFiles', 'Import files…', 'Media', 'App.importPaths(pickFiles)', 'Choose photos, GIFs and videos to add to the end of this project\'s media', { needs: ['unlocked', 'project-writable', 'studio:not-music'], shortLabel: 'Import' }),
+  def('media.importFolder', 'Import folder…', 'Media', 'App.importPaths(pickFolder)', 'Choose a folder whose media to add to this project', { needs: ['unlocked', 'project-writable', 'studio:not-music'], shortLabel: 'Folder' }),
+  def('media.fromLibrary', 'Add from Library…', 'Media', 'App.setPicker(media)', 'Pick photos, GIFs and videos kept in the Library to add to this project\'s media', { needs: ['unlocked', 'project-writable', 'studio:not-music'] }),
   // AI
-  def('ai.openAssistant', 'Assistant', 'AI', 'App.setShowAssistant', 'Open or close the assistant', { needs: ['unlocked'], permission: 'assistant' }),
+  def('ai.openAssistant', 'AI', 'AI', 'App.setShowAssistant', 'Open or close AI', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)
-  def('help.tutorial', 'Tutorial', 'Help', 'App.setShowTutorial', 'Open the tutorial', { shortcut: 'F1', needs: ['unlocked'] }),
-  def('search.open', 'Command Search…', 'Help', 'App.setShowSearch', 'Find any command by name', { shortcut: 'Mod+Shift+P', needs: ['unlocked'] }),
+  def('notifications.open', 'Notifications', 'Help', 'App.toggleNotifications', 'Open the notification centre (exports, jobs, updates, warnings). Toasts open here too.', { needs: ['unlocked'] }),
+  def('help.tutorial', 'Help', 'Help', 'App.setShowTutorial', 'Open the Help panel (guides, this screen, shortcuts). F1 or ? on a control shows what\'s this?', { shortcut: 'F1', needs: ['unlocked'] }),
+  def('help.whatsNew', "What's new…", 'Help', 'App.setShowWhatsNew', 'The new features in this release, with a demo project that shows them (opened as an unsaved copy)', { needs: ['unlocked'] }),
+  def('search.open', 'Command Search…', 'Help', 'App.setShowSearch', 'Find any command by name', { shortcut: 'Mod+K', also: ['Mod+Shift+P'], needs: ['unlocked'] }),
   def('help.shortcuts','Keyboard shortcuts', 'Help', 'App.setShowShortcuts', 'List every keyboard shortcut', { needs: ['unlocked'] }),
   def('help.setup','Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),
   def('help.replayIntro','Replay intro', 'Help', 'App.setShowIntro', 'Show the short introduction again; it changes nothing', { needs: ['unlocked'] }),
   def('help.checkUpdates', 'Check for updates', 'Help', 'window.api.updates.check', 'Ask the release page whether a newer version is published', { needs: ['unlocked'] }),
   def('help.reportProblem', 'Report a problem…', 'Help', 'App.setShowReportProblem', 'Review and save a local diagnostics report; nothing is uploaded', { needs: ['unlocked'] }),
+  def('help.sendFeedback', 'Send feedback…', 'Help', 'App.setShowSendFeedback', 'Write a note and save a local feedback file you can pass on; nothing is uploaded', { shortcut: 'Mod+Alt+F', needs: ['unlocked'] }),
   def('help.about','About and updates…', 'Help', 'App.setShowUpdates', 'Version, build and channel', { needs: ['unlocked'] }),
   def('text.addTitle', 'Add title', 'Edit', 'texts.addTitle', 'Add a title text over the montage at the preview playhead (the Add title button of the Text section)', { shortcut: 'Mod+Alt+T', needs: ['unlocked', 'project-writable', 'workspace:montage'] }),
   def('clip.addTransition', 'Add transition to selected clips', 'Edit', 'clipEdits.addTransitionToSelection', 'Give the selected clips their own dissolve transition (change its kind in the clip inspector, Effects tab); one undo step', { shortcut: 'Mod+Alt+R', needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'] }),
@@ -174,8 +228,11 @@ export const COMMANDS: readonly CommandDef[] = [
   def('section.text', 'Text', 'View', 'App.setModeLayout(sections.text)', 'Open the Text section in Properties', { needs: ['unlocked', 'workspace:montage'] }),
   def('section.effects', 'Effects', 'View', 'App.setModeLayout(sections.effects)', 'Open the Effects section in Properties', { needs: ['unlocked', 'workspace:montage'] }),
   def('section.notes', 'Project notes', 'View', 'App.setModeLayout(sections.notes)', 'Open the Notes section in Properties: planning text saved with the project', { needs: ['unlocked', 'workspace:montage'] }),
-  def('view.modeQuick', 'Quick mode', 'View', 'App.setUi(mode quick)', 'The simple layout', { needs: ['unlocked', 'workspace:montage'] }),
-  def('view.modeAdvanced', 'Advanced mode', 'View', 'App.setUi(mode advanced)', 'The full layout with Library, Properties and Timeline', { needs: ['unlocked', 'workspace:montage'] }),
+  // Properties mode switch (panel-local: InspectorShell.onPanelKey; listed for Help → Keyboard shortcuts / Ctrl K)
+  def('properties.modeMontage', 'Montage Properties', 'View', 'InspectorShell.onPanelKey(Mod+1)', 'Show whole-video properties in the Properties panel', { shortcut: 'Mod+1', scope: 'video', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('properties.modeSelection', 'Selection Properties', 'View', 'InspectorShell.onPanelKey(Mod+2)', 'Show properties for the selected clip or item in the Properties panel', { shortcut: 'Mod+2', scope: 'video', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('view.modeQuick', 'Quick mode', 'View', 'App.setUi(mode quick)', 'The simple layout', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Quick' }),
+  def('view.modeAdvanced', 'Advanced mode', 'View', 'App.setUi(mode advanced)', 'The full layout with Library, Properties and Timeline', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Advanced' }),
   // Component-local keys (shown in help and search; the component keeps the key binding and registers the handler while mounted,
   // so a menu row exists only while the panel that owns it is on screen)
   def('preview.playPause', 'Play / pause', 'Playback', 'PreviewPlayer transport.toggle', 'Start or stop playback', { shortcut: 'Space', local: true, needs: ['unlocked', 'workspace:montage'] }),
@@ -186,16 +243,20 @@ export const COMMANDS: readonly CommandDef[] = [
   def('playback.slower', 'Slower', 'Playback', 'PreviewPlayer transport.setRate(stepRate -1)', 'Slower preview (not the export)', { needs: ['unlocked', 'workspace:montage'] }),
   def('playback.faster', 'Faster', 'Playback', 'PreviewPlayer transport.setRate(stepRate +1)', 'Faster preview (not the export)', { needs: ['unlocked', 'workspace:montage'] }),
   def('playback.normal', 'Normal speed', 'Playback', 'PreviewPlayer transport.setRate(1)', 'Back to normal speed', { needs: ['unlocked', 'workspace:montage'] }),
-  def('timeline.split', 'Split at playhead', 'Timeline', 'TimelineView.editKey(s)', 'Split the selected item at the playhead', { shortcut: 'S', local: true, needs: ['unlocked', 'workspace:montage'] }),
-  def('timeline.bladeSelected', 'Blade at playhead (selected clips)', 'Timeline', 'TimelineView.editKey(Mod+K)', 'Split the selected clips at the playhead (every clip under it when none is selected)', { shortcut: 'Mod+K', local: true, needs: ['unlocked', 'workspace:montage'] }),
-  def('timeline.bladeAll', 'Blade across all panels', 'Timeline', 'TimelineView.editKey(Mod+Shift+K)', 'Split every clip under the playhead, in all panels, as one undo step', { shortcut: 'Mod+Shift+K', local: true, needs: ['unlocked', 'workspace:montage'] }),
-  def('timeline.bladeTool', 'Blade tool', 'Timeline', 'TimelineView.bladeTool(C)', 'Blade mode: click a clip on the timeline to split it there (C or Escape to leave)', { shortcut: 'C', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.split', 'Split at playhead', 'Timeline', 'TimelineView.editKey(s)', 'Split the selected item at the playhead', { shortcut: 'S', local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Split' }),
+  def('timeline.bladeSelected', 'Blade at playhead (selected clips)', 'Timeline', 'TimelineView.editKey(Mod+B)', 'Split the selected clips at the playhead (every clip under it when none is selected)', { shortcut: 'Mod+B', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.bladeAll', 'Blade across all panels', 'Timeline', 'TimelineView.editKey(Mod+Shift+K)', 'Split every clip under the playhead, in all panels, as one undo step', { shortcut: 'Mod+Shift+K', local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Blade all' }),
+  def('timeline.handoffSend', 'Edit audio in Music Studio', 'Timeline', 'TimelineView.soundtrackMenu', 'Send the selected soundtrack piece to a linked Music Studio clip (the original audio is kept)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.handoffUse', 'Use edited audio from Music Studio', 'Timeline', 'TimelineView.soundtrackMenu', 'Bounce the linked Music Studio clip back into the soundtrack piece (undoable)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.handoffRevert', 'Back to the original audio', 'Timeline', 'TimelineView.soundtrackMenu', 'Restore the soundtrack piece’s original audio after a Music Studio hand-off', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.handoffUnlink', 'Unlink from Music Studio', 'Timeline', 'TimelineView.soundtrackMenu', 'Remove the Music Studio link from the soundtrack piece (audio stays as it is)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.bladeTool', 'Blade tool', 'Timeline', 'TimelineView.bladeTool(C)', 'Blade mode: click a clip on the timeline to split it there (C or Escape to leave)', { shortcut: 'C', local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Blade' }),
   def('timeline.selectRight', 'Select all to the right of the playhead', 'Timeline', 'TimelineView.selectFromPlayhead(right,all)', 'Select every clip that starts at or after the playhead, in all panels', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.selectLeft', 'Select all to the left of the playhead', 'Timeline', 'TimelineView.selectFromPlayhead(left,all)', 'Select every clip that ends at or before the playhead, in all panels', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.selectRightRow', 'Select this row to the right of the playhead', 'Timeline', 'TimelineView.selectFromPlayhead(right,row)', 'Select the clips of the selected clip’s panel that start at or after the playhead', { local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
   def('timeline.selectLeftRow', 'Select this row to the left of the playhead', 'Timeline', 'TimelineView.selectFromPlayhead(left,row)', 'Select the clips of the selected clip’s panel that end at or before the playhead', { local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
-  def('timeline.delete', 'Remove from timeline', 'Timeline', 'TimelineView.editKey(delete)', 'Remove the selected item from the timeline (never deletes media)', { shortcut: 'Delete', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
-  def('timeline.rippleDelete', 'Ripple delete', 'Timeline', 'TimelineView.editKey(Shift+Delete)', 'Remove the selected clips and close the gap (never deletes media)', { shortcut: 'Shift+Delete', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
+  def('timeline.delete', 'Remove from timeline', 'Timeline', 'TimelineView.editKey(delete)', 'Remove the selected item from the timeline (never deletes media)', { shortcut: 'Delete', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'], shortLabel: 'Remove' }),
+  def('timeline.rippleDelete', 'Ripple delete', 'Timeline', 'TimelineView.editKey(Shift+Delete)', 'Remove the selected clips and close the gap (never deletes media)', { shortcut: 'Shift+Delete', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'], shortLabel: 'Ripple' }),
   def('timeline.duplicate', 'Duplicate', 'Timeline', 'TimelineView.editKey(Mod+D)', 'Duplicate the selected item', { shortcut: 'Mod+D', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
   def('timeline.copyAttributes', 'Copy Attributes', 'Edit', 'TimelineView.copyAttributes', 'Remember the settings of the selected clip (transform, opacity, effects, audio, speed, keyframes) to paste onto other clips', { shortcut: 'Mod+Alt+C', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
   def('timeline.pasteAttributes', 'Paste Attributes…', 'Edit', 'TimelineView.pasteAttributes', 'Choose which copied attributes to apply to the selected clips, in one undo step', { shortcut: 'Mod+Alt+V', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
@@ -203,6 +264,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.zoomIn', 'Zoom in', 'Timeline', 'TimelineView.zoomTo(x1.5)', 'Zoom the timeline in', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomOut', 'Zoom out', 'Timeline', 'TimelineView.zoomTo(/1.5)', 'Zoom the timeline out', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomFit', 'Fit to window', 'Timeline', 'TimelineView.setZoom(null)', 'Fit the whole timeline in view', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.toggleGroups', 'Collapse/Expand all timeline groups', 'Timeline', 'TimelineView.toggleAllVideoGroups', 'Fold every timeline group (Video, Audio, Overlays, Titles, Backgrounds), or unfold them when any is folded (view only; same as Alt+click on a group header)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.addMarker', 'Add marker', 'Timeline', 'TimelineView.editKey(M)', 'Add a marker at the playhead (shown on the ruler, saved in the project, exported as chapters)', { shortcut: 'M', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.nextMarker', 'Next marker', 'Timeline', 'TimelineView.onKeyDown(Alt+Shift+Right)', 'Move the playhead to the next marker', { shortcut: 'Alt+Shift+Right', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.prevMarker', 'Previous marker', 'Timeline', 'TimelineView.onKeyDown(Alt+Shift+Left)', 'Move the playhead to the previous marker', { shortcut: 'Alt+Shift+Left', local: true, needs: ['unlocked', 'workspace:montage'] }),
@@ -210,7 +272,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.addKeyframe', 'Add keyframe', 'Timeline', 'TimelineView.editKey(K)', 'Add a keyframe at the playhead for the property you edited last (Volume to start with) on the selected clip or music', { shortcut: 'K', local: true, needs: ['unlocked', 'workspace:montage'] }),
   // Media player (MP-1): plays source files; separate from the montage Preview. Opening it is a global command; the keys below are live only while it is open.
   def('player.openFile', 'Play a file…', 'Media', 'App.openPlayerFile', 'Choose a video, audio file, GIF or picture and play it in the media player (no project needed)', { needs: ['unlocked'] }),
-  def('player.open', 'Open Media Player', 'Media', 'App.openMediaPlayer', 'Open the media player with no project: open files, open from the Library, or play something recent', { needs: ['unlocked'] }),
+  def('player.open', 'Media Player', 'Media', 'App.openMediaPlayer', 'Open the media player with no project: open files, open from the Library, or play something recent', { needs: ['unlocked'], shortLabel: 'Player' }),
   def('player.playPause', 'Player: play / pause', 'Playback', 'MediaPlayer.actions.playPause', 'Start or pause the media player', { shortcut: 'Space', also: ['K'], local: true, needs: ['unlocked'] }),
   def('player.stop', 'Player: stop', 'Playback', 'MediaPlayer.actions.stop', 'Stop the media player and go back to the start', { shortcut: 'X', local: true, needs: ['unlocked'] }),
   def('player.next', 'Player: next item', 'Playback', 'MediaPlayer.actions.next', 'Play the next item in the player', { shortcut: 'PageDown', also: ['N'], local: true, needs: ['unlocked'] }),
@@ -264,6 +326,12 @@ export function commandById(id: string): CommandDef | undefined {
   return BY_ID.get(id)
 }
 
+/** Label for tabs, pills and toolbars: `shortLabel` when set, otherwise `label`. */
+export function commandCompactLabel(id: string): string | undefined {
+  const c = BY_ID.get(id)
+  return c ? (c.shortLabel ?? c.label) : undefined
+}
+
 /** Closed-list check for ids that arrive from elsewhere (macOS native menu, H4b). */
 export function isCommandId(id: unknown): id is string {
   return typeof id === 'string' && BY_ID.has(id)
@@ -283,7 +351,13 @@ export interface CommandContext {
   clipSelected?: boolean
   /** The `musicStudio` feature flag. Unset: off, so every `music-studio` command is hidden. */
   musicStudio?: boolean
-  capabilities: { assistant: boolean; aiModels: boolean }
+  /** Freeze/Bounce state of the piano roll (DAW-D16b): an unfrozen instrument track is open, a bounce is being made, it is real time. */
+  instrumentBounce?: { trackOpen: boolean; busy: boolean; realtime: boolean }
+  /** The audio engine is ready. Unset = not known by this context, so the `audio-engine` need counts as met. */
+  audioEngineReady?: boolean
+  /** One MIDI/instrument track is selected and no take is recording. Unset = not known, so `music-record-target` counts as met. */
+  musicRecordable?: boolean
+  capabilities:{ assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
 }
@@ -296,56 +370,53 @@ export interface CommandState {
   why?: string
 }
 
+/** True when an unmet requirement means the command is not offered at all (hidden rather than disabled). */
+function needHidesCommand(need: NeedKey, ctx: CommandContext): boolean {
+  switch (need) {
+    case 'unlocked': return ctx.locked
+    case 'music-studio': return !ctx.musicStudio
+    case 'studio:music+combined':
+      // Music editing / Mix as WAV: flag on and this window is Music or Music Video (not Video-only or pages).
+      return !ctx.musicStudio || (ctx.studio !== 'music' && ctx.studio !== 'combined')
+    case 'studio:not-music':
+      // Video Media imports and View › Montage: not offered in Music Studio (no video project media there).
+      return ctx.studio === 'music'
+    case 'project-locked': return !ctx.projectLocked
+    case 'project-protected': return ctx.projectLocked || !ctx.projectProtected
+    case 'project-unprotected': return ctx.projectLocked || ctx.projectProtected
+    case 'project-secured': return !ctx.projectProtected && !ctx.projectEncrypted
+    // Video commands follow the workspace: not offered in Music Studio, where there is no montage to act on.
+    case 'workspace:montage': return ctx.workspace !== 'montage' || ctx.studio === 'music'
+    default: return false
+  }
+}
+
+/** The short reason a requirement disables (but does not hide) a command, or undefined when it is met. */
+function needDisabledReason(need: NeedKey, ctx: CommandContext): string | undefined {
+  switch (need) {
+    case 'project-writable': return ctx.projectLocked ? 'The project is locked' : undefined
+    case 'selection:clip': return ctx.clipSelected ? undefined : 'Select an item on the timeline first'
+    case 'instrument-track':
+      if (!ctx.instrumentBounce?.trackOpen) return 'Open an instrument track in the piano roll first'
+      return ctx.instrumentBounce.busy ? 'Audio is being made for this track' : undefined
+    case 'bounce-realtime': return ctx.instrumentBounce?.busy && ctx.instrumentBounce.realtime ? undefined : 'No real-time bounce is running'
+    case 'audio-engine': return ctx.audioEngineReady === false ? 'The audio engine is not ready' : undefined
+    case 'music-record-target': return ctx.musicRecordable === false ? 'Select one MIDI or instrument track to record' : undefined
+    case 'windows-open': return ctx.windowsOpen ? undefined : 'No pop-out windows are open'
+    default: return undefined
+  }
+}
+
 export function commandState(c: CommandDef, ctx: CommandContext): CommandState {
   const hidden: CommandState = { visible: false, enabled: false }
   if (c.permission && !ctx.capabilities[c.permission]) return hidden
-  let enabled = true
   let why: string | undefined
   for (const need of c.needs ?? []) {
-    switch (need) {
-      case 'unlocked':
-        if (ctx.locked) return hidden
-        break
-      case 'music-studio':
-        if (!ctx.musicStudio) return hidden
-        break
-      case 'project-locked':
-        if (!ctx.projectLocked) return hidden
-        break
-      case 'project-protected':
-        if (ctx.projectLocked || !ctx.projectProtected) return hidden
-        break
-      case 'project-unprotected':
-        if (ctx.projectLocked || ctx.projectProtected) return hidden
-        break
-      case 'project-secured':
-        if (!ctx.projectProtected && !ctx.projectEncrypted) return hidden
-        break
-      case 'workspace:montage':
-        // Video commands follow the workspace: not offered in Music Studio, where there is no montage to act on.
-        if (ctx.workspace !== 'montage' || ctx.studio === 'music') return hidden
-        break
-      case 'project-writable':
-        if (ctx.projectLocked && enabled) {
-          enabled = false
-          why = 'The project is locked'
-        }
-        break
-      case 'selection:clip':
-        if (!ctx.clipSelected && enabled) {
-          enabled = false
-          why = 'Select an item on the timeline first'
-        }
-        break
-      case 'windows-open':
-        if (!ctx.windowsOpen && enabled) {
-          enabled = false
-          why = 'No pop-out windows are open'
-        }
-        break
-    }
+    if (needHidesCommand(need, ctx)) return hidden
+    // The first unmet requirement is the reason shown.
+    if (why === undefined) why = needDisabledReason(need, ctx)
   }
-  const out: CommandState = { visible: true, enabled }
+  const out: CommandState = { visible: true, enabled: why === undefined }
   if (why) out.why = why
   const checked = ctx.checked?.[c.id]
   if (checked !== undefined) out.checked = checked

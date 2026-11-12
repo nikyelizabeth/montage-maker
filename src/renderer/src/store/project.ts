@@ -8,6 +8,7 @@ import { renderDefaults } from '../../../shared/montage/renderDefaults'
 import { normalizePanels, newSeed } from '../../../shared/project'
 import { DEFAULT_RENDER_SETTINGS, type Project, type RenderSettings } from '../../../shared/types'
 import type { DomainRecord } from '../../../shared/library'
+import type { HistoryLocation, HistorySnapshot, HistoryStepInfo } from '../../../shared/history'
 import { adoptExportDraft, switchExportDraft } from './exportRequest'
 
 enablePatches()
@@ -24,9 +25,12 @@ interface Step {
   scope?: StepScope
   at: number
   weight: number
+  /** Studio/scene/track/clip the step touched; restored after a history jump (session-only). */
+  location?: HistoryLocation
 }
 
 export type StepScope = 'music'
+export type { HistoryLocation, HistorySnapshot, HistoryStepInfo }
 
 export interface ProjectState {
   project: Project
@@ -57,6 +61,8 @@ export interface EditOptions {
   silent?: boolean
   /** Marks the step as belonging to a section; merging only happens within the same scope. */
   scope?: StepScope
+  /** Where this edit happened; when omitted, the registered location provider may fill it. */
+  location?: HistoryLocation
 }
 
 const MAX_STEPS = 200
@@ -102,6 +108,7 @@ function clearHistory(): void {
 
 /** `patches` take the previous project to the new one; leave them out when `patch.project` replaces it wholesale. */
 function emit(patch: Partial<ProjectState>, patches?: Patch[], boundary = false): void {
+  refreshHistorySnap()
   state = {
     ...state,
     ...patch,
@@ -154,19 +161,86 @@ export interface ViewRouter {
   edit(label: string, recipe: (d: Draft<Project>) => void, opts: EditOptions): void
   undo(): void
   redo(): void
+  jumpTo?(stepId: number): void
 }
 let router: ViewRouter | null = null
 export function setViewRouter(r: ViewRouter | null): void {
   router = r
 }
 
+/** Optional capture of studio/selection when a named step is created (registered from the UI layer). */
+let locationProvider: (() => HistoryLocation | undefined) | null = null
+export function setHistoryLocationProvider(fn: (() => HistoryLocation | undefined) | null): void {
+  locationProvider = fn
+}
+
+/** Mirrored history list in a view window (editor keeps `past`/`future` privately). */
+let viewHistory: HistorySnapshot | null = null
+/** Cached snapshot for `useSyncExternalStore` (must be referentially stable between emits). */
+let historySnap: HistorySnapshot = { undo: [], redo: [] }
+
+function infoOf(s: Step): HistoryStepInfo {
+  return { id: s.id, label: s.label, at: s.at, ...(s.location ? { location: s.location } : {}) }
+}
+
+function refreshHistorySnap(): void {
+  historySnap = router && viewHistory
+    ? { undo: viewHistory.undo.map((s) => ({ ...s })), redo: viewHistory.redo.map((s) => ({ ...s })) }
+    : { undo: past.map(infoOf), redo: future.map(infoOf) }
+}
+
 /** True in a pop-out view window (edits go to the editor as intents). */
 export const isViewWindow = (): boolean => router !== null
 
 /** View windows only: takes the editor's project as this store's state (no history, nothing replicated onward). */
-export function mirror(s: { project: Project; filePath: string | null; name: string | null; dirty: boolean; undoLabel: string | null; redoLabel: string | null; ready: boolean }): void {
+export function mirror(s: {
+  project: Project
+  filePath: string | null
+  name: string | null
+  dirty: boolean
+  undoLabel: string | null
+  redoLabel: string | null
+  ready: boolean
+  historyUndo?: HistoryStepInfo[]
+  historyRedo?: HistoryStepInfo[]
+}): void {
+  viewHistory = { undo: s.historyUndo ?? [], redo: s.historyRedo ?? [] }
+  refreshHistorySnap()
   state = { ...state, ...s, revision: state.revision + 1 }
   for (const l of listeners) l()
+}
+
+/** Named undo/redo steps for the History panel and Edit menu (session-only). Stable between emits. */
+export function getHistory(): HistorySnapshot {
+  return historySnap
+}
+
+export function historyStep(stepId: number): HistoryStepInfo | undefined {
+  const h = getHistory()
+  return h.undo.find((s) => s.id === stepId) ?? h.redo.find((s) => s.id === stepId)
+}
+
+/**
+ * Makes `stepId` the tip of the undo stack (document matches the state after that step).
+ * Undoes or redoes every step in between as one jump. Returns false when the id is unknown.
+ */
+export function jumpTo(stepId: number): boolean {
+  if (router) {
+    router.jumpTo?.(stepId)
+    return true
+  }
+  const pastIdx = past.findIndex((s) => s.id === stepId)
+  if (pastIdx >= 0) {
+    while (past.length > pastIdx + 1) move(past, future, (s) => s.inverse)
+    return true
+  }
+  const futureIdx = future.findIndex((s) => s.id === stepId)
+  if (futureIdx >= 0) {
+    const times = future.length - futureIdx
+    for (let i = 0; i < times; i++) move(future, past, (s) => s.patches)
+    return true
+  }
+  return false
 }
 
 const loadListeners = new Set<(project: Project, filePath: string | null) => void>()
@@ -214,14 +288,26 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
   }
   const now = Date.now()
   const last = past.at(-1)
+  const location = opts.location ?? locationProvider?.()
   if (opts.coalesce && last?.key === opts.coalesce && last.scope === opts.scope && (opts.sticky || now - last.at < COALESCE_MS) && !future.length) {
     last.patches = last.patches.concat(patches)
     last.inverse = inverse.concat(last.inverse)
     last.at = now
     last.weight += weigh(patches) + weigh(inverse)
+    if (location) last.location = location
     if (last.id === savedId) last.id = nextId++
   } else {
-    past.push({ id: nextId++, label, patches, inverse, key: opts.coalesce, ...(opts.scope ? { scope: opts.scope } : {}), at: now, weight: weigh(patches) + weigh(inverse) })
+    past.push({
+      id: nextId++,
+      label,
+      patches,
+      inverse,
+      key: opts.coalesce,
+      ...(opts.scope ? { scope: opts.scope } : {}),
+      ...(location ? { location } : {}),
+      at: now,
+      weight: weigh(patches) + weigh(inverse)
+    })
   }
   future = []
   trimHistory()
@@ -302,6 +388,7 @@ export const redo = (): void => (router ? router.redo() : move(future, past, (s)
 export function load(project: Project, filePath: string | null, dirty = false, protection: DomainRecord | null = null): void {
   past = []
   future = []
+  viewHistory = null
   savedId = 0
   looseDirty = dirty
   // Picks a file doesn't have saved yet are the ones it always showed (they follow from its seed).

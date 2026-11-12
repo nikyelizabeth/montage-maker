@@ -61,14 +61,15 @@ test('view prefs: junk gives defaults, size is clamped, list view is one row', (
 test('preservation (UI-3): the per-item filter and length left the card face but stay reachable', () => {
   const dir = 'src/renderer/src/components/'
   const lib = readFileSync(dir + 'MediaLibrary.tsx', 'utf8')
+  const menu = readFileSync(dir + 'mediaLibraryMenu.ts', 'utf8')
   const card = lib.slice(lib.indexOf('const Card = memo'))
   assert.doesNotMatch(card, /<select/, 'no dropdown on the card face')
   assert.doesNotMatch(card, /aria-label="Filter"/)
   // Hover action, right-click menu (batch-aware) and the Detailed view's length box.
   assert.match(card, /aria-label="More actions"/)
-  assert.match(lib, /label: many \? 'Filter for selected…' : 'Filter…'/)
-  assert.match(lib, /patchSelectedMedia\(ids, 'Change filter', \{ filter: f \}\)/)
-  assert.match(lib, /patchSelectedMedia\(ids, 'Change length'/)
+  assert.match(menu, /label: many \? 'Filter for selected…' : 'Filter…'/)
+  assert.match(menu, /patchSelectedMedia\(ids, 'Change filter', \{ filter: f \}\)/)
+  assert.match(menu, /patchSelectedMedia\(ids, 'Change length'/)
   assert.match(card, /durationOverride/)
   // Inspector "Media item" holds both fields for the selection.
   const fields = readFileSync(dir + 'MediaItemFields.tsx', 'utf8')
@@ -82,7 +83,11 @@ test('preservation (UI-3): the per-item filter and length left the card face but
 })
 
 test('preservation (UI-3): hover play, duplicates, randomise, sources and selection are still wired', () => {
-  const lib = readFileSync('src/renderer/src/components/MediaLibrary.tsx', 'utf8')
+  const lib = [
+    readFileSync('src/renderer/src/components/MediaLibrary.tsx', 'utf8'),
+    readFileSync('src/renderer/src/components/mediaLibraryToolbar.tsx', 'utf8'),
+    readFileSync('src/renderer/src/components/mediaLibraryMenu.ts', 'utf8')
+  ].join('\n')
   assert.match(lib, /<Thumb file=\{item\.path\} kind=\{item\.kind\} missing=\{item\.missing\} preview/)
   assert.match(lib, /Remove duplicates…/)
   assert.match(lib, /Randomize/)
@@ -93,17 +98,19 @@ test('preservation (UI-3): hover play, duplicates, randomise, sources and select
 })
 
 test('preservation (UI-4): toolbar groups and the empty state use the real import handlers', () => {
-  const lib = readFileSync('src/renderer/src/components/MediaLibrary.tsx', 'utf8')
+  const main = readFileSync('src/renderer/src/components/MediaLibrary.tsx', 'utf8')
+  const toolbar = readFileSync('src/renderer/src/components/mediaLibraryToolbar.tsx', 'utf8')
+  const lib = main + '\n' + toolbar
   for (const g of ['Import', 'Find', 'Manage']) assert.match(lib, new RegExp(`aria-label="${g}"`))
   // One import path: toolbar and empty state both call addFiles / addFolder, which call the existing picker + onImport.
-  assert.match(lib, /const addFiles = async \(\): Promise<void> => onImport\(await window\.api\.pickFiles\('media'\)\)/)
-  assert.match(lib, /const addFolder = async \(\): Promise<void> => onImport\(await window\.api\.pickFolder\(\), recursive\)/)
+  assert.match(main, /const addFiles = async \(\): Promise<void> => onImport\(await window\.api\.pickFiles\('media'\)\)/)
+  assert.match(main, /const addFolder = async \(\): Promise<void> => onImport\(await window\.api\.pickFolder\(\), recursive\)/)
   assert.equal(lib.split('onClick={addFiles}').length - 1, 2, 'Add files + Import Media')
   assert.equal(lib.split('onClick={addFolder}').length - 1, 2, 'Add folder in both places')
   assert.equal(lib.split('onClick={onFromLibrary}').length - 1, 2, 'From Library in both places')
-  assert.match(lib, /Start with your media/)
-  assert.match(lib, /Import Media/)
+  assert.match(main, /Start with your media/)
+  assert.match(main, /Import Media/)
   // The drop target still imports via onImport and nothing here touches the timeline.
-  assert.match(lib, /onImport\(Array\.from\(e\.dataTransfer\.files\)/)
+  assert.match(main, /onImport\(Array\.from\(e\.dataTransfer\.files\)/)
   assert.doesNotMatch(lib, /addToTimeline|insertClip/)
 })

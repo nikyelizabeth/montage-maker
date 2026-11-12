@@ -86,13 +86,13 @@ test('home page routing: lock, no lock, open automatically, no name yet', () => 
     startRoute({ hasLock: false, hasName: true, autoOpen: false, setupWillAsk: false, ...o })
   assert.equal(r({}), 'home')
   assert.equal(r({ autoOpen: true }), 'app')
-  // With a lock the home page always comes first (open automatically doesn't skip it).
-  assert.equal(r({ hasLock: true }), 'home')
-  assert.equal(r({ hasLock: true, autoOpen: true }), 'home')
+  // With a lock the unlock screen (which already lists the profile tiles) comes first: one picker, never two.
+  assert.equal(r({ hasLock: true }), 'unlock')
+  assert.equal(r({ hasLock: true, autoOpen: true }), 'unlock')
   // Upgraded without a lock: the name first; a locked one is asked after unlocking.
   assert.equal(r({ hasName: false }), 'name')
   assert.equal(r({ hasName: false, autoOpen: true }), 'name')
-  assert.equal(r({ hasName: false, hasLock: true }), 'home')
+  assert.equal(r({ hasName: false, hasLock: true }), 'unlock')
   // A new install goes straight to setup, which asks the name.
   assert.equal(r({ hasName: false, setupWillAsk: true }), 'app')
   assert.equal(tileAction(true), 'unlock')

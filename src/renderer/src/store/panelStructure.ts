@@ -1,9 +1,9 @@
 import { OPS_VERSION } from '../../../shared/oplayer/types'
-import { addButtonState, addPanel, moveButtonState, moveMap, movePanel, panelCount, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel } from '../../../shared/montage/panelStructure'
+import { addButtonState, addPanel, moveButtonState, moveMap, movePanel, panelCount, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel, resetAutoPanelSet } from '../../../shared/montage/panelStructure'
 import { duplicatePanel, duplicateRefusal } from '../../../shared/montage/panelDuplicate'
 import { restackPanel, restackWhy, type Restack } from '../../../shared/montage/panelLook'
 import type { PxRect } from '../../../shared/montage/layouts'
-import { addScenePanel, previewAddRefusal, sceneAddPanelBatch } from '../../../shared/montage/sceneAddPanel'
+import { addScenePanel, autoAddPanelBatch, previewAddRefusal, sceneAddPanelBatch } from '../../../shared/montage/sceneAddPanel'
 import { applyProjectOps } from './ops'
 import { getTimelineView, patchTimelineView } from './timelineView'
 import * as store from './project'
@@ -14,6 +14,15 @@ export type PanelOpResult = { ok: true; message: string } | { ok: false; message
  * Adds / removes a panel as one undo step. In the editor it goes through the operation layer (`panel.add` /
  * `panel.remove`, audited); in a pop-out the same recipe is sent to the editor as an edit intent, like `renamePanel`.
  */
+/** Restore Automatic min/max panel set to defaults and regenerate (one undo step). */
+export function resetAutoPanelSetNow(): PanelOpResult {
+  const p = store.getState().project
+  if (!p.render.autoLayout?.enabled) return { ok: false, message: 'Automatic layout is off.' }
+  if (store.isViewWindow()) store.edit('Reset layout', (d) => void resetAutoPanelSet(d as never))
+  else store.edit('Reset layout', (d) => void resetAutoPanelSet(d as never))
+  return { ok: true, message: 'Restored the default Automatic panel set (1–4). Undo takes it back.' }
+}
+
 export function addPanelNow(): PanelOpResult {
   const p = store.getState().project
   const s = addButtonState(p)
@@ -34,6 +43,29 @@ export type ScenePanelResult = { ok: true; message: string; scene: string; index
  */
 export function addPanelToScene(sceneId: string, rect: PxRect | null): ScenePanelResult {
   const p = store.getState().project
+  // Automatic + free-place Add: reflow via panel.add (stays Automatic). Drawn rects stay Fixed/custom-only.
+  if (p.render.autoLayout?.enabled && rect) {
+    return { ok: false, message: 'Drawing a panel makes a custom layout. Use + Add panel to reflow the automatic layout, or switch to Fixed layout.' }
+  }
+  if (p.render.autoLayout?.enabled && !rect) {
+    const why = previewAddRefusal(p, sceneId)
+    if (why) return { ok: false, message: why }
+    const batch = autoAddPanelBatch()
+    if (store.isViewWindow()) store.edit(batch.label, (d) => void addPanel(d as never))
+    else {
+      const r = applyProjectOps(batch, 'user')
+      if (!r.ok) return { ok: false, message: r.error }
+    }
+    const now = store.getState().project
+    const s = now.arrangement.scenes.find((x) => x.id === sceneId) ?? now.arrangement.scenes[0]
+    const made = s?.panels[s.panels.length - 1]
+    return {
+      ok: true,
+      message: `Added panel ${(made?.index ?? 0) + 1}; automatic layout reflowed. Undo takes it back.`,
+      scene: s?.id ?? sceneId,
+      index: made?.index ?? 0
+    }
+  }
   const why = previewAddRefusal(p, sceneId)
   if (why) return { ok: false, message: why }
   const batch = sceneAddPanelBatch(p, sceneId, rect)

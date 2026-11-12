@@ -1,0 +1,66 @@
+{
+  "version": 3,
+  "media": [
+    {
+      "id": "m0",
+      "path": "C:/lib/golden-v3-0.mp4",
+      "name": "0",
+      "kind": "video",
+      "naturalDuration": 6,
+      "width": 1920,
+      "height": 1080,
+      "durationOverride": null,
+      "filter": "inherit",
+      "panels": []
+    }
+  ],
+  "audio": [],
+  "panels": [],
+  "seed": 3,
+  "render": {
+    "photoDuration": 3,
+    "layout": 1,
+    "resolution": "1920x1080",
+    "fps": 30,
+    "fitMode": "contain",
+    "filterMode": "none"
+  },
+  "arrangement": {
+    "scenes": [
+      {
+        "id": "sc1",
+        "start": 0,
+        "duration": 6,
+        "layout": { "kind": "grid", "cols": 1, "rows": 1 },
+        "panels": [
+          {
+            "id": "p0",
+            "index": 0,
+            "mirrorOf": null,
+            "flip": "none",
+            "offset": 0,
+            "length": 6,
+            "itemCount": 1,
+            "passLength": 6,
+            "clips": [
+              {
+                "id": "c1",
+                "sourceId": "m0",
+                "start": 0,
+                "duration": 6,
+                "hold": 0,
+                "filter": "none"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "duration": 6,
+    "mediaDuration": 6,
+    "audioDuration": 0,
+    "unusedCount": 0,
+    "generatedFrom": "golden-v3",
+    "edited": true
+  }
+}

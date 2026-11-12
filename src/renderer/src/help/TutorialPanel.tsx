@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { HELP_TOPICS, helpTopic, searchHelp, type HelpTopic, type HelpTopicId } from '../../../shared/helpTopics'
+import { screenHelpFor, type HelpScreen } from '../../../shared/screenHelp'
 import { pageTour, tourFor, type TourId, type TourView } from '../../../shared/tours'
+import { Button, IconButton } from '../ui/Button'
+import { useAppOverlay } from '../store/appOverlay'
+
+export type HelpTab = 'screen' | 'guides' | 'shortcuts'
 
 interface Props {
   view: TourView
   mode: 'quick' | 'advanced'
-  /** A topic to show straight away (from an info button's "More in the Tutorial"). */
+  /** Contextual screen for "For this screen" (music arrange/mix/edit, home, …). */
+  screen?: HelpScreen
+  /** A topic to show straight away (from an info button or Ctrl K HELP). */
   initialTopic?: HelpTopicId | null
+  /** Which tab to open (e.g. Shortcuts from ? with no hover target). */
+  initialTab?: HelpTab
   onTour: (id: TourId) => void
   onDemo: () => void
   /** Why the demo can't be opened right now (for example while the project is locked), or null. */
@@ -14,7 +23,14 @@ interface Props {
   onClose: () => void
 }
 
-const VIEW_NAMES: Record<TourView, string> = { montage: 'Montage', library: 'Library', convert: 'Convert', split: 'Split / Trim', jobs: 'Jobs', browser: 'Browser' }
+const VIEW_NAMES: Record<TourView, string> = {
+  montage: 'Montage',
+  library: 'Library',
+  convert: 'Convert',
+  split: 'Split / Trim',
+  jobs: 'Jobs',
+  browser: 'Browser'
+}
 
 function TopicBody({ topic, onTopic, onTour }: { topic: HelpTopic; onTopic: (id: HelpTopicId) => void; onTour: (id: TourId) => void }): React.JSX.Element {
   return (
@@ -22,14 +38,21 @@ function TopicBody({ topic, onTopic, onTour }: { topic: HelpTopic; onTopic: (id:
       <h3 id={`topic-${topic.id}`}>{topic.title}</h3>
       <p className="muted">{topic.summary}</p>
       {topic.tour && (
-        <button className="primary small" title={`Switches to ${VIEW_NAMES[tourFor(topic.tour).view]} if needed and points at the real controls; nothing in your project changes`} onClick={() => onTour(topic.tour!)}>
+        <button
+          type="button"
+          className="primary small"
+          title={`Switches to ${VIEW_NAMES[tourFor(topic.tour).view]} if needed and points at the real controls; nothing in your project changes`}
+          onClick={() => onTour(topic.tour!)}
+        >
           Show me ({tourFor(topic.tour).title} tour)
         </button>
       )}
       {topic.sections.map((s, i) => (
         <section key={i}>
           {s.heading && <h4>{s.heading}</h4>}
-          {s.text?.map((t, j) => <p key={j}>{t}</p>)}
+          {s.text?.map((t, j) => (
+            <p key={j}>{t}</p>
+          ))}
           {s.steps && (
             <ol>
               {s.steps.map((t, j) => (
@@ -52,7 +75,7 @@ function TopicBody({ topic, onTopic, onTour }: { topic: HelpTopic; onTopic: (id:
           {topic.related.map((id, i) => (
             <span key={id}>
               {i > 0 && ', '}
-              <button className="link small" onClick={() => onTopic(id)}>
+              <button type="button" className="link small" onClick={() => onTopic(id)}>
                 {helpTopic(id).title}
               </button>
             </span>
@@ -64,23 +87,42 @@ function TopicBody({ topic, onTopic, onTour }: { topic: HelpTopic; onTopic: (id:
 }
 
 /**
- * The Tutorial: topics for every part of the app, a tour of the page you're on and the demo project.
- * It sits beside the work (nothing is blocked, nothing stops) and keeps its place while open.
+ * Help panel (UQ-5 / NotifyHelpV1): side panel with For this screen, Guides and Shortcuts.
+ * Extends the earlier Tutorial; Esc closes; tours and demo stay available.
  */
-export function TutorialPanel({ view, mode, initialTopic = null, onTour, onDemo, demoBlocked, onClose }: Props): React.JSX.Element {
+export function TutorialPanel({
+  view,
+  mode,
+  screen,
+  initialTopic = null,
+  initialTab = 'screen',
+  onTour,
+  onDemo,
+  demoBlocked,
+  onClose
+}: Props): React.JSX.Element {
+  useAppOverlay()
   const [query, setQuery] = useState('')
   const [topic, setTopic] = useState<HelpTopicId | null>(initialTopic)
+  const [tab, setTab] = useState<HelpTab>(initialTopic ? 'guides' : initialTab)
   const panel = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const tour = pageTour(view, mode)
+  const helpScreen = screen ?? view
+  const contextual = useMemo(() => screenHelpFor(helpScreen, mode), [helpScreen, mode])
   const results = useMemo(() => {
     const found = searchHelp(query)
-    // With no search, this page's topics come first.
     if (query.trim()) return found
     return [...found.filter((t) => t.view === view), ...found.filter((t) => t.view !== view)]
   }, [query, view])
 
-  useEffect(() => setTopic(initialTopic), [initialTopic])
+  useEffect(() => {
+    setTopic(initialTopic)
+    if (initialTopic) setTab('guides')
+  }, [initialTopic])
+  useEffect(() => {
+    if (initialTab && !initialTopic) setTab(initialTab)
+  }, [initialTab, initialTopic])
   useEffect(() => {
     if (!topic) search.current?.focus({ preventScroll: true })
     else panel.current?.querySelector<HTMLElement>('.tutorial-body')?.scrollTo({ top: 0 })
@@ -89,9 +131,10 @@ export function TutorialPanel({ view, mode, initialTopic = null, onTour, onDemo,
   return (
     <aside
       ref={panel}
-      className="tutorial-panel"
+      className="tutorial-panel help-panel"
       role="complementary"
-      aria-label="Tutorial"
+      aria-label="Help"
+      data-testid="help-panel"
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()
@@ -100,73 +143,142 @@ export function TutorialPanel({ view, mode, initialTopic = null, onTour, onDemo,
       }}
     >
       <header className="tutorial-head">
-        <h2>Tutorial</h2>
+        <h2>Help</h2>
         <span className="spacer" />
-        <button className="icon-btn" aria-label="Close the Tutorial" title="Close the Tutorial (Esc). Your work and jobs are not affected." onClick={onClose}>
+        <IconButton label="Close Help" title="Close Help (Esc). Your work and jobs are not affected." onClick={onClose}>
           ✕
-        </button>
+        </IconButton>
       </header>
+      <div className="help-tabs" role="tablist" aria-label="Help sections">
+        {(
+          [
+            ['screen', 'For this screen'],
+            ['guides', 'Guides'],
+            ['shortcuts', 'Shortcuts']
+          ] as const
+        ).map(([id, label]) => (
+          <Button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? 'active' : undefined}
+            data-testid={`help-tab-${id}`}
+            onClick={() => {
+              setTab(id)
+              setTopic(null)
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
       <div className="tutorial-body">
-        {topic ? (
-          <>
-            <button className="link small" onClick={() => setTopic(null)}>
-              ← All topics
-            </button>
-            <TopicBody topic={helpTopic(topic)} onTopic={setTopic} onTour={onTour} />
-          </>
-        ) : (
-          <>
-            <div className="tutorial-page">
-              <h3>This page: {view === 'montage' ? `Montage (${mode === 'quick' ? 'Quick' : 'Advanced'} Mode)` : VIEW_NAMES[view]}</h3>
-              <div className="row wrap">
-                <button className="primary" title="Points at the real controls one at a time. Next, Back and Esc work from the keyboard; nothing in your project changes." onClick={() => onTour(tour.id)}>
-                  Tour this page
-                </button>
-                <button
-                  disabled={!!demoBlocked}
-                  title={
-                    demoBlocked ??
-                    'Opens a separate, unsaved practice project with generated sample clips and music. You are asked about unsaved changes first; your project file is never overwritten.'
-                  }
-                  onClick={onDemo}
-                >
-                  Open the demo project
-                </button>
-              </div>
-              <p className="muted small">
-                Point at any control, or reach it with Tab, for a short explanation (Settings → Preferences → Tooltips). The ⓘ buttons explain more and stay open when clicked.
-              </p>
-            </div>
-            <label className="field tutorial-search">
-              <span className="sr-only">Search the Tutorial</span>
-              <input
-                ref={search}
-                type="search"
-                placeholder="Search the Tutorial"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && results[0]) setTopic(results[0].id)
-                  if (e.key === 'Escape' && query) {
-                    e.stopPropagation()
-                    setQuery('')
-                  }
-                }}
-              />
-            </label>
-            <ul className="tutorial-list" aria-label="Topics">
-              {results.map((t) => (
-                <li key={t.id}>
-                  <button onClick={() => setTopic(t.id)}>
-                    <strong>{t.title}</strong>
-                    <span className="muted small">{t.summary}</span>
-                  </button>
+        {tab === 'screen' && !topic && (
+          <div className="tutorial-page help-screen" data-testid="help-for-screen">
+            <h3>{contextual.heading}</h3>
+            <ul className="help-screen-list">
+              {contextual.items.map((item) => (
+                <li key={item.title}>
+                  <strong>{item.title}</strong>
+                  <span className="muted small">{item.body}</span>
                 </li>
               ))}
-              {!results.length && <li className="muted">Nothing found for “{query}”.</li>}
             </ul>
-            <p className="muted small">{HELP_TOPICS.length} topics.</p>
+            <div className="row wrap" style={{ marginTop: 10 }}>
+              <Button
+                kind="primary"
+                className="primary"
+                title="Points at the real controls one at a time. Next, Back and Esc work from the keyboard; nothing in your project changes."
+                onClick={() => onTour(tour.id)}
+              >
+                Show me
+              </Button>
+              <Button
+                disabled={!!demoBlocked}
+                title={
+                  demoBlocked ??
+                  'Opens a separate, unsaved practice project with generated sample clips and music. You are asked about unsaved changes first; your project file is never overwritten.'
+                }
+                onClick={onDemo}
+              >
+                Open the demo project
+              </Button>
+            </div>
+            <h4 className="help-shortcuts-heading">Shortcuts here</h4>
+            <dl className="help-shortcut-grid">
+              {contextual.shortcuts.map((s) => (
+                <div key={s.keys + s.label} className="help-shortcut-row">
+                  <dt>
+                    <kbd>{s.keys}</kbd>
+                  </dt>
+                  <dd>{s.label}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+        {tab === 'guides' && (
+          <>
+            {topic ? (
+              <>
+                <button type="button" className="link small" onClick={() => setTopic(null)}>
+                  ← All topics
+                </button>
+                <TopicBody topic={helpTopic(topic)} onTopic={setTopic} onTour={onTour} />
+              </>
+            ) : (
+              <>
+                <label className="field tutorial-search">
+                  <span className="sr-only">Ask or search help</span>
+                  <input
+                    ref={search}
+                    type="search"
+                    placeholder="Ask or search help… e.g. 'how do I export?'"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && results[0]) setTopic(results[0].id)
+                      if (e.key === 'Escape' && query) {
+                        e.stopPropagation()
+                        setQuery('')
+                      }
+                    }}
+                  />
+                </label>
+                <ul className="tutorial-list" aria-label="Guides">
+                  {results.map((t) => (
+                    <li key={t.id}>
+                      <button type="button" onClick={() => setTopic(t.id)}>
+                        <strong>{t.title}</strong>
+                        <span className="muted small">{t.summary}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {!results.length && <li className="muted">Nothing found for “{query}”.</li>}
+                </ul>
+                <p className="muted small">{HELP_TOPICS.length} topics · also searchable in Ctrl K under HELP.</p>
+              </>
+            )}
           </>
+        )}
+        {tab === 'shortcuts' && (
+          <div className="help-screen" data-testid="help-shortcuts-tab">
+            <h3>Shortcuts · {contextual.heading}</h3>
+            <p className="muted small">These keys apply on this screen. Full list: Help → Keyboard shortcuts.</p>
+            <dl className="help-shortcut-grid">
+              {contextual.shortcuts.map((s) => (
+                <div key={s.keys + s.label} className="help-shortcut-row">
+                  <dt>
+                    <kbd>{s.keys}</kbd>
+                  </dt>
+                  <dd>{s.label}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="muted small" style={{ marginTop: 12 }}>
+              Point at a control and press F1 or ? for what&apos;s this. Esc closes Help.
+            </p>
+          </div>
         )}
       </div>
     </aside>

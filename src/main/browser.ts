@@ -5,12 +5,19 @@
  * The renderer draws the toolbar and sends the rectangle the page should fill; this file owns tabs, navigation
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
-import { app, clipboard, Menu, session as electronSession, shell, WebContentsView, type BrowserWindow, type MenuItemConstructorOptions, type Session } from 'electron'
+import { app, clipboard, dialog, session as electronSession, shell, WebContentsView, type BrowserWindow, type Session } from 'electron'
+import {
+  applyBrowserSessionIdentity,
+  browserPageIdentityScript,
+  buildBrowserChromeIdentity
+} from './browserIdentity'
 import { buildMenu, entryLabel, menuMediaKind, type BrowserMenuEvent, type MenuId } from '../shared/browserMenu'
 import { logSecurityEvent } from './security'
 import { isGuestRole } from './profileContext'
 import { randomUUID } from 'node:crypto'
-import { remoteThumb } from './pageThumb'
+import { remoteThumb, type ThumbResult } from './pageThumb'
+import { fetchAndSealHomeFavicon, readHomeFaviconDataUrl, storeHomeBookmarkImageFromFile } from './homeFavicon'
+import { libraryDir } from './library/service'
 import {
   addBlocked,
   addBookmark,
@@ -91,12 +98,14 @@ import {
   classifyResponse,
   cleanMediaUrl,
   contentTypeFromHeaders,
+  describeMedia,
   itemFromAddress,
   kindOfAddress,
   mergeMedia,
   MAX_THUMBS,
   MAX_THUMB_CHARS,
   parseScan,
+  planThumbs,
   scanPosters,
   SCAN_SCRIPT,
   sizeFromHeaders,
@@ -104,12 +113,18 @@ import {
   type MediaSelection
 } from '../shared/pageMedia'
 import { EXTRACT_NOTICE } from '../shared/extract'
-import { testHooksOn } from '../shared/testHooks'
+import { testHooksOn, testWindowMode } from '../shared/testHooks'
 import { guardedHandle, registry, sendTo } from './ipcGuard'
 import { readStore, removeStore, storeAvailability, updateStore } from './passwords'
 import { readAppJson, writeAppJson } from './storage'
 import { browserHostTitle } from '../shared/browserTitle'
 import { browserWindowPlace, openBrowserWindow } from './workspaceWindows'
+import { clearAllBrowserChromeOverlays, clearBrowserChromeOverlay, runBrowserChromeOverlay } from './browserChromeOverlay'
+import {
+  BROWSER_OVERLAY_KINDS,
+  type OverlayMenuItem,
+  type OverlayRequest
+} from '../shared/browserOverlay'
 
 export interface BrowserHooks {
   /** The window that shows the main Browser: its pop-out when detached, else the editor. */
@@ -151,9 +166,11 @@ interface Tab {
   /** The last answered "Not now", so the same sign-in is not offered again at once. */
   dismissed: string
   /** Media on this page (D6): what the last scan found, what the network showed, and a counter that cancels stale scans. Main memory only. */
-  media: { scan: MediaItem[]; net: MediaItem[]; rev: number; gen: number; scanning: boolean }
+  media: { scan: MediaItem[]; net: MediaItem[]; rev: number; gen: number; scanning: boolean; page: number; thumbs: Map<string, ThumbResult>; fetching: Set<string> }
   /** Opened in a Private Browsing window: own in-memory session, never recorded in history, no password saving. */
   private: boolean
+  /** Favicon URLs from the page (for Home bookmark tiles); cleared on navigation. */
+  faviconUrls: string[]
 }
 
 let hooks: BrowserHooks | null = null
@@ -328,8 +345,14 @@ function browserSession(priv = false): Session {
       tab.media.net = addNetwork(tab.media.net, item)
       mediaChanged(tab)
     })
-    // Look like a normal browser: no "Electron" or app token (some sites refuse to sign in to an embedded app).
-    ses.setUserAgent(ses.getUserAgent().replace(/\sElectron\/\S+/, '').replace(new RegExp(`\\s${app.getName().replace(/[^\w.-]/g, '')}\\/\\S+`, 'i'), ''))
+    // Normal desktop Chrome identity for this session only (app windows keep Electron's UA).
+    applyBrowserSessionIdentity(
+      ses,
+      buildBrowserChromeIdentity({
+        chromeVersion: process.versions.chrome,
+        languages: app.getPreferredSystemLanguages()
+      })
+    )
   }
   return ses
 }
@@ -421,6 +444,9 @@ function push(): void {
   retitle()
 }
 
+/** Host window ids that already received a one-shot drag-region refresh after a live page attach. */
+const dragRegionRefreshed = new Set<number>()
+
 /** Places each window's active page over the area that window's renderer reported; every other tab and a locked Browser are hidden. */
 function layout(): void {
   for (const t of tabs.values()) {
@@ -431,6 +457,34 @@ function layout(): void {
     const live = !!win && !!g?.shown && !locked && isActiveTab(t.id) && !!t.url && t.error === null
     if (live && g) t.view.setBounds({ x: Math.round(g.rect.x * zoom), y: Math.round(g.rect.y * zoom), width: Math.max(0, Math.round(g.rect.width * zoom)), height: Math.max(0, Math.round(g.rect.height * zoom)) })
     t.view.setVisible(live)
+    if (!live) {
+      if (dragRegionRefreshed.delete(winId) && win && !win.isDestroyed() && typeof win.setTitleBarOverlay === 'function') {
+        try {
+          win.setTitleBarOverlay({ color: '#00000000', symbolColor: '#ffffff', height: 28 })
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    // WebContentsView can leave a stale -webkit-app-region drag map that swallows real clicks on the
+    // integrated title bar (CDP clicks still work). One nudge per live attach republishes regions.
+    if (live && win && !win.isDestroyed() && !dragRegionRefreshed.has(winId)) {
+      dragRegionRefreshed.add(winId)
+      try {
+        // Nudge bounds + re-apply titleBarOverlay so Chromium rebuilds the caption/drag hit map after WebContentsView attach.
+        const b = win.getBounds()
+        win.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height + 1 })
+        win.setBounds(b)
+        if (typeof win.setTitleBarOverlay === 'function') {
+          // Drop overlay height to 0 while a page view is live: with WebContentsView, the overlay's
+          // full-width caption hit-test plus any drag region swallows real clicks on the chrome.
+          // Caption buttons return when the page is hidden (layout clears dragRegionRefreshed).
+          win.setTitleBarOverlay({ color: '#00000000', symbolColor: '#ffffff', height: 0 })
+        }
+      } catch {
+        /* ignore */
+      }
+    }
   }
 }
 
@@ -450,7 +504,7 @@ function openTab(url: string, activate = true, winId = MAIN_WINDOW): Tab | null 
       session: browserSession(isPrivateWin(winId))
     }
   })
-  const tab: Tab = { private: isPrivateWin(winId), id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false } }
+  const tab: Tab = { private: isPrivateWin(winId), id: nextId++, view, url: '', title: '', loading: false, error: null, blocked: [], denied: [], lastGesture: -GESTURE_QUIET, nextBlocked: 1, logins: [], loginKey: '', probing: false, again: false, typed: null, submitAt: 0, pending: null, dismissed: '', media: { scan: [], net: [], rev: 0, gen: 0, scanning: false, page: 0, thumbs: new Map(), fetching: new Set() }, faviconUrls: [] }
   tabs.set(tab.id, tab)
   wins = addTab(wins, winId, tab.id, activate)
   win.contentView.addChildView(view)
@@ -472,6 +526,16 @@ function wire(tab: Tab): void {
     tab.title = wc.getTitle() || tab.title
     push()
   }
+  // Keep navigator.webdriver / userAgentData aligned with the session Chrome identity (Browser tabs only).
+  const paintIdentity = (): void => {
+    if (wc.isDestroyed()) return
+    const identity = buildBrowserChromeIdentity({
+      chromeVersion: process.versions.chrome,
+      languages: app.getPreferredSystemLanguages()
+    })
+    void wc.executeJavaScript(browserPageIdentityScript(identity), true).catch(() => {})
+  }
+  wc.on('dom-ready', paintIdentity)
   wc.on('did-start-loading', () => {
     tab.loading = true
     tab.error = null
@@ -499,9 +563,13 @@ function wire(tab: Tab): void {
   wc.on('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isSameDocument) {
       clearMedia(tab)
+      tab.faviconUrls = []
       navigatingAway(tab)
       void probe(tab)
     }
+  })
+  wc.on('page-favicon-updated', (_e, favicons) => {
+    tab.faviconUrls = (Array.isArray(favicons) ? favicons : []).filter((u) => typeof u === 'string' && /^https?:/i.test(u)).slice(0, 4)
   })
   wc.on('page-title-updated', (_e, title) => {
     tab.title = title.slice(0, 200)
@@ -671,6 +739,8 @@ function forgetPrivate(id: number): void {
 /** The user (or the lock) closed an extra window: the pages in it close with it, like any browser. */
 function windowClosed(id: number): void {
   if (!extraHosts.has(id) && !wins.some((w) => w.id === id)) return
+  const host = extraHosts.get(id)
+  if (host && !host.isDestroyed()) clearBrowserChromeOverlay(host.id)
   extraHosts.delete(id)
   for (const t of tabsOf(id)) closeTab(t.id)
   geometry.delete(id)
@@ -770,6 +840,7 @@ let reopen = false
 
 /** Destroys every page now (lock, shutdown): nothing keeps playing, loading or holding page memory. */
 export function closeBrowserViews(): void {
+  clearAllBrowserChromeOverlays()
   mediaWins.clear()
   bulkClose = true
   try {
@@ -930,6 +1001,9 @@ function mediaChanged(tab: Tab): void {
 /** A new page in the tab: its old list, and any scan still running for the old page, are discarded. */
 function clearMedia(tab: Tab): void {
   tab.media.gen++
+  tab.media.page++
+  tab.media.thumbs.clear()
+  tab.media.fetching.clear()
   tab.media.scan = []
   tab.media.net = []
   tab.media.scanning = false
@@ -939,30 +1013,41 @@ function clearMedia(tab: Tab): void {
 // --- Thumbnails the page could not draw itself ---------------------------------------------------------------------------
 // A page script cannot read the pixels of a cross-origin picture (the canvas is tainted), of a lazy picture that has not loaded,
 // or of a video poster. Those are fetched by the main process through the tab's own session (so a private tab's picture loads
-// in the private session, with that session's request guard), shrunk to 96 px and kept as a small JPEG in main memory with the
-// rest of the list. Nothing is written to disk. Only PNG and JPEG are decoded here (see `main/pageThumb.ts`).
+// in the private session, with that session's request guard), decoded in a sandboxed helper (PNG/JPEG/WebP/AVIF/GIF/BMP/SVG),
+// shrunk to 96 px and kept as a small JPEG in main memory with the rest of the list. Nothing is written to disk.
+// Videos without a poster keep the neutral list placeholder (no network fetch of the video for a preview).
 
 const THUMB_PARALLEL = 3
 
-/** Gives the picture-less items of a scan a thumbnail, biggest first, a few at a time; stale work (a newer scan, a lock) is dropped. */
-async function fillThumbs(tab: Tab, found: MediaItem[], posters: Record<string, string>, gen: number): Promise<void> {
-  const have = new Set(found.filter((m) => m.thumb).map((m) => m.thumb)).size
-  const wanted = found
-    .filter((m) => !m.thumb && !m.small && (m.kind === 'image' || m.kind === 'gif' || (m.kind === 'video' && posters[m.id])) && m.certainty !== 'unsupported')
-    .sort((a, b) => (b.width ?? 0) * (b.height ?? 0) - (a.width ?? 0) * (a.height ?? 0))
-    .slice(0, Math.max(0, MAX_THUMBS - have))
-  if (!wanted.length) return
+/** An item with a fetched result applied: its picture + signature format, or the reason it has none. */
+const withThumb = (x: MediaItem, r: ThumbResult): MediaItem => {
+  if (!('thumb' in r)) return { ...x, noThumb: r.why }
+  // Video list label stays the container (MP4/…), never the poster’s picture type (PNG/JPEG/…).
+  if (x.kind === 'video' || x.kind === 'stream') return { ...x, thumb: r.thumb, noThumb: undefined }
+  return { ...x, thumb: r.thumb, format: r.format, noThumb: undefined }
+}
+
+/**
+ * Gives the picture-less items of a scan a thumbnail, biggest first, a few at a time. Results are kept per page (`media.thumbs`),
+ * so a rescan of the same page (the page loading more, the sidebar opening, "Scan again") neither drops a fetch in progress
+ * nor fetches again; only a new page or a lock makes the work stale. (Before, every rescan bumped the scan counter the fetches
+ * checked, so on a busy page that keeps loading most fetches were thrown away and the items stayed without a preview.)
+ */
+async function fillThumbs(tab: Tab, wanted: MediaItem[], posters: Record<string, string>, page: number): Promise<void> {
+  const queue = wanted.filter((m) => !tab.media.fetching.has(m.id) && !tab.media.thumbs.has(m.id))
+  if (!queue.length) return
+  for (const m of queue) tab.media.fetching.add(m.id)
   const ses = browserSession(tab.private)
-  const queue = [...wanted]
+  const stale = (): boolean => tab.media.page !== page || locked || tab.view.webContents.isDestroyed()
   const worker = async (): Promise<void> => {
     for (let m = queue.shift(); m; m = queue.shift()) {
-      const stale = (): boolean => tab.media.gen !== gen || locked || tab.view.webContents.isDestroyed()
       if (stale()) return
-      const thumb = await remoteThumb(ses, posters[m.id] ?? m.url, tab.url, MAX_THUMB_CHARS)
+      const r = await remoteThumb(ses, posters[m.id] ?? m.url, tab.url, MAX_THUMB_CHARS)
       if (stale()) return
-      if (!thumb) continue
       const same = m.id
-      tab.media.scan = tab.media.scan.map((x) => (x.id === same ? { ...x, thumb } : x))
+      tab.media.fetching.delete(same)
+      tab.media.thumbs.set(same, r)
+      tab.media.scan = tab.media.scan.map((x) => (x.id === same ? withThumb(x, r) : x))
       mediaChanged(tab)
     }
   }
@@ -991,13 +1076,21 @@ async function scanMedia(tab: Tab): Promise<void> {
     found = []
   }
   if (tab.media.gen !== gen || locked || wc.isDestroyed() || wc.getURL() !== url) return
-  // A rescan of the same page keeps the pictures already drawn (they are not fetched again).
+  // A rescan of the same page keeps the pictures already drawn and the fetch results (they are not fetched again).
   const drawn = new Map(tab.media.scan.filter((x) => x.thumb).map((x) => [x.id, x.thumb]))
-  found = found.map((x) => (!x.thumb && drawn.has(x.id) ? { ...x, thumb: drawn.get(x.id)! } : x))
-  tab.media.scan = found
+  found = found.map((x) => {
+    if (x.thumb) return x
+    if (drawn.has(x.id)) return { ...x, thumb: drawn.get(x.id)! }
+    const r = tab.media.thumbs.get(x.id)
+    return r ? withThumb(x, r) : x
+  })
+  // Items whose fetch already failed keep their reason and are not planned again.
+  const plan = planThumbs(found.filter((x) => !x.noThumb), posters)
+  const planned = new Map(plan.items.map((x) => [x.id, x]))
+  tab.media.scan = found.map((x) => planned.get(x.id) ?? x)
   tab.media.scanning = false
   mediaChanged(tab)
-  void fillThumbs(tab, found, posters, gen).catch(() => {})
+  void fillThumbs(tab, plan.wanted, posters, tab.media.page).catch(() => {})
 }
 
 /** The merged list for the sidebar (with thumbnails). Empty while locked. */
@@ -1077,12 +1170,19 @@ function showMenu(tab: Tab, params: Electron.ContextMenuParams): void {
     canPaste: params.editFlags.canPaste
   })
   if (!entries.length) return
-  const template: MenuItemConstructorOptions[] = []
+  // Shared `.menu` overlay (same look as app menus); never native OS menu (UX-browser-window-menus-match-app).
+  const items: OverlayMenuItem[] = []
   for (const e of entries) {
-    if (e.sepBefore) template.push({ type: 'separator' })
-    template.push({ label: entryLabel(e), enabled: e.enabled, click: () => void chooseMenu(tab, e.id, click) })
+    if (e.sepBefore) items.push({ id: `sep-${items.length}`, label: '', separator: true })
+    items.push({ id: e.id, label: entryLabel(e), enabled: e.enabled })
   }
-  Menu.buildFromTemplate(template).popup({ window: host })
+  const g = geometry.get(winIdOf(tab.id))
+  const x = (g?.rect.x ?? 0) + params.x
+  const y = (g?.rect.y ?? 0) + params.y
+  void runBrowserChromeOverlay(host, { action: 'menu', kind: 'context-menu', x, y, items }).then((r) => {
+    if (!r.ok || !('id' in r) || !r.id) return
+    void chooseMenu(tab, r.id as MenuId, click)
+  })
 }
 
 /** The list entry for the clicked media: the page's own, or a new one for the clicked address (null when it cannot be fetched). */
@@ -1132,7 +1232,18 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
       void mediaHandler(sel).then((r) => say(r.ok ? 'Download started. Progress is in the Jobs tab.' : (r.error ?? 'The download could not be started.')))
       return
     }
-    sendMenu(tab, { type: 'media', mode, tabId: tab.id, ids: [item.id], title: item.title, needsNotice: !d.prefs.extractNotice, kinds: [item.kind], size: item.size, duration: item.duration })
+    sendMenu(tab, {
+      type: 'media',
+      mode,
+      tabId: tab.id,
+      ids: [item.id],
+      title: item.title,
+      needsNotice: !d.prefs.extractNotice,
+      kinds: [item.kind],
+      size: item.size,
+      duration: item.duration,
+      detail: describeMedia(item)
+    })
   }
   switch (id) {
     case 'back':
@@ -1192,6 +1303,25 @@ async function chooseMenu(tab: Tab, id: MenuId, click: MenuClick): Promise<void>
     case 'page:bm-list':
       if (page.ok) bookmark(page.url, tab.title || page.url, id === 'page:bm-bar')
       break
+    case 'link:add-home':
+    case 'page:add-home': {
+      const r = id === 'link:add-home' ? link : page
+      if (!r.ok) break
+      const title = id === 'link:add-home' ? click.linkText || r.url : tab.title || r.url
+      const existing = findBookmark(d.bookmarks, r.url)
+      let bmId = existing?.id
+      if (!existing) {
+        bmId = randomUUID()
+        d.bookmarks = addBookmark(d.bookmarks, { id: bmId, title, url: r.url, showOnBar: false }, d.folders)
+        touch()
+        push()
+      }
+      const favicons = id === 'page:add-home' ? tab.faviconUrls : []
+      const faviconKey = (await fetchAndSealHomeFavicon(browserSession(tab.private), r.url, favicons)) ?? undefined
+      sendMenu(tab, { type: 'add-home', tile: { id: bmId!, url: r.url, title: existing?.title || title, faviconKey } })
+      say('Added to Home.')
+      break
+    }
     case 'media:newtab':
       if (src.ok) opened(src.url)
       break
@@ -1340,30 +1470,93 @@ export async function shutBrowser(): Promise<void> {
 // --- IPC -------------------------------------------------------------------------------------------------------------
 
 const tabFor = (id: unknown): Tab | undefined => (typeof id === 'number' ? tabs.get(id) : undefined)
+
+/**
+ * Actions on saved Browser data only (Settings > Security > Browser): privacy and lock preferences, saved passwords,
+ * signed-in sites, clearing. They need no page, so they do not start the Browser's tabs. Every one is still refused while the
+ * Browser is locked (`act` checks `locked` first; only 'unlock' and 'lock' pass).
+ */
+const DATA_ACTIONS: ReadonlySet<string> = new Set(['prefsGet', 'prefs', 'pwState', 'pwReveal', 'pwReset', 'pwCopy', 'pwDelete', 'pwEdit', 'pwNeverRemove', 'pwDeleteAll', 'signins', 'signOutSite', 'clearHistory', 'clearSiteData'])
 const str = (v: unknown, max = 2048): string => String(v ?? '').slice(0, max)
 
 /** `win` is the Browser window the request came from (the main one for the editor's "New Browser window" menu item). */
+/** History list and open (per profile; private visits are never in it). Delete/clear stay in `act`, next to their private-window refusal. */
+function actHistory(action: string, p: Record<string, unknown>, win: number, d: BrowserData): unknown {
+  if (action === 'historyOpen') {
+    // Opens an entry in the window that asked (a private window opens it privately; nothing is recorded there).
+    const r = checkUrl(str(p['url']))
+    if (!r.ok) return r
+    const tab = openTab(r.url, true, win)
+    return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
+  }
+  if (action === 'historyList') {
+    // A private window shows no history at all (it keeps none, and does not open the normal profile's list).
+    if (isPrivateWin(win)) return { ok: true, entries: [], keep: false, private: true }
+    d.history = pruneHistory(d.history, d.prefs.historyDays, Date.now())
+    return { ok: true, entries: searchHistory(d.history, str(p['query'], 200)).slice(0, MAX_HISTORY), keep: d.prefs.saveHistory }
+  }
+  return { ok: false, error: 'Unknown history action.' }
+}
+
+/** `to`: a window id, 'new' (with `x`/`y` where a dragged tab was let go), or 'here' (a tab dropped on this window's strip). */
+function actMoveTab(p: Record<string, unknown>, win: number): unknown {
+  const id = p['id']
+  if (typeof id !== 'number') return { ok: false, error: 'That tab is not open.' }
+  const to = p['to']
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
+  const x = num(p['x'])
+  const y = num(p['y'])
+  if (to === 'new') return moveTabTo(id, 'new', x !== null && y !== null ? { x, y } : null)
+  const dest = to === 'here' ? win : typeof to === 'number' ? to : null
+  if (dest === null || !wins.some((w) => w.id === dest)) return { ok: false, error: 'That Browser window is not open.' }
+  return moveTabTo(id, dest)
+}
+
+// Still of the active tab for the DOM overlay path (menus/dialogs hide the WebContentsView).
+async function captureActiveStill(win: number): Promise<unknown> {
+  const id = activeOf(wins, win)
+  const tab = id != null ? tabs.get(id) : undefined
+  if (!tab || !tab.url || tab.error || tab.view.webContents.isDestroyed()) {
+    return { ok: false, error: 'No live page to capture.' }
+  }
+  try {
+    const img = await tab.view.webContents.capturePage()
+    const png = img.toPNG()
+    if (!png.length) return { ok: false, error: 'Empty page capture.' }
+    return { ok: true, dataUrl: `data:image/png;base64,${png.toString('base64')}` }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Page capture failed.' }
+  }
+}
+
+async function actTestMenu(p: Record<string, unknown>, win: number): Promise<unknown> {
+  if (!testHooksOn(process.env, app.isPackaged)) return { ok: false, error: 'Not available.' }
+  const tab = tabFor(p['tabId']) ?? tabs.get(activeOf(wins, win) ?? -1)
+  if (!tab) return { ok: false, error: 'No tab.' }
+  const click: MenuClick = {
+    pageUrl: str(p['pageUrl'] ?? tab.view.webContents.getURL()),
+    linkUrl: str(p['linkUrl']),
+    linkText: str(p['linkText'], 200),
+    srcUrl: str(p['srcUrl']),
+    mediaType: str(p['mediaType'], 20)
+  }
+  await chooseMenu(tab, str(p['id'], 40) as MenuId, click)
+  return { ok: true }
+}
+
 async function act(action: string, p: Record<string, unknown>, win: number): Promise<unknown> {
   if (action === 'unlock') return unlockBrowser(p['auth'])
   if (action === 'lock') return lockBrowser()
   if (locked) return { ok: false, error: 'The Browser is locked.' }
   const d = await load()
   switch (action) {
-    // Test hook (a): runs the same menu action function with a synthetic click target. Absent in packaged builds / without MM_TEST_HOOKS=1.
-    case 'testMenu': {
-      if (!testHooksOn(process.env, app.isPackaged)) return { ok: false, error: 'Not available.' }
-      const tab = tabFor(p['tabId']) ?? tabs.get(activeOf(wins, win) ?? -1)
-      if (!tab) return { ok: false, error: 'No tab.' }
-      const click: MenuClick = {
-        pageUrl: str(p['pageUrl'] ?? tab.view.webContents.getURL()),
-        linkUrl: str(p['linkUrl']),
-        linkText: str(p['linkText'], 200),
-        srcUrl: str(p['srcUrl']),
-        mediaType: str(p['mediaType'], 20)
-      }
-      await chooseMenu(tab, str(p['id'], 40) as MenuId, click)
-      return { ok: true }
+    // Park helper: still of the active tab for the DOM overlay path (menus/dialogs hide the WebContentsView).
+    case 'captureStill': {
+      return captureActiveStill(win)
     }
+    // Test hook (a): runs the same menu action function with a synthetic click target. Absent in packaged builds / without MM_TEST_HOOKS=1.
+    case 'testMenu':
+      return actTestMenu(p, win)
     case 'open': {
       const typed = str(p['text'])
       const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
@@ -1379,23 +1572,24 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       return newWindow(r.url)
     }
     // Private Browsing: a window with its own in-memory session. The toggle opens one from a normal window and closes (wipes) it from a private one.
-    case 'newPrivateWindow':
-      return newWindow(d.prefs.homepage, { private: true })
+    case 'newPrivateWindow': {
+      // Optional `text`: a bookmark's address opens in the new private window (default: the homepage).
+      const typed = str(p['text'])
+      const r = typed ? fromTyped(typed, d.prefs) : { ok: true as const, url: d.prefs.homepage }
+      if (!r.ok) return r
+      return newWindow(r.url, { private: true })
+    }
     case 'togglePrivate': {
       if (!isPrivateWin(win)) return newWindow(d.prefs.homepage, { private: true })
       for (const t of tabsOf(win)) closeTab(t.id)
       const main = hostOf(MAIN_WINDOW)
-      if (main && !main.isDestroyed()) main.focus()
+      // Under test background/hidden mode, BrowserWindow.focus is a no-op (installed in index.ts).
+      if (main && !main.isDestroyed() && testWindowMode(process.env, app.isPackaged) !== 'hidden') main.focus()
       return { ok: true }
     }
-    // History (per profile; private visits are never in it). Entries are told apart by address and time.
-    case 'historyList': {
-      // A private window shows no history at all (it keeps none, and does not open the normal profile's list).
-      if (isPrivateWin(win)) return { ok: true, entries: [], keep: false, private: true }
-      const now = Date.now()
-      d.history = pruneHistory(d.history, d.prefs.historyDays, now)
-      return { ok: true, entries: searchHistory(d.history, str(p['query'], 200)).slice(0, MAX_HISTORY), keep: d.prefs.saveHistory }
-    }
+    case 'historyList':
+    case 'historyOpen':
+      return actHistory(action, p, win, d)
     case 'historyDelete': {
       if (isPrivateWin(win)) return { ok: false, error: 'Not available in a private window.' }
       d.history = removeHistoryEntry(d.history, str(p['url']), typeof p['at'] === 'number' ? p['at'] : -1)
@@ -1412,26 +1606,8 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       push()
       return { ok: true }
     }
-    case 'historyOpen': {
-      // Opens an entry in the window that asked (a private window opens it privately; nothing is recorded there).
-      const r = checkUrl(str(p['url']))
-      if (!r.ok) return r
-      const tab = openTab(r.url, true, win)
-      return tab ? { ok: true } : { ok: false, error: tabRefusal(wins, win) ?? 'The tab could not be opened.' }
-    }
-    // `to`: a window id, 'new' (with `x`/`y` where a dragged tab was let go), or 'here' (a tab dropped on this window's strip).
-    case 'moveTab': {
-      const id = p['id']
-      if (typeof id !== 'number') return { ok: false, error: 'That tab is not open.' }
-      const to = p['to']
-      const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
-      const x = num(p['x'])
-      const y = num(p['y'])
-      if (to === 'new') return moveTabTo(id, 'new', x !== null && y !== null ? { x, y } : null)
-      const dest = to === 'here' ? win : typeof to === 'number' ? to : null
-      if (dest === null || !wins.some((w) => w.id === dest)) return { ok: false, error: 'That Browser window is not open.' }
-      return moveTabTo(id, dest)
-    }
+    case 'moveTab':
+      return actMoveTab(p, win)
     case 'mergeAll':
       return mergeInto(win)
     case 'activate':
@@ -1513,6 +1689,9 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       push()
       return { ok: true }
     }
+    // Settings > Security > Browser: the saved preferences and counts only (no tabs, addresses or history entries).
+    case 'prefsGet':
+      return { ok: true, prefs: d.prefs, historyCount: d.history.length, canProtect: !!hooks?.lockConfigured() }
     case 'prefs': {
       const before = d.prefs
       const patch = (p['prefs'] ?? {}) as Record<string, unknown>
@@ -1532,14 +1711,15 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       d.prefs = next
       d.history = pruneHistory(d.history, next.historyDays, Date.now())
       // Another sign-in session: open pages move to it by reloading (a temporary session is wiped when it is left).
-      if (before.rememberSignIns !== next.rememberSignIns) {
+      // (Changed from Settings > Security > Browser before the Browser was opened: there are no pages to move.)
+      if (before.rememberSignIns !== next.rememberSignIns && started) {
         const h = captureHeld()
         closeBrowserViews()
         if (before.rememberSignIns === false) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
         if (next.saveHistory === false) d.history = []
         openInitial(h.urls.length ? h.urls : [''], h.active)
         openExtra(h.extra)
-      }
+      } else if (before.rememberSignIns === false && next.rememberSignIns) await electronSession.fromPartition('browser-temp').clearStorageData().catch(() => {})
       if (!next.saveHistory) d.history = []
       touch()
       push()
@@ -1558,7 +1738,8 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       const tab = tabFor(p['id'])
       if (!tab || !checkUrl(tab.url).ok) return { ok: false }
       const existing = findBookmark(d.bookmarks, tab.url)
-      d.bookmarks = existing ? removeBookmark(d.bookmarks, existing.id) : addBookmark(d.bookmarks, { id: randomUUID(), title: tab.title, url: tab.url }, d.folders)
+      // The star puts a new bookmark on the bar (as other browsers do), so it shows where the user expects it.
+      d.bookmarks = existing ? removeBookmark(d.bookmarks, existing.id) : addBookmark(d.bookmarks, { id: randomUUID(), title: tab.title, url: tab.url, showOnBar: true }, d.folders)
       touch()
       push()
       return { ok: true }
@@ -1578,10 +1759,43 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
           ...('title' in patch ? { title: str(patch['title'], 200) } : {}),
           ...('url' in patch ? { url: str(patch['url']) } : {}),
           ...('folder' in patch ? { folder: patch['folder'] == null ? null : str(patch['folder'], 64) } : {}),
-          ...(typeof patch['showOnBar'] === 'boolean' ? { showOnBar: patch['showOnBar'] } : {})
+          ...(typeof patch['showOnBar'] === 'boolean' ? { showOnBar: patch['showOnBar'] } : {}),
+          ...('customImageKey' in patch
+            ? { customImageKey: patch['customImageKey'] == null ? null : str(patch['customImageKey'], 64) }
+            : {})
         },
         d.folders
       )
+      touch()
+      push()
+      return { ok: true }
+    }
+    /** Pick a custom bookmark image (PNG/JPG/WebP), seal it, and attach to the bookmark. */
+    case 'bookmarkImagePick': {
+      const id = str(p['id'], 64)
+      const bm = d.bookmarks.find((b) => b.id === id)
+      if (!bm) return { ok: false, error: 'That bookmark was not found.' }
+      const fromLibrary = p['source'] === 'library'
+      const host = hooks?.editor() ?? null
+      if (!host) return { ok: false, error: 'No window to choose a picture.' }
+      const res = await dialog.showOpenDialog(host, {
+        title: fromLibrary ? 'Choose a bookmark image from the library folder' : 'Choose a bookmark image',
+        defaultPath: fromLibrary ? libraryDir() : undefined,
+        properties: ['openFile'],
+        filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }]
+      })
+      if (res.canceled || !res.filePaths[0]) return { ok: false }
+      const stored = await storeHomeBookmarkImageFromFile(res.filePaths[0])
+      if ('error' in stored) return { ok: false, error: stored.error }
+      d.bookmarks = updateBookmark(d.bookmarks, id, { customImageKey: stored.cacheKey }, d.folders)
+      touch()
+      push()
+      return { ok: true, customImageKey: stored.cacheKey }
+    }
+    case 'bookmarkImageReset': {
+      const id = str(p['id'], 64)
+      if (!d.bookmarks.some((b) => b.id === id)) return { ok: false, error: 'That bookmark was not found.' }
+      d.bookmarks = updateBookmark(d.bookmarks, id, { customImageKey: null }, d.folders)
       touch()
       push()
       return { ok: true }
@@ -1641,6 +1855,31 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
       return { ok: true }
     case 'bookmarkList':
       return { ok: true, bookmarks: d.bookmarks, folders: d.folders }
+    /** Add an existing bookmark to Home: seal favicon via Browser session; renderer applies the layout tile. */
+    case 'addToHome': {
+      const id = str(p['id'], 64)
+      const bm = d.bookmarks.find((b) => b.id === id)
+      if (!bm) return { ok: false, error: 'That bookmark was not found.' }
+      const tab = [...tabs.values()].find((t) => t.url === bm.url)
+      const faviconKey =
+        (await fetchAndSealHomeFavicon(browserSession(tab?.private ?? false), bm.url, tab?.faviconUrls ?? [])) ?? undefined
+      return {
+        ok: true,
+        tile: {
+          id: bm.id,
+          url: bm.url,
+          title: bm.title || bm.url,
+          faviconKey,
+          ...(bm.customImageKey ? { customImageKey: bm.customImageKey } : {})
+        }
+      }
+    }
+    case 'homeFaviconRead': {
+      const key = str(p['key'], 64)
+      if (!key) return { ok: false, dataUrl: null }
+      const dataUrl = await readHomeFaviconDataUrl(key)
+      return { ok: !!dataUrl, dataUrl }
+    }
     // --- Saved passwords (D5) ---
     case 'pwSave':
     case 'pwNever':
@@ -1790,7 +2029,8 @@ export function initBrowser(h: BrowserHooks): void {
     if (h.appLocked()) throw new Error('Montage Maker is locked.')
     const w = windowOfSender(e.sender.id)
     if (w !== null) return w
-    if (action === 'newWindow' && registry.roleOf(e.sender.id) === 'editor') return MAIN_WINDOW
+    // The editor's Settings > Security > Browser works on saved data even while the Browser is popped out.
+    if ((action === 'newWindow' || (action !== undefined && DATA_ACTIONS.has(action))) && registry.roleOf(e.sender.id) === 'editor') return MAIN_WINDOW
     throw new Error('This window does not host the Browser.')
   }
   // Editor-only: the registry's view and monitor windows can't invoke these (windows.ts), web pages can't invoke anything.
@@ -1808,10 +2048,15 @@ export function initBrowser(h: BrowserHooks): void {
   guardedHandle('browser:do', async (e, action: unknown, payload: unknown) => {
     const name = str(action, 40)
     const w = resolve(e, name)
-    await start()
+    if (DATA_ACTIONS.has(name) && !started) {
+      // Settings > Security > Browser reads and changes saved Browser data without opening any page. A protected Browser
+      // still starts first (locked, nothing loads), so nothing is readable or changeable before it is unlocked.
+      const d = await load()
+      if (d.prefs.protect && hooks?.lockConfigured()) await start()
+    } else await start()
     return act(name, (payload ?? {}) as Record<string, unknown>, w)
   })
-  // Where the page goes, and whether it is on screen (the Browser tab is showing and no dialog covers it).
+  // Where the page goes, and whether it is on screen (hidden while app menus/dialogs park a still via captureStill).
   guardedHandle('browser:bounds', (e, r: unknown, visible: unknown) => {
     const w = resolve(e)
     const o = (r ?? {}) as Record<string, unknown>
@@ -1819,4 +2064,91 @@ export function initBrowser(h: BrowserHooks): void {
     geometry.set(w, { rect: { x: n(o['x']), y: n(o['y']), width: n(o['width']), height: n(o['height']) }, shown: visible === true })
     layout()
   })
+  // Chrome overlays for in-page context menus + tooltip bubbles; app chrome menus use DOM + park instead.
+  guardedHandle('browser:overlay', async (e, payload: unknown) => {
+    const w = resolve(e)
+    const host = hostOf(w)
+    if (!host || host.isDestroyed()) return { ok: false, error: 'The Browser window is not available.' }
+    const req = parseOverlayRequest(payload)
+    if (!req) return { ok: false, error: 'Invalid Browser overlay request.' }
+    return runBrowserChromeOverlay(host, req)
+  })
+}
+
+function parseOverlayMenuItems(raw: unknown, depth = 0): OverlayMenuItem[] | null {
+  if (!Array.isArray(raw) || depth > 4) return null
+  const out: OverlayMenuItem[] = []
+  for (const row of raw.slice(0, 80)) {
+    if (!row || typeof row !== 'object') return null
+    const o = row as Record<string, unknown>
+    const id = typeof o['id'] === 'string' ? o['id'].slice(0, 80) : ''
+    if (!id) return null
+    if (o['separator'] === true) {
+      out.push({ id, label: '', separator: true })
+      continue
+    }
+    const label = typeof o['label'] === 'string' ? o['label'].slice(0, 200) : ''
+    if (!label) return null
+    const nested = o['items'] !== undefined ? parseOverlayMenuItems(o['items'], depth + 1) : undefined
+    if (o['items'] !== undefined && !nested) return null
+    out.push({
+      id,
+      label,
+      enabled: o['enabled'] !== false,
+      ...(typeof o['shortcut'] === 'string' ? { shortcut: o['shortcut'].slice(0, 40) } : {}),
+      ...(typeof o['checked'] === 'boolean' ? { checked: o['checked'] } : {}),
+      ...(o['radio'] === true ? { radio: true } : {}),
+      ...(nested ? { items: nested } : {})
+    })
+  }
+  return out
+}
+
+function parseOverlayRequest(raw: unknown): OverlayRequest | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const action = o['action']
+  if (action === 'hide') return { action: 'hide' }
+  const kind = o['kind']
+  if (typeof kind !== 'string' || !(BROWSER_OVERLAY_KINDS as readonly string[]).includes(kind)) return null
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-10000, Math.min(40000, v)) : null)
+  if (action === 'menu' && (kind === 'context-menu' || kind === 'bookmarks-panel')) {
+    const x = num(o['x'])
+    const y = num(o['y'])
+    const items = parseOverlayMenuItems(o['items'])
+    if (x === null || y === null || !items) return null
+    return { action: 'menu', kind, x, y, items }
+  }
+  if (action === 'bubble' && (kind === 'tooltip' || kind === 'hover-card')) {
+    const x = num(o['x'])
+    const y = num(o['y'])
+    const text = typeof o['text'] === 'string' ? o['text'].slice(0, 4000) : ''
+    if (x === null || y === null || !text) return null
+    const width = num(o['width']) ?? undefined
+    const height = num(o['height']) ?? undefined
+    return {
+      action: 'bubble',
+      kind,
+      x,
+      y,
+      text,
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(o['html'] === true ? { html: true } : {})
+    }
+  }
+  if (action === 'confirm' && kind === 'confirm-dialog') {
+    const title = typeof o['title'] === 'string' ? o['title'].slice(0, 200) : ''
+    const body = typeof o['body'] === 'string' ? o['body'].slice(0, 2000) : ''
+    if (!title || !body) return null
+    return {
+      action: 'confirm',
+      kind,
+      title,
+      body,
+      ...(typeof o['confirmLabel'] === 'string' ? { confirmLabel: o['confirmLabel'].slice(0, 80) } : {}),
+      ...(typeof o['cancelLabel'] === 'string' ? { cancelLabel: o['cancelLabel'].slice(0, 80) } : {})
+    }
+  }
+  return null
 }

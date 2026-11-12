@@ -18,6 +18,22 @@ test('a window on an unplugged display moves onto the nearest work area', () => 
   assert.deepEqual(clampBounds({ x: 1700, y: -50, width: 800, height: 400 }, [left]), { x: 1120, y: 0, width: 800, height: 400 })
 })
 
+test('DAW-CARRY-5b: a remembered music pop-out on a removed display comes back inside the remaining one', () => {
+  // Saved on the right display (mixer maximized-size, piano roll, arrangement), restored with only the left one connected.
+  const saved = serializeLayout([
+    win('musicMixer', { bounds: { x: 1920, y: 0, width: 1280, height: 720 }, displayId: 2 }),
+    win('pianoRoll', { bounds: { x: 2400, y: 300, width: 1100, height: 560 }, displayId: 2 }),
+    win('arrangement', { bounds: { x: 3100, y: 600, width: 1100, height: 420 }, displayId: 2 })
+  ])
+  const back = parseLayout(saved)
+  assert.deepEqual(back.map((w) => w.panel), ['musicMixer', 'pianoRoll', 'arrangement'])
+  for (const w of back) {
+    const b = clampBounds(w.bounds, [left], w.displayId)
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.width <= 1920 && b.y + b.height <= 1040, `${w.panel} ${JSON.stringify(b)}`)
+    assert.ok(b.width >= MIN_SIZE.width && b.height >= MIN_SIZE.height, w.panel)
+  }
+})
+
 test('the display with the most overlap wins; size is limited and has a minimum', () => {
   const b = clampBounds({ x: 2000, y: 10, width: 4000, height: 10 }, [left, right])
   assert.equal(b.width, 1280)
@@ -57,12 +73,12 @@ test('one window per panel; the detached list follows the panel order', () => {
   assert.deepEqual(o.detached(), ['timeline'])
   o.clear()
   assert.deepEqual(o.detached(), [])
-  assert.deepEqual([...PANELS], ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs', 'browser', 'transport', 'arrangement', 'musicMixer'])
+  assert.deepEqual([...PANELS], ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs', 'browser', 'transport', 'arrangement', 'musicMixer', 'pianoRoll', 'history'])
 })
 
 test('main wiring: layout saved before windows close, never from the window manager when locked', () => {
   const idx = readSource('src/main/index.ts')
-  assert.match(idx, /shutdown \?\?= \(async \(\) => \{\s+await flushed\s+await stopRecordingSafely\(reason\)\s+void saveLayout\(\)[^\n]*\s+markExit\(\)\s+closeViews\(\)/)
+  assert.match(idx, /shutdown \?\?= \(async \(\) => \{\s+await flushed\s+await stopRecordingSafely\(reason\)\s+(?:setHomePreviewBlocked\(false\)\s+)?void saveLayout\(\)[^\n]*\s+markExit\(\)\s+closeViews\(\)/)
   assert.match(idx, /win\.on\('close', \(\) => void saveLayout\(\)\)/)
   const ww = readSource('src/main/workspaceWindows.ts')
   assert.match(ww, /createAppWindow\('workspace'/)
@@ -111,5 +127,6 @@ test('main wiring: sections are windows with a section in the url; the window is
   assert.match(ww, /view=\$\{panel\}\$\{section \? `&section=\$\{section\}` : ''\}/)
   assert.match(ww, /openRule\(/)
   const ui = readSource('src/renderer/src/components/AdvancedView.tsx')
-  assert.match(ui, /PANEL_SECTIONS/)
+  // ARCH-B1: sections come from the live panel registry (panelOfSection), which reads PANEL_SECTIONS.
+  assert.match(ui, /panelOfSection\(/)
 })

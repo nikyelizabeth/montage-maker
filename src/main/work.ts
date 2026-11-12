@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, rm, stat, statfs, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { WORK_FOLDER } from './channel'
@@ -10,9 +10,35 @@ import { OUTPUT_MARKER } from './scan'
 /** All temporary work lives here so scans can skip it and leftovers can be cleaned up. Per role: a profile process gets its own folder. */
 export const workRoot = (): string => path.join(os.tmpdir(), workFolderName(WORK_FOLDER))
 
+/** File inside a run work folder naming the process that made it (so another instance's start-up clean keeps it). */
+export const OWNER_FILE = '.owner'
+
 export async function makeWorkDir(prefix: string): Promise<string> {
   await mkdir(workRoot(), { recursive: true })
-  return mkdtemp(path.join(workRoot(), `${prefix}-`))
+  const dir = await mkdtemp(path.join(workRoot(), `${prefix}-`))
+  await writeFile(path.join(dir, OWNER_FILE), JSON.stringify({ pid: process.pid, at: Date.now() })).catch(() => {})
+  return dir
+}
+
+/** True when a process with this id exists (EPERM means it exists but is not ours). */
+export function pidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/** Owner pid recorded in a run work folder, or null when unknown (older folder, unreadable file). */
+async function workOwner(dir: string): Promise<number | null> {
+  try {
+    const pid = (JSON.parse(await readFile(path.join(dir, OWNER_FILE), 'utf8')) as { pid?: unknown }).pid
+    return typeof pid === 'number' ? pid : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -27,6 +53,13 @@ export async function cleanStaleWork(): Promise<void> {
   for (const e of entries) {
     const full = path.join(workRoot(), e.name)
     if (e.isDirectory() && isRunWorkFolder(e.name)) {
+      // Another live instance (same channel/profile temp root) may be running a job in it: keep it.
+      // Our own pid at start-up means a reused id from a crash, so it is removed. Unknown owner: keep until 24 h old.
+      const owner = await workOwner(full)
+      const { mtimeMs } = await stat(full).catch(() => ({ mtimeMs: Date.now() }))
+      const old = mtimeMs < cutoff
+      const live = owner !== null && owner !== process.pid && pidAlive(owner)
+      if ((live || owner === null) && !old) continue
       await rm(full, { recursive: true, force: true }).catch(() => {})
       continue
     }

@@ -37,7 +37,8 @@ test('R4: history deletion is refused from private windows', () => {
 })
 
 test('R5: the history setting says plainly when it is not encrypted', () => {
-  const v = src('renderer/src/components/BrowserView.tsx')
+  // The history setting moved to Settings > Security > Browser (FIX-browser-bar-panels-lock-previews CP3).
+  const v = src('renderer/src/components/BrowserSecurity.tsx')
   assert.ok(v.includes('saved as plain text'))
   const doc = readSource(new URL('../docs/SECURITY.md', import.meta.url))
   assert.ok(/Browser history/i.test(doc) && /plaintext|not encrypted/i.test(doc))

@@ -100,14 +100,18 @@ function mainSources(): { file: string; text: string }[] {
 test('only ipcGuard touches ipcMain, creates windows or sends to a window directly', () => {
   for (const { file, text } of mainSources()) {
     assert.doesNotMatch(text, /\bipcMain\b/, `${file} uses ipcMain; use guardedHandle/guardedOn`)
-    if (file.endsWith('/pickerRole.ts')) {
-      // The picker is the one exception: a script-free window with no preload and no IPC (it never handles a secret).
-      assert.match(text, /javascript: false/)
-      assert.match(text, /sandbox: true/)
-      assert.doesNotMatch(text, /preload/)
-    } else assert.doesNotMatch(text, /new BrowserWindow\(/, `${file} makes a window; use createAppWindow`)
+    assert.doesNotMatch(text, /new BrowserWindow\(/, `${file} makes a window; use createAppWindow`)
+    if (file.endsWith('/pickerRole.ts')) assert.doesNotMatch(text, /preload/, 'the picker window never gets a preload')
     assert.doesNotMatch(text, /\bwin\??\.webContents\.send\(/, `${file} sends to a window; use broadcast`)
   }
+  // The picker window (made in ipcGuard for the picker process): script-free, sandboxed, no preload and no IPC (it never handles a secret).
+  const guard = readSource('src/main/ipcGuard.ts')
+  const picker = guard.slice(guard.indexOf('export function createPickerWindow('), guard.indexOf('export function closeSplashWindow('))
+  assert.match(picker, /javascript: false/)
+  assert.match(picker, /sandbox: true/)
+  assert.match(picker, /nodeIntegration: false/)
+  assert.doesNotMatch(picker, /preload/)
+  assert.doesNotMatch(picker, /registry\.register/)
 })
 
 test('web pages: only browser.ts makes WebContentsViews, and none gets a preload, node or the default session', () => {
@@ -173,6 +177,14 @@ test('shared UI state (D3.6): views read from the editor and send intents; the e
   for (const ch of ['session:set', 'project:save', 'settings:set', 'security:lock', 'library:op', 'library:protectLock', 'jobs:addRender', 'jobs:addConvert', 'scan:start', 'media:relink']) assert.ok(r.refusal(from(3), ch, 'invoke'), `${ch}: editor only`)
 })
 
+test('DAW-E2: plugin scan channels are editor-only', () => {
+  const r = setup()
+  for (const channel of ['plugins:list', 'plugins:scan', 'plugins:cancelScan', 'plugins:clearQuarantine', 'plugins:addFolder', 'plugins:removeFolder']) {
+    assert.equal(r.refusal(from(1), channel, 'invoke'), null)
+    for (const id of [2, 3, 4]) assert.ok(r.refusal(from(id), channel, 'invoke'), `${channel} stays editor-only`)
+  }
+})
+
 test('DAW-C10: a view may invoke audio:transport (play/stop/locate/loop only) and no other audio channel', () => {
   const r = setup()
   for (const role of [3, 4]) assert.equal(r.refusal(from(role), 'audio:transport', 'invoke'), null)
@@ -190,6 +202,42 @@ test('DAW-C10: a view may invoke audio:transport (play/stop/locate/loop only) an
   assert.ok(validateTransportRequest({ action: 'loop', start: 1, end: 9, enabled: true }).ok)
   for (const bad of [{ action: 'record' }, { action: 'setTempo' }, { action: 'play', atSample: 4 }, { action: 'locate', position: -1 }, { action: 'loop', start: 9, end: 1, enabled: true }, 'play', null])
     assert.equal(validateTransportRequest(bad).ok, false)
+})
+
+test('DAW-CARRY-5b: only an Arrangement pop-out (by main\'s registry) may invoke audio:playback:peaks; fails closed', () => {
+  const r = setup()
+  r.register(5, 'player', 'player')
+  r.register(6, 'workspace', 'arrangement')
+  r.register(7, 'workspace', 'extra browser')
+  // No resolver yet: refused for every view.
+  assert.ok(r.refusal(from(6), 'audio:playback:peaks', 'invoke'))
+  const panels = new Map<number, string>([[3, 'timeline'], [4, 'arrangement'], [5, 'arrangement'], [6, 'arrangement'], [7, 'browser']])
+  const asked: number[] = []
+  r.setPanelResolver((id) => { asked.push(id); return panels.get(id) ?? null })
+  assert.equal(r.refusal(from(6), 'audio:playback:peaks', 'invoke'), null)
+  assert.ok(r.refusal(from(3), 'audio:playback:peaks', 'invoke'), 'timeline window')
+  assert.ok(r.refusal(from(7), 'audio:playback:peaks', 'invoke'), 'extra Browser window')
+  assert.ok(r.refusal(from(4), 'audio:playback:peaks', 'invoke'), 'monitor never, whatever the resolver says')
+  assert.ok(r.refusal(from(5), 'audio:playback:peaks', 'invoke'), 'player never')
+  assert.ok(r.refusal(from(2), 'audio:playback:peaks', 'invoke'), 'worker never')
+  assert.ok(r.refusal(from(6, { topFrame: false }), 'audio:playback:peaks', 'invoke'), 'sub-frame refused before the panel lookup')
+  assert.ok(r.refusal(from(6, { url: 'https://example.com/' }), 'audio:playback:peaks', 'invoke'), 'foreign page refused')
+  // The arrangement window gets nothing else editor-only from it.
+  for (const ch of ['audio:playback:import', 'audio:playback:sync', 'audio:rec:start', 'library:list']) assert.ok(r.refusal(from(6), ch, 'invoke'), ch)
+  // A window that closed (resolver says null) is refused on its next call.
+  panels.delete(6)
+  assert.ok(r.refusal(from(6), 'audio:playback:peaks', 'invoke'))
+  // The resolver is asked only for vetted workspace senders on a panel-scoped channel.
+  assert.ok(asked.every((id) => id === 3 || id === 6 || id === 7), `asked ${asked.join(',')}`)
+  asked.length = 0
+  r.refusal(from(6), 'audio:transport', 'invoke')
+  r.refusal(from(6), 'replica:intent', 'send')
+  assert.deepEqual(asked, [])
+})
+
+test('DAW-CARRY-5b: peaks stay refused in a decoy session (not on the decoy allowlist)', () => {
+  const src = readSource('src/main/decoy.ts')
+  assert.ok(!src.includes('audio:playback:peaks'))
 })
 
 test('DAW-C10: transport and engine state reach the editor and views, never the player, worker or rec/meters', () => {

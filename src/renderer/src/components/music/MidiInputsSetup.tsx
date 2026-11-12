@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { validateMidiDevices, type MidiDeviceList, type MidiInputStream as Stream } from '../../../../shared/midiDevices'
+import { Button } from '../../ui'
+import { InfoTip } from '../InfoTip'
 type Reply = { ok?: boolean; error?: string; devices?: unknown; saved?: { inputs?: string[] }; state?: { streams?: Stream[] } }
 export function MidiInputsSetup(): React.JSX.Element {
   const [devices, setDevices] = useState<MidiDeviceList | null>(null)
@@ -43,8 +45,7 @@ export function MidiInputsSetup(): React.JSX.Element {
   }
   const missing = selected.filter(id => !devices?.inputs.some(device => device.id === id))
   return <section data-testid="midi-input-setup" aria-label="MIDI inputs">
-    <h3>MIDI inputs</h3>
-    <p className="mu-note">Choose inputs, then connect explicitly. Connecting does not start recording. Missing or interrupted inputs stay disconnected until you reconnect them.</p>
+    <h3>MIDI inputs <InfoTip topic="MIDI inputs">Choose inputs, then connect explicitly. Connecting does not start recording. Missing or interrupted inputs stay disconnected until you reconnect them. MIDI recording controls are not available yet. Input activity alone never creates a recording.</InfoTip></h3>
     {error && <p role="alert">{error}</p>}
     {devices?.inputs.map(device => <label key={device.id} style={{ display: 'block' }}>
       <input type="checkbox" checked={selected.includes(device.id)} disabled={busy} onChange={event => setSelected(ids => event.target.checked ? [...ids, device.id] : ids.filter(id => id !== device.id))} /> {device.name}
@@ -52,11 +53,10 @@ export function MidiInputsSetup(): React.JSX.Element {
     {missing.map((id, i) => <label key={id} style={{ display: 'block' }}><input type="checkbox" checked disabled={busy} onChange={() => setSelected(ids => ids.filter(value => value !== id))} />Unavailable saved input {i + 1}</label>)}
     {devices && devices.inputs.length === 0 && <p>No MIDI inputs found.</p>}
     <div className="mu-row">
-      <button data-testid="midi-connect" disabled={busy || !devices} onClick={() => void change(false)}>Connect selected inputs</button>
-      <button data-testid="midi-disconnect" disabled={busy} onClick={() => void change(true)}>Disconnect inputs</button>
-      <button disabled={busy} onClick={() => void load()}>Refresh MIDI devices</button>
+      <Button kind="secondary" data-testid="midi-connect" disabled={busy || !devices} onClick={() => void change(false)}>Connect selected inputs</Button>
+      <Button kind="secondary" data-testid="midi-disconnect" disabled={busy} onClick={() => void change(true)}>Disconnect inputs</Button>
+      <Button kind="secondary" disabled={busy} onClick={() => void load()}>Refresh MIDI devices</Button>
     </div>
     {streams.map(stream => <p key={stream.id} data-testid="midi-stream-state">{stream.name}: {stream.interrupted ? 'Interrupted — queued events are kept; reconnect after recovery' : stream.open ? 'Connected' : 'Disconnected'} · {stream.accepted} messages · {stream.capturing ? 'Capture active' : 'Recording off'}{stream.unsupported ? ` · ${stream.unsupported} unsupported messages` : ''}</p>)}
-    <p className="mu-note">MIDI recording controls are not available yet. Input activity alone never creates a recording.</p>
   </section>
 }

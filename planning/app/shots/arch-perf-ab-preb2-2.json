@@ -1,0 +1,104 @@
+{
+  "label": "ab-preb2-2",
+  "measuredAt": "2026-11-10T19:40:01.720Z",
+  "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz x20, 32 GB",
+  "window": "1440x900",
+  "results": {
+    "startup": {
+      "domContentLoadedMs": 200.7,
+      "loadMs": 203.4,
+      "firstContentfulPaintMs": 384
+    },
+    "heap": {
+      "video": {
+        "usedMB": 22.2,
+        "totalMB": 52.4,
+        "domNodes": 3148
+      },
+      "music": {
+        "usedMB": 23.1,
+        "totalMB": 56.1,
+        "domNodes": 911
+      },
+      "combined": {
+        "usedMB": 24.4,
+        "totalMB": 55.6,
+        "domNodes": 2050
+      }
+    },
+    "scroll": {
+      "video": {
+        "frames": 80,
+        "fps": 26.5,
+        "longFrames": 76,
+        "scrollWidth": 9206,
+        "clientWidth": 1423,
+        "p95GapMs": 42.8,
+        "maxGapMs": 70.4
+      },
+      "music": {
+        "frames": 720,
+        "fps": 240,
+        "longFrames": 0,
+        "scrollWidth": 6036,
+        "clientWidth": 999,
+        "p95GapMs": 5.5,
+        "maxGapMs": 7.6
+      },
+      "combined": {
+        "frames": 79,
+        "fps": 26.3,
+        "longFrames": 75,
+        "scrollWidth": 9206,
+        "clientWidth": 1425,
+        "p95GapMs": 43.3,
+        "maxGapMs": 50.5
+      }
+    },
+    "studioSwitch": {
+      "music": {
+        "n": 5,
+        "p50": 56.4,
+        "max": 68.3,
+        "all": [
+          20.1,
+          56.4,
+          68.3,
+          57.7,
+          39.5
+        ]
+      },
+      "combined": {
+        "n": 5,
+        "p50": 138.8,
+        "max": 154.7,
+        "all": [
+          85.7,
+          140.3,
+          138.8,
+          81.7,
+          154.7
+        ]
+      },
+      "video": {
+        "n": 5,
+        "p50": 100.2,
+        "max": 172.1,
+        "all": [
+          99.4,
+          100.2,
+          105.1,
+          81.4,
+          172.1
+        ]
+      }
+    },
+    "heapAfterCycle": {
+      "usedMB": 26.7,
+      "totalMB": 79.8,
+      "domNodes": 3152
+    }
+  },
+  "notes": [],
+  "gcBeforeHeap": true
+}

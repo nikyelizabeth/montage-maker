@@ -1,5 +1,5 @@
 import { AUTO_LOCK_MINUTES, PREP_POLICIES, type AutoLock, type PrepPolicy } from './library'
-import { EXPORT_FORMATS, type ExportFormatId } from './exportFormats'
+import { exportFormat, offeredExportFormats, resolveExportFormatId, type ExportFormatId } from './exportFormats'
 import { MODE_LABELS, type OutputQuality, type PerfMode } from './perf'
 import { isValidResolution } from './outputLimits'
 import type { AppSettings, Resolution, UiPrefs } from './types'
@@ -32,7 +32,7 @@ export const SETUP_STEPS = [
 export const MAKE_CHOICES = [
   { id: 'video', label: 'Video', help: 'Montages and edited videos.' },
   { id: 'music', label: 'Music', help: 'Songs and audio projects.' },
-  { id: 'combined', label: 'Combined', help: 'Video and music in one project.' }
+  { id: 'combined', label: 'Music Video', help: 'Video and music in one project.' }
 ] as const
 export type MakeChoice = (typeof MAKE_CHOICES)[number]['id']
 export type SetupStepId = (typeof SETUP_STEPS)[number]['id']
@@ -124,11 +124,7 @@ export function cleanDraft(raw: unknown, base: SetupDraft): SetupDraft {
     },
     perfMode: pick(d.perfMode, PERF_MODES, base.perfMode),
     preparation: pick(d.preparation, PREP, base.preparation),
-    format: pick(
-      d.format,
-      EXPORT_FORMATS.map((f) => f.id),
-      base.format
-    ),
+    format: pick(resolveExportFormatId(d.format as string | undefined).id, offeredExportFormats().map((f) => f.id), base.format),
     quality: pick(d.quality, ['high', 'standard', 'small'] as const, base.quality),
     resolution: isValidResolution(d.resolution) ? d.resolution : base.resolution,
     fps: pick(d.fps, [...FPS_CHOICES, ...ADVANCED_FPS], base.fps),
@@ -314,7 +310,7 @@ export function setupChanges(before: SetupDraft, d: SetupDraft): string[] {
   if (d.perfMode !== before.perfMode) out.push(`Performance: ${MODE_LABELS[d.perfMode].label}`)
   if (d.preparation !== before.preparation) out.push(`Library preparation: ${PREP_POLICIES.find((p) => p.id === d.preparation)?.label ?? d.preparation}`)
   if (d.format !== before.format || d.quality !== before.quality || d.resolution !== before.resolution || d.fps !== before.fps)
-    out.push(`New projects export as: ${EXPORT_FORMATS.find((f) => f.id === d.format)?.label ?? d.format}, ${d.resolution}, ${d.fps} fps, ${d.quality}`)
+    out.push(`New projects export as: ${exportFormat(d.format).label}, ${d.resolution}, ${d.fps} fps, ${d.quality}`)
   if (d.collision !== before.collision) out.push(`If an export file exists: ${d.collision === 'replace' ? 'replace it' : 'add a number'}`)
   if (d.zoom !== before.zoom) out.push(`Interface scale: ${Math.round(d.zoom * 100)}%`)
   if (d.tips !== before.tips) out.push(`Tooltips: ${tipsLabel(d.tips)}`)
@@ -339,7 +335,7 @@ export function setupOverview(d: SetupDraft): Array<[string, string]> {
     ['Lock protected folders', `${d.autoLock.idleMinutes ? `After ${d.autoLock.idleMinutes} min idle` : 'Not when idle'}${d.autoLock.onSleep ? ', and on sleep' : ''}`],
     ['Performance', MODE_LABELS[d.perfMode].label],
     ['Library preparation', PREP_POLICIES.find((p) => p.id === d.preparation)?.label ?? d.preparation],
-    ['Export defaults', `${EXPORT_FORMATS.find((f) => f.id === d.format)?.label ?? d.format}, ${d.resolution}, ${d.fps} fps, ${d.quality}`],
+    ['Export defaults', `${exportFormat(d.format).label}, ${d.resolution}, ${d.fps} fps, ${d.quality}`],
     ['If an export file exists', d.collision === 'replace' ? 'Replace it' : 'Add a number'],
     ['Interface', `${Math.round(d.zoom * 100)}% scale, motion ${d.motion === 'system' ? 'as Windows is set' : d.motion === 'reduce' ? 'reduced' : 'full'}`],
     ['Tooltips', tipsLabel(d.tips)]

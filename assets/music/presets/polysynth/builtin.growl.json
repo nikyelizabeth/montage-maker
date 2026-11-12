@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.growl",
+  "name": "Growl bass",
+  "category": "bass",
+  "voice": {
+    "attack": 0.005,
+    "decay": 0.3,
+    "sustain": 0.55,
+    "release": 0.12,
+    "filter": true,
+    "cutoff": 900,
+    "q": 1,
+    "lfoHz": 6,
+    "lfoDepth": 0.2,
+    "gain": 0.25
+  }
+}

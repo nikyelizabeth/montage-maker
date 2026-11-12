@@ -1,0 +1,106 @@
+{
+ "suite": "HW-SCARLETT-2-probe",
+ "started": "2026-11-11T23:50:37.616Z",
+ "host": "NikyPC",
+ "secs": 8,
+ "rate": 44100,
+ "cells": [
+  {
+   "backend": "wasapi-shared",
+   "bufferFrames": 441,
+   "rate": 44100,
+   "outputId": "Speakers (Focusrite Usb Audio)",
+   "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+   "open": "ok",
+   "openResult": {
+    "state": "open",
+    "backend": "wasapi-shared",
+    "outputId": "Speakers (Focusrite Usb Audio)",
+    "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+    "sampleRate": 44100,
+    "bufferFrames": 441,
+    "xruns": 0,
+    "outputLatencyMs": 10,
+    "inputLatencyMs": 10,
+    "outputChannelStart": 0,
+    "tone": false,
+    "nullClock": false,
+    "fallback": false
+   },
+   "recStart": "ok",
+   "result": {
+    "seconds": 8,
+    "xruns": 127,
+    "callbackOverruns": 0,
+    "cpuMax": 0.0012,
+    "cpuPeakMax": 0.0019,
+    "recFramesPulled": 353241,
+    "recExpectedFrames": 352800,
+    "recDropped": 0,
+    "recGaps": 0,
+    "latency": {
+     "samplePosition": 0,
+     "hostTimeNs": 9945778300,
+     "reportTimeNs": 9947190700,
+     "outputLatencySamples": 441,
+     "inputLatencySamples": 441,
+     "sampleRate": 44100,
+     "playing": false,
+     "xruns": 142,
+     "seq": 33,
+     "clockSource": "device",
+     "master": "audio",
+     "syncState": "locked"
+    },
+    "recStatus": {
+     "recording": true,
+     "deviceInputs": 2,
+     "samplePosition": 0,
+     "startPosition": 0,
+     "recPosition": 354564,
+     "recOrigin": 0,
+     "loopCycle": 0,
+     "sinkDroppedFrames": 0,
+     "tracks": [
+      {
+       "armed": true,
+       "gain": 1,
+       "monitor": "off",
+       "peak": 0.114687204360962,
+       "clipped": false,
+       "clippedSamples": 0,
+       "recordedFrames": 354564,
+       "lostFrames": 0
+      }
+     ]
+    },
+    "inputs": [
+     {
+      "input": 1,
+      "peak": 0.00002,
+      "peakDbfs": -93,
+      "minWindowPeakDbfs": -93,
+      "windows": 1,
+      "silentWindows": 1
+     },
+     {
+      "input": 2,
+      "peak": 0.11477,
+      "peakDbfs": -18.8,
+      "minWindowPeakDbfs": -18.8,
+      "windows": 1,
+      "silentWindows": 0
+     }
+    ],
+    "timeline": [
+     [
+      5,
+      0,
+      0.1148
+     ]
+    ]
+   }
+  }
+ ],
+ "finished": "2026-11-11T23:50:48.216Z"
+}

@@ -1,10 +1,11 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ACCENTS, ACCENT_LABEL, THEME_LABEL, type AccentName, type ThemeMode } from '../../../shared/appearance'
+import { allPanels, validatePanels } from '../../../shared/panelRegistry'
 import { applyAppearance } from '../appearance'
 import '../styles.css'
 import {
-  Badge, Button, Card, Checkbox, Combobox, ContextMenu, CounterDisplay, Dialog, ErrorNotice, Fader, IconButton, InspectorRow, Knob, ListRow, Menu, Popover, ProgressBar, RadioGroup,
+  Badge, Button, Card, Checkbox, Combobox, ContextMenu, CounterDisplay, Dialog, ErrorNotice, Fader, IconButton, InspectorRow, Knob, ListRow, Menu, Notice, Popover, ProgressBar, RadioGroup,
   SearchField, Section, SegmentedControl, Select, Skeleton, Slider, SplitButton, Switch, Tabs, TextField, ToastStack, Toolbar, Tooltip, type MenuEntry, type ToastItem, type Tone
 } from './index'
 
@@ -125,6 +126,7 @@ function Gallery(): React.JSX.Element {
         <ProgressBar label="Progress indeterminate" />
         <CounterDisplay label="Timecode" value="00:01:02:03" />
         <ErrorNotice title="Something went wrong (sample)" action={<Button kind="secondary">Retry</Button>}>Nothing was lost.</ErrorNotice>
+        <Notice onDismiss={() => undefined}>Some saved effects are not played in this version (sample).</Notice>
         <Skeleton lines={2} />
       </Row>
       <Row title="Layout">
@@ -143,6 +145,18 @@ function Gallery(): React.JSX.Element {
       </Row>
       <Row title="Toolbar">
         <Toolbar label="Sample toolbar" items={[{ id: 'a', label: 'Alpha', icon: 'A' }, { id: 'b', label: 'Beta', icon: 'B', pressed: true }, { id: 'c', label: 'Gamma', icon: 'C', disabled: true }, { id: 'd', label: 'Delta', icon: 'D', shortcut: 'Ctrl+D' }]} />
+      </Row>
+      {/* Studio framework (ARCH-B1): the live panel registry that AdvancedView, pop-out windows and main read. */}
+      <Row title="Panel registry">
+        <div role="list" aria-label="Registered panels" style={{ minWidth: 320 }}>
+          {allPanels().map((p) => (
+            <ListRow key={p.id}>
+              {p.title} <Badge>{p.region}</Badge> <Badge tone={p.popOut === 'view-ready' ? 'ok' : 'neutral'}>{p.popOut === 'view-ready' ? 'Pops out' : 'Docked only'}</Badge>
+              {p.sections.length ? <Badge>{`${p.sections.length} sections`}</Badge> : null}
+            </ListRow>
+          ))}
+        </div>
+        {validatePanels().length ? <ErrorNotice>{`${validatePanels().length} invalid panel entries`}</ErrorNotice> : <Notice>All panel entries valid</Notice>}
       </Row>
 
       {dialog ? (

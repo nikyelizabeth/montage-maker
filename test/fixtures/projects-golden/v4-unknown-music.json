@@ -1,0 +1,42 @@
+{
+  "version": 4,
+  "media": [
+    {
+      "id": "m0",
+      "path": "C:/lib/golden-v4-music-0.mp4",
+      "name": "0",
+      "kind": "video",
+      "naturalDuration": 2,
+      "width": 1920,
+      "height": 1080,
+      "durationOverride": null,
+      "filter": "inherit",
+      "panels": []
+    }
+  ],
+  "audio": [],
+  "panels": [],
+  "seed": 11,
+  "render": {
+    "photoDuration": 3,
+    "layout": 1,
+    "resolution": "1920x1080",
+    "fps": 30,
+    "fitMode": "contain"
+  },
+  "music": {
+    "tempoMap": [{ "bar": 1, "bpm": 120.5 }],
+    "tracks": [
+      {
+        "id": "t1",
+        "kind": "midi",
+        "notes": [{ "p": 60, "t": 0, "d": 0.5 }],
+        "plugin": { "state": "AAEC/w==", "params": { "cutoff": 0.31 } },
+        "automation": [{ "param": "cutoff", "pts": [[0, 0.1], [4, 0.9]] }],
+        "futureTrackField": { "z": 9 }
+      }
+    ],
+    "oddFuture": { "nested": [1, 2, { "x": null }], "text": "ünïcode ✓" }
+  },
+  "futureTopLevel": "must-not-silently-claim-preserved"
+}

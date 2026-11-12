@@ -1,0 +1,108 @@
+
+> montage-maker@1.6.8 build
+> electron-vite build
+
+vite v8.3.6 building ssr environment for production...
+transforming...
+✓ 406 modules transformed.
+rendering chunks...
+out/main/chunks/worker-c4be24a3.js        17.97 kB
+out/main/peaks-worker-DhROh47i.js          0.84 kB
+out/main/image-worker-D1yPdKfq.js          1.12 kB
+out/main/rolldown-runtime-BW-eSwOZ.js      1.46 kB
+out/main/audioPeaks-BlDxBiL4.js            3.11 kB
+out/main/index.js                      2,914.32 kB
+
+node.exe : [33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/main/storage.ts is dynamically imported by 
+src/main/animatedWebp.ts but also statically imported by src/main/audioIpc.ts, src/main/benchmark.ts, 
+src/main/browser.ts, src/main/covers.ts, src/main/customThumb.ts, ..., dynamic import will not move module into 
+another chunk.
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([33m[INEFFECTI... another chunk.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/main/animatedWebp.ts is dynamically imported by src/main/protectedPaths.ts 
+but also statically imported by src/main/render.ts, src/main/scan.ts, dynamic import will not move module into another 
+chunk.
+
+✓ built in 490ms
+vite v8.3.6 building ssr environment for production...
+transforming...
+✓ 2 modules transformed.
+rendering chunks...
+out/preload/index.js  48.40 kB
+
+✓ built in 21ms
+vite v8.3.6 building client environment for production...
+transforming...
+✓ 711 modules transformed.
+rendering chunks...
+out/renderer/index.html                                                    2.72 kB
+out/renderer/assets/space-grotesk-latin-ext-700-normal-BQnZhY3m.woff2     11.99 kB
+out/renderer/assets/space-grotesk-latin-ext-400-normal-CfP_5XZW.woff2     12.25 kB
+out/renderer/assets/space-grotesk-latin-ext-500-normal-DUe3BAxM.woff2     12.27 kB
+out/renderer/assets/space-grotesk-latin-ext-600-normal-DxxdqCpr.woff2     12.28 kB
+out/renderer/assets/space-grotesk-latin-700-normal-RjhwGPKo.woff2         12.84 kB
+out/renderer/assets/space-grotesk-latin-600-normal-DjKNqYRj.woff2         13.28 kB
+out/renderer/assets/space-grotesk-latin-500-normal-lFbtlQH6.woff2         13.31 kB
+out/renderer/assets/space-grotesk-latin-400-normal-CJ-V5oYT.woff2         13.38 kB
+out/renderer/assets/share-tech-mono-latin-400-normal-CCqdbj5z.woff2       13.50 kB
+out/renderer/assets/courier-prime-latin-400-normal-BbyBr73r.woff2         18.64 kB
+out/renderer/assets/courier-prime-latin-700-normal-D1YCjmaD.woff2         19.34 kB
+out/renderer/assets/inter-latin-400-normal-C38fXH4l.woff2                 23.66 kB
+out/renderer/assets/inter-latin-500-normal-Cerq10X2.woff2                 24.27 kB
+out/renderer/assets/inter-latin-700-normal-Yt3aPRUw.woff2                 24.35 kB
+out/renderer/assets/inter-latin-600-normal-LgqL8muc.woff2                 24.45 kB
+out/renderer/assets/inter-latin-ext-400-normal-C1nco2VV.woff2             35.00 kB
+out/renderer/assets/inter-latin-ext-500-normal-CV4jyFjo.woff2             36.02 kB
+out/renderer/assets/inter-latin-ext-700-normal-Ca8adRJv.woff2             36.24 kB
+out/renderer/assets/inter-latin-ext-600-normal-D2bJ5OIk.woff2             36.26 kB
+out/renderer/assets/MusicWorkspace-Cpu0JewA.css                            1.15 kB
+out/renderer/assets/TransportBar-2DdQbwji.css                             11.18 kB
+out/renderer/assets/index-fi5lSjDR.css                                   396.03 kB
+out/renderer/assets/util-DV_ZsNKi.js                                       1.07 kB
+out/renderer/assets/AudioSetupPage-CoUaml9h.js                             1.27 kB
+out/renderer/assets/rolldown-runtime-97cFU5rJ.js                           1.34 kB
+out/renderer/assets/transport-D8x6fcPs.js                                  1.84 kB
+out/renderer/assets/Menu-Bdxv6CwH.js                                       2.03 kB
+out/renderer/assets/workspace-0wm5caBf.js                                  2.41 kB
+out/renderer/assets/PlayerApp-DY9F-xxw.js                                  2.45 kB
+out/renderer/assets/browserChromeOverlay-BrGVGvKU.js                       2.51 kB
+out/renderer/assets/worker-BpUZ9DXP.js                                     2.64 kB
+out/renderer/assets/viewReplica-B1K6Kx6p.js                                2.67 kB
+out/renderer/assets/fonts-CUVaz-HL.js                                      3.28 kB
+out/renderer/assets/InfoTip-DIr_UPH5.js                                    4.38 kB
+out/renderer/assets/library-CajvRT_f.js                                    6.02 kB
+out/renderer/assets/react-dom-CJkIWjKr.js                                  7.09 kB
+out/renderer/assets/appearance-DkSBImds.js                                 9.62 kB
+out/renderer/assets/audioDevices-DUXTgZds.js                               9.97 kB
+out/renderer/assets/audioDriverSettings-mEVhSw3N.js                       11.14 kB
+out/renderer/assets/Popup-q4ZPpJ8z.js                                     13.43 kB
+out/renderer/assets/MonitorApp-Mo7AEWZR.js                                13.86 kB
+out/renderer/assets/Gallery-DKpDw4Mp.js                                   15.50 kB
+out/renderer/assets/Strip-Boq54vO4.js                                     16.42 kB
+out/renderer/assets/library-CjBBIbna.js                                   16.78 kB
+out/renderer/assets/jsx-runtime-C_VPluWs.js                               17.75 kB
+out/renderer/assets/ViewApp-BMEV4X26.js                                   17.76 kB
+out/renderer/assets/Gallery-DtHBN8sP.js                                   18.43 kB
+out/renderer/assets/MediaToolsView-CRSPSJ_4.js                            34.77 kB
+out/renderer/assets/text-CA3osuAV.js                                      35.78 kB
+out/renderer/assets/Thumb-BNLkVRad.js                                     37.66 kB
+out/renderer/assets/ConvertView-7ThuTYMM.js                               41.94 kB
+out/renderer/assets/dragPayload-BKvjCvLF.js                               44.63 kB
+out/renderer/assets/SplitView-DFj-gY5y.js                                 45.68 kB
+out/renderer/assets/layers-CLOPkICc.js                                    55.52 kB
+out/renderer/assets/MusicWorkspace-BNVD6fMq.js                            95.08 kB
+out/renderer/assets/exportRequest-Bs4ECdQ8.js                            116.11 kB
+out/renderer/assets/project-npVA3hh2.js                                  117.49 kB
+out/renderer/assets/plan-CtyU66cD.js                                     146.53 kB
+out/renderer/assets/ui-BW93YG1G.js                                       153.99 kB
+out/renderer/assets/MediaLibrary-FoLdvvqY.js                             155.52 kB
+out/renderer/assets/TransportBar-BJWgEIus.js                             170.49 kB
+out/renderer/assets/InspectorShell-Cnxc18n_.js                           457.68 kB
+out/renderer/assets/index-DDgvYmDn.js                                  3,793.48 kB
+
+✓ built in 893ms

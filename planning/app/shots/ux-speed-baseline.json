@@ -1,0 +1,40 @@
+{
+  "measuredAt": "2026-11-10T12:02:59.736Z",
+  "cache": "warm OS cache; new Electron process each run",
+  "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+  "runs": [
+    {
+      "run": 1,
+      "homeMs": 837,
+      "openMs": 188,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "run": 2,
+      "homeMs": 854,
+      "openMs": 185,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    },
+    {
+      "run": 3,
+      "homeMs": 840,
+      "openMs": 185,
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      }
+    }
+  ],
+  "data": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110120259",
+  "fixture": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261110120259\\ux-speed-fixture.montage.json",
+  "metrics": {
+    "ux.homeProcessColdWarmCacheMs": 854,
+    "ux.projectOpenMs": 188
+  }
+}

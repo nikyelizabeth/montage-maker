@@ -1,0 +1,19 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.smallroom",
+  "name": "Small room",
+  "type": "reverb",
+  "mix": 0.2,
+  "params": [
+    0.25,
+    0.6,
+    1
+  ]
+}

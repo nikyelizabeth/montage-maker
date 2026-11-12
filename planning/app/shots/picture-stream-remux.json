@@ -1,0 +1,161 @@
+{
+ "at": "2026-11-11T14:37:30.408Z",
+ "big": false,
+ "scene": 3,
+ "timings": {
+  "legacyA": 1252,
+  "legacyB": 952,
+  "legacyMultiA": 1460,
+  "legacyMultiB": 835,
+  "madeA": 951,
+  "madeA2": 1045,
+  "remuxB": 326,
+  "madeMultiA": 941,
+  "remuxMultiB": 436
+ },
+ "results": [
+  {
+   "name": "run 1 (MM_PICTURE_STREAM=0) writes no picture stream",
+   "pass": true,
+   "detail": 3
+  },
+  {
+   "name": "estimate before the first picture-stream export: full",
+   "pass": true,
+   "detail": {
+    "strategy": "full",
+    "reason": "The picture is new or changed, so the video is rendered.",
+    "stages": [
+     "prepare:0.00",
+     "assemble:0.08",
+     "audio:0.23",
+     "overlays:0.00",
+     "compose:0.59",
+     "finalize:0.27"
+    ]
+   }
+  },
+  {
+   "name": "mix A: exactly one picture stream kept in the render cache",
+   "pass": true,
+   "detail": [
+    "picture_abd3115203dba19344ed3134d3c2632d6ac39a25.mp4"
+   ]
+  },
+  {
+   "name": "mix A: no other new cache file (segments reused)",
+   "pass": true
+  },
+  {
+   "name": "mix A: decoded video equals today's path",
+   "pass": true,
+   "detail": 90
+  },
+  {
+   "name": "mix A: decoded audio equals today's path",
+   "pass": true,
+   "detail": 141
+  },
+  {
+   "name": "mix A again (picture stream made a second time): same decoded video",
+   "pass": true
+  },
+  {
+   "name": "estimate after it, only the sound changed: remux with its reason",
+   "pass": true,
+   "detail": {
+    "strategy": "remux",
+    "reason": "The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded.",
+    "stages": [
+     "prepare:0.00",
+     "assemble:0.00",
+     "audio:0.20",
+     "overlays:0.00",
+     "compose:0.00",
+     "finalize:0.30"
+    ]
+   }
+  },
+  {
+   "name": "mix B (only the sound changed): no new or rewritten cache file, the same picture stream",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "name": "mix B: decoded video equals today's path (and the picture stream export of mix A)",
+   "pass": true
+  },
+  {
+   "name": "mix B: decoded audio equals today's path with mix B",
+   "pass": true
+  },
+  {
+   "name": "mix B: the new mix is really in it",
+   "pass": true
+  },
+  {
+   "name": "mix B export (remux) is faster than today's export of the same edit",
+   "pass": true,
+   "detail": {
+    "legacyA": 1252,
+    "legacyB": 952,
+    "legacyMultiA": 1460,
+    "legacyMultiB": 835,
+    "madeA": 951,
+    "madeA2": 1045,
+    "remuxB": 326,
+    "madeMultiA": 941,
+    "remuxMultiB": 436
+   }
+  },
+  {
+   "name": "2 scenes + range, mix A: a second picture stream kept",
+   "pass": true,
+   "detail": [
+    "picture_abd3115203dba19344ed3134d3c2632d6ac39a25.mp4",
+    "picture_b5436499997cf7d625edb6fd35ff265c0c0a68a2.mp4"
+   ]
+  },
+  {
+   "name": "2 scenes + range, mix A: frames 135, decoded video equals today's path",
+   "pass": true
+  },
+  {
+   "name": "2 scenes + range, mix A: decoded audio equals today's path",
+   "pass": true
+  },
+  {
+   "name": "estimate, 2 scenes + range after its picture stream: remux",
+   "pass": true,
+   "detail": {
+    "strategy": "remux",
+    "reason": "The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded.",
+    "stages": [
+     "prepare:0.00",
+     "assemble:0.00",
+     "audio:0.23",
+     "overlays:0.00",
+     "compose:0.00",
+     "finalize:0.31"
+    ]
+   }
+  },
+  {
+   "name": "2 scenes + range, mix B: remuxed (no new or rewritten cache file)",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "name": "2 scenes + range, mix B: decoded video and audio equal today's path",
+   "pass": true
+  },
+  {
+   "name": "2 scenes + range, mix B remux is faster than today's",
+   "pass": true,
+   "detail": {
+    "remux": 436,
+    "legacy": 835
+   }
+  }
+ ]
+}

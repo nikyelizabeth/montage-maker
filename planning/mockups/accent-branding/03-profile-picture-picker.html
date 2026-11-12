@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Mockup — Profile picture picker</title>
+  <link rel="stylesheet" href="mockup.css" />
+  <style>
+    .picker-layout { display: grid; grid-template-columns: 1fr 260px; gap: 16px; }
+    @media (max-width: 800px) { .picker-layout { grid-template-columns: 1fr; } }
+    .preview-sizes { display: flex; gap: 12px; align-items: end; }
+    .preview-sizes .avatar.sm { width: 28px; height: 28px; font-size: 11px; }
+    .preview-sizes .avatar.md { width: 40px; height: 40px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Profile picture picker</h1>
+  <p class="lead">Profile settings → Picture. Colour/initials, media library, PC file, or a frame from a project. Circle crop + zoom/position. Stored locally under the same protection as the profile (≤24&nbsp;KB, ≤128×128 after downscale).</p>
+
+  <div class="board">
+    <div class="picker-layout">
+      <div class="stack">
+        <div class="tabs" role="tablist" aria-label="Picture source">
+          <button type="button" class="btn" data-tab="colour" aria-selected="true">Colour</button>
+          <button type="button" class="btn" data-tab="library" aria-selected="false">Library</button>
+          <button type="button" class="btn" data-tab="pc" aria-selected="false">This PC</button>
+          <button type="button" class="btn" data-tab="frame" aria-selected="false">Project frame</button>
+        </div>
+
+        <div id="panel-colour" class="stack">
+          <div class="row">
+            <button type="button" class="swatch" data-fill="accent" style="background:var(--accent)" aria-checked="true" title="Accent"></button>
+            <button type="button" class="swatch" data-fill="#3b82f6" style="background:#3b82f6" aria-checked="false"></button>
+            <button type="button" class="swatch" data-fill="#14b8a6" style="background:#14b8a6" aria-checked="false"></button>
+            <button type="button" class="swatch" data-fill="#f97316" style="background:#f97316" aria-checked="false"></button>
+            <button type="button" class="swatch" data-fill="#6a4ae8" style="background:#6a4ae8" aria-checked="false"></button>
+            <label class="field">Custom <input type="color" id="fillCustom" value="#db2777" /></label>
+          </div>
+          <p class="note">Initials from display name. No photo uploaded — colour only until a picture is chosen.</p>
+        </div>
+
+        <div id="panel-library" class="stack" hidden>
+          <div class="grid-sources" id="libraryGrid"></div>
+          <p class="note">Hidden when the library has no images. Protected items decode only while unlocked; the avatar copy is written into profile storage (not a live link).</p>
+        </div>
+
+        <div id="panel-pc" class="stack" hidden>
+          <button type="button" class="btn primary" id="pickFile">Choose image on this PC…</button>
+          <input type="file" id="file" accept="image/png,image/jpeg" hidden />
+          <p class="note">PNG or JPEG. Downscaled to ≤128×128 and compressed to ≤24&nbsp;KB before save.</p>
+        </div>
+
+        <div id="panel-frame" class="stack" hidden>
+          <label class="field">Project
+            <select id="project">
+              <option>Summer edit</option>
+              <option>Music Video — demo</option>
+            </select>
+          </label>
+          <button type="button" class="btn" id="grabFrame">Use frame at playhead</button>
+          <p class="note">Hidden when the profile has no projects yet.</p>
+        </div>
+
+        <div class="stack" id="cropBlock" hidden>
+          <h2>Crop</h2>
+          <div class="crop-stage" id="cropStage" title="Drag to position">
+            <div class="photo" id="cropPhoto"></div>
+            <div class="mask"></div>
+            <div class="ring"></div>
+          </div>
+          <label class="field">Zoom
+            <input type="range" id="zoom" min="100" max="220" value="140" />
+          </label>
+        </div>
+      </div>
+
+      <div class="stack">
+        <h2>Preview</h2>
+        <div class="preview-sizes">
+          <div class="avatar" id="avLarge" aria-hidden="true">NH</div>
+          <div class="avatar md" id="avMed" aria-hidden="true">NH</div>
+          <div class="avatar sm" id="avSm" aria-hidden="true">NH</div>
+        </div>
+        <p class="note">Home / toolbar / lock tile sizes.</p>
+        <div class="row">
+          <button type="button" class="btn primary" id="save">Save picture</button>
+          <button type="button" class="btn ghost" id="reset">Remove / reset</button>
+        </div>
+        <div class="spec-panel">
+          Local profile data only. Encrypted with the profile when app-file encryption is on.
+          Hidden profiles never store an avatar. Nothing is uploaded.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const state = { mode: 'colour', fill: 'accent', photo: false, zoom: 140, ox: -20, oy: -20 }
+    const accent = '#ff4f9a'
+    document.documentElement.style.setProperty('--accent', accent)
+
+    const library = ['Beach still', 'Title card', 'Poster', 'Thumbnail']
+    const grid = document.getElementById('libraryGrid')
+    library.forEach((name, i) => {
+      const t = document.createElement('button')
+      t.type = 'button'
+      t.className = 'tile'
+      t.textContent = name
+      t.style.background = `linear-gradient(135deg, hsl(${200 + i * 40} 40% 35%), #1a1d28)`
+      t.addEventListener('click', () => {
+        grid.querySelectorAll('.tile').forEach((x) => x.removeAttribute('aria-selected'))
+        t.setAttribute('aria-selected', 'true')
+        state.photo = true
+        document.getElementById('cropBlock').hidden = false
+        paint()
+      })
+      grid.appendChild(t)
+    })
+
+    document.querySelectorAll('.tabs .btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tabs .btn').forEach((b) => b.setAttribute('aria-selected', 'false'))
+        btn.setAttribute('aria-selected', 'true')
+        state.mode = btn.dataset.tab
+        ;['colour', 'library', 'pc', 'frame'].forEach((id) => {
+          document.getElementById('panel-' + id).hidden = id !== state.mode
+        })
+        document.getElementById('cropBlock').hidden = !(state.photo && state.mode !== 'colour')
+        if (state.mode === 'colour') { state.photo = false; paint() }
+      })
+    })
+
+    document.querySelectorAll('#panel-colour .swatch').forEach((s) => {
+      s.addEventListener('click', () => {
+        document.querySelectorAll('#panel-colour .swatch').forEach((x) => x.setAttribute('aria-checked', 'false'))
+        s.setAttribute('aria-checked', 'true')
+        state.fill = s.dataset.fill
+        state.photo = false
+        paint()
+      })
+    })
+    document.getElementById('fillCustom').addEventListener('input', (e) => {
+      state.fill = e.target.value
+      state.photo = false
+      paint()
+    })
+
+    document.getElementById('pickFile').addEventListener('click', () => document.getElementById('file').click())
+    document.getElementById('file').addEventListener('change', () => {
+      state.photo = true
+      document.getElementById('cropBlock').hidden = false
+      paint()
+    })
+    document.getElementById('grabFrame').addEventListener('click', () => {
+      state.photo = true
+      document.getElementById('cropBlock').hidden = false
+      paint()
+    })
+
+    const stage = document.getElementById('cropStage')
+    const photo = document.getElementById('cropPhoto')
+    let drag = null
+    stage.addEventListener('pointerdown', (e) => {
+      drag = { x: e.clientX, y: e.clientY, ox: state.ox, oy: state.oy }
+      stage.setPointerCapture(e.pointerId)
+    })
+    stage.addEventListener('pointermove', (e) => {
+      if (!drag) return
+      state.ox = drag.ox + (e.clientX - drag.x) * 0.2
+      state.oy = drag.oy + (e.clientY - drag.y) * 0.2
+      paint()
+    })
+    stage.addEventListener('pointerup', () => { drag = null })
+    document.getElementById('zoom').addEventListener('input', (e) => {
+      state.zoom = Number(e.target.value)
+      paint()
+    })
+
+    document.getElementById('reset').addEventListener('click', () => {
+      state.photo = false
+      state.fill = 'accent'
+      document.getElementById('cropBlock').hidden = true
+      paint()
+    })
+    document.getElementById('save').addEventListener('click', () => {
+      alert('Mockup only — would write ≤24 KB / ≤128×128 into profile avatar storage.')
+    })
+
+    function fillColor() {
+      return state.fill === 'accent' ? accent : state.fill
+    }
+    function paint() {
+      photo.style.width = state.zoom + '%'
+      photo.style.height = state.zoom + '%'
+      photo.style.left = state.ox + '%'
+      photo.style.top = state.oy + '%'
+      ;['avLarge', 'avMed', 'avSm'].forEach((id) => {
+        const el = document.getElementById(id)
+        el.style.background = fillColor()
+        if (state.photo) {
+          el.textContent = ''
+          el.style.backgroundImage = getComputedStyle(photo).backgroundImage
+          el.style.backgroundSize = 'cover'
+          el.style.backgroundPosition = 'center'
+        } else {
+          el.textContent = 'NH'
+          el.style.backgroundImage = 'none'
+        }
+      })
+    }
+    paint()
+  </script>
+</body>
+</html>

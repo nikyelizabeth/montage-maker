@@ -41,7 +41,8 @@ for (const sealed of [false, true]) {
     const pre = await storage.backupProjectFile(proj)
     assert.ok(pre)
     assert.equal(sha(readFileSync(pre!)), sha(f2), 'pre-migration backup matches original bytes')
-    if (sealed) assert.ok(!readFileSync(pre!).includes('v2'), 'no plaintext in the sealed backup')
+    // The plaintext JSON itself (a 2-byte marker like 'v2' turns up in random ciphertext about once in ~800 runs).
+    if (sealed) assert.ok(!readFileSync(pre!).includes('"title":"v2"'), 'no plaintext in the sealed backup')
     writeFileSync(proj, on(Buffer.from('{"version":6}')))
     assert.equal(sha(readFileSync(pre!)), sha(f2), 'backup survives the migrated write')
   })

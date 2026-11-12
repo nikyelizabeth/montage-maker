@@ -1,0 +1,212 @@
+import type { ReactNode } from 'react'
+import type { MusicSection } from '../../../../shared/music/model'
+import type { SnapGrid } from '../../../../shared/music/snap'
+import { SNAP_GRIDS, isSnapGrid } from '../../../../shared/music/snap'
+import { barBeatLabel, clampPps, sampleToPx } from '../../../../shared/music/arrangementView'
+import type { TempoMap } from '../../../../shared/music/timebase'
+import type { TrackHeights } from '../../../../shared/music/trackHeights'
+import { PRESETS, setAllPreset, zoomHeights } from '../../../../shared/music/trackHeights'
+import { Button } from '../../ui/Button'
+import { Popover } from '../../ui'
+import { RULER_H, trackSlotVar } from '../../../../shared/timelineVisuals'
+
+export function readArrangementOverviewPref(): boolean {
+  try {
+    return localStorage.getItem('mm.timelineOverview') !== '0'
+  } catch {
+    return true
+  }
+}
+
+export function persistArrangementOverviewPref(on: boolean): void {
+  try {
+    localStorage.setItem('mm.timelineOverview', on ? '1' : '0')
+  } catch {
+    /* memory only */
+  }
+}
+
+export function toggleArrangementOverview(on: boolean, setOn: (v: boolean) => void): void {
+  const next = !on
+  setOn(next)
+  persistArrangementOverviewPref(next)
+}
+
+export function ArrangementToolbarControls({
+  heights,
+  ids,
+  editHeights,
+  mode,
+  setMode,
+  grid,
+  setGrid,
+  pps,
+  zoomBy
+}: {
+  heights: TrackHeights
+  ids: string[]
+  editHeights: (next: TrackHeights) => void
+  mode: 'bars' | 'seconds'
+  setMode: (m: 'bars' | 'seconds') => void
+  grid: SnapGrid
+  setGrid: (g: SnapGrid) => void
+  pps: number
+  zoomBy: (factor: number) => void
+}): React.JSX.Element {
+  return (
+    <>
+      <span className="arr-height-label">Height</span>
+      <div role="group" aria-label="Track height, all tracks">
+        {PRESETS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            data-testid={`arr-height-${p}`}
+            aria-pressed={heights.all === p && !Object.keys(heights.per).length}
+            title={`${p[0].toUpperCase()}${p.slice(1)} track height (all tracks)`}
+            onClick={() => editHeights(setAllPreset(heights, p))}
+          >
+            {p === 'compact' ? 'S' : p === 'normal' ? 'M' : 'L'}
+          </button>
+        ))}
+      </div>
+      <Popover label="Arrangement options" trigger="More ▾">
+        <div className="arr-more">
+          <div role="group" aria-label="Ruler">
+            <button type="button" data-testid="arr-ruler-bars" aria-pressed={mode === 'bars'} onClick={() => setMode('bars')}>
+              Bars
+            </button>
+            <button type="button" data-testid="arr-ruler-seconds" aria-pressed={mode === 'seconds'} onClick={() => setMode('seconds')}>
+              Seconds
+            </button>
+          </div>
+          <label>
+            Snap{' '}
+            <select data-testid="arr-snap" value={grid} onChange={(e) => isSnapGrid(e.target.value) && setGrid(e.target.value)}>
+              {SNAP_GRIDS.map((g) => (
+                <option key={g} value={g}>
+                  {g === 'off' ? 'Off' : g === 'bar' ? 'Bar' : g === 'beat' ? 'Beat' : g}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div role="group" aria-label="Vertical zoom">
+            <button type="button" data-testid="arr-vzoom-out" aria-label="Shorter tracks" title="Shorter tracks (Alt+Down)" onClick={() => editHeights(zoomHeights(heights, ids, 0.8))}>
+              ↧
+            </button>
+            <button type="button" data-testid="arr-vzoom-in" aria-label="Taller tracks" title="Taller tracks (Alt+Up)" onClick={() => editHeights(zoomHeights(heights, ids, 1.25))}>
+              ↥
+            </button>
+          </div>
+          <div role="group" aria-label="Zoom">
+            <button type="button" data-testid="arr-zoom-out" aria-label="Zoom out" onClick={() => zoomBy(0.8)} disabled={pps <= clampPps(0)}>
+              −
+            </button>
+            <button type="button" data-testid="arr-zoom-in" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>
+              +
+            </button>
+          </div>
+          <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
+        </div>
+      </Popover>
+    </>
+  )
+}
+
+/** Whole-edit overview row (toggle + strip) for standalone (non-combined) arrangement. */
+export function ArrangementOverviewRow({
+  overviewOn,
+  setOverviewOn,
+  overview
+}: {
+  overviewOn: boolean
+  setOverviewOn: (v: boolean) => void
+  overview: ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="tl-overview-row">
+      <Button
+        className="tl-overview-toggle"
+        data-testid="arr-overview-toggle"
+        aria-pressed={overviewOn}
+        title={overviewOn ? 'Hide the whole-edit overview' : 'Show the whole-edit overview'}
+        onClick={() => toggleArrangementOverview(overviewOn, setOverviewOn)}
+      >
+        Overview
+      </Button>
+      {overviewOn ? overview : null}
+    </div>
+  )
+}
+
+export function arrangementCornerLabel(
+  linked: boolean,
+  barSlot: HTMLElement | null,
+  m: TempoMap | null,
+  rangeStart: number,
+  toolbar: ReactNode
+): ReactNode {
+  if (linked) return barSlot ? (m ? barBeatLabel(rangeStart, m) : '') : <div className="arr-corner-tools">{toolbar}</div>
+  return m ? barBeatLabel(rangeStart, m) : ''
+}
+
+export function ArrangementRulerRows({
+  sectionsInner,
+  rulerInner,
+  inSlot,
+  clipRow,
+  width,
+  headerW,
+  cornerLabel
+}: {
+  sectionsInner: ReactNode
+  rulerInner: ReactNode
+  inSlot: boolean
+  clipRow: (inner: ReactNode, innerW: number) => React.JSX.Element
+  width: number
+  headerW: number
+  cornerLabel: ReactNode
+}): React.JSX.Element {
+  const cornerTitle = typeof cornerLabel === 'string' && cornerLabel ? `Bar.beat at the left edge of the view: ${cornerLabel}` : undefined
+  return (
+    <>
+      {sectionsInner ? (
+        <div className="arr-row arr-section-row" data-testid="arr-sections" style={{ height: 18 }}>
+          <div className="arr-head arr-head-corner" style={{ width: headerW }}>
+            Sections
+          </div>
+          {inSlot ? clipRow(sectionsInner, width) : sectionsInner}
+        </div>
+      ) : null}
+      <div className="arr-row arr-ruler-row" style={{ height: RULER_H }}>
+        <div className="arr-head arr-head-corner" style={{ width: headerW }} title={cornerTitle}>
+          {cornerLabel}
+        </div>
+        {inSlot ? clipRow(rulerInner, width) : rulerInner}
+      </div>
+    </>
+  )
+}
+
+export function arrangementSectionsInner(
+  section: MusicSection,
+  sr: number,
+  pps: number,
+  width: number
+): React.JSX.Element | null {
+  if ((section.markers?.length ?? 0) === 0) return null
+  return (
+    <div className="arr-sections" style={{ width }}>
+      {[...section.markers].sort((a, b) => a.sample - b.sample).map((mk, i, all) => {
+        const next = all[i + 1]
+        const left = sampleToPx(mk.sample, sr, pps)
+        const w = next ? sampleToPx(next.sample - mk.sample, sr, pps) : Math.max(24, width - left)
+        return (
+          <div key={mk.id} className="arr-section" data-testid="arr-section" style={{ left, width: Math.max(2, w - 1), ['--sec' as string]: `var(${trackSlotVar(i)})` }} title={mk.name}>
+            <span>{mk.name}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

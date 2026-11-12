@@ -24,8 +24,19 @@ export interface BundleInput {
   /** Native dumps; the caller passes none for protected or locked data folders. */
   dumpFiles: string[]
   now?: number
+  /** "Send feedback" (PQ-6): the user's note and where they were. The screenshot is present only when the user ticked it and the profile allows it. */
+  feedback?: FeedbackInput
 }
 
+export interface FeedbackInput {
+  note: string
+  /** Workspace / page name, e.g. "montage". Redacted and shortened. */
+  workspace: string
+  screenshotPng?: Buffer | null
+}
+
+export const MAX_NOTE_CHARS = 4000
+export const MAX_SCREENSHOT_BYTES = 6 * 1024 * 1024
 export const MAX_LOG_BYTES = 256 * 1024
 export const MAX_DUMPS = 3
 export const MAX_DUMP_BYTES = 8 * 1024 * 1024
@@ -47,12 +58,24 @@ export function buildBundleEntries(input: BundleInput): BundleEntry[] {
   const add = (name: string, text: string): void => {
     out.push({ name, text, bytes: Buffer.byteLength(text) })
   }
+  const fb = input.feedback
   add('README.txt', [
-    'Montage Maker diagnostics report',
+    fb ? 'Montage Maker feedback' : 'Montage Maker diagnostics report',
     'Made on this computer. Nothing was uploaded. You decide whether to share this file.',
-    'It holds versions, a hardware summary, and a short redacted event log. No media, project text, file names or keys.',
+    fb
+      ? 'It holds your note, the workspace you were in, versions, a hardware summary, and a short redacted event log' + (fb.screenshotPng ? ', plus the screenshot you chose to include.' : '. No screenshot, media, project text, file names or keys.')
+      : 'It holds versions, a hardware summary, and a short redacted event log. No media, project text, file names or keys.',
     `Created: ${new Date(input.now ?? Date.now()).toISOString()}`
   ].join('\n') + '\n')
+  if (fb) {
+    // The note is the user's own words, but paths, addresses and tokens in it are still redacted.
+    const note = redactText(fb.note.slice(0, MAX_NOTE_CHARS), { protectedProfile: true, maxLength: MAX_NOTE_CHARS })
+    const ws = redactText(fb.workspace.slice(0, 40), { protectedProfile: true, maxLength: 40 })
+    add('feedback.txt', `Workspace: ${ws}\n\n${note}\n`)
+    if (fb.screenshotPng && fb.screenshotPng.length > 0 && fb.screenshotPng.length <= MAX_SCREENSHOT_BYTES) {
+      out.push({ name: 'screenshot.png', data: fb.screenshotPng, bytes: fb.screenshotPng.length })
+    }
+  }
   add('versions.json', JSON.stringify(redactValue(input.versions as LogValue, { protectedProfile: true }), null, 2))
   add('hardware.json', JSON.stringify(redactValue(input.hardware as LogValue, { protectedProfile: true }), null, 2))
   for (const f of input.logFiles) {

@@ -6,7 +6,7 @@ import { clipCells, hitPanels, neighbourCell, panelShows, scenesAt, type PanelHi
 import { planDrop, type DropPlan } from '../../../shared/montage/panelDrop'
 import { panelLabel } from '../../../shared/montage/panelName'
 import { insertedLabel } from '../../../shared/montage/scenes'
-import type { AssetView } from '../../../shared/library'
+import { assetTitle, type AssetView } from '../../../shared/library'
 import { itemDuration } from '../../../shared/timeline'
 import { displayTitle } from '../../../shared/titles'
 import type { MediaItem, Project } from '../../../shared/types'
@@ -22,15 +22,16 @@ import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dr
 import { useAdvancedMode } from '../store/editorMode'
 import { assetToMedia, useLibrary } from '../store/library'
 import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
-import { SPLIT_LABELS, SPLIT_PRESETS } from '../../../shared/montage/bgAreas'
-import { bgLayerOp } from '../store/bgLayerEdit'
-import { selectBgLayer } from '../store/backgrounds'
-import { ContextMenu } from './ContextMenu'
+import { layerList, layerName } from '../../../shared/montage/bgLayers'
+import { bgLayerAtPoint, buildEmptyBgMenuSpec, type EmptyBgAddAction } from '../../../shared/montage/previewBgMenu'
+import { bgLayerOp, bgReset, bgSetOrAddColour, bgSetOrAddMedia } from '../store/bgLayerEdit'
+import { pickBackgroundFiles, selectBgLayer } from '../store/backgrounds'
+import { ContextMenu, TitlePrompt } from './ContextMenu'
 import { useFraming } from './Framing'
 import { parseMonitorId, resolveMonitor } from '../../../shared/monitors'
 import { openPanelMonitor } from '../store/monitors'
 import { rawRects } from '../../../shared/montage/layoutEdit'
-import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
+import { previewAddRefusal, previewDrawRefusal } from '../../../shared/montage/sceneAddPanel'
 import { addPanelToScene, duplicatePanelNow, duplicateWhy, restackNow, restackReason } from '../store/panelStructure'
 import { AddPanelButton } from './AddPanelButton'
 import { usePanelMenu } from './PanelMenu'
@@ -274,8 +275,18 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
   const [drawNote, setDrawNote] = useState<string | null>(null)
   /** The right-click menu of a panel (also reachable with Shift+F10 / the menu key). */
   const panelMenu = usePanelMenu(true)
-  /** The right-click menu of an empty background: Split background (G5). */
-  const [bgMenu, setBgMenu] = useState<{ x: number; y: number; scope: string } | null>(null)
+  /** The right-click menu of an empty background: Add / Split / Rename (G5). */
+  const [bgMenu, setBgMenu] = useState<{ x: number; y: number; scope: string; index: number } | null>(null)
+  const [bgRename, setBgRename] = useState<{ x: number; y: number; scope: string; index: number; value: string; placeholder: string } | null>(null)
+  const colourInput = useRef<HTMLInputElement>(null)
+  const colourApply = useRef<((c: string) => void) | null>(null)
+  const pickColour = (value: string, apply: (c: string) => void): void => {
+    const el = colourInput.current
+    if (!el) return
+    el.value = value
+    colourApply.current = apply
+    el.click()
+  }
   const pendingReplace = useRef<MediaScope | false>(false)
   const openNew = (r: { scene: string; index: number }, replace: MediaScope | false = false): void => {
     pendingOpen.current = { scene: r.scene, index: r.index }
@@ -321,9 +332,14 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
       hit = hitPanels(a, fps, W, H, gutter, F, rect.x + rect.w / 2, rect.y + rect.h / 2)[0]
     } else hit = hitPanels(a, fps, W, H, gutter, F, fx * W, fy * H)[0]
     if (!hit) {
-      // Empty background: split it into areas (G5). Only a real right-click, not the menu key (which needs a panel).
+      // Empty background: Add / Split / Rename (G5). Only a real right-click, not the menu key (which needs a panel).
       const sc = fx >= 0 ? sceneNow() : undefined
-      if (sc) setBgMenu({ ...at, scope: sc.effects?.background?.mode === 'override' ? sc.id : 'project' })
+      if (!sc) return
+      const scope = sc.effects?.background?.mode === 'override' ? sc.id : 'project'
+      const own = scope === 'project' ? p.render.effects?.background : sc.effects?.background
+      const layers = layerList(own)
+      const index = bgLayerAtPoint(layers, fx, fy)
+      setBgMenu({ ...at, scope, index })
       return
     }
     openCell(hit.sceneIndex, hit.cell)
@@ -522,6 +538,158 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     </>
   )
 
+  /** Current panel media at the playhead (for “Blur of current media”). */
+  const currentPanelMedia = (): MediaItem | null => {
+    const a = effectiveArrangement(p)
+    const on = scenesAt(a, fps, F)[0]
+    if (!on) return null
+    const hit = hitPanels(a, fps, W, H, gutter, F, W / 2, H / 2)[0]
+    const clip = hit?.clips[Math.max(0, hit.active)]
+    const id = clip?.sourceId
+    if (!id) return null
+    return p.media.find((m) => m.id === id) ?? p.layerMedia?.find((m) => m.id === id) ?? null
+  }
+
+  const runBg = (err: string | null, index = 0): void => {
+    if (err) setDrawNote(err)
+    else selectBgLayer(index)
+  }
+
+  const emptyBgMenuItems = (menu: { x: number; y: number; scope: string; index: number }): MenuItem[] => {
+    const own = menu.scope === 'project' ? p.render.effects?.background : p.arrangement.scenes.find((s) => s.id === menu.scope)?.effects?.background
+    const layers = layerList(own)
+    const assets = lib?.assets ?? []
+    const sc = sceneNow()
+    const addWhy = sc ? previewAddRefusal(p, sc.id) : 'There is no scene at the playhead.'
+    const spec = buildEmptyBgMenuSpec({
+      layers,
+      index: menu.index,
+      hasCurrentMedia: !!currentPanelMedia(),
+      hasLibraryImage: assets.some((a) => (a.kind === 'image' || a.kind === 'gif') && !!a.src),
+      hasLibraryVideo: assets.some((a) => a.kind === 'video' && !!a.src),
+      addPanelWhy: addWhy
+    })
+    const close = (): void => setBgMenu(null)
+    const pickComputer = (kinds: Array<MediaItem['kind']>): void => {
+      close()
+      void pickBackgroundFiles(false).then(({ items }) => {
+        const file = items.find((m) => kinds.includes(m.kind))
+        if (!file) {
+          if (items.length) setDrawNote(`Choose a ${kinds.join(' or ')} file`)
+          return
+        }
+        runBg(bgSetOrAddMedia(menu.scope, menu.index, [file]), menu.index)
+      })
+    }
+    const applyLibrary = (a: AssetView): void => {
+      close()
+      const media = assetToMedia(a)
+      if (!media) {
+        setDrawNote('That Library item can’t be used as a background')
+        return
+      }
+      runBg(bgSetOrAddMedia(menu.scope, menu.index, [media]), menu.index)
+    }
+    const librarySub = (kinds: Array<AssetView['kind']>): MenuItem[] => {
+      const list = assets.filter((a) => kinds.includes(a.kind) && !!a.src).slice(0, 40)
+      if (!list.length) return [{ label: 'None in Library', disabled: true }]
+      return list.map((a) => ({
+        label: assetTitle(a),
+        onSelect: () => applyLibrary(a)
+      }))
+    }
+    const onAdd = (action: EmptyBgAddAction): void => {
+      if (action === 'colour') {
+        close()
+        pickColour('#808080', (c) => runBg(bgSetOrAddColour(menu.scope, menu.index, c), menu.index)) // design-check-allow: default colour of a new background
+        return
+      }
+      if (action === 'imageComputer') return pickComputer(['image', 'gif'])
+      if (action === 'videoComputer') return pickComputer(['video'])
+      if (action === 'blurCurrent') {
+        close()
+        const m = currentPanelMedia()
+        if (!m) {
+          setDrawNote('No panel media at the playhead')
+          return
+        }
+        runBg(bgSetOrAddMedia(menu.scope, menu.index, [m], { fit: 'blur', label: 'Blur of current media' }), menu.index)
+      }
+    }
+    const bind = (items: ReturnType<typeof buildEmptyBgMenuSpec>): MenuItem[] =>
+      items.map((it): MenuItem => {
+        if (it.separator) return { separator: true, label: '' }
+        if (it.id === 'add:imageLibrary') {
+          return { label: it.label, disabled: it.disabled, title: it.title, items: librarySub(['image', 'gif']) }
+        }
+        if (it.id === 'add:videoLibrary') {
+          return { label: it.label, disabled: it.disabled, title: it.title, items: librarySub(['video']) }
+        }
+        if (it.items) {
+          return {
+            label: it.label,
+            disabled: it.disabled,
+            title: it.title,
+            items: bind(it.items)
+          }
+        }
+        const id = it.id
+        return {
+          label: it.label,
+          disabled: it.disabled,
+          title: it.title,
+          onSelect: () => {
+            if (id.startsWith('add:')) {
+              onAdd(id.slice(4) as EmptyBgAddAction)
+              return
+            }
+            if (id.startsWith('split:')) {
+              close()
+              const preset = id.slice(6)
+              const err = bgLayerOp('Split background', { op: 'background.split', args: { scope: menu.scope, preset, index: menu.index } })
+              runBg(err, menu.index)
+              return
+            }
+            if (id === 'rename') {
+              close()
+              const layer = layers[menu.index]
+              setBgRename({
+                x: menu.x,
+                y: menu.y,
+                scope: menu.scope,
+                index: menu.index,
+                value: layer?.name ?? '',
+                placeholder: layerName(undefined, menu.index)
+              })
+              return
+            }
+            if (id === 'addPanel') {
+              close()
+              if (!sc) {
+                setDrawNote('There is no scene at the playhead.')
+                return
+              }
+              const r = addPanelToScene(sc.id, null)
+              setDrawNote(r.message)
+              if (r.ok) openNew({ scene: r.scene, index: r.index })
+              return
+            }
+            if (id === 'remove') {
+              close()
+              runBg(bgLayerOp('Remove background', { op: 'background.removeLayer', args: { scope: menu.scope, index: menu.index } }), Math.max(0, menu.index - 1))
+              return
+            }
+            if (id === 'reset') {
+              close()
+              bgReset(menu.scope)
+              selectBgLayer(0)
+            }
+          }
+        }
+      })
+    return bind(spec)
+  }
+
   const outline = (
     <>
       {dropView}
@@ -542,21 +710,36 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
       {panelMenu.view}
       {chooserView}
       {bgMenu && (
-        <ContextMenu
-          x={bgMenu.x}
-          y={bgMenu.y}
-          onClose={() => setBgMenu(null)}
-          items={[...SPLIT_PRESETS, 'panels' as const].map((preset) => ({
-            label: `Split background: ${preset === 'panels' ? 'match panel layout' : SPLIT_LABELS[preset]}`,
-            onSelect: () => {
-              setBgMenu(null)
-              const err = bgLayerOp('Split background', { op: 'background.split', args: { scope: bgMenu.scope, preset, index: 0 } })
-              if (err) setDrawNote(err)
-              else selectBgLayer(0)
-            }
-          }))}
+        <ContextMenu x={bgMenu.x} y={bgMenu.y} onClose={() => setBgMenu(null)} items={emptyBgMenuItems(bgMenu)} />
+      )}
+      {bgRename && (
+        <TitlePrompt
+          x={bgRename.x}
+          y={bgRename.y}
+          heading="Rename background"
+          value={bgRename.value}
+          placeholder={bgRename.placeholder}
+          hint="Enter saves · Esc cancels · empty restores the automatic name"
+          onApply={(t) => {
+            const err = bgLayerOp('Rename background', { op: 'background.setLayer', args: { scope: bgRename.scope, index: bgRename.index, name: t.trim() || ' ' } })
+            if (err) setDrawNote(err)
+            else selectBgLayer(bgRename.index)
+          }}
+          onClose={() => setBgRename(null)}
         />
       )}
+      <input
+        ref={colourInput}
+        type="color"
+        className="sr-only"
+        aria-hidden
+        tabIndex={-1}
+        onChange={(e) => {
+          const apply = colourApply.current
+          colourApply.current = null
+          apply?.(e.target.value)
+        }}
+      />
       {drawNote && (
         <div className="preview-badge" role="status" onPointerDown={() => setDrawNote(null)}>
           {drawNote}
@@ -689,8 +872,8 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
             <AddPanelButton scene={hit.scene.id} compact onAdded={openNew} />
             {actions.onDrawPanel && (
               <button
-                disabled={!!previewAddRefusal(p, hit.scene.id)}
-                title={previewAddRefusal(p, hit.scene.id) ?? 'Drag a rectangle on the picture to make a new panel there, in this scene only (Esc leaves)'}
+                disabled={!!previewDrawRefusal(p, hit.scene.id)}
+                title={previewDrawRefusal(p, hit.scene.id) ?? 'Drag a rectangle on the picture to make a new panel there, in this scene only (Esc leaves)'}
                 onClick={() => {
                   setCard(null)
                   actions.onDrawPanel?.()

@@ -19,6 +19,7 @@ import { crashDumpsAllowed, diagLog, logProcessGone, startDiagnostics } from './
 import { beginRun, endRunCleanly } from './crashNotice'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
+import { resolveLocale, SOURCE_LOCALE } from '../shared/i18n'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
 import {
   app,
@@ -29,7 +30,9 @@ import {
   powerMonitor,
   protocol,
   safeStorage,
+  screen,
   shell,
+  systemPreferences,
   type IpcMainInvokeEvent
 } from 'electron'
 import type { JobSummary } from '../shared/jobs'
@@ -37,7 +40,7 @@ import { applyAppearance, initAppearance, overlayColors } from './appearance'
 import { getAppearance, windowBackground } from './appearanceState'
 import { splashHtml } from './splashHtml'
 import { DECOY_REPLIES } from './decoy'
-import { setClock, setDataDir, setSealer } from './platform'
+import { electronSealer, setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
@@ -46,21 +49,23 @@ import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
 import { initExtract } from './extract'
+import { cleanBrowserDownload, extractOptionsFromDownloadPrefs, resolvedBrowserDownload } from '../shared/extract'
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
-import { broadcast, closeOtherWindows, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
-import { existsSync, readdirSync } from 'node:fs'
-import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry } from './diagnosticsBundle'
+import { broadcast, closeOtherWindows, closeSplashWindow, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
+import { appendFileSync, existsSync, readdirSync } from 'node:fs'
+import { testWindowPlacement } from './windows'
+import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry, type FeedbackInput } from './diagnosticsBundle'
 import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import type { SystemStats } from '../shared/statusStrip'
 import os from 'node:os'
 import path from 'node:path'
 import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
-import { initUpdates, startAutoChecks } from './updates'
+import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickPatch, testPickSample, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -72,6 +77,8 @@ import { thumbnail } from './thumbs'
 import { frameOfFile, resetCustomThumbnail, setCustomThumbnail } from './customThumb'
 import { frameStrip } from './frameStrip'
 import { embedCover, projectCover, resetProjectCover, setProjectCover } from './covers'
+import { deleteProjectPreview, resolveProjectPreview, schedulePreviewRefresh, setHomePreviewBlocked, storeMusicWorkspaceStill } from './projectPreviews'
+import { clearAllHomeBackgrounds, deleteHomeBackground, readHomeBackgroundDataUrl, storeHomeBackgroundFromFile } from './homeBackground'
 import { decryptedHeaders, isInsideAny, serveFile, serveReader } from './mediaProtocol'
 import { cleanStaleStaging, clearStaging, configureAccess, openEncrypted, resolveProtected } from './library/access'
 import {
@@ -121,8 +128,9 @@ import { guestFolder, spawnGuestWipe, sweepGuests } from './guest'
 import { addAccountMode } from '../shared/accounts'
 import { readAccountSettings } from './accountSettings'
 import { getRole, guardPipeName, isGuestRole, lockEnabled, modelsDefaultRoot, pickerUserData, profilesRootFor, profilesTestAllowed, resolveRole, setRole, sweepDeadProfileWork, userDataFor } from './profileContext'
-import { decodeOpenLine, findProjectArg, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, writePickerPrefs } from './launcher'
-import { runPicker, startPickerProcess } from './pickerRole'
+import { decodeOpenLine, findProjectArg, parseFromName, parseHandoffName, pickerAumid, profileAumid, readPickerPrefs, receiveHandoff, tellShown, writePickerPrefs } from './launcher'
+import { HANDOFF_PLACEMENT_WAIT_MS, firstScreenDrawnScript, profileWindowStart, type WindowPlacement } from './windowHandoff'
+import { runPicker, startGuestSession, startPickerInPlace, startPickerProcess } from './pickerRole'
 import { signOutAction, type RunningWork } from '../shared/signOut'
 import { ProfileRegistry } from './profileRegistry'
 import { ProfileManager, folderDeletable } from './profileManager'
@@ -146,10 +154,14 @@ import { planMidiTake, sectionHasMidiTrack } from './midiCapturePlan'
 import { createHash, randomUUID } from 'node:crypto'
 import { projectGeneration } from './projectGeneration'
 import { currentRecordingProtection, selectedMidiInputs } from './audioIpc'
+import { cancelPluginScan, registerPluginScanIpc } from './pluginScanIpc'
 import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, stopRecordingSafely, withIdleRecording, withStoppedRecording } from './audioIpc'
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { createLiveLoopFinder } from './library/loopFindLive'
+import { registerMidiFileIpc } from './midiFileIpc'
+import { registerInterchangeIpc } from './interchange/ipc'
+import { checkShellPath } from './shellOpen'
 import { cancelRenders, midiCaptureSources, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -277,6 +289,7 @@ import { modelKey } from './index/semantic'
 import { starterSet } from '../shared/smart'
 import { assetSrc } from './library/service'
 import { createPackIndexer } from './library/samplePacks'
+import { configureCombine, defaultRemoveAdded, startCombineJob, removeCombineAdded, combineJobReport } from './library/combine'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
   ackCloseProject,
@@ -317,6 +330,7 @@ import {
 } from './security'
 import type { AccessSettings } from './security'
 import { defaultSettings, loadSettings, saveSettings } from './settings'
+import { parseKeymapState } from '../shared/keymap'
 import { backupPolicyFor } from '../shared/backupPolicy'
 import { getProfile, setProfile } from './profile'
 import { ModelManager } from './models/manager'
@@ -339,6 +353,10 @@ import {
   backupAppFile,
   backupProjectFile,
   rollingBackupProject,
+  snapshotOnSave,
+  listProjectSnapshots,
+  createManualSnapshot,
+  restoreProjectSnapshot,
   backupsDir,
   clearBackups,
   clearThumbnails,
@@ -362,9 +380,18 @@ import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession, w
 import { withDerivedKinds } from '../shared/projectKind'
 import { INSTRUMENT_HOST_TRACK_TYPES, musicNeedsMigration } from '../shared/music/model'
 import type { ConvertSettings } from '../shared/convert'
-import type { ExportRequest } from '../shared/exportFormats'
+import { cleanVersions, type ExportRequest } from '../shared/exportFormats'
+import { cleanJ2k } from '../shared/jpeg2000'
 import { MAX_PARTS } from '../shared/parts'
-import { isProjectFileName, planRename, projectNameOf, projectNameProblem } from '../shared/projectName'
+import { isProjectFileName, planRename, projectNameOf, projectNameProblem, samePath } from '../shared/projectName'
+import {
+  libraryDisplayName,
+  nextLibraryAfterClose,
+  normalizeKnownLibraries,
+  removeKnownLibrary,
+  upsertKnownLibrary,
+  type KnownLibraryView
+} from '../shared/knownLibraries'
 import { renameRetrying } from './atomic'
 import type { ConvertRequestItem, EstimateReply, LibraryOutputChoice, RenderCheck, SampleReply } from '../shared/jobs'
 import type { OutputQuality, PerformanceSettings } from '../shared/perf'
@@ -404,6 +431,14 @@ if (testProfiles) {
   app.commandLine.appendSwitch('remote-debugging-port', '0')
   app.commandLine.appendSwitch('remote-debugging-address', '127.0.0.1')
 }
+// Unpackaged runs on an isolated data folder (planning/app harness, qa:ui): keep painting while the Windows session is
+// locked, switched away or the window is covered, so screenshots and timers behave the same unattended. Never in a packaged build.
+if (!app.isPackaged && process.env['MONTAGE_USER_DATA']) {
+  app.commandLine.appendSwitch('disable-renderer-backgrounding')
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  app.commandLine.appendSwitch('disable-background-timer-throttling')
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+}
 {
   const dpr = testDeviceScale(process.env, app.isPackaged)
   if (dpr) app.commandLine.appendSwitch('force-device-scale-factor', String(dpr))
@@ -433,11 +468,13 @@ if (previousRun.previousCrashAt) diagLog()?.log('warn', 'main', 'previous-run-un
 app.on('child-process-gone', (_e, d) => logProcessGone(d.type === 'GPU' ? 'gpu' : 'utility', d))
 setAudioMigrationGate(withIdleRecording)
 setRecordingIdleListener(() => {
+  // Take finished and no recording ops left: Home preview generation may resume.
+  setHomePreviewBlocked(false)
   void readSession().catch(() => {})
   if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
 })
 configureAudit(app.getPath('userData'))
-setSealer({ available: () => safeStorage.isEncryptionAvailable(), seal: (t) => safeStorage.encryptString(t), unseal: (b) => safeStorage.decryptString(b) })
+setSealer(electronSealer(safeStorage))
 // Isolated runs (MONTAGE_USER_DATA) may move the clock to check time-based security rules.
 if (process.env['MONTAGE_USER_DATA'] && process.env['MM_CLOCK_OFFSET_MS']) {
   const off = Number(process.env['MM_CLOCK_OFFSET_MS']) || 0
@@ -655,6 +692,8 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
     if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
     await rollingBackupProject(file, Date.now(), backupPolicyFor(settings?.backupKeep))
+    // named-version history beside the rolling backups; best effort, never blocks or fails the save
+    await snapshotOnSave(file, backupPolicyFor(settings?.backupKeep).keepLast)
   }
   if (protection) await writeProtectedProject(file, project, protection)
   else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false), true, `file:${file}`)
@@ -714,22 +753,162 @@ function refreshAppMenu(): void {
   installAppMenu({ appName: BRAND_NAME, editor: () => win ?? null, locked: () => isLocked() })
 }
 
+/** Append one focus-steal line when MM_TEST_FOCUS_LOG is set (qa:ui before/after counts). */
+function logTestFocus(kind: string): void {
+  const file = process.env['MM_TEST_FOCUS_LOG']
+  if (!file || !testHooksOn(process.env, app.isPackaged)) return
+  try {
+    appendFileSync(file, `${Date.now()}\t${kind}\n`)
+  } catch {
+    /* best-effort logger only */
+  }
+}
+
+/**
+ * PROC-ui-tests-background-windows: under test hooks, keep harness windows visible but out of the owner's way.
+ * Packaged / normal dev: no-op (byte-for-byte same reveal behaviour).
+ */
+function installTestWindowBehaviour(): void {
+  const mode = testWindowMode(process.env, app.isPackaged)
+  if (!mode) return
+  const quiet = mode === 'background' || mode === 'hidden'
+  const proto = BrowserWindow.prototype
+  const origShow = proto.show
+  const origShowInactive = proto.showInactive
+  const origFocus = proto.focus
+  const origMoveTop = proto.moveTop
+  const origFlashFrame = proto.flashFrame
+  const origSetAlwaysOnTop = proto.setAlwaysOnTop
+
+  proto.show = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['show']>) {
+    logTestFocus(quiet ? 'suppress:show' : 'steal:show')
+    if (mode === 'hidden') return
+    if (mode === 'background') {
+      origShowInactive.call(this)
+      return
+    }
+    return origShow.apply(this, args)
+  }
+  proto.showInactive = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['showInactive']>) {
+    if (mode === 'hidden') return
+    if (quiet) logTestFocus('reveal:showInactive')
+    return origShowInactive.apply(this, args)
+  }
+  proto.focus = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['focus']>) {
+    logTestFocus(quiet ? 'suppress:focus' : 'steal:focus')
+    if (quiet) return
+    return origFocus.apply(this, args)
+  }
+  proto.moveTop = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['moveTop']>) {
+    logTestFocus(quiet ? 'suppress:moveTop' : 'steal:moveTop')
+    if (quiet) return
+    return origMoveTop.apply(this, args)
+  }
+  proto.flashFrame = function (this: BrowserWindow, flag: boolean) {
+    logTestFocus(quiet ? 'suppress:flashFrame' : 'steal:flashFrame')
+    if (quiet) return
+    return origFlashFrame.call(this, flag)
+  }
+  proto.setAlwaysOnTop = function (this: BrowserWindow, flag: boolean, ...rest: unknown[]) {
+    if (quiet && flag) {
+      logTestFocus('suppress:setAlwaysOnTop')
+      return
+    }
+    return (origSetAlwaysOnTop as (flag: boolean, ...rest: unknown[]) => void).call(this, flag, ...rest)
+  }
+
+  app.on('browser-window-created', (_e, created) => {
+    logTestFocus(quiet ? 'create:quiet' : 'create:foreground')
+    try {
+      created.webContents.setBackgroundThrottling(false)
+    } catch {
+      /* older Electron: ignore */
+    }
+    if (!quiet || created.isDestroyed()) return
+    created.setFocusable(false)
+    created.setSkipTaskbar(false)
+    const place = (): void => {
+      if (created.isDestroyed()) return
+      const [cw, ch] = created.getContentSize()
+      const displays = screen.getAllDisplays().map((d) => ({
+        bounds: d.bounds,
+        workArea: d.workArea,
+        primary: d.id === screen.getPrimaryDisplay().id
+      }))
+      const pos = testWindowPlacement({ width: cw, height: ch }, displays)
+      created.setPosition(pos.x, pos.y, false)
+    }
+    created.once('ready-to-show', place)
+    place()
+    // A picker hand-off window reveals itself once its first screen is drawn (createWindow); never earlier, also under test hooks.
+    if (mode === 'background' && !created.isVisible() && !handoffRevealPending) {
+      created.once('ready-to-show', () => {
+        if (!created.isDestroyed()) created.showInactive()
+      })
+    }
+  })
+}
+
+/** Set when the picker handed over its window placement (consumed by the first createWindow only). */
+let handoffWindow: { placement: WindowPlacement; shownPipe: string | null } | null = null
+/** True while the hand-off editor window is being created (read by the test-window hook at browser-window-created). */
+let handoffRevealPending = false
+
 function createWindow(): void {
   // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
   const plan = editorStartup(settings?.ui.window?.startup, settings ? settings.ui.window?.restoreFullscreen === true : undefined)
   const testSize = testWindowSize(process.env, app.isPackaged)
+  const winMode = testWindowMode(process.env, app.isPackaged)
+  // Picker hand-off: the window takes the picker window's exact place and state, so the keypad appears where the tiles were.
+  const handoff = handoffWindow
+  handoffWindow = null
+  const fromPicker = handoff ? profileWindowStart(handoff.placement, screen.getAllDisplays().map((d) => d.workArea)) : null
+  if (fromPicker && !testSize) {
+    plan.bounds = { x: fromPicker.x, y: fromPicker.y, width: fromPicker.width, height: fromPicker.height }
+    plan.maximize = fromPicker.maximize
+    plan.fullscreen = fromPicker.fullscreen
+  }
   if (testSize) {
     plan.fullscreen = false
     plan.maximize = false
   }
   // Splash (UX first run): only for real starts, never under test hooks or the fixed test size. The editor stays hidden
-  // until its first paint (or 10 s), then the splash closes, so nothing waits on it.
+  // until its first paint (or 10 s), then the splash fades out (~150 ms) and is destroyed; editor show never waits on the fade.
   const bg = windowBackground()
-  const splash = testSize || testHooksOn(process.env, app.isPackaged) ? null : createSplashWindow(splashHtml(BRAND_NAME, bg), bg)
+  const splashOpts = (() => {
+    const anim = systemPreferences.getAnimationSettings()
+    return {
+      version: app.getVersion(),
+      channelLabel: CHANNEL === 'dev' ? 'Development build' : '',
+      // Default until a truthful allowlisted phase is known — never imply the audio engine on video-only starts.
+      status: 'Starting…',
+      reducedMotion: anim.prefersReducedMotion || !anim.shouldRenderRichAnimation
+    }
+  })()
+  // No splash after the picker: the picker window itself stays up until this window is painted over it.
+  const splash =
+    handoff || testSize || testHooksOn(process.env, app.isPackaged)
+      ? null
+      : createSplashWindow(splashHtml(BRAND_NAME, bg, splashOpts), bg)
+  const quietStart = winMode === 'background' || winMode === 'hidden'
+  // Under any test window mode, start hidden then reveal through show()/showInactive so the focus log counts activations.
+  const deferredShow = !!winMode
+  const place =
+    quietStart || testSize
+      ? testWindowPlacement(
+          testSize ?? { width: plan.bounds.width, height: plan.bounds.height },
+          screen.getAllDisplays().map((d) => ({
+            bounds: d.bounds,
+            workArea: d.workArea,
+            primary: d.id === screen.getPrimaryDisplay().id
+          }))
+        )
+      : { x: 0, y: 0 }
+  handoffRevealPending = handoff !== null
   win = createAppWindow('editor', {
-    ...(splash ? { show: false } : {}),
+    ...(splash || deferredShow || handoff ? { show: false } : {}),
     ...plan.bounds,
-    ...(testSize ? { ...testSize, x: 0, y: 0, useContentSize: true } : {}),
+    ...(testSize ? { ...testSize, ...place, useContentSize: true } : quietStart ? place : {}),
     minWidth: 1100,
     minHeight: 700,
     ...(plan.fullscreen ? { fullscreen: true } : {}),
@@ -740,12 +919,49 @@ function createWindow(): void {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       sandbox: false,
+      // Always off under test hooks (timers/rAF/audio must keep running while unfocused).
+      ...(winMode ? { backgroundThrottling: false } : {}),
       // The preview's muted video elements and music start from app controls, not page gestures.
       autoplayPolicy: 'no-user-gesture-required'
     }
   })
 
   win.on('page-title-updated', (e) => e.preventDefault())
+  handoffRevealPending = false
+  if (handoff) {
+    // Shown only once the first screen (the keypad when locked) is drawn; then the picker hides its window in the same moment.
+    const editor = win
+    const maximize = plan.maximize && !plan.fullscreen
+    const locked = isLocked()
+    let revealed = false
+    const reveal = (): void => {
+      if (revealed || editor.isDestroyed()) return
+      revealed = true
+      clearTimeout(fallback)
+      if (winMode === 'hidden') return
+      // maximize() also shows the window: one step, no restored-size frame first.
+      if (maximize) editor.maximize()
+      else if (winMode === 'background') editor.showInactive()
+      else editor.show()
+      if (handoff.shownPipe) void tellShown(handoff.shownPipe)
+    }
+    const fallback = setTimeout(reveal, 8000)
+    editor.once('ready-to-show', () => {
+      void editor.webContents
+        .executeJavaScript(firstScreenDrawnScript(locked), true)
+        .catch(() => {})
+        .finally(reveal)
+    })
+    editor.once('closed', () => clearTimeout(fallback))
+  }
+  if (deferredShow && !splash && !handoff) {
+    const editor = win
+    editor.once('ready-to-show', () => {
+      if (editor.isDestroyed() || winMode === 'hidden') return
+      if (winMode === 'background') editor.showInactive()
+      else editor.show()
+    })
+  }
   if (splash) {
     const editor = win
     let revealed = false
@@ -753,14 +969,16 @@ function createWindow(): void {
       if (revealed) return
       revealed = true
       clearTimeout(fallback)
+      // Show the editor first; splash fade must never delay first paint.
       if (!editor.isDestroyed()) editor.show()
-      if (!splash.isDestroyed()) splash.destroy()
+      closeSplashWindow(splash)
     }
     const fallback = setTimeout(reveal, 10000)
     editor.once('ready-to-show', reveal)
     editor.once('closed', reveal)
   }
-  if (plan.maximize && !plan.fullscreen) win.maximize()
+  // After a picker hand-off the maximize happens at reveal (maximize() shows the window, so never before it is painted).
+  if (plan.maximize && !plan.fullscreen && !handoff) win.maximize()
   trackEditor(win)
   // Fullscreen/maximize/focus changes reach the header (Exit fullscreen button, Restore look) without polling.
   win.on('enter-full-screen', tellWindowState)
@@ -803,8 +1021,11 @@ function createWindow(): void {
   // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
   // MM_TEST_GALLERY=audio opens Audio Device Setup (DAW-B2) the same way: the Music Studio has no entry point yet.
   const galleryView = testHooksOn(process.env, app.isPackaged) ? (galleryRequested(process.env) ? 'music-gallery' : process.env['MM_TEST_GALLERY'] === 'audio' ? 'audio-setup' : process.env['MM_TEST_GALLERY'] === 'ui' ? 'ui-gallery' : '') : ''
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (galleryView ? `?view=${galleryView}` : ''))
-  else win.loadFile(path.join(__dirname, '../renderer/index.html'), galleryView ? { search: `view=${galleryView}` } : {})
+  // Pseudo-locale for layout checks (PQ-3b): MM_LOCALE=en-XA, isolated unpackaged runs only.
+  const uiLocale = resolveLocale(process.env, app.isPackaged)
+  const search = [galleryView ? `view=${galleryView}` : '', uiLocale !== SOURCE_LOCALE ? `locale=${uiLocale}` : ''].filter(Boolean).join('&')
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'] + (search ? `?${search}` : ''))
+  else win.loadFile(path.join(__dirname, '../renderer/index.html'), search ? { search } : {})
 }
 
 /** Admin flag of this profile, read from the registry (cheap, sync). Legacy single-user mode is the owner. */
@@ -970,6 +1191,9 @@ function handle(channel: string, fn: Handler, allowWhenLocked = false): void {
       throw new Error('The Library is locked. Enter your PIN or password to open it.')
     }
     if (JOBS_HIDDEN.has(channel) && sectionLocked('jobs')) throw new Error('Jobs are locked. Enter your PIN or password to open them.')
+    // The Library folder lives in the settings: they must be loaded before the first library call, or it resolves to the default folder
+    // (the window can ask for the snapshot before settings:get has loaded them, so the chosen folder looked forgotten at every start).
+    if (channel.startsWith('library:')) return ensureSettings().then(() => fn(e, ...args))
     return fn(e, ...args)
   })
 }
@@ -1038,7 +1262,9 @@ function exportRequest(v: unknown): ExportRequest {
     split:
       scope === 'range' && r.split?.mode === 'equal'
         ? { mode: 'equal', count: Math.max(1, Math.min(MAX_PARTS, Math.floor(num(r.split.count)))), over: r.split.over === 'all' ? 'all' : 'range' }
-        : undefined
+        : undefined,
+    versions: scope === 'full' ? cleanVersions(r.versions) : undefined,
+    ...(r.j2k !== undefined ? { j2k: cleanJ2k(r.j2k) } : {})
   }
 }
 
@@ -1046,9 +1272,37 @@ function registerIpc(): void {
   handle('project:adopt', (event, request: unknown) => documentLifetime.adopt(event.sender.id, request))
   handle('settings:get', () => (isLocked() ? null : ensureSettings()), true)
   handle('settings:set', async (_e, incoming: AppSettings) => {
-    // The Library folder is only changed through library:chooseDir (the renderer's copy may be older).
+    // The Library folder / known list are only changed through library:* (the renderer's copy may be older).
     // The indexing level and "index protected items" are likewise only changed through their own channels.
-    const next = { ...incoming, libraryDir: settings?.libraryDir, preparation: settings?.preparation ?? incoming.preparation, indexing: settings?.indexing ?? incoming.indexing, indexProtected: settings?.indexProtected ?? incoming.indexProtected, sortNewSince: settings?.sortNewSince }
+    const next = {
+      ...incoming,
+      libraryDir: settings?.libraryDir,
+      knownLibraries: settings?.knownLibraries ?? incoming.knownLibraries,
+      preparation: settings?.preparation ?? incoming.preparation,
+      indexing: settings?.indexing ?? incoming.indexing,
+      indexProtected: settings?.indexProtected ?? incoming.indexProtected,
+      sortNewSince: settings?.sortNewSince
+    }
+    // UQ-3 keymap: refuse corrupt maps; keep the stored map when the renderer omitted the field (App debounce race).
+    // browserDownload: same race — preserve the last saved sticky download options when the patch omitted them.
+    {
+      const ui = { ...(incoming.ui ?? next.ui) }
+      if (Object.prototype.hasOwnProperty.call(ui, 'keymap')) {
+        const parsed = parseKeymapState(ui.keymap)
+        if (parsed) ui.keymap = parsed
+        else delete ui.keymap
+      } else if (settings?.ui?.keymap) {
+        ui.keymap = settings.ui.keymap
+      }
+      if (!Object.prototype.hasOwnProperty.call(ui, 'browserDownload') && settings?.ui?.browserDownload) {
+        ui.browserDownload = settings.ui.browserDownload
+      } else if (Object.prototype.hasOwnProperty.call(ui, 'browserDownload')) {
+        const cleaned = cleanBrowserDownload(ui.browserDownload)
+        if (cleaned) ui.browserDownload = cleaned
+        else delete ui.browserDownload
+      }
+      next.ui = ui
+    }
     // Only the known setup choices are kept (never anything typed into a password field).
     next.setup = normalizeSetup(incoming.setup, draftFrom(next, DEFAULT_AUTO_LOCK))
     next.background = normalizeBackground(incoming.background, isEncrypted())
@@ -1066,8 +1320,19 @@ function registerIpc(): void {
   })
   // PQ-1 cp4: "Report a problem". The preview is built from the exact entries that the save then writes; nothing is sent.
   let bundleDraft: BundleEntry[] | null = null
-  handle('diagnostics:bundlePreview', () => {
+  handle('diagnostics:bundlePreview', async (_e, raw: unknown) => {
     const dataDir = app.getPath('userData')
+    // PQ-6 "Send feedback": optional note + workspace + explicit screenshot tick. Screenshots are taken only where crash dumps
+    // are allowed (ordinary, unencrypted, non-profile data folder), so a protected profile can never put pixels in a bundle.
+    let feedback: FeedbackInput | undefined
+    if (raw && typeof raw === 'object' && typeof (raw as { note?: unknown }).note === 'string') {
+      const o = raw as { note: string; workspace?: unknown; screenshot?: unknown }
+      let screenshotPng: Buffer | null = null
+      if (o.screenshot === true && crashDumpsAllowed(dataDir, getRole().kind) && win && !win.isDestroyed()) {
+        try { screenshotPng = (await win.webContents.capturePage()).toPNG() } catch { screenshotPng = null }
+      }
+      feedback = { note: o.note, workspace: typeof o.workspace === 'string' ? o.workspace : '', screenshotPng }
+    }
     const logs = diagLog()?.files() ?? []
     // The audio service's content-free native crash records (code + module+offset only) travel as text like logs, in any profile.
     try {
@@ -1084,12 +1349,15 @@ function registerIpc(): void {
       versions: { app: app.getVersion(), channel: CHANNEL, electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, platform: process.platform, arch: process.arch, os: os.release() },
       hardware: getHardware(),
       logFiles: logs,
-      dumpFiles: dumps
+      dumpFiles: dumps,
+      feedback
     })
     return bundlePreview(bundleDraft)
   })
   handle('diagnostics:bundleSave', async () => {
     if (!bundleDraft) throw new Error('Review the report first.')
+    const hooked = testBundleSavePath(process.env, app.isPackaged)
+    if (hooked) { await writeFile(hooked, zipEntries(bundleDraft)); return hooked }
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save the diagnostics report',
       defaultPath: path.join(app.getPath('documents'), 'Montage Maker diagnostics.zip'),
@@ -1268,11 +1536,12 @@ function registerIpc(): void {
     if (act.pauseAndLock) {
       // The ordinary shutdown: keys dropped, jobs saved and stopped, staging removed. The picker starts once that is done.
       await shutDown('logout').catch(() => {})
-      startPickerProcess()
+      await startPickerInPlace(win ?? null)
       app.quit()
       return { ok: true, lingering: false }
     }
     await stopRecordingSafely('logout')
+    setHomePreviewBlocked(false)
     await beginLinger()
     startPickerProcess()
     return { ok: true, lingering: true }
@@ -1306,7 +1575,7 @@ function registerIpc(): void {
     const isAdmin = !!x && new ProfileRegistry(profilesRoot).peekVisibleSync().some((v) => v.id === x.me && v.isAdmin)
     const hidden = !!x && (await readPrivacy(app.getPath('userData'))).hidden
     const mode = hidden ? 'none' : addAccountMode({ role: r.kind === 'picker' ? 'picker' : r.kind, guest: isGuestRole(), isAdmin, selfSignup: settings.selfSignup })
-    return { mode }
+    return { mode, isAdmin: mode !== 'none' && isAdmin, guestEnabled: settings.guest && !hidden && !isGuestRole() && r.kind === 'profile' }
   }, true)
   // Login / lock screen tiles: read-only, no arguments, only {id, displayName, avatar, protected} of LISTED profiles.
   // A hidden profile (and a guest) gets an empty list, so it learns nothing about the others; hidden entries are not in the visible list at all.
@@ -1324,7 +1593,22 @@ function registerIpc(): void {
     lifetimeEnding = true; await invalidateAfterMidiFlush()
     opsApprovals.clear()
     await shutDown('logout').catch(() => {})
-    startPickerProcess()
+    // The picker opens where this window is; this window goes once the picker's is up (no visible window swap).
+    await startPickerInPlace(win ?? null)
+    app.quit()
+    return { ok: true }
+  }, true)
+  // The Guest tile on the lock screen / Home: same shape as switchFromLock (no arguments, refused while work runs, nothing revealed),
+  // but the next process is a fresh guest session started by the existing picker launch path. Hidden profiles and guests are refused.
+  handle('profiles:guestFromLock', async () => {
+    if (getRole().kind !== 'profile' || isGuestRole()) return { ok: false, error: 'Guest sessions are available once profiles are set up.' }
+    if ((await readPrivacy(app.getPath('userData'))).hidden || !(await readAccountSettings(profilesRoot)).guest) return { ok: false, error: 'Guest sessions are not available.' }
+    if (runningWork() !== 'none') return { ok: false, error: 'Work is still running in this profile. Unlock it and use Sign out to choose what happens to it.' }
+    lifetimeEnding = true; await invalidateAfterMidiFlush()
+    opsApprovals.clear()
+    await shutDown('logout').catch(() => {})
+    const started = await startGuestSession({ root: profilesRoot, prefsDir: app.getPath('userData'), guard: guardName, liveProfiles: () => runRegistry.liveProfiles(), projectPath: null }).catch(() => false)
+    if (!started) startPickerProcess()
     app.quit()
     return { ok: true }
   }, true)
@@ -1632,7 +1916,7 @@ function registerIpc(): void {
     return { ok: true as const, name: path.basename(res.filePath) }
   })
   handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink') => {
-    const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : null
+    const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : kind === 'media' ? testPickMedia(process.env, app.isPackaged) : null
     if (answered) return answered
     const filters =
       kind === 'audio' || kind === 'sampleRelink'
@@ -1707,6 +1991,52 @@ function registerIpc(): void {
   })
   handle('cover:resetProject', (_e, project: string) => resetProjectCover(str(project)))
   handle('cover:embed', (_e, file: string, image: Uint8Array, sourceProtected: boolean) => embedCover(str(file), Buffer.from(image), !!sourceProtected))
+  handle('homePreview:resolve', (_e, project: string, mode: unknown) => {
+    const m = mode === 'music' || mode === 'combined' || mode === 'video' ? mode : undefined
+    return resolveProjectPreview(str(project), m)
+  })
+  handle('homePreview:refresh', (_e, project: string, mode: unknown) => {
+    const m = mode === 'music' || mode === 'combined' || mode === 'video' ? mode : undefined
+    schedulePreviewRefresh(str(project), m)
+  })
+  handle('homePreview:captureMusic', async (_e, project: string) => {
+    const p = str(project)
+    if (!p || !win) return
+    try {
+      const img = await win.webContents.capturePage()
+      await storeMusicWorkspaceStill(p, img.toJPEG(82))
+    } catch {
+      /* best-effort; keep prior still */
+    }
+  })
+  handle('homePreview:delete', (_e, project: string) => deleteProjectPreview(str(project)))
+  handle('homePreview:quiet', () => {
+    try {
+      return existsSync(path.join(process.cwd(), 'planning', 'QUIET'))
+    } catch {
+      return false
+    }
+  })
+  // Home custom background (sealed thumbs cache; never on login/lock).
+  handle('homeBg:pick', async (_e, source: unknown) => {
+    const fromLibrary = source === 'library'
+    const lib = fromLibrary ? libraryDir() : undefined
+    const res = await dialog.showOpenDialog(win!, {
+      title: fromLibrary ? 'Choose a Home background from the library folder' : 'Choose a Home background',
+      defaultPath: lib,
+      properties: ['openFile'],
+      filters: [
+        { name: 'Pictures and video frames', extensions: ['png', 'jpg', 'jpeg', 'webp', 'heic', 'heif', 'mp4', 'mov', 'webm', 'mkv', 'm4v'] }
+      ]
+    })
+    if (res.canceled || !res.filePaths[0]) return { ok: false as const }
+    const stored = await storeHomeBackgroundFromFile(res.filePaths[0])
+    if ('error' in stored) return { ok: false as const, error: stored.error }
+    return { ok: true as const, cacheKey: stored.cacheKey, source: fromLibrary ? ('library' as const) : ('computer' as const) }
+  })
+  handle('homeBg:read', (_e, cacheKey: unknown) => (typeof cacheKey === 'string' ? readHomeBackgroundDataUrl(cacheKey) : null))
+  handle('homeBg:delete', (_e, cacheKey: unknown) => (typeof cacheKey === 'string' ? deleteHomeBackground(cacheKey) : undefined))
+  handle('homeBg:clearAll', () => clearAllHomeBackgrounds())
   handle('media:saveCapture', async (_e, image: Uint8Array) => {
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save the preview frame as a picture',
@@ -1751,7 +2081,20 @@ function registerIpc(): void {
   handle('library:snapshot', () => librarySnapshot())
   handle('library:create', async () => {
     await createLibrary()
-    return librarySnapshot()
+    const snap = await librarySnapshot()
+    const current = await ensureSettings()
+    if (current && snap.exists) {
+      settings = {
+        ...current,
+        libraryDir: snap.root,
+        knownLibraries: upsertKnownLibrary(normalizeKnownLibraries(current.knownLibraries, snap.root), {
+          path: snap.root,
+          itemCount: snap.assets.length
+        })
+      }
+      await saveSettings(settings)
+    }
+    return snap
   })
   handle('library:chooseDir', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -1760,14 +2103,7 @@ function registerIpc(): void {
       properties: ['openDirectory', 'createDirectory']
     })
     if (res.canceled || !res.filePaths[0]) return null
-    const current = await ensureSettings()
-    if (!current) return null
-    // A restored copy shares its areas' ids with the original: start the other folder locked.
-    await lockAllAreas()
-    settings = { ...current, libraryDir: res.filePaths[0] }
-    await saveSettings(settings)
-    stopPreparation()
-    libraryDirChanged()
+    await switchLibrary(res.filePaths[0])
     return res.filePaths[0]
   })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
@@ -1775,8 +2111,40 @@ function registerIpc(): void {
   // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
-  registerAudioIpc(handle)
+  // UX-home-previews-complete-a: pause Home preview generation while a recording take is open.
+  // audio:rec:status is broadcast to the renderer; main mirrors take open/close here without starting the audio service from projectPreviews.
+  registerAudioIpc((channel, fn) => {
+    if (channel === 'audio:rec:start') {
+      handle(channel, async (e, ...args) => {
+        setHomePreviewBlocked(true)
+        try {
+          const res = await Promise.resolve(fn(e, ...args))
+          if (res && typeof res === 'object' && (res as { ok?: boolean }).ok === false) setHomePreviewBlocked(false)
+          return res
+        } catch (err) {
+          setHomePreviewBlocked(false)
+          throw err
+        }
+      })
+      return
+    }
+    if (channel === 'audio:rec:stop') {
+      handle(channel, async (e, ...args) => {
+        try {
+          return await Promise.resolve(fn(e, ...args))
+        } finally {
+          // Stop reply returns before finalization finishes; idle listener also clears when hasOpenTake drops.
+          setHomePreviewBlocked(false)
+        }
+      })
+      return
+    }
+    handle(channel, fn as Handler)
+  })
+  registerPluginScanIpc(handle)
   registerAudioPlaybackIpc(handle)
+  registerMidiFileIpc(handle)
+  registerInterchangeIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.
   let midiHost: MidiCaptureHost | null = null
@@ -2158,23 +2526,165 @@ function registerIpc(): void {
     switchable.add(path.resolve(r.dir).toLowerCase())
     return r
   })
-  /** Uses a Library folder restored or copied in this session; the previous folder is left as it is. */
-  const switchLibrary = async (dir: string): Promise<void> => {
+  /**
+   * Opens another Library folder: locks areas, remembers it in the known list, stops preparation
+   * for the old folder, then starts preparation for the new one. Files in the previous folder stay.
+   */
+  const switchLibrary = async (dir: string, opts?: { requireKnownOrSwitchable?: boolean }): Promise<void> => {
     const current = await ensureSettings()
     if (!current) throw new Error('Settings are not available.')
+    const resolved = path.resolve(dir)
+    if (opts?.requireKnownOrSwitchable) {
+      const known = normalizeKnownLibraries(current.knownLibraries, current.libraryDir)
+      const ok =
+        switchable.has(resolved.toLowerCase()) || known.some((k) => samePath(k.path, resolved)) || samePath(resolved, libraryDir())
+      if (!ok) throw new Error('Only a known Library, or one just restored or moved here, can be opened this way.')
+    }
+    // A restored copy shares its areas' ids with the original: start the other folder locked.
     await lockAllAreas()
-    settings = { ...current, libraryDir: dir }
+    const known = upsertKnownLibrary(normalizeKnownLibraries(current.knownLibraries, current.libraryDir), {
+      path: resolved,
+      name: libraryDisplayName(resolved)
+    })
+    settings = { ...current, libraryDir: resolved, knownLibraries: known }
     await saveSettings(settings)
     stopPreparation()
     libraryDirChanged()
     kickPreparation()
+    // Refresh the remembered item count once the new Library is open (best-effort).
+    try {
+      const snap = await librarySnapshot()
+      if (snap.exists && settings) {
+        settings = {
+          ...settings,
+          knownLibraries: upsertKnownLibrary(settings.knownLibraries ?? known, {
+            path: resolved,
+            itemCount: snap.assets.length
+          })
+        }
+        await saveSettings(settings)
+      }
+    } catch {
+      /* ignore */
+    }
   }
   handle('library:switchTo', async (_e, dir: string) => {
     const d = str(dir)
-    if (!switchable.has(path.resolve(d).toLowerCase())) throw new Error('Only a Library just restored or moved here can be opened this way.')
-    await switchLibrary(d)
+    await switchLibrary(d, { requireKnownOrSwitchable: true })
     return d
   })
+  handle('library:known', async (): Promise<KnownLibraryView[]> => {
+    const current = await ensureSettings()
+    if (!current) return []
+    const active = current.libraryDir || libraryDir()
+    const list = normalizeKnownLibraries(current.knownLibraries, active)
+    return list.map((k) => ({
+      ...k,
+      missing: !existsSync(k.path),
+      active: samePath(k.path, active)
+    }))
+  })
+  handle('library:close', async (_e, dir: string) => {
+    const d = path.resolve(str(dir))
+    const current = await ensureSettings()
+    if (!current) throw new Error('Settings are not available.')
+    const known = normalizeKnownLibraries(current.knownLibraries, current.libraryDir)
+    if (!known.some((k) => samePath(k.path, d))) throw new Error('That Library is not on the list.')
+    const nextPath = nextLibraryAfterClose(known, d)
+    const remaining = removeKnownLibrary(known, d)
+    // Files are never deleted: closing only forgets the folder from this profile's list.
+    if (current.libraryDir && samePath(current.libraryDir, d)) {
+      if (nextPath) {
+        await switchLibrary(nextPath)
+        const after = await ensureSettings()
+        if (after) {
+          settings = { ...after, knownLibraries: removeKnownLibrary(normalizeKnownLibraries(after.knownLibraries, after.libraryDir), d) }
+          await saveSettings(settings)
+        }
+      } else {
+        await lockAllAreas()
+        // Point at a missing placeholder so the default Documents library is not reopened by accident.
+        const emptyRoot = path.join(app.getPath('userData'), 'closed-library-placeholder')
+        settings = { ...current, libraryDir: emptyRoot, knownLibraries: remaining }
+        await saveSettings(settings)
+        stopPreparation()
+        libraryDirChanged()
+      }
+    } else {
+      settings = { ...current, knownLibraries: remaining }
+      await saveSettings(settings)
+    }
+    return { closed: d, active: settings?.libraryDir ?? null }
+  })
+  handle('library:removeKnown', async (_e, dir: string) => {
+    const d = path.resolve(str(dir))
+    const current = await ensureSettings()
+    if (!current) throw new Error('Settings are not available.')
+    if (current.libraryDir && samePath(current.libraryDir, d)) {
+      throw new Error('Close the active Library instead of removing it from the list.')
+    }
+    const remaining = removeKnownLibrary(normalizeKnownLibraries(current.knownLibraries, current.libraryDir), d)
+    settings = { ...current, knownLibraries: remaining }
+    await saveSettings(settings)
+    return remaining
+  })
+  handle('library:locate', async (_e, dir: string) => {
+    const old = path.resolve(str(dir))
+    const current = await ensureSettings()
+    if (!current) return null
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Locate Library folder',
+      defaultPath: old,
+      properties: ['openDirectory']
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const found = path.resolve(res.filePaths[0])
+    let known = removeKnownLibrary(normalizeKnownLibraries(current.knownLibraries, current.libraryDir), old)
+    known = upsertKnownLibrary(known, { path: found, name: libraryDisplayName(found) })
+    settings = { ...current, knownLibraries: known }
+    await saveSettings(settings)
+    await switchLibrary(found)
+    return found
+  })
+  handle('library:newLibrary', async () => {
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'New Library folder',
+      defaultPath: libraryDir(),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const dir = path.resolve(res.filePaths[0])
+    await switchLibrary(dir)
+    await createLibrary()
+    const snap = await librarySnapshot()
+    const current = await ensureSettings()
+    if (current) {
+      settings = {
+        ...current,
+        libraryDir: dir,
+        knownLibraries: upsertKnownLibrary(normalizeKnownLibraries(current.knownLibraries, dir), {
+          path: dir,
+          itemCount: snap.assets.length
+        })
+      }
+      await saveSettings(settings)
+    }
+    return dir
+  })
+  handle('library:combine', async (_e, sourceRoot: string, how: string, closeSource: boolean) => {
+    const h = how === 'reference' ? 'reference' : 'copy'
+    const current = await ensureSettings()
+    if (!current) return { ok: false as const, error: 'Settings are not available.' }
+    const known = normalizeKnownLibraries(current.knownLibraries, current.libraryDir)
+    return startCombineJob({
+      sourceRoot: str(sourceRoot),
+      how: h,
+      closeSource: !!closeSource,
+      knownRoots: known.map((k) => k.path)
+    })
+  })
+  handle('library:combineReport', (_e, id: string) => combineJobReport(str(id)))
+  handle('library:combineRemoveAdded', (_e, id: string) => removeCombineAdded(str(id)))
   handle('library:move', async (e) => {
     const s = await currentLibrary()
     if (!s) throw new Error('There is no Library to move.')
@@ -2337,6 +2847,38 @@ function registerIpc(): void {
     if (!(await ensureSettings())?.ui.recent.includes(target)) return { error: 'Open the project first.' }
     try {
       return { filePath: await restoreRollingBackupCopy(target, str(backupName)) }
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+  })
+
+  // ---------- project snapshots (named versions + automatic history) ----------
+  /** Only a project in the recent list that is not currently locked has snapshots reachable; ids are opaque file names of that project's own folder. */
+  const snapshotTarget = async (file: string): Promise<string | { error: string }> => {
+    const target = str(file)
+    if (!(await ensureSettings())?.ui.recent.includes(target)) return { error: 'Open the project first.' }
+    if (lockedFiles.has(target)) return { error: 'Unlock the project first.' }
+    return target
+  }
+  handle('project:snapshots:list', async (_e, file: string) => {
+    const target = await snapshotTarget(file)
+    return typeof target === 'string' ? listProjectSnapshots(target) : target
+  })
+  handle('project:snapshots:create', async (_e, file: string, label: string) => {
+    const target = await snapshotTarget(file)
+    if (typeof target !== 'string') return target
+    try {
+      return await createManualSnapshot(target, str(label))
+    } catch (err) {
+      return { error: (err as Error).message }
+    }
+  })
+  /** Replaces the project file with a snapshot after taking a 'before-restore' snapshot (undoable). The window reopens the file afterwards. */
+  handle('project:snapshots:restore', async (_e, file: string, id: string) => {
+    const target = await snapshotTarget(file)
+    if (typeof target !== 'string') return target
+    try {
+      return await restoreProjectSnapshot(target, str(id))
     } catch (err) {
       return { error: (err as Error).message }
     }
@@ -2693,14 +3235,28 @@ function registerIpc(): void {
   handle('updates:install', (_e, unsaved: unknown, confirmOthers: unknown) =>
     isLocked() ? Promise.reject(new Error('Unlock the app first.')) : updates.install(unsaved !== false, confirmOthers === true)
   )
+  handle('updates:installPrevious', (_e, version: unknown, unsaved: unknown, confirmOthers: unknown) =>
+    isLocked()
+      ? Promise.reject(new Error('Unlock the app first.'))
+      : invokeInstallPrevious(updates, version, unsaved, confirmOthers)
+  )
   // Only the fixed release page, never a URL from the window or the release feed.
   handle('updates:openReleases', () => shell.openExternal(RELEASES_URL))
 
-  handle('shell:openPath', (_e, p: string) => shell.openPath(p))
-  handle('shell:showItem', (_e, p: string) => shell.showItemInFolder(p))
+  // REVIEW-1.6.9: window-supplied paths (also reachable from pop-out windows) are checked first: drive-absolute local
+  // paths only, and never a runnable file type for openPath. shell.openPath resolves with an error string on refusal.
+  handle('shell:openPath', async (_e, p: unknown) => {
+    const c = checkShellPath(p, true)
+    return c.ok ? shell.openPath(c.path) : c.error
+  })
+  handle('shell:showItem', (_e, p: unknown) => {
+    const c = checkShellPath(p, false)
+    if (c.ok) shell.showItemInFolder(c.path)
+  })
 }
 
 app.whenReady().then(async () => {
+  installTestWindowBehaviour()
   // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
   if (lockEnabled()) {
     // The guard pipe also lets the picker reach a running profile: "open:<project>" (a path only, never a secret).
@@ -2735,14 +3291,24 @@ app.whenReady().then(async () => {
       prefsDir: app.getPath('userData'),
       guard: guardName,
       liveProfiles: () => runRegistry.liveProfiles(),
-      projectPath: findProjectArg(process.argv)
+      projectPath: findProjectArg(process.argv),
+      from: parseFromName(process.argv),
+      // The picker window joins the chosen profile's taskbar button before that window appears: one entry throughout.
+      taskbarId: (id) => {
+        if (process.platform !== 'win32') return null
+        const base = CHANNEL === 'stable' ? 'com.montagemaker.app' : 'com.montagemaker.app.dev'
+        return id === null ? pickerAumid(base) : profileAumid(base, id)
+      }
     })
     return
   }
   // A profile process started by the picker takes its project (and, later, other hand-over data) from the one-shot pipe.
   const handoffName = parseHandoffName(process.argv)
+  let handoffArrived: Promise<unknown> | null = null
   if (handoffName) {
-    void receiveHandoff(handoffName).then((m) => {
+    handoffArrived = receiveHandoff(handoffName).then((m) => {
+      // Seamless hand-off: the window opens where the picker window is, hidden until painted, then tells the picker it may go.
+      if (m?.placement) handoffWindow = { placement: m.placement, shownPipe: m.shownPipe ?? null }
       if (m?.intent) pendingIntent = m.intent
       if (m?.projectPath) {
         pendingProjectArg = m.projectPath
@@ -2763,6 +3329,19 @@ app.whenReady().then(async () => {
   setInterval(() => void syncQuitInstall(), 5000).unref()
   keyring.setAppKeySource(getDataKey)
   configureLibrary(() => settings?.libraryDir)
+  configureCombine({
+    removeAdded: defaultRemoveAdded,
+    closeSource: async (dir) => {
+      const current = await ensureSettings()
+      if (!current) return
+      // Source is never the active Library during combine; forget it from the list only.
+      settings = {
+        ...current,
+        knownLibraries: removeKnownLibrary(normalizeKnownLibraries(current.knownLibraries, current.libraryDir), dir)
+      }
+      await saveSettings(settings)
+    }
+  })
   onLibraryChange(() => {
     if (!isLocked()) broadcast('library:changed')
     if (!isLocked()) kickPreparation()
@@ -2781,9 +3360,11 @@ app.whenReady().then(async () => {
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: (recordingFlushKey) => {
+      setHomePreviewBlocked(false) // take ends with the lock; Home preview gen may resume after unlock
       void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
+      cancelPluginScan() // scanner children stop; the in-memory plugin list is dropped (DAW-E2)
       documentLifetime.invalidate() // The locked-first security gate already denies grants; invalidate in this same synchronous hook.
       resetPlayback()
       cancelRenders()
@@ -2985,11 +3566,14 @@ app.whenReady().then(async () => {
     downloadsDir: async () => {
       const cur = (await ensureSettings()) ?? defaultSettings()
       return cur.folders?.extract ?? path.join(cur.outputDir, 'Downloads')
-    }
+    },
+    savedDownloadOptions: () => extractOptionsFromDownloadPrefs(resolvedBrowserDownload(settings?.ui.browserDownload))
   })
   initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   initPlayerWindow({ editor: () => win ?? null, isLocked, persist: () => !isGuestRole() && !inDecoy() })
+  // Started by the picker: its placement normally arrived long ago (the pipe opens first thing); never wait more than a moment for it.
+  if (handoffArrived) await Promise.race([handoffArrived, new Promise((r) => setTimeout(r, HANDOFF_PLACEMENT_WAIT_MS))])
   createWindow()
   // Update checks (spec 31): automatic ones only while unlocked and when the preference is on.
   void updates.load().then(() => startAutoChecks())
@@ -3021,6 +3605,7 @@ function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
   shutdown ??= (async () => {
     await flushed
     await stopRecordingSafely(reason)
+    setHomePreviewBlocked(false)
     void saveLayout() // reads the open windows before closeViews() destroys them
     markExit()
     closeViews()

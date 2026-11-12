@@ -3,10 +3,47 @@ import type { LockMode, RetryPolicy, SecurityState, UnlockMethod, UnlockResult }
 import { SIGN_IN_LABELS, SIGN_IN_TIPS, signInMethods, type SignInMethod } from '../../../shared/profile'
 import type { ChooserTile } from '../../../shared/loginChooser'
 import { LoginTiles } from './LoginTiles'
+import { ProfileAvatar } from './ProfileAvatar'
+import { pickerAlreadyShown } from '../store/lockSession'
 import { BRAND_NAME } from '../../../shared/brand'
 import { Button } from '../ui'
 import { BrandLockup } from './BrandMark'
+import { Icon } from './icons'
 import { LoginFooter, LoginWatermark } from './LoginParts'
+import { PadSecurityContext, SecretPad, useCountdown } from './SecretPad'
+
+/** Count + last time only — never PIN digits or guesses (owner UX-shuffled-pinpad-and-failed-unlock-alert). */
+export type FailedUnlockAlertInfo = { count: number; lastAt: number }
+
+/** Dismissible post-unlock copy; decoy sessions must never receive an alert to format. */
+export function formatFailedUnlockAlert(alert: FailedUnlockAlertInfo): string {
+  const n = alert.count
+  const when = new Date(alert.lastAt).toLocaleString()
+  return `${n} failed unlock attempt${n === 1 ? '' : 's'} while you were away — last at ${when}`
+}
+
+/** In-app toast after a real unlock when failed attempts were recorded while locked. */
+export function FailedUnlockNotice({
+  alert,
+  onViewLog,
+  onDismiss
+}: {
+  alert: FailedUnlockAlertInfo
+  onViewLog: () => void
+  onDismiss: () => void
+}): React.JSX.Element {
+  return (
+    <div className="toast" data-notice="failed-attempts" data-testid="failed-unlock-notice" style={{ cursor: 'default' }} role="status">
+      {formatFailedUnlockAlert(alert)}{' '}
+      <button className="link" type="button" onClick={onViewLog}>
+        View security log
+      </button>{' '}
+      <button className="link" type="button" onClick={onDismiss}>
+        Dismiss
+      </button>
+    </div>
+  )
+}
 
 interface Props {
   state: SecurityState
@@ -18,9 +55,6 @@ interface ScreenProps extends Props {
   /** "Switch user / home": back to the home page (still locked). */
   onHome: () => void
 }
-
-/** PINs are 4-8 digits and the length is never shown: the dots only count what has been typed. */
-const PIN_MAX = 8
 
 type BackupMethod = Exclude<UnlockMethod, 'primary'>
 
@@ -36,17 +70,6 @@ function consequence(policy: RetryPolicy): string {
   return 'you have to wait before trying again'
 }
 
-/** Counts down a "try again in" delay. */
-function useCountdown(): [number, (s: number) => void] {
-  const [left, setLeft] = useState(0)
-  useEffect(() => {
-    if (left <= 0) return
-    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000)
-    return () => window.clearTimeout(t)
-  }, [left])
-  return [left, setLeft]
-}
-
 export function LockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   if (state.needsNewSecret) return <ResetScreen state={state} />
   return <UnlockScreen state={state} name={name} onHome={onHome} />
@@ -59,6 +82,15 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   const [choosing, setChoosing] = useState(false)
   const key = methods.join(',')
   const [tiles, setTiles] = useState<{ self: string | null; list: ChooserTile[] }>({ self: null, list: [] })
+  // The picker (Nicole / Guest ...) was the screen before this one in a profile process, so no second chooser row here;
+  // after an in-session lock there was no picker, so the row is shown. Until the list has loaded the first-unlock case shows no row (no flicker).
+  const [tilesLoaded, setTilesLoaded] = useState(false)
+  const afterPicker = pickerAlreadyShown()
+  // Owner 2026-11-10: the keypad is hidden until a profile is clicked. The first unlock always follows a click on a profile
+  // (picker tile or Home tile), so it opens on the keypad; an in-session lock opens on the profile tiles and the keypad
+  // appears after the own tile is chosen.
+  const [chosen, setChosen] = useState(afterPicker)
+  const pickerWasShown = afterPicker && tilesLoaded && tiles.self !== null
   // The card title uses the same name as the selected tile (the registry name), not the settings name.
   const selfId = tiles.self ?? 'me'
   const title = tiles.list.find((t) => t.id === selfId)?.displayName ?? name
@@ -68,15 +100,38 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
     try {
       void window.api.profiles
         .chooser()
-        .then((r) => live && setTiles({ self: r.self, list: r.tiles }))
-        .catch(() => {})
+        .then((r) => {
+          if (!live) return
+          setTiles({ self: r.self, list: r.tiles })
+          setTilesLoaded(true)
+        })
+        .catch(() => live && setTilesLoaded(true))
     } catch {
-      /* no list available */
+      setTilesLoaded(true) /* no list available */
     }
     return () => {
       live = false
     }
   }, [])
+  const [guestOn, setGuestOn] = useState(false)
+  useEffect(() => {
+    let live = true
+    try {
+      void window.api.profiles
+        .accountInfo()
+        .then((i) => live && setGuestOn(i.guestEnabled))
+        .catch(() => {})
+    } catch {
+      /* no account info available: no Guest tile */
+    }
+    return () => {
+      live = false
+    }
+  }, [])
+  const guestStart = async (): Promise<string | null> => {
+    const r = await window.api.profiles.guestFromLock()
+    return r.ok ? null : r.error
+  }
   const switchTo = async (): Promise<string | null> => {
     const r = await window.api.profiles.switchFromLock()
     return r.ok ? null : r.error
@@ -87,28 +142,52 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, method])
 
+  if (!chosen) {
+    // In-session lock: profile tiles only (+ Guest); no keypad until the own tile is clicked.
+    return (
+      <div className="lock-screen login-screen login-stage-tiles" data-login-stage="tiles">
+        <LoginWatermark />
+        <div className="login-top">
+          <div className="login-brand" role="img" aria-label="Montage Mirage">
+            <BrandLockup size={72} variant="stacked" />
+          </div>
+          <p className="login-choose">Choose a profile</p>
+          <LoginTiles
+            self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
+            tiles={tiles.list}
+            onSwitch={switchTo}
+            onGuest={guestOn ? guestStart : undefined}
+            onSelectSelf={() => setChosen(true)}
+          />
+        </div>
+        <LoginFooter />
+      </div>
+    )
+  }
+
   return (
-    <div className="lock-screen login-screen">
+    <div className="lock-screen login-screen login-stage-pad" data-login-stage="pad">
       <LoginWatermark />
       <div className="login-top">
-        <div className="login-brand" role="img" aria-label="Montage Mirage">
-          <BrandLockup size={72} variant="stacked" />
+        <div className="login-brand login-brand-compact" role="img" aria-label="Montage Mirage">
+          <BrandLockup size={32} variant="inline" />
         </div>
-        <p className="login-choose">Choose a profile</p>
-        <LoginTiles
-          self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
-          tiles={tiles.list}
-          onSwitch={switchTo}
-          onSelectSelf={() => document.getElementById('login-secret')?.focus()}
-        />
       </div>
-      <div className="lock-box login-card" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
-        <div className="login-card-head">
+      <div className="lock-box login-card login-bare" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
+        <div className="login-card-head login-who">
+          <ProfileAvatar name={title} size="large" gradient />
           <span className="login-card-title">
-            <span aria-hidden="true" className="login-lock-icon">🔒</span> Unlock {title}
+            <span aria-hidden="true" className="login-lock-icon">
+              <Icon name="lock" size={16} />
+            </span>{' '}
+            <span className="sr-only">Unlock </span>
+            {title}
           </span>
           <span className="login-card-kind">{state.mode === 'off' ? 'Open profile' : 'Protected profile'}</span>
         </div>
+        {/* Reserves the keypad's height (styles.css .login-pad-body): the picker's hand-over page draws the same empty box, so the
+            avatar and name do not move when the keypad replaces "Opening…" (FIX-seamless-handoff-review). */}
+        <div className="login-pad-body">
         {state.passwordRequired && !state.lockedOut && (
           <div className="lock-banner" data-notice="password-required">
             It has been a while since you last signed in with your password, so please enter it now. Your PIN works again afterwards.
@@ -141,26 +220,39 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
         ) : (
           <QuestionsForm prompts={state.questions} />
         )}
-        <div className="lock-links">
+        <div className="lock-links login-actions">
           {choosing ? (
-            <button className="link" title="Go back without changing how you sign in" onClick={() => setChoosing(false)}>
+            <Button className="login-pill" title="Go back without changing how you sign in" onClick={() => setChoosing(false)}>
               Back
-            </button>
+            </Button>
           ) : (
             methods.length > 1 && (
-              <button
-                className="link"
+              <Button
+                className="login-pill"
                 data-action="other-way"
                 title="Use your PIN, password, master password, recovery key or security questions instead (only the ones you set up)"
                 onClick={() => setChoosing(true)}
               >
                 Sign in a different way
-              </button>
+              </Button>
             )
           )}
-          <button className="link" data-action="home" title="Back to the home page. The app stays locked." onClick={onHome}>
-            Switch user / home
-          </button>
+          {(pickerWasShown || !afterPicker) && (
+            <Button
+              className="login-pill"
+              data-action="other-profile"
+              title={afterPicker ? 'Close this profile and show the profile tiles' : 'Back to the profile tiles'}
+              onClick={() => (afterPicker ? void switchTo() : setChosen(false))}
+            >
+              {/* "Other profiles" (back to the tiles) vs "Switch user / Home" (leave to the home page): different outcomes,
+                  different words (UIREVIEW login keypad, DESIGN-DECISIONS 2026-11-10). */}
+              Other profiles
+            </Button>
+          )}
+          <Button className="login-pill" data-action="home" title="Back to the home page. The app stays locked." onClick={onHome}>
+            Switch user / Home
+          </Button>
+        </div>
         </div>
       </div>
       <LoginFooter />
@@ -187,81 +279,20 @@ function MethodChooser({ methods, current, onPick }: { methods: SignInMethod[]; 
 }
 
 function PrimaryUnlock({ state }: Props): React.JSX.Element {
-  const mode = state.mode
-  const [value, setValue] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [retryIn, setRetryIn] = useCountdown()
-  const [shake, setShake] = useState(false)
-  const busy = useRef(false)
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  const submit = useCallback(
-    async (secret: string) => {
-      if (busy.current || retryIn > 0 || !secret) return
-      busy.current = true
-      const res = await window.api.security.unlock('primary', secret)
-      busy.current = false
-      if (res.ok || res.lockedOut) return
-      setValue('')
-      setShake(true)
-      window.setTimeout(() => setShake(false), 400)
-      if (res.retryIn) setRetryIn(res.retryIn)
-      setError(res.error ?? (res.retryIn ? 'Too many attempts.' : `Wrong ${mode === 'pin' ? 'PIN' : 'password'}.`))
-      inputRef.current?.focus()
-    },
-    [mode, retryIn, setRetryIn]
-  )
-
   const left = state.attemptsLeft
   const warning =
     left !== null && left <= 2 && left < (state.policy.maxAttempts || 99)
       ? `${left} ${left === 1 ? 'try' : 'tries'} left, then ${consequence(state.policy)}.`
       : null
-
+  const submit = useCallback((secret: string) => window.api.security.unlock('primary', secret), [])
+  // The PIN pad / password entry is shared with the in-app locks (SecretPad.tsx); the status (PIN length, auto-unlock
+  // setting) reaches it through PadSecurityContext.
   return (
-    <div className={`primary-unlock ${shake ? 'shake' : ''}`}>
-      <form
-        className="login-form"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!value) setError(`Type your ${mode === 'pin' ? 'PIN' : 'password'} first.`)
-          else if (mode === 'pin' && value.length < 4) setError('A PIN has 4 to 8 digits.')
-          else void submit(value)
-        }}
-      >
-        <label className="login-label" htmlFor="login-secret">
-          {mode === 'pin' ? 'PIN' : 'Password'}
-        </label>
-        <input
-          id="login-secret"
-          ref={inputRef}
-          type="password"
-          autoFocus
-          autoComplete="off"
-          inputMode={mode === 'pin' ? 'numeric' : undefined}
-          value={value}
-          disabled={retryIn > 0}
-          placeholder={mode === 'pin' ? 'Enter your PIN' : 'Enter your password'}
-          aria-label={mode === 'pin' ? 'PIN' : 'Password'}
-          title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : mode === 'pin' ? 'Your PIN (4 to 8 digits). Press Enter to unlock' : 'Your app password. Press Enter to unlock'}
-          onChange={(e) => {
-            setValue(mode === 'pin' ? e.target.value.replace(/\D/g, '').slice(0, PIN_MAX) : e.target.value)
-            setError(null)
-          }}
-        />
-        <Button
-          type="submit"
-          kind="primary"
-          className="login-unlock"
-          disabled={retryIn > 0}
-          title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : undefined}
-        >
-          Unlock
-        </Button>
-      </form>
-      <div className="lock-error" role="alert">{retryIn > 0 ? `${error ?? ''} Try again in ${retryIn}s.` : (error ?? '')}</div>
-      {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
-    </div>
+    <PadSecurityContext.Provider value={state}>
+      <SecretPad mode={state.mode} submit={submit}>
+        {warning && <div className={`lock-warning ${state.policy.action === 'wipe' ? 'danger' : ''}`}>{warning}</div>}
+      </SecretPad>
+    </PadSecurityContext.Provider>
   )
 }
 

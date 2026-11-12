@@ -18,6 +18,10 @@ type Props = {
   icon?: 'info' | 'warn' | 'error'
   /** Small link row under the message (e.g. Details, copy error, open log). */
   details?: React.ReactNode
+  /** Controls in the header row after the title (e.g. a view switch); same place whatever the body shows. */
+  headExtra?: React.ReactNode
+  /** Extra class on the dialog box (layout variants such as a fixed footer with a scrolling body). */
+  className?: string
 }
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
@@ -28,7 +32,7 @@ const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled), select:n
  */
 const SIZES = { S: 400, M: 560, L: 760 } as const
 
-export function Dialog({ title, onClose, children, actions, width, size = 'M', danger, dismissible: dismissibleProp = true, icon, details }: Props): React.JSX.Element {
+export function Dialog({ title, onClose, children, actions, width, size = 'M', danger, dismissible: dismissibleProp = true, icon, details, headExtra, className }: Props): React.JSX.Element {
   const dismissible = dismissibleProp && !danger
   const maxWidth = width ?? SIZES[size]
   const id = useId()
@@ -77,7 +81,7 @@ export function Dialog({ title, onClose, children, actions, width, size = 'M', d
     <div className="ui-scrim" onMouseDown={(e) => e.target === e.currentTarget && dismissible && onClose()}>
       <div
         ref={box}
-        className={danger ? 'ui-dialog ui-dialog-danger' : 'ui-dialog'}
+        className={`${danger ? 'ui-dialog ui-dialog-danger' : 'ui-dialog'}${className ? ` ${className}` : ''}`}
         role={danger ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-labelledby={id}
@@ -94,6 +98,7 @@ export function Dialog({ title, onClose, children, actions, width, size = 'M', d
           <h2 id={id} className="ui-dialog-title">
             {title}
           </h2>
+          {headExtra ?? null}
         </div>
         {danger ? <p className="ui-dialog-object">{danger.object}</p> : null}
         <div className="ui-dialog-body">{children}</div>

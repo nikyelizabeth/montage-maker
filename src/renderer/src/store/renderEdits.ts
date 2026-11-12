@@ -38,10 +38,11 @@ export const SETTING_LABELS: Record<string, string> = {
   format: 'export format'
 }
 
-export function editRender(patch: Partial<RenderSettings>): void {
+/** `label` names the undo step (e.g. the export window's goal pick: one step "Export settings"). */
+export function editRender(patch: Partial<RenderSettings>, label?: string): void {
   const keys = Object.keys(patch)
-  store.edit(`Change ${keys.length === 1 ? (SETTING_LABELS[keys[0]] ?? keys[0]) : 'settings'}`, (d) => Object.assign(d.render, patch), {
-    coalesce: `render:${keys.join(',')}`
+  store.edit(label ?? `Change ${keys.length === 1 ? (SETTING_LABELS[keys[0]] ?? keys[0]) : 'settings'}`, (d) => Object.assign(d.render, patch), {
+    coalesce: `render:${label ? `${label}:` : ''}${keys.join(',')}`
   })
 }
 

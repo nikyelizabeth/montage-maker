@@ -48,6 +48,24 @@ export interface DeviceInfo {
   /** Output devices only; empty when the driver did not say. */
   sampleRates: number[]
   bufferSizes: number[]
+  /** ASIO only, and only for the driver that is open (spec §4): channel names in channel order, max 32 x 64 chars. */
+  channelNames?: string[]
+}
+
+/** Spec §4 defaults: the service opens the first two outputs (stereo pair) and the input channels from the first one. */
+export const ASIO_DEFAULT_OUTPUTS = 2
+
+/** Parses `channelNames` from the service: strings only, at most 32, each cut to 64 characters; blank -> "Channel N". */
+export function parseChannelNames(x: unknown): string[] | undefined {
+  if (!Array.isArray(x)) return undefined
+  return x.slice(0, 32).map((n, i) => (typeof n === 'string' && n.trim() ? n.trim().slice(0, 64) : `Channel ${i + 1}`))
+}
+
+/** Settings › Audio text for the open ASIO driver's channels: names in use first ("in use"), then the others. */
+export function asioChannelSummary(names: string[] | undefined, kind: 'output' | 'input'): { inUse: string[]; others: string[] } | null {
+  if (!names || names.length === 0) return null
+  const n = kind === 'output' ? Math.min(ASIO_DEFAULT_OUTPUTS, names.length) : 1
+  return { inUse: names.slice(0, n), others: names.slice(n) }
 }
 
 export interface DeviceList {
@@ -63,6 +81,23 @@ export interface DeviceChoice {
   inputId?: string
   sampleRate: number
   bufferFrames: number
+  /** DAW-ASIO2c §4: first channel of the output stereo pair (even; ASIO only). Absent = 0 (the first pair). */
+  outputChannelStart?: number
+}
+
+/** Largest output pair start (the service lists at most 32 channel names). */
+export const MAX_OUTPUT_CHANNEL_START = 30
+
+/** True for a valid saved/requested output pair start: an even index 0..30, and non-zero only on ASIO. */
+export function validOutputChannelStart(v: unknown, backend: BackendId): v is number {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_OUTPUT_CHANNEL_START && v % 2 === 0 && (v === 0 || backend === 'asio')
+}
+
+/** Stereo pairs of the OPEN driver's output channel names for Settings › Audio ("Out 1 / Out 2"); a last odd channel stands alone. */
+export function outputPairs(names: readonly string[]): { start: number; label: string }[] {
+  const out: { start: number; label: string }[] = []
+  for (let i = 0; i < names.length && i <= MAX_OUTPUT_CHANNEL_START; i += 2) out.push({ start: i, label: i + 1 < names.length ? `${names[i]} / ${names[i + 1]}` : names[i]! })
+  return out
 }
 
 export type DeviceStateName = 'closed' | 'open' | 'disconnected'
@@ -83,6 +118,12 @@ export interface DeviceState {
   reason?: string
   /** Set when the driver runs at another rate than requested. */
   sampleRateChangedTo?: number
+  /** DAW-ASIO2: the open ASIO driver has its own settings window ("Driver settings…"). */
+  controlPanel?: boolean
+  /** DAW-ASIO2 §9: set by main when an ASIO driver failed and WASAPI was opened instead; the saved choice stays ASIO. */
+  asioFallback?: string
+  /** DAW-ASIO2c §4: first channel of the open output pair (0 = first pair). */
+  outputChannelStart?: number
 }
 
 export const CLOSED_STATE: DeviceState = { state: 'closed', sampleRate: 0, bufferFrames: 0, xruns: 0, outputLatencyMs: null, inputLatencyMs: null, tone: false }
@@ -180,15 +221,17 @@ export const xrunsSince = (start: number, now: number): number => Math.max(0, no
 /** Validates an open request. Unknown fields are rejected. `reported` = the sizes the chosen output device reported. */
 export function validateChoice(v: unknown, reported?: readonly number[] | 'any'): Checked<DeviceChoice> {
   if (!isPlain(v)) return bad('choice is not an object')
-  const allowed = ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames']
+  const allowed = ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames', 'outputChannelStart']
   if (Object.keys(v).some((k) => !allowed.includes(k))) return bad('unexpected field')
   if (!isBackendId(v['backend'])) return bad('unknown backend')
   if (!validDeviceId(v['outputId'])) return bad('bad output device id')
   if (v['inputId'] !== undefined && !validDeviceId(v['inputId'])) return bad('bad input device id')
   if (typeof v['sampleRate'] !== 'number' || !SAMPLE_RATES.includes(v['sampleRate'])) return bad('unsupported sample rate')
   if (!validBufferSize(v['bufferFrames'], reported)) return bad('unsupported buffer size')
+  if (v['outputChannelStart'] !== undefined && !validOutputChannelStart(v['outputChannelStart'], v['backend'])) return bad('output channel start must be an even channel index (ASIO only)')
   const out: DeviceChoice = { backend: v['backend'], outputId: v['outputId'], sampleRate: v['sampleRate'], bufferFrames: v['bufferFrames'] }
   if (typeof v['inputId'] === 'string') out.inputId = v['inputId']
+  if (typeof v['outputChannelStart'] === 'number' && v['outputChannelStart'] > 0) out.outputChannelStart = v['outputChannelStart']
   return { ok: true, value: out }
 }
 
@@ -256,7 +299,9 @@ export function resolveChoice(saved: DeviceChoice | undefined, backends: Backend
     usedFallback = true
     notices.push(`${out.name} does not offer a ${was}-frame buffer; using ${bufferFrames} frames. Your saved choice is kept.`)
   }
-  return { choice: { backend, outputId: out.id, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames }, notices, usedFallback }
+  // §4: the saved output pair is kept for the same ASIO driver; the driver refuses a pair it does not have at open.
+  const pair = saved && saved.backend === backend && saved.outputId === out.id && saved.outputChannelStart ? { outputChannelStart: saved.outputChannelStart } : {}
+  return { choice: { backend, outputId: out.id, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames, ...pair }, notices, usedFallback }
 }
 
 /** Defensive read of a `deviceState` event or `getDeviceState` result. */
@@ -279,7 +324,39 @@ export function parseDeviceState(v: unknown): DeviceState {
   if (validDeviceId(v['inputId'])) out.inputId = v['inputId']
   if (typeof v['reason'] === 'string') out.reason = v['reason'].slice(0, 120)
   if (typeof v['sampleRateChangedTo'] === 'number' && Number.isFinite(v['sampleRateChangedTo'])) out.sampleRateChangedTo = v['sampleRateChangedTo']
+  if (v['controlPanel'] === true) out.controlPanel = true
+  if (typeof v['outputChannelStart'] === 'number' && Number.isInteger(v['outputChannelStart']) && v['outputChannelStart'] >= 0 && v['outputChannelStart'] <= MAX_OUTPUT_CHANNEL_START) out.outputChannelStart = v['outputChannelStart']
+  if (typeof v['asioFallback'] === 'string') out.asioFallback = v['asioFallback'].slice(0, 240)
   return out
+}
+
+/**
+ * DAW-ASIO2 §9: the WASAPI setup to open when an ASIO driver fails to open or disappears. The last WASAPI setup that worked
+ * is preferred, else the system default output at the ASIO rate/buffer (nearest the device offers). Input is kept only when
+ * that same input exists. Null when there is no WASAPI output at all. The saved choice is never changed here.
+ */
+export function asioFallbackChoice(failed: DeviceChoice, lastWasapi: DeviceChoice | undefined, wasapi: DeviceList | null): { choice: DeviceChoice; notice: string } | null {
+  if (!wasapi || wasapi.backend !== 'wasapi-shared' || wasapi.outputs.length === 0) return null
+  const base: DeviceChoice = lastWasapi && lastWasapi.backend === 'wasapi-shared' ? lastWasapi : { backend: 'wasapi-shared', outputId: '', sampleRate: failed.sampleRate, bufferFrames: failed.bufferFrames }
+  const out = wasapi.outputs.find((d) => d.id === base.outputId) ?? wasapi.outputs.find((d) => d.isDefault) ?? wasapi.outputs[0]!
+  const sampleRate = out.sampleRates.length && !out.sampleRates.includes(base.sampleRate) ? nearest(out.sampleRates, base.sampleRate) : base.sampleRate
+  const bufferFrames = out.bufferSizes.length && !out.bufferSizes.includes(base.bufferFrames) ? nearestBuffer(selectableBuffers(out.bufferSizes), base.bufferFrames) : base.bufferFrames
+  const inputId = base.inputId && wasapi.inputs.some((d) => d.id === base.inputId) ? base.inputId : undefined
+  const notice = `The ASIO driver "${failed.outputId}" could not be used; using ${BACKEND_LABEL['wasapi-shared']} with ${out.name}. ASIO stays your saved choice and is tried again next time.`
+  return { choice: { backend: 'wasapi-shared', outputId: out.id, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames }, notice }
+}
+
+/** True when an ASIO open error is a driver failure (fall back to WASAPI), not "not built / no driver / bad pairing". */
+export const asioErrorFallsBack = (error: string): boolean => !/not available in this build|no ASIO driver installed|choose the same driver|unknown backend|bad (output|input) device id|unsupported/i.test(error)
+
+/** Dropouts per minute over the samples seen in the last `windowMs` (xrun counter readings with their time). */
+export function xrunsPerMinute(samples: readonly { t: number; xruns: number }[], now: number, windowMs = 60_000): number | null {
+  const recent = samples.filter((s) => now - s.t <= windowMs)
+  if (recent.length < 2) return null
+  const first = recent[0]!, last = recent[recent.length - 1]!
+  const span = last.t - first.t
+  if (span < 5_000) return null
+  return Math.round((Math.max(0, last.xruns - first.xruns) * 60_000) / span * 10) / 10
 }
 
 export const latencyLabel = (ms: number | null): string => (ms === null ? 'not reported' : `${ms.toFixed(1)} ms`)
@@ -295,7 +372,7 @@ export interface PlatformRow {
 export const PLATFORM_TABLE: readonly PlatformRow[] = [
   { platform: 'Windows', backend: 'WASAPI (shared)', support: 'tested', note: 'Default. Driver and mixer set the rate.' },
   { platform: 'Windows', backend: 'WASAPI (exclusive)', support: 'untested', note: 'Built; low latency; the device may refuse it while another app uses it.' },
-  { platform: 'Windows', backend: 'ASIO', support: 'not in this build', note: 'Needs the Steinberg ASIO licence agreement, which is not signed.' },
+  { platform: 'Windows', backend: 'ASIO', support: 'not in this build', note: 'Internal test builds only until the Steinberg ASIO agreement is countersigned. Uses the interface’s own ASIO driver.' },
   { platform: 'macOS', backend: 'CoreAudio', support: 'untested', note: 'Planned. Not built or run.' },
   { platform: 'Linux', backend: 'ALSA', support: 'untested', note: 'Planned. Not built or run.' },
   { platform: 'Linux', backend: 'JACK', support: 'untested', note: 'Planned. Not built or run.' },

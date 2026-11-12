@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom'
 import type { MenuItem } from './Menu'
 import { placeFlyout, placePopover, type Box } from '../../../shared/popover'
 import { navKey, type NavRow } from '../../../shared/menuNav'
+import { useAppOverlay } from '../store/appOverlay'
+import { useMenuDismiss, type MenuDismissReason } from '../ui/useMenuDismiss'
 
-export type PopupCloseReason = 'select' | 'escape' | 'outside' | 'tab'
+export type PopupCloseReason = 'select' | 'escape' | 'outside' | 'tab' | MenuDismissReason
 
 interface PopupProps {
   /** Where it hangs from (window coordinates); a function is re-read on resize and zoom. A point is a zero-size box. */
@@ -15,10 +17,17 @@ interface PopupProps {
   id?: string
   ariaLabel?: string
   className?: string
+  /** Optional non-interactive block above the first row (e.g. account avatar + name). */
+  header?: React.ReactNode
   /** Called when a key the menu leaves alone (Left/Right at the top level) should move to a neighbouring menu. */
   onSibling?: (dir: 1 | -1) => void
   /** Elements that count as "inside" for outside-click detection (the button that opened it). */
   insideRefs?: React.RefObject<HTMLElement | null>[]
+  /**
+   * Unused (kept for call-site compatibility). App menus always use the DOM Popup; while open they acquire the shared
+   * app-overlay counter so the Browser page parks a still and steps aside (FIX-browser-menus-use-app-menus-park-page).
+   */
+  overlayKind?: string
 }
 
 const rowsOf = (items: MenuItem[]): NavRow[] =>
@@ -32,30 +41,17 @@ const readAnchor = (a: PopupProps['anchor']): Box => (typeof a === 'function' ? 
  * A menu panel in a portal at the document root (outside any drag region or clipped container).
  * Placed below its anchor (flipping up only when needed), re-placed on resize/zoom; submenus open as flyouts.
  */
-export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, className, onSibling, insideRefs }: PopupProps): React.JSX.Element {
+export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, className, header, onSibling, insideRefs }: PopupProps): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const down = (e: MouseEvent): void => {
-      const t = e.target as Node
-      if (root.current?.contains(t) || insideRefs?.some((r) => r.current?.contains(t))) return
-      onClose('outside')
-    }
-    const blur = (): void => onClose('outside')
-    // Focus can sit outside the menu (a disabled row was clicked): Escape still closes it.
-    const key = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose('escape')
-    }
-    window.addEventListener('mousedown', down)
-    window.addEventListener('blur', blur)
-    window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('mousedown', down)
-      window.removeEventListener('blur', blur)
-      window.removeEventListener('keydown', key)
-    }
-  }, [onClose, insideRefs])
+  // Park the Browser WebContentsView (still + hide) while this menu is open — same counter as Help/AI dialogs.
+  useAppOverlay(true)
+  const { surfaceProps } = useMenuDismiss({
+    open: true,
+    onClose: (reason) => onClose(reason === 'blur' ? 'outside' : reason),
+    refs: insideRefs ? [root, ...insideRefs] : [root]
+  })
   return createPortal(
-    <div ref={root} className="popup-root" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={root} className="popup-root" onContextMenu={(e) => e.preventDefault()} {...surfaceProps}>
       <MenuPanel
         items={items}
         depth={0}
@@ -64,6 +60,7 @@ export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, c
         id={id}
         ariaLabel={ariaLabel}
         className={className}
+        header={header}
         focusFirst
         onClose={onClose}
         onSibling={onSibling}
@@ -81,6 +78,7 @@ interface PanelProps {
   id?: string
   ariaLabel?: string
   className?: string
+  header?: React.ReactNode
   /** Move focus to the first row once placed (keyboard open, or the top-level panel). */
   focusFirst?: boolean
   onClose: (reason: PopupCloseReason) => void
@@ -89,7 +87,7 @@ interface PanelProps {
   onSibling?: (dir: 1 | -1) => void
 }
 
-function MenuPanel({ items, depth, anchor, align, id, ariaLabel, className, focusFirst, onClose, onBack, onSibling }: PanelProps): React.JSX.Element {
+function MenuPanel({ items, depth, anchor, align, id, ariaLabel, className, header, focusFirst, onClose, onBack, onSibling }: PanelProps): React.JSX.Element {
   const panel = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null)
   const [openSub, setOpenSub] = useState<{ index: number; byKey: boolean } | null>(null)
@@ -188,6 +186,7 @@ function MenuPanel({ items, depth, anchor, align, id, ariaLabel, className, focu
       style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { left: 0, top: 0, visibility: 'hidden' }}
       onKeyDown={onKeyDown}
     >
+      {depth === 0 && header}
       {items.map((it, i) => {
         if (it.separator) return <div key={i} data-i={i} className="menu-sep" role="separator" />
         const sub = !!it.items?.length

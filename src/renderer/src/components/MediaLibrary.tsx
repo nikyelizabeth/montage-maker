@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
-import { EMPTY_FILTER, makeMatcher, type LibraryFilter } from '../../../shared/filter'
+import { EMPTY_FILTER, type LibraryFilter } from '../../../shared/filter'
 import { formatTime, itemDuration } from '../../../shared/timeline'
 import { useMediaTabRequest } from '../store/panelMenu'
 import { clearReveal, useRevealRequest } from '../store/revealRequest'
@@ -39,6 +39,9 @@ import { Button } from '../ui/Button'
 import { Thumb } from './Thumb'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
+import { buildMediaLibraryMenuItems } from './mediaLibraryMenu'
+import { filterMediaLibraryVisible } from './mediaLibraryVisible'
+import { MediaLibraryImportToolbar, MediaLibraryManageToolbar } from './mediaLibraryToolbar'
 
 type Updater = (fn: (m: MediaItem[]) => MediaItem[]) => void
 
@@ -157,12 +160,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
     return { indexOf, counts, panelCounts, sharedCount, missingIds }
   }, [media, n])
 
-  const visible = useMemo(() => {
-    const match = makeMatcher(filter)
-    return media.filter(
-      (m) => match(m) && (tab === 'all' ? true : tab === 'shared' ? !m.panels.some((p) => p < n) : m.panels.includes(tab))
-    )
-  }, [media, tab, n, filter])
+  const visible = useMemo(() => filterMediaLibraryVisible(media, tab, n, filter), [media, tab, n, filter])
 
   // Sort / group (view only: the project's media order is untouched). Prefs are saved by the editor window;
   // a window without that hook (the pop-out) keeps them for its own lifetime.
@@ -326,67 +324,8 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
     [onChange]
   )
 
-  /** Right-click and the card's ⋯ button: panels, the item's filter and length (moved off the card face), remove. Batch when several are selected. */
-  const menuItems = (ids: string[]): MenuItem[] => {
-    const set = new Set(ids)
-    const chosen = media.filter((m) => set.has(m.id))
-    const many = ids.length > 1
-    const who = many ? `these ${ids.length.toLocaleString()} items` : 'this item'
-    const common = chosen.length && chosen.every((m) => m.filter === chosen[0].filter) ? chosen[0].filter : null
-    const panels: MenuItem[] =
-      onAddToPanel && !settings.autoLayout?.enabled
-        ? Array.from({ length: n }, (_, i) => ({
-            label: `Add to panel ${i + 1}…`,
-            title: `Give ${who} to panel ${i + 1}; you choose whether the panel is rebuilt now`,
-            onSelect: () => onAddToPanel(ids, i)
-          }))
-        : [{ label: 'Add to panel…', disabled: true, title: 'Automatic layouts share all media between their panels' }]
-    const filters: MenuItem[] = [
-      { label: 'Global (montage filter)', radio: true, checked: common === 'inherit', onSelect: () => patchSelectedMedia(ids, 'Change filter', { filter: 'inherit' }) },
-      ...(Object.keys(FILTER_LABELS) as FilterName[]).map((f) => ({
-        label: FILTER_LABELS[f],
-        radio: true,
-        checked: common === f,
-        onSelect: () => patchSelectedMedia(ids, 'Change filter', { filter: f })
-      }))
-    ]
-    const natural = !many && chosen[0]?.naturalDuration != null ? chosen[0].naturalDuration : null
-    const items: MenuItem[] = [
-      {
-        label: 'Play in media player',
-        disabled: many || !chosen[0] || !!chosen[0].missing,
-        title: many ? 'Select one item to play it' : 'Play or view this item in the media player (also: double-click)',
-        onSelect: () => chosen[0] && handlers.play(chosen[0].id)
-      },
-      ...(['next', 'end'] as const).map((where) => ({
-        label: where === 'next' ? 'Play next' : 'Add to player queue',
-        disabled: !chosen.some((m) => !m.missing),
-        title: where === 'next' ? 'Play after the current item in the media player' : 'Add to the end of the media player’s queue',
-        onSelect: () => void enqueuePlayer(chosen.filter((m) => !m.missing).map((m) => ({ path: m.path, title: displayTitle(m) })), where).then(setDupNote)
-      })),
-      { label: '', separator: true },
-      ...panels,
-      { label: '', separator: true },
-      { label: many ? 'Filter for selected…' : 'Filter…', title: `Colour filter for ${who} only; 'global' follows the montage's filter settings`, items: filters },
-      {
-        label: 'Use natural length',
-        disabled: natural == null,
-        title: natural == null ? 'Only a single GIF or video has a natural length' : "Set this item's length to the clip's own full length",
-        onSelect: () => natural != null && patchSelectedMedia(ids, 'Change length', { durationOverride: Number(natural.toFixed(2)) })
-      },
-      { label: 'Reset length', title: `Use the panel or montage length for ${who}`, onSelect: () => patchSelectedMedia(ids, 'Change length', { durationOverride: null }) },
-      { label: '', separator: true },
-      {
-        label: many ? `Remove ${ids.length.toLocaleString()} from project` : 'Remove from project',
-        title: 'Remove from this project (the files themselves are kept)',
-        onSelect: () => {
-          onChange((list) => list.filter((m) => !set.has(m.id)))
-          selection.clear()
-        }
-      }
-    ]
-    return items
-  }
+  const menuItems = (ids: string[]) =>
+    buildMediaLibraryMenuItems(ids, media, settings, n, onAddToPanel, onChange, selection, handlers, setDupNote)
 
   const assignTargets = (): string[] => (selection.count ? selection.ids() : visible.map((m) => m.id))
   // The toolbar and the empty state share these, so there is one import path (it adds to the media list only, never the timeline).
@@ -419,75 +358,26 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
           </span>
         </h2>
         <div className="media-toolbar">
-         <div className="tool-group" role="group" aria-label="Import">
-          <span className="tool-label">Import</span>
-          <button aria-label="Add files" title="Choose photos, GIFs and videos to add to the end of this project's media" onClick={addFiles}>
-            <span className="ico" aria-hidden="true">＋</span>
-            <span className="lbl">Add files</span>
-          </button>
-          <button
-            aria-label="Add folder"
-            title={`Add every photo, GIF and video in a folder${recursive ? ', including its subfolders' : ' (not its subfolders)'}`}
-            onClick={addFolder}
-          >
-            <span className="ico" aria-hidden="true">▤</span>
-            <span className="lbl">Add folder</span>
-          </button>
-          {onFromLibrary && (
-            <button aria-label="From Library" title="Pick photos, GIFs and videos kept in the Library (their Library titles show unless you rename them here)" onClick={onFromLibrary}>
-              <span className="ico" aria-hidden="true">◫</span>
-              <span className="lbl">From Library…</span>
-            </button>
-          )}
-          <Button
-            kind="ghost"
-            className="more-toggle"
-            aria-expanded={moreOpen}
-            aria-label="More library tools"
-            title="More: subfolders, randomize, remove duplicates, sort, group and view"
-            onClick={() => setMoreOpen((o) => !o)}
-          >
-            More {moreOpen ? '▴' : '▾'}
-          </Button>
-          <label className="check small more-only" title="When adding or dropping a folder, also add the files inside its subfolders">
-            <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
-            subfolders
-          </label>
-         </div>
-         <div className="tool-group more-only" role="group" aria-label="Manage">
-          <span className="tool-label">Manage</span>
-          <button
-            disabled={media.length < 2}
-            title={media.length < 2 ? 'Add at least two items to shuffle' : 'Shuffle the order of all items in this project (can be undone)'}
-            onClick={onShuffle}
-          >
-            🔀 Randomize
-          </button>
-          <button
-            disabled={media.length < 2}
-            title={media.length < 2 ? 'Add at least two items to look for duplicates' : 'Find entries that are the same file or have identical content and merge them (your files are kept; can be undone)'}
-            onClick={() => setDupOpen(true)}
-          >
-            Remove duplicates…
-          </button>
-          <button
-            disabled={media.length === 0}
-            title={
-              media.length === 0
-                ? 'No media to remove'
-                : selection.count
-                  ? 'Remove the selected items from this project (the files themselves are kept)'
-                  : 'Remove every item from this project (the files themselves are kept)'
-            }
-            onClick={() => {
+          <MediaLibraryImportToolbar
+            recursive={recursive}
+            moreOpen={moreOpen}
+            onFromLibrary={onFromLibrary}
+            onToggleMore={() => setMoreOpen((o) => !o)}
+            onRecursive={setRecursive}
+            addFiles={() => void addFiles()}
+            addFolder={() => void addFolder()}
+          />
+          <MediaLibraryManageToolbar
+            mediaCount={media.length}
+            selectionCount={selection.count}
+            onShuffle={onShuffle}
+            onDuplicates={() => setDupOpen(true)}
+            onRemove={() => {
               const ids = new Set(selection.ids())
               onChange((list) => (ids.size ? list.filter((m) => !ids.has(m.id)) : []))
               selection.clear()
             }}
-          >
-            {selection.count ? `Remove ${selection.count.toLocaleString()}` : 'Clear'}
-          </button>
-         </div>
+          />
         </div>
       </div>
 
@@ -803,7 +693,6 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
           {item.kind === 'image' ? 'photo' : item.kind}
           {item.hdr ? ' HDR' : ''}
         </span>
-        <span className="index">{index + 1}</span>
         <span className="status-badges">
           {item.missing && (
             <span className="st-missing" title="The file could not be found. Use Relink to point the project at it again.">
@@ -817,8 +706,28 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
           )}
           <span className={`st-used ${used ? 'on' : ''}`} title={used ? 'Used in the montage' : 'Not used in the montage'} />
         </span>
-        <span className="dur-badge" title="How long it plays in the montage">
-          {duration.toFixed(1)}s
+        {/* Bottom row (flex row-reverse): length badge rightmost, panel chips to its left, clip number leftmost;
+            on narrow tiles what does not fit wraps above instead of overlapping. */}
+        <span className="tile-br">
+          <span className="dur-badge" title="How long it plays in the montage">
+            {duration.toFixed(1)}s
+          </span>
+          {layout > 1 && (
+            <span className="panel-chips">
+              {shared ? (
+                <span className="chip-mini shared">shared</span>
+              ) : (
+                item.panels
+                  .filter((p) => p < layout)
+                  .map((p) => (
+                    <span key={p} className="chip-mini">
+                      P{p + 1}
+                    </span>
+                  ))
+              )}
+            </span>
+          )}
+          <span className="index">{index + 1}</span>
         </span>
         <span className="hover-actions">
           <button
@@ -843,21 +752,6 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
             ✕
           </button>
         </span>
-        {layout > 1 && (
-          <span className="panel-chips">
-            {shared ? (
-              <span className="chip-mini shared">shared</span>
-            ) : (
-              item.panels
-                .filter((p) => p < layout)
-                .map((p) => (
-                  <span key={p} className="chip-mini">
-                    P{p + 1}
-                  </span>
-                ))
-            )}
-          </span>
-        )}
       </div>
       <div className="card-body">
         <div className="name">

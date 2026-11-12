@@ -5,6 +5,10 @@ import {
   canArm, checkInputAssignment, clampInputGain, defaultAssignment, latencyIndicator, newMeter, parseMonitorMode, recordsInTake,
   resetMeterClip, resolveMonitor, updateMeter, type MonitorInput
 } from '../src/shared/music/recording'
+import { findMeasured, normalizeRoundTrips } from '../src/shared/audioRoundTrip'
+import { applyMusicCommand, emptyMusicSection } from '../src/shared/music/model'
+import { recordingCommands } from '../src/shared/music/recordedTakes'
+import { measuredFromReply } from '../src/renderer/src/store/audioDriverSettings'
 
 const mono = getStandardLayout('mono')!
 const stereo = getStandardLayout('2.0')!
@@ -94,6 +98,58 @@ test('peak hold: holds, then falls; clip latch stays until reset', () => {
   assert.equal(resetMeterClip(m).clipped, false)
   assert.equal(updateMeter(newMeter(0), 0, 10, true).clipped, true, 'the native latch is honoured')
   assert.equal(updateMeter(newMeter(0), NaN, 10, false).holdDb, -90)
+})
+
+test('DAW-ASIO2c §5 compensation source: Measured (same setup) wins over Reported; Reported without one; none without a report', () => {
+  const r = { inputLatencySamples: 1063, outputLatencySamples: 1063, sampleRate: 44100, clockSource: 'device' as const }
+  const reported = latencyIndicator(r)
+  assert.equal(reported.source, 'Reported')
+  assert.equal(reported.compensationSamples, 2126)
+  assert.equal(reported.label, 'Reported latency in 24.1 ms + out 24.1 ms = 48.2 ms')
+  const measured = { backend: 'asio', driver: 'Focusrite USB ASIO', bufferFrames: 512, sampleRate: 44100, samples: 2310, measuredAt: '2026-11-11T10:00:00.000Z' }
+  const m = latencyIndicator(r, measured)
+  assert.equal(m.source, 'Measured')
+  assert.equal(m.compensationSamples, 2310, 'the measured round trip is what the take is shifted by')
+  assert.equal(m.roundTripMs, 52.4)
+  assert.equal(m.label, 'Measured round trip 52.4 ms')
+  assert.equal(latencyIndicator(r, { ...measured, sampleRate: 48000 }).source, 'Reported', 'a measurement at another rate is not used')
+  for (const none of [null, { ...r, clockSource: 'null' as const }]) {
+    const x = latencyIndicator(none, measured)
+    assert.equal(x.source, null)
+    assert.equal(x.compensationSamples, null, 'no device report: no compensation, even with a stored measurement')
+  }
+})
+
+test('DAW-ASIO2d Record panel: the stored row for the open setup gives "Measured round trip" and shifts the take by it; another buffer/rate stays Reported', () => {
+  const r = { inputLatencySamples: 1063, outputLatencySamples: 1063, sampleRate: 44100, clockSource: 'device' as const }
+  const at = '2026-11-11T10:00:00.000Z'
+  const stored = normalizeRoundTrips([
+    { backend: 'asio', driver: 'Focusrite USB ASIO', bufferFrames: 512, sampleRate: 44100, samples: 2310, measuredAt: at },
+    { backend: 'asio', driver: 'Focusrite USB ASIO', bufferFrames: 256, sampleRate: 44100, samples: 1800, measuredAt: at },
+    { backend: 'asio', driver: 'Focusrite USB ASIO', bufferFrames: 512, sampleRate: 48000, samples: 2500, measuredAt: at }
+  ])
+  // Main (audio:measuredRoundTrip) looks the row up for the OPEN key; the panel parses the reply (measuredFromReply).
+  const reply = (key: { backend: string; driver: string; bufferFrames: number; sampleRate: number } | null): unknown =>
+    ({ ok: true, value: key ? (findMeasured(stored, key) ?? null) : null })
+  const open = { backend: 'asio', driver: 'Focusrite USB ASIO', bufferFrames: 512, sampleRate: 44100 }
+  const m = latencyIndicator(r, measuredFromReply(reply(open)))
+  assert.equal(m.label, 'Measured round trip 52.4 ms')
+  assert.equal(m.compensationSamples, 2310)
+  for (const other of [{ ...open, bufferFrames: 128 }, { ...open, driver: 'Other ASIO' }, { ...open, backend: 'wasapi-exclusive' }, null]) {
+    const x = latencyIndicator(r, measuredFromReply(reply(other)))
+    assert.equal(x.source, 'Reported', JSON.stringify(other))
+    assert.equal(x.compensationSamples, 2126)
+  }
+  // A row for the same key at another rate never applies to a 44.1 kHz report (latencyIndicator checks the rate too).
+  assert.equal(latencyIndicator(r, measuredFromReply(reply({ ...open, sampleRate: 48000 }))).source, 'Reported')
+  for (const bad of [null, { ok: false, error: 'x' }, { ok: true, value: { samples: -1 } }, 'nope']) assert.equal(measuredFromReply(bad), undefined)
+  // Stop recording hands latency.compensationSamples to the take: the clip lands measured samples earlier.
+  const take = { file: 'C:\\rec\\a.wav', timelinePos: 44100, frames: 88200, channels: 2, sampleRate: 44100, cycle: 0 }
+  let n = 0
+  const plan = recordingCommands(emptyMusicSection(), 44100, [{ track: 0, takes: [take] }], () => `id${++n}`, m.compensationSamples)
+  const done = applyMusicCommand(emptyMusicSection(), { op: 'batch', label: 'Record', commands: plan.commands })
+  assert.ok(done.ok)
+  assert.equal(done.section.tracks[0]!.clips![0]!.start, 44100 - 2310, 'measured, not the reported 2126')
 })
 
 test('latency indicator comes from the report, never a constant', () => {

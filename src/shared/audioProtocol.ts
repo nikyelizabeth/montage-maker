@@ -10,6 +10,8 @@ import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
 import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
+import { INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
+import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -19,8 +21,22 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * request that needs a newer version than the negotiated one is refused with "needs protocol N" (the validators here and in
  * the native service are version-independent; the version gate is a separate step, `requiredVersion`).
  * Version7 adds retry-safe MIDI input leases/acknowledgements; version6 peers retain prior requests.
+ * Version9 (DAW-ASIO2) adds `deviceControlPanel` (the open ASIO driver's own settings window).
+ * Version10 (DAW-ASIO2c) adds `measureRoundTrip` (§5) and the optional `outputChannelStart` of `openDevice` (§4).
+ * Version11 (DAW-GAP-MT1) adds `loudnessTap` / `loudnessRead` / `loudnessReset` and the optional `loudness` object of `meters`.
+ * Version12 (DAW-MC2) adds `setEngineWorkers` (multicore mixer graph: graph worker threads besides the audio thread).
+ * Version13 (DAW-E3a2) adds the hosted plugin slot requests `pluginSlot*` and the `pluginSlot` event (shared/plugins/pluginSlotProtocol.ts).
+ * Version14 (DAW-E3b) adds the instrument slot (`slot: -1` in `pluginSlot*` and the event) and the instrument track field
+ * `plugin: true` (`instrumentPrepare`, `renderOffline` instruments): the track's hosted plugin instrument is its source.
+ * Version15 (DAW-E4a) adds the plugin state requests `pluginState*` and the `pluginState` event (shared/plugins/pluginStateProtocol.ts).
  */
-export const PROTOCOL_VERSION = 7
+export const PROTOCOL_VERSION = 15
+/** DAW-MC2: most graph worker threads the service runs besides the audio thread (native kMaxWorkers). */
+export const MAX_ENGINE_WORKERS = 15
+/** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
+export const ROUND_TRIP_CHUNK_FRAMES = 8000
+/** Test hook: the largest simulated cable delay of `openNullDevice` (`loopbackDelayFrames`). */
+export const MAX_LOOPBACK_DELAY_FRAMES = 4096
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -69,6 +85,13 @@ export type AudioRequest =
   | { type: 'testTone'; id: number; on: boolean }
   /** Test hook only: the service accepts it just when started with `--test-hooks`. Simulates removing/re-plugging the output. */
   | { type: 'debugUnplug'; id: number; plugged: boolean }
+  /** DAW-ASIO2 (v9): shows the open ASIO driver's settings window; the device is re-read afterwards. */
+  | { type: 'deviceControlPanel'; id: number }
+  /**
+   * DAW-ASIO2c (v10): without `offset` plays the round-trip impulse once on the open output pair and records input 1 for
+   * impulse + 1 s, then replies with the first chunk; with `offset` returns a further chunk of that last recording.
+   */
+  | { type: 'measureRoundTrip'; id: number; offset?: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
   | ({ type: 'transport'; id: number } & TransportAction)
@@ -89,7 +112,8 @@ export type AudioRequest =
   /** Rate of `transportState` events while playing; 0 = off. Default 30. Coalesced in the service; never touches the audio thread. */
   | { type: 'setTransportReports'; id: number; hz: number }
   /** Device-free clock: no audio device is opened; a fixed-rate clock drives the engine (silent). `manual` (test hooks only) = it only moves with `advanceNull`. */
-  | { type: 'openNullDevice'; id: number; sampleRate: number; bufferFrames: number; manual?: boolean }
+  /** `loopbackDelayFrames` (test hooks only, DAW-ASIO2c): input 1 = output 1 delayed by that many frames for measureRoundTrip. */
+  | { type: 'openNullDevice'; id: number; sampleRate: number; bufferFrames: number; manual?: boolean; loopbackDelayFrames?: number }
   /** Test hook (`--test-hooks`, manual null clock): advance the clock by `frames`, exactly. */
   | { type: 'advanceNull'; id: number; frames: number }
   /** Offline mix to a file: shape fixed now, implemented by DAW-B8 (the service answers "not implemented"). */
@@ -112,6 +136,14 @@ export type AudioRequest =
   /** Test hooks only: record the real-time path's float output (headless fixed clock), then read its hash. */
   | { type: 'captureStart'; id: number; frames: number }
   | { type: 'captureRead'; id: number }
+  /**
+   * Protocol v8 (DAW-D16b) real-time bounce: arms a capture of the engine mix for the timeline range [startSample, startSample +
+   * lengthSamples) while the transport plays it (lengthSamples 0 disarms). `bounceRead` drains up to `frames` captured frames:
+   * `{ armed, frames, captured, done, broken, data }` with data = base64 float32 stereo interleaved. `broken` = a locate/loop or a
+   * full ring interrupted the range (the bounce must fail).
+   */
+  | { type: 'bounceArm'; id: number; startSample: number; lengthSamples: number }
+  | { type: 'bounceRead'; id: number; frames: number }
   // Protocol v5 (DAW-C2b): multitrack input recording. Track = index into the configured list (not a graph track id).
   /** Declares the recording tracks: per track the device input channel index of each of its 1..8 channels. Refused while recording; resets arm/gain/monitor. */
   | { type: 'recConfigure'; id: number; tracks: number[][] }
@@ -143,6 +175,85 @@ export type AudioRequest =
    */
   | { type: 'tunerTap'; id: number; on: boolean }
   | { type: 'tunerRead'; id: number; frames: number }
+  /**
+   * DAW-GAP-MT1 master loudness (protocol 11). `loudnessTap {on}` lets the audio thread copy its final output into a ring that
+   * the service's control thread analyses (BS.1770-4: momentary, short-term, integrated, LRA, true peak); `on` starts a new
+   * measurement. `loudnessRead` and `loudnessReset` (new measurement, tap stays on) reply with a {@link LoudnessReading};
+   * while the tap is on every `meters` event carries the same object as `loudness`.
+   */
+  | { type: 'loudnessTap'; id: number; on: boolean }
+  | { type: 'loudnessRead'; id: number }
+  | { type: 'loudnessReset'; id: number }
+  /**
+   * DAW-MC2 (protocol 12). Graph worker threads besides the audio thread (0 = single thread, the default). Applied at once when no
+   * device runs, otherwise at the next device (re)open; output is bit-identical for every count. Reply: `{workers, requested}`
+   * (`workers` = threads running now; fewer than requested when the system refused some).
+   */
+  | { type: 'setEngineWorkers'; id: number; workers: number }
+  /** DAW-E3a2 (protocol 13): hosted plugin slots (design section 14). */
+  | PluginSlotRequest
+  /** DAW-E4a (protocol 15): plugin state get/set (design section 10). */
+  | PluginStateRequest
+
+/**
+ * DAW-GAP-MT1 loudness reading. LUFS / LU / dB values; `null` = nothing measurable yet (silence, or not enough audio for the
+ * window or the gates). Peaks are the maxima since the last reset. `drops` / `droppedFrames`: blocks the audio thread could not
+ * copy because the analysis fell behind (that audio is missing from the measurement; never affects playback).
+ */
+export interface LoudnessReading {
+  on: boolean
+  sampleRate: number
+  oversampling: number
+  momentary: number | null
+  shortTerm: number | null
+  integrated: number | null
+  lra: number | null
+  momentaryMax: number | null
+  shortTermMax: number | null
+  truePeakL: number | null
+  truePeakR: number | null
+  samplePeakL: number | null
+  samplePeakR: number | null
+  frames: number
+  drops: number
+  droppedFrames: number
+}
+
+/** Validates the `loudness` object of a `meters` event or a loudness reply; anything malformed gives null (never throws). */
+export function sanitizeLoudness(v: unknown): LoudnessReading | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const o = v as Record<string, unknown>
+  const level = (k: string, lo: number, hi: number): number | null | undefined => {
+    const x = o[k]
+    if (x === null || x === undefined) return null
+    return typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? x : undefined
+  }
+  const count = (k: string): number | undefined => {
+    const x = o[k]
+    return typeof x === 'number' && Number.isInteger(x) && x >= 0 ? x : undefined
+  }
+  if (typeof o['on'] !== 'boolean') return null
+  const out: Record<string, unknown> = { on: o['on'] }
+  for (const k of ['sampleRate', 'oversampling', 'frames', 'drops', 'droppedFrames']) {
+    const c = count(k)
+    if (c === undefined) return null
+    out[k] = c
+  }
+  for (const k of ['momentary', 'shortTerm', 'integrated', 'momentaryMax', 'shortTermMax']) {
+    const x = level(k, -200, 50)
+    if (x === undefined) return null
+    out[k] = x
+  }
+  const lra = level('lra', 0, 200)
+  if (lra === undefined) return null
+  out['lra'] = lra
+  for (const k of ['truePeakL', 'truePeakR', 'samplePeakL', 'samplePeakR']) {
+    const x = level(k, -400, 100)
+    if (x === undefined) return null
+    out[k] = x
+  }
+  return out as unknown as LoudnessReading
+}
 
 export type RecMonitor = 'off' | 'software'
 export const REC_MONITORS: readonly RecMonitor[] = ['off', 'software']
@@ -221,21 +332,35 @@ export interface OfflineRenderSpec {
 }
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
-export function requiredVersion(type: string): number {
-  return V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, type)) return PLUGIN_STATE_PROTOCOL // DAW-E4a
+  if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
+  return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+/** DAW-E3b: the request addresses an instrument slot (slot -1) or carries a `plugin: true` instrument track (protocol 14). */
+function usesInstrumentPlugin(type: string, msg: Record<string, unknown>): boolean {
+  if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type)) return msg['slot'] === INSTRUMENT_SLOT
+  const ins = type === 'renderOffline' ? (msg['instruments'] as Record<string, unknown> | undefined)?.['tracks'] : type === 'instrumentPrepare' ? msg['tracks'] : undefined
+  return Array.isArray(ins) && ins.some((t) => isPlain(t) && 'plugin' in t)
+}
+const V11_TYPES = new Set(['loudnessTap', 'loudnessRead', 'loudnessReset'])
+const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
+/** DAW-D16b: longest real-time bounce the service arms (30 minutes at the highest rate). */
+export const MAX_BOUNCE_SAMPLES = 1800 * 384000
 const V7_TYPES = new Set(['midiInputLease', 'midiInputAck', 'instrumentPrepare', 'instrumentActivate', 'instrumentRetire', 'instrumentStatus'])
 export const MAX_INSTRUMENT_TRACKS = 8
 /** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
 export interface WireVoice { attack: number; decay: number; sustain: number; release: number; filter: boolean; cutoff: number; q: number; lfoHz: number; lfoDepth: number; gain: number }
-export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler }
+/** `plugin: true` (DAW-E3b, protocol 14): the track's hosted plugin instrument (its instrument slot -1) is the source. */
+export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler; plugin?: true }
 /** DAW-D10 cp4d: a sampler track. Zones reference already-loaded clip handles (loadClip), never paths or bytes. Mirrors native parseWireSampler. */
 export interface WireSamplerZone {
   clip: number; lowNote?: number; highNote?: number; lowVel?: number; highVel?: number; rrIndex?: number; rootNote?: number
   tuneCents?: number; startOffset?: number; gain?: number; attack?: number; decay?: number; sustain?: number; release?: number
 }
 export interface WireSampler { voices?: number; zones: WireSamplerZone[] }
-export const MAX_SAMPLER_ZONES = 64
+/** Capacity only (FIL-SAMPLER-1): 1024 zones. Budget: 1024 zones x ~0.5 MB typical decoded clip (many zones share one clip) stays well under the clip cache. Must equal native kSamplerMaxZones. */
+export const MAX_SAMPLER_ZONES = 1024
 export const MAX_SAMPLER_VOICES = 32
 const SAMPLER_ZONE_RANGES: Record<string, [number, number, boolean]> = {
   lowNote: [0, 127, true], highNote: [0, 127, true], lowVel: [1, 127, true], highVel: [1, 127, true], rrIndex: [0, 1023, true], rootNote: [0, 127, true],
@@ -300,8 +425,9 @@ export type AudioReply =
   | { type: 'reply'; id: number; ok: true; result: Record<string, unknown> }
   | { type: 'reply'; id: number; ok: false; error: string }
 
-/** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'clipAck' | 'recStatus'; data: Record<string, unknown> }
+/** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget);
+ *  DAW-MC2: workers (graph worker threads running), parallelRuns, worstJoinUs (worst level-barrier wait of one run, microseconds). */
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -368,11 +494,13 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   selfTest: [],
   listBackends: [],
   listDevices: ['backend'],
-  openDevice: ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames'],
+  openDevice: ['backend', 'outputId', 'inputId', 'sampleRate', 'bufferFrames', 'outputChannelStart'],
   closeDevice: [],
   getDeviceState: [],
   testTone: ['on'],
   debugUnplug: ['plugged'],
+  deviceControlPanel: [],
+  measureRoundTrip: ['offset'],
   setGraph: ['graph'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
   setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo'],
@@ -384,7 +512,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   getTransportState: [],
   setClockMaster: ['master'],
   setTransportReports: ['hz'],
-  openNullDevice: ['sampleRate', 'bufferFrames', 'manual'],
+  openNullDevice: ['sampleRate', 'bufferFrames', 'manual', 'loopbackDelayFrames'],
   advanceNull: ['frames'],
   renderOffline: ['sampleRate', 'startSample', 'lengthSamples', 'format', 'bitDepth', 'dither', 'seed', 'events', 'instruments'],
   getSecurity: [],
@@ -396,6 +524,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   renderCancel: [],
   captureStart: ['frames'],
   captureRead: [],
+  bounceArm: ['startSample', 'lengthSamples'],
+  bounceRead: ['frames'],
   recConfigure: ['tracks'],
   recTrack: ['track', 'armed', 'gain', 'monitor'],
   recStart: ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd'],
@@ -428,182 +558,39 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   recSinkRead: ['track'],
   recPull: ['track', 'frames'],
   tunerTap: ['on'],
-  tunerRead: ['frames']
+  tunerRead: ['frames'],
+  loudnessTap: ['on'],
+  loudnessRead: [],
+  loudnessReset: [],
+  setEngineWorkers: ['workers'],
+  ...PLUGIN_SLOT_FIELDS,
+  ...PLUGIN_STATE_FIELDS,
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'clipAck', 'recStatus'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
 const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi) && Number.isInteger(v)
+const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
+const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** Range checks for the engine requests (the native side repeats them). */
-function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
-  switch (m['type']) {
-    case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
-    case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
-    case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
-    case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
-    case 'midiInputInject': {
-      if (!validMidiDeviceId(m['deviceId']) || !Array.isArray(m['messages']) || m['messages'].length > 128) return bad('invalid MIDI test input')
-      for (const bytes of m['messages']) {
-        if (!Array.isArray(bytes) || bytes.length < 1 || bytes.length > 4) return bad('invalid MIDI test input')
-        for (const byte of bytes) if (!whole(byte, 0, 255)) return bad('invalid MIDI test input')
-      }
-      return null
-    }
-    case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
-    case 'instrumentPrepare': {
-      const list = m['tracks']
-      if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad('invalid instrument tracks')
-      const ids = new Set<string>(), numbers = new Set<number>()
-      for (const t of list) {
-        if (typeof t !== 'object' || t === null || Array.isArray(t)) return bad('invalid instrument tracks')
-        const o = t as Record<string, unknown>
-        if (Object.keys(o).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(o['id']) || !whole(o['track'], 1, 0xffffffff)) return bad('invalid instrument tracks')
-        if ('voice' in o && 'sampler' in o) return bad('an instrument track is a synth or a sampler, not both')
-        if ('voice' in o && !validWireVoice(o['voice'])) return bad('invalid instrument voice')
-        if ('sampler' in o && !validWireSampler(o['sampler'])) return bad('invalid instrument sampler')
-        if (ids.has(o['id']) || numbers.has(o['track'])) return bad('duplicate instrument track')
-        ids.add(o['id']); numbers.add(o['track'])
-      }
-      return null
-    }
-    case 'setGraph': {
-      const g = validateGraphDescription(m['graph'])
-      return g.ok ? null : bad(g.error)
-    }
-    case 'setMaster':
-      return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
-    case 'setInsert': {
-      if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
-      if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
-      if (!whole(m['kind'], 0, 8)) return bad('unknown processor type')
-      if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
-      if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
-      const p = m['params']
-      if (!Array.isArray(p) || p.length > MAX_INSERT_PARAMS || !p.every((x) => num(x, -1e6, 1e6))) return bad('parameter out of range')
-      return null
-    }
-    case 'setTrack': {
-      if (!isValidId(m['track'])) return bad('bad track id')
-      if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')
-      if (m['pan'] !== undefined && !num(m['pan'], -1, 1)) return bad('pan out of range')
-      if (m['trim'] !== undefined && !num(m['trim'], 0, MAX_TRIM)) return bad('trim out of range')
-      if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
-      if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
-      return ['gain', 'pan', 'trim', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
-    }
-    case 'transport': {
-      const a = m['action']
-      if (a !== 'play' && a !== 'stop' && a !== 'locate' && a !== 'loop') return bad('bad transport action')
-      if (m['atSample'] !== undefined && !whole(m['atSample'], 0, MAX_SAMPLE)) return bad('sample position out of range')
-      if ((m['position'] !== undefined) !== (a === 'locate')) return bad(a === 'locate' ? 'locate needs a position' : 'unexpected field')
-      if (a === 'locate' && !whole(m['position'], -MAX_COUNT_IN_SAMPLES, MAX_SAMPLE)) return bad('position out of range')
-      const loopFields = ['start', 'end', 'enabled'].some((k) => m[k] !== undefined)
-      if (loopFields !== (a === 'loop')) return bad(a === 'loop' ? 'loop needs start, end and enabled' : 'unexpected field')
-      if (a === 'loop') {
-        if (!whole(m['start'], 0, MAX_SAMPLE) || !whole(m['end'], 1, MAX_SAMPLE) || m['end'] <= m['start']) return bad('bad loop range')
-        if (typeof m['enabled'] !== 'boolean') return bad('bad loop flag')
-      }
-      return null
-    }
-    case 'renderBlocks':
-      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
-      if (!whole(m['frames'], 1, 10_000_000)) return bad('frames out of range')
-      return whole(m['blockSize'], 1, 4096) ? null : bad('block size out of range')
-    case 'setClockMaster':
-      return CLOCK_MASTERS.includes(m['master'] as never) ? null : bad('bad clock master')
-    case 'setTransportReports':
-      return whole(m['hz'], 0, 60) && (m['hz'] === 0 || (m['hz'] as number) >= 20) ? null : bad('report rate must be 0 or 20..60 Hz')
-    case 'openNullDevice':
-      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
-      if (!BUFFER_SIZES.includes(m['bufferFrames'] as never)) return bad('unsupported buffer size')
-      return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
-    case 'advanceNull':
-      return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
-    case 'renderOffline':
-      return validateOfflineSpec(m)
-    case 'renderPull':
-      return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
-    case 'captureStart':
-      return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
-    case 'recConfigure': {
-      const t = m['tracks']
-      if (!Array.isArray(t) || t.length > MAX_REC_TRACKS) return bad('bad or too many recording tracks')
-      for (const ch of t) {
-        if (!Array.isArray(ch) || ch.length < 1 || ch.length > MAX_REC_TRACK_CHANNELS) return bad('bad channel count')
-        if (!ch.every((x) => whole(x, 0, MAX_REC_DEVICE_INPUTS - 1))) return bad('bad input channel')
-      }
-      return null
-    }
-    case 'recTrack':
-      if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
-      if (m['armed'] !== undefined && typeof m['armed'] !== 'boolean') return bad('bad arm flag')
-      if (m['gain'] !== undefined && !num(m['gain'], 0, 1e6)) return bad('gain out of range') // the service clamps to 0..4
-      if (m['monitor'] !== undefined && !REC_MONITORS.includes(m['monitor'] as never)) return bad('bad monitor mode')
-      return ['armed', 'gain', 'monitor'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
-    case 'setNullInput':
-      return whole(m['channels'], 0, MAX_REC_TRACK_CHANNELS) ? null : bad('bad channel count')
-    case 'recStart': {
-      const lim = 2 ** 60
-      for (const k of ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd']) if (m[k] !== undefined && !whole(m[k], -lim, lim)) return bad(`${k} out of range`)
-      return null
-    }
-    case 'recSinkRead':
-      return whole(m['track'], 0, MAX_REC_TRACKS - 1) ? null : bad('bad recording track')
-    case 'recPull':
-      if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
-      return whole(m['frames'], 1, MAX_REC_PULL_FRAMES) ? null : bad('frames out of range')
-    case 'tunerTap':
-      return typeof m['on'] === 'boolean' ? null : bad('bad tuner flag')
-    case 'tunerRead':
-      return whole(m['frames'], 1, MAX_TUNER_READ_FRAMES) ? null : bad('frames out of range')
-    case 'loadClip':
-      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
-      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
-      return whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
-    case 'endClip':
-      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
-      return whole(m['frames'], 0, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
-    case 'unloadClip':
-      return whole(m['handle'], 1, MAX_CLIP_HANDLE) ? null : bad('bad clip handle')
-    case 'dropClipRange':
-      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
-      if (!whole(m['offset'], 0, MAX_CLIP_FRAMES_PROTOCOL) || !whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL)) return bad('range out of range')
-      return (m['offset'] as number) + (m['frames'] as number) <= MAX_CLIP_FRAMES_PROTOCOL ? null : bad('range out of range')
-    default:
-      return null
+function validateWireInstrumentTrackList(list: unknown, err: string, sampleRate?: number): { ok: false; error: string } | null {
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad(err)
+  const ids = new Set<string>(), numbers = new Set<number>()
+  for (const t of list) {
+    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler' && k !== 'plugin') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
+    if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
+    if ('plugin' in t && (t['plugin'] !== true || 'voice' in t || 'sampler' in t)) return bad('an instrument track is a synth, a sampler or a plugin')
+    if ('voice' in t && !validWireVoice(t['voice'], sampleRate)) return bad('invalid instrument voice')
+    if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
+    if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
+    ids.add(t['id'] as string); numbers.add(t['track'] as number)
   }
+  return null
 }
 
-function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: string } | null {
-  if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
-  if (!whole(m['startSample'], 0, MAX_SAMPLE) || !whole(m['lengthSamples'], 1, MAX_SAMPLE)) return bad('render range out of range')
-  if (m['format'] !== 'wav') return bad('unsupported format')
-  if (m['bitDepth'] !== 16 && m['bitDepth'] !== 24 && m['bitDepth'] !== 32) return bad('unsupported bit depth')
-  if (m['dither'] !== 'none' && m['dither'] !== 'tpdf') return bad('unsupported dither')
-  if (m['dither'] === 'tpdf' && m['bitDepth'] === 32) return bad('dither does not apply to 32-bit float')
-  if (!whole(m['seed'], 0, 0xffffffff)) return bad('seed must be a uint32')
-  if (m['instruments'] !== undefined) {
-    // DAW-D8c 6b (service honours it only with test hooks): offline instrument render, never combined with the mix `events` form.
-    const ins = m['instruments']
-    if (!isPlain(ins) || m['events'] !== undefined || Object.keys(ins).some((k) => k !== 'tracks' && k !== 'score')) return bad('invalid instruments')
-    const list = ins['tracks']
-    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS || !validMidiBatch(ins['score'], MAX_OFFLINE_SCORE, 0)) return bad('invalid instruments')
-    const ids = new Set<string>(), numbers = new Set<number>()
-    for (const t of list) {
-      if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad('invalid instruments')
-      if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
-      if ('voice' in t && !validWireVoice(t['voice'], m['sampleRate'] as number)) return bad('invalid instrument voice')
-      if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
-      if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
-      ids.add(t['id'] as string); numbers.add(t['track'] as number)
-    }
-    return null
-  }
-  if (m['events'] === undefined) return null
-  const ev = m['events']
+function offlineRenderEvents(ev: unknown): { ok: false; error: string } | null {
   if (!Array.isArray(ev) || ev.length > MAX_OFFLINE_EVENTS) return bad('too many events')
   const keys = ['channel', 'source', 'atSample', 'inSample', 'lengthSamples', 'loopSamples', 'gain', 'fades', 'rate']
   for (const e of ev) {
@@ -625,10 +612,190 @@ function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: st
   return null
 }
 
-export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
-const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
+function engineReqMidiInputInject(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!validMidiDeviceId(m['deviceId']) || !Array.isArray(m['messages']) || m['messages'].length > 128) return bad('invalid MIDI test input')
+  for (const bytes of m['messages']) {
+    if (!Array.isArray(bytes) || bytes.length < 1 || bytes.length > 4) return bad('invalid MIDI test input')
+    for (const byte of bytes) if (!whole(byte, 0, 255)) return bad('invalid MIDI test input')
+  }
+  return null
+}
 
-const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+function engineReqSetInsert(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
+  if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
+  if (!whole(m['kind'], 0, 8)) return bad('unknown processor type')
+  if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
+  if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
+  const p = m['params']
+  if (!Array.isArray(p) || p.length > MAX_INSERT_PARAMS || !p.every((x) => num(x, -1e6, 1e6))) return bad('parameter out of range')
+  return null
+}
+
+function engineReqSetTrack(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!isValidId(m['track'])) return bad('bad track id')
+  if (m['gain'] !== undefined && !num(m['gain'], 0, MAX_GAIN)) return bad('gain out of range')
+  if (m['pan'] !== undefined && !num(m['pan'], -1, 1)) return bad('pan out of range')
+  if (m['trim'] !== undefined && !num(m['trim'], 0, MAX_TRIM)) return bad('trim out of range')
+  if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
+  if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
+  return ['gain', 'pan', 'trim', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+}
+
+function engineReqTransport(m: Record<string, unknown>): { ok: false; error: string } | null {
+  const a = m['action']
+  if (a !== 'play' && a !== 'stop' && a !== 'locate' && a !== 'loop') return bad('bad transport action')
+  if (m['atSample'] !== undefined && !whole(m['atSample'], 0, MAX_SAMPLE)) return bad('sample position out of range')
+  if ((m['position'] !== undefined) !== (a === 'locate')) return bad(a === 'locate' ? 'locate needs a position' : 'unexpected field')
+  if (a === 'locate' && !whole(m['position'], -MAX_COUNT_IN_SAMPLES, MAX_SAMPLE)) return bad('position out of range')
+  const loopFields = ['start', 'end', 'enabled'].some((k) => m[k] !== undefined)
+  if (loopFields !== (a === 'loop')) return bad(a === 'loop' ? 'loop needs start, end and enabled' : 'unexpected field')
+  if (a === 'loop') {
+    if (!whole(m['start'], 0, MAX_SAMPLE) || !whole(m['end'], 1, MAX_SAMPLE) || m['end'] <= m['start']) return bad('bad loop range')
+    if (typeof m['enabled'] !== 'boolean') return bad('bad loop flag')
+  }
+  return null
+}
+
+function engineReqRecConfigure(m: Record<string, unknown>): { ok: false; error: string } | null {
+  const t = m['tracks']
+  if (!Array.isArray(t) || t.length > MAX_REC_TRACKS) return bad('bad or too many recording tracks')
+  for (const ch of t) {
+    if (!Array.isArray(ch) || ch.length < 1 || ch.length > MAX_REC_TRACK_CHANNELS) return bad('bad channel count')
+    if (!ch.every((x) => whole(x, 0, MAX_REC_DEVICE_INPUTS - 1))) return bad('bad input channel')
+  }
+  return null
+}
+
+function engineReqRecTrack(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
+  if (m['armed'] !== undefined && typeof m['armed'] !== 'boolean') return bad('bad arm flag')
+  if (m['gain'] !== undefined && !num(m['gain'], 0, 1e6)) return bad('gain out of range') // the service clamps to 0..4
+  if (m['monitor'] !== undefined && !REC_MONITORS.includes(m['monitor'] as never)) return bad('bad monitor mode')
+  return ['armed', 'gain', 'monitor'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+}
+
+/** Range checks for the engine requests (the native side repeats them). */
+function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
+    case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
+    case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
+    case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiInputInject': return engineReqMidiInputInject(m)
+    case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
+    case 'instrumentPrepare': return validateWireInstrumentTrackList(m['tracks'], 'invalid instrument tracks')
+    case 'setGraph': {
+      const g = validateGraphDescription(m['graph'])
+      return g.ok ? null : bad(g.error)
+    }
+    case 'setMaster':
+      return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
+    case 'setInsert': return engineReqSetInsert(m)
+    case 'setTrack': return engineReqSetTrack(m)
+    case 'transport': return engineReqTransport(m)
+    case 'renderBlocks':
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      if (!whole(m['frames'], 1, 10_000_000)) return bad('frames out of range')
+      return whole(m['blockSize'], 1, 4096) ? null : bad('block size out of range')
+    case 'setClockMaster':
+      return CLOCK_MASTERS.includes(m['master'] as never) ? null : bad('bad clock master')
+    case 'setTransportReports':
+      return whole(m['hz'], 0, 60) && (m['hz'] === 0 || (m['hz'] as number) >= 20) ? null : bad('report rate must be 0 or 20..60 Hz')
+    case 'openNullDevice':
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      if (!BUFFER_SIZES.includes(m['bufferFrames'] as never)) return bad('unsupported buffer size')
+      if (m['loopbackDelayFrames'] !== undefined && !whole(m['loopbackDelayFrames'], 0, MAX_LOOPBACK_DELAY_FRAMES)) return bad('loopback delay out of range')
+      return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
+    case 'measureRoundTrip':
+      return m['offset'] === undefined || whole(m['offset'], 0, 192_000 + 64 + 4096) ? null : bad('offset out of range')
+    case 'advanceNull':
+      return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
+    case 'renderOffline':
+      return validateOfflineSpec(m)
+    case 'renderPull':
+      return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
+    case 'captureStart':
+      return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
+    case 'bounceArm':
+      if (!whole(m['startSample'], 0, 2 ** 40)) return bad('start out of range')
+      return whole(m['lengthSamples'], 0, MAX_BOUNCE_SAMPLES) ? null : bad('length out of range')
+    case 'bounceRead':
+      return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
+    case 'recConfigure': return engineReqRecConfigure(m)
+    case 'recTrack': return engineReqRecTrack(m)
+    case 'setNullInput':
+      return whole(m['channels'], 0, MAX_REC_TRACK_CHANNELS) ? null : bad('bad channel count')
+    case 'recStart': {
+      const lim = 2 ** 60
+      for (const k of ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd']) if (m[k] !== undefined && !whole(m[k], -lim, lim)) return bad(`${k} out of range`)
+      return null
+    }
+    case 'recSinkRead':
+      return whole(m['track'], 0, MAX_REC_TRACKS - 1) ? null : bad('bad recording track')
+    case 'recPull':
+      if (!whole(m['track'], 0, MAX_REC_TRACKS - 1)) return bad('bad recording track')
+      return whole(m['frames'], 1, MAX_REC_PULL_FRAMES) ? null : bad('frames out of range')
+    case 'tunerTap':
+      return typeof m['on'] === 'boolean' ? null : bad('bad tuner flag')
+    case 'tunerRead':
+      return whole(m['frames'], 1, MAX_TUNER_READ_FRAMES) ? null : bad('frames out of range')
+    case 'loudnessTap':
+      return typeof m['on'] === 'boolean' ? null : bad('bad loudness flag')
+    case 'loudnessRead':
+    case 'loudnessReset':
+      return null
+    case 'setEngineWorkers':
+      return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
+    default:
+      return validateClipOrSlotRequest(m)
+  }
+}
+
+/** Clip handle requests (loadClip, endClip, unloadClip, dropClipRange) and the hosted plugin slot requests (protocol 13+). */
+function validateClipOrSlotRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
+    case 'loadClip':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      return whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
+    case 'endClip':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      return whole(m['frames'], 0, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
+    case 'unloadClip':
+      return whole(m['handle'], 1, MAX_CLIP_HANDLE) ? null : bad('bad clip handle')
+    case 'dropClipRange':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      if (!whole(m['offset'], 0, MAX_CLIP_FRAMES_PROTOCOL) || !whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL)) return bad('range out of range')
+      return (m['offset'] as number) + (m['frames'] as number) <= MAX_CLIP_FRAMES_PROTOCOL ? null : bad('range out of range')
+    default:
+      if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, m['type'] as string)) return validatePluginSlotRequest(m)
+      if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, m['type'] as string)) return validatePluginStateRequest(m)
+      return null
+  }
+}
+
+function validateOfflineSpec(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+  if (!whole(m['startSample'], 0, MAX_SAMPLE) || !whole(m['lengthSamples'], 1, MAX_SAMPLE)) return bad('render range out of range')
+  if (m['format'] !== 'wav') return bad('unsupported format')
+  if (m['bitDepth'] !== 16 && m['bitDepth'] !== 24 && m['bitDepth'] !== 32) return bad('unsupported bit depth')
+  if (m['dither'] !== 'none' && m['dither'] !== 'tpdf') return bad('unsupported dither')
+  if (m['dither'] === 'tpdf' && m['bitDepth'] === 32) return bad('dither does not apply to 32-bit float')
+  if (!whole(m['seed'], 0, 0xffffffff)) return bad('seed must be a uint32')
+  if (m['instruments'] !== undefined) {
+    // DAW-D8c 6b (service honours it only with test hooks): offline instrument render, never combined with the mix `events` form.
+    const ins = m['instruments']
+    if (!isPlain(ins) || m['events'] !== undefined || Object.keys(ins).some((k) => k !== 'tracks' && k !== 'score')) return bad('invalid instruments')
+    const list = ins['tracks']
+    if (!validMidiBatch(ins['score'], MAX_OFFLINE_SCORE, 0)) return bad('invalid instruments')
+    return validateWireInstrumentTrackList(list, 'invalid instruments', m['sampleRate'] as number)
+  }
+  if (m['events'] === undefined) return null
+  return offlineRenderEvents(m['events'])
+}
+
+export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
 
 /** True when every number anywhere inside is finite (NaN/Infinity are never valid) and nesting stays shallow. */

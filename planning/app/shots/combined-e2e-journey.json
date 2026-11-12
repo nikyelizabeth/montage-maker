@@ -1,0 +1,1071 @@
+{
+ "steps": {
+  "1": {
+   "verdict": "PASS"
+  },
+  "2": {
+   "verdict": "PARTIAL",
+   "note": "clips + effects + transition work; beat-synchronised cuts/transitions NOT AVAILABLE YET (no beat grid or snap on the video timeline)"
+  },
+  "3": {
+   "verdict": "PARTIAL",
+   "note": "music anchors behave; beat-anchored VIDEO events NOT AVAILABLE YET (video clips have no anchor field; all video is absolute)"
+  },
+  "4": {
+   "verdict": "PASS"
+  },
+  "5": {
+   "verdict": "PASS",
+   "note": "one shared history for music + video edits; no single cross-studio transaction op exists yet (each studio edit is its own step)"
+  },
+  "6": {
+   "verdict": "PARTIAL",
+   "note": "video export + measured A/V sync of the video audio pass; the SONG is NOT mixed into the video export yet (NOT AVAILABLE YET)"
+  },
+  "7": {
+   "verdict": "PASS",
+   "note": "render interruption = jobs.cancel (a hard kill of the FFmpeg child is not done: no per-app handle); no in-app \"kill audio service\" hook, external taskkill of this app's service PID used"
+  },
+  "8": {
+   "verdict": "PASS"
+  },
+  "9": {
+   "verdict": "PASS",
+   "note": "set through the Export setup UI: the ops registry has no render/fps op (finding, not a failure)"
+  },
+  "10": {
+   "verdict": "PARTIAL",
+   "note": "with the null clock there is no device to disconnect (debugUnplug only marks a real open device); no crash and hashes unchanged, but the disconnect path itself needs the real interface (Scarlett, QUIET mode)"
+  },
+  "11": {
+   "verdict": "PARTIAL",
+   "note": "10 s playback: deadline misses {\"callbackOverruns\":0,\"lateCommands\":0,\"missingFrames\":0,\"xruns\":0,\"blocks\":2075}, memory measured; engine tracks while playing: 0 (the song is NOT loaded into the engine from the Music Video studio: transport runs silent); null clock (paced, silent): real-device misses need the Scarlett in QUIET mode"
+  }
+ },
+ "results": [
+  {
+   "step": 1,
+   "name": "first launch reached Home",
+   "pass": true,
+   "detail": [
+    "Get started",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Finish → Hub",
+    "Close"
+   ]
+  },
+  {
+   "step": 1,
+   "name": "New Music Project opens in Music Studio",
+   "pass": true
+  },
+  {
+   "step": 1,
+   "name": "test interface opened, two audio inputs armed",
+   "pass": true,
+   "detail": {
+    "d": true,
+    "c": true,
+    "a": true,
+    "b": true
+   }
+  },
+  {
+   "step": 1,
+   "name": "song has >= 2 audio tracks with recorded clips and >= 1 MIDI track with 2 MIDI clips",
+   "pass": true,
+   "detail": {
+    "audioTracks": 4,
+    "midiTracks": 1,
+    "audioClips": 2,
+    "midiClips": 2,
+    "sources": 2
+   }
+  },
+  {
+   "step": 1,
+   "name": "recorded audio clips are absolute-anchored; MIDI clips are tick-placed (musical)",
+   "pass": true,
+   "detail": {
+    "audio": [
+     "absolute",
+     "absolute"
+    ],
+    "midi": [
+     [
+      0,
+      7680
+     ],
+     [
+      0,
+      7680
+     ]
+    ]
+   }
+  },
+  {
+   "step": 2,
+   "name": "Library holds the sync clip and a photo",
+   "pass": true,
+   "detail": [
+    {
+     "id": "2f8f3002-7c12-4bd4-8458-adfd747ea187",
+     "name": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110111904\\library\\objects\\74\\7491f8770aadba48a0479cf46a630f6e.mp4"
+    },
+    {
+     "id": "7cb56493-9936-4afa-b8e2-6ea5b944b8d9",
+     "name": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110111904\\library\\objects\\3d\\3d618a3b345ef3b7fbacb9d7a4c80f56.png"
+    }
+   ]
+  },
+  {
+   "step": 2,
+   "name": "Music Video studio opens on the same project",
+   "pass": true,
+   "detail": {
+    "via": "studio tab",
+    "lanes": null,
+    "view": {
+     "checked": null,
+     "pill": "● Music Video studio ▾",
+     "combinedTimeline": false,
+     "lanes": false,
+     "arrangement": false,
+     "preview": false,
+     "text": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music Video studio ▾\nUntitled\nUnsaved\nQuick\nAdvanced\nEst. —\nExport\nAI\nNo video yet\n\nM"
+    }
+   }
+  },
+  {
+   "step": 2,
+   "name": "the music project has a video scene + panel to edit",
+   "pass": true,
+   "detail": {
+    "scenes": 1,
+    "panels": 1
+   }
+  },
+  {
+   "step": 2,
+   "name": "two video clips placed on the video timeline (one undo step)",
+   "pass": true,
+   "detail": {
+    "add": true,
+    "clips": [
+     {
+      "scene": "s1",
+      "panel": "p1",
+      "clip": "p1.0~2",
+      "start": 0,
+      "duration": 4,
+      "filter": "none",
+      "transition": {
+       "kind": "cut",
+       "duration": 0
+      },
+      "sourceId": "e4e828a8-0acb-49de-b4c4-d3763aa813c4"
+     },
+     {
+      "scene": "s1",
+      "panel": "p1",
+      "clip": "p1.1~2",
+      "start": 4,
+      "duration": 2,
+      "filter": "none",
+      "transition": {
+       "kind": "cut",
+       "duration": 0
+      },
+      "sourceId": "23b6a30d-f46c-438b-99d8-8f3225574d36"
+     }
+    ],
+    "assets": [
+     "2f8f3002-7c12-4bd4-8458-adfd747ea187",
+     "7cb56493-9936-4afa-b8e2-6ea5b944b8d9"
+    ],
+    "scene": "s1",
+    "panel": "p1"
+   }
+  },
+  {
+   "step": 2,
+   "name": "effect (Warm filter) and a Dissolve transition applied to the photo clip",
+   "pass": true,
+   "detail": {
+    "fx": true,
+    "clip": {
+     "scene": "s1",
+     "panel": "p1",
+     "clip": "p1.1~2",
+     "start": 4,
+     "duration": 2,
+     "filter": "warm",
+     "transition": {
+      "kind": "dissolve",
+      "duration": 0.5
+     },
+     "sourceId": "23b6a30d-f46c-438b-99d8-8f3225574d36"
+    }
+   }
+  },
+  {
+   "step": 2,
+   "name": "beat-synchronised cut/transition command present (finding when absent)",
+   "pass": true,
+   "detail": {
+    "present": false
+   }
+  },
+  {
+   "step": 3,
+   "name": "tempo changed 120 -> 90 bpm through the song inspector",
+   "pass": true,
+   "detail": {
+    "field": true,
+    "bpm": 90,
+    "tempoDiag": null
+   }
+  },
+  {
+   "step": 3,
+   "name": "musical (MIDI) events keep their ticks, so their time moves with the tempo",
+   "pass": true,
+   "detail": {
+    "before": [
+     8,
+     8
+    ],
+    "after": [
+     10.666666666666666,
+     10.666666666666666
+    ]
+   }
+  },
+  {
+   "step": 3,
+   "name": "absolute (recorded audio) clips keep their sample position",
+   "pass": true,
+   "detail": {
+    "before": [
+     0,
+     0
+    ],
+    "after": [
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "step": 3,
+   "name": "absolute-anchored video clips do not move on a tempo change",
+   "pass": true,
+   "detail": {
+    "before": [
+     [
+      0,
+      4
+     ],
+     [
+      4,
+      2
+     ]
+    ],
+    "after": [
+     [
+      0,
+      4
+     ],
+     [
+      4,
+      2
+     ]
+    ]
+   }
+  },
+  {
+   "step": 5,
+   "name": "Undo 1 takes back the newest edit (music tempo) only; video untouched",
+   "pass": true,
+   "detail": {
+    "before": {
+     "bpm": 90,
+     "filter": "warm",
+     "clips": 2
+    },
+    "after": {
+     "bpm": 120,
+     "filter": "warm",
+     "clips": 2
+    },
+    "hadLive": true
+   }
+  },
+  {
+   "step": 5,
+   "name": "Undo 2 takes back the video effect batch as one step (filter + transition), tempo stays undone",
+   "pass": true,
+   "detail": {
+    "bpm": 120,
+    "filter": "none",
+    "clips": 2
+   }
+  },
+  {
+   "step": 5,
+   "name": "Redo 1 restores the video effect, tempo still undone (order kept)",
+   "pass": true,
+   "detail": {
+    "bpm": 120,
+    "filter": "warm",
+    "clips": 2
+   }
+  },
+  {
+   "step": 5,
+   "name": "Redo 2 (Ctrl+Shift+Z) restores the tempo; final state equals the state before undo",
+   "pass": true,
+   "detail": {
+    "before": {
+     "bpm": 90,
+     "filter": "warm",
+     "clips": 2
+    },
+    "after": {
+     "bpm": 90,
+     "filter": "warm",
+     "clips": 2
+    }
+   }
+  },
+  {
+   "step": 4,
+   "name": "project saved (Ctrl+S, Save As answered by the test hook)",
+   "pass": true
+  },
+  {
+   "step": 4,
+   "name": "saved file holds the same music AND video sections as the editor",
+   "pass": true,
+   "detail": {
+    "editor": {
+     "music": "af3dc66a8c512079",
+     "video": "e3787d34fa099219"
+    },
+    "disk": {
+     "music": "af3dc66a8c512079",
+     "video": "e3787d34fa099219"
+    }
+   }
+  },
+  {
+   "step": 4,
+   "name": "graceful quit",
+   "pass": true
+  },
+  {
+   "step": 4,
+   "name": "reopened project is the saved file",
+   "pass": true
+  },
+  {
+   "step": 4,
+   "name": "reopened music + video snapshots identical (canonical hashes)",
+   "pass": true,
+   "detail": {
+    "saved": {
+     "music": "af3dc66a8c512079",
+     "video": "e3787d34fa099219"
+    },
+    "reopened": {
+     "music": "af3dc66a8c512079",
+     "video": "e3787d34fa099219"
+    }
+   }
+  },
+  {
+   "step": 4,
+   "name": "reopened state: tempo 90, effect kept",
+   "pass": true
+  },
+  {
+   "step": 7,
+   "name": "render cancelled mid-way ends \"cancelled\" with no output file left behind",
+   "pass": true,
+   "detail": {
+    "wasRunning": true,
+    "seen": [
+     "running"
+    ],
+    "status": "cancelled",
+    "outputs": [],
+    "leftovers": []
+   }
+  },
+  {
+   "step": 7,
+   "name": "project unchanged by the cancelled render",
+   "pass": true
+  },
+  {
+   "step": 7,
+   "name": "this app's audio service process found and killed (other lanes untouched)",
+   "pass": true,
+   "detail": {
+    "procs": {
+     "mains": [
+      34576
+     ],
+     "services": [
+      90232
+     ]
+    },
+    "spawnsBefore": 3
+   }
+  },
+  {
+   "step": 7,
+   "name": "audio service restarted by the supervisor",
+   "pass": true,
+   "detail": {
+    "spawnsAfter": 4,
+    "state": "{\"ok\":true,\"saved\":null,\"resolved\":{\"choice\":{\"backend\":\"wasapi-shared\",\"outputId\":\"Odyssey G95SC (NVIDIA High Definition Audio)\",\"sampleRate\":48000,\"bufferFrames\":480},\"notices\":[\"Odyssey G95SC (NVIDIA High Definition Audio) does not offer a 512-frame buffer; using 480 frames. Your saved choice is "
+   }
+  },
+  {
+   "step": 7,
+   "name": "video side keeps working while/after the audio service restarts (Preview settles)",
+   "pass": true,
+   "detail": {
+    "videoOk": true
+   }
+  },
+  {
+   "step": 7,
+   "name": "project not corrupted by the service crash (snapshots unchanged)",
+   "pass": true
+  },
+  {
+   "step": 6,
+   "name": "video sound included (Quick \"Music and style\" checkbox, else the mixer toggle)",
+   "pass": true,
+   "detail": {
+    "found": true,
+    "opener": "Audio",
+    "label": "Mixer: Include the sound of the videos",
+    "panelsMute": false
+   }
+  },
+  {
+   "step": 6,
+   "name": "export finished: video + audio streams, about 6 s (4 s clip + 2 s photo)",
+   "pass": true,
+   "detail": {
+    "file": "e2e-music-video.mp4",
+    "seconds": 6,
+    "video": "h264",
+    "audio": "aac",
+    "size": "1920x1080"
+   }
+  },
+  {
+   "step": 6,
+   "name": "two flashes and two clicks found in the export",
+   "pass": true,
+   "detail": {
+    "flashes": [
+     1,
+     2
+    ],
+    "clicks": [
+     1.00002,
+     2.00002,
+     6.016
+    ],
+    "source": {
+     "flashes": {
+      "fps": 30,
+      "times": [
+       1,
+       2
+      ]
+     },
+     "clicks": [
+      1.00002,
+      2.00002,
+      4.01067
+     ]
+    }
+   }
+  },
+  {
+   "step": 6,
+   "name": "A/V sync: every click within one frame (33.3 ms) of its flash",
+   "pass": true,
+   "detail": [
+    {
+     "flash": 1,
+     "click": 1.00002,
+     "offsetMs": 0
+    },
+    {
+     "flash": 2,
+     "click": 2.00002,
+     "offsetMs": 0
+    }
+   ]
+  },
+  {
+   "step": 8,
+   "name": "sync clip Library object found on disk and used by the project",
+   "pass": true,
+   "detail": {
+    "asset": {
+     "id": "2f8f3002-7c12-4bd4-8458-adfd747ea187",
+     "name": "sync-flash-click.mp4",
+     "path": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110111904\\library\\objects\\74\\7491f8770aadba48a0479cf46a630f6e.mp4",
+     "src": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261110111904\\library\\objects\\74\\7491f8770aadba48a0479cf46a630f6e.mp4",
+     "storage": "object"
+    },
+    "media": {
+     "id": "e4e828a8-0acb-49de-b4c4-d3763aa813c4",
+     "assetId": "2f8f3002-7c12-4bd4-8458-adfd747ea187",
+     "path": "7491f8770aadba48a0479cf46a630f6e.mp4"
+    }
+   }
+  },
+  {
+   "step": 8,
+   "name": "Library object renamed away while the project is saved (copy kept in scratch)",
+   "pass": true,
+   "detail": {
+    "err": null,
+    "kept": "kept-7491f8770aadba48a0479cf46a630f6e.mp4"
+   }
+  },
+  {
+   "step": 8,
+   "name": "project opens with the file missing",
+   "pass": true
+  },
+  {
+   "step": 8,
+   "name": "the clip is reported missing (media entry flagged, nothing deleted)",
+   "pass": true,
+   "detail": {
+    "missing": true,
+    "toast": "1 file is missing. Use \"Relink missing…\" to find them.",
+    "clips": [
+     2,
+     2
+    ],
+    "media": [
+     2,
+     2
+    ]
+   }
+  },
+  {
+   "step": 8,
+   "name": "missing-file notice shown to the user",
+   "pass": true,
+   "detail": {
+    "toast": "1 file is missing. Use \"Relink missing…\" to find them."
+   }
+  },
+  {
+   "step": 8,
+   "name": "music section hash unchanged while the clip is missing",
+   "pass": true,
+   "detail": {
+    "before": "af3dc66a8c512079",
+    "after": "af3dc66a8c512079"
+   }
+  },
+  {
+   "step": 8,
+   "name": "Library keeps the asset entry (not removed)",
+   "pass": true,
+   "detail": {
+    "present": true,
+    "missing": null
+   }
+  },
+  {
+   "step": 8,
+   "name": "Library object restored",
+   "pass": true
+  },
+  {
+   "step": 8,
+   "name": "restored file: clip back (missing cleared), video and music hashes equal the pre-rename hashes",
+   "pass": true,
+   "detail": {
+    "before": {
+     "music": "af3dc66a8c512079",
+     "video": "82ffc05531cc32ac"
+    },
+    "after": {
+     "music": "af3dc66a8c512079",
+     "video": "82ffc05531cc32ac"
+    }
+   }
+  },
+  {
+   "step": 9,
+   "name": "project frame rate 30 -> 25 fps through the Export setup \"Frame rate\" select (no fps op in the ops registry)",
+   "pass": true,
+   "detail": {
+    "set": {
+     "options": [
+      "24",
+      "25",
+      "30",
+      "50",
+      "60",
+      "120"
+     ],
+     "shown": "25",
+     "via": "Export"
+    },
+    "fps": 25
+   }
+  },
+  {
+   "step": 9,
+   "name": "export written to the scratch folder",
+   "pass": true,
+   "detail": {
+    "file": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CMxAAu\\export\\e2e-music-video-25fps.mp4"
+   }
+  },
+  {
+   "step": 9,
+   "name": "export at 25 fps finished",
+   "pass": true,
+   "detail": {
+    "status": "done",
+    "error": null,
+    "file": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CMxAAu\\export\\e2e-music-video-25fps.mp4",
+    "fps": 25,
+    "seconds": 3.5
+   }
+  },
+  {
+   "step": 9,
+   "name": "export plays at 25 fps",
+   "pass": true,
+   "detail": {
+    "fps": 25,
+    "seconds": 6,
+    "video": "h264",
+    "audio": "aac",
+    "size": "1920x1080"
+   }
+  },
+  {
+   "step": 9,
+   "name": "A/V sync at 25 fps: every click within one frame (40 ms) of its flash",
+   "pass": true,
+   "detail": {
+    "pairs": [
+     {
+      "flash": 1,
+      "click": 1.00002,
+      "offsetMs": 0
+     },
+     {
+      "flash": 2,
+      "click": 2.00002,
+      "offsetMs": 0
+     }
+    ],
+    "flashes": [
+     1,
+     2
+    ],
+    "clicks": [
+     1.00002,
+     2.00002,
+     6.016
+    ]
+   }
+  },
+  {
+   "step": 9,
+   "name": "music hash unchanged by the frame-rate change",
+   "pass": true,
+   "detail": {
+    "before": "af3dc66a8c512079",
+    "after": "af3dc66a8c512079"
+   }
+  },
+  {
+   "step": 10,
+   "name": "no crash: the app answers and its main process is alive after unplug + replug",
+   "pass": true,
+   "detail": {
+    "open": {
+     "ok": true
+    },
+    "started": {
+     "via": "playback.transport API",
+     "reply": {
+      "ok": true,
+      "result": {
+       "playing": false,
+       "position": 0,
+       "clock": 76032,
+       "graphGen": 0,
+       "blocks": 297,
+       "xruns": 0,
+       "callbackOverruns": 0,
+       "lateCommands": 0,
+       "swaps": 0,
+       "missingFrames": 0,
+       "nodeFaults": 0,
+       "outputFaults": 0,
+       "cpuLoad": 0.0011,
+       "cpuPeak": 0.0013,
+       "tracks": 0,
+       "deviceOpen": false,
+       "nullClock": true,
+       "sampleRate": 48000,
+       "loop": {
+        "start": 0,
+        "end": 0,
+        "enabled": false
+       }
+      }
+     }
+    },
+    "unplug": {
+     "ok": true,
+     "value": {
+      "state": "closed",
+      "sampleRate": 0,
+      "bufferFrames": 0,
+      "xruns": 0,
+      "outputLatencyMs": null,
+      "inputLatencyMs": null,
+      "tone": false
+     }
+    },
+    "replug": {
+     "ok": true,
+     "value": {
+      "state": "closed",
+      "sampleRate": 0,
+      "bufferFrames": 0,
+      "xruns": 0,
+      "outputLatencyMs": null,
+      "inputLatencyMs": null,
+      "tone": false
+     }
+    }
+   }
+  },
+  {
+   "step": 10,
+   "name": "audio recovers after replug: device state back as before (or open / standard notice) and playback still running",
+   "pass": true,
+   "detail": {
+    "stateBefore": {
+     "state": "closed",
+     "reason": null,
+     "status": null
+    },
+    "during": {
+     "state": "closed",
+     "reason": null,
+     "status": null
+    },
+    "afterState": {
+     "state": "closed",
+     "reason": null,
+     "status": null
+    },
+    "playing0": {
+     "playing": true,
+     "samplePosition": 69376,
+     "xruns": 0,
+     "clockSource": "null",
+     "syncState": "locked",
+     "n": 29
+    },
+    "playing1": {
+     "playing": true,
+     "samplePosition": 456192,
+     "xruns": 0,
+     "clockSource": "null",
+     "syncState": "locked",
+     "n": 120
+    }
+   }
+  },
+  {
+   "step": 10,
+   "name": "project hashes unchanged by the disconnect",
+   "pass": true,
+   "detail": {
+    "before": {
+     "music": "af3dc66a8c512079",
+     "video": "82ffc05531cc32ac"
+    },
+    "after": {
+     "music": "af3dc66a8c512079",
+     "video": "82ffc05531cc32ac"
+    }
+   }
+  },
+  {
+   "step": 11,
+   "name": "10 s of song playback ran in the Music Video studio (transport position advanced)",
+   "pass": true,
+   "detail": {
+    "open": {
+     "ok": true
+    },
+    "started": {
+     "ok": true,
+     "result": {
+      "playing": false,
+      "position": 540416,
+      "clock": 914944,
+      "graphGen": 0,
+      "blocks": 3574,
+      "xruns": 0,
+      "callbackOverruns": 0,
+      "lateCommands": 0,
+      "swaps": 0,
+      "missingFrames": 0,
+      "nodeFaults": 0,
+      "outputFaults": 0,
+      "cpuLoad": 0.0013,
+      "cpuPeak": 0.0024,
+      "tracks": 0,
+      "deviceOpen": false,
+      "nullClock": true,
+      "sampleRate": 48000,
+      "loop": {
+       "start": 0,
+       "end": 0,
+       "enabled": false
+      }
+     }
+    },
+    "t0s": {
+     "playing": true,
+     "samplePosition": 585984,
+     "xruns": 0,
+     "clockSource": "null",
+     "syncState": "locked",
+     "n": 26
+    },
+    "t1s": {
+     "playing": true,
+     "samplePosition": 1067008,
+     "xruns": 0,
+     "clockSource": "null",
+     "syncState": "locked",
+     "n": 211
+    },
+    "advancedSeconds": 10.021
+   }
+  },
+  {
+   "step": 11,
+   "name": "memory measured before/after the playback",
+   "pass": true,
+   "detail": {
+    "mem0": {
+     "heapMB": 20,
+     "mainMB": 131,
+     "serviceMB": 28
+    },
+    "mem1": {
+     "heapMB": 20,
+     "mainMB": 131,
+     "serviceMB": 28
+    }
+   }
+  },
+  {
+   "step": 11,
+   "name": "song tracks loaded in the engine while playing from the Music Video studio (finding when 0)",
+   "pass": true,
+   "detail": {
+    "engineTracks": 0
+   }
+  },
+  {
+   "step": 11,
+   "name": "deadline-miss counters read from the transport replies (play/stop)",
+   "pass": true,
+   "detail": {
+    "c0": {
+     "callbackOverruns": 0,
+     "lateCommands": 0,
+     "missingFrames": 0,
+     "xruns": 0,
+     "blocks": 3574,
+     "cpuPeak": 0.0024
+    },
+    "c1": {
+     "callbackOverruns": 0,
+     "lateCommands": 0,
+     "missingFrames": 0,
+     "xruns": 0,
+     "blocks": 5649,
+     "cpuPeak": 0.0009
+    }
+   }
+  },
+  {
+   "step": 11,
+   "name": "no audio deadline misses during 10 s playback (callbackOverruns, lateCommands, missingFrames deltas 0)",
+   "pass": true,
+   "detail": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 2075
+   }
+  }
+ ],
+ "perf": {
+  "startup": 8.2,
+  "step1": 16.8,
+  "step2": 26.4,
+  "step3": 36.9,
+  "step5": 40.5,
+  "reopenSeconds": 11.8,
+  "step4": 57.7,
+  "step7": 69.5,
+  "exportSeconds": 3.5,
+  "avSync": [
+   {
+    "flash": 1,
+    "click": 1.00002,
+    "offsetMs": 0
+   },
+   {
+    "flash": 2,
+    "click": 2.00002,
+    "offsetMs": 0
+   }
+  ],
+  "songInVideoExport": "not available: video export does not mix the song; the song exports separately (Mix as)",
+  "step6": 80.1,
+  "rendererHeapMB": 22,
+  "step8": 111.9,
+  "export25Seconds": 3.5,
+  "avSync25": [
+   {
+    "flash": 1,
+    "click": 1.00002,
+    "offsetMs": 0
+   },
+   {
+    "flash": 2,
+    "click": 2.00002,
+    "offsetMs": 0
+   }
+  ],
+  "step9": 120.7,
+  "unplug": {
+   "observed": false,
+   "during": {
+    "state": "closed",
+    "reason": null,
+    "status": null
+   },
+   "afterState": {
+    "state": "closed",
+    "reason": null,
+    "status": null
+   },
+   "playing0": {
+    "playing": true,
+    "samplePosition": 69376,
+    "xruns": 0,
+    "clockSource": "null",
+    "syncState": "locked",
+    "n": 29
+   },
+   "playing1": {
+    "playing": true,
+    "samplePosition": 456192,
+    "xruns": 0,
+    "clockSource": "null",
+    "syncState": "locked",
+    "n": 120
+   },
+   "started": "playback.transport API",
+   "realDevice": null
+  },
+  "step10": 136.5,
+  "playback10s": {
+   "advancedSeconds": 10.021,
+   "xrunsDelta": 0,
+   "engineTracks": 0,
+   "clockSource": "null",
+   "mem0": {
+    "heapMB": 20,
+    "mainMB": 131,
+    "serviceMB": 28
+   },
+   "mem1": {
+    "heapMB": 20,
+    "mainMB": 131,
+    "serviceMB": 28
+   },
+   "counters": {
+    "start": {
+     "callbackOverruns": 0,
+     "lateCommands": 0,
+     "missingFrames": 0,
+     "xruns": 0,
+     "blocks": 3574,
+     "cpuPeak": 0.0024
+    },
+    "stop": {
+     "callbackOverruns": 0,
+     "lateCommands": 0,
+     "missingFrames": 0,
+     "xruns": 0,
+     "blocks": 5649,
+     "cpuPeak": 0.0009
+    },
+    "delta": {
+     "callbackOverruns": 0,
+     "lateCommands": 0,
+     "missingFrames": 0,
+     "xruns": 0,
+     "blocks": 2075
+    }
+   }
+  },
+  "step11": 154.5,
+  "audioDeadlineMisses": {
+   "callbackOverruns": 0,
+   "lateCommands": 0,
+   "missingFrames": 0,
+   "xruns": 0,
+   "blocks": 2075
+  }
+ },
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-e2e-CMxAAu",
+ "saved": {
+  "editor": {
+   "music": "af3dc66a8c512079",
+   "video": "e3787d34fa099219"
+  },
+  "bpm": 90,
+  "clips": 2
+ }
+}

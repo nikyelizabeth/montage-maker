@@ -1,8 +1,27 @@
 import { useSyncExternalStore } from 'react'
-import type { ExportEstimate } from '../../../shared/estimate'
-import { panelFilesProblem, type ExportRequest, type ExportScope, type PanelFile } from '../../../shared/exportFormats'
+import type { DeliverableVariant, ExportEstimate } from '../../../shared/estimate'
+import { cleanJ2k, J2K_DEFAULTS, type J2kOptions } from '../../../shared/jpeg2000'
+import {
+  formatOf,
+  j2kRequestProblem,
+  panelFilesProblem,
+  variantProblem,
+  VERSION_720P,
+  VERSION_VERTICAL,
+  versionsProblem,
+  versionSuffix,
+  type ExportRequest,
+  type ExportScope,
+  type PanelFile
+} from '../../../shared/exportFormats'
+import { parseResolution } from '../../../shared/montage/layouts'
 import { partsProblem, type PartSplit } from '../../../shared/parts'
 import type { Project } from '../../../shared/types'
+
+/** Export window "Run the test again": re-runs this PC's test exports (perf service); results arrive via perf.onChanged. */
+export function retestExportFormats(): void {
+  void window.api.perf.retest()
+}
 
 /**
  * What the export dialog is set to. The toolbar estimate reads the same settings, so both describe the
@@ -19,9 +38,15 @@ export interface ExportDraft {
   picked: number[] | null
   name: string
   collision: ExportRequest['collision']
+  /** "Also make" (3514nbb): extra versions of the same picture; used only where `versionChoices` allows them. */
+  versions: DeliverableVariant[]
+  /** JPEG 2000 master options (Advanced view, 3514mb); sent only when the format is `j2k-master`. */
+  j2k: J2kOptions
 }
 
 const DEFAULT_DRAFT: ExportDraft = {
+  j2k: J2K_DEFAULTS,
+  versions: [],
   scope: 'full',
   range: null,
   split: { mode: 'single', count: 2, over: 'all' },
@@ -90,6 +115,12 @@ export interface ResolvedExport {
   picked: number[]
   rangeOk: boolean
   splitProblem: string | null
+  /** The "Also make" versions this export can make now (empty: the group is hidden). */
+  versionChoices: DeliverableVariant[]
+  /** The versions offered for the whole montage (empty: the group is hidden); shown ticked-but-disabled while `versionsOff`. */
+  versionOffer: DeliverableVariant[]
+  /** Why the chosen part can't have versions (Part, Each panel), shown in the group's "i"; null when they can. */
+  versionsOff: string | null
   /** Why this export can't be queued as set up, if it can't. */
   problem: string | null
 }
@@ -109,21 +140,33 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
   const splitFrames = usesRange ? Math.max(0, Math.min(totalFrames, Math.round(range.end * s.fps)) - Math.max(0, Math.round(range.start * s.fps))) : totalFrames
   const splitProblem = equal ? partsProblem(d.split.count, splitFrames) : null
   const chosen = d.scope === 'panels' ? panels.filter((p) => picked.includes(p.panel)) : undefined
+  const [W, H] = parseResolution(s.resolution)
+  const fmt = formatOf(s)
+  const j2k = fmt.video === 'jpeg2000'
+  // The versions this picture can have when the whole montage is exported; the chosen part (Part, Each panel) may rule them out.
+  // A JPEG 2000 master has none (`j2kRequestProblem`).
+  const versionOffer = j2k || versionsProblem(project, { scope: 'full' }) ? [] : [VERSION_720P, VERSION_VERTICAL].filter((v) => !variantProblem(v, W, H))
+  const versionsOff = versionOffer.length ? versionsProblem(project, { scope: d.scope, ...(equal ? { split: d.split } : {}) }) : null
+  const versionChoices = versionsOff ? [] : versionOffer
+  // Choices that no longer apply (a range, several scenes, a smaller size) are kept in the draft but not asked for.
+  const versions = versionChoices.filter((c) => d.versions.some((v) => versionSuffix(v) === versionSuffix(c)))
   const request: ExportRequest = {
     scope: d.scope,
     range: usesRange ? range : undefined,
     panels: chosen,
     name: d.name,
     collision: d.collision,
-    ...(equal ? { split: d.split } : {})
+    ...(equal ? { split: d.split } : {}),
+    ...(versions.length ? { versions } : {}),
+    ...(j2k ? { j2k: cleanJ2k(d.j2k) } : {})
   }
   const panelProblem = d.scope === 'panels' ? (panelFilesProblem(project) ?? (chosen?.length ? null : 'Choose at least one panel.')) : null
   const problem = !project.media.length
     ? 'Add media first.'
     : usesRange && !rangeOk
       ? `Choose a part between 0 and the end of the montage.`
-      : (splitProblem ?? panelProblem)
-  return { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, problem }
+      : (splitProblem ?? panelProblem ?? j2kRequestProblem(fmt, request))
+  return { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionChoices, versionOffer, versionsOff, problem }
 }
 
 // ---------- The latest estimate (from the dialog while it is open, otherwise from the toolbar) ----------

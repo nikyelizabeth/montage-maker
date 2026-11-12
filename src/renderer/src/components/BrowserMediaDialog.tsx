@@ -1,41 +1,48 @@
 import { useEffect, useRef, useState } from 'react'
 import { cleanAudio, type AudioQuality } from '../../../shared/audioQuality'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
-import { choiceUses, formatsFor, parseClock, rangeProblem, readMemory, safeBase, type FormatMemory } from '../../../shared/extract'
+import {
+  choiceUses,
+  DEFAULT_BROWSER_DOWNLOAD,
+  downloadPrefsFromTarget,
+  formatsFor,
+  mergeFormatMemory,
+  parseClock,
+  rangeProblem,
+  readMemory,
+  safeBase,
+  targetFromDownloadPrefs,
+  type BrowserDownloadPrefs,
+  type FormatMemory
+} from '../../../shared/extract'
 import { QUALITY_LABELS, type OutputQuality } from '../../../shared/perf'
-import { formatTime } from '../../../shared/timeline'
+import { loadBrowserDownloadPrefs, saveBrowserDownloadPrefs } from '../store/browserDownloadPrefs'
 import { AudioQualityPicker } from './AudioQualityPicker'
-import { OutputDestination, defaultTarget, targetProblem, type OutputTarget } from './OutputDestination'
+import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
 
 const TITLES = { download: 'Download media', library: 'Download to Library', convert: 'Extract & Convert' } as const
-const MEMORY_KEY = 'mm.extractFormat'
 /** Longest side the result may have (the picture is scaled to fit inside a square this size). */
 const SIZES: (number | null)[] = [null, 2160, 1440, 1080, 720, 480, 360]
-
-const mb = (bytes: number): string => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`)
-
-function savedMemory(): unknown {
-  try {
-    return window.localStorage.getItem(MEMORY_KEY)
-  } catch {
-    return null
-  }
-}
 
 /**
  * Media chosen from the Browser's right-click menu, or "Extract & Convert selected" in the media sidebar: the first-use notice,
  * then (for Library / Convert) the destination and, for Convert, the format with its quality, size, name and range. The download
  * itself is `mediaPick`. It is a sheet inside the Browser area only (not an app-wide modal): the rest of the app stays usable while it is open, and the page is hidden only inside the Browser.
+ *
+ * Destination / Downloads / format choices are remembered per profile (UiPrefs.browserDownload): Library on and Downloads off
+ * until the user changes them.
  */
 export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogRequest; act: Act; onClose: () => void }): React.JSX.Element {
   const lib = useLibrary()
   const choices = formatsFor(ev.kinds)
   const [notice, setNotice] = useState(ev.needsNotice)
-  const [target, setTarget] = useState<OutputTarget>(() => (ev.mode === 'library' ? { keepFile: true, library: true, folderId: null } : defaultTarget(null, false, false)))
-  const [mem, setMem] = useState<FormatMemory>(() => readMemory(savedMemory(), choices))
+  const [prefs, setPrefs] = useState<BrowserDownloadPrefs>(DEFAULT_BROWSER_DOWNLOAD)
+  const [target, setTarget] = useState<OutputTarget>(() => targetFromDownloadPrefs(DEFAULT_BROWSER_DOWNLOAD))
+  const [mem, setMem] = useState<FormatMemory>(() => readMemory(DEFAULT_BROWSER_DOWNLOAD, choices))
+  const [formatTouched, setFormatTouched] = useState(false)
   const [aq, setAq] = useState<AudioQuality | null>(null)
   const [name, setName] = useState('')
   const [fromText, setFromText] = useState('')
@@ -51,11 +58,28 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
   const audioFormat = choice.audio ?? 'm4a'
   const q = cleanAudio(audioFormat, aq)
 
+  useEffect(() => {
+    void loadBrowserDownloadPrefs().then((p) => {
+      setPrefs(p)
+      setTarget(targetFromDownloadPrefs(p))
+      setMem(readMemory(p, choices))
+    })
+    // choices identity follows ev.kinds for this dialog instance (keyed by mode+ids in the parent).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const setFirst = (e: HTMLElement | null): void => {
     first.current = e
   }
   // Open in front and focused, so Esc closes it and the keyboard works at once.
   useEffect(() => first.current?.focus(), [notice])
+
+  const persistTarget = (t: OutputTarget): void => {
+    setTarget(t)
+    const next = downloadPrefsFromTarget(t, prefs)
+    setPrefs(next)
+    void saveBrowserDownloadPrefs(next)
+  }
 
   const start = (): void => {
     const problem = ev.mode === 'download' ? null : targetProblem(target, lib, false)
@@ -66,13 +90,10 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
     const rp = rangeProblem({ from, to })
     if (rp) return setMsg(rp)
     if (name.trim() && !safeBase(name).trim()) return setMsg('Enter a file name.')
-    if (ev.mode === 'convert') {
-      try {
-        window.localStorage.setItem(MEMORY_KEY, JSON.stringify(mem))
-      } catch {
-        /* not remembered */
-      }
-    }
+    const withDest = downloadPrefsFromTarget(target, prefs)
+    const next = ev.mode === 'convert' ? mergeFormatMemory(withDest, mem, formatTouched, choices) : withDest
+    setPrefs(next)
+    void saveBrowserDownloadPrefs(next)
     const options = {
       from,
       to,
@@ -102,7 +123,8 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
       if (ev.mode === 'download') start()
     })
   }
-  const detail = [ev.kinds.length === 1 ? ev.kinds[0] : null, ev.size ? mb(ev.size) : null, ev.duration ? formatTime(ev.duration) : null].filter(Boolean).join(' · ')
+  // Single-item line matches the media list (`describeMedia`); multi-item opens leave detail empty.
+  const detail = ev.detail
 
   return (
     <div className="browser-sheet" onKeyDown={(e) => e.key === 'Escape' && !busy && onClose()}>
@@ -135,6 +157,7 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
                     aria-label="Format"
                     value={choice.id}
                     onChange={(e) => {
+                      setFormatTouched(true)
                       setMem({ ...mem, format: e.target.value })
                       setAq(null)
                     }}
@@ -173,7 +196,7 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
                 )}
               </>
             )}
-            {ev.mode !== 'download' && <OutputDestination value={target} onChange={setTarget} fileLabel="the Downloads folder" />}
+            {ev.mode !== 'download' && <OutputDestination value={target} onChange={persistTarget} fileLabel="the Downloads folder" />}
             {ev.mode === 'convert' && (
               <>
                 {single && (

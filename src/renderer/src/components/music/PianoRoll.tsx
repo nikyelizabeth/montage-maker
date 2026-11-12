@@ -6,12 +6,13 @@ import { editPianoNotes, pianoNoteRange, pianoPoint, visiblePianoNotes, type Not
 import { selectClip } from '../../../../shared/music/arrangementView'
 import { musicCommand, pianoCommand } from '../../store/musicEdits'
 import { setSelectedMidi, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
-import { getDocumentSerial, onDocumentBoundary } from '../../store/project'
+import { getDocumentSerial, isViewWindow, onDocumentBoundary } from '../../store/project'
 import './pianoRoll.css'
 import { MidiControllers } from './MidiControllers'
 import { InstrumentPicker } from './InstrumentPicker'
 import { SamplerEditor } from './SamplerEditor'
 import { InstrumentFreeze } from './InstrumentFreeze'
+import { usePopoverPlace } from '../usePopoverPlace'
 import { NoteTransformPanel } from './NoteTransformPanel'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -28,12 +29,17 @@ interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; s
 /** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
 export function PianoRoll({ section, onContext }: { section: MusicSection; onContext?: (text: string) => void }): React.JSX.Element {
   const documentSerial = getDocumentSerial()
+  const inView = isViewWindow()
   const sel = useMusicSelection(), clips = section.midi?.clips ?? []
   const [clipId, setClipId] = useState(''), [zoom, setZoom] = useState(4), [scroll, setScroll] = useState({ x: 0, y: 60 * ROW }), [size, setSize] = useState({ w: 800, h: 260 })
   const [page, setPage] = useState(0), [problem, setProblem] = useState(''), [preview, setPreview] = useState<MidiClip | null>(null)
   const [lock, setLock] = useState<ScaleLock | null>(null), [held, setHeld] = useState<number | null>(null)
   const release = (): void => setHeld(h => { if (h !== null) auditionKey(auditionSink, h, false); return null })
   const [velDrag, setVelDrag] = useState<{ id: string; v: number } | null>(null)
+  const [moreOpen, setMoreOpen] = useState(false)
+  // FIX-UX-DAW-D16b-review3 N8: More ends the toolbar, so its popover lines up with the button's right edge (keeps the lower
+  // panel's Collapse button, right of More, uncovered when the popover flips above).
+  const more = usePopoverPlace<HTMLElement, HTMLDivElement>(moreOpen, 'right')
   const scroller = useRef<HTMLDivElement>(null), drag = useRef<Drag | null>(null)
   const anchor = useRef<string | null>(null)
   const cancelDrag = (): void => { drag.current = null; setPreview(null) }
@@ -85,7 +91,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   }
   const pointerDown = (e: React.PointerEvent<HTMLButtonElement>, noteId: string): void => {
     if (!clip || e.button !== 0) return
-    e.stopPropagation(); e.currentTarget.focus()
+    e.stopPropagation(); e.currentTarget.focus({ preventScroll: true })
     if (e.ctrlKey || e.metaKey || e.shiftKey) { selectNote(noteId, e); return }
     const selected = ids.includes(noteId) ? ids : [noteId]; choose(selected)
     const rect = e.currentTarget.getBoundingClientRect()
@@ -145,24 +151,30 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const pageCount = Math.max(1, Math.ceil((clip?.notes.length ?? 0) / PAGE)), currentPage = Math.min(page, pageCount - 1)
   const allVisible = shown ? visiblePianoNotes(shown, view) : [], visible = allVisible.slice(-1024)
   const firstBeat = Math.ceil(view.tick / 480), beatCount = Math.ceil(size.w * zoom / 480)
+  const help = <span className="piano-help btn" data-testid="piano-help" role="img" tabIndex={0} aria-label="Piano roll help" title="Notes play through the built-in instrument (Play and Mix as WAV); no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Arrows move, Shift+Left/Right resizes, Insert adds, Delete removes. Grid: 120 ticks (quarter beat).">?</span>
   return <section className="piano-roll" data-testid="piano-roll" aria-label="Piano roll" onKeyDown={keyDown}>
     <div className="arr-toolbar">
-      <h3 className="music-section-title">Piano roll</h3><span className="piano-help btn" role="img" tabIndex={0} aria-label="Piano roll help" title="Notes play through the built-in instrument (Play and Mix as WAV); no MIDI recording or output here. Double-click a row to add; drag a note to move or its right edge to resize. Arrows move, Shift+Left/Right resizes, Insert adds, Delete removes. Grid: 120 ticks (quarter beat).">?</span><Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
+      <h3 className="music-section-title">Piano roll</h3>{!inView && help}<Button onClick={create} data-testid="midi-new-clip">New MIDI clip</Button>
       {clip && <><label>Clip<select value={clip.id} data-testid="midi-clip-select" onChange={e => { cancelDrag(); setClipId(e.target.value); setPage(0); setSelectedMidi(e.target.value, []) }}>{clips.map((c, i) => <option key={c.id} value={c.id}>{section.tracks.find(t => t.id === c.trackId)?.name ?? 'MIDI'} · clip {i + 1}</option>)}</select></label>
         <Button onClick={() => add()} data-testid="midi-add-note">Add note</Button>
         <Button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</Button>
         <label>Zoom <select value={zoom} onChange={e => setZoom(Number(e.target.value))}><option value={8}>60 px/beat</option><option value={4}>120 px/beat</option><option value={2}>240 px/beat</option></select></label></>}
-      <details className="piano-more" data-testid="piano-more">
-        <summary className="btn" aria-label="More piano roll tools" title="Instrument, freeze, sampler, transform, scale and clip tools">More ▾</summary>
-        <div className="piano-more-body" role="group" aria-label="More piano roll tools">
+      <details className="piano-more" data-testid="piano-more" onToggle={e => setMoreOpen(e.currentTarget.open)}>
+        <summary ref={more.anchor} className="btn" aria-label="More piano roll tools" title="Instrument, freeze, sampler, transform, scale and clip tools">More ▾</summary>
+        {/* FIX-UX-DAW-D16b-review2 N1: fixed placement via the shared usePopoverPlace, so the body is never clipped by the lower panel's scroll area and stays inside the window. */}
+        <div ref={more.ref} className="piano-more-body" role="group" aria-label="More piano roll tools" style={more.style}>
           {section.tracks.filter(t => t.type === 'midi' && !clips.some(c => c.trackId === t.id)).map(t => <Button key={t.id} data-testid="midi-remove-empty-track" onClick={() => { const error = musicCommand({op:'removeEmptyMidiTrack',id:t.id}); if(error)setProblem(error) }}>Remove empty MIDI track: {t.name}</Button>)}
-          {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} /><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></> : null })()}
+          {/* DAW-CARRY-5: freeze/bounce and the sampler's file pickers use editor-only audio IPC, so a piano roll in its own window
+              offers only the instrument choice (a plain music edit); the main window keeps the rest. */}
+          {clip && (() => { const t = section.tracks.find(x => x.id === clip.trackId); return t ? <><InstrumentPicker key={t.id} track={t} onError={setProblem} />{!inView && <><InstrumentFreeze key={`f${t.id}`} track={t} onError={setProblem} /><SamplerEditor key={`s${t.id}`} track={t} section={section} onError={setProblem} /></>}</> : null })()}
           {clip && <>
             <NoteTransformPanel clip={clip} ids={ids} serial={documentSerial} onPreview={setPreview} onError={setProblem} />
             <ScalePadPanel clip={clip} ids={ids} serial={documentSerial} lock={lock} onLock={setLock} onError={setProblem} />
             <Button onClick={() => { const error = musicCommand({ op: 'midi', command: { op: 'removeClip', id: clip.id } }); if (error) setProblem(error); else { setClipId(''); setSelectedTrack(null) } }} data-testid="midi-delete-clip">Delete MIDI clip</Button></>}
         </div>
       </details>
+      {/* FIX-UX-DAW-CARRY-5-review2 N2: in its own window the toolbar label is hidden (the header names the panel), so the help sits at the end of the tools. */}
+      {inView && help}
     </div>
     {problem && <p role="alert" data-testid="midi-edit-error">{problem}</p>}
     {clip && <>
@@ -183,14 +195,14 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         <span className="piano-velocity-label" aria-hidden="true">Velocity</span>
         {visible.map(n => { const v = velDrag?.id === n.id ? velDrag.v : n.velocity; return <button key={n.id} type="button" className={`piano-vel-bar${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-vel-bar" data-velocity={v} aria-label={`Velocity ${v}, pitch ${n.pitch}, tick ${n.tick}`} title={`Velocity ${v}`}
           style={{ insetInlineStart: n.tick / zoom - scroll.x + KEY_W, width: Math.max(5, Math.min(12, n.duration / zoom)), height: Math.max(2, (v / 127) * (VEL_H - 4)) }}
-          onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.focus(); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ } if (!selected.has(n.id)) choose([n.id]); setVelDrag({ id: n.id, v: velAt(e) }) }}
+          onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.focus({ preventScroll: true }); try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ } if (!selected.has(n.id)) choose([n.id]); setVelDrag({ id: n.id, v: velAt(e) }) }}
           onPointerMove={e => { if (velDrag?.id === n.id) setVelDrag({ id: n.id, v: velAt(e) }) }}
           onPointerUp={() => { const d = velDrag; setVelDrag(null); if (d && d.v !== n.velocity) commit({ type: 'velocity', ids: ids.includes(n.id) ? ids : [n.id], velocity: d.v }) }}
           onPointerCancel={() => setVelDrag(null)}
           onKeyDown={e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); e.stopPropagation(); const next = Math.max(1, Math.min(127, n.velocity + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1))); if (next !== n.velocity) commit({ type: 'velocity', ids: [n.id], velocity: next }) }} /> })}
       </div>
       {allVisible.length > visible.length && <p className="warn">Dense view: showing the last {visible.length} of {allVisible.length} visible notes. Zoom in or use the note list to inspect every note. All notes are kept.</p>}
-      <p role="status" data-testid="midi-selection-count">{ids.length} notes selected · {clip.notes.length} notes total</p>
+      <p role="status" data-testid="midi-selection-count">{ids.length} {ids.length === 1 ? 'note' : 'notes'} selected · {clip.notes.length} {clip.notes.length === 1 ? 'note' : 'notes'} total</p>
       <details><summary>Note list (keyboard and accessible selection)</summary>
         <div className="arr-toolbar"><Button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous notes</Button><span>Page {currentPage + 1} of {pageCount}</span><Button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next notes</Button></div>
         <table><caption>Notes in this clip (32 per page)</caption><thead><tr><th>Select</th><th>Pitch</th><th>Tick</th><th>Duration</th><th>Velocity</th></tr></thead><tbody>{clip.notes.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map(n => <tr key={n.id}><td><input type="checkbox" aria-label={`Select pitch ${n.pitch} at tick ${n.tick}`} checked={ids.includes(n.id)} onChange={() => choose(selectClip(ids, n.id, true))} /></td><td>{n.pitch}</td><td>{n.tick}</td><td>{n.duration}</td><td>{n.velocity}</td></tr>)}</tbody></table>

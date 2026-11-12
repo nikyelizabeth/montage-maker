@@ -9,22 +9,27 @@ import { readSource } from './helpers/source'
 const lay = (left: number) => ({ ...DEFAULT_MODE_LAYOUT, left })
 const ui = (over: Partial<UiPrefs> = {}): UiPrefs => ({ mode: 'advanced', quick: lay(300), advanced: lay(400), workspaceMode: 'video', ...over }) as UiPrefs
 
-test('DAW window kinds are registered but disabled', () => {
+test('DAW window kinds are registered; only those with a real window body are enabled', () => {
   for (const k of ['arrangement', 'pianoRoll', 'drumEditor', 'audioEditor', 'musicMixer', 'pluginBrowser', 'pluginEditor', 'instruments', 'recording', 'automation', 'meters', 'musicPreview']) assert.ok(isFutureKind(k), k)
   assert.equal(FUTURE_KINDS.length, 12)
-  assert.equal(ENABLED_FUTURE_KINDS.length, 0)
-  assert.equal(isOpenableKind('pianoRoll'), false)
+  // DAW-CARRY-5: the music mixer and the piano roll have pop-out bodies (ViewApp MusicBody); the rest stay disabled.
+  // DAW-CARRY-5b: the arrangement too.
+  assert.deepEqual([...ENABLED_FUTURE_KINDS], ['musicMixer', 'pianoRoll', 'arrangement'])
+  assert.equal(isOpenableKind('arrangement'), true)
+  assert.equal(isOpenableKind('pianoRoll'), true)
+  assert.equal(isOpenableKind('drumEditor'), false)
+  assert.equal(isOpenableKind('pluginEditor'), false)
   assert.equal(isOpenableKind('timeline'), true)
 })
 
 test('unknown and disabled kinds in a saved layout are ignored without a crash', () => {
   const b = { x: 0, y: 0, width: 800, height: 400 }
-  const text = JSON.stringify({ windows: [{ panel: 'pianoRoll', bounds: b }, { panel: 'nope', bounds: b }, { panel: 'timeline', bounds: b, maximized: false }, null, 7] })
-  assert.deepEqual(parseLayout(text).map((w) => w.panel), ['timeline'])
-  assert.deepEqual(openableKeys(['mixer', 'pianoRoll', 'properties:sound', 'properties:bogus', 5, 'mixer', null]), ['mixer', 'properties:sound'])
+  const text = JSON.stringify({ windows: [{ panel: 'drumEditor', bounds: b }, { panel: 'nope', bounds: b }, { panel: 'timeline', bounds: b, maximized: false }, { panel: 'pianoRoll', bounds: b }, null, 7] })
+  assert.deepEqual(parseLayout(text).map((w) => w.panel), ['timeline', 'pianoRoll'])
+  assert.deepEqual(openableKeys(['mixer', 'drumEditor', 'pianoRoll', 'properties:sound', 'properties:bogus', 5, 'mixer', null]), ['mixer', 'pianoRoll', 'properties:sound'])
   assert.deepEqual(openableKeys('x'), [])
-  const s = normalizeStudios({ music: { mode: 'advanced', quick: lay(300), advanced: lay(400), detached: ['arrangement', 'pianoRoll', 'library'] } })
-  assert.deepEqual(s?.music?.detached, ['arrangement', 'library'])
+  const s = normalizeStudios({ music: { mode: 'advanced', quick: lay(300), advanced: lay(400), detached: ['arrangement', 'drumEditor', 'pianoRoll', 'library'] } })
+  assert.deepEqual(s?.music?.detached, ['arrangement', 'pianoRoll', 'library'])
 })
 
 test('each workspace keeps its own detached windows and layout; switching never touches the project', () => {

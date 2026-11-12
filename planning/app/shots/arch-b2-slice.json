@@ -1,0 +1,186 @@
+{
+  "at": "2026-11-11T04:10:11.285Z",
+  "fails": [],
+  "results": {
+    "bar-1024x768": {
+      "bar": true,
+      "pill": true,
+      "tabs": 3,
+      "transport": true,
+      "transportMode": "playStop",
+      "timecode": "off",
+      "estimate": true,
+      "exports": 1,
+      "exportText": "Export video",
+      "exportVisible": true,
+      "ai": false,
+      "more": true,
+      "clipped": [],
+      "overflowX": false,
+      "order": [
+        "studio-bar-mark",
+        "studio-pill",
+        "mode-switch",
+        "save-status",
+        "header-undo-redo",
+        "studio-transport-slot",
+        "header-spacer",
+        "studio-estimate",
+        "export-video-btn",
+        "more-btn"
+      ],
+      "problems": []
+    },
+    "bar-1366x768": {
+      "bar": true,
+      "pill": true,
+      "tabs": 3,
+      "transport": true,
+      "transportMode": "full",
+      "timecode": "off",
+      "estimate": true,
+      "exports": 1,
+      "exportText": "Export video",
+      "exportVisible": true,
+      "ai": true,
+      "more": true,
+      "clipped": [],
+      "overflowX": false,
+      "order": [
+        "studio-bar-mark",
+        "studio-pill",
+        "mode-switch",
+        "save-status",
+        "header-undo-redo",
+        "studio-transport-slot",
+        "header-spacer",
+        "studio-estimate",
+        "export-video-btn",
+        "more-btn",
+        "assistant-btn"
+      ],
+      "problems": []
+    },
+    "bar-1440x900": {
+      "bar": true,
+      "pill": true,
+      "tabs": 3,
+      "transport": true,
+      "transportMode": "full",
+      "timecode": "off",
+      "estimate": true,
+      "exports": 1,
+      "exportText": "Export video",
+      "exportVisible": true,
+      "ai": true,
+      "more": true,
+      "clipped": [],
+      "overflowX": false,
+      "order": [
+        "studio-bar-mark",
+        "studio-pill",
+        "mode-switch",
+        "save-status",
+        "header-undo-redo",
+        "studio-transport-slot",
+        "header-spacer",
+        "studio-estimate",
+        "export-video-btn",
+        "more-btn",
+        "assistant-btn"
+      ],
+      "problems": []
+    },
+    "fold-left": {
+      "hid": true,
+      "folded": "folded",
+      "shown": true,
+      "back": "docked"
+    },
+    "fold-right": {
+      "hid": true,
+      "folded": "folded",
+      "shown": true,
+      "back": "docked"
+    },
+    "fold-bottom": {
+      "hid": true,
+      "folded": "folded",
+      "shown": true,
+      "back": "docked"
+    },
+    "splitter": {
+      "v0": 300,
+      "v1": 316,
+      "v2": 300,
+      "min": 240,
+      "max": 900
+    },
+    "popOut": {
+      "popped": true,
+      "views": [
+        "file:///C:/Users/nickh/Projects/montage-maker-dev/out/renderer/index.html?view=timeline"
+      ],
+      "afterPop": "detached",
+      "docked": true,
+      "afterDock": "docked",
+      "viewsAfter": []
+    },
+    "switch": {
+      "mvFolded": "folded",
+      "videoRight": "docked",
+      "musicBar": "music",
+      "mvBack": "folded",
+      "videoFinal": {
+        "left": "docked",
+        "right": "docked",
+        "bottom": "docked",
+        "combinedCard": false
+      }
+    },
+    "preset": {
+      "ok": true,
+      "path": [
+        "View",
+        "Workspace presets"
+      ],
+      "advanced": {
+        "left": 380,
+        "right": 340,
+        "bottom": 280
+      },
+      "workspaceMode": "combined",
+      "libNow": 380
+    },
+    "bar-1920x1080": {
+      "bar": true,
+      "pill": true,
+      "tabs": 3,
+      "transport": true,
+      "transportMode": "full",
+      "timecode": "on",
+      "estimate": true,
+      "exports": 1,
+      "exportText": "Export video",
+      "exportVisible": true,
+      "ai": true,
+      "more": false,
+      "clipped": [],
+      "overflowX": false,
+      "order": [
+        "studio-bar-mark",
+        "studio-pill",
+        "mode-switch",
+        "save-status",
+        "header-undo-redo",
+        "studio-transport-slot",
+        "header-spacer",
+        "mode-switch",
+        "studio-estimate",
+        "export-video-btn",
+        "assistant-btn"
+      ],
+      "problems": []
+    }
+  }
+}

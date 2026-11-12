@@ -1,0 +1,90 @@
+# Plug-ins (VST3)
+
+Music Studio can **find and list** your VST3 plug-ins, **run VST3 effects on a track** (see [Effects on a track](#effects-on-a-track)) and **play a VST3 instrument on an instrument track** (see [Instruments on a track](#instruments-on-a-track)). Built-in Music Studio processors (EQ, Comp and the other insert chips in the mixer) are separate and work as before.
+
+## Use it
+
+1. In Music or Music Video Studio, open **Tools › Plugins…** (or search "Plugins" with Ctrl K).
+2. Press **Scan**. Montage Mirage reads the standard VST3 folders (`C:\Program Files\Common Files\VST3` and your own `AppData\Local\Programs\Common\VST3`) plus any folders you added.
+3. The list shows each plug-in's name, vendor, type (Instrument or Effect) and status: **Found** (scanned and listed) or **Quarantined**. With many plug-ins only the list scrolls; search, the filters, the folder list and Close stay in view. Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Quarantined** to narrow the list.
+4. **Add folder…** picks another plug-in folder on a local drive. **Remove** takes it off the list; its plug-ins disappear at the next scan. The standard folders are marked **Standard** (point at it for the full name).
+
+Scanning only happens when you press Scan: never when the app starts, never in Video Studio. Files that did not change since the last scan are not read again, so later scans are quick.
+
+## Quarantine
+
+Each plug-in file is opened in a **separate, short-lived scanner program**, one file at a time (two at once at most). If a plug-in crashes the scanner, does not answer within 30 seconds, returns an invalid description or contains no plug-in, that file is **quarantined**: it stays in the list with a **Quarantined** badge and the reason (technical detail, such as an exit code, in small text below), and it is not read again. The app and the rest of the scan carry on.
+
+- **Try again** on a quarantined row makes the next scan read that file again (screen readers hear "Try again:" plus the file name). If it still fails, it goes straight back into quarantine.
+- Updating a quarantined plug-in (a new file size or date) also lets the next scan try it again.
+
+![Plugins dialog with two quarantined test files and their reasons](images/plugins-quarantine.png)
+
+The picture comes from a test run: the folder shown (`C:\Users\Public\Documents\MM Test VST3`) is a test folder standing in for the standard folders, not the real standard VST3 folder on your computer.
+
+## Scan as Trusted
+
+Some plug-ins cannot be read inside the sandbox (copy protection, licence helpers, or the current sandbox limit). They are quarantined with **"could not be read inside the plugin sandbox"** or **"took too long"**, and only those rows offer **Scan as Trusted…**.
+
+1. Press **Scan as Trusted…** on the row.
+2. Read the question. It names the plug-in file and the start of its SHA-256 fingerprint, the vendor the plug-in **claims** (or that it names none), and says what Trusted means: the plug-in runs **outside the sandbox for up to 30 seconds and can read your files and use the network**. Montage Mirage cannot see other windows or profiles that are unlocked.
+3. **Scan as Trusted** reads that one file once; **Cancel** changes nothing.
+
+![Scan as Trusted question for a quarantined test plug-in](images/plugins-trusted-scan.png)
+
+- Only do this for plug-ins from vendors you trust. The scan still runs in its own short-lived program (one process, at most 1 GB of memory, no clipboard or other windows, no Montage Mirage keys or settings) and is stopped after 30 seconds.
+- **Not available** while this profile has encryption on, while any protected Library folder or project is unlocked, in a guest session, or while a scan runs. Lock them (or use a profile without protection) first.
+- A plug-in found this way shows **Found · Trusted scan**. If you insert it on a track it also **runs outside the sandbox** there (in its own program, without Montage Mirage keys or project paths), except while a protected profile, Library folder or project is unlocked: then it is not loaded.
+- If the file changes (an update), the next scan reads it **inside the sandbox** again; choose Scan as Trusted again if it still needs it.
+- When Montage Mirage's scanner itself is updated, plug-ins quarantined with "could not be read inside the plugin sandbox" are read once more automatically at the next scan, in the sandbox.
+
+## Effects on a track
+
+1. In the mixer, click a track's **insert chips** (the list under the track name). **Plugins on <track>** opens. Ctrl K **Insert plugin...** opens it for the selected track, or for the first audio or instrument track when none is selected (with the mixer shown).
+2. Choose a scanned effect under **Add effect** (on an instrument track it is in the **Effects** group, below the **Instrument** group). It runs while the song plays; the slot shows the added delay in samples.
+3. On each plug-in: the round button is green with a tick while the plug-in is working; click it to **bypass** the plug-in (the button turns grey and the chip in the mixer is crossed out). **Dry/wet** mixes the original sound back in, **Remove** takes it off. Each change is one undo step.
+
+![Plugins on Audio 1: a test effect bypassed after a crash, with Re-enable](images/plugins-slot-crash.png)
+
+- **If a plug-in crashes or stops answering**, the track keeps playing without it: the plug-in is restarted but stays **bypassed** ("Bypassed after a crash") until you press **Re-enable**. Its round button is grey and cannot be clicked until then, and its mixer chip is crossed out in the warning colour with a ⚠ mark (a plug-in you bypassed yourself has no mark). A notice names the plug-in and the track (while the song plays it goes to the notification centre, the bell). A plug-in that crashes 3 times within a minute stays off for the session.
+- **Export:** a mix or stems export runs each plug-in again, block by block, so the file is not delayed by the plug-in. A plug-in that is bypassed (or crashed and was not re-enabled) is left out and the export report says so ("... was bypassed, so this render does not include it."). If a plug-in stops answering during an export, the export fails with its name and nothing is saved.
+- Plug-ins run in the **sandbox** by default (effects and instruments alike): each one runs from its own temporary copy in Montage Mirage's data folder, which only that plug-in can read; the copy is deleted when you remove the plug-in or close the song. You do not need Scan as Trusted for a plug-in the scan found normally. A plug-in that loads but cannot work inside the sandbox says it "cannot run in the plugin sandbox yet"; use [Scan as Trusted](#scan-as-trusted) only for plug-ins you trust.
+- If a sandboxed plug-in cannot start, the slot says why in plain words, for example "too large to copy into the plugin sandbox" (more than 512 MB), "Too many sandboxed plugins are open" (the copies together are limited to 4 GB), or "The plugin host copy did not match the installed one".
+- Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through; their slot says "Not running" with a grey button, and the mixer chip's tooltip counts them as not running). While the song plays, a track with a plug-in sounds slightly late by the delay shown on the slot; exports are not affected.
+- The picture comes from a test run with Montage Mirage's own test effect (MirageStubGain).
+
+## Instruments on a track
+
+1. On an **instrument track**, open **Plugins on <track>** from the mixer chips (as above).
+2. In the **Instrument** group, choose a scanned instrument in the **Instrument** list. It plays the track's notes instead of the built-in synth, while the song plays and in exports. Choosing another instrument replaces it (one undo step); **Remove** goes back to the built-in synth. The list shows **Current: <name>** while the instrument runs, and **<name> (not running)**, **(starting)** or **(bypassed)** otherwise.
+3. The slot is marked with an **Instrument** badge. **Level** sets its volume; the round button bypasses it (the track is then silent).
+
+- **Level vs Dry/wet:** an effect slot has **Dry/wet**, which mixes the track's original sound back in. An instrument has no original sound to mix in (it makes the sound), so its slot has **Level**, a plain volume for the instrument. While the instrument is not running, the Level slider is dimmed: you can still change it, and the value is used once the instrument runs.
+- **If the instrument cannot start**, the slot says so in plain words (for example "could not start. The plugin host could not start. The track is silent.") and the round button is grey.
+
+- **If the instrument crashes or stops answering**, the track goes silent (other tracks keep playing): it is restarted but stays bypassed ("Bypassed after a crash") until you press **Re-enable**, and a notice names it and the track. Notes held at the moment of the crash are released.
+- **Export:** the instrument plays the notes again, block by block, exactly on time. A bypassed instrument is left out (the track is silent in the file) and the export report says so. If it stops answering during an export, the export fails with its name and nothing is saved.
+- One instrument per track: a second instrument slot, or an instrument on an audio track or the master, shows "Not running". Stereo instruments only.
+- While the song plays, the instrument sounds one audio buffer late (the slot shows the delay in samples); exports are exactly on time.
+- Editing the song while it plays (notes, tracks, or a plug-in change) restarts the instruments at the playhead with a very short pause, so they keep playing. Moving a fader or pan does not interrupt them.
+
+## Shortcuts
+
+None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected).
+
+## Limits and troubleshooting
+
+- "Listed" does **not** mean the plug-in runs: only effects you insert on a track (and the instrument you choose for an instrument track) run, and only while Music Studio plays or exports.
+- The scanner runs **inside the plug-in sandbox**: it reads a temporary copy of the plug-in (kept in Montage Mirage's own data folder and deleted after each file), cannot open your other files, cannot use the network or start other programs, and gets no Montage Mirage keys, passwords or project paths.
+- Plug-ins larger than 512 MB, or plug-in folders that contain links, are not scanned ("too large to scan" / "contains links").
+- Many plug-ins cannot yet be read inside the sandbox. They show as quarantined with "could not be read inside the plugin sandbox" (or "took too long"); see [Scan as Trusted](#scan-as-trusted) for plug-ins you trust.
+- Folders on network shares, whole drives, and folders inside Montage Mirage data, the Library or a project are refused.
+- The plug-in list is stored per profile. On a profile with encryption on it is stored encrypted; while the profile is locked nothing is read or shown.
+- If the saved list cannot be read (for example a damaged file), it starts empty with a notice; press Scan to fill it again.
+- Some plug-ins only report their channel layout when loaded; those show no layout detail yet.
+- Do not install a Steinberg licence or SDK for Mirage: the app does not ask you to. ASIO device drivers are a separate topic ([audio devices](devices.md)).
+- VST is a registered trademark of Steinberg Media Technologies GmbH. The VST 3 SDK licence (MIT) is listed in About › Licences and third-party software; see also [VST3 notices](../../legal/VST3-NOTICES.md).
+
+## Interface levels
+
+Quick / Standard / Pro show the same Plugins dialog; it is an Advanced-tier command (Tools menu and Ctrl K), hidden while Music Studio is off in this build.

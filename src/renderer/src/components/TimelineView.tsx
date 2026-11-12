@@ -3,7 +3,7 @@ import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from 
 import { recipeHash } from '../../../shared/montage/generate'
 import { speedBadge } from '../../../shared/montage/speed'
 import { withAlpha } from '../../../shared/appearance'
-import type { Arrangement, ClipInstance, MusicClip, Scene } from '../../../shared/montage/model'
+import type { Arrangement, ClipInstance, MusicClip, Scene, StretchFill } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
 import { isHidden, opacityOf } from '../../../shared/montage/panelOpacity'
 import { laneJoins, sceneJoins } from '../../../shared/montage/transitions'
@@ -11,7 +11,7 @@ import { TRANSITION_LABELS } from '../../../shared/montage/txmath'
 import { effectiveArrangement, lookKey } from '../../../shared/montage/effects'
 import { isScheduled } from '../../../shared/montage/text'
 import { insertedLabel } from '../../../shared/montage/scenes'
-import { PANEL_NAME_MAX, panelLabel, panelShort } from '../../../shared/montage/panelName'
+import { PANEL_NAME_MAX, panelShort, timelinePanelLabel } from '../../../shared/montage/panelName'
 import { renamePanel } from '../store/panelNames'
 import { editMix, editPanelSound } from '../store/mixer'
 
@@ -31,13 +31,14 @@ import { overrideOccurrence } from '../../../shared/montage/text'
 import type { TextScript } from '../../../shared/montage/model'
 import { formatTime, type Timeline } from '../../../shared/timeline'
 import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, SECTION_H, sectionBands, TRACK_BAND_W, tickLabel, tickStepFor, trackSlotVar } from '../../../shared/timelineVisuals'
-import { CUT, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
+import { CUT, FILTER_LABELS, type AudioTrack, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
 import { applyToRefs, duplicateSelected, effectFields, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
 import { parseClipLength } from '../../../shared/montage/ripple'
-import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
+import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trySplitSelectedMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
+import { bounceBack, pieceLinkStatus, revertToOriginal, sendToMusicStudio, unlinkPiece } from '../store/handoff'
 import { toggleCollapsed, useCollapsed } from '../store/sceneCollapse'
 import { getTimelineView, patchTimelineView, useTimelineView } from '../store/timelineView'
 import { patchCombinedAxis, useCombinedAxis } from '../store/combinedAxis'
@@ -50,9 +51,11 @@ import { useMusicLoop, validLoop } from '../store/musicTransport'
 import { Button } from '../ui/Button'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
-import { clampLabelW, combinedGroupName, combinedLabelW, combinedPanelName, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
+import { clampLabelW, combinedGroupName, combinedLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
-import { registerCommands } from '../store/commands'
+import { registerCommands, runCommand } from '../store/commands'
+import { effectiveCommands, localCommandForKey } from '../store/keymap'
+import { platformOf } from '../store/menuItems'
 import { clearSelection, getSelection, selectedRefs, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
 import { addLayerFiles, selectLayer, setLayer, useLayerSelection } from '../store/layers'
 import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/montage/layerTrack'
@@ -89,10 +92,19 @@ import { isProtectedPath } from '../../../shared/library'
 import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
-import { Toolbar, applyToolbarPrefs, moveToolbarItem, parseToolbarPrefs, type ToolbarItem, type ToolbarPrefs } from '../ui'
+import { Toolbar, Popover, applyToolbarPrefs, moveToolbarItem, parseToolbarPrefs, type ToolbarItem, type ToolbarPrefs } from '../ui'
+import { commandCompactLabel } from '../../../shared/commands'
+import type { TimelineBlock as Block, TimelineModel as Model, JoinMark, TextPress, TimelineDrag as Drag } from './timelineViewTypes'
+import { computeTimelineBandLayout } from './timelineViewBandLayout'
+import { resolveTimelineHover } from './timelineViewHover'
+import { handleTimelinePointerDown } from './timelineViewPointerDown'
+import { readMusic } from '../../../shared/music/model'
+import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../store/musicAddTrack'
+import { combinedVideoPaneHeight } from '../../../shared/combinedTimelineLayout'
+import { applyTimelinePointerDrag } from './timelineViewPointerMove'
 
 /** Edit-tool ids that act on the selection: shown in the selection toolbar only while something is selected. */
-const SELECTION_TOOLS = new Set(['duplicate', 'remove', 'select-matching'])
+const SELECTION_TOOLS = new Set(['duplicate', 'remove', 'ripple', 'select-matching'])
 const TOOLBAR_PREFS_KEY = 'mm.toolbar.timeline.default'
 import { ADD_ROW_H, GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
@@ -122,6 +134,8 @@ interface Props {
   onWantHeight?: (px: number) => void
   /** Combined Studio: publish zoom and scroll to the music rows below (`store/combinedAxis`) and follow their zoom/scroll. */
   linkAxis?: boolean
+  /** The docked Preview (or the studio bar) already shows the transport: one transport per studio, so the toolbar omits its own. */
+  hideTransport?: boolean
   /** Combined Studio with song tracks drawn below: the montage Music group is hidden (same audio, no duplicate rows). */
   songLanes?: boolean
   /** Why a media item can't be used (missing, locked); items dropped on a panel row are checked with it. */
@@ -156,53 +170,6 @@ function fitText(c: CanvasRenderingContext2D, text: string, maxW: number): strin
   let s = text
   while (s.length > 1 && c.measureText(`${s}…`).width > maxW) s = s.slice(0, -1)
   return `${s}…`
-}
-
-/** One clip as drawn: the part of it its scene shows, in montage seconds. */
-interface Block {
-  key: string
-  /** Null for mirrored panels, which can't be edited. */
-  ref: ClipRef | null
-  row: number
-  scene: number
-  x0: number
-  x1: number
-  /** Where the frozen tail starts (montage seconds). */
-  holdAt: number
-  clip: ClipInstance
-  item: MediaItem | undefined
-  /** Runs past its scene's end (cut off there). */
-  cut: boolean
-  /** Starts before what its scene shows (a panel running ahead). */
-  early: boolean
-  /** The panel's opacity in this scene when below 1 (drawn dimmed; 0 is hidden). */
-  opacity?: number
-}
-
-/** A transition on the timeline: where it is, how far it reaches, and whether it fits. */
-interface JoinMark {
-  /** Row, or -1 for the scene row. */
-  row: number
-  at: number
-  from: number
-  to: number
-  label: string
-  short: boolean
-  /** Block key of the clip it leads into, whose "Transition in" is this boundary (editable lanes only). */
-  select?: string
-  /** The scene it leads into (scene row). */
-  scene?: string
-}
-
-interface Model {
-  rows: Block[][]
-  rowCount: number
-  /** Stretches where a panel has run out of clips and shows black. */
-  shorts: { row: number; from: number; to: number }[]
-  /** Scene ends a panel runs past, with how many of its clips start after the end (never shown). */
-  overs: { row: number; at: number; hidden: number }[]
-  mirrors: Set<number>
-  joins: JoinMark[]
 }
 
 const joinLabel = (kind: TransitionKind, frames: number, fps: number): string => `${TRANSITION_LABELS[kind]} ${(frames / fps).toFixed(2)} s`
@@ -310,39 +277,243 @@ function blockAt(row: Block[] | undefined, t: number): Block | null {
   return i < row.length && row[i].x0 <= t ? row[i] : null
 }
 
-type Drag =
-  | { kind: 'scrub' }
-  | { kind: 'press'; block: Block; x: number; y: number; ctrl: boolean; shift: boolean }
-  | { kind: 'move'; refs: ClipRef[]; target: MoveTarget | null; marker: { row: number; t: number } | null }
-  | { kind: 'trim'; id: string; block: Block; edge: 'start' | 'end'; original: ClipInstance; snapAt: number | null; x: number; join?: string }
-  | { kind: 'slip'; id: string; block: Block; original: ClipInstance; x: number; moved: boolean }
-  | { kind: 'marquee'; t0: number; r0: number; t1: number; r1: number; base: Set<string>; x: number; y: number; moved: boolean }
-  | { kind: 'mtrim'; id: string; clip: string; edge: 'start' | 'end'; original: MusicClip[]; t0: number }
-  | { kind: 'text'; id: string; press: TextPress; x: number; moved: boolean; snapAt: number | null }
-  /** An interval boundary of a background rule: the item's start frame and the rule at drag start. */
-  | { kind: 'bgshift'; id: string; target: BgTarget; unit: string; at: number; original: BackgroundRule; x: number; moved: boolean; snapAt: number | null }
-  /** A scene's end edge (plan §5.3): the arrangement at drag start; a click without dragging does `click`. */
-  | { kind: 'stretch'; start: StretchStart; scene: string; x: number; moved: boolean; snapAt: number | null; click: () => void; zoom: number | null }
-  /** An overlay bar in the Overlays band: the layer and its row at drag start, and the edge (null: the whole bar). */
-  | { kind: 'layer'; id: string; layer: Layer; row: LayerRow; edge: 'start' | 'end' | null; x: number; moved: boolean; snapAt: number | null }
-  /** A timeline marker dragged along the ruler (K10): its id, the start time at press, and where it would land. */
-  | { kind: 'marker'; id: string; from: number; to: number; x: number; moved: boolean }
+let dragIds = 0
 
-/** A press in the text band: the text as it was, and what is dragged (the whole text or one item, an edge or the body). */
-interface TextPress {
-  text: TextScript
-  span: { f0: number; f1: number } | null
-  item: TrackItem | null
-  edge: 'start' | 'end' | null
+function timelineCanvasGroupHdr(
+  c: CanvasRenderingContext2D,
+  col: Record<string, string>,
+  labelW: number,
+  editable: boolean,
+  linkAxis: boolean,
+  y: number,
+  open: boolean,
+  label: string,
+  count: number
+): void {
+  if (count === 0) return
+  c.fillStyle = col.panel2
+  c.fillRect(0, y, labelW, GROUP_HEADER_H - 1)
+  c.fillStyle = col.text
+  c.font = '600 11px system-ui, sans-serif'
+  c.textBaseline = 'middle'
+  // Purpose taxonomy (owner): Video / Overlays / Titles / Audio (video sound); Combined still uses combinedGroupName for Text→Titles.
+  const shown = linkAxis && label === 'Text' ? combinedGroupName(label) : label
+  c.fillText(`${open ? '▾' : '▸'}  ${shown} · ${count}`, 5, y + GROUP_HEADER_H / 2)
+  if (editable) {
+    c.textAlign = 'right'
+    c.fillText('+', labelW - 8, y + GROUP_HEADER_H / 2)
+    c.textAlign = 'left'
+  }
 }
 
-let dragIds = 0
+function timelineCanvasGroupSummary(
+  c: CanvasRenderingContext2D,
+  col: Record<string, string>,
+  labelW: number,
+  g: { w: number },
+  X: (t: number) => number,
+  t0: number,
+  t1: number,
+  y: number,
+  h: number,
+  sp: { from: number; to: number }[]
+): void {
+  c.fillStyle = col.bg
+  c.fillRect(labelW, y, g.w - labelW, h)
+  c.fillStyle = col.accent
+  for (const s of mergeSpans(sp)) {
+    if (s.to < t0 || s.from > t1) continue
+    const x0 = Math.max(labelW, X(s.from))
+    c.fillRect(x0, y + 2, Math.max(1, Math.min(g.w, X(s.to)) - x0), h - 4)
+  }
+}
+
+type TimelineTitleAsk = (heading: string, value: string, placeholder: string, hint: string, onApply: (text: string) => void) => void
+
+function buildTimelineMusicContextMenuItems(
+  piece: MusicClip,
+  track: AudioTrack,
+  editable: boolean,
+  ask: TimelineTitleAsk,
+  setPanelNote: (msg: string) => void
+): MenuItem[] {
+  const items: MenuItem[] = []
+  if (editable)
+    items.push({
+      label: 'Title this piece of music…',
+      onSelect: () => ask('Title of this piece of music', piece.title ?? '', displayTitle(track), `Only this piece. File: ${track.name}`, (t) => renameMusicClip(piece.id, t))
+    })
+  items.push({
+    label: `Rename “${displayTitle(track)}” in this project…`,
+    onSelect: () => ask('Title of the track', track.title ?? '', track.name, `Shown wherever the track is used. The file keeps its name (${track.name}).`, (t) => renameTracks(new Map([[track.id, t]])))
+  })
+  if (editable && piece.title) items.push({ label: 'Clear this piece’s title', onSelect: () => renameMusicClip(piece.id, '') })
+  if (!editable) return items
+  const report = (msg: string): void => {
+    if (msg) setPanelNote(msg)
+  }
+  const linked = pieceLinkStatus(piece.id)
+  if (linked === 'none') items.push({ label: 'Edit audio in Music Studio', onSelect: () => report(sendToMusicStudio(piece.id)) })
+  else {
+    const note = linked === 'missing' ? ' (linked track missing)' : linked === 'stale' ? ' (changed since last bounce)' : ''
+    items.push({ label: `Use edited audio from Music Studio${note}`, disabled: linked === 'missing', onSelect: () => void bounceBack(piece.id).then(report) })
+    if (piece.link?.bouncedSourceId) items.push({ label: 'Back to the original audio', onSelect: () => report(revertToOriginal(piece.id)) })
+    items.push({ label: 'Open source in Music Studio', disabled: linked === 'missing', onSelect: () => window.dispatchEvent(new CustomEvent('mm:open-studio', { detail: 'music' })) })
+    items.push({ label: 'Unlink from Music Studio', onSelect: () => unlinkPiece(piece.id) })
+  }
+  return items
+}
+
+function buildTimelineSceneStripContextMenuItems(
+  s: Scene,
+  a: Arrangement,
+  idx: number,
+  editable: boolean,
+  isCollapsed: boolean,
+  roll: boolean,
+  fill: StretchFill,
+  toggleCollapse: () => void,
+  toggleRoll: () => void
+): MenuItem[] {
+  const collapseItem: MenuItem = {
+    label: isCollapsed ? 'Expand this scene' : 'Collapse this scene',
+    title: 'Shows the scene as one header on the timeline rows; the project is not changed',
+    onSelect: toggleCollapse
+  }
+  if (!editable) return [collapseItem]
+  const items: MenuItem[] = [
+    collapseItem,
+    { separator: true, label: '' },
+    { label: 'Add scene before', onSelect: () => addSceneNextTo(idx, false) },
+    { label: 'Add scene after', onSelect: () => addSceneNextTo(idx, true) }
+  ]
+  if (s.card && a.scenes.some((x) => !x.card)) items.push({ separator: true, label: '' }, { label: `Remove this ${insertedLabel(s).toLowerCase()}`, onSelect: () => removeScene(s.id) })
+  items.push(
+    { separator: true, label: '' },
+    { label: `${roll ? '✓ ' : ''}Scene edges roll (Alt flips while dragging)`, title: 'Dragging a scene end changes the next scene instead of moving everything after it', onSelect: toggleRoll },
+    { label: 'When a scene gets longer:', disabled: true, title: 'What panels show once their clips run out in a stretched scene' },
+    ...STRETCH_FILLS.map((f) => ({ label: `${f.value === fill ? '✓ ' : '   '}${f.label}`, onSelect: () => setStretchFill(f.value) }))
+  )
+  return items
+}
+
+function buildTimelineClipContextMenuItems(
+  refs: ClipRef[],
+  item: MediaItem,
+  block: Block,
+  editable: boolean,
+  fps: number,
+  same: boolean,
+  own: string[],
+  ask: TimelineTitleAsk,
+  panelMenuLabel: string,
+  openPanelMenu: () => void,
+  acts: {
+    setPanelNote: (msg: string) => void
+    selectMatching: (mode: 'source') => void
+    copyAttrs: () => void
+    pasteAttrs: () => void
+    hasCopied: boolean
+    setSelectedLength: (s: number) => void
+    rippleDeleteSelected: () => void
+  }
+): MenuItem[] {
+  const items: MenuItem[] = []
+  if (refs.length)
+    items.push({
+      label: refs.length === 1 ? 'Title this clip…' : `Title the ${refs.length.toLocaleString()} selected clips…`,
+      onSelect: () =>
+        ask(
+          refs.length === 1 ? 'Title of this clip' : `Title of ${refs.length.toLocaleString()} clips`,
+          same ? own[0] : '',
+          displayTitle(item),
+          `Only ${refs.length === 1 ? 'this use' : 'these uses'} of the file. File: ${item.name}`,
+          (t) => renameClips(refs, t)
+        )
+    })
+  items.push({
+    label: `Rename “${displayTitle(item)}” in this project…`,
+    onSelect: () => ask('Title of the file', item.title ?? '', item.name, `Shown wherever the file is used. The file keeps its name (${item.name}).`, (t) => renameMedia(new Map([[item.id, t]])))
+  })
+  if (own.some(Boolean)) items.push({ label: refs.length === 1 ? 'Clear this clip’s title' : 'Clear these clips’ titles', onSelect: () => renameClips(refs, '') })
+  if (editable && block.ref) items.push({ separator: true, label: '' }, { label: 'Select every use of this file', onSelect: () => acts.selectMatching('source') })
+  if (editable && refs.length)
+    items.push(
+      { separator: true, label: '' },
+      {
+        label: 'Set length…',
+        title: 'An exact length: seconds (2.5), frames (75f) or minutes:seconds (1:02.5)',
+        onSelect: () =>
+          ask('Clip length', '', 'e.g. 2.5, 75f or 1:02.5', `Applies to ${refs.length === 1 ? 'this clip' : `${refs.length.toLocaleString()} clips`}, in whole frames at ${fps} fps.`, (text) => {
+            const len = parseClipLength(text, fps)
+            if (len === null) acts.setPanelNote('Not a length. Try 2.5, 75f or 1:02.5.')
+            else acts.setSelectedLength(len)
+          })
+      },
+      { separator: true, label: '' },
+      { label: 'Copy Attributes', title: 'Remember this clip’s settings to paste onto other clips (Ctrl+Alt+C)', shortcut: 'Ctrl+Alt+C', disabled: refs.length !== 1, onSelect: () => acts.copyAttrs() },
+      { label: 'Paste Attributes…', title: 'Choose which copied attributes to apply to the selected clips (Ctrl+Alt+V)', shortcut: 'Ctrl+Alt+V', disabled: !acts.hasCopied, onSelect: () => acts.pasteAttrs() },
+      { separator: true, label: '' },
+      { label: 'Ripple delete', title: 'Remove the clip(s) and close the gap: the scene gets shorter and everything after it moves back (Shift+Delete)', shortcut: 'Shift+Delete', onSelect: () => acts.rippleDeleteSelected() }
+    )
+  if (block.ref)
+    items.push({ separator: true, label: '' }, { label: panelMenuLabel, onSelect: openPanelMenu })
+  return items
+}
+
 
 /**
  * The montage timeline: one row per panel, scenes side by side. Drawn on one canvas, so only the
  * clips in view cost anything; a native scroll area handles zoom and scrolling.
  */
-export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem, linkAxis = false, songLanes = false }: Props): React.JSX.Element {
+/** Heights of the bands above the panel rows: sections + ruler, scene strip, the Backgrounds group. */
+function topBands(o: { linkAxis: boolean; sectionCount: number; showScenes: boolean; bgListEmpty: boolean; scenes: Arrangement['scenes']; bgOpen: boolean; bgTotal: number }): {
+  secH: number; rulerH: number; bgHdrY: number; emptyBg: boolean; bgY: number; bgBodyH: number
+} {
+  const secH = o.sectionCount && !o.linkAxis ? SECTION_H : 0
+  const rulerH = o.linkAxis ? 0 : RULER_H + secH
+  const bgHdrY = rulerH + (o.showScenes ? SCENE_H : 0)
+  const emptyBg = o.bgListEmpty && o.scenes.every((s) => layerList(s.effects?.background).length === 0)
+  const bgY = bgHdrY + (emptyBg ? 0 : GROUP_HEADER_H)
+  const bgBodyH = emptyBg ? 0 : o.bgOpen ? o.bgTotal : GROUP_SUMMARY_H
+  return { secH, rulerH, bgHdrY, emptyBg, bgY, bgBodyH }
+}
+
+/** Overview strip preference (local storage; default on). */
+function loadOverviewOn(): boolean {
+  try {
+    return localStorage.getItem('mm.timelineOverview') !== '0'
+  } catch {
+    return true
+  }
+}
+
+function loadToolPrefs(): ToolbarPrefs {
+  try {
+    return parseToolbarPrefs(localStorage.getItem(TOOLBAR_PREFS_KEY))
+  } catch {
+    return parseToolbarPrefs(null)
+  }
+}
+
+function saveToolPrefs(p: ToolbarPrefs): void {
+  try {
+    localStorage.setItem(TOOLBAR_PREFS_KEY, JSON.stringify(p))
+  } catch {
+    /* preference only */
+  }
+}
+
+/** Clears a transient note after `ms`. */
+function useClearAfter(note: string | null, clear: (v: null) => void, ms: number): void {
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => clear(null), ms)
+    return () => clearTimeout(t)
+  }, [note, clear, ms])
+}
+
+export function TimelineView({ project, timeline, editable, scenes, selectedScenes = [], onSelectScenes, onRegenerateScenes, onAddMusic, onWantHeight, mediaProblem, linkAxis = false, songLanes = false, hideTransport = false }: Props): React.JSX.Element {
   // Effects resolved (memoized): blocks show each clip's own filter and transition.
   const a = effectiveArrangement(project)
   const fps = project.render.fps
@@ -374,7 +545,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (linkAxis) patchCombinedAxis({ zoom: z })
   }
   /** Visual mode (spec 30): taller rows with thumbnails and filmstrips; null is the compact timeline. */
-  const [visual, setVisual] = useState<VisualSize | null>(editable ? 'small' : null) // Advanced opens with thumbnails/filmstrips (VideoEditor.png); the selector can still turn them off
+  const [visual, setVisual] = useState<VisualSize | null>(editable ? 'medium' : null) // Advanced opens with larger thumbnails/filmstrips (VideoEditorV5.png); the selector can still turn them off
   const [storyboard, setStoryboard] = useState(false)
   /** Panel rows the person collapsed (hidden) and the row-height step (spec 30); both are per view, not saved. */
   const hiddenRows = useMemo<ReadonlySet<number>>(() => new Set(tv.hiddenRows), [tv.hiddenRows])
@@ -403,37 +574,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const musicLoop = useMusicLoop()
   const mkLayer = useRef<HTMLDivElement>(null)
   /** Overview strip above the timeline: view preference only (local storage), hideable. */
-  const [overviewOn, setOverviewOn] = useState(() => {
-    try {
-      return localStorage.getItem('mm.timelineOverview') !== '0'
-    } catch {
-      return true
-    }
-  })
+  const [overviewOn, setOverviewOn] = useState(loadOverviewOn)
   /** Which edit tools show and in what order: a view preference (local storage), never project data. */
-  const [toolPrefs, setToolPrefsState] = useState<ToolbarPrefs>(() => {
-    try {
-      return parseToolbarPrefs(localStorage.getItem(TOOLBAR_PREFS_KEY))
-    } catch {
-      return parseToolbarPrefs(null)
-    }
-  })
+  const [toolPrefs, setToolPrefsState] = useState<ToolbarPrefs>(loadToolPrefs)
   const setToolPrefs = (p: ToolbarPrefs): void => {
     setToolPrefsState(p)
-    try {
-      localStorage.setItem(TOOLBAR_PREFS_KEY, JSON.stringify(p))
-    } catch {
-      /* preference only */
-    }
+    saveToolPrefs(p)
   }
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [panelNote, setPanelNote] = useState<string | null>(null)
   const [removeAsk, setRemoveAsk] = useState<number | null>(null)
-  useEffect(() => {
-    if (!panelNote) return
-    const t = setTimeout(() => setPanelNote(null), 5000)
-    return () => clearTimeout(t)
-  }, [panelNote])
+  useClearAfter(panelNote, setPanelNote, 5000)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [markersOpen, setMarkersOpen] = useState(false)
   const pasteOpen = usePasteDialog()
@@ -482,13 +633,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // Section strip (named range markers) above the time ruler; the ruler grows by its height only when sections exist.
   const sections = useMemo(() => sectionBands(a.markers, a.duration), [a.markers, a.duration])
   // Combined Studio (linkAxis): the bar ruler and SONG SECTIONS row of the music band below are the only ruler, so none is drawn here.
-  const secH = sections.length && !linkAxis ? SECTION_H : 0
-  const rulerH = linkAxis ? 0 : RULER_H + secH
-  const bgHdrY = rulerH + (showScenes ? SCENE_H : 0)
   // An empty Backgrounds group is not drawn either; "+ Add track" offers a layer instead.
-  const emptyBg = bgList.length === 0 && a.scenes.every((s) => layerList(s.effects?.background).length === 0)
-  const bgY = bgHdrY + (emptyBg ? 0 : GROUP_HEADER_H)
-  const bgBodyH = emptyBg ? 0 : bgOpen ? bgRowTops.total : GROUP_SUMMARY_H
+  const { secH, rulerH, bgHdrY, emptyBg, bgY, bgBodyH } = topBands({ linkAxis, sectionCount: sections.length, showScenes, bgListEmpty: bgList.length === 0, scenes: a.scenes, bgOpen, bgTotal: bgRowTops.total })
   // Panels group header (arrow, name, count) sits under the backgrounds group; `headerH` is where the rows start.
   const panelsHdrY = bgY + bgBodyH
   const headerH = panelsHdrY + GROUP_HEADER_H
@@ -499,15 +645,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     for (let r = 0; r < model.rowCount; r++) if (!hiddenRows.has(r)) out.push(r)
     return out.length ? out : [0]
   }, [model.rowCount, hiddenRows])
-  // The rows actually laid out: none while the Panels group is folded (a summary strip takes their place).
+  // The rows actually laid out: none while the Panels (Video) group is folded — header line only (no summary strip).
   const rowList = panelsOpen ? shownRows : NO_ROWS
-  // Folded summary: when any shown panel has a clip (merged, view only).
-  const panelSpans = useMemo(() => {
-    if (panelsOpen) return []
-    const spans: { from: number; to: number }[] = []
-    for (const r of shownRows) for (const b of model.rows[r] ?? []) if (b.ref !== null) spans.push({ from: b.x0, to: b.x1 })
-    return mergeSpans(spans)
-  }, [panelsOpen, shownRows, model])
   const posOf = useMemo(() => new Map(shownRows.map((r, p) => [r, p])), [shownRows])
   // Rows share the space under the header (the bottom bands keep a fixed minimum); with many rows the readable
   // minimum wins and the panel group scrolls. Visual mode keeps its fixed sizes.
@@ -530,20 +669,31 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const textOpen = !tv.collapsedGroups.includes('text')
   // Empty Music/Overlays/Text groups are not drawn; one "+ Add track" row at the bottom adds to any of them.
   // Combined with song lanes below: the montage Music group is the same audio as those lanes, so it is not drawn twice (view only).
-  const emptyGroup = { music: music.length === 0 || songLanes, overlays: ovRows.length === 0, text: (a.texts ?? []).length === 0 }
-  const anyEmptyGroup = emptyBg || emptyGroup.music || emptyGroup.overlays || emptyGroup.text
-  const addRowH = anyEmptyGroup && editable ? ADD_ROW_H : 0
-  const groupHdrs = [emptyGroup.music, emptyGroup.overlays, emptyGroup.text].filter((e) => !e).length
-  const musicBodyH = emptyGroup.music ? 0 : musicOpen ? MUSIC_H : GROUP_SUMMARY_H
-  const room = Math.max(0, Math.floor((view.h - headerH - groupHdrs * GROUP_HEADER_H - addRowH - musicBodyH - 4 - Math.min(shownRows.length, 2) * rowH) / TEXT_H))
-  const ovShown = ovOpen ? Math.min(ovRows.length, OV_ROWS, Math.max(1, textRows.length ? room - 1 : room)) : 0
-  const ovH = ovOpen ? (ovShown ? ovShown * TEXT_H + 2 : 0) : ovRows.length ? GROUP_SUMMARY_H : 0
-  const roomRows = room - ovShown
-  const bandRows = textOpen ? Math.min(textRows.length, TEXT_ROWS, Math.max(1, roomRows)) : 0
-  const bandH = textOpen ? (bandRows ? bandRows * TEXT_H + 2 : 0) : textRows.length ? GROUP_SUMMARY_H : 0
+  const bandLayout = computeTimelineBandLayout({
+    viewH: view.h,
+    headerH,
+    shownRowCount: shownRows.length,
+    rowH,
+    textRowCount: textRows.length,
+    ovRowCount: ovRows.length,
+    musicCount: music.length,
+    musicOpen,
+    ovOpen,
+    textOpen,
+    songLanes,
+    editable
+  })
+  const emptyGroup = bandLayout.emptyGroup
+  const anyEmptyGroup = emptyBg || bandLayout.anyEmptyGroup
+  const addRowH = bandLayout.addRowH
+  const musicBodyH = bandLayout.musicBodyH
+  const ovShown = bandLayout.ovShown
+  const ovH = bandLayout.ovH
+  const bandRows = bandLayout.bandRows
+  const bandH = bandLayout.bandH
+  const bottomH = bandLayout.bottomH
   /** Music, the overlays and the text group stay at the bottom while the panel rows scroll. */
   const bl = (h: number): ReturnType<typeof bottomLayout> => bottomLayout(h, { music: musicBodyH, overlays: ovH, text: bandH }, emptyGroup, addRowH)
-  const bottomH = bl(0).total
   const band = useRef({ rows: 0, shown: 0, bandH: 0, ovRows: 0, ovShown: 0, ovH: 0 })
   band.current = { rows: textOpen ? textRows.length : 0, shown: bandRows, bandH, ovRows: ovOpen ? ovRows.length : 0, ovShown, ovH }
   const musicEnd = music.reduce((n, m) => Math.max(n, m.start + m.clip.duration), 0)
@@ -568,7 +718,56 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const el = scroller.current
     if (linkAxis && el && Math.abs(el.scrollLeft - axis.scrollX) > 1) el.scrollLeft = axis.scrollX
   }, [linkAxis, axis.scrollX])
-  const contentH = headerH + (panelsOpen ? shownRows.length * rowH : GROUP_SUMMARY_H) + bottomH + 2
+  // Collapsed Video = header line only (same as collapsed Music DOM headers): no summary strip.
+  // Music Video (linkAxis): when every bottom canvas group is empty, also drop the "+ Add track" reserve so
+  // Music packs against the Video header (Music band has its own Add track). Keep real overlays/text bands.
+  const panelsBodyH = panelsOpen ? shownRows.length * rowH : 0
+  const packCollapsedVideo = !panelsOpen && linkAxis && bandLayout.groupHdrs === 0
+  const contentBottomH = packCollapsedVideo ? 0 : bottomH
+  const contentPad = packCollapsedVideo ? 0 : 2
+  const contentH = headerH + panelsBodyH + contentBottomH + contentPad
+  // Music Video: size .combined-video to chrome (toolbar + overview + ruler slot) + content stack so collapsing
+  // panels packs against the music band without clipping the Video group header. Remeasure when the portaled
+  // combined ruler lands (ResizeObserver) — counting only the toolbar left the header hidden.
+  useLayoutEffect(() => {
+    if (!linkAxis) return
+    const host = scroller.current?.closest('.combined-video') as HTMLElement | null
+    if (!host) return
+    const editor = host.querySelector('.tl-editor') as HTMLElement | null
+    const apply = (): void => {
+      const body = editor?.querySelector(':scope > .tl-body') as HTMLElement | null
+      let chromeH = 0
+      if (editor && body) {
+        for (const child of Array.from(editor.children)) {
+          if (child === body) break
+          chromeH += (child as HTMLElement).offsetHeight
+        }
+      } else {
+        chromeH = (host.querySelector('.tl-toolbar') as HTMLElement | null)?.offsetHeight ?? 0
+      }
+      const h = combinedVideoPaneHeight(contentH, chromeH)
+      host.style.flex = `0 0 ${h}px`
+      host.style.minHeight = '0'
+      host.style.maxHeight = 'none'
+      host.dataset.contentH = String(contentH)
+      host.dataset.chromeH = String(chromeH)
+      host.dataset.panelsOpen = panelsOpen ? '1' : '0'
+      host.dataset.groupHeaderH = String(GROUP_HEADER_H)
+      host.dataset.headerStackH = String(headerH)
+      host.dataset.panelsHdrY = String(panelsHdrY)
+      host.dataset.panelsBodyH = String(panelsBodyH)
+      host.dataset.contentBottomH = String(contentBottomH)
+      host.dataset.packCollapsed = packCollapsedVideo ? '1' : '0'
+      host.dataset.groupHdrs = String(bandLayout.groupHdrs)
+      host.dataset.bottomH = String(bottomH)
+    }
+    apply()
+    if (!editor || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => apply())
+    ro.observe(editor)
+    for (const child of Array.from(editor.children)) ro.observe(child)
+    return () => ro.disconnect()
+  }, [linkAxis, contentH, panelsOpen])
   const stale = a.edited && a.generatedFrom !== recipeHash(project)
 
   if (!(preview?.playing ?? false)) playhead.current = preview?.time ?? playhead.current
@@ -702,9 +901,23 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (!editable) return
     setPanelNote(addPanelNow().message)
   }
-  const inPanelsSummary = (y: number): boolean => !panelsOpen && y >= headerH && y < headerH + GROUP_SUMMARY_H
+  // Collapsed Video drops the summary strip (header-only); keep the hook so pointer/hover paths stay typed.
+  const inPanelsSummary = (_y: number): boolean => false
   const togglePanels = (): void =>
     patchTimelineView({ collapsedGroups: panelsOpen ? [...tv.collapsedGroups, 'panels'] : tv.collapsedGroups.filter((id) => id !== 'panels') })
+  /** Alt+click a section header: expand every group when any is collapsed; otherwise collapse all non-empty groups. */
+  const toggleAllVideoGroups = (): void => {
+    const ids: Array<'panels' | 'music' | 'overlays' | 'text' | 'backgrounds'> = ['panels', 'music', 'overlays', 'text', 'backgrounds']
+    const any = ids.some((id) => tv.collapsedGroups.includes(id))
+    patchTimelineView({ collapsedGroups: any ? [] : [...ids] })
+  }
+  /** Selecting a soundtrack clip expands the Audio (video sound) group if it was folded. */
+  const selectMusicExpand = (id: string | null): void => {
+    selectMusic(id)
+    if (id && tv.collapsedGroups.includes('music')) {
+      patchTimelineView({ collapsedGroups: tv.collapsedGroups.filter((g) => g !== 'music') })
+    }
+  }
   // Bodies of the bottom groups: music/overlays/text rows only when their group is open (a folded one has a summary strip).
   const inMusic = (y: number): boolean => musicOpen && y >= bl(geo().h).music && y < bl(geo().h).ovHdr
   const inTexts = (y: number): boolean => textOpen && bandH > 0 && y >= geo().h - bandH
@@ -728,16 +941,30 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
   /** The "+ Add track" row under the bottom groups (only while an empty group is hidden). */
   const inAddRow = (y: number): boolean => addRowH > 0 && y >= geo().h - addRowH && y < geo().h
-  const addTrackMenu = (at: { x: number; y: number }): void =>
+  const addTrackMenu = (at: { x: number; y: number }): void => {
+    // Music Video with song lanes: the green "+ Add track" must open the same DAW choices as Music
+    // (Audio / MIDI-Instrument / …), not the Library soundtrack picker (which looked like a no-op).
+    const dawItems: MenuItem[] = songLanes
+      ? DAW_ADD_TRACK_CHOICES.map((c) => ({
+          label: c.label,
+          title: c.title,
+          onSelect: () => {
+            const m = readMusic(store.getState().project.music)
+            if (m.status === 'ok') runDawAddTrack(m.section, c.id)
+          }
+        }))
+      : []
     setMenu({
       ...at,
       items: [
         ...(emptyBg ? [{ label: 'Background layer…', title: 'Colour, picture or video behind the panels', onSelect: () => bgGroupMenu(at) }] : []),
-        ...(emptyGroup.music ? [{ label: 'Music track…', title: 'Pick a music file from the Library', onSelect: () => addToGroup('music') }] : []),
+        ...(emptyGroup.music && !songLanes ? [{ label: 'Music track…', title: 'Pick a music file from the Library', onSelect: () => addToGroup('music') }] : []),
+        ...dawItems,
         ...(emptyGroup.overlays ? [{ label: 'Overlay picture or video…', title: 'Adds an overlay layer from a file', onSelect: () => addToGroup('overlays') }] : []),
         ...(emptyGroup.text ? [{ label: 'Title text at the playhead', title: 'Adds a title where the playhead is', onSelect: () => addToGroup('text') }] : [])
       ]
     })
+  }
   /** A group header's button ("+" or menu) sits at the right end of the header column. */
   const inHdrBtn = (x: number): boolean => x > LABEL_W - 22 && x <= LABEL_W
   const toggleGroup = (id: 'music' | 'overlays' | 'text'): void =>
@@ -826,374 +1053,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     thumbQueue.beginFrame()
     stripQueue.beginFrame()
 
-    // Rows
-    c.save()
-    c.beginPath()
-    c.rect(LABEL_W, rowsTop, g.w - LABEL_W, rowsBottom - rowsTop)
-    c.clip()
-    const hatch = c.createPattern(hatchTile(col.danger), 'repeat')
-    c.font = '10px system-ui, sans-serif'
-    c.textBaseline = 'middle'
-    for (let p = firstRow; p <= lastRow; p++) {
-      const r = rowList[p]
-      const y = rowsTop + p * rowH - g.sy
-      c.fillStyle = col.bg
-      c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, rowH - 2)
-      const row = model.rows[r]
-      const merged = row.length * 2 > (t1 - t0) * pps
-      for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
-        const b = row[i]
-        const x = X(b.x0)
-        const w = Math.max(1, (b.x1 - b.x0) * pps - (merged ? 0 : 1))
-        const sel = b.ref !== null && keys.has(b.key)
-        // See-through and hidden panels are drawn dimmed (never fainter than a quarter, so they stay findable).
-        c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity)
-        c.fillStyle = b.item ? kinds[b.item.kind] : '#000' // design-check-allow: missing-media clip body
-        c.fillRect(x, y + 2, w, rowH - 4)
-        if (b.clip.hold > 0 && b.holdAt < b.x1) {
-          c.fillStyle = 'rgba(0,0,0,0.38)' // design-check-allow: hold shade drawn over clip colour
-          c.fillRect(X(b.holdAt), y + 2, Math.max(1, (b.x1 - b.holdAt) * pps - 1), rowH - 4)
-        }
-        if (b.clip.look?.length || b.clip.dynamic) {
-          c.fillStyle = 'rgba(255,255,255,0.55)' // design-check-allow: effect strip drawn over clip colour
-          c.fillRect(x, y + 2, w, 2)
-        }
-        c.globalAlpha = 1
-        if (b.cut) {
-          c.fillStyle = col.danger
-          c.fillRect(X(b.x1) - 2, y + 1, 2, rowH - 2)
-        }
-        if (sel) {
-          c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
-          c.lineWidth = 2
-          c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
-        }
-        if (w > 44 && rowH >= 18) {
-          c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: label ink on clip colour
-          const badge = speedBadge(b.clip)
-          const marks = `${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
-          c.save()
-          c.beginPath()
-          c.rect(x + 3, y, w - 6, rowH)
-          c.clip()
-          c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4, y + rowH / 2)
-          c.restore()
-        }
-      }
-      if (visual) {
-        // Pictures only for the clips in view, at a level of detail that suits their width.
-        for (const op of planRow(row, t0, t1, pps, rowH, tileBudget)) {
-          const b = row[op.index]
-          const item = b.item
-          if (!item || item.missing) continue
-          const img = rowThumb(item.path, requestDraw)
-          if (!img || img === 'locked') continue
-          const x = X(b.x0)
-          const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
-          c.save()
-          c.beginPath()
-          c.rect(Math.max(x, LABEL_W), y + 2, Math.min(x + w, g.w) - Math.max(x, LABEL_W), rowH - 4)
-          c.clip()
-          c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity)
-          // A video or GIF filmstrip shows frames from along its length (time-based) once its strip image is ready.
-          const strip = op.lod === 'strip' && item.naturalDuration && (item.kind === 'video' || item.kind === 'gif') ? stripFor(item.path, item.naturalDuration, requestDraw) : null
-          for (const tx of op.xs) {
-            if (strip) {
-              const k = stripFrame(tx, op.tw, b.x0 * pps, pps, b.clip.in ?? 0, item.naturalDuration!)
-              drawCoverPart(c, strip, (strip.naturalWidth / STRIP_FRAMES) * k, strip.naturalWidth / STRIP_FRAMES, LABEL_W + tx - g.sx, y + 2, op.tw, rowH - 4)
-            } else drawCover(c, img, LABEL_W + tx - g.sx, y + 2, op.tw, rowH - 4)
-          }
-          c.restore()
-          if (b.ref !== null && keys.has(b.key)) {
-            c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
-            c.lineWidth = 2
-            c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
-          }
-        }
-      }
-      for (const s of model.shorts) {
-        if (s.row !== r || s.to < t0 || s.from > t1) continue
-        c.fillStyle = hatch ?? col.danger
-        c.fillRect(X(s.from), y + 2, (s.to - s.from) * pps, rowH - 4)
-      }
-      for (const o of model.overs) {
-        if (o.row !== r || o.at < t0 || o.at > t1 + 1) continue
-        const x = X(o.at)
-        c.fillStyle = col.danger
-        c.beginPath()
-        c.moveTo(x, y + 2)
-        c.lineTo(x - 7, y + 2)
-        c.lineTo(x, y + 9)
-        c.fill()
-        if (o.hidden && rowH >= 18) {
-          c.font = 'bold 9px system-ui, sans-serif'
-          c.textAlign = 'right'
-          c.fillText(`+${o.hidden}`, x - 3, y + rowH - 6)
-          c.textAlign = 'left'
-          c.font = '10px system-ui, sans-serif'
-        }
-      }
-    }
-    // Transitions
-    for (const j of model.joins) {
-      const jp = posOf.get(j.row)
-      if (jp === undefined || jp < firstRow || jp > lastRow || j.to < t0 || j.from > t1) continue
-      const y = rowsTop + jp * rowH - g.sy
-      drawJoin(c, j, X, y, rowH, j.short ? col.danger : '#fff') // design-check-allow: join marker on clip colour
-    }
-    // Scene boundaries
-    c.strokeStyle = col.muted
-    c.lineWidth = 1
-    c.globalAlpha = 0.6
-    for (const s of a.scenes) {
-      if (s.start <= t0 || s.start > t1) continue
-      const x = Math.round(X(s.start)) + 0.5
-      c.beginPath()
-      c.moveTo(x, rowsTop)
-      c.lineTo(x, rowsBottom)
-      c.stroke()
-    }
-    c.globalAlpha = 1
-    // Collapsed scenes: a header over the rows in place of the clips (only those in view are drawn).
-    if (spans.length && panelsOpen) {
-      const sp = spans
-      let lo = 0
-      let hi = sp.length
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1
-        if (sp[mid].to <= t0) lo = mid + 1
-        else hi = mid
-      }
-      const bodyH = Math.min(rowsBottom, rowsTop + shownRows.length * rowH - g.sy) - rowsTop
-      for (let i = lo; i < sp.length && sp[i].from < t1; i++) {
-        const x0 = X(sp[i].from)
-        const w = Math.max(2, (sp[i].to - sp[i].from) * pps - 1)
-        const on = selectedScenes.includes(sp[i].id)
-        c.fillStyle = col.panel
-        c.fillRect(x0, rowsTop, w, bodyH)
-        c.fillStyle = on ? withAlpha(col.accent, 0.3) : col.panel2
-        c.fillRect(x0, rowsTop + 1, w, Math.max(rowH, 18) - 2)
-        c.strokeStyle = on ? col.accent : col.border
-        c.strokeRect(x0 + 0.5, rowsTop + 1.5, w - 1, Math.max(rowH, 18) - 3)
-        if (w > 36) {
-          const sc = a.scenes[sp[i].index]
-          const info = scenes?.[sp[i].index]
-          c.save()
-          c.beginPath()
-          c.rect(Math.max(x0, LABEL_W) + 2, rowsTop, w - 4, Math.max(rowH, 18))
-          c.clip()
-          c.fillStyle = col.text
-          c.fillText("▸ " + collapsedHeader(info?.label ?? "Scene " + (sp[i].index + 1), sc.duration, clipCount(sc)), Math.max(x0, LABEL_W) + 4, rowsTop + Math.max(rowH, 18) / 2)
-          c.restore()
-        }
-      }
-    }
-    // Drag feedback
-    if (d?.kind === 'move' && d.marker) {
-      const y = rowsTop + (posOf.get(d.marker.row) ?? 0) * rowH - g.sy
-      c.fillStyle = d.target ? col.accent : col.danger
-      c.fillRect(X(d.marker.t) - 1.5, y - 1, 3, rowH + 2)
-    }
-    if (d?.kind === 'marquee' && d.moved) {
-      const pa = posOf.get(d.r0) ?? 0
-      const pb = posOf.get(d.r1) ?? 0
-      const ya = rowsTop + Math.min(pa, pb) * rowH - g.sy
-      const yb = rowsTop + (Math.max(pa, pb) + 1) * rowH - g.sy
-      c.fillStyle = withAlpha(col.accent, 0.18)
-      c.strokeStyle = col.accent
-      const xa = X(Math.min(d.t0, d.t1))
-      const xb = X(Math.max(d.t0, d.t1))
-      c.fillRect(xa, ya, xb - xa, yb - ya)
-      c.strokeRect(xa + 0.5, ya + 0.5, xb - xa - 1, yb - ya - 1)
-    }
-    if ((d?.kind === 'trim' || ((d?.kind === 'text' || d?.kind === 'bgshift' || d?.kind === 'stretch' || d?.kind === 'layer') && d.moved)) && d.snapAt !== null) {
-      c.strokeStyle = col.accent
-      c.setLineDash([3, 3])
-      c.beginPath()
-      c.moveTo(Math.round(X(d.snapAt)) + 0.5, rowsTop)
-      c.lineTo(Math.round(X(d.snapAt)) + 0.5, rowsBottom)
-      c.stroke()
-      c.setLineDash([])
-    }
-    c.restore()
+    drawTimelinePanelRows(
+      c, g, col, kinds, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowList, rowH, model, t0, t1, X, pps, visual, keys, d, tileBudget, requestDraw, posOf, spans, panelsOpen, shownRows, selectedScenes, a, scenes, headerH
+    )
 
-    // Labels column
-    c.fillStyle = col.panel
-    c.fillRect(0, 0, LABEL_W, g.h)
-    c.fillStyle = col.muted
-    c.font = '11px system-ui, sans-serif'
-    c.textBaseline = 'middle'
-    c.save()
-    c.beginPath()
-    c.rect(0, rowsTop, LABEL_W, rowsBottom - rowsTop)
-    c.clip()
-    for (let p = firstRow; p <= lastRow; p++) {
-      const r = rowList[p]
-      const y = rowsTop + p * rowH - g.sy
-      const mark = model.mirrors.has(r) ? ' =' : ''
-      const real = panelLabel(r, project.panels[r])
-      const full = `${linkAxis ? combinedPanelName(r, project.panels[r]?.name, real) : real}${mark}`
-      // "Panel 3 - Name" whenever the column has room; the short "P3 - Name" only when it does not.
-      const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
-      const hdr = headerCtl(r)
-      const nameW = LABEL_W - 10 - (hdr.btns ? 2 * HDR_BTN_W + 6 : 0)
-      const cfgR = project.panels[r]
-      c.fillText(fitText(c, text, nameW), 6 + TRACK_BAND_W, y + rowH / (hdr.sub ? 3 : 2))
-      if (hdr.sub) {
-        c.font = '9px system-ui, sans-serif'
-        c.fillText(fitText(c, hdr.sub, nameW), 6 + TRACK_BAND_W, y + (rowH * 2) / 3)
-        c.font = '11px system-ui, sans-serif'
-      }
-      if (hdr.btns) {
-        // M / S use the panel's existing sound state (same as the Mixer); drawn only when the column is wide enough.
-        const by = y + rowH / 2 - HDR_BTN_H / 2
-        const on = [!!cfgR?.mute, !!cfgR?.solo]
-        ;['M', 'S'].forEach((ch, k) => {
-          const bx = LABEL_W - 4 - (2 - k) * HDR_BTN_W - (1 - k) * 2
-          c.fillStyle = on[k] ? col.accent : col.panel2
-          c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
-          c.fillStyle = on[k] ? col.bg : col.muted
-          c.textAlign = 'center'
-          c.fillText(ch, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
-          c.textAlign = 'left'
-        })
-        c.fillStyle = col.muted
-      }
-      // Track colour band, same width and palette as the Music arrangement headers.
-      c.fillStyle = v(trackSlotVar(p), '#888') // design-check-allow: theme variable fallback
-      c.fillRect(0, y + 1, TRACK_BAND_W, rowH - 2)
-      c.fillStyle = col.muted
-    }
-    c.restore()
+    drawTimelinePanelLabels(c, g, col, v, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowList, rowH, model, project, headerCtl)
 
-    // Ruler
-    c.fillStyle = col.panel
-    c.fillRect(LABEL_W, 0, g.w - LABEL_W, headerH)
-    const step = tickStepFor(pps)
-    c.fillStyle = col.muted
-    c.strokeStyle = col.border
-    c.font = '10px ui-monospace, Consolas, system-ui, sans-serif'
-    // Ruler baseline, minor ticks (quarter steps, when they are at least 6 px apart) and tall major ticks with the label beside them.
-    if (rulerH > 0) {
-      c.beginPath()
-      c.moveTo(LABEL_W, rulerH - 0.5)
-      c.lineTo(g.w, rulerH - 0.5)
-      c.stroke()
-    }
-    const minor = step / 4
-    if (rulerH > 0 && minor * pps >= 6) {
-      c.beginPath()
-      for (let t = Math.floor(t0 / minor) * minor; t <= t1 + minor; t += minor) {
-        const x = Math.round(X(t)) + 0.5
-        if (x < LABEL_W - 1) continue
-        c.moveTo(x, rulerH - 3)
-        c.lineTo(x, rulerH)
-      }
-      c.stroke()
-    }
-    for (let t = Math.floor(t0 / step) * step; rulerH > 0 && t <= t1 + step; t += step) {
-      const x = Math.round(X(t)) + 0.5
-      if (x < LABEL_W - 1) continue
-      c.beginPath()
-      c.moveTo(x, secH + 3)
-      c.lineTo(x, rulerH)
-      c.stroke()
-      c.fillText(tickLabel(t, step), x + 4, secH + RULER_H / 2)
-    }
-    // Section strip: one band per named range marker (Intro / Road / Coast), name inside when it fits.
-    if (secH) {
-      c.font = '9px system-ui, sans-serif'
-      for (const s of sections) {
-        if (s.to < t0 || s.from > t1) continue
-        const x0 = Math.max(LABEL_W, X(s.from))
-        const x1 = Math.min(g.w, X(s.to))
-        if (x1 <= x0) continue
-        c.globalAlpha = 0.55
-        c.fillStyle = s.color
-        c.fillRect(x0, 1, Math.max(1, x1 - x0 - 1), secH - 2)
-        c.globalAlpha = 1
-        c.fillStyle = readableInk(s.color)
-        c.save()
-        c.beginPath()
-        c.rect(x0, 0, x1 - x0, secH)
-        c.clip()
-        c.fillText(s.name, x0 + 4, secH / 2)
-        c.restore()
-      }
-      c.font = '10px system-ui, sans-serif'
-      c.fillStyle = col.muted
-    }
-    // Markers (K10): a flag on the ruler (a bar for a range) and a thin line down the picture rows; the dragged one follows the pointer.
-    c.save()
-    c.beginPath()
-    c.rect(LABEL_W, 0, g.w - LABEL_W, headerH)
-    c.clip()
-    // The shared <MarkerPin> overlay draws resting markers; the canvas draws range bars and the marker being dragged.
-    mkLayer.current?.classList.toggle('mk-dragging', d?.kind === 'marker' && d.moved === true)
-    for (const m of a.markers ?? []) {
-      const dragged = d?.kind === 'marker' && d.id === m.id && d.moved
-      const mt = dragged ? d.to : m.t
-      const me = m.end !== undefined ? m.end + (mt - m.t) : undefined
-      if ((me ?? mt) < t0 || mt > t1) continue
-      const x = X(mt)
-      c.fillStyle = m.color
-      if (me !== undefined) {
-        c.globalAlpha = 0.45
-        c.fillRect(x, rulerH - 4, Math.max(2, (me - mt) * pps), 4)
-        c.globalAlpha = 1
-      }
-      if (!dragged) continue
-      c.beginPath()
-      c.moveTo(x - 4, rulerH - 9)
-      c.lineTo(x + 4, rulerH - 9)
-      c.lineTo(x, rulerH)
-      c.closePath()
-      c.fill()
-      c.globalAlpha = dragged ? 0.9 : 0.35
-      c.fillRect(Math.round(x) - 0.5, rulerH, 1, g.h - rulerH)
-      c.globalAlpha = 1
-      if (m.name && pps * 1 > 40) {
-        c.font = '9px system-ui, sans-serif'
-        const w = Math.min(90, c.measureText(m.name).width + 4)
-        c.fillStyle = col.panel
-        c.fillRect(x + 5, secH + 1, w, 9)
-        c.fillStyle = m.color
-        c.fillText(fitText(c, m.name, 86), x + 7, secH + 6)
-        c.font = '10px system-ui, sans-serif'
-      }
-    }
-    c.restore()
-    // Scene row
-    if (showScenes) {
-      const y = rulerH
-      for (let i = 0; i < a.scenes.length; i++) {
-        const s = a.scenes[i]
-        if (s.start + s.duration < t0 || s.start > t1) continue
-        const x = X(s.start)
-        const w = Math.max(1, s.duration * pps - 1)
-        const on = selectedScenes.includes(s.id)
-        c.fillStyle = on ? withAlpha(col.accent, 0.35) : col.panel2
-        c.fillRect(x, y + 1, w, SCENE_H - 2)
-        c.strokeStyle = on ? col.accent : col.border
-        c.strokeRect(x + 0.5, y + 1.5, w - 1, SCENE_H - 3)
-        if (w > 30) {
-          c.save()
-          c.beginPath()
-          c.rect(x + 2, y, w - 4, SCENE_H)
-          c.clip()
-          c.fillStyle = col.text
-          const info = scenes?.[i]
-          c.fillText((collapsedIds.has(s.id) ? '▸ ' : '') + (info ? `${info.label} · ${info.layout}` : `Scene ${i + 1}`), x + 4, y + SCENE_H / 2)
-          c.restore()
-        }
-      }
-      c.save()
-      c.beginPath()
-      c.rect(LABEL_W, y, g.w - LABEL_W, SCENE_H)
-      c.clip()
-      for (const j of model.joins) if (j.row === -1 && j.to >= t0 && j.from <= t1) drawJoin(c, j, X, y, SCENE_H, j.short ? col.danger : col.accent)
-      c.restore()
-    }
+    drawTimelineRulerBands(c, g, col, LABEL_W, headerH, rulerH, secH, pps, t0, t1, X, sections, mkLayer.current ?? undefined, d, a, showScenes, selectedScenes, scenes, collapsedIds, model, roll)
     drawBackgrounds(c, g, X, t0, t1, col, kinds)
     c.fillStyle = col.panel
     c.fillRect(0, 0, LABEL_W, headerH)
@@ -1205,7 +1071,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.fillRect(0, bgHdrY, LABEL_W, GROUP_HEADER_H - 1)
       c.fillStyle = col.text
       c.textBaseline = 'middle'
-      c.fillText(`${bgOpen ? '▾' : '▸'} Backgrounds (${bgList.length})`, 4, bgHdrY + GROUP_HEADER_H / 2)
+      c.fillText(`${bgOpen ? '▾' : '▸'} Other · ${bgList.length}`, 4, bgHdrY + GROUP_HEADER_H / 2)
       if (editable) {
         c.textAlign = 'right'
         c.fillText('⋯', LABEL_W - 8, bgHdrY + GROUP_HEADER_H / 2)
@@ -1254,13 +1120,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         c.restore()
       }
     }
-    // Panels group header, and its folded summary (merged time spans where any shown panel has a clip).
+    // Panels (Video) group header only when folded — no clip-summary band under the line (matches Music collapsed height).
     c.fillStyle = col.panel2
     c.fillRect(0, panelsHdrY, LABEL_W, GROUP_HEADER_H - 1)
     c.fillStyle = col.text
-    c.font = '10px system-ui, sans-serif'
+    c.font = '600 11px system-ui, sans-serif'
     c.textBaseline = 'middle'
-    c.fillText(`${panelsOpen ? '▾' : '▸'} Panels (${model.rowCount})`, 4, panelsHdrY + GROUP_HEADER_H / 2)
+    c.fillText(`${panelsOpen ? '▾' : '▸'}  Video · ${model.rowCount}`, 5, panelsHdrY + GROUP_HEADER_H / 2)
     if (editable) {
       c.globalAlpha = addPanelState.enabled ? 1 : 0.35
       c.textAlign = 'right'
@@ -1268,34 +1134,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.textAlign = 'left'
       c.globalAlpha = 1
     }
-    if (!panelsOpen) {
-      const sy = headerH
-      c.fillStyle = col.bg
-      c.fillRect(LABEL_W, sy, g.w - LABEL_W, GROUP_SUMMARY_H)
-      c.fillStyle = col.accent
-      for (const s of panelSpans) {
-        if (s.to < t0 || s.from > t1) continue
-        const x0 = Math.max(LABEL_W, X(s.from))
-        c.fillRect(x0, sy + 2, Math.max(1, Math.min(g.w, X(s.to)) - x0), GROUP_SUMMARY_H - 4)
-      }
-    }
 
     // Bottom groups: headers (arrow, name, count, "+") and, when folded, a summary strip of the time they occupy.
     const L = bl(g.h)
-    const groupHdr = (y: number, open: boolean, label: string, count: number): void => {
-      if (count === 0) return // empty groups are not drawn: the "+ Add track" row adds to them
-      c.fillStyle = col.panel2
-      c.fillRect(0, y, LABEL_W, GROUP_HEADER_H - 1)
-      c.fillStyle = col.text
-      c.font = '10px system-ui, sans-serif'
-      c.textBaseline = 'middle'
-      c.fillText(`${open ? '▾' : '▸'} ${linkAxis ? combinedGroupName(label) : label} (${count})`, 4, y + GROUP_HEADER_H / 2)
-      if (editable) {
-        c.textAlign = 'right'
-        c.fillText('+', LABEL_W - 8, y + GROUP_HEADER_H / 2)
-        c.textAlign = 'left'
-      }
-    }
     if (addRowH) {
       const ay = g.h - addRowH
       c.fillStyle = col.bg
@@ -1307,132 +1148,16 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       c.textBaseline = 'middle'
       c.fillText('+ Add track', 6, ay + addRowH / 2)
     }
-    const groupSummary = (y: number, h: number, sp: { from: number; to: number }[]): void => {
-      c.fillStyle = col.bg
-      c.fillRect(LABEL_W, y, g.w - LABEL_W, h)
-      c.fillStyle = col.accent
-      for (const s of mergeSpans(sp)) {
-        if (s.to < t0 || s.from > t1) continue
-        const x0 = Math.max(LABEL_W, X(s.from))
-        c.fillRect(x0, y + 2, Math.max(1, Math.min(g.w, X(s.to)) - x0), h - 4)
-      }
-    }
-    groupHdr(L.musicHdr, musicOpen, 'Music', music.length)
-    groupHdr(L.ovHdr, ovOpen, 'Overlays', ovRows.length)
-    groupHdr(L.textHdr, textOpen, 'Text', (a.texts ?? []).length)
-    if (!musicOpen && !emptyGroup.music) groupSummary(L.music, GROUP_SUMMARY_H, music.map((m) => ({ from: m.start, to: m.start + m.clip.duration })))
-    if (!ovOpen && ovH) groupSummary(L.ov, ovH, ovRows.flatMap((r) => (r.span ? [{ from: r.span.f0 / fps, to: r.span.f1 / fps }] : [])))
+    timelineCanvasGroupHdr(c, col, LABEL_W, editable, linkAxis, L.musicHdr, musicOpen, 'Audio (video sound)', music.length)
+    timelineCanvasGroupHdr(c, col, LABEL_W, editable, linkAxis, L.ovHdr, ovOpen, 'Overlays', ovRows.length)
+    timelineCanvasGroupHdr(c, col, LABEL_W, editable, linkAxis, L.textHdr, textOpen, 'Titles / Text', (a.texts ?? []).length)
+    if (!musicOpen && !emptyGroup.music) timelineCanvasGroupSummary(c, col, LABEL_W, g, X, t0, t1, L.music, GROUP_SUMMARY_H, music.map((m) => ({ from: m.start, to: m.start + m.clip.duration })))
+    if (!ovOpen && ovH) timelineCanvasGroupSummary(c, col, LABEL_W, g, X, t0, t1, L.ov, ovH, ovRows.flatMap((r) => (r.span ? [{ from: r.span.f0 / fps, to: r.span.f1 / fps }] : [])))
     if (!textOpen && bandH)
-      groupSummary(L.text, bandH, textRows.flatMap((r) => (r.sub ? [] : r.shows.filter((s) => !s.skipped).map((s) => ({ from: s.f0 / fps, to: s.f1 / fps })))))
+      timelineCanvasGroupSummary(c, col, LABEL_W, g, X, t0, t1, L.text, bandH, textRows.flatMap((r) => (r.sub ? [] : r.shows.filter((s) => !s.skipped).map((s) => ({ from: s.f0 / fps, to: s.f1 / fps })))))
 
-    // Music
     const my = L.music
-    if (musicOpen && !emptyGroup.music) {
-    c.fillStyle = col.panel
-    c.fillRect(0, my, g.w, MUSIC_H)
-    // Track header: colour band, name, sub-label and M/S (the Mixer's music mute and solo).
-    const mixM = project.render.audioMix
-    const mBtns = editable && LABEL_W >= 120
-    const mNameW = LABEL_W - 10 - (mBtns ? 2 * HDR_BTN_W + 6 : 0)
-    c.fillStyle = col.audio
-    c.fillRect(0, my + 1, TRACK_BAND_W, MUSIC_H - 2)
-    c.fillStyle = col.muted
-    c.font = '11px system-ui, sans-serif'
-    c.fillText('Music', 6 + TRACK_BAND_W, my + MUSIC_H / 3)
-    c.font = '9px system-ui, sans-serif'
-    c.fillText(fitText(c, music.length ? `${music.length} track${music.length === 1 ? '' : 's'}` : 'No music', mNameW), 6 + TRACK_BAND_W, my + (MUSIC_H * 2) / 3 + 1)
-    c.font = '10px system-ui, sans-serif'
-    if (mBtns) {
-      const by = my + MUSIC_H / 2 - HDR_BTN_H / 2
-      const on = [!!mixM?.musicMute, !!mixM?.musicSolo]
-      ;['M', 'S'].forEach((ch, k) => {
-        const bx = LABEL_W - 4 - (2 - k) * HDR_BTN_W - (1 - k) * 2
-        c.fillStyle = on[k] ? col.accent : col.panel2
-        c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
-        c.fillStyle = on[k] ? col.bg : col.muted
-        c.textAlign = 'center'
-        c.fillText(ch, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
-        c.textAlign = 'left'
-      })
-      c.fillStyle = col.muted
-    }
-    c.save()
-    c.beginPath()
-    c.rect(LABEL_W, my, g.w - LABEL_W, MUSIC_H)
-    c.clip()
-    c.fillStyle = col.bg
-    c.fillRect(LABEL_W, my + 1, g.w - LABEL_W, MUSIC_H - 2)
-    const top = my + 3
-    const bh = MUSIC_H - 6
-    const muted = !!project.render.audioMix?.musicMute
-    music.forEach((m, i) => {
-      const s = m.start
-      const e = s + m.clip.duration
-      if (e < t0 || s > t1) return
-      const x = X(s)
-      const w = Math.max(1, m.clip.duration * pps - 1)
-      const sel = musicSel === m.clip.id
-      const track = project.audio.find((tr) => tr.id === m.clip.sourceId)
-      c.globalAlpha = clipFillAlpha(sel, muted)
-      c.fillStyle = col.audio
-      c.fillRect(x, top, w, bh)
-      c.globalAlpha = muted ? 0.4 : 0.95
-      const wave = track ? peaksFor(track.path, requestDraw) : null
-      if (wave) {
-        const from = Math.max(Math.floor(x), LABEL_W)
-        const to = Math.min(Math.ceil(x + w), g.w)
-        const per = 100 / pps
-        const mid = top + bh / 2
-        for (let px = from; px < to; px++) {
-          const tt = m.clip.in + (px - x) / pps
-          const i0 = Math.max(0, Math.floor(tt * 100))
-          const i1 = Math.min(wave.length, Math.max(i0 + 1, Math.floor(tt * 100 + per)))
-          const stride = Math.max(1, Math.floor((i1 - i0) / 64))
-          let peak = 0
-          for (let k = i0; k < i1; k += stride) if (wave[k] > peak) peak = wave[k]
-          const hh = Math.max(0.5, (peak / 255) * (bh / 2 - 1))
-          c.fillRect(px, mid - hh, 1, hh * 2)
-        }
-      }
-      c.globalAlpha = 1
-      const fadeIn = Math.max(m.clip.fadeIn ?? 0, m.crossfade)
-      const fadeOut = Math.max(m.clip.fadeOut ?? 0, music[i + 1]?.crossfade ?? 0)
-      c.strokeStyle = '#fff' // design-check-allow: fade line on clip colour
-      c.lineWidth = 1
-      c.beginPath()
-      c.moveTo(x, fadeIn > 0 ? top + bh : top)
-      c.lineTo(X(s + fadeIn), top)
-      c.lineTo(X(e - fadeOut), top)
-      c.lineTo(X(e), fadeOut > 0 ? top + bh : top)
-      c.stroke()
-      if (m.crossfade > 0) {
-        c.fillStyle = 'rgba(255,255,255,0.12)' // design-check-allow: crossfade shade on clip colour
-        c.fillRect(x, top, m.crossfade * pps, bh)
-      }
-      if (sel) {
-        c.strokeStyle = col.accent
-        c.lineWidth = 2
-        c.strokeRect(x + 1, top, Math.max(1, w - 2), bh)
-      }
-      if (w > 40) {
-        c.save()
-        c.beginPath()
-        c.rect(x + 2, my, w - 4, MUSIC_H)
-        c.clip()
-        c.fillStyle = col.text
-        c.fillText(`${muted ? '🔇 ' : ''}${track ? displayTitle(track, m.clip) : 'Missing track'}`, x + 4, my + 9)
-        c.restore()
-      }
-    })
-    const end = a.duration
-    if (end > 0 && musicEnd > end) {
-      c.fillStyle = 'rgba(0,0,0,0.5)' // design-check-allow: shade over music past the end
-      c.fillRect(X(end), my + 1, (musicEnd - end) * pps, MUSIC_H - 2)
-      c.fillStyle = col.danger
-      c.fillRect(X(end) - 1, my + 1, 2, MUSIC_H - 2)
-    }
-    c.restore()
-    }
+    if (musicOpen && !emptyGroup.music) drawTimelineMusicOpen(c, g, col, LABEL_W, my, editable, music, project, t0, t1, X, pps, musicSel, requestDraw, a, musicEnd, fps)
 
     if (ovH && ovOpen) drawOverlays(c, g, X, t0, t1, col)
     if (bandH && textOpen) drawTexts(c, g, X, t0, t1, col, hatchTile(col.danger))
@@ -2730,178 +2455,79 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const { x, y } = local(e)
     if (x > el.clientWidth || y > el.clientHeight) return
     el.focus()
-    if (inAddRow(y)) {
-      if (editable && x <= LABEL_W) addTrackMenu({ x: e.clientX, y: e.clientY - 8 })
-      return
-    }
-    const bg = bottomGroupAt(y)
-    if (bg) {
-      if (inBottomHeader(y)) {
-        if (editable && inHdrBtn(x)) addToGroup(bg)
-        else toggleGroup(bg)
-      } else if (x > LABEL_W) {
-        // A folded group's summary strip: seek, like the Panels summary.
-        drag.current = { kind: 'scrub' }
-        el.setPointerCapture(e.pointerId)
-        seek(timeAt(x))
-      }
-      return
-    }
-    if (inTexts(y)) return textPointerDown(e, x, y)
-    textFocus.current = false
-    if (inOverlays(y)) return ovPointerDown(e, x, y)
-    if (inMusic(y) && x < LABEL_W && editable && LABEL_W >= 120) {
-      const k = headerBtnAt(x)
-      const mix = project.render.audioMix
-      if (k === 0) editMix(mix?.musicMute ? 'Unmute the music' : 'Mute the music', { musicMute: !mix?.musicMute })
-      else if (k === 1) editMix(mix?.musicSolo ? 'Unsolo the music' : 'Solo the music', { musicSolo: !mix?.musicSolo })
-      return
-    }
-    if (inMusic(y) && x > LABEL_W && editable) {
-      const hit = musicAt(x)
-      if (hit) {
-        el.setPointerCapture(e.pointerId)
-        selectMusic(hit.m.clip.id)
-        clearSelection()
-        if (hit.edge) {
-          holdLength.current = duration
-          drag.current = { kind: 'mtrim', id: `${++dragIds}`, clip: hit.m.clip.id, edge: hit.edge, original: music.map((m) => m.clip), t0: hit.edge === 'start' ? hit.m.start : hit.m.start + hit.m.clip.duration }
-          return
-        }
-        drag.current = { kind: 'scrub' }
-        seek(timeAt(x))
-        return
-      }
-      selectMusic(null)
-    }
-    if (y < rulerH && x > LABEL_W) {
-      const mk = markerAt(x)
-      if (mk) {
-        el.setPointerCapture(e.pointerId)
-        drag.current = { kind: 'marker', id: mk.id, from: mk.t, to: mk.t, x, moved: false }
-        return
-      }
-    }
-    if (y < rulerH || (inMusic(y) && x > LABEL_W)) {
-      drag.current = { kind: 'scrub' }
-      el.setPointerCapture(e.pointerId)
-      seek(timeAt(x))
-      return
-    }
-    if (inBg(y)) return bgPointerDown(e, x, y)
-    if (inBgHdr(y)) {
-      if (editable && inHdrBtn(x)) bgGroupMenu({ x: e.clientX - 150, y: e.clientY + 8 })
-      else toggleBgGroup()
-      return
-    }
-    if (inPanelsHdr(y)) {
-      if (editable && inHdrBtn(x)) addPanelFromTimeline()
-      else togglePanels()
-      return
-    }
-    if (inPanelsSummary(y) && x > LABEL_W) {
-      drag.current = { kind: 'scrub' }
-      el.setPointerCapture(e.pointerId)
-      seek(timeAt(x))
-      return
-    }
-    if (showScenes && y < bgHdrY) {
-      if (x < LABEL_W) {
-        if (editable) setRoll((v) => !v)
-        return
-      }
-      const t = timeAt(x)
-      const into = joinNear(x, y, -1)?.scene
-      const s = into ? a.scenes.find((sc) => sc.id === into) : a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
-      const add = e.ctrlKey || e.metaKey || e.shiftKey
-      const click = (): void => {
-        if (!s || !onSelectScenes) return
-        const on = selectedScenes.includes(s.id)
-        onSelectScenes(add ? (on ? selectedScenes.filter((id) => id !== s.id) : [...selectedScenes, s.id]) : on && selectedScenes.length === 1 ? [] : [s.id])
-      }
-      const edge = editable ? sceneEdgeAt(x) : null
-      if (edge && !stretchLocked(edge)) {
-        el.setPointerCapture(e.pointerId)
-        holdLength.current = duration
-        // The scale holds during the drag (a longer montage would refit and move the edge away from the pointer).
-        drag.current = { kind: 'stretch', start: startStretch(`${++dragIds}`), scene: edge.id, x, moved: false, snapAt: null, click, zoom }
-        setZoom(pps)
-        return
-      }
-      click()
-      return
-    }
-    if (x < LABEL_W) {
-      const lr = rowAt(y)
-      const k = lr >= 0 && headerCtl(lr).btns ? headerBtnAt(x) : -1
-      if (k >= 0) {
-        const cfg = project.panels[lr]
-        if (k === 0) editPanelSound(lr, { mute: !cfg?.mute || undefined }, `${cfg?.mute ? 'Unmute' : 'Mute'} panel ${lr + 1}`)
-        else editPanelSound(lr, { solo: !cfg?.solo || undefined }, `${cfg?.solo ? 'Unsolo' : 'Solo'} panel ${lr + 1}`)
-      }
-      return
-    }
-    const r = rowAt(y)
-    if (r < 0) return
-    selectMusic(null)
-    const t = timeAt(x)
-    const hiddenIn = spanAt(spansRef.current, t)
-    if (hiddenIn) {
-      // A collapsed scene: a click selects the scene and moves the playhead; its clips are not touched.
-      el.setPointerCapture(e.pointerId)
-      clearSelection()
-      if (onSelectScenes) {
-        const add = e.ctrlKey || e.metaKey || e.shiftKey
-        const on = selectedScenes.includes(hiddenIn.id)
-        onSelectScenes(add ? (on ? selectedScenes.filter((id) => id !== hiddenIn.id) : [...selectedScenes, hiddenIn.id]) : [hiddenIn.id])
-      }
-      seek(t)
-      drag.current = { kind: 'scrub' }
-      return
-    }
-    const b = blockAt(model.rows[r], t)
-    if (blade && editable && b?.ref) {
-      // Blade tool: a click splits the clip under the pointer at that time (one undo step); the tool stays on.
-      if (!splitAt(t, b.ref)) setPanelNote('The blade needs a spot inside the clip, not at its very edge')
-      e.preventDefault()
-      return
-    }
-    el.setPointerCapture(e.pointerId)
-    if (b && editable && b.ref) {
-      const nearStart = Math.abs(xOf(b.x0) - x) <= EDGE_PX && !b.early
-      const nearEnd = Math.abs(xOf(b.x1) - x) <= EDGE_PX && !b.cut
-      if (nearStart || nearEnd) {
-        const original = locate(store.getState().project.arrangement, b.ref)?.clip
-        if (original) {
-          if (!getSelection().keys.has(b.key)) setSelection([b.key], b.key)
-          holdLength.current = duration
-          // At a transition, a click without dragging selects the boundary instead.
-          const join = joinNear(x, y, r)?.select
-          drag.current = { kind: 'trim', id: `${++dragIds}`, block: b, edge: nearEnd ? 'end' : 'start', original: { ...original }, snapAt: null, x, join }
-          return
-        }
-      }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        // Alt+drag on a clip body slips it: same place and length, the source window moves (one undo step).
-        const original = locate(store.getState().project.arrangement, b.ref)?.clip
-        if (original) {
-          if (!getSelection().keys.has(b.key)) setSelection([b.key], b.key)
-          drag.current = { kind: 'slip', id: `${++dragIds}`, block: b, original: { ...original }, x, moved: false }
-          return
-        }
-      }
-      drag.current = { kind: 'press', block: b, x, y, ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey }
-      if (!getSelection().keys.has(b.key) && !e.shiftKey && !e.ctrlKey) setSelection([b.key], b.key)
-      return
-    }
-    if (b && !editable) {
-      seek(t)
-      drag.current = { kind: 'scrub' }
-      return
-    }
-    if (!editable) return
-    const add = e.ctrlKey || e.metaKey || e.shiftKey
-    drag.current = { kind: 'marquee', t0: t, r0: r, t1: t, r1: r, base: add ? new Set(getSelection().keys) : new Set(), x, y, moved: false }
+    handleTimelinePointerDown(
+      {
+        editable,
+        LABEL_W,
+        showScenes,
+        bgHdrY,
+        blade,
+        roll,
+        zoom,
+        pps,
+        duration,
+        a,
+        model,
+        spans: spansRef.current,
+        music,
+        selectedScenes,
+        onSelectScenes,
+        inAddRow,
+        bottomGroupAt,
+        inBottomHeader,
+        inHdrBtn,
+        inTexts,
+        inOverlays,
+        inMusic,
+        inBg,
+        inBgHdr,
+        inPanelsHdr,
+        inPanelsSummary,
+        rulerH,
+        rowAt,
+        timeAt,
+        xOf,
+        joinNear,
+        markerAt,
+        musicAt,
+        sceneEdgeAt,
+        headerCtl,
+        headerBtnAt,
+        blockAt,
+        textPointerDown,
+        ovPointerDown,
+        bgPointerDown,
+        addTrackMenu,
+        addToGroup,
+        toggleGroup,
+        toggleBgGroup,
+        togglePanels,
+        toggleAllVideoGroups,
+        addPanelFromTimeline,
+        bgGroupMenu,
+        editMix,
+        editPanelSound,
+        project,
+        seek,
+        selectMusic: selectMusicExpand,
+        clearSelection,
+        setSelection,
+        getSelection,
+        splitAt,
+        setPanelNote,
+        startStretch,
+        setZoom,
+        setRoll,
+        holdLength,
+        drag,
+        textFocus,
+        nextDragId: () => `${++dragIds}`
+      },
+      e,
+      el,
+      x,
+      y
+    )
   }
 
   /** Double-click on a clip: select it and put the playhead (and the preview) at its start. */
@@ -2984,109 +2610,48 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
 
   const hover = (x: number, y: number): void => {
     const el = scroller.current!
-    let cursor = 'default'
-    let tip = ''
-    const r = rowAt(y)
-    const join = x > LABEL_W ? joinNear(x, y, r) : null
-    if (y < rulerH) {
-      const mk = x > LABEL_W ? markerAt(x) : null
-      cursor = mk ? 'grab' : 'col-resize'
-      tip = mk ? `Marker${mk.name ? ` “${mk.name}”` : ''} at ${markerTime(mk.t)}${mk.note ? ` · ${mk.note}` : ''}. Click to jump${editable ? ', drag to move, right-click to edit' : ''}.` : 'Click or drag to move the playhead'
-    } else if (linkAxis && x <= LABEL_W && inBottomHeader(y)) {
-      // Combined shows "Titles / Captions" for the Text group; the tooltip keeps the real group name.
-      const g = bottomGroupAt(y)
-      cursor = 'pointer'
-      tip = g === 'text' ? 'Text group (shown as Titles / Captions in Combined). Click to fold or unfold it.' : g === 'overlays' ? 'Overlays group. Click to fold or unfold it.' : 'Music group. Click to fold or unfold it.'
-    } else if (inTexts(y)) {
-      ;({ cursor, tip } = textHover(x, y))
-    } else if (inOverlays(y)) {
-      ;({ cursor, tip } = ovHover(x, y))
-    } else if (inBg(y)) {
-      ;({ cursor, tip } = bgHover(x, y))
-    } else if (inBgHdr(y)) {
-      cursor = 'pointer'
-      tip = `Backgrounds: the layers behind the panels, top layer first. Click to ${bgOpen ? 'fold them into one strip' : 'unfold them'} (view only)${editable ? ' · ⋯ adds layers, expands, resets' : ''}.`
-    } else if (inPanelsHdr(y)) {
-      cursor = 'pointer'
-      tip = `Panels: the picture tracks. Click to ${panelsOpen ? 'fold them into a summary' : 'unfold them'} (view only; the export does not change).`
-    } else if (inPanelsSummary(y) && x > LABEL_W) {
-      cursor = 'col-resize'
-      tip = 'Folded panels: the coloured spans show where any panel has a clip. Click to move the playhead.'
-    } else if (inMusic(y) && x < LABEL_W) {
-      const mix = project.render.audioMix
-      const k = editable && LABEL_W >= 120 ? headerBtnAt(x) : -1
-      cursor = k >= 0 ? 'pointer' : 'default'
-      if (k === 0) tip = mix?.musicMute ? 'Muted: click to unmute the music (same as the Mixer).' : 'Mute the music (same as the Mixer).'
-      else if (k === 1) tip = mix?.musicSolo ? 'Soloed: click to unsolo the music.' : 'Solo the music: only soloed tracks are heard (same as the Mixer).'
-      else tip = 'Music: the soundtrack under the montage.'
-    } else if (inMusic(y) && x > LABEL_W) {
-      const hit = musicAt(x)
-      const track = hit && project.audio.find((t) => t.id === hit.m.clip.sourceId)
-      cursor = editable && hit?.edge ? 'ew-resize' : 'col-resize'
-      tip = hit
-        ? [
-            track ? titleTip(track, hit.m.clip) : 'Missing track',
-            `${formatTime(hit.m.start)} · ${hit.m.clip.duration.toFixed(2)}s from ${formatTime(hit.m.clip.in)} in the track`,
-            hit.m.crossfade > 0 ? `Crossfades in over ${hit.m.crossfade.toFixed(2)}s` : '',
-            editable ? 'Click to select · drag an edge to trim · S splits · Delete removes · right-click to rename' : 'Right-click to rename'
-          ]
-            .filter(Boolean)
-            .join('\n')
-        : 'Click or drag to move the playhead'
-    } else if (showScenes && y < bgHdrY && x < LABEL_W) {
-      cursor = editable ? 'pointer' : 'default'
-      tip = editable
-        ? `Dragging a scene's end ${roll ? 'rolls: the next scene gets shorter or longer, nothing else moves' : 'ripples: everything after it moves'}. Click to switch to ${roll ? 'ripple' : 'roll'}; hold Alt while dragging for ${roll ? 'ripple' : 'roll'}.`
-        : 'Scenes'
-    } else if (showScenes && y < bgHdrY && editable && sceneEdgeAt(x)) {
-      const s = sceneEdgeAt(x)!
-      cursor = stretchLocked(s) ? 'not-allowed' : 'ew-resize'
-      tip = stretchLocked(s)
-        ? 'This scene belongs to the app and keeps its length.'
-        : `Drag to make this scene longer or shorter (${roll ? 'roll: the next scene gives up or takes the time' : 'ripple: later scenes, texts and overlays move; music stays'}; Alt: ${roll ? 'ripple' : 'roll'}). When it gets longer, clips cut off at its end show again, then: ${STRETCH_FILLS.find((f) => f.value === stretchFillOf(a))!.label.toLowerCase()} (right-click to change).`
-    } else if (r >= 0 && x <= LABEL_W) {
-      const cfg = project.panels[r]
-      const k = headerCtl(r).btns ? headerBtnAt(x) : -1
-      cursor = editable ? 'pointer' : 'default'
-      if (k === 0) tip = cfg?.mute ? 'Muted: click to unmute this panel’s sound (same as the Mixer).' : 'Mute this panel’s sound (same as the Mixer).'
-      else if (k === 1) tip = cfg?.solo ? 'Soloed: click to unsolo this panel.' : 'Solo this panel: only soloed panels are heard (same as the Mixer).'
-      else tip = `${panelLabel(r, cfg)}${editable ? '. Double-click to rename · right-click for the panel menu.' : ''}`
-    } else if (join) {
-      tip = [
-        join.label,
-        editable && join.select ? 'Click to edit this transition: it is the "Transition in" of the clip after it. Drag to trim.' : '',
-        join.scene && onSelectScenes ? 'Click to select the scene it leads into.' : ''
-      ]
-        .filter(Boolean)
-        .join('\n')
-    } else if (r >= 0 && x > LABEL_W) {
-      const hid = spanAt(spansRef.current, timeAt(x))
-      const b = hid ? null : blockAt(model.rows[r], timeAt(x))
-      const over = model.overs.find((o) => o.row === r && Math.abs(xOf(o.at) - x) <= 8)
-      if (over) {
-        tip = `This panel runs past the end of its scene; the rest is cut off${over.hidden ? ` (${over.hidden} more clip${over.hidden === 1 ? '' : 's'} not shown)` : ''}. Remove or trim clips, or move them to another scene.`
-      }
-      if (b && !over) {
-        const c = b.clip
-        const near = editable && b.ref && ((!b.early && Math.abs(xOf(b.x0) - x) <= EDGE_PX) || (!b.cut && Math.abs(xOf(b.x1) - x) <= EDGE_PX))
-        cursor = near ? 'ew-resize' : editable && b.ref ? 'grab' : 'default'
-        tip = [
-          b.item ? titleTip(b.item, c) : 'Black',
-          `${formatTime(b.x0)} · ${(b.x1 - b.x0).toFixed(2)}s${c.hold > 0 ? ` (frozen ${c.hold.toFixed(2)}s)` : ''}${speedBadge(c) ? ` · ${speedBadge(c)}` : ''}`,
-          c.look?.length ? `Filter: ${c.look.map((f) => FILTER_LABELS[f.name]).join(' + ')}` : '',
-          c.dynamic ? `Flashing filters (${c.dynamic.options.length} looks)` : '',
-          c.flip ? `Flipped (${c.flip})` : '',
-          c.crop ? 'Cropped' : '',
-          b.cut ? 'Cut off at the end of its scene' : '',
-          b.opacity === undefined ? '' : isHidden(b) ? 'Panel hidden in this scene (opacity 0%; its sound still plays)' : `Panel opacity ${Math.round(b.opacity * 100)}% in this scene`,
-          b.ref ? '' : 'Mirrors another panel: edit that panel instead'
-        ]
-          .filter(Boolean)
-          .join('\n')
-      } else if (model.shorts.some((s) => s.row === r && timeAt(x) >= s.from && timeAt(x) <= s.to)) {
-        tip = 'This panel has run out of clips here and shows the background'
-      }
-    }
+    const { cursor, tip } = resolveTimelineHover(
+      {
+        rulerH,
+        LABEL_W,
+        linkAxis,
+        editable,
+        showScenes,
+        bgHdrY,
+        bgOpen,
+        panelsOpen,
+        roll,
+        project,
+        a,
+        model,
+        spans: spansRef.current,
+        selectedScenes,
+        onSelectScenes,
+        inTexts,
+        inOverlays,
+        inBg,
+        inBgHdr,
+        inPanelsHdr,
+        inPanelsSummary,
+        inMusic,
+        inBottomHeader,
+        bottomGroupAt,
+        textHover,
+        ovHover,
+        bgHover,
+        rowAt,
+        joinNear,
+        markerAt,
+        musicAt,
+        sceneEdgeAt,
+        headerCtl,
+        headerBtnAt,
+        timeAt,
+        xOf
+      },
+      x,
+      y
+    )
     el.style.cursor = cursor
     if (el.title !== tip) el.title = tip
   }
@@ -3097,96 +2662,47 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     placeHover(d ? null : x)
     if (!d) return hover(x, y)
     const el = scroller.current!
-    if (d.kind !== 'scrub' && (x < LABEL_W + 20 || x > el.clientWidth - 20)) el.scrollLeft += x < LABEL_W + 20 ? -12 : 12
-    if (d.kind === 'scrub') seek(timeAt(x))
-    else if (d.kind === 'marker') {
-      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-      d.moved = true
-      d.to = markerLanding(d.id, timeAt(x))
-      requestDraw()
-    } else if (d.kind === 'press') {
-      if (Math.hypot(x - d.x, y - d.y) < DRAG_PX) return
-      const keys = getSelection().keys
-      const refs = keys.has(d.block.key) ? allRefs(a).filter((r) => keys.has(refKey(r))) : [d.block.ref!]
-      drag.current = { kind: 'move', refs, ...moveTarget(x, y) }
-      el.style.cursor = 'grabbing'
-    } else if (d.kind === 'move') {
-      Object.assign(d, moveTarget(x, y))
-      el.style.cursor = d.target ? 'grabbing' : 'no-drop'
-    } else if (d.kind === 'trim') {
-      if (d.join) {
-        if (Math.abs(x - d.x) < DRAG_PX) return
-        d.join = undefined
-      }
-      const b = d.block
-      const edgeT = d.edge === 'end' ? b.x1 : b.x0
-      const s = snapTime(timeAt(x), e.altKey, b)
-      d.snapAt = s.at
-      trimDrag(d.id, b.ref!, d.original, d.edge, s.t - edgeT)
-    } else if (d.kind === 'slip') {
-      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-      d.moved = true
-      slipDrag(d.id, d.block.ref!, d.original, (x - d.x) / pps)
-      el.style.cursor = 'ew-resize'
-    } else if (d.kind === 'text') {
-      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-      d.moved = true
-      const p = d.press
-      const box = p.item ?? p.span
-      const ref = box ? (p.edge === 'end' ? box.f1 : box.f0) / fps : 0
-      const s = snapTime(ref + (x - d.x) / pps, e.altKey)
-      d.snapAt = s.at
-      const edit = textEdit(p, s.t - ref)
-      if (edit) editTextFields(p.text.id, edit, textEditLabel(p), `text-drag:${d.id}`)
-      el.style.cursor = p.edge ? 'ew-resize' : 'grabbing'
-    } else if (d.kind === 'layer') {
-      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-      d.moved = true
-      // Every move is worked out from the layer as it was at drag start: one undo step for the drag.
-      const ref = (d.edge === 'end' ? d.row.span!.f1 : d.row.span!.f0) / fps
-      const s = snapTime(ref + (x - d.x) / pps, e.altKey)
-      d.snapAt = s.at
-      const patch = ovEdit(d.layer, d.row, d.edge, s.t - ref)
-      if (patch) setLayer(d.layer.id, patch, d.edge ? 'Trim overlay' : 'Move overlay', `layer-drag:${d.id}`)
-      el.style.cursor = d.edge ? 'ew-resize' : 'grabbing'
-    } else if (d.kind === 'bgshift') {
-      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-      d.moved = true
-      const s = snapTime(timeAt(x), e.altKey)
-      d.snapAt = s.at
-      // Every move re-applies to the rule as it was at drag start: one undo step for the drag.
-      const next = moveBoundary(d.original, d.unit, d.at, s.t * fps, fps)
-      if (next) setBackground(d.target, 'Move background change', { mode: 'override', value: next }, { coalesce: `bg-shift:${d.id}` })
-      el.style.cursor = 'ew-resize'
-    } else if (d.kind === 'stretch') {
-      if (!d.moved && Math.abs(x - d.x) < DRAG_PX) return
-      d.moved = true
-      const s0 = d.start.snapshot.scenes.find((s) => s.id === d.scene)
-      if (s0) {
-        const s = stretchSnap(d.start.snapshot, d.scene, timeAt(x))
-        d.snapAt = s.at
-        stretchDrag(d.start, d.scene, s.t - s0.start, roll !== e.altKey)
-      }
-      el.style.cursor = 'ew-resize'
-    } else if (d.kind === 'mtrim') {
-      const t = snapTime(timeAt(x), e.altKey).t
-      trimMusicDrag(d.id, d.original, d.clip, d.edge, t - d.t0)
-    } else if (d.kind === 'marquee') {
-      d.t1 = timeAt(x)
-      const r = rowAt(y)
-      if (r >= 0) d.r1 = r
-      d.moved ||= Math.hypot(x - d.x, y - d.y) >= DRAG_PX
-      if (d.moved) {
-        const lo = Math.min(d.t0, d.t1)
-        const hi = Math.max(d.t0, d.t1)
-        const next = new Set(d.base)
-        for (let rr = Math.min(d.r0, d.r1); rr <= Math.max(d.r0, d.r1); rr++) {
-          const row = model.rows[rr]
-          for (let i = firstAfter(row, lo); i < row.length && row[i].x0 < hi; i++) if (row[i].ref && !spanAt(spansRef.current, row[i].x0)) next.add(row[i].key)
-        }
-        setSelection(next, getSelection().anchor)
-      }
-    }
+    applyTimelinePointerDrag(
+      {
+        LABEL_W,
+        pps,
+        roll,
+        spans: spansRef.current,
+        model,
+        drag,
+        timeAt,
+        rowAt,
+        snapTime,
+        seek,
+        markerLanding,
+        requestDraw,
+        moveTarget,
+        allRefs,
+        a,
+        getSelection,
+        setSelection,
+        trimDrag,
+        slipDrag,
+        textEdit,
+        textEditLabel,
+        editTextFields,
+        ovEdit,
+        setLayer,
+        moveBoundary,
+        setBackground,
+        stretchSnap,
+        stretchDrag,
+        trimMusicDrag,
+        firstAfter,
+        refKey,
+        fps
+      },
+      el,
+      d,
+      x,
+      y,
+      e
+    )
     requestDraw()
   }
 
@@ -3318,18 +2834,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         selectMusic(piece.id)
         clearSelection()
       }
-      const items: MenuItem[] = []
-      if (editable)
-        items.push({
-          label: 'Title this piece of music…',
-          onSelect: () => ask('Title of this piece of music', piece.title ?? '', displayTitle(track), `Only this piece. File: ${track.name}`, (t) => renameMusicClip(piece.id, t))
-        })
-      items.push({
-        label: `Rename “${displayTitle(track)}” in this project…`,
-        onSelect: () => ask('Title of the track', track.title ?? '', track.name, `Shown wherever the track is used. The file keeps its name (${track.name}).`, (t) => renameTracks(new Map([[track.id, t]])))
-      })
-      if (editable && piece.title) items.push({ label: 'Clear this piece’s title', onSelect: () => renameMusicClip(piece.id, '') })
-      setMenu({ ...at, items })
+      setMenu({ ...at, items: buildTimelineMusicContextMenuItems(piece, track, editable, ask, setPanelNote) })
       return
     }
     if (inPanelsHdr(y) || (x < LABEL_W && rowAt(y) >= 0)) {
@@ -3394,24 +2899,16 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const s = a.scenes[idx]
       if (!s) return
       const isCollapsed = collapsedIds.has(s.id)
-      const collapseItem: MenuItem = { label: isCollapsed ? 'Expand this scene' : 'Collapse this scene', title: 'Shows the scene as one header on the timeline rows; the project is not changed', onSelect: () => setSceneCollapsed([s.id], !isCollapsed) }
-      if (!editable) {
-        setMenu({ ...at, items: [collapseItem] })
-        return
-      }
-      const items: MenuItem[] = [
-        collapseItem,
-        { separator: true, label: '' },
-        { label: 'Add scene before', onSelect: () => addSceneNextTo(idx, false) },
-        { label: 'Add scene after', onSelect: () => addSceneNextTo(idx, true) }
-      ]
-      if (s.card && a.scenes.some((x) => !x.card)) items.push({ separator: true, label: '' }, { label: `Remove this ${insertedLabel(s).toLowerCase()}`, onSelect: () => removeScene(s.id) })
-      const fill = stretchFillOf(a)
-      items.push(
-        { separator: true, label: '' },
-        { label: `${roll ? '✓ ' : ''}Scene edges roll (Alt flips while dragging)`, title: 'Dragging a scene end changes the next scene instead of moving everything after it', onSelect: () => setRoll((v) => !v) },
-        { label: 'When a scene gets longer:', disabled: true, title: 'What panels show once their clips run out in a stretched scene' },
-        ...STRETCH_FILLS.map((f) => ({ label: `${f.value === fill ? '✓ ' : '   '}${f.label}`, onSelect: () => setStretchFill(f.value) }))
+      const items = buildTimelineSceneStripContextMenuItems(
+        s,
+        a,
+        idx,
+        editable,
+        isCollapsed,
+        roll,
+        stretchFillOf(a),
+        () => setSceneCollapsed([s.id], !isCollapsed),
+        () => setRoll((v) => !v)
       )
       setMenu({ ...at, items })
       return
@@ -3437,53 +2934,20 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const raw = store.getState().project.arrangement
     const own = refs.map((ref) => locate(raw, ref)?.clip.title ?? '')
     const same = own.every((t) => t === own[0])
-    const items: MenuItem[] = []
-    if (refs.length)
-      items.push({
-        label: refs.length === 1 ? 'Title this clip…' : `Title the ${refs.length.toLocaleString()} selected clips…`,
-        onSelect: () =>
-          ask(
-            refs.length === 1 ? 'Title of this clip' : `Title of ${refs.length.toLocaleString()} clips`,
-            same ? own[0] : '',
-            displayTitle(item),
-            `Only ${refs.length === 1 ? 'this use' : 'these uses'} of the file. File: ${item.name}`,
-            (t) => renameClips(refs, t)
-          )
-      })
-    items.push({
-      label: `Rename “${displayTitle(item)}” in this project…`,
-      onSelect: () => ask('Title of the file', item.title ?? '', item.name, `Shown wherever the file is used. The file keeps its name (${item.name}).`, (t) => renameMedia(new Map([[item.id, t]])))
-    })
-    if (own.some(Boolean)) items.push({ label: refs.length === 1 ? 'Clear this clip’s title' : 'Clear these clips’ titles', onSelect: () => renameClips(refs, '') })
-    if (editable && b.ref) items.push({ separator: true, label: '' }, { label: 'Select every use of this file', onSelect: () => selectMatching('source') })
-    if (editable && refs.length)
-      items.push(
-        { separator: true, label: '' },
-        {
-          label: 'Set length…',
-          title: 'An exact length: seconds (2.5), frames (75f) or minutes:seconds (1:02.5)',
-          onSelect: () =>
-            ask('Clip length', '', 'e.g. 2.5, 75f or 1:02.5', `Applies to ${refs.length === 1 ? 'this clip' : `${refs.length.toLocaleString()} clips`}, in whole frames at ${fps} fps.`, (text) => {
-              const s = parseClipLength(text, fps)
-              if (s === null) setPanelNote('Not a length. Try 2.5, 75f or 1:02.5.')
-              else setSelectedLength(s)
-            })
-        },
-        { separator: true, label: '' },
-        { label: 'Copy Attributes', title: 'Remember this clip’s settings to paste onto other clips (Ctrl+Alt+C)', shortcut: 'Ctrl+Alt+C', disabled: refs.length !== 1, onSelect: () => copyAttrs() },
-        { label: 'Paste Attributes…', title: 'Choose which copied attributes to apply to the selected clips (Ctrl+Alt+V)', shortcut: 'Ctrl+Alt+V', disabled: !getCopied(), onSelect: () => pasteAttrs() },
-        { separator: true, label: '' },
-        { label: 'Ripple delete', title: 'Remove the clip(s) and close the gap: the scene gets shorter and everything after it moves back (Shift+Delete)', shortcut: 'Shift+Delete', onSelect: () => rippleDeleteSelected() }
-      )
     const clipRef = b.ref
-    if (clipRef) {
-      // The panel's menu (Add, Media, Look, Effects, Arrange, Rename, Delete), the same as in the Preview.
-      const cellNo = locate(raw, clipRef)?.panel.index
-      items.push(
-        { separator: true, label: '' },
-        { label: cellNo === undefined ? 'Panel menu…' : `Panel ${cellNo + 1} menu…`, onSelect: () => panelMenu.open(at, { sceneId: clipRef.scene, panelId: clipRef.panel, clipKey: b.key }) }
-      )
-    }
+    const cellNo = clipRef ? locate(raw, clipRef)?.panel.index : undefined
+    const items = buildTimelineClipContextMenuItems(refs, item, b, editable, fps, same, own, ask, cellNo === undefined ? 'Panel menu…' : `Panel ${cellNo + 1} menu…`, () => {
+      if (!clipRef) return
+      panelMenu.open(at, { sceneId: clipRef.scene, panelId: clipRef.panel, clipKey: b.key })
+    }, {
+      setPanelNote,
+      selectMatching,
+      copyAttrs,
+      pasteAttrs,
+      hasCopied: !!getCopied(),
+      setSelectedLength,
+      rippleDeleteSelected
+    })
     setMenu({ ...at, items })
   }
 
@@ -3499,8 +2963,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       else if (t.locked) return false
       else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
       else removeText(t.id)
-    } else if (k === 'k' && ctrl) {
-      // Ctrl+K: blade at the playhead on the selected clips; Ctrl+Shift+K: across all panels.
+    } else if (ctrl && (k === 'b' || (k === 'k' && shift))) {
+      // Ctrl+B (Ctrl+K before OP-1): blade at the playhead on the selected clips; Ctrl+Shift+K: across all panels.
       if (shift) splitAt(playhead.current, 'all')
       else if (getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
       else splitAt(playhead.current)
@@ -3511,9 +2975,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     } else if (k === 'k' && !ctrl && (getSelection().keys.size === 1 || getMusicSelection())) {
       const bad = addKeyForLastEdited(playhead.current)
       if (bad) setPanelNote(bad)
-    } else if (k === 's' && !ctrl && getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
-    else if ((k === 'delete' || k === 'backspace') && !ctrl && getMusicSelection() && !getSelection().keys.size) removeSelectedMusic()
-    else if (k === 's' && !ctrl) splitAt(playhead.current)
+    } else if ((k === 'delete' || k === 'backspace') && !ctrl && getMusicSelection() && !getSelection().keys.size) removeSelectedMusic()
+    else if (k === 's' && !ctrl) {
+      // timeline.split: music branch first when only music is selected (registry + S key share this path).
+      if (!trySplitSelectedMusicAt(playhead.current, getSelection().keys.size > 0)) splitAt(playhead.current)
+    }
     else if ((k === 'delete' || k === 'backspace') && !ctrl) removeSelected()
     else if (k === 'd' && ctrl) duplicateSelected()
     else if (k === 'a' && ctrl) setSelection(allRefs(a).map(refKey), getSelection().anchor)
@@ -3535,7 +3001,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const menuActs = useRef<Record<string, () => void>>({})
   menuActs.current = {
     'timeline.split': () => void editKey('s', false),
-    'timeline.bladeSelected': () => void editKey('k', true),
+    'timeline.bladeSelected': () => void editKey('b', true),
     'timeline.bladeAll': () => void editKey('k', true, true),
     'timeline.bladeTool': () => void editKey('c', false),
     'timeline.selectRight': () => void selectFromPlayhead(playhead.current, 1, false),
@@ -3555,7 +3021,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.markers': () => setMarkersOpen(true),
     'timeline.zoomIn': () => zoomTo(pps * 1.5, view.w / 2),
     'timeline.zoomOut': () => zoomTo(pps / 1.5, view.w / 2),
-    'timeline.zoomFit': () => setZoom(null)
+    'timeline.zoomFit': () => setZoom(null),
+    'timeline.toggleGroups': () => toggleAllVideoGroups()
   }
   useEffect(
     () => registerCommands(Object.fromEntries(Object.keys(menuActs.current).map((id) => [id, { run: () => menuActs.current[id]?.() }]))),
@@ -3571,24 +3038,35 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       gotoMarker(k === 'arrowright' ? 1 : -1, playhead.current)
       e.preventDefault()
     } else if (!editable) return
-    else if (e.shiftKey && !ctrl && (k === 'delete' || k === 'backspace') && getSelection().keys.size) rippleDeleteSelected()
-    else if (!e.altKey && (k === 'arrowleft' || k === 'arrowright') && getSelection().keys.size) {
-      // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
-      nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
-    } else if (ctrl && e.altKey && (k === 'c' || k === 'v')) {
-      if (k === 'c') copyAttrs()
-      else pasteAttrs()
-      e.preventDefault()
-    } else if (editKey(k, ctrl, e.shiftKey)) {
-      /* handled */
-    } else if (k === 'escape' && blade) setBlade(false)
-    else if (k === 'escape') clearSelection()
-    else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
-      // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
-      const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
-      if (i < 0) return
-      moveScene(selectedScenes[0], i + (k === 'arrowleft' ? -1 : 1))
-    } else return
+    else {
+      // UQ-3: resolve timeline commands through the effective keymap (presets / custom) before legacy letter matching.
+      const mapped = localCommandForKey(
+        e.nativeEvent,
+        platformOf(),
+        { typing: false, unlocked: true, studio: 'video' },
+        Object.keys(menuActs.current),
+        effectiveCommands()
+      )
+      if (mapped && menuActs.current[mapped]) {
+        e.preventDefault()
+        e.stopPropagation()
+        void runCommand(mapped)
+        return
+      }
+      if (!e.altKey && (k === 'arrowleft' || k === 'arrowright') && getSelection().keys.size) {
+        // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
+        nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
+      } else if (editKey(k, ctrl, e.shiftKey)) {
+        /* Backspace alias and any legacy keys not in the overlay */
+      } else if (k === 'escape' && blade) setBlade(false)
+      else if (k === 'escape') clearSelection()
+      else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
+        // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
+        const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
+        if (i < 0) return
+        moveScene(selectedScenes[0], i + (k === 'arrowleft' ? -1 : 1))
+      } else return
+    }
     e.preventDefault()
     e.stopPropagation()
   }
@@ -3636,25 +3114,59 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const x0 = t * pps
     if (x0 < el.scrollLeft || x0 > el.scrollLeft + el.clientWidth - LABEL_W - 24) el.scrollLeft = Math.max(0, x0 - 12)
   }
+  // One edit group on the timeline, all through the registry (audit F5). Labels/keys from the registry; run via commandId → runCommand.
   const editItems: ToolbarItem[] = [
     {
       id: 'split',
-      label: 'Split',
+      commandId: 'timeline.split',
+      label: commandCompactLabel('timeline.split') ?? 'Split',
       shortcut: 'S',
       group: 'cut',
-      hint: musicSel && !count ? 'split the selected music at the playhead' : 'split the selected clips (or every clip) at the playhead',
-      run: () => (musicSel && !count ? splitMusicAt(playhead.current) : splitAt(playhead.current))
+      hint: musicSel && !count ? 'split the selected music at the playhead' : 'split the selected clips (or every clip) at the playhead'
     },
-    { id: 'blade-all', label: 'Blade all', shortcut: 'Ctrl+Shift+K', group: 'cut', hint: 'split every clip under the playhead, in all panels', run: () => splitAt(playhead.current, 'all') },
-    { id: 'blade', label: 'Blade', shortcut: 'C', group: 'cut', pressed: blade, hint: 'click a clip to split it there (Esc leaves)', run: () => setBlade((v) => !v) },
-    { id: 'duplicate', label: 'Duplicate', shortcut: 'Ctrl+D', group: 'clip', hint: 'duplicate the selected clips', run: duplicateSelected, disabled: !count },
+    {
+      id: 'blade-all',
+      commandId: 'timeline.bladeAll',
+      label: commandCompactLabel('timeline.bladeAll') ?? 'Blade all',
+      shortcut: 'Ctrl+Shift+K',
+      group: 'cut',
+      hint: 'split every clip under the playhead, in all panels'
+    },
+    {
+      id: 'blade',
+      commandId: 'timeline.bladeTool',
+      label: commandCompactLabel('timeline.bladeTool') ?? 'Blade',
+      shortcut: 'C',
+      group: 'cut',
+      pressed: blade,
+      hint: 'click a clip to split it there (Esc leaves)'
+    },
+    {
+      id: 'duplicate',
+      commandId: 'timeline.duplicate',
+      label: commandCompactLabel('timeline.duplicate') ?? 'Duplicate',
+      shortcut: 'Ctrl+D',
+      group: 'clip',
+      hint: 'duplicate the selected clips',
+      disabled: !count
+    },
     {
       id: 'remove',
-      label: 'Remove',
+      commandId: 'timeline.delete',
+      label: commandCompactLabel('timeline.delete') ?? 'Remove',
       shortcut: 'Delete',
       group: 'clip',
       hint: musicSel && !count ? 'remove the selected music clip' : 'remove the selected clips from the timeline; the library keeps them',
-      run: () => (musicSel && !count ? removeSelectedMusic() : removeSelected())
+      disabled: !count && !musicSel
+    },
+    {
+      id: 'ripple',
+      commandId: 'timeline.rippleDelete',
+      label: commandCompactLabel('timeline.rippleDelete') ?? 'Ripple',
+      shortcut: 'Shift+Delete',
+      group: 'clip',
+      hint: 'remove the selected clips and close the gap; the library keeps them',
+      disabled: !count
     },
     {
       id: 'select-matching',
@@ -3674,14 +3186,22 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   return (
     <footer className="timeline tl-editor">
       <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
-        <TransportBar engine={engine} playing={!!preview?.playing} rate={preview?.rate ?? 1} dir={preview?.dir} skipped={preview?.skipped} disabled={!engine || (preview?.duration ?? 0) <= 0} />
+        {!hideTransport && <TransportBar engine={engine} playing={!!preview?.playing} rate={preview?.rate ?? 1} dir={preview?.dir} skipped={preview?.skipped} disabled={!engine || (preview?.duration ?? 0) <= 0} />}
         {editable && (
           <>
             <Toolbar label="Edit tools" items={editShown.filter((it) => !SELECTION_TOOLS.has(it.id))} />
             {hasSelection && <Toolbar label="Selection tools" items={editShown.filter((it) => SELECTION_TOOLS.has(it.id))} />}
-            <span className="muted small tl-hint" aria-live="polite" title="Click, Ctrl+click, Shift+click or drag to select">
-              {count ? `${count.toLocaleString()} selected` : 'Click, Ctrl+click, Shift+click or drag to select'}
-            </span>
+            {count > 0 ? (
+              <span className="muted small tl-hint" aria-live="polite" data-testid="tl-selection-count">
+                {`${count.toLocaleString()} selected`}
+              </span>
+            ) : (
+              <Popover label="Timeline selection help" trigger="?">
+                <p className="muted small" data-testid="tl-selection-help">
+                  Click, Ctrl+click, Shift+click or drag to select clips on the timeline.
+                </p>
+              </Popover>
+            )}
           </>
         )}
         {onRegenerateScenes && selectedScenes.length > 0 && (
@@ -4136,6 +3656,664 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     </footer>
   )
 }
+
+type PanelRowsDrawCtx = {
+  c: CanvasRenderingContext2D
+  g: { w: number; h: number; sx: number; sy: number }
+  col: Record<string, string>
+  kinds: Record<string, string>
+  LABEL_W: number
+  rowH: number
+  t0: number
+  t1: number
+  X: (t: number) => number
+  pps: number
+  keys: ReadonlySet<string>
+}
+
+function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number, merged: boolean): void {
+  const { c, col, kinds, rowH, t0, t1, X, pps, keys } = d
+  for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
+    const b = row[i]
+    const x = X(b.x0)
+    const w = Math.max(1, (b.x1 - b.x0) * pps - (merged ? 0 : 1))
+    const sel = b.ref !== null && keys.has(b.key)
+    c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity)
+    c.fillStyle = b.item ? kinds[b.item.kind] : '#000' // design-check-allow: missing-media clip body
+    c.fillRect(x, y + 2, w, rowH - 4)
+    if (b.clip.hold > 0 && b.holdAt < b.x1) {
+      c.fillStyle = 'rgba(0,0,0,0.38)' // design-check-allow: hold shade drawn over clip colour
+      c.fillRect(X(b.holdAt), y + 2, Math.max(1, (b.x1 - b.holdAt) * pps - 1), rowH - 4)
+    }
+    c.globalAlpha = 1
+    if (b.cut) {
+      c.fillStyle = col.danger
+      c.fillRect(X(b.x1) - 2, y + 1, 2, rowH - 2)
+    }
+    if (sel) {
+      c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
+      c.lineWidth = 2
+      c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
+    }
+    if (w > 44 && rowH >= 18) {
+      c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: label ink on clip colour
+      const badge = speedBadge(b.clip)
+      const marks = `${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
+      c.save()
+      c.beginPath()
+      c.rect(x + 3, y, w - 6, rowH)
+      c.clip()
+      c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4, y + rowH / 2)
+      c.restore()
+    }
+  }
+}
+
+function drawTimelineRowThumbs(
+  d: PanelRowsDrawCtx,
+  row: Model['rows'][number],
+  y: number,
+  visual: VisualSize,
+  tileBudget: { left: number },
+  requestDraw: () => void
+): void {
+  const { c, g, col, LABEL_W, rowH, t0, t1, X, pps, keys } = d
+  for (const op of planRow(row, t0, t1, pps, rowH, tileBudget)) {
+    const b = row[op.index]
+    const item = b.item
+    if (!item || item.missing) continue
+    const img = rowThumb(item.path, requestDraw)
+    if (!img || img === 'locked') continue
+    const x = X(b.x0)
+    const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
+    c.save()
+    c.beginPath()
+    c.rect(Math.max(x, LABEL_W), y + 2, Math.min(x + w, g.w) - Math.max(x, LABEL_W), rowH - 4)
+    c.clip()
+    c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity)
+    const strip = op.lod === 'strip' && item.naturalDuration && (item.kind === 'video' || item.kind === 'gif') ? stripFor(item.path, item.naturalDuration, requestDraw) : null
+    for (const tx of op.xs) {
+      if (strip) {
+        const k = stripFrame(tx, op.tw, b.x0 * pps, pps, b.clip.in ?? 0, item.naturalDuration!)
+        drawCoverPart(c, strip, (strip.naturalWidth / STRIP_FRAMES) * k, strip.naturalWidth / STRIP_FRAMES, LABEL_W + tx - g.sx, y + 2, op.tw, rowH - 4)
+      } else drawCover(c, img, LABEL_W + tx - g.sx, y + 2, op.tw, rowH - 4)
+    }
+    c.restore()
+    if (b.ref !== null && keys.has(b.key)) {
+      c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
+      c.lineWidth = 2
+      c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
+    }
+  }
+}
+
+function drawTimelineRowDecor(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number, r: number, model: Model, hatch: CanvasPattern | null): void {
+  const { c, col, rowH, t0, t1, X, pps } = d
+  c.fillStyle = col.accent
+  for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
+    const b = row[i]
+    if (!b.clip.look?.length && !b.clip.dynamic) continue
+    c.globalAlpha = b.ref ? 1 : 0.55
+    c.fillRect(X(b.x0), y + rowH - 5, Math.max(1, (b.x1 - b.x0) * pps - 1), 3)
+  }
+  c.globalAlpha = 1
+  for (const s of model.shorts) {
+    if (s.row !== r || s.to < t0 || s.from > t1) continue
+    c.fillStyle = hatch ?? col.danger
+    c.fillRect(X(s.from), y + 2, (s.to - s.from) * pps, rowH - 4)
+  }
+  for (const o of model.overs) {
+    if (o.row !== r || o.at < t0 || o.at > t1 + 1) continue
+    const x = X(o.at)
+    c.fillStyle = col.danger
+    c.beginPath()
+    c.moveTo(x, y + 2)
+    c.lineTo(x - 7, y + 2)
+    c.lineTo(x, y + 9)
+    c.fill()
+    if (o.hidden && rowH >= 18) {
+      c.font = 'bold 9px system-ui, sans-serif'
+      c.textAlign = 'right'
+      c.fillText(`+${o.hidden}`, x - 3, y + rowH - 6)
+      c.textAlign = 'left'
+      c.font = '10px system-ui, sans-serif'
+    }
+  }
+}
+
+function drawTimelinePanelRowOverlays(
+  c: CanvasRenderingContext2D,
+  g: { w: number; h: number; sx: number; sy: number },
+  col: Record<string, string>,
+  LABEL_W: number,
+  rowsTop: number,
+  rowsBottom: number,
+  firstRow: number,
+  lastRow: number,
+  rowH: number,
+  t0: number,
+  t1: number,
+  X: (t: number) => number,
+  pps: number,
+  d: Drag | null,
+  posOf: Map<number, number>,
+  spans: { id: string; from: number; to: number; index: number }[],
+  panelsOpen: boolean,
+  shownRows: number[],
+  selectedScenes: string[],
+  a: Arrangement,
+  scenes: SceneInfo[] | undefined,
+  model: Model
+): void {
+  for (const j of model.joins) {
+    const jp = posOf.get(j.row)
+    if (jp === undefined || jp < firstRow || jp > lastRow || j.to < t0 || j.from > t1) continue
+    const y = rowsTop + jp * rowH - g.sy
+    drawJoin(c, j, X, y, rowH, j.short ? col.danger : '#fff') // design-check-allow: join marker on clip colour
+  }
+  c.strokeStyle = col.muted
+  c.lineWidth = 1
+  c.globalAlpha = 0.6
+  for (const s of a.scenes) {
+    if (s.start <= t0 || s.start > t1) continue
+    const x = Math.round(X(s.start)) + 0.5
+    c.beginPath()
+    c.moveTo(x, rowsTop)
+    c.lineTo(x, rowsBottom)
+    c.stroke()
+  }
+  c.globalAlpha = 1
+  if (spans.length && panelsOpen) {
+    const sp = spans
+    let lo = 0
+    let hi = sp.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (sp[mid].to <= t0) lo = mid + 1
+      else hi = mid
+    }
+    const bodyH = Math.min(rowsBottom, rowsTop + shownRows.length * rowH - g.sy) - rowsTop
+    for (let i = lo; i < sp.length && sp[i].from < t1; i++) {
+      const x0 = X(sp[i].from)
+      const w = Math.max(2, (sp[i].to - sp[i].from) * pps - 1)
+      const on = selectedScenes.includes(sp[i].id)
+      c.fillStyle = col.panel
+      c.fillRect(x0, rowsTop, w, bodyH)
+      c.fillStyle = on ? withAlpha(col.accent, 0.3) : col.panel2
+      c.fillRect(x0, rowsTop + 1, w, Math.max(rowH, 18) - 2)
+      c.strokeStyle = on ? col.accent : col.border
+      c.strokeRect(x0 + 0.5, rowsTop + 1.5, w - 1, Math.max(rowH, 18) - 3)
+      if (w > 36) {
+        const sc = a.scenes[sp[i].index]
+        const info = scenes?.[sp[i].index]
+        c.save()
+        c.beginPath()
+        c.rect(Math.max(x0, LABEL_W) + 2, rowsTop, w - 4, Math.max(rowH, 18))
+        c.clip()
+        c.fillStyle = col.text
+        c.fillText("▸ " + collapsedHeader(info?.label ?? "Scene " + (sp[i].index + 1), sc.duration, clipCount(sc)), Math.max(x0, LABEL_W) + 4, rowsTop + Math.max(rowH, 18) / 2)
+        c.restore()
+      }
+    }
+  }
+  if (d?.kind === 'move' && d.marker) {
+    const y = rowsTop + (posOf.get(d.marker.row) ?? 0) * rowH - g.sy
+    c.fillStyle = d.target ? col.accent : col.danger
+    c.fillRect(X(d.marker.t) - 1.5, y - 1, 3, rowH + 2)
+  }
+  if (d?.kind === 'marquee' && d.moved) {
+    const pa = posOf.get(d.r0) ?? 0
+    const pb = posOf.get(d.r1) ?? 0
+    const ya = rowsTop + Math.min(pa, pb) * rowH - g.sy
+    const yb = rowsTop + (Math.max(pa, pb) + 1) * rowH - g.sy
+    c.fillStyle = withAlpha(col.accent, 0.18)
+    c.strokeStyle = col.accent
+    const xa = X(Math.min(d.t0, d.t1))
+    const xb = X(Math.max(d.t0, d.t1))
+    c.fillRect(xa, ya, xb - xa, yb - ya)
+    c.strokeRect(xa + 0.5, ya + 0.5, xb - xa - 1, yb - ya - 1)
+  }
+  if ((d?.kind === 'trim' || ((d?.kind === 'text' || d?.kind === 'bgshift' || d?.kind === 'stretch' || d?.kind === 'layer') && d.moved)) && d.snapAt !== null) {
+    c.strokeStyle = col.accent
+    c.setLineDash([3, 3])
+    c.beginPath()
+    c.moveTo(Math.round(X(d.snapAt)) + 0.5, rowsTop)
+    c.lineTo(Math.round(X(d.snapAt)) + 0.5, rowsBottom)
+    c.stroke()
+    c.setLineDash([])
+  }
+}
+
+/** Panel rows through drag feedback (extracted from drawRef.current). */
+function drawTimelinePanelRows(c: CanvasRenderingContext2D,
+  g: { w: number; h: number; sx: number; sy: number },
+  col: Record<string, string>,
+  kinds: Record<string, string>,
+  LABEL_W: number,
+  rowsTop: number,
+  rowsBottom: number,
+  firstRow: number,
+  lastRow: number,
+  rowList: number[],
+  rowH: number,
+  model: Model,
+  t0: number,
+  t1: number,
+  X: (t: number) => number,
+  pps: number,
+  visual: VisualSize | null,
+  keys: ReadonlySet<string>,
+  d: Drag | null,
+  tileBudget: { left: number },
+  requestDraw: () => void,
+  posOf: Map<number, number>,
+  spans: { id: string; from: number; to: number; index: number }[],
+  panelsOpen: boolean,
+  shownRows: number[],
+  selectedScenes: string[],
+  a: Arrangement,
+  scenes: SceneInfo[] | undefined,
+  headerH: number): void {
+  c.save()
+  c.beginPath()
+  c.rect(LABEL_W, rowsTop, g.w - LABEL_W, rowsBottom - rowsTop)
+  c.clip()
+  const hatch = c.createPattern(hatchTile(col.danger), 'repeat')
+  c.font = '10px system-ui, sans-serif'
+  c.textBaseline = 'middle'
+  const rowCtx: PanelRowsDrawCtx = { c, g, col, kinds, LABEL_W, rowH, t0, t1, X, pps, keys }
+  for (let p = firstRow; p <= lastRow; p++) {
+    const r = rowList[p]
+    const y = rowsTop + p * rowH - g.sy
+    c.fillStyle = col.bg
+    c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, rowH - 2)
+    const row = model.rows[r]
+    const merged = row.length * 2 > (t1 - t0) * pps
+    drawTimelineRowClipBars(rowCtx, row, y, merged)
+    if (visual) drawTimelineRowThumbs(rowCtx, row, y, visual, tileBudget, requestDraw)
+    drawTimelineRowDecor(rowCtx, row, y, r, model, hatch)
+  }
+  drawTimelinePanelRowOverlays(c, g, col, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowH, t0, t1, X, pps, d, posOf, spans, panelsOpen, shownRows, selectedScenes, a, scenes, model)
+  c.restore()
+}
+
+
+/** Label column beside panel rows. */
+function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
+  g: { w: number; h: number; sy: number },
+  col: Record<string, string>,
+  v: (name: string, fallback: string) => string,
+  LABEL_W: number,
+  rowsTop: number,
+  rowsBottom: number,
+  firstRow: number,
+  lastRow: number,
+  rowList: number[],
+  rowH: number,
+  model: Model,
+  project: Project,
+  headerCtl: (r: number) => { sub?: string; btns?: boolean }): void {
+  // Labels column
+  c.fillStyle = col.panel
+  c.fillRect(0, 0, LABEL_W, g.h)
+  c.fillStyle = col.muted
+  c.font = '11px system-ui, sans-serif'
+  c.textBaseline = 'middle'
+  c.save()
+  c.beginPath()
+  c.rect(0, rowsTop, LABEL_W, rowsBottom - rowsTop)
+  c.clip()
+  for (let p = firstRow; p <= lastRow; p++) {
+    const r = rowList[p]
+    const y = rowsTop + p * rowH - g.sy
+    const mark = model.mirrors.has(r) ? ' =' : ''
+    // One naming source for Video + Music Video (F23): timelinePanelLabel.
+    const full = `${timelinePanelLabel(r, project.panels[r])}${mark}`
+    // Named "Panel 3 - Name" shortens to "P3 - Name" when the column is tight; role names (Main / B-roll) stay as-is.
+    const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
+    const hdr = headerCtl(r)
+    const nameW = LABEL_W - 10 - (hdr.btns ? 2 * HDR_BTN_W + 6 : 0)
+    const cfgR = project.panels[r]
+    c.fillText(fitText(c, text, nameW), 6 + TRACK_BAND_W, y + rowH / (hdr.sub ? 3 : 2))
+    if (hdr.sub) {
+      c.font = '9px system-ui, sans-serif'
+      c.fillText(fitText(c, hdr.sub, nameW), 6 + TRACK_BAND_W, y + (rowH * 2) / 3)
+      c.font = '11px system-ui, sans-serif'
+    }
+    if (hdr.btns) {
+      // M / S use the panel's existing sound state (same as the Mixer); drawn only when the column is wide enough.
+      const by = y + rowH / 2 - HDR_BTN_H / 2
+      const on = [!!cfgR?.mute, !!cfgR?.solo]
+      ;['M', 'S'].forEach((ch, k) => {
+        const bx = LABEL_W - 4 - (2 - k) * HDR_BTN_W - (1 - k) * 2
+        c.fillStyle = on[k] ? col.accent : col.panel2
+        c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
+        c.fillStyle = on[k] ? col.bg : col.muted
+        c.textAlign = 'center'
+        c.fillText(ch, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
+        c.textAlign = 'left'
+      })
+      c.fillStyle = col.muted
+    }
+    // Track colour band, same width and palette as the Music arrangement headers.
+    c.fillStyle = v(trackSlotVar(p), '#888') // design-check-allow: theme variable fallback
+    c.fillRect(0, y + 1, TRACK_BAND_W, rowH - 2)
+    c.fillStyle = col.muted
+  }
+  c.restore()
+}
+
+
+/** Ruler ticks, sections, markers, scene row. */
+function drawTimelineRulerMarkers(
+  c: CanvasRenderingContext2D,
+  g: { w: number; h: number },
+  col: Record<string, string>,
+  LABEL_W: number,
+  headerH: number,
+  rulerH: number,
+  secH: number,
+  pps: number,
+  t0: number,
+  t1: number,
+  X: (t: number) => number,
+  mkLayer: HTMLDivElement | null | undefined,
+  d: Drag | null,
+  a: Arrangement
+): void {
+  c.save()
+  c.beginPath()
+  c.rect(LABEL_W, 0, g.w - LABEL_W, headerH)
+  c.clip()
+  mkLayer?.classList.toggle('mk-dragging', d?.kind === 'marker' && d.moved === true)
+  for (const m of a.markers ?? []) {
+    const dragged = d?.kind === 'marker' && d.id === m.id && d.moved
+    const mt = dragged ? d.to : m.t
+    const me = m.end !== undefined ? m.end + (mt - m.t) : undefined
+    if ((me ?? mt) < t0 || mt > t1) continue
+    const x = X(mt)
+    c.fillStyle = m.color
+    if (me !== undefined) {
+      c.globalAlpha = 0.45
+      c.fillRect(x, rulerH - 4, Math.max(2, (me - mt) * pps), 4)
+      c.globalAlpha = 1
+    }
+    if (!dragged) continue
+    c.beginPath()
+    c.moveTo(x - 4, rulerH - 9)
+    c.lineTo(x + 4, rulerH - 9)
+    c.lineTo(x, rulerH)
+    c.closePath()
+    c.fill()
+    c.globalAlpha = dragged ? 0.9 : 0.35
+    c.fillRect(Math.round(x) - 0.5, rulerH, 1, g.h - rulerH)
+    c.globalAlpha = 1
+    if (m.name && pps * 1 > 40) {
+      c.font = '9px system-ui, sans-serif'
+      const w = Math.min(90, c.measureText(m.name).width + 4)
+      c.fillStyle = col.panel
+      c.fillRect(x + 5, secH + 1, w, 9)
+      c.fillStyle = m.color
+      c.fillText(fitText(c, m.name, 86), x + 7, secH + 6)
+      c.font = '10px system-ui, sans-serif'
+    }
+  }
+  c.restore()
+}
+
+function drawTimelineRulerSceneRow(
+  c: CanvasRenderingContext2D,
+  g: { w: number; h: number },
+  col: Record<string, string>,
+  LABEL_W: number,
+  rulerH: number,
+  pps: number,
+  t0: number,
+  t1: number,
+  X: (t: number) => number,
+  a: Arrangement,
+  selectedScenes: string[],
+  scenes: SceneInfo[] | undefined,
+  collapsedIds: ReadonlySet<string>,
+  model: Model
+): void {
+  const y = rulerH
+  for (let i = 0; i < a.scenes.length; i++) {
+    const s = a.scenes[i]
+    if (s.start + s.duration < t0 || s.start > t1) continue
+    const x = X(s.start)
+    const w = Math.max(1, s.duration * pps - 1)
+    const on = selectedScenes.includes(s.id)
+    c.fillStyle = on ? withAlpha(col.accent, 0.35) : col.panel2
+    c.fillRect(x, y + 1, w, SCENE_H - 2)
+    c.strokeStyle = on ? col.accent : col.border
+    c.strokeRect(x + 0.5, y + 1.5, w - 1, SCENE_H - 3)
+    if (w > 30) {
+      c.save()
+      c.beginPath()
+      c.rect(x + 2, y, w - 4, SCENE_H)
+      c.clip()
+      c.fillStyle = col.text
+      const info = scenes?.[i]
+      c.fillText((collapsedIds.has(s.id) ? '▸ ' : '') + (info ? `${info.label} · ${info.layout}` : `Scene ${i + 1}`), x + 4, y + SCENE_H / 2)
+      c.restore()
+    }
+  }
+  c.save()
+  c.beginPath()
+  c.rect(LABEL_W, y, g.w - LABEL_W, SCENE_H)
+  c.clip()
+  for (const j of model.joins) if (j.row === -1 && j.to >= t0 && j.from <= t1) drawJoin(c, j, X, y, SCENE_H, j.short ? col.danger : col.accent)
+  c.restore()
+}
+
+function drawTimelineRulerBands(c: CanvasRenderingContext2D,
+  g: { w: number; h: number },
+  col: Record<string, string>,
+  LABEL_W: number,
+  headerH: number,
+  rulerH: number,
+  secH: number,
+  pps: number,
+  t0: number,
+  t1: number,
+  X: (t: number) => number,
+  sections: { name: string; from: number; to: number; color: string }[],
+  mkLayer: HTMLDivElement | null | undefined,
+  d: Drag | null,
+  a: Arrangement,
+  showScenes: boolean,
+  selectedScenes: string[],
+  scenes: SceneInfo[] | undefined,
+  collapsedIds: ReadonlySet<string>,
+  model: Model,
+  roll: boolean): void {
+  // Ruler
+  c.fillStyle = col.panel
+  c.fillRect(LABEL_W, 0, g.w - LABEL_W, headerH)
+  const step = tickStepFor(pps)
+  c.fillStyle = col.muted
+  c.strokeStyle = col.border
+  c.font = '10px ui-monospace, Consolas, system-ui, sans-serif'
+  // Ruler baseline, minor ticks (quarter steps, when they are at least 6 px apart) and tall major ticks with the label beside them.
+  if (rulerH > 0) {
+    c.beginPath()
+    c.moveTo(LABEL_W, rulerH - 0.5)
+    c.lineTo(g.w, rulerH - 0.5)
+    c.stroke()
+  }
+  const minor = step / 4
+  if (rulerH > 0 && minor * pps >= 6) {
+    c.beginPath()
+    for (let t = Math.floor(t0 / minor) * minor; t <= t1 + minor; t += minor) {
+      const x = Math.round(X(t)) + 0.5
+      if (x < LABEL_W - 1) continue
+      c.moveTo(x, rulerH - 3)
+      c.lineTo(x, rulerH)
+    }
+    c.stroke()
+  }
+  for (let t = Math.floor(t0 / step) * step; rulerH > 0 && t <= t1 + step; t += step) {
+    const x = Math.round(X(t)) + 0.5
+    if (x < LABEL_W - 1) continue
+    c.beginPath()
+    c.moveTo(x, secH + 3)
+    c.lineTo(x, rulerH)
+    c.stroke()
+    c.fillText(tickLabel(t, step), x + 4, secH + RULER_H / 2)
+  }
+  // Section strip: one band per named range marker (Intro / Road / Coast), name inside when it fits.
+  if (secH) {
+    c.font = '9px system-ui, sans-serif'
+    for (const s of sections) {
+      if (s.to < t0 || s.from > t1) continue
+      const x0 = Math.max(LABEL_W, X(s.from))
+      const x1 = Math.min(g.w, X(s.to))
+      if (x1 <= x0) continue
+      c.globalAlpha = 0.55
+      c.fillStyle = s.color
+      c.fillRect(x0, 1, Math.max(1, x1 - x0 - 1), secH - 2)
+      c.globalAlpha = 1
+      c.fillStyle = readableInk(s.color)
+      c.save()
+      c.beginPath()
+      c.rect(x0, 0, x1 - x0, secH)
+      c.clip()
+      c.fillText(s.name, x0 + 4, secH / 2)
+      c.restore()
+    }
+    c.font = '10px system-ui, sans-serif'
+    c.fillStyle = col.muted
+  }
+  drawTimelineRulerMarkers(c, g, col, LABEL_W, headerH, rulerH, secH, pps, t0, t1, X, mkLayer, d, a)
+  if (showScenes) drawTimelineRulerSceneRow(c, g, col, LABEL_W, rulerH, pps, t0, t1, X, a, selectedScenes, scenes, collapsedIds, model)
+}
+
+
+/** Open Music group row. */
+function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
+  g: { w: number },
+  col: Record<string, string>,
+  LABEL_W: number,
+  my: number,
+  editable: boolean,
+  music: ReturnType<typeof placedMusic>,
+  project: Project,
+  t0: number,
+  t1: number,
+  X: (t: number) => number,
+  pps: number,
+  musicSel: string | null,
+  requestDraw: () => void,
+  a: Arrangement,
+  musicEnd: number,
+  fps: number): void {
+  c.fillStyle = col.panel
+  c.fillRect(0, my, g.w, MUSIC_H)
+  // Track header: colour band, name, sub-label and M/S (the Mixer's music mute and solo).
+  const mixM = project.render.audioMix
+  const mBtns = editable && LABEL_W >= 120
+  const mNameW = LABEL_W - 10 - (mBtns ? 2 * HDR_BTN_W + 6 : 0)
+  c.fillStyle = col.audio
+  c.fillRect(0, my + 1, TRACK_BAND_W, MUSIC_H - 2)
+  c.fillStyle = col.muted
+  c.font = '11px system-ui, sans-serif'
+  c.fillText('Music', 6 + TRACK_BAND_W, my + MUSIC_H / 3)
+  c.font = '9px system-ui, sans-serif'
+  c.fillText(fitText(c, music.length ? `${music.length} track${music.length === 1 ? '' : 's'}` : 'No music', mNameW), 6 + TRACK_BAND_W, my + (MUSIC_H * 2) / 3 + 1)
+  c.font = '10px system-ui, sans-serif'
+  if (mBtns) {
+    const by = my + MUSIC_H / 2 - HDR_BTN_H / 2
+    const on = [!!mixM?.musicMute, !!mixM?.musicSolo]
+    ;['M', 'S'].forEach((ch, k) => {
+      const bx = LABEL_W - 4 - (2 - k) * HDR_BTN_W - (1 - k) * 2
+      c.fillStyle = on[k] ? col.accent : col.panel2
+      c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
+      c.fillStyle = on[k] ? col.bg : col.muted
+      c.textAlign = 'center'
+      c.fillText(ch, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
+      c.textAlign = 'left'
+    })
+    c.fillStyle = col.muted
+  }
+  c.save()
+  c.beginPath()
+  c.rect(LABEL_W, my, g.w - LABEL_W, MUSIC_H)
+  c.clip()
+  c.fillStyle = col.bg
+  c.fillRect(LABEL_W, my + 1, g.w - LABEL_W, MUSIC_H - 2)
+  const top = my + 3
+  const bh = MUSIC_H - 6
+  const muted = !!project.render.audioMix?.musicMute
+  music.forEach((m, i) => {
+    const s = m.start
+    const e = s + m.clip.duration
+    if (e < t0 || s > t1) return
+    const x = X(s)
+    const w = Math.max(1, m.clip.duration * pps - 1)
+    const sel = musicSel === m.clip.id
+    const track = project.audio.find((tr) => tr.id === m.clip.sourceId)
+    c.globalAlpha = clipFillAlpha(sel, muted)
+    c.fillStyle = col.audio
+    c.fillRect(x, top, w, bh)
+    c.globalAlpha = muted ? 0.4 : 0.95
+    const wave = track ? peaksFor(track.path, requestDraw) : null
+    if (wave) {
+      const from = Math.max(Math.floor(x), LABEL_W)
+      const to = Math.min(Math.ceil(x + w), g.w)
+      const per = 100 / pps
+      const mid = top + bh / 2
+      for (let px = from; px < to; px++) {
+        const tt = m.clip.in + (px - x) / pps
+        const i0 = Math.max(0, Math.floor(tt * 100))
+        const i1 = Math.min(wave.length, Math.max(i0 + 1, Math.floor(tt * 100 + per)))
+        const stride = Math.max(1, Math.floor((i1 - i0) / 64))
+        let peak = 0
+        for (let k = i0; k < i1; k += stride) if (wave[k] > peak) peak = wave[k]
+        const hh = Math.max(0.5, (peak / 255) * (bh / 2 - 1))
+        c.fillRect(px, mid - hh, 1, hh * 2)
+      }
+    }
+    c.globalAlpha = 1
+    const fadeIn = Math.max(m.clip.fadeIn ?? 0, m.crossfade)
+    const fadeOut = Math.max(m.clip.fadeOut ?? 0, music[i + 1]?.crossfade ?? 0)
+    c.strokeStyle = '#fff' // design-check-allow: fade line on clip colour
+    c.lineWidth = 1
+    c.beginPath()
+    c.moveTo(x, fadeIn > 0 ? top + bh : top)
+    c.lineTo(X(s + fadeIn), top)
+    c.lineTo(X(e - fadeOut), top)
+    c.lineTo(X(e), fadeOut > 0 ? top + bh : top)
+    c.stroke()
+    if (m.crossfade > 0) {
+      c.fillStyle = 'rgba(255,255,255,0.12)' // design-check-allow: crossfade shade on clip colour
+      c.fillRect(x, top, m.crossfade * pps, bh)
+    }
+    if (sel) {
+      c.strokeStyle = col.accent
+      c.lineWidth = 2
+      c.strokeRect(x + 1, top, Math.max(1, w - 2), bh)
+    }
+    if (w > 40) {
+      c.save()
+      c.beginPath()
+      c.rect(x + 2, my, w - 4, MUSIC_H)
+      c.clip()
+      c.fillStyle = col.text
+      c.fillText(`${muted ? '🔇 ' : ''}${m.clip.link ? (pieceLinkStatus(m.clip.id) === 'ok' ? '🔗 ' : '⚠ ') : ''}${track ? displayTitle(track, m.clip) : 'Missing track'}`, x + 4, my + 9)
+      c.restore()
+    }
+  })
+  const end = a.duration
+  if (end > 0 && musicEnd > end) {
+    c.fillStyle = 'rgba(0,0,0,0.5)' // design-check-allow: shade over music past the end
+    c.fillRect(X(end), my + 1, (musicEnd - end) * pps, MUSIC_H - 2)
+    c.fillStyle = col.danger
+    c.fillRect(X(end) - 1, my + 1, 2, MUSIC_H - 2)
+  }
+  c.restore()
+}
+
 
 /** A transition: a bow tie across its span, or a warning notch when it doesn't fit. */
 function drawJoin(c: CanvasRenderingContext2D, j: JoinMark, X: (t: number) => number, y: number, h: number, color: string): void {

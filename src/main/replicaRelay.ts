@@ -4,6 +4,7 @@
  * views there are. Views can ask for a snapshot; they can never send project data to anyone.
  */
 import { broadcast, guardedOn, registry, sendTo } from './ipcGuard'
+import { panelOfSender } from './workspaceWindows'
 
 export function registerReplicaRelay(): void {
   // Editor to every view.
@@ -18,10 +19,11 @@ export function registerReplicaRelay(): void {
     const role = registry.roleOf(to)
     if (role === 'workspace' || role === 'monitor') sendTo(to, 'replica:message', msg)
   })
-  // A view's intent to the editor alone, tagged with the sender id (never trusted from the payload).
+  // A view's intent to the editor alone, tagged with the sender id and the panel it shows (both from main's own registries,
+  // never trusted from the payload). The editor refuses what that panel may not change (`shared/viewIntentPolicy`).
   guardedOn('replica:intent', (e, intent) => {
     const role = registry.roleOf(e.sender.id)
-    if (role === 'workspace') broadcast('replica:intent', { from: e.sender.id, intent })
+    if (role === 'workspace') broadcast('replica:intent', { from: e.sender.id, panel: panelOfSender(e.sender.id), intent })
   })
   // The editor's answer to one view's intent.
   guardedOn('replica:resultTo', (e, arg) => {
@@ -38,14 +40,17 @@ export function registerReplicaRelay(): void {
     const { msg, except } = (arg ?? {}) as { msg?: unknown; except?: unknown }
     for (const w of registry.windows('workspace')) if (!w.isDestroyed() && w.webContents.id !== except) sendTo(w.webContents.id, 'ui:message', msg)
   })
+  // One workspace window only: a fresh view's snapshot, and (DAW-CARRY-5c) the relayed music meter frames for a Music mixer
+  // pop-out that asked. The editor rate-limits per view; a closed window's id is no longer a workspace and gets nothing.
   guardedOn('ui:snapshotTo', (e, arg) => {
     if (registry.roleOf(e.sender.id) !== 'editor') return
     const { to, msg } = (arg ?? {}) as { to?: unknown; msg?: unknown }
     if (typeof to === 'number' && registry.roleOf(to) === 'workspace') sendTo(to, 'ui:message', msg)
   })
-  // A view's intent, to the editor alone, tagged with the sender's id (never trusted from the payload).
+  // A view's intent, to the editor alone, tagged with the sender's id and (DAW-CARRY-5c) the panel main's own registry says it
+  // shows (never trusted from the payload).
   guardedOn('ui:intent', (e, intent) => {
-    if (registry.roleOf(e.sender.id) === 'workspace') broadcast('ui:intent', { from: e.sender.id, intent })
+    if (registry.roleOf(e.sender.id) === 'workspace') broadcast('ui:intent', { from: e.sender.id, panel: panelOfSender(e.sender.id), intent })
   })
   // "Bring the editor forward" (a command opened a dialog there).
   guardedOn('ui:focusEditor', (e) => {

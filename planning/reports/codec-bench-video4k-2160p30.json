@@ -1,0 +1,113 @@
+{
+  "meta": {
+    "generated": "2026-11-11T00:32:00.475Z",
+    "set": "video4k",
+    "size": "3840x2160",
+    "fps": 30,
+    "seconds": 4,
+    "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "threads": 20,
+    "source": "lavfi testsrc2 + temporal noise (alls=6), FFV1 reference"
+  },
+  "results": [
+    {
+      "label": "H.264 libx264 crf18 medium (current CPU default family)",
+      "ok": true,
+      "encodeMs": 18898,
+      "bytes": 175314263,
+      "mbps": 350.63,
+      "encodeFps": 6.4,
+      "realtimeX": 0.21,
+      "decodeFps": 78,
+      "ssimY": 0.929663,
+      "psnrY": 40.276871,
+      "ssim": 0.953476,
+      "psnr": 42.036306
+    },
+    {
+      "label": "H.264 h264_nvenc p5 cq19",
+      "ok": true,
+      "encodeMs": 6427,
+      "bytes": 48060697,
+      "mbps": 96.12,
+      "encodeFps": 18.7,
+      "realtimeX": 0.62,
+      "decodeFps": 80.9,
+      "ssimY": 0.875797,
+      "psnrY": 38.495843,
+      "ssim": 0.90339,
+      "psnr": 39.397251
+    },
+    {
+      "label": "HEVC libx265 crf20 medium",
+      "ok": true,
+      "encodeMs": 23604,
+      "bytes": 36634993,
+      "mbps": 73.27,
+      "encodeFps": 5.1,
+      "realtimeX": 0.17,
+      "decodeFps": 63.3,
+      "ssimY": 0.870508,
+      "psnrY": 38.0036,
+      "ssim": 0.900537,
+      "psnr": 39.03552
+    },
+    {
+      "label": "HEVC hevc_nvenc p5 cq21",
+      "ok": true,
+      "encodeMs": 8651,
+      "bytes": 10763395,
+      "mbps": 21.53,
+      "encodeFps": 13.9,
+      "realtimeX": 0.46,
+      "decodeFps": 114.5,
+      "ssimY": 0.859227,
+      "psnrY": 36.891126,
+      "ssim": 0.893666,
+      "psnr": 37.964842
+    },
+    {
+      "label": "AV1 av1_nvenc p5 cq28",
+      "ok": true,
+      "encodeMs": 8230,
+      "bytes": 16503704,
+      "mbps": 33.01,
+      "encodeFps": 14.6,
+      "realtimeX": 0.49,
+      "decodeFps": 12.4,
+      "ssimY": 0.866344,
+      "psnrY": 37.995499,
+      "ssim": 0.896411,
+      "psnr": 38.80893
+    },
+    {
+      "label": "AV1 libaom-av1 crf30 cpu-used 8 (software)",
+      "ok": true,
+      "encodeMs": 19384,
+      "bytes": 19063489,
+      "mbps": 38.13,
+      "encodeFps": 6.2,
+      "realtimeX": 0.21,
+      "decodeFps": 24.6,
+      "ssimY": 0.865116,
+      "psnrY": 37.83352,
+      "ssim": 0.896511,
+      "psnr": 38.738
+    },
+    {
+      "label": "VP9 libvpx-vp9 crf31 realtime cpu-used 8",
+      "ok": true,
+      "encodeMs": 7973,
+      "bytes": 31226646,
+      "mbps": 62.45,
+      "encodeFps": 15.1,
+      "realtimeX": 0.5,
+      "decodeFps": 124.1,
+      "ssimY": 0.869165,
+      "psnrY": 37.945382,
+      "ssim": 0.900152,
+      "psnr": 38.953439
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+ "at": "2026-11-11T14:51:02.753Z",
+ "size": "1366x768",
+ "shots": [
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-full-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-mirage-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-studio-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-hardware-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-light-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-gray-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-pink-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-hc-1366x768.png",
+  "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-strategy-popover-mirage-1366x768.png"
+ ],
+ "results": [
+  {
+   "name": "export window opens (mix A)",
+   "pass": true
+  },
+  {
+   "name": "first export: \"How it's made: Rendered\"",
+   "pass": true,
+   "detail": {
+    "text": "Rendered i",
+    "dt": "How it’s made",
+    "reason": "The picture is new or changed, so the video is rendered.",
+    "tipLabel": "About how this export is made",
+    "visible": true,
+    "color": "rgb(230, 232, 238)"
+   }
+  },
+  {
+   "name": "first export finished through the Export window",
+   "pass": true,
+   "detail": [
+    "done"
+   ]
+  },
+  {
+   "name": "export window opens (mix B)",
+   "pass": true
+  },
+  {
+   "name": "only the sound changed: \"How it's made: Reused picture\" with the planner reason",
+   "pass": true,
+   "detail": {
+    "text": "Reused picture i",
+    "dt": "How it’s made",
+    "reason": "The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded.",
+    "tipLabel": "About how this export is made",
+    "visible": true,
+    "color": "rgb(230, 232, 238)"
+   }
+  },
+  {
+   "name": "the row is in view and the \"i\" names it",
+   "pass": true,
+   "detail": {
+    "text": "Reused picture i",
+    "dt": "How it’s made",
+    "reason": "The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded.",
+    "tipLabel": "About how this export is made",
+    "visible": true,
+    "color": "rgb(230, 232, 238)"
+   }
+  },
+  {
+   "name": "popover shows the reason when pinned",
+   "pass": true,
+   "detail": "The picture is unchanged: it is reused and only the sound is added, nothing is re-encoded."
+  }
+ ]
+}

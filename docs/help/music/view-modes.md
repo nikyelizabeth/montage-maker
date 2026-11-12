@@ -5,7 +5,7 @@ The **Arrange / Mix / Edit** switch sits above the arrangement. It only changes 
 | View | Shows |
 | --- | --- |
 | **Arrange** | The arrangement, the lower panel and the mixer (the full workspace). |
-| **Mix** | The mixer only, with the strips, Master, metronome and tuner. |
+| **Mix** | The mixer only, with the strips, Master, metronome and tuner (see [The Mix view](#the-mix-view)). |
 | **Edit** | The arrangement with the piano roll, drum rack and clip editor under it. |
 
 ![The Arrange view at 1366 x 768](images/view-arrange.png)
@@ -20,9 +20,62 @@ In the piano roll, the **velocity lane** sits under the notes. Each note has a b
 
 A track that has automation shows a lane under it, labelled with the property (for example volume or pan). In this version the lane is **read-only**: it displays the curve that playback and export follow, and you cannot draw or edit points in it yet.
 
-## Mixer rows
+## The Mix view
 
-Each strip lists **Input, Effects, EQ, Dyn, Sends, Pan** and **Out** as rows, with trim and the fader below. **Narrow strips** slims the strips and **Fader top** switches the fader range. Details are in [Start an audio song](basics.md). If the window is narrow, the mixer scrolls sideways instead of cutting controls off.
+![The Mix view at 1440 x 900](images/mix-view-strips.png)
+
+In the **Mix** view the strips start at the left edge, one rounded card per track, and the **Master** card stays at the right end. If there are more strips than fit, the strips scroll sideways and Master stays in view.
+
+Each card, top to bottom:
+
+- a **colour bar** and the track name in the track's colour (click the name to select the strip; double-click or F2 to rename; the selected strip has an accent outline);
+- three **insert slots**: a chip for each real insert (EQ, Comp, Gate and so on; a struck-through chip is bypassed; "+n" means more inserts), a dash for an empty slot;
+- **Sends**: a thin bar per send, shown only when the track has sends;
+- **Pan**: a knob-style handle in the track colour (hover or focus shows the value);
+- the **fader** with its level meter beside it and the **dB** value under it;
+- **M** (mute), **S** (solo, amber when on), **R** (record arm, red when on; audio tracks only) and the lock;
+- the **output** at the bottom ("Master" or the group or return it feeds).
+
+The top row has the **All / Tracks / Buses** filter (Buses appears only when the project has groups or returns), **Narrow / wide**, and a **⋯** menu with the fader height and **Fader top** (+6 or +12 dB). The pan law is in the **⋯** menu of the Master card. The recorder, metronome and tuner are under **Tools** below the strips. A strip's own **⋯** menu keeps its style, notes, routing and hide/pin.
+
+Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B, a reference track and a loudness readout. Planned platform loudness numbers (sources only): [Loudness targets](loudness-targets.md). Details are in [Start an audio song](basics.md).
+
+## The mixer in its own window
+
+![The music mixer in its own window](images/mixer-own-window.png)
+
+**Window › Music mixer in its own window** moves the mixer into a separate window, for example on a second monitor. The window's title bar reads "Music mixer — *project name*" (with **• Unsaved** while there are unsaved changes) and has **Undo**, **Redo** and **Dock back** at the right. **Master** sits directly after the last strip; when there are more strips than fit, the strips scroll sideways and Master stays in view at the right. The faders grow with the window height. **Tab** moves from the title bar buttons to the mixer's top row and then through each strip; the focused control shows an outline around it, while a lit **M** or **S** is filled. While the mixer is out, its place in Music Studio shrinks to a slim strip that says "The music mixer is shown in a separate window" with **Dock back**, and the arrangement gets the width; closing the window or pressing **Dock back** (in either window) returns it at its old width.
+
+- Faders, pan, mute, solo, lock, sends, routing, groups and returns work as in the docked mixer. Each change is one step of the project's single undo history: **Undo** in the window or **Edit › Undo** in the main window takes it back.
+- The window can only change the music of the project; it cannot change the video, the render settings or anything else.
+- Recording (record arm and inputs), the metronome and the tuner stay in the main window, so the window does not show them (the **i** next to **Narrow / wide** says so).
+- The level meters of the strips and of Master move while the project plays, like in the docked mixer (peak, RMS, peak hold and the clip indicator). The main window sends the window only the levels of the project's tracks — never the input (microphone) level — and stops within a few seconds when the window is closed, minimised or hidden.
+- Locking the app closes the window. It follows **Window › Remember pop-outs** and saved workspace layouts through the same rules as the other pop-outs.
+
+Checked on Windows with one monitor, including saved layouts and restoring at the next start (see below). Several monitors, display changes and other platforms use the shared pop-out rules but were not checked separately for this window.
+
+## The arrangement in its own window
+
+![The arrangement in its own window](images/arrangement-own-window.png)
+
+**Window › Arrangement in its own window** moves the arrangement (tracks, clips with their waveforms, ruler and overview) into a separate window, for example on a second monitor. The title bar reads "Arrangement — *project name*" (with **• Unsaved** while there are unsaved changes) and has **Undo**, **Redo** and **Dock back**. The lanes take the window's height. While the arrangement is out, its place in Music Studio shows "The arrangement is shown in a separate window" with **Dock back**, and the panels below get the height.
+
+- Selecting, moving, trimming, splitting (**S**), duplicating (**Ctrl+D**) and deleting clips, mute and solo, track heights, zoom and the loop range work as in the docked arrangement. Each edit is one step of the project's single undo history: **Undo** in the window or **Edit › Undo** in the main window takes it back.
+- Clicking the ruler moves the playhead of the main window's transport; while the song plays, the window's playhead follows it.
+- The selection is shared: a clip or track selected in the window is what the main window's Inspector shows, and the other way round.
+- The window can only change the music of the project; it cannot change the video, the render settings or anything else.
+- Record arm and dropping files on the lanes stay in the main window, so the window does not offer them. Add audio in the main window (**Add audio…** or drop files on the docked arrangement).
+- Locking the app closes the window. It follows **Window › Remember pop-outs** and saved workspace layouts through the same rules as the other pop-outs.
+
+Checked on Windows with one monitor.
+
+## Layouts with music windows
+
+- **Window › Save workspace layout…** remembers which music windows are open (mixer, piano roll, arrangement) and where. Choosing the layout later (at the end of the **View** menu, or **Window › Manage presets…**) reopens them at those places and docks the windows the layout does not have.
+- The built-in **Music Studio** layout (end of the **View** menu) docks everything. **Music Studio, two monitors** puts the music mixer on your second display; with one display it opens the mixer next to the main window and says so.
+- With **Window › Remember pop-outs** on, the music windows that were open when you closed the app come back with the song at the next start (a new song without any clips opens with every panel docked). Nothing is brought back while the app is locked or in a decoy session.
+
+Checked on Windows with one monitor: saving a layout with the mixer and piano roll out, Dock all, applying it (both reopened at their places), both built-ins, and closing and restarting the app. Two monitors were not available for the check.
 
 ## Window sizes and themes
 

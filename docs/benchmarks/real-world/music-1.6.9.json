@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "runId": "qb-music-1-2026-11-09",
+  "operator": "Claude (agent, automated app harness)",
+  "date": "2026-11-09",
+  "app": { "name": "Montage Mirage (dev)", "version": "1.6.9 develop, package 1.6.8", "build": "out/ + native/audio-service/build/Release as found at commit 23e50478" },
+  "reference": { "app": "REAPER", "status": "partial: not installed on this PC (REAL-WORLD.md check 2026-11-06); no install attempted; no ReaScript run", "ableton": "registrations only, not launched" },
+  "hardware": { "os": "Windows 11 Home 10.0.26300", "cpu": "Intel i9-10900K (20 logical)", "audio": "native audio service, manual null clock (2 inputs) and real-time null clock; no physical interface, 48 kHz" },
+  "fixtures": "None from docs/benchmarks/fixtures-manifest.json: this run generates its own content inside the app (screen-keyboard notes 60/64/67/72, service null-clock test signal, 2 x 96000 frames). No human voice/instrument recording: quality comparison NOT made.",
+  "isolation": "fresh isolated user data per launch (lib/fresh.mjs), outputs under %TEMP%",
+  "tasks": {
+    "M0_newProject": { "completed": true, "seconds": 12.3 },
+    "M1_record2Inputs": { "completed": true, "inputs": 2, "framesPerInput": 96000, "lostFrames": 0, "droppedFrames": 0, "cumulativeSeconds": 19.5 },
+    "M2_midiBuiltInInstrument": { "completed": true, "notes": [60, 64, 67, 72], "cumulativeSeconds": 16.8 },
+    "M3_sampleDrumEdit": { "completed": null, "status": "not run (untested)" },
+    "M4_mix": { "completed": "partial", "done": "typed fader -6 dB and pan L40 stored", "notDone": "EQ / compressor / routing / third-party plugin chain not driven (0 plugins)", "cumulativeSeconds": 22.8 },
+    "M5_masterExport": { "completed": "partial", "done": "Mix as WAV 24-bit twice, WAV stems x3", "notDone": "no master-bus processing / loudness target applied", "cumulativeSeconds": 37.4 },
+    "M6_saveReopen": { "completed": true, "musicSectionHashBefore": "b36d288a3b0b103f", "after": "b36d288a3b0b103f", "reopenSeconds": 8.68, "saveToReopenSeconds": 13.6 }
+  },
+  "metrics": {
+    "exportSeconds": [3.754, 3.511],
+    "stemsExportSeconds": 5.965,
+    "repeatExportSha256": ["b35d1d674806d39b719db709a4e0db2bdd2eae5a7d5245c156e4a7aba31a713f", "b35d1d674806d39b719db709a4e0db2bdd2eae5a7d5245c156e4a7aba31a713f"],
+    "repeatExportIdentical": true,
+    "loudness": { "integratedLUFS": -6.3, "loudnessRangeLU": 7.9, "truePeakDBTP": -0.9, "tool": "ffmpeg 6.1.1 ebur128=peak=true", "note": "mix of loud test signals, not music; accuracy against a reference tool NOT measured (no second meter)" },
+    "stemsSumVsMixNull": { "rmsDb": -154.63, "peakDb": -138.47, "tool": "ffmpeg amix normalize=0 + inverted mix + astats", "note": "24-bit stems summed minus the 24-bit mix; residual below the 24-bit floor (-144 dBFS RMS of rounding)" },
+    "bounceVsRealtimeNull": { "status": "not measured", "reason": "no harness path records the live output of a playback to compare with the offline bounce" },
+    "ramMiBElectronPlusService": { "idle": 475, "beforeExport": 563, "afterExport": 559, "source": "tasklist working set, electron.exe x5 + mm-audio-service.exe" },
+    "cpuPercent": "not measured by the app harness (native soak CPU below)",
+    "busyUiCapture": {
+      "run": "daw-d18-busy-capture.mjs --seconds=150, 2 inputs, real-time null clock, page switch every s + 2 x 150 ms main-thread blocks per s",
+      "capturedSeconds": 151.05, "wallSeconds": 150.86, "lostFrames": [0, 0], "droppedFrames": 0, "xruns": 0,
+      "pageSwitchMs": { "n": 140, "median": 7, "p95": 11, "max": 13 }, "clipsPlaced": [7270656, 7270656]
+    },
+    "busyUiCapture540s": {
+      "result": "FAIL (harness limit, not a product loss)", "capturedSeconds": 174.87, "wallSeconds": 540.06, "droppedFrames": 10752, "lostFrames": [0, 0], "xruns": 0, "clips": null,
+      "cause": "the test sink in native/audio-service/src/Main.cpp:1307 holds 2^24 floats shared by all tracks = 8388608 frames per input at 2 inputs (174.76 s); capture stops when it is full. The shipped disk writer is not in this path."
+    },
+    "nativeRtSoak60s_16tracks": {
+      "run1": { "64": 0, "256": 5973, "512": 1008, "1024": 0 },
+      "run2": { "64": 2, "256": 5917, "512": 1003, "1024": 0 },
+      "unit": "deadline misses (xruns) per 60 s", "cpuAvgPercent": "1.68-1.83", "cpuPeakPercent": "3.3-18.4", "callbackOverruns": 0,
+      "note": "headless, unpaced-clock soak (docs/DAW-AUDIO-SERVICE.md), not a device; 256/512 misses reproduced in two runs"
+    }
+  },
+  "errors": "no crash, no data loss, no recording loss in the product paths measured",
+  "untested": ["10-minute 2-input capture through the disk writer (harness sink caps at 174 s)", "1-hour soak at 128/64 samples", "32/64-track multitrack with instruments + effects", "dynamic graph changes during playback", "repeat seek/loop", "device disconnect/reconnect", "plugin mixing/mastering", "sample/drum edit M3", "playback/scrub latency", "reference app run", "physical interfaces, other machines"],
+  "previousBaseline": "none for Music (first run); 1.6.8 J1 journey timings in docs/journeys/results/1.6.8.md are a different flow"
+}

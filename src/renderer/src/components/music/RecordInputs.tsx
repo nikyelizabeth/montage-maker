@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { validateRecStatus, validateTransportState, type RecStatusReport } from '../../../../shared/audioProtocol'
-import { canArm, latencyIndicator, newMeter, updateMeter, type MeterState } from '../../../../shared/music/recording'
+import type { MeasuredRoundTrip } from '../../../../shared/audioRoundTrip'
+import { canArm, latencyIndicator, newMeter, updateMeter, type LatencyReport, type MeterState } from '../../../../shared/music/recording'
+import { watchMeasuredRoundTrip } from '../../store/audioDriverSettings'
 import { startRecording, stopRecording } from '../../store/musicRecord'
 import { Button } from '../../ui'
 import { LevelMeter } from './Strip'
@@ -21,7 +23,10 @@ export function RecordInputs(): React.JSX.Element | null {
   const [meters, setMeters] = useState<MeterState[]>([])
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
-  const [latency, setLatency] = useState<ReturnType<typeof latencyIndicator> | null>(null)
+  const [latencyReport, setLatencyReport] = useState<LatencyReport | null>(null)
+  // DAW-ASIO2d: the stored measured round trip for the open backend + driver + buffer + rate wins over the driver report.
+  const [measured, setMeasured] = useState<MeasuredRoundTrip | undefined>(undefined)
+  const latency = latencyReport ? latencyIndicator(latencyReport, measured) : null
   const meterRef = useRef<MeterState[]>([])
   const [recoverable, setRecoverable] = useState<RecoverableInfo[]>([])
   const recoveryEpoch = useRef(0)
@@ -62,8 +67,9 @@ export function RecordInputs(): React.JSX.Element | null {
     })
     const offTransport = window.api.audio.playback.onTransportState((raw) => {
       const v = validateTransportState(raw)
-      if (v.ok) setLatency(latencyIndicator(v.value))
+      if (v.ok) setLatencyReport(v.value)
     })
+    const offMeasured = watchMeasuredRoundTrip(setMeasured)
     const offNotice = window.api.audio.rec.onNotice((raw) => {
       const m = (raw as { message?: unknown }).message
       if (typeof m === 'string') setError(m)
@@ -75,6 +81,7 @@ export function RecordInputs(): React.JSX.Element | null {
       offNotice()
       offStatus()
       offTransport()
+      offMeasured()
       clearTimeout(recoveryTimer)
     }
   }, [available])
@@ -123,10 +130,10 @@ export function RecordInputs(): React.JSX.Element | null {
   return (
     <div className="mixer-inputs" data-testid="rec-inputs" role="group" aria-label="Recording inputs">
       <p className="muted small">Protected recordings are saved encrypted, and they are added to the arrangement as encrypted audio.</p>
-      <p className="muted small">New recordings are moved earlier by the measured input and output latency shown below; without a measurement they are placed as recorded.</p>
+      <p className="muted small">New recordings are moved earlier by the latency shown below (your measured round trip, else the driver's report); without either they are placed as recorded.</p>
       {recoverable.length > 0 ? (
         <div className="rec-recover" data-testid="rec-recover" role="alert">
-          <strong>{recoverable.some(t => t.placementPending) ? 'Recorded audio is kept for recovery.' : recoverable.length === 1 ? 'A recording was interrupted.' : `${recoverable.length} recordings were interrupted.`}</strong>
+          <strong>{recoverable.some(t => t.placementPending) ? 'Recorded audio is kept for recovery.' : recoverable.length === 1 ? 'Recovered recording: this one was interrupted.' : `${recoverable.length} recovered recordings were interrupted.`}</strong>
           {recoverable.some(t => t.placementPending) ? <p>Completed takes stay here until you choose Keep or Discard. Preserve this fallback while placement is unavailable or your edits are not safely saved.</p> : null}
           {recoverable.map((t) => (
             <div key={t.id} data-testid="rec-recover-take">

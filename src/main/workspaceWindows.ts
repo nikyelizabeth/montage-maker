@@ -30,8 +30,6 @@ import {
   MIN_SIZE,
   openRule,
   OpenPanels,
-  PANEL_TITLES,
-  VIEW_READY,
   parseKey,
   parseLayout,
   serializeLayout,
@@ -43,6 +41,7 @@ import {
   type WindowKey
 } from '../shared/workspace'
 import { ARRANGE_ORDER, PANEL_SIZE, placeWindow } from '../shared/windowPlacement'
+import { canPopOut, panelTitle } from '../shared/panelRegistry'
 import {
   addPreset,
   captureWindows,
@@ -60,7 +59,8 @@ import {
   type WorkspacePreset
 } from '../shared/workspacePreset'
 import { windowBackground } from './appearanceState'
-import { broadcast, createAppWindow } from './ipcGuard'
+import { broadcast, createAppWindow, registry } from './ipcGuard'
+import { FLAGS } from '../shared/startup'
 
 interface Hooks {
   /** The editor window (pop-outs sit next to it). */
@@ -90,6 +90,8 @@ const areas = (): Area[] => screen.getAllDisplays().map((d) => ({ id: d.id, work
 export function initWorkspaceWindows(h: Hooks): void {
   hooks = h
   file = path.join(app.getPath('userData'), 'windows.json')
+  // DAW-CARRY-5b: panel-scoped view invokes (windows.ts VIEW_PANEL_INVOKE) are allowed from this registry's answer only.
+  registry.setPanelResolver(panelOfSender)
   const reclamp = (): void => {
     reclampEditor()
     for (const [key, w] of wins) {
@@ -119,6 +121,16 @@ function tell(): void {
 export const panelWindow = (p: PanelId): BrowserWindow | null => {
   const w = wins.get(p)
   return w && !w.isDestroyed() ? w : null
+}
+
+/**
+ * DAW-CARRY-5: the panel a workspace window shows, from this registry (never from what the window says). Extra Browser
+ * windows are `browser`; anything else is null. The editor checks a view's intents against it (`shared/viewIntentPolicy`).
+ */
+export function panelOfSender(webContentsId: number): PanelId | null {
+  for (const [key, w] of wins) if (!w.isDestroyed() && w.webContents.id === webContentsId) return parseKey(key)?.panel ?? null
+  for (const w of extraBrowser) if (!w.isDestroyed() && w.webContents.id === webContentsId) return 'browser'
+  return null
 }
 
 /** Keys of the open windows: a panel (`properties`) or one section of it (`properties:sound`). */
@@ -206,7 +218,8 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
   if (!hooks || !k || typeof key !== 'string') return false
   if (hooks.isLocked()) return false
   const { panel, section } = k
-  if (!VIEW_READY.includes(panel)) return false
+  // parseKey above already limits `panel` to the built-in PANELS; the registry only says which of them can pop out.
+  if (!canPopOut(panel)) return false
   const rule = openRule([...wins.keys()].filter((o) => wins.get(o) && !wins.get(o)!.isDestroyed()), key)
   if (!rule.allowed) {
     const w = rule.focus ? wins.get(rule.focus) : undefined
@@ -223,7 +236,7 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
     backgroundColor: windowBackground(),
-    title: `${section ? `${PANEL_TITLES[panel]}: ${section}` : PANEL_TITLES[panel]} · ${BRAND}`,
+    title: `${section ? `${panelTitle(panel)}: ${section}` : panelTitle(panel)} · ${BRAND}`,
     autoHideMenuBar: true,
     // Independent top-level windows (no `parent`): z-order prototype, HANDOFF D3.4. They get their own taskbar button and stay
     // visible when the editor is minimised, which matters on a second monitor.
@@ -526,7 +539,8 @@ export function deletePresetById(id: unknown): PresetResult {
 /** Moves windows to the preset's arrangement: windows not in it are docked, listed ones opened or moved. Layout goes back to the editor. */
 export function applyPreset(id: unknown, assistantAllowed: boolean): PresetApplyResult {
   if (!presetsReady() || typeof id !== 'string') return { ok: false, error: 'Not available.' }
-  const preset = findPreset(id, customPresets(), assistantAllowed === true)
+  // DAW-CARRY-5b: the Music Studio built-ins are offered by the menu when the flag is on; they must also be found here.
+  const preset = findPreset(id, customPresets(), assistantAllowed === true, { musicStudio: FLAGS.musicStudio === true })
   if (!preset) return { ok: false, error: 'That layout no longer exists.' }
   const list = displays()
   const r = resolvePreset(preset, list, parentInfo()?.displayId ?? list.find((d) => d.primary)?.id ?? 0)

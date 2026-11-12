@@ -1,10 +1,13 @@
 import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
+import { resolveBackend, type BuildProfileId, type Resolution, type ResolveContext, type WorkflowCategory } from './codecBackends'
 import { cleanHdr, type HdrSettings } from './color'
 import { backgroundSoundOn } from './montage/audio'
+import type { DeliverableVariant } from './estimate'
 import type { EffectScopes } from './montage/effects'
 import { gutterPx, panelRects, parseResolution } from './montage/layouts'
 import { partSuffix, type PartSplit } from './parts'
 import { encoderLabel, X264_CRF, type EncoderKind, type EncoderRef, type OutputQuality } from './perf'
+import { J2K_DEFAULTS, j2kFrameBytes, j2kOutputExt, type J2kOptions } from './jpeg2000'
 import { defaultPanel } from './project'
 import { DEFAULT_AUDIO_MIX, type Project, type RenderSettings } from './types'
 
@@ -13,8 +16,8 @@ import { DEFAULT_AUDIO_MIX, type Project, type RenderSettings } from './types'
  * of format and encoder is checked with a short test encode before it is offered.
  */
 
-export type ExportFormatId = 'mp4-h264' | 'mp4-hevc' | 'mov-prores' | 'mkv-h264' | 'mkv-hevc' | 'webm-vp9' | 'mp4-av1'
-export type VideoCodecId = 'h264' | 'hevc' | 'prores' | 'vp9' | 'av1'
+export type ExportFormatId = 'mp4-h264' | 'mp4-hevc' | 'mov-prores' | 'mkv-h264' | 'mkv-hevc' | 'webm-vp9' | 'mp4-av1' | 'j2k-master'
+export type VideoCodecId = 'h264' | 'hevc' | 'prores' | 'vp9' | 'av1' | 'jpeg2000'
 export type AudioCodecId = AudioCodec
 export type Container = 'mp4' | 'mov' | 'mkv' | 'webm'
 
@@ -33,18 +36,133 @@ export const DEFAULT_FORMAT: ExportFormatId = 'mp4-h264'
 export const EXPORT_FORMATS: ExportFormat[] = [
   { id: 'mp4-h264', label: 'MP4 · H.264 + AAC', container: 'mp4', ext: '.mp4', video: 'h264', audio: 'aac', note: 'Plays almost everywhere.' },
   { id: 'mp4-hevc', label: 'MP4 · HEVC (H.265) + AAC', container: 'mp4', ext: '.mp4', video: 'hevc', audio: 'aac', note: 'Smaller files at similar quality; some older devices and browsers can’t play it.' },
-  { id: 'mov-prores', label: 'MOV · ProRes 422 + PCM', container: 'mov', ext: '.mov', video: 'prores', audio: 'pcm', note: 'For further editing: very large files with little quality loss.' },
+  {
+    id: 'mov-prores',
+    label: 'Edit master (MOV)',
+    container: 'mov',
+    ext: '.mov',
+    video: 'prores',
+    audio: 'pcm',
+    note: 'High-quality editing format with independently compressed frames, designed for smooth editing, color grading and finishing. Produces larger files than typical delivery formats.'
+  },
   { id: 'mkv-h264', label: 'MKV · H.264 + AAC', container: 'mkv', ext: '.mkv', video: 'h264', audio: 'aac', note: 'Same picture as MP4 in a Matroska file.' },
   { id: 'mkv-hevc', label: 'MKV · HEVC + AAC', container: 'mkv', ext: '.mkv', video: 'hevc', audio: 'aac', note: 'HEVC in a Matroska file.' },
   { id: 'webm-vp9', label: 'WebM · VP9 + Opus', container: 'webm', ext: '.webm', video: 'vp9', audio: 'opus', note: 'For the web. Encoded on the CPU, which is slow.' },
-  { id: 'mp4-av1', label: 'MP4 · AV1 + AAC', container: 'mp4', ext: '.mp4', video: 'av1', audio: 'aac', note: 'Smallest files; needs a recent player. Encoded on the NVIDIA graphics card.' }
+  { id: 'mp4-av1', label: 'MP4 · AV1 + AAC', container: 'mp4', ext: '.mp4', video: 'av1', audio: 'aac', note: 'Smallest files; needs a recent player. Uses an NVIDIA RTX 40 card when there is one, otherwise the CPU (slower).' },
+  /**
+   * JPEG 2000 master (3514mb). The render pipeline makes it like any other format into a lossless FFV1 MOV in the work
+   * folder (`container`/`ext` describe that intermediate); one last step turns it into the master (`src/main/jpeg2000Export.ts`):
+   * a folder of `.jp2`/`.j2c` frames plus a `.wav`, or one `.mxf`. Its output name ends in `j2kOutputExt`, not `ext`.
+   * Advanced export view only (`advancedExportFormats`), private build profile only.
+   */
+  {
+    id: 'j2k-master',
+    label: 'JPEG 2000 master',
+    container: 'mov',
+    ext: '.mov',
+    video: 'jpeg2000',
+    audio: 'pcm',
+    note: 'Archive master: every frame is a JPEG 2000 picture (lossless unless you choose otherwise) with uncompressed sound, as an image sequence in a folder or as one MXF file. Very large; for archiving and finishing, not for playing.'
+  }
 ]
+
+/** Formats only the Advanced export view offers (never the Normal view, the setup wizard or the Split tool). */
+const ADVANCED_ONLY: readonly ExportFormatId[] = ['j2k-master']
+export const isAdvancedOnlyFormat = (id: string): boolean => (ADVANCED_ONLY as readonly string[]).includes(id)
+
+/**
+ * Build-profile codec capabilities (3514d public-safe distribution). Same shape is reusable for Edit master later.
+ * Default = private/dev/milestone-private → HEVC encode ON. `MM_BUILD_PROFILE=public-safe` turns it OFF.
+ * Not a Labs flag.
+ */
+export type { BuildProfileId }
+
+export interface ExportCodecCapabilities {
+  hevcEncode: boolean
+  /** JPEG 2000 master export (private only; unset = same as `hevcEncode`). */
+  jpeg2000Encode?: boolean
+}
+
+export const HEVC_ENCODE_FALLBACK_NOTICE = "H.265 export isn't available; using H.264."
+export const J2K_ENCODE_FALLBACK_NOTICE = "JPEG 2000 masters aren't available in this build; using MP4 H.264."
+
+const HEVC_TO_H264: Record<'mp4-hevc' | 'mkv-hevc', ExportFormatId> = {
+  'mp4-hevc': 'mp4-h264',
+  'mkv-hevc': 'mkv-h264'
+}
+
+let exportCodecsOverride: ExportCodecCapabilities | null = null
+
+/** Profile baked in at bundle time (electron.vite.config define, from MM_BUILD_PROFILE when packaging). */
+declare const __MM_BUILD_PROFILE__: string | undefined
+const bakedBuildProfile = (): string | undefined => (typeof __MM_BUILD_PROFILE__ !== 'undefined' ? __MM_BUILD_PROFILE__ : undefined)
+
+/**
+ * The distribution profile: public-safe when the bundle was built as public-safe (baked, so a packaged app needs no env
+ * var and cannot be switched back to private by one) or when MM_BUILD_PROFILE says so (dev runs, tests).
+ */
+export function resolveBuildProfile(env: NodeJS.ProcessEnv | Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}, baked: string | undefined = bakedBuildProfile()): BuildProfileId {
+  return baked === 'public-safe' || env['MM_BUILD_PROFILE'] === 'public-safe' ? 'public-safe' : 'private'
+}
+
+export function exportCodecsForProfile(profile: BuildProfileId): ExportCodecCapabilities {
+  return { hevcEncode: profile !== 'public-safe', jpeg2000Encode: profile !== 'public-safe' }
+}
+
+/** Active export-codec capabilities for this process (override, else env profile, else private/ON). */
+export function exportCodecs(): ExportCodecCapabilities {
+  return exportCodecsOverride ?? exportCodecsForProfile(resolveBuildProfile())
+}
+
+/** Test / package-time override. Pass `null` to restore the env-based default. */
+export function setExportCodecs(caps: ExportCodecCapabilities | null): void {
+  exportCodecsOverride = caps
+}
+
+/** Formats shown in user-facing encode/export pickers for the active profile. Catalog stays complete. */
+export function offeredExportFormats(caps: ExportCodecCapabilities = exportCodecs()): ExportFormat[] {
+  return EXPORT_FORMATS.filter((f) => !isAdvancedOnlyFormat(f.id) && (caps.hevcEncode || f.video !== 'hevc'))
+}
+
+/**
+ * The Advanced export view's list: the offered formats plus the advanced-only ones the build profile allows (JPEG 2000
+ * is private-only: its backend is off in public-safe, legal packet 6.4).
+ */
+export function advancedExportFormats(caps: ExportCodecCapabilities = exportCodecs()): ExportFormat[] {
+  return [...offeredExportFormats(caps), ...(j2kEncodeOn(caps) ? EXPORT_FORMATS.filter((f) => isAdvancedOnlyFormat(f.id)) : [])]
+}
+/** JPEG 2000 encode follows the profile like HEVC does unless a caller sets it on its own. */
+const j2kEncodeOn = (caps: ExportCodecCapabilities): boolean => caps.jpeg2000Encode ?? caps.hevcEncode
+
+/**
+ * Resolve a saved or requested format id. When HEVC encode is off, map to the matching H.264 sibling
+ * and return the one-line notice (does not drop other settings).
+ */
+export function resolveExportFormatId(
+  id: string | undefined | null,
+  caps: ExportCodecCapabilities = exportCodecs()
+): { id: ExportFormatId; remappedFromHevc: boolean; notice: string | null } {
+  const raw = exportFormat(id)
+  if (!caps.hevcEncode && (raw.id === 'mp4-hevc' || raw.id === 'mkv-hevc')) {
+    return { id: HEVC_TO_H264[raw.id], remappedFromHevc: true, notice: HEVC_ENCODE_FALLBACK_NOTICE }
+  }
+  // A JPEG 2000 master saved in a private build never becomes an encode in a build without it.
+  if (raw.video === 'jpeg2000' && !j2kEncodeOn(caps)) return { id: DEFAULT_FORMAT, remappedFromHevc: false, notice: J2K_ENCODE_FALLBACK_NOTICE }
+  return { id: raw.id, remappedFromHevc: false, notice: null }
+}
+
+/** Map an HEVC ExportFormat to its H.264 sibling when encode is disabled (main-process guard). */
+export function guardHevcEncodeFormat(f: ExportFormat, caps: ExportCodecCapabilities = exportCodecs()): ExportFormat {
+  if (caps.hevcEncode || f.video !== 'hevc') return f
+  return exportFormat(f.container === 'mkv' ? 'mkv-h264' : 'mp4-h264')
+}
 
 export function exportFormat(id: string | undefined | null): ExportFormat {
   return EXPORT_FORMATS.find((f) => f.id === id) ?? EXPORT_FORMATS[0]
 }
 
-export const formatOf = (s: Pick<RenderSettings, 'format'>): ExportFormat => exportFormat(s.format)
+/** Effective format for render/export: remaps HEVC → H.264 when `exportCodecs.hevcEncode` is off. */
+export const formatOf = (s: Pick<RenderSettings, 'format'>): ExportFormat => exportFormat(resolveExportFormatId(s.format).id)
 
 /** The export's audio encoding: the chosen settings when the format's container can hold them, else the format's default. */
 export const exportAudio = (s: Pick<RenderSettings, 'format' | 'audioQuality'>): AudioQuality => cleanAudio(formatOf(s).container, s.audioQuality)
@@ -55,23 +173,25 @@ export const exportAudio = (s: Pick<RenderSettings, 'format' | 'audioQuality'>):
 export const hdrOf = (s: Pick<RenderSettings, 'hdr'>): HdrSettings | null => cleanHdr(s.hdr)
 
 /**
- * Why this format can't carry the HDR setting, or null when it can. HEVC (HLG, PQ) and ProRes (HLG, PQ) work;
- * AV1 only as HLG (its only encoder here is NVENC, which writes no HDR10 metadata); H.264 and VP9 are 8-bit here.
+ * Why this format can't carry the HDR setting, or null when it can. HEVC (HLG, PQ) and Edit master / prores_ks (HLG, PQ) work;
+ * AV1 only as HLG (NVENC writes no HDR10 metadata and the CPU path is not set up for it); H.264 and VP9 are 8-bit here.
  */
 export function hdrRefusal(f: ExportFormat, h: HdrSettings): string | null {
   switch (f.video) {
     case 'h264':
-      return "H.264 can't carry HDR here. Choose HEVC, AV1 or ProRes."
+      return "H.264 can't carry HDR here. Choose HEVC, AV1 or Edit master."
     case 'vp9':
-      return "WebM VP9 can't be used for HDR yet. Choose HEVC, AV1 or ProRes."
+      return "WebM VP9 can't be used for HDR yet. Choose HEVC, AV1 or Edit master."
     case 'av1':
-      return h.transfer === 'pq' ? 'AV1 on the graphics card can only make HLG HDR (it writes no HDR10 data). Choose HLG, HEVC or ProRes.' : null
+      return h.transfer === 'pq' ? 'AV1 can only make HLG HDR here (it writes no HDR10 data). Choose HLG, HEVC or Edit master.' : null
+    case 'jpeg2000':
+      return 'JPEG 2000 masters are made from SDR (Rec.709) here. Choose HEVC, AV1 or Edit master for HDR.'
     default:
       return null
   }
 }
 
-/** Which encoders can make each video codec. AV1 has no CPU encoder here (too slow to offer). */
+/** Which encoders can make each video codec. AV1: NVENC (RTX 40+) when it passes its test, otherwise the CPU (SVT-AV1, then libaom). */
 export function codecEncoders(video: VideoCodecId): EncoderKind[] {
   switch (video) {
     case 'h264':
@@ -79,7 +199,7 @@ export function codecEncoders(video: VideoCodecId): EncoderKind[] {
     case 'hevc':
       return ['x264', 'nvenc']
     case 'av1':
-      return ['nvenc']
+      return ['x264', 'nvenc']
     default:
       return ['x264']
   }
@@ -88,9 +208,30 @@ export function codecEncoders(video: VideoCodecId): EncoderKind[] {
 /** e.g. "CPU (x265)" or "NVIDIA NVENC (AV1) on RTX 4080". */
 export function formatEncoderLabel(f: ExportFormat, e: EncoderRef): string {
   if (f.video === 'h264') return encoderLabel(e)
-  const name = { hevc: 'HEVC', av1: 'AV1', prores: 'ProRes', vp9: 'VP9' }[f.video]
-  if (e.kind === 'x264') return `CPU (${f.video === 'hevc' ? 'x265' : name})`
+  const name = { hevc: 'HEVC', av1: 'AV1', prores: 'Edit master', vp9: 'VP9', jpeg2000: 'JPEG 2000' }[f.video]
+  if (e.kind === 'x264') return `CPU (${f.video === 'hevc' ? 'x265' : f.video === 'av1' ? 'SVT-AV1' : name})`
   return `${encoderLabel(e).replace(/^(NVIDIA NVENC|Intel Quick Sync|AMD AMF)/, `$1 (${name})`)}`
+}
+
+// ---------- workflow categories + backends (ARCH-codec-backends-and-build-profiles) ----------
+
+/** Export workflow category: labels only, same pipeline; the backend behind each stays swappable. */
+export function workflowCategory(f: ExportFormat): WorkflowCategory {
+  const v: string = f.video // dnxhr / ffv1 formats are reserved (registry 'planned')
+  return v === 'prores' || v === 'dnxhr' ? 'edit-master' : v === 'ffv1' || v === 'jpeg2000' ? 'lossless-master' : 'delivery'
+}
+export const WORKFLOW_CATEGORY_LABELS: Record<WorkflowCategory, string> = {
+  delivery: 'Delivery export',
+  'edit-master': 'Edit master',
+  'lossless-master': 'Lossless master'
+}
+
+/**
+ * The video and audio implementations a format would use in a build profile on an OS (backend registry). Projects and
+ * presets store only the format id, so swapping the backend never changes them.
+ */
+export function formatBackends(f: ExportFormat, ctx: ResolveContext): { video: Resolution; audio: Resolution } {
+  return { video: resolveBackend(f.video, ctx), audio: resolveBackend(f.audio, ctx) }
 }
 
 // ---------- quality ----------
@@ -103,9 +244,28 @@ export const X265_CRF: Record<OutputQuality, number> = { high: 20, standard: 22,
 export const HEVC_NVENC_CQ: Record<OutputQuality, number> = { high: 25, standard: 27, small: 30 }
 export const VP9_CRF: Record<OutputQuality, number> = { high: 28, standard: 31, small: 35 }
 export const AV1_NVENC_CQ: Record<OutputQuality, number> = { high: 28, standard: 31, small: 35 }
-/** prores_ks profiles: 1 = 422 LT, 2 = 422, 3 = 422 HQ. */
+/** SVT-AV1 CRF (0–63) for the CPU path; libaom uses the same numbers. */
+export const AV1_SVT_CRF: Record<OutputQuality, number> = { high: 27, standard: 32, small: 37 }
+/** prores_ks profiles used by export quality: 1 = LT, 2 = Standard, 3 = HQ (internal numbers unchanged). */
 export const PRORES_PROFILE: Record<OutputQuality, number> = { high: 3, standard: 2, small: 1 }
-const PRORES_NAMES: Record<number, string> = { 1: 'ProRes 422 LT', 2: 'ProRes 422', 3: 'ProRes 422 HQ' }
+/**
+ * User-facing Edit master profile labels. Verified encode facts for profiles we write (1–3):
+ * yuv422p10le, 10-bit, no alpha. Proxy / 4:4:4:4 names are reserved for future profiles we do not export yet.
+ */
+export const EDIT_MASTER_PROFILE_NAMES: Record<number, string> = {
+  0: 'Proxy',
+  1: 'Light',
+  2: 'Standard',
+  3: 'High',
+  4: '4:4:4:4 (with alpha)',
+  5: '4:4:4:4 Extra'
+}
+/** Quality-row detail: profile name plus verified chroma/bit depth for profiles 1–3. */
+const EDIT_MASTER_QUALITY_DETAIL: Record<number, string> = {
+  1: 'Light (4:2:2 10-bit)',
+  2: 'Standard (4:2:2 10-bit)',
+  3: 'High (4:2:2 10-bit)'
+}
 
 /** What a quality level means for this format and encoder, e.g. "x265 CRF 22". */
 export function qualityDetail(f: ExportFormat, q: OutputQuality, enc: EncoderKind): string {
@@ -117,16 +277,18 @@ export function qualityDetail(f: ExportFormat, q: OutputQuality, enc: EncoderKin
     case 'vp9':
       return `VP9 CRF ${VP9_CRF[q]}`
     case 'av1':
-      return `NVENC AV1 CQ ${AV1_NVENC_CQ[q]}`
+      return enc === 'nvenc' ? `NVENC AV1 CQ ${AV1_NVENC_CQ[q]}` : `SVT-AV1 CRF ${AV1_SVT_CRF[q]}`
     case 'prores':
-      return PRORES_NAMES[PRORES_PROFILE[q]]
+      return EDIT_MASTER_QUALITY_DETAIL[PRORES_PROFILE[q]]
+    case 'jpeg2000':
+      return 'Set by the JPEG 2000 options'
   }
 }
 
 // ---------- size estimate ----------
 
 /** Typical bits per pixel per frame at Standard quality for montage footage (photos move little). */
-const BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0.055, av1: 0.04, prores: 0 }
+const BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0.055, av1: 0.04, prores: 0, jpeg2000: 0 }
 const QUALITY_FACTOR: Record<OutputQuality, number> = { high: 1.35, standard: 1, small: 0.7 }
 /** Apple's target rates at 1920×1080, 29.97 fps, in bits per second. */
 const PRORES_BPS: Record<number, number> = { 1: 102e6, 2: 147e6, 3: 220e6 }
@@ -139,10 +301,17 @@ export function estimateOutputBytes(
   fps: number,
   seconds: number,
   withAudio: boolean,
-  audio: AudioQuality = cleanAudio(f.container, null)
+  audio: AudioQuality = cleanAudio(f.container, null),
+  /** JPEG 2000 master options (sized from `j2kFrameBytes`); defaults when unset. */
+  j2k?: J2kOptions
 ): number {
   const pixelsPerSecond = W * H * fps
-  const video = f.video === 'prores' ? (PRORES_BPS[PRORES_PROFILE[q]] * pixelsPerSecond) / (1920 * 1080 * 29.97) : pixelsPerSecond * BPP[f.video] * QUALITY_FACTOR[q]
+  const video =
+    f.video === 'prores'
+      ? (PRORES_BPS[PRORES_PROFILE[q]] * pixelsPerSecond) / (1920 * 1080 * 29.97)
+      : f.video === 'jpeg2000'
+        ? j2kFrameBytes(j2k ?? J2K_DEFAULTS, W, H) * 8 * fps
+        : pixelsPerSecond * BPP[f.video] * QUALITY_FACTOR[q]
   return (Math.max(0, seconds) * (video + (withAudio ? audioBitrate(audio, MIX_SOURCE).bps : 0))) / 8
 }
 
@@ -177,6 +346,9 @@ export function formatAvailability(f: ExportFormat, tests: FormatTest[] | undefi
   const mine = (tests ?? []).filter((t) => t.format === f.id)
   const passed = mine.filter((t) => t.ok)
   if (passed.length) return { ok: true, checking: false, encoders: passed }
+  // JPEG 2000 master: FFV1 + FFmpeg's own JPEG 2000 encoder, both always in the private build; format tests cached before
+  // it existed have no row for it, so it isn't held back as "not checked" (a failed test row still disables it).
+  if (!mine.length && f.video === 'jpeg2000') return { ok: true, checking: false, encoders: [] }
   if (!mine.length) {
     // Not tested yet: H.264 MP4 always works (it is what the app has always made); others wait.
     if (testing) return { ok: f.id === DEFAULT_FORMAT, checking: true, encoders: [] }
@@ -210,6 +382,69 @@ export interface ExportRequest {
   collision: 'number' | 'replace'
   /** `range` scope: one file, or the whole montage or the range cut into equal parts. */
   split?: PartSplit
+  /**
+   * More versions of the same picture, written next to the main file (3514nbb): a smaller copy, a vertical
+   * 9:16 crop. Only for the whole of a single-scene montage made as one file (`versionsProblem`).
+   */
+  versions?: DeliverableVariant[]
+  /** JPEG 2000 master options (`j2k-master` format only; `cleanJ2k` checks them). Kept with the job, not the project. */
+  j2k?: J2kOptions
+}
+
+/** What an export adds to each output name: the format's extension, or `.mxf` / `_j2k` (folder) for a JPEG 2000 master. */
+export const exportOutputExt = (f: ExportFormat, req?: Pick<ExportRequest, 'j2k'> | null): string => (f.video === 'jpeg2000' ? j2kOutputExt(req?.j2k ?? J2K_DEFAULTS) : f.ext)
+
+/** Why an export request can't make a JPEG 2000 master (null: fine, or another format). */
+export function j2kRequestProblem(f: ExportFormat, req: Pick<ExportRequest, 'split' | 'versions' | 'scope'> | null | undefined): string | null {
+  if (f.video !== 'jpeg2000') return null
+  if (req?.split) return 'A JPEG 2000 master is made as one piece: equal parts are not available for it.'
+  if (req?.versions?.length) return 'A JPEG 2000 master has no extra versions (smaller or vertical copies).'
+  return null
+}
+
+/** The "Also make" choices of the Export window. */
+export const VERSION_720P: DeliverableVariant = { kind: 'scale', height: 720 }
+export const VERSION_VERTICAL: DeliverableVariant = { kind: 'vertical' }
+
+/** Added to the main file's name for a version: " (720p)", " (vertical)". */
+export function versionSuffix(v: DeliverableVariant): string {
+  return v.kind === 'scale' ? ` (${v.height}p)` : v.kind === 'vertical' ? ' (vertical)' : ''
+}
+
+const sameVariant = (a: DeliverableVariant, b: DeliverableVariant): boolean => a.kind === b.kind && (a.kind !== 'scale' || a.height === (b as { height: number }).height)
+
+/** Versions read from outside (IPC, saved jobs): known kinds only, no main, no repeats, at most 4. */
+export function cleanVersions(v: unknown): DeliverableVariant[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const out: DeliverableVariant[] = []
+  for (const x of v.slice(0, 8) as { kind?: unknown; height?: unknown }[]) {
+    const d: DeliverableVariant | null =
+      x?.kind === 'vertical'
+        ? { kind: 'vertical' }
+        : x?.kind === 'scale' && typeof x.height === 'number' && Number.isInteger(x.height) && x.height >= 144 && x.height <= 4320
+          ? { kind: 'scale', height: x.height }
+          : null
+    if (d && !out.some((o) => sameVariant(o, d)) && out.length < 4) out.push(d)
+  }
+  return out.length ? out : undefined
+}
+
+/** Why this version can't be made of a `W`x`H` picture (null: it can). */
+export function variantProblem(v: DeliverableVariant, W: number, H: number): string | null {
+  if (v.kind === 'scale' && v.height >= H) return `The video is already ${H} pixels high or smaller.`
+  if (v.kind === 'vertical' && W * 16 <= H * 9) return 'The video is already vertical.'
+  return null
+}
+
+/**
+ * Why extra versions can't be made with this request (null: they can). They are made from the one picture of a
+ * single-scene montage: the whole montage, one file, no equal parts.
+ */
+export function versionsProblem(p: Pick<Project, 'arrangement' | 'render'>, req: Pick<ExportRequest, 'scope' | 'split'>): string | null {
+  if (req.scope !== 'full') return 'Other versions are made only when the whole montage is exported as one file.'
+  if (Math.max(1, Math.floor(p.render.batchCount)) > 1) return 'Other versions are made only when the export makes one video.'
+  if (p.arrangement.scenes.length !== 1) return 'Other versions are made only for a montage with one layout and no inserted scenes.'
+  return null
 }
 
 /** Number of equal parts the request makes (0: not split). */
@@ -246,6 +481,7 @@ export function exportSuffixes(req: ExportRequest, batchCount: number): string[]
   if (parts) return Array.from({ length: parts }, (_, i) => partSuffix(i, parts))
   if (req.scope === 'range') return ['']
   const n = Math.max(1, Math.floor(batchCount))
+  if (n === 1 && req.versions?.length) return ['', ...req.versions.map(versionSuffix)]
   return n > 1 ? Array.from({ length: n }, (_, i) => `_${i + 1}`) : ['']
 }
 

@@ -57,7 +57,7 @@ export interface BrowserPrefs {
   extractNotice: boolean
   /** Media extraction: 'enhanced' reads stubborn streams and files more patiently and tolerantly; the safety guards never change. */
   extractCompat: 'standard' | 'enhanced'
-  /** View > "Show bookmarks bar". The bar is also hidden while no bookmark is set to show on it. */
+  /** View > "Show bookmarks bar" (Ctrl+Shift+B). The bar is also hidden while there are no bookmarks at all. */
   showBar: boolean
   /** How many days a history entry is kept (0: until cleared). Applies only while `saveHistory` is on. */
   historyDays: number
@@ -92,6 +92,27 @@ export interface Bookmark {
   folder: string | null
   /** Shown on the bookmarks bar under the address bar (in list order); false: only in the bookmarks list. */
   showOnBar: boolean
+  /**
+   * Optional sealed custom image under thumbs (`home-fav-*` / bookmark image keys).
+   * Absent on older bookmarks; never required to load the list.
+   */
+  customImageKey?: string
+}
+
+/**
+ * Whether bookmark/Home tile previews (favicons, thumbnails, custom images) may be shown.
+ * Locked/hidden profiles never show previews. While the Browser is locked, previews stay hidden
+ * unless the user opted in via Preferences → Browser.
+ */
+export function showBookmarkPreviews(opts: {
+  browserLocked: boolean
+  allowWhileLocked: boolean
+  /** Profile lock / decoy / hidden: always hide. */
+  profileLocked?: boolean
+}): boolean {
+  if (opts.profileLocked) return false
+  if (opts.browserLocked && !opts.allowWhileLocked) return false
+  return true
 }
 
 export interface BookmarkFolder {
@@ -302,15 +323,35 @@ export function findBookmark(list: readonly Bookmark[], url: string): Bookmark |
   return list.find((b) => b.url === url)
 }
 
-/** Adds a bookmark (list only unless `showOnBar`). An address that is already bookmarked only has its bar setting changed. */
-export function addBookmark(list: readonly Bookmark[], b: { id: string; title: string; url: string; folder?: string | null; showOnBar?: boolean }, folders: readonly BookmarkFolder[]): Bookmark[] {
+/**
+ * Adds a bookmark. New bookmarks go on the bar by default (Chrome/Edge-like); pass `showOnBar: false` for list-only.
+ * An address that is already bookmarked only has its bar setting changed when `showOnBar` is provided.
+ */
+export function addBookmark(
+  list: readonly Bookmark[],
+  b: { id: string; title: string; url: string; folder?: string | null; showOnBar?: boolean; customImageKey?: string },
+  folders: readonly BookmarkFolder[]
+): Bookmark[] {
   const u = checkUrl(b.url)
   if (!u.ok) return [...list]
   const dup = list.find((x) => x.url === u.url)
   if (dup) return b.showOnBar === undefined ? [...list] : setOnBar(list, dup.id, b.showOnBar)
   if (list.length >= MAX_BOOKMARKS) return [...list]
   const folder = b.folder && folders.some((f) => f.id === b.folder) ? b.folder : null
-  return [...list, { id: b.id, title: cleanTitle(b.title, u.url), url: u.url, folder, showOnBar: b.showOnBar === true }]
+  const customImageKey =
+    typeof b.customImageKey === 'string' && /^[a-zA-Z0-9_-]+$/.test(b.customImageKey) ? b.customImageKey : undefined
+  return [
+    ...list,
+    {
+      id: b.id,
+      title: cleanTitle(b.title, u.url),
+      url: u.url,
+      folder,
+      // Owner 2026-11-10: default ON the bar so chips appear; explicit false stays list-only.
+      showOnBar: b.showOnBar !== false,
+      ...(customImageKey ? { customImageKey } : {})
+    }
+  ]
 }
 
 /** What `addBookmark` really did, from the list before and after. */
@@ -342,6 +383,15 @@ export function bookmarkMessage(outcome: BookmarkOutcome, onBar: boolean): strin
 
 /** The bookmarks shown on the bar, in bar order (their order in the list). */
 export const barBookmarks = (list: readonly Bookmark[]): Bookmark[] => list.filter((b) => b.showOnBar)
+
+/**
+ * When every bookmark is list-only, put them all on the bar so chips appear (owner 2026-11-10).
+ * Mixed lists are left alone so "Move to bookmarks list only" still hides intentional list-only items.
+ */
+export function ensureBarChips(list: readonly Bookmark[]): Bookmark[] {
+  if (list.length === 0 || list.some((b) => b.showOnBar)) return [...list]
+  return list.map((b) => ({ ...b, showOnBar: true }))
+}
 
 /** Shows a bookmark on the bar (at its end) or moves it to the list only. */
 export function setOnBar(list: readonly Bookmark[], id: string, on: boolean): Bookmark[] {
@@ -382,17 +432,39 @@ export function barFit(widths: readonly number[], room: number, chevron: number,
   return n
 }
 
-/** Whether the bar shows at all: switched on in View and at least one bookmark is set to show on it. */
-export const barVisible = (showBar: boolean, list: readonly Bookmark[]): boolean => showBar && list.some((b) => b.showOnBar)
+/**
+ * Whether the bar shows at all: switched on ("Show bookmarks bar", Ctrl+Shift+B) and there is at least one bookmark. A bar
+ * with no bookmark set to show on it still shows, with its "All bookmarks" menu (owner 2026-11-08). Before, the bar also needed
+ * a bookmark set to show on it; the star and older/imported bookmarks are list-only, so it vanished for most people.
+ */
+export const barVisible = (showBar: boolean, list: readonly Bookmark[]): boolean => showBar && list.length > 0
 
-/** Changes the title, address, folder and/or bar setting of one bookmark; an invalid address or unknown folder keeps the old value. */
-export function updateBookmark(list: readonly Bookmark[], id: string, patch: { title?: string; url?: string; folder?: string | null; showOnBar?: boolean }, folders: readonly BookmarkFolder[]): Bookmark[] {
+/** Bookmarks that are not on the bar (they are reached from the bar's "All bookmarks" menu). */
+export const listOnlyBookmarks = (list: readonly Bookmark[]): Bookmark[] => list.filter((b) => !b.showOnBar)
+
+/** Changes the title, address, folder, bar setting and/or custom image; an invalid address or unknown folder keeps the old value. */
+export function updateBookmark(
+  list: readonly Bookmark[],
+  id: string,
+  patch: { title?: string; url?: string; folder?: string | null; showOnBar?: boolean; customImageKey?: string | null },
+  folders: readonly BookmarkFolder[]
+): Bookmark[] {
   if (patch.showOnBar !== undefined) list = setOnBar(list, id, patch.showOnBar)
   return list.map((b) => {
     if (b.id !== id) return b
     const u = patch.url !== undefined ? checkUrl(patch.url) : null
     const folder = patch.folder === undefined ? b.folder : patch.folder === null ? null : folders.some((f) => f.id === patch.folder) ? patch.folder : b.folder
-    return { ...b, title: patch.title !== undefined ? cleanTitle(patch.title, b.url) : b.title, url: u && u.ok ? u.url : b.url, folder }
+    const next: Bookmark = {
+      ...b,
+      title: patch.title !== undefined ? cleanTitle(patch.title, b.url) : b.title,
+      url: u && u.ok ? u.url : b.url,
+      folder
+    }
+    if (patch.customImageKey === null) delete next.customImageKey
+    else if (typeof patch.customImageKey === 'string' && /^[a-zA-Z0-9_-]+$/.test(patch.customImageKey)) {
+      next.customImageKey = patch.customImageKey
+    }
+    return next
   })
 }
 
@@ -505,8 +577,18 @@ export function normalizeData(raw: unknown): BrowserData {
     const u = typeof b['url'] === 'string' ? checkUrl(b['url']) : null
     if (!id || ids.has(id) || !u || !u.ok || bookmarks.length >= MAX_BOOKMARKS) continue
     ids.add(id)
-    // Older files have no bar flag: those bookmarks stay in the list only.
-    bookmarks.push({ id, title: cleanTitle(b['title'], u.url), url: u.url, folder: typeof b['folder'] === 'string' && seen.has(b['folder']) ? b['folder'] : null, showOnBar: b['showOnBar'] === true })
+    // Older files have no bar flag (treated as false below); ensureBarChips promotes an all-list-only set.
+    // customImageKey is optional (absent on older bookmarks).
+    const customImageKey =
+      typeof b['customImageKey'] === 'string' && /^[a-zA-Z0-9_-]+$/.test(b['customImageKey']) ? b['customImageKey'] : undefined
+    bookmarks.push({
+      id,
+      title: cleanTitle(b['title'], u.url),
+      url: u.url,
+      folder: typeof b['folder'] === 'string' && seen.has(b['folder']) ? b['folder'] : null,
+      showOnBar: b['showOnBar'] === true,
+      ...(customImageKey ? { customImageKey } : {})
+    })
   }
   const history: HistoryEntry[] = []
   for (const h of arr(o['history'])) {
@@ -516,7 +598,15 @@ export function normalizeData(raw: unknown): BrowserData {
   const session = Array.isArray(o['session'])
     ? o['session'].flatMap((s) => (typeof s === 'string' && checkUrl(s).ok ? [s] : [])).slice(0, MAX_TABS)
     : []
-  return { version: 1, prefs: normalizePrefs(o['prefs']), bookmarks, folders, history: history.slice(-MAX_HISTORY), session, windows: normalizeSavedWindows(o['windows']) }
+  return {
+    version: 1,
+    prefs: normalizePrefs(o['prefs']),
+    bookmarks: ensureBarChips(bookmarks),
+    folders,
+    history: history.slice(-MAX_HISTORY),
+    session,
+    windows: normalizeSavedWindows(o['windows'])
+  }
 }
 
 // --- What the renderer sees ------------------------------------------------------------------------------------------

@@ -9,14 +9,18 @@ import type { HdrSettings } from './color'
 import type { AudioQuality } from './audioQuality'
 import type { StageId } from './estimate'
 import type { DomainRecord, LibraryGroupBy, LibrarySort, PrepPolicy } from './library'
+import type { KnownLibrary } from './knownLibraries'
 import type { SetupState } from './setup'
 import type { TooltipPrefs } from './help'
+import type { FirstUsePrefs } from './firstUseTips'
 import type { Appearance } from './appearance'
 import type { MediaOrderPrefs } from './mediaOrder'
 import type { ProjectKind } from './projectKind'
 import type { StartupPref } from './startup'
 import type { WorkspaceMode } from './workspaceMode'
 import type { InspectorPrefs } from './inspector'
+import type { KeymapState } from './keymap'
+import { J2K_EXTS } from './jpeg2000'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -337,6 +341,10 @@ export interface SecurityOptions {
   lockOnMinimize: boolean
   /** Lock after this many minutes without mouse or keyboard input in the app; 0 disables. */
   idleMinutes: number
+  /** PIN keypads (lock screen, Browser) unlock by themselves once the full PIN is typed. Missing = on (owner default). */
+  autoUnlockPin?: boolean
+  /** When on, digit keys are crypto-shuffled each time a PIN keypad is shown. Missing = off (owner default). */
+  shuffleKeypad?: boolean
 }
 
 export type UnlockMethod = 'primary' | 'master' | 'recovery' | 'questions'
@@ -368,6 +376,9 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
 
 export interface SecurityState extends SecurityOptions {
   mode: LockMode
+  /** Digits in the PIN (4-8; never the PIN itself), when known: PIN locks set or unlocked by this version, and no decoy PIN of
+   * another length. Undefined = the keypad submits only with ✓ / Enter. */
+  pinLength?: number
   locked: boolean
   /** Unlocked with a backup method; a new PIN or password must be set before continuing. */
   needsNewSecret: boolean
@@ -506,12 +517,21 @@ export interface UiPrefs {
   motion?: 'system' | 'reduce' | 'full'
   /** Theme and accent (UI-1; unset: Follow system, purple). Profile-owned: shown only after the profile is open. */
   appearance?: Appearance
-  /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Tutorial work either way. */
+  /** Hover and focus tooltips (unset: shown after 0.5 s). Info buttons and the Help panel work either way. */
   tips?: TooltipPrefs
+  /** First-use tip dismissals (UQ-5). Profile-owned; reset from Preferences → Help and previews. */
+  firstUse?: FirstUsePrefs
   /** Inspector view state: open sections, pins, search, scroll (UI-7a). Per profile; never part of a project. */
   inspector?: InspectorPrefs
   /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
   hoverPreview?: 'on' | 'off'
+  /** Home project-card hover play (music / music video; unset: on). Delay is fixed at 700 ms. */
+  homeHoverPreview?: 'on' | 'off'
+  /**
+   * Show bookmark / Home tile favicons and custom images while the Browser is locked (unset/false: hide).
+   * Preferences → Browser. Never applies to locked or hidden profiles.
+   */
+  showBrowserPreviewsWhileLocked?: boolean
   /** Bring pop-out windows back at the next start (unset: yes). Bounds only, never project names. */
   rememberPopouts?: boolean
   /** Panel monitor windows open at once (unset: 4, at most 8). */
@@ -526,6 +546,31 @@ export interface UiPrefs {
   workspaceMode?: WorkspaceMode
   /** Each workspace's own saved layout (panels, sizes, Quick/Advanced), restored when it is switched back to (SH-2). */
   studios?: Partial<Record<WorkspaceMode, StudioLayout>>
+  /**
+   * Saved Media tools recipes (Convert + Split/Trim merge). Profile-owned; never part of a project.
+   * Shape is cleaned by `cleanMediaToolsRecipes` in shared/mediaTools.ts (kept untyped here to avoid a cycle).
+   */
+  mediaToolsRecipes?: unknown[]
+  /**
+   * Shortcut keymap overlay (UQ-3). Profile-owned; cleaned by `parseKeymapState` in shared/keymap.ts.
+   * Absent = Default (Mirage). Never read from renderer localStorage after migration.
+   */
+  keymap?: KeymapState
+  /**
+   * Remembered Browser download / Extract & Convert options (UX-download-options-defaults-sticky).
+   * Cleaned by `cleanBrowserDownload` in shared/extract.ts. Absent = Library on, Downloads off.
+   */
+  browserDownload?: BrowserDownloadPrefs
+}
+
+/** Per-profile sticky Browser download destination + optional convert format memory. */
+export interface BrowserDownloadPrefs {
+  keepFile: boolean
+  library: boolean
+  folderId: string | null
+  format?: string
+  quality?: OutputQuality
+  maxSize?: number | null
 }
 
 export interface LibraryPrefs {
@@ -581,10 +626,17 @@ export interface AppSettings {
   /** Text styles saved from the text inspector. */
   textPresets?: TextPreset[]
   exportPresets?: ExportPreset[]
+  /** Export window view last used (3511c). Missing or unknown = Normal; older builds ignore it. */
+  exportView?: 'normal' | 'advanced'
   /** Filter looks (one filter or several in order) saved from the effect editors. */
   filterPresets?: FilterPreset[]
   /** Library folder; unset uses the default (Documents, or the test data folder). */
   libraryDir?: string
+  /**
+   * Libraries this profile has opened (path, display name, last opened).
+   * The active one is still `libraryDir`; missing folders stay listed until Locate or Remove.
+   */
+  knownLibraries?: KnownLibrary[]
   /** Background preparation of Library items; unset means Balanced. */
   preparation?: PrepPolicy
   /** Local media analysis of Library items: 'off', 'basic' (shots, loudness, silence) or 'smart' (adds model-based search). Unset means 'basic'. Older versions saved a boolean. */
@@ -607,8 +659,15 @@ export interface AppSettings {
   }
   /** Rolling project backups to keep (1-50); unset means 10. */
   backupKeep?: number
+  /** Seconds after the last edit before the session autosave is written (5-600); unset means 60. */
+  autosaveSeconds?: number
   /** New projects ask for a password of their own. */
   protectNewProjects?: boolean
+  /**
+   * Preferences → Security: lock open password-protected projects when the app locks.
+   * Absent / true = ON (default for new and existing profiles). Explicit false = OFF.
+   */
+  lockOpenProjectsWhenAppLocks?: boolean
   /** What a new export does when its file exists; unset adds a number. */
   exportCollision?: 'number' | 'replace'
   /** First-run setup progress and choices (never passwords). */
@@ -877,9 +936,11 @@ export const DEFAULT_RENDER_SETTINGS: RenderSettings = {
   quality: 'standard'
 }
 
-export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.jfif', '.heic', '.heif', '.avif']
+export const IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.tif', '.tiff', '.jfif', '.heic', '.heif', '.avif', ...J2K_EXTS]
+/** Photo formats the preview (Chromium) can't decode itself: shown through a JPEG proxy. */
+export const PROXY_IMAGE_EXTS: readonly string[] = ['.heic', '.heif', '.tif', '.tiff', ...J2K_EXTS]
 export const GIF_EXTS = ['.gif']
-export const VIDEO_EXTS = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.wmv', '.flv', '.mpg', '.mpeg', '.3gp', '.ts']
+export const VIDEO_EXTS = ['.mp4', '.mov', '.m4v', '.mkv', '.webm', '.avi', '.wmv', '.flv', '.mpg', '.mpeg', '.3gp', '.ts', '.mxf']
 export const AUDIO_EXTS = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg', '.opus', '.wma']
 
 export const FILTER_LABELS: Record<FilterName, string> = {

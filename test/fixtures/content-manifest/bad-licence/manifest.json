@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "drums/pad-rf.wav",
+      "sha256": "e2f4bad323925257e1060aa073006bb31e3a123cfa8e71de1dfd80fb398eb3c6",
+      "originalFilename": "pad-rf.wav",
+      "source": "Unclear marketplace dump",
+      "originalUrl": "https://example.invalid/scraped/pad-rf.wav",
+      "publisher": "Unknown Seller",
+      "creator": "Unknown",
+      "library": "Royalty Free Personal Pack",
+      "libraryVersion": "1.0.0",
+      "licenceId": "ROYALTY-FREE-PERSONAL",
+      "licenceName": "Royalty-free personal use only",
+      "licenceUrl": "https://example.invalid/personal-use",
+      "licenceText": "Personal use only. Redistribution as a sample library prohibited.",
+      "attribution": "",
+      "notices": [],
+      "modifications": ["none"],
+      "destination": "",
+      "approvalStatus": "approved",
+      "recordedAt": "2026-11-10"
+    }
+  ]
+}

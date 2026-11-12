@@ -1,0 +1,81 @@
+{
+ "suite": "HW-SCARLETT-2-a2",
+ "started": "2026-11-11T22:13:47.619Z",
+ "host": "NikyPC",
+ "secs": 10,
+ "rate": 44100,
+ "cells": [
+  {
+   "backend": "wasapi-shared",
+   "bufferFrames": 441,
+   "rate": 44100,
+   "outputId": "Speakers (Focusrite Usb Audio)",
+   "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+   "open": "ok",
+   "openResult": {
+    "state": "open",
+    "backend": "wasapi-shared",
+    "outputId": "Speakers (Focusrite Usb Audio)",
+    "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+    "sampleRate": 44100,
+    "bufferFrames": 441,
+    "xruns": 0,
+    "outputLatencyMs": 10,
+    "inputLatencyMs": 10,
+    "outputChannelStart": 0,
+    "tone": false,
+    "nullClock": false,
+    "fallback": false
+   },
+   "recStart": "ok",
+   "result": {
+    "seconds": 10,
+    "xruns": 94,
+    "callbackOverruns": 0,
+    "cpuMax": 0.0011,
+    "cpuPeakMax": 0.0016,
+    "recFramesPulled": 0,
+    "recExpectedFrames": 441000,
+    "recDropped": 0,
+    "recGaps": 0,
+    "latency": {
+     "samplePosition": 0,
+     "hostTimeNs": 12091886400,
+     "reportTimeNs": 12098612800,
+     "outputLatencySamples": 441,
+     "inputLatencySamples": 441,
+     "sampleRate": 44100,
+     "playing": false,
+     "xruns": 94,
+     "seq": 42,
+     "clockSource": "device",
+     "master": "audio",
+     "syncState": "locked"
+    },
+    "recStatus": {
+     "recording": true,
+     "deviceInputs": 2,
+     "samplePosition": 0,
+     "startPosition": 0,
+     "recPosition": 452025,
+     "recOrigin": 0,
+     "loopCycle": 0,
+     "sinkDroppedFrames": 0,
+     "tracks": [
+      {
+       "armed": true,
+       "gain": 1,
+       "monitor": "off",
+       "peak": 0.000058531761169,
+       "clipped": false,
+       "clippedSamples": 0,
+       "recordedFrames": 452025,
+       "lostFrames": 0
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "finished": "2026-11-11T22:14:00.361Z"
+}

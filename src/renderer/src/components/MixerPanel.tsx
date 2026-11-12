@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { audioMix, backgroundSoundOn, LOUDNESS_TARGETS, MAX_NORMALIZE_BOOST, normalizeGain } from '../../../shared/montage/audio'
 import { locate, type ClipRef } from '../../../shared/montage/edit'
 import { cleanEq, eqSummary } from '../../../shared/montage/eq'
+import { readMusic } from '../../../shared/music/model'
 import { displayTitle } from '../../../shared/titles'
 import type { Eq, MediaItem, Project } from '../../../shared/types'
 import { activePreview, usePreviewState } from '../preview/active'
@@ -12,6 +13,7 @@ import { applyToRefs } from '../store/clipEdits'
 import { editLayerSound, editMix, editPanelSound, editTrack, locateClips, locateLayer, locateTrack, setMixerOpen, soundClips } from '../store/mixer'
 import { useProjectState } from '../store/project'
 import { EqEditor } from './EqEditor'
+import { Mixer } from './music/Mixer'
 import { PopOutButton } from './PopOut'
 
 const dbText = (db: number): string => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
@@ -543,11 +545,14 @@ function BackgroundSection({ project: p }: { project: Project }): React.JSX.Elem
 
 /** The mixer: a side panel over the workspace that leaves playback and the workspace as they are. */
 /** `windowed`: filling a window of its own (D3.6) instead of floating over the workspace. */
-export function MixerPanel({ windowed = false }: { windowed?: boolean } = {}): React.JSX.Element {
+/** `combined`: Music Video studio; the song's own mix is the SAME `music/Mixer` component the Music page mounts. */
+export function MixerPanel({ windowed = false, combined = false }: { windowed?: boolean; combined?: boolean } = {}): React.JSX.Element {
   const { project } = useProjectState()
+  const read = combined ? readMusic(project.music) : null
+  const song = read && read.status === 'ok' && read.section.tracks.length > 0 ? read.section : null
   return (
     <aside
-      className={windowed ? 'mixer-panel windowed' : 'mixer-panel'}
+      className={`mixer-panel${windowed ? ' windowed' : ''}${song ? ' with-song' : ''}`}
       aria-label="Mixer"
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !windowed) setMixerOpen(false)
@@ -563,6 +568,12 @@ export function MixerPanel({ windowed = false }: { windowed?: boolean } = {}): R
           </button>
         )}
       </header>
+      {song && (
+        <section className="mixer-section" data-testid="mixer-song">
+          <h4>Song mix</h4>
+          <Mixer section={song} />
+        </section>
+      )}
       <MonitorStrip />
       <MasterSection project={project} />
       <MusicSection project={project} />

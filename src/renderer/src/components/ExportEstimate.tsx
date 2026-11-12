@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { InfoTip } from './InfoTip'
 import { formatBytes } from './StorageDialog'
 import { formatTime } from '../../../shared/timeline'
-import { BASIS_LABELS, CRITICAL_FREE, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
+import { BASIS_LABELS, CRITICAL_FREE, estimateSizesText, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type ExportStrategy, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { Project, StorageInfo, StorageKind } from '../../../shared/types'
-import { publishEstimate } from '../store/exportRequest'
+import { publishEstimate, useSharedEstimate } from '../store/exportRequest'
 
 interface Props {
   project: Project
@@ -15,8 +15,88 @@ interface Props {
   quick: boolean
   onStatus: (status: SpaceStatus | null) => void
   onChooseOutputDir: () => void
-  /** Opened from the toolbar estimate: start with the details shown. */
+  /** Opened from the toolbar estimate: scroll the (expanded) details into view once. */
   openDetails?: boolean
+  /**
+   * Details shown (toggled by "Estimate details" in the footer, 3511c1a). Collapsed, the panel shows only what needs the
+   * user (disk-space advice and its buttons); the one-line estimate is in the footer (ExportEstimateFoot).
+   */
+  expanded: boolean
+}
+
+/** Short label per export strategy (3514nab); the reason sentence comes from `exportStrategy` and sits in the "i" popover. */
+export const STRATEGY_LABELS: Record<ExportStrategy, string> = {
+  copy: 'Joined from rendered scenes',
+  remux: 'Reused picture',
+  shared: 'Made together',
+  full: 'Rendered'
+}
+
+/** One entry per output that carries a strategy; empty for an older reply without one (then nothing is shown). */
+export function strategyItems(est: ExportEstimate): Array<{ file: string; label: string; reason: string }> {
+  return est.batches.flatMap((b) =>
+    b.strategy && STRATEGY_LABELS[b.strategy] ? [{ file: b.label, label: STRATEGY_LABELS[b.strategy], reason: b.reason ?? '' }] : []
+  )
+}
+
+/** The estimate's "How it's made" value: a short label per output, the plain reason behind "i". */
+export function EstimateStrategy({ est }: { est: ExportEstimate }): React.JSX.Element | null {
+  const items = strategyItems(est)
+  if (items.length === 0) return null
+  const many = est.batches.length > 1
+  return (
+    <span className="estimate-strategy" data-testid="export-estimate-strategy">
+      {items.map((it, i) => (
+        <span key={i} className="estimate-strategy-item">
+          {i > 0 && <span className="muted"> · </span>}
+          {many && <span className="muted">{it.file}: </span>}
+          {it.label}{' '}
+          {it.reason && <InfoTip topic={many ? `how ${it.file} is made` : 'how this export is made'}>{it.reason}</InfoTip>}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * "≈ 2.7 MB" ("≈ 3.1 MB for 3 files" when it is the total of several), "up to 3 s", "51 GB free" for the summary line
+ * and the footer, and the estimate's encoder ("CPU (x264)"), which the summary line names too (3514nbb1a: one label).
+ */
+export function estimateParts(est: ExportEstimate): { size: string; time: string; free: string | null; encoder: string } {
+  const out = est.volumes.find((v) => v.roles.includes('output'))
+  const files = est.durations.length
+  return {
+    encoder: est.encoderLabel,
+    size: `≈ ${formatBytes(est.size.mid)}${files > 1 ? ` for ${files.toLocaleString()} files` : ''}`,
+    time: timeRange(est.time),
+    free: out && out.free !== null ? `${formatBytes(Math.max(0, out.free - out.reserved))} free` : null
+  }
+}
+
+/** The footer's one estimate line: "≈ 2.7 MB · up to 3 s · 51 GB free". */
+export function estimateFootLine(est: ExportEstimate): string {
+  const p = estimateParts(est)
+  return [p.size, p.time, p.free].filter(Boolean).join(' · ')
+}
+
+/** Footer: the one-line estimate and the "Estimate details" disclosure (board 01/02). */
+export function ExportEstimateFoot({ expanded, onExpanded }: { expanded: boolean; onExpanded: (v: boolean) => void }): React.JSX.Element {
+  const { est, error, busy } = useSharedEstimate()
+  return (
+    <span className="export-foot-summary export-foot-estimate muted" data-testid="export-foot-estimate" aria-live="polite">
+      <span className={busy ? 'updating' : undefined}>{est ? estimateFootLine(est) : error ? 'Couldn’t estimate this export' : 'Estimating…'}</span>{' '}
+      <button
+        type="button"
+        className="link"
+        aria-expanded={expanded}
+        data-testid="export-estimate-details"
+        title={expanded ? 'Hide the breakdown' : 'Show time, size and disk space in detail, for each file and drive'}
+        onClick={() => onExpanded(!expanded)}
+      >
+        {expanded ? '▾' : '▸'} Estimate details
+      </button>
+    </span>
+  )
 }
 
 const DEBOUNCE_MS = 450
@@ -142,12 +222,11 @@ function CacheReview({ onChanged }: { onChanged: () => void }): React.JSX.Elemen
  * Time, size and disk space for the export as it is set up now. Recalculated (debounced, in the main
  * process) when the settings change; a newer request makes older answers stale, and they are dropped.
  */
-export function ExportEstimatePanel({ project, request, inputKey, quick, onStatus, onChooseOutputDir, openDetails }: Props): React.JSX.Element {
+export function ExportEstimatePanel({ project, request, inputKey, quick, onStatus, onChooseOutputDir, openDetails, expanded }: Props): React.JSX.Element | null {
   const [est, setEst] = useState<ExportEstimate | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [details, setDetails] = useState(!!openDetails)
-  const detailsRef = useRef<HTMLButtonElement>(null)
+  const detailsRef = useRef<HTMLElement>(null)
   const [review, setReview] = useState(false)
   const [tick, setTick] = useState(0)
   const [sampling, setSampling] = useState<{ step: string; fraction: number } | null>(null)
@@ -192,7 +271,6 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
     if (!openDetails || !est || shownDetails.current) return
     shownDetails.current = true
     detailsRef.current?.scrollIntoView({ block: 'start' })
-    detailsRef.current?.focus({ preventScroll: true })
   }, [openDetails, est])
 
   useEffect(() => window.api.onSampleProgress((p) => setSampling((s) => (s ? p : s))), [])
@@ -215,6 +293,7 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
   }
 
   if (!est) {
+    if (!expanded) return null
     return (
       <section className="export-estimate" aria-live="polite">
         <h3>Estimate</h3>
@@ -230,8 +309,47 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
   const outputVolume = est.volumes.find((v) => v.roles.includes('output'))
   const finishAt = new Date(Date.now() + ((est.waiting?.mid ?? 0) + est.time.mid) * 1000)
 
+  // Disk-space advice needs the user, so it stays in the body when the details are collapsed.
+  const space = (
+    <>
+      {bad.map((v) => {
+        const advice = volumeAdvice(v)
+        return advice ? (
+          <p key={v.id} className={v.status === 'insufficient' ? 'error small' : 'warn-text small'}>
+            {advice}
+          </p>
+        ) : null
+      })}
+      {bad.length > 0 && (
+        <div className="row estimate-actions">
+          {bad.some((v) => v.id === outputVolume?.id) && (
+            <button title="Pick an output folder on a drive with more free space" onClick={onChooseOutputDir}>
+              Choose another output folder…
+            </button>
+          )}
+          <button
+            title={review ? 'Hide the list of removable app files' : 'See files the app made and can make again (such as the render cache) and free space by removing them'}
+            onClick={() => setReview(!review)}
+          >{review ? 'Hide removable app files' : 'Review removable app files…'}</button>
+          {bad.some((v) => v.roles.includes('work') || v.roles.includes('cache')) && (
+            <span className="muted small">The temporary and cache folders can’t be moved in this version.</span>
+          )}
+        </div>
+      )}
+      {review && <CacheReview onChanged={() => setTick((n) => n + 1)} />}
+    </>
+  )
+
+  if (!expanded) {
+    return bad.length > 0 ? (
+      <section className="export-estimate" data-testid="export-estimate-space">
+        {space}
+      </section>
+    ) : null
+  }
+
   return (
-    <section className={`export-estimate${busy ? ' updating' : ''}`} aria-busy={busy}>
+    <section ref={detailsRef} className={`export-estimate${busy ? ' updating' : ''}`} aria-busy={busy} data-testid="export-estimate-panel">
       <h3>
         Estimate{' '}
         <InfoTip topic="how exact the estimate is">
@@ -250,7 +368,7 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
           {count > 1 ? `${count} videos · ${sameLength ? `${length} each` : length}` : length}
           <span className="muted small">
             {' '}
-            · {est.W}×{est.H} · {est.fps} fps · {est.formatLabel} · {est.encoderLabel}
+            · {estimateSizesText(est)} · {est.fps} fps · {est.formatLabel} · {est.encoderLabel}
           </span>
         </dd>
         <dt>
@@ -264,6 +382,14 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
           {est.waiting && <span className="muted small"> · starts after the exports queued ahead ({timeRange(est.waiting)})</span>}
           <span className="muted small"> · done around {finishAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </dd>
+        {strategyItems(est).length > 0 && (
+          <>
+            <dt>How it’s made</dt>
+            <dd>
+              <EstimateStrategy est={est} />
+            </dd>
+          </>
+        )}
         <dt>
           File size{' '}
           <InfoTip topic="file size">
@@ -302,31 +428,7 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
         </dd>
       </dl>
 
-      {bad.map((v) => {
-        const advice = volumeAdvice(v)
-        return advice ? (
-          <p key={v.id} className={v.status === 'insufficient' ? 'error small' : 'warn-text small'}>
-            {advice}
-          </p>
-        ) : null
-      })}
-      {bad.length > 0 && (
-        <div className="row estimate-actions">
-          {bad.some((v) => v.id === outputVolume?.id) && (
-            <button title="Pick an output folder on a drive with more free space" onClick={onChooseOutputDir}>
-              Choose another output folder…
-            </button>
-          )}
-          <button
-            title={review ? 'Hide the list of removable app files' : 'See files the app made and can make again (such as the render cache) and free space by removing them'}
-            onClick={() => setReview(!review)}
-          >{review ? 'Hide removable app files' : 'Review removable app files…'}</button>
-          {bad.some((v) => v.roles.includes('work') || v.roles.includes('cache')) && (
-            <span className="muted small">The temporary and cache folders can’t be moved in this version.</span>
-          )}
-        </div>
-      )}
-      {review && <CacheReview onChanged={() => setTick((n) => n + 1)} />}
+      {space}
 
       {(est.needsSample || sampling || sampleMsg) && (
         <div className="estimate-sample">
@@ -361,16 +463,7 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
         </div>
       )}
 
-      <button
-        ref={detailsRef}
-        className="link"
-        aria-expanded={details}
-        title={details ? 'Hide the breakdown' : 'Show time and size for each file, the stages, and disk space by drive'}
-        onClick={() => setDetails(!details)}
-      >
-        {details ? '▾' : '▸'} Estimate details
-      </button>
-      {details && <EstimateDetails est={est} quick={quick} />}
+      <EstimateDetails est={est} quick={quick} />
     </section>
   )
 }

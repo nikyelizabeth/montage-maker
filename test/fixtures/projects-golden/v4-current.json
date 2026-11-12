@@ -1,0 +1,27 @@
+{
+  "version": 4,
+  "media": [
+    {
+      "id": "m0",
+      "path": "C:/lib/golden-v4-0.mp4",
+      "name": "0",
+      "kind": "video",
+      "naturalDuration": 2,
+      "width": 1920,
+      "height": 1080,
+      "durationOverride": null,
+      "filter": "inherit",
+      "panels": []
+    }
+  ],
+  "audio": [],
+  "panels": [],
+  "seed": 5,
+  "render": {
+    "photoDuration": 3,
+    "layout": 1,
+    "resolution": "1920x1080",
+    "fps": 30,
+    "fitMode": "contain"
+  }
+}

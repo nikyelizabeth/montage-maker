@@ -24,7 +24,11 @@ Probability is decided per row, step and cycle from a fixed seed, so the same pa
 
 ## Limits
 
-A pattern has up to 64 steps and 32 rows; a project has up to 32 patterns. Ratchet is 1 to 4, velocity 1 to 127, probability 0 to 100 percent. Each row keeps the pitch of its kit (kick 36, snare 38, closed hat 42), and the converted notes use MIDI channel 10. Converting a pattern with no hits is refused. There is no conversion from a MIDI clip back to a pattern; the clip is edited in the [piano roll](piano-roll.md) instead.
+A pattern has up to 64 steps and 32 rows; a project has up to 32 patterns. Ratchet is 1 to 4, velocity 1 to 127, probability 0 to 100 percent. Each row keeps the pitch of its kit (kick 36, snare 38, closed hat 42), and the converted notes use MIDI channel 10. Converting a pattern with no hits is refused. The **Repeat** choice (1x to 16x) next to **Convert to MIDI clip** puts that many consecutive cycles in one clip. **Consolidate clips** merges touching clips made from the same pattern into one (one Undo step). Reading a MIDI clip back onto a pattern exists as an engine command only (steps on and velocity; probability and ratchet are not recovered, off-grid notes are refused) and has no button yet; edit the clip in the [piano roll](piano-roll.md).
+
+## Moving a clip in the arrangement
+
+A converted drum clip (and any MIDI clip) can be dragged left or right on its track in the arrangement. It snaps to the grid, keeps its notes and its link to the pattern, and one drag is one Undo step named **Move MIDI clip**. The position is stored in ticks, so changing the tempo does not shift it against the bars. Drag up or down to put the clip on another track of the same kind: a drum clip only lands on a drum track, a plain MIDI clip only on a MIDI track, and any other lane refuses the move with a message and the clip stays. Hold **Alt** while dragging to leave the original and drop a copy (notes and pattern link included; the pattern itself is not changed); that is one Undo step named **Duplicate MIDI clip**. A move that would end past the project length is refused with a message.
 
 ## Not available yet
 

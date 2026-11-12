@@ -117,10 +117,16 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   assert.equal(commandState(c, { ...base, studio: 'music' }).visible, false)
   // The scope-music keys of DAW-B9d (all bound while the Music workspace is mounted).
   const MUSIC_KEYS = ['music.playStop', 'music.loopToggle', 'music.locateBack', 'music.locateForward', 'music.deleteClips', 'music.metronomeToggle', 'music.tunerToggle']
+  // UX-registry-music-transport / track-actions (F15): transport + track commands, no default keys.
+  const MUSIC_TRANSPORT_TRACK = ['music.toStart', 'music.record', 'music.loopIn', 'music.loopOut', 'music.muteTrack', 'music.soloTrack', 'music.armTrack', 'music.addGroupTrack', 'music.addReturnTrack',
+    // DAW-E3a2: hosted effect inserts work (service slots + strip dialog).
+    'music.insertPlugin']
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
-  const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys']
+  const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
+    // FIX-UX-DAW-D16b-review: Freeze / Bounce (DAW-D9) and Cancel real-time bounce (DAW-D16b), all working features.
+    'music.freezeTrack', 'music.bounceTrack', 'music.cancelBounce']
   // Only DAW commands that work are registered: device setup (DAW-B6), Add audio (DAW-B7d3d) and Mix as WAV (DAW-B8); any other must not exist yet.
-  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || MUSIC_KEYS.includes(x.id) || CLIP_EDITS.includes(x.id)), 'no DAW command is registered before it works')
+  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.pluginBrowser' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || x.id === 'music.importMidi' || x.id === 'music.exportMidi' || MUSIC_KEYS.includes(x.id) || MUSIC_TRANSPORT_TRACK.includes(x.id) || CLIP_EDITS.includes(x.id)), 'no DAW command is registered before it works')
 })
 
 // ---- header: the switcher costs no room it does not have ---------------------------------------------------------------

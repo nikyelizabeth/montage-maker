@@ -1,0 +1,6 @@
+
+> montage-maker@1.6.8 health:check
+> node scripts/health/check.mjs
+
+Health check vs baseline: 7 cycles (baseline 7), 2 boundary violations (baseline 2), 54 high-complexity functions (baseline 54), duplication 0.46% (baseline 0.46%).
+Health check OK: no new serious regression (historical debt is reported only).

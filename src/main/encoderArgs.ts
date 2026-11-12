@@ -3,6 +3,7 @@ import type { HdrSettings } from '../shared/color'
 import { hdrKeyPart, hdrMetaFor, hdrOutTags, x265OutParams } from './hdr'
 import {
   AV1_NVENC_CQ,
+  AV1_SVT_CRF,
   H264_AMF_QP,
   H264_NVENC_CQ,
   H264_QSV_QUALITY,
@@ -10,9 +11,13 @@ import {
   PRORES_PROFILE,
   VP9_CRF,
   X265_CRF,
+  guardHevcEncodeFormat,
   hdrRefusal,
+  resolveBuildProfile,
+  type BuildProfileId,
   type ExportFormat
 } from '../shared/exportFormats'
+import { cpuEncoderOrder, type OsId } from '../shared/codecBackends'
 import { AUDIO_CODECS, audioEncodeArgs, MIX_SOURCE, type AudioQuality } from '../shared/audioQuality'
 
 /**
@@ -89,11 +94,45 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
   }
 }
 
+/** The CPU AV1 encoder in use: SVT-AV1, or libaom when the FFmpeg build has no SVT-AV1 (set by the format test). */
+export type Av1CpuEncoder = 'libsvtav1' | 'libaom-av1'
+/** This machine's OS for the backend registry. */
+export const HOST_OS: OsId = process.platform === 'darwin' ? 'mac' : process.platform === 'linux' ? 'linux' : 'win'
+/** CPU AV1 implementations in preference order, from the backend registry (SVT-AV1, then libaom). */
+export const av1CpuOrder = (profile: BuildProfileId = resolveBuildProfile(), os: OsId = HOST_OS): Av1CpuEncoder[] =>
+  cpuEncoderOrder('av1', profile, os).filter((n): n is Av1CpuEncoder => n === 'libsvtav1' || n === 'libaom-av1')
+let av1CpuEncoder: Av1CpuEncoder = av1CpuOrder()[0] ?? 'libsvtav1'
+export const setAv1CpuEncoder = (name: Av1CpuEncoder): void => {
+  av1CpuEncoder = name
+}
+export const getAv1CpuEncoder = (): Av1CpuEncoder => av1CpuEncoder
+/**
+ * The CPU AV1 encoder for the running FFmpeg's encoder list (`ffmpeg -encoders`): the first of `av1CpuOrder()` that is
+ * present; null when none is (the format test then reports AV1 as unavailable). `present` null = not probed: preferred.
+ */
+export function pickAv1CpuEncoder(present: ReadonlySet<string> | null, profile: BuildProfileId = resolveBuildProfile(), os: OsId = HOST_OS): Av1CpuEncoder | null {
+  const order = av1CpuOrder(profile, os)
+  return order.find((n) => !present || present.has(n)) ?? null
+}
+
+/**
+ * CPU AV1: SVT-AV1 preset 8 (fast) or 6 (quality), CRF from the quality level, 10-bit for HDR; libaom (cpu-used 6, row-mt)
+ * only as the last fallback.
+ */
+export function av1CpuArgs(o: EncodeOptions, pixFmt: string, tags: string[] = [], name: Av1CpuEncoder = av1CpuEncoder): string[] {
+  const crf = String(AV1_SVT_CRF[o.quality])
+  if (name === 'libaom-av1') return ['-c:v', 'libaom-av1', '-crf', crf, '-b:v', '0', '-cpu-used', '6', '-row-mt', '1', '-threads', String(o.threads), '-pix_fmt', pixFmt, ...tags]
+  const preset = o.preset === 'veryfast' ? '8' : '6'
+  return ['-c:v', 'libsvtav1', '-preset', preset, '-crf', crf, '-pix_fmt', pixFmt, '-svtav1-params', `lp=${o.threads}`, ...tags]
+}
+
 /**
  * The final encode for an export format. H.264 uses `videoEncodeArgs` unchanged. HEVC and AV1 use
  * NVENC when it was chosen; HEVC otherwise uses x265, ProRes and VP9 always use the CPU.
  */
 export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, injectFailures = true, hdr?: HdrSettings | null): EncodeArgs {
+  // Public-safe profile: HEVC encode requests from any caller map to the H.264 sibling (3514d / UX-hide-hevc-export).
+  f = guardHevcEncodeFormat(f)
   const inject = injectFailures ? injectFailure : (_e: EncoderRef, c: string[]): string[] => c
   if (hdr) return hdrFormatArgs(f, e, o, hdr, inject)
   const threads = String(o.threads)
@@ -115,21 +154,29 @@ export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOption
         codec: ['-c:v', 'libx265', '-preset', o.preset === 'veryfast' ? 'fast' : 'medium', '-crf', String(X265_CRF[q]), '-pix_fmt', 'yuv420p', '-x265-params', `log-level=error:pools=${threads}`]
       }
     case 'av1':
+      if (e.kind !== 'nvenc') return { pre: [], filterSuffix: '', codec: av1CpuArgs(o, 'yuv420p') }
       return {
         pre: ['-threads', threads],
         filterSuffix: '',
         codec: inject(e, ['-c:v', 'av1_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(AV1_NVENC_CQ[q]), '-b:v', '0', '-pix_fmt', 'yuv420p'])
       }
     case 'prores':
-      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le', '-threads', threads] }
+      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-pix_fmt', 'yuv422p10le', '-threads', threads] }
     case 'vp9':
       return {
         pre: [],
         filterSuffix: '',
         codec: ['-c:v', 'libvpx-vp9', '-crf', String(VP9_CRF[q]), '-b:v', '0', '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-threads', threads, '-pix_fmt', 'yuv420p']
       }
+    case 'jpeg2000':
+      // JPEG 2000 master: the pipeline writes a lossless FFV1 intermediate (MOV, the public-safe segment family); the
+      // master is encoded from it in one last step (jpeg2000Export.ts). The picture keeps the graph's own pixel format.
+      return { pre: [], filterSuffix: '', codec: J2K_INTERMEDIATE_ARGS(threads) }
   }
 }
+
+/** The JPEG 2000 master's lossless intermediate (FFV1 level 3, sliced so it encodes on several threads). */
+export const J2K_INTERMEDIATE_ARGS = (threads: string): string[] => ['-c:v', 'ffv1', '-level', '3', '-slices', '16', '-slicecrc', '1', '-threads', threads]
 
 /**
  * The final encode with HDR export on (10-bit, explicit colour tags). HEVC: libx265 (PQ also writes the HDR10
@@ -160,13 +207,14 @@ function hdrFormatArgs(f: ExportFormat, e: EncoderRef, o: EncodeOptions, h: HdrS
         ]
       }
     case 'av1':
+      if (e.kind !== 'nvenc') return { pre: [], filterSuffix: '', codec: av1CpuArgs(o, 'yuv420p10le', tags) }
       return {
         pre: ['-threads', threads],
         filterSuffix: '',
         codec: inject(e, ['-c:v', 'av1_nvenc', '-gpu', String(e.device), '-preset', 'p5', '-tune', 'hq', '-rc', 'vbr', '-cq', String(AV1_NVENC_CQ[q]), '-b:v', '0', '-pix_fmt', 'p010le', ...tags])
       }
     default:
-      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-vendor', 'apl0', '-pix_fmt', 'yuv422p10le', ...tags, '-threads', threads] }
+      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(PRORES_PROFILE[q]), '-pix_fmt', 'yuv422p10le', ...tags, '-threads', threads] }
   }
 }
 
@@ -193,17 +241,48 @@ export function audioOut(q: AudioQuality): { file: string; args: string[] } {
  */
 export function forcedIdrArgs(codec: string[]): string[] {
   const name = codec[codec.indexOf('-c:v') + 1] ?? ''
-  if (/^(libx264|libx265|h264_nvenc|hevc_nvenc|av1_nvenc)$/.test(name)) return ['-forced-idr', '1']
+  if (/^(libx264|libx265|libsvtav1|h264_nvenc|hevc_nvenc|av1_nvenc)$/.test(name)) return ['-forced-idr', '1']
   return name === 'h264_qsv' ? ['-forced_idr', '1'] : []
 }
 
 /** Codec names FFprobe reports for a finished file of each video codec. */
-export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1' }
+export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1', jpeg2000: 'ffv1' }
 
-/** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. */
-export function segmentEncodeArgs(e: EncoderRef, threads: number, hdr?: HdrSettings | null): EncodeArgs {
+/**
+ * The lossless reference/temp file encoder (benchmark quality reference, written as `.mkv`): x264 -qp 0, FFV1 in
+ * public-safe (INTERNAL_ENCODER_USES: a public build has no x264). Private keeps its exact arguments.
+ * Montage segments use `segmentEncodeArgs` (FFV1 in a `.mov` chain in public-safe).
+ */
+export function losslessTempArgs(profile: BuildProfileId = resolveBuildProfile()): string[] {
+  return profile === 'public-safe' ? ['-c:v', 'ffv1', '-level', '3'] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '0']
+}
+
+/**
+ * Container of every montage segment file (clip/transition segments, background pieces, joined backgrounds, lane files,
+ * concat chunks). FFV1 can't be muxed into MP4, so public-safe uses MOV: the same muxer family, so the 1/90000 track
+ * timescale and the frame-exact concat/overlay timing stay as they are (MKV's 1 ms timestamps duplicate frames after
+ * overlay; verified in test/segmentContainer.test.ts). Private keeps `.mp4`.
+ */
+export const segmentExt = (profile: BuildProfileId = resolveBuildProfile()): '.mp4' | '.mov' => (profile === 'public-safe' ? '.mov' : '.mp4')
+
+/**
+ * Rough bits per output pixel of a segment, for the export's disk check (`estimateBytes`): x264 CRF 18 ≈ 0.12 (as
+ * before). Public-safe FFV1 is lossless, so it is sized near raw: 8 of raw 4:2:0's 12 bits (10 for 10-bit HDR), so
+ * a public-safe export never starts on a disk its segments would fill.
+ */
+export const segmentBitsPerPixel = (hdr?: HdrSettings | null, profile: BuildProfileId = resolveBuildProfile()): number =>
+  profile === 'public-safe' ? (hdr ? 10 : 8) : 0.12
+
+/** Montage clip segments. The CPU arguments are exactly the ones used before hardware support existed. Public-safe: FFV1 (lossless, CPU). */
+export function segmentEncodeArgs(e: EncoderRef, threads: number, hdr?: HdrSettings | null, profile: BuildProfileId = resolveBuildProfile()): EncodeArgs {
+  if (profile === 'public-safe') return { pre: [], filterSuffix: '', codec: ffv1SegmentCodec(threads, hdr) }
   const args = hdr ? hdrSegmentArgs(e, threads, hdr) : rawSegmentArgs(e, threads)
   return { ...args, codec: e.kind === 'x264' ? args.codec : injectFailure(e, args.codec) }
+}
+
+/** Public-safe segments: FFV1 level 3, 4 slices (threaded), 8-bit 4:2:0 or, for HDR, 10-bit with the output's colour tags. */
+function ffv1SegmentCodec(threads: number, hdr?: HdrSettings | null): string[] {
+  return ['-c:v', 'ffv1', '-level', '3', '-slices', '4', '-pix_fmt', hdr ? 'yuv420p10le' : 'yuv420p', ...(hdr ? hdrOutTags(hdr) : []), '-threads', String(threads)]
 }
 
 function rawSegmentArgs(e: EncoderRef, threads: number): EncodeArgs {
@@ -239,8 +318,12 @@ function hdrSegmentArgs(e: EncoderRef, threads: number, h: HdrSettings): EncodeA
 /** Segment encoder for HDR export: Quick Sync and AMF have no 10-bit path here, so they fall back to the CPU. */
 export const hdrSegmentEncoder = (e: EncoderRef): EncoderRef => (e.kind === 'qsv' || e.kind === 'amf' ? CPU_ENCODER : e)
 
-/** Cache tag for non-CPU segments, so segments from different encoders are never mixed. Empty for the CPU (and SDR). HDR export adds its settings. */
-export function segmentCacheTag(e: EncoderRef, hdr?: HdrSettings | null): string {
+/**
+ * Cache tag for non-CPU segments, so segments from different encoders are never mixed. Empty for the CPU (and SDR).
+ * HDR export adds its settings. Public-safe segments are FFV1 whatever encoder was asked for: tag `ffv1` (+ HDR part).
+ */
+export function segmentCacheTag(e: EncoderRef, hdr?: HdrSettings | null, profile: BuildProfileId = resolveBuildProfile()): string {
+  if (profile === 'public-safe') return ['ffv1', hdr ? hdrKeyPart(hdr) : ''].filter(Boolean).join('|')
   if (hdr) {
     const { codec } = hdrSegmentArgs(e, 1, hdr)
     const i = codec.indexOf('-gpu')

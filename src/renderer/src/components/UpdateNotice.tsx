@@ -53,6 +53,8 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
 
   if (!v || !v.settings.notify) return null
   const s = v.status
+  // Linux .deb: the update is announced with a link only (PQ-5).
+  const getUpdate = (): void => void (v.noticeOnly ? window.api.updates.openReleases() : window.api.updates.download().then(setV))
 
   if (s.state === 'available' && !v.snoozed) {
     return (
@@ -64,8 +66,12 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
           </p>
           {s.notes && <p className="update-notice-summary">{notesSummary(s.notes)}</p>}
           <div className="row">
-            <button className="primary" onClick={() => void window.api.updates.download().then(setV)} title="Download this version now; nothing is installed until you choose to restart">
-              Download Update
+            <button
+              className="primary"
+              onClick={getUpdate}
+              title={v.noticeOnly ? 'Open the download page; install the new package with your package manager' : 'Download this version now; nothing is installed until you choose to restart'}
+            >
+              {v.noticeOnly ? 'Open Download Page' : 'Download Update'}
             </button>
             <button onClick={() => setNotes(true)} title="Read the full release notes">
               View What’s New
@@ -85,8 +91,8 @@ export function UpdateNotice({ onInstall, unlocked = true }: Props): React.JSX.E
                 <button onClick={() => setNotes(false)} autoFocus>
                   Close
                 </button>
-                <button className="primary" onClick={() => { setNotes(false); void window.api.updates.download().then(setV) }}>
-                  Download Update
+                <button className="primary" onClick={() => { setNotes(false); getUpdate() }}>
+                  {v.noticeOnly ? 'Open Download Page' : 'Download Update'}
                 </button>
               </>
             }

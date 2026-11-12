@@ -894,7 +894,7 @@ function backgroundDefs(): OpDef[] {
       name: 'background.split',
       destructive: false,
       description:
-        'Split the background into areas next to each other (`scope` is "project" or a scene id): `preset` is cols2 (2 side by side), rows2 (2 stacked), cols3, grid2x2 or panels (one area per panel cell of the scene). Layer `index` (default 0, the bottom) becomes the first area and a colour layer is added for each further one.',
+        'Split the background into areas next to each other (`scope` is "project" or a scene id): `preset` is cols2 (2 vertical halves), rows2 (2 horizontal halves), cols3, rows3, grid2x2, largeLeft2 (1 large + 2 small) or panels (one area per panel cell of the scene). Layer `index` (default 0, the bottom) becomes the first area and a colour layer is added for each further one.',
       target: 'project',
       params: { scope: SCOPE, preset: { t: 'str', oneOf: [...SPLIT_PRESETS, 'panels'] }, index: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true, optional: true } },
       risk: () => 'safe',

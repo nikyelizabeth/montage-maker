@@ -1,0 +1,184 @@
+{
+  "seconds": 20,
+  "fps": 30,
+  "size": "1920x1080",
+  "panels": 16,
+  "threads": 16,
+  "cpus": 20,
+  "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+  "rounds": 2,
+  "ffmpeg": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\vendor\\ffmpeg\\ffmpeg.exe",
+  "at": "2026-11-11T14:04:04.424Z",
+  "rows": {
+    "A_today_full": {
+      "ms": 4130,
+      "cpuS": 36.84,
+      "maxRssMB": 1109,
+      "out": "",
+      "runsMs": [
+        4130,
+        3805
+      ],
+      "outMB": 10.3
+    },
+    "B_pipe_compose_to_encoder": {
+      "ms": 5248,
+      "cpuS": 60.81,
+      "maxRssMB": 1225,
+      "runsMs": [
+        5180,
+        5248
+      ]
+    },
+    "C_master_x264qp0": {
+      "ms": 2325,
+      "cpuS": 18.36,
+      "maxRssMB": 837,
+      "out": "",
+      "runsMs": [
+        2325
+      ],
+      "outMB": 200.7
+    },
+    "C_master_ffv1": {
+      "ms": 3264,
+      "cpuS": 29.3,
+      "maxRssMB": 871,
+      "out": "",
+      "runsMs": [
+        3264
+      ],
+      "outMB": 209.1
+    },
+    "C_deliver_from_master": {
+      "ms": 2876,
+      "cpuS": 38.42,
+      "maxRssMB": 734,
+      "out": "",
+      "runsMs": [
+        2876,
+        2847
+      ]
+    },
+    "C_deliver_from_ffv1_master": {
+      "ms": 2784,
+      "cpuS": 44.38,
+      "maxRssMB": 708,
+      "out": "",
+      "runsMs": [
+        2784,
+        2691
+      ]
+    },
+    "C_quality_change_today": {
+      "ms": 3749,
+      "cpuS": 31.28,
+      "maxRssMB": 1098,
+      "out": "",
+      "runsMs": [
+        3501,
+        3749
+      ]
+    },
+    "C_quality_change_from_master": {
+      "ms": 2744,
+      "cpuS": 32.06,
+      "maxRssMB": 725,
+      "out": "",
+      "runsMs": [
+        2698,
+        2744
+      ]
+    },
+    "D_audio_change_today": {
+      "ms": 3796,
+      "cpuS": 35.97,
+      "maxRssMB": 1109,
+      "out": "",
+      "runsMs": [
+        3796,
+        3685
+      ]
+    },
+    "D_audio_change_remux": {
+      "ms": 54,
+      "cpuS": 0.02,
+      "maxRssMB": 35,
+      "out": "",
+      "runsMs": [
+        54,
+        49
+      ]
+    },
+    "E_four_today_separate": {
+      "ms": 12329,
+      "cpuS": 103.11,
+      "maxRssMB": 1111,
+      "runsMs": [
+        12329,
+        12098
+      ]
+    },
+    "E_four_one_compose_split": {
+      "ms": 9183,
+      "cpuS": 78.81,
+      "maxRssMB": 2206,
+      "out": "",
+      "runsMs": [
+        9183,
+        8746
+      ]
+    },
+    "E_four_from_master": {
+      "ms": 9607,
+      "cpuS": 105.69,
+      "maxRssMB": 740,
+      "runsMs": [
+        9467,
+        9607
+      ]
+    },
+    "F_panel_change_today": {
+      "ms": 3759,
+      "cpuS": 33.92,
+      "maxRssMB": 1110,
+      "out": "",
+      "runsMs": [
+        3759,
+        3507
+      ]
+    },
+    "F_panel_patch_master": {
+      "ms": 3252,
+      "cpuS": 35.22,
+      "maxRssMB": 774,
+      "out": "",
+      "runsMs": [
+        3231,
+        3252
+      ]
+    }
+  },
+  "exact": {
+    "B_vs_A": true,
+    "master_x264qp0_lossless": true,
+    "C_vs_A": true,
+    "Cffv1_vs_A": true,
+    "Cq_graph_vs_today": true,
+    "D_video_vs_today": true,
+    "D_audio_vs_today": true,
+    "E_split_vs_separate": {
+      "1080p": true,
+      "720p-small": true,
+      "vertical-9x16": true,
+      "captioned": true
+    },
+    "E_master_vs_separate": {
+      "1080p": true,
+      "720p-small": true,
+      "vertical-9x16": true,
+      "captioned": true
+    },
+    "F_patch_vs_today": true
+  }
+}

@@ -22,7 +22,27 @@ const PATHS = {
   focus: 'M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4',
   music: 'M6 12V3l7-1.5V10M6 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0zM13 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
   video: 'M2 4h8v8H2zM10 7l4-2v6l-4-2',
-  combined: 'M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5'
+  /** Film strip — Montage (whole-video) Properties mode. */
+  film: 'M2 3h12v10H2zM4 3v10M12 3v10M2 6h12M2 10h12',
+  /** Cursor / pointer — Selection Properties mode. */
+  select: 'M3 2l8 4.5-3.2 1.2L10 12l-1.6.6-2.2-4.2L3 10.5z',
+  combined: 'M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5',
+  home: 'M2 7.5 8 2.5l6 5M3.5 6.5V13.5h3.5v-4h2v4h3.5V6.5',
+  bookmarks: 'M4 2h8v12l-4-3-4 3z',
+  history: 'M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.5H5M8 5v3l2 1.5',
+  media: 'M2 3h12v10H2zM2 10l3.5-3 3 2.5 2-1.5 3.5 3M10.5 6h.01',
+  /** Browser lock: a page frame with a padlock, so it is never mistaken for the app lock (menu row). */
+  browserLock: 'M1.5 2.5h13v11h-13zM1.5 5h13M6 11.5V9.8a2 2 0 0 1 4 0v1.7M5.2 11.5h5.6v2H5.2z',
+  /** Private Browsing: an eye with a stroke through it. */
+  private: 'M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4zM8 6.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM2.5 13.5l11-11',
+  star: 'M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.2L8 11.5l-3.8 2 .7-4.2-3.1-3 4.3-.6z',
+  trash: 'M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5',
+  edit: 'M10.5 2.5l3 3-8 8H2.5v-3zM9 4l3 3',
+  open: 'M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4',
+  refresh: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3',
+  download: 'M8 2v8M5 7l3 3 3-3M3 12.5h10',
+  folderAdd: 'M2 4h4l1.5 2H14v7H2zM8 7.5v4M6 9.5h4',
+  help: 'M6 6a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M8 12h.01'
 } as const
 
 export type IconName = keyof typeof PATHS

@@ -1,0 +1,321 @@
+{
+  "fails": 0,
+  "shotCount": 21,
+  "themes": {
+    "home-mirage": {
+      "applied": {
+        "skin": "mirage",
+        "theme": "dark",
+        "contrast": null
+      },
+      "hub": true,
+      "daypart": "morning",
+      "cards": 8,
+      "thumbs": 8,
+      "blanks": 0,
+      "skin": "mirage",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\home-mirage-1440x900.png"
+    },
+    "home-studio": {
+      "applied": {
+        "skin": "studio",
+        "theme": "dark",
+        "contrast": null
+      },
+      "hub": true,
+      "daypart": "morning",
+      "cards": 8,
+      "thumbs": 8,
+      "blanks": 0,
+      "skin": "studio",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\home-studio-1440x900.png"
+    },
+    "home-hardware": {
+      "applied": {
+        "skin": "hardware",
+        "theme": "dark",
+        "contrast": null
+      },
+      "hub": true,
+      "daypart": "morning",
+      "cards": 8,
+      "thumbs": 8,
+      "blanks": 0,
+      "skin": "hardware",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\home-hardware-1440x900.png"
+    },
+    "home-light": {
+      "applied": {
+        "skin": "light",
+        "theme": "light",
+        "contrast": null
+      },
+      "hub": true,
+      "daypart": "morning",
+      "cards": 8,
+      "thumbs": 8,
+      "blanks": 0,
+      "skin": "light",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\home-light-1440x900.png"
+    },
+    "home-gray": {
+      "applied": {
+        "skin": "gray",
+        "theme": "dark",
+        "contrast": null
+      },
+      "hub": true,
+      "daypart": "morning",
+      "cards": 8,
+      "thumbs": 8,
+      "blanks": 0,
+      "skin": "gray",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\home-gray-1440x900.png"
+    },
+    "home-pink": {
+      "applied": {
+        "skin": "pink",
+        "theme": "dark",
+        "contrast": null
+      },
+      "hub": true,
+      "daypart": "morning",
+      "cards": 8,
+      "thumbs": 8,
+      "blanks": 0,
+      "skin": "pink",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\home-pink-1440x900.png"
+    },
+    "home-hc": {
+      "applied": {
+        "skin": "mirage",
+        "theme": "dark",
+        "contrast": "high"
+      },
+      "hub": true,
+      "daypart": "morning",
+      "cards": 8,
+      "thumbs": 8,
+      "blanks": 0,
+      "skin": "mirage",
+      "contrast": "high",
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\home-hc-1440x900.png"
+    },
+    "player-mirage": {
+      "applied": {
+        "skin": "mirage",
+        "theme": "dark",
+        "contrast": null
+      },
+      "rows": 4,
+      "colours": [
+        "color(srgb 0.960784 0.549804 0.735686)",
+        "color(srgb 0.672157 0.518431 0.553725)",
+        "color(srgb 0.951373 0.436863 0.437647)",
+        "color(srgb 1 0.330196 0.531765)"
+      ],
+      "stripeVariety": 4,
+      "glow": "color(srgb 1 0.309804 0.603922 / 0.18) 0px 0px 48px 0px inset",
+      "glowOn": true,
+      "skin": "mirage",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\player-mirage-1440x900.png"
+    },
+    "player-studio": {
+      "applied": {
+        "skin": "studio",
+        "theme": "dark",
+        "contrast": null
+      },
+      "rows": 4,
+      "colours": [
+        "color(srgb 0.960784 0.549804 0.735686)",
+        "color(srgb 0.672157 0.518431 0.553725)",
+        "color(srgb 0.951373 0.436863 0.437647)",
+        "color(srgb 1 0.330196 0.531765)"
+      ],
+      "stripeVariety": 4,
+      "glow": "color(srgb 1 0.309804 0.603922 / 0.18) 0px 0px 48px 0px inset",
+      "glowOn": true,
+      "skin": "studio",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\player-studio-1440x900.png"
+    },
+    "player-hardware": {
+      "applied": {
+        "skin": "hardware",
+        "theme": "dark",
+        "contrast": null
+      },
+      "rows": 4,
+      "colours": [
+        "color(srgb 0.970196 0.559216 0.741961)",
+        "color(srgb 0.672157 0.518431 0.553725)",
+        "color(srgb 0.951373 0.436863 0.437647)",
+        "color(srgb 1 0.330196 0.531765)"
+      ],
+      "stripeVariety": 4,
+      "glow": "color(srgb 1 0.309804 0.603922 / 0.18) 0px 0px 48px 0px inset",
+      "glowOn": true,
+      "skin": "hardware",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\player-hardware-1440x900.png"
+    },
+    "player-light": {
+      "applied": {
+        "skin": "light",
+        "theme": "light",
+        "contrast": null
+      },
+      "rows": 4,
+      "colours": [
+        "color(srgb 0.557647 0.138824 0.339608)",
+        "color(srgb 0.549804 0.281569 0.396078)",
+        "color(srgb 0.756863 0.23451 0.28)",
+        "color(srgb 0.825882 0.15451 0.369412)"
+      ],
+      "stripeVariety": 4,
+      "glow": "color(srgb 0.858823 0.152941 0.466667 / 0.18) 0px 0px 48px 0px inset",
+      "glowOn": true,
+      "skin": "light",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\player-light-1440x900.png"
+    },
+    "player-gray": {
+      "applied": {
+        "skin": "gray",
+        "theme": "dark",
+        "contrast": null
+      },
+      "rows": 4,
+      "colours": [
+        "color(srgb 0.976471 0.563922 0.743529)",
+        "color(srgb 0.728627 0.53098 0.586667)",
+        "color(srgb 0.976471 0.476078 0.478431)",
+        "color(srgb 1 0.441569 0.632157)"
+      ],
+      "stripeVariety": 4,
+      "glow": "color(srgb 1 0.309804 0.603922 / 0.18) 0px 0px 48px 0px inset",
+      "glowOn": true,
+      "skin": "gray",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\player-gray-1440x900.png"
+    },
+    "player-pink": {
+      "applied": {
+        "skin": "pink",
+        "theme": "dark",
+        "contrast": null
+      },
+      "rows": 4,
+      "colours": [
+        "color(srgb 0.993725 0.552941 0.743529)",
+        "color(srgb 0.716078 0.534118 0.588235)",
+        "color(srgb 0.976471 0.476078 0.478431)",
+        "color(srgb 1 0.377255 0.578824)"
+      ],
+      "stripeVariety": 4,
+      "glow": "color(srgb 1 0.309804 0.603922 / 0.18) 0px 0px 48px 0px inset",
+      "glowOn": true,
+      "skin": "pink",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\player-pink-1440x900.png"
+    },
+    "player-hc": {
+      "applied": {
+        "skin": "mirage",
+        "theme": "dark",
+        "contrast": "high"
+      },
+      "rows": 4,
+      "colours": [
+        "color(srgb 1 0.585882 0.762353)",
+        "color(srgb 0.672157 0.518431 0.553725)",
+        "color(srgb 0.951373 0.436863 0.437647)",
+        "color(srgb 1 0.330196 0.531765)"
+      ],
+      "stripeVariety": 4,
+      "glow": "color(srgb 1 0.309804 0.603922 / 0.18) 0px 0px 48px 0px inset",
+      "glowOn": true,
+      "skin": "mirage",
+      "contrast": "high",
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\player-hc-1440x900.png"
+    },
+    "browser-private-mirage": {
+      "private": true,
+      "tabs": 1,
+      "edge": true,
+      "shadow": "rgb(255, 143, 192) 0px 3px 0px 0px inset",
+      "stripBorder": "rgb(255, 79, 154)",
+      "skin": "mirage",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\browser-private-mirage-1440x900.png"
+    },
+    "browser-private-studio": {
+      "private": true,
+      "tabs": 1,
+      "edge": true,
+      "shadow": "rgb(255, 143, 192) 0px 3px 0px 0px inset",
+      "stripBorder": "rgb(255, 79, 154)",
+      "skin": "studio",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\browser-private-studio-1440x900.png"
+    },
+    "browser-private-hardware": {
+      "private": true,
+      "tabs": 1,
+      "edge": true,
+      "shadow": "rgb(255, 143, 192) 0px 3px 0px 0px inset",
+      "stripBorder": "rgb(255, 79, 154)",
+      "skin": "hardware",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\browser-private-hardware-1440x900.png"
+    },
+    "browser-private-light": {
+      "private": true,
+      "tabs": 1,
+      "edge": true,
+      "shadow": "rgb(190, 24, 93) 0px 3px 0px 0px inset",
+      "stripBorder": "rgb(219, 39, 119)",
+      "skin": "light",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\browser-private-light-1440x900.png"
+    },
+    "browser-private-gray": {
+      "private": true,
+      "tabs": 1,
+      "edge": true,
+      "shadow": "rgb(255, 143, 192) 0px 3px 0px 0px inset",
+      "stripBorder": "rgb(255, 79, 154)",
+      "skin": "gray",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\browser-private-gray-1440x900.png"
+    },
+    "browser-private-pink": {
+      "private": true,
+      "tabs": 1,
+      "edge": true,
+      "shadow": "rgb(255, 143, 192) 0px 3px 0px 0px inset",
+      "stripBorder": "rgb(255, 79, 154)",
+      "skin": "pink",
+      "contrast": null,
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\browser-private-pink-1440x900.png"
+    },
+    "browser-private-hc": {
+      "private": true,
+      "tabs": 1,
+      "edge": true,
+      "shadow": "rgb(255, 143, 192) 0px 3px 0px 0px inset",
+      "stripBorder": "rgb(255, 79, 154)",
+      "skin": "mirage",
+      "contrast": "high",
+      "file": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\v5-surfaces\\browser-private-hc-1440x900.png"
+    }
+  }
+}

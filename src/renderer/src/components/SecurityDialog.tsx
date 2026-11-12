@@ -1,6 +1,10 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
+import { Switch } from '../ui/Toggle'
+import { Tooltip } from '../ui/Popup'
 import { ActivityTab, AccessTab, DecoyTab, OverviewTab } from './SecurityExtras'
+import { BrowserSecurityTab } from './BrowserSecurity'
+import { SecurityReauthGate } from './SecurityReauthGate'
 import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
 
 interface Props {
@@ -13,19 +17,25 @@ interface Props {
   initialTab?: Tab
 }
 
-export type Tab = 'overview' | 'lock' | 'access' | 'recovery' | 'protection' | 'encryption' | 'decoy' | 'activity'
+export type Tab = 'overview' | 'lock' | 'access' | 'browser' | 'recovery' | 'protection' | 'encryption' | 'decoy' | 'activity'
 type Message = { ok: boolean; text: string } | null
 
 const TAB_LABELS: Record<Tab, string> = {
   overview: 'Overview',
   lock: 'Lock',
   access: 'Access',
+  browser: 'Browser',
   recovery: 'Recovery',
   protection: 'Protection',
   encryption: 'Encryption',
   decoy: 'Decoy',
   activity: 'Activity'
 }
+export const LOCK_ON_MINIMIZE_TIP = 'Locks the app whenever its window is minimised. Has no effect until a PIN or password is set'
+export const AUTO_UNLOCK_PIN_TIP =
+  'On: the lock screen and the Browser unlock as soon as the last digit is typed. Off: press ✓ or Enter. A PIN set by an older version needs ✓ once; after that it unlocks automatically.'
+export const SHUFFLE_KEYPAD_TIP =
+  'On: the 0–9 keys appear in a new random order every time a PIN keypad is shown (lock screen, Browser, re-auth). Delete and Unlock stay in place. Typing digits on the keyboard still works. Off: standard phone layout.'
 const IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
 const ATTEMPT_CHOICES = [0, 1, 2, 3, 5, 8, 10, 15, 20]
 const MODE_LABELS: Record<LockMode, string> = { off: 'No lock', pin: 'PIN', password: 'Password' }
@@ -53,6 +63,7 @@ const CUSTOM = '__custom__'
 const TAB_TIPS: Record<Tab, string> = {
   overview: 'A summary of how the app is protected, with suggestions',
   access: 'When the password is asked for again, closing the open project when the app locks, and locking the Library or Jobs',
+  browser: 'Lock the Browser, sign-ins kept between runs, browsing history, saved passwords and clearing',
   decoy: 'A decoy PIN or password that opens a blank workspace instead of your real work',
   activity: 'Failed sign-ins and other security events, stored encrypted',
   lock: 'Choose a PIN or password for the app lock, and when the app locks itself',
@@ -71,16 +82,25 @@ const ACTION_TIPS: Record<RetryAction, string> = {
   wipe: 'Deletes the chosen data after the limit. Normal deletion, not secure erasure, and it cannot be undone'
 }
 
-export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) as Tab[], note, initialTab }: Props): React.JSX.Element {
+/**
+ * Security settings body (re-auth gate + tabs). Shared by the standalone Security dialog
+ * (setup) and Settings → Privacy & security (inline; unmounting re-locks).
+ */
+export function SecurityPanel({
+  state,
+  tabs = Object.keys(TAB_LABELS) as Tab[],
+  note,
+  initialTab
+}: Omit<Props, 'onClose'>): React.JSX.Element {
   const [tab, setTab] = useState<Tab>(initialTab && tabs.includes(initialTab) ? initialTab : tabs.includes('overview') && state.mode !== 'off' ? 'overview' : 'lock')
-  // Opening the page asks for the PIN or password first (not in setup, which only offers a few tabs).
+  // Full Security page: re-auth first (no tab bar). Setup omits overview and keeps the inline confirm field.
   const gated = tabs.includes('overview')
   const [open, setOpen] = useState(false)
-  const [gateError, setGateError] = useState<string | null>(null)
   const [auth, setAuth] = useState('')
   const [message, setMessage] = useState<Message>(null)
   const hasLock = state.mode !== 'off'
   const masterOnly = state.policy.requireMasterForSettings && state.hasMaster
+  // Remounting (leave the Settings section, close Preferences, or close+reopen the dialog) resets `open`.
 
   /** Runs a settings change and reports the result. */
   const run = async (fn: () => Promise<SecurityResult>, success: string): Promise<SecurityResult> => {
@@ -90,97 +110,101 @@ export function SecurityDialog({ state, onClose, tabs = Object.keys(TAB_LABELS) 
   }
 
   const ctx: TabProps = { state, auth, run, setMessage, setTab, clearAuth: () => setAuth('') }
-  const unlockPage = async (): Promise<void> => {
-    const res = await window.api.security.unlockSettings(auth)
-    if (res.ok) {
-      setOpen(true)
-      setGateError(null)
-    } else setGateError(res.error ?? 'That is not right.')
-  }
   const locked = gated && hasLock && !open
+  // Existing unlockSettings path (counted attempts / lockout unchanged); keep the verified secret for later tab saves.
+  const unlockSettings = useCallback(async (secret: string) => {
+    const res = await window.api.security.unlockSettings(secret)
+    if (res.ok) {
+      setAuth(secret)
+      setOpen(true)
+    }
+    return res
+  }, [])
 
   return (
+    <div className="security" data-security-locked={locked ? 'true' : undefined} data-testid="security-panel">
+      {note && <p className="muted small">{note}</p>}
+      {locked ? (
+        <SecurityReauthGate state={state} submit={unlockSettings} />
+      ) : (
+        <>
+          <div className="tabs" data-testid="security-tabs">
+            {tabs.map((t) => (
+              <button
+                key={t}
+                className={tab === t ? 'active' : ''}
+                title={TAB_TIPS[t]}
+                onClick={() => {
+                  setTab(t)
+                  setMessage(null)
+                }}
+              >
+                {TAB_LABELS[t]}
+              </button>
+            ))}
+          </div>
+
+          {gated && hasLock && open && (
+            <p className="note" data-security-unlocked="true">
+              Security settings unlocked.{' '}
+              <button
+                className="link"
+                onClick={() => {
+                  setOpen(false)
+                  setAuth('')
+                }}
+              >
+                Lock settings
+              </button>
+            </p>
+          )}
+          {!gated && hasLock && (
+            <label className="field auth-field">
+              <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
+              <input
+                type="password"
+                value={auth}
+                placeholder="Required to change security settings"
+                title={
+                  masterOnly
+                    ? 'Security settings are set to need the master password. It is only used to confirm changes here'
+                    : 'Confirms it is you before a change on these tabs is saved'
+                }
+                onChange={(e) => setAuth(e.target.value)}
+              />
+            </label>
+          )}
+
+          {tab === 'browser' ? (
+            // Browser privacy settings work without an app lock too (only "starts locked" needs one).
+            <BrowserSecurityTab />
+          ) : !hasLock && tab !== 'lock' ? (
+            <p className="hint">Set a PIN or password on the Lock tab first.</p>
+          ) : (
+            <>
+              {tab === 'overview' && <OverviewTab {...ctx} />}
+              {tab === 'access' && <AccessTab {...ctx} />}
+              {tab === 'decoy' && <DecoyTab {...ctx} />}
+              {tab === 'activity' && <ActivityTab {...ctx} />}
+              {tab === 'lock' && <LockTab {...ctx} />}
+              {tab === 'recovery' && <RecoveryTab {...ctx} />}
+              {tab === 'protection' && <ProtectionTab {...ctx} />}
+              {tab === 'encryption' && <EncryptionTab {...ctx} />}
+            </>
+          )}
+
+          {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Standalone Security window (setup wizard and any remaining dialog callers). */
+export function SecurityDialog({ state, onClose, tabs, note, initialTab }: Props): React.JSX.Element {
+  return (
     <Dialog title="Security" size="L" onClose={onClose} actions={<button onClick={onClose}>Done</button>}>
-      <div className="security">
-        {note && <p className="muted small">{note}</p>}
-        <div className="tabs">
-          {tabs.map((t) => (
-            <button
-              key={t}
-              className={tab === t ? 'active' : ''}
-              title={TAB_TIPS[t]}
-              onClick={() => {
-                setTab(t)
-                setMessage(null)
-              }}
-            >
-              {TAB_LABELS[t]}
-            </button>
-          ))}
-        </div>
-
-        {locked && (
-          <form
-            className="security-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void unlockPage()
-            }}
-          >
-            <p className="muted">Unlock security settings. Enter your {masterOnly ? 'master password' : `${state.mode === 'pin' ? 'PIN' : 'password'} or master password`} to view or change them.</p>
-            <input
-              type="password"
-              autoFocus
-              value={auth}
-              aria-label="PIN or password"
-              onChange={(e) => setAuth(e.target.value)}
-              title="Wrong tries here are counted and slow down; they never erase anything"
-            />
-            <button type="submit" className="primary" disabled={!auth}>
-              Unlock settings
-            </button>
-            {gateError && <div className="lock-error">{gateError}</div>}
-          </form>
-        )}
-        {gated && hasLock && open && (
-          <p className="note" data-security-unlocked="true">
-            Security settings unlocked. <button className="link" onClick={() => { setOpen(false); setAuth('') }}>Lock settings</button>
-          </p>
-        )}
-        {!gated && hasLock && (
-          <label className="field auth-field">
-            <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
-            <input
-              type="password"
-              value={auth}
-              placeholder="Required to change security settings"
-              title={
-                masterOnly
-                  ? 'Security settings are set to need the master password. It is only used to confirm changes here'
-                  : 'Confirms it is you before a change on these tabs is saved'
-              }
-              onChange={(e) => setAuth(e.target.value)}
-            />
-          </label>
-        )}
-
-        {locked ? null : !hasLock && tab !== 'lock' ? (
-          <p className="hint">Set a PIN or password on the Lock tab first.</p>
-        ) : (
-          <>
-            {tab === 'overview' && <OverviewTab {...ctx} />}
-            {tab === 'access' && <AccessTab {...ctx} />}
-            {tab === 'decoy' && <DecoyTab {...ctx} />}
-            {tab === 'activity' && <ActivityTab {...ctx} />}
-            {tab === 'lock' && <LockTab {...ctx} />}
-            {tab === 'recovery' && <RecoveryTab {...ctx} />}
-            {tab === 'protection' && <ProtectionTab {...ctx} />}
-            {tab === 'encryption' && <EncryptionTab {...ctx} />}
-          </>
-        )}
-
-        {message && <div className={message.ok ? 'note' : 'lock-error'}>{message.text}</div>}
-      </div>
+      <SecurityPanel state={state} tabs={tabs} note={note} initialTab={initialTab} />
     </Dialog>
   )
 }
@@ -201,6 +225,10 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
   const hasLock = state.mode !== 'off'
   const isPin = mode === 'pin'
   const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 8)
+  /** On/off options (no PIN needed, refused by main while locked). */
+  const setToggle = (
+    patch: Partial<Pick<SecurityState, 'lockOnMinimize' | 'autoUnlockPin' | 'shuffleKeypad'>>
+  ): Promise<void> => window.api.security.setOptions({ ...state, ...patch })
 
   const save = async (): Promise<void> => {
     if (mode !== 'off' && secret !== confirm) return setMessage({ ok: false, text: "The two entries don't match." })
@@ -299,15 +327,14 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
       </form>
 
       <h3>Auto-lock</h3>
-      <label className="check">
-        <input
-          type="checkbox"
+      <Tooltip text={LOCK_ON_MINIMIZE_TIP}>
+        <Switch
+          label="Lock when the window is minimized"
           checked={state.lockOnMinimize}
-          title="Locks the app whenever its window is minimised. Has no effect until a PIN or password is set"
-          onChange={(e) => window.api.security.setOptions({ ...state, lockOnMinimize: e.target.checked })}
+          testId="lock-on-minimize"
+          onChange={(on) => setToggle({ lockOnMinimize: on })}
         />
-        Lock when the window is minimized
-      </label>
+      </Tooltip>
       <label className="field">
         <span>Lock after inactivity</span>
         <select
@@ -325,6 +352,27 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
       <p className="hint">
         The app also locks when your computer locks or goes to sleep. Auto-lock only works once a PIN or password is set.
       </p>
+      {state.mode === 'pin' && (
+        <>
+          <h3>PIN keypad</h3>
+          <Tooltip text={AUTO_UNLOCK_PIN_TIP}>
+            <Switch
+              label="Unlock automatically when the PIN is complete"
+              checked={state.autoUnlockPin !== false}
+              testId="auto-unlock-pin"
+              onChange={(on) => setToggle({ autoUnlockPin: on })}
+            />
+          </Tooltip>
+          <Tooltip text={SHUFFLE_KEYPAD_TIP}>
+            <Switch
+              label="Shuffle keypad digits"
+              checked={!!state.shuffleKeypad}
+              testId="shuffle-keypad"
+              onChange={(on) => setToggle({ shuffleKeypad: on })}
+            />
+          </Tooltip>
+        </>
+      )}
     </>
   )
 }

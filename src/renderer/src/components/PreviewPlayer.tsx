@@ -15,7 +15,7 @@ import { choiceScale, loadChoice, QUALITY_CHOICES, saveChoice, type QualityChoic
 import { captureCanvas } from '../preview/capture'
 import { BgAreaHandles } from './BgAreaHandles'
 import { LayerHandles } from './LayerHandles'
-import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
+import { previewDrawRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
 
@@ -52,8 +52,8 @@ export function counterTimecode(t: number, fps: number): string {
   return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}:${p(f)}`
 }
 
-/** In Advanced the tools float over the picture (position: absolute), so they take no row height. */
-const toolsInFlow = (w: HTMLElement): boolean => !w.closest('.advanced')
+/** The tools row sits above the picture in every mode (F17: never over the frame), so it always takes row height. */
+const toolsInFlow = (_w: HTMLElement): boolean => true
 const typing =(el: EventTarget | null): boolean => {
   const e = el as HTMLElement | null
   return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.tagName === 'SELECT' || e.isContentEditable)
@@ -337,7 +337,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   /** Turns on "Draw panel" for the scene at the playhead (playback pauses), or says why it can't. */
   function startDrawing(): void {
     const sc = panels.sceneNow()
-    const why = sc ? previewAddRefusal(project, sc.id) : 'There is no scene at the playhead.'
+    const why = sc ? previewDrawRefusal(project, sc.id) : 'There is no scene at the playhead.'
     if (why) return panels.setDrawNote(why)
     if (engine.current?.getState().playing) engine.current.pause()
     setAdding(false)
@@ -346,7 +346,7 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   }
   // The mode ends when the scene it was started for can no longer take a panel (project changed, playhead moved off).
   const drawScene = drawingPanel ? panels.sceneNow() : undefined
-  const drawWhy = drawingPanel ? (drawScene ? previewAddRefusal(project, drawScene.id) : 'There is no scene at the playhead.') : null
+  const drawWhy = drawingPanel ? (drawScene ? previewDrawRefusal(project, drawScene.id) : 'There is no scene at the playhead.') : null
   useEffect(() => {
     if (drawingPanel && drawWhy) setDrawingPanel(false)
   }, [drawingPanel, drawWhy])
@@ -392,6 +392,62 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
         >
           Draw panel
         </button>
+        <span className="preview-corner" role="group" aria-label="Zoom, capture and view">
+        <span className="zoom-ctl" role="group" aria-label="Zoom">
+          <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, -1, fit))}>
+            −
+          </button>
+          <button
+            className="zoom-readout"
+            aria-label={zoom == null ? `Zoom: fit, ${Math.round(shown * 100)}%` : `Zoom ${Math.round(shown * 100)}%, click for Fit`}
+            title="Fit shows the whole picture. Click to fit (0). Ctrl+mouse wheel zooms at the pointer; when zoomed, scroll or hold Space (or the middle button) and drag to move around. View only; the export is unaffected."
+            onClick={() => zoomTo(null)}
+          >
+            {zoom == null ? `Fit ${Math.round(shown * 100)}%` : `${Math.round(shown * 100)}%`}
+          </button>
+          <button className="icon-btn" aria-label="Zoom in" title="Zoom the preview in (+). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, 1, fit))}>
+            +
+          </button>
+          <button className="icon-btn" aria-label="Zoom 100%" title="Show the picture at its natural output size (100%)" onClick={() => zoomTo(1)}>
+            1:1
+          </button>
+        </span>
+        <button
+          className="icon-btn"
+          aria-label="Capture frame for a thumbnail"
+          title="Capture the whole picture at the playhead (titles and overlays included, no handles) and keep it: then choose Use captured preview frame as thumbnail on a Library item. Doesn't change the timeline."
+          disabled={!project.media.length}
+          onClick={() => void capture(false)}>
+          📷
+        </button>
+        <button
+          className="icon-btn"
+          aria-label="Save frame as picture"
+          title="Save the whole picture at the playhead as a PNG file (at the preview resolution chosen here)"
+          disabled={!project.media.length}
+          onClick={() => void capture(true)}>
+          💾
+        </button>
+        {note && (
+          <span className="muted small" role="status">
+            {note}
+          </span>
+        )}
+        <button className="icon-btn" aria-pressed={focus} aria-label="Focus preview" title={focus ? 'Leave focus (Esc)' : 'Enlarge the preview inside the window, hiding the other regions'} onClick={() => onFocus(!focus)}>
+          ⤢
+        </button>
+        <button
+          className="icon-btn"
+          aria-label="Full screen"
+          title="Show the preview on the whole screen (Esc to leave)"
+          onClick={() => {
+            if (document.fullscreenElement) void document.exitFullscreen()
+            else void wrap.current?.requestFullscreen()
+          }}
+        >
+          ⛶
+        </button>
+        </span>
       </div>
       <div
         className={`preview-view ${panning ? 'panning' : ''}`}
@@ -492,62 +548,6 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
             Proxy
           </span>
         )}
-        <span className="preview-corner" role="group" aria-label="Zoom, capture and view">
-        <span className="zoom-ctl" role="group" aria-label="Zoom">
-          <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, -1, fit))}>
-            −
-          </button>
-          <button
-            className="zoom-readout"
-            aria-label={zoom == null ? `Zoom: fit, ${Math.round(shown * 100)}%` : `Zoom ${Math.round(shown * 100)}%, click for Fit`}
-            title="Fit shows the whole picture. Click to fit (0). Ctrl+mouse wheel zooms at the pointer; when zoomed, scroll or hold Space (or the middle button) and drag to move around. View only; the export is unaffected."
-            onClick={() => zoomTo(null)}
-          >
-            {zoom == null ? `Fit ${Math.round(shown * 100)}%` : `${Math.round(shown * 100)}%`}
-          </button>
-          <button className="icon-btn" aria-label="Zoom in" title="Zoom the preview in (+). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, 1, fit))}>
-            +
-          </button>
-          <button className="icon-btn" aria-label="Zoom 100%" title="Show the picture at its natural output size (100%)" onClick={() => zoomTo(1)}>
-            1:1
-          </button>
-        </span>
-        <button
-          className="icon-btn"
-          aria-label="Capture frame for a thumbnail"
-          title="Capture the whole picture at the playhead (titles and overlays included, no handles) and keep it: then choose Use captured preview frame as thumbnail on a Library item. Doesn't change the timeline."
-          disabled={!project.media.length}
-          onClick={() => void capture(false)}>
-          📷
-        </button>
-        <button
-          className="icon-btn"
-          aria-label="Save frame as picture"
-          title="Save the whole picture at the playhead as a PNG file (at the preview resolution chosen here)"
-          disabled={!project.media.length}
-          onClick={() => void capture(true)}>
-          💾
-        </button>
-        {note && (
-          <span className="muted small" role="status">
-            {note}
-          </span>
-        )}
-        <button className="icon-btn" aria-pressed={focus} aria-label="Focus preview" title={focus ? 'Leave focus (Esc)' : 'Enlarge the preview inside the window, hiding the other regions'} onClick={() => onFocus(!focus)}>
-          ⤢
-        </button>
-        <button
-          className="icon-btn"
-          aria-label="Full screen"
-          title="Show the preview on the whole screen (Esc to leave)"
-          onClick={() => {
-            if (document.fullscreenElement) void document.exitFullscreen()
-            else void wrap.current?.requestFullscreen()
-          }}
-        >
-          ⛶
-        </button>
-        </span>
       </div>
       {panels.card}
       {preparing && (

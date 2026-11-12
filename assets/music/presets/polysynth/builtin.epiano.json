@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.epiano",
+  "name": "E-piano",
+  "category": "keys",
+  "voice": {
+    "attack": 0.001,
+    "decay": 0.9,
+    "sustain": 0.25,
+    "release": 0.6,
+    "filter": true,
+    "cutoff": 6500,
+    "q": 0.65,
+    "lfoHz": 5,
+    "lfoDepth": 0,
+    "gain": 0.22
+  }
+}

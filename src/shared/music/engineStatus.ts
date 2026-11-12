@@ -31,3 +31,13 @@ export function fromDeviceState(st: { state: string; sampleRate: number; reason?
   if (st.state === 'open') return { kind: 'ready', sampleRate: st.sampleRate }
   return { kind: 'unavailable', reason: cleanReason(st.reason, st.state === 'disconnected' ? 'The audio device was disconnected.' : 'No audio device is open. Open device setup to choose one.') }
 }
+
+/**
+ * Music Video studio: the status to show for a live device state, or null when nothing needs saying. Sound lost =
+ * `disconnected`, or `closed` after the device had been open; cleared once it is `open` again. Same wording as the
+ * Music studio status line (`statusLabel(fromDeviceState(...))`).
+ */
+export function lostDeviceStatus(st: { state: string; sampleRate: number; reason?: string }, wasOpen: boolean): EngineStatus | null {
+  if (st.state === 'disconnected' || (st.state === 'closed' && wasOpen)) return fromDeviceState(st)
+  return null
+}

@@ -5,17 +5,21 @@
 import { app } from 'electron'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
+import { sanitizeLoudness } from '../shared/audioProtocol'
+import { findMeasured } from '../shared/audioRoundTrip'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../shared/screenNote'
 import { FLAGS } from '../shared/startup'
-import { testHooksOn } from '../shared/testHooks'
+import { testHooksOn, testNoAudioService } from '../shared/testHooks'
 import { sanitizeTrackMeters } from '../shared/trackMeters'
+import { DEFAULT_ENGINE_WORKERS, normalizeEngineWorkers, resolveEngineWorkers, type EngineWorkersSetting } from '../shared/engineWorkers'
+import os from 'node:os'
 import { DeviceController } from './audioDevices'
 import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
 import { TunerTap } from './audioTuner'
-import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
+import { audioServiceStatus, devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
@@ -35,31 +39,65 @@ const NOT_ENABLED = { ok: false, error: 'Music Studio is not enabled in this bui
 let ctlFor: AudioService | null = null
 let ctl: DeviceController | null = null
 
+// DAW-MC2: the "Processing threads" setting (app file `audioengine`, profile-scoped like the device choice).
+async function loadEngineWorkers(): Promise<EngineWorkersSetting> {
+  const v = await readAppJson<{ workers?: unknown }>('audioengine').catch(() => null)
+  return normalizeEngineWorkers(v?.workers) ?? DEFAULT_ENGINE_WORKERS
+}
+// Node reports logical cores only; physical is taken as half (SMT), the conservative side for the auto rule.
+function cpuCounts(): { logical: number; physical: number } {
+  const logical = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length
+  return { logical, physical: Math.max(1, Math.floor(logical / 2)) }
+}
+
 /** PQ-1: where the service writes its content-free native crash record (the app's existing log folder, only if it exists). */
 function crashDirArgs(): string[] {
   const dir = path.join(app.getPath('userData'), 'logs')
   return fs.existsSync(dir) ? ['--crash-dir', dir] : []
 }
 
+/**
+ * DAW-E3d: where sandboxed plugin slots are staged (Mirage-owned, plugin binaries only) and the installed host they copy.
+ * The service gets the root as --plugin-stage-root and only ever grants a container access below it. Null = no service.
+ */
+export function pluginSlotStaging(): { root: string; hostExe: string } | null {
+  const opts = nativeServiceOptions([devServiceBinaryPath(app.getAppPath()), serviceBinaryPath(process.resourcesPath)], fs.existsSync)
+  if (!opts) return null
+  return { root: path.join(app.getPath('userData'), 'plugin-slots'), hostExe: path.join(path.dirname(opts.command), 'mm-plugin-host.exe') }
+}
+function stageRootArgs(): string[] {
+  const s = pluginSlotStaging()
+  if (!s) return []
+  try {
+    fs.mkdirSync(s.root, { recursive: true })
+    return fs.lstatSync(s.root).isDirectory() && !fs.lstatSync(s.root).isSymbolicLink() ? ['--plugin-stage-root', s.root] : []
+  } catch {
+    return []
+  }
+}
+
 /** The app's one audio service, created on first use. Music workspaces only: refused (no process started) unless the flag or test hooks are on. */
 export function musicAudioService(): { svc: AudioService } | { error: string } {
   if (recordingLocks) return { error: 'This audio workspace is locking.' }
   if (!enabled()) return { error: NOT_ENABLED.error }
+  if (testNoAudioService(process.env, app.isPackaged)) return { error: 'engine stopped' }
   const opts = nativeServiceOptions([devServiceBinaryPath(app.getAppPath()), serviceBinaryPath(process.resourcesPath)], fs.existsSync)
   if (!opts) return { error: 'The audio engine is not installed in this build.' }
   const svc = getAudioService(() => ({
     ...opts,
     // `--instruments` is the product capability for instrument sources (DAW-D8c 7d-i); it does not enable test devices.
-    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs()],
+    args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(testHooks() && process.env['MM_TEST_STREAM_RECORDING'] === '1' ? ['--stream-test-recording'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs(), ...stageRootArgs()],
     // Test-only spawn counter (journey 2 asserts it stays 0): one line per spawn appended to MM_TEST_SPAWN_LOG.
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
       if (e.name === 'deviceState') {
-        ctl?.handleEvent('deviceState', e.data)
-        broadcast('audio:state', ctl?.state)
+        if (ctl) ctl.handleEvent('deviceState', e.data) // broadcasts through ctl.onState
+        else broadcast('audio:state', undefined)
       } else if (e.name === 'meters') {
         const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
-        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']) })
+        // DAW-GAP-MT1: `loudness` only while the service's loudness tap is on (no UI consumer yet: MT2 scopes).
+        const loudness = sanitizeLoudness(e.data['loudness'])
+        broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']), ...(loudness ? { loudness } : {}) })
       }
     }
   }))
@@ -73,6 +111,17 @@ function controller(): { c: DeviceController } | { error: string } {
   if (svc !== ctlFor || !ctl) {
     ctlFor = svc
     ctl = new DeviceController(svc, 'JUCE native service')
+    // DAW-ASIO2 §9: an ASIO driver that disappears falls back to WASAPI, but never while a take is open.
+    ctl.allowAutoFallback = () => !rec?.hasOpenTake
+    // DAW-MC2: graph worker threads for the next open, from the saved setting (default auto = single thread until enabled).
+    ctl.workersFor = async (bufferFrames) => resolveEngineWorkers(await loadEngineWorkers(), cpuCounts(), bufferFrames)
+    // DAW-ASIO2c §5: never measure during an open take; results live in the profile's app files (encrypted with it).
+    ctl.allowMeasure = () => !rec?.hasOpenTake
+    ctl.roundTripStore = {
+      read: async () => (await readAppJson<{ roundTrips?: unknown }>('audioroundtrips'))?.roundTrips ?? null,
+      write: (list) => writeAppJson('audioroundtrips', { formatVersion: 1, roundTrips: list })
+    }
+    ctl.onState = (s) => broadcast('audio:state', s)
   }
   return { c: ctl }
 }
@@ -511,15 +560,36 @@ export function registerAudioIpc(handle: Handle): void {
     return c.close()
   }))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
+  // DAW-ASIO2 §7: the ASIO driver's own settings window; refused while a take is open (a change there re-opens the device).
+  handle('audio:controlPanel', wrap(async (c) => {
+    if (rec?.hasOpenTake) return takeOpen
+    return c.controlPanel()
+  }))
+  // DAW-ASIO2c §5: "Measure round trip…" and the stored results (the renderer shows Measured / Reported / not measured).
+  handle('audio:measureRoundTrip', wrap(async (c) => {
+    if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring the round trip.' }
+    await switcher?.whenIdle()
+    return c.measureRoundTrip()
+  }))
+  // DAW-ASIO2d: the stored measurement for the OPEN backend + driver + buffer + rate (null when none or no device is open).
+  // Read only: nothing is opened, measured or written. The Record panel hands it to latencyIndicator for take compensation.
+  handle('audio:measuredRoundTrip', wrap(async (c) => {
+    await c.refreshState()
+    const key = c.roundTripKeyNow()
+    return { ok: true, value: key ? (findMeasured(await c.roundTrips(), key) ?? null) : null }
+  }))
   // Test hooks only (unpackaged app with isolated data): a manual null clock that carries a deterministic input signal, and a way to
   // move it. Lets the in-app harness record and force-quit without audio hardware. Never reachable in a normal build.
-  handle('audio:debugNull', async (_e: unknown, channels: unknown) => {
+  // DAW-D18b: `{ realtime: true }` opens the paced null clock instead (runs at wall time, same test inputs) for busy-UI capture soaks.
+  handle('audio:debugNull', async (_e: unknown, channels: unknown, opts: unknown) => {
     if (!testHooks()) return { ok: false, error: 'Not available.' }
     const k = musicAudioService()
     if ('error' in k) return { ok: false, error: k.error }
     if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 0 || channels > 8) return { ok: false, error: 'Bad channel count.' }
+    if (opts !== undefined && (typeof opts !== 'object' || opts === null || Object.keys(opts).some((x) => x !== 'realtime') || typeof (opts as { realtime?: unknown }).realtime !== 'boolean')) return { ok: false, error: 'Bad options.' }
+    const manual = (opts as { realtime?: boolean } | undefined)?.realtime !== true
     if (!(await k.svc.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
-    for (const req of [{ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true }, { type: 'setNullInput', channels }] as const) {
+    for (const req of [{ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual }, { type: 'setNullInput', channels }] as const) {
       const r = await k.svc.request(req)
       if (!r.ok) return { ok: false, error: r.error }
     }
@@ -543,7 +613,7 @@ export function registerAudioIpc(handle: Handle): void {
       const r = await c.resolveSaved(saved)
       if (!r.ok) return r
       const backends = await c.backends()
-      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState(), bufferNotice: switcher?.lastNotice ?? null }
+      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState(), bufferNotice: switcher?.lastNotice ?? null, roundTrips: await c.roundTrips() }
     })
   )
   // The saved choice alone, for a new music project's sample rate. Reads one file; the engine is not started and no device is listed.
@@ -557,6 +627,26 @@ export function registerAudioIpc(handle: Handle): void {
     if (!v) return { ok: false, error: 'That device choice is not valid.' }
     await writeAppJson('audiodevices', v)
     return { ok: true }
+  })
+  // DAW-MC2: "Processing threads" (auto | 0..15). Applied at the next device open; output is identical for every value.
+  // `active` (DAW-MC2b) = worker threads the running service uses now, null when no service runs (never started for this read).
+  handle('audio:engineWorkers:get', async () => {
+    if (!enabled()) return NOT_ENABLED
+    let active: number | null = null
+    if (audioServiceStatus() === 'ready') {
+      const k = musicAudioService()
+      const r = 'svc' in k ? await k.svc.request({ type: 'getEngineState' }).catch(() => null) : null
+      const w = r?.ok ? r.result['workers'] : undefined
+      if (typeof w === 'number' && Number.isInteger(w) && w >= 0) active = w
+    }
+    return { ok: true, value: await loadEngineWorkers(), logicalCores: cpuCounts().logical, active }
+  })
+  handle('audio:engineWorkers:set', async (_e, value: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    const v = normalizeEngineWorkers(value)
+    if (v === null) return { ok: false, error: 'Processing threads must be Auto or a whole number from 0 to 15.' }
+    await writeAppJson('audioengine', { workers: v })
+    return { ok: true, value: v }
   })
   handle('audio:recPreset:get', async () => {
     if (!enabled()) return NOT_ENABLED

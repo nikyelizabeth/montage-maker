@@ -5,12 +5,17 @@
  */
 import { emptyMusicSection, readMusic, type MusicSection } from './model'
 import { SAMPLE_RATES } from './timebase'
+import { SOURCE_LOCALE, translate } from '../i18n'
 
 export const STARTER_DEFAULTS = { bpm: 120, num: 4, den: 4, sampleRate: 48000, bars: 8 } as const
 
 export type TemplateStatus = 'available' | 'planned'
 export interface MusicTemplate {
   id: string
+  /** Catalogue keys (src/shared/i18nCatalogue.ts) for the name and its one-line hint (PQ-3). */
+  labelKey: string
+  hintKey: string
+  /** English text from the catalogue (source locale); availableTemplates(locale) renders other locales. */
   label: string
   /** One line shown under the name. */
   hint: string
@@ -19,17 +24,29 @@ export interface MusicTemplate {
   tracks: number
 }
 
+const template = (id: string, status: TemplateStatus, tracks: number): MusicTemplate => {
+  const labelKey = `musicTemplate.${id}.label`
+  const hintKey = `musicTemplate.${id}.hint`
+  return { id, labelKey, hintKey, label: translate(labelKey), hint: translate(hintKey), status, tracks }
+}
+
 /** Data-driven list. `planned` entries are never shown (no inert choices); they arrive with their own release. */
 export const MUSIC_TEMPLATES: readonly MusicTemplate[] = [
-  { id: 'songwriter', label: 'Songwriter (4 tracks)', hint: 'Four empty audio tracks and a master', status: 'available', tracks: 4 },
-  { id: 'empty', label: 'Empty', hint: 'No tracks; add them as you go', status: 'available', tracks: 0 },
-  { id: 'genre-electronic', label: 'Electronic', hint: 'Planned', status: 'planned', tracks: 0 },
-  { id: 'genre-band', label: 'Band recording', hint: 'Planned', status: 'planned', tracks: 0 }
+  template('songwriter', 'available', 4),
+  template('empty', 'available', 0),
+  template('genre-electronic', 'planned', 0),
+  template('genre-band', 'planned', 0)
 ]
 
 export const DEFAULT_TEMPLATE = 'songwriter'
 
-export const availableTemplates = (): MusicTemplate[] => MUSIC_TEMPLATES.filter((t) => t.status === 'available')
+/** The shown templates, with name and hint rendered from the catalogue for `locale` (English by default). */
+export const availableTemplates = (locale: string = SOURCE_LOCALE): MusicTemplate[] =>
+  MUSIC_TEMPLATES.filter((t) => t.status === 'available').map((t) => ({
+    ...t,
+    label: translate(t.labelKey, {}, locale),
+    hint: translate(t.hintKey, {}, locale)
+  }))
 
 export interface StarterOptions {
   template?: string

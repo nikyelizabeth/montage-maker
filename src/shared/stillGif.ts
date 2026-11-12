@@ -31,8 +31,11 @@ export function stillImageInput(file: string, fps: number): string[] {
     : ['-framerate', String(fps), '-i', file]
 }
 
-/** Image formats FFmpeg can't read (HEIC, AVIF) or reads unevenly across builds (WebP: animated, alpha, extended); these go through sharp. */
-export const DECODE_EXTS = ['.heic', '.heif', '.avif', '.webp', '.tif', '.tiff']
+/**
+ * Image formats FFmpeg can't read (HEIC, AVIF) or reads unevenly across builds (WebP: animated, alpha, extended); these go
+ * through sharp. JPEG 2000 too: decoded once by our FFmpeg into sharp (images.ts), so a protected .jp2 is never a file.
+ */
+export const DECODE_EXTS = ['.heic', '.heif', '.avif', '.webp', '.tif', '.tiff', '.jp2', '.j2k', '.j2c']
 
 /** Picture formats neither sharp (as built here) nor the importer reads; the import says so by name. */
 export const UNSUPPORTED_IMAGE_EXTS: Record<string, string> = { '.jxl': 'JPEG XL', '.ico': 'icon (.ico)', '.svg': 'SVG', '.psd': 'Photoshop', '.raw': 'camera RAW', '.cr2': 'camera RAW', '.nef': 'camera RAW', '.arw': 'camera RAW', '.dng': 'camera RAW' }

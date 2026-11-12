@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
 import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
@@ -54,6 +55,7 @@ import type {
   UnlockMethod,
   UnlockResult
 } from '../shared/types'
+import type { SnapshotInfo } from '../shared/snapshotTypes'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { SmartCollection } from '../shared/smart'
 import type {
@@ -73,6 +75,7 @@ import type {
   CopyProgress,
   TransferResult
 } from '../shared/library'
+import type { KnownLibrary, KnownLibraryView } from '../shared/knownLibraries'
 import type { ConvertSettings } from '../shared/convert'
 import type { InstallResult, UpdateSettings, UpdatesView, WhatsNew } from '../shared/updates'
 import type { SplitEstimateReply, SplitSettings, SplitSource } from '../shared/split'
@@ -117,7 +120,7 @@ const api = {
   diagnostics: {
     previousRun: (): Promise<{ endedUncleanly: true; startedAt: string } | null> => ipcRenderer.invoke('diagnostics:previousRun'),
     /** Exact contents of the report (names, sizes, text) for review before saving. */
-    bundlePreview: (): Promise<{ name: string; bytes: number; text?: string; binary: boolean }[]> => ipcRenderer.invoke('diagnostics:bundlePreview'),
+    bundlePreview: (feedback?: { note: string; workspace: string; screenshot: boolean }): Promise<{ name: string; bytes: number; text?: string; binary: boolean }[]> => ipcRenderer.invoke('diagnostics:bundlePreview', feedback),
     /** Asks where to save the previewed report as a .zip; null if cancelled. */
     bundleSave: (): Promise<string | null> => ipcRenderer.invoke('diagnostics:bundleSave')
   },
@@ -167,6 +170,24 @@ const api = {
   setProjectCover: (project: string, image: Uint8Array, sourceProtected: boolean): Promise<string | null> => ipcRenderer.invoke('cover:setProject', project, image, sourceProtected),
   resetProjectCover: (project: string): Promise<void> => ipcRenderer.invoke('cover:resetProject', project),
   embedCover: (file: string, image: Uint8Array, sourceProtected: boolean): Promise<void> => ipcRenderer.invoke('cover:embed', file, image, sourceProtected),
+  /** Home card preview (side cache; never inside the project file). */
+  projectPreview: (
+    project: string,
+    mode?: 'video' | 'music' | 'combined'
+  ): Promise<{ kind: 'video' | 'music' | 'combined'; stillUrl: string | null; playUrl: string | null; locked: boolean; videoClipId?: string | null }> =>
+    ipcRenderer.invoke('homePreview:resolve', project, mode),
+  refreshProjectPreview: (project: string, mode?: 'video' | 'music' | 'combined'): Promise<void> =>
+    ipcRenderer.invoke('homePreview:refresh', project, mode),
+  captureMusicHomePreview: (project: string): Promise<void> => ipcRenderer.invoke('homePreview:captureMusic', project),
+  deleteProjectPreview: (project: string): Promise<void> => ipcRenderer.invoke('homePreview:delete', project),
+  /** True while planning/QUIET exists (soak); Home must not hover-play. */
+  homePreviewQuiet: (): Promise<boolean> => ipcRenderer.invoke('homePreview:quiet'),
+  /** Home custom background: pick/store under sealed thumbs; read as data URL; never for login/lock. */
+  homeBgPick: (source: 'computer' | 'library'): Promise<{ ok: true; cacheKey: string; source: 'computer' | 'library' } | { ok: false; error?: string }> =>
+    ipcRenderer.invoke('homeBg:pick', source),
+  homeBgRead: (cacheKey: string): Promise<string | null> => ipcRenderer.invoke('homeBg:read', cacheKey),
+  homeBgDelete: (cacheKey: string): Promise<void> => ipcRenderer.invoke('homeBg:delete', cacheKey),
+  homeBgClearAll: (): Promise<void> => ipcRenderer.invoke('homeBg:clearAll'),
   saveCapture: (image: Uint8Array): Promise<string | null> => ipcRenderer.invoke('media:saveCapture', image),
   saveNotesText: (text: string): Promise<string | null> => ipcRenderer.invoke('notes:saveText', text),
   saveMarkerList:(kind: 'csv' | 'txt', text: string): Promise<string | null> => ipcRenderer.invoke('markers:saveList', kind, text),
@@ -185,6 +206,12 @@ const api = {
     ipcRenderer.invoke('project:listBackups', file),
   restoreBackup: (file: string, name: string): Promise<{ filePath: string } | { error: string }> =>
     ipcRenderer.invoke('project:restoreBackup', file, name),
+  /** Snapshots of the open project (named versions and automatic history). */
+  snapshots: {
+    list: (file: string): Promise<SnapshotInfo[] | { error: string }> => ipcRenderer.invoke('project:snapshots:list', file),
+    create: (file: string, label: string): Promise<SnapshotInfo | { error: string }> => ipcRenderer.invoke('project:snapshots:create', file, label),
+    restore: (file: string, id: string): Promise<SnapshotInfo | { error: string }> => ipcRenderer.invoke('project:snapshots:restore', file, id)
+  },
   /** Projects with their own password. */
   project: {
     /** Ephemeral document adoption only; conveys no media/key access or MIDI recording enablement. */
@@ -262,6 +289,8 @@ const api = {
     cancelDownload: (): Promise<UpdatesView> => ipcRenderer.invoke('updates:cancelDownload'),
     setInstallOnQuit: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:setInstallOnQuit', on),
     install: (unsavedWork: boolean, confirmOthers = false): Promise<InstallResult> => ipcRenderer.invoke('updates:install', unsavedWork, confirmOthers),
+    installPrevious: (version: string, unsavedWork: boolean, confirmOthers = false): Promise<InstallResult> =>
+      ipcRenderer.invoke('updates:installPrevious', version, unsavedWork, confirmOthers),
     installWhenClosed: (on: boolean): Promise<UpdatesView> => ipcRenderer.invoke('updates:installWhenClosed', on),
     reportUnsaved: (unsaved: boolean): Promise<void> => ipcRenderer.invoke('updates:reportUnsaved', unsaved),
     verifySaved: (file: string, media: number, audio: number): Promise<boolean> => ipcRenderer.invoke('updates:verifySaved', file, media, audio),
@@ -285,6 +314,14 @@ const api = {
     library?: LibraryOutputChoice | null
   ): Promise<string> => ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request ?? null, protectedBy ?? null, projectFile ?? null, library ?? null),
   exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
+  /** Timeline interchange: main asks where to save (.otio / .xml / .edl) and refuses protected projects. */
+  exportTimeline: (p: Project, protectedBy: string | null, name: string, preferred?: 'otio' | 'edl' | 'fcpxml'): Promise<unknown> =>
+    ipcRenderer.invoke('interchange:export', p, protectedBy, name, preferred ?? null),
+  /** Editors found on this computer (ids and names only). */
+  timelineApps: (): Promise<unknown> => ipcRenderer.invoke('interchange:apps'),
+  /** Saves the timeline for one of `timelineApps`, starts it and shows the file. */
+  sendTimeline: (p: Project, protectedBy: string | null, name: string, appId: string): Promise<unknown> =>
+    ipcRenderer.invoke('interchange:send', p, protectedBy, name, appId),
   estimateExport: (p: Project, request: ExportRequest | null, token: number): Promise<EstimateReply> => ipcRenderer.invoke('estimate:run', p, request, token),
   sampleExport: (p: Project, request: ExportRequest | null): Promise<SampleReply> => ipcRenderer.invoke('estimate:sample', p, request),
   cancelSample: (): Promise<void> => ipcRenderer.invoke('estimate:cancelSample'),
@@ -405,9 +442,10 @@ const api = {
 
   profiles: {
     list: (): Promise<{ available: boolean; rows: ProfileRow[]; hasLock: boolean; hidden?: boolean; accounts: AccountSettings | null }> => ipcRenderer.invoke('profiles:list'),
-    accountInfo: (): Promise<{ mode: AddAccountMode }> => ipcRenderer.invoke('profiles:accountInfo'),
+    accountInfo: (): Promise<{ mode: AddAccountMode; isAdmin: boolean; guestEnabled: boolean }> => ipcRenderer.invoke('profiles:accountInfo'),
     chooser: (): Promise<{ self: string | null; tiles: ChooserTile[] }> => ipcRenderer.invoke('profiles:chooser'),
-    switchFromLock: (): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
+    guestFromLock: (): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:guestFromLock'),
+    switchFromLock:(): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
     setAccountSettings: (patch: Partial<AccountSettings>, auth: string): Promise<ProfileOp<{ settings: AccountSettings }>> => ipcRenderer.invoke('profiles:setAccountSettings', patch, auth),
     selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
     create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>
@@ -528,8 +566,27 @@ const api = {
     checkBackup: (): Promise<BackupCheck | null> => ipcRenderer.invoke('library:checkBackup'),
     restore: (dir: string): Promise<{ dir: string; files: number } | null> => ipcRenderer.invoke('library:restore', dir),
     move: (): Promise<{ dir: string; files: number; bytes: number; from: string } | null> => ipcRenderer.invoke('library:move'),
-    /** Opens a Library just restored or moved (the previous folder is left as it is). */
+    /** Opens a known Library, or one just restored or moved (the previous folder is left as it is). */
     switchTo: (dir: string): Promise<string> => ipcRenderer.invoke('library:switchTo', dir),
+    /** Remembered libraries for this profile (active + others; missing folders stay listed). */
+    known: (): Promise<KnownLibraryView[]> => ipcRenderer.invoke('library:known'),
+    /** Remove from the list only; files on disk are never deleted. Closing the active one switches or shows empty. */
+    close: (dir: string): Promise<{ closed: string; active: string | null }> => ipcRenderer.invoke('library:close', dir),
+    /** Drop a non-active (usually missing) entry from the remembered list. */
+    removeKnown: (dir: string): Promise<KnownLibrary[]> => ipcRenderer.invoke('library:removeKnown', dir),
+    /** Replace a missing remembered path with a located folder and open it. */
+    locate: (dir: string): Promise<string | null> => ipcRenderer.invoke('library:locate', dir),
+    /** Pick a folder and create an empty Library there (opens it). */
+    newLibrary: (): Promise<string | null> => ipcRenderer.invoke('library:newLibrary'),
+    /** Merge another known Library into the active one (Jobs page; cancellable). Protected libraries are refused. */
+    combine: (
+      sourceRoot: string,
+      how: 'reference' | 'copy',
+      closeSource: boolean
+    ): Promise<{ ok: true; id: string } | { ok: false; error: string }> => ipcRenderer.invoke('library:combine', sourceRoot, how, closeSource),
+    combineReport: (id: string): Promise<{ addedIds: string[]; duplicates: number; foldersAdded: number; collectionsAdded: number; smartAdded: number } | null> =>
+      ipcRenderer.invoke('library:combineReport', id),
+    combineRemoveAdded: (id: string): Promise<{ removed: number; error?: string }> => ipcRenderer.invoke('library:combineRemoveAdded', id),
     cancelCopy: (): Promise<void> => ipcRenderer.invoke('library:cancelCopy'),
     onCopyProgress: (cb: (p: CopyProgress) => void): (() => void) => listen('library:copyProgress', cb),
     protectSetup: (password: string, recovery: boolean): Promise<{ recoveryKey?: string }> => ipcRenderer.invoke('library:protectSetup', password, recovery),
@@ -571,6 +628,9 @@ const api = {
     get: (): Promise<BrowserSnapshot> => ipcRenderer.invoke('browser:get'),
     do: (action: string, payload?: Record<string, unknown>): Promise<{ ok: boolean; error?: string; [k: string]: unknown }> => ipcRenderer.invoke('browser:do', action, payload ?? {}),
     bounds: (rect: { x: number; y: number; width: number; height: number }, visible: boolean): Promise<void> => ipcRenderer.invoke('browser:bounds', rect, visible),
+    /** Chrome overlays (menus/tooltips/dialogs) above the page WebContentsView; does not hide the page. */
+    overlay: (payload: import('../shared/browserOverlay').OverlayRequest): Promise<import('../shared/browserOverlay').OverlayResult & { error?: string }> =>
+      ipcRenderer.invoke('browser:overlay', payload),
     onState: (cb: (s: BrowserSnapshot) => void): (() => void) => listen('browser:state', cb),
     onMenu: (cb: (e: BrowserMenuEvent) => void): (() => void) => listen('browser:menu', cb)
   },
@@ -630,6 +690,31 @@ const api = {
     onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
   },
 
+  /**
+   * Plugin Browser (DAW-E2, editor only, refused unless the Music Studio flag or the test hooks are on). A scan runs only
+   * when `scan()` is called; folders are picked in a main-process dialog. Every reply is `{ ok, ... }`.
+   */
+  plugins: {
+    list: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:list'),
+    scan: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:scan'),
+    cancelScan: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:cancelScan'),
+    /** DAW-E2c: without `nonce` main answers the confirmation to show; with the nonce from it, one Trusted scan runs. */
+    scanTrusted: (file: string, nonce?: string): Promise<TrustedScanReply> => ipcRenderer.invoke('plugins:scanTrusted', file, nonce ?? ''),
+    clearQuarantine: (file: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:clearQuarantine', file),
+    addFolder: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:addFolder'),
+    removeFolder: (folder: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:removeFolder', folder),
+    onProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('plugins:progress', cb),
+    onChanged: (cb: () => void): (() => void) => listen('plugins:changed', cb),
+    /** DAW-E3a2: state/notice of a hosted plugin slot (ids, plugin name, fixed texts; never a path). */
+    onSlot: (cb: (n: unknown) => void): (() => void) => listen('plugins:slot', cb),
+    /** DAW-E3a2: "Re-enable" a slot bypassed after a crash. */
+    reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:reenable', chain, slotId),
+    /** DAW-E3a2: test hooks only (main refuses otherwise): kills a slot's plugin host for the in-app crash check. */
+    testKillSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:testKill', chain, slotId),
+    /** DAW-E3e test hook: live instrument + slot status for the in-app check (refused without test hooks). */
+    testInstrumentStatus: (): Promise<unknown> => ipcRenderer.invoke('plugins:slot:testStatus')
+  },
+
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */
   audio: {
     /** Explicit MIDI discovery only; no port is opened and recording is never started. */
@@ -651,6 +736,11 @@ const api = {
     open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),
     close: (): Promise<unknown> => ipcRenderer.invoke('audio:close'),
     tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
+    controlPanel: (): Promise<unknown> => ipcRenderer.invoke('audio:controlPanel'),
+    /** DAW-ASIO2c §5: plays the impulse on output 1 + 2, records input 1, stores the measured round trip for this setup. */
+    measureRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip'),
+    /** DAW-ASIO2d: the stored round trip for the open setup (backend + driver + buffer + rate), or null. Read only. */
+    measuredRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measuredRoundTrip'),
     /** Saved choice, what would be opened now (with fallback notices), and the live state. */
     setup: (): Promise<unknown> => ipcRenderer.invoke('audio:setup'),
     savePrefs: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:savePrefs', choice),
@@ -662,10 +752,13 @@ const api = {
     recPresetGet: (): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:get'),
     srcQualityGet: (): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:get'),
     srcQualitySet: (quality: string): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:set', quality),
+    /** DAW-MC2b "Processing threads": { value: 'auto' | 0..15, logicalCores }; applied at the next device open. */
+    engineWorkersGet: (): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:get'),
+    engineWorkersSet: (value: 'auto' | number): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:set', value),
     recPresetSet: (preset: { enabled: boolean; frames: number }): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:set', preset),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
-    debugNull: (channels: number): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels),
+    debugNull: (channels: number, opts?: { realtime: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels, opts),
     debugAdvance: (frames: number): Promise<unknown> => ipcRenderer.invoke('audio:debugAdvance', frames),
     onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
     onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),
@@ -679,6 +772,11 @@ const api = {
       onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb),
       /** The built-in instrument failed while playing (the transport was stopped): `{ message }`. */
       onInstrumentNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:instrument:notice', cb)
+    },
+    /** MIDI files (DAW-D15b). The dialog runs in main; replies are `{ ok, ... }`. Editor window only. */
+    midiFile: {
+      import: (): Promise<unknown> => ipcRenderer.invoke('music:midi:import'),
+      export: (section: unknown): Promise<unknown> => ipcRenderer.invoke('music:midi:export', section)
     },
     /** MIDI take intents (DAW-D3 cp1c). Track ids only; main resolves routes, tempo, project and protection. Editor window only. */
     midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
@@ -711,7 +809,10 @@ const api = {
     },
     /** DAW-D9: freeze / bounce an instrument track into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`; the window applies `derivedCommands` (one undo). */
     derive: {
-      instrumentBounce: (section: unknown, trackId: string, freeze: boolean): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze),
+      /** DAW-D16b: `mode` 'realtime' records the track while the transport plays it (forced by main for real-time-only inserts). */
+      instrumentBounce: (section: unknown, trackId: string, freeze: boolean, mode?: 'offline' | 'realtime'): Promise<unknown> => ipcRenderer.invoke('audio:derive:instrumentBounce', section, trackId, freeze, mode),
+      /** DAW-D16b: cancels the bounce being made (nothing is saved). */
+      cancel: (): Promise<unknown> => ipcRenderer.invoke('audio:derive:cancel'),
       /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
       clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs)
     }
@@ -737,7 +838,7 @@ const api = {
     request: (): void => ipcRenderer.send('replica:request'),
     /** View to editor: an edit/undo/redo intent (D3.3b); the editor answers with `onResult`. */
     sendIntent: (intent: Intent): void => ipcRenderer.send('replica:intent', intent),
-    onIntent: (cb: (arg: { from: number; intent: unknown }) => void): (() => void) => listen('replica:intent', cb),
+    onIntent: (cb: (arg: { from: number; panel: string | null; intent: unknown }) => void): (() => void) => listen('replica:intent', cb),
     resultTo: (to: number, result: IntentResult): void => ipcRenderer.send('replica:resultTo', { to, result }),
     onResult: (cb: (r: IntentResult) => void): (() => void) => listen('replica:result', cb),
     onResume: (cb: () => void): (() => void) => listen('power:resume', cb),
@@ -750,7 +851,7 @@ const api = {
     snapshotTo: (to: number, msg: UiMessage): void => ipcRenderer.send('ui:snapshotTo', { to, msg }),
     onMessage: (cb: (m: UiMessage) => void): (() => void) => listen('ui:message', cb),
     send: (intent: UiIntent): void => ipcRenderer.send('ui:intent', intent),
-    onIntent: (cb: (arg: { from: number; intent: unknown }) => void): (() => void) => listen('ui:intent', cb),
+    onIntent: (cb: (arg: { from: number; panel: string | null; intent: unknown }) => void): (() => void) => listen('ui:intent', cb),
     focusEditor: (): void => ipcRenderer.send('ui:focusEditor')
   },
 

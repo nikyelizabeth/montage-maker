@@ -34,6 +34,11 @@ function start(): void {
   off = () => { alive = false; for (const s of stops) s(); off = null }
 }
 
+/** Non-reactive read for command handlers (the subscription is started by the mixer/arrangement strips). */
+export function getRecStrips(): RecStripState {
+  return state
+}
+
 export function useRecStrips(): RecStripState {
   const [, tick] = useState(0)
   useEffect(() => {

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup as html } from 'react-dom/server'
 import {
-  Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, ProgressBar, ErrorNotice, CounterDisplay,
+  Button, IconButton, Switch, Checkbox, RadioGroup, Tabs, SegmentedControl, Dialog, Badge, ProgressBar, ErrorNotice, Notice, CounterDisplay,
   TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, groupBreakBefore, overflowEntries, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue,
   applyToolbarPrefs, parseToolbarPrefs, moveToolbarItem, EMPTY_TOOLBAR_PREFS
 } from '../src/renderer/src/ui/index'
@@ -98,6 +98,16 @@ test('Dialog: labelled modal; ProgressBar/ErrorNotice/Counter expose roles', () 
   assert.match(html(h(ErrorNotice, { title: 'Failed' })), /role="alert"/)
   assert.match(html(h(CounterDisplay, { label: 'Time', value: '00:01' })), /aria-label="Time 00:01"/)
   assert.match(html(h(Badge, { tone: 'ok', children: 'Saved' })), /ui-tone-ok/)
+})
+
+test('Notice: one-row warning with icon; dismiss button only with onDismiss, labelled', () => {
+  const n = html(h(Notice, { testId: 'n', onDismiss: () => {}, children: 'Some effects are not played.' }))
+  assert.match(n, /role="status"/)
+  assert.match(n, /ui-notice is-inline ui-tone-warn/)
+  assert.match(n, /ui-notice-icon/)
+  assert.match(n, /aria-label="Dismiss this notice"/)
+  assert.match(n, /data-testid="n-dismiss"/)
+  assert.doesNotMatch(html(h(Notice, { children: 'x' })), /<button/)
 })
 
 test('fields: labels are linked, errors set aria-invalid and are described, slider exposes valuetext', () => {

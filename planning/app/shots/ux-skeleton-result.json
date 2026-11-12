@@ -1,0 +1,146 @@
+{
+  "shots": [
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-mirage-1440.png",
+      "blank": true,
+      "animationName": "ui-pulse",
+      "opacity": "0.5",
+      "anims": 1,
+      "root": {
+        "theme": "dark",
+        "skin": "mirage",
+        "contrast": null,
+        "reduceMotion": null
+      },
+      "windowsReduce": false
+    },
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-studio-1440.png",
+      "blank": true,
+      "animationName": "ui-pulse",
+      "opacity": "0.5",
+      "anims": 1,
+      "root": {
+        "theme": "dark",
+        "skin": "studio",
+        "contrast": null,
+        "reduceMotion": null
+      },
+      "windowsReduce": false
+    },
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-hardware-1440.png",
+      "blank": true,
+      "animationName": "ui-pulse",
+      "opacity": "0.5",
+      "anims": 1,
+      "root": {
+        "theme": "dark",
+        "skin": "hardware",
+        "contrast": null,
+        "reduceMotion": null
+      },
+      "windowsReduce": false
+    },
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-light-1440.png",
+      "blank": true,
+      "animationName": "ui-pulse",
+      "opacity": "0.5",
+      "anims": 1,
+      "root": {
+        "theme": "light",
+        "skin": "light",
+        "contrast": null,
+        "reduceMotion": null
+      },
+      "windowsReduce": false
+    },
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-gray-1440.png",
+      "blank": true,
+      "animationName": "ui-pulse",
+      "opacity": "0.5",
+      "anims": 1,
+      "root": {
+        "theme": "dark",
+        "skin": "gray",
+        "contrast": null,
+        "reduceMotion": null
+      },
+      "windowsReduce": false
+    },
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-pink-1440.png",
+      "blank": true,
+      "animationName": "ui-pulse",
+      "opacity": "0.5",
+      "anims": 1,
+      "root": {
+        "theme": "dark",
+        "skin": "pink",
+        "contrast": null,
+        "reduceMotion": null
+      },
+      "windowsReduce": false
+    },
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-hc-1440.png",
+      "blank": true,
+      "animationName": "ui-pulse",
+      "opacity": "0.5",
+      "anims": 1,
+      "root": {
+        "theme": "dark",
+        "skin": "mirage",
+        "contrast": "high",
+        "reduceMotion": null
+      },
+      "windowsReduce": false
+    },
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-blank-loaded-1440.png",
+      "blank": true,
+      "loading": false,
+      "img": false,
+      "bg": "none"
+    },
+    {
+      "file": "planning\\app\\shots\\ux-skeleton-mirage-1366.png",
+      "blank": true,
+      "animationName": "ui-pulse",
+      "opacity": "0.5",
+      "anims": 1,
+      "root": {
+        "theme": "dark",
+        "skin": "mirage",
+        "contrast": null,
+        "reduceMotion": null
+      },
+      "windowsReduce": false
+    }
+  ],
+  "motion": {
+    "prefOn": {
+      "reduceMotion": "true",
+      "windowsReduce": false,
+      "recent": "none",
+      "skeletonLine": "none",
+      "recentAnims": 0
+    },
+    "prefOff": {
+      "reduceMotion": "false",
+      "windowsReduce": false,
+      "recent": "ui-pulse",
+      "skeletonLine": "ui-pulse",
+      "recentAnims": 1
+    }
+  },
+  "errors": [],
+  "blankLoaded": {
+    "blank": true,
+    "loading": false,
+    "img": false,
+    "bg": "none"
+  }
+}

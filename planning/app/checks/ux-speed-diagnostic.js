@@ -1,0 +1,1 @@
+return { text: document.body.innerText.slice(0, 1800), hub: !!document.querySelector('.hub-view'), dialogs: [...document.querySelectorAll('[role="dialog"],.modal')].map(x=>x.innerText.slice(0,200)), tiles: [...document.querySelectorAll('[data-hub]')].map(x=>x.dataset.hub) }

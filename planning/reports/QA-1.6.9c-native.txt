@@ -1,0 +1,258 @@
+
+> montage-maker@1.6.8 test:native
+> node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioDeviceSessionNative.test.ts test/native/audioAsioNative.test.ts test/native/audioRenderNative.test.ts test/native/audioStemsNative.test.ts test/native/audioLoudnessNative.test.ts test/native/pluginSandboxNative.test.ts test/native/pluginHostNative.test.ts test/native/pluginScanNative.test.ts
+
+ASIO matrix: 9 driver(s) registered
+ASIO matrix: Ableton Move | loaded | out 0 ch, in 0 ch, rates , buffers , preferred 0, control panel yes
+ASIO matrix: Ableton Push | loaded | out 0 ch, in 0 ch, rates , buffers , preferred 0, control panel yes
+ASIO matrix: ASIO4ALL v2 | CRASHED the host (access violation 0xC0000005)
+ASIO matrix: FL Studio ASIO | loaded | out 2 ch, in 2 ch, rates 22050/44100/48000/96000/192000, buffers 256/272/288/304/320/336/352/368/384/400/416/432/448/464/480/496/512/528/544/560/576/592/608/624/640/656/672/688/704/720/736/752/768/784/800/816/832/848/864/880/896/912/928/944/960/976/992/1008/1024/1040/1056/1072/1088/1104/1120/1136/1152/1168/1184/1200/1216/1232/1248/1264/1280/1296/1312/1328/1344/1360/1376/1392/1408/1424/1440/1456/1472/1488/1504/1520/1536/1552/1568/1584/1600/1616/1632/1648/1664/1680/1696/1712/1728/1744/1760/1776/1792/1808/1824/1840/1856/1872/1888/1904/1920/1936/1952/1968/1984/2000/2016/2032/2048/2064/2080/2096/2112/2128/2144/2160/2176/2192/2208/2224/2240/2256/2272/2288/2304/2320/2336/2352/2368/2384/2400/2416/2432/2448/2464/2480/2496/2512/2528/2544/2560/2576/2592/2608/2624/2640/2656/2672/2688/2704/2720/2736/2752/2768/2784/2800/2816/2832/2848/2864/2880/2896/2912/2928/2944/2960/2976/2992/3008/3024/3040/3056/3072/3088/3104/3120/3136/3152/3168/3184/3200/3216/3232/3248/3264/3280/3296/3312/3328/3344/3360/3376/3392/3408/3424/3440/3456/3472/3488/3504/3520/3536/3552/3568/3584/3600/3616/3632/3648/3664/3680/3696/3712/3728/3744/3760/3776/3792/3808/3824/3840/3856/3872/3888/3904/3920/3936/3952/3968/3984/4000/4016/4032/4048/4064/4080/4096, preferred 512, control panel yes
+ASIO matrix: Focusrite Thunderbolt ASIO | loaded | out 0 ch, in 0 ch, rates , buffers , preferred 0, control panel yes
+ASIO matrix: Focusrite USB ASIO | loaded | out 2 ch, in 2 ch, rates 44100/48000/88200/96000/176400/192000, buffers 16/32/48/64/80/96/112/128/144/160/176/192/208/224/240/256/272/288/304/320/336/352/368/384/400/416/432/448/464/480/496/512/528/544/560/576/592/608/624/640/656/672/688/704/720/736/752/768/784/800/816/832/848/864/880/896/912/928/944/960/976/992/1008/1024, preferred 512, control panel yes
+ASIO matrix: KATANA | loaded | out 0 ch, in 0 ch, rates , buffers , preferred 0, control panel yes
+ASIO matrix: Maschine MK3 | loaded | out 0 ch, in 0 ch, rates , buffers , preferred 0, control panel yes
+ASIO matrix: Realtek ASIO | loaded | out 2 ch, in 2 ch, rates 44100/48000/88200/96000/176400/192000, buffers 1024, preferred 1024, control panel yes
+✔ default build: ASIO not available in this build; control panel refused without an ASIO device (533.4122ms)
+✔ internal ASIO build: asio-probe lists every installed driver step by step (nothing opened) (4156.3374ms)
+ASIO matrix: Ableton Move | out 0 ch | in 0 ch | rates none reported | buffers none reported
+ASIO matrix: Ableton Push | out 0 ch | in 0 ch | rates none reported | buffers none reported
+ASIO matrix: ASIO4ALL v2 | out 0 ch | in 0 ch | rates none reported | buffers none reported
+ASIO matrix: FL Studio ASIO | out 0 ch | in 0 ch | rates none reported | buffers none reported
+ASIO matrix: Focusrite Thunderbolt ASIO | out 0 ch | in 0 ch | rates none reported | buffers none reported
+ASIO matrix: Focusrite USB ASIO | out 0 ch | in 0 ch | rates none reported | buffers none reported
+ASIO matrix: KATANA | out 0 ch | in 0 ch | rates none reported | buffers none reported
+ASIO matrix: Maschine MK3 | out 0 ch | in 0 ch | rates none reported | buffers none reported
+ASIO matrix: Realtek ASIO | out 0 ch | in 0 ch | rates none reported | buffers none reported
+✔ internal ASIO build: drivers listed for the compatibility matrix (nothing opened) (541.5449ms)
+﹣ internal ASIO build: real driver "Focusrite USB ASIO" open / tone / 60 s xruns / close at its current setup (0.4253ms) # set MM_ASIO_OPEN=1 (QUIET mode, real driver)
+✔ null device opens and renders at 16, 32, 4096, 8192 and 16384 frames; odd sizes are refused (738.4687ms)
+✔ null device opens and advances at 176.4 and 192 kHz; 384 kHz is refused (440.7033ms)
+✔ renderer busy: the service keeps its own clock while this process is blocked for 3 s (paced null device) (4096.5943ms)
+✔ protected media through the pump and the real service: bit-exact, no plaintext on disk, no key or path to the service (358.5554ms)
+✔ clip: unity gain, same rate, centre = bit-exact; silent after the clip; sample-accurate start (523.2808ms)
+✔ clip: timeline loop repeats the region exactly (484.7661ms)
+✔ clip: source offset and source loop (loopFrames) (472.4421ms)
+✔ clip: clip gain and fades follow the documented formulas (linear and equal power) (1388.5742ms)
+✔ clip: gain envelope (MX-3) follows the documented rule bit-exactly, with clip gain and fades; bad envelopes are refused (596.0176ms)
+✔ clip: pan is a balance for stereo audio (the louder side stays at unity) (200.7683ms)
+✔ clip: project pan law (MX-4) reaches the real service and offline render: default = no field, each law differs, bad law refused (1262.5767ms)
+✔ clip: missing media (handle never loaded) is accepted and plays silence, counted (203.5748ms)
+✔ clip: a loaded but unstreamed clip is silent; unload while playing is silent from then on (249.5549ms)
+✔ clip: dropClipRange silences whole pages only; streaming the range again restores bit-exact output (198.2813ms)
+✔ clip: the real decoded length may be shorter than announced; the rest is silent, not "missing" (223.5457ms)
+✔ clip: validation. bad requests and chunks are refused, nothing crashes, the service keeps playing (727.0029ms)
+✔ clip: manual null clock. position follows exactly, a clip at the engine rate loads, another rate is refused (226.4409ms)
+✔ native device session: fake ASIO device tests pass (206.0629ms)
+✔ engine: block-size independent mix through the real service (64..4096) (2160.9369ms)
+✔ engine: sample-accurate start, rejected graph keeps the old one, state survives device calls (294.5709ms)
+✔ engine: restart rebuilds the graph, loop and position (stopped) (797.6122ms)
+ENGINE FLOOD: 10200 requests round-tripped in 351 ms; engine state after: {"late":0,"overruns":0}
+✔ engine: parameter flood (10,000 setTrack) and transport never dropped, final value wins (590.8593ms)
+✔ engine: renderBlocks is refused without --test-hooks (201.4298ms)
+  sine: M -23.004 S -23.004 I -23.004 LUFS, LRA 0 LU, TP -23.01/-23.01 dBTP, sample peak -23.01 dBFS, frames 960000, drops 0
+  flood: analysed 131072 frames, dropped 348928 frames in 1363 blocks
+✔ loudness tap over the protocol: steady sine, reset, flood drops counted (1521.8778ms)
+✔ playback: a section streamed from a WAV through the pump plays bit-exact; a 700k-frame file passes the real credit window (1025.7392ms)
+✔ playback: removing the clip from the section unloads it (silence) and a changed section is replayed from the new graph (579.8197ms)
+✔ transport: reports arrive while playing (null clock), validated, and the gate keeps them at or below 60 per second (1129.8671ms)
+✔ click track at 120 bpm: clicks sit on the beat, the rest is silence, length equals the model (704.6448ms)
+✔ two overlapping clips with fades: exact sample values, 16 / 24 bit and 32-bit float (752.3888ms)
+✔ tempo change: anchors land on the tempo map samples and the length equals the model (1048.6545ms)
+✔ rendering the same project twice gives byte-identical files; golden hash; 16-bit TPDF dither is seeded (733.5273ms)
+✔ real-time path (headless fixed clock, captured) equals the offline render: 0 LSB (423.6073ms)
+✔ DAW-D16b: the product real-time bounce (bounceArm/bounceRead, mid-timeline range) writes the same file as the offline render; a locate inside the range breaks it and leaves nothing (661.5785ms)
+✔ 3436e: a comped section (sectionToGraph, two WAV-like takes) plays in real time and renders offline to the same bits (587.3736ms)
+✔ DAW-CARRY-4b: a protected comp render is MMENC2, decrypts to exactly the plain comp WAV, and no plaintext file ever appears (382.7215ms)
+✔ CARRY-4: deriveAudio with the real engine: reverse is the exact time reverse, consolidate/bounce equal the plan render, encrypted output decrypts to the same WAV with no plaintext leftovers (959.9281ms)
+✔ cancel stops promptly, deletes the partial file and leaves nothing under the final name (180.238ms)
+✔ service crash mid-render: the job fails with a clear message, no file is left, retry works (457.7921ms)
+✔ a render with media that could not be loaded is refused, never written with gaps; retry runs again (160.8973ms)
+✔ protected destination: encrypted file, decrypts to the same WAV, no plaintext temp anywhere in the folder (290.8017ms)
+✔ a second render of the same file is refused while one is queued; bad service arguments are refused (152.176ms)
+✔ D16c: freeze renders a MIDI instrument track with the real engine (non-silent WAV), survives save/reopen, and Unfreeze restores the exact section (471.2519ms)
+✔ native service: hello, ping, devices (WASAPI), clean shutdown (964.6855ms)
+✔ native service: rejects a bad request with an error reply (416.1478ms)
+✖ native service: backends, devices, open 44.1/48 kHz x 256/512, tone, latency, unplug simulation (3331.4784ms)
+✔ native service: the unplug hook is refused without --test-hooks; bad open is an explicit error (222.9288ms)
+✔ native service: supervisor restarts it after a kill (481.5718ms)
+✔ actual profile lock retains native-only MIDI but cannot seal it; service exit loses that unpersisted batch (2727.9118ms)
+✔ single-pass main capture controller uses actual native input and encrypted journal, then stops without restarting (488.4849ms)
+✔ real native leased timestamps persist encrypted before ack and recover exact MIDI packets (487.7565ms)
+✔ MIDI input protocol7 retains a read until durable ack, retries safely and refuses mixed consumers (722.9522ms)
+✔ MIDI output worker: explicit opaque route, exact bytes, cancellation acknowledgement and explicit reconnect (1130.9046ms)
+✔ MIDI port input: explicit selection, no auto-record, bounded capture, retained overflow and explicit reconnect (906.689ms)
+✔ protocol6 MIDI real callback: negotiation, validators, exact offsets, bounded whole-batch refusal and no fake consumer (906.4388ms)
+✔ instrument host protocol (DAW-D8c cp4): test-hooks only, authenticated lifecycle, refusals and retire (1105.2697ms)
+✔ sampler instrument prepare (DAW-D10 cp4d): clip handles resolve, refusals leave nothing behind, budget releases on retire (1286.6616ms)
+✔ offline sampler render (DAW-D10 cp4d-3d): zones resolve against loaded clips, an unknown clip is refused, an unready page fails the render (193.8592ms)
+✔ offline instrument render (DAW-D8c cp6b): test-hooks only, deterministic, private to the render, schema parity (935.5215ms)
+✔ pipe ACL: a protected DACL with one ACE for the current user, read back from the live pipe (102.3096ms)
+✔ pipe name outside \\.\pipe\mm-audio- is refused (exit 2); missing --headless too (227.0291ms)
+✔ a client that is not the process that started the service is dropped (exit 6) (101.2523ms)
+✔ a second connection to the same pipe is impossible (one instance) (1612.8167ms)
+✔ the service exits by itself when nobody ever connects (20327.0387ms)
+✔ hello negotiates min(client, service); a v1 client works and cannot use v2 requests (332.9151ms)
+✔ native validators agree with src/shared/audioProtocol.ts on v2 requests (501.9444ms)
+✔ bad frames: garbage JSON and unknown types get error replies; an oversize frame ends the connection (exit 4); the service never hangs (104.8192ms)
+✔ null device (manual clock): position advances exactly, for any buffer size (1030.3997ms)
+✔ measureRoundTrip (DAW-ASIO2c): null device with a simulated cable measures exactly the injected delay; no cable = no loopback (2282.9382ms)
+✔ manual null clock and advanceNull need --test-hooks; a null clock cannot be opened over a running one without reset (146.4366ms)
+✔ null device (paced): runs at real time with no audio device, reports at 20-60 Hz, latency is 0 (2275.1387ms)
+✔ clock master and sync state are reported (180.3407ms)
+DEVICE LOSS CHECK: could not open the device: Couldn't open the output device!
+✔ device lost while playing: the clock continues on the null device, events say so, the device comes back (2365.4311ms)
+protected stems: 2 files, all .mmenc; files seen while rendering: Mix - 01 Low.wav.mmenc, Mix - 01 Low.wav.mmenc.part, Mix - 02 High.wav.mmenc, Mix - 02 High.wav.mmenc.part
+✔ protected stems: only encrypted files ever exist; each decrypts to the plain stem (944.98ms)
+stems null test: max |sum(stems) - mix| = 1 LSB (24-bit), mix peak 4691284
+✔ stems null test: stems sum to the mix within 1 LSB (two audio tracks, one aux send) (743.0729ms)
+restart guard: backoff doubles, crash loop limit -> unavailable, window expiry
+refusals: 5.1 bus refused by a stereo/mono plugin, missing plugin, bad arguments
+  6 channels: layout-refused
+  missing: load-failed
+offline lockstep through the real host: output equals 0.5 x input exactly
+real host, trusted containment: stub gain effect real-time, host killed mid-run, restart
+  start: ready 
+  running: blocks 167 wet 165 dry 0 fade 1 late 0
+  dead host: wet 0 dry 50 fade 0
+  after kill: poll -> ready, crashes 1, restarts 1, generation 5
+  re-enabled: wet 84 dry 0 fade 0
+sandboxed (LPAC) launch: staged host + plugin
+  ui limits off: load-failed host exit 259 detail 10 win32 5 (271 ms)
+  ui limits on: load-failed host exit 259 detail 10 win32 5 (111 ms)
+KNOWN-LIMIT sandboxed plugin load refused inside LPAC: host exit 259 detail 10 win32 5
+ALL PASSED
+
+NOTE: sandboxed (LPAC) plugin load is refused cleanly; see the DAW-E3 report (follow-up task).
+✔ native plugin host: real child process hosts the stub VST3, crash -> bypass -> restart (5695.7238ms)
+PASS probe copied into owned folder
+PASS AppContainer profile
+PASS container read+execute on owned folder only
+PASS leaked handle prepared
+PASS sandboxed launch - exit 0
+INFO child-process mitigation + AppContainer: noop exit 3221225794 (0 = usable)
+PASS T1 sandboxed read of secret file blocked - exit 20
+PASS T1 control: trusted read of secret works - exit 10
+PASS T1 sandboxed direct read of granted file blocked (broker only) - exit 20
+PASS T2 broker grants file in granted folder - exit 10
+PASS T2 broker refuses secret (violation counted) - exit 20
+PASS T2 broker refuses .. traversal - exit 20
+PASS T2 broker refuses deny root inside a grant - exit 20
+PASS T2 broker refuses alternate data stream - exit 20
+PASS T2 broker refuses a directory - exit 20
+PASS T2 broker refuses junction out of grant - exit 20
+PASS T2 control: junction really leads to the secret - exit 10
+INFO Windows Firewall enabled for all active profiles: yes
+PASS T3 sandboxed loopback connect blocked - exit 20
+PASS T3 control: trusted connect works - exit 10
+INFO T3 LPAC no capabilities: socket() refused (exit 20), loopback connect blocked (exit 20)
+INFO T3 LPAC + internetClient: socket() refused (exit 20), loopback connect blocked (exit 20)
+INFO T3 AppContainer + internetClient: socket() works (exit 10), loopback connect REACHED (exit 10)
+PASS T3 LPAC + internetClient cannot create a socket (network allow needs plain AppContainer) - exit 20
+PASS T3 network-allowed mode (AppContainer + internetClient) can create a socket - exit 10
+INFO T3 network-allowed mode: WFP loopback filters NOT added (code 5, 5 = access denied: needs an administrator token); loopback connect REACHED. Gap stays open; the network-allow prompt says so (policy.ts NETWORK_ALLOW_WARNING)
+PASS T3 network-allowed mode without WFP: launch proceeds and reports loopbackBlocked=false with the error - exit 10
+PASS T3 requireLoopbackBlock refuses the launch when the filters cannot be added (fail closed) - exit 65535 loopback block required but WFP filters could not be added (5)
+PASS T1 network-allowed mode: read of secret file blocked - exit 20
+PASS T6 network-allowed mode: OpenProcess(host) blocked - exit 20
+PASS T4 network-allowed mode: child process blocked - exit 20
+PASS T4 sandboxed child process blocked - exit 20
+PASS T4 control: trusted with children allowed spawns - exit 10
+PASS T4 trusted without children allowed is limited by the job - exit 20
+PASS T5 sandboxed leaked handle unusable - exit 3221225480
+PASS T5 trusted: unlisted handle not inherited - exit 20
+PASS T5 control: listed handle is inherited - exit 10
+PASS T6 sandboxed OpenProcess(host) blocked - exit 20
+PASS T6 control: trusted can open host (documented) - exit 10
+PASS T7 sandboxed 512 MB over 256 MB cap blocked - exit 20
+PASS T7 control: 64 MB under cap works - exit 10
+PASS launcher refuses sandboxed + child processes
+PASS launcher refuses bad container name
+PASS launcher refuses non-inheritable handle list entry
+PASS sha256File matches the FIPS 180-2 'abc' vector - ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+PASS tampered copy prepared (one byte flipped, hash differs)
+PASS launches when the host exe hash matches - exit 0 
+PASS hash compare is case-insensitive - exit 0 
+PASS launcher refuses a host exe whose hash differs - host exe hash does not match the approved binary
+PASS control: the tampered exe itself runs without a hash check - exit 0 
+PASS launcher refuses a malformed expected hash - expected host hash is not a SHA-256 hex string
+PASS launcher refuses when the host exe cannot be hashed - open host exe for hashing failed (2)
+PASS stale/keep test containers created
+PASS removeStaleContainers deletes only remembered names not kept - 1
+PASS stale container gone, kept container still there
+PASS containerExists reports a deleted profile as gone
+ALL PASSED
+
+✔ plugin sandbox: hostile probe blocked under Sandboxed, controls work unsandboxed (5062.4995ms)
+sandboxed {
+  'Crashes On Scan.vst3': [
+    'quarantined',
+    'This plugin could not be read inside the plugin sandbox.',
+    'the plugin module could not be loaded inside the sandbox'
+  ],
+  'Hangs On Scan.vst3': [
+    'quarantined',
+    'This plugin could not be read inside the plugin sandbox.',
+    'the plugin module could not be loaded inside the sandbox'
+  ],
+  'Not A Plugin.vst3': [ 'quarantined', 'No plugin was found in this file.', null ]
+}
+bundle {"kind":"sandbox-refused","detail":"the plugin module could not be loaded inside the sandbox"}
+KNOWN-LIMIT plugin module load refused inside the LPAC (3530b): crash/hang stubs never ran
+sweep {
+  removed: [],
+  absent: [
+    'MontageMirage.Scan.8f704f5f87babcfdcaa97ab1b21b81ad',
+    'MontageMirage.Scan.d1478e90ea95d345b2a50bcf1c1565a4',
+    'MontageMirage.Scan.2753959e3ef17fdc957562e7ed724113',
+    'MontageMirage.Scan.1467773e23ed5cd1dc1cb668be56aa86'
+  ]
+}
+✔ sandboxed scanner: crash, hang and non-plugin files are quarantined, the pool survives, stages removed (2911.6183ms)
+unsandboxed control {"kind":"crash","detail":"exit code 6210279"}
+sandboxed {"kind":"sandbox-refused","detail":"the plugin module could not be loaded inside the sandbox"}
+KNOWN-LIMIT plugin module load refused inside the LPAC (3530b): the stub never ran, so it read nothing
+secret folder (user profile): C:\Users\nickh\AppData\Local\Temp\mm-scan-secret-UUu2mr USERPROFILE: C:\Users\nickh
+✔ sandboxed scanner: a plugin cannot read a secret file in the user profile (unsandboxed control can) (521.7794ms)
+same bytes inside the stage: {"kind":"ok","plugins":[]}
+user-profile file through a junction: {"kind":"sandbox-refused","detail":"the plugin module could not be loaded inside the sandbox"}
+✔ sandboxed scanner child cannot open a file in the user profile, even through a junction (stage copy readable) (819.0301ms)
+killed run {"kind":"timeout","detail":"scan cancelled"} profile seen: MontageMirage.Scan.cd9f097750dd16944b672d14e31dd390
+sweep {
+  removed: [ 'MontageMirage.Scan.cd9f097750dd16944b672d14e31dd390' ],
+  absent: [
+    'MontageMirage.Scan.7582dad018a0e4e219b8f78b1a0003ed',
+    'MontageMirage.Scan.36915f19e8d7d1341ab02b67ec06a186'
+  ]
+}
+✔ sandboxed scanner: container profile is created for a scan and removed (launcher on exit, sweep after a kill) (636.9603ms)
+MATRIX MUtility.vst3 unsandboxed: {"kind":"ok","plugins":[{"uid":"238CA8EB-D1F8B49E","name":"MUtility","vendor":"MeldaProduction","version":"15.01","format":"VST3","category":"effect","layouts":[{"inputs":[2],"outputs":[2]}]}]} sandboxed: {"kind":"ok","plugins":[]}
+MATRIX TONEX.vst3 unsandboxed: {"kind":"ok","plugins":[{"uid":"86E2BF2A-58AE80B0","name":"TONEX","vendor":"IK Multimedia","version":"1.9.3","format":"VST3","category":"effect","layouts":[{"inputs":[],"outputs":[]}]}]} sandboxed: {"kind":"sandbox-refused","detail":"the plugin module could not be loaded inside the sandbox"}
+✔ real scanner: installed VST3 plugins, sandboxed and unsandboxed (compatibility matrix) (14091.6271ms)
+✔ real scanner: refuses anything but one absolute .vst3 path (131.1835ms)
+ℹ tests 86
+ℹ suites 0
+ℹ pass 84
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 43419.9418
+
+✖ failing tests:
+
+test at test\native\audioServiceNative.test.ts:64:1
+✖ native service: backends, devices, open 44.1/48 kHz x 256/512, tone, latency, unplug simulation (3331.4784ms)
+  AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:
+  
+    assert.ok(l.ok)
+  
+      at TestContext.<anonymous> (file:///C:/Users/nickh/Projects/montage-maker-dev/test/native/audioServiceNative.test.ts:77:12)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

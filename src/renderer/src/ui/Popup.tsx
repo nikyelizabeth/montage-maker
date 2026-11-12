@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { usePopoverPlace } from '../components/usePopoverPlace'
 import { tipText } from './keys'
+import { useMenuDismiss } from './useMenuDismiss'
 
 /**
  * Tooltip with an optional shortcut hint. Shows on hover and keyboard focus, hides on Escape; the trigger gets aria-describedby.
@@ -31,41 +32,39 @@ export function Tooltip({ text, shortcut, children }: { text: string; shortcut?:
   )
 }
 
-/** Button that opens a small panel next to it. Escape or an outside click closes it; focus returns to the button. */
-export function Popover({ label, trigger, children }: { label: string; trigger: React.ReactNode; children: React.ReactNode }): React.JSX.Element {
+/**
+ * Button that opens a small panel next to it. Shared dismiss (outside, Esc, blur, scroll, idle); focus returns to the button.
+ * `children` may be a function that gets `close`, for an inline confirm whose own buttons close it (e.g. [Measure] [Cancel]).
+ * Esc inside the panel closes only the panel, never a Dialog around it.
+ */
+export function Popover({ label, trigger, children, disabled, testId }: {
+  label: string
+  trigger: React.ReactNode
+  children: React.ReactNode | ((close: () => void) => React.ReactNode)
+  disabled?: boolean
+  testId?: string
+}): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLDivElement>(open)
-  useEffect(() => {
-    if (!open) return
-    const away = (e: MouseEvent): void => {
-      const t = e.target as Node
-      if (!ref.current?.contains(t) && !btn.current?.contains(t)) setOpen(false)
-    }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [open, ref])
+  const close = (reason: string): void => {
+    setOpen(false)
+    if (reason !== 'replaced') btn.current?.focus()
+  }
+  const { surfaceProps } = useMenuDismiss({ open, onClose: close, refs: [ref, btn] })
+  const onPanelKey = (e: React.KeyboardEvent): void => {
+    if (e.key !== 'Escape' || !open) return
+    e.stopPropagation()
+    close('escape')
+  }
   return (
     <span ref={anchor} className="ui-tooltip-anchor">
-      <button ref={btn} type="button" className="ui-btn ui-btn-secondary" aria-haspopup="dialog" aria-expanded={open} aria-label={typeof trigger === 'string' && !label.toLowerCase().includes(trigger.replace(/[▾\s]+$/u, '').toLowerCase()) ? `${trigger.replace(/\s*▾$/u, '')} (${label})` : label} onClick={() => setOpen(!open)}>
+      <button ref={btn} type="button" className="ui-btn ui-btn-secondary" disabled={disabled} data-testid={testId} aria-haspopup="dialog" aria-expanded={open} onKeyDown={onPanelKey} aria-label={typeof trigger === 'string' && !label.toLowerCase().includes(trigger.replace(/[▾\s]+$/u, '').toLowerCase()) ? `${trigger.replace(/\s*▾$/u, '')} (${label})` : label} onClick={() => setOpen(!open)}>
         {trigger}
       </button>
-      {open ? (
-        <div
-          ref={ref}
-          role="dialog"
-          aria-label={label}
-          className="ui-popover"
-          style={style}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.stopPropagation()
-              setOpen(false)
-              btn.current?.focus()
-            }
-          }}
-        >
-          {children}
+      {open && !disabled ? (
+        <div ref={ref} role="dialog" aria-label={label} className="ui-popover" style={style} {...surfaceProps} onKeyDown={onPanelKey}>
+          {typeof children === 'function' ? children(() => close('action')) : children}
         </div>
       ) : null}
     </span>

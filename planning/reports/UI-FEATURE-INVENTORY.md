@@ -6,277 +6,338 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 180
-- menuEntries: 157
-- withShortcut: 89
-- localShortcuts: 81
-- commandSearchOnly: 33
-- dynamicMenus: 2
+- commands: 227
+- menuEntries: 177
+- withShortcut: 94
+- localShortcuts: 88
+- commandSearchOnly: 52
+- dynamicMenus: 4
 - keyConflictsSameScope: 6
 
 ## Dynamic menu sections (resolved in the renderer)
 
 - File > <recent>
+- Edit > <undoSteps>
+- Edit > <redoSteps>
 - View > <presets>
 
 ## Commands by category
 
 ### File
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| New project | file.new | File > New project | `Ctrl+N` | global | unlocked |
-| New Music Project | file.newMusic | File > New > New Music Project |  | global | unlocked, music-studio |
-| Open… | file.open | File > Open… | `Ctrl+O` | global | unlocked |
-| Home | file.home | File > Home |  | global | unlocked |
-| New Browser window | file.newBrowserWindow | File > New Browser window; Browser > New Browser window |  | global | unlocked |
-| New private window | browser.newPrivateWindow | File > New private window; Browser > New private window | `Ctrl+Shift+N` | global | unlocked |
-| Save | file.save | File > Save | `Ctrl+S` | global | unlocked, project-writable |
-| Save as… | file.saveAs | File > Save as… | `Ctrl+Shift+S` | global | unlocked, project-writable |
-| Rename… | file.rename | File > Rename… | `F2` | global | unlocked, project-writable |
-| Project cover… | file.cover | File > Project cover… |  | global | unlocked, project-writable |
-| Restore from backup… | file.restoreBackup | File > Restore from backup… |  | global | unlocked |
-| Save unencrypted copy… | file.saveUnencrypted | File > Save unencrypted copy… |  | global | unlocked, project-writable, project-secured |
-| Export… | file.export | File > Export… |  | global | unlocked |
-| Mix as WAV… | music.exportWav | File > Export > Mix as WAV… |  | global | unlocked, music-studio |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| New project | file.new | File > New project | `Ctrl+N` | global | unlocked | shared | video S, music S, combined S, home P, library S, browser S, player S | Home create card |
+| New Music Project | file.newMusic | File > New > New Music Project |  | global | unlocked, music-studio | shared | video A, music A, combined A, home P, library A, browser A, player A | Home create card |
+| Open… | file.open | File > Open… | `Ctrl+O` | global | unlocked | shared | video S, music S, combined S, home P, library S, browser S, player S | Home |
+| Home | file.home | File > Home |  | global | unlocked | home | S | Studio bar page pill |
+| New Browser window | file.newBrowserWindow | Tools > Browser > New Browser window |  | global | unlocked | browser | A | Browser ⋯ menu |
+| New private window | browser.newPrivateWindow | Tools > Browser > New private window | `Ctrl+Shift+N` | global | unlocked | browser | S | Browser ⋯ menu |
+| Save | file.save | File > Save | `Ctrl+S` | global | unlocked, project-writable | shared | S | Montage toolbar (Quick) |
+| Save as… | file.saveAs | File > Save as… | `Ctrl+Shift+S` | global | unlocked, project-writable | shared | A | Menu: File > Save as… |
+| Rename… | file.rename | File > Rename… | `F2` | global | unlocked, project-writable | shared | S | Studio bar project name |
+| Project cover… | file.cover | File > Project cover… |  | global | unlocked, project-writable | shared | A | Menu: File > Project cover… |
+| Restore from backup… | file.restoreBackup | File > Restore from backup… |  | global | unlocked | shared | R | Menu: File > Restore from backup… |
+| Version history… | file.versionHistory | File > Version history… |  | global | unlocked | shared | A | Menu: File > Version history… |
+| Save unencrypted copy… | file.saveUnencrypted | File > Save unencrypted copy… |  | global | unlocked, project-writable, project-secured | shared | R | Menu: File > Save unencrypted copy… |
+| Export video… | file.export | File > Export video… |  | global | unlocked | shared | P | Video / Music Video studio bar primary button |
+| Timeline for other editors… | file.exportTimeline | File > Export > Timeline for other editors… |  | global | unlocked, workspace:montage | shared | A | Menu: File > Export > Timeline for other editors… |
+| Send timeline to… | file.sendTimeline | File > Export > Send timeline to… |  | global | unlocked, workspace:montage | shared | A | Menu: File > Export > Send timeline to… |
+| Save and exit | account.saveAndExit | Ctrl K only |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
+| Mix as audio file… | music.exportWav | File > Export > Mix as audio file… |  | global | unlocked, studio:music+combined | music | P | Music studio bar estimate chip |
+| Import MIDI… | music.importMidi | File > Import > Import MIDI…; Media > Import MIDI… |  | global | unlocked, studio:music+combined, project-writable | music | S | Menu: File > Import > Import MIDI… |
+| Export MIDI… | music.exportMidi | File > Export > Export MIDI… |  | global | unlocked, studio:music+combined | music | A | Menu: File > Export > Export MIDI… |
 
 ### Tools
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Private Browsing | browser.privateToggle | Browser > Private Browsing |  | global | unlocked |
-| Browser history | browser.history | Browser > Browser history | `Ctrl+H` | global | unlocked |
-| Convert | workspace.convert | Tools > Convert |  | global | unlocked |
-| Split/Trim | workspace.split | Tools > Split/Trim |  | global | unlocked |
-| Background jobs | workspace.jobs | Tools > Background jobs |  | global | unlocked |
-| Browser | workspace.browser | Browser > Browser; Tools > Browser |  | global | unlocked |
-| Performance… | perf.open | Tools > Performance… |  | global | unlocked |
-| Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked |
-
-### Security
-
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Unlock project… | project.unlock | Security > Unlock project… |  | global | unlocked, project-locked |
-| Lock project | project.lock | Security > Lock project |  | global | unlocked, project-protected |
-| Change project password… | project.changePassword | Security > Change project password… |  | global | unlocked, project-protected |
-| Recovery key… | project.recovery | Security > Recovery key… |  | global | unlocked, project-protected |
-| Remove project password… | project.removePassword | Security > Remove project password… |  | global | unlocked, project-protected |
-| Protect with password… | project.protect | Security > Protect with password… |  | global | unlocked, project-unprotected |
-| Collect external sources… | project.collect | Security > Collect external sources… |  | global | unlocked, project-writable |
-| Lock now | security.lockNow | Security > Lock now | `Ctrl+L` | global | unlocked |
-| Security… | security.open | Security > Security… |  | global | unlocked |
-| Profile… | profile.open | Security > Profile… |  | global | unlocked |
-| Sign out… | security.signOut | Security > Sign out… |  | global | unlocked |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Private Browsing | browser.privateToggle | Tools > Browser > Private Browsing |  | global | unlocked | browser | A | Browser toolbar |
+| Browser history | browser.history | Tools > Browser > Browser history | `Ctrl+H` | global | unlocked | browser | S | Browser toolbar |
+| Browser bookmarks | browser.bookmarks | Tools > Browser > Browser bookmarks |  | global | unlocked | browser | S | Browser toolbar |
+| Browser settings | browser.settings | Tools > Browser > Browser settings |  | global | unlocked | browser | R | Browser ⋯ menu |
+| Show bookmarks bar | browser.bookmarksBar | Tools > Browser > Show bookmarks bar | `Ctrl+Shift+B` | global | unlocked | browser | A | Browser ⋯ menu |
+| Media on this page | browser.media | Tools > Browser > Media on this page |  | global | unlocked | browser | P | Browser toolbar |
+| Browser home page | browser.home | Tools > Browser > Browser home page |  | global | unlocked | browser | P | Browser toolbar |
+| Browser: Back | browser.back | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
+| Browser: Forward | browser.forward | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
+| Browser: Reload page | browser.reload | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
+| Browser: New tab | browser.newTab | Ctrl K only |  | global | unlocked | browser | S | Browser tab strip |
+| Lock Browser | browser.lock | Tools > Browser > Lock Browser |  | global | unlocked | browser | P | Browser toolbar |
+| Convert | workspace.convert | Tools > Convert |  | global | unlocked | tools | S | Studio bar page pill |
+| Split / Trim | workspace.split | Tools > Split / Trim |  | global | unlocked | tools | S | Studio bar page pill |
+| Jobs | workspace.jobs | Tools > Jobs |  | global | unlocked | tools | S | Studio bar page pill |
+| Browser | workspace.browser | Tools > Browser > Browser |  | global | unlocked | browser | S | Studio bar page pill |
+| Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
+| Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
+| Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked | settings | R | Menu: Tools > Storage and cache… |
 
 ### Edit
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Undo | edit.undo | Edit > Undo | `Ctrl+Z` | global | unlocked |
-| Redo | edit.redo | Edit > Redo | `Ctrl+Y` `Ctrl+Shift+Z` | global | unlocked |
-| Preferences… | prefs.open | Edit > Preferences… |  | global | unlocked |
-| Add audio… | music.addAudio | Ctrl K only |  | global | unlocked, music-studio, project-writable |
-| Delete selected clips | music.deleteClips | Ctrl K only | `Del` (local) | music | unlocked, music-studio |
-| Split clip at playhead | music.splitClip | Ctrl K only | `S` (local) | music | unlocked, music-studio, project-writable |
-| Duplicate clip | music.duplicateClip | Ctrl K only | `Ctrl+D` (local) | music | unlocked, music-studio, project-writable |
-| Clip source offset… | music.clipSlip | Ctrl K only |  | global | unlocked, music-studio |
-| Clip gain… | music.clipGain | Ctrl K only |  | global | unlocked, music-studio |
-| Remove clip gain envelope | music.clipEnvelopeClear | Ctrl K only |  | global | unlocked, music-studio, project-writable |
-| Pan law… | music.panLaw | Ctrl K only |  | global | unlocked, music-studio, project-writable |
-| Clip fades… | music.clipFades | Ctrl K only |  | global | unlocked, music-studio |
-| Add MIDI note | piano.addNote | Ctrl K only | `Insert` (local) | piano | unlocked, music-studio, project-writable |
-| Delete selected MIDI notes | piano.deleteNotes | Ctrl K only | `Del` (local) | piano | unlocked, music-studio, project-writable |
-| Move MIDI notes earlier | piano.moveLeft | Ctrl K only | `Left` (local) | piano | unlocked, music-studio, project-writable |
-| Move MIDI notes later | piano.moveRight | Ctrl K only | `Right` (local) | piano | unlocked, music-studio, project-writable |
-| Raise MIDI notes | piano.pitchUp | Ctrl K only | `Up` (local) | piano | unlocked, music-studio, project-writable |
-| Lower MIDI notes | piano.pitchDown | Ctrl K only | `Down` (local) | piano | unlocked, music-studio, project-writable |
-| Shorten MIDI notes | piano.shorten | Ctrl K only | `Shift+Left` (local) | piano | unlocked, music-studio, project-writable |
-| Lengthen MIDI notes | piano.lengthen | Ctrl K only | `Shift+Right` (local) | piano | unlocked, music-studio, project-writable |
-| Select all MIDI notes | piano.selectAll | Ctrl K only | `Ctrl+A` (local) | piano | unlocked, music-studio |
-| Add title | text.addTitle | Clip > Add title | `Ctrl+Alt+T` | global | unlocked, project-writable, workspace:montage |
-| Add transition to selected clips | clip.addTransition | Clip > Add transition to selected clips | `Ctrl+Alt+R` | global | unlocked, project-writable, workspace:montage, selection:clip |
-| Fit video to music | render.fitToMusic | Clip > Fit video to music | `Ctrl+Alt+M` | global | unlocked, project-writable, workspace:montage |
-| Copy Attributes | timeline.copyAttributes | Edit > Copy Attributes | `Ctrl+Alt+C` (local) | global | unlocked, workspace:montage, selection:clip |
-| Paste Attributes… | timeline.pasteAttributes | Edit > Paste Attributes… | `Ctrl+Alt+V` (local) | global | unlocked, workspace:montage, selection:clip |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Library: Add selection to project | library.addToProject | Ctrl K only |  | global | unlocked, project-writable | shared | P | Library action bar |
+| Library: Favourite selection | library.favorite | Ctrl K only |  | global | unlocked | shared | S | Library action bar |
+| Undo | edit.undo | Edit > Undo | `Ctrl+Z` | global | unlocked | shared | P | Quick / page bar |
+| Redo | edit.redo | Edit > Redo | `Ctrl+Y` `Ctrl+Shift+Z` | global | unlocked | shared | P | Quick / page bar |
+| Undo history… | edit.history | Edit > Undo history… |  | global | unlocked | shared | S | Edit › Undo history… |
+| Preferences… | prefs.open | Edit > Preferences… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
+| Add audio… | music.addAudio | Media > Add audio… |  | global | unlocked, studio:music+combined, project-writable | music | P | Menu: Media > Add audio… |
+| Mute selected track | music.muteTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
+| Solo selected track | music.soloTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
+| Record-arm selected track | music.armTrack | Ctrl K only |  | music | unlocked, studio:music+combined | music | P | Mixer / Arrangement track strip |
+| Add group track | music.addGroupTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
+| Add return track | music.addReturnTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
+| Insert plugin... | music.insertPlugin | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips |
+| Delete selected clips | music.deleteClips | Edit > Music clip > Delete selected clips | `Del` (local) | music | unlocked, studio:music+combined | music | P | Arrangement (keyboard) |
+| Split clip at playhead | music.splitClip | Edit > Music clip > Split clip at playhead | `S` (local) | music | unlocked, studio:music+combined, project-writable | music | P | Arrangement (keyboard) |
+| Duplicate clip | music.duplicateClip | Edit > Music clip > Duplicate clip | `Ctrl+D` (local) | music | unlocked, studio:music+combined, project-writable | music | S | Arrangement (keyboard) |
+| Clip source offset… | music.clipSlip | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Clip gain… | music.clipGain | Edit > Music clip > Clip gain… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip gain… |
+| Remove clip gain envelope | music.clipEnvelopeClear | Edit > Music clip > Remove clip gain envelope |  | global | unlocked, studio:music+combined, project-writable | music | A | Menu: Edit > Music clip > Remove clip gain envelope |
+| Pan law… | music.panLaw | Edit > Arrangement > Pan law… |  | global | unlocked, studio:music+combined, project-writable | music | A | Mixer master strip ⋯ options |
+| Clip fades… | music.clipFades | Edit > Music clip > Clip fades… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip fades… |
+| Freeze track | music.freezeTrack | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable, instrument-track | music | S | Piano roll › More |
+| Bounce to audio | music.bounceTrack | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable, instrument-track | music | S | Piano roll › More |
+| Cancel real-time bounce | music.cancelBounce | Ctrl K only |  | global | unlocked, studio:music+combined, bounce-realtime | music | S | Piano roll › More (while a real-time bounce runs) |
+| Add MIDI note | piano.addNote | Ctrl K only | `Insert` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
+| Delete selected MIDI notes | piano.deleteNotes | Ctrl K only | `Del` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
+| Move MIDI notes earlier | piano.moveLeft | Ctrl K only | `Left` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
+| Move MIDI notes later | piano.moveRight | Ctrl K only | `Right` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
+| Raise MIDI notes | piano.pitchUp | Ctrl K only | `Up` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
+| Lower MIDI notes | piano.pitchDown | Ctrl K only | `Down` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
+| Shorten MIDI notes | piano.shorten | Ctrl K only | `Shift+Left` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
+| Lengthen MIDI notes | piano.lengthen | Ctrl K only | `Shift+Right` (local) | piano | unlocked, studio:music+combined, project-writable | music | S | Piano roll (keyboard) |
+| Select all MIDI notes | piano.selectAll | Ctrl K only | `Ctrl+A` (local) | piano | unlocked, studio:music+combined | music | S | Piano roll (keyboard) |
+| Add title | text.addTitle | Edit > Clip > Add title | `Ctrl+Alt+T` | global | unlocked, project-writable, workspace:montage | video | S | Menu: Edit > Clip > Add title |
+| Add transition to selected clips | clip.addTransition | Edit > Clip > Add transition to selected clips | `Ctrl+Alt+R` | global | unlocked, project-writable, workspace:montage, selection:clip | video | S | Menu: Edit > Clip > Add transition to selected clips |
+| Fit video to music | render.fitToMusic | Edit > Clip > Fit video to music | `Ctrl+Alt+M` | global | unlocked, project-writable, workspace:montage | video | A | Menu: Edit > Clip > Fit video to music |
+| Copy Attributes | timeline.copyAttributes | Edit > Copy Attributes | `Ctrl+Alt+C` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline clip menu |
+| Paste Attributes… | timeline.pasteAttributes | Edit > Paste Attributes… | `Ctrl+Alt+V` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline clip menu |
+
+### Security
+
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Unlock project… | project.unlock | Edit > Security > Unlock project… |  | global | unlocked, project-locked | settings | P | Menu: Edit > Security > Unlock project… |
+| Lock project | project.lock | Edit > Security > Lock project | `Ctrl+Alt+L` | global | unlocked, project-protected | settings | A | Menu: Edit > Security > Lock project |
+| Change project password… | project.changePassword | Edit > Security > Change project password… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Change project password… |
+| Recovery key… | project.recovery | Edit > Security > Recovery key… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Recovery key… |
+| Remove project password… | project.removePassword | Edit > Security > Remove project password… |  | global | unlocked, project-protected | settings | R | Menu: Edit > Security > Remove project password… |
+| Protect with password… | project.protect | Edit > Security > Protect with password… |  | global | unlocked, project-unprotected | settings | R | Menu: Edit > Security > Protect with password… |
+| Collect external sources… | project.collect | Edit > Security > Collect external sources… |  | global | unlocked, project-writable | settings | R | Menu: Edit > Security > Collect external sources… |
+| Lock now | security.lockNow | Edit > Security > Lock now | `Ctrl+L` | global | unlocked | settings | P | Top bar (menu row) |
+| Security… | security.open | Edit > Security > Security… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
+| Profile… | profile.open | Edit > Security > Profile… |  | global | unlocked | settings | R | Menu: Edit > Security > Profile… |
+| Sign out… | security.signOut | Edit > Security > Sign out… |  | global | unlocked | settings | R | Menu: Edit > Security > Sign out… |
 
 ### View
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Montage | workspace.montage | View > Montage |  | global | unlocked |
-| Library | workspace.library | View > Library; Media > Library |  | global | unlocked |
-| Video Studio | studio.video | View > Video Studio | `Ctrl+Alt+1` | global | unlocked |
-| Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio |
-| Combined Studio | studio.combined | View > Combined Studio | `Ctrl+Alt+3` | global | unlocked, music-studio |
-| Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, music-studio |
-| Show keyboard | music.showKeyboard | Ctrl K only |  | global | unlocked, music-studio |
-| Toggle computer keys | music.toggleComputerKeys | Ctrl K only |  | global | unlocked, music-studio |
-| Focus preview | view.focusPreview | View > Focus preview |  | global | unlocked, workspace:montage |
-| Focus mode | view.focusMode | Ctrl K only | `F` | video | unlocked, workspace:montage |
-| Fullscreen | view.fullscreen | View > Fullscreen | `F11` | global | unlocked |
-| Expand all sections | view.expandSections | Timeline > Expand all sections; View > Expand all sections |  | global | unlocked, workspace:montage |
-| Collapse all sections | view.collapseSections | Timeline > Collapse all sections; View > Collapse all sections |  | global | unlocked, workspace:montage |
-| Restore workspace | view.restoreWorkspace | View > Restore workspace |  | global | unlocked, workspace:montage |
-| Mixer | view.mixer | View > Mixer |  | global | unlocked, workspace:montage |
-| Text | section.text | Ctrl K only |  | global | unlocked, workspace:montage |
-| Effects | section.effects | Ctrl K only |  | global | unlocked, workspace:montage |
-| Project notes | section.notes | Ctrl K only |  | global | unlocked, workspace:montage |
-| Quick mode | view.modeQuick | View > Quick mode |  | global | unlocked, workspace:montage |
-| Advanced mode | view.modeAdvanced | View > Advanced mode |  | global | unlocked, workspace:montage |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Montage | workspace.montage | View > Montage |  | global | unlocked, studio:not-music | video | S | Menu: View > Montage |
+| Library | workspace.library | View > Library; Media > Library |  | global | unlocked | library | S | Studio bar page pill |
+| Video Studio | studio.video | View > Video Studio | `Ctrl+Alt+1` | global | unlocked | shared | P | Studio bar page pill |
+| Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
+| Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
+| Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
+| Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
+| Show keyboard | music.showKeyboard | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Lower panel tabs |
+| Toggle computer keys | music.toggleComputerKeys | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
+| Focus preview | view.focusPreview | View > Focus preview |  | global | unlocked, workspace:montage | video | A | Montage toolbar |
+| Focus mode | view.focusMode | Ctrl K only | `F` | video | unlocked, workspace:montage | video | S | Preview view cluster (Advanced) |
+| Fullscreen | view.fullscreen | View > Fullscreen | `F11` | global | unlocked | shared | A | Menu: View > Fullscreen |
+| Expand all sections | view.expandSections | View > Expand all sections |  | global | unlocked, workspace:montage | video | A | Menu: View > Expand all sections |
+| Collapse all sections | view.collapseSections | View > Collapse all sections |  | global | unlocked, workspace:montage | video | A | Menu: View > Collapse all sections |
+| Restore workspace | view.restoreWorkspace | View > Restore workspace |  | global | unlocked, workspace:montage | video | R | Menu: View > Restore workspace |
+| Mixer | view.mixer | View > Mixer |  | global | unlocked, workspace:montage | video | S | Montage toolbar (Quick) |
+| Text | section.text | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Montage toolbar (Quick) |
+| Effects | section.effects | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Montage toolbar (Quick) |
+| Project notes | section.notes | Ctrl K only |  | global | unlocked, workspace:montage | video | A | Ctrl K only |
+| Montage Properties | properties.modeMontage | Ctrl K only | `Ctrl+1` (local) | video | unlocked, workspace:montage | shared | A | InspectorShell (keyboard) |
+| Selection Properties | properties.modeSelection | Ctrl K only | `Ctrl+2` (local) | video | unlocked, workspace:montage | shared | A | InspectorShell (keyboard) |
+| Quick mode | view.modeQuick | View > Quick mode |  | global | unlocked, workspace:montage | video | P | Studio bar Quick \| Advanced switch (More ▾ below 1100 px) |
+| Advanced mode | view.modeAdvanced | View > Advanced mode |  | global | unlocked, workspace:montage | video | P | Studio bar Quick \| Advanced switch (More ▾ below 1100 px) |
 
 ### Playback
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Play / stop music | music.playStop | Ctrl K only | `Space` | music | unlocked, music-studio |
-| Music loop on/off | music.loopToggle | Ctrl K only | `L` | music | unlocked, music-studio |
-| Music playhead back one beat | music.locateBack | Ctrl K only | `Left` | music | unlocked, music-studio |
-| Music playhead forward one beat | music.locateForward | Ctrl K only | `Right` | music | unlocked, music-studio |
-| Metronome on/off | music.metronomeToggle | Ctrl K only | `C` | music | unlocked, music-studio |
-| Tuner on/off | music.tunerToggle | Ctrl K only | `Ctrl+Alt+U` | music | unlocked, music-studio |
-| Play / pause | preview.playPause | Playback > Play / pause | `Space` (local) | global | unlocked, workspace:montage |
-| Previous frame | preview.stepBack | Playback > Previous frame | `,` (local) | global | unlocked, workspace:montage |
-| Next frame | preview.stepForward | Playback > Next frame | `.` (local) | global | unlocked, workspace:montage |
-| Stop | playback.stop | Playback > Stop |  | global | unlocked, workspace:montage |
-| Play backwards | playback.reverse | Playback > Play backwards |  | global | unlocked, workspace:montage |
-| Slower | playback.slower | Playback > Slower |  | global | unlocked, workspace:montage |
-| Faster | playback.faster | Playback > Faster |  | global | unlocked, workspace:montage |
-| Normal speed | playback.normal | Playback > Normal speed |  | global | unlocked, workspace:montage |
-| Player: play / pause | player.playPause | Player > Playback > Player: play / pause | `Space` `K` (local) | global | unlocked |
-| Player: stop | player.stop | Player > Playback > Player: stop | `X` (local) | global | unlocked |
-| Player: next item | player.next | Player > Playback > Player: next item | `PageDown` `N` (local) | global | unlocked |
-| Player: previous item | player.previous | Player > Playback > Player: previous item | `PageUp` `P` (local) | global | unlocked |
-| Player: back 5 seconds | player.seekBack | Player > Playback > Player: back 5 seconds | `Left` (local) | global | unlocked |
-| Player: forward 5 seconds | player.seekForward | Player > Playback > Player: forward 5 seconds | `Right` (local) | global | unlocked |
-| Player: previous frame | player.stepBack | Player > Playback > Player: previous frame | `,` (local) | global | unlocked |
-| Player: next frame | player.stepForward | Player > Playback > Player: next frame | `.` (local) | global | unlocked |
-| Player: slower | player.slower | Player > Playback > Player: slower | `[` (local) | global | unlocked |
-| Player: faster | player.faster | Player > Playback > Player: faster | `]` (local) | global | unlocked |
-| Player: mute | player.mute | Player > Audio > Player: mute | `M` (local) | global | unlocked |
-| Player: volume up | player.volumeUp | Player > Audio > Player: volume up | `Up` (local) | global | unlocked |
-| Player: volume down | player.volumeDown | Player > Audio > Player: volume down | `Down` (local) | global | unlocked |
-| Player: loop | player.loop | Player > Playback > Player: loop | `L` (local) | global | unlocked |
-| Player: A-B repeat | player.abRepeat | Player > Playback > Player: A-B repeat | `A` (local) | global | unlocked |
-| Player: clear In / Out marks | player.clearMarks | Player > Marks > Player: clear In / Out marks | `Shift+X` (local) | global | unlocked |
-| Player: repeat all | player.repeatAll | Player > Playback > Player: repeat all | `R` (local) | global | unlocked |
-| Player: shuffle | player.shuffle | Player > Playback > Player: shuffle | `Shift+S` (local) | global | unlocked |
-| Player: queue | player.queue | Player > Playback > Player: queue | `Q` (local) | global | unlocked |
-| Player: next audio track | player.audioTrack | Player > Audio > Player: next audio track | `Shift+A` (local) | global | unlocked |
-| Player: cycle subtitles | player.subtitles | Player > Audio > Player: cycle subtitles | `T` (local) | global | unlocked |
-| Player: normalize volume | player.normalize | Player > Audio > Player: normalize volume | `Shift+N` (local) | global | unlocked |
-| Player: compare with another item | player.compare | Player > Compare > Player: compare with another item | `Shift+C` (local) | global | unlocked |
-| Player: compare layout | player.compareLayout | Player > Compare > Player: compare layout | `Shift+L` (local) | global | unlocked |
-| Player: compare sound A / B | player.compareAudio | Player > Compare > Player: compare sound A / B | `Shift+B` (local) | global | unlocked |
-| Player: fullscreen | player.fullscreen | Player > View > Player: fullscreen | `F` (local) | global | unlocked |
-| Player: fit / fill | player.fit | Player > View > Player: fit / fill | `V` (local) | global | unlocked |
-| Player: zoom in | player.zoomIn | Player > View > Player: zoom in | `+` `=` (local) | global | unlocked |
-| Player: zoom out | player.zoomOut | Player > View > Player: zoom out | `-` (local) | global | unlocked |
-| Player: media info | player.info | Player > View > Player: media info | `I` (local) | global | unlocked |
-| Player: open in its own window | player.detach | Player > View > Player: open in its own window |  (local) | global | unlocked |
-| Player: close | player.close | Player > View > Player: close | `Esc` (local) | global | unlocked |
-| Player: mark In | player.markIn | Player > Marks > Player: mark In | `Shift+I` (local) | global | unlocked |
-| Player: mark Out | player.markOut | Player > Marks > Player: mark Out | `Shift+O` (local) | global | unlocked |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Play / stop music | music.playStop | Ctrl K only | `Space` | music | unlocked, studio:music+combined | music | P | Music transport |
+| Music loop on/off | music.loopToggle | Ctrl K only | `L` | music | unlocked, studio:music+combined | music | P | Music transport |
+| Music playhead back one beat | music.locateBack | Ctrl K only | `Left` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Music playhead forward one beat | music.locateForward | Ctrl K only | `Right` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Music playhead to start | music.toStart | Ctrl K only |  | music | unlocked, studio:music+combined, audio-engine | music | P | Music transport |
+| Record MIDI on the selected track | music.record | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable, audio-engine, music-record-target | music | P | Music transport |
+| Set loop start at playhead | music.loopIn | Ctrl K only |  | music | unlocked, studio:music+combined, audio-engine | music | S | Music transport › More |
+| Set loop end at playhead | music.loopOut | Ctrl K only |  | music | unlocked, studio:music+combined, audio-engine | music | S | Music transport › More |
+| Metronome on/off | music.metronomeToggle | Ctrl K only | `C` | music | unlocked, studio:music+combined | music | P | Mixer › Tools › Metronome |
+| Tuner on/off | music.tunerToggle | Ctrl K only | `Ctrl+Alt+U` | music | unlocked, studio:music+combined | music | S | Mixer › Tools › Tuner |
+| Play / pause | preview.playPause | Edit > Playback > Play / pause | `Space` (local) | global | unlocked, workspace:montage | video | P | Video transport |
+| Previous frame | preview.stepBack | Edit > Playback > Previous frame | `,` (local) | global | unlocked, workspace:montage | video | S | Video transport |
+| Next frame | preview.stepForward | Edit > Playback > Next frame | `.` (local) | global | unlocked, workspace:montage | video | S | Video transport |
+| Stop | playback.stop | Edit > Playback > Stop |  | global | unlocked, workspace:montage | video | S | Video transport |
+| Play backwards | playback.reverse | Edit > Playback > Play backwards |  | global | unlocked, workspace:montage | video | A | Video transport |
+| Slower | playback.slower | Edit > Playback > Slower |  | global | unlocked, workspace:montage | video | A | Video transport |
+| Faster | playback.faster | Edit > Playback > Faster |  | global | unlocked, workspace:montage | video | A | Video transport |
+| Normal speed | playback.normal | Edit > Playback > Normal speed |  | global | unlocked, workspace:montage | video | A | Video transport |
+| Player: play / pause | player.playPause | Media > Playback > Player: play / pause | `Space` `K` (local) | global | unlocked | player | P | Player controls |
+| Player: stop | player.stop | Media > Playback > Player: stop | `X` (local) | global | unlocked | player | P | Player controls (page/float: ⋯ menu) |
+| Player: next item | player.next | Media > Playback > Player: next item | `PageDown` `N` (local) | global | unlocked | player | P | Player controls |
+| Player: previous item | player.previous | Media > Playback > Player: previous item | `PageUp` `P` (local) | global | unlocked | player | P | Player controls |
+| Player: back 5 seconds | player.seekBack | Media > Playback > Player: back 5 seconds | `Left` (local) | global | unlocked | player | P | Player seek slider |
+| Player: forward 5 seconds | player.seekForward | Media > Playback > Player: forward 5 seconds | `Right` (local) | global | unlocked | player | P | Player seek slider |
+| Player: previous frame | player.stepBack | Media > Playback > Player: previous frame | `,` (local) | global | unlocked | player | S | Player controls |
+| Player: next frame | player.stepForward | Media > Playback > Player: next frame | `.` (local) | global | unlocked | player | S | Player controls |
+| Player: slower | player.slower | Media > Playback > Player: slower | `[` (local) | global | unlocked | player | S | Player controls / keyboard |
+| Player: faster | player.faster | Media > Playback > Player: faster | `]` (local) | global | unlocked | player | S | Player controls / keyboard |
+| Player: mute | player.mute | Media > Audio > Player: mute | `M` (local) | global | unlocked | player | P | Player controls |
+| Player: volume up | player.volumeUp | Media > Audio > Player: volume up | `Up` (local) | global | unlocked | player | P | Player volume slider |
+| Player: volume down | player.volumeDown | Media > Audio > Player: volume down | `Down` (local) | global | unlocked | player | P | Player volume slider |
+| Player: loop | player.loop | Media > Playback > Player: loop | `L` (local) | global | unlocked | player | S | Player controls (page/float: ⋯ menu) |
+| Player: A-B repeat | player.abRepeat | Media > Playback > Player: A-B repeat | `A` (local) | global | unlocked | player | A | Player controls (float: ⋯ menu) |
+| Player: clear In / Out marks | player.clearMarks | Media > Marks > Player: clear In / Out marks | `Shift+X` (local) | global | unlocked | player | A | Player controls (page/float: ⋯ menu) |
+| Player: repeat all | player.repeatAll | Media > Playback > Player: repeat all | `R` (local) | global | unlocked | player | S | Playlist header |
+| Player: shuffle | player.shuffle | Media > Playback > Player: shuffle | `Shift+S` (local) | global | unlocked | player | S | Playlist header |
+| Player: queue | player.queue | Media > Playback > Player: queue | `Q` (local) | global | unlocked | player | S | Floating player / player window controls (the Player page always shows the playlist) |
+| Player: next audio track | player.audioTrack | Media > Audio > Player: next audio track | `Shift+A` (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: cycle subtitles | player.subtitles | Media > Audio > Player: cycle subtitles | `T` (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: normalize volume | player.normalize | Media > Audio > Player: normalize volume | `Shift+N` (local) | global | unlocked | player | A | Player controls (page/float: ⋯ menu) |
+| Player: compare with another item | player.compare | Media > Compare > Player: compare with another item | `Shift+C` (local) | global | unlocked | player | S | Player page bar |
+| Player: compare layout | player.compareLayout | Media > Compare > Player: compare layout | `Shift+L` (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: compare sound A / B | player.compareAudio | Media > Compare > Player: compare sound A / B | `Shift+B` (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: fullscreen | player.fullscreen | Media > View > Player: fullscreen | `F` (local) | global | unlocked | player | S | Player controls (page/float: ⋯ menu) |
+| Player: fit / fill | player.fit | Media > View > Player: fit / fill | `V` (local) | global | unlocked | player | S | Player controls (page/float: ⋯ menu) |
+| Player: zoom in | player.zoomIn | Media > View > Player: zoom in | `+` `=` (local) | global | unlocked | player | A | Player controls (page/float: ⋯ menu) |
+| Player: zoom out | player.zoomOut | Media > View > Player: zoom out | `-` (local) | global | unlocked | player | A | Player controls (page/float: ⋯ menu) |
+| Player: media info | player.info | Media > View > Player: media info | `I` (local) | global | unlocked | player | A | Player window header |
+| Player: open in its own window | player.detach | Media > View > Player: open in its own window |  (local) | global | unlocked | player | A | Player page ⋯ menu (Open in its own window) |
+| Player: close | player.close | Media > View > Player: close | `Esc` (local) | global | unlocked | player | S | Player playlist tools / floating player header |
+| Player: mark In | player.markIn | Media > Marks > Player: mark In | `Shift+I` (local) | global | unlocked | player | S | Player controls (page/float: ⋯ menu) |
+| Player: mark Out | player.markOut | Media > Marks > Player: mark Out | `Shift+O` (local) | global | unlocked | player | S | Player controls (page/float: ⋯ menu) |
 
 ### Window
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Dock all windows | window.dockAll | Window > Dock all windows |  | global | unlocked, windows-open |
-| Monitor windows at once | window.monitorsAtOnce | Window > Monitor windows at once |  | global | unlocked |
-| Arrange detached windows | window.arrange | Window > Arrange detached windows |  | global | unlocked, windows-open |
-| Reset detached window positions | window.resetPositions | Window > Reset detached window positions |  | global | unlocked, windows-open |
-| Reset workspace | window.reset | Window > Reset workspace |  | global | unlocked |
-| Save workspace layout… | window.savePreset | Window > Save workspace layout… |  | global | unlocked |
-| Manage presets… | window.managePresets | Window > Manage presets… |  | global | unlocked |
-| Restore default workspace | window.restoreDefault | Window > Restore default workspace |  | global | unlocked |
-| Remember pop-outs | window.rememberPopouts | Window > Remember pop-outs |  | global | unlocked |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Dock all windows | window.dockAll | Window > Dock all windows |  | global | unlocked, windows-open | shared | A | Menu: Window > Dock all windows |
+| Monitor windows at once | window.monitorsAtOnce | Window > Monitor windows at once |  | global | unlocked | shared | R | Menu: Window > Monitor windows at once |
+| Arrange detached windows | window.arrange | Window > Arrange detached windows |  | global | unlocked, windows-open | shared | R | Menu: Window > Arrange detached windows |
+| Reset detached window positions | window.resetPositions | Window > Reset detached window positions |  | global | unlocked, windows-open | shared | R | Menu: Window > Reset detached window positions |
+| Reset workspace | window.reset | Window > Reset workspace |  | global | unlocked | shared | R | Menu: Window > Reset workspace |
+| Save workspace layout… | window.savePreset | Window > Save workspace layout… |  | global | unlocked | shared | A | Menu: Window > Save workspace layout… |
+| Manage presets… | window.managePresets | Window > Manage presets… |  | global | unlocked | shared | A | Menu: Window > Manage presets… |
+| Restore default workspace | window.restoreDefault | Window > Restore default workspace |  | global | unlocked | shared | R | Menu: Window > Restore default workspace |
+| Music mixer in its own window | window.popOutMusicMixer | Window > Music mixer in its own window |  | global | unlocked, studio:music+combined | shared | A | Menu: Window > Music mixer in its own window |
+| Piano roll in its own window | window.popOutPianoRoll | Window > Piano roll in its own window |  | global | unlocked, studio:music+combined | shared | A | Menu: Window > Piano roll in its own window |
+| Arrangement in its own window | window.popOutArrangement | Window > Arrangement in its own window |  | global | unlocked, studio:music+combined | shared | A | Menu: Window > Arrangement in its own window |
+| Remember pop-outs | window.rememberPopouts | Window > Remember pop-outs |  | global | unlocked | shared | R | Menu: Window > Remember pop-outs |
 
 ### Media
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Import files… | media.importFiles | Media > Import files… |  | global | unlocked, project-writable |
-| Import folder… | media.importFolder | Media > Import folder… |  | global | unlocked, project-writable |
-| Add from Library… | media.fromLibrary | Ctrl K only |  | global | unlocked, project-writable |
-| Play a file… | player.openFile | Media > Play a file…; Player > Play a file… |  | global | unlocked |
-| Open Media Player | player.open | Player > Open Media Player |  | global | unlocked |
-| Player: add to project | player.addToProject | Player > Send to > Player: add to project |  (local) | global | unlocked |
-| Player: assign to selected panel | player.assignToPanel | Player > Send to > Player: assign to selected panel |  (local) | global | unlocked |
-| Player: open in Split / Trim | player.openInSplit | Player > Send to > Player: open in Split / Trim |  (local) | global | unlocked |
-| Player: send marked range to timeline | player.sendRange | Player > Send to > Player: send marked range to timeline |  (local) | global | unlocked |
-| Player: capture frame | player.captureFrame | Player > Marks > Player: capture frame | `C` (local) | global | unlocked |
-| Player: set as thumbnail | player.setThumbnail | Player > Marks > Player: set as thumbnail |  (local) | global | unlocked |
-| Player: add to Library | player.addToLibrary | Player > Send to > Player: add to Library |  (local) | global | unlocked |
-| Player: show in Library | player.showInLibrary | Player > Send to > Player: show in Library |  (local) | global | unlocked |
-| Player: show in Project Media | player.showInProjectMedia | Player > Send to > Player: show in Project Media |  (local) | global | unlocked |
-| Player: media properties | player.properties | Player > Send to > Player: media properties |  (local) | global | unlocked |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Import files… | media.importFiles | Media > Import files… |  | global | unlocked, project-writable, studio:not-music | video | P | Montage toolbar (Quick) |
+| Import folder… | media.importFolder | Media > Import folder… |  | global | unlocked, project-writable, studio:not-music | video | S | Montage toolbar |
+| Add from Library… | media.fromLibrary | Media > Add from Library… |  | global | unlocked, project-writable, studio:not-music | video | S | Project media panel |
+| Play a file… | player.openFile | Media > Play a file… |  | global | unlocked | player | S | Menu: Media > Play a file… |
+| Media Player | player.open | Media > Media Player |  | global | unlocked | player | video S, music S, combined S, home P, library S, browser S, player S | Studio bar page pill |
+| Player: add to project | player.addToProject | Media > Send to > Player: add to project |  (local) | global | unlocked | player | S | Player controls / keyboard |
+| Player: assign to selected panel | player.assignToPanel | Media > Send to > Player: assign to selected panel |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: open in Split / Trim | player.openInSplit | Media > Send to > Player: open in Split / Trim |  (local) | global | unlocked | player | S | Player controls / keyboard |
+| Player: send marked range to timeline | player.sendRange | Media > Send to > Player: send marked range to timeline |  (local) | global | unlocked | player | S | Player controls / keyboard |
+| Player: capture frame | player.captureFrame | Media > Marks > Player: capture frame | `C` (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: set as thumbnail | player.setThumbnail | Media > Marks > Player: set as thumbnail |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: add to Library | player.addToLibrary | Media > Send to > Player: add to Library |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: show in Library | player.showInLibrary | Media > Send to > Player: show in Library |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: show in Project Media | player.showInProjectMedia | Media > Send to > Player: show in Project Media |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: media properties | player.properties | Media > Send to > Player: media properties |  (local) | global | unlocked | player | A | Player controls / keyboard |
 
 ### AI
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Assistant | ai.openAssistant | AI > Assistant |  | global | unlocked |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| AI | ai.openAssistant | AI > AI |  | global | unlocked | shared | P | Studio bar, right end |
 
 ### Help
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Tutorial | help.tutorial | Help > Tutorial | `F1` | global | unlocked |
-| Command Search… | search.open | Help > Command Search… | `Ctrl+Shift+P` | global | unlocked |
-| Keyboard shortcuts | help.shortcuts | Help > Keyboard shortcuts |  | global | unlocked |
-| Setup… | help.setup | Help > Setup… |  | global | unlocked |
-| Replay intro | help.replayIntro | Help > Replay intro |  | global | unlocked |
-| Check for updates | help.checkUpdates | Help > Check for updates |  | global | unlocked |
-| Report a problem… | help.reportProblem | Help > Report a problem… |  | global | unlocked |
-| About and updates… | help.about | Help > About and updates… |  | global | unlocked |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Notifications | notifications.open | Help > Notifications |  | global | unlocked | shared | S | Top bar bell |
+| Help | help.tutorial | Help > Help | `F1` | global | unlocked | shared | A | Menu: Help > Help |
+| What's new… | help.whatsNew | Help > What's new… |  | global | unlocked | shared | A | Menu: Help > What's new… |
+| Command Search… | search.open | Help > Command Search… | `Ctrl+K` `Ctrl+Shift+P` | global | unlocked | shared | P | Top bar (menu row) |
+| Keyboard shortcuts | help.shortcuts | Help > Keyboard shortcuts |  | global | unlocked | shared | A | Menu: Help > Keyboard shortcuts |
+| Setup… | help.setup | Help > Setup… |  | global | unlocked | shared | R | Menu: Help > Setup… |
+| Replay intro | help.replayIntro | Help > Replay intro |  | global | unlocked | shared | R | Menu: Help > Replay intro |
+| Check for updates | help.checkUpdates | Help > Check for updates |  | global | unlocked | shared | R | Menu: Help > Check for updates |
+| Report a problem… | help.reportProblem | Help > Report a problem… |  | global | unlocked | shared | R | Menu: Help > Report a problem… |
+| Send feedback… | help.sendFeedback | Help > Send feedback… | `Ctrl+Alt+F` | global | unlocked | shared | R | Menu: Help > Send feedback… |
+| About and updates… | help.about | Help > About and updates… |  | global | unlocked | shared | R | Home sidebar |
 
 ### Timeline
 
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs |
-|---|---|---|---|---|---|
-| Split at playhead | timeline.split | Trim > Split at playhead; Clip > Split at playhead | `S` (local) | global | unlocked, workspace:montage |
-| Blade at playhead (selected clips) | timeline.bladeSelected | Trim > Blade at playhead (selected clips) | `Ctrl+K` (local) | global | unlocked, workspace:montage |
-| Blade across all panels | timeline.bladeAll | Trim > Blade across all panels | `Ctrl+Shift+K` (local) | global | unlocked, workspace:montage |
-| Blade tool | timeline.bladeTool | Trim > Blade tool | `C` (local) | global | unlocked, workspace:montage |
-| Select all to the right of the playhead | timeline.selectRight | Trim > Select all to the right of the playhead |  (local) | global | unlocked, workspace:montage |
-| Select all to the left of the playhead | timeline.selectLeft | Trim > Select all to the left of the playhead |  (local) | global | unlocked, workspace:montage |
-| Select this row to the right of the playhead | timeline.selectRightRow | Trim > Select this row to the right of the playhead |  (local) | global | unlocked, workspace:montage, selection:clip |
-| Select this row to the left of the playhead | timeline.selectLeftRow | Trim > Select this row to the left of the playhead |  (local) | global | unlocked, workspace:montage, selection:clip |
-| Remove from timeline | timeline.delete | Edit > Remove from timeline; Clip > Remove from timeline | `Del` (local) | global | unlocked, workspace:montage, selection:clip |
-| Ripple delete | timeline.rippleDelete | Ctrl K only | `Shift+Del` (local) | global | unlocked, workspace:montage, selection:clip |
-| Duplicate | timeline.duplicate | Edit > Duplicate; Clip > Duplicate | `Ctrl+D` (local) | global | unlocked, workspace:montage, selection:clip |
-| Select all | timeline.selectAll | Edit > Select all | `Ctrl+A` (local) | global | unlocked, workspace:montage |
-| Zoom in | timeline.zoomIn | Timeline > Zoom in |  (local) | global | unlocked, workspace:montage |
-| Zoom out | timeline.zoomOut | Timeline > Zoom out |  (local) | global | unlocked, workspace:montage |
-| Fit to window | timeline.zoomFit | Timeline > Fit to window |  (local) | global | unlocked, workspace:montage |
-| Add marker | timeline.addMarker | Timeline > Add marker | `M` (local) | global | unlocked, workspace:montage |
-| Next marker | timeline.nextMarker | Timeline > Next marker | `Alt+Shift+Right` (local) | global | unlocked, workspace:montage |
-| Previous marker | timeline.prevMarker | Timeline > Previous marker | `Alt+Shift+Left` (local) | global | unlocked, workspace:montage |
-| Markers… | timeline.markers | Timeline > Markers… |  (local) | global | unlocked, workspace:montage |
-| Add keyframe | timeline.addKeyframe | Clip > Add keyframe | `K` (local) | global | unlocked, workspace:montage |
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Split at playhead | timeline.split | Edit > Clip > Split at playhead | `S` (local) | global | unlocked, workspace:montage | video | P | Timeline edit toolbar |
+| Blade at playhead (selected clips) | timeline.bladeSelected | Edit > Trim > Blade at playhead (selected clips) | `Ctrl+B` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Blade across all panels | timeline.bladeAll | Edit > Trim > Blade across all panels | `Ctrl+Shift+K` (local) | global | unlocked, workspace:montage | video | S | Timeline edit toolbar |
+| Edit audio in Music Studio | timeline.handoffSend | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
+| Use edited audio from Music Studio | timeline.handoffUse | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
+| Back to the original audio | timeline.handoffRevert | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
+| Unlink from Music Studio | timeline.handoffUnlink | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
+| Blade tool | timeline.bladeTool | Edit > Trim > Blade tool | `C` (local) | global | unlocked, workspace:montage | video | P | Timeline edit toolbar |
+| Select all to the right of the playhead | timeline.selectRight | Edit > Trim > Select all to the right of the playhead |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Select all to the left of the playhead | timeline.selectLeft | Edit > Trim > Select all to the left of the playhead |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Select this row to the right of the playhead | timeline.selectRightRow | Edit > Trim > Select this row to the right of the playhead |  (local) | global | unlocked, workspace:montage, selection:clip | video | A | Timeline (keyboard) |
+| Select this row to the left of the playhead | timeline.selectLeftRow | Edit > Trim > Select this row to the left of the playhead |  (local) | global | unlocked, workspace:montage, selection:clip | video | A | Timeline (keyboard) |
+| Remove from timeline | timeline.delete | Edit > Remove from timeline | `Del` (local) | global | unlocked, workspace:montage, selection:clip | video | P | Timeline edit toolbar |
+| Ripple delete | timeline.rippleDelete | Ctrl K only | `Shift+Del` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline edit toolbar |
+| Duplicate | timeline.duplicate | Edit > Duplicate | `Ctrl+D` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline edit toolbar |
+| Select all | timeline.selectAll | Edit > Select all | `Ctrl+A` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Zoom in | timeline.zoomIn | Edit > Timeline > Zoom in |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Zoom out | timeline.zoomOut | Edit > Timeline > Zoom out |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Fit to window | timeline.zoomFit | Edit > Timeline > Fit to window |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Collapse/Expand all timeline groups | timeline.toggleGroups | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Add marker | timeline.addMarker | Edit > Timeline > Add marker | `M` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Next marker | timeline.nextMarker | Edit > Timeline > Next marker | `Alt+Shift+Right` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Previous marker | timeline.prevMarker | Edit > Timeline > Previous marker | `Alt+Shift+Left` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Markers… | timeline.markers | Edit > Timeline > Markers… |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Add keyframe | timeline.addKeyframe | Edit > Clip > Add keyframe | `K` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 33 of 180 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 52 of 227 have no menu entry:
+  - library.addToProject (Library: Add selection to project)
+  - library.favorite (Library: Favourite selection)
+  - browser.back (Browser: Back)
+  - browser.forward (Browser: Forward)
+  - browser.reload (Browser: Reload page)
+  - browser.newTab (Browser: New tab)
+  - account.saveAndExit (Save and exit)
   - music.deviceSetup (Audio device setup…)
-  - music.addAudio (Add audio…)
   - music.playStop (Play / stop music)
   - music.loopToggle (Music loop on/off)
   - music.locateBack (Music playhead back one beat)
   - music.locateForward (Music playhead forward one beat)
+  - music.toStart (Music playhead to start)
+  - music.record (Record MIDI on the selected track)
+  - music.muteTrack (Mute selected track)
+  - music.soloTrack (Solo selected track)
+  - music.armTrack (Record-arm selected track)
+  - music.addGroupTrack (Add group track)
+  - music.addReturnTrack (Add return track)
+  - music.insertPlugin (Insert plugin...)
+  - music.loopIn (Set loop start at playhead)
+  - music.loopOut (Set loop end at playhead)
   - music.metronomeToggle (Metronome on/off)
   - music.tunerToggle (Tuner on/off)
-  - music.deleteClips (Delete selected clips)
-  - music.splitClip (Split clip at playhead)
-  - music.duplicateClip (Duplicate clip)
   - music.clipSlip (Clip source offset…)
-  - music.clipGain (Clip gain…)
-  - music.clipEnvelopeClear (Remove clip gain envelope)
-  - music.panLaw (Pan law…)
-  - music.clipFades (Clip fades…)
   - music.showKeyboard (Show keyboard)
   - music.toggleComputerKeys (Toggle computer keys)
+  - music.freezeTrack (Freeze track)
+  - music.bounceTrack (Bounce to audio)
+  - music.cancelBounce (Cancel real-time bounce)
   - piano.addNote (Add MIDI note)
   - piano.deleteNotes (Delete selected MIDI notes)
   - piano.moveLeft (Move MIDI notes earlier)
@@ -287,11 +348,18 @@ New features must be added to the registry (so they appear here, in menus and in
   - piano.lengthen (Lengthen MIDI notes)
   - piano.selectAll (Select all MIDI notes)
   - view.focusMode (Focus mode)
-  - media.fromLibrary (Add from Library…)
+  - home.pinTools (Pin tools to Home…)
   - section.text (Text)
   - section.effects (Effects)
   - section.notes (Project notes)
+  - properties.modeMontage (Montage Properties)
+  - properties.modeSelection (Selection Properties)
+  - timeline.handoffSend (Edit audio in Music Studio)
+  - timeline.handoffUse (Use edited audio from Music Studio)
+  - timeline.handoffRevert (Back to the original audio)
+  - timeline.handoffUnlink (Unlink from Music Studio)
   - timeline.rippleDelete (Ripple delete)
+  - timeline.toggleGroups (Collapse/Expand all timeline groups)
 
 ## Same-scope key conflicts
 
@@ -308,4 +376,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog, Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable; DAW-E3b on instrument tracks: Instrument picker of scanned instruments, slot tagged Instrument with Level), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

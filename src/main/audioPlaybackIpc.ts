@@ -17,13 +17,16 @@ import { randomUUID } from 'node:crypto'
 import { deriveAudio, encryptedDest, plainDest } from './derivedAudio'
 import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
+import { BOUNCE_MODES, bounceLatency, chooseBounceMode, type BounceMode } from '../shared/music/realtimeBounce'
+import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { DEFAULT_RENDER_NAME, RENDER_CHANNELS, RENDER_FILE_FILTER, outputFileProblem, renderSpan, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
-import { AudioRenderJobs, encryptedSink, plainSink } from './audioRender'
+import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
 import { validateTransportState, type TransportState } from '../shared/audioProtocol'
@@ -31,13 +34,15 @@ import { isProtectedPath } from '../shared/library'
 import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
-import { LiveInstruments, attachSamplers, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
+import { LiveInstruments, attachSamplers, faderOnlyChanges, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
 import { createSampleLoader } from './sampleLoader'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
-import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService } from './audioIpc'
+import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, pluginSlotStaging } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
+import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
+import { pluginHostContext } from './pluginScanIpc'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
 import { readableFromEncrypted } from './audioProtected'
@@ -110,6 +115,7 @@ const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== nul
 
 const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
+let pluginSlots: PluginSlotRelay | null = null
 let gate: RateGate<TransportState> | null = null
 let hz = 30
 
@@ -128,6 +134,9 @@ function playback(): { s: PlaybackSession } | { error: string } {
     })
     lastTransport = null
     session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG, srcQuality: getLiveSrcQuality }), resolveMedia)
+    // DAW-E3a2: hosted plugin slots follow each synced section; notices (ids, plugin names, fixed texts) go to the editor only.
+    const staging = pluginSlotStaging() // DAW-E3d: sandboxed slots run from a staged copy
+    pluginSlots = new PluginSlotRelay({ service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n), ...(staging ? { stager: fileSlotStager(staging.root, staging.hostExe) } : {}) })
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
@@ -139,7 +148,8 @@ function playback(): { s: PlaybackSession } | { error: string } {
         const t = liveSection?.tracks.find((x) => x.id === trackId)
         return samplerFromInstrument(t?.instrument as { [k: string]: unknown } | undefined)
       },
-      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] })
+      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] }),
+      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b: the hosted instrument is the track's source
     }
     live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> }, (message) => {
       void eng.transport({ action: 'stop' }).catch(() => undefined)
@@ -155,10 +165,13 @@ let live: LiveInstruments | null = null
 let liveSection: MusicSection | null = null
 let liveRefs: Record<string, string> = {} // media id -> reference from the last sync (sampler zones name media by id)
 let bouncesRunning = 0
+/** DAW-D16b: the render job of the bounce being made (for `audio:derive:cancel`). */
+let deriveJobId: string | null = null
 /** DAW-D3: main's own view of the transport and of the section last synced by the editor; the MIDI capture host reads these
  * (the renderer never supplies routes, tempo or position). Cleared with the session on lock/logout/quit. */
 let lastTransport: TransportState | null = null
 let lastSyncedSection: MusicSection | null = null
+let lastMetronomeKey = 'null' // the metronome extra of the last full sync (a change needs a new graph)
 export const midiCaptureSources = {
   /** Status-only: never creates the service or the session (video-only projects stay service-free). */
   service: (): AudioService | null => session?.service ?? null,
@@ -176,11 +189,53 @@ export function resetPlayback(): void {
   liveRefs = {}
   lastTransport = null
   lastSyncedSection = null
+  lastMetronomeKey = 'null'
   void closeProtectedAudioReaders()
   session?.pump.dispose()
   gate?.dispose()
   session = null
+  pluginSlots = null // the service (and with it every plugin host, job kill-on-close) is stopped by stopAudioService
   gate = null
+}
+
+// ---- transport with live instruments (helpers of 'audio:transport') ----
+type TransportAction = Extract<ReturnType<typeof validateTransportRequest>, { ok: true }>['value']
+type TransportReply = { ok: true; result: unknown } | { ok: false; error: string }
+interface InstrumentRun { live: LiveInstruments; section: MusicSection }
+
+/**
+ * A playing locate must pause the audio graph while the replacement host is seeded.
+ * Otherwise audio advances during prepare and then runs ahead by the MIDI lookahead lead.
+ */
+async function locateWithInstruments(s: PlaybackSession, inst: InstrumentRun, t: TransportAction & { action: 'locate' }): Promise<TransportReply> {
+  const stopped = await s.engine.transport({ action: 'stop' })
+  await inst.live.stop()
+  if (!stopped.ok) return { ok: false, error: stopped.error }
+  const located = await s.engine.transport(t)
+  if (!located.ok) return { ok: false, error: located.error }
+  const seeded = await inst.live.start(inst.section, t.position)
+  if (!seeded.ok) return { ok: false, error: seeded.error }
+  const atSample = inst.live.startClock
+  const resumed = await s.engine.transport({ action: 'play', ...(atSample === null ? {} : { atSample }) })
+  if (!resumed.ok) await inst.live.stop()
+  return resumed.ok ? { ok: true, result: resumed.result } : { ok: false, error: resumed.error }
+}
+
+/** Host first, then the transport: events are queued ahead of the MIDI clock before the first block plays. Returns a refusal or null. */
+async function startInstrumentHost(s: PlaybackSession, inst: InstrumentRun, t: TransportAction): Promise<TransportReply | null> {
+  if (t.action === 'stop') await inst.live.stop()
+  if (t.action !== 'play') return null
+  if (s.engine.state.loop?.enabled) return { ok: false, error: 'Looping is not available with instruments yet.' }
+  const started = await inst.live.start(inst.section, s.engine.state.position)
+  return started.ok ? null : { ok: false, error: started.error }
+}
+
+/** A locate or loop change while playing re-seeds the host at the new position (or stops it if looping was switched on). */
+async function reseedInstrumentHost(s: PlaybackSession, inst: InstrumentRun, t: TransportAction): Promise<TransportReply | null> {
+  if (!inst.live.active || (t.action !== 'locate' && t.action !== 'loop')) return null
+  if (t.action === 'loop' && t.enabled) { await inst.live.stop(); return null }
+  const restarted = await inst.live.start(inst.section, s.engine.state.position)
+  return restarted.ok ? null : { ok: false, error: restarted.error }
 }
 
 // ---- offline render (DAW-B8) ----
@@ -220,6 +275,118 @@ const isTestHooks = (): boolean => testHooksOn(process.env, app.isPackaged)
 /** Instrument playback/export (DAW-D8c 7d-ii): on whenever the Music Studio is (the service gets `--instruments` then), or under test hooks. */
 const instrumentsOn = (): boolean => FLAGS.musicStudio || isTestHooks()
 
+interface StemRenderStart {
+  sender: Electron.WebContents
+  section: MusicSection
+  viaInstruments: boolean
+  domain: ReturnType<typeof activeAudioProtectionDomain>
+  s: PlaybackSession
+  refs: Record<string, string>
+  request: RenderRequest
+  span: { startSample: number; lengthSamples: number }
+  container: RenderContainer
+}
+
+/** The folder for the stems: the dialog answer (the window never names a path), or the test hook's folder. Null: cancelled. */
+async function chooseStemsFolder(sender: Electron.WebContents): Promise<string | null> {
+  if (isTestHooks() && process.env['MM_TEST_STEMS_DIR']) return process.env['MM_TEST_STEMS_DIR']
+  const win = BrowserWindow.fromWebContents(sender)
+  const res = await dialog.showOpenDialog(win!, { title: 'Folder for the stems', defaultPath: app.getPath('music'), properties: ['openDirectory', 'createDirectory'] })
+  return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
+}
+
+/** DAW-E3a2 cp4: plugin + track names of a hosted slot for a render's report and failure text (`section` = what is rendered). */
+function slotNames(section: { tracks: readonly { id: string; name: string }[] }): RenderJobParams['describeSlot'] {
+  return (track, slot) => {
+    const plugin = pluginSlots?.nameOf(track, slot)
+    if (!plugin) return null
+    return { plugin, track: track === '@master' ? 'Master' : section.tracks.find((x) => x.id === track)?.name ?? track }
+  }
+}
+
+/** One stem's render job: its own section, instrument score and sampler sources, sink and space check. */
+function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planStems>[number], plainRequest: Omit<RenderRequest, 'stems'>, target: string): { job: RenderJobParams } | { error: string } {
+  const { domain, refs, container, span } = c
+  const sec = stemSection(c.section, it.trackIds)
+  let instr: InstrumentScore | undefined
+  if (c.viaInstruments) {
+    const built = buildInstrumentScore(sec, span.startSample, span.lengthSamples)
+    if (!built.ok) return { error: `MIDI cannot be rendered: ${built.reason}.` }
+    instr = built.value
+  }
+  const loaded: number[] = []
+  const samplers: SamplerSources = {
+    plan: (trackId) => samplerFromInstrument(sec.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
+    loader: createSampleLoader({ pump: c.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] }),
+    plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b hosted instrument
+  }
+  return {
+    job: {
+      ...(instr ? { instruments: instr, samples: {
+        attach: (tracks: InstrumentScore['tracks']) => attachSamplers(tracks, samplers, loaded),
+        release: async () => { const hs = loaded.splice(0); for (const h of hs) await samplers.loader.unload(h).catch(() => undefined) }
+      } } : {}),
+      title: `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.index).padStart(2, '0')} ${it.name}`,
+      describeSlot: slotNames(sec),
+      file: target,
+      request: plainRequest,
+      sampleRate: sec.sampleRate,
+      startSample: span.startSample,
+      lengthSamples: span.lengthSamples,
+      prepare: async () => {
+        await live?.stop()
+        lastMetronomeKey = '' // the service graph is now the stem's: the next editor sync must be a full one
+        const s = await c.s.sync(sec, refs)
+        return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
+      },
+      openSink: async () => {
+        let inner: RenderSink
+        if (!domain) inner = await plainSink(target)
+        else {
+          await registerProtectedAudioOutput(domain, target)
+          const key = protectedAudioKey(domain)
+          if (!key) throw new Error('Unlock this audio protection domain to render the stems.')
+          inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
+        }
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: c.request.bitDepth, kbps: c.request.kbps, title: c.request.title }) : inner
+      },
+      spaceProblem: async (bytes: number) => {
+        const free = await freeBytes(folder).catch(() => null)
+        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for these stems on that drive.' : null
+      }
+    }
+  }
+}
+
+/** DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan. */
+async function startStemRender(c: StemRenderStart): Promise<unknown> {
+  const { container, domain } = c
+  const stemsAsk = c.request.stems!
+  const folder = await chooseStemsFolder(c.sender)
+  if (!folder) return { ok: false, cancelled: true }
+  const probe = outputFileProblem(path.join(folder, `x.${containerExtension(container)}`), container)
+  if (probe) return { ok: false, error: probe }
+  const fst = await stat(folder).catch(() => null)
+  if (!fst?.isDirectory()) return { ok: false, error: "That folder can't be found." }
+  const plan = planStems(c.section, 'Mix', containerExtension(container), { mode: stemsAsk.mode, includeMaster: stemsAsk.master === true })
+  if (!plan.length) return { ok: false, error: 'There is nothing audible to export as stems.' }
+  const { stems: _unused, ...plainRequest } = c.request
+  void _unused
+  const files: string[] = []
+  const items: RenderJobParams[] = []
+  for (const it of plan) {
+    const bad = stemFileProblem(it.file)
+    if (bad) return { ok: false, error: bad }
+    const stemTarget = path.resolve(domain ? path.join(folder, it.file) + '.mmenc' : path.join(folder, it.file))
+    const made = stemJob(c, folder, it, plainRequest, stemTarget)
+    if ('error' in made) return { ok: false, error: made.error }
+    files.push(stemTarget)
+    items.push(made.job)
+  }
+  const batch = renderJobs(c.s.service).addBatch(items)
+  return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
+}
+
 export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
     const m = readMusic(raw)
@@ -239,21 +406,24 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before rendering protected audio; an encrypted destination is required.' }
     const rq = validateRenderRequest(requestRaw)
     if (!rq.ok) return { ok: false, error: rq.error }
+    const container = containerOf(rq.value)
     const span = renderSpan(m.section, rq.value.range)
     if (!span.ok) return { ok: false, error: span.error }
     const tooBig = wavSizeProblem(span.value.lengthSamples, RENDER_CHANNELS, rq.value.bitDepth)
     if (tooBig) return { ok: false, error: tooBig }
+    // DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan.
+    if (rq.value.stems) return startStemRender({ sender: (e as { sender: Electron.WebContents }).sender, section: m.section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container })
     // The file comes from the save dialog (the window never names a path). The in-app harness answers the dialog with
     // MM_TEST_SAVE_WAV, honoured only with the test hooks (an unpackaged app with isolated data).
     let file: string | null
     if (isTestHooks() && process.env['MM_TEST_SAVE_WAV']) file = process.env['MM_TEST_SAVE_WAV']
     else {
       const win = BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender)
-      const res = await dialog.showSaveDialog(win!, { title: 'Mix as WAV', defaultPath: path.join(app.getPath('music'), DEFAULT_RENDER_NAME), filters: [{ name: RENDER_FILE_FILTER.name, extensions: [...RENDER_FILE_FILTER.extensions] }] })
+      const res = await dialog.showSaveDialog(win!, { title: `Mix as ${containerLabel(container)}`, defaultPath: path.join(app.getPath('music'), defaultRenderName(container)), filters: [renderFileFilter(container)] })
       file = res.canceled || !res.filePath ? null : res.filePath
     }
     if (!file) return { ok: false, cancelled: true }
-    const problem = outputFileProblem(file)
+    const problem = outputFileProblem(file, container)
     if (problem) return { ok: false, error: problem }
     const dir = path.dirname(file)
     const st = await stat(dir).catch(() => null)
@@ -270,14 +440,16 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const renderLoaded: number[] = []
     const renderSamplers: SamplerSources = {
       plan: (trackId) => samplerFromInstrument(section.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
-      loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] })
+      loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] }),
+      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b hosted instrument
     }
     const r = renderJobs(k.s.service).add({
       ...(instruments ? { instruments, samples: {
         attach: (tracks) => attachSamplers(tracks, renderSamplers, renderLoaded),
         release: async () => { const hs = renderLoaded.splice(0); for (const h of hs) await renderSamplers.loader.unload(h).catch(() => undefined) }
       } } : {}),
-      title: domain ? 'Encrypted mix as WAV' : 'Mix as WAV',
+      title: `${domain ? 'Encrypted mix' : 'Mix'} as ${containerLabel(container)}`,
+      describeSlot: slotNames(section),
       file: target,
       request: rq.value,
       sampleRate: section.sampleRate,
@@ -285,15 +457,21 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       lengthSamples: span.value.lengthSamples,
       prepare: async () => {
         await live?.stop() // the sync replaces the service graph and retires any host (QA 7b #6): stop the feeder first
+        lastMetronomeKey = '' // render graph (no metronome): the next editor sync is a full one
         const s = await k.s.sync(section, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
       openSink: async () => {
-        if (!domain) return plainSink(target)
-        await registerProtectedAudioOutput(domain, target)
-        const key = protectedAudioKey(domain)
-        if (!key) throw new Error('Unlock this audio protection domain to render the mix.')
-        return encryptedSink(target, key, Buffer.from(domain, 'hex'))
+        let inner: RenderSink
+        if (!domain) inner = await plainSink(target)
+        else {
+          await registerProtectedAudioOutput(domain, target)
+          const key = protectedAudioKey(domain)
+          if (!key) throw new Error('Unlock this audio protection domain to render the mix.')
+          inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
+        }
+        // FLAC/MP3: the encoder's stdout goes into the same sink (never a temp file), so protected output stays encrypted.
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: rq.value.bitDepth, kbps: rq.value.kbps, title: rq.value.title }) : inner
       },
       spaceProblem: async (bytes) => {
         const free = await freeBytes(dir).catch(() => null)
@@ -308,15 +486,22 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
    * with `derivedCommands`). Files go to `<userData>/derived-audio/<random id>.wav[.mmenc]`, encrypted and registered in the outputs
    * manifest (inside `encryptedDest.open`) for a protected profile. Same gate as the mix render: Music Studio flag or test hooks.
    */
-  handle('audio:derive:instrumentBounce', async (_e, raw: unknown, trackIdRaw: unknown, freezeRaw: unknown) => {
+  handle('audio:derive:instrumentBounce', async (_e, raw: unknown, trackIdRaw: unknown, freezeRaw: unknown, modeRaw: unknown) => {
     if (!instrumentsOn()) return { ok: false, error: 'Instrument tracks are not available.' }
     const m = readMusic(raw)
     if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
     if (typeof trackIdRaw !== 'string' || trackIdRaw.length < 1 || trackIdRaw.length > 200) return { ok: false, error: 'Select an instrument track.' }
+    if (modeRaw !== undefined && modeRaw !== null && !BOUNCE_MODES.includes(modeRaw as BounceMode)) return { ok: false, error: 'Unknown bounce mode.' }
     const planned = planInstrumentBounce(m.section, trackIdRaw, { freeze: freezeRaw === true })
     if (!planned.ok) return { ok: false, error: planned.reason }
-    return deriveFromPlan(planned.plan, {})
+    // DAW-D16b: main decides the mode from the track itself (real-time-only inserts force it; the window cannot turn it off).
+    const track = m.section.tracks.find((t) => t.id === trackIdRaw)!
+    const choice = chooseBounceMode(track, modeRaw === 'realtime' ? 'realtime' : 'offline')
+    return deriveFromPlan(planned.plan, {}, choice.mode === 'realtime' ? { latency: bounceLatency(track).samples } : undefined)
   })
+
+  /** DAW-D16b: cancels the bounce being made (the job is cancelled; its partial file is deleted, nothing is applied). */
+  handle('audio:derive:cancel', async () => ({ ok: deriveJobId !== null && (renders?.cancel(deriveJobId) ?? false) }))
 
   /**
    * DAW-CARRY-4: reverse / consolidate / bounce chosen audio clips into NEW audio (reply `{ ok, made, plan }`; the window applies
@@ -334,9 +519,10 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return deriveFromPlan(planned.plan, refs)
   })
 
-  async function deriveFromPlan(plan: DerivedPlan, refs: Record<string, string>): Promise<unknown> {
+  async function deriveFromPlan(plan: DerivedPlan, refs: Record<string, string>, rt?: { latency: number }): Promise<unknown> {
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }
+    if (rt && k.s.engine.state.loop?.enabled) return { ok: false, error: 'Turn looping off before a real-time bounce.' }
     const domain = activeAudioProtectionDomain()
     // Protected sources need an encrypted destination (same rule as the mix render).
     if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before making new audio from protected audio; an encrypted destination is required.' }
@@ -360,14 +546,28 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       newId: () => randomUUID(),
       prepare: async () => {
         await live?.stop() // the sync replaces the service graph and retires any host: stop the feeder first
+        lastMetronomeKey = '' // derive graph: the next editor sync is a full one
         const s = await k.s.sync(plan.renderSection, refs)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
       spaceProblem: async (bytes) => {
         const free = await freeBytes(dir).catch(() => null)
         return free !== null && free < bytes + 50e6 ? 'There is not enough free space for this audio on that drive.' : null
-      }
+      },
+      onQueued: (id) => { deriveJobId = id },
+      ...(rt ? { realtime: realtimeCapture({
+        transport: (a) => k.s.engine.transport(a) as never,
+        request: (r) => k.s.service.request(r) as never,
+        instruments: instrumentsOn() && live && hasInstrumentClips(plan.renderSection)
+          ? { start: (section, position) => { liveSection = section; liveRefs = refs; return live!.start(section, position) }, stop: () => live!.stop(), get startClock() { return live?.startClock ?? null } }
+          : null,
+        section: plan.renderSection,
+        startSample: plan.startSample,
+        lengthSamples: plan.lengthSamples,
+        latency: rt.latency
+      }) } : {})
     })
+    deriveJobId = null
     // The graph now holds the bounce section; the window syncs its real section again before the next play.
     liveSection = null
     return r.ok ? { ok: true, made: r.made, bytes: r.bytes } : { ok: false, error: r.error }
@@ -386,7 +586,23 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
     const refs = cleanRefs(refsRaw)
     if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
+    const metroKey = JSON.stringify(metronomeRaw ?? null)
+    // DAW-D18b: a fader/pan-only change while instruments play is sent as track levels, so the instrument keeps sounding.
+    const levels = live?.active && lastSyncedSection && metroKey === lastMetronomeKey && JSON.stringify(refs) === JSON.stringify(liveRefs) ? faderOnlyChanges(lastSyncedSection, m.section) : null
+    if (levels) {
+      for (const l of levels) {
+        const r = await s.engine.setTrack(l.track, { gain: l.gain, pan: l.pan })
+        if (!r.ok) return { ok: false, error: r.error ?? 'The audio engine did not accept the level.' }
+      }
+      lastSyncedSection = m.section
+      liveSection = m.section
+      return { ok: true, missing: [], failed: [], loaded: [] }
+    }
+    lastMetronomeKey = metroKey
     // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
+    // DAW-E3e: a full sync while instruments play (an edit, a plugin slot change) re-seeds the host at the playhead below,
+    // instead of leaving the transport running with no instrument until the next Play.
+    const resumeAt = live?.active ? (lastTransport?.samplePosition ?? s.engine.state.position) : null
     await live?.stop()
     liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null
     liveRefs = refs
@@ -394,7 +610,37 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     // MU-7b: the metronome is a playback-only extra; renders and bounces sync without it, so clicks never reach an exported mix.
     const metronome = metronomeRaw === undefined || metronomeRaw === null ? undefined : validateMetronomeGraph(metronomeRaw)
     if (metronome === 'bad') return { ok: false, error: 'Bad metronome clicks.' }
-    return s.sync(m.section, refs, metronome)
+    const res = await s.sync(m.section, refs, metronome)
+    // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
+    if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
+    if (res.ok && resumeAt !== null && live && liveSection && instrumentsOn()) {
+      const resumed = await locateWithInstruments(s, { live, section: liveSection }, { action: 'locate', position: resumeAt } as TransportAction & { action: 'locate' })
+      if (!resumed.ok) broadcast('audio:instrument:notice', { message: resumed.error })
+    }
+    return res
+  }))
+
+  // DAW-E3a2: the user's "Re-enable" of a slot bypassed after a crash. Ids only (validated); Music Studio gate as the sync.
+  handle('plugins:slot:reenable', wrap(async (_s, chainRaw, slotIdRaw) => {
+    if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
+    return { ok: (await pluginSlots?.reenable(chainRaw, slotIdRaw)) ?? false }
+  }))
+  // DAW-E3a2 cp5: test hooks only (in-app crash check); the service refuses pluginSlotKill without its own --test-hooks too.
+  handle('plugins:slot:testKill', wrap(async (_s, chainRaw, slotIdRaw) => {
+    if (!isTestHooks()) return { ok: false, error: 'Not available.' }
+    if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
+    return { ok: (await pluginSlots?.testKill(chainRaw, slotIdRaw)) ?? false }
+  }))
+  // DAW-E3e: test hooks only (in-app check): where a live note stops (service instrumentStatus + slot states, no paths).
+  handle('plugins:slot:testStatus', wrap(async (s) => {
+    if (!isTestHooks()) return { ok: false, error: 'Not available.' }
+    const instrument = await s.service.request({ type: 'instrumentStatus' } as never)
+    const slots = await s.service.request({ type: 'pluginSlotStatus' } as never)
+    return {
+      ok: true, live: { active: live?.active ?? false, error: live?.error ?? null, sent: live?.sent ?? 0 },
+      instrumentTracks: [...(pluginSlots?.instrumentTracks() ?? [])],
+      instrument: instrument.ok ? instrument.result : instrument.error, slots: slots.ok ? slots.result['slots'] : slots.error,
+    }
   }))
 
   handle('audio:playback:import', async (_e, raw: unknown) => {
@@ -453,40 +699,17 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!(await s.service.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
     if (a.value.action === 'play') await s.service.request({ type: 'setTransportReports', hz })
     const instruments = instrumentsOn() && live && liveSection ? { live, section: liveSection } : null
-    // A playing locate must pause the audio graph while the replacement host is seeded.
-    // Otherwise audio advances during prepare and then runs ahead by the MIDI lookahead lead.
-    if (instruments?.live.active && a.value.action === 'locate') {
-      const stopped = await s.engine.transport({ action: 'stop' })
-      await instruments.live.stop()
-      if (!stopped.ok) return { ok: false, error: stopped.error }
-      const located = await s.engine.transport(a.value)
-      if (!located.ok) return { ok: false, error: located.error }
-      const seeded = await instruments.live.start(instruments.section, a.value.position)
-      if (!seeded.ok) return { ok: false, error: seeded.error }
-      const atSample = instruments.live.startClock
-      const resumed = await s.engine.transport({ action: 'play', ...(atSample === null ? {} : { atSample }) })
-      if (!resumed.ok) await instruments.live.stop()
-      return resumed.ok ? { ok: true, result: resumed.result } : { ok: false, error: resumed.error }
-    }
+    if (instruments?.live.active && a.value.action === 'locate') return locateWithInstruments(s, instruments, a.value)
     if (instruments) {
-      // Host first, then the transport: events are queued ahead of the MIDI clock before the first block plays.
-      if (a.value.action === 'stop') await instruments.live.stop()
-      if (a.value.action === 'play') {
-        if (s.engine.state.loop?.enabled) return { ok: false, error: 'Looping is not available with instruments yet.' }
-        const started = await instruments.live.start(instruments.section, s.engine.state.position)
-        if (!started.ok) return { ok: false, error: started.error }
-      }
+      const refused = await startInstrumentHost(s, instruments, a.value)
+      if (refused) return refused
     }
     const startClock = a.value.action === 'play' ? instruments?.live.startClock : null
     const r = await s.engine.transport(startClock == null ? a.value : { ...a.value, atSample: startClock })
     if (instruments && !r.ok) await instruments.live.stop()
-    // A locate or loop change while playing re-seeds the host at the new position (or stops it if looping was switched on).
-    if (instruments && r.ok && instruments.live.active && (a.value.action === 'locate' || a.value.action === 'loop')) {
-      if (a.value.action === 'loop' && a.value.enabled) await instruments.live.stop()
-      else {
-        const restarted = await instruments.live.start(instruments.section, s.engine.state.position)
-        if (!restarted.ok) return { ok: false, error: restarted.error }
-      }
+    if (instruments && r.ok) {
+      const refused = await reseedInstrumentHost(s, instruments, a.value)
+      if (refused) return refused
     }
     return r.ok ? { ok: true, result: r.result } : { ok: false, error: r.error }
   })

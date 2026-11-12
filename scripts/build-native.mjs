@@ -1,8 +1,9 @@
 // Builds native/audio-service (JUCE) with CMake + the installed MSVC. Output: native/audio-service/build/Release/mm-audio-service.exe
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { asioCmakeArgs } from './native-asio-config.mjs'
 
 const run = (args, env = process.env) => {
   const r = spawnSync('cmake', args, { encoding: 'utf8', shell: false, env, maxBuffer: 16 * 1024 * 1024, windowsHide: true })
@@ -23,16 +24,25 @@ const build = `${source}/build`
 const newestInput = Math.max(statSync(`${source}/CMakeLists.txt`).mtimeMs, statSync(fileURLToPath(import.meta.url)).mtimeMs)
 // The stamp is written only after a successful configure of the main build dir.
 const stamp = path.join(build, 'mm-configure.stamp')
-const configureFresh = existsSync(stamp) && statSync(stamp).mtimeMs >= newestInput
+// ASIO (DAW-ASIO1): always pass MM_ENABLE_ASIO explicitly so a cached ON never leaks into a default build.
+const asio = asioCmakeArgs(process.env, process.platform)
+if (asio.error) {
+  console.error(asio.error)
+  process.exit(1)
+}
+if (asio.enabled) console.log('ASIO opt-in build (internal only; never publish until planning/legal/ASIO-EXECUTED exists).')
+const stampText = asio.args.join('\n')
+const configureFresh = existsSync(stamp) && statSync(stamp).mtimeMs >= newestInput && readFileSync(stamp, 'utf8') === stampText
 if (configureFresh) {
   const quick = run(['--build', build, '--config', 'Release'])
   if (!quick.error && quick.status === 0) process.exit(0)
   console.log('Quick native build failed; reconfiguring.')
 }
-const configured = run(['-S', source, '-B', build])
+// Single-config generators (Linux Makefiles/Ninja) need CMAKE_BUILD_TYPE for the build/Release output folder.
+const configured = run(['-S', source, '-B', build, ...(process.platform === 'win32' ? [] : ['-DCMAKE_BUILD_TYPE=Release']), ...asio.args])
 const output = `${configured.stdout ?? ''}\n${configured.stderr ?? ''}`
 if (configured.status === 0) {
-  writeFileSync(stamp, '')
+  writeFileSync(stamp, stampText)
   requireSuccess(run(['--build', build, '--config', 'Release']), 'native build')
 } else if (process.platform === 'win32' && /MSB4184/.test(output) && /Microsoft SDKs/.test(output) && /denied/i.test(output)) {
   // MSBuild enumerates per-user SDK folders even when the system Windows SDK is selected.
@@ -59,12 +69,12 @@ if (configured.status === 0) {
   }
   for (const key of ['CMAKE_GENERATOR_PLATFORM', 'CMAKE_GENERATOR_TOOLSET', 'CMAKE_GENERATOR_INSTANCE']) delete env[key]
   const ninjaBuild = `${source}/build-ninja`
-  requireSuccess(run(['-S', source, '-B', ninjaBuild, '-G', 'Ninja', `-DCMAKE_MAKE_PROGRAM=${ninja}`, '-DCMAKE_BUILD_TYPE=Release'], env), 'MSVC/Ninja configure')
+  requireSuccess(run(['-S', source, '-B', ninjaBuild, '-G', 'Ninja', `-DCMAKE_MAKE_PROGRAM=${ninja}`, '-DCMAKE_BUILD_TYPE=Release', ...asio.args], env), 'MSVC/Ninja configure')
   requireSuccess(run(['--build', ninjaBuild, '--config', 'Release', '--parallel', '4'], env), 'MSVC/Ninja build')
   // Publish the usual development/packaging paths only after every target built successfully.
   const destination = path.join(build, 'Release')
-  const binaries = ['mm-audio-service.exe', 'mm-rt-test.exe', 'mm-rec-test.exe', 'mm-dsp-test.exe', 'mm-midi-test.exe', 'mm-synth-test.exe', 'mm-sampler-test.exe']
+  const binaries = ['mm-audio-service.exe', 'mm-rt-test.exe', 'mm-rec-test.exe', 'mm-dsp-test.exe', 'mm-loudness-test.exe', 'mm-midi-test.exe', 'mm-plugin-handoff-test.exe','mm-synth-test.exe', 'mm-sampler-test.exe', 'mm-sandbox-probe.exe', 'mm-sandbox-test.exe', 'mm-plugin-scanner.exe', 'mm-plugin-host.exe', 'mm-plugin-host-test.exe','scan-stubs/StubCRASH.vst3', 'scan-stubs/StubHANG.vst3']
   for (const name of binaries) if (!existsSync(path.join(ninjaBuild, 'Release', name))) throw new Error(`Native output missing: ${name}`)
-  mkdirSync(destination, { recursive: true })
+  mkdirSync(path.join(destination, 'scan-stubs'), { recursive: true })
   for (const name of binaries) copyFileSync(path.join(ninjaBuild, 'Release', name), path.join(destination, name))
 } else requireSuccess(configured, 'native configure')

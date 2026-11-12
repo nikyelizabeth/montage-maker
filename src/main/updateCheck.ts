@@ -1,12 +1,17 @@
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import {
+  belongsTo,
   checkDue,
   cleanPrefs,
   installBlockers,
   isSnoozed,
+  listPreviousBuilds,
   nextDelayMs,
   RELEASES_URL,
   resolveSettings,
   retryAfterMs,
+  rollbackAllowed,
   SNOOZE_MS,
   type UpdateSettings,
   statusFromDownloadError,
@@ -19,10 +24,51 @@ import {
   type AvailableUpdate,
   type CheckResultLike,
   type InstallResult,
+  type PublishedBuild,
   type UpdatePrefs,
   type UpdatesView,
   type UpdateStatus
 } from '../shared/updates'
+
+/** Read git sha from a build-info.json written by dist.mjs private-dev (out/ or packaged resources). */
+export function readBuildSha(infoPath: string): string | null {
+  try {
+    if (!existsSync(infoPath)) return null
+    const raw = JSON.parse(readFileSync(infoPath, 'utf8')) as { sha?: unknown }
+    return typeof raw.sha === 'string' && raw.sha.trim() ? raw.sha.trim() : null
+  } catch {
+    return null
+  }
+}
+
+/** Candidate paths for build-info.json (unpackaged out/, packaged app root / resources). */
+export function buildInfoCandidates(opts: { packaged: boolean; cwd?: string; resourcesPath?: string; appPath?: string }): string[] {
+  const cwd = opts.cwd ?? process.cwd()
+  const out: string[] = []
+  if (opts.appPath) {
+    out.push(path.join(opts.appPath, 'build-info.json'))
+    out.push(path.join(opts.appPath, 'out', 'build-info.json'))
+  }
+  if (opts.resourcesPath) out.push(path.join(opts.resourcesPath, 'build-info.json'))
+  out.push(path.join(cwd, 'out', 'build-info.json'))
+  out.push(path.join(cwd, 'build-info.json'))
+  return out
+}
+
+export function resolveBuildSha(opts: {
+  packaged: boolean
+  cwd?: string
+  resourcesPath?: string
+  appPath?: string
+  paths?: string[]
+}): string | null {
+  const paths = opts.paths ?? buildInfoCandidates(opts)
+  for (const p of paths) {
+    const sha = readBuildSha(p)
+    if (sha) return sha
+  }
+  return null
+}
 
 export interface ProgressLike {
   percent?: number
@@ -72,6 +118,17 @@ export interface CheckerDeps {
   shutDown?: () => Promise<void>
   /** One updater owner per installation: null when another process holds it (then this one neither checks nor downloads). */
   acquireOwner?: () => Promise<{ release(): Promise<void> } | null>
+  /** Linux .deb: updates are announced with a link only; download and install are refused here (PQ-5). */
+  noticeOnly?: boolean
+  /** Git sha from packaging; when omitted, resolved from build-info.json candidates. */
+  buildSha?: string | null
+  /** Override paths for build-info.json (tests). */
+  buildInfoPaths?: string[]
+  /**
+   * Published Development-feed builds for the explicit rollback list (newest first before filtering).
+   * Main wiring may fetch GitHub releases; tests inject a list.
+   */
+  loadPreviousBuilds?: () => Promise<readonly PublishedBuild[]> | readonly PublishedBuild[]
 }
 
 export interface UpdateChecker {
@@ -106,11 +163,15 @@ export interface UpdateChecker {
    * profile) is still active, the install is disarmed and remembered for the next start. True when it was disarmed.
    */
   guardQuit(unsavedWork: boolean): Promise<boolean>
+  /**
+   * Explicit rollback: download then install a chosen previous Development-feed build (never automatic).
+   * Refuses on Stable private / preview. Real electron-updater downgrade still needs main feed wiring.
+   */
+  installPrevious(version: string, unsavedWork: boolean, confirmOthers?: boolean): Promise<InstallResult>
 }
 
 /** Update checking for the About / Updates area. Checks run in the main process and never block the editor. */
 export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
-  const channel = updateChannel(d.build)
   let prefs: UpdatePrefs = {}
   let status: UpdateStatus = { state: 'idle' }
   // One check at a time for every caller (timer, menu, Preferences, other windows): they all share this promise.
@@ -122,27 +183,50 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   let hooked = false
   // "Install When I Close" chosen for the downloaded update; lasts until the app closes, never saved.
   let closeOnce = false
+  let previousBuilds: PublishedBuild[] = []
+  const buildSha =
+    d.buildSha !== undefined
+      ? d.buildSha
+      : resolveBuildSha({ packaged: d.packaged, paths: d.buildInfoPaths })
 
   const settings = (): UpdateSettings => resolveSettings(d.build, prefs)
+  /** Feed preference selects latest vs development on shared-identity builds; Dev identity stays preview. */
+  const channel = (): ReturnType<typeof updateChannel> => updateChannel(d.build, settings().feed)
   const wantsCloseInstall = (): boolean => settings().installOnClose || closeOnce
+  const refreshPreviousBuilds = async (): Promise<void> => {
+    if (!rollbackAllowed(channel()) || !d.loadPreviousBuilds) {
+      previousBuilds = []
+      return
+    }
+    try {
+      const raw = await d.loadPreviousBuilds()
+      previousBuilds = listPreviousBuilds(raw, 10)
+    } catch {
+      previousBuilds = []
+    }
+  }
   const view = (): UpdatesView => {
     const s = settings()
+    const ch = channel()
     const shown = status.state === 'available' ? status.version : null
     return {
       version: d.version,
       build: d.build,
-      channel,
+      channel: ch,
       packaged: d.packaged,
+      ...(d.noticeOnly ? { noticeOnly: true } : {}),
       signed: false,
       settings: s,
-      stableOnly: d.build === 'stable',
+      stableOnly: d.build === 'stable' && s.feed === 'stablePrivate',
       snoozed: shown !== null && isSnoozed(prefs, shown, d.now()),
       closeInstall: status.state === 'downloaded' && wantsCloseInstall(),
       closeSkipped: status.state === 'downloaded' && prefs.closeSkipped === status.version,
       lastCheck: prefs.lastCheck ?? null,
       nextCheck: s.auto ? prefs.nextCheckAt ?? null : null,
       status,
-      releasesUrl: RELEASES_URL
+      releasesUrl: RELEASES_URL,
+      buildSha: buildSha ?? null,
+      previousBuilds: rollbackAllowed(ch) ? previousBuilds : []
     }
   }
   const changed = (): UpdatesView => {
@@ -154,6 +238,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
   const load = async (): Promise<UpdatesView> => {
     const saved = await d.loadPrefs().catch(() => null)
     if (saved) prefs = saved
+    await refreshPreviousBuilds()
     return view()
   }
 
@@ -175,9 +260,10 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     changed()
     let answered = false
     let retryAfter = 0
+    const ch = channel()
     try {
       const result = await d.updater().checkForUpdates()
-      status = statusFromResult(channel, result, d.version)
+      status = statusFromResult(ch, result, d.version)
       offered = status.state === 'available' ? status : null
       answered = result !== null
     } catch (err) {
@@ -190,6 +276,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     // Whatever happened, the next automatic check waits: the interval, or longer (backoff) while checks keep failing.
     const next = d.now() + nextDelayMs(settings().intervalMin, failures, retryAfter)
     await persist(answered ? { lastCheck: d.now(), nextCheckAt: next } : { nextCheckAt: next })
+    await refreshPreviousBuilds()
     return changed()
   }
 
@@ -247,6 +334,7 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
     check,
     download() {
       if (downloading) return downloading.promise
+      if (d.noticeOnly) return Promise.resolve(view())
       if (status.state !== 'available' || !offered) return Promise.resolve(view())
       const job = { token: d.newCancel(), cancelled: false, promise: null as unknown as Promise<UpdatesView> }
       job.promise = runDownload(offered, job).finally(() => (downloading = null))
@@ -319,13 +407,39 @@ export function createUpdateChecker(d: CheckerDeps): UpdateChecker {
       return { ok: true, blockers: [], view: view() } satisfies InstallResult
     },
     async setSettings(patch) {
+      const beforeFeed = settings().feed
       const clean = cleanPrefs(patch)
       // Only the Preferences → Updates values can be changed this way, not the check bookkeeping.
       const { lastCheck: _l, nextCheckAt: _n, snoozeUntil: _s, snoozeVersion: _v, seenVersion: _sv, pendingNotes: _pn, ...values } = clean
       await persist(values)
       // A shorter or longer interval applies from the last check, not from the next restart.
       if (values.intervalMin !== undefined && prefs.lastCheck) await persist({ nextCheckAt: prefs.lastCheck + values.intervalMin * 60_000 })
+      if (values.feed !== undefined && values.feed !== beforeFeed) await refreshPreviousBuilds()
       return changed()
+    },
+    async installPrevious(version, unsavedWork, confirmOthers = false) {
+      if (!rollbackAllowed(channel())) return { ok: false, blockers: [], view: view() }
+      const ver = typeof version === 'string' ? version.replace(/^v/, '').trim() : ''
+      if (!ver || !belongsTo('development', ver)) return { ok: false, blockers: [], view: view() }
+      if (ver === d.version.replace(/^v/, '')) return { ok: false, blockers: [], view: view() }
+      // FIX-REVIEW-1.6.9 cp3: only a build on the fetched Development list may be installed (an empty list refuses),
+      // and what is offered/downloaded comes from that listed build, not from the renderer's string.
+      const build = previousBuilds.find((b) => b.version.replace(/^v/, '').trim() === ver)
+      if (!build) return { ok: false, blockers: [], view: view() }
+      if (status.state === 'downloading') return { ok: false, blockers: [], view: view() }
+      const resolved = build.version.replace(/^v/, '').trim()
+      const target: AvailableUpdate = {
+        version: resolved,
+        ...(build.name ? { name: build.name } : {}),
+        ...(build.publishedAt ? { date: build.publishedAt } : {}),
+        notes: `Explicit rollback to ${resolved} (never automatic).`
+      }
+      offered = target
+      status = { state: 'available', ...target }
+      changed()
+      const afterDownload = await this.download()
+      if (afterDownload.status.state !== 'downloaded') return { ok: false, blockers: [], view: afterDownload }
+      return this.install(unsavedWork, confirmOthers)
     },
     async whatsNew() {
       // Locked data: nothing is read or recorded (it appears after unlocking; protected content is never unlocked for this).

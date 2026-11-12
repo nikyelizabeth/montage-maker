@@ -75,6 +75,18 @@ export const HIGH_CONTRAST_SURFACES: Readonly<Pick<Surfaces, 'bg' | 'panel' | 'p
   text: '#ffffff',
   muted: '#d0d4e0'
 }
+/**
+ * Surface overrides of the high-contrast variant on the Light skin (FIX-UIREVIEW-FIX-UIREVIEW-QA-all-themes-sweep-now):
+ * white surfaces, near-black text, dark muted text and strong dark borders. ui/tokens.css holds the same values.
+ */
+export const HIGH_CONTRAST_LIGHT_SURFACES: Readonly<Pick<Surfaces, 'bg' | 'panel' | 'panel2' | 'border' | 'text' | 'muted'>> = {
+  bg: '#ffffff',
+  panel: '#ffffff',
+  panel2: '#eef0f4',
+  border: '#4a505e',
+  text: '#000000',
+  muted: '#2f3440'
+}
 
 export const UI_SCALE_MIN = 80
 export const UI_SCALE_MAX = 200
@@ -105,16 +117,16 @@ export interface Surfaces {
 
 export const SURFACES: Readonly<Record<ResolvedTheme, Surfaces>> = {
   dark: { bg: THEME.bg, panel: THEME.panel, panel2: THEME.panel2, border: THEME.border, text: THEME.text, muted: THEME.muted, danger: THEME.danger, warn: '#e0a030', ok: '#2ed47a' },
-  light: { bg: '#f4f5f8', panel: '#ffffff', panel2: '#eceef3', border: '#cfd3dc', text: '#1b1e26', muted: '#586070', danger: '#c62839', warn: '#9a5b00', ok: '#16794a' }
+  light: { bg: '#f4f5f8', panel: '#ffffff', panel2: '#eceef3', border: '#cfd3dc', text: '#1b1e26', muted: '#535b6a', danger: '#c62839', warn: '#9a5b00', ok: '#16794a' }
 }
 
 /** Surfaces of every concrete theme. Mirage equals the dark base; Light equals the light base. `styles.css` holds the same values. */
 export const SKIN_SURFACES: Readonly<Record<ThemeSkin, Surfaces>> = {
   mirage: SURFACES.dark,
   light: SURFACES.light,
-  studio: { bg: '#101216', panel: '#16181d', panel2: '#1b1e24', border: '#2b2f38', text: '#e6e8ee', muted: '#9097a8', danger: THEME.danger, warn: '#e0a030', ok: '#2ed47a' },
+  studio: { bg: '#101216', panel: '#16181d', panel2: '#1b1e24', border: '#2b2f38', text: '#e6e8ee', muted: '#999faf', danger: THEME.danger, warn: '#e0a030', ok: '#2ed47a' },
   hardware: { bg: '#0b0c0e', panel: '#14161a', panel2: '#1c1f24', border: '#343841', text: '#eceef2', muted: '#9aa1b0', danger: THEME.danger, warn: '#e0a030', ok: '#2ed47a' },
-  gray: { bg: '#2b2d31', panel: '#36393f', panel2: '#40444a', border: '#585d66', text: '#f0f1f3', muted: '#c0c4cc', danger: '#ffa3ac', warn: '#f0b94a', ok: '#52dc8f' },
+  gray: { bg: '#2b2d31', panel: '#36393f', panel2: '#40444a', border: '#585d66', text: '#f0f1f3', muted: '#c5c9d0', danger: '#ffa3ac', warn: '#f0b94a', ok: '#52dc8f' },
   pink: { bg: '#1d1018', panel: '#281723', panel2: '#341d2e', border: '#563249', text: '#fbeaf3', muted: '#cfa5bd', danger: '#ff7a8a', warn: '#f0b94a', ok: '#4ade90' }
 }
 
@@ -161,6 +173,44 @@ export const ACCENT_COLORS: Readonly<Record<ResolvedTheme, Record<AccentName, Ac
     graphite: { accent: '#4b5563', accent2: '#374151', fg: '#ffffff' }
   }
 }
+
+/**
+ * Brand pink / violet as text or an outline on the surfaces (`--brand-text-pink` / `--brand-text-violet`, music LCD and play key).
+ * Dark themes use the brand colours themselves; Light uses darker ink so the counters read (QA-all-themes-sweep-now).
+ */
+export const BRAND_TEXT: Readonly<Record<ResolvedTheme, { pink: string; violet: string }>> = {
+  dark: { pink: '#ff4f9a', violet: '#9b7bff' },
+  light: { pink: '#be185d', violet: '#5638c9' }
+}
+/** Home "Video" project chip fill (`--hub-video-chip`; the chip's text is the page colour `--bg`). Dark = track slot 5. */
+export const HUB_VIDEO_CHIP: Readonly<Record<ResolvedTheme, string>> = { dark: '#56b4e9', light: '#1f6aa5' }
+/** Gray's page is lighter than the other dark themes: slightly lighter brand ink there (`:root[data-skin='gray']`). */
+export const BRAND_TEXT_GRAY = { pink: '#ff66a8', violet: '#ab90ff' } as const
+/**
+ * Badges on a picture (media-tile index, length, "shared" chip, hover buttons; preview panel numbers): a black scrim at
+ * `scrimAlpha` (the shared `--scrim`, ui/tokens.css) with light ink (`--on-scrim`), the same in every theme
+ * (FIX-UIREVIEW-QA-all-themes-sweep-now).
+ */
+export const ON_SCRIM = { ink: '#ffffff', scrimAlpha: 0.65 } as const
+/** Opacity of an idle ("off") level-meter segment (`--meter-off`). Light raised so idle segments stay >= 1.5:1 on the transport. */
+export const METER_OFF_OPACITY: Readonly<Record<ResolvedTheme, number>> = { dark: 0.22, light: 0.5 }
+export const brandText = (skin: ThemeSkin): { pink: string; violet: string } => (skin === 'gray' ? BRAND_TEXT_GRAY : BRAND_TEXT[skinBase(skin)])
+
+/**
+ * Per-theme accent replacements (QA-all-themes-sweep-now): the Gray theme's panels are lighter than the other dark themes,
+ * so the dark Purple, Blue and Pink fills fell under 3:1 there. `styles.css` holds the same values
+ * (`:root[data-skin='gray'][data-accent=...]`); `test/themeContrast.test.ts` checks both.
+ */
+export const SKIN_ACCENT_OVERRIDES: Readonly<Partial<Record<ThemeSkin, Partial<Record<AccentName, AccentColors>>>>> = {
+  gray: {
+    purple: { accent: '#9479ff', accent2: '#b8a5ff', fg: '#000000' },
+    blue: { accent: '#4f8ff7', accent2: '#80b2ff', fg: '#10131a' },
+    pink: { accent: '#ee57a1', accent2: '#f59cc7', fg: '#10131a' }
+  }
+}
+
+/** The accent colours a named accent shows on a concrete theme. */
+export const skinAccentColors = (skin: ThemeSkin, accent: AccentName): AccentColors => SKIN_ACCENT_OVERRIDES[skin]?.[accent] ?? ACCENT_COLORS[skinBase(skin)][accent]
 
 const HEX = /^#[0-9a-fA-F]{6}$/
 

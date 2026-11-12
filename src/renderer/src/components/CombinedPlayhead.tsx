@@ -1,6 +1,6 @@
 import React, { useRef } from 'react'
 import { Playhead, usePlayheadScrub } from '../ui'
-import { useCombinedAxis } from '../store/combinedAxis'
+import { combinedTimeAxis, useCombinedAxis } from '../store/combinedAxis'
 import { combinedLinkDuration, combinedLinkFps, scrubCombined, useCombinedPlayheadSeconds } from '../store/combinedPlayheadLink'
 import { useTimelineView } from '../store/timelineView'
 import { combinedLabelW } from '../../../shared/timelineView'
@@ -11,14 +11,15 @@ import { combinedLabelW } from '../../../shared/timelineView'
  * lines up with the video clips and the music clips. Scrubbing it moves the video and the music (combinedPlayheadLink).
  */
 export function CombinedPlayhead(): React.JSX.Element | null {
-  const axis = useCombinedAxis()
+  const state = useCombinedAxis()
+  // B2: read through the framework TimeAxis contract (same store and numbers: toPx(t) = t·pps − scrollX).
+  const axis = combinedTimeAxis(state)
   const t = useCombinedPlayheadSeconds()
   const labelW = combinedLabelW(useTimelineView().labelW)
   const frame = useRef<HTMLDivElement>(null)
-  const pps = axis.pps ?? 0
   const scrub = usePlayheadScrub({
     trackRef: frame,
-    pps: pps || 1,
+    pps: axis.pps || 1,
     duration: combinedLinkDuration(),
     bpm: 120,
     scrollLeft: axis.scrollX - labelW,
@@ -26,8 +27,8 @@ export function CombinedPlayhead(): React.JSX.Element | null {
     onSeek: scrubCombined,
     getTime: () => t
   })
-  if (!axis.active || axis.pps === null) return null
-  const x = labelW + t * pps - axis.scrollX
+  if (!state.active || state.pps === null) return null
+  const x = labelW + axis.toPx(t)
   const visible = x >= labelW - 1
   return (
     <div ref={frame} className="combined-ph-frame" aria-hidden={false}>

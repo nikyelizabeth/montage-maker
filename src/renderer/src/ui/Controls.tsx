@@ -4,6 +4,7 @@ import { commandById } from '../../../shared/commands'
 import { runCommand } from '../store/commands'
 import { usePopoverPlace } from '../components/usePopoverPlace'
 import { rovingIndex, stepValue, tipText } from './keys'
+import { useMenuDismiss } from './useMenuDismiss'
 
 const FINE = 0.1
 
@@ -285,19 +286,11 @@ export function Menu({
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLDivElement>(open)
-  useEffect(() => {
-    if (!open) return
-    const away = (e: MouseEvent): void => {
-      const t = e.target as Node
-      if (!ref.current?.contains(t) && !btn.current?.contains(t)) setOpen(false)
-    }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [open, ref])
   const close = (): void => {
     setOpen(false)
     btn.current?.focus()
   }
+  const { surfaceProps } = useMenuDismiss({ open, onClose: () => close(), refs: [ref, btn] })
   return (
     <span ref={anchor} className="ui-tooltip-anchor">
       <button
@@ -316,7 +309,7 @@ export function Menu({
         {trigger}
       </button>
       {open ? (
-        <div ref={ref} className="ui-popover" style={style}>
+        <div ref={ref} className="ui-popover" style={style} {...surfaceProps}>
           <MenuList entries={entries} label={label} onClose={close} />
         </div>
       ) : null}
@@ -355,17 +348,11 @@ export function SplitButton({
 /** Context menu at a point (right-click / Menu key). Clamped into the window by placing a zero-size anchor. */
 export function ContextMenu({ at, entries, label, onClose }: { at: { x: number; y: number }; entries: MenuEntry[]; label: string; onClose: () => void }): React.JSX.Element {
   const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLDivElement>(true)
-  useEffect(() => {
-    const away = (e: MouseEvent): void => {
-      if (!ref.current?.contains(e.target as Node)) onClose()
-    }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [onClose, ref])
+  const { surfaceProps } = useMenuDismiss({ open: true, onClose: () => onClose(), refs: [ref] })
   return (
     <>
       <span ref={anchor} className="ui-ctx-anchor" style={{ position: 'fixed', left: at.x, top: at.y, width: 0, height: 0 }} />
-      <div ref={ref} className="ui-popover" style={style} onContextMenu={(e) => e.preventDefault()}>
+      <div ref={ref} className="ui-popover" style={style} onContextMenu={(e) => e.preventDefault()} {...surfaceProps}>
         <MenuList entries={entries} label={label} onClose={onClose} />
       </div>
     </>
@@ -394,15 +381,11 @@ export function overflowEntries(hidden: ToolbarItem[], openPopover: (id: string)
 function ToolbarPopoverButton({ item, open, setOpen, tb, tabIndex }: { item: ToolbarItem; open: boolean; setOpen: (o: boolean) => void; tb: boolean; tabIndex?: number }): React.JSX.Element {
   const btn = useRef<HTMLButtonElement>(null)
   const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLDivElement>(open)
-  useEffect(() => {
-    if (!open) return
-    const away = (e: MouseEvent): void => {
-      const t = e.target as Node
-      if (!ref.current?.contains(t) && !btn.current?.contains(t)) setOpen(false)
-    }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
-  }, [open, ref, setOpen])
+  const close = (): void => {
+    setOpen(false)
+    btn.current?.focus()
+  }
+  const { surfaceProps } = useMenuDismiss({ open, onClose: () => close(), refs: [ref, btn] })
   return (
     <span ref={anchor} className="ui-tooltip-anchor">
       {tb ? (
@@ -422,20 +405,7 @@ function ToolbarPopoverButton({ item, open, setOpen, tb, tabIndex }: { item: Too
         </button>
       ) : null}
       {open ? (
-        <div
-          ref={ref}
-          className="ui-popover"
-          style={style}
-          role="dialog"
-          aria-label={toolbarLabel(item)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.stopPropagation()
-              setOpen(false)
-              btn.current?.focus()
-            }
-          }}
-        >
+        <div ref={ref} className="ui-popover" style={style} role="dialog" aria-label={toolbarLabel(item)} {...surfaceProps}>
           {item.popover?.(() => setOpen(false))}
         </div>
       ) : null}
@@ -457,7 +427,18 @@ export function toolbarLabel(it: ToolbarItem): string {
  * Toolbar (role=toolbar, one tab stop, arrows move). Items that do not fit move to a "More" menu, so nothing is lost on narrow windows.
  * An item runs `run`, or the shared command `commandId` (so it also shows in Ctrl K with its shortcut).
  */
-export function Toolbar({ label, items, orientation = 'horizontal' }: { label: string; items: ToolbarItem[]; orientation?: 'horizontal' | 'vertical' }): React.JSX.Element {
+export function Toolbar({
+  label,
+  items,
+  orientation = 'horizontal',
+  pressedLook
+}: {
+  label: string
+  items: ToolbarItem[]
+  orientation?: 'horizontal' | 'vertical'
+  /** Pressed items (`pressed: true`) show the selected background, e.g. buttons that open/close a box. */
+  pressedLook?: boolean
+}): React.JSX.Element {
   const bar = useRef<HTMLDivElement>(null)
   const widths = useRef<number[]>([])
   const [visible, setVisible] = useState(items.length)
@@ -490,7 +471,7 @@ export function Toolbar({ label, items, orientation = 'horizontal' }: { label: s
       role="toolbar"
       aria-label={label}
       aria-orientation={orientation}
-      className={`ui-toolbar${vertical ? ' is-vertical' : ''}`}
+      className={`ui-toolbar${vertical ? ' is-vertical' : ''}${pressedLook ? ' has-pressed-look' : ''}`}
       onKeyDown={(e) => {
         if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return
         e.preventDefault()

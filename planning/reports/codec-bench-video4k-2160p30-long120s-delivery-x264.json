@@ -1,0 +1,33 @@
+{
+  "meta": {
+    "generated": "2026-11-11T12:22:26.159Z",
+    "set": "video4k",
+    "size": "3840x2160",
+    "fps": 30,
+    "seconds": 120,
+    "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "threads": 20,
+    "source": "lavfi testsrc2 + temporal noise (alls=6), FFV1 reference",
+    "mode": "direct lavfi source"
+  },
+  "results": [
+    {
+      "label": "source only (testsrc2 + noise, no encoder)",
+      "ok": true,
+      "encodeMs": 32932,
+      "encodeFps": 109.3,
+      "realtimeX": 3.64
+    },
+    {
+      "label": "H.264 libx264 crf18 medium (current CPU default family)",
+      "ok": true,
+      "encodeMs": 376448,
+      "encodeFps": 9.6,
+      "realtimeX": 0.32,
+      "bytes": 5215171845,
+      "mbps": 347.68,
+      "decodeFps": 107.9
+    }
+  ]
+}

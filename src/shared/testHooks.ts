@@ -6,6 +6,20 @@ export function testHooksOn(env: Record<string, string | undefined>, isPackaged:
   return !isPackaged && env['MM_TEST_HOOKS'] === '1' && !!env['MONTAGE_USER_DATA']
 }
 
+/** How test-launched windows interact with the owner's desktop (PROC-ui-tests-background-windows). Null outside test hooks. */
+export type TestWindowMode = 'background' | 'foreground' | 'hidden'
+
+/**
+ * MM_TEST_WINDOW_MODE: background (default under test hooks) | foreground | hidden.
+ * Packaged builds and runs without MM_TEST_HOOKS never honour it.
+ */
+export function testWindowMode(env: Record<string, string | undefined>, isPackaged: boolean): TestWindowMode | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const raw = (env['MM_TEST_WINDOW_MODE'] ?? 'background').trim().toLowerCase()
+  if (raw === 'foreground' || raw === 'hidden' || raw === 'background') return raw
+  return 'background'
+}
+
 /**
  * Dev override for the `musicStudio` flag (DAW-B6): on only where `testHooksOn` AND MM_FLAG_MUSIC_STUDIO=1. A packaged build never
  * honours it, so the shipped default (off) cannot be changed from outside.
@@ -14,11 +28,24 @@ export function devMusicStudioFlag(env: Record<string, string | undefined>, isPa
   return testHooksOn(env, isPackaged) && env['MM_FLAG_MUSIC_STUDIO'] === '1'
 }
 
+/** Test-only: MM_TEST_NO_AUDIO_SERVICE=1 makes the music audio service report "engine stopped" without spawning (qa:ui rows independent of the machine's engine). Same conditions as every hook. */
+export function testNoAudioService(env: Record<string, string | undefined>, isPackaged: boolean): boolean {
+  return testHooksOn(env, isPackaged) && env['MM_TEST_NO_AUDIO_SERVICE'] === '1'
+}
+
 /** Test-only counterpart for the "Add audio" file dialog: MM_TEST_PICK_AUDIO holds audio paths separated by `|` (same conditions). */
 export function testPickAudio(env: Record<string, string | undefined>, isPackaged: boolean): string[] | null {
   if (!testHooksOn(env, isPackaged)) return null
   const p = env['MM_TEST_PICK_AUDIO']
   const files = p ? p.split('|').filter((f) => /\.(wav|mp3|flac|ogg|m4a|aac)$/i.test(f)) : []
+  return files.length ? files : null
+}
+
+/** Test-only counterpart for the "Import files" (photos, GIFs, videos) dialog: MM_TEST_PICK_MEDIA holds paths separated by `|` (same conditions). */
+export function testPickMedia(env: Record<string, string | undefined>, isPackaged: boolean): string[] | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const p = env['MM_TEST_PICK_MEDIA']
+  const files = p ? p.split('|').filter((f) => /\.(mp4|mov|mkv|webm|avi|m4v|mxf|gif|png|jpe?g|webp|jp2|j2k|j2c)$/i.test(f)) : []
   return files.length ? files : null
 }
 
@@ -63,6 +90,13 @@ export function testCrashTarget(env: Record<string, string | undefined>, isPacka
   if (!testHooksOn(env, isPackaged)) return null
   const t = env['MM_TEST_CRASH']
   return t === 'main' || t === 'renderer' ? t : null
+}
+
+/** Test-only (PQ-6b): answers the "Save feedback / diagnostics report" dialog with MM_TEST_BUNDLE_PATH (a *.zip path). Same conditions as every hook. */
+export function testBundleSavePath(env: Record<string, string | undefined>, isPackaged: boolean): string | null {
+  if (!testHooksOn(env, isPackaged)) return null
+  const p = env['MM_TEST_BUNDLE_PATH']
+  return p && /\.zip$/i.test(p) ? p : null
 }
 
 /**

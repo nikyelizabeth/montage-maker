@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { nextStripLevel, resetStripLevel, sanitizeTrackMeters, SILENT_LEVEL, type StripLevel } from '../../../shared/trackMeters'
+import { onAudioMeters } from './viewUi'
 
 /**
  * MX-1: live per-track levels for the mixer strips. One subscription to the audio service's meter reports (about 10 per second)
@@ -21,7 +22,8 @@ function ingest(m: unknown): void {
 
 function subscribe(cb: () => void): () => void {
   listeners.add(cb)
-  if (!off) off = window.api.audio.onMeters(ingest)
+  // DAW-CARRY-5c: in a Music mixer pop-out the editor relays the reports (`viewUi.onAudioMeters`); the editor reads its own.
+  if (!off) off = onAudioMeters(ingest)
   return () => {
     listeners.delete(cb)
     if (listeners.size === 0 && off) {

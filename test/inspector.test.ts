@@ -6,13 +6,17 @@ import {
   pickTab,
   BUILTIN_CATEGORIES,
   createInspectorRegistry,
+  displayPropertiesMode,
   kindOfSelection,
   noteRecent,
   normalizeInspector,
   pickCategory,
   pickKind,
+  preferredPropertiesMode,
   resetInspectorView,
   searchEntries,
+  selectionHeaderLabel,
+  setPreferredPropertiesMode,
   MOVED_TO_EXPORT,
   SECTION_KEYWORDS,
   togglePin
@@ -202,13 +206,14 @@ test('pins toggle and keep order', () => {
 
 test('view state is read defensively and round-trips', () => {
   assert.deepEqual(normalizeInspector(undefined), { open: {}, pins: [], search: '', scroll: {} })
-  const bad = normalizeInspector({ open: { a: true, b: 'x', '': true }, pins: ['p', 'p', 7, 'q'], category: 5, search: 'x'.repeat(500), scroll: { a: -1, b: 40.4, c: 'z' } })
+  const bad = normalizeInspector({ open: { a: true, b: 'x', '': true }, pins: ['p', 'p', 7, 'q'], category: 5, search: 'x'.repeat(500), scroll: { a: -1, b: 40.4, c: 'z' }, modeByStudio: { video: 'nope', music: 'montage', combined: 'selection' } })
   assert.deepEqual(bad.open, { a: true })
   assert.deepEqual(bad.pins, ['p', 'q'])
   assert.equal(bad.category, undefined)
   assert.equal(bad.search.length, 120)
   assert.deepEqual(bad.scroll, { b: 40 })
-  const saved = { open: { layout: false }, pins: ['sound'], category: 'audio', search: 'vol', scroll: { audio: 120 } }
+  assert.deepEqual(bad.modeByStudio, { combined: 'selection' })
+  const saved = { open: { layout: false }, pins: ['sound'], category: 'audio', search: 'vol', scroll: { audio: 120 }, modeByStudio: { video: 'selection' as const } }
   assert.deepEqual(normalizeInspector(saved), saved)
   assert.deepEqual(normalizeInspector(normalizeInspector(saved)), saved)
 })
@@ -222,4 +227,23 @@ test('category choice and reset', () => {
   assert.equal(pickCategory('general', ['general', 'effects'], 'clip'), 'general')
   assert.equal(pickCategory(undefined, ['general', 'effects'], 'none'), 'general')
   assert.deepEqual(resetInspectorView(), { open: {}, pins: [], search: '', scroll: {} })
+})
+
+test('Montage | Selection mode: preferred per studio, auto-select, empty does not force', () => {
+  const base = normalizeInspector(undefined)
+  assert.equal(preferredPropertiesMode(base, 'video'), 'montage')
+  const videoSel = setPreferredPropertiesMode(base, 'video', 'selection')
+  assert.equal(preferredPropertiesMode(videoSel, 'video'), 'selection')
+  assert.equal(preferredPropertiesMode(videoSel, 'combined'), 'montage')
+  const both = setPreferredPropertiesMode(videoSel, 'combined', 'montage')
+  assert.deepEqual(both.modeByStudio, { video: 'selection', combined: 'montage' })
+  // Selecting something auto-forces Selection; deselect restores preferred.
+  assert.equal(displayPropertiesMode('montage', true, true), 'selection')
+  assert.equal(displayPropertiesMode('montage', true, false), 'montage')
+  assert.equal(displayPropertiesMode('selection', false, false), 'selection')
+  assert.equal(displayPropertiesMode('montage', false, false), 'montage')
+  assert.equal(selectionHeaderLabel('clip', 'intro.mp4', 1), 'Clip: intro.mp4')
+  assert.equal(selectionHeaderLabel('clip', 'intro.mp4', 3), '3 clips')
+  assert.equal(selectionHeaderLabel('panel', 'Left', 1), 'Panel: Left')
+  assert.equal(selectionHeaderLabel('background', 'Background 2', 1), 'Background layer: Background 2')
 })

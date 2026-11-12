@@ -7,16 +7,25 @@ export interface MixerView {
   wide: boolean
   hidden: readonly string[]
   collapsed: readonly string[]
-  /** DAW-UI-polish cp2: height in px of every fader and meter (the mixer can take more height). */
+  /** DAW-UI-polish cp2: smallest height in px of every fader and meter. Faders and meters grow to fill the mixer panel's height
+   *  (docked mixer and Mix view); below this height the panel scrolls instead of shrinking them further. */
   faderHeight: number
   /** Strips whose detail rows (style, routing, sends, record input) are folded away; the default is every strip expanded. */
   folded: readonly string[]
 }
 
-export const FADER_HEIGHT_DEFAULT = 140
+export const FADER_HEIGHT_DEFAULT = 90
 export const FADER_HEIGHT_MIN = 90
 export const FADER_HEIGHT_MAX = 360
 export const FADER_HEIGHT_STEP = 30
+
+/** Docked mixer: width in px of the whole strips that fit in `availablePx` (never a sliced strip; at least one strip). */
+export function wholeStripsWidth(availablePx: number, stripPx: number, gapPx: number): number {
+  if (!(stripPx > 0)) return 0
+  const gap = Math.max(0, gapPx)
+  const n = Math.max(1, Math.floor((Math.max(0, availablePx) + gap) / (stripPx + gap)))
+  return n * stripPx + (n - 1) * gap
+}
 
 export const DEFAULT_MIXER_VIEW: MixerView = { wide: true, hidden: [], collapsed: [], faderHeight: FADER_HEIGHT_DEFAULT, folded: [] }
 
@@ -58,6 +67,36 @@ export const showAll = (v: MixerView): MixerView => ({ ...v, hidden: [] })
 export const pruneView = (v: MixerView, existing: readonly string[]): MixerView => {
   const keep = new Set(existing)
   return { ...v, hidden: v.hidden.filter((x) => keep.has(x)), collapsed: v.collapsed.filter((x) => keep.has(x)), folded: v.folded.filter((x) => keep.has(x)) }
+}
+
+const CHIP_LABEL: Record<string, string> = { eq: 'EQ', highpass: 'HP', lowpass: 'LP', compressor: 'Comp', limiter: 'Limit', gate: 'Gate', delay: 'Delay', reverb: 'Reverb' }
+export const CHIP_SLOTS = 3
+export interface InsertChip { label: string; bypass: boolean; more?: number }
+/** Insert slots of a strip card: the real inserts as chips (up to CHIP_SLOTS; the last shows "+n" when more exist), padded with null for empty slots. */
+export function stripChips(t: { inserts?: readonly { type: string; bypass: boolean }[] }): Array<InsertChip | null> {
+  const ins = t.inserts ?? []
+  const out: Array<InsertChip | null> = ins.slice(0, CHIP_SLOTS).map((i) => ({ label: CHIP_LABEL[i.type] ?? i.type, bypass: i.bypass }))
+  if (ins.length > CHIP_SLOTS) out[CHIP_SLOTS - 1] = { label: `+${ins.length - CHIP_SLOTS + 1}`, bypass: false, more: ins.length - CHIP_SLOTS + 1 }
+  while (out.length < CHIP_SLOTS) out.push(null)
+  return out
+}
+export const SEND_BAR_FLOOR_DB = -60
+/** Send bars of a strip card: one per real send, fill 0..1 from the send level in dB (floor -60 dB, top 0 dB). */
+export function sendBars(t: { sends?: readonly { id?: string; to: string; level: number }[] }, nameOf: (id: string) => string): Array<{ key: string; name: string; fill: number }> {
+  return (t.sends ?? []).map((s, i) => ({ key: s.id ?? String(i), name: nameOf(s.to), fill: Math.max(0, Math.min(1, (s.level - SEND_BAR_FLOOR_DB) / -SEND_BAR_FLOOR_DB)) }))
+}
+export const SEND_SLOTS = 2
+export type SendSlot = { key: string; name: string; fill: number } | { key: string; more: number; names: string[] } | null
+/** Send area of a strip card: always SEND_SLOTS rows so every strip in a row has the same height (faders, dB and M/S line up).
+ *  Up to SEND_SLOTS real bars; with more sends the last slot is "+n" naming the folded sends; empty slots are null. */
+export function sendSlots(bars: ReadonlyArray<{ key: string; name: string; fill: number }>): SendSlot[] {
+  const out: SendSlot[] = bars.slice(0, SEND_SLOTS).map((b) => ({ ...b }))
+  if (bars.length > SEND_SLOTS) {
+    const folded = bars.slice(SEND_SLOTS - 1)
+    out[SEND_SLOTS - 1] = { key: 'more', more: folded.length, names: folded.map((b) => b.name) }
+  }
+  while (out.length < SEND_SLOTS) out.push(null)
+  return out
 }
 
 /** Labelled summary rows of one strip (Mixer board): real insert/send data only, "–" when the strip has none. */

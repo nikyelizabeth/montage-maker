@@ -1,0 +1,79 @@
+import type { MidiFileOutcome } from './midiFiles'
+import { getState } from './project'
+
+/**
+ * File > Export > Timeline for other editors… and Send timeline to… (FEATURE-timeline-interchange).
+ * Main shows the save dialog, picks OTIO / FCP 7 XML / EDL from the chosen extension and writes the
+ * file; this lists what the format doesn't carry so nothing is dropped silently. `null` = cancelled.
+ */
+type Reply = {
+  ok?: boolean
+  cancelled?: boolean
+  error?: string
+  file?: string
+  notTranslated?: string[]
+  offline?: { protected: number; missing: number; removed: number }
+  tracks?: { video: number; audio: number }
+  app?: string
+  importHint?: string
+}
+
+export interface TimelineApp {
+  id: string
+  name: string
+  /** The timeline format written for this editor (`interchange:apps`). */
+  format?: 'otio' | 'fcpxml' | 'edl'
+  importHint?: string
+}
+
+const FORMAT_LABEL: Record<NonNullable<TimelineApp['format']>, string> = { otio: 'OTIO file', fcpxml: 'FCP 7 XML file', edl: 'EDL file' }
+
+/** Secondary line of a Send to row: what picking it writes and that it starts the editor. */
+export function timelineAppDetail(app: TimelineApp): string {
+  const file = app.format ? FORMAT_LABEL[app.format] : 'Timeline file'
+  return `${file} · starts ${app.name}`
+}
+
+/** Shown in Send to when neither supported editor is installed. */
+export const NO_TIMELINE_APPS_TEXT =
+  'No supported editor was found (DaVinci Resolve or Adobe Premiere Pro). Use File › Export › Timeline for other editors… to save a file for any editor.'
+
+const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
+
+function current(): { project: ReturnType<typeof getState>['project']; protectedBy: string | null; name: string } {
+  const { project, protection, filePath } = getState()
+  const name = (filePath ?? '').split(/[\\/]/).pop()?.replace(/\.[^.]+$/, '') || 'Montage'
+  return { project, protectedBy: protection?.id ?? null, name }
+}
+
+function outcome(r: Reply | undefined): MidiFileOutcome | null {
+  if (r?.cancelled) return null
+  if (!r?.ok) return { ok: false, message: r?.error ?? "The timeline couldn't be saved.", warnings: [] }
+  const warnings = [...(r.notTranslated ?? [])]
+  const off = r.offline
+  if (off?.protected) warnings.push(`${plural(off.protected, 'protected clip')} left out (protected files are never named outside the app)`)
+  if (off?.missing) warnings.push(`${plural(off.missing, 'clip')} with a missing file (relink it in the other editor)`)
+  if (off?.removed) warnings.push(`${plural(off.removed, 'clip')} whose file was removed from the project`)
+  const file = (r.file ?? '').split(/[\\/]/).pop()
+  const t = r.tracks
+  const saved = `Saved ${file}${t ? ` (${plural(t.video, 'video track')}, ${plural(t.audio, 'sound track')})` : ''}.`
+  const next = r.app
+    ? ` ${r.app} is starting: choose ${r.importHint ?? 'Import'} there and pick this file (it is shown in Explorer).`
+    : ' Import it in your editor (DaVinci Resolve: File › Import › Timeline…; Premiere Pro: File › Import…). The media files are linked where they are now.'
+  return { ok: true, message: saved + next, warnings }
+}
+
+export async function exportTimelineFile(): Promise<MidiFileOutcome | null> {
+  const c = current()
+  return outcome((await window.api.exportTimeline(c.project, c.protectedBy, c.name)) as Reply | undefined)
+}
+
+export async function timelineApps(): Promise<TimelineApp[]> {
+  const list = (await window.api.timelineApps()) as unknown
+  return Array.isArray(list) ? (list as TimelineApp[]).filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string') : []
+}
+
+export async function sendTimelineTo(appId: string): Promise<MidiFileOutcome | null> {
+  const c = current()
+  return outcome((await window.api.sendTimeline(c.project, c.protectedBy, c.name, appId)) as Reply | undefined)
+}

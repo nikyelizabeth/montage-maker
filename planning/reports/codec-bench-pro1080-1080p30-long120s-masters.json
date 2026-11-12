@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "generated": "2026-11-11T11:58:15.160Z",
+    "set": "pro1080",
+    "size": "1920x1080",
+    "fps": 30,
+    "seconds": 120,
+    "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "threads": 20,
+    "source": "lavfi testsrc2 + temporal noise (alls=6), FFV1 reference",
+    "mode": "direct lavfi source"
+  },
+  "results": [
+    {
+      "label": "source only (testsrc2 + noise, no encoder)",
+      "ok": true,
+      "encodeMs": 10869,
+      "encodeFps": 331.2,
+      "realtimeX": 11.04
+    },
+    {
+      "label": "DNxHR HQX 10-bit 422",
+      "ok": true,
+      "encodeMs": 41277,
+      "encodeFps": 87.2,
+      "realtimeX": 2.91,
+      "bytes": 3303029588,
+      "mbps": 220.2,
+      "decodeFps": 735.2
+    },
+    {
+      "label": "FFV1 v3 422 10-bit slices16 crc (lossless)",
+      "ok": true,
+      "encodeMs": 65217,
+      "encodeFps": 55.2,
+      "realtimeX": 1.84,
+      "bytes": 8621521941,
+      "mbps": 574.77,
+      "decodeFps": 79.6
+    }
+  ]
+}

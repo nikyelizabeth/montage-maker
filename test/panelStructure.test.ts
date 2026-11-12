@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import { applyPatches, produce, type Patch } from 'immer'
 import { generateArrangement } from '../src/shared/montage/generate'
 import type { Layer, TextScript } from '../src/shared/montage/model'
-import { PANEL_HOLDERS, addButtonState, addPanel, addRefusal, describeRemove, insertMap, moveButtonState, moveMap, movePanel, moveRefusal, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel, removeRefusal } from '../src/shared/montage/panelStructure'
+import { ALL_PANELS_OPEN, PANEL_HOLDERS, addButtonState, addPanel, addRefusal, describeRemove, insertMap, moveButtonState, moveMap, movePanel, moveRefusal, panelOpMessage, planRemove, remapIndexList, removeButtonState, removeMap, removePanel, removeRefusal, resetAutoPanelSet } from '../src/shared/montage/panelStructure'
+import { panelRects, parseResolution } from '../src/shared/montage/layouts'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
@@ -117,16 +118,17 @@ test('removePanel: the scene layout loses that rectangle only', () => {
   assert.equal(after.kind === 'custom' ? after.rects.length : -1, 3)
 })
 
-test('refusals: last panel, automatic layouts, missing panel, 64 cap', () => {
+test('refusals: last panel, missing panel, all-open cap; Automatic allows add/remove', () => {
   assert.equal(removeRefusal(project(1), 0), 'A montage needs at least one panel.')
   assert.ok(removeRefusal(project(2), 5))
   const auto = project(2)
   auto.render.autoLayout = { ...DEFAULT_AUTO_LAYOUT, enabled: true }
-  assert.ok(addRefusal(auto))
-  assert.ok(removeRefusal(auto, 0))
+  assert.equal(addRefusal(auto), null)
+  assert.equal(removeRefusal(auto, 0), null)
+  assert.ok(moveRefusal(auto, 0, 1))
   const full = project(2)
   full.render.layout = MAX_PANELS
-  assert.match(addRefusal(full)!, /at most 64/)
+  assert.equal(addRefusal(full), ALL_PANELS_OPEN)
 })
 
 test('button states and result messages', () => {
@@ -138,15 +140,72 @@ test('button states and result messages', () => {
   assert.equal(removeButtonState(project(1), 0).title, 'A montage needs at least one panel.')
   const auto = project(3)
   auto.render.autoLayout = { ...DEFAULT_AUTO_LAYOUT, enabled: true }
-  assert.equal(addButtonState(auto).enabled, false)
-  assert.equal(removeButtonState(auto, 0).enabled, false)
+  assert.equal(addButtonState(auto).enabled, true)
+  assert.match(addButtonState(auto).title, /reflow the automatic layout/)
+  assert.equal(removeButtonState(auto, 0).enabled, true)
   const full = project(2)
   full.render.layout = MAX_PANELS
-  assert.match(addButtonState(full).title, /at most 64/)
+  assert.equal(addButtonState(full).title, ALL_PANELS_OPEN)
   assert.match(panelOpMessage('add', 4), /Added panel 4/)
   const plan = { scenes: 1, clips: 2, texts: 1, overlays: 0, mirrors: 0, assigned: 0 }
   assert.match(panelOpMessage('remove', 0, plan), /and 3 items on it/)
   assert.doesNotMatch(panelOpMessage('remove', 0, { ...plan, clips: 0, texts: 0 }), /items?/)
+})
+
+test('Automatic add: grows panel set, stays Automatic, reflow has no overlaps', () => {
+  const base = project(2)
+  base.render.autoLayout = { ...DEFAULT_AUTO_LAYOUT, enabled: true, maxPanels: 2, minPanels: 1 }
+  base.arrangement = generateArrangement(base)
+  assert.equal(base.render.autoLayout.enabled, true)
+  addPanel(base)
+  assert.equal(base.render.layout, 3)
+  assert.equal(base.render.autoLayout?.enabled, true)
+  assert.ok((base.render.autoLayout?.maxPanels ?? 0) >= 3)
+  assert.ok((base.render.autoLayout?.minPanels ?? 0) >= 3)
+  assert.equal(base.arrangement.edited, false)
+  // settle-equivalent: regenerate with the new panel set
+  base.arrangement = generateArrangement(base)
+  assert.equal(base.render.autoLayout?.enabled, true)
+  const [W, H] = parseResolution(base.render.resolution)
+  for (const s of base.arrangement.scenes) {
+    assert.ok(s.panels.length >= 3, `scene ${s.id} should reflow to ≥3 panels`)
+    const rects = panelRects(s.layout, W, H).slice(0, s.panels.length)
+    assert.ok(rects.length >= 1)
+    for (let i = 0; i < rects.length; i++) {
+      for (let j = i + 1; j < rects.length; j++) {
+        const a = rects[i]
+        const b = rects[j]
+        const ox = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x))
+        const oy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y))
+        assert.equal(ox * oy, 0, `overlap in scene ${s.id}`)
+      }
+    }
+  }
+})
+
+test('Automatic remove: stays Automatic and clears hand-edit so settle can reflow', () => {
+  const base = project(3)
+  base.render.autoLayout = { ...DEFAULT_AUTO_LAYOUT, enabled: true, maxPanels: 4 }
+  base.arrangement = generateArrangement(base)
+  base.arrangement.edited = true
+  removePanel(base, 1)
+  assert.equal(base.render.layout, 2)
+  assert.equal(base.render.autoLayout?.enabled, true)
+  assert.equal(base.arrangement.edited, false)
+  base.arrangement = generateArrangement(base)
+  assert.ok(base.arrangement.scenes.every((s) => s.panels.length >= 1))
+})
+
+test('Automatic Reset layout restores default panel set', () => {
+  const base = project(2)
+  base.render.autoLayout = { ...DEFAULT_AUTO_LAYOUT, enabled: true, minPanels: 2, maxPanels: 8 }
+  base.render.layout = 8
+  resetAutoPanelSet(base)
+  assert.equal(base.render.autoLayout?.enabled, true)
+  assert.equal(base.render.autoLayout?.minPanels, DEFAULT_AUTO_LAYOUT.minPanels)
+  assert.equal(base.render.autoLayout?.maxPanels, DEFAULT_AUTO_LAYOUT.maxPanels)
+  assert.equal(base.render.layout, DEFAULT_AUTO_LAYOUT.maxPanels)
+  assert.equal(base.arrangement.edited, false)
 })
 
 test('addPanel: count, config, custom layouts; scenes untouched', () => {

@@ -4,7 +4,7 @@
  * Design: docs/spec/2026-11-02-d11-background-design.md. Job names never reach the tray, notifications or the countdown
  * unless the app is unlocked, not in a decoy session, and the job and its outputs are plain.
  */
-import { BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, shell, type NativeImage } from 'electron'
+import { app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, powerMonitor, powerSaveBlocker, shell, type NativeImage } from 'electron'
 import { execFile } from 'node:child_process'
 import { BRAND_NAME } from '../shared/brand'
 import {
@@ -27,6 +27,7 @@ import {
 import type { JobSummary } from '../shared/jobs'
 import { isProtectedPath } from '../shared/library'
 import { broadcast, createAppWindow, registry } from './ipcGuard'
+import { testWindowMode } from '../shared/testHooks'
 
 export interface BackgroundDeps {
   editor: () => BrowserWindow | null
@@ -182,6 +183,8 @@ export function restoreApp(progress = false): void {
   const set = hiddenSet
   hiddenSet = []
   hidden = false
+  // Under MM_TEST_WINDOW_MODE=background|hidden, BrowserWindow.show/focus are patched in index.ts; call the same APIs so
+  // packaged/normal runs stay unchanged (prototype patch is a no-op outside test hooks).
   for (const x of set) if (!x.isDestroyed()) x.show()
   if (w && !w.isDestroyed()) {
     if (w.isMinimized()) w.restore()
@@ -400,7 +403,12 @@ function startCountdown(action: FinishAction): void {
       title: BRAND_NAME,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, partition: 'mm-countdown', devTools: false }
     })
-    win.setAlwaysOnTop(true, 'screen-saver')
+    // Test background/hidden: never raise above the owner's window (prototype patch also blocks setAlwaysOnTop).
+    const quiet = (() => {
+      const m = testWindowMode(process.env, app.isPackaged)
+      return m === 'background' || m === 'hidden'
+    })()
+    if (!quiet) win.setAlwaysOnTop(true, 'screen-saver')
     const w = win
     w.webContents.on('will-navigate', (e, url) => {
       e.preventDefault()
@@ -411,7 +419,8 @@ function startCountdown(action: FinishAction): void {
     })
     void w.loadURL(countdownHtml(action, seconds))
     w.once('ready-to-show', () => {
-      if (!w.isDestroyed()) w.showInactive()
+      if (w.isDestroyed() || testWindowMode(process.env, app.isPackaged) === 'hidden') return
+      w.showInactive()
     })
   } catch {
     // No visible countdown, no action.

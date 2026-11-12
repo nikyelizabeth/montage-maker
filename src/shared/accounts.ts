@@ -26,6 +26,9 @@ export function applyAccountPatch(cur: AccountSettings, patch: unknown): Account
   }
 }
 
+/** Window event the Profile Manager fires after it saves account settings, so Home re-reads who may add accounts and whether Guest is on. */
+export const ACCOUNT_SETTINGS_CHANGED = 'mm-account-settings-changed'
+
 export type AddCardKind = 'create' | 'admin'
 
 /** The cards the picker draws besides the profiles. "+ Add account" is always there; its behaviour follows the setting. */
@@ -38,6 +41,12 @@ export type AddAccountMode = 'setup' | 'manager' | 'signup' | 'refused' | 'none'
 export function addAccountMode(f: { role: 'legacy' | 'picker' | 'profile'; guest: boolean; isAdmin: boolean; selfSignup: boolean }): AddAccountMode {
   if (f.guest || f.role === 'picker') return 'none'
   if (f.role === 'legacy') return 'setup'
-  if (f.isAdmin) return 'manager'
-  return f.selfSignup ? 'signup' : 'refused'
+  // Self-signup on: everyone (administrators too) gets the no-password signup form; administrators keep an "Add as administrator" link.
+  if (f.selfSignup) return 'signup'
+  return f.isAdmin ? 'manager' : 'refused'
+}
+
+/** Whether "+ Add profile" is drawn at all: only for an administrator, self-signup, or single-user setup (the owner). */
+export function showsAddProfile(mode: string | null | undefined): boolean {
+  return mode === 'manager' || mode === 'signup' || mode === 'setup'
 }

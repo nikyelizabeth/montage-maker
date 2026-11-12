@@ -14,6 +14,7 @@ import { MAX_MIDI_BATCH } from '../shared/audioMidi'
 import { buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
 import type { MusicSection } from '../shared/music/model'
 import { validWireSampler, type WireInstrumentTrack, type WireSamplerZone } from '../shared/audioProtocol'
+import { dbToGain } from '../shared/montage/audio'
 
 export interface LiveReply { ok: boolean; result?: Record<string, unknown>; error?: string }
 export interface LiveService { request(req: Record<string, unknown>): Promise<LiveReply> }
@@ -36,7 +37,11 @@ export interface SampleLoader {
   load(media: string): Promise<{ ok: true; handle: number } | { ok: false; error: string }>
   unload(handle: number): Promise<void>
 }
-export interface SamplerSources { plan(trackId: string): SamplerPlan | null; loader: SampleLoader }
+/**
+ * DAW-E3b: `plugin(trackId)` true = the track's hosted instrument plugin runs in the service (slot -1): the wire track is
+ * `{ id, track, plugin: true }` (no synth voice, no sampler) and the plugin is the track's source, live and in renders.
+ */
+export interface SamplerSources { plan(trackId: string): SamplerPlan | null; loader: SampleLoader; plugin?(trackId: string): boolean }
 
 /**
  * Streams each distinct sample medium once (shared by live playback and the offline render) and returns the wire tracks with
@@ -46,6 +51,7 @@ export async function attachSamplers(tracks: WireInstrumentTrack[], src: Sampler
   const handles = new Map<string, number>()
   const out: WireInstrumentTrack[] = []
   for (const t of tracks) {
+    if (src.plugin?.(t.id)) { out.push({ id: t.id, track: t.track, plugin: true }); continue } // DAW-E3b hosted instrument
     const plan = src.plan(t.id)
     if (!plan) { out.push(t); continue }
     const zones: WireSamplerZone[] = []
@@ -70,6 +76,23 @@ export async function attachSamplers(tracks: WireInstrumentTrack[], src: Sampler
     out.push({ ...base, sampler })
   }
   return { ok: true, tracks: out }
+}
+
+/**
+ * DAW-D18b: when the only difference between two synced sections is the fader (`gainDb`) or pan of non-folder tracks, the change is
+ * sent as `setTrack` levels instead of a new graph, so a playing instrument host is not retired by a mixer move. Anything else
+ * (structure, clips, MIDI, mute/solo, folder or master levels, sends, inserts) returns null and takes the full sync.
+ */
+export function faderOnlyChanges(prev: MusicSection, next: MusicSection): { track: string; gain: number; pan: number }[] | null {
+  if (prev.tracks.length !== next.tracks.length) return null
+  const strip = (s: MusicSection): string => JSON.stringify({ ...s, tracks: s.tracks.map((t) => (t.type === 'folder' ? t : { ...t, gainDb: 0, pan: 0 })) })
+  if (strip(prev) !== strip(next)) return null
+  const out: { track: string; gain: number; pan: number }[] = []
+  for (let i = 0; i < next.tracks.length; i++) {
+    const a = prev.tracks[i]!, b = next.tracks[i]!
+    if (a.gainDb !== b.gainDb || a.pan !== b.pan) out.push({ track: b.id, gain: dbToGain(b.gainDb), pan: b.pan })
+  }
+  return out
 }
 
 export const hasInstrumentClips =(section: Pick<MusicSection, 'midi'>): boolean => !!section.midi?.clips.length

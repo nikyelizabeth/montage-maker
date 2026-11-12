@@ -287,7 +287,7 @@ function matchPlain(st: SplitStream, enc: EncoderRef, threads: number): EncodeAr
     case 'prores': {
       const profile = PRORES_PROFILES[st.profile ?? ''] ?? 3
       const pix = fmt && /^(yuv422p10le|yuv444p10le|yuva444p10le)$/.test(fmt) ? fmt : profile >= 4 ? 'yuv444p10le' : 'yuv422p10le'
-      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(profile), '-vendor', 'apl0', '-pix_fmt', pix, '-threads', t], label: 'CPU (ProRes)' }
+      return { pre: [], filterSuffix: '', codec: ['-c:v', 'prores_ks', '-profile:v', String(profile), '-pix_fmt', pix, '-threads', t], label: 'CPU (Edit master)' }
     }
     case 'mpeg4':
       return { pre: [], filterSuffix: '', codec: ['-c:v', 'mpeg4', '-q:v', '2', '-threads', t], label: 'CPU (MPEG-4)' }

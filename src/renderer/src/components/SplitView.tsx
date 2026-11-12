@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Playhead, SegmentedControl } from '../ui'
 import { AUDIO_CODECS, audioPresets, cleanAudio, presetOfAudio, type AudioContainer } from '../../../shared/audioQuality'
 import { SPACE_LABELS } from '../../../shared/estimate'
-import { EXPORT_FORMATS } from '../../../shared/exportFormats'
+import { offeredExportFormats } from '../../../shared/exportFormats'
 import {
   AUDIO_OUTPUTS,
   baseName,
@@ -605,7 +605,7 @@ export function SplitView({
             </option>
             {video && (
               <optgroup label="Video, re-encoded">
-                {EXPORT_FORMATS.map((f) => (
+                {offeredExportFormats().map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.label}
                   </option>

@@ -7,8 +7,9 @@ import { FFMPEG, FFPROBE, runCapture } from './ffmpeg'
 import { readAppJson, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
 import { CPU_ENCODER, type CodecTest, type EncoderRef, type GpuInfo, type GpuVendor, type HardwareInfo } from '../shared/perf'
-import { codecEncoders, EXPORT_FORMATS, formatTestId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
-import { audioOut, containerArgs, formatEncodeArgs, PROBE_NAMES, qsvDeviceArgs } from './encoders'
+import { codecEncoders, EXPORT_FORMATS, formatTestId, resolveBuildProfile, type BuildProfileId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
+import { audioOut, av1CpuOrder, containerArgs, formatEncodeArgs, getAv1CpuEncoder, pickAv1CpuEncoder, PROBE_NAMES, qsvDeviceArgs, setAv1CpuEncoder } from './encoders'
+import { parseEncoderList } from '../shared/codecBackends'
 import { defaultAudio, MIX_SOURCE, probeCodec } from '../shared/audioQuality'
 
 /**
@@ -370,7 +371,7 @@ async function runTests(gpus: GpuInfo[], gpuQueryFailed: boolean, fake: Set<stri
 // ---------- export format tests ----------
 
 /** Bump when the format test encodes change, so cached results are redone. */
-const FORMAT_TESTS_VERSION = 1
+const FORMAT_TESTS_VERSION = 2
 let formatTesting: Promise<void> | null = null
 
 /** Encodes 1 s of picture and sound in one format with one encoder and checks what came out. */
@@ -417,7 +418,21 @@ async function runFormatTests(tests: CodecTest[]): Promise<FormatTest[]> {
             : tests.filter((t) => t.role === 'encode' && t.kind === kind && t.ok).map((t) => ({ kind, testId: t.id, device: t.device, gpuName: null }))
         for (const e of refs) {
           tried++
-          const r = await formatTest(dir, f, e)
+          let r = await formatTest(dir, f, e)
+          if (!r.ok && f.video === 'av1' && kind === 'x264') {
+            // The preferred CPU AV1 encoder failed: try the next ones the registry lists (and the build contains),
+            // and keep the first choice if none works.
+            const first = getAv1CpuEncoder()
+            for (const alt of av1CpuOrder().filter((n) => n !== first && (!presentEncoders || presentEncoders.has(n)))) {
+              setAv1CpuEncoder(alt)
+              const a = await formatTest(dir, f, e)
+              if (a.ok) {
+                r = a
+                break
+              }
+              setAv1CpuEncoder(first)
+            }
+          }
           out.push({ id: formatTestId(f.id, e.testId), format: f.id, encoder: kind, testId: e.testId, device: e.device, ...r })
           update({ formatTests: [...out] })
         }
@@ -433,19 +448,43 @@ async function runFormatTests(tests: CodecTest[]): Promise<FormatTest[]> {
   return out
 }
 
+// ---------- encoder list of the running FFmpeg (backend probe) ----------
+
+/** Encoders inside the running FFmpeg (`ffmpeg -encoders`); null until probed or when the probe failed. */
+let presentEncoders: Set<string> | null = null
+
+/** The running FFmpeg's encoder names, for `resolveBackend({ present })`. null = not probed (trust the profile). */
+export const ffmpegEncoders = (): ReadonlySet<string> | null => presentEncoders
+
+/** Sets the encoder list (probe or cache) and picks the CPU AV1 encoder the build really contains. */
+export function applyEncoderList(list: readonly string[] | null | undefined): void {
+  presentEncoders = list?.length ? new Set(list) : null
+  const av1 = pickAv1CpuEncoder(presentEncoders)
+  if (av1) setAv1CpuEncoder(av1)
+}
+
+async function probeEncoders(): Promise<string[] | null> {
+  const r = await run(FFMPEG, ['-hide_banner', '-encoders'], 10_000)
+  const list = r.code === 0 ? parseEncoderList(r.stdout) : []
+  return list.length ? list : null
+}
+
 /** Runs (or reuses) the export format tests once the encoder tests are known. */
 function startFormatTests(key: string, cached: CacheFile | null, force: boolean): void {
   if (!force && cached?.key === key && cached.formats?.version === FORMAT_TESTS_VERSION) {
+    applyEncoderList(cached.formats.encoders)
     update({ formatTests: cached.formats.tests, formatsTesting: false })
     return
   }
   const tests = info.tests
   formatTesting = (async () => {
     update({ formatTests: [], formatsTesting: true })
+    const encoders = await probeEncoders().catch(() => null)
+    applyEncoderList(encoders)
     const formats = await runFormatTests(tests)
     update({ formatsTesting: false })
     const base: CacheFile = (pendingSave as CacheFile | null) ?? cached ?? { key, testedAt: info.testedAt ?? Date.now(), tests }
-    pendingSave = { ...base, key, formats: { version: FORMAT_TESTS_VERSION, tests: formats } } satisfies CacheFile
+    pendingSave = { ...base, key, formats: { version: FORMAT_TESTS_VERSION, tests: formats, ...(encoders ? { encoders } : {}) } } satisfies CacheFile
     await flushHardwareCache()
   })()
     .catch(() => update({ formatsTesting: false }))
@@ -467,7 +506,19 @@ interface CacheFile {
   key: string
   testedAt: number
   tests: CodecTest[]
-  formats?: { version: number; tests: FormatTest[] }
+  /** `encoders`: the FFmpeg encoder list probed with the format tests (absent in older caches). */
+  formats?: { version: number; tests: FormatTest[]; encoders?: string[] }
+}
+
+/**
+ * Cache key of the capability tests. A public-safe build adds its profile, so it never reuses a private build's encoder
+ * list or format results from the same user data (same FFmpeg version string, different encoders). The private key is
+ * exactly the one used before profiles existed (no forced re-test).
+ */
+export function hardwareCacheKey(ffmpegVersion: string, fake: string[], gpus: GpuInfo[], profile: BuildProfileId): string {
+  const parts: unknown[] = [ffmpegVersion, [...fake].sort(), gpus.map((g) => [g.name, g.vendorId, g.deviceId, g.driverVersion, g.status])]
+  if (profile !== 'private') parts.push(profile)
+  return createHash('sha1').update(JSON.stringify(parts)).digest('hex')
 }
 
 /** Detects hardware and runs (or reuses) capability tests. `force` re-tests even when nothing changed. */
@@ -502,9 +553,7 @@ export function detectHardware(force = false): Promise<void> {
     const nvidiaSmi = gpus.some((g) => g.vendor === 'nvidia') ? await hasNvidiaSmi() : false
     update({ ffmpegVersion, gpus, gpuQueryError: error, nvidiaSmi, testMode: fake.size ? `Simulated hardware for testing: ${[...fake].join(', ')}` : undefined })
 
-    const key = createHash('sha1')
-      .update(JSON.stringify([ffmpegVersion, [...fake].sort(), gpus.map((g) => [g.name, g.vendorId, g.deviceId, g.driverVersion, g.status])]))
-      .digest('hex')
+    const key = hardwareCacheKey(ffmpegVersion, [...fake], gpus, resolveBuildProfile())
     const cached = force ? null : await readAppJson<CacheFile>('hwcache').catch(() => null)
     if (cached && cached.key === key && Array.isArray(cached.tests)) {
       update({ tests: cached.tests, testedAt: cached.testedAt, fromCache: true, state: 'ready' })

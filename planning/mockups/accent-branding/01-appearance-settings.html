@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Mockup — Appearance: match logo to accent</title>
+  <link rel="stylesheet" href="mockup.css" />
+</head>
+<body>
+  <h1>Appearance — Match logo and AI button to accent</h1>
+  <p class="lead">Settings → Appearance. Live preview bar updates when the accent or the match option changes. Login/sign-in is never tinted (see note).</p>
+
+  <div class="board" id="app">
+    <div class="preview-bar" id="studioBar" aria-label="In-app studio bar preview">
+      <div id="lockupHost"></div>
+      <button type="button" class="ai-btn" aria-label="AI"><span class="ai-btn-text">AI</span></button>
+    </div>
+
+    <h2>Accent colour</h2>
+    <div class="row" id="accents" role="listbox" aria-label="Accent colour"></div>
+    <div class="row" style="margin-top:8px">
+      <label class="field">Your own colour
+        <input type="color" id="custom" value="#14b8a6" />
+      </label>
+      <button type="button" class="btn" id="useCustom">Use custom</button>
+      <span class="tag" id="accentMode">Preset</span>
+    </div>
+
+    <h2>Brand tint</h2>
+    <label class="field">
+      <input type="checkbox" id="match" />
+      Match logo and AI button to accent
+    </label>
+    <div class="row" style="margin-top:8px">
+      <button type="button" class="btn" id="brandColours">Brand colours</button>
+      <span class="note" id="status">Option OFF for presets by default. ON when a custom accent is applied.</span>
+    </div>
+
+    <div class="spec-panel">
+      <strong>SPEC notes (not built into product UI):</strong>
+      Shapes never change — tint only. Exports, splash/installer, window/taskbar icon, and the login/sign-in screen always keep the default brand gradient
+      (<code>#FF4F9A</code> → <code>#9B7BFF</code>). “Brand colours” is always one click away.
+    </div>
+  </div>
+
+  <div class="board theme-light" id="loginDemo" style="--brand-a:#ff4f9a;--brand-b:#9b7bff">
+    <h2>Login / sign-in (always default brand)</h2>
+    <p class="note">Changing the in-app accent above must not recolor this surface.</p>
+    <div class="preview-bar" style="justify-content:center">
+      <div id="loginLockup"></div>
+    </div>
+  </div>
+
+  <script src="derive.js"></script>
+  <script>
+    const M = AccentBrandMock
+    const presets = [
+      { id: 'mirage', hex: '#ff4f9a', label: 'Mirage pink' },
+      { id: 'blue', hex: '#3b82f6', label: 'Blue' },
+      { id: 'teal', hex: '#14b8a6', label: 'Teal' },
+      { id: 'orange', hex: '#f97316', label: 'Orange' },
+      { id: 'purple', hex: '#6a4ae8', label: 'Purple' },
+      { id: 'graphite', hex: '#8a93a6', label: 'Graphite' }
+    ]
+    const state = { accent: '#ff4f9a', custom: false, match: false }
+
+    const accents = document.getElementById('accents')
+    presets.forEach((p) => {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'swatch'
+      b.title = p.label
+      b.style.background = p.hex
+      b.setAttribute('role', 'option')
+      b.setAttribute('aria-checked', p.id === 'mirage' ? 'true' : 'false')
+      b.addEventListener('click', () => {
+        state.accent = p.hex
+        state.custom = false
+        state.match = false
+        document.getElementById('match').checked = false
+        accents.querySelectorAll('.swatch').forEach((s) => s.setAttribute('aria-checked', 'false'))
+        b.setAttribute('aria-checked', 'true')
+        render()
+      })
+      accents.appendChild(b)
+    })
+
+    document.getElementById('lockupHost').innerHTML = M.lockupHtml(28)
+    document.getElementById('loginLockup').innerHTML = M.lockupHtml(36)
+
+    function render() {
+      document.getElementById('accentMode').textContent = state.custom ? 'Custom' : 'Preset'
+      document.documentElement.style.setProperty('--accent', state.accent)
+      const host = document.getElementById('studioBar')
+      if (!state.match) {
+        M.applyBrand(host, { a: M.BRAND_A, b: M.BRAND_B })
+        document.getElementById('status').textContent = 'Using brand colours. Toggle the option or pick a custom accent (defaults ON).'
+        return
+      }
+      const d = M.deriveBrandGradient(state.accent, { surface: '#1a1d28' })
+      M.applyBrand(host, d)
+      document.getElementById('status').textContent = d.reason + ` → ${d.a} / ${d.b} (${d.mode})`
+    }
+
+    document.getElementById('match').addEventListener('change', (e) => {
+      state.match = e.target.checked
+      render()
+    })
+    document.getElementById('brandColours').addEventListener('click', () => {
+      state.match = false
+      document.getElementById('match').checked = false
+      render()
+    })
+    document.getElementById('useCustom').addEventListener('click', () => {
+      state.accent = document.getElementById('custom').value
+      state.custom = true
+      state.match = true
+      document.getElementById('match').checked = true
+      accents.querySelectorAll('.swatch').forEach((s) => s.setAttribute('aria-checked', 'false'))
+      render()
+    })
+    render()
+  </script>
+</body>
+</html>

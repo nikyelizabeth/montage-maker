@@ -6,7 +6,6 @@ import { waveformColumns } from '../../../../shared/music/waveform'
 import { readEnvelope, type EnvPoint } from '../../../../shared/music/clipEnvelope'
 import { envelopeLine, pointToPixel, xToSample, yToDb } from './envelopeView'
 import { addPoint, createEnvelope, deletePoint, envelopeOk, movePoint } from './envelopeEdit'
-import { LevelMeter } from './Strip'
 import { Button } from '../../ui/Button'
 import { Select, TextField } from '../../ui/Fields'
 
@@ -18,11 +17,17 @@ import { Select, TextField } from '../../ui/Fields'
  */
 type Peaks = { blockFrames: number; data: Int16Array }
 const peakCache = new Map<string, Promise<Peaks | null>>()
+/** DAW-CARRY-5b: sources kept in memory (editor and Arrangement pop-out); the least recently used one is dropped beyond it. */
+const PEAK_CACHE_MAX = 96
 
 function peaksOf(ref: string, mediaId: string, channels: number, sampleRate: number): Promise<Peaks | null> {
   const key = `${sampleRate}|${mediaId}|${ref}`
   let p = peakCache.get(key)
-  if (!p) {
+  if (p) {
+    peakCache.delete(key)
+    peakCache.set(key, p)
+  } else {
+    if (peakCache.size >= PEAK_CACHE_MAX) peakCache.delete(peakCache.keys().next().value!)
     p = (window.api.audio.playback.peaks(ref, mediaId, Math.min(8, Math.max(1, channels)), sampleRate) as Promise<{ ok?: boolean; blockFrames?: number; data?: unknown } | undefined>).then(
       (r) => (r && r.ok !== false && typeof r.blockFrames === 'number' && r.data ? { blockFrames: r.blockFrames, data: r.data instanceof Int16Array ? r.data : new Int16Array(r.data as ArrayLike<number>) } : null),
       () => null
@@ -30,6 +35,18 @@ function peaksOf(ref: string, mediaId: string, channels: number, sampleRate: num
     peakCache.set(key, p)
   }
   return p
+}
+
+/** The root's data-theme ("light" / "dark"), re-read when the theme, skin or contrast changes so canvases redraw their ink. */
+function useDocumentTheme(): string {
+  const read = (): string => document.documentElement.dataset.theme ?? ''
+  const [theme, setTheme] = useState(read)
+  useEffect(() => {
+    const mo = new MutationObserver(() => setTheme(read()))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin', 'data-contrast'] })
+    return () => mo.disconnect()
+  }, [])
+  return theme
 }
 
 export function ClipWave({
@@ -54,6 +71,7 @@ export function ClipWave({
   const [peaks, setPeaks] = useState<Peaks | null>(null)
   const [width, setWidth] = useState(0)
   const [height, setHeight] = useState(48)
+  const theme = useDocumentTheme()
 
   const env = readEnvelope(clip.gainEnv, clip.length)
   const shown = draft ?? env
@@ -122,9 +140,11 @@ export function ClipWave({
     const ctx = c.getContext('2d')
     if (!ctx) return
     ctx.clearRect(0, 0, c.width, h)
-    // Lighter tint of the clip's own track colour (--clip-tint is set on the clip element).
+    // Lighter tint of the clip's own track colour (--clip-tint is set on the clip element); in the Light theme the clip body is light,
+    // so the ink is a darker shade of the tint instead (FIX-UX-DAW-CARRY-5b-review M3: the waveform was invisible in Light).
     const tint = getComputedStyle(c).getPropertyValue('--clip-tint').trim()
-    ctx.fillStyle = tint ? `color-mix(in srgb, ${tint} 45%, white)` : '#9ad' // design-check-allow: waveform ink drawn on canvas
+    const light = theme === 'light'
+    ctx.fillStyle = tint ? `color-mix(in srgb, ${tint} ${light ? '70%, black' : '38%, black'})` : light ? '#2b5f80' : '#9ad' // design-check-allow: waveform ink drawn on canvas
     const cols = waveformColumns(peaks.data, peaks.blockFrames, clip.sourceStart, clip.length, width)
     const mid = h / 2
     cols.forEach((col, x) => {
@@ -132,7 +152,7 @@ export function ClipWave({
       const bottom = mid - col.min * mid
       ctx.fillRect(x, top, 1, Math.max(1, bottom - top))
     })
-  }, [peaks, width, height, clip.sourceStart, clip.length])
+  }, [peaks, width, height, clip.sourceStart, clip.length, theme])
 
   return (
     <div
@@ -304,21 +324,3 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
   )
 }
 
-const toDb = (peak: number): number => (peak > 0.00001 ? 20 * Math.log10(peak) : -Infinity)
-
-/** Output level while the engine plays (the same `audio:meters` the device setup shows). */
-export function OutputMeter(): React.JSX.Element {
-  const [peak, setPeak] = useState(0)
-  useEffect(
-    () =>
-      window.api.audio.onMeters((m) => {
-        setPeak(Number((m as { outputPeak?: number }).outputPeak) || 0)
-      }),
-    []
-  )
-  return (
-    <label className="mu-audio-meter" data-testid="output-meter" data-peak={peak.toFixed(4)}>
-      Output <LevelMeter kind="peak" db={toDb(peak)} label="Output" />
-    </label>
-  )
-}

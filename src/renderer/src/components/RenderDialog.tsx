@@ -1,24 +1,27 @@
 import { Dialog } from '../ui'
 import { AfterExportPicker } from './AfterExportPicker'
-import { changeAfter, defaultAfter, projectKey, rememberExport, type AfterExport } from '../store/afterExport'
+import { changeAfter, defaultAfter, type AfterExport } from '../store/afterExport'
 import { BackgroundControls } from './BackgroundControls'
 import { useEffect, useRef, useState } from 'react'
 import { ExportSetup } from './ExportSetup'
 import { shortDuration, timeRange } from './ExportEstimate'
 import { STAGE_LABELS } from '../../../shared/estimate'
 import { PerfStrip } from './PerfStrip'
-import { withoutFiles } from '../../../shared/montage/generate'
+import { enqueueRenderJob } from '../store/renderEnqueue'
+import { renderDialogQueuedTitle } from './renderDialogTitle'
 import * as store from '../store/project'
 import { formatTime } from '../../../shared/timeline'
 import type { ExportRequest } from '../../../shared/exportFormats'
+import type { ExportStudio, ExportView } from '../../../shared/exportGoals'
 import type { JobSummary, RenderCheck } from '../../../shared/jobs'
 import type { ExportPreset, Project, RenderSettings } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
-import { defaultTarget, libraryChoice, type OutputTarget } from './OutputDestination'
+import { defaultTarget, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 import { openThumbnailDialog } from '../store/thumbDialog'
 import { canEmbedCover } from '../../../shared/thumbCrop'
 import { playOutputs } from '../store/player'
+import { j2kResultLine } from '../../../shared/jpeg2000'
 
 interface Props {
   project: Project
@@ -26,8 +29,14 @@ interface Props {
   outputDir: string
   selectedScenes: string[]
   presets: ExportPreset[]
-  onRender: (patch: Partial<RenderSettings>) => void
+  onRender: (patch: Partial<RenderSettings>, label?: string) => void
   onPresets: (next: ExportPreset[]) => void
+  /** Export window view and studio (3511c), passed to ExportSetup unchanged. */
+  studio?: ExportStudio
+  exportView?: unknown
+  onExportView?: (v: ExportView) => void
+  audioRender?: boolean
+  onAudioGoal?: () => void
   onChooseOutputDir: () => void
   onRelink: (paths: string[]) => void
   onClose: () => void
@@ -53,9 +62,8 @@ const STAGES: Record<string, string> = {
 }
 
 const base = (p: string): string => p.split(/[\\/]/).pop() ?? p
-
-/** IPC errors arrive as "Error invoking remote method 'x': Error: message". */
-const errorText = (err: unknown): string => String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+/** A JPEG 2000 image-sequence export is a folder (3514mb1a). */
+const folderOut = (p: string): boolean => j2kResultLine(p)?.kind === 'sequence'
 
 export function RenderDialog(props: Props): React.JSX.Element {
   const { project, jobs, outputDir, selectedScenes, presets, onRender, onPresets, onChooseOutputDir, onRelink, onClose } = props
@@ -72,22 +80,12 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const startedFrom = useRef('')
 
   const enqueue = async (skip: string[]): Promise<void> => {
-    const drop = new Set(skip)
-    // Skipping is only ever done after the user confirms it, and only for the listed files.
-    const p: Project = withoutFiles(project, drop)
-    if (!p.media.length) {
-      setPhase({ kind: 'error', message: 'Nothing left to render after skipping the missing files.' })
-      return
-    }
     setSkipped(skip)
-    try {
-      const { protection, filePath } = store.getState()
-      const id = await window.api.addRenderJob(p, skip, request.current ?? undefined, protection?.id ?? null, filePath, libraryChoice(shownTarget))
-      startedFrom.current = projectKey(filePath, protection?.id ?? null)
-      rememberExport(id, after, startedFrom.current)
-      setPhase({ kind: 'queued', id })
-    } catch (err) {
-      setPhase({ kind: 'error', message: errorText(err) })
+    const res = await enqueueRenderJob(project, skip, request.current, shownTarget, after)
+    if (!res.ok) setPhase({ kind: 'error', message: res.message })
+    else {
+      startedFrom.current = res.startedFrom
+      setPhase({ kind: 'queued', id: res.id })
     }
   }
 
@@ -121,6 +119,11 @@ export function RenderDialog(props: Props): React.JSX.Element {
         after={after}
         onAfter={setAfter}
         onRelink={onRelink}
+        studio={props.studio}
+        exportView={props.exportView}
+        onExportView={props.onExportView}
+        audioRender={props.audioRender}
+        onAudioGoal={props.onAudioGoal}
         onExport={(r) => {
           request.current = r
           setPhase({ kind: 'checking' })
@@ -205,19 +208,7 @@ export function RenderDialog(props: Props): React.JSX.Element {
   const prep = p ? (p.segmentsTotal ? p.segmentsDone / p.segmentsTotal : 1) : 0
   const encode = p ? (p.stage === 'compose' || p.stage === 'done' ? (p.encodeDuration ? p.encodeTime / p.encodeDuration : 0) : 0) : 0
   const stageFraction = p?.phase ? (p.phaseFraction ?? 0) : prep
-  const title = !job
-    ? 'Queued…'
-    : job.status === 'done'
-      ? 'Done!'
-      : job.status === 'failed'
-        ? 'Render failed'
-        : job.status === 'cancelled'
-          ? 'Cancelled'
-          : job.status === 'paused'
-            ? 'Paused'
-            : job.status === 'queued'
-              ? 'Waiting for other jobs…'
-              : 'Rendering…'
+  const title = renderDialogQueuedTitle(job)
 
   const actions = finished ? (
     job && (
@@ -345,20 +336,35 @@ export function RenderDialog(props: Props): React.JSX.Element {
                       ) : (
                         <>
                           <span title={o}>{o}</span>
-                          <button title="Opens this file in your default video player" onClick={() => window.api.openPath(o)}>Play</button>
-                          <button title="Plays this export (and the job’s other files) in the Montage Maker player" onClick={() => setPlayNote(playOutputs(job.outputs, o) ? null : 'Nothing in this export can be played in the player.')}>Play in player</button>
+                          {/* A JPEG 2000 sequence (3514mb1a) is a folder of pictures: the same button opens it; it isn't played or split. */}
+                          <button title={folderOut(o) ? 'Opens the folder with the picture files' : 'Opens this file in your default video player'} onClick={() => window.api.openPath(o)}>
+                            {folderOut(o) ? 'Open folder' : 'Play'}
+                          </button>
+                          {!folderOut(o) && (
+                            <button title="Plays this export (and the job’s other files) in the Montage Maker player" onClick={() => setPlayNote(playOutputs(job.outputs, o) ? null : 'Nothing in this export can be played in the player.')}>Play in player</button>
+                          )}
                           <button title="Opens its folder with the file selected" onClick={() => window.api.showItem(o)}>Show in folder</button>
                           {canEmbedCover(o) && (
                             <button title="Write a cover picture into this finished video (MP4, M4V, MOV, MKV). Players and websites decide for themselves whether they show it." onClick={() => openThumbnailDialog({ target: { kind: 'export', file: o } })}>Set cover…</button>
                           )}
                         </>
                       )}
-                      <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
-                        Open in Split / Trim
-                      </button>
+                      {!folderOut(o) && (
+                        <button title="Cut this file into parts or save extracts. The montage isn’t changed." onClick={() => props.onOpenSplit(o)}>
+                          Open in Split / Trim
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>
+                {job.outputs.map((o) => {
+                  const line = isProtectedPath(o) ? null : j2kResultLine(o)
+                  return line ? (
+                    <p key={`j2k-${o}`} className="small" data-testid="j2k-result-name">
+                      {line.text}
+                    </p>
+                  ) : null
+                })}
                 {playNote && <p className="muted small" role="status">{playNote}</p>}
               </>
             )}

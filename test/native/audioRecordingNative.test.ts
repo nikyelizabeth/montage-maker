@@ -155,6 +155,36 @@ for (const block of [256, 512]) {
     }))
 }
 
+// DAW-D18b cp3: the paced (real-time, manual=false) null clock carries the same test inputs, so a capture runs against wall time.
+test('recording on the paced null clock: test inputs at wall time, no loss, equal tracks, shared input identical', { skip, timeout: 60000 }, async () => {
+  const svc = make(true)
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    await req(svc, { type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: false })
+    await req(svc, { type: 'setNullInput', channels: 2 })
+    assert.equal((await req(svc, { type: 'recConfigure', tracks: [[0], [1], [0]] }))['deviceInputs'], 2)
+    for (const track of [0, 1, 2]) await req(svc, { type: 'recTrack', track, armed: true })
+    const t0 = Date.now()
+    assert.equal((await req(svc, { type: 'recStart' }))['armed'], 3)
+    await sleep(1500)
+    const stopped = await req(svc, { type: 'recStop' })
+    const wall = (Date.now() - t0) / 1000
+    const tr = stopped['tracks'] as { recordedFrames: number; lostFrames: number }[]
+    const frames = tr[0]!.recordedFrames
+    console.log(`paced null capture: ${frames} frames (${(frames / 48000).toFixed(3)} s) in ${wall.toFixed(3)} s wall`)
+    assert.ok(tr.every((t) => t.recordedFrames === frames && t.lostFrames === 0), JSON.stringify(tr))
+    assert.ok(Math.abs(frames / 48000 - wall) / wall < 0.15, `captured ${frames / 48000} s in ${wall} s`)
+    const h = await Promise.all([0, 1, 2].map(async (track) => norm((await req(svc, { type: 'recSinkRead', track }))['floatHash'])))
+    assert.equal(h[0], h[2], 'two tracks on input 0 hold the same samples')
+    assert.notEqual(h[0], h[1], 'input 1 carries its own pattern')
+    assert.equal((await req(svc, { type: 'recStatus' }))['sinkDroppedFrames'], 0)
+    // a fallback-free paced clock with inputs off (channels 0) still advances, as before
+    await req(svc, { type: 'setNullInput', channels: 0 })
+  } finally {
+    await svc.stop()
+  }
+})
+
 test('recording: arm and disarm decide which tracks record; a disarmed track stays empty; stop ends the take', { skip, timeout: 60000 }, () =>
   withNull(256, async (svc) => {
     await req(svc, { type: 'recConfigure', tracks: [[0], [1]] })

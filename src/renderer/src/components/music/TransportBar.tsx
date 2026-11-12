@@ -6,10 +6,16 @@ import { validateTransportState, type TransportState } from '../../../../shared/
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
 import { Button, IconButton, Playhead, Popover, usePlayheadScrub } from '../../ui'
-import { LevelMeter } from './Strip'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import { counterBars } from '../../../../shared/music/arrangementView'
+import { formatPosition, lengthText, METER_BARS, METER_FLOOR_DB, meterBarZone, meterLitBars, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
+import { registerCommands, runCommand } from '../../store/commands'
+import { commandById, commandState, type CommandContext } from '../../../../shared/commands'
+import { useCommandContext } from '../../store/commandContext'
+
+/** Minimal context for a window without App (the music pop-out): unlocked, Music Studio on, writable project. */
+const POPOUT_CONTEXT: CommandContext = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage', studio: 'music', musicStudio: true, capabilities: { assistant: false, aiModels: false } }
 
 /**
  * Transport bar of the Music Studio (DAW-B7d3): play, stop, back to the start, a click-to-locate ruler with a playhead, and a
@@ -27,12 +33,7 @@ export function useTransportState(): TransportState | null {
   return st
 }
 
-export function formatPosition(samples: number, sampleRate: number): string {
-  const sec = sampleRate > 0 ? samples / sampleRate : 0
-  const m = Math.floor(sec / 60)
-  const s = sec - m * 60
-  return `${m}:${s.toFixed(2).padStart(5, '0')}`
-}
+export { formatPosition }
 
 const validRange = validLoop
 
@@ -41,7 +42,8 @@ const midiCapture = (request: unknown): Promise<MidiReply> => (window.api.audio.
 
 const peakDb = (peak: number): number => (peak > 0.00001 ? 20 * Math.log10(peak) : -Infinity)
 
-/** Master meter bridge (Main.png): horizontal output peak with hold and a dB readout, from the engine's real `meters` events only. */
+/** Master meter strip (MainV3): a compact 12-bar output level meter (teal → amber → purple; all dim when silent) and the held
+ *  peak in dB, from the engine's real `meters` events only. LUFS readouts are not shown: the engine sends no loudness data. */
 function TransportMeter(): React.JSX.Element {
   const [db, setDb] = useState(-Infinity)
   const [hold, setHold] = useState<{ db: number; at: number }>({ db: -Infinity, at: 0 })
@@ -51,11 +53,16 @@ function TransportMeter(): React.JSX.Element {
     setDb(d)
     setHold((h) => (d >= h.db || now - h.at > 1500 ? { db: d, at: now } : h))
   }), [])
+  const lit = meterLitBars(db)
+  const holdText = Number.isFinite(hold.db) ? `${hold.db.toFixed(1)} dB` : '−∞ dB'
   return (
-    <span className="transport-meter" data-testid="transport-meter" data-peak-db={Number.isFinite(db) ? db.toFixed(1) : '-inf'}>
-      <span className="counter-label">OUT</span>
-      <LevelMeter kind="peak" db={db} hold={hold.db} label="Master output" />
-      <span className="counter-value transport-meter-db">{Number.isFinite(hold.db) ? `${hold.db.toFixed(1)} dB` : '−∞ dB'}</span>
+    <span className="transport-meter" data-testid="transport-meter" data-peak-db={Number.isFinite(db) ? db.toFixed(1) : '-inf'} data-lit={lit}>
+      <span className="transport-bars" role="meter" aria-label="Master output level" aria-valuemin={METER_FLOOR_DB} aria-valuemax={0} aria-valuenow={Number.isFinite(db) ? Math.max(METER_FLOOR_DB, Math.min(0, Math.round(db))) : METER_FLOOR_DB} aria-valuetext={Number.isFinite(db) ? `${db.toFixed(1)} dB` : 'silent'} title="Master output level">
+        {Array.from({ length: METER_BARS }, (_, i) => (
+          <i key={i} className={`transport-meter-bar z-${meterBarZone(i)}${i < lit ? ' on' : ''}`} style={{ height: `${50 + Math.round((50 * i) / (METER_BARS - 1))}%` }} />
+        ))}
+      </span>
+      <span className="counter-value transport-meter-db" title="Peak hold">{holdText}</span>
     </span>
   )
 }
@@ -190,6 +197,29 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     if (!loop.enabled && !validRange(loop)) return setError('Set a loop start and end first.')
     commitLoop({ ...loop, enabled: !loop.enabled })
   }
+  // Registry bindings (F15): the buttons run the commands; the latest closures are bound while the bar is mounted.
+  const cmdRef = useRef({ toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut })
+  cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut }
+  useEffect(() => registerCommands({
+    'music.toStart': { run: () => { if (engineReadyRef.current) cmdRef.current.toStart() } },
+    'music.record': { run: () => cmdRef.current.record() },
+    'music.loopIn': { run: () => { if (engineReadyRef.current) cmdRef.current.loopIn() } },
+    'music.loopOut': { run: () => { if (engineReadyRef.current) cmdRef.current.loopOut() } }
+  }), [])
+  const engineReadyRef = useRef(engineReady)
+  engineReadyRef.current = engineReady
+  // Enabled state and reason come from the registry; the engine facts are local to this bar. The pop-out has no App context.
+  const appCtx = useCommandContext()
+  const cmdCtx: CommandContext = { ...(appCtx ?? POPOUT_CONTEXT), audioEngineReady: engineReady, musicRecordable: canRecord }
+  const cmdState = (id: string): { disabled: boolean; why?: string } => {
+    const def = commandById(id)
+    const st = def ? commandState(def, cmdCtx) : undefined
+    return { disabled: !st || !st.enabled, why: st?.why }
+  }
+  const toStartCmd = cmdState('music.toStart')
+  const recordCmd = cmdState('music.record')
+  const loopInCmd = cmdState('music.loopIn')
+  const loopOutCmd = cmdState('music.loopOut')
   // The bar's ruler always shows the first WINDOW_SECONDS; click jumps, dragging the head (or the ruler) scrubs, arrows nudge.
   const rulerRef = useRef<HTMLDivElement>(null)
   const scrub = usePlayheadScrub({
@@ -212,44 +242,46 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     <div className="music-transport" data-testid="transport" data-playing={playing ? 'true' : 'false'} data-position={position}>
       <div className="transport-buttons">
         <span className="transport-keys">
-          <IconButton label="Back to the start" data-testid="transport-start" disabled={!engineReady} onClick={() => locate(0)}>⏮</IconButton>
+          <IconButton label="Back to the start" data-testid="transport-start" disabled={toStartCmd.disabled}onClick={() => void runCommand('music.toStart')}>⏮</IconButton>
           <IconButton label="Stop" data-testid="transport-stop" disabled={!engineReady || !(playing || recording)} onClick={stop}>■</IconButton>
-          <IconButton label="Play" kind="primary" className="transport-play" data-testid="transport-play" disabled={!engineReady || playing} onClick={play}>▶</IconButton>
-          <IconButton label={canRecord ? 'Record MIDI on the selected track' : 'Select one MIDI or instrument track to record'} className="transport-rec" data-testid="transport-record-midi"
-            selected={recording} tone="danger" disabled={!canRecord} onClick={() => void record()}>●</IconButton>
+          <IconButton label="Play" className="transport-play" data-testid="transport-play" selected={playing} disabled={!engineReady || playing} onClick={play}>▶</IconButton>
+          <IconButton label={recordCmd.disabled ? (recordCmd.why ?? 'Select one MIDI or instrument track to record') : 'Record MIDI on the selected track'} className="transport-rec" data-testid="transport-record-midi"
+            selected={recording} tone="danger" disabled={recordCmd.disabled}onClick={() => void runCommand('music.record')}>●</IconButton>
+          <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} className="transport-loop-btn" data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
           <IconButton label="On-screen keyboard (pop-up)" data-testid="transport-keyboard" onClick={() => window.dispatchEvent(new Event('mm-toggle-keyboard-popup'))}>🎹</IconButton>
-          <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
         </span>
-        {/* Mirage counter (Main.png): BARS | BEATS and TIME; only shown with a tempo map, never invented. */}
-        {tempoMap && (() => {
-          const c = counterBars(position / rate * tempoMap.sr, tempoMap)
-          return (
-            <span className="transport-counter" data-testid="transport-counter" aria-hidden="true">
-              <span className="counter-label">BARS | BEATS</span>
-              <span className="counter-value">{c.bar} | {c.beat} | {c.tick}</span>
-            </span>
-          )
-        })()}
-        <span className="transport-time" data-testid="transport-time">
-          <span className="counter-label">TIME</span>
-          <span className="counter-value">{formatPosition(position, rate)}</span>
-        </span>
-        {bpm !== undefined && (
-          <span className="transport-tempo" data-testid="transport-tempo">
-            <span className="counter-value">{bpm.toFixed(2)}</span>
-            <span className="counter-label">BPM</span>
+        {/* One LCD panel (MainV3): BARS | BEATS, TIME, START/END/LENGTH and tempo. Bar positions only with a tempo map, never invented. */}
+        <span className="transport-lcd" data-testid="transport-lcd">
+          {tempoMap && (() => {
+            const c = counterBars(position / rate * tempoMap.sr, tempoMap)
+            return (
+              <span className="transport-counter" data-testid="transport-counter" aria-hidden="true">
+                <span className="counter-label">BARS · BEATS</span>
+                <span className="counter-value">{c.bar} | {c.beat} | {c.tick}</span>
+              </span>
+            )
+          })()}
+          <span className="transport-time" data-testid="transport-time">
+            <span className="counter-label">TIME</span>
+            <span className="counter-value">{formatPosition(position, rate)}</span>
           </span>
-        )}
-        <span className="transport-range" data-testid="transport-range">
-          <span><span className="counter-label">START</span> <span className="counter-value">{showLoop ? formatPosition(loop.start!, rate) : '—'}</span></span>
-          <span><span className="counter-label">END</span> <span className="counter-value">{showLoop ? formatPosition(loop.end!, rate) : '—'}</span></span>
-          <span><span className="counter-label">LENGTH</span> <span className="counter-value">{showLoop ? formatPosition(loop.end! - loop.start!, rate) : '—'}</span></span>
+          <span className="transport-range" data-testid="transport-range">
+            <span><span className="counter-label">START</span> <span className="counter-value">{showLoop ? rangeText(loop.start!, rate, tempoMap) : '—'}</span></span>
+            <span><span className="counter-label">END</span> <span className="counter-value">{showLoop ? rangeText(loop.end!, rate, tempoMap) : '—'}</span></span>
+            <span><span className="counter-label">LENGTH</span> <span className="counter-value">{showLoop ? (tempoMap ? lengthText(loop.start!, loop.end!, rate, tempoMap) : formatPosition(loop.end! - loop.start!, rate)) : '—'}</span></span>
+          </span>
+          {bpm !== undefined && (
+            <span className="transport-tempo" data-testid="transport-tempo">
+              <span className="counter-value">{bpm.toFixed(2)}</span>
+              <span className="counter-label">{tempoCaption(tempoMap, position / rate)}</span>
+            </span>
+          )}
         </span>
         <Popover label="Loop and fold options" trigger="More ▾">
           <div className="transport-more" data-testid="transport-more">
             <span className="transport-loop-controls">
-              <Button data-testid="loop-in" disabled={!engineReady} onClick={setLoopIn} title="Set the loop start at the playhead">Loop in</Button>
-              <Button data-testid="loop-out" disabled={!engineReady} onClick={setLoopOut} title="Set the loop end at the playhead">Loop out</Button>
+              <Button data-testid="loop-in" disabled={loopInCmd.disabled} onClick={() => void runCommand('music.loopIn')} title={loopInCmd.why ?? 'Set the loop start at the playhead'}>Loop in</Button>
+              <Button data-testid="loop-out" disabled={loopOutCmd.disabled} onClick={() => void runCommand('music.loopOut')} title={loopOutCmd.why ?? 'Set the loop end at the playhead'}>Loop out</Button>
             </span>
             <span className="transport-fold" data-testid="midi-fold">
               <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">
@@ -269,10 +301,13 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
           </div>
         </Popover>
       </div>
-      {engineReady && <div className="transport-meterline"><TransportMeter /></div>}
-      <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
+      {/* One compact row under the transport (MainV3): output meter at the left, a slim playhead scrub track filling the rest. */}
+      <div className="transport-meterline" data-testid="transport-meterline">
+      {engineReady && <TransportMeter />}
+      <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" title="Playhead position: drag or use the arrow keys to move it" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}
         <Playhead testId="transport-playhead" left={`${ratio * 100}%`} dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
+      </div>
       </div>
       {recoverable.length > 0 && (
         <div className="transport-notice" role="status" data-testid="midi-recovery">

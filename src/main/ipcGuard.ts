@@ -4,11 +4,28 @@
  * window through `broadcast`, and every window through `createAppWindow`. `test/ipcGuard.test.ts` fails if
  * other main-process code calls `ipcMain.` or `new BrowserWindow(` directly.
  */
-import { BrowserWindow, ipcMain, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, ipcMain, screen, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { chromeOptions, isIntegrated, parseChromeMode, type ChromeMode } from '../shared/chrome'
 import { resolvedNow } from './appearanceState'
 import { decoyAllows } from './decoy'
+import { SPLASH_SIZE } from './splashHtml'
 import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
+
+/** Close fade after editor first paint; editor show never waits on this. */
+export const SPLASH_FADE_MS = 150
+
+/** Centre a splash of `size` inside a display work area (taskbar-safe). */
+export function splashCenteredBounds(
+  workArea: { x: number; y: number; width: number; height: number },
+  size: { width: number; height: number } = SPLASH_SIZE
+): { x: number; y: number; width: number; height: number } {
+  return {
+    width: size.width,
+    height: size.height,
+    x: Math.round(workArea.x + (workArea.width - size.width) / 2),
+    y: Math.round(workArea.y + (workArea.height - size.height) / 2)
+  }
+}
 
 export const registry = new WindowRegistry<BrowserWindow>()
 
@@ -83,13 +100,128 @@ export function createAppWindow(role: WindowRole, options: BrowserWindowConstruc
 }
 
 /**
+ * Transparent chrome bubble above the Browser page (tooltips / hover cards). No preload, no script, no registry
+ * entry (same isolation pattern as the splash). Parent keeps it above the host's WebContentsView children.
+ */
+export function createChromeOverlayBubble(opts: {
+  parent: BrowserWindow
+  x: number
+  y: number
+  width: number
+  height: number
+  html: string
+  hasShadow?: boolean
+}): BrowserWindow {
+  const w = new BrowserWindow({
+    parent: opts.parent,
+    modal: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    focusable: false,
+    hasShadow: opts.hasShadow !== false,
+    show: false,
+    width: opts.width,
+    height: opts.height,
+    x: opts.x,
+    y: opts.y,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      javascript: false,
+      devTools: false
+    }
+  })
+  w.removeMenu()
+  w.setAlwaysOnTop(true, 'pop-up-menu')
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  w.webContents.on('will-navigate', (e) => e.preventDefault())
+  void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(opts.html)).then(() => {
+    if (!w.isDestroyed()) w.showInactive()
+  })
+  return w
+}
+
+/**
+ * Shared-menu chrome overlay above the Browser page (UX-browser-window-menus-match-app).
+ * Focusable + sandboxed JS so Esc/arrows/idle match app menus; no preload / no Node.
+ * `onNavigate` receives mm-menu:// select/dismiss URLs (every navigation is denied).
+ */
+export function createChromeOverlayMenu(opts: {
+  parent: BrowserWindow
+  x: number
+  y: number
+  width: number
+  height: number
+  html: string
+  onNavigate: (url: string) => void
+}): BrowserWindow {
+  const w = new BrowserWindow({
+    parent: opts.parent,
+    modal: false,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    focusable: true,
+    hasShadow: true,
+    show: false,
+    width: opts.width,
+    height: opts.height,
+    x: opts.x,
+    y: opts.y,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      javascript: true,
+      devTools: false
+    }
+  })
+  w.removeMenu()
+  w.setAlwaysOnTop(true, 'pop-up-menu')
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const onNav = (e: Electron.Event, url: string): void => {
+    e.preventDefault()
+    opts.onNavigate(url)
+  }
+  w.webContents.on('will-navigate', onNav)
+  w.webContents.on('will-redirect', onNav)
+  void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(opts.html)).then(() => {
+    if (!w.isDestroyed()) {
+      // showInactive: keep the host focused so opening the menu does not start a blur/dismiss race
+      // (WebContentsView + focusable overlay was closing menus before they were usable).
+      w.showInactive()
+    }
+  })
+  return w
+}
+
+/**
  * Start-up splash: a small frameless window with no preload, no script, no IPC and no registry entry (it holds no data).
  * `html` is built by `splashHtml`. Centred in the primary display's work area, so a taskbar never covers it.
  */
 export function createSplashWindow(html: string, background: string): BrowserWindow {
+  const place = splashCenteredBounds(screen.getPrimaryDisplay().workArea, SPLASH_SIZE)
   const w = new BrowserWindow({
-    width: 420,
-    height: 240,
+    width: place.width,
+    height: place.height,
+    x: place.x,
+    y: place.y,
     frame: false,
     resizable: false,
     movable: false,
@@ -98,7 +230,6 @@ export function createSplashWindow(html: string, background: string): BrowserWin
     fullscreenable: false,
     skipTaskbar: true,
     show: false,
-    center: true,
     backgroundColor: background,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
   })
@@ -110,6 +241,65 @@ export function createSplashWindow(html: string, background: string): BrowserWin
   })
   void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
   return w
+}
+
+/**
+ * The picker window (picker process only): no preload, no script, no registry entry (it holds no data). Same frame style
+ * (integrated title bar) and background colour as the editor window, so the profile's window can take its place without a
+ * visible change. Hidden until its first paint, so it never flashes an empty frame.
+ */
+export function createPickerWindow(
+  bounds: { x: number; y: number; width: number; height: number },
+  title: string,
+  background: string,
+  opts: { maximize?: boolean; fullscreen?: boolean; onShown?: () => void; holdUntil?: Promise<void> } = {}
+): BrowserWindow {
+  const w = newWindow('editor', {
+    ...bounds,
+    ...(opts.fullscreen ? { fullscreen: true } : {}),
+    title,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: background,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false }
+  })
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const reveal = (): void => {
+    if (w.isDestroyed()) return
+    // maximize() shows the window too: one step, no restored-size frame first.
+    if (opts.maximize && !opts.fullscreen) w.maximize()
+    else w.show()
+    opts.onShown?.()
+  }
+  // `holdUntil` (the start-up splash minimum) keeps the painted window hidden under the splash; never rejects the reveal.
+  w.once('ready-to-show', () => {
+    if (opts.holdUntil) void opts.holdUntil.then(reveal, reveal)
+    else reveal()
+  })
+  return w
+}
+
+/**
+ * Fade splash opacity then destroy. Never delays the editor; safe if already gone or mid-fade.
+ */
+export function closeSplashWindow(w: BrowserWindow, fadeMs: number = SPLASH_FADE_MS): void {
+  if (w.isDestroyed()) return
+  const start = Date.now()
+  const finish = (): void => {
+    if (!w.isDestroyed()) w.destroy()
+  }
+  const tick = (): void => {
+    if (w.isDestroyed()) return
+    const t = Math.min(1, (Date.now() - start) / Math.max(1, fadeMs))
+    w.setOpacity(1 - t)
+    if (t >= 1) {
+      finish()
+      return
+    }
+    setTimeout(tick, 16)
+  }
+  tick()
+  setTimeout(finish, fadeMs + 100)
 }
 
 /** Closes every window but the editor (they must not keep keys or the process alive after it). */

@@ -13,7 +13,7 @@ test('HM-1: Home has a Media Player tile that runs the registered Open Media Pla
   const t = hubTiles({ musicStudio: false }).find((x) => x.id === 'player')
   assert.ok(t && t.group === 'tools' && t.command === 'player.open')
   const c = commandById('player.open')
-  assert.ok(c && c.label === 'Open Media Player' && !c.local)
+  assert.ok(c && c.label === 'Media Player' && !c.local)
   assert.deepEqual((c.needs ?? []).filter((n) => n.startsWith('project')), [])
   assert.ok(readFileSync('src/renderer/src/store/menuItems.ts', 'utf8').includes("'player.open'"))
   assert.ok(readFileSync('src/renderer/src/App.tsx', 'utf8').includes("'player.open'"))

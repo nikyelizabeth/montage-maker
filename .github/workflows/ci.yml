@@ -1,0 +1,178 @@
+name: CI
+# Stage 1 prep (PROC-ci-workflow-files-not-enabled / Replan B1 prep, O-6).
+# FILES ONLY — do not enable Actions on the repo until the owner finishes
+# docs/process/CI-SETUP-CHECKLIST.md. Nothing here publishes, signs, tags, or
+# reads secrets beyond the default read-only GITHUB_TOKEN.
+#
+# Triggers are limited to short-lived agent/* work and PRs into develop so
+# enabling Actions does not burn minutes on every lane-runner push to develop.
+# Hardware / RT soaks are excluded (self-hosted QUIET plan later).
+on:
+  push:
+    branches:
+      - 'agent/**'
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Path filters
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+      ui: ${{ steps.filter.outputs.ui }}
+      native: ${{ steps.filter.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            code:
+              - 'src/**'
+              - 'test/**'
+              - 'scripts/**'
+              - 'native/**'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'tsconfig*.json'
+              - 'electron.vite.config.*'
+              - '.github/workflows/ci.yml'
+            ui:
+              - 'src/renderer/**'
+              - 'src/shared/**'
+              - 'scripts/qa-ui/**'
+              - 'test/ui/**'
+              - 'docs/design-system/**'
+              - 'planning/app/checks/**'
+              - 'package.json'
+              - 'package-lock.json'
+            native:
+              - 'native/**'
+              - 'scripts/build-native*'
+              - 'package.json'
+              - 'package-lock.json'
+
+  windows:
+    name: Windows (typecheck, build, unit, boundaries)
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint:boundaries
+      - run: npm run build
+      - run: npm test
+      - name: Upload unit logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unit-logs
+          path: |
+            test-results/**
+            reports/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  windows-native:
+    name: Windows (native build + null-device tests)
+    needs: changes
+    if: needs.changes.outputs.native == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:native
+      - run: npm run test:native
+      - name: Upload native logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-native-logs
+          path: |
+            native/audio-service/build/**/*.log
+            native/**/Testing/**/*
+          if-no-files-found: ignore
+          retention-days: 14
+
+  ubuntu:
+    name: Ubuntu (typecheck, build, unit, boundaries, launch smoke)
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libnss3 libgtk-3-0 libasound2t64 libgbm1 libxss1 libnotify4
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint:boundaries
+      - run: npm run build
+      - run: npm test
+      - run: xvfb-run -a node scripts/ci/launch-smoke.mjs
+      - name: Upload unit logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubuntu-unit-logs
+          path: |
+            test-results/**
+            reports/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # qa:ui drives a real Electron window via planning/hw.ps1. Hosted Windows can
+  # run it; Ubuntu/PowerShell harness is not headless-capable here. Off by
+  # default until the owner sets MM_CI_QA_UI=true after unit CI is green
+  # (same pattern as the former MM_CI_MACOS gate). Path-filtered to UI paths.
+  qa-ui:
+    name: Windows qa:ui shard ${{ matrix.shard }}
+    needs: changes
+    if: >
+      (needs.changes.outputs.ui == 'true' || github.event_name == 'workflow_dispatch')
+      && vars.MM_CI_QA_UI == 'true'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/4', '2/4', '3/4', '4/4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run qa:ui -- --shard=${{ matrix.shard }}
+      - name: Upload qa:ui shard results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ui-shard-${{ strategy.job-index }}
+          path: |
+            planning/app/shots/qa-ui/**
+            planning/reports/qa-ui*.md
+            **/qa-ui*/**
+          if-no-files-found: ignore
+          retention-days: 14

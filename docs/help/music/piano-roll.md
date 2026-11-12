@@ -45,7 +45,21 @@ While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; 
 
 Use the **Note list** for paged checkbox selection, then the Inspector for keyboard edits. Pitch is0–127, velocity1–127, and notes must stay within the clip. If one selected note would cross a boundary, the entire edit is refused; move/resize less or change the selection. A changed-document message means the earlier edit was discarded safely; select the current notes and retry.
 
-Dense views draw at most1024 visible notes and show a notice. All notes remain saved and reachable in the note list. Coincident notes can overlap; use that list to select each individually. This checkpoint has a fixed grid and clip length and no note audition. MIDI/instrument/drum clips already in a supported file can be selected, but only a MIDI data track is created here. Detached piano-roll windows are unavailable.
+Dense views draw at most1024 visible notes and show a notice. All notes remain saved and reachable in the note list. Coincident notes can overlap; use that list to select each individually. This checkpoint has a fixed grid and clip length and no note audition. MIDI/instrument/drum clips already in a supported file can be selected, but only a MIDI data track is created here.
+
+## The piano roll in its own window
+
+![The piano roll in its own window](images/piano-roll-own-window.png)
+
+**Window › Piano roll in its own window** moves the piano roll into a separate window, for example on a second monitor. The window's title bar reads "Piano roll — *project name*" (with **• Unsaved** while there are unsaved changes) and has **Undo**, **Redo** and **Dock back** at the right; the note grid takes all the height the toolbar, velocity lane and lists leave, so a taller window shows more octaves (at least ten rows stay visible; at a large UI scale in a short window the velocity lane and lists move below and the window scrolls). The **?** at the end of the toolbar shows the mouse and keyboard shortcuts. The **MIDI Editor** tab then says "The piano roll is shown in a separate window" with **Dock back**; closing the window or pressing **Dock back** (in either window) returns it.
+
+- Adding, moving, resizing and deleting notes, velocity, the note list, controllers, transforms, scale and chord tools and the instrument choice work as in the docked piano roll. Each edit is one step of the project's single undo history (**Undo** in the window or **Edit › Undo** in the main window takes it back).
+- If the project changed in the main window at the same moment, the window's edit is refused and nothing changes; it shows the current notes again so you can retry.
+- The window can only change the music of the project. **Freeze**, **Bounce** and the **Sampler** use the audio engine and file pickers of the main window, so they stay there.
+- The selection is shared: notes you select in the window are the ones the main window's Inspector (**Clip** tab › **MIDI notes**) shows and edits, and selecting a clip or track in the main window clears the window's note selection. The **MIDI notes** heading itself says what is selected (for example "1 note selected · pitch C4 (60) · velocity 100"), and a new selection scrolls the Inspector to that section, so it is readable even when the lower panel is short. The same goes for clips selected in the arrangement's own window.
+- Locking the app closes the window.
+
+Checked on Windows with one monitor. Several monitors, display changes, restoring at the next start and other platforms use the shared pop-out rules but were not checked separately for this window.
 
 ## Interface levels and evidence
 

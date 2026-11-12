@@ -11,6 +11,7 @@ registerHooks({
   resolve(specifier, context, next) {
     // opt-in: tests that import main-process modules get a tiny `electron` stub (userData from MM_STUB_USERDATA)
     if (specifier === 'electron' && process.env.MM_STUB_USERDATA) return { url: new URL('./electron-stub.mjs', import.meta.url).href, shortCircuit: true }
+    if (specifier.endsWith('?nodeWorker') && process.env.MM_STUB_USERDATA) return { url: new URL('./node-worker-stub.mjs', import.meta.url).href, shortCircuit: true }
     if ((specifier.startsWith('.') || specifier.startsWith('/')) && !/\.[cm]?[jt]sx?$/.test(specifier) && context.parentURL) {
       for (const ext of ['.ts', '.tsx']) {
         const url = new URL(`${specifier}${ext}`, context.parentURL)

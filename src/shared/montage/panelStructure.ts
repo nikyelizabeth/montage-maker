@@ -1,5 +1,5 @@
 import { defaultPanel, normalizePanels } from '../project'
-import { LEGACY_LAYOUTS, MAX_PANELS, type PanelConfig, type Project } from '../types'
+import { DEFAULT_AUTO_LAYOUT, LEGACY_LAYOUTS, MAX_PANELS, type PanelConfig, type Project } from '../types'
 import { gridForCount } from './layouts'
 import { layoutWithout } from './panelDelete'
 import type { Arrangement, Scene } from './model'
@@ -17,7 +17,8 @@ import type { Arrangement, Scene } from './model'
  *   change; an edited one is left alone (its scenes simply have no rectangle for the new panel).
  * - Removing remaps an edited arrangement (the panel's clips, its texts and overlays go, mirrors of it
  *   become empty, as in `deletePanel`); scenes are marked as set by hand so their length is kept.
- * - Automatic layouts choose panels per scene: both refuse while they are on. Media files are never touched.
+ * - Automatic layouts: add/remove expand or shrink the panel set (`autoLayout.maxPanels` + recipe
+ *   layout) and re-run generation (settle); move/duplicate still refuse while Automatic is on. Media files are never touched.
  */
 
 export interface PanelHolder {
@@ -69,21 +70,25 @@ export function remapIndexList(map: PanelMap, list: readonly number[]): number[]
 /** The panel count of the recipe. */
 export const panelCount = (p: Pick<Project, 'render'>): number => p.render.layout
 
-/** Why the panel structure can't change, or null. */
+/**
+ * Why move/duplicate can't change panel structure, or null.
+ * Add/remove under Automatic reflow the panel set instead (see `addRefusal` / `removeRefusal`).
+ */
 export function structureRefusal(p: Project): string | null {
-  if (p.render.autoLayout?.enabled) return 'Automatic layouts choose the panels of each scene. Switch them off to add or remove panels.'
+  if (p.render.autoLayout?.enabled) {
+    return 'Automatic layouts choose the panels of each scene. Switch them off to move or duplicate panels.'
+  }
   return null
 }
 
+/** Cap / all-open tooltip (owner UX-add-panel-in-automatic-layout). */
+export const ALL_PANELS_OPEN = 'All panels are already open'
+
 export function addRefusal(p: Project): string | null {
-  const why = structureRefusal(p)
-  if (why) return why
-  return panelCount(p) >= MAX_PANELS ? `A layout can have at most ${MAX_PANELS} panels.` : null
+  return panelCount(p) >= MAX_PANELS ? ALL_PANELS_OPEN : null
 }
 
 export function removeRefusal(p: Project, k: number): string | null {
-  const why = structureRefusal(p)
-  if (why) return why
   if (!Number.isInteger(k) || k < 0 || k >= panelCount(p)) return 'That panel is not there.'
   if (panelCount(p) <= 1) return 'A montage needs at least one panel.'
   for (const s of generated(p.arrangement)) {
@@ -105,6 +110,33 @@ export function moveRefusal(p: Project, from: number, to: number): string | null
     if (s.card?.owner?.lock.includes('edit') && s.panels.some((q) => q.index >= Math.min(from, to) && q.index <= Math.max(from, to))) return 'A scene that has these panels is kept fixed by the app.'
   }
   return null
+}
+
+/** Expand Automatic panel-set limits so generation uses at least `need` panels; keeps Automatic on. */
+export function ensureAutoPanelSet(p: Project, need: number): void {
+  const auto = p.render.autoLayout
+  if (!auto?.enabled) return
+  const n = Math.max(1, Math.min(MAX_PANELS, Math.round(need) || 1))
+  const next = { ...auto }
+  if (next.maxPanels < n) next.maxPanels = n
+  // Raise the floor so scenes reflow to include the newly added panel (not only raise the ceiling).
+  if (next.minPanels < n) next.minPanels = n
+  if (next.minPanels > next.maxPanels) next.minPanels = next.maxPanels
+  p.render.autoLayout = next
+}
+
+/** Restore Automatic min/max panel set to defaults (keeps Automatic on and other auto options). */
+export function resetAutoPanelSet(p: Project): void {
+  const auto = p.render.autoLayout
+  if (!auto?.enabled) return
+  p.render.autoLayout = {
+    ...auto,
+    minPanels: DEFAULT_AUTO_LAYOUT.minPanels,
+    maxPanels: DEFAULT_AUTO_LAYOUT.maxPanels
+  }
+  // Match recipe layout to the restored set so settle regenerates.
+  if (p.render.layout > DEFAULT_AUTO_LAYOUT.maxPanels) p.render.layout = DEFAULT_AUTO_LAYOUT.maxPanels
+  p.arrangement.edited = false
 }
 
 /**
@@ -241,6 +273,8 @@ export function removePanel(p: Project, k: number): RemovePlan {
     for (const l of a.layers) if (l.target === 'panel' && l.scene && sceneIds.has(l.scene) && l.panel !== undefined) l.panel = map(l.panel)!
     if (!a.layers.length) delete a.layers
   }
+  // Automatic: clear hand-edits so settle reflows scenes to fill the space (stays Automatic).
+  if (p.render.autoLayout?.enabled) a.edited = false
   return plan
 }
 
@@ -255,6 +289,11 @@ export function addPanel(p: Project): number {
   p.render.template = recipeTemplate(p, n + 1, (t) =>
     t.kind === 'custom' ? { kind: 'custom', rects: [...t.rects.map((r) => ({ ...r })), { x: 0.65, y: 0.65, w: 0.3, h: 0.3 }] } : null
   )
+  // Automatic: grow the panel set and clear hand-edits so settle re-runs auto layout (stays Automatic).
+  if (p.render.autoLayout?.enabled) {
+    ensureAutoPanelSet(p, n + 1)
+    p.arrangement.edited = false
+  }
   return n
 }
 
@@ -267,7 +306,11 @@ export interface PanelButtonState {
 /** State of an "Add panel" button (Timeline, Layout, Storyboard share it). */
 export function addButtonState(p: Project): PanelButtonState {
   const why = addRefusal(p)
-  return why ? { enabled: false, title: why } : { enabled: true, title: `Add panel ${panelCount(p) + 1} (undo with Ctrl+Z)` }
+  if (why) return { enabled: false, title: why }
+  if (p.render.autoLayout?.enabled) {
+    return { enabled: true, title: `Add panel ${panelCount(p) + 1} and reflow the automatic layout (undo with Ctrl+Z)` }
+  }
+  return { enabled: true, title: `Add panel ${panelCount(p) + 1} (undo with Ctrl+Z)` }
 }
 
 /** State of a "Remove panel" menu entry. */

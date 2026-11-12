@@ -1,0 +1,20 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.slapback",
+  "name": "Slapback",
+  "type": "delay",
+  "mix": 0.25,
+  "params": [
+    110,
+    0.15,
+    5000,
+    0
+  ]
+}

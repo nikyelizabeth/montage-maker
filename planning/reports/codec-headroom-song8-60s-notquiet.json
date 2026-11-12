@@ -1,0 +1,135 @@
+{
+ "meta": {
+  "generated": "2026-11-11T12:45:45.462Z",
+  "tag": "headroom-song8-60s-notquiet",
+  "seconds": 60,
+  "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+  "clock": "null clock, realtime (debugNull 2)",
+  "song": "8 stereo WAV stems x 70 s, EQ + compressor per track, reverb on 4",
+  "quiet": false,
+  "cpus": 20,
+  "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz"
+ },
+ "results": [
+  {
+   "kase": "none",
+   "open": true,
+   "realDevice": null,
+   "synced": {
+    "ok": true,
+    "error": null,
+    "loaded": 8,
+    "missing": 0,
+    "failed": 0
+   },
+   "advancedSeconds": 59.968,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 11450
+   },
+   "cpuPeak": 0.0099,
+   "jank": {
+    "n": 14817,
+    "gaps": 0,
+    "worst": 12.5
+   },
+   "video": null,
+   "err": null
+  },
+  {
+   "kase": "h264-proxy",
+   "open": true,
+   "realDevice": null,
+   "synced": {
+    "ok": true,
+    "error": null,
+    "loaded": 8,
+    "missing": 0,
+    "failed": 0
+   },
+   "advancedSeconds": 59.984,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 11449
+   },
+   "cpuPeak": 0.006,
+   "jank": {
+    "n": 14898,
+    "gaps": 1,
+    "worst": 66.70000000001164
+   },
+   "video": {
+    "total": 1868,
+    "dropped": 1,
+    "err": null
+   },
+   "err": null
+  },
+  {
+   "kase": "utvideo-dec",
+   "open": true,
+   "realDevice": null,
+   "synced": {
+    "ok": true,
+    "error": null,
+    "loaded": 8,
+    "missing": 0,
+    "failed": 0
+   },
+   "advancedSeconds": 60.032,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 11446
+   },
+   "cpuPeak": 0.0043,
+   "jank": {
+    "n": 14903,
+    "gaps": 0,
+    "worst": 7.800000000017462
+   },
+   "video": null,
+   "err": null
+  },
+  {
+   "kase": "dnxhr-dec",
+   "open": true,
+   "realDevice": null,
+   "synced": {
+    "ok": true,
+    "error": null,
+    "loaded": 8,
+    "missing": 0,
+    "failed": 0
+   },
+   "advancedSeconds": 59.973,
+   "xrunsDelta": 0,
+   "delta": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 11447
+   },
+   "cpuPeak": 0.0042,
+   "jank": {
+    "n": 14906,
+    "gaps": 0,
+    "worst": 9.099999999976717
+   },
+   "video": null,
+   "err": null
+  }
+ ]
+}

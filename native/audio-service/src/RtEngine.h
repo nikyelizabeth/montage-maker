@@ -33,10 +33,16 @@
 #include <vector>
 
 #include "Dsp.h"
+#include "MeterTap.h"
+#include "PluginHandoff.h"
+#if MM_HAS_MXCSR
+ #include <emmintrin.h> // _mm_pause (DAW-MC2 level barrier)
+#endif
 
 namespace mmrt
 {
 constexpr int kMaxTracks = 64;
+constexpr int kMaxWorkers = 15; // DAW-MC2: graph worker threads besides the audio thread
 constexpr int kMaxClipsPerTrack = 256;
 constexpr int kMaxSendsPerTrack = 16;
 constexpr int kMaxClipsTotal = 2048;
@@ -253,6 +259,11 @@ public:
     // Must fill every sample, never wait/allocate/deallocate/I/O. Failure silences
     // this source's whole segment. Host owns seek/stop/panic semantics explicitly.
     virtual bool renderMono (float* output, int frames, const MonoSourceContext&) noexcept = 0;
+    // DAW-E3b: a hosted plugin instrument renders stereo (never folded to mono: no channel is dropped). A source that returns
+    // true from stereo() is rendered through renderStereo() instead of renderMono(); the track then mixes it like an audio
+    // clip (balance pan). Same rules: fill every sample, no wait/allocation/I/O. Built-in sources stay mono (default).
+    virtual bool stereo() const noexcept { return false; }
+    virtual bool renderStereo (float* left, float* right, int frames, const MonoSourceContext&) noexcept { (void) left; (void) right; (void) frames; return false; }
 };
 
 // DAW-CARRY-2b: a send tap to a later track of the same graph (index into Graph::tracks, always greater than the sender's).
@@ -275,6 +286,10 @@ struct Track
     bool routed = false;   // any of the above or sends or folderGain != 1: takes the routed path (plain graphs stay bit-exact)
     float folderGain = 1.0f; // product of the folder ancestors' gains, fixed for the life of the graph
     std::vector<SendTap> sends;
+    // DAW-MC2 pull list (control side, Controller::setGraph): every send/output that feeds THIS track, in the exact order the serial
+    // push path adds them (sender ascending; per sender pre sends, post sends, main output), so a pulled bus sums bit-identically.
+    struct InEdge { int from = -1; uint8_t kind = 0; float level = 1.0f; }; // kind 0 pre send, 1 post send, 2 main output
+    std::vector<InEdge> inputs;
 };
 
 // Immutable once handed to the engine.
@@ -291,6 +306,59 @@ struct Graph
     uint8_t panLaw = 1; // MX-4: index into the pan law table (see panGains); immutable with the graph, so live and offline agree
     std::vector<Track> tracks;
     std::atomic<bool> applied { false }; // set by the audio thread after the graph became current
+    // DAW-MC2 topological levels (control side): the tracks of level l are mcOrder[mcLevelStart[l] .. mcLevelStart[l + 1]).
+    // A track's level is 1 + the highest level of the tracks that feed it, so every level only reads finished earlier levels.
+    std::vector<uint8_t> mcOrder, mcLevelStart;
+    int mcWidest = 0; // tracks in the widest level; < 2 = nothing to run in parallel
+    int mcLevels() const { return mcLevelStart.empty() ? 0 : (int) mcLevelStart.size() - 1; }
+};
+
+// DAW-MC2: control thread. Fills Track::inputs and the level schedule of a graph whose routing targets are all LATER tracks.
+inline void buildSchedule (Graph& g)
+{
+    const int n = (int) g.tracks.size();
+    for (auto& t : g.tracks) t.inputs.clear();
+    for (int i = 0; i < n; ++i)
+    {
+        const auto& t = g.tracks[(size_t) i];
+        if (! t.routed) continue;
+        for (auto& sd : t.sends) if (! sd.post && sd.to > i && sd.to < n) g.tracks[(size_t) sd.to].inputs.push_back ({ i, 0, sd.level });
+        for (auto& sd : t.sends) if (sd.post && sd.to > i && sd.to < n) g.tracks[(size_t) sd.to].inputs.push_back ({ i, 1, sd.level });
+        if (t.outTo > i && t.outTo < n) g.tracks[(size_t) t.outTo].inputs.push_back ({ i, 2, 1.0f });
+    }
+    std::vector<int> level ((size_t) n, 0);
+    int maxLevel = -1;
+    for (int i = 0; i < n; ++i)
+    {
+        for (auto& e : g.tracks[(size_t) i].inputs) level[(size_t) i] = std::max (level[(size_t) i], level[(size_t) e.from] + 1);
+        maxLevel = std::max (maxLevel, level[(size_t) i]);
+    }
+    g.mcOrder.clear();
+    g.mcLevelStart.clear();
+    g.mcWidest = 0;
+    for (int l = 0; l <= maxLevel; ++l)
+    {
+        g.mcLevelStart.push_back ((uint8_t) g.mcOrder.size());
+        for (int i = 0; i < n; ++i) if (level[(size_t) i] == l) g.mcOrder.push_back ((uint8_t) i);
+        g.mcWidest = std::max (g.mcWidest, (int) g.mcOrder.size() - (int) g.mcLevelStart.back());
+    }
+    if (maxLevel >= 0) g.mcLevelStart.push_back ((uint8_t) g.mcOrder.size());
+}
+
+// DAW-MC2: the engine's view of a worker pool (GraphWorkers.h implements it; this header stays free of <windows.h>).
+// wake() is called by the audio thread once per parallel run: it must never block (it posts an event / semaphore).
+struct WorkerHost
+{
+    virtual ~WorkerHost() = default;
+    virtual int count() const noexcept = 0;
+    virtual void wake() noexcept = 0;
+};
+
+// DAW-MC2 parallel-render statistics (relaxed atomics, any thread may read).
+struct McStats
+{
+    uint64_t runs = 0, nodesAudio = 0, nodesWorkers = 0, joinNs = 0, worstJoinNs = 0;
+    int workers = 0;
 };
 
 struct ParamSlot
@@ -395,6 +463,36 @@ private:
     std::atomic<bool> play { false };
 };
 
+// NATIVE-rt-thread-priority-and-stall-fix: the worst blocks since the last reset, so a remaining deadline miss can be attributed.
+// Phase = where the block's time went: Drain (command drain + apply), Swap (a graph swap applied, or the crossfade mix of two
+// graphs), Render (graph mix), Output (master chain + output stage), Schedule (the block STARTED late: the gap since the previous
+// block's start exceeded one period, i.e. the thread was not run in time). Score = (busy + late) / budget; > 1 means the block
+// finished after its deadline.
+enum class StallPhase : uint8_t { Drain = 0, Swap = 1, Render = 2, Output = 3, Schedule = 4 };
+inline const char* stallPhaseName (StallPhase p) noexcept
+{
+    switch (p)
+    {
+        case StallPhase::Drain: return "command drain";
+        case StallPhase::Swap: return "graph swap";
+        case StallPhase::Render: return "render";
+        case StallPhase::Output: return "output";
+        default: return "schedule (late start)";
+    }
+}
+struct StallRecord
+{
+    int64_t clock = 0;       // output sample at the start of the block
+    int64_t hostNs = 0;      // steady clock (ns) at the start of the block
+    int64_t lateNs = 0;      // start-to-start gap minus the previous block's period (> 0 = started late)
+    uint64_t busyNs = 0, drainNs = 0, swapNs = 0, mixNs = 0, outNs = 0; // busyNs = whole render() call
+    uint32_t budgetNs = 0, frames = 0;
+    float score = 0.0f;
+    uint8_t phase = 0;       // StallPhase
+    uint8_t pad[3] {};
+};
+static_assert (sizeof (StallRecord) % 8 == 0, "StallRecord is published as 64-bit words");
+
 // MX-4 project pan law (index: 0 = 0 dB, 1 = -3 dB, 2 = -4.5 dB, 3 = -6 dB; 1 is the default and the pre-MX-4 behaviour,
 // bit-exact). With u = (pan + 1) / 2: -3 dB constant power cos/sin (centre 0.7071); -6 dB linear (1-u, u; centre 0.5);
 // -4.5 dB the geometric mean of those two; 0 dB constant power scaled by sqrt(2) (centre 1, hard sides +3 dB).
@@ -421,6 +519,7 @@ public:
         {
             sourceOwner = nextSourceOwner.fetch_add (1, std::memory_order_relaxed);
             sourceScratch.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
+            sourceScratchR.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f); // DAW-E3b: right channel of stereo sources
         }
         scratchMono.assign (kMaxBlock, 0.0f);
         scratchL.assign (kMaxBlock, 0.0);
@@ -431,24 +530,118 @@ public:
         scratchSR.assign (kMaxBlock, 0.0f);
         scratchTL.assign (kMaxBlock, 0.0f);
         scratchTR.assign (kMaxBlock, 0.0f);
+        scratchPL.assign (kMaxBlock, 0.0f);
+        scratchPR.assign (kMaxBlock, 0.0f);
+        scratchDL.assign (kMaxBlock, 0.0);
+        scratchDR.assign (kMaxBlock, 0.0);
         busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0);
         chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
         for (auto& s : state) s = SlotState {};
+        if (auto f = poolFactory.load (std::memory_order_acquire)) setWorkerHost (f (*this));
     }
+    // DAW-MC2: when set (control thread), every Engine constructed afterwards installs the pool this returns (tests run every
+    // fixture at several worker counts with it; nullptr = engines start single-threaded, as the service's do).
+    using PoolFactory = std::unique_ptr<WorkerHost> (*) (Engine&);
+    inline static std::atomic<PoolFactory> poolFactory { nullptr };
+    // DAW-MC2: the worker threads call back into this engine, so the pool is joined before any member goes away.
+    ~Engine() { workerHost = nullptr; workerOwner.reset(); }
 
     // ---------- control thread ----------
     uint64_t monoSourceOwner() const noexcept { return sourceOwner; } // 0 means unsupported; immutable after construction
     ParamSlot& slot (int i) { return slots[(size_t) i]; }
     // Insert chain of a track slot, or of the master when i == kMaxTracks (DAW-C8).
     mmdsp::Chain& chain (int i) { return chains[(size_t) i]; }
+
+    // DAW-E3a2 hosted plugin inserts (design section 14): per chain (tracks + master at kMaxTracks) up to kMaxPluginSlots,
+    // run after the built-in chain, before the fader, inside the node's fault guard. Control/supervisor thread publishes a
+    // fully prepared stereo insert (its host already ready) and gets the previous one back; the caller frees the previous
+    // insert only once blocksRendered() moved on by 2 (or no device drives the engine).
+    static constexpr int kMaxPluginSlots = 4;
+    mmph::PluginInsert* setPluginInsert (int node, int slot, mmph::PluginInsert* p)
+    {
+        if (node < 0 || node > kMaxTracks || slot < 0 || slot >= kMaxPluginSlots) return p;
+        if (p != nullptr && p->channels() != 2) return p; // the engine is stereo
+        return plugins[(size_t) node][(size_t) slot].exchange (p, std::memory_order_acq_rel);
+    }
+    mmph::PluginInsert* pluginInsert (int node, int slot) const
+    {
+        if (node < 0 || node > kMaxTracks || slot < 0 || slot >= kMaxPluginSlots) return nullptr;
+        return plugins[(size_t) node][(size_t) slot].load (std::memory_order_acquire);
+    }
+    uint64_t blocksRendered() const { return blocksDone.load (std::memory_order_relaxed); }
     // Control thread: a zeroed delay/reverb buffer (2 x kHeavyFrames floats), allocated on first use and kept for the engine's
     // life; nullptr when the pool is used up. The audio thread only sees it after the insert's `heavy` pointer is published.
     float* claimHeavy()
     {
         if (heavyUsed >= mmdsp::kHeavyBuffers) return nullptr;
         heavyPool[(size_t) heavyUsed].reset (new float[(size_t) mmdsp::kHeavyFrames * 2]());
-        return heavyPool[(size_t) heavyUsed++].get();
+        float* b = heavyPool[(size_t) heavyUsed++].get();
+        if (memoryHook != nullptr) memoryHook (b, sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
+        return b;
     }
+
+    // Control thread. Optional pin/prefault hook for engine-lifetime buffers (the service and the soak pass
+    // mmrt::lockRealtimeMemory from RtThread.h; this header stays free of <windows.h>). Engines without a hook (offline renders,
+    // tests) are unchanged.
+    using MemoryHook = bool (*) (void*, size_t);
+    // Control thread, before the device starts: passes every buffer the callback touches and that lives as long as the engine
+    // (this object, scratch/bus buffers, insert chains, meter rings, claimed delay/reverb buffers) to `hook`, and keeps the hook
+    // for delay/reverb buffers claimed later. Returns bytes.
+    size_t lockRealtimeRegions (MemoryHook hook)
+    {
+        memoryHook = hook;
+        if (hook == nullptr) return 0;
+        size_t total = 0;
+        auto add = [&] (void* p, size_t b) { if (p != nullptr && b > 0) { hook (p, b); total += b; } };
+        add (this, sizeof (*this));
+        add (scratchMono.data(), scratchMono.size() * sizeof (float));
+        add (scratchSL.data(), scratchSL.size() * sizeof (float));
+        add (scratchSR.data(), scratchSR.size() * sizeof (float));
+        add (scratchTL.data(), scratchTL.size() * sizeof (float));
+        add (scratchTR.data(), scratchTR.size() * sizeof (float));
+        add (scratchPL.data(), scratchPL.size() * sizeof (float));
+        add (scratchPR.data(), scratchPR.size() * sizeof (float));
+        add (scratchDL.data(), scratchDL.size() * sizeof (double));
+        add (scratchDR.data(), scratchDR.size() * sizeof (double));
+        add (mcFloat.data(), mcFloat.size() * sizeof (float));
+        add (mcDouble.data(), mcDouble.size() * sizeof (double));
+        add (scratchL.data(), scratchL.size() * sizeof (double));
+        add (scratchR.data(), scratchR.size() * sizeof (double));
+        add (accL.data(), accL.size() * sizeof (double));
+        add (accR.data(), accR.size() * sizeof (double));
+        add (busIn.data(), busIn.size() * sizeof (double));
+        add (sourceScratch.data(), sourceScratch.size() * sizeof (float));
+        add (sourceScratchR.data(), sourceScratchR.size() * sizeof (float));
+        add (chains.get(), sizeof (mmdsp::Chain) * ((size_t) kMaxTracks + 1));
+        for (auto& s : slots) add (s.mRing.get(), sizeof (s.mRing[0]) * ParamSlot::kMeterRing);
+        for (int i = 0; i < heavyUsed; ++i) add (heavyPool[(size_t) i].get(), sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
+        return total;
+    }
+
+    // ---------- stall instrumentation (NATIVE-rt-thread-priority-and-stall-fix) ----------
+    static constexpr int kStallSlots = 8;
+    // Control thread: copies the worst blocks (worst first) into out[0..kStallSlots); returns how many. 0 also when the audio
+    // thread was publishing on every try (it never waits for the reader).
+    int stalls (StallRecord* out) const
+    {
+        for (int tries = 0; tries < 64; ++tries)
+        {
+            const uint32_t s1 = stallSeq.load (std::memory_order_acquire);
+            if ((s1 & 1u) != 0) continue;
+            std::array<uint64_t, kStallWords> w {};
+            const int n = stallCount.load (std::memory_order_relaxed);
+            for (size_t i = 0; i < kStallWords; ++i) w[i] = stallPub[i].load (std::memory_order_relaxed);
+            std::atomic_thread_fence (std::memory_order_acquire);
+            if (stallSeq.load (std::memory_order_relaxed) != s1) continue;
+            const int m = std::clamp (n, 0, kStallSlots);
+            std::memcpy (out, w.data(), sizeof (StallRecord) * (size_t) m);
+            std::sort (out, out + m, [] (const StallRecord& a, const StallRecord& b) { return a.score > b.score; });
+            return m;
+        }
+        return 0;
+    }
+    // Control thread: the audio thread forgets its worst list at its next block.
+    void resetStalls() { stallReset.store (true, std::memory_order_release); mcWorstReset.store (true, std::memory_order_release); }
     std::atomic<float> masterGain { 1.0f };
 
     // MX-1 cp1. Control thread: the post-fader peak and RMS of a track slot since the previous take, then reset. frames == 0 means
@@ -478,13 +671,78 @@ public:
         return r;
     }
 
+    // DAW-GAP-MT1: copy of the final master output (after the master chain, the output guard and DC removal: what the device
+    // receives) for off-thread loudness/true-peak analysis. Off by default; the audio thread then only does one relaxed load.
+    MeterTap masterTap;
+    // Control thread: switch the tap on/off (the ring is allocated and locked like the other real-time buffers on first use).
+    void enableMasterTap (bool on) { masterTap.enable (on, memoryHook); }
+
+    // ---------- DAW-MC2 multicore graph ----------
+    // Control thread, only while the engine is not driven (device stopped and its callback returned; no offline pull running).
+    // Installs a worker pool (GraphWorkers.h) or removes it (nullptr / 0 threads = single-thread push path, today's engine). The
+    // per-track node buffers (about 8.4 MB) exist only while a pool is installed. Returns false and changes nothing while driven.
+    bool setWorkerHost (std::unique_ptr<WorkerHost> host)
+    {
+        if (driven()) return false;
+        workerHost = nullptr;
+        workerOwner.reset(); // the old pool joins its threads here
+        if (host == nullptr || host->count() <= 0)
+        {
+            std::vector<float>().swap (mcFloat);
+            std::vector<double>().swap (mcDouble);
+            return true;
+        }
+        workerOwner = std::move (host);
+        const int parts = std::min (workerOwner->count(), kMaxWorkers) + 1;
+        const size_t B = (size_t) kMaxBlock;
+        mcFloat.assign ((size_t) kMaxTracks * 4 * B + (size_t) parts * 3 * B, 0.0f);
+        mcDouble.assign ((size_t) kMaxTracks * 2 * B, 0.0);
+        for (size_t t = 0; t < (size_t) kMaxTracks; ++t)
+        {
+            float* f = mcFloat.data() + t * 4 * B;
+            mcNodes[t] = NodeOut { f, f + B, f + 2 * B, f + 3 * B, mcDouble.data() + t * 2 * B, mcDouble.data() + t * 2 * B + B, 0 };
+        }
+        for (size_t p = 0; p < (size_t) parts; ++p)
+        {
+            float* f = mcFloat.data() + (size_t) kMaxTracks * 4 * B + p * 3 * B;
+            mcScratch[p] = NodeScratch { f, f + B, f + 2 * B };
+        }
+        if (memoryHook != nullptr)
+        {
+            memoryHook (mcFloat.data(), mcFloat.size() * sizeof (float));
+            memoryHook (mcDouble.data(), mcDouble.size() * sizeof (double));
+        }
+        workerHost = workerOwner.get();
+        return true;
+    }
+    int workerCount() const noexcept { return workerHost != nullptr ? std::min (workerHost->count(), kMaxWorkers) : 0; }
+    // Worker threads only (participant 1..workerCount()): take part in the run that is current, if any. Never blocks.
+    void mcWork (int participant) noexcept
+    {
+        const uint32_t gen = mcCurrent.load (std::memory_order_acquire);
+        if (gen == 0 || participant < 1 || participant > kMaxWorkers) return;
+        mmdsp::ScopedNoDenormals ftz (denormalGuard.load (std::memory_order_relaxed));
+        mcParticipate (gen, participant, std::min (mcLevelCount.load (std::memory_order_relaxed), kMaxTracks));
+    }
+    McStats mcStats() const
+    {
+        McStats s;
+        s.runs = mcRuns.load (std::memory_order_relaxed);
+        s.nodesAudio = mcNodesAudio.load (std::memory_order_relaxed);
+        s.nodesWorkers = mcNodesWorkers.load (std::memory_order_relaxed);
+        s.joinNs = mcJoinNs.load (std::memory_order_relaxed);
+        s.worstJoinNs = mcWorstJoinNs.load (std::memory_order_relaxed);
+        s.workers = workerCount();
+        return s;
+    }
+
     // Not while driven.
     void setSampleRate (double sr) { rate = sr; }
     double sampleRate() const { return rate; }
 
     // The owner sets this to true BEFORE a device starts calling render() and to false AFTER it stopped. While false the
     // control thread is the only consumer and calls service() to apply commands.
-    void setDriven (bool d) { drivenFlag.store (d); }
+    void setDriven (bool d) { gapReset.store (true, std::memory_order_release); drivenFlag.store (d); } // a (re)start is not a late block
     bool driven() const { return drivenFlag.load(); }
 
     bool tryPush (const Command& c)
@@ -509,6 +767,9 @@ public:
     // unlike stats() this does not touch the CPU-load window).
     int64_t publishedPlayhead() const { return playheadMirror.load (std::memory_order_relaxed); }
     bool publishedPlaying() const { return playingMirror.load (std::memory_order_relaxed); }
+    // DAW-D16b, audio thread only: the timeline sample of every frame of the LAST renderBlock (-1 = transport stopped), so a
+    // real-time bounce keeps exactly the frames of its range even when play starts, stops or locates inside a block.
+    const int64_t* blockPositions() const noexcept { return posTag.data(); }
 
     uint32_t currentGen() const { return curGen.load(); }
     uint32_t fadingGen() const { return oldGen.load(); }
@@ -560,6 +821,9 @@ public:
     {
         mmdsp::ScopedNoDenormals noDenormals (denormalGuard.load (std::memory_order_relaxed)); // MX-0 cp2
         const auto t0 = std::chrono::steady_clock::now();
+        const int64_t startClock = clockPos;
+        acDrain = acSwap = acOut = 0;
+        swapSeen = false;
         int off = 0;
         while (off < n)
         {
@@ -567,6 +831,7 @@ public:
             renderBlock (outL + off, outR + off, m);
             off += m;
         }
+        masterTap.write (outL, outR, n); // DAW-GAP-MT1: copy only; the analysis runs on the control thread
         const auto ns = (uint64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now() - t0).count();
         const double budget = std::max (1.0, (double) n * 1.0e9 / rate * budgetScale.load (std::memory_order_relaxed));
         busyNs.fetch_add (ns, std::memory_order_relaxed);
@@ -574,6 +839,7 @@ public:
         const float load = (float) ((double) ns / budget);
         if (load > cpuPeak.load (std::memory_order_relaxed)) cpuPeak.store (load, std::memory_order_relaxed);
         if ((double) ns > budget) overrunCount.fetch_add (1, std::memory_order_relaxed);
+        noteStall (t0, startClock, n, ns, budget);
     }
 
 private:
@@ -598,6 +864,7 @@ private:
     int64_t clockPos = 0;
     int64_t playhead = 0;
     bool playing = false;
+    std::array<int64_t, kMaxBlock> posTag {}; // DAW-D16b, see blockPositions()
     bool loopOn = false;
     int64_t loopStart = 0, loopEnd = 0;
     uint8_t lawApplied = kPanLawDefault; // MX-4: the pan law the slot states' pl/pr were computed with
@@ -607,7 +874,49 @@ private:
     std::array<SlotState, kMaxTracks> state {};
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
-    std::vector<float> scratchMono, scratchSL, scratchSR, scratchTL, scratchTR;
+    std::vector<float> scratchMono, scratchSL, scratchSR, scratchTL, scratchTR, scratchPL, scratchPR;
+    std::vector<double> scratchDL, scratchDR; // DAW-MC2 serial NodeOut terms
+
+    // DAW-MC2. Per-thread working buffers of one node render (the audio thread's are the engine's scratch vectors).
+    struct NodeScratch { float* mono = nullptr; float* sl = nullptr; float* sr = nullptr; };
+    // What one track produced this block, instead of adding it straight into the mix (so it can be pushed now or pulled later):
+    // pre = post-insert pre-fader (routed path; also the insert path's working buffer), post = routed post-fader output or the
+    // plain path's `v * pl` term, d = the insert path's `tl * gain` or the plain path's stereo term. kind says which terms reach
+    // the master and in which order: 0 none, 1 post, 2 d, 3 post then d. The terms are exactly the values the serial engine adds.
+    struct NodeOut
+    {
+        float* preL = nullptr; float* preR = nullptr; float* postL = nullptr; float* postR = nullptr;
+        double* dL = nullptr; double* dR = nullptr;
+        uint8_t kind = 0;
+    };
+
+    // -- DAW-MC2 parallel render state. Pool + buffers change only on the control thread while the engine is not driven. --
+    std::unique_ptr<WorkerHost> workerOwner;
+    WorkerHost* workerHost = nullptr;
+    std::vector<float> mcFloat;   // kMaxTracks NodeOuts x (preL, preR, postL, postR) + participants x (mono, sl, sr)
+    std::vector<double> mcDouble; // kMaxTracks NodeOuts x (dL, dR)
+    std::array<NodeOut, kMaxTracks> mcNodes {};
+    std::array<NodeScratch, kMaxWorkers + 1> mcScratch {};
+    struct McRun // written by the audio thread before the claims are published; read by a worker only after it won a claim
+    {
+        const Graph* g = nullptr;
+        std::array<SlotState, kMaxTracks>* st = nullptr;
+        const Targets* tg = nullptr;
+        int n = 0;
+        int64_t pos0 = 0;
+        bool useInserts = true;
+    };
+    McRun mcRun;
+    uint32_t mcGen = 0;  // audio thread only; never 0 while a run is published
+    int mcPrevLevels = 0; // audio thread only
+    // Claim word per level: generation (32 bits) | level start (8) | level size (8) | next index (8). A CAS on it fails once the
+    // generation moved on, so a late worker can never claim (or even look at) a node of another run.
+    std::array<std::atomic<uint64_t>, kMaxTracks> mcClaim {};
+    std::array<std::atomic<uint32_t>, kMaxTracks> mcDone {};
+    std::atomic<uint32_t> mcCurrent { 0 };
+    std::atomic<int> mcLevelCount { 0 };
+    std::atomic<uint64_t> mcRuns { 0 }, mcNodesAudio { 0 }, mcNodesWorkers { 0 }, mcJoinNs { 0 }, mcWorstJoinNs { 0 };
+    std::atomic<bool> mcWorstReset { false };
     // MX-0 cp1: every summing point (master bus, outgoing-graph bus, group/aux bus inputs) accumulates in double so that
     // many full-scale tracks neither clip nor lose low bits internally; the single rounding to float happens at the output.
     std::vector<double> scratchL, scratchR, accL, accR;
@@ -615,12 +924,21 @@ private:
     inline static std::atomic<uint64_t> nextSourceOwner { 1 };
     uint64_t sourceOwner = 0;
     std::vector<float> sourceScratch; // optional 128 x4096 samples, allocated at construction only
+    std::vector<float> sourceScratchR; // DAW-E3b: right channel of a stereo source entry (same layout), construction only
+    std::array<uint8_t, kMaxTracks * 2> segmentStereo {}; // DAW-E3b: entry rendered through renderStereo this block
     std::array<MonoSource*, kMaxTracks * 2> segmentSources {}; // nonowning, graph lifetime pins every entry
     int segmentSourceCount = 0;
+    // DAW-MC2b: per entry, how many tracks of cur+old use it and whether this block's samples are in sourceScratch yet. A source
+    // used by exactly one track is rendered inside that track's node (any thread; only that node touches the entry); shared ones
+    // are rendered serially before the mix. Written by one thread per block, read after the mix's join (happens-before).
+    std::array<uint8_t, kMaxTracks * 2> segmentRefs {};
+    std::array<uint8_t, kMaxTracks * 2> segmentReady {};
+    MonoSourceContext segmentContext {};
     std::atomic<uint64_t> sourceFailures { 0 };
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
+    MemoryHook memoryHook = nullptr; // control thread only (lockRealtimeRegions)
     std::atomic<uint64_t> missing { 0 };
     std::array<std::atomic<bool>, kMaxTracks + 1> faulted {};
     double dcX[2] = { 0.0, 0.0 }, dcY[2] = { 0.0, 0.0 };
@@ -631,6 +949,23 @@ private:
             if (! (std::fabs (a[i]) <= kExtremeSample) || ! (std::fabs (b[i]) <= kExtremeSample)) return true; // NaN fails both
         return false;
     }
+    std::array<std::array<std::atomic<mmph::PluginInsert*>, kMaxPluginSlots>, kMaxTracks + 1> plugins {};
+    bool hasPlugins (int node) const
+    {
+        for (auto& a : plugins[(size_t) node]) if (a.load (std::memory_order_relaxed) != nullptr) return true;
+        return false;
+    }
+    // Built-in chain or hosted plugins present: the node takes the insert path (and is never skipped as silent).
+    bool nodeActive (int node) const { return chains[(size_t) node].active() || hasPlugins (node); }
+    void runPlugins (int node, float* l, float* r, int n)
+    {
+        for (auto& a : plugins[(size_t) node])
+            if (auto* p = a.load (std::memory_order_acquire))
+            {
+                float* io[2] = { l, r };
+                p->process (io, n);
+            }
+    }
     // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
     bool guardedChain (int node, float* l, float* r, int n, bool master)
     {
@@ -640,6 +975,7 @@ private:
             return ! master;
         }
         chains[(size_t) node].process (l, r, n, rate);
+        runPlugins (node, l, r, n);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
         nodeFaults.fetch_add (1, std::memory_order_relaxed);
@@ -656,6 +992,78 @@ private:
     std::atomic<uint64_t> blocksDone { 0 }, late { 0 }, overrunCount { 0 }, swapCount { 0 }, busyNs { 0 }, budgetNs { 0 };
     std::atomic<float> cpuPeak { 0.0f };
     uint64_t winBusy = 0, winBudget = 0; // control thread only
+
+    // -- stall instrumentation: audio-thread-owned worst list, published to readers as 64-bit words under a seqlock --
+    static constexpr size_t kStallWords = sizeof (StallRecord) / 8 * (size_t) kStallSlots;
+    std::array<StallRecord, kStallSlots> worst {};
+    int worstCount = 0;
+    uint64_t acDrain = 0, acSwap = 0, acOut = 0; // per render() call
+    bool swapSeen = false;
+    int64_t prevStartNs = 0, prevPeriodNs = 0;
+    std::atomic<bool> stallReset { false }, gapReset { true };
+    std::atomic<uint32_t> stallSeq { 0 };
+    std::atomic<int> stallCount { 0 };
+    std::array<std::atomic<uint64_t>, kStallWords> stallPub {};
+
+    static uint64_t nsSince (std::chrono::steady_clock::time_point a)
+    {
+        return (uint64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (std::chrono::steady_clock::now() - a).count();
+    }
+    struct AddNs // adds the elapsed time to `acc` when the scope ends (no allocation)
+    {
+        uint64_t& acc;
+        std::chrono::steady_clock::time_point t;
+        ~AddNs() { acc += nsSince (t); }
+    };
+
+    // Audio thread, end of render(): keeps the kStallSlots worst blocks by score and republishes only when the list changed.
+    // Bounded (kStallSlots), no allocation, no waiting.
+    void noteStall (std::chrono::steady_clock::time_point t0, int64_t startClock, int n, uint64_t busy, double budget)
+    {
+        const int64_t startNs = (int64_t) std::chrono::duration_cast<std::chrono::nanoseconds> (t0.time_since_epoch()).count();
+        int64_t lateNs = 0;
+        if (gapReset.exchange (false, std::memory_order_acq_rel)) prevStartNs = 0;
+        if (prevStartNs != 0) lateNs = startNs - prevStartNs - prevPeriodNs;
+        prevStartNs = startNs;
+        prevPeriodNs = (int64_t) ((double) n * 1.0e9 / rate);
+        bool changed = false;
+        if (stallReset.exchange (false, std::memory_order_acq_rel)) { worstCount = 0; changed = true; }
+        const float score = (float) (((double) busy + (double) std::max<int64_t> (0, lateNs)) / budget);
+        int slot = -1;
+        if (worstCount < kStallSlots) slot = worstCount++;
+        else
+        {
+            int lo = 0;
+            for (int i = 1; i < kStallSlots; ++i) if (worst[(size_t) i].score < worst[(size_t) lo].score) lo = i;
+            if (score > worst[(size_t) lo].score) slot = lo;
+        }
+        if (slot >= 0)
+        {
+            StallRecord r;
+            r.clock = startClock; r.hostNs = startNs; r.lateNs = lateNs;
+            r.busyNs = busy; r.drainNs = acDrain; r.swapNs = acSwap; r.outNs = acOut;
+            const uint64_t known = acDrain + acSwap + acOut;
+            r.mixNs = busy > known ? busy - known : 0;
+            r.budgetNs = (uint32_t) std::min (budget, 4.0e9); r.frames = (uint32_t) n; r.score = score;
+            StallPhase ph = StallPhase::Render; uint64_t top = r.mixNs;
+            if (r.drainNs > top) { top = r.drainNs; ph = StallPhase::Drain; }
+            if (r.swapNs > top) { top = r.swapNs; ph = StallPhase::Swap; }
+            if (r.outNs > top) { top = r.outNs; ph = StallPhase::Output; }
+            if (lateNs > 0 && (uint64_t) lateNs > top) ph = StallPhase::Schedule;
+            r.phase = (uint8_t) ph;
+            worst[(size_t) slot] = r;
+            changed = true;
+        }
+        if (! changed) return;
+        uint64_t w[kStallWords];
+        std::memcpy (w, worst.data(), sizeof w);
+        const uint32_t s = stallSeq.load (std::memory_order_relaxed);
+        stallSeq.store (s + 1, std::memory_order_relaxed);
+        std::atomic_thread_fence (std::memory_order_release);
+        for (size_t i = 0; i < kStallWords; ++i) stallPub[i].store (w[i], std::memory_order_relaxed);
+        stallCount.store (worstCount, std::memory_order_relaxed);
+        stallSeq.store (s + 2, std::memory_order_release);
+    }
 
     void publish()
     {
@@ -821,10 +1229,14 @@ private:
 
     // Same context is shared by old/current graphs. Dedup by source identity, NOT
     // parameter slot (a slot can be reused by another tenant). No shared_ptr copies.
+    // DAW-MC2b: sources used by one track only are deferred to that track's node (renderTrack -> renderSegmentSource) when the
+    // block mixes a graph; shared sources (a crossfade's outgoing + current graph) and every source of a block that mixes nothing
+    // (stopped, no graph) render here, serially, exactly once per block as before.
     void prepareMonoSources (int n, int64_t outputSample)
     {
         segmentSourceCount = 0;
         if (sourceOwner == 0) return;
+        segmentContext = MonoSourceContext { outputSample, playhead, rate, playing };
         for (const Graph* g : { cur, old })
         {
             if (g == nullptr) continue;
@@ -834,19 +1246,47 @@ private:
                 if (source == nullptr) continue;
                 int index = 0;
                 while (index < segmentSourceCount && segmentSources[(size_t) index] != source) ++index;
-                if (index < segmentSourceCount) continue;
+                if (index < segmentSourceCount)
+                {
+                    if (segmentRefs[(size_t) index] < 255) ++segmentRefs[(size_t) index];
+                    continue;
+                }
                 // Controller bounds each graph to64tracks; two graphs fit128entries.
                 if (segmentSourceCount == kMaxTracks * 2) { sourceFailures.fetch_add (1, std::memory_order_relaxed); continue; }
-                segmentSources[(size_t) segmentSourceCount++] = source;
-                float* buffer = sourceScratch.data() + (size_t) index * kMaxBlock;
-                std::fill_n (buffer, n, 0.0f);
-                const MonoSourceContext context { outputSample, playhead, rate, playing };
-                bool ok = source->ownerToken == sourceOwner && source->preparedSampleRate == rate;
-                if (ok) ok = source->renderMono (buffer, n, context);
-                if (ok) for (int i = 0; i < n; ++i) if (! std::isfinite (buffer[i])) { ok = false; break; }
-                if (! ok) { std::fill_n (buffer, n, 0.0f); sourceFailures.fetch_add (1, std::memory_order_relaxed); }
+                segmentSources[(size_t) segmentSourceCount] = source;
+                segmentRefs[(size_t) segmentSourceCount] = 1;
+                segmentReady[(size_t) segmentSourceCount] = 0;
+                ++segmentSourceCount;
             }
         }
+        const bool mixes = playing && cur != nullptr;
+        for (int index = 0; index < segmentSourceCount; ++index)
+            if (! mixes || segmentRefs[(size_t) index] > 1) renderSegmentSource (index, n);
+    }
+
+    // Renders entry `index` into its sourceScratch block once (owner/rate/finite checks, failures counted). Any thread: called
+    // serially, or from the one node whose track is the entry's only user.
+    void renderSegmentSource (int index, int n) noexcept
+    {
+        if (segmentReady[(size_t) index] != 0) return;
+        segmentReady[(size_t) index] = 1;
+        auto* source = segmentSources[(size_t) index];
+        float* buffer = sourceScratch.data() + (size_t) index * kMaxBlock;
+        float* right = sourceScratchR.data() + (size_t) index * kMaxBlock;
+        std::fill_n (buffer, n, 0.0f);
+        const bool st = source->stereo();
+        segmentStereo[(size_t) index] = st ? 1 : 0;
+        if (st) std::fill_n (right, n, 0.0f);
+        bool ok = source->ownerToken == sourceOwner && source->preparedSampleRate == rate;
+        if (ok) ok = st ? source->renderStereo (buffer, right, n, segmentContext) : source->renderMono (buffer, n, segmentContext);
+        if (ok) for (int i = 0; i < n; ++i) if (! std::isfinite (buffer[i]) || (st && ! std::isfinite (right[i]))) { ok = false; break; }
+        if (! ok) { std::fill_n (buffer, n, 0.0f); if (st) std::fill_n (right, n, 0.0f); sourceFailures.fetch_add (1, std::memory_order_relaxed); }
+    }
+
+    // After the mix (audio thread, workers joined): a deferred source no node rendered still advances once (safety net).
+    void finishMonoSources (int n)
+    {
+        for (int index = 0; index < segmentSourceCount; ++index) renderSegmentSource (index, n);
     }
 
     // Audio thread: writes one record for a track's block. Wait-free, no allocation.
@@ -871,11 +1311,14 @@ private:
     double* busR (size_t ti) { return busIn.data() + ti * 2 * kMaxBlock + kMaxBlock; }
 
     // Adds the graph's mix of [pos0, pos0+n) into L/R (double accumulators). `st` is advanced (callers pass a copy when mixing a fading graph).
+    // DAW-MC2: with a worker pool and a level holding two or more tracks the tracks are rendered in parallel (pull summing, same
+    // arithmetic); otherwise one thread pushes as before. Both give bit-identical output.
     void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n, int64_t pos0,
                    bool useInserts = true)
     {
-        float* mono = scratchMono.data();
-        const float step = 1.0f / (float) kSlewSamples;
+        if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts); addClicks (g, L, R, n, pos0); return; }
+        const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data() };
+        NodeOut o { scratchTL.data(), scratchTR.data(), scratchPL.data(), scratchPR.data(), scratchDL.data(), scratchDR.data(), 0 };
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
             if (g->tracks[ti].hasInput)
             {
@@ -884,18 +1327,207 @@ private:
             }
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
         {
+            const bool in = g->tracks[ti].hasInput;
+            renderTrack (g, ti, st, tg, n, pos0, useInserts, sc, o, in ? busL (ti) : nullptr, in ? busR (ti) : nullptr);
+            pushTrack (g, ti, tg, o, L, R, n);
+        }
+        addClicks (g, L, R, n, pos0);
+    }
+
+    // Serial push of one rendered track: pre sends, post sends, then the main output (a later track's bus or the master), the same
+    // additions in the same order as the engine before DAW-MC2.
+    void pushTrack (const Graph* g, size_t ti, const Targets& tg, const NodeOut& o, double* L, double* R, int n)
+    {
+        const auto& tr = g->tracks[ti];
+        if (tr.routed)
+        {
+            const float audibleMul = tg.audible[tr.slot] ? 1.0f : 0.0f;
+            for (auto& sd : tr.sends)
+                if (! sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
+                {
+                    double* dl = busL ((size_t) sd.to);
+                    double* dr = busR ((size_t) sd.to);
+                    const float k = sd.level * audibleMul;
+                    for (int i = 0; i < n; ++i) { dl[i] += o.preL[i] * k; dr[i] += o.preR[i] * k; }
+                }
+            for (auto& sd : tr.sends)
+                if (sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
+                {
+                    double* dl = busL ((size_t) sd.to);
+                    double* dr = busR ((size_t) sd.to);
+                    for (int i = 0; i < n; ++i) { dl[i] += o.postL[i] * sd.level; dr[i] += o.postR[i] * sd.level; }
+                }
+            if (tr.outTo > (int) ti && tr.outTo < (int) g->tracks.size())
+            {
+                double* dl = busL ((size_t) tr.outTo);
+                double* dr = busR ((size_t) tr.outTo);
+                for (int i = 0; i < n; ++i) { dl[i] += o.postL[i]; dr[i] += o.postR[i]; }
+            }
+        }
+        addMasterTerms (o, L, R, n);
+    }
+
+    static void addMasterTerms (const NodeOut& o, double* L, double* R, int n)
+    {
+        switch (o.kind)
+        {
+            case 1: for (int i = 0; i < n; ++i) { L[i] += o.postL[i]; R[i] += o.postR[i]; } break;
+            case 2: for (int i = 0; i < n; ++i) { L[i] += o.dL[i]; R[i] += o.dR[i]; } break;
+            case 3:
+                for (int i = 0; i < n; ++i)
+                {
+                    L[i] += o.postL[i]; // same two additions per sample, same order as the plain stereo path always made
+                    L[i] += o.dL[i];
+                    R[i] += o.postR[i];
+                    R[i] += o.dR[i];
+                }
+                break;
+            default: break;
+        }
+    }
+
+    // DAW-MC2 parallel run (audio thread): publish the run, wake the workers, take part, then sum the master in ascending track
+    // index. The audio thread claims and renders every node no worker has claimed, so it only ever waits (spins) for nodes a
+    // worker is already rendering: the one documented exception to the no-waiting rule (spec section 2), measured as join time.
+    void mixParallel (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n,
+                      int64_t pos0, bool useInserts)
+    {
+        if (++mcGen == 0) mcGen = 1;
+        const uint32_t gen = mcGen;
+        mcRun.g = g; mcRun.st = &st; mcRun.tg = &tg; mcRun.n = n; mcRun.pos0 = pos0; mcRun.useInserts = useInserts;
+        const int levels = std::min (g->mcLevels(), kMaxTracks);
+        for (int l = 0; l < std::max (levels, mcPrevLevels); ++l)
+        {
+            uint64_t start = 0, size = 0;
+            if (l < levels)
+            {
+                start = g->mcLevelStart[(size_t) l];
+                size = (uint64_t) g->mcLevelStart[(size_t) l + 1] - start;
+            }
+            mcDone[(size_t) l].store (0, std::memory_order_relaxed);
+            mcClaim[(size_t) l].store (((uint64_t) gen << 32) | (start << 16) | (size << 8), std::memory_order_release);
+        }
+        mcPrevLevels = levels;
+        mcLevelCount.store (levels, std::memory_order_relaxed);
+        mcCurrent.store (gen, std::memory_order_release);
+        workerHost->wake();
+        const uint64_t spun = mcParticipate (gen, 0, levels);
+        mcRuns.fetch_add (1, std::memory_order_relaxed);
+        mcJoinNs.fetch_add (spun, std::memory_order_relaxed);
+        if (mcWorstReset.exchange (false, std::memory_order_acq_rel)) mcWorstJoinNs.store (0, std::memory_order_relaxed);
+        if (spun > mcWorstJoinNs.load (std::memory_order_relaxed)) mcWorstJoinNs.store (spun, std::memory_order_relaxed);
+        for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTerms (mcNodes[ti], L, R, n);
+    }
+
+    static void mcRelax() noexcept
+    {
+#if MM_HAS_MXCSR
+        _mm_pause();
+#endif
+    }
+
+    // Claims and renders nodes level by level. Returns the ns spent waiting at level barriers. A worker returns as soon as the
+    // run's generation is gone; it touches mcRun / the graph only after winning a claim (the run is then still live).
+    uint64_t mcParticipate (uint32_t gen, int p, int levels) noexcept
+    {
+        uint64_t spun = 0, nodes = 0;
+        const bool audio = p == 0;
+        for (int l = 0; l < levels; ++l)
+        {
+            auto& c = mcClaim[(size_t) l];
+            uint32_t size = 0;
+            bool gone = false;
+            for (;;)
+            {
+                uint64_t v = c.load (std::memory_order_acquire);
+                if ((uint32_t) (v >> 32) != gen) { gone = true; break; }
+                size = (uint32_t) ((v >> 8) & 0xffu);
+                const uint32_t idx = (uint32_t) (v & 0xffu);
+                if (idx >= size) break;
+                if (! c.compare_exchange_weak (v, v + 1, std::memory_order_acq_rel, std::memory_order_acquire)) continue;
+                mcNode (mcRun.g->mcOrder[(size_t) ((v >> 16) & 0xffu) + idx], p);
+                ++nodes;
+                mcDone[(size_t) l].fetch_add (1, std::memory_order_acq_rel);
+            }
+            if (gone) break;
+            if (mcDone[(size_t) l].load (std::memory_order_acquire) < size)
+            {
+                const auto t0 = std::chrono::steady_clock::now();
+                while (mcDone[(size_t) l].load (std::memory_order_acquire) < size)
+                {
+                    if (! audio && mcCurrent.load (std::memory_order_acquire) != gen) { gone = true; break; }
+                    mcRelax();
+                }
+                spun += nsSince (t0);
+                if (gone) break;
+            }
+        }
+        if (nodes > 0) (audio ? mcNodesAudio : mcNodesWorkers).fetch_add (nodes, std::memory_order_relaxed);
+        return spun;
+    }
+
+    // Pull: sum this track's inputs in the stored (serial push) order into its own bus slot, then render it into its NodeOut.
+    void mcNode (int ti, int p) noexcept
+    {
+        const McRun& r = mcRun;
+        const auto& tr = r.g->tracks[(size_t) ti];
+        const double* bl = nullptr;
+        const double* br = nullptr;
+        const int n = r.n;
+        if (tr.hasInput)
+        {
+            double* dl = busL ((size_t) ti);
+            double* dr = busR ((size_t) ti);
+            std::memset (dl, 0, sizeof (double) * (size_t) n);
+            std::memset (dr, 0, sizeof (double) * (size_t) n);
+            for (const auto& e : tr.inputs)
+            {
+                const NodeOut& so = mcNodes[(size_t) e.from];
+                if (e.kind == 0)
+                {
+                    const float k = e.level * (r.tg->audible[r.g->tracks[(size_t) e.from].slot] ? 1.0f : 0.0f);
+                    for (int i = 0; i < n; ++i) { dl[i] += so.preL[i] * k; dr[i] += so.preR[i] * k; }
+                }
+                else if (e.kind == 1)
+                    for (int i = 0; i < n; ++i) { dl[i] += so.postL[i] * e.level; dr[i] += so.postR[i] * e.level; }
+                else
+                    for (int i = 0; i < n; ++i) { dl[i] += so.postL[i]; dr[i] += so.postR[i]; }
+            }
+            bl = dl;
+            br = dr;
+        }
+        renderTrack (r.g, (size_t) ti, *r.st, *r.tg, n, r.pos0, r.useInserts, mcScratch[(size_t) p], mcNodes[(size_t) ti], bl, br);
+    }
+
+    // Renders one track of `g` into `o` (sources -> trim -> pan/polarity -> inserts -> fader, meters). `bl/br` = its summed bus
+    // input or nullptr. Touches only this track's slot state, chain, fault flag and meter ring, plus `sc` and `o`: several tracks
+    // of one level may run on different threads at once.
+    void renderTrack (const Graph* g, size_t ti, std::array<SlotState, kMaxTracks>& st, const Targets& tg, int n, int64_t pos0,
+                      bool useInserts, const NodeScratch& sc, NodeOut& o, const double* bl, const double* br)
+    {
+        float* mono = sc.mono;
+        const float step = 1.0f / (float) kSlewSamples;
+        o.kind = 0;
+        {
             auto& tr = g->tracks[ti];
             std::memset (mono, 0, sizeof (float) * (size_t) n);
+            float* sl = sc.sl;
+            float* sr = sc.sr;
+            bool stereo = false; // some audio clip overlaps this block (or a stereo instrument source plays, DAW-E3b)
             if (tr.instrument)
                 for (int source = 0; source < segmentSourceCount; ++source)
                     if (segmentSources[(size_t) source] == tr.instrument.get())
                     {
-                        std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, mono);
+                        renderSegmentSource (source, n); // DAW-MC2b: a deferred (single-user) source renders in this node
+                        if (segmentStereo[(size_t) source] != 0)
+                        {
+                            std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, sl);
+                            std::copy_n (sourceScratchR.data() + (size_t) source * kMaxBlock, n, sr);
+                            stereo = true;
+                        }
+                        else std::copy_n (sourceScratch.data() + (size_t) source * kMaxBlock, n, mono);
                         break;
                     }
-            float* sl = scratchSL.data();
-            float* sr = scratchSR.data();
-            bool stereo = false; // some audio clip overlaps this block
             for (auto& c : tr.clips)
             {
                 if (c.start >= pos0 + n) break; // sorted by start
@@ -937,10 +1569,9 @@ private:
             {
                 // Routed path (DAW-CARRY-2b): sources + bus input -> pan -> polarity -> inserts (pre-fader) -> pre sends ->
                 // fader * folder gain -> post sends -> output (master, a later track, or nowhere).
-                float* tl = scratchTL.data();
-                float* tr2 = scratchTR.data();
-                const double* bl = tr.hasInput ? busL (ti) : nullptr;
-                const double* br = tr.hasInput ? busR (ti) : nullptr;
+                float* tl = o.preL;
+                float* tr2 = o.preR;
+                if (! tr.hasInput) bl = br = nullptr;
                 const float pol = tr.invert ? -1.0f : 1.0f;
                 for (int i = 0; i < n; ++i)
                 {
@@ -957,16 +1588,8 @@ private:
                     tl[i] = (float) (a * pol);
                     tr2[i] = (float) (b * pol);
                 }
-                if (useInserts && chains[(size_t) tr.slot].active()) guardedChain (tr.slot, tl, tr2, n, false);
-                const float audibleMul = tg.audible[tr.slot] ? 1.0f : 0.0f;
-                for (auto& sd : tr.sends)
-                    if (! sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
-                    {
-                        double* dl = busL ((size_t) sd.to);
-                        double* dr = busR ((size_t) sd.to);
-                        const float k = sd.level * audibleMul;
-                        for (int i = 0; i < n; ++i) { dl[i] += tl[i] * k; dr[i] += tr2[i] * k; }
-                    }
+                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false);
+                // tl/tr2 now hold the pre-fader signal (pre sends read it); the fader writes the post-fader copy.
                 for (int i = 0; i < n; ++i)
                 {
                     if (s.gain != tgG)
@@ -975,32 +1598,18 @@ private:
                         s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
                     }
                     const float k = s.gain * tr.folderGain;
-                    tl[i] *= k;
-                    tr2[i] *= k;
-                    meter.acc.add (tl[i], tr2[i]);
+                    o.postL[i] = tl[i] * k;
+                    o.postR[i] = tr2[i] * k;
+                    meter.acc.add (o.postL[i], o.postR[i]);
                 }
-                for (auto& sd : tr.sends)
-                    if (sd.post && sd.to > (int) ti && sd.to < (int) g->tracks.size())
-                    {
-                        double* dl = busL ((size_t) sd.to);
-                        double* dr = busR ((size_t) sd.to);
-                        for (int i = 0; i < n; ++i) { dl[i] += tl[i] * sd.level; dr[i] += tr2[i] * sd.level; }
-                    }
-                if (tr.outTo == -1)
-                    for (int i = 0; i < n; ++i) { L[i] += tl[i]; R[i] += tr2[i]; }
-                else if (tr.outTo > (int) ti && tr.outTo < (int) g->tracks.size())
-                {
-                    double* dl = busL ((size_t) tr.outTo);
-                    double* dr = busR ((size_t) tr.outTo);
-                    for (int i = 0; i < n; ++i) { dl[i] += tl[i]; dr[i] += tr2[i]; }
-                }
-                continue;
+                o.kind = tr.outTo == -1 ? 1 : 0;
+                return;
             }
-            if (useInserts && chains[(size_t) tr.slot].active())
+            if (useInserts && nodeActive (tr.slot))
             {
                 // Insert path (DAW-C8): pan, then the insert chain (pre-fader), then the fader gain.
-                float* tl = scratchTL.data();
-                float* tr2 = scratchTR.data();
+                float* tl = o.preL;
+                float* tr2 = o.preR;
                 for (int i = 0; i < n; ++i)
                 {
                     if (s.pan != tgP)
@@ -1026,11 +1635,12 @@ private:
                         s.gain = d > step ? s.gain + step : (d < -step ? s.gain - step : tgG);
                     }
                     const double ol = (double) tl[i] * s.gain, orr = (double) tr2[i] * s.gain;
-                    L[i] += ol;
-                    R[i] += orr;
+                    o.dL[i] = ol;
+                    o.dR[i] = orr;
                     meter.acc.add (ol, orr);
                 }
-                continue;
+                o.kind = 2;
+                return;
             }
             for (int i = 0; i < n; ++i)
             {
@@ -1049,26 +1659,21 @@ private:
                 double ml = v * s.pl, mr = v * s.pr;
                 // Stereo audio keeps its image: the pan control is a balance (the louder side stays at unity), so centre,
                 // unity gain and unity clip gain give back the decoded samples bit for bit.
+                o.postL[i] = v * s.pl; // the master adds this term, then (stereo) the next one: the same additions as before
+                o.postR[i] = v * s.pr;
                 if (stereo)
                 {
-                    L[i] += v * s.pl; // same additions in the same order as before the meter: the mix stays bit-exact
-                    R[i] += v * s.pr;
                     const double al = sl[i] * s.gain * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
                     const double ar = sr[i] * s.gain * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
-                    L[i] += al;
-                    R[i] += ar;
+                    o.dL[i] = al;
+                    o.dR[i] = ar;
                     ml += al;
                     mr += ar;
                 }
-                else
-                {
-                    L[i] += v * s.pl;
-                    R[i] += v * s.pr;
-                }
                 meter.acc.add (ml, mr);
             }
+            o.kind = stereo ? 3 : 1;
         }
-        addClicks (g, L, R, n, pos0);
     }
 
     // MU-7b: metronome clicks planned on the control side (integer timeline samples). Stateless and allocation-free: every burst is a pure
@@ -1133,6 +1738,8 @@ private:
             if (cur != nullptr && old == nullptr) mixGraph (cur, state, tg, L, R, n, playhead);
             else if (cur != nullptr)
             {
+                const auto tf = std::chrono::steady_clock::now(); // stall attribution: a crossfade block counts as "graph swap"
+                AddNs fadeTimer { acSwap, tf };
                 // Fading: render the old graph from a copy of the state so the shared smoothing advances once.
                 std::array<SlotState, kMaxTracks> copy = state;
                 double* xl = scratchL.data();
@@ -1153,12 +1760,14 @@ private:
         }
         else
             snapStates (tg);
+        finishMonoSources (n);
         if (old != nullptr)
         {
             fadePos += n;
             if (fadePos >= kCrossfadeSamples) { old = nullptr; oldGen.store (0); }
         }
         // master: per-sample glide, then output
+        AddNs outTimer { acOut, std::chrono::steady_clock::now() };
         const float step = 1.0f / (float) kSlewSamples;
         const float mt = std::clamp (masterGain.load (std::memory_order_relaxed), 0.0f, kMaxGain);
         if (! playing) masterState.gain = mt;
@@ -1172,7 +1781,7 @@ private:
             outL[i] = (float) (L[i] * (double) masterState.gain); // the one rounding to float on the master path
             outR[i] = (float) (R[i] * (double) masterState.gain);
         }
-        if (playing && chains[(size_t) kMaxTracks].active()) guardedChain (kMaxTracks, outL, outR, n, true);
+        if (playing && nodeActive (kMaxTracks)) guardedChain (kMaxTracks, outL, outR, n, true);
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
         if (badSamples (outL, outR, n))
         {
@@ -1199,16 +1808,23 @@ private:
     // One block of at most kMaxBlock frames, cut into segments at command times and at the loop end.
     void renderBlock (float* L, float* R, int n)
     {
+        auto td = std::chrono::steady_clock::now();
         drain();
+        acDrain += nsSince (td);
         int done = 0;
         while (done < n)
         {
+            const uint64_t swapsBefore = swapCount.load (std::memory_order_relaxed);
+            const auto ta = std::chrono::steady_clock::now();
             applyDue (clockPos + done);
+            if (swapCount.load (std::memory_order_relaxed) != swapsBefore) { acSwap += nsSince (ta); swapSeen = true; }
+            else acDrain += nsSince (ta);
             if (playing && loopOn && loopEnd > loopStart && playhead >= loopEnd) playhead = loopStart;
             int seg = n - done;
             if (pendingCount > 0) seg = (int) std::min<int64_t> (seg, pending[0].at - (clockPos + done));
             if (playing && loopOn && loopEnd > loopStart) seg = (int) std::min<int64_t> (seg, loopEnd - playhead);
             if (seg < 1) seg = 1; // cannot happen (due commands were applied), kept as a guard against an endless loop
+            for (int i = 0; i < seg; ++i) posTag[(size_t) (done + i)] = playing ? playhead + i : -1; // DAW-D16b: timeline sample of each frame
             renderSegment (L + done, R + done, seg, clockPos + done);
             done += seg;
         }
@@ -1421,6 +2037,7 @@ public:
             g->tracks.push_back (std::move (t));
             if (fresh[i]) writeParams (next[i].second, spec.tracks[i], true); // not audible until the swap
         }
+        buildSchedule (*g); // DAW-MC2: pull lists + levels, built here so the audio thread never allocates or sorts
         Graph* raw = g.get();
         Command c;
         c.type = CmdType::Swap;
@@ -1484,6 +2101,15 @@ public:
         ip.type.store (s.type);
         if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
         return {};
+    }
+
+    // DAW-E3a2: engine node of a graph track id, kMaxTracks for "@master", -1 when the current graph has no such track.
+    int nodeOf (const std::string& id) const
+    {
+        if (id == "@master") return kMaxTracks;
+        for (auto& [tid, slot] : model)
+            if (tid == id) return slot;
+        return -1;
     }
 
     // Look-ahead latency (frames) of the processors on a chain; 0 for an unknown id.

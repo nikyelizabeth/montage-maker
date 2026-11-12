@@ -123,11 +123,42 @@ export function hoverController(): HoverController {
 }
 
 /** Stops any hover preview in this window (workspace switch, locking). */
-export const stopHoverPreviews = (): void => controller?.stopAll()
+export const stopHoverPreviews = (): void => {
+  controller?.stopAll()
+  homeController?.stopAll()
+}
 
 /** Applies the setting and reduced motion; turning autoplay off stops a playing preview. */
 export function setHoverAutoplay(on: boolean): void {
   const c = hoverController()
   if (c.autoplay && !on) c.stopAll()
   c.autoplay = on
+}
+
+let homeController: HoverController | null = null
+
+/** Home project-card hover play (700 ms delay; shares the mm-hover stop channel with media cards). */
+export function homeHoverController(delayMs: number): HoverController {
+  if (homeController) {
+    homeController.autoplay = hoverController().autoplay
+    return homeController
+  }
+  let channel: BroadcastChannel | null = null
+  try {
+    channel = new BroadcastChannel('mm-hover')
+  } catch {
+    channel = null
+  }
+  const c = new HoverController({
+    setTimer: (fn, ms) => window.setTimeout(fn, ms),
+    clearTimer: (id) => window.clearTimeout(id),
+    post: () => channel?.postMessage('stop'),
+    delayMs
+  })
+  if (channel) channel.onmessage = () => c.stopAll()
+  document.addEventListener('visibilitychange', () => document.hidden && c.stopAll())
+  window.addEventListener('blur', () => c.stopAll())
+  c.autoplay = hoverController().autoplay
+  homeController = c
+  return c
 }

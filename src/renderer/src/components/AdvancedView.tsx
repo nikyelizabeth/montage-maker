@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_ADVANCED_LAYOUT, type ModeLayout } from '../../../shared/types'
-import { PANEL_SECTIONS, VIEW_READY, windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
+import { windowKey, type PanelId, type WindowKey } from '../../../shared/workspace'
+import { canPopOut, panelOfSection } from '../../../shared/panelRegistry'
+import { gridRegions, studioDescriptor, type GridRegions } from '../../../shared/studioRegistry'
 import { CENTER_MIN, layoutTracks, trackStyle } from '../../../shared/advancedLayout'
 import { formatTime } from '../../../shared/timeline'
+import { commandCompactLabel } from '../../../shared/commands'
 import { runCommand } from '../store/commands'
 import { createScrollMemory } from '../scrollMemory'
 import { MixerDrawer, MixerDrawerBar } from './MixerDrawer'
@@ -38,13 +41,8 @@ interface Props {
   projectName?: string
 }
 
-const EDIT_TOOLS = [
-  { id: 'timeline.split', label: 'Split', key: 'S', hint: 'Split the selected item at the playhead' },
-  { id: 'timeline.bladeTool', label: 'Blade', key: 'C', hint: 'Click a clip on the timeline to split it there' },
-  { id: 'timeline.delete', label: 'Remove', key: 'Delete', hint: 'Remove the selected item from the timeline (never deletes media)' },
-  { id: 'timeline.rippleDelete', label: 'Ripple', key: 'Shift+Delete', hint: 'Remove the selected clips and close the gap (never deletes media)' },
-  { id: 'view.focusMode', label: 'Focus', key: 'F', hint: 'Hide the side and lower panels; press again to restore' }
-] as const
+/** Preview header view cluster (Focus only). Edit tools live on the timeline toolbar (audit F5). */
+const VIEW_TOOLS = [{ id: 'view.focusMode', key: 'F', hint: 'Hide the side and lower panels; press again to restore' }] as const
 
 /**
  * Whole-project overview: one thin row per panel lane, clips drawn to scale over the video length.
@@ -80,8 +78,18 @@ const LIMITS: Record<Region, [number, number]> = { left: [240, 900], right: [260
 const TITLES: Record<Region, string> = { left: 'Library', right: 'Properties', bottom: 'Timeline' }
 const REGION_PANEL: Partial<Record<Region, PanelId>> = { left: 'library', right: 'properties', bottom: 'timeline' }
 
+/** Video's regions (G2: unchanged until B3a). */
+const LEGACY_GRID: GridRegions = {
+  left: { min: LIMITS.left[0], max: LIMITS.left[1], default: DEFAULT_ADVANCED_LAYOUT.left, title: TITLES.left, panel: REGION_PANEL.left },
+  right: { min: LIMITS.right[0], max: LIMITS.right[1], default: DEFAULT_ADVANCED_LAYOUT.right, title: TITLES.right, panel: REGION_PANEL.right },
+  bottom: { min: LIMITS.bottom[0], max: LIMITS.bottom[1], default: DEFAULT_ADVANCED_LAYOUT.bottom, title: TITLES.bottom, panel: REGION_PANEL.bottom }
+}
+/** B2 (ADR-001): Music Video's regions come from its descriptor's layout template (same values; test/studioRegistry.test.ts). */
+const MUSIC_VIDEO_GRID: GridRegions = gridRegions(studioDescriptor('combined')?.layoutTemplate ?? '') ?? LEGACY_GRID
+
 /** Four regions: library, overview/preview, properties and timeline, each resizable and foldable. */
 export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onInspector, timeline, projectName, combined }: Props): React.JSX.Element {
+  const grid = combined ? MUSIC_VIDEO_GRID : LEGACY_GRID
   const defs = montageSections(ctx, true)
   // Live sizes while dragging; saved to preferences when the drag ends.
   const [live, setLive] = useState({ left: layout.left, right: layout.right, bottom: layout.bottom })
@@ -105,7 +113,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
 
   // A section can be in a window of its own (D3.6); its slot then shows where it went.
   const section = (d: SectionDef): React.JSX.Element => {
-    const panel = (Object.keys(PANEL_SECTIONS) as PanelId[]).find((p) => PANEL_SECTIONS[p].includes(d.id))
+    const panel = panelOfSection(d.id)
     const key = panel ? windowKey(panel, d.id) : null
     const away = key !== null && detached.includes(key)
     // In a window of its own: a header-only row (title, Focus, Dock), no body.
@@ -130,30 +138,30 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
   const splitter = (r: Region): React.JSX.Element => (
     <Splitter
       orientation={r === 'bottom' ? 'horizontal' : 'vertical'}
-      label={`${TITLES[r]} size`}
+      label={`${grid[r].title} size`}
       value={shown[r]}
-      min={LIMITS[r][0]}
-      max={LIMITS[r][1]}
+      min={grid[r].min}
+      max={grid[r].max}
       after={r !== 'left'}
       onChange={(v) => setLive((l) => ({ ...l, [r]: v }))}
       onCommit={(v) => onLayout({ [r]: v })}
-      onReset={() => onLayout({ [r]: DEFAULT_ADVANCED_LAYOUT[r]})}
+      onReset={() => onLayout({ [r]: grid[r].default})}
     />
   )
 
   const panelOf = (r: Region): PanelId | undefined => {
-    const p = REGION_PANEL[r]
-    return p && VIEW_READY.includes(p) ? p : undefined
+    const p = grid[r].panel
+    return p && canPopOut(p) ? p : undefined
   }
-  const whole = (r: Region): boolean => !!REGION_PANEL[r] && detached.includes(REGION_PANEL[r]!)
+  const whole = (r: Region): boolean => !!grid[r].panel && detached.includes(grid[r].panel!)
   const regionHead = (r: Region, extra?: React.ReactNode): React.JSX.Element => (
     <header className="region-head">
-      <h2>{r === 'left' && projectName ? `${TITLES[r]} · ${projectName}` : TITLES[r]}</h2>
+      <h2>{r === 'left' && projectName ? `${grid[r].title} · ${projectName}` : grid[r].title}</h2>
       {extra}
       {panelOf(r) && (
-        <PopOutButton id={panelOf(r)!} label={TITLES[r]} />
+        <PopOutButton id={panelOf(r)!} label={grid[r].title} />
       )}
-      <button className="icon-btn" aria-label={`Hide ${TITLES[r]}`} title={`Hide the ${TITLES[r]} panel to give the other regions more room`} onClick={() => hide(r, true)}>
+      <button className="icon-btn" aria-label={`Hide ${grid[r].title}`} title={`Hide the ${grid[r].title} panel to give the other regions more room`} onClick={() => hide(r, true)}>
         {r === 'left' ? '⇤' : r === 'right' ? '⇥' : '⤓'}
       </button>
     </header>
@@ -162,9 +170,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
   const folded = (r: Region): React.JSX.Element => {
     const warn = r === 'left' ? defs.media.warnings!.length + defs.music.warnings!.length : r === 'right' ? defs.layout.warnings!.length : 0
     return (
-      <button className={`region-folded ${r}`} title={`Show the ${TITLES[r]} panel again`} aria-label={`Show ${TITLES[r]}`} onClick={() => hide(r, false)}>
+      <button className={`region-folded ${r}`} title={`Show the ${grid[r].title} panel again`} aria-label={`Show ${grid[r].title}`} onClick={() => hide(r, false)}>
         <span className="rail-icon" aria-hidden="true">{r === 'left' ? '▸' : r === 'right' ? '◂' : '▴'}</span>
-        <span>{TITLES[r]}</span>
+        <span>{grid[r].title}</span>
         {warn > 0 && <span className="warn-badge">⚠ {warn}</span>}
       </button>
     )
@@ -195,11 +203,12 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
   const railed = (r: Region): boolean => hidden[r] || away[r]
   // Detached: a 24 px rail (or a strip in a short row) with Focus and Dock.
   const detachedRail = (r: Region): React.JSX.Element => (
-    <DetachedRail id={REGION_PANEL[r]!} title={TITLES[r]} direction={r === 'bottom' || tracks.mode[r] === 'strip' ? 'horizontal' : 'vertical'} />
+    <DetachedRail id={grid[r].panel!} title={grid[r].title} direction={r === 'bottom' || tracks.mode[r] === 'strip' ? 'horizontal' : 'vertical'} />
   )
 
   return (
-    <div className="advanced" ref={root} style={style}>
+    // FIX-ARCH-B2 #2: Music Video-scoped hook for its preview toolbar (Video renders no attribute: G2, unchanged).
+    <div className="advanced" ref={root} style={style} data-studio={combined ? 'combined' : undefined}>
       <div className="region left">
         {away.left ? (
           detachedRail('left')
@@ -225,11 +234,11 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
           >
             {ctx.project.render.resolution.replace('x', '×')} · {ctx.project.render.fps} fps
           </span>
-          {/* Edit tools: run the same registered commands as the menu row and shortcuts (no second implementation). */}
-          <div className="region-tools" role="toolbar" aria-label="Edit tools">
-            {EDIT_TOOLS.map((t) => (
+          {/* View cluster: Focus only. Edit tools (Split/Blade/Remove/Ripple) live on the timeline toolbar (audit F5). */}
+          <div className="region-tools" role="toolbar" aria-label="View">
+            {VIEW_TOOLS.map((t) => (
               <Button key={t.id} kind="ghost" title={`${t.hint} (${t.key})`} onClick={() => void runCommand(t.id)}>
-                {t.label}
+                {commandCompactLabel(t.id) ?? t.id}
               </Button>
             ))}
           </div>
@@ -255,6 +264,7 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
                 prefs={inspector}
                 onPrefs={onInspector}
                 onPreferences={ctx.onPreferences}
+                studio={combined ? 'combined' : 'video'}
                 head={combined ? <CombinedInspectorCard /> : undefined}
                 away={(d) => {
                   const key = windowKey('properties', d.id)
@@ -281,9 +291,9 @@ export function AdvancedView({ detached, ctx, layout, onLayout, inspector, onIns
                 className="split-preset"
                 aria-label="Preview and timeline split"
                 title="Choose how the window is shared between the preview and the timeline. You can also drag the divider."
-                value={matchPreset(shown.bottom, size.h, LIMITS.bottom[0], LIMITS.bottom[1]) ?? ''}
+                value={matchPreset(shown.bottom, size.h, grid.bottom.min, grid.bottom.max) ?? ''}
                 onChange={(e) => {
-                  if (e.target.value) onLayout({ bottom: presetBottomHeight(e.target.value as SplitPresetId, size.h, LIMITS.bottom[0], LIMITS.bottom[1]) })
+                  if (e.target.value) onLayout({ bottom: presetBottomHeight(e.target.value as SplitPresetId, size.h, grid.bottom.min, grid.bottom.max) })
                 }}
               >
                 <option value="">Custom</option>

@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react'
 import type { UpdatesView } from '../../../shared/updates'
 import { NOTICES } from '../../../shared/notices'
 import { Button, Dialog } from '../ui'
 import { BrandLockup } from './BrandMark'
+import {
+  cancelUpdateDownload,
+  checkUpdates,
+  downloadUpdate,
+  installWhenClosed,
+  openReleasesPage,
+  setUpdateSettings,
+  useUpdatesView
+} from '../store/updates'
 
 interface Props {
   onClose: () => void
@@ -65,12 +73,7 @@ function StatusLine({ v }: { v: UpdatesView }): React.JSX.Element {
 
 /** About / Updates (spec 31): version, build and channel, signing status, and update checking. */
 export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element {
-  const [v, setV] = useState<UpdatesView | null>(null)
-
-  useEffect(() => {
-    void window.api.updates.get().then(setV)
-    return window.api.updates.onChanged(setV)
-  }, [])
+  const v = useUpdatesView()
 
   const checking = v?.status.state === 'checking'
   return (
@@ -99,14 +102,23 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 <tr>
                   <th scope="row">Build</th>
                   <td data-testid="updates-build">
-                    {v.build === 'stable' ? 'Stable' : 'Development (Montage Mirage Dev)'}
+                    {v.build === 'stable'
+                      ? v.version.includes('-dev.')
+                        ? 'Private development build'
+                        : 'Stable private'
+                      : 'Development (Montage Mirage Dev)'}
                     {v.packaged ? '' : ', running from a development folder'}
+                    {v.buildSha ? ` · ${v.buildSha.slice(0, 7)}` : ''}
                   </td>
                 </tr>
                 <tr>
                   <th scope="row">Update channel</th>
                   <td data-testid="updates-channel">
-                    {v.channel === 'latest' ? 'Stable releases' : 'Preview releases (never offered stable installers)'}
+                    {v.channel === 'latest'
+                      ? 'Stable private (milestones only)'
+                      : v.channel === 'development'
+                        ? 'Development (milestones + private-dev)'
+                        : 'Preview releases (never offered stable installers)'}
                   </td>
                 </tr>
                 <tr>
@@ -124,12 +136,16 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
             )}
             <div className="row">
               {v.status.state === 'available' && (
-                <button className="primary" onClick={() => void window.api.updates.download().then(setV)} title="Download this version now; nothing is installed until you choose to restart">
-                  Download update
+                <button
+                  className="primary"
+                  onClick={() => void (v.noticeOnly ? openReleasesPage() : downloadUpdate())}
+                  title={v.noticeOnly ? 'Open the download page; install the new package with your package manager' : 'Download this version now; nothing is installed until you choose to restart'}
+                >
+                  {v.noticeOnly ? 'Open download page' : 'Download update'}
                 </button>
               )}
               {v.status.state === 'downloading' && (
-                <button onClick={() => void window.api.updates.cancelDownload().then(setV)}>Cancel download</button>
+                <button onClick={() => void cancelUpdateDownload()}>Cancel download</button>
               )}
               {v.status.state === 'downloaded' && (
                 <>
@@ -138,7 +154,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                   </button>
                   <button
                     aria-pressed={v.closeInstall}
-                    onClick={() => void window.api.updates.installWhenClosed(!v.closeInstall).then(setV)}
+                    onClick={() => void installWhenClosed(!v.closeInstall)}
                     title="Installs when you close Montage Mirage, unless a job is running"
                     data-testid="updates-install-on-close"
                   >
@@ -150,23 +166,29 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 </>
               )}
               <button
-                onClick={() => void window.api.updates.check().then(setV)}
+                onClick={() => void checkUpdates()}
                 disabled={checking || v.status.state === 'downloading' || v.status.state === 'downloaded'}
                 title={checking ? 'A check is running' : 'Ask the release page whether a newer version is published'}
               >
                 {checking ? 'Checking…' : 'Check for updates'}
               </button>
               <button
-                onClick={() => void window.api.updates.openReleases()}
+                onClick={() => void openReleasesPage()}
                 title="Open the public release page in your web browser (installers and notes)"
               >
                 Open releases page
               </button>
             </div>
             <label className="row" title="Shortly after start-up and then at the chosen interval (30 minutes by default); checks run in the background and never block editing">
-              <input type="checkbox" checked={v.settings.auto} onChange={(e) => void window.api.updates.setSettings({ auto: e.target.checked }).then(setV)} />
+              <input type="checkbox" checked={v.settings.auto} onChange={(e) => void setUpdateSettings({ auto: e.target.checked })} />
               Check for updates automatically (more in Preferences → Updates)
             </label>
+            {v.channel === 'development' && (v.previousBuilds?.length ?? 0) > 0 ? (
+              <p className="hint" data-testid="updates-previous-hint">
+                {v.previousBuilds!.length} previous Development-feed build{v.previousBuilds!.length === 1 ? '' : 's'} listed under Preferences → Updates (explicit
+                rollback only; never automatic).
+              </p>
+            ) : null}
             <details data-testid="updates-notices">
               <summary>Licences and third-party software</summary>
               <p className="hint">

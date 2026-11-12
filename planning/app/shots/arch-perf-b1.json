@@ -1,0 +1,104 @@
+{
+  "label": "b1",
+  "measuredAt": "2026-11-10T18:25:34.163Z",
+  "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz x20, 32 GB",
+  "window": "1440x900",
+  "results": {
+    "startup": {
+      "domContentLoadedMs": 201.3,
+      "loadMs": 203.6,
+      "firstContentfulPaintMs": 260
+    },
+    "heap": {
+      "video": {
+        "usedMB": 22.1,
+        "totalMB": 55.6,
+        "domNodes": 3148
+      },
+      "music": {
+        "usedMB": 23.1,
+        "totalMB": 54.8,
+        "domNodes": 911
+      },
+      "combined": {
+        "usedMB": 24.4,
+        "totalMB": 54.5,
+        "domNodes": 2050
+      }
+    },
+    "scroll": {
+      "video": {
+        "frames": 82,
+        "fps": 27,
+        "longFrames": 78,
+        "scrollWidth": 9206,
+        "clientWidth": 1423,
+        "p95GapMs": 42,
+        "maxGapMs": 91.8
+      },
+      "music": {
+        "frames": 720,
+        "fps": 239.9,
+        "longFrames": 0,
+        "scrollWidth": 6036,
+        "clientWidth": 999,
+        "p95GapMs": 5.5,
+        "maxGapMs": 6.6
+      },
+      "combined": {
+        "frames": 83,
+        "fps": 27.4,
+        "longFrames": 79,
+        "scrollWidth": 9206,
+        "clientWidth": 1425,
+        "p95GapMs": 41.7,
+        "maxGapMs": 53.7
+      }
+    },
+    "studioSwitch": {
+      "music": {
+        "n": 5,
+        "p50": 41.9,
+        "max": 44.1,
+        "all": [
+          23.9,
+          44.1,
+          43.5,
+          41.9,
+          39.8
+        ]
+      },
+      "combined": {
+        "n": 5,
+        "p50": 82.5,
+        "max": 88.6,
+        "all": [
+          82.7,
+          73.6,
+          88.6,
+          77.8,
+          82.5
+        ]
+      },
+      "video": {
+        "n": 5,
+        "p50": 86.5,
+        "max": 103.4,
+        "all": [
+          103.4,
+          86.5,
+          84.7,
+          100.9,
+          78.6
+        ]
+      }
+    },
+    "heapAfterCycle": {
+      "usedMB": 26.7,
+      "totalMB": 69.6,
+      "domNodes": 3152
+    }
+  },
+  "notes": [],
+  "gcBeforeHeap": true
+}

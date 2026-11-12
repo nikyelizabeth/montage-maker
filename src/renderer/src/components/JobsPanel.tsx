@@ -52,6 +52,72 @@ function LibraryLine({ out }: { out: NonNullable<JobSummary['library']> }): Reac
 
 const when = (t: number): string => new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 
+/** One-line progress summary of a job, by job type, plus ETA / duration. */
+function JobStats({ job }: { job: JobSummary }): React.JSX.Element {
+  return (
+    <div className="job-stats">
+      {job.type === 'extract' && job.extract ? (
+        <span>
+          {job.status === 'running' ? `${job.extract.stage[0]!.toUpperCase()}${job.extract.stage.slice(1)} · ` : ''}
+          {job.done.toLocaleString()} of {job.total.toLocaleString()} item{job.total === 1 ? '' : 's'}
+          {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''}
+          {job.extract.bytes > 0 ? ` · ${formatBytes(job.extract.bytes)}${job.extract.totalBytes ? ` of ${formatBytes(job.extract.totalBytes)}` : ''}` : ''}
+        </span>
+      ) : job.type === 'convert' ? (
+        <span>
+          {job.done.toLocaleString()} converted · {job.skipped.toLocaleString()} skipped · {job.failed.toLocaleString()} failed ·{' '}
+          {job.total.toLocaleString()} total
+        </span>
+      ) : job.type === 'split' ? (
+        <span>
+          {job.done.toLocaleString()} of {job.total.toLocaleString()} piece{job.total === 1 ? '' : 's'}
+          {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''} · {job.copy ? 'copied' : 're-encoded'}
+        </span>
+      ) : (
+        <span>
+          {job.done} of {job.total} video{job.total === 1 ? '' : 's'}
+          {job.render ? ` · ${job.render.segmentsDone.toLocaleString()}/${job.render.segmentsTotal.toLocaleString()} clips prepared` : ''}
+        </span>
+      )}
+      {job.status === 'running' && job.eta != null && <span>~{shortDuration(job.eta)} left</span>}
+      {job.status === 'done' && job.startedAt && job.finishedAt && (
+        <span>took {formatTime((job.finishedAt - job.startedAt) / 1000)}</span>
+      )}
+    </div>
+  )
+}
+
+/** Destination note and per-item list of a download (extract) job. */
+function ExtractDetails({ extract }: { extract: NonNullable<JobSummary['extract']> }): React.JSX.Element {
+  return (
+    <div className="muted small">
+      <p>
+        Saves to {extract.destination}. {extract.compat === 'enhanced' ? 'Enhanced Compatibility is on. ' : ''}{extract.convert ? ' Downloaded originals are kept temporarily as ordinary files in a private temporary folder and removed when the conversion ends.' : ''}
+      </p>
+      <ul className="extract-items">
+        {extract.items.map((it, i) => (
+          <li key={i} className={it.status === 'failed' ? 'error' : ''}>
+            {it.name} · {it.status === 'paused' ? 'paused' : it.status === 'done' ? 'done' : it.status === 'failed' ? 'failed' : it.stage.toLowerCase()}
+            {it.bytes > 0 && it.status !== 'done' ? ` · ${formatBytes(it.bytes)}${it.totalBytes ? ` of ${formatBytes(it.totalBytes)}` : ''}` : ''}
+            {it.note ? ` · ${it.note}` : ''}
+            {it.error ? ` · ${it.error}` : ''}
+            {it.tried && it.tried.length > 0 && (
+              <details>
+                <summary>What was tried{it.enhancedMayHelp ? ' (Enhanced Compatibility may help)' : ''}</summary>
+                <ul>
+                  {it.tried.map((t, k) => (
+                    <li key={k}>{t}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 const JobRow = memo(function JobRow({
   job,
   selected,
@@ -59,7 +125,8 @@ const JobRow = memo(function JobRow({
   onDeleteOutputs,
   onAddOutputs,
   onUseOutputs,
-  onOpenSplit
+  onOpenSplit,
+  onMessage
 }: {
   job: JobSummary
   selected: boolean
@@ -68,6 +135,7 @@ const JobRow = memo(function JobRow({
   onAddOutputs: (id: string) => void
   onUseOutputs: (id: string) => void
   onOpenSplit: (file: string) => void
+  onMessage: (m: string) => void
 }): React.JSX.Element {
   const [problems, setProblems] = useState<JobProblem[] | null>(null)
   const finished = job.done + job.failed + job.skipped
@@ -77,6 +145,7 @@ const JobRow = memo(function JobRow({
   const playable = job.outputs.filter((o) => !isProtectedPath(o))
   const gone = !!job.outputsDeletedAt
 
+  const pct = Math.max(0, Math.min(100, Math.round(fraction * 100)))
   return (
     <div className={`job-row status-${job.status}${selected ? ' selected' : ''}`} data-job={job.id}>
       <div className="job-head">
@@ -92,7 +161,9 @@ const JobRow = memo(function JobRow({
           )}
           <strong title={job.title}>{job.title}</strong>
         </span>
-        <span className={`pill ${job.status}`}>{STATUS[job.status]}</span>
+        <span className={`pill ${job.status}`} title={STATUS[job.status]}>
+          {job.status === 'running' || job.status === 'paused' ? `${STATUS[job.status]} · ${pct}%` : STATUS[job.status]}
+        </span>
       </div>
       {job.projectLocked && <p className="muted small">Export of a project with its own password (locked). Open and unlock the project to see more or to delete its output files.</p>}
       {job.archivedAt && <p className="muted small">Archived {when(job.archivedAt)}{job.finishedAt ? ` · ended ${when(job.finishedAt)}` : ''}</p>}
@@ -103,35 +174,7 @@ const JobRow = memo(function JobRow({
         </p>
       )}
       <ProgressBar label={`${job.title} progress`} value={fraction} />
-      <div className="job-stats">
-        {job.type === 'extract' && job.extract ? (
-          <span>
-            {job.status === 'running' ? `${job.extract.stage[0]!.toUpperCase()}${job.extract.stage.slice(1)} · ` : ''}
-            {job.done.toLocaleString()} of {job.total.toLocaleString()} item{job.total === 1 ? '' : 's'}
-            {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''}
-            {job.extract.bytes > 0 ? ` · ${formatBytes(job.extract.bytes)}${job.extract.totalBytes ? ` of ${formatBytes(job.extract.totalBytes)}` : ''}` : ''}
-          </span>
-        ) : job.type === 'convert' ? (
-          <span>
-            {job.done.toLocaleString()} converted · {job.skipped.toLocaleString()} skipped · {job.failed.toLocaleString()} failed ·{' '}
-            {job.total.toLocaleString()} total
-          </span>
-        ) : job.type === 'split' ? (
-          <span>
-            {job.done.toLocaleString()} of {job.total.toLocaleString()} piece{job.total === 1 ? '' : 's'}
-            {job.failed ? ` · ${job.failed.toLocaleString()} failed` : ''} · {job.copy ? 'copied' : 're-encoded'}
-          </span>
-        ) : (
-          <span>
-            {job.done} of {job.total} video{job.total === 1 ? '' : 's'}
-            {job.render ? ` · ${job.render.segmentsDone.toLocaleString()}/${job.render.segmentsTotal.toLocaleString()} clips prepared` : ''}
-          </span>
-        )}
-        {job.status === 'running' && job.eta != null && <span>~{shortDuration(job.eta)} left</span>}
-        {job.status === 'done' && job.startedAt && job.finishedAt && (
-          <span>took {formatTime((job.finishedAt - job.startedAt) / 1000)}</span>
-        )}
-      </div>
+      <JobStats job={job} />
       {job.timing && (job.status === 'queued' || job.status === 'running') && (
         <p className="muted small job-timing">
           {job.timing.waiting && job.timing.waiting.mid > 0 ? `Starts in ${timeRange(job.timing.waiting)} · ` : ''}
@@ -140,33 +183,7 @@ const JobRow = memo(function JobRow({
         </p>
       )}
       {job.render?.etaNote && job.status === 'running' && <p className="muted small">{job.render.etaNote}</p>}
-      {job.extract && (
-        <div className="muted small">
-          <p>
-            Saves to {job.extract.destination}. {job.extract.compat === 'enhanced' ? 'Enhanced Compatibility is on. ' : ''}{job.extract.convert ? ' Downloaded originals are kept temporarily as ordinary files in a private temporary folder and removed when the conversion ends.' : ''}
-          </p>
-          <ul className="extract-items">
-            {job.extract.items.map((it, i) => (
-              <li key={i} className={it.status === 'failed' ? 'error' : ''}>
-                {it.name} · {it.status === 'paused' ? 'paused' : it.status === 'done' ? 'done' : it.status === 'failed' ? 'failed' : it.stage.toLowerCase()}
-                {it.bytes > 0 && it.status !== 'done' ? ` · ${formatBytes(it.bytes)}${it.totalBytes ? ` of ${formatBytes(it.totalBytes)}` : ''}` : ''}
-                {it.note ? ` · ${it.note}` : ''}
-                {it.error ? ` · ${it.error}` : ''}
-                {it.tried && it.tried.length > 0 && (
-                  <details>
-                    <summary>What was tried{it.enhancedMayHelp ? ' (Enhanced Compatibility may help)' : ''}</summary>
-                    <ul>
-                      {it.tried.map((t, k) => (
-                        <li key={k}>{t}</li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {job.extract && <ExtractDetails extract={job.extract} />}
       {job.status === 'running' && job.type !== 'extract' ? (
         <PerfStrip job={job} />
       ) : (
@@ -229,6 +246,20 @@ const JobRow = memo(function JobRow({
         {active && (
           <Button kind="danger" title="Stops the job for good; it can't be resumed afterwards. Use Pause to continue later." onClick={() => window.api.jobs.cancel(job.id)}>
             Cancel
+          </Button>
+        )}
+        {job.type === 'library-combine' && job.status === 'done' && (job.done > 0 || (job.stages ?? '').includes('Added')) && (
+          <Button
+            kind="danger"
+            title="Removes the items this combine added to the Library. The source Library is unchanged."
+            onClick={() =>
+              void window.api.library.combineRemoveAdded(job.id).then((r) => {
+                if (r.error) onMessage(r.error)
+                else onMessage(`Removed ${r.removed.toLocaleString()} item${r.removed === 1 ? '' : 's'} this combine added.`)
+              })
+            }
+          >
+            Remove what this combine added
           </Button>
         )}
         {!active && !gone && (job.failed > 0 || job.status === 'failed') && (
@@ -390,8 +421,11 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
     <div className="jobs-panel">
       <div className="jobs-toolbar">
         <div className="jobs-toolbar-group jobs-toolbar-primary" role="group" aria-label="Jobs">
-          <h2>Jobs</h2>
+          <h2>Render queue</h2>
           <PopOutButton id="jobs" label="Jobs" />
+          <span className="muted small jobs-bg-note" title="Exports keep running when you close the Export window; progress stays here">
+            Keep working while exporting
+          </span>
           <button title="Open Performance settings: mode, video encoder, files at a time, processor threads and memory, with a benchmark of this computer." onClick={onOpenPerformance}>
             Details…
           </button>
@@ -540,6 +574,7 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
             onAddOutputs={onAddOutputs}
             onUseOutputs={onUseOutputs}
             onOpenSplit={onOpenSplit}
+            onMessage={setMessage}
           />
         ))}
       </div>

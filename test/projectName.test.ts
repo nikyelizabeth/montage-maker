@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { freeProjectName, planRename, projectFileFor, projectNameOf, projectNameProblem, renamedRecent } from '../src/shared/projectName'
+import {
+  freeProjectName,
+  planRename,
+  PROJECT_EXTENSIONS,
+  projectBaseName,
+  projectExtensionOf,
+  projectFileFor,
+  projectNameOf,
+  projectNameProblem,
+  renamedRecent,
+  TYPED_PROJECT_EXTENSIONS
+} from '../src/shared/projectName'
 import { emptyIndex, recordUse, renameUse, type DomainIndex } from '../src/shared/library'
 import * as store from '../src/renderer/src/store/project'
 import { DEFAULT_RENDER_SETTINGS } from '../src/shared/types'
@@ -20,12 +31,26 @@ test('names: typed names are used as is; invalid characters, reserved and empty 
   assert.match(projectNameProblem('x'.repeat(151))!, /at most 150/)
 })
 
-test('names: the shown name and the renamed file keep the folder and the kind of extension', () => {
+test('names: display strips project extensions; typed .montage is not doubled on rename', () => {
+  assert.deepEqual([...PROJECT_EXTENSIONS], ['.montage.json', '.json'])
+  assert.ok(TYPED_PROJECT_EXTENSIONS.includes('.montage'))
   assert.equal(projectNameOf('C:\\P\\Trip.montage.json'), 'Trip')
   assert.equal(projectNameOf('C:/P/Old.json'), 'Old')
+  assert.equal(projectNameOf('C:\\P\\Holiday.montage.json'), 'Holiday')
+  assert.equal(projectBaseName('Holiday'), 'Holiday')
+  assert.equal(projectBaseName('Holiday.montage'), 'Holiday')
+  assert.equal(projectBaseName('Holiday.montage.json'), 'Holiday')
+  assert.equal(projectBaseName('  Holiday.JSON  '), 'Holiday')
+  assert.equal(projectExtensionOf('C:\\P\\Trip.montage.json'), '.montage.json')
+  assert.equal(projectExtensionOf('C:/P/Old.json'), '.json')
   assert.equal(projectFileFor('C:\\P\\Trip.montage.json', ' Holiday '), 'C:\\P\\Holiday.montage.json')
+  assert.equal(projectFileFor('C:\\P\\Trip.montage.json', 'Holiday.montage'), 'C:\\P\\Holiday.montage.json')
+  assert.equal(projectFileFor('C:\\P\\Trip.montage.json', 'Holiday.montage.json'), 'C:\\P\\Holiday.montage.json')
   assert.equal(projectFileFor('C:/P/Old.json', 'New'), 'C:/P/New.json')
+  assert.equal(projectFileFor('C:/P/Old.json', 'New.json'), 'C:/P/New.json')
   assert.equal(projectFileFor('C:\\P\\Odd.JSON', 'New'), 'C:\\P\\New.JSON')
+  assert.equal(projectNameProblem('Holiday.montage'), null)
+  assert.match(projectNameProblem('.montage')!, /Type a name/)
 })
 
 test('rename plan: free names move, taken names are refused with "Name (2)", case-only is a rename of the same file', () => {
@@ -33,16 +58,24 @@ test('rename plan: free names move, taken names are refused with "Name (2)", cas
   const exists = (f: string): boolean => disk.has(f.toLowerCase())
   const file = 'C:\\P\\Trip.montage.json'
   assert.deepEqual(planRename(file, 'Beach', exists), { kind: 'move', to: 'C:\\P\\Beach.montage.json' })
+  assert.deepEqual(planRename(file, 'Beach.montage', exists), { kind: 'move', to: 'C:\\P\\Beach.montage.json' })
   assert.deepEqual(planRename(file, 'Trip', exists), { kind: 'same' })
+  assert.deepEqual(planRename(file, 'Trip.montage', exists), { kind: 'same' })
   assert.deepEqual(planRename(file, 'TRIP', exists), { kind: 'case', to: 'C:\\P\\TRIP.montage.json' })
   const taken = planRename(file, 'Holiday', exists)
   assert.equal(taken.kind, 'refused')
   assert.equal(taken.kind === 'refused' && taken.suggestion, 'Holiday (3)')
   assert.match(taken.kind === 'refused' ? taken.error : '', /already in that folder/)
+  const takenTyped = planRename(file, 'Holiday.montage', exists)
+  assert.equal(takenTyped.kind, 'refused')
+  assert.equal(takenTyped.kind === 'refused' && takenTyped.suggestion, 'Holiday (3)')
   const bad = planRename(file, 'a/b', exists)
   assert.equal(bad.kind, 'refused')
   assert.equal(bad.kind === 'refused' && bad.suggestion, undefined)
   assert.equal(freeProjectName('Holiday (2)', () => false), 'Holiday (2)')
+  // Legacy .json projects keep .json; typed .json / .montage is stripped, not doubled.
+  assert.deepEqual(planRename('C:\\P\\Old.json', 'New.montage', exists), { kind: 'move', to: 'C:\\P\\New.json' })
+  assert.deepEqual(planRename('C:\\P\\Old.json', 'New.json', exists), { kind: 'move', to: 'C:\\P\\New.json' })
 })
 
 test('rename plan: the recent list keeps its order with the new file in the old one’s place', () => {

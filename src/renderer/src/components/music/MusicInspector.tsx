@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { inspectorRegistry } from '../../../../shared/inspector'
 import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicClip, type MusicSection, type MusicSource, type MusicTrack } from '../../../../shared/music/model'
 import { MUSIC_SECTIONS, musicKindOf, registerMusicInspector } from '../../../../shared/music/inspectorKinds'
@@ -16,6 +16,8 @@ import type { SectionDef } from '../montageSections'
 import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
 import { getDocumentSerial } from '../../store/project'
+import { noteName } from '../../../../shared/music/pianoKeys'
+import './musicInspector.css'
 
 /**
  * Inspector of the Music Studio (DAW-B9d): the song, the selected audio track, or the selected audio clip, in the same Inspector
@@ -166,13 +168,7 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
  * Command Search entries for Slip, Clip gain and Fades: they need a value, so they put focus on that Clip field instead of
  * running anything. Returns the reason when no audio clip is selected (the field is then not drawn).
  */
-export function focusClipField(testId: 'insp-clip-slip' | 'insp-clip-gain' | 'insp-clip-fade-in' | 'insp-clip-fade-out'): string | null {
-  const el = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)
-  if (!el) return 'Select one audio clip first. Its Clip fields are in the Inspector.'
-  el.scrollIntoView({ block: 'nearest' })
-  el.focus()
-  return null
-}
+export { focusClipField } from './focusFields'
 
 export function MusicInspector({ section }: Props): React.JSX.Element {
   const ui = useUi()
@@ -196,7 +192,7 @@ export function MusicInspector({ section }: Props): React.JSX.Element {
     const source = clipFound.media.kind === 'music' ? section.sources?.find((s) => s.id === clipFound.media.id) : undefined
     defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start, source, gain, fades, split and duplicate', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} selected={sel.clips} /> }
   }
-  if (midi) defs[MUSIC_SECTIONS.midiNotes] = { id: MUSIC_SECTIONS.midiNotes, title: 'MIDI notes', summary: 'Tick, duration, pitch and velocity', open: OPEN, body: <MidiNotesBody key={`${getDocumentSerial()}/${midi.id}/${sel.midi?.noteIds.join(',')}`} clip={midi} ids={sel.midi?.noteIds ?? []} serial={getDocumentSerial()} /> }
+  if (midi) defs[MUSIC_SECTIONS.midiNotes] = { id: MUSIC_SECTIONS.midiNotes, title: 'MIDI notes', summary: midiSelectionSummary(midi, sel.midi?.noteIds ?? []), open: OPEN, body: <MidiNotesBody key={`${getDocumentSerial()}/${midi.id}/${sel.midi?.noteIds.join(',')}`} clip={midi} ids={sel.midi?.noteIds ?? []} serial={getDocumentSerial()} /> }
   return (
     <div className="music-inspector" data-testid="music-inspector" data-kind={kind}>
       <InspectorShell defs={defs} ids={Object.values(MUSIC_SECTIONS)} prefs={ui.inspector} onPrefs={(p) => uiCmd('inspector', p)} />
@@ -204,12 +200,54 @@ export function MusicInspector({ section }: Props): React.JSX.Element {
   )
 }
 
+/**
+ * FIX-UX-DAW-CARRY-5b-review M2: the MIDI notes section header says what is selected (count, first note's pitch and velocity),
+ * so a selection made in the Piano roll pop-out is readable in the editor Inspector at 1366x768 without scrolling.
+ */
+export function midiSelectionSummary(clip: Pick<MidiClip, 'notes'>, ids: readonly string[]): string {
+  const chosen = new Set(ids), selected = clip.notes.filter(n => chosen.has(n.id)), first = selected[0]
+  if (!first) return 'No notes selected · tick, duration, pitch and velocity'
+  const count = `${selected.length} note${selected.length === 1 ? '' : 's'} selected`
+  const mixed = new Set(selected.map(n => n.velocity)).size > 1
+  const where = selected.length === 1 ? '' : 'first '
+  return `${count} · ${where}pitch ${noteName(first.pitch)} (${first.pitch}) · velocity ${mixed ? 'mixed' : first.velocity}`
+}
+
+/**
+ * M2: a new note selection (MidiNotesBody is keyed by the selected ids, so it mounts once per selection) scrolls the lower panel
+ * once so its section header and the pitch field are in view, as soon as the Clip tab is actually shown (a ResizeObserver fires
+ * when a hidden tab gets its size). Only the lower-panel scroller moves (scrollTop), never the window or the studio layout; after
+ * that one scroll the user's own scrolling is left alone.
+ */
+function useRevealOnce(ref: React.RefObject<HTMLElement | null>, active: boolean): void {
+  useEffect(() => {
+    const el = ref.current
+    const scroller = el?.closest<HTMLElement>('.lower-body')
+    if (!active || !el || !scroller || typeof ResizeObserver === 'undefined') return
+    const reveal = (): void => {
+      const box = scroller.getBoundingClientRect()
+      if (el.getClientRects().length === 0 || box.height === 0) return // tab or panel still hidden: wait until it is shown
+      ro.disconnect()
+      const top = (el.closest<HTMLElement>('.section') ?? el).getBoundingClientRect().top
+      const pitch = el.querySelector<HTMLElement>('[data-testid="midi-note-pitch"]')?.getBoundingClientRect()
+      if (top >= box.top && (!pitch || pitch.bottom <= box.bottom)) return // already readable
+      scroller.scrollTop += top - box.top
+    }
+    const ro = new ResizeObserver(reveal)
+    ro.observe(el)
+    ro.observe(scroller)
+    return () => ro.disconnect()
+  }, [ref, active])
+}
+
 function MidiNotesBody({ clip, ids, serial }: { clip: MidiClip; ids: readonly string[]; serial: number }): React.JSX.Element {
   const chosen = new Set(ids), selected = clip.notes.filter(n => chosen.has(n.id)), first = selected[0]
   const commit = (edit: NoteEdit): void => note(pianoCommand(clip, edit, serial))
+  const fields = useRef<HTMLDivElement>(null)
+  useRevealOnce(fields, !!first)
   if (!first) return <p className="muted">Select notes in the piano roll or its note list. MIDI editing stores data only; playback and recording are unavailable.</p>
   const mixed = new Set(selected.map(n => n.velocity)).size > 1
-  return <div className="inspector-fields" data-testid="inspector-midi-notes">
+  return <div className="inspector-fields" data-testid="inspector-midi-notes" ref={fields}>
     <p>{selected.length} selected {mixed ? '(mixed velocities)' : ''}. Position and size changes preserve the other selected notes’ offsets.</p>
     <NumberField label="Start tick (first selected)" value={first.tick} min={0} max={clip.lengthTicks - first.duration} testId="midi-note-tick" onCommit={tick => commit({ type: 'move', ids, ticks: tick - first.tick, pitches: 0 })} />
     <NumberField label="Duration ticks (first selected)" value={first.duration} min={1} max={clip.lengthTicks - first.tick} testId="midi-note-duration" onCommit={duration => commit({ type: 'resize', ids, ticks: duration - first.duration })} />

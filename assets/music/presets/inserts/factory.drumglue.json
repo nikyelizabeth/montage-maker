@@ -1,0 +1,22 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.drumglue",
+  "name": "Drum glue",
+  "type": "compressor",
+  "mix": 1,
+  "params": [
+    -16,
+    4,
+    30,
+    100,
+    4,
+    2
+  ]
+}

@@ -1,0 +1,84 @@
+name: Release platforms
+# PQ-5: when a GitHub release is published, build Linux (macOS joins from task 3592) on free hosted runners and
+# attach the artifacts + the updater yml (latest-linux.yml) to THE SAME release. A failed platform uploads nothing.
+# FILES ONLY until the owner enables Actions (docs/process/CI-SETUP-CHECKLIST.md). Windows is NOT built here:
+# it stays with planning/release-auto.ps1. Never creates, edits or deletes a release itself; never changes repo visibility.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: 'Upload artifacts to the release named by "tag" (default off = dry run, artifacts only)'
+        type: boolean
+        default: false
+      tag:
+        description: 'Release tag to upload to (only used when upload is true)'
+        type: string
+        default: ''
+permissions:
+  contents: write   # upload release assets only; no other scope
+concurrency:
+  group: release-platforms-${{ github.event.release.tag_name || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux:
+    name: Linux (AppImage + deb, x64)
+    runs-on: ubuntu-22.04
+    env:
+      DO_UPLOAD: ${{ (github.event_name == 'release' || inputs.upload == true) && 'true' || 'false' }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: System packages
+        run: >
+          sudo apt-get update && sudo apt-get install -y xvfb cmake build-essential libasound2-dev libjack-jackd2-dev
+          libfreetype-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libcurl4-openssl-dev
+          libnss3 libgtk-3-0 libgbm1 libxss1 libnotify4 libxtst6 fakeroot dpkg rpm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - name: Native audio service (ALSA + JACK)
+        run: npm run build:native
+      # test:native's JS wrappers look for .exe names and would only skip here, so run the device-free C++ tests directly.
+      - name: Native C++ tests (no device)
+        run: |
+          set -e
+          for t in mm-dsp-test mm-rec-test mm-sampler-test mm-midi-test mm-rt-test; do
+            echo "== $t"; native/audio-service/build/Release/$t
+          done
+      - name: Launch smoke (xvfb)
+        run: xvfb-run -a node scripts/ci/launch-smoke.mjs
+      - name: Package (AppImage + deb, no publish)
+        run: npx electron-builder --linux AppImage deb --x64 --publish never
+      - name: Packaged audio service present
+        run: npm run ci:packaged-service -- linux dist/linux-unpacked/resources
+      - name: Upload to the published release
+        if: env.DO_UPLOAD == 'true' && env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(dist/Montage-Maker-*-linux-*.AppImage dist/Montage-Maker-*-linux-*.deb dist/latest-linux.yml)
+          test "${#files[@]}" -ge 3
+          gh release upload "$RELEASE_TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Keep artifacts (dry run and audit)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/latest-linux.yml
+          if-no-files-found: warn
+          retention-days: 14

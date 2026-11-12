@@ -40,8 +40,42 @@ export interface TempoEvent { tick: number; bpm: number; ramp?: boolean }
 export interface SigEvent { bar: number; num: number; den: number }
 export interface TempoMapData { tempo: TempoEvent[]; sig: SigEvent[]; key?: string | null }
 export interface Bbt { bar: number; beat: number; tick: number; subTick: number }
+/**
+ * Music-clip anchoring (existing). Maps to TIME-ANCHORING kinds:
+ *  - `musical` ≡ beat (bar/beat/tick; follows tempo)
+ *  - `absolute` ≡ absolute seconds via samples (ignores tempo)
+ * Frame and sample kinds are used by video items; see `TimeAnchorKind`.
+ */
 export type AnchorMode = 'musical' | 'absolute'
+/**
+ * Authoritative four kinds (docs/spec/TIME-ANCHORING.md). Wire onto this module; do not add
+ * conversion helpers elsewhere.
+ */
+export type TimeAnchorKind = 'beat' | 'frame' | 'sample' | 'absolute'
 export interface Fps { num: number; den: number }
+
+/** Documented round-trip ε for property tests (TIME-ANCHORING.md). */
+export const TIME_ROUND_TRIP = {
+  /** Step-tempo samples ↔ ticks ↔ samples. */
+  sampleStep: 0,
+  /** Ramp-tempo samples ↔ ticks ↔ samples (nearest-sample rounding). */
+  sampleRamp: 1,
+  /** frames → samples → frames identity. */
+  frameIdentity: 0,
+  /** Absolute seconds → samples → seconds (nearest sample / sr). */
+  secondsViaSample: (sr: number): number => 0.5 / sr,
+} as const
+
+export function anchorModeToKind(mode: AnchorMode): TimeAnchorKind {
+  return mode === 'musical' ? 'beat' : 'absolute'
+}
+
+/** Music clips only accept beat/absolute; frame/sample return null. */
+export function kindToAnchorMode(kind: TimeAnchorKind): AnchorMode | null {
+  if (kind === 'beat') return 'musical'
+  if (kind === 'absolute') return 'absolute'
+  return null
+}
 
 export const FPS = {
   '23.976': { num: 24000, den: 1001 }, '24': { num: 24, den: 1 }, '25': { num: 25, den: 1 },
@@ -333,4 +367,77 @@ export function musicSampleToVideoFrame(sample: number, sync: SyncModel, sr: num
 }
 export function videoFrameToMusicSample(frame: number, sync: SyncModel, sr: number, fps: Fps): number {
   return framesToSamples(frame, sr, fps) + validateSync(sync).videoOffsetSamples
+}
+
+// ---- TIME-ANCHORING resolve / relocate (no second conversion surface) ---------------------------------------------
+
+export interface TimeAnchorValue {
+  kind: TimeAnchorKind
+  /** beat: musical tick; frame: frame index; sample: sample index; absolute: seconds (float). */
+  value: number
+}
+
+/** Resolve an anchor to project sample position (music line). Absolute uses nearest sample. */
+export function resolveAnchorToSample(a: TimeAnchorValue, tempo: TempoMap, fps: Fps): number {
+  checkFps(fps)
+  if (a.kind === 'beat') {
+    if (!Number.isFinite(a.value) || a.value < 0 || a.value > MAX_TICKS) fail('beat tick out of range')
+    return tempo.ticksToSamples(a.value)
+  }
+  if (a.kind === 'frame') {
+    if (!isInt(a.value) || a.value < 0) fail('frame out of range')
+    return framesToSamples(a.value, tempo.sr, fps)
+  }
+  if (a.kind === 'sample') {
+    if (!isInt(a.value) || a.value < 0) fail('sample out of range')
+    return a.value
+  }
+  return secondsToSamples(a.value, tempo.sr)
+}
+
+/** Resolve an anchor to absolute seconds (montage display / legacy video start). */
+export function resolveAnchorToSeconds(a: TimeAnchorValue, tempo: TempoMap, fps: Fps): number {
+  return resolveAnchorToSample(a, tempo, fps) / tempo.sr
+}
+
+/**
+ * Capture the current sample position as an anchor of the requested kind.
+ * Absolute stores seconds; beat stores ticks; frame/sample store their indices.
+ */
+export function captureAnchor(kind: TimeAnchorKind, sample: number, tempo: TempoMap, fps: Fps): TimeAnchorValue {
+  if (!isInt(sample) || sample < 0) fail('sample out of range')
+  if (kind === 'beat') return { kind, value: tempo.samplesToTicks(sample) }
+  if (kind === 'frame') return { kind, value: samplesToFrames(sample, tempo.sr, fps) }
+  if (kind === 'sample') return { kind, value: sample }
+  return { kind: 'absolute', value: sample / tempo.sr }
+}
+
+/**
+ * After a tempo-map change: beat anchors keep ticks (sample moves); absolute/frame/sample keep
+ * their stored unit (sample may be recomputed from frame/absolute via the new map's sample rate).
+ * `before`/`after` must share the same sample rate (use `relocateAnchorAfterSampleRateChange` for rate edits).
+ */
+export function relocateAnchorAfterTempoChange(a: TimeAnchorValue, before: TempoMap, after: TempoMap, fps: Fps): TimeAnchorValue {
+  if (before.sr !== after.sr) fail('sample rate must match')
+  if (a.kind === 'beat') {
+    const sample = resolveAnchorToSample(a, before, fps)
+    const ticks = before.samplesToTicks(sample)
+    // Prefer the stored tick when the value was already a tick; else re-capture from the old sample.
+    const tick = Number.isFinite(a.value) ? a.value : ticks
+    return { kind: 'beat', value: tick }
+  }
+  return a
+}
+
+/** After fps change: frame anchors keep frame index; others keep their stored unit. */
+export function relocateAnchorAfterFpsChange(a: TimeAnchorValue, _oldFps: Fps, _newFps: Fps): TimeAnchorValue {
+  return a
+}
+
+/**
+ * After project sample-rate change: rebuild a TempoMap at the new rate for beat resolution;
+ * sample anchors keep the sample index; absolute keeps seconds; frame keeps frame index.
+ */
+export function relocateAnchorAfterSampleRateChange(a: TimeAnchorValue): TimeAnchorValue {
+  return a
 }

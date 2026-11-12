@@ -74,10 +74,15 @@ export interface HubTile {
 export interface HubFlags {
   /** The DAW engine release (off until it ships). */
   musicStudio: boolean
+  /**
+   * Unified Media tools window (Convert + Split/Trim). When off/absent, Convert and Split stay separate pages.
+   * Unfinished GAPS (smart-split UI, chapters file wiring) still ship dark inside the shell.
+   */
+  mediaTools?: boolean
 }
 
-/** Feature flags. `musicStudio` is on from 1.6.5 (DAW engine release). */
-export const FLAGS: HubFlags = { musicStudio: true }
+/** Feature flags. `musicStudio` is on from 1.6.5 (DAW engine release). `mediaTools` on for 1.6.10 merge. */
+export const FLAGS: HubFlags = { musicStudio: true, mediaTools: true }
 
 /** The Hub's tiles. Music tiles exist only behind the flag; nothing here is a placeholder. */
 export function hubTiles(flags: HubFlags): HubTile[] {
@@ -88,14 +93,14 @@ export function hubTiles(flags: HubFlags): HubTile[] {
   if (flags.musicStudio) {
     tiles.push(
       { id: 'new-music', label: 'New Music Project', hint: 'Start a project in Music Studio', group: 'start', command: 'file.newMusic', startIn: 'music' },
-      { id: 'new-combined', label: 'New Combined Project', hint: 'Start a project in Combined Studio', group: 'start', command: 'studio.combined', startIn: 'combined' }
+      { id: 'new-combined', label: 'New Music Video Project', hint: 'Start a project in Music Video Studio', group: 'start', command: 'studio.combined', startIn: 'combined' }
     )
   }
   tiles.push(
     { id: 'library', label: 'Library', hint: 'Media kept for reuse', group: 'tools', command: 'workspace.library' },
     { id: 'browser', label: 'Browser', hint: 'Browse the web in an isolated window', group: 'tools', command: 'workspace.browser' },
-    { id: 'convert', label: 'Convert', hint: 'Convert files to MP4 and other formats', group: 'tools', command: 'workspace.convert' },
-    { id: 'split', label: 'Split / Trim', hint: 'Cut a video or sound file into parts', group: 'tools', command: 'workspace.split' },
+    { id: 'convert', label: 'Convert', hint: 'Open Media tools on Output (convert formats)', group: 'tools', command: 'workspace.convert' },
+    { id: 'split', label: 'Split / Trim', hint: 'Open Media tools on Cut (trim and split)', group: 'tools', command: 'workspace.split' },
     { id: 'player', label: 'Media Player', hint: 'Play videos, sounds and pictures, no project needed', group: 'tools', command: 'player.open' },
     { id: 'jobs', label: 'Jobs', hint: 'Queued, running and finished jobs', group: 'tools', command: 'workspace.jobs' }
   )

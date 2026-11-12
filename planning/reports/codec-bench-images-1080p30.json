@@ -1,0 +1,85 @@
+{
+  "meta": {
+    "generated": "2026-11-11T00:32:39.935Z",
+    "set": "images",
+    "size": "1920x1080",
+    "fps": 30,
+    "seconds": 2,
+    "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "threads": 20,
+    "source": "lavfi testsrc2 + temporal noise (alls=6), FFV1 reference"
+  },
+  "results": [
+    {
+      "label": "PNG 16-bit RGB sequence",
+      "ok": true,
+      "encodeMs": 5520,
+      "bytes": 459408229,
+      "mbps": 1837.63,
+      "encodeFps": 10.9,
+      "realtimeX": 0.36,
+      "decodeFps": 113.5,
+      "ssimY": 0.963219,
+      "psnrY": 42.580293,
+      "ssim": 0.96629,
+      "psnr": 41.514533
+    },
+    {
+      "label": "PNG 8-bit RGBA sequence",
+      "ok": true,
+      "encodeMs": 4344,
+      "bytes": 208987471,
+      "mbps": 835.95,
+      "encodeFps": 13.8,
+      "realtimeX": 0.46,
+      "decodeFps": 194.3,
+      "ssimY": 0.957711,
+      "psnrY": 41.980911,
+      "ssim": 0.962088,
+      "psnr": 40.949557
+    },
+    {
+      "label": "TIFF 16-bit RGB deflate sequence",
+      "ok": true,
+      "encodeMs": 4939,
+      "bytes": 457117378,
+      "mbps": 1828.47,
+      "encodeFps": 12.1,
+      "realtimeX": 0.4,
+      "decodeFps": 97,
+      "ssimY": 0.963219,
+      "psnrY": 42.580293,
+      "ssim": 0.96629,
+      "psnr": 41.514533
+    },
+    {
+      "label": "OpenEXR half float zip1 sequence",
+      "ok": true,
+      "encodeMs": 4361,
+      "bytes": 493054465,
+      "mbps": 1972.22,
+      "encodeFps": 13.8,
+      "realtimeX": 0.46,
+      "decodeFps": 109,
+      "ssimY": 0.96351,
+      "psnrY": 42.60088,
+      "ssim": 0.966427,
+      "psnr": 41.50995
+    },
+    {
+      "label": "DPX 10-bit sequence",
+      "ok": true,
+      "encodeMs": 1811,
+      "bytes": 497763840,
+      "mbps": 1991.06,
+      "encodeFps": 33.1,
+      "realtimeX": 1.1,
+      "decodeFps": 141.2,
+      "ssimY": 0.961957,
+      "psnrY": 42.44485,
+      "ssim": 0.965236,
+      "psnr": 41.370535
+    }
+  ]
+}

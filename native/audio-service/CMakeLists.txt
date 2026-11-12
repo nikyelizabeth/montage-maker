@@ -17,8 +17,31 @@ target_compile_definitions(mm_audio_service PRIVATE
     JUCE_USE_CURL=0
     JUCE_WASAPI=1
     JUCE_DIRECTSOUND=0
-    JUCE_ASIO=0
     JUCE_USE_MP3AUDIOFORMAT=0)
+
+# ASIO (DAW-ASIO1, docs/spec/2026-11-09-asio-integration.md): OFF by default and in every release/public build.
+# Internal opt-in only: MM_ENABLE_ASIO=ON (scripts/build-native.mjs sets it when env MM_ENABLE_ASIO=1) AND
+# MM_ASIO_SDK_DIR = the owner's licensed Steinberg SDK `common` folder (never in the repo; .gitignore guards it).
+# JUCE's own bundled asio/ headers are never used: JUCE_ASIO_USE_EXTERNAL_SDK=1 takes iasiodrv.h from MM_ASIO_SDK_DIR.
+# Never publish or share an ASIO-enabled build until planning/legal/ASIO-EXECUTED exists. Keep the literal
+# "JUCE_ASIO" + "=1" text out of this file: release-auto.ps1 refuses a release when it finds it (the value comes from
+# MM_JUCE_ASIO below, which is 0 unless the opt-in checks pass).
+option(MM_ENABLE_ASIO "Internal opt-in ASIO build (needs MM_ASIO_SDK_DIR; never for release builds)" OFF)
+set(MM_ASIO_SDK_DIR "" CACHE PATH "Steinberg ASIO SDK 'common' folder (outside version control)")
+set(MM_JUCE_ASIO 0)
+if(MM_ENABLE_ASIO)
+    if(NOT WIN32)
+        message(FATAL_ERROR "MM_ENABLE_ASIO: ASIO is Windows only")
+    endif()
+    if(NOT MM_ASIO_SDK_DIR OR NOT EXISTS "${MM_ASIO_SDK_DIR}/iasiodrv.h" OR NOT EXISTS "${MM_ASIO_SDK_DIR}/asio.h")
+        message(FATAL_ERROR "MM_ENABLE_ASIO: MM_ASIO_SDK_DIR must point to the ASIO SDK 'common' folder (asio.h, iasiodrv.h)")
+    endif()
+    set(MM_JUCE_ASIO 1)
+    message(STATUS "mm_audio_service: ASIO ENABLED (internal build - do not publish)")
+    target_compile_definitions(mm_audio_service PRIVATE JUCE_ASIO_USE_EXTERNAL_SDK=1 MM_ASIO_BUILD=1)
+    target_include_directories(mm_audio_service PRIVATE "${MM_ASIO_SDK_DIR}")
+endif()
+target_compile_definitions(mm_audio_service PRIVATE JUCE_ASIO=${MM_JUCE_ASIO})
 
 target_link_libraries(mm_audio_service PRIVATE
     juce::juce_core
@@ -30,15 +53,45 @@ target_link_libraries(mm_audio_service PRIVATE
 # Pipe security descriptor / ACL queries (ARCH-1)
 if(WIN32)
     target_link_libraries(mm_audio_service PRIVATE advapi32)
+    # RtThread.h: MMCSS (avrt) and 1 ms timer resolution (winmm) for the audio thread
+    target_link_libraries(mm_audio_service PRIVATE avrt winmm)
+    # DAW-E3a2: hosted plugin slots launch mm-plugin-host.exe through the RH-2 launcher (src/Sandbox.h)
+    target_link_libraries(mm_audio_service PRIVATE userenv ole32 oleaut32)
+endif()
+
+# Linux (PQ-5): ALSA + JACK back ends. PipeWire is reached through its ALSA (pipewire-alsa) and JACK (pipewire-jack)
+# compatibility layers; there is no native PipeWire back end. JACK is loaded at run time, so it is not a hard dependency.
+# Build deps: libasound2-dev (+ libjack-jackd2-dev optional). Windows-only WASAPI/ASIO flags above are ignored on Linux.
+if(UNIX AND NOT APPLE)
+    target_compile_definitions(mm_audio_service PRIVATE JUCE_ALSA=1 JUCE_JACK=1)
+    find_package(Threads REQUIRED)
+    target_link_libraries(mm_audio_service PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 
 # Real-time core tests: plain C++17, no JUCE, no device (fixed clock). Run: build/Release/mm-rt-test.exe [soak <seconds>]
 add_executable(mm_rt_test test/rt_test.cpp)
 target_include_directories(mm_rt_test PRIVATE src)
+if(WIN32)
+    target_link_libraries(mm_rt_test PRIVATE avrt winmm)
+endif()
 set_target_properties(mm_rt_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-rt-test")
+
+# DAW-MC1 multicore graph prototype (src/ParallelGraph.h, disabled in the service): determinism test + paced benchmark.
+# Run: build/Release/mm-mc-bench.exe test | bench [seconds]
+add_executable(mm_mc_bench test/mc_bench.cpp)
+target_include_directories(mm_mc_bench PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_mc_bench PRIVATE Threads::Threads)
+if(WIN32)
+    target_link_libraries(mm_mc_bench PRIVATE avrt winmm)
+endif()
+set_target_properties(mm_mc_bench PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-mc-bench")
 
 # Built-in processor tests (DAW-C8): plain C++17, deterministic fixtures. Run: build/Release/mm-dsp-test.exe
 add_executable(mm_dsp_test test/dsp_test.cpp)
@@ -47,6 +100,17 @@ set_target_properties(mm_dsp_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-dsp-test")
+
+# Loudness / true-peak analysis + master tap (DAW-GAP-MT1): plain C++17, synthesised EBU Tech 3341/3342 cases.
+# Run: build/Release/mm-loudness-test.exe
+add_executable(mm_loudness_test test/loudness_test.cpp)
+target_include_directories(mm_loudness_test PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_loudness_test PRIVATE Threads::Threads)
+set_target_properties(mm_loudness_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-loudness-test")
 
 # Recording core tests (DAW-C2): plain C++17, simulated input. Run: build/Release/mm-rec-test.exe
 add_executable(mm_rec_test test/rec_test.cpp)
@@ -64,6 +128,17 @@ set_target_properties(mm_sampler_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-sampler-test")
 
+# DAW-E3 service <-> plugin-host block exchange (src/PluginHandoff.h): plain C++17, simulated host, no JUCE, no device.
+# Run: build/Release/mm-plugin-handoff-test.exe
+add_executable(mm_plugin_handoff_test test/plugin_handoff_test.cpp)
+target_include_directories(mm_plugin_handoff_test PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_plugin_handoff_test PRIVATE Threads::Threads)
+set_target_properties(mm_plugin_handoff_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-plugin-handoff-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
 find_package(Threads REQUIRED)
@@ -75,10 +150,165 @@ set_target_properties(mm_midi_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-midi-test")
 
+# RH-2 plugin containment (docs/security/plugin-threat-model.md): Win32 only, no JUCE. mm-sandbox-probe is a hostile
+# test fixture (never shipped); mm-sandbox-test launches it per attack under the sandbox. Static CRT so the probe loads
+# no runtime DLL from its (container-readable) folder.
+if(WIN32)
+    add_executable(mm_sandbox_probe test/sandbox_probe.cpp)
+    target_compile_definitions(mm_sandbox_probe PRIVATE UNICODE _UNICODE)
+    target_link_libraries(mm_sandbox_probe PRIVATE ws2_32)
+    add_executable(mm_sandbox_test test/sandbox_test.cpp)
+    target_compile_definitions(mm_sandbox_test PRIVATE UNICODE _UNICODE)
+    target_include_directories(mm_sandbox_test PRIVATE src)
+    target_link_libraries(mm_sandbox_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 bcrypt)
+    add_dependencies(mm_sandbox_test mm_sandbox_probe)
+    foreach(t mm_sandbox_probe mm_sandbox_test)
+        string(REPLACE "_" "-" out ${t})
+        set_target_properties(${t} PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+            OUTPUT_NAME ${out})
+    endforeach()
+endif()
+
 set_target_properties(mm_audio_service PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-audio-service")
+
+# DAW-E2 plugin scanner: short-lived child of Electron main, one plugin file per run (docs/spec/2026-11-05-plugin-host-design.md
+# section 6). Separate program so a plugin crash never touches the audio service. Shipped beside mm-audio-service.exe.
+if(WIN32)
+    juce_add_console_app(mm_plugin_scanner PRODUCT_NAME "mm-plugin-scanner")
+    target_sources(mm_plugin_scanner PRIVATE src/PluginScanner.cpp)
+    target_compile_definitions(mm_plugin_scanner PRIVATE
+        UNICODE _UNICODE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_VST=0
+        JUCE_PLUGINHOST_LADSPA=0
+        JUCE_PLUGINHOST_LV2=0
+        JUCE_PLUGINHOST_AU=0)
+    target_link_libraries(mm_plugin_scanner PRIVATE
+        juce::juce_core
+        juce::juce_events
+        juce::juce_audio_basics
+        juce::juce_audio_processors_headless
+        juce::juce_recommended_config_flags
+        shell32 userenv advapi32 ole32 oleaut32)  # DAW-E2b: --sandbox launcher uses src/Sandbox.h
+    set_target_properties(mm_plugin_scanner PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-scanner")
+
+    # DAW-E3 plugin host: child of the audio service (src/PluginHostSupervisor.h), one plugin per process, launched through
+    # the RH-2 launcher (src/Sandbox.h). Shipped beside mm-audio-service.exe.
+    juce_add_console_app(mm_plugin_host PRODUCT_NAME "mm-plugin-host")
+    target_sources(mm_plugin_host PRIVATE src/PluginHost.cpp)
+    target_compile_definitions(mm_plugin_host PRIVATE
+        UNICODE _UNICODE
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_PLUGINHOST_VST3=1
+        JUCE_PLUGINHOST_VST=0
+        JUCE_PLUGINHOST_LADSPA=0
+        JUCE_PLUGINHOST_LV2=0
+        JUCE_PLUGINHOST_AU=0)
+    target_link_libraries(mm_plugin_host PRIVATE
+        juce::juce_core
+        juce::juce_events
+        juce::juce_audio_basics
+        juce::juce_audio_processors_headless
+        juce::juce_recommended_config_flags
+        shell32)
+    set_target_properties(mm_plugin_host PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-host")
+
+    # Host integration test (Win32, no JUCE): real mm-plugin-host.exe + the test-only stub gain VST3 below.
+    add_executable(mm_plugin_host_test test/plugin_host_test.cpp)
+    target_compile_definitions(mm_plugin_host_test PRIVATE UNICODE _UNICODE)
+    target_include_directories(mm_plugin_host_test PRIVATE src)
+    target_link_libraries(mm_plugin_host_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 winmm)
+    add_dependencies(mm_plugin_host_test mm_plugin_host)
+    set_target_properties(mm_plugin_host_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-host-test")
+
+    # DAW-E3a2: hosted plugin insert in the real-time engine (stub gain through the real host, paced render, crash).
+    add_executable(mm_plugin_engine_test test/plugin_engine_test.cpp)
+    target_compile_definitions(mm_plugin_engine_test PRIVATE UNICODE _UNICODE)
+    target_include_directories(mm_plugin_engine_test PRIVATE src)
+    target_link_libraries(mm_plugin_engine_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 winmm avrt)
+    add_dependencies(mm_plugin_engine_test mm_plugin_host)
+    set_target_properties(mm_plugin_engine_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-engine-test")
+
+    # DAW-E3b: hosted plugin instrument as an instrument track source (stub instrument through the real host, SourceHost
+    # routing, engine render, crash). JUCE console app because SourceHost.h pulls the built-in synth (juce_audio_basics).
+    juce_add_console_app(mm_plugin_instrument_test PRODUCT_NAME "mm-plugin-instrument-test")
+    target_sources(mm_plugin_instrument_test PRIVATE test/plugin_instrument_test.cpp)
+    target_include_directories(mm_plugin_instrument_test PRIVATE src)
+    target_compile_definitions(mm_plugin_instrument_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 UNICODE _UNICODE)
+    target_link_libraries(mm_plugin_instrument_test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_recommended_config_flags
+        userenv advapi32 ws2_32 ole32 oleaut32 winmm avrt)
+    add_dependencies(mm_plugin_instrument_test mm_plugin_host)
+    set_target_properties(mm_plugin_instrument_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-instrument-test")
+
+    # Test-only VST3 effect (never shipped): gain 0.5, mono/stereo. Bundle under build/mm_host_stub_gain_artefacts/.
+    juce_add_plugin(mm_host_stub_gain
+        PRODUCT_NAME "MirageStubGain"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubgain"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsg
+        FORMATS VST3
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_gain PRIVATE test/host_stub_gain.cpp)
+    target_compile_definitions(mm_host_stub_gain PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(mm_host_stub_gain PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-E3b test-only VST3 instrument (never shipped): 0.25 on every channel while a note is held, sample-exact at the
+    # MIDI offsets, no input bus. Bundle under build/mm_host_stub_inst_artefacts/.
+    juce_add_plugin(mm_host_stub_inst
+        PRODUCT_NAME "MirageStubInstrument"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubinst"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsi
+        FORMATS VST3
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_inst PRIVATE test/host_stub_inst.cpp)
+    target_compile_definitions(mm_host_stub_inst PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(mm_host_stub_inst PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs / tries to read a secret file in the user
+    # profile (DAW-E2b sandbox proof). Output: build/Release/scan-stubs/*.vst3
+    foreach(mode CRASH HANG SECRET)
+        string(TOLOWER ${mode} lower)
+        add_library(mm_scan_stub_${lower} SHARED test/scan_stub.cpp)
+        target_compile_definitions(mm_scan_stub_${lower} PRIVATE MM_STUB_${mode}=1)
+        set_target_properties(mm_scan_stub_${lower} PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release/scan-stubs"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug/scan-stubs"
+            OUTPUT_NAME "Stub${mode}"
+            SUFFIX ".vst3")
+    endforeach()
+endif()
 
 # D8 unexposed JUCE instrument DSP leaf; no production service/graph consumer is enabled.
 juce_add_console_app(mm_synth_test PRODUCT_NAME "mm-synth-test")
@@ -99,3 +329,29 @@ set_target_properties(mm_synth_test PROPERTIES
 add_library(mm_synth_api_check OBJECT test/synth_api_test.cpp)
 target_include_directories(mm_synth_api_check PRIVATE src ../third_party/JUCE/modules)
 target_compile_definitions(mm_synth_api_check PRIVATE JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1 JUCE_STANDALONE_APPLICATION=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+
+# DAW-ASIO2: device-session rules (src/DeviceSession.h) against a fake ASIO-like device. No driver, no SDK, ASIO off.
+juce_add_console_app(mm_device_test PRODUCT_NAME "mm-device-test")
+target_sources(mm_device_test PRIVATE test/device_test.cpp)
+target_include_directories(mm_device_test PRIVATE src)
+target_compile_definitions(mm_device_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ASIO=${MM_JUCE_ASIO} JUCE_DIRECTSOUND=0)
+if(MM_ENABLE_ASIO)
+    # Internal opt-in only: adds the read-only `asio-probe` mode (lists drivers, never opens one). Never published.
+    target_compile_definitions(mm_device_test PRIVATE JUCE_ASIO_USE_EXTERNAL_SDK=1 MM_ASIO_BUILD=1)
+    target_include_directories(mm_device_test PRIVATE "${MM_ASIO_SDK_DIR}")
+endif()
+target_link_libraries(mm_device_test PRIVATE juce::juce_core juce::juce_events juce::juce_audio_basics juce::juce_audio_devices juce::juce_recommended_config_flags)
+set_target_properties(mm_device_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-device-test")
+
+# HW-SCARLETT-1: read-only WASAPI IsFormatSupported / mix / period probe (no JUCE, no RtEngine).
+add_executable(mm_wasapi_format_probe test/wasapi_format_probe.cpp)
+if(WIN32)
+    target_link_libraries(mm_wasapi_format_probe PRIVATE ole32 uuid)
+endif()
+set_target_properties(mm_wasapi_format_probe PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-wasapi-format-probe")

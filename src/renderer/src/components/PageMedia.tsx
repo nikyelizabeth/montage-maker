@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TabView } from '../../../shared/browser'
 import type { MediaDialogRequest } from '../../../shared/browserMenu'
-import { OutputDestination, NO_LIBRARY, targetProblem, type OutputTarget } from './OutputDestination'
+import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
-import { parseClock, rangeProblem } from '../../../shared/extract'
-import { describeMedia, filterMedia, groupMedia, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
+import {
+  DEFAULT_BROWSER_DOWNLOAD,
+  downloadPrefsFromTarget,
+  parseClock,
+  rangeProblem,
+  targetFromDownloadPrefs,
+  type BrowserDownloadPrefs
+} from '../../../shared/extract'
+import { describeMedia, filterMedia, groupMedia, previewNote, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
+import { loadBrowserDownloadPrefs, saveBrowserDownloadPrefs } from '../store/browserDownloadPrefs'
 import { InfoTip } from './InfoTip'
-import { Button } from '../ui/Button'
+import { Button, IconButton } from '../ui/Button'
+import { SegmentedControl } from '../ui/Tabs'
+import { Icon } from './icons'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
 
@@ -26,7 +36,8 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
   const [hideSmall, setHideSmall] = useState(true)
   const [chosen, setChosen] = useState<string[]>([])
   const [msg, setMsg] = useState('')
-  const [target, setTarget] = useState<OutputTarget>(NO_LIBRARY)
+  const [prefs, setPrefs] = useState<BrowserDownloadPrefs>(DEFAULT_BROWSER_DOWNLOAD)
+  const [target, setTarget] = useState<OutputTarget>(() => targetFromDownloadPrefs(DEFAULT_BROWSER_DOWNLOAD))
   const [fromText, setFromText] = useState('')
   const [toText, setToText] = useState('')
   const [precise, setPrecise] = useState(true)
@@ -42,6 +53,19 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     void window.api.browser.do('mediaOpen', { open: true })
     return () => void window.api.browser.do('mediaOpen', { open: false }).catch(() => {})
   }, [])
+  // Per-profile sticky download options (Library on / Downloads off until the user changes them).
+  useEffect(() => {
+    void loadBrowserDownloadPrefs().then((p) => {
+      setPrefs(p)
+      setTarget(targetFromDownloadPrefs(p))
+    })
+  }, [])
+  const persistTarget = (t: OutputTarget): void => {
+    setTarget(t)
+    const next = downloadPrefsFromTarget(t, prefs)
+    setPrefs(next)
+    void saveBrowserDownloadPrefs(next)
+  }
   const load = useCallback(() => {
     if (id === undefined) return setItems([])
     void window.api.browser.do('mediaList', { id }).then((r) => setItems(Array.isArray(r['items']) ? (r['items'] as MediaItem[]) : []))
@@ -70,7 +94,8 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
       needsNotice: false,
       kinds: [...new Set(sel.map((m) => m.kind))],
       size: sel.length === 1 ? sel[0]!.size : null,
-      duration: sel.length === 1 ? sel[0]!.duration : null
+      duration: sel.length === 1 ? sel[0]!.duration : null,
+      detail: sel.length === 1 ? describeMedia(sel[0]!) : ''
     })
   }
   const send = (ids: string[] = live): void => {
@@ -81,6 +106,9 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     if (from === 'bad' || to === 'bad') return setMsg('Enter From and To as seconds (90) or minutes and seconds (1:30).')
     const rp = rangeProblem({ from, to })
     if (rp) return setMsg(rp)
+    const next = downloadPrefsFromTarget(target, prefs)
+    setPrefs(next)
+    void saveBrowserDownloadPrefs(next)
     const options = { from, to, precise, keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null }
     pending.current = ids
     void act('mediaPick', { id, ids, mode: 'download', options }).then((r) => {
@@ -96,7 +124,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
 
   return (
     <aside className="browser-side browser-media" aria-label="Media on this page">
-      <h3 className="browser-media-head">
+      <h3 className="browser-media-head browser-side-head">
         Media on this page
         <InfoTip topic="Media on this page">
           <p className="small">Only download media you have the right to save. DRM-protected media is refused.</p>
@@ -108,39 +136,50 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
         <p className="muted small">Open a page to look for media on it.</p>
       ) : (
         <>
-          <div className="row wrap">
-            <button disabled={tab.media.scanning} onClick={() => void act('mediaScan', { id })} title="Look at the page again (for pages that load media later)">
-              {tab.media.scanning ? 'Scanning…' : 'Scan again'}
-            </button>
-            {FILTERS.map((f) => (
-              <button key={f.id} className={kind === f.id ? 'active' : ''} aria-pressed={kind === f.id} onClick={() => setKind(f.id)}>
-                {f.label}
-              </button>
-            ))}
+          {/* One compact tool row: the kind filter and Scan again (3451yi1a: no wrapped filter row). */}
+          <div className="browser-media-tools">
+            <SegmentedControl label="Show" items={FILTERS} value={kind} onChange={setKind} />
+            <IconButton
+              kind="secondary"
+              label={tab.media.scanning ? 'Scanning…' : 'Scan again: look at the page again (for media that loads later)'}
+              loading={tab.media.scanning}
+              data-testid="browser-media-rescan"
+              onClick={() => void act('mediaScan', { id })}
+            >
+              <Icon name="refresh" />
+            </IconButton>
           </div>
-          <label className="check">
-            <input type="checkbox" checked={hideSmall} onChange={(e) => setHideSmall(e.target.checked)} /> Hide small images (icons, spacers, tracking pixels)
+          <label className="check" title="Hides icons, spacers and tracking pixels">
+            <input type="checkbox" checked={hideSmall} onChange={(e) => setHideSmall(e.target.checked)} /> Hide small images
           </label>
-          <div className="row wrap">
-            <button disabled={!pickable.length} onClick={() => setChosen(pickable.map((m) => m.id))}>
-              Select all shown
-            </button>
-            <button disabled={!live.length} onClick={() => setChosen([])}>
-              Clear selection
-            </button>
-            <span className="muted small">{live.length} selected</span>
-          </div>
-          <div className="row wrap">
-            <button className="primary" disabled={!live.length} title="Download the selected items" onClick={() => send()}>
-              Download selected
-            </button>
-            <button disabled={!live.length} title="Choose a format, then download the selected items and convert them" onClick={extract}>
-              Extract &amp; Convert selected
-            </button>
-          </div>
+          {pickable.length > 0 && (
+            <div className="browser-media-sel" data-testid="browser-media-sel">
+              <span className="small muted">{live.length} selected</span>
+              {live.length > 0 && (
+                <Button onClick={() => setChosen([])}>
+                  Clear
+                </Button>
+              )}
+              <span className="spacer" />
+              {/* 3451yi1b1a L3: bordered secondary (visible in hc), not borderless text */}
+              <Button onClick={() => setChosen(pickable.map((m) => m.id))}>
+                Select all
+              </Button>
+            </div>
+          )}
+          {live.length > 0 && (
+            <div className="browser-media-bulk" data-testid="browser-media-bulk">
+              <Button kind="primary" title="Download the selected items" onClick={() => send()}>
+                Download {live.length}
+              </Button>
+              <Button title="Choose a format, then download the selected items and convert them" onClick={extract}>
+                Extract &amp; Convert…
+              </Button>
+            </div>
+          )}
           <details>
-            <summary>Where the files go, range{live.length ? '' : ' and conversion'}</summary>
-            <OutputDestination value={target} onChange={setTarget} fileLabel="the Downloads folder" />
+            <summary title="Where the files go, only part of a video or sound, and conversion">Download options</summary>
+            <OutputDestination value={target} onChange={persistTarget} fileLabel="the Downloads folder" />
             <p className="muted small">Extract &amp; Convert asks for the format, quality and file name in its own window.</p>
             <fieldset className="media-range">
               <legend className="muted small">Only part of the video or sound (optional)</legend>
@@ -188,13 +227,15 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                     {m.thumb ? (
                       <img src={m.thumb} alt="" width={48} height={48} className="media-thumb" />
                     ) : (
-                      <span className="media-thumb icon" aria-hidden="true">
+                      <span className={`media-thumb icon${m.noThumb === 'loading' ? ' loading' : ''}`} role="img" aria-label={previewNote(m)} title={previewNote(m)} data-testid="media-placeholder">
                         {iconOf(m)}
                       </span>
                     )}
                     <span className="media-text">
-                      <strong title={`${m.title}\n${m.url}`}>{m.title.length > 60 ? `${m.title.slice(0, 60)}…` : m.title}</strong>
-                      <span className="muted small">{describeMedia(m)}</span>
+                      <strong className="media-title" title={`${m.title}\n${m.url}`}>
+                        {m.title}
+                      </strong>
+                      <span className="muted small media-meta">{describeMedia(m)}</span>
                       {m.certainty !== 'likely' && (
                         <span className="muted small">
                           {m.certainty === 'unsupported' ? 'Cannot be fetched: ' : 'Uncertain: '}
@@ -205,27 +246,27 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                     </span>
                     {m.certainty !== 'unsupported' && (
                       <span className="media-row-actions">
-                        <Button
+                        <IconButton
                           kind="secondary"
-                          title="Download this item only"
+                          label="Download this item only"
+                          data-testid="media-row-download"
                           onClick={(e) => {
                             e.preventDefault()
                             send([m.id])
                           }}
                         >
-                          Download
-                        </Button>
-                        <button
-                          className="link small"
-                          type="button"
-                          title="Open this address in the tab to play or look at it"
+                          <Icon name="download" />
+                        </IconButton>
+                        <IconButton
+                          label="Open this address in the tab to play or look at it"
+                          data-testid="media-row-open"
                           onClick={(e) => {
                             e.preventDefault()
                             void act('go', { id, text: m.url })
                           }}
                         >
-                          Open
-                        </button>
+                          <Icon name="open" />
+                        </IconButton>
                       </span>
                     )}
                   </label>

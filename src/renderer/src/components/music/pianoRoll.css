@@ -8,8 +8,19 @@
 .piano-more { position: relative; }
 .piano-more > summary { list-style: none; cursor: pointer; }
 .piano-more > summary::-webkit-details-marker { display: none; }
-.piano-more[open] > .piano-more-body { position: absolute; inset-inline-start: 0; inset-block-start: 100%; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; inline-size: min(560px, 90vw); max-block-size: 60vh; overflow: auto; padding: 8px; background: var(--surface-mixer, var(--surface)); border: 1px solid var(--border); border-radius: 6px; }
+/* FIX-UX-DAW-D16b-review2 N1: fixed (out of the lower panel's scroll area); left/top/max-height come from usePopoverPlace so it stays
+   inside the window. z-index under the toasts (40) so a Saved/error toast is never hidden by it. */
+.piano-more[open] > .piano-more-body { position: fixed; z-index: 30; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; inline-size: min(560px, calc(100vw - 8px)); overflow: auto; padding: 8px; background: var(--surface-mixer, var(--surface)); border: 1px solid var(--border); border-radius: 6px; }
 .piano-more:not([open]) > .piano-more-body { display: none; }
+/* Freeze / Bounce row (FIX-UX-DAW-D16b-review): actions first, compact Mode list on the same row, status + Cancel after it. */
+.instrument-freeze { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.instrument-freeze .instrument-bounce-mode { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+/* N3: the Mode label dims with its disabled list (same token as the shared disabled controls). */
+.instrument-freeze .instrument-bounce-mode:has(select:disabled) > .ui-label { opacity: var(--state-disabled-opacity); }
+/* N2: Sampler is its own section: it starts a new row, so the bounce status + Cancel never push it around. */
+.piano-more-body > .sampler-editor { flex-basis: 100%; }
+.instrument-freeze .instrument-bounce-mode .ui-input { inline-size: auto; }
+.instrument-freeze-status { color: var(--muted); font-size: var(--font-md); white-space: nowrap; }
 .piano-ruler { position: relative; overflow: hidden; block-size: 20px; color: var(--muted); font-size: var(--font-xs); }
 .piano-ruler span { position: absolute; white-space: nowrap; }
 .piano-scroll { overflow: auto; block-size: 260px; border: 1px solid var(--border); background: var(--bg); }

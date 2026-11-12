@@ -27,7 +27,12 @@ export function startViewMode(): () => void {
     }
   )
   client = c
-  store.setViewRouter({ edit: (label, recipe, opts) => queueEdit(label, recipe, opts.coalesce), undo: () => void viewUndo(), redo: () => void viewRedo() })
+  store.setViewRouter({
+    edit: (label, recipe, opts) => queueEdit(label, recipe, opts.coalesce),
+    undo: () => void viewUndo(),
+    redo: () => void viewRedo(),
+    jumpTo: (stepId) => void viewJumpTo(stepId)
+  })
   const offs = [api.onMessage((m) => c.message(m)), api.onResult((r) => c.result(r)), api.onResume(() => c.resync())]
   c.start()
   return () => {
@@ -53,6 +58,7 @@ export function useShared(): SharedProject | null {
 export const viewEdit: ViewClient['edit'] = (label, recipe, opts) => client?.edit(label, recipe, opts) ?? false
 export const viewUndo = (): boolean => client?.undo() ?? false
 export const viewRedo = (): boolean => client?.redo() ?? false
+export const viewJumpTo = (stepId: number): boolean => client?.jumpTo(stepId) ?? false
 
 /**
  * Panels written for the editor's store call edit on every pointer move of a drag. A view sends one intent at a time:

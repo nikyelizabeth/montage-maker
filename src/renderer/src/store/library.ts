@@ -191,3 +191,9 @@ export function assetToTrack(a: AssetView): AudioTrack | null {
   if (!a.src || (a.kind !== 'audio' && !a.hasAudio)) return null
   return { id: crypto.randomUUID(), path: a.src, name: storedName(a), duration: a.duration ?? 0, size: a.size, mtime: Math.round(a.mtimeMs), assetId: a.id }
 }
+
+/** Opens the folder picker for the Library root and refreshes if the person chose a folder. */
+export async function chooseLibraryDir(): Promise<void> {
+  const dir = await window.api.library.chooseDir()
+  if (dir) await refreshLibrary()
+}

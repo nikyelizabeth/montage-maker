@@ -1,4 +1,4 @@
-﻿# Release map (authoritative, updated 2026-11-06 04:20 PT; 1.8.x renumbered with Linked variations, Audio post-production and Localization added)
+# Release map (authoritative, updated 2026-11-06 04:20 PT; 1.8.x renumbered with Linked variations, Audio post-production and Localization added)
 Owner 2026-11-06 03:35: breadth first (every studio gets a solid core early), then depth; every studio >= 9 at 1.0 (G9 gap-closers). See OWNER-BREADTH-FIRST-2026-11-06.txt. Releases target about 6-8 feature tasks; planners split by user-visible slice and update this file. Version numbers in older addenda/notes are superseded: resolve by MILESTONE NAME. Published versions never change.
 
 | Version | Milestone | Queue |
@@ -9,7 +9,8 @@ Owner 2026-11-06 03:35: breadth first (every studio gets a solid core early), th
 | 1.6.9 | Patterns/arrangement, MIDI files, freeze/bounce + real-time bounce, song format + stems, i18n foundation, 3-platform CI, Send feedback, demo | 3450-3499 |
 | 1.6.10 | Multicore audio engine (design+benchmark first); Plugins: VST3 scan/hosting/state/editors, strip inserts/sends, Linux + macOS beta downloads | 3520-3559 |
 | 1.6.11 | Plugins pro: PDC, plugin isolation modes (shared/grouped/individual), multi-output instruments, Mackie/HUI control surfaces, performance panel + dropout diagnostics, automation, MIDI learn, MPE, time-stretch/pitch, comping, monitoring/cue mixes, Ableton Link, MIDI clock | 3560-3599 |
-| 1.6.12 | (first slice) Plugin formats AU/CLAP/LV2; then VCA + macros + modulation system with channel strip; Mastering + music+video (Combined), key/tempo detection, onboarding, channel strip, snapshots, loudness targets, DME stems, loops, stem exchange, reference matching, Send-to foundation, transpose | PLAN 3600 |
+| Foundations | Montage Core contracts, composition, CIR, formal time, transactional state, reproducible execution, capability backends, self-describing platform — scope from 3514q, owner-approved (owner 2026-11-09 16:15 "I want this done") | PLAN 3599f |
+| 1.6.12 | (first slice) Plugin formats AU/CLAP/LV2; then VCA + macros + modulation system with channel strip; Mastering + music+video (Combined), key/tempo detection, onboarding, channel strip, snapshots, loudness targets, DME stems, loops, stem exchange, reference matching, Send-to foundation, transpose; + convolution reverb, Acoustic Space Designer, universal modulation design (owner 2026-11-11) | PLAN 3600 |
 | (prototype) | GPU compositor feasibility (disabled; go/no-go before 1.6.16) | PLAN 3699y0 |
 | (evaluation) | Shared text layout (TextSpec, golden tests; G-TEXT before 1.6.15) | PLAN 3899y0 |
 | (prototype) | Capture & crash-safe recording (paths A/B/C, torture lab; G-CAPTURE before 1.6.17) | PLAN 4099y0 |
@@ -30,14 +31,15 @@ Owner 2026-11-06 03:35: breadth first (every studio gets a solid core early), th
 | 1.8.1 | Advanced timeline part 2 + multicam | PLAN 4840 |
 | 1.8.2 | Pro ingest, interchange and offline-to-online conforming (OTIO, FCPXML, EDL, AAF where licensed; verified offload; timecode/waveform sync; recorder matching; proxies; conform) | PLAN 4880 |
 | 1.8.3 | Captions, text-based editing, podcast mode, take stacks (+ translation, script-to-rough-cut, burned-in subtitles, storyboard, script-to-caption, brainstorm) | PLAN 4920 |
-| 1.8.4 | Linked variations (master + YouTube/vertical/lyric/teaser/clean versions with inheritance and overrides) | PLAN 4960 |
+| 1.8.4 | Linked variations (master + YouTube/vertical/lyric/teaser/clean versions with inheritance and overrides) + project branching (owner 2026-11-11) | PLAN 4960 |
 | 1.8.5 | Audio + Auto Montage (+ AI mix tools, audio quantize, creative audio effects, licence-gated AI music) | PLAN 5000 |
 | 1.8.6 | Live Studio pro (+ smart creator lights, live captions, auto switching, graphics panel, soundboard, Stream Deck, guests, instant replay) | PLAN 5040 |
-| 1.8.7 | Music expansion (ARA2, expression maps, notation view, groove extraction, effects pack, clip launcher, synths, racks, MIDI FX, harmonizer, scoring to picture, tempo ramps, DAW import) | PLAN 5080 |
+| 1.8.7 | Music expansion (ARA2, expression maps, notation view, groove extraction, effects pack, clip launcher, synths, racks, MIDI FX, harmonizer, scoring to picture, tempo ramps, DAW import; + guitar tabs/chord diagrams, microtonal tunings, modular builder slice (owner 2026-11-11)) | PLAN 5080 |
 | 1.8.8 | Immersive audio (object authoring, 3D panner, binaural monitoring, ADM BWF, calibration; Dolby only if licensed) | PLAN 5120 |
 | 1.8.9 | Audio post-production (ADR, Foley, SFX spotting, dialogue conforming, cue sheets, DME delivery) | PLAN 5160 |
 | 1.8.10 | Advanced AI (+ continuity assistant, morph cut, dubbing, routing, project actions, songwriting helpers, practice mode, quick actions) | PLAN 5200 |
 | 1.8.11 | Localization (language versions: titles, graphics, captions, dubbing, mixes, change tracking) | PLAN 5240 |
+| (after 1.8.11) | Game Audio toolset, 2-3 releases: G1 game assets + SFX variations + loop designer; G2 Unity/Unreal/Godot export profiles + dialogue banks; G3 adaptive music designer; later engine bridges, cinematic round-trip, 3D acoustics. NOT our own runtime (owner 2026-11-11) | PLAN 5260 |
 | 1.8.12 | Image design (typography, paths, styles, mockups, print, collage, vector, pixel art, animated, 16/32-bit HDR) | PLAN 5280 |
 | 1.8.13 | Export and publishing (+ player: casting, media keys, subtitle timing/styling, visualizer, lyrics, mini-player; render queue, short-form, media QC, background/batch/network render, direct publishing, auto-chapters, metadata privacy) | PLAN 5320 |
 | 1.8.14 | Extreme resolution (16K/32K offline; starts with a go/no-go) | PLAN 5360 |

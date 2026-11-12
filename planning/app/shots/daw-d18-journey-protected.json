@@ -1,0 +1,409 @@
+{
+ "results": [
+  {
+   "name": "first launch reached Home",
+   "pass": true,
+   "detail": [
+    "Get started",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Continue",
+    "Finish → Hub",
+    "Close"
+   ]
+  },
+  {
+   "name": "New Music Project dialog",
+   "pass": true
+  },
+  {
+   "name": "opens in Music Studio",
+   "pass": true
+  },
+  {
+   "name": "profile PIN set",
+   "pass": true
+  },
+  {
+   "name": "profile encryption on",
+   "pass": true
+  },
+  {
+   "name": "MIDI instrument track selected",
+   "pass": true,
+   "detail": "MIDI notesmidi"
+  },
+  {
+   "name": "on-screen keyboard chosen as MIDI input",
+   "pass": true
+  },
+  {
+   "name": "Record MIDI enabled",
+   "pass": true
+  },
+  {
+   "name": "MIDI recording started",
+   "pass": true
+  },
+  {
+   "name": "Stop ends the MIDI take",
+   "pass": true
+  },
+  {
+   "name": "MIDI take became one new clip",
+   "pass": true,
+   "detail": {
+    "midiBefore": 1,
+    "after": 2
+   }
+  },
+  {
+   "name": "recorded pitches 60 64 67",
+   "pass": true,
+   "detail": [
+    60,
+    64,
+    67
+   ]
+  },
+  {
+   "name": "test interface opened, two inputs configured and armed",
+   "pass": true,
+   "detail": {
+    "d": true,
+    "c": true,
+    "a": true,
+    "b": true
+   }
+  },
+  {
+   "name": "recorder visible",
+   "pass": true
+  },
+  {
+   "name": "audio recording started",
+   "pass": true
+  },
+  {
+   "name": "manual test clock advanced 2 x 48000 frames",
+   "pass": true,
+   "detail": [
+    {
+     "ok": true
+    },
+    {
+     "ok": true
+    }
+   ]
+  },
+  {
+   "name": "captured exactly 96000 frames per input, none lost or dropped",
+   "pass": true,
+   "detail": {
+    "tracks": [
+     [
+      96000,
+      0
+     ],
+     [
+      96000,
+      0
+     ]
+    ],
+    "dropped": 0
+   }
+  },
+  {
+   "name": "two audio takes placed, 2 s each (96000 frames)",
+   "pass": true,
+   "detail": [
+    96000,
+    96000
+   ]
+  },
+  {
+   "name": "Ctrl+A selects the 3 recorded notes",
+   "pass": true
+  },
+  {
+   "name": "piano-roll edit: transposed +1 and one note added",
+   "pass": true,
+   "detail": {
+    "edited": [
+     61,
+     65,
+     68,
+     60
+    ],
+    "error": null
+   }
+  },
+  {
+   "name": "mixer edit stored: Audio 1 volume -6 dB, pan -0.4",
+   "pass": true,
+   "detail": {
+    "name": "Audio 1",
+    "gainDb": -6,
+    "pan": -0.4
+   }
+  },
+  {
+   "name": "WAV stems (protected): 3 encrypted .wav.mmenc files, no plaintext stem",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done",
+     "done",
+     "done"
+    ],
+    "errors": [
+     null,
+     null,
+     null
+    ],
+    "all": [
+     "Mix - 01 Audio 1.wav.mmenc",
+     "Mix - 02 Audio 2.wav.mmenc",
+     "Mix - 03 MIDI notes.wav.mmenc"
+    ]
+   }
+  },
+  {
+   "name": "MIDI track has a fader strip (fader, dB, pan entry, M/S, lock; no arm, no trim)",
+   "pass": true
+  },
+  {
+   "name": "MIDI strip edit stored: volume -6 dB, pan +0.2 (R20)",
+   "pass": true,
+   "detail": {
+    "name": "MIDI notes",
+    "type": "midi",
+    "gainDb": -6,
+    "pan": 0.2
+   }
+  },
+  {
+   "name": "WAV stems after the MIDI strip edit (protected): 3 encrypted .wav.mmenc files",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done",
+     "done",
+     "done"
+    ],
+    "errors": [
+     null,
+     null,
+     null
+    ],
+    "all": [
+     "Mix - 01 Audio 1.wav.mmenc",
+     "Mix - 02 Audio 2.wav.mmenc",
+     "Mix - 03 MIDI notes.wav.mmenc"
+    ]
+   }
+  },
+  {
+   "name": "Mix as WAV (protected): only an encrypted .mmenc output, no plaintext file",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done"
+    ],
+    "errors": [
+     null
+    ],
+    "enc": true,
+    "plain": false
+   }
+  },
+  {
+   "name": "project saved",
+   "pass": true,
+   "detail": {
+    "projectFile": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-poeJlL\\D18 song.montage.json"
+   }
+  },
+  {
+   "name": "saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values (audio and MIDI strips)",
+   "pass": true,
+   "detail": {
+    "sources": 2,
+    "midi": [
+     61,
+     65,
+     68,
+     60
+    ],
+    "gain": -6,
+    "midiStrip": [
+     -6,
+     0.2
+    ]
+   }
+  },
+  {
+   "name": "saved project file (protected profile) is not plaintext JSON",
+   "pass": true,
+   "detail": {
+    "readable": false
+   }
+  },
+  {
+   "name": "reopen 1: graceful quit",
+   "pass": true
+  },
+  {
+   "name": "reopen 1: relaunch is locked (no project shown before the PIN)",
+   "pass": true
+  },
+  {
+   "name": "reopen 1: unlock with the PIN",
+   "pass": true
+  },
+  {
+   "name": "reopen 1: relaunch opens directly in Music Studio (no Home, no video studio)",
+   "pass": true,
+   "detail": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music studio ▾\nVideo\nMusic\nMusic Video\nD18 so"
+  },
+  {
+   "name": "reopen 1: reopened music section is identical (canonical hash)",
+   "pass": true,
+   "detail": {
+    "before": "430823bf158fb1c5",
+    "after": "430823bf158fb1c5",
+    "tracks": 5,
+    "midi": 2,
+    "sources": 2
+   }
+  },
+  {
+   "name": "reopen 1: reopened project is the saved file",
+   "pass": true
+  },
+  {
+   "name": "reopen 1: the Music Studio page is restored",
+   "pass": true,
+   "detail": {
+    "before": "music-view-mix",
+    "after": "music-view-mix"
+   }
+  },
+  {
+   "name": "reopen 1: MIDI input choice remembered",
+   "pass": true,
+   "detail": {
+    "saved": {
+     "formatVersion": 1,
+     "inputs": [
+      "mm-screen-keyboard"
+     ],
+     "outputs": [],
+     "writerVersion": "1.6.8"
+    }
+   }
+  },
+  {
+   "name": "no video was created (no media in the project)",
+   "pass": true
+  },
+  {
+   "name": "Mix as FLAC (protected): only an encrypted .mmenc output, no plaintext file",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done"
+    ],
+    "errors": [
+     null
+    ],
+    "enc": true,
+    "plain": false
+   }
+  },
+  {
+   "name": "reopen 2: graceful quit",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: relaunch is locked (no project shown before the PIN)",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: unlock with the PIN",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: relaunch opens directly in Music Studio (no Home, no video studio)",
+   "pass": true,
+   "detail": "MONTAGE\nMIRAGE\nDEV\nFile\nEdit\nView\nMedia\nAI\nTools\nWindow\nHelp\nCtrl K\nLock\n● Music studio ▾\nVideo\nMusic\nMusic Video\nD18 so"
+  },
+  {
+   "name": "reopen 2: reopened music section is identical (canonical hash)",
+   "pass": true,
+   "detail": {
+    "before": "430823bf158fb1c5",
+    "after": "430823bf158fb1c5",
+    "tracks": 5,
+    "midi": 2,
+    "sources": 2
+   }
+  },
+  {
+   "name": "reopen 2: reopened project is the saved file",
+   "pass": true
+  },
+  {
+   "name": "reopen 2: the Music Studio page is restored",
+   "pass": true,
+   "detail": {
+    "before": "music-view-mix",
+    "after": "music-view-mix"
+   }
+  },
+  {
+   "name": "Mix as MP3 (protected): only an encrypted .mmenc output, no plaintext file",
+   "pass": true,
+   "detail": {
+    "jobs": [
+     "done"
+    ],
+    "errors": [
+     null
+    ],
+    "enc": true,
+    "plain": false
+   }
+  },
+  {
+   "name": "no plaintext recorded audio anywhere in the profile or the output folder",
+   "pass": true,
+   "detail": {
+    "scanned": 132,
+    "hits": []
+   }
+  }
+ ],
+ "timings": {
+  "newProject": 13.1,
+  "midiRecorded": 17.1,
+  "audioRecorded": 19.8,
+  "pianoEdit": 23,
+  "mixed": 26.8,
+  "midiStrip": 42.5,
+  "exportedWav": 46,
+  "saved": 48.7,
+  "reopen1Flac": 81.6,
+  "reopen2Mp3": 113
+ },
+ "scratch": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-d18-poeJlL",
+ "before": {
+  "hash": "430823bf158fb1c5",
+  "disk": null,
+  "tracks": 5,
+  "midi": 2,
+  "sources": 2,
+  "page": "music-view-mix"
+ }
+}

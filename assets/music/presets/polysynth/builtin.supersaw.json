@@ -1,0 +1,25 @@
+{
+  "format": "montage-polysynth-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "builtin.supersaw",
+  "name": "Supersaw lead",
+  "category": "leads",
+  "voice": {
+    "attack": 0.02,
+    "decay": 0.4,
+    "sustain": 0.55,
+    "release": 0.35,
+    "filter": true,
+    "cutoff": 7000,
+    "q": 0.6,
+    "lfoHz": 0.2,
+    "lfoDepth": 0.1,
+    "gain": 0.18
+  }
+}

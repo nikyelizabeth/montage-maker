@@ -11,6 +11,7 @@
  */
 import type { Checked } from './audioGraph'
 import type { MusicSection } from './music/model'
+import { mixAncestors } from './music/model'
 import { TempoMap } from './music/timebase'
 
 export const RENDER_BIT_DEPTHS = [16, 24, 32] as const
@@ -27,39 +28,92 @@ export const RENDER_CHANNELS = 2
 
 export type RenderRange = { kind: 'all'; tailSeconds: number } | { kind: 'loop' } | { kind: 'selection'; start: number; end: number }
 
+/**
+ * DAW-D17: the file format. WAV and AIFF are written by this app from the engine's samples (AIFF = big-endian PCM, 16/24 bit).
+ * FLAC and MP3 are encoded by the bundled FFmpeg from the same samples (stdin to stdout, never a plaintext temp file).
+ */
+export const RENDER_CONTAINERS = ['wav', 'aiff', 'flac', 'mp3'] as const
+export type RenderContainer = (typeof RENDER_CONTAINERS)[number]
+export const MP3_KBPS = [128, 192, 256, 320] as const
+export const DEFAULT_MP3_KBPS = 192
+export const MAX_RENDER_TITLE = 120
+
 export interface RenderRequest {
   range: RenderRange
   bitDepth: RenderBitDepth
   dither: RenderDither
+  /** Default 'wav'. */
+  container?: RenderContainer
+  /** MP3 only; default 192. */
+  kbps?: number
+  /** Optional title tag (FLAC/MP3/AIFF NAME chunk). No project name is ever added on its own. */
+  title?: string
+  /** DAW-D17b: export stems (one file per track or group, in a folder chosen by the dialog) instead of one mix file. */
+  stems?: { mode: StemMode; master?: boolean }
 }
+
+/** The container of a request (older callers never set it). */
+export const containerOf = (r: Pick<RenderRequest, 'container'>): RenderContainer => r.container ?? 'wav'
+export const containerExtension = (c: RenderContainer): string => (c === 'aiff' ? 'aiff' : c)
+export const containerLabel = (c: RenderContainer): string => ({ wav: 'WAV', aiff: 'AIFF', flac: 'FLAC', mp3: 'MP3' })[c]
 
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const whole = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
 const MAX_POS = 2 ** 40
 
-export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
-  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither'].includes(k))) return bad('bad render request')
-  const r = v['range']
-  let range: RenderRange
+function validateRange(r: unknown): Checked<RenderRange> {
   if (!isPlain(r)) return bad('bad render range')
+  const only = (allowed: string[]): boolean => Object.keys(r).every((k) => allowed.includes(k))
   if (r['kind'] === 'all') {
     const t = r['tailSeconds'] ?? 0
-    if (!Object.keys(r).every((k) => k === 'kind' || k === 'tailSeconds') || typeof t !== 'number' || !Number.isFinite(t) || t < 0 || t > MAX_TAIL_SECONDS) return bad('bad tail length')
-    range = { kind: 'all', tailSeconds: t }
-  } else if (r['kind'] === 'loop') {
-    if (Object.keys(r).length !== 1) return bad('bad render range')
-    range = { kind: 'loop' }
-  } else if (r['kind'] === 'selection') {
-    if (!Object.keys(r).every((k) => ['kind', 'start', 'end'].includes(k)) || !whole(r['start'], 0, MAX_POS) || !whole(r['end'], 1, MAX_POS) || r['end'] <= r['start']) return bad('bad time selection')
-    range = { kind: 'selection', start: r['start'], end: r['end'] }
-  } else return bad('bad render range')
+    if (!only(['kind', 'tailSeconds']) || typeof t !== 'number' || !Number.isFinite(t) || t < 0 || t > MAX_TAIL_SECONDS) return bad('bad tail length')
+    return { ok: true, value: { kind: 'all', tailSeconds: t } }
+  }
+  if (r['kind'] === 'loop') return Object.keys(r).length !== 1 ? bad('bad render range') : { ok: true, value: { kind: 'loop' } }
+  if (r['kind'] === 'selection') {
+    if (!only(['kind', 'start', 'end']) || !whole(r['start'], 0, MAX_POS) || !whole(r['end'], 1, MAX_POS) || r['end'] <= r['start']) return bad('bad time selection')
+    return { ok: true, value: { kind: 'selection', start: r['start'], end: r['end'] } }
+  }
+  return bad('bad render range')
+}
+
+const stemsValid = (st: unknown): boolean =>
+  isPlain(st) && Object.keys(st).every((k) => k === 'mode' || k === 'master') && (st['mode'] === 'tracks' || st['mode'] === 'groups') && (st['master'] === undefined || typeof st['master'] === 'boolean')
+
+/** Bit depth / dither / container / bitrate combinations; returns the refusal or undefined. */
+function formatProblem(depth: unknown, dither: unknown, container: unknown, kbps: unknown): string | undefined {
+  if (!RENDER_BIT_DEPTHS.includes(depth as RenderBitDepth)) return 'unsupported bit depth'
+  if (dither !== 'none' && dither !== 'tpdf') return 'unsupported dither'
+  if (dither === 'tpdf' && depth === 32) return 'dither does not apply to 32-bit float'
+  if (!RENDER_CONTAINERS.includes(container as RenderContainer)) return 'unsupported file format'
+  if (container === 'aiff' && depth === 32) return 'AIFF is written as 16 or 24-bit; choose WAV for 32-bit float.'
+  if (container === 'flac' && depth === 32) return 'FLAC is written as 16 or 24-bit; choose WAV for 32-bit float.'
+  if (kbps !== undefined && (container !== 'mp3' || !MP3_KBPS.includes(kbps as (typeof MP3_KBPS)[number]))) return 'unsupported MP3 bitrate'
+  return undefined
+}
+
+export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
+  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'stems'].includes(k))) return bad('bad render request')
+  const checkedRange = validateRange(v['range'])
+  if (!checkedRange.ok) return checkedRange
+  const range = checkedRange.value
   const depth = v['bitDepth']
-  if (!RENDER_BIT_DEPTHS.includes(depth as RenderBitDepth)) return bad('unsupported bit depth')
   const dither = v['dither'] ?? 'none'
-  if (dither !== 'none' && dither !== 'tpdf') return bad('unsupported dither')
-  if (dither === 'tpdf' && depth === 32) return bad('dither does not apply to 32-bit float')
-  return { ok: true, value: { range, bitDepth: depth as RenderBitDepth, dither } }
+  const container = v['container'] ?? 'wav'
+  const kbps = v['kbps']
+  const problem = formatProblem(depth, dither, container, kbps)
+  if (problem) return bad(problem)
+  const title = v['title']
+  if (title !== undefined && (typeof title !== 'string' || title.length > MAX_RENDER_TITLE || /[\u0000-\u001f\u007f]/.test(title))) return bad('bad title')
+  const st = v['stems']
+  if (st !== undefined && !stemsValid(st)) return bad('bad stems choice')
+  const value: RenderRequest = { range, bitDepth: depth as RenderBitDepth, dither: dither as RenderDither }
+  if (st !== undefined) value.stems = { mode: (st as { mode: StemMode }).mode, ...((st as { master?: boolean }).master ? { master: true } : {}) }
+  if (container !== 'wav') value.container = container as RenderContainer
+  if (kbps !== undefined) value.kbps = kbps as number
+  if (typeof title === 'string' && title.trim()) value.title = title.trim()
+  return { ok: true, value }
 }
 
 /** End of the last clip (project samples); 0 for an empty arrangement. */
@@ -157,20 +211,153 @@ export function wavHeader(channels: number, sampleRate: number, bitDepth: Render
   return out
 }
 
+/** 80-bit IEEE extended for a positive integer (AIFF sample rate). */
+function extended80(n: number): Uint8Array {
+  const out = new Uint8Array(10)
+  const e = Math.floor(Math.log2(n))
+  const dv = new DataView(out.buffer)
+  dv.setUint16(0, 16383 + e)
+  dv.setBigUint64(2, BigInt(n) << BigInt(63 - e))
+  return out
+}
+
+/**
+ * AIFF header (FORM/AIFF, COMM, optional NAME, SSND) for 16/24-bit big-endian PCM (DAW-D17). The sample data that follows must be
+ * byte-swapped with `swapPcm`. No annotation, date or software chunks are written.
+ */
+export function aiffHeader(channels: number, sampleRate: number, bitDepth: 16 | 24, frames: number, title?: string): Uint8Array {
+  const data = wavDataBytes(frames, channels, bitDepth)
+  const name = title ? Uint8Array.from(Array.from(title, (c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 ? c.charCodeAt(0) : 63))) : null
+  const namePad = name ? name.length + (name.length % 2) : 0
+  const nameChunk = name ? 8 + namePad : 0
+  const out = new Uint8Array(12 + (8 + 18) + nameChunk + 16)
+  const dv = new DataView(out.buffer)
+  const tag = (at: number, s: string): void => {
+    for (let i = 0; i < 4; i++) out[at + i] = s.charCodeAt(i)
+  }
+  tag(0, 'FORM')
+  dv.setUint32(4, out.length - 8 + data)
+  tag(8, 'AIFF')
+  tag(12, 'COMM')
+  dv.setUint32(16, 18)
+  dv.setUint16(20, channels)
+  dv.setUint32(22, frames)
+  dv.setUint16(26, bitDepth)
+  out.set(extended80(sampleRate), 28)
+  let p = 38
+  if (name) {
+    tag(p, 'NAME')
+    dv.setUint32(p + 4, name.length)
+    out.set(name, p + 8)
+    p += nameChunk
+  }
+  tag(p, 'SSND')
+  dv.setUint32(p + 4, data + 8)
+  // offset and blockSize (both 0) follow
+  return out
+}
+
+/** Little-endian PCM to big-endian (AIFF). Frame-aligned chunks only; returns a new buffer. */
+export function swapPcm(buf: Uint8Array, bytesPerSample: 2 | 3): Uint8Array {
+  const out = new Uint8Array(buf.length)
+  for (let i = 0; i + bytesPerSample <= buf.length; i += bytesPerSample) {
+    for (let k = 0; k < bytesPerSample; k++) out[i + k] = buf[i + bytesPerSample - 1 - k]!
+  }
+  return out
+}
+
 /**
  * Output file check (the window never supplies a path in the shipped UI, the save dialog does; this is the second line of defence):
  * an absolute local or network-share path, no device/extended-length prefix, no `..` segment, no control characters, `.wav`.
  */
-export function outputFileProblem(file: unknown): string | null {
+export function outputFileProblem(file: unknown, container: RenderContainer = 'wav'): string | null {
   if (typeof file !== 'string' || file.length < 4 || file.length > 259 || /[\u0000-\u001f<>"|?*]/.test(file.replace(/^[a-zA-Z]:/, ''))) return 'That file name is not valid.'
   if (/^\\\\[?.]\\/.test(file) || /^\/\/[?.]\//.test(file)) return 'That location is not valid.'
   if (!/^[a-zA-Z]:[\\/]/.test(file) && !/^\\\\[^\\/?.][^\\/]*\\[^\\/]+\\/.test(file)) return 'Choose a full path to the file.'
   if (file.split(/[\\/]/).some((s) => s === '..')) return 'That location is not valid.'
-  if (!/\.wav$/i.test(file)) return 'The file must end in .wav.'
+  const ext = container === 'aiff' ? '(aiff?|aif)' : container
+  if (!new RegExp(`\\.${ext}$`, 'i').test(file)) return `The file must end in .${container === 'aiff' ? 'aiff' : container}.`
   const base = file.split(/[\\/]/).pop() ?? ''
-  if (base.length <= 4 || /[. ]$/.test(base.slice(0, -4))) return 'That file name is not valid.'
+  const dot = base.lastIndexOf('.')
+  if (dot <= 0 || /[. ]$/.test(base.slice(0, dot))) return 'That file name is not valid.'
   return null
 }
 
 export const RENDER_FILE_FILTER = { name: 'WAV audio', extensions: ['wav'] } as const
 export const DEFAULT_RENDER_NAME = 'Mix.wav'
+const FILTERS: Record<RenderContainer, string> = { wav: 'WAV audio', aiff: 'AIFF audio', flac: 'FLAC audio', mp3: 'MP3 audio' }
+/** Save-dialog filter and default name for a container. */
+export const renderFileFilter = (c: RenderContainer): { name: string; extensions: string[] } => ({ name: FILTERS[c], extensions: c === 'aiff' ? ['aiff', 'aif'] : [c] })
+export const defaultRenderName = (c: RenderContainer): string => `Mix.${containerExtension(c)}`
+
+// ---- DAW-D17b: stems ----
+
+/** `tracks`: one stem per audible track. `groups`: a folder or group bus becomes one stem holding everything under it. */
+export type StemMode = 'tracks' | 'groups'
+export interface StemPlanItem {
+  /** Order number, 1-based; also the NN in the file name. 0 is the full mix. */
+  index: number
+  /** Track (or folder/group bus) name shown in the file name and the Jobs list. */
+  name: string
+  /** The source tracks soloed for this stem; empty only for the full mix. */
+  trackIds: string[]
+  file: string
+}
+export interface StemOptions { mode?: StemMode; includeMaster?: boolean }
+
+const SOURCE_TRACK_TYPES = ['audio', 'midi', 'instrument', 'drum']
+// eslint-disable-next-line no-control-regex
+const WINDOWS_FORBIDDEN = /[<>:"/\\|?*\u0000-\u001f\u007f]/g
+
+/** A name safe as part of a Windows file name (no path characters, no trailing dot or space, not empty). */
+export function sanitiseStemName(name: string, fallback = 'Track'): string {
+  const s = name.replace(WINDOWS_FORBIDDEN, '_').replace(/\s+/g, ' ').trim().slice(0, 60).replace(/[. ]+$/, '')
+  return s || fallback
+}
+
+/** `<base> - <NN> <name>.<ext>`. */
+export const stemFileName = (base: string, index: number, name: string, ext: string): string => `${sanitiseStemName(base, 'Mix')} - ${String(index).padStart(2, '0')} ${sanitiseStemName(name)}.${ext}`
+
+/** The tracks that make sound in the mix: a source track (audio with clips or a comp, or a MIDI-driven track), not muted, and soloed when any track is. */
+export function audibleStemTracks(section: MusicSection): string[] {
+  const midiIds = new Set((section.midi?.clips ?? []).map((c) => c.trackId))
+  const comped = new Set((section.comps ?? []).map((c) => c.trackId))
+  const has = (t: MusicSection['tracks'][number]): boolean => (t.type === 'audio' ? (t.clips?.length ?? 0) > 0 || comped.has(t.id) : SOURCE_TRACK_TYPES.includes(t.type) && midiIds.has(t.id))
+  const anySolo = section.tracks.some((t) => t.solo)
+  return section.tracks.filter((t) => !t.mute && has(t) && (!anySolo || t.solo)).map((t) => t.id)
+}
+
+/** The stems of a section, with stable unique names (the NN makes each file name unique). Empty: nothing is audible. */
+export function planStems(section: MusicSection, base: string, ext: string, opts: StemOptions = {}): StemPlanItem[] {
+  const byId = new Map(section.tracks.map((t) => [t.id, t]))
+  const groups: { name: string; ids: string[] }[] = []
+  const at = new Map<string, number>()
+  for (const id of audibleStemTracks(section)) {
+    const t = byId.get(id)!
+    let top: string | null = null
+    if (opts.mode === 'groups') {
+      const chain = mixAncestors(section, id)
+      top = chain.length ? chain[chain.length - 1]! : null
+    }
+    const key = top ?? id
+    const hit = at.get(key)
+    if (hit !== undefined) groups[hit]!.ids.push(id)
+    else {
+      at.set(key, groups.length)
+      groups.push({ name: (top ? byId.get(top)?.name : undefined) ?? t.name, ids: [id] })
+    }
+  }
+  const items: StemPlanItem[] = groups.map((g, i) => ({ index: i + 1, name: g.name, trackIds: g.ids, file: stemFileName(base, i + 1, g.name, ext) }))
+  if (items.length && opts.includeMaster) items.unshift({ index: 0, name: 'Master', trackIds: [], file: stemFileName(base, 0, 'Master', ext) })
+  return items
+}
+
+/** The section as one stem renders it: only the stem's tracks are soloed (sends, inserts and group buses stay in the path). */
+export function stemSection(section: MusicSection, trackIds: readonly string[]): MusicSection {
+  if (!trackIds.length) return section
+  const on = new Set(trackIds)
+  return { ...section, tracks: section.tracks.map((t) => (t.solo === on.has(t.id) ? t : { ...t, solo: on.has(t.id) })) }
+}
+
+/** A stem file name stays inside the chosen folder. */
+export const stemFileProblem = (file: string): string | null => (/[\\/]/.test(file) || file.startsWith('.') ? 'That stem name is not valid.' : null)

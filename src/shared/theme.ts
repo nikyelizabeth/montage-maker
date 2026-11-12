@@ -8,7 +8,7 @@ export const THEME = {
   panel2: '#1e222b',
   border: '#2a2f3a',
   text: '#e6e8ee',
-  muted: '#8a91a3',
+  muted: '#9ca2b2',
   accent: '#7c5cff',
   accent2: '#a48bff',
   photo: '#3fa7ff',

@@ -1,29 +1,37 @@
 import { audioMix } from '../../../shared/montage/audio'
 import { displayTitle } from '../../../shared/titles'
-import { readMusic } from '../../../shared/music/model'
+import { MAX_GAIN_DB, MIN_GAIN_DB, readMusic } from '../../../shared/music/model'
 import { musicCommand } from '../store/musicEdits'
 import { editMix, editTrack, setMixerDrawerOpen, setMixerOpen, useMixerDrawerOpen } from '../store/mixer'
 import { useProjectState } from '../store/project'
 import { Button } from '../ui/Button'
-import { Slider } from '../ui/Fields'
 import { Meter } from './MixerPanel'
+import { Fader } from './music/Strip'
 
 const dbText = (db: number): string => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
+/** The drawer's fader top (same scale as the strips, unity at 3/4 of the travel). */
+const DRAWER_TOP_DB = 12
+/** Video mix levels keep their old -40..+12 dB range (the fader's -inf end maps to -40). */
+const VIDEO_RANGE: [number, number] = [-40, 12]
+const SONG_RANGE: [number, number] = [MIN_GAIN_DB, Math.min(MAX_GAIN_DB, DRAWER_TOP_DB)]
 
 interface DrawerStrip {
   key: string
   name: string
   tone: 'video' | 'music' | 'voice' | 'bg' | 'master'
   db: number
+  range: [number, number]
   onDb: (db: number, coalesce?: boolean) => void
   mute?: { on: boolean; onClick: () => void }
   meter?: string
   disabled?: boolean
 }
 
+/** One compact drawer strip; the level is the shared music `Fader` (horizontal), the same control as the Music strips. */
 function Strip({ s }: { s: DrawerStrip }): React.JSX.Element {
+  const clamp = (db: number): number => Math.round(Math.max(s.range[0], Math.min(s.range[1], Number.isFinite(db) ? db : s.range[0])) * 10) / 10
   return (
-    <div className={`mixer-drawer-strip tone-${s.tone}`}>
+    <div className={`mixer-drawer-strip tone-${s.tone}${s.disabled ? ' is-disabled' : ''}`} data-testid="mixer-drawer-strip">
       <div className="mixer-drawer-head">
         <span className="mixer-drawer-dot" aria-hidden="true" />
         <span className="mixer-drawer-name" title={s.name}>
@@ -31,12 +39,14 @@ function Strip({ s }: { s: DrawerStrip }): React.JSX.Element {
         </span>
         <span className="mixer-drawer-db">{dbText(s.db)}</span>
         {s.mute && (
-          <Button kind="ghost" selected={s.mute.on} tone="warn" aria-label={`Mute ${s.name}`} title={`Mute ${s.name} in the preview and export`} onClick={s.mute.onClick}>
+          <Button kind="ghost" className="mu-toggle t-mute" selected={s.mute.on} aria-label={`Mute ${s.name}`} title={`Mute ${s.name} (M) in the preview and export`} onClick={s.mute.onClick}>
             M
           </Button>
         )}
       </div>
-      <Slider className="mixer-drawer-fader" label={`${s.name} level`} value={Math.max(-40, Math.min(12, s.db))} min={-40} max={12} step={0.5} reset={0} disabled={s.disabled} onChange={(v) => s.onDb(v, v !== 0)} />
+      <div className="mixer-drawer-fader" inert={s.disabled || undefined}>
+        <Fader horizontal db={s.db} label={s.name} maxDb={DRAWER_TOP_DB} onChange={(db) => s.onDb(clamp(db), true)} />
+      </div>
       {s.meter ? <Meter id={s.meter} /> : <div className="mixer-drawer-nometer" />}
     </div>
   )
@@ -77,6 +87,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
       name: 'Song mix',
       tone: 'music',
       db: sec.master.gainDb,
+      range: SONG_RANGE,
       onDb: (gainDb, c) => void musicCommand({ op: 'setMaster', gainDb }, c ? { coalesce: 'song:master' } : {})
     })
     for (const t of sec.tracks) {
@@ -86,6 +97,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
         name: t.name,
         tone: 'music',
         db: t.gainDb,
+        range: SONG_RANGE,
         disabled: !!t.locked,
         onDb: (gainDb, c) => void musicCommand({ op: 'setTrack', id: t.id, gainDb }, c ? { coalesce: `song:${t.id}:gain` } : {}),
         mute: { on: t.mute, onClick: () => void musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute }) }
@@ -99,6 +111,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
       name: combined ? 'Video audio' : 'Video sound',
       tone: 'video',
       db: mix.panelsGain,
+      range: VIDEO_RANGE,
       meter: 'panels',
       disabled: mix.panelsMute,
       onDb: (panelsGain, c) => editMix('Video sound level', { panelsGain }, c ? 'mix:panels' : undefined),
@@ -110,6 +123,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
         name: displayTitle(t),
         tone: t.role === 'narration' ? 'voice' : 'music',
         db: t.gain ?? 0,
+        range: VIDEO_RANGE,
         onDb: (gain, c) => editTrack(t.id, { gain }, `Level of ${displayTitle(t)}`, c ? `track:${t.id}:gain` : undefined),
         mute: { on: !!t.mute, onClick: () => editTrack(t.id, { mute: !t.mute }, t.mute ? `Unmute ${displayTitle(t)}` : `Mute ${displayTitle(t)}`) }
       })
@@ -119,6 +133,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
       name: 'Master',
       tone: 'master',
       db: mix.master,
+      range: VIDEO_RANGE,
       meter: 'master',
       onDb: (master, c) => editMix('Master level', { master }, c ? 'mix:master' : undefined)
     }

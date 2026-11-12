@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Mockup — Brand tint matrix (4 accents × 2 themes)</title>
+  <link rel="stylesheet" href="mockup.css" />
+</head>
+<body>
+  <h1>Brand tint matrix — 4 accents × Mirage / Light</h1>
+  <p class="lead">Each cell shows A1 mark + MONTAGE MIRAGE wordmark + AI button with match ON. Fallbacks and high-contrast solid are below.</p>
+
+  <div class="board" id="darkBoard">
+    <h2>Mirage (dark)</h2>
+    <div class="matrix" id="darkMatrix"></div>
+  </div>
+
+  <div class="board theme-light" id="lightBoard">
+    <h2>Light</h2>
+    <div class="matrix" id="lightMatrix"></div>
+  </div>
+
+  <div class="board">
+    <h2>Fallbacks</h2>
+    <div class="row" id="fallbackRow"></div>
+    <p class="note">Grey / very-dark / very-light accents fall back to the safe default brand gradient (SPEC §4.3).</p>
+  </div>
+
+  <div class="board theme-hc">
+    <h2>High contrast — solid colour only</h2>
+    <div class="row" id="hcRow"></div>
+    <p class="note">No gradient. Both stops equal a solid that meets contrast on HC surfaces.</p>
+  </div>
+
+  <script src="derive.js"></script>
+  <script>
+    const M = AccentBrandMock
+    const accents = [
+      { name: 'Teal custom', hex: '#14b8a6' },
+      { name: 'Blue', hex: '#3b82f6' },
+      { name: 'Orange', hex: '#f97316' },
+      { name: 'Purple', hex: '#6a4ae8' }
+    ]
+    const fallbacks = [
+      { name: 'Graphite', hex: '#8a93a6' },
+      { name: 'Near black', hex: '#101010' },
+      { name: 'Near white', hex: '#f5f5f5' }
+    ]
+
+    function cell(accent, surface, themeClass) {
+      const d = M.deriveBrandGradient(accent.hex, { surface })
+      const el = document.createElement('div')
+      el.className = 'cell' + (themeClass ? ' ' + themeClass : '')
+      el.style.setProperty('--bg', surface)
+      M.applyBrand(el, d)
+      el.innerHTML = `
+        <div class="tag">${accent.name}</div>
+        <div style="margin:10px 0">${M.lockupHtml(24)}</div>
+        <button type="button" class="ai-btn" aria-label="AI"><span class="ai-btn-text">AI</span></button>
+        <div class="note" style="margin-top:8px">${d.mode}: ${d.a} → ${d.b}</div>`
+      return el
+    }
+
+    function fillMatrix(hostId, surface, themeClass) {
+      const host = document.getElementById(hostId)
+      const corner = document.createElement('div')
+      corner.className = 'head'
+      corner.textContent = 'Accent →'
+      host.appendChild(corner)
+      accents.forEach((a) => {
+        const h = document.createElement('div')
+        h.className = 'head'
+        h.textContent = a.name + ' ' + a.hex
+        host.appendChild(h)
+      })
+      const label = document.createElement('div')
+      label.className = 'head'
+      label.textContent = 'Match ON'
+      host.appendChild(label)
+      accents.forEach((a) => host.appendChild(cell(a, surface, themeClass)))
+    }
+
+    fillMatrix('darkMatrix', '#1a1d28', '')
+    fillMatrix('lightMatrix', '#ffffff', 'theme-light')
+
+    const fb = document.getElementById('fallbackRow')
+    fallbacks.forEach((a) => {
+      const d = M.deriveBrandGradient(a.hex, { surface: '#1a1d28' })
+      const el = document.createElement('div')
+      el.className = 'cell'
+      M.applyBrand(el, d)
+      el.style.minWidth = '200px'
+      el.innerHTML = `<div class="tag">${a.name}</div><div style="margin:8px 0">${M.lockupHtml(22)}</div>
+        <div class="note">${d.reason}<br>${d.a} / ${d.b}</div>`
+      fb.appendChild(el)
+    })
+
+    const hc = document.getElementById('hcRow')
+    accents.slice(0, 2).forEach((a) => {
+      const d = M.deriveBrandGradient(a.hex, { surface: '#000000', highContrast: true })
+      const el = document.createElement('div')
+      el.className = 'cell theme-hc'
+      M.applyBrand(el, d)
+      el.style.minWidth = '220px'
+      el.innerHTML = `<div class="tag">${a.name} HC</div><div style="margin:8px 0">${M.lockupHtml(22)}</div>
+        <button type="button" class="ai-btn"><span class="ai-btn-text">AI</span></button>
+        <div class="note">${d.mode} ${d.a}</div>`
+      hc.appendChild(el)
+    })
+  </script>
+</body>
+</html>

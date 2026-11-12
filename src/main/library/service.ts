@@ -199,7 +199,10 @@ export async function snapshot(): Promise<LibrarySnapshot> {
   const root = libraryDir()
   const free = await freeBytes(root).catch(() => null)
   if (!s) {
-    return { exists: false, root, mode: 'plain', strict: false, folders: [], assets: [], collections: [], smartCollections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus(), protection: protectionOf(null) }
+    // First-run: no settings.libraryDir yet → create-only (folder absence is expected). Remembered path gone → rootMissing (F13).
+    // closed-library-placeholder is the synthetic path after closing every Library; treat as create, not reconnect.
+    const remembered = !!configuredDir() && path.basename(root) !== 'closed-library-placeholder'
+    return { exists: false, root, rootMissing: remembered && !existsSync(root), mode: 'plain', strict: false, folders: [], assets: [], collections: [], smartCollections: [], references: [], recent: [], locked: [], free, stored: 0, removedCount: 0, prep: prepStatus(), protection: protectionOf(null) }
   }
   const view = s.view((d) => keyring.isUnlocked(d, 'area'))
   const domainOf = new Map<string, string | null>()

@@ -142,7 +142,7 @@ test('a huge edit is sent as a snapshot, and an unchanged state sends nothing', 
 test('views never get the password record or the store counter', () => {
   const s = store.getState()
   const shared = toShared({ ...s, protection: { id: 'secret' } as never })
-  assert.deepEqual(Object.keys(shared).sort(), ['dirty', 'filePath', 'name', 'project', 'ready', 'redoLabel', 'undoLabel'])
+  assert.deepEqual(Object.keys(shared).sort(), ['dirty', 'filePath', 'historyRedo', 'historyUndo', 'name', 'project', 'ready', 'redoLabel', 'undoLabel'])
 })
 
 test('nothing is sent while no view is open, and a late view starts from a snapshot', () => {

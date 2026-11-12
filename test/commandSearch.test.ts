@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { COMMANDS, type CommandContext } from '../src/shared/commands'
-import { fuzzy, groupOfCategory, groupResults, SEARCH_GROUP_ORDER, searchCommands } from '../src/shared/commandSearch'
+import { fuzzy, groupOfCategory, groupResults, SEARCH_GROUP_ORDER, searchCommands, searchHelpArticles } from '../src/shared/commandSearch'
 
 const ctx = (over: Partial<CommandContext> = {}): CommandContext => ({
   locked: false,
@@ -63,8 +63,8 @@ test('disabled commands are shown with a generic reason and rank below enabled o
 })
 
 test('capability decides visibility: same list for any profile with the same capabilities', () => {
-  const on = searchCommands('assistant', ctx(), 'win32').some((x) => x.id === 'ai.openAssistant')
-  const off = searchCommands('assistant', ctx({ capabilities: { assistant: false, aiModels: true } }), 'win32').some((x) => x.id === 'ai.openAssistant')
+  const on = searchCommands('open or close AI', ctx(), 'win32').some((x) => x.id === 'ai.openAssistant')
+  const off = searchCommands('open or close AI', ctx({ capabilities: { assistant: false, aiModels: true } }), 'win32').some((x) => x.id === 'ai.openAssistant')
   assert.ok(on)
   assert.ok(!off)
 })
@@ -78,4 +78,16 @@ test('nothing dynamic is indexed: every result id and text comes from the static
       assert.ok(labels.has(r.label))
     }
   }
+})
+
+test('HELP articles merge into groupResults under HELP when the query matches', () => {
+  const cmds = searchCommands('export', ctx(), 'win32')
+  const help = searchHelpArticles('export')
+  assert.ok(help.length > 0)
+  const g = groupResults([...cmds, ...help])
+  assert.ok(g.some((x) => x.group === 'HELP' && x.items.length > 0))
+  assert.deepEqual(
+    g.map((x) => x.group),
+    SEARCH_GROUP_ORDER.filter((n) => g.some((x) => x.group === n))
+  )
 })

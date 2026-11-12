@@ -10,8 +10,8 @@
  *   - protected destination: the same bytes go through `ChunkedWriter` (MMENC2), so no plaintext reaches the disk at all.
  */
 import { open, rm, type FileHandle } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
-import { DITHER_SEED, RENDER_CHANNELS, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
+import { createHash, randomUUID } from 'node:crypto'
+import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, swapPcm, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
 import { MAX_RENDER_PULL_FRAMES } from '../shared/audioProtocol'
 import type { JobStatus, JobSummary } from '../shared/jobs'
 import { ChunkedWriter } from './chunked'
@@ -89,13 +89,43 @@ export interface RenderJobParams {
     attach: (tracks: InstrumentScore['tracks']) => Promise<{ ok: true; tracks: InstrumentScore['tracks'] } | { ok: false; error: string }>
     release: () => Promise<void>
   }
+  /**
+   * DAW-E3a2 cp4: names of a hosted plugin slot for the export report and failure text (`track` = graph track id or
+   * "@master", `slot` = the service slot index). Null = unknown (the text then names the track id and slot number).
+   */
+  describeSlot?: (track: string, slot: number) => { plugin: string; track: string } | null
   /** Loads the clips and sets the graph in the service (the same code path as playback); runs at the start of each attempt. */
   prepare: () => Promise<MediaPrep>
   /** Opens the sink at the start of each attempt. */
   openSink: () => Promise<RenderSink>
   /** Optional free-space check for the target volume; a message when there is not enough. */
   spaceProblem?: (bytes: number) => Promise<string | null>
+  /**
+   * DAW-D16b: bounce in REAL TIME instead of offline. After `prepare`, `start` arms the engine's capture (`bounceArm`) and plays
+   * the transport over the range; the job drains `bounceRead` until the range is complete. `stop` stops the transport and disarms;
+   * it runs once at the end of every attempt (done, failed or cancelled). 32-bit float only (derived audio).
+   */
+  realtime?: RealtimeCapture
 }
+
+export interface RealtimeCapture {
+  start: () => Promise<{ ok: true } | { ok: false; error: string }>
+  stop: () => Promise<void>
+  /** Waiting between empty reads (ms); tests shorten it. Default 20. */
+  pollMs?: number
+  /** Fails the bounce when no audio arrives for this long (ms). Default 10000. */
+  stallMs?: number
+}
+
+const REALTIME_BROKEN = 'The real-time bounce was interrupted (the transport moved or the computer could not keep up). Nothing was saved. Try again.'
+const REALTIME_STALLED = 'The transport stopped before the real-time bounce finished. Nothing was saved. Try again.'
+
+const wait = (ms: number, signal: AbortSignal): Promise<void> => new Promise((resolve) => {
+  if (signal.aborted) return resolve()
+  const t = setTimeout(done, ms)
+  function done(): void { clearTimeout(t); signal.removeEventListener('abort', done); resolve() }
+  signal.addEventListener('abort', done)
+})
 
 export interface RenderResult {
   frames: number
@@ -118,9 +148,44 @@ interface RJob {
   abort: AbortController
   result?: RenderResult
   archivedAt?: number
+  /** DAW-D17b: jobs of one stem export share a batch id. */
+  batch?: string
 }
 
 const ENGINE_STOPPED = 'The audio engine stopped during the render. Nothing was saved. Try again.'
+/** How long a render waits for its plugin hosts to start (the service refuses a host after 15 s itself). */
+const PLUGIN_PREPARE_MS = 30000
+
+type SlotNames = RenderJobParams['describeSlot']
+const slotLabel = (describe: SlotNames, track: string, slot: number): string => {
+  const d = describe?.(track, slot)
+  return d ? `${d.plugin} on ${d.track}` : `The plugin in slot ${slot + 1} of ${track === '@master' ? 'Master' : `track ${track}`}`
+}
+
+/**
+ * DAW-E3a2 cp4 (design section 14): the service's `plugin failed: <track> slot <n> (<reason>)` as user text naming the plugin
+ * and the track; any other error is returned unchanged.
+ */
+export function pluginRenderError(error: string, describe: SlotNames): string {
+  const m = /^plugin failed: (\S{1,128}) slot ([0-9]) \(([^)]{0,200})\)$/.exec(error)
+  if (!m) return error
+  const what = slotLabel(describe, m[1]!, Number(m[2]))
+  const why = m[3] === 'no answer' ? 'stopped responding' : 'could not start'
+  return `${what} ${why}, so the render failed. Nothing was saved. Bypass or remove the plugin and try again.`
+}
+
+/** The export report lines for the render reply's `bypassedPlugins` (untrusted shape: bad entries are skipped). */
+export function bypassedPluginWarnings(raw: unknown, describe: SlotNames): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const x of raw.slice(0, 64)) {
+    if (typeof x !== 'object' || x === null) continue
+    const { track, slot } = x as { track?: unknown; slot?: unknown }
+    if (typeof track !== 'string' || track.length > 128 || typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot > 15) continue
+    out.push(`${slotLabel(describe, track, slot)} was bypassed, so this render does not include it.`)
+  }
+  return out
+}
 
 /** Files other render jobs are writing: two renders never target the same file. */
 const samePath = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
@@ -128,6 +193,8 @@ const samePath = (a: string, b: string): boolean => a.toLowerCase() === b.toLowe
 export class AudioRenderJobs {
   private jobs: RJob[] = []
   private chain: Promise<unknown> = Promise.resolve()
+  /** Settles when batch-cancel stem deletes finish (cancelBatch still starts them without awaiting). */
+  private cleanup: Promise<unknown> = Promise.resolve()
   private changeListeners: (() => void)[] = []
 
   private readonly service: AudioService
@@ -143,18 +210,56 @@ export class AudioRenderJobs {
   }
 
   /** Queues a render. Resolves with the job id as soon as it is queued (the work runs in the background). */
-  add(p: RenderJobParams): { ok: true; id: string } | { ok: false; error: string } {
+  add(p: RenderJobParams, batch?: string): { ok: true; id: string } | { ok: false; error: string } {
     const v = validateRenderRequest(p.request)
     if (!v.ok) return v
     if (!Number.isInteger(p.lengthSamples) || p.lengthSamples < 1 || !Number.isInteger(p.startSample) || p.startSample < 0) return { ok: false, error: 'There is nothing to render.' }
     const size = wavSizeProblem(p.lengthSamples, RENDER_CHANNELS, p.request.bitDepth)
     if (size) return { ok: false, error: size }
     if (this.jobs.some((j) => (j.status === 'queued' || j.status === 'running') && samePath(j.p.file, p.file))) return { ok: false, error: 'Another render is already writing that file.' }
-    const job: RJob = { id: randomUUID(), p, status: 'queued', createdAt: Date.now(), done: 0, total: p.lengthSamples, abort: new AbortController() }
+    const job: RJob = { id: randomUUID(), p, status: 'queued', createdAt: Date.now(), done: 0, total: p.lengthSamples, abort: new AbortController(), ...(batch ? { batch } : {}) }
     this.jobs.push(job)
     this.changed()
     this.enqueue(job)
     return { ok: true, id: job.id }
+  }
+
+  /**
+   * DAW-D17b: stems. One render per item, run one after the other (the service holds one render session). The batch stands or falls
+   * together: cancelling any one cancels the rest and deletes the stems already finished; a failing one cancels the stems still queued
+   * (finished files stay, the Jobs list shows which one failed). Nothing is queued when one item is refused.
+   */
+  addBatch(items: RenderJobParams[]): { ok: true; ids: string[] } | { ok: false; error: string } {
+    const batch = randomUUID()
+    const ids: string[] = []
+    for (const p of items) {
+      const r = this.add(p, batch)
+      if (!r.ok) {
+        this.cancelBatch(batch)
+        return r
+      }
+      ids.push(r.id)
+    }
+    return { ok: true, ids }
+  }
+
+  private cancelBatch(batch: string): void {
+    const removals: Promise<unknown>[] = []
+    for (const j of this.jobs) {
+      if (j.batch !== batch) continue
+      if (j.status === 'queued' || j.status === 'running') {
+        j.status = 'cancelled'
+        j.finishedAt = Date.now()
+        j.abort.abort()
+      } else if (j.status === 'done') {
+        j.status = 'cancelled'
+        j.result = undefined
+        // Keep delete async for callers; chain into cleanup so idle() can await it.
+        removals.push(rm(j.p.file, { force: true }).catch(() => {}))
+      }
+    }
+    if (removals.length) this.cleanup = this.cleanup.then(() => Promise.all(removals))
+    this.changed()
   }
 
   private enqueue(job: RJob): void {
@@ -166,9 +271,103 @@ export class AudioRenderJobs {
     return this.jobs.find((j) => j.id === id)?.result
   }
 
-  /** Resolves when no render is queued or running (tests and quit). */
+  /** Resolves when no render is queued or running and batch-cancel stem deletes have settled (tests and quit). */
   idle(): Promise<void> {
-    return this.chain.then(() => undefined)
+    return Promise.all([this.chain, this.cleanup]).then(() => undefined)
+  }
+
+  private async pullOfflinePcm(
+    job: RJob,
+    signal: AbortSignal,
+    sink: RenderSink,
+    aiff: boolean,
+    bitDepth: number,
+    frameBytes: number,
+  ): Promise<{ result: RenderResult; warnings?: string[] }> {
+    let bytes = 0
+    const prepareUntil = Date.now() + PLUGIN_PREPARE_MS
+    for (;;) {
+      if (signal.aborted) throw new Error('cancelled')
+      const r = await this.service.request({ type: 'renderPull', frames: MAX_RENDER_PULL_FRAMES })
+      if (!r.ok) throw new Error(r.error === 'timeout' || r.error === 'engine stopped' || r.error === 'engine not ready' ? ENGINE_STOPPED : pluginRenderError(r.error, job.p.describeSlot))
+      // DAW-E3a2 cp4: the render's plugin hosts are still starting (no audio yet); ask again shortly.
+      if (r.result['preparing'] === true && r.result['frames'] === 0) {
+        if (Date.now() > prepareUntil) throw new Error('A plugin took too long to start, so the render failed. Nothing was saved. Try again.')
+        await wait(25, signal)
+        continue
+      }
+      const frames = r.result['frames']
+      const data = r.result['data']
+      if (typeof frames !== 'number' || typeof data !== 'string') throw new Error('The audio engine answered with an unexpected render.')
+      const buf = Buffer.from(data, 'base64')
+      if (buf.length !== frames * frameBytes) throw new Error('The audio engine sent a damaged piece of audio.')
+      if (buf.length > 0) await sink.write(aiff ? swapPcm(buf, bitDepth === 16 ? 2 : 3) : buf)
+      bytes += buf.length
+      job.done += frames
+      this.changed()
+      if (r.result['done'] === true) {
+        if (job.done !== job.total) throw new Error('The render ended early.')
+        const peak = Number(r.result['peak'])
+        const result: RenderResult = { frames: job.done, floatHash: String(r.result['floatHash']), peak, bytes }
+        const warnings = peak > 1 && bitDepth !== 32 ? ['The mix is louder than full scale; the loudest parts were clipped. Lower the master or track levels.'] : undefined
+        return { result, warnings }
+      }
+      if (frames < 1) throw new Error('The render stopped making progress.')
+    }
+  }
+
+  /**
+   * Offline render body. Mutates `hold` as resources are acquired so `run`'s catch/finally still abort the .part
+   * and release sampler handles when this throws mid-attempt (cancel during attach/pull used to leak both).
+   */
+  private async runOfflineAttempt(
+    job: RJob,
+    signal: AbortSignal,
+    hold: { sink: RenderSink | null; sessionOpen: boolean; samplesUsed: boolean },
+  ): Promise<void> {
+    let instruments = job.p.instruments?.tracks.length ? job.p.instruments : undefined
+    if (instruments && job.p.samples) {
+      hold.samplesUsed = true
+      const wired = await job.p.samples.attach(instruments.tracks)
+      if (!wired.ok) throw new Error(wired.error)
+      if (signal.aborted) throw new Error('cancelled')
+      instruments = { ...instruments, tracks: wired.tracks }
+    }
+    const start = await this.service.request({
+      type: 'renderOffline',
+      sampleRate: job.p.sampleRate,
+      startSample: job.p.startSample,
+      lengthSamples: job.p.lengthSamples,
+      format: 'wav',
+      bitDepth: job.p.request.bitDepth,
+      dither: job.p.request.dither,
+      seed: DITHER_SEED,
+      ...(instruments ? { instruments } : {})
+    })
+    if (!start.ok) throw new Error(start.error === 'timeout' || start.error === 'engine stopped' ? ENGINE_STOPPED : pluginRenderError(start.error, job.p.describeSlot))
+    hold.sessionOpen = true
+    const bypassed = bypassedPluginWarnings(start.result['bypassedPlugins'], job.p.describeSlot)
+    const channels = start.result['channels']
+    const bitDepth = start.result['bitDepth']
+    const total = start.result['totalFrames']
+    if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 1 || channels > 8 || bitDepth !== job.p.request.bitDepth || total !== job.total) throw new Error('The audio engine answered with an unexpected render.')
+    hold.sink = await job.p.openSink()
+    const aiff = containerOf(job.p.request) === 'aiff'
+    await hold.sink.write(aiff ? aiffHeader(channels, job.p.sampleRate, bitDepth as 16 | 24, total, job.p.request.title) : wavHeader(channels, job.p.sampleRate, bitDepth as RenderBitDepth, total))
+    const frameBytes = channels * (job.p.request.bitDepth / 8)
+    const { result, warnings } = await this.pullOfflinePcm(job, signal, hold.sink, aiff, bitDepth as number, frameBytes)
+    hold.sessionOpen = false
+    job.result = result
+    const all = [...bypassed, ...(warnings ?? [])]
+    if (all.length) job.warnings = all
+  }
+
+  /** After a successful commit, a late cancel must still leave no file once the job settles. */
+  private async discardCommittedIfCancelled(job: RJob, signal: AbortSignal): Promise<void> {
+    if (!signal.aborted) return
+    await rm(job.p.file, { force: true }).catch(() => {})
+    await rm(partName(job.p.file), { force: true }).catch(() => {})
+    throw new Error('cancelled')
   }
 
   private async run(job: RJob): Promise<void> {
@@ -177,9 +376,8 @@ export class AudioRenderJobs {
     job.startedAt = Date.now()
     job.error = undefined
     this.changed()
-    let sink: RenderSink | null = null
-    let sessionOpen = false
-    let samplesUsed = false
+    // Shared with runOfflineAttempt so cancel/fail mid-attempt still reaches abort + sampler release in catch/finally.
+    const hold = { sink: null as RenderSink | null, sessionOpen: false, samplesUsed: false }
     const signal = job.abort.signal
     try {
       if (!(await this.service.ensureStarted())) throw new Error('The audio engine is not available.')
@@ -193,77 +391,96 @@ export class AudioRenderJobs {
         const why = prep.failed[0]?.error
         throw new Error(`${n} audio ${n === 1 ? 'file' : 'files'} could not be loaded, so the mix would have gaps${why ? ` (${why})` : ''}. Fix or relink ${n === 1 ? 'it' : 'them'} and render again.`)
       }
-      let instruments = job.p.instruments
-      if (instruments && job.p.samples) {
-        samplesUsed = true
-        const wired = await job.p.samples.attach(instruments.tracks)
-        if (!wired.ok) throw new Error(wired.error)
+      if (job.p.realtime) {
+        // DAW-D16b: live instruments and samplers are played by the live path that `start` sets up, not by an offline session.
+        hold.sink = await this.captureRealtime(job, job.p.realtime, signal)
         if (signal.aborted) throw new Error('cancelled')
-        instruments = { ...instruments, tracks: wired.tracks }
+        await hold.sink.commit()
+        hold.sink = null
+        await this.discardCommittedIfCancelled(job, signal)
+        job.status = 'done'
+        job.finishedAt = Date.now()
+        return
       }
-      const start = await this.service.request({
-        type: 'renderOffline',
-        sampleRate: job.p.sampleRate,
-        startSample: job.p.startSample,
-        lengthSamples: job.p.lengthSamples,
-        format: 'wav',
-        bitDepth: job.p.request.bitDepth,
-        dither: job.p.request.dither,
-        seed: DITHER_SEED,
-        ...(instruments ? { instruments } : {})
-      })
-      if (!start.ok) throw new Error(start.error === 'timeout' || start.error === 'engine stopped' ? ENGINE_STOPPED : start.error)
-      sessionOpen = true
-      const channels = start.result['channels']
-      const bitDepth = start.result['bitDepth']
-      const total = start.result['totalFrames']
-      if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 1 || channels > 8 || bitDepth !== job.p.request.bitDepth || total !== job.total) throw new Error('The audio engine answered with an unexpected render.')
-      sink = await job.p.openSink()
-      await sink.write(wavHeader(channels, job.p.sampleRate, bitDepth as RenderBitDepth, total))
-      const frameBytes = channels * (job.p.request.bitDepth / 8)
-      let bytes = 0
-      for (;;) {
-        if (signal.aborted) throw new Error('cancelled')
-        const r = await this.service.request({ type: 'renderPull', frames: MAX_RENDER_PULL_FRAMES })
-        if (!r.ok) throw new Error(r.error === 'timeout' || r.error === 'engine stopped' || r.error === 'engine not ready' ? ENGINE_STOPPED : r.error)
-        const frames = r.result['frames']
-        const data = r.result['data']
-        if (typeof frames !== 'number' || typeof data !== 'string') throw new Error('The audio engine answered with an unexpected render.')
-        const buf = Buffer.from(data, 'base64')
-        if (buf.length !== frames * frameBytes) throw new Error('The audio engine sent a damaged piece of audio.')
-        if (buf.length > 0) await sink.write(buf)
-        bytes += buf.length
-        job.done += frames
-        this.changed()
-        if (r.result['done'] === true) {
-          sessionOpen = false
-          if (job.done !== job.total) throw new Error('The render ended early.')
-          const peak = Number(r.result['peak'])
-          job.result = { frames: job.done, floatHash: String(r.result['floatHash']), peak, bytes }
-          if (peak > 1 && bitDepth !== 32) job.warnings = ['The mix is louder than full scale; the loudest parts were clipped. Lower the master or track levels.']
-          break
-        }
-        if (frames < 1) throw new Error('The render stopped making progress.')
-      }
-      await sink.commit()
-      sink = null
+      // DAW-D18: a score whose instrument tracks are all silenced (an audio-track stem, a soloed audio track, every MIDI track muted)
+      // has no tracks; the service refuses an empty instrument list, and there is nothing to play, so render the audio only.
+      await this.runOfflineAttempt(job, signal, hold)
+      if (signal.aborted) throw new Error('cancelled')
+      await hold.sink!.commit()
+      hold.sink = null
+      await this.discardCommittedIfCancelled(job, signal)
       job.status = 'done'
       job.finishedAt = Date.now()
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      await sink?.abort().catch(() => {})
+      await hold.sink?.abort().catch(() => {})
+      hold.sink = null
       if (signal.aborted) {
         job.status = 'cancelled'
         job.error = undefined
       } else {
         job.status = 'failed'
         job.error = msg
+        for (const o of this.jobs) if (job.batch && o.batch === job.batch && o.status === 'queued') { o.status = 'cancelled'; o.finishedAt = Date.now(); o.abort.abort() }
       }
       job.finishedAt = Date.now()
     } finally {
-      if (sessionOpen && this.service.status === 'ready') await this.service.request({ type: 'renderCancel' }).catch(() => undefined)
-      if (samplesUsed) await job.p.samples?.release().catch(() => undefined)
+      if (hold.sessionOpen && this.service.status === 'ready') await this.service.request({ type: 'renderCancel' }).catch(() => undefined)
+      if (hold.samplesUsed) await job.p.samples?.release().catch(() => undefined)
       this.changed()
+    }
+  }
+
+  /**
+   * DAW-D16b: records the range from the engine while the transport plays it. Returns the filled sink (not yet committed); on any
+   * failure or cancel the sink is aborted (no partial file) and the error rethrown. The transport is always stopped and the capture
+   * disarmed before this returns.
+   */
+  private async captureRealtime(job: RJob, rt: RealtimeCapture, signal: AbortSignal): Promise<RenderSink> {
+    if (job.p.request.bitDepth !== 32 || job.p.request.dither !== 'none') throw new Error('Real-time bounces are written as 32-bit float.')
+    const pollMs = rt.pollMs ?? 20
+    const stallMs = rt.stallMs ?? 10_000
+    let sink: RenderSink | null = null
+    try {
+      const started = await rt.start()
+      if (!started.ok) throw new Error(started.error)
+      if (signal.aborted) throw new Error('cancelled')
+      sink = await job.p.openSink()
+      await sink.write(wavHeader(RENDER_CHANNELS, job.p.sampleRate, 32, job.total))
+      const hash = createHash('sha256')
+      let peak = 0
+      let bytes = 0
+      let lastProgress = Date.now()
+      while (job.done < job.total) {
+        if (signal.aborted) throw new Error('cancelled')
+        const r = await this.service.request({ type: 'bounceRead', frames: MAX_RENDER_PULL_FRAMES })
+        if (!r.ok) throw new Error(r.error === 'timeout' || r.error === 'engine stopped' || r.error === 'engine not ready' ? ENGINE_STOPPED : r.error)
+        const frames = r.result['frames']
+        const data = r.result['data']
+        if (typeof frames !== 'number' || !Number.isInteger(frames) || frames < 0 || typeof data !== 'string') throw new Error('The audio engine answered with an unexpected render.')
+        if (r.result['broken'] === true || r.result['armed'] !== true) throw new Error(REALTIME_BROKEN)
+        const buf = Buffer.from(data, 'base64')
+        if (buf.length !== frames * RENDER_CHANNELS * 4 || job.done + frames > job.total) throw new Error('The audio engine sent a damaged piece of audio.')
+        if (frames === 0) {
+          if (Date.now() - lastProgress > stallMs) throw new Error(REALTIME_STALLED)
+          await wait(pollMs, signal)
+          continue
+        }
+        for (let o = 0; o < buf.length; o += 4) peak = Math.max(peak, Math.abs(buf.readFloatLE(o)))
+        await sink.write(buf)
+        hash.update(buf)
+        bytes += buf.length
+        job.done += frames
+        lastProgress = Date.now()
+        this.changed()
+      }
+      job.result = { frames: job.done, floatHash: `sha256:${hash.digest('hex')}`, peak, bytes }
+      return sink
+    } catch (err) {
+      await sink?.abort().catch(() => {})
+      throw err
+    } finally {
+      await rt.stop().catch(() => undefined)
     }
   }
 
@@ -292,7 +509,7 @@ export class AudioRenderJobs {
       running: j.status === 'running' ? 1 : 0,
       eta: secs,
       outputs: j.status === 'done' ? [j.p.file] : [],
-      stages: j.status === 'running' ? `Rendering the mix: ${pct}%` : `${j.p.request.bitDepth === 32 ? '32-bit float' : `${j.p.request.bitDepth}-bit`} WAV`,
+      stages: j.status === 'running' ? `Rendering the mix: ${pct}%` : containerOf(j.p.request) === 'mp3' ? `MP3, ${j.p.request.kbps ?? 192} kbps` : `${j.p.request.bitDepth === 32 ? '32-bit float' : `${j.p.request.bitDepth}-bit`} ${containerLabel(containerOf(j.p.request))}`,
       warnings: j.warnings,
       archivedAt: j.archivedAt
     }
@@ -310,6 +527,10 @@ export class AudioRenderJobs {
   cancel(id: string): boolean {
     const j = this.jobs.find((x) => x.id === id)
     if (!j) return false
+    if (j.batch && (j.status === 'queued' || j.status === 'running')) {
+      this.cancelBatch(j.batch)
+      return true
+    }
     if (j.status === 'queued' || j.status === 'running') {
       j.status = 'cancelled'
       j.finishedAt = Date.now()

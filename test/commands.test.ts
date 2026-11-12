@@ -46,7 +46,8 @@ test('local commands in menus only apply in the Montage workspace', () => {
   for (const id of menuCommandIds()) {
     const d = commandById(id)
     // player.* keys are bound only while the media player is open (the menu omits rows without a binding), in any workspace.
-    if (d?.local && !id.startsWith('player.')) assert.ok(d.needs?.includes('workspace:montage'), id)
+    // music.* locals (Edit › Music clip) are scoped by studio:music+combined / scope music, not workspace:montage.
+    if (d?.local && !id.startsWith('player.') && d.scope !== 'music') assert.ok(d.needs?.includes('workspace:montage'), id)
   }
 })
 
@@ -59,15 +60,68 @@ test('H6 menus: selection-dependent rows are disabled without a selection; other
   for (const id of ['playback.stop', 'timeline.zoomIn', 'preview.playPause']) assert.equal(commandState(commandById(id)!, { ...base, workspace: 'jobs' }).visible, false, id)
 })
 
-test('H7 menus: Media, Security sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
+test('menu row: Player, Browser and Security are not top-level menus; their items sit in Media, Tools and Edit', () => {
   const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
-  assert.deepEqual(menu('media'), ['media.importFiles', 'media.importFolder', 'workspace.library', 'player.openFile'])
-  assert.ok(menu('security').includes('security.signOut'))
+  const top = MENU_MODEL.map((m) => m.id)
+  for (const gone of ['player', 'browser', 'security']) assert.ok(!top.includes(gone), gone)
+  // Player: every player.* row is in Media (the former Player menu is its last group).
+  const players = menuCommandIds().filter((id) => id.startsWith('player.'))
+  assert.ok(players.length >= 40)
+  for (const id of players) assert.ok(menu('media').includes(id), id)
+  // Browser: nothing left in File; all of them under Tools (Browser submenu).
+  for (const id of ['file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'workspace.browser']) {
+    assert.ok(!menu('file').includes(id), id)
+    assert.ok(menu('tools').includes(id), id)
+  }
+  // Security: under Edit next to Preferences.
+  for (const id of ['security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'project.unlock', 'project.lock', 'project.protect', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.collect', 'prefs.open']) {
+    assert.ok(menu('edit').includes(id), id)
+  }
+})
+
+test('menu row: top level is File Edit View Media AI Tools Window Help; Trim, Timeline, Clip, Playback are Edit submenus and keep every command', () => {
+  assert.deepEqual(MENU_MODEL.map((m) => m.label), ['File', 'Edit', 'View', 'Media', 'AI', 'Tools', 'Window', 'Help'])
+  const edit = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'edit'))
+  const view = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'view'))
+  const old = ['timeline.split', 'timeline.bladeSelected', 'timeline.bladeAll', 'timeline.bladeTool', 'timeline.selectRight', 'timeline.selectLeft', 'timeline.selectRightRow', 'timeline.selectLeftRow',
+    'timeline.zoomIn', 'timeline.zoomOut', 'timeline.zoomFit', 'timeline.addMarker', 'timeline.prevMarker', 'timeline.nextMarker', 'timeline.markers', 'timeline.duplicate', 'timeline.delete',
+    'clip.addTransition', 'text.addTitle', 'render.fitToMusic', 'timeline.addKeyframe', 'preview.playPause', 'playback.stop', 'playback.reverse', 'preview.stepBack', 'preview.stepForward',
+    'playback.slower', 'playback.faster', 'playback.normal']
+  for (const id of old) assert.ok(edit.includes(id), id)
+  for (const id of ['view.expandSections', 'view.collapseSections']) assert.ok(view.includes(id), id)
+  const subs = (MENU_MODEL.find((m) => m.id === 'edit')!.items).flatMap((n) => ('submenu' in n ? [n.submenu] : []))
+  for (const s of ['Trim', 'Timeline', 'Clip', 'Playback', 'Music clip', 'Arrangement']) assert.ok(subs.includes(s), s)
+})
+
+test('H7 menus: Media, Preferences sign-out and Help shortcuts resolve; import follows the project lock; AI follows the capability', () => {
+  const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
+  assert.deepEqual(menu('media').slice(0, 5), ['media.importFiles', 'media.importFolder', 'media.fromLibrary', 'music.addAudio', 'music.importMidi'])
+  assert.ok(menu('edit').includes('security.signOut'))
   assert.ok(menu('help').includes('help.shortcuts'))
   assert.equal(state('media.importFiles', { projectLocked: true }).enabled, false)
   assert.equal(state('media.importFiles', { workspace: 'library' }).enabled, true)
   assert.equal(state('security.signOut', { locked: true }).visible, false)
   assert.equal(state('ai.openAssistant', { capabilities: { assistant: false, aiModels: false } }).visible, false)
+})
+
+test('UX-music-add-audio-visible (F6/F7): Media has Add audio; Edit has Music clip + Arrangement music commands', () => {
+  const menu = (id: string) => menuCommandIds(MENU_MODEL.filter((m) => m.id === id))
+  assert.ok(menu('media').includes('music.addAudio'))
+  for (const id of ['music.splitClip', 'music.deleteClips', 'music.duplicateClip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear']) {
+    assert.ok(menu('edit').includes(id), id)
+  }
+  assert.ok(menu('edit').includes('music.panLaw'))
+})
+
+test('FIX-UX-music-commands-studio-scope-review: Media has Import MIDI after Add audio (also in File › Import); hidden in Video, shown in Music and Music Video', () => {
+  const media = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'media'))
+  assert.equal(media.indexOf('music.importMidi'), media.indexOf('music.addAudio') + 1)
+  assert.ok(menuCommandIds(MENU_MODEL.filter((m) => m.id === 'file')).includes('music.importMidi'))
+  for (const id of ['music.importMidi', 'music.addAudio']) {
+    assert.equal(state(id, { musicStudio: true, studio: 'video' }).visible, false, `${id} hidden in Video`)
+    assert.equal(state(id, { musicStudio: true, studio: 'music' }).visible, true, `${id} shown in Music`)
+    assert.equal(state(id, { musicStudio: true, studio: 'combined' }).visible, true, `${id} shown in Music Video`)
+  }
 })
 
 test('shortcut list is generated from the registry, formatted per platform, with no duplicates', () => {
@@ -162,4 +216,15 @@ test('store: unknown ids are refused, last registration wins, unregister only re
   assert.equal(await runCommand('file.save'), false)
   assert.deepEqual(calls, ['b'])
   void MENU_MODEL
+})
+
+test('music transport needs: engine and record target disable with a reason; unknown counts as met', () => {
+  const on = { musicStudio: true, studio: 'music' as const }
+  assert.equal(state('music.toStart', { ...on, audioEngineReady: false }).enabled, false)
+  assert.equal(state('music.toStart', { ...on, audioEngineReady: false }).why, 'The audio engine is not ready')
+  assert.equal(state('music.loopIn', { ...on, audioEngineReady: true }).enabled, true)
+  assert.equal(state('music.record', { ...on, audioEngineReady: true, musicRecordable: false }).why, 'Select one MIDI or instrument track to record')
+  assert.equal(state('music.record', { ...on, audioEngineReady: true, musicRecordable: true }).enabled, true)
+  assert.equal(state('music.loopOut', on).enabled, true)
+  assert.equal(state('music.record', on).enabled, true)
 })

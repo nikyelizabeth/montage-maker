@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "drums/c4v8.wav",
+      "sha256": "e7eee71c233e0f015164e5419ab23aac996e666e514017448521e30745109f2d",
+      "originalFilename": "C4v8.wav",
+      "source": "FIL-ATTRIB-1 fixture (not shipping Salamander)",
+      "originalUrl": "https://github.com/freepats/salamander-grand-piano",
+      "publisher": "Salamander Grand Piano",
+      "creator": "Alexander Holm",
+      "library": "Salamander Grand Piano",
+      "libraryVersion": "version-3",
+      "licenceId": "CC-BY-3.0",
+      "licenceName": "Creative Commons Attribution 3.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
+      "licenceText": "CC BY 3.0 — see licenceUrl. Fixture only; not a shipping pack.",
+      "attribution": "Salamander Grand Piano by Alexander Holm (CC BY 3.0)",
+      "notices": [],
+      "modifications": ["trim", "resample", "convert to FLAC"],
+      "destination": "",
+      "approvalStatus": "approved",
+      "recordedAt": "2026-11-10"
+    }
+  ]
+}

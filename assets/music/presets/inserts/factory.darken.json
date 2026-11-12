@@ -1,0 +1,18 @@
+{
+  "format": "montage-insert-preset",
+  "version": 1,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.darken",
+  "name": "Darken",
+  "type": "lowpass",
+  "mix": 1,
+  "params": [
+    4500,
+    24
+  ]
+}

@@ -95,8 +95,8 @@ function LibraryStorage({ lib, onSearchModel, onAssistantModel }: { lib: Library
         <button onClick={onSearchModel} title="Search by meaning needs a one-time model download">
           Search model…
         </button>{' '}
-        <button onClick={onAssistantModel} title="The assistant needs a one-time download of a language model">
-          Assistant model…
+        <button onClick={onAssistantModel} title="AI needs a one-time download of a language model">
+          AI model…
         </button>
       </p>
       <p>
@@ -142,8 +142,8 @@ function SortNew(): React.JSX.Element {
   )
 }
 
-/** Sizes of what the app keeps on disk, with the existing clear actions. */
-export function StorageDialog({ onClose }: Props): React.JSX.Element {
+/** Panel body shared by the Storage dialog and Settings → Storage & cache. */
+export function StoragePanel(): React.JSX.Element {
   const [info, setInfo] = useState<StorageInfo | null>(null)
   const [busy, setBusy] = useState<StorageKind | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -165,70 +165,77 @@ export function StorageDialog({ onClose }: Props): React.JSX.Element {
   }
 
   return (
+    <div className="storage-dialog" data-setting="storage-panel" data-testid="storage-panel">
+      {!info ? (
+        <p className="muted">Measuring…</p>
+      ) : (
+        <table className="storage-table">
+          <tbody>
+            {ROWS.map((r) => {
+              const u = info.usage[r.kind]
+              return (
+                <tr key={r.kind}>
+                  <td>
+                    <strong>{r.label}</strong>
+                    <div className="hint">{r.help}</div>
+                  </td>
+                  <td className="num">
+                    {formatBytes(u.bytes)}
+                    <div className="hint">
+                      {u.files.toLocaleString()} file{u.files === 1 ? '' : 's'}
+                    </div>
+                  </td>
+                  <td>
+                    {r.clear && r.kind !== 'work' && (
+                      <button
+                        disabled={!u.files || busy !== null}
+                        title={busy !== null ? 'Wait until the current clearing finishes' : !u.files ? 'Nothing to clear' : CLEAR_TIPS[r.kind as StorageKind]}
+                        onClick={() => (r.kind === 'backups' ? setConfirmBackups(true) : void clear(r.kind as StorageKind))}
+                      >
+                        {busy === r.kind ? 'Clearing…' : r.clear}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      )}
+      {lib?.exists && <LibraryStorage lib={lib} onSearchModel={() => setShowModel('search')} onAssistantModel={() => setShowModel('assistant')} />}
+      {showModel && <ModelDialog kind={showModel} onClose={() => setShowModel(false)} />}
+      {confirmBackups && (
+        <div className="danger-box" role="alertdialog" aria-label="Delete backups">
+          Delete all project backups? They are the only copies of projects as they were before this version converted them.
+          <div className="row" style={{ marginTop: 8 }}>
+            <button className="danger" title="Deletes every project backup copy. This can’t be undone; your current projects aren’t changed." onClick={() => void clear('backups')}>
+              Delete backups
+            </button>
+            <button onClick={() => setConfirmBackups(false)} autoFocus>
+              Keep them
+            </button>
+          </div>
+        </div>
+      )}
+      {message && <p className="error">{message}</p>}
+    </div>
+  )
+}
+
+/** Sizes of what the app keeps on disk, with the existing clear actions. */
+export function StorageDialog({ onClose }: Props): React.JSX.Element {
+  return (
     <Dialog
       title="Storage and cache"
       onClose={onClose}
       width={760}
       actions={
-        <Button onClick={onClose} autoFocus={!confirmBackups}>
+        <Button onClick={onClose} autoFocus>
           Close
         </Button>
       }
     >
-      <div className="storage-dialog">
-        {!info ? (
-          <p className="muted">Measuring…</p>
-        ) : (
-          <table className="storage-table">
-            <tbody>
-              {ROWS.map((r) => {
-                const u = info.usage[r.kind]
-                return (
-                  <tr key={r.kind}>
-                    <td>
-                      <strong>{r.label}</strong>
-                      <div className="hint">{r.help}</div>
-                    </td>
-                    <td className="num">
-                      {formatBytes(u.bytes)}
-                      <div className="hint">
-                        {u.files.toLocaleString()} file{u.files === 1 ? '' : 's'}
-                      </div>
-                    </td>
-                    <td>
-                      {r.clear && r.kind !== 'work' && (
-                        <button
-                          disabled={!u.files || busy !== null}
-                          title={busy !== null ? 'Wait until the current clearing finishes' : !u.files ? 'Nothing to clear' : CLEAR_TIPS[r.kind as StorageKind]}
-                          onClick={() => (r.kind === 'backups' ? setConfirmBackups(true) : void clear(r.kind as StorageKind))}
-                        >
-                          {busy === r.kind ? 'Clearing…' : r.clear}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-        {lib?.exists && <LibraryStorage lib={lib} onSearchModel={() => setShowModel('search')} onAssistantModel={() => setShowModel('assistant')} />}
-        {showModel && <ModelDialog kind={showModel} onClose={() => setShowModel(false)} />}
-        {confirmBackups && (
-          <div className="danger-box" role="alertdialog" aria-label="Delete backups">
-            Delete all project backups? They are the only copies of projects as they were before this version converted them.
-            <div className="row" style={{ marginTop: 8 }}>
-              <button className="danger" title="Deletes every project backup copy. This can’t be undone; your current projects aren’t changed." onClick={() => void clear('backups')}>
-                Delete backups
-              </button>
-              <button onClick={() => setConfirmBackups(false)} autoFocus>
-                Keep them
-              </button>
-            </div>
-          </div>
-        )}
-        {message && <p className="error">{message}</p>}
-      </div>
+      <StoragePanel />
     </Dialog>
   )
 }

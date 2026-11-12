@@ -234,11 +234,11 @@ const KIND_TEXT: Record<string, string> = {
   'model-removed': 'AI model removed',
   'index-worker-start': 'Media analysis helper started',
   'index-worker-kill': 'Media analysis helper stopped',
-  'assistant-start': 'Assistant session started',
-  'assistant-end': 'Assistant session ended',
-  'ops-assistant': 'Assistant changes approved',
+  'assistant-start': 'AI session started',
+  'assistant-end': 'AI session ended',
+  'ops-assistant': 'AI changes approved',
   'ops-index': 'Automatic library changes approved',
-  'cloud-consent': 'Online assistant send allowed'
+  'cloud-consent': 'Online AI send allowed'
 }
 const METHOD_TEXT: Record<string, string> = { pin: 'PIN', password: 'password', master: 'master password', recovery: 'recovery key', questions: 'security questions' }
 
@@ -263,8 +263,9 @@ export function ActivityTab({ state, auth, run }: ExtraProps): React.JSX.Element
   return (
     <>
       {state.alert && (
-        <div className="lock-warning">
-          {state.alert.count} failed sign-in {state.alert.count === 1 ? 'attempt' : 'attempts'} since you last unlocked (last: {new Date(state.alert.lastAt).toLocaleString()}, {METHOD_TEXT[state.alert.lastMethod] ?? state.alert.lastMethod}).
+        <div className="lock-warning" data-notice="failed-attempts">
+          {state.alert.count} failed unlock attempt{state.alert.count === 1 ? '' : 's'} while you were away — last at{' '}
+          {new Date(state.alert.lastAt).toLocaleString()}.
           <button className="link" onClick={() => void window.api.security.dismissAlert()}>
             Dismiss
           </button>

@@ -13,7 +13,7 @@
   "pass": true,
   "detail": {
    "found": true,
-   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
+   "label": "  ● Music studio ▾VideoMusicMusic VideoUntitledUnsavedEst. mix: 1–2 sMix time 1–2 sRough estimate for the whole arrangement (6 s of audio). Click to open Mix as audio file.ArrangeMixEditSearchCtrl KAI",
    "arrangement": true,
    "clips": 1
   }
@@ -23,7 +23,7 @@
   "pass": true,
   "detail": {
    "found": true,
-   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
+   "label": "  ● Music studio ▾VideoMusicMusic VideoUntitledUnsavedEst. mix: 1–2 sMix time 1–2 sRough estimate for the whole arrangement (6 s of audio). Click to open Mix as audio file.ArrangeMixEditSearchCtrl KAI",
    "arrangement": true,
    "clips": 1
   }
@@ -42,7 +42,7 @@
   "pass": true,
   "detail": {
    "found": true,
-   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
+   "label": "  ● Music studio ▾VideoMusicMusic VideoUntitledUnsavedEst. mix: 1–2 sMix time 1–2 sRough estimate for the whole arrangement (6 s of audio). Click to open Mix as audio file.ArrangeMixEditSearchCtrl KAI",
    "arrangement": true,
    "clips": 1
   }
@@ -52,17 +52,9 @@
   "pass": true,
   "detail": {
    "found": true,
-   "label": "VideoMusicCombinedUntitledUnsavedArrangeMixEdit",
+   "label": "  ● Music studio ▾VideoMusicMusic VideoUntitledUnsavedEst. mix: 1–2 sMix time 1–2 sRough estimate for the whole arrangement (6 s of audio). Click to open Mix as audio file.ArrangeMixEditSearchCtrl KAI",
    "arrangement": true,
    "clips": 1
-  }
- },
- {
-  "name": "combined studio shown",
-  "pass": false,
-  "detail": {
-   "header": "MONTAGEMIRAGEDEVFileEditTimelineClipViewMediaBrowserPlayerAIToolsSecurityWindowH",
-   "arrangement": false
   }
  },
  {
@@ -89,5 +81,17 @@
   "name": "state shot overview",
   "pass": true,
   "detail": 1
+ },
+ {
+  "name": "combined studio shows video + music lanes",
+  "pass": true,
+  "detail": {
+   "addAudio": "ok",
+   "header": "  MONTAGEMIRAGEDEVFileEditViewMediaAIToolsWindowHelp Ctrl K Lock  ● Music Video ",
+   "noVideo": false,
+   "clips": 1,
+   "lanes": 4,
+   "combinedMusic": true
+  }
  }
 ]

@@ -1,0 +1,212 @@
+{
+  "date": "2026-11-11T15:40:24.486Z",
+  "host": {
+    "cpus": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "cores": 20,
+    "memGB": 32
+  },
+  "before": {
+    "code": 0,
+    "mode": "list",
+    "senders": []
+  },
+  "runs": [
+    {
+      "case": {
+        "w": 1920,
+        "h": 1080,
+        "fps": 60,
+        "bridge": false
+      },
+      "send": {
+        "code": 0,
+        "mode": "send",
+        "adapter": "NVIDIA GeForce RTX 4080",
+        "width": 1920,
+        "height": 1080,
+        "fps": 60,
+        "bridge": false,
+        "frames": 360,
+        "sent": 360,
+        "skippedBusy": 0,
+        "late": 0,
+        "wallMs": 5983.5,
+        "gpuCopyMsMedian": 0.0105,
+        "gpuCopyMsP95": 0.0106,
+        "cpuShareMsMedian": 0.0291,
+        "cpuShareMsP95": 0.0795,
+        "readyWaitMsMedian": -1
+      },
+      "recv": {
+        "code": 0,
+        "mode": "recv",
+        "adapter": "NVIDIA GeForce RTX 4080",
+        "width": 1920,
+        "height": 1080,
+        "received": 301,
+        "gaps": 0,
+        "busy": 0,
+        "badStamp": 0,
+        "latencyMsMedian": 1.302,
+        "latencyMsP95": 2.407,
+        "latencyMsMax": 13.889,
+        "recvCopyMsMedian": 0.208
+      }
+    },
+    {
+      "case": {
+        "w": 1920,
+        "h": 1080,
+        "fps": 60,
+        "bridge": true
+      },
+      "send": {
+        "code": 0,
+        "mode": "send",
+        "adapter": "NVIDIA GeForce RTX 4080",
+        "width": 1920,
+        "height": 1080,
+        "fps": 60,
+        "bridge": true,
+        "frames": 360,
+        "sent": 360,
+        "skippedBusy": 0,
+        "late": 0,
+        "wallMs": 5983.6,
+        "gpuCopyMsMedian": 0.0105,
+        "gpuCopyMsP95": 0.0109,
+        "cpuShareMsMedian": 0.0815,
+        "cpuShareMsP95": 0.1161,
+        "readyWaitMsMedian": 0.0966
+      },
+      "recv": {
+        "code": 0,
+        "mode": "recv",
+        "adapter": "NVIDIA GeForce RTX 4080",
+        "width": 1920,
+        "height": 1080,
+        "received": 301,
+        "gaps": 0,
+        "busy": 0,
+        "badStamp": 0,
+        "latencyMsMedian": 1.586,
+        "latencyMsP95": 2.651,
+        "latencyMsMax": 5.361,
+        "recvCopyMsMedian": 0.216
+      }
+    },
+    {
+      "case": {
+        "w": 3840,
+        "h": 2160,
+        "fps": 60,
+        "bridge": false
+      },
+      "send": {
+        "code": 0,
+        "mode": "send",
+        "adapter": "NVIDIA GeForce RTX 4080",
+        "width": 3840,
+        "height": 2160,
+        "fps": 60,
+        "bridge": false,
+        "frames": 360,
+        "sent": 360,
+        "skippedBusy": 0,
+        "late": 0,
+        "wallMs": 5983.5,
+        "gpuCopyMsMedian": 0.0532,
+        "gpuCopyMsP95": 0.0571,
+        "cpuShareMsMedian": 0.0291,
+        "cpuShareMsP95": 0.0742,
+        "readyWaitMsMedian": -1
+      },
+      "recv": {
+        "code": 0,
+        "mode": "recv",
+        "adapter": "NVIDIA GeForce RTX 4080",
+        "width": 3840,
+        "height": 2160,
+        "received": 301,
+        "gaps": 0,
+        "busy": 0,
+        "badStamp": 0,
+        "latencyMsMedian": 1.375,
+        "latencyMsP95": 2.595,
+        "latencyMsMax": 16.053,
+        "recvCopyMsMedian": 0.279
+      }
+    },
+    {
+      "case": {
+        "w": 3840,
+        "h": 2160,
+        "fps": 60,
+        "bridge": true
+      },
+      "send": {
+        "code": 0,
+        "mode": "send",
+        "adapter": "NVIDIA GeForce RTX 4080",
+        "width": 3840,
+        "height": 2160,
+        "fps": 60,
+        "bridge": true,
+        "frames": 360,
+        "sent": 360,
+        "skippedBusy": 0,
+        "late": 0,
+        "wallMs": 5983.7,
+        "gpuCopyMsMedian": 0.0474,
+        "gpuCopyMsP95": 0.0957,
+        "cpuShareMsMedian": 0.0889,
+        "cpuShareMsP95": 0.1208,
+        "readyWaitMsMedian": 0.1766
+      },
+      "recv": {
+        "code": 0,
+        "mode": "recv",
+        "adapter": "NVIDIA GeForce RTX 4080",
+        "width": 3840,
+        "height": 2160,
+        "received": 301,
+        "gaps": 0,
+        "busy": 0,
+        "badStamp": 0,
+        "latencyMsMedian": 1.412,
+        "latencyMsP95": 2.822,
+        "latencyMsMax": 14.023,
+        "recvCopyMsMedian": 0.247
+      }
+    }
+  ],
+  "after": {
+    "code": 0,
+    "mode": "list",
+    "senders": []
+  },
+  "readback": [
+    {
+      "code": 0,
+      "mode": "readback",
+      "adapter": "NVIDIA GeForce RTX 4080",
+      "width": 1920,
+      "height": 1080,
+      "iterations": 240,
+      "msMedian": 1.476,
+      "msP95": 2.481,
+      "MBperFrame": 7.91
+    },
+    {
+      "code": 0,
+      "mode": "readback",
+      "adapter": "NVIDIA GeForce RTX 4080",
+      "width": 3840,
+      "height": 2160,
+      "iterations": 240,
+      "msMedian": 7.595,
+      "msP95": 9.398,
+      "MBperFrame": 31.64
+    }
+  ]
+}

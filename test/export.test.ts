@@ -50,7 +50,7 @@ test('formats: unknown or unset ids fall back to MP4 H.264, the previous output'
   assert.equal(formatOf({ format: 'webm-vp9' }).ext, '.webm')
   assert.deepEqual(
     EXPORT_FORMATS.map((f) => f.id),
-    ['mp4-h264', 'mp4-hevc', 'mov-prores', 'mkv-h264', 'mkv-hevc', 'webm-vp9', 'mp4-av1']
+    ['mp4-h264', 'mp4-hevc', 'mov-prores', 'mkv-h264', 'mkv-hevc', 'webm-vp9', 'mp4-av1', 'j2k-master']
   )
 })
 

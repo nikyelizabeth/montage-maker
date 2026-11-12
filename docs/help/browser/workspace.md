@@ -7,20 +7,42 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 ### Open the Browser and navigate
 1. Switch to the Browser workspace by clicking **Browser** in the top navigation bar, or choose **Tools** > **Browser**.
 2. Type a website address or search term into the address bar and press **Enter**. Bare domain names automatically load over HTTPS; search terms open your chosen search engine.
-3. Use the navigation buttons in the toolbar: **Back** (◀), **Forward** (▶), **Reload** / **Stop** (⟳ / ✕), and **Home** (⌂).
-4. If a website requires passkeys or blocks embedded browsers, click **Open externally** in the toolbar to open the current page in your operating system's default browser.
+3. Use the navigation buttons in the toolbar: **Back** (◀), **Forward** (▶), **Reload** / **Stop** (⟳ / ✕), and **Home** (house icon, opens your Browser homepage).
+4. If a website requires passkeys or blocks embedded browsers, choose **Open externally** from the **⋯** menu to open the current page in your operating system's default browser.
+
+![Browser with the bookmarks bar and the Media box listing the pictures on the page, Mirage theme](images/browser-media-mirage.png)
+
+### Media on this page
+1. Click **Media** in the toolbar (or search **Media on this page** with **Ctrl+K**, or choose **Tools** > **Browser** > **Media on this page**). The number on the button is how many video, audio and image items were found on the page.
+2. Pick **All**, **Video**, **Audio** or **Images** in the filter row. The round-arrow button next to it is **Scan again**, for media the page loads later. **Hide small images** hides icons, spacers and tracking pixels.
+3. The Media box lists each item as a card: the title on one line (hover it for the full title and address), the kind and size below, and a preview. When a preview can't be made (for example a streamed video), the item shows an icon for its kind; hover it to see why ("No preview: …"). An item never shows an empty box.
+4. Use the download arrow on a card to download that item, or the open-in-tab button to play or look at it. To download several, tick them (or click **Select all**): **Download N** and **Extract & Convert…** then appear above the list. **Download options** holds where the files go and the optional range. Click **Media** again or the **×** to close the box.
+
+![Media box with one item ticked: the bulk Download and Extract & Convert buttons show, Mirage theme](images/browser-media-selected-mirage.png)
+
+### Bookmarks, History and Browser settings boxes
+Bookmarks, History, Media and Browser settings each open in their own box on the right, with their own close button. While a box is open, its toolbar button (or the **⋯** button for Browser settings) is shown pressed. Click **Media**, **Bookmarks** or **History** again to close its box; Browser settings closes with its **×**. **Delete all bookmarks** in Browser settings is red and asks you to click again to confirm.
+- **Bookmarks** (toolbar button): the list comes first, each bookmark a card with edit (pencil) and delete (bin) buttons. The folder button in the box header reveals the **New folder** name field. The **i** next to the heading explains the bookmarks bar.
+- **History** (toolbar button or **Ctrl+H**): search, then the list by day; each entry shows the site and time, with a bin button to delete it. **Clear history…** in the box header deletes the last hour, 24 hours, 7 days or all time, after you confirm. The same clearing is in **Settings** > **Security** > **Browser**.
+- **Browser settings…** (in the **⋯** menu): homepage, what opens first, search engine, bookmarks bar, popups and media extraction, one field under the other. The explanations sit behind the **i** buttons. Privacy and lock settings are in **Settings** > **Security** > **Browser**; the box has a **Security settings…** button.
+
+![History box with entries as cards and the Clear history menu, Mirage theme](images/browser-history-mirage.png)
+
+![Browser settings box, Mirage theme](images/browser-settings-mirage.png)
 
 ### Homepage and search settings
-1. Click **Settings** in the Browser toolbar to open the settings panel.
-2. Under **Homepage**, enter an address and click **Save homepage**, or use **Use current page**, **Use Google**, or **Use blank page**.
-3. Under **Search engine**, select Google, Bing, DuckDuckGo, Brave Search, or Custom. For a custom search, enter an HTTPS template with `%s` where the query goes and click **Use custom search**.
-4. Under **When the Browser opens**, choose **Open the homepage**, **Open a blank tab**, or **Restore the previous tabs**.
+1. Choose **Browser settings…** from the **⋯** menu to open the settings box.
+2. Under **Homepage**, enter an address in **Homepage address** and click **Save**, or click **Use…** and pick **Use current page**, **Use Google**, or **Use blank page**. **Tools** > **Browser** > **Browser home page** (also in **Ctrl+K**) opens the homepage in the current tab.
+3. Under **When the Browser opens**, choose **Open the homepage**, **Open a blank tab**, or **Restore the previous tabs**.
+4. Under **Search engine**, select Google, Bing, DuckDuckGo, Brave Search, or Custom. For a custom search, enter an HTTPS template with `%s` where the query goes and click **Use custom search**.
 
 ### Manage bookmarks and the bookmarks bar
-1. Click the star icon (**☆**) in the toolbar to bookmark the current page. The star turns filled (**★**).
+1. Click the star at the end of the address field to bookmark the current page. The star turns yellow and filled.
 2. Click **Bookmarks** in the toolbar to search bookmarks, organize folders, or edit entries.
-3. Right-click any bookmark in the panel to choose **Show on bookmarks bar** or **Move to bookmarks list only**.
-4. The bookmarks bar appears directly beneath the address bar whenever **Show bookmarks bar** is enabled and at least one bookmark is assigned to it.
+3. Right-click any bookmark in the box to choose **Show on bookmarks bar** or **Move to bookmarks list only**. Bookmarks on the bar say "On the bar" under their title.
+4. The bookmarks bar appears directly beneath the address bar whenever you have at least one bookmark (unless you hid it). Show or hide it with **Ctrl+Shift+B**, **Show/Hide bookmarks bar** in the **⋯** menu, or the checkbox in **Browser settings**.
+
+![Bookmarks box: the list first, edit and delete buttons on each card, Mirage theme](images/browser-bookmarks-mirage.png) Bookmarks kept in the list only appear under the bar's **All bookmarks** menu.
 5. Drag bookmark chips horizontally to reorder them on the bar. Excess bookmarks collapse behind the overflow menu (**»**). Right-click any bar bookmark for **Open**, **Open in new tab**, **Edit…**, **Move to bookmarks list only**, or **Delete**.
 
 ### Popup blocking
@@ -29,7 +51,7 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 3. Allowed popups open as new tabs within the current session. Manage site exceptions under **Settings** > **Popups**.
 
 ### Several Browser windows
-1. Open a new window by clicking **+ window** in the tab strip, pressing **Ctrl+N** while focused in the Browser, or selecting **File** > **New Browser window**.
+1. Open a new window by clicking **+ window** in the tab strip, pressing **Ctrl+N** while focused in the Browser, or selecting **Tools** > **Browser** > **New Browser window**.
 2. Up to 8 Browser windows can be open at once, with up to 12 tabs per window and 40 tabs total across all windows. All windows share cookies, bookmarks, and preferences.
 3. To open a Private window, press **Ctrl+Shift+N** or choose **New private window** from the **Windows** menu. Private windows operate in an isolated in-memory session that keeps no history and wipes site data when closed. The Private window shows a **Private** badge beside the address bar.
 
@@ -45,16 +67,25 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 3. Right-click an empty area of the page to navigate back/forward, reload, move the tab to a new window, or bookmark the page.
 
 ### Browser lock
-1. If an app lock (PIN or password) is configured in Security, click **Lock Browser** in the toolbar to lock browsing immediately.
+1. If an app lock (PIN or password) is configured in Security, click **Lock Browser** in the Browser toolbar (a page with a padlock; wide windows also show the words) to lock browsing immediately. This locks only the Browser. The **Lock** button at the top right of the window locks the whole app.
 2. Locking immediately closes all active web pages, terminates background audio and network scripts, closes all secondary Browser windows, and hides open URLs, history, and bookmarks.
-3. To resume browsing, enter your app PIN or password on the lock screen and click **Unlock Browser**. Tabs and extra windows reload their previous addresses upon unlocking.
-4. Under **Settings** > **Protect**, enable **Protect the Browser tab** to start the Browser locked whenever Montage Maker launches.
+3. While locked, opening the Browser shows the unlock card and nothing else: the PIN pad for PIN profiles (type your PIN and press the tick or Enter), or a password field. Each try counts as one attempt against the app lock. Tabs and extra windows reload their previous addresses after unlocking, and a page you asked for while locked opens then.
+4. Browser privacy and lock settings are in **Settings** > **Security** > **Browser**: **Browser starts locked**, sign-ins kept between runs, browsing history and its retention, saved passwords, and clearing data. These can't be changed while the Browser is locked.
+
+![Settings > Security > Browser tab, Mirage theme](images/browser-security-mirage.png)
+
+![Locked Browser showing the unlock card with the PIN pad, Mirage theme](images/browser-locked-mirage.png)
+
+![Locked Browser, Light theme](images/browser-locked-light.png)
 
 ## Shortcuts
 
-- **Ctrl+N**: Open a new Browser window (when the Browser has focus; registered as **New Browser window** under File).
+- **Ctrl+N**: Open a new Browser window (when the Browser has focus; registered as **New Browser window** under Tools > Browser).
 - **Ctrl+Shift+N**: Open a new private window (registered as **New private window** under File).
-- **Ctrl+H**: Open or close the browsing history panel (registered as **Browser history** under Tools).
+- **Ctrl+H**: Open or close the History box (registered as **Browser history** under Tools).
+- **Ctrl+Shift+B**: Show or hide the bookmarks bar.
+- **Ctrl+K**, then **Media on this page** or **Browser home page**: open the Media box or go to the homepage.
+- The **Private Browsing** toolbar button (an eye with a line through it) opens a private window, like **Ctrl+Shift+N**.
 - **Enter**: Navigate to the typed address or search query in the address bar.
 - Standard clipboard shortcuts (**Ctrl+C**, **Ctrl+V**, **Ctrl+A**) function in address inputs and editable page fields.
 
@@ -74,11 +105,12 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 - **Popups do not appear**: Popups opened without a recent user click or key press are blocked. Check the blocked popup banner below the toolbar and click **Allow once** or **Always allow <site>**.
 - **Audio continues after switching workspaces**: Navigating away from the Browser tab leaves web pages running in memory. Click **Lock Browser** in the toolbar to destroy page views and stop audio playback instantly.
 - **Window or tab limits reached**: If the app refuses a new tab or window, you have reached the capacity limit (8 windows, 12 tabs per window, or 40 total tabs). Close unneeded tabs or extra windows before opening more.
-- **Bookmarks bar is hidden**: The bookmarks bar only displays when **Show bookmarks bar** is enabled in Settings or the Bookmarks panel, and at least one bookmark has been set to show on the bar.
+- **Bookmarks bar is hidden**: The bar shows when you have at least one bookmark. If you hid it, press **Ctrl+Shift+B** or choose **Show bookmarks bar** in the **⋯** menu.
+- **A media item has no picture**: Some items can't be previewed (streamed or protected video, audio, files the site refuses). They show an icon for their kind; hover it for the reason. You can still download them.
 - **Access lock vs encryption**: Browser lock prevents unauthorized viewing while the app remains open. Saved sign-in cookies and site data are stored in your profile's data folder and are not encrypted by the Browser lock; use your operating system user account protections and app lock policies to secure device storage.
 
 ## Interface levels and evidence
 
 Quick, Standard, and Pro interface levels do not alter the Browser workspace controls. The same toolbar, panels, right-click actions, and window limits apply across all modes.
 
-Screenshots: pending
+Screenshots: real app harness shots at 1440x900 (planning/app/checks/fix-browser-boxes-shot.mjs; the same check also shoots 1366x768), 2026-11-08, refreshed for the side-box layout (3451yi1a).

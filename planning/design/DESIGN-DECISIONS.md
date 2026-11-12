@@ -1,0 +1,254 @@
+# Design decisions log (UX philosophy, owner 2026-11-08)
+
+Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
+
+Format:
+## 2026-11-10 — Login keypad review fixes: "Other profiles", message under the dots, keyboard-only dots ring
+- Task: FIX-UX-login-keypad-iphone-style-review · Lane A · Agent: claude-opus
+- Change: (1) The pad's "Wrong PIN." / other PIN messages sit between the dots and the keypad (line reserved, role="alert"); password forms keep it under Unlock. Shared SecretPad, so the Browser unlock card follows. (2) The focus ring around the PIN dots shows only after Tab (SecretPad `data-kbd-focus`, cleared on pointer press); the always-focused hidden input made `:focus-within` draw it on every pad state. (3) "Choose another profile" → **"Other profiles"** (same action: back to the tiles / picker); "Switch user / Home" unchanged. (4) Keypad hover darkens the disc only (no accent border); ✓ glyph at the digits' size.
+- Why: UIREVIEW-UX-login-keypad-iphone-style (4 medium): look-alike labels for different outcomes, error far from the dots, ring read as a validation outline in Light.
+- Decisions: "Other profiles" chosen over "Back": in the first-unlock case it closes this profile and opens the picker, which "Back" would not describe; both outcomes show the profile tiles.
+- Tier: Flexible (labels, placement). Board says "Sign in a different way" · "Switch user / Home" (that pill still appears when a backup method exists).
+- Evidence: test/a11yKeyboard.test.tsx; harness planning/app/checks/ux-login-keypad.mjs 25/25 (all 7 themes); report planning/reports/FIX-UX-login-keypad-iphone-style-review.md.
+
+## 2026-11-10 — Timeline track purpose groups + collapsible headers
+- Task: UX-timeline-track-groups-collapsible · Lane B · Agent: cursor
+- Change: Music Arrangement tracks are grouped by purpose (Audio, MIDI/Instruments, Drums/Pads, Buses/FX returns, Master, Other); Music section + each group collapse like Preferences categories (chevron · name · count). Collapsed group/section shows a thin summary clip strip. Video timeline band labels use the owner taxonomy (Video, Overlays, Titles/Text, Audio (video sound), Other); Alt+click a video section header expands/collapses all bands. Collapse remembered per project in `mm.trackGroups.*` (view state only).
+- Why: Owner request 2026-11-10 19:37 — tracks should collapse like panels and be separated by purpose.
+- Decisions: (1) Grouping is view-only over `MusicTrack.type` — never rewrites the edit model or project order on disk. (2) On-screen order is purpose-group order; within a group, project order is kept. (3) Reused Preferences toggle look via shared `TrackGroupHeader` + `Button` ghost (not a new control primitive). (4) Video Effects/Adjustment group omitted until a distinct band exists.
+- Tier: Flexible (grouping/labels/collapse). No board.
+- Evidence: test/trackGroups.test.ts; harness ux-track-groups 6/6; report planning/reports/UX-timeline-track-groups-collapsible.md.
+
+## 2026-11-10 — Studio bars: one action order; File "Export video…"; Library first-run switcher (3490z1, U1/U2/L3)
+- Task: FIX-ux-audit-fix-batch (3490a-3490g)-review · Lane A · Agent: claude-opus
+- Change: (U1) every studio bar draws its actions in one shared order `STUDIO_BAR_ACTION_ORDER` = Quick|Advanced, estimate, Export, More, AI (Video Quick, Video Advanced, Music Video, Music). Before: Advanced / Music Video drew the switch after Export. (U2) `file.export` label "Export…" → "Export video…" everywhere (shortLabel "Export video" unchanged; id/shortcut unchanged). (L3) Library first-run: the "Libraries ▾" switcher is centred above the create card.
+- Why: UIREVIEW 3490 U1/U2 (medium): the switch jumped sides when clicked; Music File menu showed "Export…" (video) next to "Export ▸" (mix/MIDI).
+- Decisions: (1) switch before the estimate in every mode (reviewer's manager decision: estimate right before Export, Export last primary). Give-way still moves it into More at narrow widths (Music Video 1366). (2) No context-specific menu labels exist, so the task's safe option was taken: "Export video…" in every studio (matches the bar button).
+- Tier: Flexible (placement, labels). No board change.
+- Evidence: test/headerLayout.test.ts (U1), test/uiReachability.test.ts (U2); harness ux-combined-bar-fit, arch-b2-slice, ux-audit-shots 1366x768; report planning/reports/FIX-ux-audit-fix-batch (3490a-3490g)-review.md.
+
+## 2026-11-10 — Home customize: drag, hide tray, background, bookmark tiles
+- Task: UX-home-customize-drag-hide-background · Lane B · Agent: cursor
+- Change: Customize mode gains HTML5 drag reorder for sections and Create/Tools tiles, Ctrl+Arrow keyboard move, one-step Undo, per-box Hide + Hidden tray, Reset Home layout, custom background (From computer / From library folder picker → sealed `thumbs/home-bg-*` via sealThumbnail), and a Bookmarks section with tiles added from Customize → Add → From bookmarks (Remove from Home keeps the browser bookmark).
+- Why: Owner request 2026-11-10 15:02 / 15:14.
+- Decisions: (1) Layout stays in `mm.homeLayout.<profile>` (extended schema) like favourites — not migrated into UiPrefs this pass. (2) Bookmarks section defaults hidden until the user adds a tile or shows it. (3) Box moves stay within Create/Tools (cross-section moves not useful for fixed catalogues). (4) Favicon letter chip for now; sealed favicon fetch + Browser star/context “Add to Home” queued outside Home Owns. (5) Library background = file picker defaulting to libraryDir (not a full Library browser).
+- Tier: Flexible (placement/grouping) + owner feature request. No board.
+- Evidence: test/homeLayout.test.ts, homeCustomizeDragHide.test.ts; report planning/reports/UX-home-customize-drag-hide-background.md.
+
+## 2026-11-10 — Login: keypad after a profile click, phone-style round keypad, pill buttons
+- Task: UX-login-keypad-iphone-style · Lane A · Agent: claude-opus
+- Change: Launch picker = tiles only + a "Sign in with username and password" pill (opens the existing username form; nothing about hidden profiles is shown). The unlock screen after a profile click shows the profile's avatar + name, PIN dots and an equal-circle 3×4 keypad on the login background (no card), keys semi-opaque (text colour at 14 %, press 38 %), phone letters under digits; "Sign in a different way", "Choose another profile" and "Switch user / Home" are pill `<Button>`s. An in-session lock opens on the tiles; the keypad appears after the own tile. A wrong PIN shakes the dots (not the whole pad). Picker window 820×620 (was 480 high, which hid the username link) and its page scrolls.
+- Why: Owner request 2026-11-10 17:21.
+- Decisions: (1) Keys tinted from `--text` so one rule works in Mirage, Light and every theme; high contrast gets a solid text-colour border. (2) The keypad style is shared (SecretPad): the Browser's unlock card gets the same round keys. (3) No username/password button on the in-session lock (needs a new picker-launch IPC); reached via Switch user / Home or Sign out → picker. (4) Picker "button" stays an `<a>` styled as a pill: the picker page has no script by design, navigation is the action. (5) Compact inline brand lockup on the keypad stage so 1366×768 fits.
+- Tier: Flexible (layout/styling) + owner request; PIN keypad kept (owner rule 2026-11-08 14:44).
+- Evidence: planning/mockups/login-keypad/*.png; planning/app/shots/ux-login-keypad-*.png; test/a11yKeyboard.test.tsx, test/loginPickerButton.test.ts; report planning/reports/UX-login-keypad-iphone-style.md.
+
+## 2026-11-10 — Home project-card previews + Remove from Home
+- Task: UX-home-project-card-previews · Lane B · Agent: cursor
+- Change: Home cards resolve a side-cache preview by studio kind (Music: workspace still + short audio; Video: set cover else stable random clip frame; Music Video: still + low-res proxy). Hover play (~700 ms, Preferences → Home) for Music/Music Video only; locked projects stay plain black. Right-click / ⋯ → Remove from Home (confirm; hide list per profile); Customize → Projects → Add → From library / From computer.
+- Why: Owner request 2026-11-10 14:57 / 15:00.
+- Decisions: (1) Hide/pin lists in localStorage (`mm.homeHidden.` / `mm.homePinned.`) like favourites — not in the project file. (2) Music still captured via main-window `capturePage` on save while in Music (best-effort; keeps prior still otherwise) — true offscreen BrowserWindow deferred. (3) Music audio preview from first non-protected audio media (~15 s AAC); chorus/loudest detection deferred. (4) Music Video proxy = first video clip scaled 15 s (not a full timeline render). (5) Password-protected: still via `.pcover` while unlocked; no plaintext play file.
+- Tier: Flexible (placement/grouping) + owner feature request. No board.
+- Evidence: test/projectPreview.test.ts, homeProjects.test.ts, homeHoverPreview.test.ts, hubRecentActions.test.ts, homeProjectsPerf.test.ts; report planning/reports/UX-home-project-card-previews.md.
+
+## 2026-11-10 — Account menu on username/avatar (Home + studio bars)
+- Task: UX-username-account-menu · Lane B · Agent: cursor
+- Change: The Home/studio avatar chip opens a shared `AccountMenu` (Preferences, Security, Save and exit, Switch profile). Items call existing commands (`prefs.open`, `security.open`, `account.saveAndExit` = dirty guard + `window.close`, `security.lockNow`). Locked click → lock/login; guest disables Security with a tooltip. Avatar + name header in the menu. No profile list in the menu (hidden profiles stay out).
+- Why: Owner 2026-11-10 14:52 — click username for Preferences / Security / Save and exit / Switch profile.
+- Tier: Flexible (placement/grouping). No board; no owner approval needed.
+- Evidence: test/uxUsernameAccountMenu.test.ts; harness planning/app/checks/ux-username-account-menu.mjs; shots ux-account-menu-mirage/light-1440x900.png; report planning/reports/UX-username-account-menu.md.
+
+## 2026-11-10 — Preferences: collapsible categories + label-left / switch-right rows
+- Task: UX-preferences-cleanup-collapsible-switch-alignment · Lane B · Agent: cursor
+- Change: Shared `PrefsBooleanRow` (CSS `prefs-bool-row`) puts label (+ optional hint) left and the design-system `Switch` right-aligned. Accessibility UI-scale flags move from Checkbox to that row. Each Preferences category is a collapsible header (chevron + title + one-line summary) with `aria-expanded` / `aria-controls`; open/closed remembered in `mm.prefsSection.<id>` (localStorage-safe). First visit: Appearance + Accessibility open (theme + UI-scale surface); others collapsed. Search expands matching categories. Visible assistant title/label: “Online AI (optional)” / “Use online AI” (keys unchanged). Finish-table `hideLabel` switches stay cell-only.
+- Why: Owner 2026-11-10 14:47–14:48 — switches were on the wrong side; Preferences needed cleanup and collapsible categories.
+- Tier: Flexible (placement/grouping). No board; no owner approval needed.
+- localStorage: `mm.prefsSection.<id>` = `'1'`/`'0'` — Manager: add to `docs/ARCHITECTURE-UI.md` catalogue (not in lane B Owns).
+- Evidence: test/uxPreferencesCleanup.test.ts; report planning/reports/UX-preferences-cleanup.md.
+
+## 2026-11-10 — Edit master (MOV) display name (was “ProRes”)
+- Task: LEGAL-rename-prores-and-vendor-tag · Lane B
+- Change: User-facing export/split/help strings use **Edit master (MOV)**; quality profiles Light/Standard/High (maps LT/422/HQ). Internal ids `mov-prores` / `prores` unchanged. Encoder args omit `-vendor apl0`.
+- Why: Owner 2026-11-09 13:39/13:44 — Apple trademark; display-name only; keep technical identity in inspection/diagnostics/legal docs.
+- Verified (ffprobe, vendor ffmpeg): profiles 1–3 → apcs/apcn/apch, yuv422p10le, 10-bit, no alpha; `-vendor apl0` embeds `apl0` in frame headers; omit → FFMP, no apl0 bytes.
+- Tier: Protected brand/trademark decision (owner). Evidence: test/editMasterRename.test.ts, editMasterEncodeSmoke.test.ts, harness shot legal-edit-master-export-picker.png.
+
+## 2026-11-10 Music — transport buttons run registry commands (audit F15, step 2 partial)
+- Change: new commands `music.toStart`, `music.record`, `music.loopIn`, `music.loopOut` (no default keys: shortcuts are G4). `music/TransportBar.tsx` binds them while mounted and its Back to start / Record / Loop in / Loop out buttons call `runCommand`. They appear in Ctrl K.
+- Not done: track Mute/Solo/Arm, Add group/return, Library/Browser actions, step 3 (render buttons from registry labels/enabled state); Browser "Ctrl+N" text left as is, because BrowserView.tsx:815 really does open a new Browser window on Ctrl+N while the Browser has focus (text is correct in that context).
+- Tier: Primary (Back to start, Record), Secondary (Loop in/out). Flexible tier, no owner approval.
+
+## 2026-11-10 Video — Preview tools and zoom/capture cluster off the picture (audit F17)
+- Change: in Advanced, T+ / Add panel / Draw panel and the zoom, 1:1, capture, save, focus and full-screen cluster now share one header row above the picture (the cluster right-aligned) instead of floating over it. Same components and registry commands; only placement changed.
+- Why: contextual bars must not cover the work (REF P7). Costs one row of height; the picture is measured with the row (toolsInFlow is always true).
+- Tier: Primary (always visible). Flexible tier, no owner approval.
+- Known: at 1366x768 the Preview region is short, so the picture is small (142x80, Fit 7%); that comes from the region height, not this change. Candidate for the visual polish backlog.
+
+## 2026-11-10 Music — MIDI editor collapsed for audio-only songs; Mix strips share width (F11 + F22)
+- Task: UX-music-edit-layout-density · Commit: this task's commit
+- Flexible choice (F11): the lower MIDI Editor tab stays collapsed to its tab row while the song has no MIDI/drum track, until the user opens it (tab click, Expand, double-click clip, Alt+L). Saved height and tab are kept. `lowerAutoCollapsed` in shared/music/lowerPanel.
+- Flexible choice (F22): on the Mix page strips grow from 92px to 160px to share the free width; master stays at the right edge (CSS only).
+- Why better: laptops get the arrangement back; big screens use the width (REF P5).
+- Tier: Flexible (UX audit F11 + F22)
+- Evidence: test/lowerPanel.test.ts. Harness shots at 1366/1920 not taken (not run in this session); UIREVIEW should shoot them.
+
+## 2026-11-10 Preferences + timeline — one Theme control; shared panel row names (F21 + F23)
+- Task: UX-prefs-theme-and-panel-names · Commit: 0172dc2f
+- Flexible choice (F21): keep theme tiles as the only Theme control (drop the duplicate Theme dropdown); Accessibility booleans use shared `Checkbox` beside each label; Preferences search placeholder shortened to "Search settings".
+- Flexible choice (F23): role names were intentional for Music Video (Main / B-roll / B-roll N). Promoted them into `timelinePanelLabel` in `montage/panelName` and use that for Video and Music Video timeline rows so the same project shows the same labels. Inspector/menus keep `panelLabel` ("Panel N").
+- Why better: no duplicate Theme controls (NN/g #8); checkbox next to its words; full placeholder at laptop width; one timeline naming source (NN/g #4).
+- Tier: Flexible (UX audit F21 + F23)
+- Evidence: test/uxPrefsThemeAndPanelNames.test.ts + panelName; harness ux-prefs-theme-and-panel-names.mjs shots.
+
+## 2026-11-10 Home — hide Templates placeholder until built (audit F18)
+- Task: UX-home-templates-placeholder · Commit: ce09cb28
+- Flexible choice: remove the Home sidebar "Templates: Project templates are not built yet (planned)" card until project templates exist. Keep Jobs / What's new / Library. Create row remains the way to start a project. Roadmap still tracks templates.
+- Why better: honest UI (NN/g #1); no dead placeholder that advertises an unbuilt feature.
+- Tier: Flexible (UX audit F18)
+- Evidence: test/uxHomeTemplatesPlaceholder.test.ts; harness ux-home-templates-placeholder.mjs shots.
+
+## 2026-11-10 Library — first-run create vs remembered missing (audit F13)
+- Task: UX-library-first-run-state · Commit: 0162612a
+- Flexible choice: `rootMissing` only when settings remember a Library folder that is gone; first-run default path with no Library yet is create-only (no “not found / reconnect”). Shared `libraryNonePhase` selects the NoLibrary copy. Closed-all placeholder stays create-only.
+- Why better: honest UI (NN/g #1); new users are not told a drive is missing before they ever created a Library.
+- Tier: Flexible (UX audit F13)
+- Evidence: test/uxLibraryFirstRunState.test.ts; harness ux-library-first-run-state.mjs shots.
+
+## 2026-11-10 Editing — Undo/Redo on studio bars only (audit F9)
+- Task: UX-undo-in-studio-bars · Commit: e3426f50
+- Flexible choice: show registry Undo/Redo next to the project name on Video (Quick + Advanced), Music and Music Video bars; remove from Library / Browser / Jobs / Split / Convert page bars. Menu + Ctrl+Z/Y stay everywhere.
+- Why better: Undo is visible where people edit (NN/g #3/#7); page bars no longer offer project undo while looking at a different page.
+- Tier: Flexible (UX audit F9)
+- Evidence: test/uxUndoInStudioBars.test.ts + headerLayout; harness ux-undo-in-studio-bars.mjs shots.
+
+## 2026-11-10 Commands — music studio-scoped needs (audit F8)
+- Task: UX-music-commands-studio-scope · Commit: 2dca772f
+- Flexible choice: keep `music-studio` as flag-only for navigation (`studio.music` / `studio.combined` / `file.newMusic`); add `studio:music+combined` for music editing + Mix as WAV so Video Ctrl K / menus no longer offer Clip gain / Pan law / Mix as audio; add `studio:not-music` so Music View loses Montage and Media drops Import files/folder/from Library in favour of Add audio… + Import MIDI….
+- Why better: commands match the studio that owns them (NN/g #4); no dead music edits in Video; Music Media is music-first.
+- Tier: Flexible (UX audit F8)
+- Evidence: test/uiReachability.test.ts F8; harness ux-music-commands-studio-scope.mjs shots.
+
+## 2026-11-10 Music — Add audio visible + Edit Music clip / Arrangement (audit F6+F7)
+- Task: UX-music-add-audio-visible · Commit: see report
+- Flexible choice: empty-song paragraph → primary “Add audio…” + “?” popover (help-text rule); empty audio lanes get the same button; audio track headers get a ⋯ with Add audio… (all via `runCommand('music.addAudio')`). Media menu gains Add audio… (video imports stay until F8 studio-scopes Media). Edit gets “Music clip” (not a second “Clip”) + “Arrangement” holding existing music.* commands so video Clip stays unambiguous until UX-music-commands-studio-scope.
+- We did not: change shortcuts (G4), rename video Clip, or hide video Media items in Music (that is F8 / 3490e).
+- Evidence: test/uxMusicAddAudioVisible.test.ts + commands.test.ts; harness ux-music-add-audio-visible.mjs shots.
+
+## YYYY-MM-DD <studio/area> — <short title>
+- Task: <queue id> · Commit: <hash>
+- Board said: <...>
+- We did: <...>
+- Why better: <usability reason; cite REFERENCE-PATTERNS Pn / NN/g heuristic if relevant>
+- Tier: Flexible
+- Evidence: <shot paths read, interaction test, click count before/after>
+
+## 2026-11-10 Video / Music Video — one edit toolbar (audit F5)
+- Task: UX-one-edit-toolbar · Commit: 991e1e89
+- Board said: toolbars are views of one action list (REAPER-style); edit tools belong where editing happens.
+- We did: removed the Preview-header Edit tools strip (Split/Blade/Remove/Ripple). Kept Focus in the Preview view cluster. Timeline toolbar is the single edit group (Split, Blade all, Blade, Duplicate, Remove, Ripple) via `commandId` → `runCommand`; `timeline.split` uses `trySplitSelectedMusicAt` so music selection splits music.
+- Why better: no duplicate Split/Blade/Remove implementations; one place to edit; registry labels/keys.
+- Tier: Flexible (UX audit F5)
+
+## 2026-11-10 Labels — shortLabel + settled names (F10/F14/F16/F19/F20)
+- Task: UX-labels-shortlabel (3492e) · Commit: see planning/reports/UX-labels-shortlabel.md
+- Board said: Music page tab "Edit"; Music bar Search Ctrl K; Video Quick without studio tabs below 1440; timeline "Click, Ctrl+click…" inline; Preferences "Montage workspace"; mixed Split/Jobs/Player names.
+- We did: optional `CommandDef.shortLabel` with pills/tabs/toolbars using `shortLabel ?? label`; settled destination names Split / Trim, Jobs, Media Player; Music tab "Editor"; dropped Music studio-bar Search (top-bar Ctrl K only); Quick studio tabs at ≥700 px like Advanced; timeline selection help behind "?"; Preferences/setup "Open Video Studio in". Inventory "labels differ" 86→59 (intended shortLabels excluded).
+- Why better: one name per destination (NN/g #4); no duplicate Search (NN/g #8); help-text rule; Quick matches Advanced navigation (NN/g #4).
+- Tier: Flexible (UX audit F10/F14/F16/F19/F20)
+- Evidence: planning/app/shots/ux-labels-*.png (Read); harness ux-labels-shortlabel.mjs ALL PASS; unit tests uxLabelsShortlabel + pageDestinations.
+
+## 2026-11-10 Studio bars — one Export, Music Video fits at 1366 (F2+F3)
+- Task: UX-combined-bar-fit-one-export (3490a) · Commit: see planning/reports/UX-combined-bar-fit-one-export.md
+- Board said: VideoEditorV3 / MainV3 show Edit|Export page tabs plus (on Music Video) a pink Export video; transport and counters in the Music Video bar.
+- We did: removed the duplicate Edit|Export page tabs (F10: Edit only meant "you are here"); one primary export per studio bar via the registry — "Export video" (`file.export`) on Video Quick/Advanced and Music Video, "Export mix" (`music.exportWav`) on Music; `studioBarLayout` in headerLayout sizes the combined transport (timecode yields, then Play+Stop) so AI and the full Export label stay on-screen at 1366×768; Quick|Advanced may sit in More when the transport is present.
+- Why better: one primary export in every studio (REF P2); laptop Music Video bar no longer clips Export/AI (taskbar-safe / NN/g #8); no second Export control for the same action (NN/g #4).
+- Tier: Flexible (UX audit F2/F3)
+- Evidence: planning/app/shots/ux-combined-bar-fit-musicvideo-{mirage,light,hc}-1366.png (and video/music); harness ux-combined-bar-fit.mjs ALL PASS; headerLayout tests 12/12.
+
+## 2026-11-09 Studio tabs: none active on a page; Music Video Studio shows them; pill dot in studio colour
+- Task: FIX-UX-one-page-selector-review (UIREVIEW D1, D2, D4) · Commit: see planning/reports/FIX-UX-one-page-selector-review.md
+- Board said: MainV3/VideoEditorV3 show Video | Music | Music Video (board: "Combined") tabs with the current studio active in every studio; the pill dot is the studio colour.
+- We did: (D1) on a page bar (Library, Browser, Split, Convert, Jobs) no tab is checked (no `active`, aria-checked=false); the open project's studio keeps the roving tab stop and a small accent dot (`project-studio`), title "(studio of the open project)". Clicking a tab still opens that studio. (D2) Music Video Studio shows the same three tabs, Music Video checked, under the Video width rules: Advanced bar from 700 px, Quick bar from 1440 px (Quick at 1366 has no tabs, same as Video Quick; measured: Advanced 1366x768 and 1440x900, mirage + light, 0 clipped bar elements). (D4) the pill dot uses existing tokens via `pillDotColour`: Video `--track-5` (blue), Music `--mirage-pink`, Music Video `--mirage-violet`, pages `--muted`, Browser `--ok`. Logic lives in `studioTabStates`/`pillDotColour` (src/shared/pageDestinations.ts).
+- Why better: the pill and the tabs give one answer to "where am I" (NN/g #1); all three studios behave the same (NN/g #4).
+- Tier: Flexible (reviewer decision in the task's Manager decisions)
+- Evidence: planning/app/shots/ops-library-mirage-1440x900.png, ops-musicvideo-advanced-mirage-1440x900.png, ops-musicvideo-advanced-light-1366x768.png; harness 124/124.
+
+## 2026-11-08 All studio bars — ONE page selector, the left pill
+- Task: UX-one-page-selector-left · Commit: see planning/reports/UX-one-page-selector-left.md
+- Board said: studio boards (MainV3, VideoEditorV3) show a "● <Studio> ▾" pill at the left; BrowserV3/Library boards show a page title. The app had added a second, centred "<Page> ▾" page menu on Library/Browser/Split/Convert/Jobs and Video Quick (owner 2026-11-08 23:09: duplicate selector).
+- We did: the centred page menu is removed; the centre shows only the project name + save status. Every studio bar except Home starts with one pill (`pagePill` in Header.tsx): "● Video studio ▾" / "● Music studio ▾" / "● Music Video studio ▾" on studios, "● Library ▾", "● Browser ▾", "● Player ▾" etc. on pages. Its menu: the three studios, a separator, then the seven pages of the shared list `src/shared/pageDestinations.ts` (Home, Library, Player, Browser, Split, Convert, Jobs), which Home's tab row now also reads; each item runs its registry command (studio.*, file.home, workspace.*, player.open), so Ctrl K lists the same destinations. The Video | Music | Music Video tabs stay beside the pill where they were, except Video Quick below 1440 px wide, where they give way (measured: the AI button was clipped by ~20 px at 1366x768); the pill lists the studios there. ~~Music Video Studio keeps no tabs (as before).~~ Superseded by the entry below. Home keeps its own tab row, no pill. The pill's aria-label starts "Page: <name>" (screen readers, and the qa:ui harness finds it by that name).
+- Why better: one control for one job, always in one place (NN/g #4 consistency; UX philosophy duplication rule); the current page or studio is named at the left (NN/g #1).
+- Tier: Flexible (owner decision 2026-11-08 23:09)
+- Evidence: test/pageDestinations.test.ts; planning/app/checks/ux-one-page-selector-shots.mjs 92/92 at 1366x768 + 1440x900, mirage + light; shots planning/app/shots/ops-*.png (read).
+
+## 2026-11-08 Browser — open-box state on the toolbar, one homepage button style, small lows
+- Task: 3451yi1b1a FIX-browser-boxes-review3 · Commit: see report
+- Board said: BrowserV3 right panel marks the active panel tab; card buttons share one bordered style.
+- We did: (M2) the toolbar button of the open box is pressed: Bookmarks/History via a new opt-in shared Toolbar `pressedLook` (ui.css: selected-token background + accent border, Highlight outline in forced colours); the pink Media button keeps its fill and gets accent-2 + an inset ring; the ⋯ button (it opens Browser settings) gets the same selected tokens through a new optional `pressed` prop on the shared Menu (aria-pressed). Tooltips of an open box button end in "open. Click again to close it". Opt-in, not global, so no other studio toolbar (Video timeline density/snap, Player queue) changes look in this task. (M1) Settings homepage: field + "Save" + one "Use…" menu (Use current page / Use Google / Use blank page, none removed), both bordered secondary; the card gets a "Homepage" heading and the field is labelled "Homepage address" (L4). (L1) tab × is a 20 px muted glyph button. (L2) side-box media pictures use object-fit cover in their 40 px square (contain elsewhere, e.g. dialogs, keeps the earlier "shown whole" rule). (L3) Media "Select all"/"Clear" are bordered secondary buttons. (L5) "Delete all bookmarks" is danger-styled from the start; the click-again confirm stays. (L7) every box header is 32 px; the "Clear history…" header button is a compact secondary button. L6 (Private eye-slash glyph): kept, the tooltip names it and the toggle shows pressed while private; a mask glyph would need a new icon family decision. L8 (locked card title alignment): unchanged in this task (optional low; the card reuses the shared lock-card/SecretPad layout, and a Browser-only alignment would fork it).
+- Why better: system status visible (NN/g #1): which box is open and that the button closes it; one visual weight per action group; destructive action recognisable.
+- Tier: Flexible
+- Evidence: test/browserBoxes.test.tsx (aria-pressed only on the open box button, presets still call useCurrent/prefs); shots in planning/reports/FIX-browser-boxes-review3.md.
+
+## 2026-11-08 Browser — side boxes: card rows, rare actions behind menus/tips
+- Task: 3451yi1a FIX-FIX-browser-bar-panels-lock-previews-review · Commit: d9d6cb4a
+- Board said: BrowserV3 right panel (~324 px) with rounded bordered cards 12 px inside the edge; no History/Settings box on the board.
+- We did: one side-box CSS block for Media/Bookmarks/History/Settings (12 px inset, stable scrollbar gutter, card rows, panel 324 px). Media: filters as one SegmentedControl + Scan again icon button; "Hide small images" (detail in tooltip); selection row only when items can be picked, bulk Download N / Extract & Convert… only when something is ticked (so no disabled primary block, review #12); row Download and Open as icon buttons (title gets the width); "Where the files go, range…" summary renamed "Download options". History: card rows (title; site · time; bin icon); the 4 Clear ranges moved into one "Clear history…" menu in the header with a confirm card (ranges and Security copy unchanged). Settings: single-column card groups; popups, custom search and media-extraction explanations behind "i" tips; Security link is a button. Bookmarks: list first; "New folder" icon reveals the name field; right-click hint behind "i"; edit/delete icons; duplicate "Show bookmarks bar" checkbox removed (kept in Settings, ⋯ menu, Ctrl+Shift+B, Tools menu).
+- Why better: primary content first, rare/destructive actions one step away (priority tiers); no truncated values; owner help-text rule.
+- Tier: Flexible
+- Evidence: planning/app/shots/fix-browser-{media,media-selected,bookmarks,history,settings}-mirage{,-1366}.png; harness measures 13 px inset, 8 px clear of the scrollbar, one filter row, one-line titles, all Settings values fit at 1440 and 1366.
+
+## 2026-11-08 Browser — Lock Browser vs app Lock
+- Task: 3451yi1a · Commit: d9d6cb4a
+- Board said: n/a (owner: visible Lock button in the Browser toolbar).
+- We did: the Browser toolbar lock uses its own glyph (page frame + padlock) and shows the text "Lock Browser" at windows ≥1400 px wide; tooltip "Lock Browser: hides the Browser pages until you enter your PIN or password (the app stays open)". The menu-row "Lock" (app lock, Ctrl+L) is unchanged. Private gets an icon (eye with stroke) + tooltip with Ctrl+Shift+N. Star is a plain glyph, yellow/filled when set.
+- Why better: same glyph for two scopes was confusing (review U1); icon-only toolbar now consistent (U4).
+- Tier: Flexible
+- Evidence: harness `locks` step (glyph paths differ; label shown at 1440, hidden at 1366), fix-browser-media-mirage.png / -1366.png.
+
+## 2026-11-08 Music — one output meter (status-bar "Output" meter removed)
+- Task: 3451yg1a FIX-UX-music-docked-mixer-and-meter-strip-review · Commit: see report
+- Board said: MainV3 has one output meter strip under the transport; the status bar shows only text.
+- We did: removed the status-bar "Output" level meter in the Music studio; the transport meter strip (12 bars + held peak dB) is the one output meter. The same output level stays in Audio setup (Output meter) and on the Master strip meter.
+- Why better: two meters showing the same signal on one screen compete for attention (NN/g: aesthetic and minimalist design); nothing is lost.
+- Tier: Flexible
+- Evidence: planning/reports/fidelity/music-arrange-mirage-1440x900.png; ux-music-mix-shot "one output meter on screen".
+
+## 2026-11-08 Music — playhead scrub track shares the meter row
+- Task: 3451yg1a · Commit: see report
+- Board said: one compact meter row under the transport, no extra bar.
+- We did: the transport's playhead scrub control (click/drag/keyboard seek, loop range) is now a slim line in the meter row, to the right of the meter, instead of its own full-width bordered box.
+- Why better: no empty-looking full-width box; the control keeps working and keeps its keyboard access.
+- Tier: Flexible
+- Evidence: music-arrange-*.png; ux-music-mix-shot "meter strip and scrub track are one compact row".
+
+## 2026-11-08 Music — faders fill the mixer panel; "fader height" is now the minimum
+- Task: 3451yg1a · Commit: see report
+- Board said: MainV3 docked faders reach the bottom of the dock; MixerV2 faders fill the view.
+- We did: in the docked mixer and the Mix view the fader + meter row grows to fill the panel height. The ⋯ menu "fader height" control (−, slider, +) keeps working and sets the smallest fader height (default 90 px = the minimum token); below it the panel scrolls instead of shrinking faders. The old "+70 px in the Mix view" rule is gone (filling replaces it).
+- Why better: no unused space under short faders, and M/S + routing stay on screen at 1366x768.
+- Tier: Flexible
+- Evidence: music-arrange/mix shots at 1440x900 and 1366x768; ux-music-mix-shot checks.
+
+## 2026-11-08 Music — insert-effects limitation notice is a dismissable banner
+- Task: 3451yg1a · Commit: see report
+- Board said: no raw sentences in the working UI; notices are shared banners.
+- We did: same condition and text, shown with the new shared `Notice` (warning icon, tinted, padded, ✕). ✕ hides it for this app session (session storage, keyed by the text, so a different limitation shows again). Mix render still refuses on its own.
+- Why better: readable, clearly a notice, and out of the way once read.
+- Tier: Flexible
+- Evidence: music-arrange-*.png; ux-music-mix-shot "insert notice uses the shared Notice".
+
+## 2026-11-09 Video bar — estimate chip is Primary, tools give way to More first
+- Task: FIX-video-bar-narrow-estimate-and-overflow · Commit: see report
+- Board said: estimate chip before Export in every studio bar (owner 2026-11-08 14:53); More ▾ as in the Music bar.
+- We did: row-2 give-way order is Quick/Advanced switch, then narrower tabs, then AI, and the estimate only below 1024 px; Quick bar chip uses the short form under 1440 px; the overflow is "More ▾" placed before AI and lists only what no longer fits (the Advanced bar no longer repeats "Export estimate…").
+- Why better: export cost stays visible at small windows; no duplicated controls.
+- Tier: Flexible
+- Evidence: fix-video-bar-*-{1024x768,1280x800,1366x768}.png; check fix-video-bar-narrow.mjs.
+
+## 2026-11-10 One transport per studio (audit F4)
+- Task: UX-one-transport-per-studio · Commit: see report
+- Board said: transport in the studio bar / Preview (single transport, Ableton/Pro Tools reference in the audit).
+- We did: new `hideTransport` prop on TimelineView; App passes it for the Advanced timeline (Video and Music Video) whenever the Preview is docked. The detached timeline window (ViewApp) and a timeline in the main window while Preview is popped out keep the toolbar transport, so a visible transport always exists.
+- Why better: no duplicate Play on one screen; shortcuts and registry commands unchanged.
+- Tier: Flexible
+- Evidence: typecheck + transportBarClass test only; harness DOM check not run (see report).

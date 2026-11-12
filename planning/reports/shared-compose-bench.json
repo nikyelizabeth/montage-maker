@@ -1,0 +1,43 @@
+{
+  "seconds": 10,
+  "fps": 30,
+  "size": "1920x1080",
+  "panels": 16,
+  "threads": 16,
+  "cpus": 20,
+  "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+  "freeMemMB": 8262,
+  "rounds": 2,
+  "at": "2026-11-11T15:06:49.127Z",
+  "rows": {
+    "separate_4": {
+      "ms": 5908,
+      "cpuS": 44.32,
+      "maxRssMB": 1108,
+      "runsMs": [
+        5738,
+        5908
+      ]
+    },
+    "shared_4": {
+      "ms": 3855,
+      "cpuS": 31.45,
+      "maxRssMB": 1694,
+      "out": "",
+      "runsMs": [
+        3855,
+        3827
+      ]
+    }
+  },
+  "exact": {
+    "main": true,
+    "720p": true,
+    "vertical-9x16": true,
+    "360p": true
+  },
+  "guardMB": {
+    "one": 1110,
+    "four": 2205
+  }
+}

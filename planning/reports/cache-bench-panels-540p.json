@@ -1,0 +1,420 @@
+{
+  "meta": {
+    "generated": "2026-11-11T13:28:52.230Z",
+    "part": "panels",
+    "size": "960x540",
+    "fps": 30,
+    "seconds": 4,
+    "frames": 120,
+    "noise": 6,
+    "ffmpeg": "vendor\\ffmpeg\\ffmpeg.exe",
+    "node": "v24.17.0",
+    "zstd": true,
+    "crc32": true,
+    "cpu": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz",
+    "threads": 20,
+    "ramGB": 32
+  },
+  "results": [
+    {
+      "label": "H.264 proxy (current: veryfast fastdecode crf26 g12 420)",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 1046.7,
+      "medianStreamFps": 1078.87,
+      "aggregateFps": 3781,
+      "realtime": true,
+      "diskMBps": 1
+    },
+    {
+      "label": "H.264 proxy (current: veryfast fastdecode crf26 g12 420)",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 408.5,
+      "medianStreamFps": 420.12,
+      "aggregateFps": 3399,
+      "realtime": true,
+      "diskMBps": 1
+    },
+    {
+      "label": "H.264 proxy (current: veryfast fastdecode crf26 g12 420)",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 227.2,
+      "medianStreamFps": 242.23,
+      "aggregateFps": 3248,
+      "realtime": true,
+      "diskMBps": 3
+    },
+    {
+      "label": "H.264 proxy (current: veryfast fastdecode crf26 g12 420)",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 158.6,
+      "medianStreamFps": 182.25,
+      "aggregateFps": 3418,
+      "realtime": true,
+      "diskMBps": 4
+    },
+    {
+      "label": "VP9 alpha proxy (current: realtime crf30 g12 yuva420p)",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 283.9,
+      "medianStreamFps": 290.81,
+      "aggregateFps": 1134,
+      "realtime": true,
+      "diskMBps": 4
+    },
+    {
+      "label": "VP9 alpha proxy (current: realtime crf30 g12 yuva420p)",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 227.3,
+      "medianStreamFps": 233.18,
+      "aggregateFps": 1972,
+      "realtime": true,
+      "diskMBps": 8
+    },
+    {
+      "label": "VP9 alpha proxy (current: realtime crf30 g12 yuva420p)",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 193.2,
+      "medianStreamFps": 196.78,
+      "aggregateFps": 2836,
+      "realtime": true,
+      "diskMBps": 14
+    },
+    {
+      "label": "VP9 alpha proxy (current: realtime crf30 g12 yuva420p)",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 126.5,
+      "medianStreamFps": 132.01,
+      "aggregateFps": 2847,
+      "realtime": true,
+      "diskMBps": 23
+    },
+    {
+      "label": "H.264 all-intra crf18 fastdecode 420",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 361.1,
+      "medianStreamFps": 365.38,
+      "aggregateFps": 1405,
+      "realtime": true,
+      "diskMBps": 11
+    },
+    {
+      "label": "H.264 all-intra crf18 fastdecode 420",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 300,
+      "medianStreamFps": 309.98,
+      "aggregateFps": 2517,
+      "realtime": true,
+      "diskMBps": 25
+    },
+    {
+      "label": "H.264 all-intra crf18 fastdecode 420",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 229.4,
+      "medianStreamFps": 234.78,
+      "aggregateFps": 3218,
+      "realtime": true,
+      "diskMBps": 44
+    },
+    {
+      "label": "H.264 all-intra crf18 fastdecode 420",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 146.9,
+      "medianStreamFps": 162.89,
+      "aggregateFps": 3242,
+      "realtime": true,
+      "diskMBps": 69
+    },
+    {
+      "label": "MJPEG q3 422 (ffmpeg native jpeg)",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 528,
+      "medianStreamFps": 541.25,
+      "aggregateFps": 2055,
+      "realtime": true,
+      "diskMBps": 11
+    },
+    {
+      "label": "MJPEG q3 422 (ffmpeg native jpeg)",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 412.4,
+      "medianStreamFps": 434.33,
+      "aggregateFps": 3493,
+      "realtime": true,
+      "diskMBps": 25
+    },
+    {
+      "label": "MJPEG q3 422 (ffmpeg native jpeg)",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 317.5,
+      "medianStreamFps": 324.22,
+      "aggregateFps": 4311,
+      "realtime": true,
+      "diskMBps": 44
+    },
+    {
+      "label": "MJPEG q3 422 (ffmpeg native jpeg)",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 225,
+      "medianStreamFps": 236.99,
+      "aggregateFps": 4439,
+      "realtime": true,
+      "diskMBps": 69
+    },
+    {
+      "label": "UT Video 420 8-bit (lossless)",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 508.6,
+      "medianStreamFps": 520.43,
+      "aggregateFps": 1996,
+      "realtime": true,
+      "diskMBps": 51
+    },
+    {
+      "label": "UT Video 420 8-bit (lossless)",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 382.3,
+      "medianStreamFps": 387.11,
+      "aggregateFps": 3127,
+      "realtime": true,
+      "diskMBps": 115
+    },
+    {
+      "label": "UT Video 420 8-bit (lossless)",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 245.1,
+      "medianStreamFps": 264.45,
+      "aggregateFps": 3279,
+      "realtime": true,
+      "diskMBps": 204
+    },
+    {
+      "label": "UT Video 420 8-bit (lossless)",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 139.4,
+      "medianStreamFps": 162.17,
+      "aggregateFps": 3240,
+      "realtime": true,
+      "diskMBps": 318
+    },
+    {
+      "label": "FFV1 v3 420 8-bit slices16 g1 coder1",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 39.8,
+      "medianStreamFps": 39.87,
+      "aggregateFps": 159,
+      "realtime": true,
+      "diskMBps": 48
+    },
+    {
+      "label": "FFV1 v3 420 8-bit slices16 g1 coder1",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 35.5,
+      "medianStreamFps": 36.03,
+      "aggregateFps": 318,
+      "realtime": true,
+      "diskMBps": 107
+    },
+    {
+      "label": "FFV1 v3 420 8-bit slices16 g1 coder1",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 30.7,
+      "medianStreamFps": 31,
+      "aggregateFps": 486,
+      "realtime": true,
+      "diskMBps": 191
+    },
+    {
+      "label": "FFV1 v3 420 8-bit slices16 g1 coder1",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 20.8,
+      "medianStreamFps": 21.41,
+      "aggregateFps": 512,
+      "realtime": false,
+      "diskMBps": 298
+    },
+    {
+      "label": "CineForm cfhd high 422 10-bit",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 144.6,
+      "medianStreamFps": 145.07,
+      "aggregateFps": 571,
+      "realtime": true,
+      "diskMBps": 36
+    },
+    {
+      "label": "CineForm cfhd high 422 10-bit",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 76,
+      "medianStreamFps": 77.19,
+      "aggregateFps": 680,
+      "realtime": true,
+      "diskMBps": 80
+    },
+    {
+      "label": "CineForm cfhd high 422 10-bit",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 42,
+      "medianStreamFps": 43.06,
+      "aggregateFps": 655,
+      "realtime": true,
+      "diskMBps": 143
+    },
+    {
+      "label": "CineForm cfhd high 422 10-bit",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 29.1,
+      "medianStreamFps": 30.23,
+      "aggregateFps": 688,
+      "realtime": false,
+      "diskMBps": 223
+    },
+    {
+      "label": "DNxHR SQ 8-bit 422 (internal only)",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 361.1,
+      "medianStreamFps": 363.04,
+      "aggregateFps": 1402,
+      "realtime": true,
+      "diskMBps": 18
+    },
+    {
+      "label": "DNxHR SQ 8-bit 422 (internal only)",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 318.3,
+      "medianStreamFps": 323.85,
+      "aggregateFps": 2654,
+      "realtime": true,
+      "diskMBps": 41
+    },
+    {
+      "label": "DNxHR SQ 8-bit 422 (internal only)",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 263,
+      "medianStreamFps": 268.48,
+      "aggregateFps": 3672,
+      "realtime": true,
+      "diskMBps": 73
+    },
+    {
+      "label": "DNxHR SQ 8-bit 422 (internal only)",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 171.9,
+      "medianStreamFps": 180.92,
+      "aggregateFps": 3598,
+      "realtime": true,
+      "diskMBps": 114
+    },
+    {
+      "label": "MMFC prototype zstd-1 yuv420p (worker threads)",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 423.7,
+      "medianStreamFps": 437.56,
+      "aggregateFps": 1538,
+      "realtime": true,
+      "diskMBps": 32
+    },
+    {
+      "label": "MMFC prototype zstd-1 yuv420p (worker threads)",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 222.6,
+      "medianStreamFps": 232.71,
+      "aggregateFps": 1732,
+      "realtime": true,
+      "diskMBps": 71
+    },
+    {
+      "label": "MMFC prototype zstd-1 yuv420p (worker threads)",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 123.9,
+      "medianStreamFps": 137.9,
+      "aggregateFps": 1720,
+      "realtime": true,
+      "diskMBps": 127
+    },
+    {
+      "label": "MMFC prototype zstd-1 yuv420p (worker threads)",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 67.3,
+      "medianStreamFps": 88.61,
+      "aggregateFps": 1585,
+      "realtime": true,
+      "diskMBps": 198
+    },
+    {
+      "label": "MMFC prototype zstd-1 rgba (worker threads)",
+      "panels": 4,
+      "ok": true,
+      "minStreamFps": 177.4,
+      "medianStreamFps": 180.75,
+      "aggregateFps": 478,
+      "realtime": true,
+      "diskMBps": 109
+    },
+    {
+      "label": "MMFC prototype zstd-1 rgba (worker threads)",
+      "panels": 9,
+      "ok": true,
+      "minStreamFps": 85.2,
+      "medianStreamFps": 86.94,
+      "aggregateFps": 726,
+      "realtime": true,
+      "diskMBps": 246
+    },
+    {
+      "label": "MMFC prototype zstd-1 rgba (worker threads)",
+      "panels": 16,
+      "ok": true,
+      "minStreamFps": 47.3,
+      "medianStreamFps": 50.58,
+      "aggregateFps": 731,
+      "realtime": true,
+      "diskMBps": 437
+    },
+    {
+      "label": "MMFC prototype zstd-1 rgba (worker threads)",
+      "panels": 25,
+      "ok": true,
+      "minStreamFps": 28.9,
+      "medianStreamFps": 37.6,
+      "aggregateFps": 693,
+      "realtime": false,
+      "diskMBps": 683
+    }
+  ]
+}

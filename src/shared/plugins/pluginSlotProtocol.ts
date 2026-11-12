@@ -1,0 +1,142 @@
+/**
+ * DAW-E3a2 hosted plugin slots in the audio service: protocol 13 requests and the `pluginSlot` event
+ * (docs/spec/2026-11-05-plugin-host-design.md section 14). Pure: no Node or Electron imports. The native service
+ * (native/audio-service/src/Main.cpp) checks the same rules and re-checks the plugin file by handle.
+ */
+import { isValidId } from '../audioGraph'
+
+export const PLUGIN_SLOT_PROTOCOL = 13
+/**
+ * DAW-E3b (protocol 14): slot -1 is the track's hosted INSTRUMENT (MIDI in, stereo out, one handoff block of latency); it is
+ * reached by the track's source (`instrumentPrepare` track `plugin: true`), never by the insert chain. Not on the master.
+ */
+export const INSTRUMENT_SLOT = -1
+export const INSTRUMENT_SLOT_PROTOCOL = 14
+/** Hosted plugin slots per chain the service runs (the project keeps up to 16; the rest pass through). */
+export const MAX_HOSTED_SLOTS = 4
+/** Hosted plugin processes per service. */
+export const MAX_HOSTED_PLUGINS = 16
+export const MASTER_CHAIN = '@master'
+
+export type PluginSlotRequest =
+  | {
+      type: 'pluginSlotAdd'; id: number; track: string; slot: number; path: string; uid: string; trusted: boolean; container: string
+      memoryLimitMb: number; protectedProfile: boolean; size: number; mtimeMs: number; bypass: boolean; mix: number
+    }
+  | { type: 'pluginSlotRemove'; id: number; track: string; slot: number }
+  | { type: 'pluginSlotRemove'; id: number; all: true }
+  | { type: 'pluginSlotSet'; id: number; track: string; slot: number; bypass?: boolean; mix?: number }
+  | { type: 'pluginSlotStatus' | 'pluginSlotUnlock'; id: number }
+  /** Test hooks only: terminates that slot's host (crash injection). */
+  | { type: 'pluginSlotKill'; id: number; track: string; slot: number }
+
+export const PLUGIN_SLOT_FIELDS: Record<PluginSlotRequest['type'], string[]> = {
+  pluginSlotAdd: ['track', 'slot', 'path', 'uid', 'trusted', 'container', 'memoryLimitMb', 'protectedProfile', 'size', 'mtimeMs', 'bypass', 'mix'],
+  pluginSlotRemove: ['track', 'slot', 'all'],
+  pluginSlotSet: ['track', 'slot', 'bypass', 'mix'],
+  pluginSlotStatus: [],
+  pluginSlotUnlock: [],
+  pluginSlotKill: ['track', 'slot'],
+}
+
+const CONTAINER = /^MontageMirage\.[A-Za-z0-9.]{1,50}$/
+const UID = /^[A-Za-z0-9-]{1,64}$/
+const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi
+const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi) && Number.isInteger(v)
+const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
+
+/** Absolute drive path with backslashes only, no quotes/control/wildcard characters, no "." or ".." component, ends in .vst3. */
+export function validPluginPath(p: unknown): p is string {
+  if (typeof p !== 'string' || p.length < 8 || p.length > 1024) return false
+  if (!/^[A-Za-z]:\\/.test(p)) return false
+  if (/[\u0000-\u001f"/*?<>|]/.test(p) || p.indexOf(':', 2) !== -1) return false
+  if (p.slice(3).split('\\').some((s) => s === '' || s === '.' || s === '..')) return false
+  return /\.vst3$/i.test(p)
+}
+
+const validChain = (v: unknown): v is string => v === MASTER_CHAIN || isValidId(v)
+
+/** Request-specific rules (fields already restricted to PLUGIN_SLOT_FIELDS); null = valid. */
+export function validatePluginSlotRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (m['type'] === 'pluginSlotStatus' || m['type'] === 'pluginSlotUnlock') return null
+  if (m['type'] === 'pluginSlotRemove' && m['all'] !== undefined) {
+    return m['all'] === true && m['track'] === undefined && m['slot'] === undefined ? null : bad('bad remove-all')
+  }
+  if (!validChain(m['track'])) return bad('bad track id')
+  if (!whole(m['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
+  if (m['slot'] === INSTRUMENT_SLOT && m['track'] === MASTER_CHAIN) return bad('the master has no instrument')
+  const bypassOk = (required: boolean): boolean => (m['bypass'] === undefined ? !required : typeof m['bypass'] === 'boolean')
+  const mixOk = (required: boolean): boolean => (m['mix'] === undefined ? !required : num(m['mix'], 0, 1))
+  switch (m['type']) {
+    case 'pluginSlotRemove':
+    case 'pluginSlotKill':
+      return null
+    case 'pluginSlotSet':
+      if (!bypassOk(false) || !mixOk(false)) return bad('bad bypass or dry/wet')
+      return m['bypass'] === undefined && m['mix'] === undefined ? bad('nothing to set') : null
+    case 'pluginSlotAdd': {
+      if (!validPluginPath(m['path'])) return bad('bad plugin path')
+      if (typeof m['uid'] !== 'string' || !UID.test(m['uid'])) return bad('bad plugin uid')
+      if (typeof m['trusted'] !== 'boolean' || typeof m['protectedProfile'] !== 'boolean') return bad('bad trust flags')
+      if (typeof m['container'] !== 'string' || (m['trusted'] ? m['container'] !== '' : !CONTAINER.test(m['container']))) return bad('bad container')
+      if (!whole(m['memoryLimitMb'], 64, 8192)) return bad('memory limit out of range')
+      if (!whole(m['size'], 1, 2 ** 40)) return bad('bad plugin size')
+      if (!whole(m['mtimeMs'], 0, 2 ** 50)) return bad('bad plugin mtime')
+      return bypassOk(true) && mixOk(true) ? null : bad('bad bypass or dry/wet')
+    }
+    default:
+      return bad('unknown request type')
+  }
+}
+
+export type PluginSlotState = 'pending' | 'starting' | 'ready' | 'refused' | 'crashed' | 'restarted' | 'unavailable' | 'removed'
+export const PLUGIN_SLOT_STATES: readonly PluginSlotState[] = ['pending', 'starting', 'ready', 'refused', 'crashed', 'restarted', 'unavailable', 'removed']
+/** Fixed reason names the service may send (HostState names + "restart limit"); anything else is refused. */
+export const PLUGIN_SLOT_REASONS = ['load-failed', 'layout-refused', 'bad-region', 'bad-args', 'launch-failed', 'timeout', 'crashed', 'hung', 'stopped', 'restart limit'] as const
+export type PluginSlotReason = (typeof PLUGIN_SLOT_REASONS)[number]
+/**
+ * DAW-E3d: why a host launch failed (reason 'launch-failed' / 'bad-args'), classified by the service from its own error
+ * text into one of these fixed tokens (never a path or Windows message). An unknown token from a newer service = 'other'.
+ */
+export const PLUGIN_SLOT_DETAILS = ['host-hash', 'host-missing', 'sandbox-profile', 'access-denied', 'stage', 'memory', 'other'] as const
+export type PluginSlotDetail = (typeof PLUGIN_SLOT_DETAILS)[number]
+
+/**
+ * `pluginSlot` event / `pluginSlotStatus` entry. `latency` = slot latency in samples (effect: 2 x block + the plugin's own;
+ * instrument slot -1: 1 x block + the plugin's own).
+ */
+export interface PluginSlotEvent {
+  track: string
+  slot: number
+  epoch: number
+  state: PluginSlotState
+  reason?: PluginSlotReason
+  detail?: PluginSlotDetail
+  latency: number
+  crashes: number
+  restarts: number
+  hostLate: number
+  sanitised: number
+  forcedBypass: boolean
+}
+
+const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass'])
+
+/** Strict check of what the service reports (unknown keys, states or reasons refused). */
+export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSlotEvent } | { ok: false; error: string } {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return bad('bad plugin slot event')
+  const o = v as Record<string, unknown>
+  if (Object.keys(o).some((k) => !EVENT_KEYS.has(k))) return bad('unexpected field')
+  if (!validChain(o['track']) || !whole(o['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
+  if (o['slot'] === INSTRUMENT_SLOT && o['track'] === MASTER_CHAIN) return bad('bad slot')
+  if (!whole(o['epoch'], 1, 2 ** 32 - 1)) return bad('bad epoch')
+  if (!PLUGIN_SLOT_STATES.includes(o['state'] as PluginSlotState)) return bad('bad state')
+  if (o['reason'] !== undefined && !(PLUGIN_SLOT_REASONS as readonly string[]).includes(o['reason'] as string)) return bad('bad reason')
+  if (!whole(o['latency'], 0, 2 ** 20)) return bad('bad latency')
+  for (const k of ['crashes', 'restarts', 'hostLate', 'sanitised']) if (!whole(o[k], 0, Number.MAX_SAFE_INTEGER)) return bad(`bad ${k}`)
+  if (typeof o['forcedBypass'] !== 'boolean') return bad('bad bypass flag')
+  if (o['detail'] !== undefined && (typeof o['detail'] !== 'string' || o['detail'].length > 32)) return bad('bad detail')
+  const value = { ...o } as unknown as PluginSlotEvent
+  if (value.detail !== undefined && !(PLUGIN_SLOT_DETAILS as readonly string[]).includes(value.detail)) value.detail = 'other'
+  return { ok: true, value }
+}

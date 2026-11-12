@@ -1,0 +1,420 @@
+{
+  "note": "Ratchet for renderer layer rules (docs/ARCHITECTURE-UI.md). May only shrink: fix code, then run npm run lint:boundaries -- --update-ui-allowlist.",
+  "entries": [
+    {
+      "file": "src/renderer/src/components/AddAccountDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 3
+    },
+    {
+      "file": "src/renderer/src/components/AssistantPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/AudioOriginalsNotice.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 6
+    },
+    {
+      "file": "src/renderer/src/components/AudioPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/BackgroundControls.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 5
+    },
+    {
+      "file": "src/renderer/src/components/BrowserSecurity.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/BrowserView.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 8
+    },
+    {
+      "file": "src/renderer/src/components/ConvertView.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 4
+    },
+    {
+      "file": "src/renderer/src/components/CrashNotice.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/DetachedRail.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/DiagnosticsReportDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/ExportEstimate.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 7
+    },
+    {
+      "file": "src/renderer/src/components/ExportSetup.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 3
+    },
+    {
+      "file": "src/renderer/src/components/HdrSample.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/Header.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/HomePage.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/InstallUpdateFlow.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 3
+    },
+    {
+      "file": "src/renderer/src/components/JobsCleanup.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/JobsPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 20
+    },
+    {
+      "file": "src/renderer/src/components/LayersPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/LayoutPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/LibraryBackup.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 7
+    },
+    {
+      "file": "src/renderer/src/components/LibraryTransfer.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 7
+    },
+    {
+      "file": "src/renderer/src/components/LibraryView.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 43
+    },
+    {
+      "file": "src/renderer/src/components/LockScreen.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 8
+    },
+    {
+      "file": "src/renderer/src/components/MarkersPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/MediaDuplicatesDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 4
+    },
+    {
+      "file": "src/renderer/src/components/MediaLibrary.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 3
+    },
+    {
+      "file": "src/renderer/src/components/MediaPlayer.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 8
+    },
+    {
+      "file": "src/renderer/src/components/ModelDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 5
+    },
+    {
+      "file": "src/renderer/src/components/music/Arrangement.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/music/ArrangementLanes.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/music/AudioDeviceSetup.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 16
+    },
+    {
+      "file": "src/renderer/src/components/music/DerivedAudioActions.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/music/LowerPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 3
+    },
+    {
+      "file": "src/renderer/src/components/music/MidiInputsSetup.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 5
+    },
+    {
+      "file": "src/renderer/src/components/music/MidiOutputsSetup.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 5
+    },
+    {
+      "file": "src/renderer/src/components/music/Mixer.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/music/MusicWorkspace.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 4
+    },
+    {
+      "file": "src/renderer/src/components/music/RecordInputs.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 13
+    },
+    {
+      "file": "src/renderer/src/components/music/RenderMixDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/music/SampleBrowser.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 6
+    },
+    {
+      "file": "src/renderer/src/components/music/SamplerEditor.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 8
+    },
+    {
+      "file": "src/renderer/src/components/music/SampleSlices.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/music/TransportBar.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 8
+    },
+    {
+      "file": "src/renderer/src/components/music/TunerPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 5
+    },
+    {
+      "file": "src/renderer/src/components/music/ZoneLoop.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/NotesPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/OnlineAssistantSettings.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 4
+    },
+    {
+      "file": "src/renderer/src/components/PageMedia.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 3
+    },
+    {
+      "file": "src/renderer/src/components/PanelAddDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/PerformanceDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 9
+    },
+    {
+      "file": "src/renderer/src/components/PerfStrip.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/PlayerCompareSide.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/PlayerDock.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 4
+    },
+    {
+      "file": "src/renderer/src/components/PopOut.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/PreviewPanels.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/PreviewPlayer.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/ProfileManagerDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 17
+    },
+    {
+      "file": "src/renderer/src/components/ProjectProtection.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 6
+    },
+    {
+      "file": "src/renderer/src/components/ProtectionDialogs.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 15
+    },
+    {
+      "file": "src/renderer/src/components/RenderDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 9
+    },
+    {
+      "file": "src/renderer/src/components/RestoreBackupDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/ScriptDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/SectionLock.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/SecurityDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 13
+    },
+    {
+      "file": "src/renderer/src/components/SecurityExtras.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 5
+    },
+    {
+      "file": "src/renderer/src/components/SetupWizard.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/SignOutDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/SmartPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 5
+    },
+    {
+      "file": "src/renderer/src/components/SplitView.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 10
+    },
+    {
+      "file": "src/renderer/src/components/StatusStrip.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/StorageDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 8
+    },
+    {
+      "file": "src/renderer/src/components/TextPanel.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/components/ThumbnailDialog.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 8
+    },
+    {
+      "file": "src/renderer/src/components/TimelineView.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 7
+    },
+    {
+      "file": "src/renderer/src/components/ToolbarEstimate.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/components/UpdateNotice.tsx",
+      "rule": "view calls IPC (window.api) directly; move it into model/services",
+      "count": 9
+    },
+    {
+      "file": "src/renderer/src/navigation/navState.ts",
+      "rule": "model must not import view",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/store/menuItems.ts",
+      "rule": "model must not import view",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/ui/Controls.tsx",
+      "rule": "ui (design system) must import only ui",
+      "count": 2
+    },
+    {
+      "file": "src/renderer/src/ui/Gallery.tsx",
+      "rule": "ui (design system) must import only ui",
+      "count": 1
+    },
+    {
+      "file": "src/renderer/src/ui/Popup.tsx",
+      "rule": "ui (design system) must import only ui",
+      "count": 1
+    }
+  ]
+}

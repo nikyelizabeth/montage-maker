@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyMusicCommand, emptyMusicSection, type MusicCommand, type MusicSection } from '../src/shared/music/model'
-import { FADER_HEIGHT_DEFAULT, FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, clampFaderHeight, setFaderHeight, toggleFolded, DEFAULT_MIXER_VIEW, ancestorsOf, pruneView, showAll, stripHiddenReason, toggleCollapsed, toggleHidden, visibleStripIds } from '../src/shared/mixerView'
+import { FADER_HEIGHT_DEFAULT, FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, clampFaderHeight, setFaderHeight, toggleFolded, DEFAULT_MIXER_VIEW, ancestorsOf, pruneView, showAll, stripHiddenReason, toggleCollapsed, toggleHidden, visibleStripIds, wholeStripsWidth } from '../src/shared/mixerView'
 import { stripArm } from '../src/shared/music/recording'
 import { TRACK_ICONS, trackIconGlyph, parseDbInput, parsePanInput, panLabel } from '../src/shared/musicUi'
 
@@ -75,6 +75,15 @@ test('DAW-UI-polish cp2: fader height is clamped, folding is per strip view stat
   assert.deepEqual(pruneView(v, ['b']).folded, ['b'])
   assert.deepEqual(toggleFolded(v, 'a').folded, ['b'])
   assert.deepEqual(DEFAULT_MIXER_VIEW.folded, [], 'every strip starts expanded')
+})
+
+test('FIX music review H2: the docked mixer shows only whole strips', () => {
+  assert.equal(wholeStripsWidth(400, 60, 4), 380, '6 strips (6*60 + 5*4) fit in 400 px, the 7th would be sliced')
+  assert.equal(wholeStripsWidth(380, 60, 4), 380, 'exact fit')
+  assert.equal(wholeStripsWidth(379, 60, 4), 316, 'one px short drops a whole strip')
+  assert.equal(wholeStripsWidth(10, 60, 4), 60, 'always at least one strip')
+  assert.equal(wholeStripsWidth(-5, 60, 4), 60)
+  assert.equal(wholeStripsWidth(400, 0, 4), 0, 'no strip width yet')
 })
 
 test('cp3: typed values parse exactly and reject text that is not a number', () => {
