@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E3e cp4 (before: 59ce319a cp1-3, 8d5adabc test restore - that commit also swept in the pre-existing dirty planning files by mistake, see report)
-Done: cp4 (second in-app cause: a full audio:playback:sync while instruments play retired the live host and nothing re-seeded it; sync now re-seeds via locateWithInstruments at the playhead; test hook plugins:slot:testStatus; harness:instrument 19/19 master 0.25 sandboxed slot; --synth baseline 2/2 peak 0.0035), cp1 (built-in synth baseline also silent in-app: meter feed OK, tone 0.063; live path silent), cp2 (native repro: paced clock routed 0 / consumed 2; root cause = sources latch ClockMismatch on blocks rendered between instrumentPrepare and instrumentActivate; instrumentStatus now has dormantRenders, sourceFailure, plugin link counters), cp3 (fix: HostShared.spanValid, sources dormant until the first span; test/native/pluginInstrumentNative.test.ts 2/2: paced synth + stub 0.25, manual exact one-block hash)
-Next action: cp5 help plugins.md (live instrument now audible; re-seed on edit), full npm test + test:native + build, report, CODEX-LOG, Status done.
+Last commit: (this commit) DAW-E3e cp5 final (before: ec1f1e74 cp4, 8d5adabc test restore - that commit also swept in the pre-existing dirty planning files by mistake, see report; 59ce319a cp1-3)
+Done: cp5 (help line; source_host_test.h clock-lock test updated to dormant-before-first-span + latch-after; npm test 3976/3973 0 fail; test:native 99/97 0 fail; build ok; report planning/reports/DAW-E3e-live-hosted-instrument-audible.md, CODEX-LOG, Status done), cp4 (second in-app cause: a full audio:playback:sync while instruments play retired the live host and nothing re-seeded it; sync now re-seeds via locateWithInstruments at the playhead; test hook plugins:slot:testStatus; harness:instrument 19/19 master 0.25 sandboxed slot; --synth baseline 2/2 peak 0.0035), cp1 (built-in synth baseline also silent in-app: meter feed OK, tone 0.063; live path silent), cp2 (native repro: paced clock routed 0 / consumed 2; root cause = sources latch ClockMismatch on blocks rendered between instrumentPrepare and instrumentActivate; instrumentStatus now has dormantRenders, sourceFailure, plugin link counters), cp3 (fix: HostShared.spanValid, sources dormant until the first span; test/native/pluginInstrumentNative.test.ts 2/2: paced synth + stub 0.25, manual exact one-block hash)
+Next action: none (task done). Manager: review commit 8d5adabc (pre-existing dirty planning files committed by mistake).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 59ce319a, 8d5adabc, ec1f1e74, + the final cp5 commit (see CODEX-LOG)
 Model: opus
 Agents: claude-opus
 Id: DAW-E3e-live-hosted-instrument-audible

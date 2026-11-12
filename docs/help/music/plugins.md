@@ -66,6 +66,7 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 - **Export:** the instrument plays the notes again, block by block, exactly on time. A bypassed instrument is left out (the track is silent in the file) and the export report says so. If it stops answering during an export, the export fails with its name and nothing is saved.
 - One instrument per track: a second instrument slot, or an instrument on an audio track or the master, shows "Not running". Stereo instruments only.
 - While the song plays, the instrument sounds one audio buffer late (the slot shows the delay in samples); exports are exactly on time.
+- Editing the song while it plays (notes, tracks, or a plug-in change) restarts the instruments at the playhead with a very short pause, so they keep playing. Moving a fader or pan does not interrupt them.
 
 ## Shortcuts
 

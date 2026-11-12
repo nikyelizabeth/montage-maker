@@ -81,8 +81,14 @@ static void testSourceHost()
     }
     {   // misuse and unknown/unsupported routing
         Rig r;float pitchless[1]={};(void)pitchless;
-        Buffer none(64);{Guard g;r.e.render(none.l.data(),none.r.data(),64);}
-        CHECK(none.l[0]==0&&r.a->sourceState()==SourceState::ClockMismatch,"render without dispatch is refused (clock lock)");
+        // DAW-E3e: before the host's FIRST span (graph published, host not dispatching yet - a running device renders such
+        // blocks between instrumentPrepare and instrumentActivate) the source is dormant: silent, counted, not latched.
+        // Like the service callback with no host published: the plain Handoff path advances the clock, then the engine renders.
+        Buffer none(64);{Guard g;r.signal->process(64,false);r.e.render(none.l.data(),none.r.data(),64);}
+        CHECK(none.l[0]==0&&r.a->sourceState()==SourceState::Ready&&r.host->stats().dormantRenders.load()>=1,"render before the first span is dormant (silent, not latched)");
+        r.span(64,64);CHECK(r.a->sourceState()==SourceState::Playing,"first span plays");
+        Buffer stale(64);{Guard g;r.e.render(stale.l.data(),stale.r.data(),64);}
+        CHECK(stale.l[0]==0&&r.a->sourceState()==SourceState::ClockMismatch,"render without dispatch after the first span is refused (clock lock)");
         Rig q;Event unknown=ev(0,Kind::NoteOn,69,99),program=ev(0,Kind::Program,3,47),good=ev(0,Kind::NoteOn,69,47);const Event batch[]={unknown,program,good};
         CHECK(q.signal->pushBatch(batch,3),"routing batch");q.span(64,64);
         CHECK(q.host->stats().unknownTrack==1&&q.host->stats().unsupported==1&&q.host->stats().routed==1&&q.a->activeVoices()==1,"unknown track and unsupported kind counted and dropped");
