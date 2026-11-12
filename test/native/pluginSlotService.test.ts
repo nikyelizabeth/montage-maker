@@ -10,6 +10,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import type { GraphDescription } from '../../src/shared/audioGraph'
+import { validPdcReport, type PdcReport } from '../../src/shared/audioProtocol'
 import { validatePluginSlotEvent, type PluginSlotEvent } from '../../src/shared/plugins/pluginSlotProtocol'
 import { validatePluginEditorEvent, type PluginEditorEvent } from '../../src/shared/plugins/pluginEditorProtocol'
 
@@ -110,6 +111,52 @@ test('plugin slots in the real service: ready, crash -> restarted + forced bypas
     const empty = await svc.request({ type: 'pluginSlotStatus' })
     assert.ok(empty.ok)
     assert.equal(((empty.ok ? empty.result['slots'] : []) as unknown[]).length, 0)
+  } finally {
+    await svc.stop()
+  }
+})
+
+// DAW-E6 (protocol 17): the slot's latency reaches the engine's PDC. Track a hosts the stub (2 x 256 handoff + 0), so b
+// is delayed by 512 and the graph's total is 512; a bypassed plugin keeps its latency (ME-3); removing it re-plans to 0.
+test('DAW-E6: getPdc reports the hosted slot latency, bypass keeps it, remove clears it', { skip, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const st = fs.statSync(binary)
+  const pdc = async (): Promise<PdcReport> => {
+    const r = await svc.request({ type: 'getPdc' } as never)
+    assert.ok(r.ok, JSON.stringify(r))
+    assert.ok(validPdcReport(r.ok ? r.result : null), JSON.stringify(r))
+    return (r.ok ? r.result : {}) as PdcReport
+  }
+  const until = async (what: string, pred: (p: PdcReport) => boolean): Promise<PdcReport> => {
+    const end = Date.now() + 20000
+    for (;;) {
+      const p = await pdc()
+      if (pred(p)) return p
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${JSON.stringify(p)}`)
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  }
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a', 'b']) })).ok)
+    assert.ok((await svc.request({ type: 'transport', action: 'play' })).ok)
+    const before = await pdc()
+    assert.equal(before.totalSamples, 0)
+    assert.deepEqual(before.tracks.map((t) => t.latencySamples), [0, 0])
+    assert.ok((await svc.request({
+      type: 'pluginSlotAdd', track: 'a', slot: 0, path: stub, uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)).ok)
+    const on = await until('total 512', (p) => p.totalSamples === 512)
+    assert.deepEqual(on.tracks, [{ track: 'a', latencySamples: 512 }, { track: 'b', latencySamples: 0 }])
+    assert.equal(on.limited, false)
+    assert.ok(on.replans >= 1)
+    assert.ok((await svc.request({ type: 'pluginSlotSet', track: 'a', slot: 0, bypass: true })).ok)
+    await new Promise((r) => setTimeout(r, 300))
+    assert.equal((await pdc()).totalSamples, 512, 'bypassed plugin keeps its latency')
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'a', slot: 0 })).ok)
+    await until('total 0 after remove', (p) => p.totalSamples === 0)
   } finally {
     await svc.stop()
   }

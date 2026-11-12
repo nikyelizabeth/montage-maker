@@ -31,8 +31,23 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * `plugin: true` (`instrumentPrepare`, `renderOffline` instruments): the track's hosted plugin instrument is its source.
  * Version15 (DAW-E4a) adds the plugin state requests `pluginState*` and the `pluginState` event (shared/plugins/pluginStateProtocol.ts).
  * Version16 (DAW-E5a) adds the plugin editor request `pluginEditor` and the `pluginEditor` event (shared/plugins/pluginEditorProtocol.ts).
+ * Version17 (DAW-E6) adds `getPdc`: the engine's plugin delay compensation report (see PdcReport).
  */
-export const PROTOCOL_VERSION = 16
+export const PROTOCOL_VERSION = 17
+/** DAW-E6: first protocol version with `getPdc`. */
+export const PDC_PROTOCOL = 17
+/** DAW-E6 `getPdc` reply: total = samples the master is late by after compensation (add to the output latency for video
+ *  sync); limited = a compensating delay was clamped (65536 samples); tracks = own latency per graph track id (ids only). */
+export type PdcReport = { totalSamples: number; limited: boolean; replans: number; tracks: Array<{ track: string; latencySamples: number }> }
+/** Checks a `getPdc` reply (extra keys tolerated: newer service). */
+export function validPdcReport(v: unknown): v is PdcReport {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  const int = (x: unknown): boolean => typeof x === 'number' && Number.isInteger(x) && x >= 0
+  return int(o['totalSamples']) && typeof o['limited'] === 'boolean' && int(o['replans']) && Array.isArray(o['tracks']) &&
+    (o['tracks'] as unknown[]).every((t) => typeof t === 'object' && t !== null && typeof (t as Record<string, unknown>)['track'] === 'string' &&
+      int((t as Record<string, unknown>)['latencySamples']))
+}
 /** DAW-MC2: most graph worker threads the service runs besides the audio thread (native kMaxWorkers). */
 export const MAX_ENGINE_WORKERS = 15
 /** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
@@ -107,6 +122,7 @@ export type AudioRequest =
   // Protocol v2 (ARCH-1)
   /** Output/input latency in samples plus the sample rate (the same numbers as a transportState event, on demand). */
   | { type: 'getLatency'; id: number }
+  | { type: 'getPdc'; id: number }
   /** The latest transportState snapshot, on demand. */
   | { type: 'getTransportState'; id: number }
   /** Who is the playback clock: 'audio' = the service (Music/Combined with a working device), 'video' = the preview clock (the service only follows). */
@@ -337,6 +353,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (type === 'getPdc') return PDC_PROTOCOL // DAW-E6
   if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
   if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, type)) return PLUGIN_STATE_PROTOCOL // DAW-E4a
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
@@ -514,6 +531,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   getEngineState: [],
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
+  getPdc: [],
   getTransportState: [],
   setClockMaster: ['master'],
   setTransportReports: ['hz'],

@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E6 cp1+cp2 PDC planner + engine delay compensation
-Done: cp1 (src/Pdc.h planner + DelayRing, mm-pdc-test), cp2 (RtEngine: per-edge delays on routed path, serial + parallel, rings per track id across swaps, re-plan on latency change, Controller::setPluginLatency/pdcTotal/trackLatencies); fixed pre-existing use-after-free in rt_test testMulticoreInstruments
-Next action: cp3 service wiring (Main.cpp: supervisor slot latency -> ctl.setPluginLatency, protocol v2 optional per-track latency + pdcTotal fields, getLatency includes pdcTotal), then cp4 offline parity with a 512-latency stub plugin, cp5 CPU/memory/underrun metrics, cp6 diagnostics UI + help + shot
-Failing: none (test:pdc pass, test:rt ALL PASSED, test:mc ALL PASS, 31/31 native engine/plugin TS tests)
+Last commit: (this commit) 1.6.11 plugins: DAW-E6 cp3 service wiring + protocol 17 getPdc (cp1+cp2 = b3ab9f0e)
+Done: cp1 (src/Pdc.h planner + DelayRing, mm-pdc-test), cp2 (RtEngine: per-edge delays on routed path, serial + parallel, rings per track id across swaps, re-plan on latency change, Controller::setPluginLatency/pdcTotal/trackLatencies; fixed pre-existing use-after-free in rt_test testMulticoreInstruments), cp3 (PluginSlots::syncLatency -> ctl.setPluginLatency per track each tick; SlotRunner::latencyNow; protocol 17 getPdc {totalSamples, limited, replans, tracks[{track, latencySamples}]}; TS PDC_PROTOCOL/PdcReport/validPdcReport)
+Next action: cp4 offline parity: OfflineRender gives each track its plugin's own reported latency (lockstep has no handoff latency) so export = live alignment; stub plugin with 512 reported latency + exact two-track test; then cp5 CPU/memory/underrun metrics, cp6 diagnostics UI (Mixer) + help + shot, recording-time latency-change warning
+Failing: none (test:pdc pass, test:rt ALL PASSED, test:mc ALL PASS, native TS pluginSlotService+audioServiceV2 32/32, protocol TS 38/38, typecheck ok)
 Files in progress (uncommitted): none
 
 # Task

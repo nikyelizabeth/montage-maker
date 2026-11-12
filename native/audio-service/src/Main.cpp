@@ -54,7 +54,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 16; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 17; // 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -94,6 +94,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "getPdc") return 17; // DAW-E6 plugin delay compensation report
     if (t == "pluginEditor") return 16; // DAW-E5a plugin editor window
     if (t.startsWith ("pluginState")) return 15; // DAW-E4a plugin state get/set
     if (t.startsWith ("pluginSlot")) return 13; // DAW-E3a2 hosted plugin slots
@@ -700,10 +701,29 @@ public:
                 out.push_back (e.r->snapshot (e.state.c_str()));
             }
         }
+        syncLatency();
         return out;
     }
 
+    // DAW-E6: per-track plugin latency (sum of the published slots) handed to the engine's PDC; the Controller re-plans only
+    // when a track's value changed. Control thread.
+    void syncLatency()
+    {
+        if (ctl == nullptr) return;
+        std::map<std::string, int32_t> now;
+        for (auto& e : slots) if (e.node >= 0) now[e.r->track] += e.r->latencyNow();
+        for (auto& [track, v] : reported)
+            if (now.find (track) == now.end()) ctl->setPluginLatency (track, 0);
+        for (auto& [track, v] : now)
+        {
+            auto it = reported.find (track);
+            if (it == reported.end() || it->second != v) ctl->setPluginLatency (track, v);
+        }
+        reported.swap (now);
+    }
+
 private:
+    std::map<std::string, int32_t> reported; // DAW-E6: last per-track latency given to the Controller
     struct Entry
     {
         std::unique_ptr<mmph::SlotRunner> r;
@@ -988,6 +1008,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
+    if (t == "getPdc") return ""; // DAW-E6 (protocol 17)
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     if (t == "deviceControlPanel") return ""; // DAW-ASIO2 (protocol 9)
     return nullptr;
@@ -4028,6 +4049,23 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "getLatency" || req.type == "getTransportState")
             reply = replyOk (req.id, engine.transportJson());
+        else if (req.type == "getPdc") // DAW-E6 (protocol 17): graph ids and numbers only, never a path or plugin name
+        {
+            auto o = makeObject();
+            put (o, "totalSamples", (int) ctl.pdcTotal());
+            put (o, "limited", ctl.pdcLimited());
+            put (o, "replans", (juce::int64) ctl.pdcReplanCount());
+            juce::Array<juce::var> tracks;
+            for (auto& [id, l] : ctl.trackLatencies())
+            {
+                auto t = makeObject();
+                put (t, "track", juce::String (id));
+                put (t, "latencySamples", (int) l);
+                tracks.add (t);
+            }
+            o.getDynamicObject()->setProperty ("tracks", tracks);
+            reply = replyOk (req.id, o);
+        }
         else if (req.type == "setClockMaster")
         {
             engine.master = req.master;

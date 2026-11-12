@@ -590,13 +590,19 @@ public:
     SlotEvent snapshot (const char* state) const
     {
         SlotEvent e; e.track = track; e.slot = slot; e.epoch = epoch; e.state = state;
-        // DAW-E3b: an instrument slot (slot -1) has no block adapter: one handoff block live, zero in lockstep.
-        const uint32_t own = slot < 0 ? (offline ? 0u : host.client.latencySamples()) : insert.latencySamples();
-        e.latency = (int32_t) own + lat.load(); e.crashes = crashes.load(); e.restarts = restarts.load();
+        e.latency = latencyNow(); e.crashes = crashes.load(); e.restarts = restarts.load();
         e.hostLate = host.client.counters.hostLate.load (std::memory_order_relaxed);
         e.sanitised = host.client.counters.sanitised.load (std::memory_order_relaxed);
         e.forcedBypass = host.client.forceBypass.load (std::memory_order_relaxed);
         return e;
+    }
+    // Total latency this slot adds to its track (samples): handoff/adapter + the plugin's reported (clamped) latency. A
+    // bypassed plugin keeps it (ME-3: no timing jump). DAW-E3b: an instrument slot (slot -1) has no block adapter: one
+    // handoff block live, zero in lockstep. DAW-E6 PDC sums this per track.
+    int32_t latencyNow() const
+    {
+        const uint32_t own = slot < 0 ? (offline ? 0u : host.client.latencySamples()) : insert.latencySamples();
+        return (int32_t) own + lat.load();
     }
     bool readyNow() const { return ready.load(); }
 
