@@ -8,6 +8,7 @@ import { musicCommand } from '../../store/musicEdits'
 import { clearSlotActionRequest, dockEditor, editorKeyOf, editorOf, editorToggle, editorsAvailable, pluginService, setFocusedSlot, setInstalledPlugins, showEditor, useChainRuntime, useEditors, useSlotActionRequest } from '../../store/plugins'
 import { instrumentPickerLabel } from '../../../../shared/plugins/slotPlan'
 import { Badge, Button, ContextMenu, Dialog, Notice, Section, Select, Slider } from '../../ui'
+import { CPU_OVERLOAD, cpuPercent, latencyMs, latencySamplesText } from '../../../../shared/music/pdcDisplay'
 import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type SlotPanel } from './PluginSlotSettings'
 
 /**
@@ -17,7 +18,7 @@ import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type S
  * DAW-E3b: on an instrument track an "Instrument" picker sets the track's hosted instrument: the first
  * instrument slot of the list plays the track's MIDI instead of the built-in synth (choosing another replaces it).
  */
-export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, onClose }: { chain: string; name: string; raw: unknown; instrumentTrack?: boolean; onClose: () => void }): React.JSX.Element {
+export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, sampleRate = 48000, onClose }: { chain: string; name: string; raw: unknown; instrumentTrack?: boolean; sampleRate?: number; onClose: () => void }): React.JSX.Element {
   const runtime = useChainRuntime(chain)
   const { notice: edNotice } = useEditors() // DAW-E5a: re-render on editor changes (button state, menu entries)
   const [rows, setRows] = useState<PluginRow[]>([])
@@ -121,7 +122,7 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                     data-testid="plugin-slot-bypass" onClick={() => change(s.id, { bypass: !s.bypass }, s.bypass ? 'Enable plugin' : 'Bypass plugin')}>●</Button>
                   <span className="mu-plugslot-name" title={`${s.plugin.name}${s.plugin.vendor ? ` (${s.plugin.vendor})` : ''}`}>{s.plugin.name}</span>
                   {inst ? <span data-testid="plugin-slot-kind"><Badge tone="accent">Instrument</Badge></span> : null}
-                  {processing && rt && rt.latency > 0 ? <span className="mu-plugslot-lat" title="Added latency (samples)">{rt.latency} smp</span> : null}
+                  {processing && rt && rt.latency > 0 ? <span className="mu-plugslot-lat" data-testid="plugin-slot-latency" title={`Added latency ${latencyMs(rt.latency, sampleRate)} (${latencySamplesText(rt.latency)})`}>{latencyMs(rt.latency, sampleRate)} · {latencySamplesText(rt.latency)}</span> : null}
                   {/* DAW-E5a: the plugin's own editor window (host-owned); refused truthfully when the plugin does not run */}
                   {/* FIX-DAW-E5a M2: a real toggle, shown (pressed) -> dock, docked/closed -> show */}
                   {view?.engine === 'host' && editorsAvailable() ? (() => {
@@ -147,6 +148,16 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                       style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}>
                       <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change plugin dry/wet')} />
                     </div>}
+                {/* DAW-E6-3: the slot's load (service counters, 1/s): CPU share of the audio block, peak, host memory, underruns */}
+                {processing && rt?.metrics ? (
+                  <p className="mu-plugslot-load" data-testid="plugin-slot-load" data-cpu={rt.metrics.cpu} data-overload={rt.metrics.cpu > CPU_OVERLOAD}
+                    title={`CPU ${cpuPercent(rt.metrics.cpu)} of the audio block (peak ${cpuPercent(rt.metrics.peakCpu)}). Memory ${rt.metrics.memoryMb} MB. Underruns ${rt.metrics.underruns} (audio device). Late blocks ${rt.metrics.hostLate} (this plugin).`}>
+                    {rt.metrics.cpu > CPU_OVERLOAD ? <Badge tone="warn">! CPU {cpuPercent(rt.metrics.cpu)}</Badge> : <span>CPU {cpuPercent(rt.metrics.cpu)}</span>}
+                    <span>peak {cpuPercent(rt.metrics.peakCpu)}</span>
+                    <span>{rt.metrics.memoryMb} MB</span>
+                    <span>{rt.metrics.underruns} underruns</span>
+                  </p>
+                ) : null}
                 {crashed ? (
                   <div className="mu-plugslot-crash" data-testid="plugin-slot-crashed">
                     <Notice tone="warn">

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp1, this commit) DAW-E6-3 cp1 main getPdc poller
-Done: cp1 (src/main/audioPdc.ts PdcPoller, audio:pdc broadcast + audio:pdc:watch, pdcChanged never coalesced, relay notice metrics, shared/music/pdcDisplay.ts)
-Next action: cp2 renderer: store for PDC notices + SlotRuntime metrics, mixer strip latency/CPU readout, master PDC total, slot details
+Last commit: (this commit) DAW-E6-3 cp2+cp3 renderer figures + recording warning; cp1 = 23f529c1
+Done: cp1, cp2 (Mixer StripPerfLine .mx-perf + master PDC total with InfoTip, Plugins dialog latency ms+smp + load line; only in projects with plugin slots), cp3 (store/pdc.ts applyPdcNotice once per take via noteTakeStarted)
+Next action: cp4 in-app check (MirageStubLatency on a track, Mix view, shots in 7 themes at 1366x768 -> planning/app/shots/daw-e6-*.png), then cp5 help/inventory/fidelity/report
 Failing: none
 Files in progress (uncommitted): none
 

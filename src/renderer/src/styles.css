@@ -900,7 +900,9 @@ h3:first-child {
 .mu-plugslot.bypassed .mu-plugslot-name { color: var(--muted); }
 .mu-plugslot-head { display: flex; align-items: center; gap: 6px; }
 .mu-plugslot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.mu-plugslot-lat { color: var(--muted); font-size: var(--font-xs); }
+.mu-plugslot-lat { color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* DAW-E6-3: one line of load figures under a running slot */
+.mu-plugslot-load { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .mu-plugslot-crash .ui-notice-text { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1; }
 /* UIREVIEW-DAW-E4a L1 / M2: slot notices stack text, then the action button on its own line; an unreadable slot gets a heading */
 .mu-plugslot-settings { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -948,6 +950,10 @@ h3:first-child {
 .mixer .mx-strip .mu-toggle.is-selected, .mixer .mx-strip .mu-toggle.on { box-shadow: inset 0 0 0 2px var(--accent-fg); }
 .mixer .mx-strip > .mu-slider.h { margin-top: auto; }
 .mixer .mx-out { margin: 0; font-size: var(--font-xs); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* DAW-E6-3: plugin latency / CPU line (projects with plugin slots only); one fixed-height row on every card so bottom rows line up. */
+.mixer .mx-perf { margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--space-6); max-width: 100%; overflow: hidden; white-space: nowrap; font-size: var(--font-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
+.mixer .mx-perf .ui-badge { font-size: var(--font-xs); padding: 0 var(--space-1); }
+.mixer .mx-perf .info-tip { flex: none; }
 /* FIX-UX-music-docked-mixer-and-meter-strip-review: strip cards fill the panel height. The fader row grows (never below the user's
    minimum fader height, --mx-fader-h); bottom rows (dB, M/S, menu, output) therefore sit on one line in every card. */
 .mixer .mx-board { flex: 1 1 auto; }

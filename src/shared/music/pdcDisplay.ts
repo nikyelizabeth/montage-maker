@@ -54,5 +54,58 @@ export function cpuPercent(fraction: number): string {
   return p > 999 ? '>999 %' : `${p} %`
 }
 
+/** One hosted slot's load figures (relay notice `metrics`). */
+export interface SlotLoad { cpu: number; peakCpu: number; memoryMb: number; underruns: number; hostLate: number }
+
+/** What one strip shows: its own plugin latency (from getPdc) and its slots' load together. */
+export interface StripPerf {
+  /** Own plugin latency in samples; null = the engine has not reported this track (no hosted plugin latency known). */
+  latencySamples: number | null
+  /** Sum of the slots' CPU shares (each slot runs in its own host); null = no slot reports load. */
+  cpu: number | null
+  peakCpu: number | null
+  memoryMb: number
+  /** Device xruns since the slots became ready (device-wide, so the largest count, not a sum). */
+  underruns: number
+  hostLate: number
+  overload: boolean
+}
+
+export function stripPerf(latencySamples: number | undefined, loads: readonly SlotLoad[]): StripPerf {
+  const has = loads.length > 0
+  const cpu = has ? loads.reduce((a, l) => a + l.cpu, 0) : null
+  return {
+    latencySamples: latencySamples ?? null,
+    cpu,
+    peakCpu: has ? loads.reduce((a, l) => a + l.peakCpu, 0) : null,
+    memoryMb: loads.reduce((a, l) => a + l.memoryMb, 0),
+    underruns: loads.reduce((a, l) => Math.max(a, l.underruns), 0),
+    hostLate: loads.reduce((a, l) => a + l.hostLate, 0),
+    overload: cpu !== null && cpu > CPU_OVERLOAD,
+  }
+}
+
+/** Strip line ("10.7 ms · 19 %") and its tooltip with every figure. Null when there is nothing to show. */
+export function stripPerfText(p: StripPerf, sampleRate: number): { line: string; title: string } | null {
+  if (p.latencySamples === null && p.cpu === null) return null
+  const lat = p.latencySamples === null ? null : latencyMs(p.latencySamples, sampleRate)
+  const line = [lat ?? '– ms', p.cpu === null ? null : cpuPercent(p.cpu)].filter(Boolean).join(' · ')
+  const parts = [`Plugin latency ${lat === null ? 'not reported' : `${lat} (${latencySamplesText(p.latencySamples!)})`}`]
+  if (p.cpu !== null) {
+    parts.push(`Plugin CPU ${cpuPercent(p.cpu)} of the audio block (peak ${cpuPercent(p.peakCpu ?? p.cpu)})${p.overload ? ': overloaded' : ''}`)
+    parts.push(`Memory ${p.memoryMb} MB`, `Underruns ${p.underruns}`, `Late blocks ${p.hostLate}`)
+  }
+  return { line, title: parts.join('. ') + '.' }
+}
+
+/** Master line: the compensation the whole mix is delayed by ("PDC 21.3 ms"). */
+export function pdcTotalText(totalSamples: number, limited: boolean, sampleRate: number): { line: string; title: string } {
+  const ms = latencyMs(totalSamples, sampleRate)
+  return {
+    line: `PDC ${ms}`,
+    title: `PDC total ${ms} (${latencySamplesText(totalSamples)}): the whole mix is delayed by this much so every track stays in time.${limited ? ' A plugin reports more latency than can be compensated; some tracks may be early.' : ''}`,
+  }
+}
+
 /** Text of the recording warning toast (once per take). */
 export const PDC_RECORDING_WARNING = 'Plugin latency changed while recording; timing of this take may be off'

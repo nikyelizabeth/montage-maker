@@ -27,6 +27,10 @@ import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
 import { chipProblem, chipTitle, pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, useInstalledPlugins, usePluginsDialog, type ChipStatus } from '../../store/plugins'
 import { PluginSlotsDialog } from './PluginSlotsDialog'
+import { Badge } from '../../ui/Display'
+import { sectionHasPluginSlots } from '../../../../shared/plugins/pluginState'
+import { cpuPercent, latencyMs, pdcTotalText, stripPerf, stripPerfText, type PdcNotice, type SlotLoad } from '../../../../shared/music/pdcDisplay'
+import { usePdc } from '../../store/pdc'
 
 /** DAW-E3a2: hosted plugin slots need the editor's plugin bridge (Music Studio; main refuses everything else). */
 const musicPluginsOn = pluginSlotsAvailable()
@@ -288,6 +292,24 @@ function StripSummaryRows({ track, inputLabel, outLabel, panText }: { track: Mix
   )
 }
 
+/**
+ * DAW-E6-3: the strip's plugin latency (ms; samples in the tooltip) and its hosted plugins' CPU share of the audio block. Shown
+ * on every strip (empty when nothing is known) only in projects with plugin slots, so faders keep lining up and other mixes
+ * look as before. Over 90 % of the block the CPU figure takes the shared warning badge.
+ */
+function StripPerfLine({ trackId, name, pdc, loads, sampleRate }: { trackId: string; name: string; pdc: PdcNotice | null; loads: SlotLoad[]; sampleRate: number }): React.JSX.Element {
+  const perf = stripPerf(pdc?.tracks[trackId], loads)
+  const text = stripPerfText(perf, sampleRate)
+  if (!text) return <p className="mx-perf mx-ghost" data-testid="mixer-perf" data-empty="true" aria-hidden="true">{' '}</p>
+  const lat = perf.latencySamples === null ? '– ms' : latencyMs(perf.latencySamples, sampleRate)
+  return (
+    <p className="mx-perf" data-testid="mixer-perf" data-latency={perf.latencySamples ?? ''} data-cpu={perf.cpu ?? ''} data-overload={perf.overload} title={text.title} aria-label={`${name}: ${text.title}`}>
+      <span>{lat}</span>
+      {perf.cpu === null ? null : perf.overload ? <Badge tone="warn">! {cpuPercent(perf.cpu)}</Badge> : <span>{cpuPercent(perf.cpu)}</span>}
+    </p>
+  )
+}
+
 const additiveKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
 
 function StripName({ track, selected }: { track: MixTrack; selected: boolean }): React.JSX.Element {
@@ -403,7 +425,7 @@ function FrozenControl({ section, track, setWhy }: { section: MusicSection; trac
   )
 }
 
-function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, pdc, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; pdc?: PdcNotice | null; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const faderTop = useFaderTop()
   // DAW-CARRY-5: recording is editor-only (audio:rec:* is closed to pop-outs), so a Mixer in its own window shows no arm/input row.
@@ -454,7 +476,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
         ))}
       </ul>
-      {pluginsOpen ? <PluginSlotsDialog chain={track.id} name={track.name} raw={track.pluginSlots} instrumentTrack={track.type === 'instrument'} onClose={() => setPluginsOpen(false)} /> : null}
+      {pluginsOpen ? <PluginSlotsDialog chain={track.id} name={track.name} raw={track.pluginSlots} instrumentTrack={track.type === 'instrument'} sampleRate={section.sampleRate} onClose={() => setPluginsOpen(false)} /> : null}
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       {/* The send area is always reserved (SEND_SLOTS rows) so faders, dB and M/S line up across the row; empty slots are invisible. */}
       {sends.length > 0 ? (
@@ -511,6 +533,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         {/* DAW-D18b: instrument strips have fader, pan, M/S and lock; output and sends stay audio-side for now. */}
         {folded || INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? null : <RoutingControls section={section} track={track} />}
       </StripTools>
+      {pdc !== undefined ? <StripPerfLine trackId={track.id} name={track.name} pdc={pdc} loads={[...runtime.values()].flatMap((r) => (r.metrics ? [r.metrics] : []))} sampleRate={section.sampleRate} /> : null}
       <p className="mx-out" data-testid="mixer-out-label" title={`Output: ${outLabel}`}>{outTo === MASTER_OUTPUT ? outLabel : `→ ${outLabel}`}</p>
       <div className="mx-band" data-testid="mixer-band" style={track.color ? { background: track.color } : undefined} aria-hidden="true">{ordinal}</div>
     </section>
@@ -536,7 +559,7 @@ function PanLawControl({ panLawDb }: { panLawDb: number }): React.JSX.Element {
   )
 }
 
-function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: number; inserts?: MusicInsert[] }): React.JSX.Element {
+function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: number; panLawDb: number; inserts?: MusicInsert[]; pdc?: PdcNotice | null; sampleRate: number }): React.JSX.Element {
   const faderTop = useFaderTop()
   const [db, setDb, end] = useGesture(gainDb, (v) => musicCommand({ op: 'setMaster', gainDb: clampDb(v) }))
   return (
@@ -566,6 +589,13 @@ function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: 
       <DetailsMenu className="mx-menu mx-master-menu" data-testid="mixer-master-menu" summaryLabel="Master options" summaryTitle="Master options: pan law">
         <PanLawControl panLawDb={panLawDb} />
       </DetailsMenu>
+      {/* DAW-E6-3: the delay the whole mix gets so every track stays in time (getPdc total); the "?" explains it. */}
+      {pdc === undefined ? null : pdc === null ? <p className="mx-perf mx-ghost" data-testid="mixer-pdc-total" data-empty="true" aria-hidden="true">{' '}</p> : (
+        <p className="mx-perf" data-testid="mixer-pdc-total" data-total={pdc.totalSamples} data-limited={pdc.limited} title={pdcTotalText(pdc.totalSamples, pdc.limited, sampleRate).title}>
+          {pdc.limited ? <Badge tone="warn">! {pdcTotalText(pdc.totalSamples, pdc.limited, sampleRate).line}</Badge> : <span>{pdcTotalText(pdc.totalSamples, pdc.limited, sampleRate).line}</span>}
+          <InfoTip topic="plugin latency and CPU">Plugins that look ahead delay their track. The mixer delays the other tracks by the same amount (PDC), so the mix stays in time; the PDC total is how late the whole mix plays. Each strip shows its plugins&apos; latency and CPU share of the audio block; over 90 % risks dropouts.</InfoTip>
+        </p>
+      )}
       <p className="mx-out mx-ghost" aria-hidden="true">{' '}</p>
     </section>
   )
@@ -578,6 +608,9 @@ function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: 
  */
 export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
   useEffect(() => { if (musicPluginsOn && !isViewWindow()) startSlotNotices() }, []) // DAW-E3a2: once per editor window
+  // DAW-E6-3: latency / CPU figures only in the editor and only for a project with plugin slots (main polls while this is mounted)
+  const perfOn = musicPluginsOn && !isViewWindow() && sectionHasPluginSlots(section)
+  const pdc = usePdc(perfOn)
   const selection = useMixerSelection()
   const view = useMixerView()
   const pinned = usePinnedStrips()
@@ -714,6 +747,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             pinIndex={pinned.indexOf(t.id)}
             narrow={!view.wide}
             docked={docked}
+            {...(perfOn ? { pdc } : {})}
             onFader={(db, alt) => faderMove(t.id, db, alt)}
             onFaderEnd={faderEnd}
           />
@@ -730,7 +764,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           </section>
         ))}
       </div>
-      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} />
+      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
       </div>
       <div className="mx-add" role="group" aria-label="Add routing track">
         <button type="button" className="btn" data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>

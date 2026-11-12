@@ -5,6 +5,7 @@ import { RECORD_LABEL, recordingCommands, type RecordedTrack } from '../../../sh
 import { musicCommand } from './musicEdits'
 import { musicLoop, musicPlayhead, validLoop } from './musicTransport'
 import * as store from './project'
+import { noteTakeStarted } from './pdc'
 
 /**
  * Recording in the Music Studio (DAW-C11): what the record button sends and what happens to the finished take. The window is the
@@ -40,7 +41,7 @@ export async function startRecording(
     }
   }
   const reply = await send(options) as RecordingReply
-  if (reply.ok) recordingOrigin = origin
+  if (reply.ok) { recordingOrigin = origin; noteTakeStarted() } // DAW-E6-3: PDC warning once per take
   return reply
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { PluginDescription, PluginListResult, TrustedScanReply } from '../../../shared/plugins/scan'
 import { MAX_HOSTED_SLOTS } from '../../../shared/plugins/pluginSlotProtocol'
+import type { SlotLoad } from '../../../shared/music/pdcDisplay'
 import { pushToastNotification } from './notifications'
 import { getState as getProjectState, isViewWindow, useProjectState } from './project'
 import { musicCommand } from './musicEdits'
@@ -124,6 +125,17 @@ export interface SlotRuntime {
   latency: number
   /** DAW-E4a2: the slot's settings notice (could not be restored / could not be saved); null = none. Kept apart from `message`. */
   settings?: string | null
+  /** DAW-E6-3: load figures from the service's 1/s counters (kept from the last notice that had them). */
+  metrics?: SlotLoad
+}
+
+/** DAW-E6-3: a notice's `metrics` (numbers only, checked here again); null when absent or malformed. */
+function readMetrics(v: unknown): SlotLoad | null {
+  if (typeof v !== 'object' || v === null) return null
+  const m = v as Record<string, unknown>
+  const num = (x: unknown, max: number): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= max
+  if (!num(m['cpu'], 1000) || !num(m['peakCpu'], 1000) || !num(m['memoryMb'], 2 ** 20) || !num(m['underruns'], Number.MAX_SAFE_INTEGER) || !num(m['hostLate'], Number.MAX_SAFE_INTEGER)) return null
+  return { cpu: m['cpu'], peakCpu: m['peakCpu'], memoryMb: m['memoryMb'], underruns: m['underruns'], hostLate: m['hostLate'] }
 }
 
 const MAX_SLOTS = 256
@@ -150,6 +162,11 @@ export function applySlotNotice(raw: unknown, trackName: (chain: string) => stri
         forcedBypass: n['forcedBypass'] === true, latency: typeof n['latency'] === 'number' && Number.isFinite(n['latency']) ? n['latency'] : 0,
         settings: prev?.settings ?? null,
       }
+  // DAW-E6-3: a running slot keeps its last load figures until new ones come; a stopped slot has none
+  const metrics = readMetrics(n['metrics'])
+  if (metrics) s.metrics = metrics
+  else if (n['stateNotice'] !== true && (state === 'ready' || state === 'restarted') && prev?.metrics) s.metrics = prev.metrics
+  else if (n['stateNotice'] !== true) delete s.metrics
   const next = new Map(slots)
   next.delete(keyOf(chain, slotId))
   next.set(keyOf(chain, slotId), s)
