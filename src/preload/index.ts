@@ -710,7 +710,9 @@ const api = {
     /** DAW-E3a2: "Re-enable" a slot bypassed after a crash. */
     reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:reenable', chain, slotId),
     /** DAW-E3a2: test hooks only (main refuses otherwise): kills a slot's plugin host for the in-app crash check. */
-    testKillSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:testKill', chain, slotId)
+    testKillSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:testKill', chain, slotId),
+    /** DAW-E3e test hook: live instrument + slot status for the in-app check (refused without test hooks). */
+    testInstrumentStatus: (): Promise<unknown> => ipcRenderer.invoke('plugins:slot:testStatus')
   },
 
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */

@@ -600,6 +600,9 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     }
     lastMetronomeKey = metroKey
     // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
+    // DAW-E3e: a full sync while instruments play (an edit, a plugin slot change) re-seeds the host at the playhead below,
+    // instead of leaving the transport running with no instrument until the next Play.
+    const resumeAt = live?.active ? (lastTransport?.samplePosition ?? s.engine.state.position) : null
     await live?.stop()
     liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null
     liveRefs = refs
@@ -610,6 +613,10 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const res = await s.sync(m.section, refs, metronome)
     // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
     if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
+    if (res.ok && resumeAt !== null && live && liveSection && instrumentsOn()) {
+      const resumed = await locateWithInstruments(s, { live, section: liveSection }, { action: 'locate', position: resumeAt } as TransportAction & { action: 'locate' })
+      if (!resumed.ok) broadcast('audio:instrument:notice', { message: resumed.error })
+    }
     return res
   }))
 
@@ -623,6 +630,17 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (!isTestHooks()) return { ok: false, error: 'Not available.' }
     if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
     return { ok: (await pluginSlots?.testKill(chainRaw, slotIdRaw)) ?? false }
+  }))
+  // DAW-E3e: test hooks only (in-app check): where a live note stops (service instrumentStatus + slot states, no paths).
+  handle('plugins:slot:testStatus', wrap(async (s) => {
+    if (!isTestHooks()) return { ok: false, error: 'Not available.' }
+    const instrument = await s.service.request({ type: 'instrumentStatus' } as never)
+    const slots = await s.service.request({ type: 'pluginSlotStatus' } as never)
+    return {
+      ok: true, live: { active: live?.active ?? false, error: live?.error ?? null, sent: live?.sent ?? 0 },
+      instrumentTracks: [...(pluginSlots?.instrumentTracks() ?? [])],
+      instrument: instrument.ok ? instrument.result : instrument.error, slots: slots.ok ? slots.result['slots'] : slots.error,
+    }
   }))
 
   handle('audio:playback:import', async (_e, raw: unknown) => {

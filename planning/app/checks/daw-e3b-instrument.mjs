@@ -67,8 +67,9 @@ try {
     for (let i = 0; i < 8; i++) { await wait(500); trace.push(await app.ev(`return { t: document.querySelector('[data-testid="transport-time"]')?.innerText.replace(/\\s+/g, ' '), peak: document.querySelector('[data-testid="mixer-master-meter"]')?.dataset.peak, play: document.querySelector('[data-testid="transport-play"]')?.getAttribute('aria-pressed') ?? document.querySelector('[data-testid="transport-play"]')?.getAttribute('aria-label'), status: [...document.querySelectorAll('footer, [role="status"]')].map((x) => x.innerText.replace(/\\s+/g, ' ')).join(' | ').slice(0, 200) }`)) }
     console.log('TRACE', JSON.stringify(trace))
     console.log('PLAY meters', JSON.stringify(await app.ev(`return { ...window.__m }`)))
-    const p0 = await poll(`const p = Number(document.querySelector('[data-testid="mixer-master-meter"]')?.dataset.peak ?? 0); return p > 0.05 ? p : null`, 60)
-    check('baseline: built-in synth plays the clip (master meter > 0.05)', !!p0, p0 ?? await app.ev(PEAK))
+    // the default built-in voice is quiet (~0.004 peak on the master), so the baseline threshold is 0.001
+    const p0 = await poll(`const p = Number(document.querySelector('[data-testid="mixer-master-meter"]')?.dataset.peak ?? 0); return p > 0.001 ? p : null`, 60)
+    check('baseline: built-in synth plays the clip (master meter > 0.001)', !!p0, p0 ?? await app.ev(PEAK))
     await app.shot(path.join(shotsDir, `daw-e3e-synth-baseline-${size}.png`))
     throw Object.assign(new Error('synth baseline done'), { done: true })
   }
@@ -103,7 +104,8 @@ try {
   check('instrument slot ready while playing', !!ready, await app.ev(SLOT))
   check('slot shows one buffer of latency', /\d+ smp/.test((await app.ev(SLOT))?.text ?? ''), await app.ev(SLOT))
   const peak = await poll(`const p = Number(document.querySelector('[data-testid="mixer-master-meter"]')?.dataset.peak ?? 0); return p > 0.05 ? p : null`, 60)
-  check('the stub instrument plays the clip (master meter > 0.05)', !!peak, peak ?? await app.ev(PEAK))
+  const STATUS = `return JSON.stringify(await window.api.plugins.testInstrumentStatus())`
+  check('the stub instrument plays the clip (master meter > 0.05)', !!peak, peak ?? { peak: await app.ev(PEAK), status: await app.ev(STATUS, 15000) })
   await app.shot(path.join(shotsDir, `daw-e3b-instrument-ready-${size}.png`))
 
   // 3b. FIX-UIREVIEW-DAW-E3b: honest texts + two labelled groups, then the dialog in all 7 themes (M4)
