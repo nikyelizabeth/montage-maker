@@ -41,7 +41,7 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 ## Effects on a track
 
 1. In the mixer, click a track's **insert chips** (the list under the track name). **Plugins on <track>** opens. Ctrl K **Insert plugin...** opens it for the selected track, or for the first audio or instrument track when none is selected (with the mixer shown).
-2. Choose a scanned effect under **Add effect** (on an instrument track it is in the **Effects** group, below the **Instrument** group). It runs while the song plays; the slot shows the added delay in samples.
+2. Choose a scanned effect under **Add effect** (on an instrument track it is in the **Effects** group, below the **Instrument** group). It runs while the song plays; the slot shows the added delay in milliseconds and samples (see [Latency and CPU in the mixer](#latency-and-cpu-in-the-mixer)).
 3. On each plug-in: the round button is green with a tick while the plug-in is working; click it to **bypass** the plug-in (the button turns grey and the chip in the mixer is crossed out). **Dry/wet** mixes the original sound back in, **Remove** takes it off. Each change is one undo step.
 
 ![Plugins on Audio 1: a test effect bypassed after a crash, with Re-enable](images/plugins-slot-crash.png)
@@ -50,7 +50,7 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 - **Export:** a mix or stems export runs each plug-in again, block by block, so the file is not delayed by the plug-in. A plug-in that is bypassed (or crashed and was not re-enabled) is left out and the export report says so ("... was bypassed, so this render does not include it."). If a plug-in stops answering during an export, the export fails with its name and nothing is saved.
 - Plug-ins run in the **sandbox** by default (effects and instruments alike): each one runs from its own temporary copy in Montage Mirage's data folder, which only that plug-in can read; the copy is deleted when you remove the plug-in or close the song. You do not need Scan as Trusted for a plug-in the scan found normally. A plug-in that loads but cannot work inside the sandbox says it "cannot run in the plugin sandbox yet"; use [Scan as Trusted](#scan-as-trusted) only for plug-ins you trust.
 - If a sandboxed plug-in cannot start, the slot says why in plain words, for example "too large to copy into the plugin sandbox" (more than 512 MB), "Too many sandboxed plugins are open" (the copies together are limited to 4 GB), or "The plugin host copy did not match the installed one".
-- Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through; their slot says "Not running" with a grey button, and the mixer chip's tooltip counts them as not running). While the song plays, a track with a plug-in sounds slightly late by the delay shown on the slot; exports are not affected.
+- Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through; their slot says "Not running" with a grey button, and the mixer chip's tooltip counts them as not running). While the song plays, the other tracks are delayed by the same amount as a track with a plug-in, so they stay in time; the whole mix then plays late by the **PDC** figure under the master. Exports are not delayed.
 - The picture comes from a test run with Montage Mirage's own test effect (MirageStubGain).
 
 ## Instruments on a track
@@ -113,6 +113,25 @@ The pictures come from a test run with Montage Mirage's own test effect (MirageS
 - The window title shows the plug-in and track names only for a song that is not password-protected; otherwise it shows a generic title.
 - Plug-in windows are hidden while Music Studio is off in this build.
 - The pictures come from a test run with Montage Mirage's own test effect (MirageStubGain), which runs in the plug-in sandbox and has a small test window. Some real plug-ins may not be able to show their window from inside the sandbox; they then say "The plugin editor could not be opened."
+
+## Latency and CPU in the mixer
+
+![Mix page: Audio 1 with the latency test effect shows 30.7 ms and its CPU share; the master shows PDC 30.7 ms](images/plugins-latency-mix.png)
+
+In a song that has plug-ins, each mixer strip shows one more line above its output:
+
+- **Latency** in milliseconds: how much the track's plug-ins delay it (hover for the same figure in samples). Tracks without plug-ins stay blank.
+- **CPU**: how much of each audio block the track's plug-ins use together (100 % = the whole time the computer has for one block). Above **90 %** the figure turns into a warning badge (**! 95 %**): the plug-ins are close to causing dropouts. In narrow strips and the docked mixer only the latency is shown; hover it for the CPU figure (an overloaded strip still shows the badge).
+- **PDC** under the master: plugin delay compensation. Montage Mirage delays every other track by the same amount as the slowest one so the mix stays in time; the PDC figure is how late the whole mix plays while you listen. Exports are not delayed. If a plug-in reports more delay than can be compensated, the figure shows a warning badge.
+- The **?** in the master's **⋯** menu (**Master options**) explains these figures.
+
+![Plugins on Audio 1: the latency test effect with 30.7 ms · 1472 smp and its load line](images/plugins-latency-slot.png)
+
+In **Plugins on <track>**, each running plug-in shows its delay in ms and samples, and a load line: **CPU** (average and **peak** since the last update), the plug-in's **memory** (MB) and **underruns** (times the audio device ran short since the plug-in started; these are counted for the whole device, not only this plug-in). Hover the line for the number of blocks this plug-in delivered late. The figures update once a second while the song plays; nothing is shown for a plug-in that is not running.
+
+- **Recording:** if a plug-in changes its delay while you record, a notice says "Plugin latency changed while recording; timing of this take may be off" (once per take). Check the take's timing, or record it again.
+- The figures only exist while Music Studio plays; they are not saved in the song. A longer performance view and a dropout log come later.
+- The pictures come from a test run with Montage Mirage's own latency test effect (MirageStubLatency, 512 samples of delay; the slot adds two audio buffers for the sandbox handoff, 1472 samples at 48 kHz here).
 
 ## Shortcuts
 

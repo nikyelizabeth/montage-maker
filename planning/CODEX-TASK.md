@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E6-3 cp2+cp3 renderer figures + recording warning; cp1 = 23f529c1
-Done: cp1, cp2 (Mixer StripPerfLine .mx-perf + master PDC total with InfoTip, Plugins dialog latency ms+smp + load line; only in projects with plugin slots), cp3 (store/pdc.ts applyPdcNotice once per take via noteTakeStarted)
-Next action: cp4 in-app check (MirageStubLatency on a track, Mix view, shots in 7 themes at 1366x768 -> planning/app/shots/daw-e6-*.png), then cp5 help/inventory/fidelity/report
+Last commit: (this commit) DAW-E6-3 cp4+cp5 wrap-up; cp1 = 23f529c1, cp2+cp3 = bae93bb1
+Done: cp1, cp2, cp3, cp4 (harness:pdc 20/20, 7-theme shots), cp5 (help, inventory, report planning/reports/DAW-E6-3.md)
+Next action: none (task done; 3560c1-UIREVIEW-DAW-E6-3 is queued)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-E6-3

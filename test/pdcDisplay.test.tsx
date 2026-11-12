@@ -94,9 +94,9 @@ test('figures: strip latency in ms (samples in the tooltip), CPU % beside it, ma
   assert.equal(perf('Bass').dataset['empty'], 'true', 'a track the engine did not report stays empty')
   const total = doc.querySelector('[data-testid="mixer-pdc-total"]') as HTMLElement
   assert.equal(total.dataset['total'], '1024')
-  assert.match(total.textContent ?? '', /^PDC 21\.3 ms/)
+  assert.equal(total.textContent, 'PDC21.3 ms')
   assert.match(total.title, /PDC total 21\.3 ms \(1024 smp\)/)
-  assert.ok(total.querySelector('.info-tip'), 'explanation behind the "?"')
+  assert.ok(doc.querySelector('[data-testid="mixer-master-menu"] [data-testid="mixer-pdc-help"] .info-tip'), 'explanation behind the "?" in Master options')
 })
 
 test('overload: cpu > 0.9 of the block shows the shared warn badge (text, not colour only); no plugin-count cap', async () => {

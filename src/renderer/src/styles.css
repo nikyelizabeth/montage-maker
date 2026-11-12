@@ -951,9 +951,11 @@ h3:first-child {
 .mixer .mx-strip > .mu-slider.h { margin-top: auto; }
 .mixer .mx-out { margin: 0; font-size: var(--font-xs); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* DAW-E6-3: plugin latency / CPU line (projects with plugin slots only); one fixed-height row on every card so bottom rows line up. */
-.mixer .mx-perf { margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--space-6); max-width: 100%; overflow: hidden; white-space: nowrap; font-size: var(--font-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
+.mixer .mx-perf { margin: 0; display: flex; align-items: center; justify-content: safe center; gap: var(--space-2); height: var(--space-6); max-width: 100%; overflow: hidden; white-space: nowrap; font-size: var(--font-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
 .mixer .mx-perf .ui-badge { font-size: var(--font-xs); padding: 0 var(--space-1); }
-.mixer .mx-perf .info-tip { flex: none; }
+/* narrow or docked strips: latency only (CPU in the tooltip unless overloaded); master drops the "PDC" word */
+.mixer.narrow .mx-perf .mx-perf-cpu, .mixer.narrow .mx-perf .mx-perf-label, .mixer.docked .mx-perf .mx-perf-cpu, .mixer.docked .mx-perf .mx-perf-label { display: none; }
+.mx-pdc-help { margin: 0; display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-xs); }
 /* FIX-UX-music-docked-mixer-and-meter-strip-review: strip cards fill the panel height. The fader row grows (never below the user's
    minimum fader height, --mx-fader-h); bottom rows (dB, M/S, menu, output) therefore sit on one line in every card. */
 .mixer .mx-board { flex: 1 1 auto; }

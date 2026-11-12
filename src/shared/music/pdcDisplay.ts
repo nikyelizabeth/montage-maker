@@ -51,7 +51,7 @@ export const CPU_OVERLOAD = 0.9
 export function cpuPercent(fraction: number): string {
   if (!Number.isFinite(fraction) || fraction < 0) return '– %'
   const p = Math.round(fraction * 100)
-  return p > 999 ? '>999 %' : `${p} %`
+  return p > 999 ? '>999 %' : p === 0 && fraction > 0 ? '<1 %' : `${p} %`
 }
 
 /** One hosted slot's load figures (relay notice `metrics`). */
@@ -85,9 +85,10 @@ export function stripPerf(latencySamples: number | undefined, loads: readonly Sl
   }
 }
 
-/** Strip line ("10.7 ms · 19 %") and its tooltip with every figure. Null when there is nothing to show. */
+/** Strip line ("10.7 ms · 19 %") and its tooltip with every figure. Null when there is nothing to show (no plugin load and
+ *  no plugin latency: a track without hosted plugins stays blank instead of "0.0 ms"). */
 export function stripPerfText(p: StripPerf, sampleRate: number): { line: string; title: string } | null {
-  if (p.latencySamples === null && p.cpu === null) return null
+  if (!p.latencySamples && p.cpu === null) return null
   const lat = p.latencySamples === null ? null : latencyMs(p.latencySamples, sampleRate)
   const line = [lat ?? '– ms', p.cpu === null ? null : cpuPercent(p.cpu)].filter(Boolean).join(' · ')
   const parts = [`Plugin latency ${lat === null ? 'not reported' : `${lat} (${latencySamplesText(p.latencySamples!)})`}`]

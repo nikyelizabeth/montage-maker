@@ -305,7 +305,8 @@ function StripPerfLine({ trackId, name, pdc, loads, sampleRate }: { trackId: str
   return (
     <p className="mx-perf" data-testid="mixer-perf" data-latency={perf.latencySamples ?? ''} data-cpu={perf.cpu ?? ''} data-overload={perf.overload} title={text.title} aria-label={`${name}: ${text.title}`}>
       <span>{lat}</span>
-      {perf.cpu === null ? null : perf.overload ? <Badge tone="warn">! {cpuPercent(perf.cpu)}</Badge> : <span>{cpuPercent(perf.cpu)}</span>}
+      {/* narrow strips keep the latency; the CPU figure is then in the tooltip, unless it is overloaded */}
+      {perf.cpu === null ? null : perf.overload ? <Badge tone="warn">! {cpuPercent(perf.cpu)}</Badge> : <span className="mx-perf-cpu">{cpuPercent(perf.cpu)}</span>}
     </p>
   )
 }
@@ -586,14 +587,20 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
       />
       {/* The master has no mute / solo in the model: the row is kept as space so dB lines up with the strips. */}
       <GhostToggles />
-      <DetailsMenu className="mx-menu mx-master-menu" data-testid="mixer-master-menu" summaryLabel="Master options" summaryTitle="Master options: pan law">
+      <DetailsMenu className="mx-menu mx-master-menu" data-testid="mixer-master-menu" summaryLabel="Master options" summaryTitle={pdc === undefined ? 'Master options: pan law' : 'Master options: pan law, plugin latency'}>
         <PanLawControl panLawDb={panLawDb} />
+        {/* DAW-E6-3: what the latency / CPU figures mean, behind the "?" (help-text rule: no paragraph on the strip) */}
+        {pdc === undefined ? null : (
+          <p className="mx-pdc-help" data-testid="mixer-pdc-help">
+            <span title="Plugin delay compensation">PDC</span>
+            <InfoTip topic="plugin latency and CPU">Plugins that look ahead delay their track. The mixer delays the other tracks by the same amount (plugin delay compensation, PDC), so the mix stays in time; the PDC total under the master is how late the whole mix plays. Each strip shows its plugins&apos; latency and their CPU share of the audio block; over 90 % risks dropouts.</InfoTip>
+          </p>
+        )}
       </DetailsMenu>
-      {/* DAW-E6-3: the delay the whole mix gets so every track stays in time (getPdc total); the "?" explains it. */}
+      {/* DAW-E6-3: the delay the whole mix gets so every track stays in time (getPdc total). */}
       {pdc === undefined ? null : pdc === null ? <p className="mx-perf mx-ghost" data-testid="mixer-pdc-total" data-empty="true" aria-hidden="true">{' '}</p> : (
         <p className="mx-perf" data-testid="mixer-pdc-total" data-total={pdc.totalSamples} data-limited={pdc.limited} title={pdcTotalText(pdc.totalSamples, pdc.limited, sampleRate).title}>
-          {pdc.limited ? <Badge tone="warn">! {pdcTotalText(pdc.totalSamples, pdc.limited, sampleRate).line}</Badge> : <span>{pdcTotalText(pdc.totalSamples, pdc.limited, sampleRate).line}</span>}
-          <InfoTip topic="plugin latency and CPU">Plugins that look ahead delay their track. The mixer delays the other tracks by the same amount (PDC), so the mix stays in time; the PDC total is how late the whole mix plays. Each strip shows its plugins&apos; latency and CPU share of the audio block; over 90 % risks dropouts.</InfoTip>
+          {pdc.limited ? <Badge tone="warn">! {latencyMs(pdc.totalSamples, sampleRate)}</Badge> : <><span className="mx-perf-label">PDC</span><span>{latencyMs(pdc.totalSamples, sampleRate)}</span></>}
         </p>
       )}
       <p className="mx-out mx-ghost" aria-hidden="true">{' '}</p>

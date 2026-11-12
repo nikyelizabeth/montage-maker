@@ -129,5 +129,7 @@ test('formatters: ms with 1 decimal, samples, CPU percent, overload threshold', 
   assert.equal(latencySamplesText(512), '512 smp')
   assert.equal(cpuPercent(0.192), '19 %')
   assert.equal(cpuPercent(20), '>999 %')
+  assert.equal(cpuPercent(0.002), '<1 %')
+  assert.equal(cpuPercent(0), '0 %')
   assert.equal(CPU_OVERLOAD, 0.9)
 })
