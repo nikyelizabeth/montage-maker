@@ -109,5 +109,11 @@ test('pluginSlot event: strict schema (states, reasons, counters, unknown keys)'
   assert.ok(!validatePluginSlotEvent({ ...ev, cpu: -0.1 }).ok)
   assert.ok(!validatePluginSlotEvent({ ...ev, peakCpu: 1000.5 }).ok)
   assert.ok(!validatePluginSlotEvent({ ...ev, cpu: '0.2' }).ok)
+  // DAW-E6-2 cp4: host memory (MiB) and device underruns since ready, optional whole numbers
+  assert.ok(validatePluginSlotEvent({ ...ev, memoryMb: 37, underruns: 0 }).ok)
+  assert.ok(validatePluginSlotEvent({ ...ev, memoryMb: 0, underruns: 12 }).ok)
+  assert.ok(!validatePluginSlotEvent({ ...ev, memoryMb: 1.5 }).ok)
+  assert.ok(!validatePluginSlotEvent({ ...ev, memoryMb: 2 ** 20 + 1 }).ok)
+  assert.ok(!validatePluginSlotEvent({ ...ev, underruns: -1 }).ok)
   assert.ok(validateIncoming({ type: 'event', name: 'pluginSlot', data: ev }).ok, 'event name known to the transport')
 })

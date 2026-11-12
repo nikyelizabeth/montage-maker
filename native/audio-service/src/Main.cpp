@@ -646,7 +646,7 @@ public:
     std::vector<mmph::SlotEvent> status() const
     {
         std::vector<mmph::SlotEvent> out;
-        for (auto& e : slots) out.push_back (e.r->snapshot (e.state.c_str()));
+        for (auto& e : slots) { out.push_back (e.r->snapshot (e.state.c_str())); out.back().underruns = underrunsOf (e); }
         return out;
     }
 
@@ -675,8 +675,10 @@ public:
     }
 
     // Control-thread tick: reaps retired runners, publishes ready ones, collects events (state changes; counters at most 1/s).
-    std::vector<mmph::SlotEvent> tick (bool clockRunning, int64_t nowMs)
+    // `xruns` = the device's xrun count now (0 on the null clock); DAW-E6-2 cp4 reports xruns since each slot became ready.
+    std::vector<mmph::SlotEvent> tick (bool clockRunning, int64_t nowMs, uint64_t xruns = 0)
     {
+        xrunsNow = xruns;
         const uint64_t blocks = rt->blocksRendered();
         for (size_t i = 0; i < retiring.size();)
         {
@@ -689,17 +691,23 @@ public:
         {
             for (auto& ev : e.r->takeEvents())
             {
+                if ((ev.state == "ready" || ev.state == "restarted") && e.state != "ready") e.xrunBase = xruns; // cp4
                 e.state = ev.state == "restarted" ? "ready" : ev.state;
+                ev.underruns = underrunsOf (e);
                 out.push_back (ev);
             }
             if (e.node < 0 && e.r->readyNow() && e.frames > 0 && (! clockRunning || blocks >= e.republishAt)) publish (e);
             const uint64_t late = e.r->host.client.counters.hostLate.load (std::memory_order_relaxed);
             const uint64_t bad = e.r->host.client.counters.sanitised.load (std::memory_order_relaxed);
             const uint32_t cpu = e.r->cpuNow(); // DAW-E6-2 cp3: CPU reports ride on the same 1/s counters event
-            if ((late != e.lastLate || bad != e.lastBad || cpu != e.lastCpu) && nowMs - e.lastCountersAt >= 1000)
+            const uint32_t mem = e.r->memoryNow(); // cp4: memory and underruns too
+            const uint64_t under = underrunsOf (e);
+            if ((late != e.lastLate || bad != e.lastBad || cpu != e.lastCpu || mem != e.lastMem || under != e.lastUnder) && nowMs - e.lastCountersAt >= 1000)
             {
-                e.lastLate = late; e.lastBad = bad; e.lastCpu = cpu; e.lastCountersAt = nowMs;
-                out.push_back (e.r->snapshot (e.state.c_str()));
+                e.lastLate = late; e.lastBad = bad; e.lastCpu = cpu; e.lastMem = mem; e.lastUnder = under; e.lastCountersAt = nowMs;
+                auto ev = e.r->snapshot (e.state.c_str());
+                ev.underruns = under;
+                out.push_back (std::move (ev));
                 e.r->resetCpuPeak();
             }
         }
@@ -726,12 +734,18 @@ public:
 
 private:
     std::map<std::string, int32_t> reported; // DAW-E6: last per-track latency given to the Controller
+    uint64_t xrunsNow = 0;                   // DAW-E6-2 cp4: device xruns at the last tick
+    template <typename E> uint64_t underrunsOf (const E& e) const
+    {
+        return e.state == "ready" && xrunsNow > e.xrunBase ? xrunsNow - e.xrunBase : 0;
+    }
     struct Entry
     {
         std::unique_ptr<mmph::SlotRunner> r;
         int node = -1, rate = 0, frames = 0;
         uint64_t republishAt = 0, lastLate = 0, lastBad = 0;
-        uint32_t lastCpu = 0; // DAW-E6-2
+        uint32_t lastCpu = 0, lastMem = 0; // DAW-E6-2
+        uint64_t xrunBase = 0, lastUnder = 0; // DAW-E6-2 cp4: device xruns when the slot became ready
         int64_t lastCountersAt = 0;
         std::string state;
         PluginAddSpec spec; // kept for a render session's own host (cp4)
@@ -816,6 +830,8 @@ juce::var slotEventJson (const mmph::SlotEvent& e)
     // DAW-E6-2 cp3: fraction of the block budget (1 = the whole budget), 3 decimals; peak since the previous report
     put (o, "cpu", (double) e.cpuMilli / 1000.0);
     put (o, "peakCpu", (double) e.peakCpuMilli / 1000.0);
+    put (o, "memoryMb", (juce::int64) e.memoryMb);   // cp4: host process private bytes
+    put (o, "underruns", (juce::int64) e.underruns); // cp4: device xruns since the slot became ready (beside hostLate)
     return o;
 }
 
@@ -2962,7 +2978,8 @@ public:
         const auto midiNow = juce::Time::getMillisecondCounterHiRes();
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
-        for (auto& ev : plugins.tick (clockRunning(), (int64_t) now)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
+        const uint64_t xr = device != nullptr ? (uint64_t) std::max (0, device->getXRunCount()) : 0; // DAW-E6-2 cp4
+        for (auto& ev : plugins.tick (clockRunning(), (int64_t) now, xr)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
         // DAW-E6-2 cp2: every PDC re-plan (a hosted plugin changed its latency, a slot came or went, an insert with look-ahead)
         // is announced once; while recording the UI warns that the take's alignment changed (3560c).
         if (ctl != nullptr && ctl->pdcReplanCount() != lastPdcReplans)

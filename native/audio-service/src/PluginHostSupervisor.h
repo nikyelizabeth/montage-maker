@@ -15,6 +15,8 @@
 #include "PluginHandoff.h"
 #include "Sandbox.h"
 
+#include <psapi.h> // DAW-E6-2: GetProcessMemoryInfo (K32 export in kernel32, PSAPI_VERSION 2)
+
 #include <chrono>
 #include <cstdio>
 #include <functional>
@@ -359,6 +361,16 @@ public:
         avg = std::min<uint32_t> (h->cpuAvg.load (std::memory_order_relaxed), 1000000u);
         peak = std::min<uint32_t> (h->cpuPeak.exchange (0, std::memory_order_relaxed), 1000000u);
     }
+    // DAW-E6-2 cp4: the host process's private bytes (commit charge, the plugin's own allocations included) in MiB, rounded
+    // up so a running host never reads 0; 0 when no host runs. Supervisor thread only (the handle changes on a restart).
+    uint32_t memoryMb() const
+    {
+        if (proc.process == nullptr || state != HostState::Ready) return 0;
+        PROCESS_MEMORY_COUNTERS_EX m {};
+        m.cb = sizeof m;
+        if (! GetProcessMemoryInfo (proc.process, reinterpret_cast<PROCESS_MEMORY_COUNTERS*> (&m), sizeof m)) return 0;
+        return (uint32_t) std::min<uint64_t> (((uint64_t) m.PrivateUsage + (1u << 20) - 1) >> 20, 1u << 20);
+    }
     uint32_t crashes = 0;
     bool lastHung = false; // the last detected failure was a hang (no heartbeat), not a dead process
     DWORD pid() const { return proc.pid; }
@@ -547,6 +559,8 @@ struct SlotEvent
     uint64_t hostLate = 0, sanitised = 0;
     bool forcedBypass = false;
     uint32_t cpuMilli = 0, peakCpuMilli = 0; // DAW-E6-2: host processing time, thousandths of the block budget
+    uint32_t memoryMb = 0;                   // DAW-E6-2 cp4: host process private bytes (MiB)
+    uint64_t underruns = 0;                  // DAW-E6-2 cp4: device xruns since the slot became ready (set by the service)
 };
 
 // One hosted slot with its own supervisor thread: starts the host (bounded ready wait, interruptible), polls every
@@ -606,8 +620,10 @@ public:
         e.sanitised = host.client.counters.sanitised.load (std::memory_order_relaxed);
         e.forcedBypass = host.client.forceBypass.load (std::memory_order_relaxed);
         e.cpuMilli = cpuAvg.load(); e.peakCpuMilli = std::max (cpuPeak.load(), e.cpuMilli);
+        e.memoryMb = memMb.load();
         return e;
     }
+    uint32_t memoryNow() const { return memMb.load(); }
     // DAW-E6-2: the service reported the peak; the next report starts a new window.
     void resetCpuPeak() { cpuPeak.store (0); }
     uint32_t cpuNow() const { return cpuAvg.load(); }
@@ -818,6 +834,7 @@ private:
     std::atomic<int32_t> lat { 0 };
     std::atomic<uint32_t> crashes { 0 }, restarts { 0 };
     std::atomic<uint32_t> cpuAvg { 0 }, cpuPeak { 0 }; // DAW-E6-2: thousandths of the block budget
+    std::atomic<uint32_t> memMb { 0 };                 // DAW-E6-2 cp4: host private bytes, MiB
 
     void post (const char* state, const char* reason = "")
     {
@@ -874,6 +891,7 @@ private:
                 cpuAvg.store (a);
                 uint32_t held = cpuPeak.load();
                 while (p > held && ! cpuPeak.compare_exchange_weak (held, p)) {}
+                memMb.store (host.memoryMb()); // cp4
             }
             const uint32_t before = host.crashes;
             const HostState s = host.poll (2000, true);

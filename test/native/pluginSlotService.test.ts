@@ -274,6 +274,15 @@ test('DAW-E6-2: per-plugin CPU of a stub with a known cost per block is reported
     console.log(`busy stub: cpu ${last.cpu} peak ${last.peakCpu} (expected 0.1875, band 0.15..0.45), reports ${hits.length}`)
     assert.ok(last.cpu! >= 0.15 && last.cpu! <= 0.45, `cpu ${last.cpu} within 0.15..0.45`)
     assert.ok(last.peakCpu! >= last.cpu!, 'peak >= average')
+    // cp4: the live host's private bytes (> 0 while it runs) and device underruns since ready (the null clock has none)
+    console.log(`busy stub: memoryMb ${last.memoryMb}, underruns ${last.underruns}, hostLate ${last.hostLate}`)
+    assert.ok(Number.isInteger(last.memoryMb) && last.memoryMb! > 0 && last.memoryMb! < 2048, `memoryMb ${last.memoryMb}`)
+    assert.equal(last.underruns, 0, 'no device underruns on the null clock')
+    const status = await svc.request({ type: 'pluginSlotStatus' })
+    assert.ok(status.ok)
+    const slot = ((status.ok ? status.result['slots'] : []) as unknown[])[0]
+    const sv = validatePluginSlotEvent(slot)
+    assert.ok(sv.ok && (sv.value.memoryMb ?? 0) > 0 && sv.value.underruns === 0, `status carries the figures: ${JSON.stringify(slot)}`)
   } finally {
     await svc.stop()
   }

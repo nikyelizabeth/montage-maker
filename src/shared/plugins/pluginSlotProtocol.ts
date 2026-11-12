@@ -122,12 +122,16 @@ export interface PluginSlotEvent {
    *  budget), moving average; `peakCpu` = the highest block since the previous report. Absent from older services. */
   cpu?: number
   peakCpu?: number
+  /** DAW-E6-2: the host process's private bytes in MiB (rounded up; 0 = no host running). */
+  memoryMb?: number
+  /** DAW-E6-2: audio device xruns since this slot became ready (shown beside `hostLate`: device vs this plugin late). */
+  underruns?: number
 }
 
 /** DAW-E6-2: largest CPU fraction the service reports (the host value is clamped to 1000 x the budget). */
 export const MAX_SLOT_CPU = 1000
 
-const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass', 'cpu', 'peakCpu'])
+const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass', 'cpu', 'peakCpu', 'memoryMb', 'underruns'])
 
 /** Strict check of what the service reports (unknown keys, states or reasons refused). */
 export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSlotEvent } | { ok: false; error: string } {
@@ -146,6 +150,8 @@ export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSl
     const x = o[k]
     if (x !== undefined && !(typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= MAX_SLOT_CPU)) return bad(`bad ${k}`)
   }
+  if (o['memoryMb'] !== undefined && !whole(o['memoryMb'], 0, 2 ** 20)) return bad('bad memoryMb')
+  if (o['underruns'] !== undefined && !whole(o['underruns'], 0, Number.MAX_SAFE_INTEGER)) return bad('bad underruns')
   if (o['detail'] !== undefined && (typeof o['detail'] !== 'string' || o['detail'].length > 32)) return bad('bad detail')
   const value = { ...o } as unknown as PluginSlotEvent
   if (value.detail !== undefined && !(PLUGIN_SLOT_DETAILS as readonly string[]).includes(value.detail)) value.detail = 'other'
