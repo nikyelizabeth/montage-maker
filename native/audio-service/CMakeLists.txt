@@ -315,6 +315,29 @@ if(WIN32)
     target_sources(mm_host_stub_inst PRIVATE test/host_stub_inst.cpp)
     target_compile_definitions(mm_host_stub_inst PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(mm_host_stub_inst PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-E6-2 test-only VST3 effects (never shipped): a pure delay reporting exactly its delay as latency (PDC proofs), one
+    # source, compile-time variants: fixed 512; 512 switching to 256 after 1 s of audio; no delay + a 1000 us busy-wait per
+    # block (per-plugin CPU). Bundles under build/mm_host_stub_<name>_artefacts/.
+    function(mm_stub_latency target product code lat at to busy)
+        juce_add_plugin(${target}
+            PRODUCT_NAME "${product}"
+            COMPANY_NAME "Montage Mirage Test"
+            BUNDLE_ID "com.montagemirage.test.${code}"
+            PLUGIN_MANUFACTURER_CODE Mmts
+            PLUGIN_CODE ${code}
+            FORMATS VST3
+            IS_SYNTH FALSE
+            NEEDS_MIDI_INPUT FALSE
+            VST3_AUTO_MANIFEST FALSE
+            COPY_PLUGIN_AFTER_BUILD FALSE)
+        target_sources(${target} PRIVATE test/host_stub_latency.cpp)
+        target_compile_definitions(${target} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+            MM_STUB_LATENCY=${lat} MM_STUB_SWITCH_AT=${at} MM_STUB_SWITCH_TO=${to} MM_STUB_BUSY_US=${busy})
+        target_link_libraries(${target} PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    endfunction()
+    mm_stub_latency(mm_host_stub_latency "MirageStubLatency" Mgsl 512 0 0 0)
+    mm_stub_latency(mm_host_stub_latency_switch "MirageStubLatencySwitch" Mgss 512 48000 256 0)
+    mm_stub_latency(mm_host_stub_busy "MirageStubBusy" Mgsb 0 0 0 1000)
     # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs / tries to read a secret file in the user
     # profile (DAW-E2b sandbox proof). Output: build/Release/scan-stubs/*.vst3
     foreach(mode CRASH HANG SECRET)

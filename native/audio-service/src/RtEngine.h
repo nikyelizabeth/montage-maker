@@ -415,7 +415,7 @@ enum class CmdType : uint8_t { Play, Stop, Locate, Loop, Swap };
 struct Command
 {
     CmdType type = CmdType::Play;
-    bool flag = false;     // Loop: enabled
+    bool flag = false;     // Loop: enabled. Swap: cut (no crossfade from the outgoing graph; DAW-E6-2, before any output)
     int64_t at = -1;       // output sample at which to apply; < 0 = at the start of the next block
     int64_t a = 0, b = 0;  // Locate: a = position. Loop: a = start, b = end
     Graph* graph = nullptr;
@@ -1131,7 +1131,7 @@ private:
             case CmdType::Swap:
                 if (c.graph != nullptr)
                 {
-                    old = cur; // a swap during a fade abandons the older graph (it is no longer referenced here)
+                    old = c.flag ? nullptr : cur; // a swap during a fade abandons the older graph (it is no longer referenced here)
                     oldGen.store (old != nullptr ? old->gen : 0);
                     cur = c.graph;
                     curGen.store (cur->gen);
@@ -1953,7 +1953,9 @@ public:
 
     // Whole-or-nothing: returns "" on success, otherwise the reason; on error the previous graph stays active and no
     // parameter of a live track has been touched.
-    std::string setGraph (const GraphSpec& spec, int64_t atSample = -1)
+    // `cut` (DAW-E6-2): the swap has no crossfade. Only for a graph published before the engine produced any output that
+    // matters (an offline render applying its plugin latency before the first frame); live playback always crossfades.
+    std::string setGraph (const GraphSpec& spec, int64_t atSample = -1, bool cut = false)
     {
         if (spec.tracks.size() > (size_t) kMaxTracks) return "too many tracks";
         if (! (spec.master >= 0.0f && spec.master <= kMaxGain)) return "master gain out of range";
@@ -2143,6 +2145,7 @@ public:
         Command c;
         c.type = CmdType::Swap;
         c.at = atSample;
+        c.flag = cut;
         c.graph = raw;
         if (! send (c)) return "engine busy: the command queue is full";
         ++nextGen;
@@ -2284,17 +2287,18 @@ public:
     // Hosted plugin latency of a track (sum of its plugin slots: handoff + the plugin's reported latency; a bypassed plugin
     // keeps it). Re-plans when anything changed: the last graph is re-published, so the new delays apply at the next graph
     // swap with the usual crossfade (a safe boundary, no click). Returns "" or the setGraph error.
-    std::string setPluginLatency (const std::string& id, int32_t samples)
+    // `cut`: see setGraph (offline render before its first frame only).
+    std::string setPluginLatency (const std::string& id, int32_t samples, bool cut = false)
     {
         const int32_t v = mmpdc::clampLatency (samples);
         bool found = false;
         for (auto& [tid, l] : pluginLatency)
             if (tid == id) { l = v; found = true; break; }
         if (! found && v > 0) pluginLatency.emplace_back (id, v);
-        return refreshPdc();
+        return refreshPdc (cut);
     }
     // Re-plans after an insert/plugin change; "" when nothing changed or the graph was re-published.
-    std::string refreshPdc()
+    std::string refreshPdc (bool cut = false)
     {
         if (! hasLastSpec) return {};
         bool changed = lastLatencies.size() != lastSpec.tracks.size();
@@ -2306,7 +2310,7 @@ public:
         }
         if (! changed) return {};
         ++pdcReplans;
-        return setGraph (lastSpec);
+        return setGraph (lastSpec, -1, cut);
     }
     int32_t pdcTotal() const { return pdcTotalSeen; }      // samples the master is late by after compensation
     bool pdcLimited() const { return pdcLimitedSeen; }

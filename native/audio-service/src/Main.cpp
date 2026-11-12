@@ -4247,12 +4247,14 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 if (w.r->readyNow() && w.link)
                 {   // DAW-E3b: the render's plugin instrument source reads its host through the link
                     w.link->client.store (&w.r->host.client, std::memory_order_release);
+                    offline.addPluginLatency (w.track, w.r->latencyNow()); // DAW-E6-2: same PDC as live (own latency only)
                     offlineWaiting.erase (offlineWaiting.begin() + (std::ptrdiff_t) i);
                 }
                 else if (w.r->readyNow())
                 {
                     const auto a = offline.attachPlugin (w.track, w.slot, &w.r->insert);
                     if (! a.empty()) { pluginError = "plugin failed: " + w.track + " slot " + std::to_string (w.slot) + " (" + a + ")"; break; }
+                    offline.addPluginLatency (w.track, w.r->latencyNow()); // DAW-E6-2: lockstep = the plugin's own latency
                     offlineWaiting.erase (offlineWaiting.begin() + (std::ptrdiff_t) i);
                 }
                 else ++i;
