@@ -98,12 +98,14 @@ The pictures come from a test run with Montage Mirage's own test effect (MirageS
 
 ![Plugins on Audio 1: the running test effect with its Editor button](images/plugins-editor-button.png)
 
-1. Open **Plugins on <track>** and press **Editor** on a running plug-in (or use the slot's **⋯** menu / right-click: **Show plugin editor**). The plug-in's own window opens as a separate window titled with the plug-in and track name. The **Editor** button is highlighted while the window is shown, and greyed out with the reason while the plug-in is not running (for example before the song has played once).
-2. **Plugin editors** in the music dock (under the mixer) lists every open or docked editor: plug-in, track, **Dock** or **Show**, and **Close**.
+1. Open **Plugins on <track>** and press **Editor** on a running plug-in (or use the slot's **⋯** menu / right-click: **Show plugin editor**). The plug-in's own window opens as a separate window titled with the plug-in and track name. The first time, it opens on the same screen as Montage Mirage, a little in from the app window's top-left corner; each further new editor opens slightly lower and to the right of the last one, always inside the screen's free area (never under the taskbar). The **Editor** button is a toggle: it stays pressed while the window is shown, and pressing it again **docks** the window (hidden, the plug-in keeps running); press it once more to show it again at the same place. It is greyed out with the reason while the plug-in is not running (for example before the song has played once: play the song, then try again).
+2. **Plugin editors** in the music dock (under the mixer) lists every open or docked editor: plug-in, track, **Dock** or **Show**, and **Close**. On the **Mix** page the list sits in one row under the mixer strips. Hover a button to see what it does.
    - **Dock** hides the window and keeps it in the list (marked **Docked**); **Show** brings it back at the same place. **Close** removes it from the list. Docking or closing never stops the plug-in or changes the sound. The window's own close button docks it.
 3. **Saved per song:** when you close the song or quit, the place of each editor (shown or docked) is remembered; the next time you open the song and it plays, the editors come back there. An editor that was on a monitor that is no longer connected comes back on the screen you have. Places are stored in your profile without song names or paths, and are not saved for password-protected songs, while locked, or in a decoy session.
 
 ![Plugin editors in the music dock: the test effect on Audio 1 with Dock and Close](images/plugins-editor-list.png)
+
+![Mix page: the Plugin editors list in one row under the mixer strips, the test effect docked, with Show and Close](images/plugins-editor-list-mix.png)
 
 - **Locking** Montage Mirage closes every plug-in window first (they are not saved at that moment) and then stops the plug-ins.
 - **If a plug-in crashes**, its window closes and the editor is docked; press **Show** after it runs again. A plug-in without a window says "This plugin has no editor window."; one whose window fails to open says "The plugin editor could not be opened."
@@ -114,7 +116,7 @@ The pictures come from a test run with Montage Mirage's own test effect (MirageS
 
 ## Shortcuts
 
-None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected). Ctrl K also has **Relink plugin...**, **Save plugin preset...**, **Load plugin preset...**, **Apply saved plugin settings** and **Discard old plugin settings**: they act on the plug-in slot you used last in a Plugins dialog, otherwise on the first slot of the selected track that offers them. Ctrl K **Show plugin editor**, **Dock plugin editor** and **Close plugin editor** act on the slot you used last in a Plugins dialog (Show: otherwise the first docked editor; Dock / Close: otherwise the last opened editor). They have no default keys.
+None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected). Ctrl K also has **Relink plugin...**, **Save plugin preset...**, **Load plugin preset...**, **Apply saved plugin settings** and **Discard old plugin settings**: they act on the plug-in slot you used last in a Plugins dialog, otherwise on the first slot of the selected track that offers them. Ctrl K **Show plugin editor**, **Dock plugin editor** and **Close plugin editor** act on the slot you used last in a Plugins dialog (Show: otherwise the first docked editor; Dock / Close: otherwise the last opened editor). When there is nothing to act on they say so (for example "Open a track's Plugins dialog and pick a plugin first."). They have no default keys.
 
 ## Limits and troubleshooting
 

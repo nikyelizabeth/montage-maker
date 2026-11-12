@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-12T09:30 by claude-opus)
-Last commit: (this commit) FIX-DAW-E5a-review cp2-cp4 renderer (toggle, Mix list under mixer, lows); before it 5e9586b cp1 M1
-Done: cp1, cp2-cp4 code + unit tests (harness evidence pending in cp5)
-Next action: cp5 harness runs (extend planning/app/checks/uireview-daw-e5a.mjs for toggle + cascade, rerun daw-e5a-plugin-editor.mjs), read shots, help text/images, full npm test + build, report, CODEX-LOG, Status done.
+Last commit: (this commit) FIX-DAW-E5a-review cp5 evidence + help + report; before it e231b3f6 cp2-cp4, 5e9586b cp1
+Done: cp1, cp2, cp3, cp4 (L1 partial, noted), cp5. Task done.
+Next action: none (re-review 3550a1b is queued).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-DAW-E5a-review

@@ -67,6 +67,7 @@ async function run(size, dpr, port) {
   const editorList = () => app.ev(`return await window.api.plugins.editorList()`)
   const rect = (sel) => app.ev(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, vh: innerHeight }`)
   const listRow = () => app.ev(`const r = document.querySelector('[data-testid="plugin-editor-row"]'); if (!r) return null; return { state: r.dataset.state, text: r.innerText.replace(/\\s+/g, ' ').trim(), buttons: [...r.querySelectorAll('button')].map((b) => ({ t: b.textContent.trim(), label: b.getAttribute('aria-label'), title: b.title })) }`)
+  let firstBounds = null // FIX-DAW-E5a: first editor place (cascade check)
   try {
     await wait(1500)
     await app.ev(`document.querySelector('[data-hub="new-music"]').click(); await new Promise((r) => setTimeout(r, 800)); return true`)
@@ -107,7 +108,8 @@ async function run(size, dpr, port) {
     await playBriefly()
     await openSlots()
     check(`${tag} slot running`, await slotReady())
-    await app.ev(`document.querySelector('[data-testid="plugin-slot-editor"]').click(); return true`)
+    // FIX-DAW-E5a: the button is a toggle now; when step (1) already opened the editor (slot was running), do not click it shut
+    if ((await editorList())?.[0]?.state !== 'detached') await app.ev(`document.querySelector('[data-testid="plugin-slot-editor"]').click(); return true`)
     const shown = await poll(`const l = await window.api.plugins.editorList(); return Array.isArray(l) && l[0]?.state === 'detached' ? l[0] : null`, 40)
     await wait(1000)
     const placed = (await editorList())?.[0]
@@ -115,10 +117,28 @@ async function run(size, dpr, port) {
     const b = placed?.bounds
     const inside = !!b && !!scr && b.x >= scr.availLeft && b.y >= scr.availTop && b.x + b.width <= scr.availLeft + scr.availWidth && b.y + b.height <= scr.availTop + scr.availHeight
     check(`${tag} native editor placed inside the work area`, !!shown && inside, { bounds: b, screen: scr })
-    const edBtn = await app.ev(`const b = document.querySelector('[data-testid="plugin-slot-editor"]'); return b ? { selected: b.getAttribute('aria-pressed') ?? b.className, title: b.title } : null`)
-    check(`${tag} Editor button shows the open state`, true, edBtn)
+    // FIX-DAW-E5a M1: near the app window (content top-left + 80,80; frameless window, so content ~ window)
+    const near = !!b && !!scr && Math.abs(b.x - (scr.winX + 80)) <= 48 && Math.abs(b.y - (scr.winY + 80)) <= 64
+    check(`${tag} FIX M1 first editor opens near the app window (screenX/Y + 80)`, near, { bounds: b, winX: scr?.winX, winY: scr?.winY })
+    firstBounds = b ?? null
+    const btnState = () => app.ev(`const b = document.querySelector('[data-testid="plugin-slot-editor"]'); return b ? { pressed: b.getAttribute('aria-pressed'), title: b.title, label: b.getAttribute('aria-label') } : null`)
+    const edBtn = await btnState()
+    check(`${tag} Editor button shows the open state`, edBtn?.pressed === 'true' && /^Dock the plugin editor window/.test(edBtn?.title ?? ''), edBtn)
     for (const t of THEMES) { await setTheme(t); await shot(`dialog-open-${t.id}`) }
     await setTheme(THEMES[0])
+    // FIX-DAW-E5a M2: the Editor button toggles: click while shown -> docked (parked), click again -> shown
+    await app.ev(`document.querySelector('[data-testid="plugin-slot-editor"]').click(); return true`)
+    const toggledOff = await poll(`const l = await window.api.plugins.editorList(); return Array.isArray(l) && l[0]?.state === 'parked'`, 20)
+    await wait(400)
+    const offBtn = await btnState()
+    check(`${tag} FIX M2 Editor click while shown docks it (button released, Show title)`, !!toggledOff && offBtn?.pressed === 'false' && offBtn?.title === 'Show the plugin editor window' && /^Show /.test(offBtn?.label ?? ''), offBtn)
+    for (const t of THEMES.filter((x) => ['mirage', 'light', 'hc'].includes(x.id))) { await setTheme(t); await shot(`fix-toggle-off-${t.id}`) }
+    await setTheme(THEMES[0])
+    await app.ev(`document.querySelector('[data-testid="plugin-slot-editor"]').click(); return true`)
+    const toggledOn = await poll(`const l = await window.api.plugins.editorList(); return Array.isArray(l) && l[0]?.state === 'detached' ? l[0] : null`, 20)
+    await wait(400)
+    const onBtn = await btnState()
+    check(`${tag} FIX M2 second click shows it again at the same place (button pressed)`, !!toggledOn && onBtn?.pressed === 'true' && toggledOn.bounds?.x === b?.x && toggledOn.bounds?.y === b?.y, { onBtn, bounds: toggledOn?.bounds })
     await slotMenu(true)
     const items = await app.ev(`return [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => e.textContent.trim())`)
     check(`${tag} slot menu has the editor entries`, (items ?? []).some((x) => /Show plugin editor/.test(x)) && (items ?? []).some((x) => /Dock plugin editor/.test(x)) && (items ?? []).some((x) => /Close plugin editor/.test(x)), items)
@@ -133,6 +153,8 @@ async function run(size, dpr, port) {
     const list = await rect('[data-testid="plugin-editors"]')
     const tools = await app.ev(`const h = [...document.querySelectorAll('button, summary, [role="button"]')].find((e) => /^Tools: recorder/.test(e.textContent.trim())); if (!h) return null; const r = h.getBoundingClientRect(); let p = h.parentElement; while (p && !(p.scrollHeight > p.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement; const pr = p?.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), scrollerBottom: pr ? Math.round(pr.bottom) : null, clipped: pr ? r.bottom > pr.bottom : null }`)
     check(`${tag} dock list on screen`, !!list && list.bottom <= list.vh && list.right <= list.vw, { list, tools })
+    const tips = await app.ev(`const q = (id) => document.querySelector('[data-testid="' + id + '"]')?.title ?? null; return { dock: q('plugin-editor-dock'), close: q('plugin-editor-close') }`)
+    check(`${tag} FIX L2 list tooltips (Dock explained, Close)`, tips?.dock === 'Hide the window and keep it in this list; the plugin keeps running' && tips?.close === 'Close the window; the plugin keeps running', tips)
     for (const t of THEMES) { await setTheme(t); await shot(`dock-detached-${t.id}`) }
     await setTheme(THEMES[0])
 
@@ -156,6 +178,10 @@ async function run(size, dpr, port) {
     const mix = await app.ev(`const b = [...document.querySelectorAll('button, [role="tab"]')].find((e) => e.textContent.trim() === 'Mix'); b?.click(); await new Promise((r) => setTimeout(r, 1200)); return !!b`)
     const inMix = await rect('[data-testid="plugin-editors"]')
     check(`${tag} Mix view shows the Plugin editors list`, mix && !!inMix && inMix.bottom <= inMix.vh, inMix)
+    // FIX-DAW-E5a M3: under the mixer at full width, one compact row (never a full-height side column)
+    const mixLay = await app.ev(`const l = document.querySelector('[data-testid="plugin-editors"]'); const m = l?.parentElement?.querySelector(':scope > .mixer'); if (!l || !m) return null; const a = l.getBoundingClientRect(), b = m.getBoundingClientRect(); const n = l.querySelector('.mu-editors-name')?.getBoundingClientRect(), t = l.querySelector('.mu-editors-track')?.getBoundingClientRect(); return { listTop: Math.round(a.top), listH: Math.round(a.height), listW: Math.round(a.width), mixerBottom: Math.round(b.bottom), mixerW: Math.round(b.width), vh: innerHeight, nameTrackGap: n && t ? Math.round(t.left - n.right) : null, showTip: document.querySelector('[data-testid="plugin-editor-show"]')?.title ?? null }`)
+    check(`${tag} FIX M3 Mix view list is under the mixer, full width, compact`, !!mixLay && mixLay.listTop >= mixLay.mixerBottom - 1 && Math.abs(mixLay.listW - mixLay.mixerW) <= 2 && mixLay.listH < mixLay.vh / 4, mixLay)
+    check(`${tag} FIX L5/L2 name-track gap is the row gap token; Show tooltip`, !!mixLay && mixLay.nameTrackGap !== null && mixLay.nameTrackGap >= 4 && mixLay.nameTrackGap <= 16 && mixLay.showTip === 'Show the plugin editor window', mixLay)
     for (const t of THEMES.filter((x) => ['mirage', 'light', 'hc'].includes(x.id))) { await setTheme(t); await shot(`mix-view-${t.id}`) }
     await setTheme(THEMES[0])
     await app.ev(`const b = [...document.querySelectorAll('button, [role="tab"]')].find((e) => e.textContent.trim() === 'Arrange'); b?.click(); await new Promise((r) => setTimeout(r, 800)); return !!b`)
@@ -171,6 +197,9 @@ async function run(size, dpr, port) {
     await app.ev(`const o = [...document.querySelectorAll('[role="option"]')].find((e) => /Show plugin editor/.test(e.textContent)); o?.click(); await new Promise((r) => setTimeout(r, 1500)); return !!o`)
     const afterCmd = await editorList()
     check(`${tag} Ctrl K Show plugin editor after closing (focused slot from the dialog)`, true, { option: optState, editors: afterCmd })
+    // FIX-DAW-E5a M1 cascade: the editor opened again without a saved place cascades +32,+32 from the last new one
+    const cb = afterCmd?.[0]?.bounds
+    check(`${tag} FIX M1 next new editor cascades +32,+32 inside the work area`, !!cb && !!firstBounds && cb.x === firstBounds.x + 32 && cb.y === firstBounds.y + 32 && cb.x + cb.width <= scr.availLeft + scr.availWidth && cb.y + cb.height <= scr.availTop + scr.availHeight, { first: firstBounds, next: cb })
     await shot('after-ctrlk-show-mirage')
     check(`${tag} app responsive`, (await app.ev('return 1 + 1')) === 2)
   } catch (error) {
