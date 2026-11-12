@@ -128,6 +128,30 @@ const size = '1366x768'
     }
     await app.ev(look(THEMES[0]))
     await app.ev(`document.querySelector('[data-testid="plugin-filter-all"]')?.click();return true`); await wait(200)
+    // DAW-E2c Trusted scan (threat model 5.2.1): offered only on the sandbox-refused row; main's warning in the shared
+    // confirm dialog; Cancel changes nothing; OK runs the stub outside the LPAC, where it really crashes -> "crash".
+    const trustedRows = await app.ev(`return [...document.querySelectorAll('[data-testid="plugin-scan-trusted"]')].map((b) => b.getAttribute('aria-label'))`)
+    check('"Scan as Trusted..." only on the row the sandbox could not read', trustedRows.length === 1 && trustedRows[0] === 'Scan as Trusted: Crashes On Scan.vst3', trustedRows)
+    const CONFIRM = `const d = [...document.querySelectorAll('[role="dialog"]')].find((x) => /Scan as Trusted\\?/.test(x.textContent)); if (!d) return null;
+      return { text: d.innerText.replace(/\\s+/g, ' ').trim(), buttons: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()) }`
+    const openConfirm = async () => { await app.ev(`document.querySelector('[data-testid="plugin-scan-trusted"]').click();return true`); return poll(CONFIRM, 50) }
+    const c1 = await openConfirm()
+    check('confirmation names the plugin file, its SHA-256 prefix, the vendor claim and the risk', !!c1 && /Crashes On Scan\.vst3 \(SHA-256 [0-9a-f]{12}…\)/.test(c1.text) && /does not name its vendor|claims to be from/.test(c1.text) && /can read your files and use the network/.test(c1.text) && c1.buttons.includes('Cancel') && c1.buttons.includes('Scan as Trusted'), c1)
+    await app.ev(`document.activeElement?.blur();return true`)
+    for (const t of THEMES) {
+      await app.ev(look(t))
+      await app.shot(path.join(shotsDir, `daw-e2c-trusted-confirm-${t.id}-${size}.png`))
+    }
+    await app.ev(look(THEMES[0]))
+    await app.ev(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Cancel').click();return true`); await wait(400)
+    check('Cancel closes the confirmation and launches nothing', !(await app.ev(CONFIRM)) && (await app.ev(`return document.querySelectorAll('[data-testid="plugin-scan-trusted"]').length`)) === 1)
+    const c2 = await openConfirm()
+    check('confirmation opens again', !!c2)
+    await app.ev(`[...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent.trim() === 'Scan as Trusted').click();return true`)
+    const crashed = await poll(`const r = [...document.querySelectorAll('[data-testid="plugin-list"] tbody tr')].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()).find((x) => /Crashes On Scan/.test(x)); return r && /The scanner crashed while reading this plugin/.test(r) ? r : null`, 150)
+    check('confirmed Trusted scan ran outside the sandbox: the stub crashed and is quarantined "crash"', !!crashed, crashed)
+    check('no Trusted offer after a crash', (await app.ev(`return document.querySelectorAll('[data-testid="plugin-scan-trusted"]').length`)) === 0)
+    await app.shot(path.join(shotsDir, `daw-e2c-trusted-after-${size}.png`))
     await app.ev(`const i=document.querySelector('[data-testid="plugin-search"]');const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(i,'crash');i.dispatchEvent(new Event('input',{bubbles:true}));return true`); await wait(300)
     const filtered = await app.ev(`return document.querySelectorAll('[data-testid="plugin-list"] tbody tr').length`)
     check('search filters the list', filtered === 1, { filtered })

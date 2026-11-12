@@ -1,13 +1,14 @@
-﻿## STATE (updated 2026-11-11T23:30 by claude-opus)
-Last commit: (this commit) DAW-E2c cp1-3
-Done: cp1 (design 5.2.1 + senior-engineer approve-with-changes, taken), cp2 (main+UI Scan as Trusted, nonce confirm, gate), cp3 (scanner-hash retry once); native --trusted mode built, stub test passes
-Next action: cp4 real MUtility/TONEX Trusted run (MM_REAL_PLUGIN_TESTS=1, task-scheduled) + matrix rows; cp5 help page + harness shot of the confirmation, full npm test/test:native/build, report, log, Status done
+﻿## STATE (updated 2026-11-11T23:59 by claude-opus)
+Last commit: (this commit) DAW-E2c cp4 stubs + cp5 help/harness/report, after e4410a9f cp1-3
+Done: cp1, cp2, cp3, cp4 (stubs measured; real plugins -> 3520d), cp5
+Next action: none in this task; follow-ups queued: 3520c1-UIREVIEW-DAW-E2c, 3520d-DAW-E2c2-trusted-scan-real-plugins (needs manager-scheduled MM_REAL_PLUGIN_TESTS=1 run)
 Failing: none
 Files in progress (uncommitted): none (test/fixtures/ui-feature-inventory.json was dirty on entry, not mine, not committed)
 
 # Task
 
-Status: ready
+Status: done
+Output: e4410a9f + final DAW-E2c commit
 Model: opus
 Agents: claude-opus
 Id: DAW-E2c-trusted-scan

@@ -141,9 +141,9 @@ A Sandboxed plugin in a protected project never gets a network allow, even if it
 | Plugin | Format | Available here | Sandboxed | Trusted | Notes |
 |---|---|---|---|---|---|
 | mm-sandbox-probe (hostile fixture) | test exe | yes | all attacks blocked; brokered read works (see planning/reports/RH-2-plugin-security.md) | attacks work (control) | proves the boundary, not compatibility |
-| Scan stubs (crash / hang / secret-reader, test-only DLLs) | VST3 file + bundle | yes | **scan: load refused (Win32 5)** -> quarantined "could not be read inside the plugin sandbox" | scan (unsandboxed control): crash / hang / reads the secret, as designed | DAW-E2b 2026-11-11; LPAC load limit is 3530b |
-| MeldaProduction MUtility 15.01 (free) | VST3 bundle | yes | **scan: no answer within 60 s** (timeout, quarantined) | scan ok (1 effect, 2 in / 2 out) | DAW-E2b 2026-11-11; hosting untested |
-| IK Multimedia TONEX 1.9.3 | VST3 | yes | **scan: load refused (Win32 5)** | scan ok (1 effect) | DAW-E2b 2026-11-11; hosting untested |
+| Scan stubs (crash / hang / secret-reader, test-only DLLs) | VST3 file + bundle | yes | **scan: load refused (Win32 5)** -> quarantined "could not be read inside the plugin sandbox" | scan (unsandboxed control): crash / hang / reads the secret, as designed; **Trusted scan (`--trusted`, DAW-E2c): crash 0xC0000005 / timeout / reads the secret (0x5EC2E7)**; in-app: confirmed Trusted scan of the crash stub -> "crash" | DAW-E2b/E2c 2026-11-11; LPAC load limit is 3530b |
+| MeldaProduction MUtility 15.01 (free) | VST3 bundle | yes | **scan: no answer within 60 s** (timeout, quarantined) | scan ok (1 effect, 2 in / 2 out) unsandboxed (DAW-E2b); **Trusted scan: not yet measured** (real-plugin run needs `MM_REAL_PLUGIN_TESTS=1`, follow-up 3520d) | DAW-E2b 2026-11-11; hosting untested |
+| IK Multimedia TONEX 1.9.3 | VST3 | yes | **scan: load refused (Win32 5)** | scan ok (1 effect) unsandboxed (DAW-E2b); **Trusted scan: not yet measured** (follow-up 3520d) | DAW-E2b 2026-11-11; hosting untested |
 | Free/test VST3 plugins (hosting) | VST3 | DAW-E3 host exists | load refused in LPAC (DAW-E3, 3530b) | untested | |
 | Copy-protected commercial plugins (iLok, licence helpers) | VST3 | not available | untested (expected to need Trusted) | untested | |
 
