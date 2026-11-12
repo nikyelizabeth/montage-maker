@@ -1,39 +1,42 @@
-﻿## STATE (updated 2026-11-11T22:40-08:00 by claude-opus)
-Last commit: 2084a684 UIREVIEW-DAW-E2c (this task commits only its report/STATE)
-Done: none (cp1-4 need the real-plugin run)
-Next action: manager schedules an owner-attended daytime run with MM_REAL_PLUGIN_TESTS=1 (owner OK) and re-queues this task; see planning/reports/DAW-E2c2-trusted-scan-real-plugins.md
-Failing: none (nothing run: no owner OK recorded, night, unattended)
+﻿## STATE (updated 2026-11-11T23:30 by claude-opus)
+Last commit: (cp1 commit) 1.6.11 plugins: DAW-E3a2 cp1 design section 14 + senior-engineer review
+Done: cp1
+Next action: cp2 - HandoffClient mix/userBypass, HostedSlot abort event + poll retry, RtEngine plugin slot hook with block adapter, service test with stub gain.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: blocked
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: DAW-E2c2-trusted-scan-real-plugins
+Id: DAW-E3a2-service-integration-effect-inserts
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: DAW-E2c-trusted-scan
-Owns: test/native/pluginScanNative.test.ts, docs/security/plugin-threat-model.md (section 9 rows only), planning/reports
-Must-not-touch: native/audio-service/src/Sandbox.h, src/shared/sandbox/policy.ts, src/main/*, src/renderer/*, stable install and its data
+Size: large
+Depends: DAW-E3 cp1-cp3 (commits 8d09b349, 56582b15, 6acc5805)
+Owns: native/audio-service/src/Main.cpp (plugin slot commands + control-thread poll only), native/audio-service/src/RtEngine.h (plugin insert hook in the track chain only), native/audio-service/src/PluginHandoff.h, native/audio-service/src/PluginHostSupervisor.h, native/audio-service/src/PluginHost.cpp, native/audio-service/test/*, native/audio-service/CMakeLists.txt, src/shared/audioProtocol.ts, src/shared/plugins/*, src/main/audio*.ts (plugin relay only), src/main/pluginScanIpc.ts, src/preload (plugin insert bridge only), src/renderer/src/components/music/* (insert slot UI only), src/renderer/src/store/plugins.ts, docs/help/music/plugins.md, docs/spec/2026-11-05-plugin-host-design.md, docs/security/plugin-threat-model.md, test/plugin*.test.ts, test/native/plugin*.test.ts, package.json (test:native line only)
+Must-not-touch: the audio callback's existing built-in insert DSP (Dsp.h behaviour), recording path, stable install and its data
+Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/pluginBusNegotiation.test.ts test/pluginHandoffNative.test.ts test/native/pluginHostNative.test.ts test/native/pluginSandboxNative.test.ts + the new service test; full npm test + npm run test:native + npm run build before the last commit
 
 ## Goal
-DAW-E2c checkpoint 4 remainder. The Trusted scan (`mm-plugin-scanner --trusted`, threat model 5.2.1) is built and proven with the stub plugins, but the two installed real plugins (MeldaProduction MUtility 15.01, IK Multimedia TONEX 1.9.3) were NOT scanned Trusted: the real-plugin test only runs with `MM_REAL_PLUGIN_TESTS=1` (CURRENT-RULES: manager scheduled, owner OK), and in the DAW-E2c agent session both command forms that set it (`MM_REAL_PLUGIN_TESTS=1 node â€¦`, `env MM_REAL_PLUGIN_TESTS=1 node â€¦`) were refused by the session's command policy. Nothing was worked around.
-
-## How to run (needs the manager/owner OK for real installed plugins)
-The test already contains the Trusted run: `test/native/pluginScanNative.test.ts` "real scanner: installed VST3 plugins, sandboxed and unsandboxed (compatibility matrix)" prints one `MATRIX <file> unsandboxed: â€¦ sandboxed: â€¦ trusted: â€¦` line per plugin. Run it with the variable set, from a context where that is allowed (manager run, or an npm script the manager adds), after `npm run build:native`:
-`MM_REAL_PLUGIN_TESTS=1 node --import ./test/ts-hooks.mjs --test --test-name-pattern="compatibility matrix" test/native/pluginScanNative.test.ts`
-Plugins may open their own message boxes (see 3599x); run while the owner can dismiss them, never unattended at night.
+Finish DAW-E3a (effects): put a hosted VST3 effect into a track's insert chain in the running audio service, with the C8 bypass / dry-wet controls, crash notice, and the "export states a bypassed plugin" rule. The building blocks are done and tested (see Manager decisions). Security-sensitive (new IPC surface): senior-engineer (sonnet) reviews the written protocol/IPC design BEFORE implementing.
 
 ## Checkpoints
-1. Run the command above. Done when: the MATRIX lines for MUtility and TONEX are quoted verbatim in the report (or "not installed" if absent).
-2. Update docs/security/plugin-threat-model.md section 9: replace "Trusted scan: not yet measured (follow-up 3520d)" in the MUtility and TONEX rows with the measured Trusted result (ok + plugin count/layout, or the quarantine reason and detail). Done when: both rows carry a measured value with the date.
-3. If a plugin scans unsandboxed (direct mode) but NOT Trusted, record why (the staged copy, the job's 1 process / 1024 MB / UI limits, or the child-side mitigations) as a finding with the evidence; do not change the launcher here (security-sensitive: separate task with senior-engineer review).
-4. Report planning/reports/DAW-E2c2-trusted-scan-real-plugins.md (Agent, Result), CODEX-LOG line, STATE, Status done.
+1. Design note (append to docs/spec/2026-11-05-plugin-host-design.md, new section 14 "E3 wiring"): service protocol messages (pluginInsert add/remove/bypass/mix per track slot; plugin events: ready, refused-with-reason, crashed, restarted, unavailable; per-slot counters hostLate/sanitised), versioned per the ARCH-1 rule (unknown fields refused); where HostedSlot::poll runs (service control thread, ~100 ms); how main resolves a plugin key -> validated path (scan cache entry, not quarantined; path re-checked by handle) and decides launch policy via src/shared/sandbox/policy.ts loadDecision. senior-engineer review. Done when: note + verdict + accepted findings in the report.
+2. Service: a plugin insert slot type in the track chain (RtEngine): the audio thread calls HostedSlot::client.process (stereo L/R, the engine is stereo) at the insert's position, with the C8 dry/wet + bypass glide around it; HostedSlot created/started/stopped on the control thread only; poll -> crash: force bypass + event to main. Done when: a new native test drives the engine (null device) with the stub gain plugin in a track chain and proves output = 0.5 x input delayed by one block at the slot, other tracks unaffected while the host is killed, and no allocation in render().
+3. Main + renderer (behind musicStudio): insert a scanned effect on a track's insert slot (plugin list from the Plugin Browser store), negotiate with negotiateBus (refusal message shown, adapted notice shown on the slot), crash notice toast naming plugin + track, slot shows "Bypassed after a crash - Re-enable". Uses shared components/registries (ux-guidelines, command registry). Done when: unit tests for the main relay validation + renderer store pass, and the UI is reachable from the insert strip.
+4. Export/offline: the offline render uses HandoffClient::processLockstep; a host failure fails the render with a visible error (design section 12); an export that included a slot bypassed before the render lists it in the export report. Done when: a test proves the error path and the report line.
+5. In-app check (test instance, isolated MM_DATA): insert the stub effect (build/mm_host_stub_gain_artefacts/.../MirageStubGain.vst3, scanned from a user folder; elevate it to Trusted with the confirmed warning, because LPAC loading is task 3530b), play, kill the host process, confirm the bypass notice. Screenshot in planning/app/shots/. Help page docs/help/music/plugins.md updated (truthful: sandboxed plugins do not load yet unless 3530b landed). Report, CODEX-LOG line, STATE, Status done; queue nothing else (3530a1 UIREVIEW already queued).
 
-## Manager decisions (made by the builder in DAW-E2c, keep them)
-- Every scan is sandboxed by default; a Trusted scan runs only for one file after the user confirms the main-built warning (single-use nonce); it is never automatic.
-- Trusted scan = restricted user token, Job 1 process / 1024 MB / kill on close + launcher-set UI limits, child-side mitigations (strict handles, no extension points, no remote images), staged copy, no container; exit 67 is a crash there.
-- Refused while this profile is encrypted, any protected area/project key is held, decoy or guest session, or a scan runs; other profile processes are not detected (stated in the warning; threat model section 7).
-- Commit rule: "1.6.11 plugins: DAW-E2c2 ... (claude-opus)" with Co-Authored-By line.
+## Manager decisions (made by the builder in DAW-E3, keep them)
+- Split: E3a effects (this + done cp1-3), 3530b LPAC plugin load, 3530c instruments + MIDI.
+- One host process per plugin (HostedSlot) = the sandboxed default (one AppContainer per plugin id + binary hash cannot be shared); grouping is 3566-DAW-E6b on top.
+- Handoff: one block latency (blockFrames), late/missing/odd block = dry line of the SAME latency (no stale repeat), 32-sample fade on transitions where the wet block exists, host output sanitised (NaN/Inf -> 0, clamp +-8.0), exact per-slot stamps (generation << 40 | seq+1), region replaced (never reused) on restart, old region freed after 2 audio blocks.
+- Crash: force-bypass the blamed slot, restart with RestartGuard (3 in 60 s, 250 ms doubling backoff, then unavailable); slot stays bypassed until the user re-enables it.
+- Bus negotiation (src/shared/plugins/busNegotiation.ts): exact > subset (unprocessed channels pass through dry, named in the notice) > lossless upmix; else refused with a message. Pass-through counts as carried (no channel dropped). The engine is stereo today, so in practice: stereo plugin on stereo track, mono track via upmix; others refused with the message.
+- Host status via the region header (hostReady 1..5, detail), no extra control pipe; plugin stdout/stderr to NUL; SetDefaultDllDirectories.
+- Commit rule: "1.6.11 plugins: DAW-E3a2 ... (claude-opus)" with Co-Authored-By line.
+
+## Platform fit
+Reuses: insert strip (MX5/C8), Plugin Browser store, command registry, toast/notice component. Registers: "Insert plugin..." command, insert-slot context menu entries. Specialised: none. New shared pattern: no.
