@@ -534,6 +534,27 @@
     "local": false,
     "menu": []
   },
+  "music.pluginEditorShow": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginEditorDock": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginEditorClose": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.exportWav": {
     "shortcut": null,
     "also": [],

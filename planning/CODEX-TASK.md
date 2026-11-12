@@ -1,14 +1,13 @@
-﻿## STATE (updated 2026-11-12T10:30 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp4 renderer UI (cp1 = c75b5732, cp2 = 52840a7d, cp3 = 04599993)
-Done: cp1 (native editor), cp2 (protocol 16 service relay), cp3 (storage 'plugineditors', serviceEditorSurface, createEditorController in src/main/pluginEditors.ts, relay hosts/pluginName/editor + events, audioPlaybackIpc setPluginEditorHooks/pluginEditorRelay, index.ts IPC plugin:editor:open|park|close|list|project, onViewsClosed -> closeAll, save before closeViews at shutdown/linger, display events, DELIVERY plugins:editors editor-only, preload plugins.editor*)
-Done also: cp4 (store/plugins.ts editor state + usePluginEditorCommands + useEditorProject, slot row Editor button + menu entries, PluginEditorsList in the music dock, 3 registry commands, command map row, inventory regenerated).
-Next action: cp5 in-app checks (isolated MM_DATA harness: stub editor show/detach/quit/relaunch restored; lock with editor open -> no plugin window, no crash), screenshots, help docs/help/music/plugins.md editors section, full npm test + test:native + build, report + CODEX-REPORT + CODEX-LOG, Status done.
+﻿## STATE (updated 2026-11-12T16:30 by claude-opus)
+Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp5 in-app check + help, task done (cp1 = c75b5732, cp2 = 52840a7d, cp3 = 04599993, cp4 = b05b253d)
+Done: cp1-cp5. Task DONE. cp5: restore-order fix in createEditorController (+1 test), harness daw-e5a-plugin-editor 28/28, help plugins.md editors section + 2 images, spec 15 note, command pins (+3), npm test exit 0, test:native 98/100 0 fail 2 skipped, build ok, MAP regenerated.
+Next action: none (UI review planning/queue/3550a1-UIREVIEW-DAW-E5a.md is queued).
 Failing: none
-Files in progress (uncommitted): none (pre-existing dirty paths not mine: package.json, package-lock.json, planning/CURRENT-RULES.md, planning/roadmap/RELEASE-MAP.md, planning/app/shots/daw-e3b-*.png, Testing/, test/j2kProbe.scratch.test.ts, vendor/ffmpeg-public-safe/)
+Files in progress (uncommitted): none of mine (pre-existing dirty paths not mine: package.json, package-lock.json, planning/CURRENT-RULES.md, planning/roadmap/RELEASE-MAP.md, planning/app/shots/daw-e3b-*.png, deleted planning/queue files, Testing/, test/j2kProbe.scratch.test.ts, vendor/ffmpeg-public-safe/)
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-E5a-native-editor-surface-and-wiring

@@ -94,9 +94,27 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 
 The pictures come from a test run with Montage Mirage's own test effect (MirageStubGain): its saved setting halved the level on reopening, and once removed from its folder the slot showed Missing plugin while the audio passed through.
 
+## Plug-in editor windows
+
+![Plugins on Audio 1: the running test effect with its Editor button](images/plugins-editor-button.png)
+
+1. Open **Plugins on <track>** and press **Editor** on a running plug-in (or use the slot's **⋯** menu / right-click: **Show plugin editor**). The plug-in's own window opens as a separate window titled with the plug-in and track name. The **Editor** button is highlighted while the window is shown, and greyed out with the reason while the plug-in is not running (for example before the song has played once).
+2. **Plugin editors** in the music dock (under the mixer) lists every open or docked editor: plug-in, track, **Dock** or **Show**, and **Close**.
+   - **Dock** hides the window and keeps it in the list (marked **Docked**); **Show** brings it back at the same place. **Close** removes it from the list. Docking or closing never stops the plug-in or changes the sound. The window's own close button docks it.
+3. **Saved per song:** when you close the song or quit, the place of each editor (shown or docked) is remembered; the next time you open the song and it plays, the editors come back there. An editor that was on a monitor that is no longer connected comes back on the screen you have. Places are stored in your profile without song names or paths, and are not saved for password-protected songs, while locked, or in a decoy session.
+
+![Plugin editors in the music dock: the test effect on Audio 1 with Dock and Close](images/plugins-editor-list.png)
+
+- **Locking** Montage Mirage closes every plug-in window first (they are not saved at that moment) and then stops the plug-ins.
+- **If a plug-in crashes**, its window closes and the editor is docked; press **Show** after it runs again. A plug-in without a window says "This plugin has no editor window."; one whose window fails to open says "The plugin editor could not be opened."
+- **App shortcuts do not work while a plug-in window has the focus** (keys go to the plug-in). Click back into Montage Mirage to use them.
+- The window title shows the plug-in and track names only for a song that is not password-protected; otherwise it shows a generic title.
+- Plug-in windows are hidden while Music Studio is off in this build.
+- The pictures come from a test run with Montage Mirage's own test effect (MirageStubGain), which runs in the plug-in sandbox and has a small test window. Some real plug-ins may not be able to show their window from inside the sandbox; they then say "The plugin editor could not be opened."
+
 ## Shortcuts
 
-None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected). Ctrl K also has **Relink plugin...**, **Save plugin preset...**, **Load plugin preset...**, **Apply saved plugin settings** and **Discard old plugin settings**: they act on the plug-in slot you used last in a Plugins dialog, otherwise on the first slot of the selected track that offers them.
+None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected). Ctrl K also has **Relink plugin...**, **Save plugin preset...**, **Load plugin preset...**, **Apply saved plugin settings** and **Discard old plugin settings**: they act on the plug-in slot you used last in a Plugins dialog, otherwise on the first slot of the selected track that offers them. Ctrl K **Show plugin editor**, **Dock plugin editor** and **Close plugin editor** act on the slot you used last in a Plugins dialog (Show: otherwise the first docked editor; Dock / Close: otherwise the last opened editor). They have no default keys.
 
 ## Limits and troubleshooting
 

@@ -342,6 +342,43 @@ test('DAW-E5a controller: project switch saves BEFORE closing; lock (closeAll) w
   assert.equal(r.sent.at(-1)!.msg['op'], 'close')
 })
 
+test('DAW-E5a controller: restore works when the slot sync came before the project was named, and waits for a running slot', async () => {
+  const tick = () => new Promise((res) => setTimeout(res, 10))
+  const sec = { tracks: [{ id: 'trk1', name: 'Bass', pluginSlots: [{ id: 'slot1' }] }] }
+  // save a layout for p1
+  const r = ctl()
+  r.c.open(K)
+  await r.c.leaveProject()
+  // sync first, then the window names the project: restored at once, without another sync
+  r.c.hooks.synced(sec)
+  r.c.enterProject()
+  await tick()
+  assert.equal(r.c.list().length, 1)
+  assert.equal(r.sent.at(-1)!.msg['op'], 'show')
+  // the slot is not running yet when the project is named: nothing restored, still pending; the next sync restores it
+  let running = false
+  const r2 = ctl()
+  r2.c.open(K)
+  await r2.c.leaveProject()
+  const c2 = createEditorController({
+    relay: () => ({ hosts: () => running, pluginName: () => 'Mirage Stub Gain', editor: async () => true }),
+    px: { toPhysical: (x) => x, toDip: (x) => x, displayOf: () => 1 },
+    session: () => ({ decoy: false, locked: false, projectId: 'p1', protectedProject: false }),
+    areas: () => [A1],
+    readFile: async () => r2.file(),
+    writeFile: async () => undefined,
+    musicStudio: () => true,
+    changed: () => undefined
+  })
+  c2.enterProject()
+  await tick()
+  assert.equal(c2.list().length, 0, 'not running: nothing restored')
+  running = true
+  c2.hooks.synced(sec)
+  await tick()
+  assert.equal(c2.list().length, 1, 'restored on the sync after the slot runs')
+})
+
 test('DAW-E5a controller: shutdown save snapshots synchronously (closeViews right after cannot empty it)', async () => {
   const r = ctl()
   r.c.open(K)

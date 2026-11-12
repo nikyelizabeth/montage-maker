@@ -319,6 +319,18 @@ export function createEditorController(deps: EditorControllerDeps) {
     if (typeof keyRaw !== 'string' || keyRaw.length > 200 || !parseEditorKey(keyRaw)) return { ok: false, reason: 'bad-key' }
     return { key: keyRaw }
   }
+  let restoring = false
+  let attempts = 0
+  /** Restores this project's saved editors for the slots the service runs now; stays pending until one came back (at most 5 tries). */
+  const tryRestore = (): void => {
+    const relay = deps.relay()
+    if (!restorePending || restoring || !relay) return
+    if (++attempts > 5) { restorePending = false; return }
+    restoring = true
+    void broker.restore((chain, slotId) => relay.hosts(relayChain(chain), slotId), names)
+      .then(() => { if (broker.list().length) restorePending = false; tell() }, () => undefined)
+      .finally(() => { restoring = false })
+  }
   const NOTICE: Record<string, string> = {
     'not-running': 'The plugin is not running, so its editor cannot open.',
     locked: 'Montage Maker is locked.',
@@ -356,12 +368,20 @@ export function createEditorController(deps: EditorControllerDeps) {
     async leaveProject(): Promise<void> {
       await broker.save().catch(() => false)
       broker.closeAll()
-      section = null
+      // `section` stays: it is what the service runs now (the relay's slots come from it), and the next project's first
+      // sync may already have arrived before the window named that project.
+      restorePending = false
       tell()
     },
-    /** After the open project changed: its saved editors come back on the next slot sync. */
+    /**
+     * After the open project changed: its saved editors come back as soon as the service runs their slots. The first slot
+     * sync of a project may come before or after the window names the project, so this tries at once and again on every
+     * sync until something was restored (or the project changes).
+     */
     enterProject(): void {
       restorePending = true
+      attempts = 0
+      tryRestore()
     },
     /** Display added / removed / changed: every editor fitted again (parked too), shown ones moved. */
     displaysChanged(): void {
@@ -387,11 +407,8 @@ export function createEditorController(deps: EditorControllerDeps) {
       synced: (s: unknown): void => {
         section = s
         const dropped = broker.slotsChanged((chain, slotId) => sectionHas(s, relayChain(chain), slotId))
-        if (restorePending) {
-          restorePending = false
-          const relay = deps.relay()
-          void broker.restore((chain, slotId) => !!relay?.hosts(relayChain(chain), slotId), names).then(() => tell())
-        } else if (dropped.length) tell()
+        if (restorePending) tryRestore()
+        else if (dropped.length) tell()
       }
     }
   }
