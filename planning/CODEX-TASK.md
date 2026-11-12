@@ -1,14 +1,16 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E4a cp3b main state relay (3dbaf56e = cp3a, a81403b0 = cp1-2)
+Last commit: (this commit) DAW-E4a report + follow-up (2a49775d pin, a58516c5 cp3b, 3dbaf56e cp3a, a81403b0 cp1-2)
+Result: partial; rest in planning/queue/3540a0-DAW-E4a2-plugin-state-ui-and-incheck.md; report planning/reports/DAW-E4a-plugin-state-host-and-slot-ui.md
 Done (cp3b): slotPlan HostedSlot.restore/keepBlob/pluginVersion; PluginSlotRelay sends the saved state after add and on blob change, pluginState events -> stateNotice notices, noRefresh set, captureStates(); pluginState.ts refreshChainStates(); test/pluginStateRelay.test.ts 4/4.
 Done: cp1, cp2, cp3a (protocol 15: Main.cpp pluginStatePut/Apply/Get/Pull/Release + pluginState event; SlotRunner staging/pending/lastGood/readBuf with 256 MiB budget + zeroing, restore in onReady before attach, render runners seeded with the live last good state (failed restore fails the render); src/shared/plugins/pluginStateProtocol.ts (fields, validation, event, stateChunks, StateAssembler); audioProtocol.ts v15; tests pluginStateService native + pluginStateProtocol pass)
-Next action: cp3b - main relay (src/main/audio*.ts: on music sync after pluginSlotAdd send the slot's state via stateChunks when slotView says host+restoreState; on save getState via StateAssembler -> withState(makeBlob) one setPluginSlots step per chain, no-refresh flag for failed/version-differs/missing), plugins store notices, slot UI (Relink / Apply saved settings / Discard old settings / presets) behind musicStudio; then cp4 in-app check + help.
-Failing: none
+Next action: none in this task (Status done, Result partial): the runner promotes planning/queue/3540a0-DAW-E4a2-plugin-state-ui-and-incheck.md (save refresh IPC + renderer, slot UI, presets UI, in-app check, help), then 3540a1 UIREVIEW.
+Failing: none (full npm test 3983 / 3979 pass / 1 fail = asioDevices version pin, fixed in 2a49775d)
 Files in progress (uncommitted): none (pre-existing dirty planning/ paths and untracked Testing/, test/j2kProbe.scratch.test.ts, vendor/ffmpeg-public-safe/ are not mine, not committed)
 
 # Task
 
-Status: ready
+Status: done
+Output: a81403b0 3dbaf56e a58516c5 2a49775d (+ report commit); Result partial, follow-up planning/queue/3540a0-DAW-E4a2-plugin-state-ui-and-incheck.md
 Model: opus
 Agents: claude-opus
 Id: DAW-E4a-plugin-state-host-and-slot-ui
