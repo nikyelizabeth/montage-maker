@@ -3806,6 +3806,14 @@ function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number]
       c.lineWidth = 2
       c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
     }
+    const altN = alternateCount(b.clip)
+    if (altN > 0 && w > 10 && rowH >= 14) {
+      // stacked-edge: up to 2 offset edges at the clip's right side suggest a stack of choices
+      c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: stack edge ink on clip colour
+      c.globalAlpha = 0.7
+      for (let k = 0; k < Math.min(2, altN); k++) c.fillRect(x + w - 3 - k * 3, y + 5 + k, 2, rowH - 10 - k * 2)
+      c.globalAlpha = 1
+    }
     if (w > 44 && rowH >= 18) {
       c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: label ink on clip colour
       const badge = speedBadge(b.clip)
