@@ -27,6 +27,25 @@ export function autoEngineWorkers(logicalCores: number, physicalCores: number, b
   return Math.max(0, Math.min(Math.floor(physicalCores) - 1, cap, MAX_ENGINE_WORKERS))
 }
 
+/**
+ * DAW-MC2b: choices for Settings > Audio "Processing threads". The UI counts threads including the audio thread, so a stored
+ * worker count `w` shows as `w + 1` ("1 (single)" = 0 workers). Offers 1..(logical cores - 1) threads, capped by the protocol;
+ * a saved value outside that range (another machine) is still listed so it is never silently replaced.
+ */
+export function engineWorkerChoices(logicalCores: number, saved: EngineWorkersSetting = 'auto'): Array<{ value: string; label: string }> {
+  const cores = Number.isFinite(logicalCores) ? Math.floor(logicalCores) : 0
+  const most = Math.max(0, Math.min(MAX_ENGINE_WORKERS, cores - 2))
+  const out = [{ value: 'auto', label: 'Auto (recommended)' }]
+  for (let w = 0; w <= most; w++) out.push({ value: String(w), label: w === 0 ? '1 (single)' : String(w + 1) })
+  if (typeof saved === 'number' && saved > most) out.push({ value: String(saved), label: String(saved + 1) })
+  return out
+}
+
+/** Parses a choice value back to the stored setting (null = not a valid choice). */
+export function engineWorkersFromChoice(value: string): EngineWorkersSetting | null {
+  return value === 'auto' ? 'auto' : normalizeEngineWorkers(/^\d+$/.test(value) ? Number(value) : NaN)
+}
+
 /** Threads to ask the service for. An explicit count never exceeds logical cores - 1 (the audio thread needs one). */
 export function resolveEngineWorkers(setting: EngineWorkersSetting, cpu: { logical: number; physical: number }, bufferFrames: number, autoEnabled = AUTO_MULTICORE_ENABLED): number {
   if (setting === 'auto') return autoEnabled ? autoEngineWorkers(cpu.logical, cpu.physical, bufferFrames) : 0

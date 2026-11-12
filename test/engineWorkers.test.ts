@@ -1,7 +1,36 @@
 // DAW-MC2: worker-count setting (auto | 0..15), the DAW-MC1 auto rule, and the dark default.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AUTO_MULTICORE_ENABLED, autoEngineWorkers, normalizeEngineWorkers, resolveEngineWorkers } from '../src/shared/engineWorkers'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { AUTO_MULTICORE_ENABLED, autoEngineWorkers, engineWorkerChoices, engineWorkersFromChoice, normalizeEngineWorkers, resolveEngineWorkers } from '../src/shared/engineWorkers'
+import { SETTINGS_CONTROLS } from '../src/shared/settingsSections'
+
+test('DAW-MC2b Processing threads choices: Auto, 1 (single), then 2..(logical - 1) threads; value = worker count', () => {
+  const c = engineWorkerChoices(8)
+  assert.deepEqual(c.map((x) => x.label), ['Auto (recommended)', '1 (single)', '2', '3', '4', '5', '6', '7'])
+  assert.deepEqual(c.map((x) => x.value), ['auto', '0', '1', '2', '3', '4', '5', '6'])
+  assert.deepEqual(engineWorkerChoices(2).map((x) => x.value), ['auto', '0'])
+  assert.deepEqual(engineWorkerChoices(0).map((x) => x.value), ['auto', '0'])
+  assert.equal(engineWorkerChoices(64).length, 1 + 16, 'capped by the protocol (15 workers = 16 threads)')
+  // a saved count above this machine's range stays listed (never silently replaced)
+  assert.deepEqual(engineWorkerChoices(4, 9).map((x) => x.value), ['auto', '0', '1', '2', '9'])
+  assert.equal(engineWorkersFromChoice('auto'), 'auto')
+  assert.equal(engineWorkersFromChoice('3'), 3)
+  for (const bad of ['', '-1', '16', '2.5', 'x']) assert.equal(engineWorkersFromChoice(bad), null)
+})
+
+test('DAW-MC2b control: Settings > Audio wires the select to audio:engineWorkers get/set and Ctrl K finds it', () => {
+  const src = readFileSync(join(process.cwd(), 'src/renderer/src/components/music/AudioDeviceSetup.tsx'), 'utf8')
+  assert.ok(src.includes('label="Processing threads"'))
+  assert.ok(src.includes('testId="audio-engine-workers"'))
+  assert.ok(src.includes('data-setting="processing-threads"'))
+  assert.ok(src.includes('window.api.audio.engineWorkersGet()') && src.includes('window.api.audio.engineWorkersSet('))
+  const preload = readFileSync(join(process.cwd(), 'src/preload/index.ts'), 'utf8')
+  assert.ok(preload.includes("'audio:engineWorkers:get'") && preload.includes("'audio:engineWorkers:set'"))
+  const entry = SETTINGS_CONTROLS.find((x) => x.id === 'processing-threads')
+  assert.equal(entry?.sectionId, 'audio-midi')
+})
 
 test('setting: auto or a whole count 0..15; anything else is refused', () => {
   assert.equal(normalizeEngineWorkers('auto'), 'auto')

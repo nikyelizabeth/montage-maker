@@ -170,6 +170,7 @@ export const SETTINGS_CONTROLS: readonly SettingsControl[] = [
   { id: 'accessibility-panel', label: 'Accessibility', sectionId: 'appearance', keywords: 'accessibility scale contrast motion', dataSetting: 'accessibility-panel' },
   // Audio & MIDI
   { id: 'audio-device-setup', label: 'Audio device setup', sectionId: 'audio-midi', keywords: 'audio device sample rate buffer tone', dataSetting: 'audio-device-setup' },
+  { id: 'processing-threads', label: 'Processing threads', sectionId: 'audio-midi', keywords: 'multicore cpu cores threads performance workers', dataSetting: 'processing-threads' },
   { id: 'midi-setup', label: 'MIDI controllers', sectionId: 'audio-midi', keywords: 'midi controllers learn', dataSetting: 'midi-setup' },
   // Video & GPU
   { id: 'video-gpu-open', label: 'Open Video & GPU details', sectionId: 'video-gpu', keywords: 'performance hardware benchmark', dataSetting: 'video-gpu-open' },

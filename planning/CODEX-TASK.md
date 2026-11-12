@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11T21:40 by claude-opus)
-Last commit: (cp1) DAW-MC2b cp1: instrument sources render inside graph nodes
-Done: cp1
-Next action: cp2 Settings UI "Processing threads" (preload audio:engineWorkers get/set, Audio device setup control, Ctrl K registration, unit test, harness check)
+Last commit: (cp2) DAW-MC2b cp2: Settings > Audio "Processing threads" (a4dcfdb9 = cp1)
+Done: cp1, cp2 (harness planning/app/checks/mc2b-processing-threads.mjs 20/20, shots mc2b-threads-<theme>-1366x768.png)
+Next action: cp3 help page docs/help/music (Processing threads) + real shots + feature inventory row; then cp4 QUIET measurement
 Failing: none
 Files in progress (uncommitted): none
 

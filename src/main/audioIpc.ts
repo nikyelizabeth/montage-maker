@@ -19,7 +19,7 @@ import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
 import { TunerTap } from './audioTuner'
-import { devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
+import { audioServiceStatus, devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
@@ -608,9 +608,17 @@ export function registerAudioIpc(handle: Handle): void {
     return { ok: true }
   })
   // DAW-MC2: "Processing threads" (auto | 0..15). Applied at the next device open; output is identical for every value.
+  // `active` (DAW-MC2b) = worker threads the running service uses now, null when no service runs (never started for this read).
   handle('audio:engineWorkers:get', async () => {
     if (!enabled()) return NOT_ENABLED
-    return { ok: true, value: await loadEngineWorkers(), logicalCores: cpuCounts().logical }
+    let active: number | null = null
+    if (audioServiceStatus() === 'ready') {
+      const k = musicAudioService()
+      const r = 'svc' in k ? await k.svc.request({ type: 'getEngineState' }).catch(() => null) : null
+      const w = r?.ok ? r.result['workers'] : undefined
+      if (typeof w === 'number' && Number.isInteger(w) && w >= 0) active = w
+    }
+    return { ok: true, value: await loadEngineWorkers(), logicalCores: cpuCounts().logical, active }
   })
   handle('audio:engineWorkers:set', async (_e, value: unknown) => {
     if (!enabled()) return NOT_ENABLED

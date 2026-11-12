@@ -73,7 +73,8 @@ test('every catalog control is stamped in the Settings window source', () => {
   const cameras = readFileSync(join(process.cwd(), 'src/renderer/src/components/SettingsCamerasPanel.tsx'), 'utf8')
   const storage = readFileSync(join(process.cwd(), 'src/renderer/src/components/StorageDialog.tsx'), 'utf8')
   const wizard = readFileSync(join(process.cwd(), 'src/renderer/src/components/HardwareSetupWizard.tsx'), 'utf8')
-  const hay = `${dialog}\n${cameras}\n${storage}\n${wizard}`
+  const audio = readFileSync(join(process.cwd(), 'src/renderer/src/components/music/AudioDeviceSetup.tsx'), 'utf8')
+  const hay = `${dialog}\n${cameras}\n${storage}\n${wizard}\n${audio}`
   for (const c of SETTINGS_CONTROLS) {
     const stamped =
       hay.includes(`data-setting="${c.dataSetting}"`) ||

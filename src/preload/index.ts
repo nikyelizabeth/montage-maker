@@ -742,6 +742,9 @@ const api = {
     recPresetGet: (): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:get'),
     srcQualityGet: (): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:get'),
     srcQualitySet: (quality: string): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:set', quality),
+    /** DAW-MC2b "Processing threads": { value: 'auto' | 0..15, logicalCores }; applied at the next device open. */
+    engineWorkersGet: (): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:get'),
+    engineWorkersSet: (value: 'auto' | number): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:set', value),
     recPresetSet: (preset: { enabled: boolean; frames: number }): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:set', preset),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
