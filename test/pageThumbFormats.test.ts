@@ -11,13 +11,17 @@ import {
   describeMedia,
   detectImageFormat,
   formatLabelOf,
+  gifHeaderSize,
   imageHeaderSize,
   imageMime,
   isDecodable,
+  jpegHeaderSize,
+  pngHeaderSize,
   previewNote,
   THUMB_DECODE_MS,
   THUMB_MAX_BYTES,
   THUMB_MAX_SIDE,
+  webpHeaderSize,
   type ImageFormat,
   type MediaItem
 } from '../src/shared/pageMedia'
@@ -125,6 +129,34 @@ test('GIF and BMP header sizes parse', () => {
   assert.deepEqual(imageHeaderSize(GIF, 'GIF'), { width: 1, height: 1 })
   assert.deepEqual(imageHeaderSize(BMP, 'BMP'), { width: 1, height: 1 })
   assert.deepEqual(imageHeaderSize(PNG, 'PNG'), { width: 1, height: 1 })
+})
+
+test('per-format header helpers match imageHeaderSize (PNG/GIF/BMP/JPEG/WebP)', () => {
+  assert.deepEqual(pngHeaderSize(PNG), imageHeaderSize(PNG, 'PNG'))
+  assert.deepEqual(gifHeaderSize(GIF), imageHeaderSize(GIF, 'GIF'))
+  assert.deepEqual(imageHeaderSize(BMP, 'BMP'), { width: 1, height: 1 })
+  assert.equal(pngHeaderSize(Uint8Array.from([0, 1, 2])), null)
+  assert.equal(gifHeaderSize(Uint8Array.from([0x47, 0x49, 0x46])), null)
+
+  // Minimal JPEG with APP0 skipped then SOF0 2×3 (height then width, big-endian).
+  const jpegSof = Uint8Array.from([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x02, 0x00, 0x03, 0x01, 0x11, 0x00, 0xff, 0xd9
+  ])
+  assert.deepEqual(jpegHeaderSize(jpegSof), { width: 3, height: 2 })
+  assert.deepEqual(imageHeaderSize(jpegSof, 'JPEG'), { width: 3, height: 2 })
+  assert.equal(jpegHeaderSize(JPEG), null, 'JFIF-only head has no SOF')
+  assert.equal(imageHeaderSize(JPEG, 'JPEG'), null)
+
+  assert.deepEqual(webpHeaderSize(WEBP), { width: 1, height: 1 })
+  assert.deepEqual(imageHeaderSize(WEBP, 'WebP'), { width: 1, height: 1 })
+  // VP8X: canvas size is stored as width-1 / height-1 (little-endian 24-bit) at bytes 24–29.
+  const webpVp8x = Uint8Array.from([
+    0x52, 0x49, 0x46, 0x46, 0x1a, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x13, 0x00, 0x00
+  ])
+  assert.deepEqual(webpHeaderSize(webpVp8x), { width: 10, height: 20 })
+  assert.deepEqual(imageHeaderSize(webpVp8x, 'WebP'), { width: 10, height: 20 })
+  assert.equal(imageHeaderSize(SVG, 'SVG'), null, 'SVG has no header size here')
+  assert.equal(imageHeaderSize(AVIF, 'AVIF'), null, 'AVIF size not parsed from ftyp alone')
 })
 
 test('SVG with <script> is still classified as SVG (scripts disabled in sandboxed decoder)', () => {

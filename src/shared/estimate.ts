@@ -388,165 +388,214 @@ const overlayFilter = (w: BatchWorkload): number =>
 /** The part of a stage's built-in time that doesn't grow with length (starting FFmpeg for each pass). */
 export const fixedSeconds = (w: BatchWorkload, stage: StageId): number => (stage === 'compose' ? w.compose.passes * R.passOverhead : 0)
 
-/** Built-in time for each stage of one output file. */
-export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
-  const out: StagePrior[] = []
+/** Decode/frame/encode cost for one kind of fresh clip segment (preparation stage). */
+function freshSegmentKindCost(
+  k: SegKind,
+  c: WorkClass,
+  codecs: Record<string, number>,
+  hwSeg: boolean
+): { cpu: number; gpu: number } {
+  let cpu = 0
+  let gpu = 0
+  if (k === 'video') {
+    const known = Object.values(codecs).reduce((a, b) => a + b, 0)
+    for (const [codec, mpf] of Object.entries(codecs)) cpu += mpf * (DECODE[codec] ?? DECODE['unknown'])
+    cpu += Math.max(0, c.srcMpf - known) * DECODE['unknown']
+  } else if (k === 'gif') cpu += c.srcMpf * DECODE['gif']
+  else if (k === 'image') cpu += c.srcMpf * R.image
+  else if (k === 'imagePipe') cpu += c.srcMpf * R.imagePipe
+  else if (k === 'join') cpu += c.outMpf * (R.join + 2 * R.laneDecode)
+  cpu += c.outMpf * R.frame
+  if (hwSeg) gpu += c.outMpf * R.segHw
+  else cpu += c.outMpf * R.segX264
+  return { cpu, gpu }
+}
+
+/** Sum of fresh clip-segment preparation costs across kinds. */
+export function freshSegmentPrepCost(
+  fresh: Record<SegKind, WorkClass>,
+  codecs: Record<string, number>,
+  hwSeg: boolean
+): { cpu: number; gpu: number; count: number } {
+  let cpu = 0
+  let gpu = 0
+  let count = 0
+  for (const k of SEG_KINDS) {
+    const c = fresh[k]
+    if (!c.count) continue
+    count += c.count
+    const part = freshSegmentKindCost(k, c, codecs, hwSeg)
+    cpu += part.cpu
+    gpu += part.gpu
+  }
+  return { cpu, gpu, count }
+}
+
+/** Preparation stage prior (workers side by side; HW encoder still leaves decode/frame on CPU). */
+export function priorPrepareStage(w: BatchWorkload, m: MachineInfo): StagePrior {
   const hwSeg = w.segEncoder !== 'x264'
-  // Preparation: workers run side by side; with a hardware encoder the CPU still decodes and frames every clip.
-  {
-    let cpu = 0
-    let gpu = 0
-    let count = 0
-    for (const k of SEG_KINDS) {
-      const c = w.segments.fresh[k]
-      if (!c.count) continue
-      count += c.count
-      if (k === 'video') {
-        const known = Object.values(w.segments.codecs).reduce((a, b) => a + b, 0)
-        for (const [codec, mpf] of Object.entries(w.segments.codecs)) cpu += mpf * (DECODE[codec] ?? DECODE['unknown'])
-        cpu += Math.max(0, c.srcMpf - known) * DECODE['unknown']
-      } else if (k === 'gif') cpu += c.srcMpf * DECODE['gif']
-      else if (k === 'image') cpu += c.srcMpf * R.image
-      else if (k === 'imagePipe') cpu += c.srcMpf * R.imagePipe
-      else if (k === 'join') cpu += c.outMpf * (R.join + 2 * R.laneDecode)
-      cpu += c.outMpf * R.frame
-      if (hwSeg) gpu += c.outMpf * R.segHw
-      else cpu += c.outMpf * R.segX264
-    }
-    const freshMpf = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf, 0)
-    const avgMpf = count ? freshMpf / count : 0
-    cpu += w.segments.blurred * avgMpf * R.blur + (w.segments.filterMpf ?? w.segments.filtered * avgMpf) * R.filter + (w.segments.shapedMpf ?? 0) * R.shaped + (w.segments.hdrMpf ?? 0) * R.hdr
-    // Background segments: full-size pictures made like clip segments (decode, frame, filter, encode).
-    const bg = w.backgrounds
-    if (bg?.fresh) {
-      count += bg.fresh
-      cpu += bg.srcMpf * DECODE['unknown'] + bg.stills * R.layerImage + bg.mpf * R.frame + bg.filterMpf * R.filter + bg.joinMpf * (R.join + 2 * R.laneDecode) + (bg.stackMpf ?? 0) * (R.frame + R.laneDecode)
-      if (hwSeg) gpu += bg.mpf * R.segHw
-      else cpu += bg.mpf * R.segX264
-    }
-    // Show-through clips read their slice from the full-size background segment.
-    cpu += (bg?.padMpf ?? 0) * R.laneDecode
-    const workers = Math.max(1, m.segmentWorkers)
-    const threads = workers * Math.min(hwSeg ? 2 : m.threadsPerSegment, 3)
-    const masks = (w.segments.maskMpf ?? 0) * R.mask
-    const seconds = count ? Math.max(cpu / usableCores(m.cores, threads), gpu, (count * R.segOverhead) / workers, masks) : 0
-    out.push({
-      stage: 'prepare',
-      key: `prepare|${w.segEncoder}`,
-      seconds,
-      detail: count
-        ? `${plural(count - (bg?.fresh ?? 0), 'clip segment')}${bg?.fresh ? ` and ${plural(bg.fresh, 'background segment')}` : ''} to prepare, ${workers} at a time${hwSeg ? ' (the graphics card encodes; the CPU still decodes and frames every clip)' : ''}`
-        : 'Every clip segment is already prepared (reused from the cache).'
-    })
+  let { cpu, gpu, count } = freshSegmentPrepCost(w.segments.fresh, w.segments.codecs, hwSeg)
+  const freshMpf = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].outMpf, 0)
+  const avgMpf = count ? freshMpf / count : 0
+  cpu +=
+    w.segments.blurred * avgMpf * R.blur +
+    (w.segments.filterMpf ?? w.segments.filtered * avgMpf) * R.filter +
+    (w.segments.shapedMpf ?? 0) * R.shaped +
+    (w.segments.hdrMpf ?? 0) * R.hdr
+  const bg = w.backgrounds
+  if (bg?.fresh) {
+    count += bg.fresh
+    cpu +=
+      bg.srcMpf * DECODE['unknown'] +
+      bg.stills * R.layerImage +
+      bg.mpf * R.frame +
+      bg.filterMpf * R.filter +
+      bg.joinMpf * (R.join + 2 * R.laneDecode) +
+      (bg.stackMpf ?? 0) * (R.frame + R.laneDecode)
+    if (hwSeg) gpu += bg.mpf * R.segHw
+    else cpu += bg.mpf * R.segX264
   }
-  // Panel streams: copied together from segments, no re-encoding.
-  {
-    const per = segmentBytesPerMpf()
-    const bytes = SEG_KINDS.reduce((n, k) => n + w.lanes.mpfByKind[k] * per[k], 0)
-    const chunks = w.lanes.maxSegments > 500 ? 2 : 1
-    out.push({
-      stage: 'assemble',
-      key: 'assemble',
-      seconds: w.lanes.files ? w.lanes.files * R.copyOverhead + w.lanes.entries * R.concatEntry + (bytes * chunks) / R.copyBps : 0,
-      detail: w.lanes.files
-        ? `${plural(w.lanes.files, 'panel stream')} joined from prepared clips without re-encoding${w.backgrounds?.segments ? ' (scene backgrounds made of several pieces are joined the same way)' : ''}`
-        : 'No panel streams to join (all scenes are cached).'
-    })
+  cpu += (bg?.padMpf ?? 0) * R.laneDecode
+  const workers = Math.max(1, m.segmentWorkers)
+  const threads = workers * Math.min(hwSeg ? 2 : m.threadsPerSegment, 3)
+  const masks = (w.segments.maskMpf ?? 0) * R.mask
+  const seconds = count ? Math.max(cpu / usableCores(m.cores, threads), gpu, (count * R.segOverhead) / workers, masks) : 0
+  const detail = count
+    ? `${plural(count - (bg?.fresh ?? 0), 'clip segment')}${bg?.fresh ? ` and ${plural(bg.fresh, 'background segment')}` : ''} to prepare, ${workers} at a time${hwSeg ? ' (the graphics card encodes; the CPU still decodes and frames every clip)' : ''}`
+    : 'Every clip segment is already prepared (reused from the cache).'
+  return { stage: 'prepare', key: `prepare|${w.segEncoder}`, seconds, detail }
+}
+
+/** Assemble stage: panel streams copied from prepared segments (no re-encode). */
+export function priorAssembleStage(w: BatchWorkload): StagePrior {
+  const per = segmentBytesPerMpf()
+  const bytes = SEG_KINDS.reduce((n, k) => n + w.lanes.mpfByKind[k] * per[k], 0)
+  const chunks = w.lanes.maxSegments > 500 ? 2 : 1
+  const seconds = w.lanes.files ? w.lanes.files * R.copyOverhead + w.lanes.entries * R.concatEntry + (bytes * chunks) / R.copyBps : 0
+  const detail = w.lanes.files
+    ? `${plural(w.lanes.files, 'panel stream')} joined from prepared clips without re-encoding${w.backgrounds?.segments ? ' (scene backgrounds made of several pieces are joined the same way)' : ''}`
+    : 'No panel streams to join (all scenes are cached).'
+  return { stage: 'assemble', key: 'assemble', seconds, detail }
+}
+
+/** Audio stage prior (tracks vs mix vs none). */
+export function priorAudioStage(w: BatchWorkload): StagePrior {
+  const a = w.audio
+  const secs = w.montageFrames / w.fps
+  let seconds = 0
+  if (a.mode === 'tracks') seconds = a.inputs * R.audioProbe + a.trackSeconds * 0.004 + secs * (R.audioMix + R.audioEncode[w.audioCodec])
+  else if (a.mode === 'mix')
+    seconds =
+      a.inputs * R.audioProbe +
+      a.events * R.audioEvent +
+      (a.partials + a.sums + (a.measure ? 1 : 0)) * secs * R.audioMix +
+      secs * (R.audioMix + R.audioEncode[w.audioCodec]) +
+      secs * 0.001
+  const detail =
+    a.mode === 'none'
+      ? 'No sound.'
+      : a.mode === 'tracks'
+        ? `${plural(a.inputs, 'music file')} mixed`
+        : `${plural(a.events, 'sound clip')} mixed in ${plural(a.partials, 'group')}`
+  return { stage: 'audio', key: `audio|${w.audioCodec}`, seconds, detail }
+}
+
+/** Overlay stills / text images / presets drawn once. */
+export function priorOverlaysStage(w: BatchWorkload): StagePrior {
+  const o = w.overlays
+  const stills = o.layers - o.moving
+  const presets = ((o.presetMpf ?? 0) + (w.backgrounds?.presetMpf ?? 0)) * R.preset
+  const seconds = (o.textImages ? 0.5 + o.textImages * R.textImage : 0) + stills * R.layerImage + presets
+  const detail =
+    o.layers || o.textImages
+      ? `${plural(o.layers, 'overlay')}, ${plural(o.textImages, 'text image')}${presets ? '; animated presets to draw (each look once, then reused)' : ''}`
+      : 'No overlays or text.'
+  return { stage: 'overlays', key: 'overlays', seconds, detail }
+}
+
+/** Compose detail sentence (picture cached / scenes cached / multi / single pass). */
+export function composeStageDetail(w: BatchWorkload): string {
+  const c = w.compose
+  if (w.picture === 'cached') return 'The finished picture is reused from the cache: nothing to compose or encode.'
+  if (!c.passes) return `All ${plural(c.composites, 'scene')} are already composed (reused from the cache).`
+  if (w.multiScene)
+    return `${plural(c.composites - c.cached, 'scene')} of ${c.composites} to compose and encode${c.cached ? ` (${c.cached} reused)` : ''}`
+  return `${w.panels > 1 ? `${w.panels} panels` : 'The picture'} laid out and encoded in one pass`
+}
+
+/** Composition + final encode in one FFmpeg process. */
+export function priorComposeStage(w: BatchWorkload, m: MachineInfo): StagePrior {
+  const c = w.compose
+  const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
+  const q = QUALITY_TIME[w.quality]
+  const encodeMpf = c.encodeMpf
+  const filter = c.layoutMpf * R.layout + c.panelFrames * R.panelFrame + (c.frameMpf ?? 0) * R.filter + (w.multiScene ? 0 : overlayFilter(w))
+  const parallel = c.inMpf * R.laneDecode + encodeMpf * encCpu * q
+  const gpu = encodeMpf * encGpu
+  const cores = usableCores(m.cores, m.composeThreads)
+  const wall = Math.max(filter, parallel / cores, gpu)
+  const bound: 'cpu' | 'filter' | 'gpu' = wall === gpu && gpu > 0 ? 'gpu' : wall === filter ? 'filter' : 'cpu'
+  const encShare = (encCpu * q) / cores > encGpu ? (encodeMpf * encCpu * q) / cores : gpu
+  const seconds = c.passes ? wall + c.passes * R.passOverhead : 0
+  return {
+    stage: 'compose',
+    key: `compose|${w.video}|${w.finalEncoder}`,
+    seconds,
+    detail: composeStageDetail(w),
+    split: c.passes ? { composition: Math.max(filter, (c.inMpf * R.laneDecode) / cores), encoding: encShare, bound } : undefined
   }
-  // Sound.
-  {
-    const a = w.audio
-    const secs = w.montageFrames / w.fps
-    let seconds = 0
-    if (a.mode === 'tracks') seconds = a.inputs * R.audioProbe + a.trackSeconds * 0.004 + secs * (R.audioMix + R.audioEncode[w.audioCodec])
-    else if (a.mode === 'mix')
-      seconds = a.inputs * R.audioProbe + a.events * R.audioEvent + (a.partials + a.sums + (a.measure ? 1 : 0)) * secs * R.audioMix + secs * (R.audioMix + R.audioEncode[w.audioCodec]) + secs * 0.001
-    out.push({
-      stage: 'audio',
-      key: `audio|${w.audioCodec}`,
-      seconds,
-      detail: a.mode === 'none' ? 'No sound.' : a.mode === 'tracks' ? `${plural(a.inputs, 'music file')} mixed` : `${plural(a.events, 'sound clip')} mixed in ${plural(a.partials, 'group')}`
-    })
-  }
-  // Overlay stills and text images are drawn once.
-  {
-    const o = w.overlays
-    const stills = o.layers - o.moving
-    const presets = ((o.presetMpf ?? 0) + (w.backgrounds?.presetMpf ?? 0)) * R.preset
-    out.push({
-      stage: 'overlays',
-      key: 'overlays',
-      seconds: (o.textImages ? 0.5 + o.textImages * R.textImage : 0) + stills * R.layerImage + presets,
-      detail:
-        o.layers || o.textImages
-          ? `${plural(o.layers, 'overlay')}, ${plural(o.textImages, 'text image')}${presets ? '; animated presets to draw (each look once, then reused)' : ''}`
-          : 'No overlays or text.'
-    })
-  }
-  // Composition and the final encode run in one FFmpeg process: decoders and the encoder use several
-  // threads, the layout filter graph mostly one, a hardware encoder works alongside the CPU.
-  {
-    const c = w.compose
-    const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
-    const q = QUALITY_TIME[w.quality]
-    const encodeMpf = c.encodeMpf
-    const filter = c.layoutMpf * R.layout + c.panelFrames * R.panelFrame + (c.frameMpf ?? 0) * R.filter + (w.multiScene ? 0 : overlayFilter(w))
-    const parallel = c.inMpf * R.laneDecode + encodeMpf * encCpu * q
-    const gpu = encodeMpf * encGpu
-    const cores = usableCores(m.cores, m.composeThreads)
-    const wall = Math.max(filter, parallel / cores, gpu)
-    const bound: 'cpu' | 'filter' | 'gpu' = wall === gpu && gpu > 0 ? 'gpu' : wall === filter ? 'filter' : 'cpu'
-    const encShare = encCpu * q / cores > encGpu ? (encodeMpf * encCpu * q) / cores : gpu
-    const seconds = c.passes ? wall + c.passes * R.passOverhead : 0
-    out.push({
-      stage: 'compose',
-      key: `compose|${w.video}|${w.finalEncoder}`,
-      seconds,
-      detail: w.picture === 'cached'
-        ? 'The finished picture is reused from the cache: nothing to compose or encode.'
-        : !c.passes
-        ? `All ${plural(c.composites, 'scene')} are already composed (reused from the cache).`
-        : w.multiScene
-          ? `${plural(c.composites - c.cached, 'scene')} of ${c.composites} to compose and encode${c.cached ? ` (${c.cached} reused)` : ''}`
-          : `${w.panels > 1 ? `${w.panels} panels` : 'The picture'} laid out and encoded in one pass`,
-      split: c.passes ? { composition: Math.max(filter, (c.inMpf * R.laneDecode) / cores), encoding: encShare, bound } : undefined
-    })
-  }
-  // Finishing: joining scene composites, one more encode for overlays or a cut, checking the file.
-  {
-    const outMpf = w.outFrames * w.W * w.H * 1e-6
-    let seconds = R.validate
-    let detail = 'Checking the finished file and giving it its name.'
-    if (w.final === 'copy') {
-      const bytes = (w.joinedMpf * videoBpp(w, null).mid) / 8 * 1e6
-      seconds += R.copyOverhead * 2 + (bytes * 2) / R.copyBps
-      detail = w.picture === 'cached'
+}
+
+/** Finalize copy/reencode base seconds + detail before picture/parts add-ons. */
+function finalizeBase(w: BatchWorkload, m: MachineInfo, outMpf: number): { seconds: number; detail: string } {
+  let seconds = R.validate
+  let detail = 'Checking the finished file and giving it its name.'
+  if (w.final === 'copy') {
+    const bytes = ((w.joinedMpf * videoBpp(w, null).mid) / 8) * 1e6
+    seconds += R.copyOverhead * 2 + (bytes * 2) / R.copyBps
+    detail =
+      w.picture === 'cached'
         ? 'Adding the sound to the cached picture without re-encoding, then checking the file.'
         : 'Joining the scenes and adding the sound without re-encoding, then checking the file.'
-    } else if (w.final === 'reencode') {
-      const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
-      const cores = usableCores(m.cores, m.composeThreads)
-      const decode = w.joinedMpf * R.laneDecode
-      const filter = overlayFilter(w) + outMpf * 0.001
-      seconds += R.passOverhead + Math.max(filter, (decode + outMpf * encCpu * QUALITY_TIME[w.quality]) / cores, outMpf * encGpu)
-      detail = w.parts
-        ? 'Joining the scenes, then one more encode with a keyframe at every part boundary.'
-        : 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
-    }
-    if (w.picture === 'new') {
-      // The picture is encoded on its own (kept in the cache), then copied into the file with the sound.
-      seconds += R.copyOverhead + ((outMpf * videoBpp(w, null).mid * 1e6) / 8) * 2 / R.copyBps
-      detail = `${detail} The picture is kept for quick re-exports.`
-    }
-    if (w.parts) {
-      // Each part: its sound encoded and muxed with its picture (copied), then checked; a few at a time.
-      const bytes = (outMpf * videoBpp(w, null).mid * 1e6) / 8
-      seconds += (w.parts * R.partMux) / Math.min(PART_WORKERS, w.parts) + (bytes * 2) / R.copyBps
-      detail += ` Then ${w.parts} parts are given their sound and checked.`
-    }
-    out.push({ stage: 'finalize', key: `finalize|${w.final}|${w.video}|${w.finalEncoder}`, seconds, detail })
+  } else if (w.final === 'reencode') {
+    const [encCpu, encGpu] = encodeRate(w.video, w.finalEncoder)
+    const cores = usableCores(m.cores, m.composeThreads)
+    const decode = w.joinedMpf * R.laneDecode
+    const filter = overlayFilter(w) + outMpf * 0.001
+    seconds += R.passOverhead + Math.max(filter, (decode + outMpf * encCpu * QUALITY_TIME[w.quality]) / cores, outMpf * encGpu)
+    detail = w.parts
+      ? 'Joining the scenes, then one more encode with a keyframe at every part boundary.'
+      : 'Joining the scenes, then one more encode to lay the overlays over them (or cut the range).'
   }
-  return out
+  return { seconds, detail }
+}
+
+/** Finishing: join/copy/reencode, optional picture keep, equal parts, validate. */
+export function priorFinalizeStage(w: BatchWorkload, m: MachineInfo): StagePrior {
+  const outMpf = w.outFrames * w.W * w.H * 1e-6
+  let { seconds, detail } = finalizeBase(w, m, outMpf)
+  if (w.picture === 'new') {
+    seconds += R.copyOverhead + (((outMpf * videoBpp(w, null).mid * 1e6) / 8) * 2) / R.copyBps
+    detail = `${detail} The picture is kept for quick re-exports.`
+  }
+  if (w.parts) {
+    const bytes = (outMpf * videoBpp(w, null).mid * 1e6) / 8
+    seconds += (w.parts * R.partMux) / Math.min(PART_WORKERS, w.parts) + (bytes * 2) / R.copyBps
+    detail += ` Then ${w.parts} parts are given their sound and checked.`
+  }
+  return { stage: 'finalize', key: `finalize|${w.final}|${w.video}|${w.finalEncoder}`, seconds, detail }
+}
+
+/** Built-in time for each stage of one output file. */
+export function priorStages(w: BatchWorkload, m: MachineInfo): StagePrior[] {
+  return [
+    priorPrepareStage(w, m),
+    priorAssembleStage(w),
+    priorAudioStage(w),
+    priorOverlaysStage(w),
+    priorComposeStage(w, m),
+    priorFinalizeStage(w, m)
+  ]
 }
 
 // ---------- calibration from local measurements ----------

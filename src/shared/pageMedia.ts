@@ -350,58 +350,92 @@ export function isDecodable(head: Uint8Array): boolean {
   return detectImageFormat(head) !== null
 }
 
+type HeaderSize = { width: number; height: number }
+
+const positiveSize = (w: number, h: number): HeaderSize | null => (w > 0 && h > 0 ? { width: w, height: h } : null)
+
+/** PNG IHDR width/height (big-endian) when the chunk tag is present. */
+export function pngHeaderSize(head: Uint8Array): HeaderSize | null {
+  if (head.length < 24 || ascii(head, 12, 4) !== 'IHDR') return null
+  const w = (head[16]! << 24) | (head[17]! << 16) | (head[18]! << 8) | head[19]!
+  const h = (head[20]! << 24) | (head[21]! << 16) | (head[22]! << 8) | head[23]!
+  return positiveSize(w, h)
+}
+
+/** GIF logical screen descriptor (little-endian). */
+export function gifHeaderSize(head: Uint8Array): HeaderSize | null {
+  if (head.length < 10) return null
+  const w = head[6]! | (head[7]! << 8)
+  const h = head[8]! | (head[9]! << 8)
+  return positiveSize(w, h)
+}
+
+/** BMP DIB width / absolute height (signed height may be top-down). */
+export function bmpHeaderSize(head: Uint8Array): HeaderSize | null {
+  if (head.length < 26) return null
+  const w = head[18]! | (head[19]! << 8) | (head[20]! << 16) | (head[21]! << 24)
+  const hRaw = (head[22]! | (head[23]! << 8) | (head[24]! << 16) | (head[25]! << 24)) << 0
+  return positiveSize(w, Math.abs(hRaw))
+}
+
+/** True for JPEG SOF markers that carry frame dimensions. */
+function isJpegSofMarker(marker: number): boolean {
+  return (
+    (marker >= 0xc0 && marker <= 0xc3) ||
+    (marker >= 0xc5 && marker <= 0xc7) ||
+    (marker >= 0xc9 && marker <= 0xcb) ||
+    (marker >= 0xcd && marker <= 0xcf)
+  )
+}
+
+/** JPEG SOF frame size from the first Start-Of-Frame segment in the head. */
+export function jpegHeaderSize(head: Uint8Array): HeaderSize | null {
+  let i = 2
+  while (i + 9 < head.length) {
+    if (head[i] !== 0xff) break
+    const marker = head[i + 1]!
+    if (marker === 0xd9 || marker === 0xda) break
+    const len = (head[i + 2]! << 8) | head[i + 3]!
+    if (len < 2) break
+    if (isJpegSofMarker(marker)) {
+      const h = (head[i + 5]! << 8) | head[i + 6]!
+      const w = (head[i + 7]! << 8) | head[i + 8]!
+      return positiveSize(w, h)
+    }
+    i += 2 + len
+  }
+  return null
+}
+
+/** WebP VP8X (extended) or VP8 (lossy) bitstream dimensions when the chunk tag is known. */
+export function webpHeaderSize(head: Uint8Array): HeaderSize | null {
+  if (head.length < 30) return null
+  const tag = ascii(head, 12, 4)
+  if (tag === 'VP8X') {
+    const w = 1 + (head[24]! | (head[25]! << 8) | (head[26]! << 16))
+    const h = 1 + (head[27]! | (head[28]! << 8) | (head[29]! << 16))
+    return positiveSize(w, h)
+  }
+  if (tag === 'VP8 ') {
+    // Lossy bitstream: width/height at bytes 26–29 of the RIFF (little-endian 14-bit).
+    const w = (head[26]! | (head[27]! << 8)) & 0x3fff
+    const h = (head[28]! | (head[29]! << 8)) & 0x3fff
+    return positiveSize(w, h)
+  }
+  return null
+}
+
 /**
  * Best-effort intrinsic size from the file header (null when unknown). Used to refuse > THUMB_MAX_SIDE before decode.
  * SVG has no reliable intrinsic size here (decoder scales it).
  */
-export function imageHeaderSize(head: Uint8Array, format: ImageFormat): { width: number; height: number } | null {
+export function imageHeaderSize(head: Uint8Array, format: ImageFormat): HeaderSize | null {
   try {
-    if (format === 'PNG' && head.length >= 24 && ascii(head, 12, 4) === 'IHDR') {
-      const w = (head[16]! << 24) | (head[17]! << 16) | (head[18]! << 8) | head[19]!
-      const h = (head[20]! << 24) | (head[21]! << 16) | (head[22]! << 8) | head[23]!
-      return w > 0 && h > 0 ? { width: w, height: h } : null
-    }
-    if (format === 'GIF' && head.length >= 10) {
-      const w = head[6]! | (head[7]! << 8)
-      const h = head[8]! | (head[9]! << 8)
-      return w > 0 && h > 0 ? { width: w, height: h } : null
-    }
-    if (format === 'BMP' && head.length >= 26) {
-      const w = head[18]! | (head[19]! << 8) | (head[20]! << 16) | (head[21]! << 24)
-      const hRaw = (head[22]! | (head[23]! << 8) | (head[24]! << 16) | (head[25]! << 24)) << 0
-      const h = Math.abs(hRaw)
-      return w > 0 && h > 0 ? { width: w, height: h } : null
-    }
-    if (format === 'JPEG') {
-      let i = 2
-      while (i + 9 < head.length) {
-        if (head[i] !== 0xff) break
-        const marker = head[i + 1]!
-        if (marker === 0xd9 || marker === 0xda) break
-        const len = (head[i + 2]! << 8) | head[i + 3]!
-        if (len < 2) break
-        // SOF0–SOF3 / SOF5–SOF7 / SOF9–SOF11 / SOF13–SOF15
-        if ((marker >= 0xc0 && marker <= 0xc3) || (marker >= 0xc5 && marker <= 0xc7) || (marker >= 0xc9 && marker <= 0xcb) || (marker >= 0xcd && marker <= 0xcf)) {
-          const h = (head[i + 5]! << 8) | head[i + 6]!
-          const w = (head[i + 7]! << 8) | head[i + 8]!
-          return w > 0 && h > 0 ? { width: w, height: h } : null
-        }
-        i += 2 + len
-      }
-    }
-    if (format === 'WebP' && head.length >= 30 && ascii(head, 12, 4) === 'VP8X' && head.length >= 24) {
-      const w = 1 + (head[24]! | (head[25]! << 8) | (head[26]! << 16))
-      const h = 1 + (head[27]! | (head[28]! << 8) | (head[29]! << 16))
-      return w > 0 && h > 0 ? { width: w, height: h } : null
-    }
-    if (format === 'WebP' && head.length >= 30 && ascii(head, 12, 4) === 'VP8 ') {
-      // Lossy bitstream: width/height at bytes 26–29 of the RIFF (little-endian 14-bit).
-      if (head.length >= 30) {
-        const w = (head[26]! | (head[27]! << 8)) & 0x3fff
-        const h = (head[28]! | (head[29]! << 8)) & 0x3fff
-        return w > 0 && h > 0 ? { width: w, height: h } : null
-      }
-    }
+    if (format === 'PNG') return pngHeaderSize(head)
+    if (format === 'GIF') return gifHeaderSize(head)
+    if (format === 'BMP') return bmpHeaderSize(head)
+    if (format === 'JPEG') return jpegHeaderSize(head)
+    if (format === 'WebP') return webpHeaderSize(head)
   } catch {
     return null
   }

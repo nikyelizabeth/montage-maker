@@ -34,6 +34,15 @@ import { kindFromFrames, stillImageInput } from '../shared/stillGif'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
 import { readsProtectedContent, renderDirs } from './privateRender'
+import {
+  batchFinalMode,
+  batchOutFrames,
+  mixTreeCounts,
+  pictureCacheStatus,
+  pictureStreamPlanWorthy,
+  renderPictureStreamOn,
+  versionsAllowed
+} from './renderComplexityHelpers'
 import { encoderTag, evictionOrder, overlaysKey, pictureFamily, pictureFileName, pictureKey } from './pictureKey'
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
@@ -1007,37 +1016,28 @@ export function exportScenePlans(project: Project, b: number, ctx: { signatures:
   return arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc, hdrOf(s)), byId))
 }
 
-/**
- * What one output of an export has to do, from the same plan `renderBatch` follows: which segments
- * and scene composites are new (cache file names compared, nothing decoded), how many pixels each
- * stage reads and writes, and what the sound and overlays involve. Adds the new cache files to
- * `ctx.produced`, so later outputs of the same export count them as reused.
- */
-export function describeBatch(project: Project, b: number, range: { start: number; end: number } | undefined, ctx: DescribeContext): BatchWorkload {
-  const s = project.render
-  const fmt = formatOf(s)
-  const arrangement = batchArrangement(project, b)
-  const byId = new Map(project.media.map((m) => [m.id, m]))
-  const [W, H] = parseResolution(s.resolution)
-  const F = s.fps
-  const montageFrames = Math.round(arrangement.duration * F)
-  const cut = cutFor(montageFrames, F, range)
-  const outFrames = cut ? cut.f1 - cut.f0 : montageFrames
-  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
-  const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc, hdrOf(s)), byId))
-  const have = (file: string): boolean => {
-    const name = path.basename(file)
-    return ctx.cacheNames.has(name) || ctx.produced.has(name)
-  }
-
+/** Unique segments (+ transition handles), fresh/cached/shared counts, show-through pad cost. */
+function describeSegmentInventory(
+  scenes: ScenePlan[],
+  ctx: DescribeContext,
+  W: number,
+  H: number,
+  have: (file: string) => boolean
+): {
+  unique: Map<string, Segment>
+  kinds: Map<Segment, SegKind>
+  work: FreshWork
+  allMpf: Record<SegKind, number>
+  cached: number
+  shared: number
+  padMpf: number
+} {
   const unique = new Map<string, Segment>()
   for (const sc of scenes) for (const p of sc.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
   for (const g of [...unique.values()]) {
     if (!g.join || have(g.file)) continue
     for (const h of [g.join.a, g.join.b]) if (!unique.has(h.key)) unique.set(h.key, h)
   }
-  const kindOf = segKind
-  const mpf = segMpf
   const work = freshWork()
   const allMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
   let cached = 0
@@ -1045,9 +1045,9 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   let padMpf = 0
   const kinds = new Map<Segment, SegKind>()
   for (const g of unique.values()) {
-    const k = kindOf(g)
+    const k = segKind(g)
     kinds.set(g, k)
-    allMpf[k] += mpf(g)
+    allMpf[k] += segMpf(g)
     const name = path.basename(g.file)
     if (ctx.cacheNames.has(name)) {
       cached++
@@ -1060,11 +1060,21 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     ctx.produced.add(name)
     countFresh(work, g, ctx.codecOf)
     // Show-through: a new slice-padded segment decodes its frames of the full-size background once more.
-    if (g.pad && !g.join) padMpf +=(W * H * g.frames) / 1e6
+    if (g.pad && !g.join) padMpf += (W * H * g.frames) / 1e6
   }
-  const { fresh, codecs, blurred, filtered, filterMpf, hdrMpf, shapedMpf, maskMpf } = work
+  return { unique, kinds, work, allMpf, cached, shared, padMpf }
+}
 
-  // Background segments: pieces neither cached nor made by an earlier output (handles of new transitions included).
+/** Background segment workload (pieces neither cached nor made by an earlier output). */
+function describeBackgroundWorkload(
+  scenes: ScenePlan[],
+  ctx: DescribeContext,
+  W: number,
+  H: number,
+  F: number,
+  padMpf: number,
+  have: (file: string) => boolean
+): NonNullable<BatchWorkload['backgrounds']> {
   const bgPlans = new Map<string, BgPlan>()
   for (const sc of scenes) {
     if (sc.bg && !bgPlans.has(sc.bg.key)) bgPlans.set(sc.bg.key, sc.bg)
@@ -1098,9 +1108,32 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       backgrounds.presetMpf += (W * H * presetLoopFrames(look.preset, F)) / 1e6
     }
   }
+  return backgrounds
+}
 
-  // Panel streams are only joined for scenes that are composed now.
-  const laneMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
+/** Compose + picture-stream plan and the scenes whose panel streams must be joined. */
+function describeComposeWorkload(
+  project: Project,
+  arrangement: Arrangement,
+  scenes: ScenePlan[],
+  s: RenderSettings,
+  fmt: ExportFormat,
+  ctx: DescribeContext,
+  W: number,
+  H: number,
+  montageFrames: number,
+  outFrames: number,
+  cut: Cut | undefined,
+  have: (file: string) => boolean
+): {
+  compose: BatchWorkload['compose']
+  picture: BatchWorkload['picture']
+  laneScenes: Set<ScenePlan>
+  joinedMpf: number
+  hasOverlays: boolean
+  placed: ReturnType<typeof placeLayers>
+  texts: ReturnType<typeof placeTexts>
+} {
   const laneScenes = new Set<ScenePlan>()
   const placed = placeLayers({ ...project, arrangement }, arrangement)
   const texts = placeTexts({ ...project, arrangement }, arrangement)
@@ -1115,13 +1148,13 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   // Picture-stream cache (3514na): the same file name the export uses. Overlays are keyed by their drawn images, which
   // only the export makes, so with overlays this can't be checked here and the full render is planned (never a false remux).
   let picture: BatchWorkload['picture']
-  if (keepsPicture(fmt, !!ctx.parts) && (arrangement.scenes.length === 1 || hasOverlays || cut)) {
+  if (pictureStreamPlanWorthy({ keepsPicture: keepsPicture(fmt, !!ctx.parts), sceneCount: arrangement.scenes.length, hasOverlays, hasCut: !!cut })) {
     const name = hasOverlays
       ? null
       : arrangement.scenes.length === 1
         ? pictureFileOf('single', [sceneKeyOf(scenes[0], s, W, H, segmentCacheTag(ctx.finalEncoder, hdrOf(s)) || 'x264', fmt)], null, cut, outFrames, s, fmt, ctx.finalEncoder)
         : pictureFileOf('scenes', compositePlan(arrangement, scenes, s, fmt, ctx.finalEncoder).map((c) => path.basename(c.file)), null, cut, outFrames, s, fmt, ctx.finalEncoder)
-    picture = name && have(name) ? 'cached' : 'new'
+    picture = pictureCacheStatus(name, !!(name && have(name)))
     if (name && picture === 'new') ctx.produced.add(name)
   }
   if (picture === 'cached') {
@@ -1158,6 +1191,17 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       compose.frameMpf += c.frames * involved.reduce((n, sc) => n + frameCost(sc), 0)
     }
   }
+  return { compose, picture, laneScenes, joinedMpf, hasOverlays, placed, texts }
+}
+
+/** Panel-stream join counts for scenes that are composed now. */
+function describeLaneWorkload(
+  laneScenes: Set<ScenePlan>,
+  kinds: Map<Segment, SegKind>,
+  ctx: DescribeContext,
+  have: (file: string) => boolean
+): BatchWorkload['lanes'] {
+  const laneMpf = Object.fromEntries(SEG_KINDS.map((k) => [k, 0])) as Record<SegKind, number>
   let laneFiles = 0
   let laneEntries = 0
   let maxSegments = 0
@@ -1175,15 +1219,22 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
       maxSegments = Math.max(maxSegments, p.segments.length)
       let m = 0
       for (const g of p.segments) {
-        const k = kinds.get(g) ?? kindOf(g)
-        laneMpf[k] += mpf(g)
-        m += mpf(g)
+        const k = kinds.get(g) ?? segKind(g)
+        laneMpf[k] += segMpf(g)
+        m += segMpf(g)
       }
       maxMpf = Math.max(maxMpf, m)
     }
   }
+  return { files: laneFiles, entries: laneEntries, mpfByKind: laneMpf, maxSegments, maxMpf }
+}
 
-  // Sound: the same decision `renderBatch` makes between the old music-only mix and the full mix.
+/** Sound plan: legacy track mix vs full event mix (same decision as renderBatch). */
+function describeAudioWorkload(
+  project: Project,
+  arrangement: Arrangement,
+  byId: Map<string, MediaItem>
+): BatchWorkload['audio'] {
   let audio: BatchWorkload['audio'] = { mode: 'none', inputs: 0, events: 0, partials: 0, sums: 0, trackSeconds: 0 }
   if (isLegacyMix(project, arrangement)) {
     const tracks = new Map(project.audio.filter((t) => t.duration > 0).map((t) => [t.path, t.duration]))
@@ -1191,21 +1242,22 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   } else {
     const events = audioEvents(project, arrangement, byId).filter((e) => e.gain > 0 && e.duration > 0)
     if (events.length) {
-      const partials = Math.ceil(events.length / 32)
-      let level = partials
-      let sums = 0
-      while (level > 1) {
-        const groups = Math.ceil(level / 32)
-        sums += level % 32 === 1 ? groups - 1 : groups
-        level = groups
-      }
+      const { partials, sums } = mixTreeCounts(events.length)
       audio = { mode: 'mix', inputs: new Set(events.map((e) => e.path)).size, events: events.length, partials, sums, trackSeconds: 0, measure: !!audioMix(project.render).normalize }
     }
   }
+  return audio
+}
 
-  // Texts: images drawn, area × frames laid over (scrolling ones crop on every frame too).
+/** Overlay / text / preset-clip workload for describeBatch. */
+function describeOverlayWorkload(
+  placed: ReturnType<typeof placeLayers>,
+  texts: ReturnType<typeof placeTexts>,
+  F: number,
+  ctx: DescribeContext,
+  have: (file: string) => boolean
+): BatchWorkload['overlays'] {
   const tw = textWork(texts)
-  const textImages = tw.images
   const overlayMpf = placed.reduce((n, l) => n + l.box.w * l.box.h * (l.f1 - l.f0), 0) / 1e6 + tw.mpf
   const blendMpf = blendedMpf(placed)
   let presetMpf = 0
@@ -1216,6 +1268,50 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     ctx.produced.add(name)
     presetMpf += (l.box.w * l.box.h * presetLoopFrames(l.layer.preset, F)) / 1e6
   }
+  return {
+    layers: placed.length,
+    // Not drawn as a still: moving media, and presets (their loops count in presetMpf, once per look).
+    moving: placed.filter((l) => (l.item && l.item.kind !== 'image') || l.layer.preset).length,
+    textImages: tw.images,
+    mpf: overlayMpf,
+    chains: chainCount(placed, F) + tw.chains,
+    blendMpf,
+    presetMpf
+  }
+}
+
+/**
+ * What one output of an export has to do, from the same plan `renderBatch` follows: which segments
+ * and scene composites are new (cache file names compared, nothing decoded), how many pixels each
+ * stage reads and writes, and what the sound and overlays involve. Adds the new cache files to
+ * `ctx.produced`, so later outputs of the same export count them as reused.
+ */
+export function describeBatch(project: Project, b: number, range: { start: number; end: number } | undefined, ctx: DescribeContext): BatchWorkload {
+  const s = project.render
+  const fmt = formatOf(s)
+  const arrangement = batchArrangement(project, b)
+  const byId = new Map(project.media.map((m) => [m.id, m]))
+  const [W, H] = parseResolution(s.resolution)
+  const F = s.fps
+  const montageFrames = Math.round(arrangement.duration * F)
+  const cut = cutFor(montageFrames, F, range)
+  const outFrames = batchOutFrames(montageFrames, cut)
+  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
+  const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc, hdrOf(s)), byId))
+  const have = (file: string): boolean => {
+    const name = path.basename(file)
+    return ctx.cacheNames.has(name) || ctx.produced.has(name)
+  }
+
+  const { unique, kinds, work, allMpf, cached, shared, padMpf } = describeSegmentInventory(scenes, ctx, W, H, have)
+  const { fresh, codecs, blurred, filtered, filterMpf, hdrMpf, shapedMpf, maskMpf } = work
+  const backgrounds = describeBackgroundWorkload(scenes, ctx, W, H, F, padMpf, have)
+  const { compose, picture, laneScenes, joinedMpf, hasOverlays, placed, texts } = describeComposeWorkload(
+    project, arrangement, scenes, s, fmt, ctx, W, H, montageFrames, outFrames, cut, have
+  )
+  const lanes = describeLaneWorkload(laneScenes, kinds, ctx, have)
+  const audio = describeAudioWorkload(project, arrangement, byId)
+  const overlays = describeOverlayWorkload(placed, texts, F, ctx, have)
   // Inserted scenes with panels of their own count like scenes (plan §6).
   const content = arrangement.scenes.filter((x) => !x.card || x.panels.length)
   return {
@@ -1238,21 +1334,18 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
     panels: Math.max(1, ...content.map((x) => shownPanelCount(x.panels))),
     streams: Math.max(1, ...scenes.map((sc) => sc.lanes.length)),
     segments: { total: unique.size, cached, shared, fresh, blurred, filtered, filterMpf, ...(hdrMpf ? { hdrMpf } : {}), shapedMpf, maskMpf, codecs, allMpf },
-    lanes: { files: laneFiles, entries: laneEntries, mpfByKind: laneMpf, maxSegments, maxMpf },
+    lanes,
     compose,
-    final: picture === 'cached' ? 'copy' : arrangement.scenes.length === 1 ? 'single' : hasOverlays || cut || ctx.parts ? 'reencode' : 'copy',
+    final: batchFinalMode({
+      pictureCached: picture === 'cached',
+      sceneCount: arrangement.scenes.length,
+      hasOverlays,
+      hasCut: !!cut,
+      hasParts: !!ctx.parts
+    }),
     ...(ctx.parts ? { parts: ctx.parts } : {}),
     joinedMpf,
-    overlays: {
-      layers: placed.length,
-      // Not drawn as a still: moving media, and presets (their loops count in presetMpf, once per look).
-      moving: placed.filter((l) => (l.item && l.item.kind !== 'image') || l.layer.preset).length,
-      textImages,
-      mpf: overlayMpf,
-      chains: chainCount(placed, F) + tw.chains,
-      blendMpf,
-      presetMpf
-    },
+    overlays,
     ...(backgrounds.segments ? { backgrounds } : {}),
     audio,
     ...(picture ? { picture } : {})
@@ -1582,22 +1675,27 @@ function j2kForRun(fmt: ExportFormat, hooks: BatchHooks): ReturnType<typeof clea
  * layouts) are each composed into a cached picture-only file, joined without re-encoding, and then
  * given the music.
  */
-export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
-  const project = withJ2kSound(await withSeeThrough(withHdrRun(project0, hooks.colors)))
-  const s = project.render
-  const { signal } = hooks
-  /** JPEG 2000 master: the pipeline's file is a lossless intermediate in the work folder; the master is made from it at the end. */
-  const j2k = j2kForRun(formatOf(s), hooks)
-  const arrangement = batchArrangement(project, b)
-  const byId = new Map(project.media.map((m) => [m.id, m]))
-  const sceneCount = arrangement.scenes.length
-  const totalFrames0 = Math.round(arrangement.duration * s.fps)
-  const total = totalFrames0 / s.fps
-  if (total <= 0) throw new Error('Add at least one photo, gif or video first.')
-  const fmt = formatOf(s)
+/** Equal-part span / range / cut for one renderBatch call (`done: true` = nothing left to write). */
+function renderBatchWindow(
+  s: RenderSettings,
+  totalFrames0: number,
+  total: number,
+  hooks: BatchHooks
+): {
+  done: boolean
+  split: { f0: number; f1: number; out: string; done: boolean; index: number }[] | null
+  span: { f0: number; f1: number } | null
+  spanParts: { f0: number; f1: number; out: string; done: boolean; index: number }[]
+  range: { start: number; end: number } | undefined
+  cut: Cut | undefined
+  outLen: number
+  audioRange: { start: number; end: number } | undefined
+} {
   const split = hooks.parts?.length ? hooks.parts.map((p, index) => ({ ...p, index })) : null
   const unfinished = split?.filter((p) => !p.done) ?? []
-  if (split && !unfinished.length) return
+  if (split && !unfinished.length) {
+    return { done: true, split, span: null, spanParts: [], range: undefined, cut: undefined, outLen: 0, audioRange: undefined }
+  }
   /** Equal parts: frames from the first unfinished part to the end of the last, and the parts in them. */
   const span = split ? { f0: unfinished[0].f0, f1: unfinished[unfinished.length - 1].f1 } : null
   if (span && span.f1 > totalFrames0) throw new Error('The parts no longer fit the montage (its length changed).')
@@ -1607,26 +1705,25 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   /** Seconds that go into the file. */
   const outLen = cut ? (cut.f1 - cut.f0) / s.fps : total
   const audioRange = cut ? { start: cut.f0 / s.fps, end: cut.f1 / s.fps } : undefined
-  /**
-   * Picture-stream cache (3514na): MP4/MOV outputs that aren't split into equal parts. Never for the benchmark
-   * (it times real encodes), nor for protected content without its own private folder. `MM_PICTURE_STREAM=0`
-   * turns it off (today's single-pass path, used by the parity check).
-   */
-  const pictureOn = keepsPicture(fmt, !!split) && !hooks.onTiming && !hooks.referenceOut && !(readsProtectedContent(project0) && !hooks.privateDir)
-  /** More versions of this picture (3514nb); `sharedDone`: they were written by the main file's compose. */
-  const versions = hooks.versions ?? []
-  if (versions.length && (split || sceneCount !== 1)) throw new Error('Several versions of one picture are made only for single-scene montages without equal parts.')
-  let sharedDone = false
-  /** Resume: only the versions are made (the main file is finished). */
-  const skipMain = !!hooks.skipMain && versions.length > 0
+  return { done: false, split, span, spanParts, range, cut, outLen, audioRange }
+}
 
-  const [W, H] = parseResolution(s.resolution)
-  const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
-  await mkdir(dirs.cache, { recursive: true })
-  await markOutputDir(path.dirname(outFile))
-  for (const d of new Set(versions.map((v) => path.dirname(v.out)))) if (d !== path.dirname(outFile)) await markOutputDir(d)
-
-  const plan = hooks.plan
+/** Disk / beforeStart gate and optional describeBatch workload for stats. */
+async function renderBatchStartGate(opts: {
+  project: Project
+  b: number
+  outFile: string
+  hooks: BatchHooks
+  arrangement: Arrangement
+  s: RenderSettings
+  fmt: ExportFormat
+  dirs: ReturnType<typeof renderDirs>
+  split: { length: number } | null
+  spanParts: { length: number }
+  range: { start: number; end: number } | undefined
+  plan: Budget
+}): Promise<BatchStats | null> {
+  const { project, b, outFile, hooks, arrangement, s, fmt, dirs, split, spanParts, range, plan } = opts
   let workload: BatchWorkload | null = null
   if (hooks.beforeStart || hooks.onStats) {
     const cacheNames = new Set(await readdir(dirs.cache).catch(() => [] as string[]))
@@ -1652,7 +1749,53 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     ])
     if (space) throw new Error(space)
   }
-  const stats: BatchStats | null = workload ? { workload, ms: {}, fellBack: [], segmentBytes: 0, compositeBytes: 0, outputBytes: 0, workBytes: 0 } : null
+  return workload ? { workload, ms: {}, fellBack: [], segmentBytes: 0, compositeBytes: 0, outputBytes: 0, workBytes: 0 } : null
+}
+
+export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
+  const project = withJ2kSound(await withSeeThrough(withHdrRun(project0, hooks.colors)))
+  const s = project.render
+  const { signal } = hooks
+  /** JPEG 2000 master: the pipeline's file is a lossless intermediate in the work folder; the master is made from it at the end. */
+  const j2k = j2kForRun(formatOf(s), hooks)
+  const arrangement = batchArrangement(project, b)
+  const byId = new Map(project.media.map((m) => [m.id, m]))
+  const sceneCount = arrangement.scenes.length
+  const totalFrames0 = Math.round(arrangement.duration * s.fps)
+  const total = totalFrames0 / s.fps
+  if (total <= 0) throw new Error('Add at least one photo, gif or video first.')
+  const fmt = formatOf(s)
+  const window = renderBatchWindow(s, totalFrames0, total, hooks)
+  if (window.done) return
+  const { split, span, spanParts, range, cut, outLen, audioRange } = window
+  /**
+   * Picture-stream cache (3514na): MP4/MOV outputs that aren't split into equal parts. Never for the benchmark
+   * (it times real encodes), nor for protected content without its own private folder. `MM_PICTURE_STREAM=0`
+   * turns it off (today's single-pass path, used by the parity check).
+   */
+  const pictureOn = renderPictureStreamOn({
+    keepsPicture: keepsPicture(fmt, !!split),
+    onTiming: !!hooks.onTiming,
+    referenceOut: !!hooks.referenceOut,
+    protectedWithoutPrivate: readsProtectedContent(project0) && !hooks.privateDir
+  })
+  /** More versions of this picture (3514nb); `sharedDone`: they were written by the main file's compose. */
+  const versions = hooks.versions ?? []
+  if (!versionsAllowed(versions.length, !!split, sceneCount)) {
+    throw new Error('Several versions of one picture are made only for single-scene montages without equal parts.')
+  }
+  let sharedDone = false
+  /** Resume: only the versions are made (the main file is finished). */
+  const skipMain = !!hooks.skipMain && versions.length > 0
+
+  const [W, H] = parseResolution(s.resolution)
+  const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
+  await mkdir(dirs.cache, { recursive: true })
+  await markOutputDir(path.dirname(outFile))
+  for (const d of new Set(versions.map((v) => path.dirname(v.out)))) if (d !== path.dirname(outFile)) await markOutputDir(d)
+
+  const plan = hooks.plan
+  const stats = await renderBatchStartGate({ project, b, outFile, hooks, arrangement, s, fmt, dirs, split, spanParts, range, plan })
 
   let doneFrames = 0
   let segmentsDone = 0
@@ -1836,32 +1979,36 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     return bgPiecesToMake(plans, (p) => ready.has(p.key))
   }
 
-  let segEnc = segmentEncoderFor(plan.segmentEncoder, s)
-  let scenes: ScenePlan[]
-  let t0 = Date.now()
-  try {
-    scenes = await prepareSegments(segEnc)
-  } catch (err) {
-    const seg = (err as { segment?: Segment }).segment
-    const background = !!(err as { background?: boolean }).background
-    if (segEnc.kind === 'x264' || (!seg && !background) || signal.aborted) throw err
-    // Encode the failing clip on the CPU: if that fails too, the clip itself is the problem.
-    // (A failing background piece is retried on the CPU with everything else below.)
-    const reason = shortReason((err as { detail?: string }).detail ?? err)
-    if (seg && !seg.join) {
-      const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
-      const range = { skip: seg.skip, lead: seg.lead, count: seg.frames }
-      const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, segmentCacheTag(CPU_ENCODER, hdrOf(s)), range, seg.pad, seg.color)}${segmentExt()}`)
-      if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
+  /** Prepare clips; on a hardware failure, retry every clip on the CPU (lanes never mix encoders). */
+  const prepareWithFallback = async (): Promise<ScenePlan[]> => {
+    let enc = segmentEncoderFor(plan.segmentEncoder, s)
+    try {
+      return await prepareSegments(enc)
+    } catch (err) {
+      const seg = (err as { segment?: Segment }).segment
+      const background = !!(err as { background?: boolean }).background
+      if (enc.kind === 'x264' || (!seg && !background) || signal.aborted) throw err
+      // Encode the failing clip on the CPU: if that fails too, the clip itself is the problem.
+      // (A failing background piece is retried on the CPU with everything else below.)
+      const reason = shortReason((err as { detail?: string }).detail ?? err)
+      if (seg && !seg.join) {
+        const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
+        const range = { skip: seg.skip, lead: seg.lead, count: seg.frames }
+        const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, segmentCacheTag(CPU_ENCODER, hdrOf(s)), range, seg.pad, seg.color)}${segmentExt()}`)
+        if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
+      }
+      blockEncoder(enc.testId!, reason)
+      hooks.onFallback('segments', enc, reason)
+      hooks.onCpuRetry?.('segments', enc)
+      stats?.fellBack.push('prepare')
+      // Lanes must not mix encoders, so every clip is prepared on the CPU (cached CPU clips are reused).
+      enc = CPU_ENCODER
+      return await prepareSegments(enc)
     }
-    blockEncoder(segEnc.testId!, reason)
-    hooks.onFallback('segments', segEnc, reason)
-    hooks.onCpuRetry?.('segments', segEnc)
-    stats?.fellBack.push('prepare')
-    // Lanes must not mix encoders, so every clip is prepared on the CPU (cached CPU clips are reused).
-    segEnc = CPU_ENCODER
-    scenes = await prepareSegments(segEnc)
   }
+
+  let t0 = Date.now()
+  const scenes = await prepareWithFallback()
   hooks.onTiming?.('segments', Date.now() - t0)
   if (stats) stats.ms.prepare = Date.now() - t0
 
@@ -2350,76 +2497,80 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       )
     }
 
-    const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution, hdrOf(s))
-    hooks.onFinalEncoder?.(formatEncoderLabel(fmt, finalEnc))
-    t0 = Date.now()
-    try {
-      await compose(finalEnc)
-      hooks.onTiming?.('final', Date.now() - t0)
-    } catch (err) {
-      if (finalEnc.kind === 'x264' || signal.aborted) throw err
-      if (!codecEncoders(fmt.video).includes('x264')) {
-        throw new Error(`${fmt.label} is encoded on the graphics card, which failed (${shortReason(err).replace(/\.$/, '')}). There is no CPU encoder for it here; choose another format.`)
-      }
-      await rm(part, { force: true }).catch(() => {})
-      stats?.fellBack.push('compose', 'finalize')
-      hooks.onCpuRetry?.('final', finalEnc)
-      // One retry on the CPU; if that fails as well, the problem isn't the hardware encoder.
-      // Scene composites are all redone (or reused) on the CPU so the joined file never mixes encoders.
-      await compose(CPU_ENCODER)
-      const reason = shortReason(err)
-      // Only an H.264 failure says the encoder itself is unusable for the rest of the session.
-      if (fmt.video === 'h264') blockEncoder(finalEnc.testId!, reason)
-      hooks.onFallback('final', finalEnc, reason)
-      hooks.onFinalEncoder?.(formatEncoderLabel(fmt, CPU_ENCODER))
-    }
-    const r0 = Date.now()
-    if (stats && sceneCount === 1) stats.workBytes = await dirBytes(work)
-    if (split) {
-      await finishParts()
-      if (arrangement.markers?.length) hooks.onWarning?.('Chapters are not written when the export is split into equal parts.')
-    } else {
-      // Timeline markers become chapters (a copy pass; a failure only costs the chapters, never the video).
-      const chapters = chapterMetadata(arrangement.markers, cut ? cut.f0 / s.fps : 0, outLen)
-      const addChapters = (file: string): Promise<void> => addChaptersTo(file, chapters, { work, fmt, signal, onWarning: hooks.onWarning })
-      if (j2k) {
-        // JPEG 2000 master (3514mb): the checked intermediate becomes the sequence folder or MXF; chapters don't apply.
-        report('compose', 0.99, outLen)
-        const bytes = await finishJ2kMaster(part, outFile, j2k, { signal, work, seconds: outLen, frames: outFrames, audio: !!audioFile, onProgress: (f) => setPhase('finalize', f) })
-        if (stats) stats.outputBytes = bytes
-      } else if (!skipMain) {
-        await addChapters(part)
-        if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
-        await rename(part, outFile)
-        await hooks.onMain?.()
-      }
-      // Versions (3514nb): already written and checked by the shared compose, or now one after another.
-      for (let i = 0; i < versions.length; i++) {
-        const v = versions[i]
-        const tmp = partFile(v.out)
-        try {
-          if (!sharedDone) {
-            await hooks.waitIfPaused()
-            await rm(tmp, { force: true })
-            await versionPass!(usedEnc ?? finalEnc, v, tmp)
-            await validate(tmp, outLen, outFrames)
-          }
-          await addChapters(tmp)
-          await rename(tmp, v.out)
-        } catch (err) {
-          await rm(tmp, { force: true }).catch(() => {})
-          throw err
+    /** Final encode (with CPU fallback) then name the file / parts / versions. */
+    const encodeAndDeliver = async (): Promise<void> => {
+      const finalEnc = await formatEncoder(fmt, plan.encoder, s.resolution, hdrOf(s))
+      hooks.onFinalEncoder?.(formatEncoderLabel(fmt, finalEnc))
+      t0 = Date.now()
+      try {
+        await compose(finalEnc)
+        hooks.onTiming?.('final', Date.now() - t0)
+      } catch (err) {
+        if (finalEnc.kind === 'x264' || signal.aborted) throw err
+        if (!codecEncoders(fmt.video).includes('x264')) {
+          throw new Error(`${fmt.label} is encoded on the graphics card, which failed (${shortReason(err).replace(/\.$/, '')}). There is no CPU encoder for it here; choose another format.`)
         }
-        await hooks.onVersion?.(i)
+        await rm(part, { force: true }).catch(() => {})
+        stats?.fellBack.push('compose', 'finalize')
+        hooks.onCpuRetry?.('final', finalEnc)
+        // One retry on the CPU; if that fails as well, the problem isn't the hardware encoder.
+        // Scene composites are all redone (or reused) on the CPU so the joined file never mixes encoders.
+        await compose(CPU_ENCODER)
+        const reason = shortReason(err)
+        // Only an H.264 failure says the encoder itself is unusable for the rest of the session.
+        if (fmt.video === 'h264') blockEncoder(finalEnc.testId!, reason)
+        hooks.onFallback('final', finalEnc, reason)
+        hooks.onFinalEncoder?.(formatEncoderLabel(fmt, CPU_ENCODER))
       }
+      const r0 = Date.now()
+      if (stats && sceneCount === 1) stats.workBytes = await dirBytes(work)
+      if (split) {
+        await finishParts()
+        if (arrangement.markers?.length) hooks.onWarning?.('Chapters are not written when the export is split into equal parts.')
+      } else {
+        // Timeline markers become chapters (a copy pass; a failure only costs the chapters, never the video).
+        const chapters = chapterMetadata(arrangement.markers, cut ? cut.f0 / s.fps : 0, outLen)
+        const addChapters = (file: string): Promise<void> => addChaptersTo(file, chapters, { work, fmt, signal, onWarning: hooks.onWarning })
+        if (j2k) {
+          // JPEG 2000 master (3514mb): the checked intermediate becomes the sequence folder or MXF; chapters don't apply.
+          report('compose', 0.99, outLen)
+          const bytes = await finishJ2kMaster(part, outFile, j2k, { signal, work, seconds: outLen, frames: outFrames, audio: !!audioFile, onProgress: (f) => setPhase('finalize', f) })
+          if (stats) stats.outputBytes = bytes
+        } else if (!skipMain) {
+          await addChapters(part)
+          if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
+          await rename(part, outFile)
+          await hooks.onMain?.()
+        }
+        // Versions (3514nb): already written and checked by the shared compose, or now one after another.
+        for (let i = 0; i < versions.length; i++) {
+          const v = versions[i]
+          const tmp = partFile(v.out)
+          try {
+            if (!sharedDone) {
+              await hooks.waitIfPaused()
+              await rm(tmp, { force: true })
+              await versionPass!(usedEnc ?? finalEnc, v, tmp)
+              await validate(tmp, outLen, outFrames)
+            }
+            await addChapters(tmp)
+            await rename(tmp, v.out)
+          } catch (err) {
+            await rm(tmp, { force: true }).catch(() => {})
+            throw err
+          }
+          await hooks.onVersion?.(i)
+        }
+      }
+      if (stats) {
+        stats.ms.compose = composeMs
+        stats.ms.finalize = finalizeMs + (Date.now() - r0)
+        hooks.onStats?.(stats)
+      }
+      report('done', 1, outLen)
     }
+    await encodeAndDeliver()
     finished = true
-    if (stats) {
-      stats.ms.compose = composeMs
-      stats.ms.finalize = finalizeMs + (Date.now() - r0)
-      hooks.onStats?.(stats)
-    }
-    report('done', 1, outLen)
   } finally {
     // An unfinished file never stays behind under the part name (a stopped or failed export starts it over).
     if (!finished) await removeUnfinished([part, ...versions.map((v) => partFile(v.out))])

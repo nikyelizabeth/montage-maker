@@ -3,10 +3,18 @@ import { test } from 'node:test'
 import {
   batchSpace,
   batchTime,
+  composeStageDetail,
   emptyClasses,
   ESTIMATE_PIPELINE,
   factorFor,
   fileSize,
+  freshSegmentPrepCost,
+  priorAssembleStage,
+  priorAudioStage,
+  priorComposeStage,
+  priorFinalizeStage,
+  priorOverlaysStage,
+  priorPrepareStage,
   priorStages,
   remainingSeconds,
   smooth,
@@ -241,6 +249,53 @@ test('batch time sums stages; ranges come from the factors', () => {
   const t = batchTime(workload(), machine, [], env)
   assert.ok(t.time.low < t.time.mid && t.time.mid < t.time.high)
   assert.equal(t.stages.length, 6)
+})
+
+test('priorStages is the six stage helpers in pipeline order', () => {
+  const w = workload()
+  const stages = priorStages(w, machine)
+  assert.deepEqual(
+    stages.map((s) => s.stage),
+    ['prepare', 'assemble', 'audio', 'overlays', 'compose', 'finalize']
+  )
+  assert.equal(stages[0].seconds, priorPrepareStage(w, machine).seconds)
+  assert.equal(stages[1].seconds, priorAssembleStage(w).seconds)
+  assert.equal(stages[2].seconds, priorAudioStage(w).seconds)
+  assert.equal(stages[3].seconds, priorOverlaysStage(w).seconds)
+  assert.equal(stages[4].seconds, priorComposeStage(w, machine).seconds)
+  assert.equal(stages[5].seconds, priorFinalizeStage(w, machine).seconds)
+  assert.equal(stages[4].detail, composeStageDetail(w))
+})
+
+test('freshSegmentPrepCost: empty fresh is zero; video decode codecs add CPU', () => {
+  const empty = freshSegmentPrepCost(emptyClasses(), {}, false)
+  assert.deepEqual(empty, { cpu: 0, gpu: 0, count: 0 })
+  const fresh = emptyClasses()
+  fresh.video = { count: 2, outMpf: 10, srcMpf: 20 }
+  const cpuEnc = freshSegmentPrepCost(fresh, { h264: 20 }, false)
+  const hwEnc = freshSegmentPrepCost(fresh, { h264: 20 }, true)
+  assert.equal(cpuEnc.count, 2)
+  assert.ok(cpuEnc.cpu > hwEnc.cpu, 'x264 segment encode stays on CPU')
+  assert.ok(hwEnc.gpu > 0 && cpuEnc.gpu === 0, 'hardware segment encode moves to GPU')
+})
+
+test('audio mix mode and assemble/finalize helpers keep stage keys stable', () => {
+  const mix = priorAudioStage(workload({ audio: { mode: 'mix', inputs: 2, events: 40, partials: 2, sums: 1, trackSeconds: 0, measure: true } }))
+  assert.equal(mix.key, 'audio|aac')
+  assert.ok(mix.seconds > priorAudioStage(workload({ audio: { mode: 'none', inputs: 0, events: 0, partials: 0, sums: 0, trackSeconds: 0 } })).seconds)
+  assert.match(mix.detail, /sound clip/)
+  const zeroLanes = priorAssembleStage({
+    ...workload(),
+    lanes: { files: 0, entries: 0, mpfByKind: { video: 0, gif: 0, image: 0, imagePipe: 0, black: 0, join: 0 }, maxSegments: 0, maxMpf: 0 }
+  })
+  assert.equal(zeroLanes.seconds, 0)
+  assert.match(zeroLanes.detail, /No panel streams/)
+  const finCopy = priorFinalizeStage(workload({ final: 'copy', joinedMpf: 100, picture: 'cached' }), machine)
+  assert.match(finCopy.key, /^finalize\|copy\|/)
+  assert.match(finCopy.detail, /cached picture/)
+  const finParts = priorFinalizeStage(workload({ final: 'reencode', parts: 4, joinedMpf: 50 }), machine)
+  assert.ok(finParts.seconds > priorFinalizeStage(workload({ final: 'reencode', parts: 0, joinedMpf: 50 }), machine).seconds)
+  assert.match(finParts.detail, /parts are given their sound/)
 })
 
 test('remaining time follows measured speed as a stage progresses, and smoothing resists jumps', () => {

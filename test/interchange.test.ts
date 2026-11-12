@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { buildInterchange, defaultTimelineName, formatForFile } from '../src/main/interchange'
-import { interchangeTimeline } from '../src/main/interchange/model'
+import {
+  clipSpeed,
+  fileOf,
+  interchangeTimeline,
+  ixClipFromPanelClip,
+  noteClipFeatures,
+  offlineCounts,
+  soundFlags,
+  transitionInOf
+} from '../src/main/interchange/model'
 import { markerColour, writeOtio } from '../src/main/interchange/otio'
 import { fcpXmlLimits } from '../src/main/interchange/fcpxml'
 import { findSendApps, isSendAppId } from '../src/main/interchange/sendTo'
@@ -128,6 +137,55 @@ test('model: panel sound tracks follow the mix and skip protected clips', () => 
   const t = interchangeTimeline(project({ panelsSound: true }))
   assert.deepEqual(t.audio.map((a) => a.name), ['Panel 1 sound', 'Music'])
   assert.deepEqual(t.audio[0].clips.map((c) => c.at), [0, 5])
+})
+
+test('model helpers: fileOf never exposes protected paths; clipSpeed/sound/transition', () => {
+  assert.deepEqual(fileOf(undefined), { path: null, offline: 'removed' })
+  assert.deepEqual(fileOf({ path: 'mmlib:secret' }), { path: null, offline: 'protected' })
+  assert.deepEqual(fileOf({ path: 'C:/a.mp4', missing: true }), { path: 'C:/a.mp4', offline: 'missing' })
+  assert.deepEqual(fileOf({ path: 'C:/a.mp4' }), { path: 'C:/a.mp4' })
+
+  assert.equal(clipSpeed(clip('x', 'v1', 0, 1, { freeze: true })), 0)
+  assert.equal(clipSpeed(clip('x', 'v1', 0, 1, { reverse: true, speed: 2 })), -2)
+  assert.equal(clipSpeed(clip('x', 'v1', 0, 1)), 1)
+
+  const video = media('v1', 'C:/a.mp4', 'video', 10)
+  assert.deepEqual(soundFlags(video, clip('x', 'v1', 0, 1), 1), { fileHasSound: true, sound: true })
+  assert.deepEqual(soundFlags(video, clip('x', 'v1', 0, 1, { muteAudio: true }), 1), { fileHasSound: true })
+  assert.deepEqual(soundFlags(video, clip('x', 'v1', 0, 1), 0), { fileHasSound: true })
+  assert.deepEqual(soundFlags(media('img', 'C:/p.jpg', 'image', null), clip('x', 'img', 0, 1), 1), {})
+
+  assert.deepEqual(transitionInOf(clip('x', 'v1', 0, 1, { transition: { kind: 'dissolve', duration: 0.5 } })), {
+    kind: 'dissolve',
+    duration: 0.5
+  })
+  assert.equal(transitionInOf(clip('x', 'v1', 0, 1, { transition: { kind: 'spiral', duration: 0.5 } })), undefined)
+})
+
+test('model helpers: ixClipFromPanelClip filler/protected; noteClipFeatures; offlineCounts', () => {
+  const filler = ixClipFromPanelClip(clip('f', null, 0, 1), 2, 1, 0, undefined)
+  assert.equal(filler.kind, 'filler')
+  assert.equal(filler.offline, 'filler')
+  assert.equal(filler.path, null)
+
+  const prot = media('prot', 'mmlib:secret-asset', 'video', 8)
+  const ix = ixClipFromPanelClip(clip('p', 'prot', 0, 1), 0, 1, 0, prot)
+  assert.equal(ix.name, 'Protected item')
+  assert.equal(ix.offline, 'protected')
+  assert.equal(ix.path, null)
+
+  const notes = new Set<string>()
+  noteClipFeatures(
+    clip('x', 'v1', 0, 1, { hold: 0.1, transition: { kind: 'spiral', duration: 0.4 }, flip: 'h' }),
+    { id: 'p0', index: 0, mirrorOf: null, flip: 'none', offset: 0, length: 1, itemCount: 1, passLength: 1, clips: [] },
+    notes
+  )
+  assert.ok(notes.has('Held last frames (the clip ends at its last source frame instead)'))
+  assert.ok(notes.has('Stylised transitions (spiral, zoom, wipes…) become cuts'))
+  assert.ok(notes.has('Crop and flip'))
+
+  const t = interchangeTimeline(project())
+  assert.deepEqual(offlineCounts(t), { protected: 1, missing: 0, removed: 0 })
 })
 
 test('no format ever names protected media', () => {
