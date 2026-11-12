@@ -31,6 +31,8 @@ Hover a diamond to see its value with the unit (volume in dB, pan as L/C/R perce
 
 Every change is one Undo step. A track that is locked refuses the edit.
 
+**What you hear.** Playback and a mixdown export follow the lanes to the exact sample, and both sound the same: a volume lane adds its dB to the strip's fader (a muted strip stays silent), a pan lane replaces the strip's pan, and a plugin's **Dry/wet** lane moves that plugin's dry/wet. Edits reach playback within about a tenth of a second. Master pan lanes and plugin parameter lanes are kept and shown, but they do not play yet.
+
 ## The Mix view
 
 ![The Mix view at 1440 x 900](images/mix-view-strips.png)

@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp3) native apply
-Done: cp1 (design 38b12492), cp2 (791238b3 protocol 20 + main sender), cp3 (native: Automation object carried by Swap / CmdType::Automation, serial reclaim, <=2 unapplied, per-sample volume/pan/pluginMix content-aligned via PDC arrival/out, PluginInsert/HandoffClient mix curve travelling with the block, OfflineRender.setAutomation, Main.cpp staging + kProtocolVersion 20; rt_test testAutomation exact; test/native/automationNative.test.ts exact)
-Next action: cp4 pluginParam split to follow-up queue/3570b1 (design + host parameter queue); then full npm test + test:native + build, report, Status done.
+Last commit: report commit (after 4800549d cp3)
+Done: cp1 38b12492, cp2 791238b3, cp3 4800549d; cp4 split to queue/3570b1-DAW-E7c2 (allowed by the task); full npm test 4138/4135/0 fail/3 skipped, test:native 105 pass/0 fail/2 skipped, test:rt ALL PASSED, build + build:native ok
+Next action: none (task done; report planning/reports/DAW-E7c.md)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 38b12492 791238b3 4800549d (+ report commit)
 Model: opus
 Agents: claude-opus
 Id: DAW-E7c
