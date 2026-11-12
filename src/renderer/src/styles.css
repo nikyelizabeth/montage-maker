@@ -9056,6 +9056,19 @@ html:has(.onb-screen) body {
   background-repeat: no-repeat;
   pointer-events: none;
 }
+/* Timeline clip hover: small frame box beside the hover line */
+.tl-clip-scrub {
+  position: absolute;
+  width: 96px;
+  height: 54px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background-color: var(--bg-elevated, var(--bg));
+  background-repeat: no-repeat;
+  box-shadow: var(--shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.4)); /* design-check-allow: fallback only */
+  pointer-events: none;
+  z-index: 5;
+}
 .hover-scrub-bar {
   position: absolute;
   inset: auto 0 0 0;

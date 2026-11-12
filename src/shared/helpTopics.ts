@@ -570,7 +570,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Search titles, file names and tags; filter by type, state or favourites; sort, group by month, and switch between grid, table and list.',
           'Add to project puts the selected items into the open project. Media and Music also have From Library….',
           'Rest the pointer on a video or GIF thumbnail, or press its ▶ button, for a short muted preview; ⤢ opens a larger one with controls. Previews use existing preview copies (none is made just for hovering), and items in locked folders don’t play. Preferences → Hover previews turns hover playback off.',
-          'Move the pointer across a video thumbnail to scrub it: the picture follows the pointer through frames spread over the clip (the same cached strip the timeline uses, nothing is decoded while you move). With the ▶ button focused, ← and → step through the frames. Audio cards can play a few seconds when you point at them (Preferences → Audio hover snippet, off by default); it never plays while the transport is playing or recording.'
+          'Move the pointer across a video thumbnail to scrub it: the picture follows the pointer through frames spread over the clip (the same cached strip the timeline uses, nothing is decoded while you move). With the ▶ button focused, ← and → step through the frames. On the timeline, pointing at a video clip shows the frame under the pointer in a small box beside the hover line (Preferences → Hover previews turns it off). Audio cards can play a few seconds when you point at them (Preferences → Audio hover snippet, off by default); it never plays while the transport is playing or recording.'
         ]
       },
       {

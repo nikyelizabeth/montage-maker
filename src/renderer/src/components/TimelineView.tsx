@@ -108,6 +108,8 @@ import { applyTimelinePointerDrag } from './timelineViewPointerMove'
 const SELECTION_TOOLS = new Set(['duplicate', 'remove', 'ripple', 'select-matching'])
 const TOOLBAR_PREFS_KEY = 'mm.toolbar.timeline.default'
 import { ADD_ROW_H, GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
+import { hoverController } from '../hover/hoverPreview'
+import { canScrub, clipHoverFrame, scrubBackgroundX } from '../../../shared/hoverScrub'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
@@ -599,6 +601,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const playhead = useRef(0)
   const phHost = useRef<HTMLDivElement>(null)
   const hoverHost = useRef<HTMLDivElement>(null)
+  const scrubBox = useRef<HTMLDivElement>(null)
   const frame = useRef(0)
 
   const showScenes = a.scenes.length > 1
@@ -1168,12 +1171,38 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   /** Moves the DOM playhead overlay (no React state per frame); hidden while it is outside the clip area. */
-  const placeHover = (x: number | null): void => {
+  const placeHover = (x: number | null, y?: number): void => {
     const host = hoverHost.current
     if (!host) return
     const show = x !== null && x >= LABEL_W
     host.style.display = show ? '' : 'none'
     if (show) host.style.transform = `translateX(${Math.round(x)}px)`
+    placeClipScrub(show ? x : null, y)
+  }
+  /** Hover-scrub over a video clip: the cached filmstrip frame under the pointer in a small box by the hover line (no decoder; follows Preferences > Hover previews). */
+  const placeClipScrub = (x: number | null, y: number | undefined): void => {
+    const box = scrubBox.current
+    if (!box) return
+    let hit: { frame: number; source: number; img: HTMLImageElement } | null = null
+    if (x !== null && y !== undefined && hoverController().autoplay) {
+      const r = rowAt(y)
+      const t = timeAt(x)
+      const b = r >= 0 ? blockAt(model.rows[r], t) : null
+      const item = b?.item
+      if (b && item && !item.missing && item.kind === 'video' && item.naturalDuration && canScrub('video', item.naturalDuration)) {
+        const f = clipHoverFrame(t, b.x0, b.x1, b.clip.in ?? 0, item.naturalDuration)
+        const img = f ? stripFor(item.path, item.naturalDuration, requestDraw) : null
+        if (f && img) hit = { ...f, img }
+      }
+    }
+    box.style.display = hit ? '' : 'none'
+    if (!hit || x === null) return
+    box.style.backgroundImage = `url("${hit.img.src}")`
+    box.style.backgroundSize = `${STRIP_FRAMES * 100}% 100%`
+    box.style.backgroundPosition = `${scrubBackgroundX(hit.frame)}% 0`
+    const w = geo().w
+    box.style.left = x + 8 + 96 > w ? '-104px' : '8px'
+    box.style.top = `${Math.max(0, Math.round((y ?? 0) + 14))}px`
   }
   const placePlayhead = (px: number, w: number): void => {
     if (linkAxis) {
@@ -2660,7 +2689,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const { x, y } = local(e)
     const d = drag.current
-    placeHover(d ? null : x)
+    placeHover(d ? null : x, y)
     if (!d) return hover(x, y)
     const el = scroller.current!
     applyTimelinePointerDrag(
@@ -3577,7 +3606,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           </div>
         )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
-        <div ref={hoverHost} className="tl-ph-host" style={{ display: 'none' }} aria-hidden><HoverLine left={0} testId="timeline-hover" /></div>
+        <div ref={hoverHost} className="tl-ph-host" style={{ display: 'none' }} aria-hidden><HoverLine left={0} testId="timeline-hover" /><div ref={scrubBox} className="tl-clip-scrub" data-testid="timeline-clip-scrub" style={{ display: 'none' }} /></div>
         {(() => {
           // Shared timeline elements (board TimelineElementsV1) over the canvas: marker pins, the music loop band + In/Out flags, trim grips on the selected clip. Never intercepts the pointer.
           const px = (t: number): number => t * pps - scrollX

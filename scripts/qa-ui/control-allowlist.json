@@ -141,7 +141,7 @@
   "src/renderer/src/components/TextFit.tsx": 9,
   "src/renderer/src/components/TextPanel.tsx": 51,
   "src/renderer/src/components/TextRepeat.tsx": 13,
-  "src/renderer/src/components/Thumb.tsx": 3,
+  "src/renderer/src/components/Thumb.tsx": 4,
   "src/renderer/src/components/ThumbnailDialog.tsx": 13,
   "src/renderer/src/components/TimelineView.tsx": 22,
   "src/renderer/src/components/TitleEdit.tsx": 3,

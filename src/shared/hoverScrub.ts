@@ -16,6 +16,17 @@ export function scrubFrame(x: number, left: number, width: number, frames: numbe
   return Math.min(frames - 1, Math.max(0, Math.floor(f * frames)))
 }
 
+/**
+ * Timeline clip hover: the pointer at timeline second `t` over a clip that spans [x0, x1) and starts `inPoint` seconds
+ * into its source. Returns the source time under the pointer (looping like the strip tiles) and the strip frame
+ * showing it, or null when the pointer is outside the clip or the source length is unknown.
+ */
+export function clipHoverFrame(t: number, x0: number, x1: number, inPoint: number, natural: number, frames: number = STRIP_FRAMES): { source: number; frame: number } | null {
+  if (!(natural > 0) || !(t >= x0) || !(t < x1)) return null
+  const source = (((inPoint + (t - x0)) % natural) + natural) % natural
+  return { source, frame: Math.min(frames - 1, Math.max(0, Math.floor((source / natural) * frames))) }
+}
+
 /** One frame left (-1) or right (+1) from the keyboard, kept inside the strip. */
 export function scrubStep(frame: number, dir: -1 | 1, frames: number = STRIP_FRAMES): number {
   return Math.min(frames - 1, Math.max(0, Math.round(frame) + dir))

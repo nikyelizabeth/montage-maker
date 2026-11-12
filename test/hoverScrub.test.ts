@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { canScrub, scrubBackgroundX, scrubFrame, scrubStep, snippetAllowed, snippetWindow } from '../src/shared/hoverScrub'
+import { canScrub, clipHoverFrame, scrubBackgroundX, scrubFrame, scrubStep, snippetAllowed, snippetWindow } from '../src/shared/hoverScrub'
 import { STRIP_FRAMES } from '../src/shared/timelineVisual'
 
 test('pointer position picks a filmstrip frame, clamped to the strip', () => {
@@ -10,6 +10,18 @@ test('pointer position picks a filmstrip frame, clamped to the strip', () => {
   assert.equal(scrubFrame(-50, 100, 120), 0)
   assert.equal(scrubFrame(900, 100, 120), STRIP_FRAMES - 1)
   assert.equal(scrubFrame(5, 0, 0), 0)
+})
+
+test('timeline clip hover maps the pointer second to a source time and strip frame', () => {
+  // Clip on the timeline from 10 s to 20 s, starting 5 s into a 40 s source.
+  assert.deepEqual(clipHoverFrame(10, 10, 20, 5, 40), { source: 5, frame: Math.floor((5 / 40) * STRIP_FRAMES) })
+  assert.equal(clipHoverFrame(15, 10, 20, 5, 40)?.source, 10)
+  const wrapped = clipHoverFrame(19.99, 10, 20, 35, 40)! // 44.99 s wraps to 4.99 s (looping clip)
+  assert.ok(Math.abs(wrapped.source - 4.99) < 1e-9)
+  assert.equal(wrapped.frame, Math.floor((wrapped.source / 40) * STRIP_FRAMES))
+  assert.equal(clipHoverFrame(9.9, 10, 20, 0, 40), null)
+  assert.equal(clipHoverFrame(20, 10, 20, 0, 40), null)
+  assert.equal(clipHoverFrame(12, 10, 20, 0, 0), null)
 })
 
 test('keyboard steps stay inside the strip', () => {

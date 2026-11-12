@@ -368,18 +368,13 @@ export function PreferencesDialog({
                   <option value="off">Only from the ▶ button</option>
                 </select>
               </label>
-              <label className="field">
-                <span>Audio hover snippet</span>
-                <select
-                  value={ui.hoverSnippet ?? 'off'}
-                  data-setting="hover-snippet"
-                  title="Whether an audio card plays a few seconds of the file when you rest the pointer on it. It never plays while the transport is playing or recording."
-                  onChange={(e) => onChange({ ...ui, hoverSnippet: e.target.value as 'on' | 'off' })}
-                >
-                  <option value="off">Off</option>
-                  <option value="on">Play a short snippet when pointing at a card</option>
-                </select>
-              </label>
+              <PrefsBooleanRow
+                testId="hover-snippet-pref"
+                label="Audio hover snippet"
+                title="Whether an audio card plays a few seconds of the file when you rest the pointer on it. Off by default. It never plays while the transport is playing or recording."
+                checked={ui.hoverSnippet === 'on'}
+                onChange={(on) => onChange({ ...ui, hoverSnippet: on ? 'on' : 'off' })}
+              />
               <PrefsBooleanRow
                 testId="browser-previews-while-locked-pref"
                 label="Show previews while the browser is locked"
