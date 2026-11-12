@@ -1,14 +1,12 @@
-# DAW-E4a2-plugin-state-ui-and-incheck: save refresh, slot settings UI, presets, in-app check
+# UIREVIEW-DAW-E4a: plugin slot settings states
 
 Agent: claude-opus
-Result: done
+Result: done (verdict FAIL: 3 medium, 7 low, no high; fix task queued)
 
-Journey: Music Studio songs with hosted plugins now keep each plugin's settings across save and reopen (read on save without an undo step, restored before the first audio); a song whose plugin is missing opens, plays with audio passing through, and saves the slot byte for byte; Relink, presets, Apply saved settings and Discard old settings are reachable from the slot, its menu and Ctrl K. No journey stage regressed.
+Journey: Music Studio songs with missing, other-version, unreadable or damaged plugin slots open and play, and each state shows a readable notice in all 7 themes at 1366x768 and 1920x1080. Nothing blocks the journey. The findings are about discoverability: panels open far from their slot, the damaged slot is not styled as a problem, and the mixer chips give no sign of a missing plugin.
 
-Commits: cp1 save refresh, cp2 slot settings UI, cp3 in-app check + help + pins + report (see git log "DAW-E4a2").
+Evidence: review harness planning/app/checks/uireview-daw-e4a.mjs (isolated MM_DATA, five-state chain on one track) via hw.ps1 check: `uireview-daw-e4a: 27/28 as expected`. 90 shots planning/app/shots/uireview-daw-e4a-*. Boards: none for the slot dialog; PluginsV1/MixerV1 status language used.
 
-Tests: new pluginSaveRefresh 3/3, pluginSlotActions 7/7; task list 28/28 + native pluginStateService 1/1; full npm test 3993 / 3990 pass / 0 fail / 3 skipped (first run 2 fails = intended pins for the five new commands, updated additively); test:native 99 / 97 / 0 fail / 2 skipped; typecheck ok; build ok. In-app `npm run harness:pluginstate` 23/23 (save writes gain 0.5000; saved 0.25 restored: master peak 0.2 -> 0.1; missing plugin passes through at 0.4 and saves byte-identical); slot notice + relink shots in all 7 themes.
+Follow-up: planning/queue/3540a1a-FIX-DAW-E4a-review.md (Opus; M1 panels next to the slot + scroll/focus, M2 damaged slot as warn Notice, M3 missing-plugin marker on mixer chips, cheap lows). After it, one re-review 3540a1b (review-loop cap).
 
-Next: queued 3540a1 UIREVIEW (notes for it in the full report).
-
-Full report: planning/reports/DAW-E4a2-plugin-state-ui-and-incheck.md
+Full report: planning/reports/UIREVIEW-DAW-E4a.md
