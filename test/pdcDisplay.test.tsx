@@ -44,7 +44,7 @@ const { createRoot } = await import('react-dom/client')
 const { Mixer } = await import('../src/renderer/src/components/music/Mixer')
 const { PluginSlotsDialog } = await import('../src/renderer/src/components/music/PluginSlotsDialog')
 const { applyPdcNotice, noteTakeStarted, resetPdc } = await import('../src/renderer/src/store/pdc')
-const { PDC_RECORDING_WARNING } = await import('../src/shared/music/pdcDisplay')
+const { PDC_RECORDING_WARNING, pdcTotalSpoken, stripPerf, stripPerfSpoken } = await import('../src/shared/music/pdcDisplay')
 const doc = dom.window.document
 const host = doc.createElement('div')
 doc.body.appendChild(host)
@@ -63,6 +63,14 @@ const perf = (name: string): HTMLElement => {
   const el = strip?.querySelector('[data-testid="mixer-perf"]') as HTMLElement | null
   assert.ok(el, `perf line of ${name}`)
   return el
+}
+
+/** Visible parts of a readout (everything except the visually hidden name), joined by "|". */
+const visible = (el: HTMLElement): string => [...el.children].filter((c) => !c.classList.contains('sr-only')).map((c) => c.textContent).join('|')
+/** Text a screen reader gets from an element: aria-hidden subtrees dropped (aria-label is asserted absent separately). */
+const accName = (el: HTMLElement): string => {
+  const walk = (n: Node): string => n.nodeType === 3 ? (n.textContent ?? '') : n instanceof dom.window.HTMLElement && n.getAttribute('aria-hidden') === 'true' ? '' : [...n.childNodes].map(walk).join('')
+  return el.getAttribute('aria-hidden') === 'true' ? '' : walk(el).trim()
 }
 
 test('no plugin slots: no figures and main is never asked to poll', async () => {
@@ -87,16 +95,42 @@ test('figures: strip latency in ms (samples in the tooltip), CPU % beside it, ma
   await act(async () => { slotCb!({ chain: 't1', slotId: 's1', pluginName: 'Mirage Stub Latency', state: 'ready', message: null, forcedBypass: false, latency: 512, crashed: false, metrics: { cpu: 0.192, peakCpu: 0.201, memoryMb: 4, underruns: 0, hostLate: 0 } }) })
   await flush()
   const vox = perf('Vox')
-  assert.equal(vox.textContent, '10.7 ms19 %')
+  assert.equal(visible(vox), '10.7 ms|· CPU 19 %', 'FIX-DAW-E6-3: the CPU figure says "CPU"')
   assert.equal(vox.dataset['latency'], '512')
   assert.equal(vox.dataset['overload'], 'false')
-  assert.match(vox.title, /Plugin latency 10\.7 ms \(512 smp\)\. Plugin CPU 19 % of the audio block \(peak 20 %\)\. Memory 4 MB\. Underruns 0/)
+  assert.match(vox.title, /Plugin latency 10\.7 ms \(512 samples\)\. Plugin CPU 19 % of the audio block \(peak 20 %\)\. Memory 4 MB\. Underruns 0/)
   assert.equal(perf('Bass').dataset['empty'], 'true', 'a track the engine did not report stays empty')
   const total = doc.querySelector('[data-testid="mixer-pdc-total"]') as HTMLElement
   assert.equal(total.dataset['total'], '1024')
-  assert.equal(total.textContent, 'PDC21.3 ms')
-  assert.match(total.title, /PDC total 21\.3 ms \(1024 smp\)/)
-  assert.ok(doc.querySelector('[data-testid="mixer-master-menu"] [data-testid="mixer-pdc-help"] .info-tip'), 'explanation behind the "?" in Master options')
+  assert.equal(visible(total), 'PDC|21.3 ms')
+  assert.match(total.title, /PDC total 21\.3 ms \(1024 samples\)/)
+  assert.ok(doc.querySelector('[data-testid="mixer-master-menu"] [data-testid="mixer-master-pop"] [data-testid="mixer-pdc-help"] .info-tip'), 'explanation behind the "?" in the Master options popover')
+  // the docked / narrow caption under the master figure (CSS shows it only there)
+  assert.equal(doc.querySelector('[data-testid="mixer-master"] [data-testid="mixer-pdc-cap"]')?.textContent, 'PDC')
+})
+
+test('FIX-DAW-E6-3 accessible names: visually hidden text, no aria-label on <p>, visible figures hidden from readers', () => {
+  const vox = perf('Vox')
+  const total = doc.querySelector('[data-testid="mixer-pdc-total"]') as HTMLElement
+  assert.equal(accName(vox), 'Vox plugin latency 10.7 ms, CPU 19 %')
+  assert.equal(accName(total), 'Plugin delay compensation total 21.3 ms')
+  for (const p of [vox, total]) {
+    assert.equal(p.tagName, 'P')
+    assert.equal(p.hasAttribute('aria-label'), false, 'no aria-label on a plain <p> (axe aria-prohibited-attr)')
+    assert.equal(p.querySelectorAll('.sr-only').length, 1)
+  }
+  assert.equal(accName(doc.querySelector('[data-testid="mixer-master"] [data-testid="mixer-pdc-cap"]') as HTMLElement), '', 'the docked "PDC" caption is not the only label')
+  // spoken wording for the rounded-away and capped figures
+  const p = stripPerf(256, [{ cpu: 0.004, peakCpu: 0.004, memoryMb: 1, underruns: 0, hostLate: 0 }])
+  assert.equal(stripPerfSpoken('Audio 1', p, 48000), 'Audio 1 plugin latency 5.3 ms, CPU under 1 %')
+  assert.equal(pdcTotalSpoken(1472, true, 48000), 'Plugin delay compensation total 30.7 ms, more latency than can be compensated')
+})
+
+test('FIX-DAW-E6-3 keyboard: the strip ⋯ menu holds the same figures as the tooltip', () => {
+  const strip = doc.querySelector('[data-testid="mixer-strip"][aria-label="Channel Vox"]') as HTMLElement
+  const detail = strip.querySelector('[data-testid="mixer-menu"] [data-testid="mixer-perf-detail"]')
+  assert.equal(detail?.textContent, perf('Vox').title)
+  assert.equal(doc.querySelector('[data-testid="mixer-strip"][aria-label="Channel Bass"] [data-testid="mixer-perf-detail"]'), null, 'nothing for a strip without figures')
 })
 
 test('overload: cpu > 0.9 of the block shows the shared warn badge (text, not colour only); no plugin-count cap', async () => {
@@ -105,15 +139,16 @@ test('overload: cpu > 0.9 of the block shows the shared warn badge (text, not co
   const vox = perf('Vox')
   assert.equal(vox.dataset['overload'], 'true')
   const badge = vox.querySelector('.ui-badge.ui-tone-warn')
-  assert.equal(badge?.textContent, '! 95 %')
+  assert.equal(badge?.textContent, '! CPU 95 %')
   assert.match(vox.title, /overloaded/)
+  assert.equal(accName(vox), 'Vox plugin latency 10.7 ms, CPU 95 %, overloaded')
 })
 
 test('Plugins dialog: slot latency in ms and samples, load line with CPU, peak, memory, underruns', async () => {
   await act(async () => { root.render(h(PluginSlotsDialog, { chain: 't1', name: 'Vox', raw: [newSlot('s1', STUB)], sampleRate: 48000, onClose: () => {} })) })
   await flush()
   assert.deepEqual(watchCalls, [true, false], 'Mixer unmounted -> watchPdc(false)')
-  assert.equal(doc.querySelector('[data-testid="plugin-slot-latency"]')?.textContent, '10.7 ms · 512 smp')
+  assert.equal(doc.querySelector('[data-testid="plugin-slot-latency"]')?.textContent, '10.7 ms · 512 samples')
   const load = doc.querySelector('[data-testid="plugin-slot-load"]') as HTMLElement
   assert.equal(load.dataset['overload'], 'true')
   assert.equal(load.querySelector('.ui-badge.ui-tone-warn')?.textContent, '! CPU 95 %')

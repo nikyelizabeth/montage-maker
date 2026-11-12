@@ -116,16 +116,17 @@ The pictures come from a test run with Montage Mirage's own test effect (MirageS
 
 ## Latency and CPU in the mixer
 
-![Mix page: Audio 1 with the latency test effect shows 30.7 ms and its CPU share; the master shows PDC 30.7 ms](images/plugins-latency-mix.png)
+![Mix page: Audio 1 with the latency test effect shows 30.7 ms · CPU <1 %; the master shows PDC 30.7 ms](images/plugins-latency-mix.png)
 
-In a song that has plug-ins, each mixer strip shows one more line above its output:
+In a song that has plug-ins, each mixer strip shows one more line above its output, for example **30.7 ms · CPU <1 %**:
 
 - **Latency** in milliseconds: how much the track's plug-ins delay it (hover for the same figure in samples). Tracks without plug-ins stay blank.
-- **CPU**: how much of each audio block the track's plug-ins use together (100 % = the whole time the computer has for one block). Above **90 %** the figure turns into a warning badge (**! 95 %**): the plug-ins are close to causing dropouts. In narrow strips and the docked mixer only the latency is shown; hover it for the CPU figure (an overloaded strip still shows the badge).
-- **PDC** under the master: plugin delay compensation. Montage Mirage delays every other track by the same amount as the slowest one so the mix stays in time; the PDC figure is how late the whole mix plays while you listen. Exports are not delayed. If a plug-in reports more delay than can be compensated, the figure shows a warning badge.
-- The **?** in the master's **⋯** menu (**Master options**) explains these figures.
+- **CPU**: how much of each audio block the track's plug-ins use together (100 % = the whole time the computer has for one block). Above **90 %** the figure turns into a warning badge (**! CPU 95 %**): the plug-ins are close to causing dropouts. In narrow strips and the docked mixer only the latency is shown; hover it for the CPU figure (an overloaded strip still shows the badge).
+- The strip's **⋯** menu lists the same figures as the tooltip (latency in ms and samples, CPU and peak, memory, underruns), so you can read them with the keyboard too. Screen readers announce each line in full, for example "Audio 1 plugin latency 30.7 ms, CPU under 1 %".
+- **PDC** under the master: plugin delay compensation. Montage Mirage delays every other track by the same amount as the slowest one so the mix stays in time; the PDC figure is how late the whole mix plays while you listen. Exports are not delayed. If a plug-in reports more delay than can be compensated, the figure shows a warning badge. In the docked mixer and narrow strips the word **PDC** is shown under the figure.
+- The **?** in the master's **⋯** menu (**Master options**) explains these figures. Master options open beside the master strip, so the master volume and the PDC figure stay in view.
 
-![Plugins on Audio 1: the latency test effect with 30.7 ms · 1472 smp and its load line](images/plugins-latency-slot.png)
+![Plugins on Audio 1: the latency test effect with 30.7 ms · 1472 samples and its load line](images/plugins-latency-slot.png)
 
 In **Plugins on <track>**, each running plug-in shows its delay in ms and samples, and a load line: **CPU** (average and **peak** since the last update), the plug-in's **memory** (MB) and **underruns** (times the audio device ran short since the plug-in started; these are counted for the whole device, not only this plug-in). Hover the line for the number of blocks this plug-in delivered late. The figures update once a second while the song plays; nothing is shown for a plug-in that is not running.
 

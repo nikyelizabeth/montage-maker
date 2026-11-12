@@ -126,7 +126,7 @@ test('formatters: ms with 1 decimal, samples, CPU percent, overload threshold', 
   assert.equal(latencyMs(512, 48000), '10.7 ms')
   assert.equal(latencyMs(0, 48000), '0.0 ms')
   assert.equal(latencyMs(512, 0), '– ms')
-  assert.equal(latencySamplesText(512), '512 smp')
+  assert.equal(latencySamplesText(512), '512 samples')
   assert.equal(cpuPercent(0.192), '19 %')
   assert.equal(cpuPercent(20), '>999 %')
   assert.equal(cpuPercent(0.002), '<1 %')

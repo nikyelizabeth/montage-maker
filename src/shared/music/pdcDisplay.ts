@@ -41,8 +41,8 @@ export function latencyMs(samples: number, sampleRate: number): string {
   return `${((samples * 1000) / sampleRate).toFixed(1)} ms`
 }
 
-/** "512 smp" (whole samples). */
-export const latencySamplesText = (samples: number): string => `${Math.round(samples)} smp`
+/** "512 samples" (whole samples; FIX-DAW-E6-3: no "smp" jargon). */
+export const latencySamplesText = (samples: number): string => `${Math.round(samples)} samples`
 
 /** Above this share of the block budget a slot shows the shared overload warning (task: cpu > 0.9). */
 export const CPU_OVERLOAD = 0.9
@@ -106,6 +106,21 @@ export function pdcTotalText(totalSamples: number, limited: boolean, sampleRate:
     line: `PDC ${ms}`,
     title: `PDC total ${ms} (${latencySamplesText(totalSamples)}): the whole mix is delayed by this much so every track stays in time.${limited ? ' A plugin reports more latency than can be compensated; some tracks may be early.' : ''}`,
   }
+}
+
+/** "<1 %" -> "under 1 %", ">999 %" -> "over 999 %" for screen readers. */
+const cpuSpoken = (fraction: number): string => cpuPercent(fraction).replace(/^</, 'under ').replace(/^>/, 'over ')
+
+/** Accessible name of a strip's readout: "Audio 1 plugin latency 30.7 ms, CPU under 1 %" (+ ", overloaded"). */
+export function stripPerfSpoken(name: string, p: StripPerf, sampleRate: number): string {
+  const lat = p.latencySamples === null ? 'not reported' : latencyMs(p.latencySamples, sampleRate)
+  const cpu = p.cpu === null ? '' : `, CPU ${cpuSpoken(p.cpu)}${p.overload ? ', overloaded' : ''}`
+  return `${name} plugin latency ${lat}${cpu}`
+}
+
+/** Accessible name of the master readout: "Plugin delay compensation total 30.7 ms" (+ limit warning). */
+export function pdcTotalSpoken(totalSamples: number, limited: boolean, sampleRate: number): string {
+  return `Plugin delay compensation total ${latencyMs(totalSamples, sampleRate)}${limited ? ', more latency than can be compensated' : ''}`
 }
 
 /** Text of the recording warning toast (once per take). */
