@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: ae9131a8 FEATURE-jpeg2000 cp1 (cp2 commit follows)
-Done: cp1 (src/shared/jpeg2000.ts encode args + DCI X'Y'Z' filter, registry backend `jpeg2000` private-only, legal packet 6.4, DISTRIBUTION-PROFILES row); cp2 (import: .jp2/.j2k/.j2c stills decoded by FFmpeg stdin→PNG→sharp via images.ts sharpInput, shared PROXY_IMAGE_EXTS, DECODE_EXTS, .mxf in VIDEO_EXTS; jpeg2000 11/11)
-Next action: cp3 planning/design/CINEMA-DELIVERY.md + follow-up queue files (export wiring + help/harness, DCP); cp4 report/log.
+Last commit: 48f49554 FEATURE-jpeg2000 cp2 (final report commit follows)
+Done: cp1, cp2, cp3 (registry planned until export, CINEMA-DELIVERY plan, proposed DCP/IMF tasks, queue 3514mb + 3514mb1), cp4 (report, log; npm test 3904 pass/0 fail/3 skipped, build ok)
+Next action: none — task done; export wiring/help/harness continue in queue/3514mb.
 Failing: none
 Files in progress (uncommitted): none of mine (test/j2kProbe.scratch.test.ts is an empty scratch file: Manager delete)
+Output: ae9131a8, 48f49554, + final report commit
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FEATURE-jpeg2000-and-cinema-delivery

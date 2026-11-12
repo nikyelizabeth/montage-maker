@@ -1,14 +1,14 @@
-# DAW-MC1 multicore audio graph: design + prototype + benchmark
+# FEATURE-jpeg2000-and-cinema-delivery (3514m): JPEG 2000 encoder settings, import, cinema plan
 
 Agent: claude-opus
 Result: done
 
-Journey status: no journey change; shipping engine untouched (prototype disabled, not linked into the service); nothing regressed.
+Journey status: no journey regressed. New: .jp2/.j2k/.j2c photos and JPEG 2000 / XDCAM .mxf videos import (scan, thumbnail, preview proxy, export pipe). JPEG 2000 is not an export choice yet (queued 3514mb).
 
-- cp1: docs/spec/2026-11-11-multicore-audio-graph.md (levels, RT worker pool, the one barrier-spin exception, pull summing for determinism, plugin host/AE-1/PDC, fallback, worker setting, ME-2 control layer, 3516 acceptance).
-- cp2: native/audio-service/src/ParallelGraph.h (kEnabledInService = false) + mm-mc-bench. `npm run test:mc` ALL PASS: parallel == serial bit for bit (2 fixtures x 4 block sizes x 0/1/2/3/19 workers), 0 allocations, workers really render nodes.
-- cp3: paced benchmark, heavy 64-track fixture, 0 xruns in all rows; speedup 2.8x at 64 frames (stops at 4 workers), 5.2x at 128, 9.3x at 512 (15 workers). Measured with lanes B/C running (contaminated, indicative). GO for 3516 with conditions (capped auto count, ship dark until a QUIET re-measure, bit-exact tests, barrier-spin review), appended to planning/queue/3516-DAW-MC2-multicore-graph-implementation.md.
-- Tests: typecheck clean; npm test 3895 / 3892 pass / 0 fail / 3 skipped; test:native 88 / 86 pass / 0 fail / 2 skipped; build + build:native ok.
-- Deviation: package.json scripts test:mc / bench:mc (not in Owns; direct exe runs are refused in agent sessions).
+- cp1 ae9131a8: src/shared/jpeg2000.ts on FFmpeg's native jpeg2000: 5/3 lossless (bit-exact), 9/7 q3 visually lossless (63 dB at 65% size), 8–16-bit, .jp2/.j2c sequence or MXF, float DCI X′Y′Z′ chain within 1 code of SMPTE 428-1. Registry backend private-only. Legal packet §6.4.
+- cp2 48f49554: import via FFmpeg stdin→PNG→sharp (sharp has no OpenJPEG); protected bytes stay in memory; one shared PROXY_IMAGE_EXTS; .mxf video.
+- cp3: registry backend set to `planned` until export wiring; planning/design/CINEMA-DELIVERY.md (DCP/IMF plan, recommended slot 1.6.14 with OCIO/ACES); DCP/IMF tasks proposed in planning/replan/proposed-tasks/; queued 3514mb (export + help + harness) and 3514mb1 (UI review).
+- Tests: jpeg2000 11/11; exportBackends+codecBackends 50 pass / 2 hardware skips; typecheck clean; full npm test 3907 / 3904 pass / 0 fail / 3 skipped; build ok. No in-app harness run (3514mb).
+- Findings: OpenJPEG ~2.2x faster but not in our build (recommended for DCP only); native layer_rates is not a hard DCI rate cap.
 
-Full report: planning/reports/DAW-MC1.md
+Full report: planning/reports/FEATURE-jpeg2000-and-cinema-delivery.md
