@@ -1528,6 +1528,54 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
   return { work, output: output * Math.max(1, s.batchCount) }
 }
 
+/** Copies the timeline markers into a finished file as chapters; a failure only costs the chapters (a warning), never the video. */
+async function addChaptersTo(
+  file: string,
+  chapters: string | null,
+  o: { work: string; fmt: ExportFormat; signal: AbortSignal; onWarning?: (message: string) => void }
+): Promise<void> {
+  if (!chapters) return
+  const meta = path.join(o.work, 'chapters.txt')
+  const chaptered = partFile(file)
+  try {
+    await writeFile(meta, chapters)
+    await runFfmpeg(['-i', file, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(o.fmt), chaptered], { signal: o.signal })
+    await rename(chaptered, file)
+  } catch (err) {
+    await rm(chaptered, { force: true }).catch(() => {})
+    if (o.signal.aborted) throw err
+    o.onWarning?.('The markers could not be written as chapters; the video is complete without them.')
+  }
+}
+
+/** The equal parts that lie inside the span being made (none without parts). */
+function partsInSpan<P extends { f0: number; f1: number }>(split: P[] | null, span: { f0: number; f1: number } | null): P[] {
+  return split && span ? split.filter((p) => p.f0 >= span.f0 && p.f1 <= span.f1) : []
+}
+
+/** Removes the unfinished `.part` files of a stopped or failed export (never an error). */
+async function removeUnfinished(files: string[]): Promise<void> {
+  for (const f of files) await rm(f, { force: true }).catch(() => {})
+}
+
+/** The file the pipeline writes: the lossless intermediate in the work folder for a JPEG 2000 master, else the `.part` of the output. */
+const pipelineFile = (work: string, outFile: string, j2k: unknown): string => (j2k ? path.join(work, 'j2k-intermediate.mov') : partFile(outFile))
+
+/** Makes the JPEG 2000 master from the checked intermediate, then removes the intermediate; returns the master's size in bytes. */
+async function finishJ2kMaster(part: string, outFile: string, j2k: NonNullable<ReturnType<typeof cleanJ2k>>, opts: Parameters<typeof writeJ2kMaster>[3]): Promise<number> {
+  const bytes = await writeJ2kMaster(part, outFile, j2k, opts)
+  await rm(part, { force: true }).catch(() => {})
+  return bytes
+}
+
+/** The JPEG 2000 master options for this run (null for any other format); refuses requests the master can't do (parts, versions). */
+function j2kForRun(fmt: ExportFormat, hooks: BatchHooks): ReturnType<typeof cleanJ2k> | null {
+  const parts = hooks.parts?.length
+  const refusal = j2kRequestProblem(fmt, { scope: 'full', split: parts ? { mode: 'equal', count: parts, over: 'all' } : undefined, versions: hooks.versions?.map((v) => v.variant) })
+  if (refusal) throw new Error(refusal)
+  return fmt.video === 'jpeg2000' ? cleanJ2k(hooks.j2k) : null
+}
+
 /**
  * Renders one video of a (possibly batch) render job. Writes `*.part.mp4`, validates, then renames.
  * A single scene is laid out and encoded in one pass, with the music. Several scenes (automatic
@@ -1538,10 +1586,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const project = withJ2kSound(await withSeeThrough(withHdrRun(project0, hooks.colors)))
   const s = project.render
   const { signal } = hooks
-  const j2kRefusal = j2kRequestProblem(formatOf(s), { scope: 'full', split: hooks.parts?.length ? { mode: 'equal', count: hooks.parts.length, over: 'all' } : undefined, versions: hooks.versions?.map((v) => v.variant) })
-  if (j2kRefusal) throw new Error(j2kRefusal)
   /** JPEG 2000 master: the pipeline's file is a lossless intermediate in the work folder; the master is made from it at the end. */
-  const j2k = formatOf(s).video === 'jpeg2000' ? cleanJ2k(hooks.j2k) : null
+  const j2k = j2kForRun(formatOf(s), hooks)
   const arrangement = batchArrangement(project, b)
   const byId = new Map(project.media.map((m) => [m.id, m]))
   const sceneCount = arrangement.scenes.length
@@ -1555,7 +1601,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   /** Equal parts: frames from the first unfinished part to the end of the last, and the parts in them. */
   const span = split ? { f0: unfinished[0].f0, f1: unfinished[unfinished.length - 1].f1 } : null
   if (span && span.f1 > totalFrames0) throw new Error('The parts no longer fit the montage (its length changed).')
-  const spanParts = split && span ? split.filter((p) => p.f0 >= span.f0 && p.f1 <= span.f1) : []
+  const spanParts = partsInSpan(split, span)
   const range = span ? { start: span.f0 / s.fps, end: span.f1 / s.fps } : hooks.range
   const cut = cutFor(totalFrames0, s.fps, range)
   /** Seconds that go into the file. */
@@ -1820,7 +1866,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   if (stats) stats.ms.prepare = Date.now() - t0
 
   const work = await dirs.work()
-  const part = j2k ? path.join(work, 'j2k-intermediate.mov') : partFile(outFile)
+  const part = pipelineFile(work, outFile, j2k)
   let finished = false
   try {
     t0 = Date.now()
@@ -2335,33 +2381,12 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     } else {
       // Timeline markers become chapters (a copy pass; a failure only costs the chapters, never the video).
       const chapters = chapterMetadata(arrangement.markers, cut ? cut.f0 / s.fps : 0, outLen)
-      const addChapters = async (file: string): Promise<void> => {
-        if (!chapters) return
-        const meta = path.join(work, 'chapters.txt')
-        const chaptered = partFile(file)
-        try {
-          await writeFile(meta, chapters)
-          await runFfmpeg(['-i', file, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(fmt), chaptered], { signal })
-          await rename(chaptered, file)
-        } catch (err) {
-          await rm(chaptered, { force: true }).catch(() => {})
-          if (signal.aborted) throw err
-          hooks.onWarning?.('The markers could not be written as chapters; the video is complete without them.')
-        }
-      }
+      const addChapters = (file: string): Promise<void> => addChaptersTo(file, chapters, { work, fmt, signal, onWarning: hooks.onWarning })
       if (j2k) {
         // JPEG 2000 master (3514mb): the checked intermediate becomes the sequence folder or MXF; chapters don't apply.
         report('compose', 0.99, outLen)
-        const bytes = await writeJ2kMaster(part, outFile, j2k, {
-          signal,
-          work,
-          seconds: outLen,
-          frames: outFrames,
-          audio: !!audioFile,
-          onProgress: (f) => setPhase('finalize', f)
-        })
+        const bytes = await finishJ2kMaster(part, outFile, j2k, { signal, work, seconds: outLen, frames: outFrames, audio: !!audioFile, onProgress: (f) => setPhase('finalize', f) })
         if (stats) stats.outputBytes = bytes
-        await rm(part, { force: true }).catch(() => {})
       } else if (!skipMain) {
         await addChapters(part)
         if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
@@ -2397,10 +2422,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     report('done', 1, outLen)
   } finally {
     // An unfinished file never stays behind under the part name (a stopped or failed export starts it over).
-    if (!finished) {
-      await rm(part, { force: true }).catch(() => {})
-      for (const v of versions) await rm(partFile(v.out), { force: true }).catch(() => {})
-    }
+    if (!finished) await removeUnfinished([part, ...versions.map((v) => partFile(v.out))])
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }

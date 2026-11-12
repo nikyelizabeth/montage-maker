@@ -303,6 +303,12 @@ const yieldNow = (): Promise<void> => new Promise((r) => setImmediate(r))
  * event loop and stop as soon as `signal` aborts (a newer estimate replaced this one). Nothing is
  * decoded: file details come from stat (reused for a minute) and the metadata cache.
  */
+/** Output size of one video; a JPEG 2000 master scales the picture part by the request's quality and bit depth. */
+function batchFileSize(w: BatchWorkload, sizeF: ReturnType<typeof factorFor>, request: ExportSnapshot['request']): ReturnType<typeof fileSize> {
+  const base = fileSize(w, sizeF)
+  return w.video === 'jpeg2000' ? scaleJ2kSize(base, j2kSizeRatio(cleanJ2k(request?.j2k))) : base
+}
+
 export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal, ahead: QueueAhead | null = null): Promise<ExportEstimate> {
   const t0 = Date.now()
   const { project } = snap
@@ -356,7 +362,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     const usesGpu = w.finalEncoder !== 'x264'
     const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), usesGpu)
     // JPEG 2000 master (3514mb1a): the prior is 12-bit lossless; the request's quality and bit depth scale the picture part.
-    const size = w.video === 'jpeg2000' ? scaleJ2kSize(fileSize(w, sizeF), j2kSizeRatio(cleanJ2k(snap.request?.j2k))) : fileSize(w, sizeF)
+    const size = batchFileSize(w, sizeF, snap.request)
     const segF = factorFor(records, env, segBytesKey(w.segEncoder), freshSegmentBytes(w), w.segEncoder !== 'x264')
     spaceItems.push(batchSpace(w, size, segF, sizeF))
     const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)

@@ -741,6 +741,14 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return null
     case 'setEngineWorkers':
       return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
+    default:
+      return validateClipOrSlotRequest(m)
+  }
+}
+
+/** Clip handle requests (loadClip, endClip, unloadClip, dropClipRange) and the hosted plugin slot requests (protocol 13+). */
+function validateClipOrSlotRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
     case 'loadClip':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')

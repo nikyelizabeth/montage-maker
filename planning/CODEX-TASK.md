@@ -1,33 +1,26 @@
-﻿Status: done
+﻿## STATE (updated 2026-11-12 by claude)
+Last commit: (checkpoint 1 commit pending; parent 052fae22)
+Done: cp1 (6 functions back to baseline; health:check OK; typecheck clean; 82 targeted tests pass; docs:map regenerated)
+Next action: cp2 diagnose profile-hc-1920x1080 @100/@150 diff vs baseline (profile page, high-contrast theme).
+Failing: qa:ui pr profile-hc rows and browser real-click row (not yet diagnosed this task)
+Files in progress (uncommitted): none after cp1 commit (test/j2kProbe.scratch.test.ts is a pre-existing untracked file, not mine)
+
+Status: ready
 Model: sonnet
-Id: QA-1.6.9e
+Id: FIX-QA-1.6.9e-health-profile-hc
 Release: 1.6.9
 Lane: A
 Size: medium
-Depends: none (manager: dependency met)
-Owns: planning/reports, planning/CODEX-LOG.md, planning/CODEX-TASK.md, docs/FLAKY.md
-Must-not-touch: product source, native source, security policy, test/ui/baselines
-Tests: typecheck, npm test, build, build:native, test:native, audit:release, drill:restore, drill:crash, bench:budgets, qa:ui (pr and nightly, serial, wait in-session), health:check
-
-## STATE (updated 2026-11-12 by claude)
-Last commit: d4e4d2e7 (tested; QA commit follows)
-Done: 1, 2 (Result partial, see planning/reports/QA-1.6.9e.md)
-Next action: run queue/3498a2 fix, then 3498a3 QA-1.6.9f.
-Failing: health:check (6 complexity regressions); qa:ui pr blocking 3
-Files in progress (uncommitted): none
+Depends: QA-1.6.9e
+Owns: src/main/render.ts, src/main/estimate.ts, src/main/jobs.ts, src/shared/audioProtocol.ts, src/renderer/src/components/ExportSetup.tsx, src/renderer/src/components/music/AudioDeviceSetup.tsx, planning/reports, planning/CODEX-LOG.md, planning/CODEX-TASK.md, docs/MAP.md
+Must-not-touch: security policy, native source, encryption, test/ui/baselines unless a manager-signed profile change
+Tests: typecheck, tests covering the touched files, health:check, qa:ui (profile rows only, via the pr matrix harness if a subset flag exists)
 
 ## Checkpoints
-1. Re-run the QA-1.6.9d command set (see planning/reports/QA-1.6.9d.md). Done when outputs are preserved.
-2. qa-engineer review and report. Result done only with health passing, UI blocking zero (pr and nightly), native passing, no critical/high open. Else queue repair and a fresh QA before PREP.
+1. Bring the 6 functions listed in planning/reports/QA-1.6.9e.md back to baseline complexity (extract helpers, no behaviour change). Done when `npm run health:check` prints no FAIL and the touched tests pass.
+2. Diagnose profile-hc-1920x1080 @100/@150 (4.3-4.5%): diff against the baseline image, decide stale baseline vs regression (high-contrast theme must stay readable). Fix the regression, or if it is a deliberate signed change refresh only those rows and run restore-baselines. Done when the row passes.
+3. Re-run the browser real-clicks driver alone with full output; if all sub-checks are true and the row still fails, fix the harness result parsing. Done when the row passes.
+4. Look at music-*-1366x768@100 and profile mirage/light diffs (medium); fix if cheap.
 
 ## Manager decisions
-Same as QA-1.6.9d; no gate weakening.
-
-
-## Runner 2026-11-11T14:09:33: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-## Manager 2026-11-12 00:13 PT: RUN NOW (owner approved dev-15 by hand: Browser menus, bookmarks, mixer strip, Preferences, PIN pad all good)
-- Dependency done (browser real clicks fixed: 3481a00c + 3481a00e merged; real-click check ok on develop).
-- Per CURRENT-RULES: the qa:ui **nightly** matrix is NOT a 1.6.9 gate (triage goes to 1.6.10 task 3511y). Gate = full tests/build/native/audits/drills/budgets + qa:ui **pr** matrix with no high/critical + health:check.
-- Known harmless: polySynthNative 'native test binary is stale' -> run npm run build:native first, then test:native.
-- If PASS: write Result: done in planning/reports/QA-1.6.9.md so PREP-1.6.9 (queue/3499b) can proceed.
+No gate weakening: do not run `health:check --update` to hide the regression. Behaviour-preserving refactors only.

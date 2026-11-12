@@ -1583,7 +1583,12 @@ async function runRender(job: RenderJob, signal: AbortSignal): Promise<void> {
   }
 }
 
-async function renderJobBatches(job: RenderJob, signal: AbortSignal, privateDir?: string): Promise<void> {
+/** The JPEG 2000 master options of an export request, as render options (nothing when it has none). */
+function j2kOf(request: RenderJob['export']): { j2k?: NonNullable<NonNullable<RenderJob['export']>['j2k']> } {
+  return request?.j2k ? { j2k: request.j2k } : {}
+}
+
+async function renderJobBatches(job: RenderJob,signal: AbortSignal, privateDir?: string): Promise<void> {
   const begun = Date.now()
   const check = await checkInputs(job.project, signal)
   const unexpected = [...check.missing, ...check.corrupt].filter((p) => !job.skippedInputs.includes(p))
@@ -1697,7 +1702,7 @@ async function renderJobBatches(job: RenderJob, signal: AbortSignal, privateDir?
         colors: check.colors,
         plan: plan(),
         range: exportRange(job.export),
-        ...(job.export?.j2k ? { j2k: job.export.j2k } : {}),
+        ...j2kOf(job.export),
         privateDir,
         parts: b.parts?.map((p) => ({ f0: p.f0, f1: p.f1, out: p.out, done: p.status === 'done' })),
         onPart: async (i) => {

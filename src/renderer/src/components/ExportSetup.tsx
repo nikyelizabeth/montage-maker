@@ -136,8 +136,19 @@ function likelyEncoder(f: ExportFormat, perf: PerfSnapshot | null): EncoderKind 
   return perf?.hardware.formatTests?.some((t) => t.ok && t.id === formatTestId(f.id, planned.testId)) ? planned.kind : 'x264'
 }
 
-function AlsoMake({ offer, off, versions, onChange }: { offer: DeliverableVariant[]; off?: string | null; versions: DeliverableVariant[]; onChange: (v: DeliverableVariant[]) => void }): React.JSX.Element {
-  const on = (v: DeliverableVariant): boolean => versions.some((x) => versionSuffix(x) === versionSuffix(v))
+/** The audio section's content: the fixed PCM note for a JPEG 2000 master, else the quality picker. */
+function AudioSection({ fmt, wrapper, audio, quick, onChange }: { fmt: ExportFormat; wrapper: J2kWrapper; audio: AudioQuality; quick: boolean; onChange: (q: AudioQuality) => void }): React.JSX.Element {
+  if (fmt.video !== 'jpeg2000') return <AudioQualityPicker container={fmt.container} value={audio} quick={quick} source="mix" onChange={onChange} />
+  return (
+    <p className="muted small" data-testid="j2k-audio">
+      Uncompressed PCM, 24-bit, 48 kHz{wrapper === 'mxf' ? ', inside the MXF file.' : ', as a WAV file next to the pictures.'}
+    </p>
+  )
+}
+
+function AlsoMake({ offer, off, versions, onChange }: { offer: DeliverableVariant[]; off?: string | null; versions: DeliverableVariant[]; onChange: (v: DeliverableVariant[]) => void }): React.JSX.Element | null {
+  if (offer.length === 0) return null
+  const on =(v: DeliverableVariant): boolean => versions.some((x) => versionSuffix(x) === versionSuffix(v))
   const without = (v: DeliverableVariant): DeliverableVariant[] => versions.filter((x) => versionSuffix(x) !== versionSuffix(v))
   return (
     <fieldset className="export-also-make" data-testid="export-also-make" disabled={!!off} aria-disabled={!!off || undefined}>
@@ -288,8 +299,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionOffer, versionsOff, problem } = resolveExport(project, draft)
   // "Also make" (3514nbb): shown when this picture can have versions; the same group in both views. A part that can't
   // have them (Part, Each panel) keeps the group visible but disabled, ticks kept, with the reason in its "i" (3514nbb1a).
-  const alsoMake =
-    versionOffer.length > 0 ? <AlsoMake offer={versionOffer} off={versionsOff} versions={draft.versions} onChange={(versions) => editExportDraft({ versions })} /> : null
+  const alsoMake = <AlsoMake offer={versionOffer} off={versionsOff} versions={draft.versions} onChange={(versions) => editExportDraft({ versions })} />
   const spans = useMemo(
     () => (equal && !splitProblem ? partSpans(usesRange ? Math.max(0, Math.round(range.start * s.fps)) : 0, usesRange ? Math.round(range.end * s.fps) : totalFrames, split.count) : []),
     [equal, splitProblem, usesRange, range.start, range.end, s.fps, totalFrames, split.count]
@@ -730,13 +740,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
         {cur === 'audio' && (
         <section>
           <h3>Audio</h3>
-          {fmt.video === 'jpeg2000' ? (
-            <p className="muted small" data-testid="j2k-audio">
-              Uncompressed PCM, 24-bit, 48 kHz{draft.j2k.wrapper === 'mxf' ? ', inside the MXF file.' : ', as a WAV file next to the pictures.'}
-            </p>
-          ) : (
-            <AudioQualityPicker container={fmt.container} value={audio} quick={props.quick} source="mix" onChange={(q) => onRender({ audioQuality: q })} />
-          )}
+          <AudioSection fmt={fmt} wrapper={draft.j2k.wrapper} audio={audio} quick={props.quick} onChange={(q) => onRender({ audioQuality: q })} />
         </section>
         )}
 

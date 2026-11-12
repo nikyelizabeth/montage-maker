@@ -67,7 +67,56 @@ function deviceStatusText(state: DeviceState): string {
       : `Closed${state.reason ? `: ${state.reason}` : ''}`
 }
 
-export function AudioDeviceSetup(p: { testHooks?: boolean; midiStep?: boolean }): React.JSX.Element {
+/** DAW-MC2b "Processing threads" (auto | worker count); the service applies it at the next device open. */
+function useEngineWorkers(
+  state: DeviceState,
+  setError: (message: string) => void
+): { workers: EngineWorkersSetting; logicalCores: number; workersChanged: boolean; saveWorkers: (choice: string) => void } {
+  const [workers, setWorkers] = useState<EngineWorkersSetting>(DEFAULT_ENGINE_WORKERS)
+  const [logicalCores, setLogicalCores] = useState(0)
+  const [workersChanged, setWorkersChanged] = useState(false)
+  useEffect(() => {
+    let alive = true
+    void loadEngineWorkers().then((v) => {
+      const r = asReply(v)
+      if (!alive || r.ok === false) return
+      const w = normalizeEngineWorkers(r['value'])
+      if (w !== null) setWorkers(w)
+      if (typeof r['logicalCores'] === 'number') setLogicalCores(r['logicalCores'])
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  // The note goes once the device has opened again (another open = the new count is applied).
+  const deviceKey = `${state.state}|${state.backend ?? ''}|${state.outputId ?? ''}|${state.sampleRate ?? ''}|${state.bufferFrames ?? ''}`
+  const keyAtChange = useRef<string | null>(null)
+  const deviceMoved = useRef(false)
+  useEffect(() => {
+    if (keyAtChange.current === null) return
+    if (deviceKey !== keyAtChange.current) deviceMoved.current = true
+    if (deviceMoved.current && state.state === 'open') {
+      keyAtChange.current = null
+      deviceMoved.current = false
+      setWorkersChanged(false)
+    }
+  }, [deviceKey, state.state])
+  const saveWorkers = (choice: string): void => {
+    const w = engineWorkersFromChoice(choice)
+    if (w === null) return
+    setWorkers(w)
+    setWorkersChanged(true)
+    keyAtChange.current = deviceKey
+    deviceMoved.current = false
+    void saveEngineWorkers(w).then((x) => {
+      const r = asReply(x)
+      if (r.ok === false) setError(String(r.error ?? 'Could not save the processing threads setting.'))
+    })
+  }
+  return { workers, logicalCores, workersChanged, saveWorkers }
+}
+
+export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }): React.JSX.Element {
   const [backends, setBackends] = useState<BackendInfo[]>([])
   const [backend, setBackend] = useState<BackendId>('wasapi-shared')
   const [list, setList] = useState<DeviceList | null>(null)
@@ -152,48 +201,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean; midiStep?: boolean })
       if (r.ok === false) setError(String(r.error ?? 'Could not save the conversion quality.'))
     })
   }
-  // DAW-MC2b "Processing threads" (auto | worker count); the service applies it at the next device open.
-  const [workers, setWorkers] = useState<EngineWorkersSetting>(DEFAULT_ENGINE_WORKERS)
-  const [logicalCores, setLogicalCores] = useState(0)
-  const [workersChanged, setWorkersChanged] = useState(false)
-  useEffect(() => {
-    let alive = true
-    void loadEngineWorkers().then((v) => {
-      const r = asReply(v)
-      if (!alive || r.ok === false) return
-      const w = normalizeEngineWorkers(r['value'])
-      if (w !== null) setWorkers(w)
-      if (typeof r['logicalCores'] === 'number') setLogicalCores(r['logicalCores'])
-    })
-    return () => {
-      alive = false
-    }
-  }, [])
-  // The note goes once the device has opened again (another open = the new count is applied).
-  const deviceKey = `${state.state}|${state.backend ?? ''}|${state.outputId ?? ''}|${state.sampleRate ?? ''}|${state.bufferFrames ?? ''}`
-  const keyAtChange = useRef<string | null>(null)
-  const deviceMoved = useRef(false)
-  useEffect(() => {
-    if (keyAtChange.current === null) return
-    if (deviceKey !== keyAtChange.current) deviceMoved.current = true
-    if (deviceMoved.current && state.state === 'open') {
-      keyAtChange.current = null
-      deviceMoved.current = false
-      setWorkersChanged(false)
-    }
-  }, [deviceKey, state.state])
-  const saveWorkers = (choice: string): void => {
-    const w = engineWorkersFromChoice(choice)
-    if (w === null) return
-    setWorkers(w)
-    setWorkersChanged(true)
-    keyAtChange.current = deviceKey
-    deviceMoved.current = false
-    void saveEngineWorkers(w).then((x) => {
-      const r = asReply(x)
-      if (r.ok === false) setError(String(r.error ?? 'Could not save the processing threads setting.'))
-    })
-  }
+  const { workers, logicalCores, workersChanged, saveWorkers } = useEngineWorkers(state, setError)
   const saveRecPreset =(next: RecordingPreset): void => {
     setRecPreset(next)
     void window.api.audio.recPresetSet(next).then((v) => {
