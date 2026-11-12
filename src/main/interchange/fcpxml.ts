@@ -61,7 +61,8 @@ function fileXml(c: IxClip, ctx: Ctx): string {
   ctx.files.set(p, id)
   const dur = c.sourceLength && c.sourceLength > 0 ? `<duration>${toFrames(c.sourceLength, ctx.r)}</duration>` : ''
   const video = c.kind === 'audio' ? '' : `<video><samplecharacteristics>${rateXml(ctx.r)}</samplecharacteristics></video>`
-  const audio = c.kind === 'video' || c.kind === 'audio' ? '<audio><channelcount>2</channelcount></audio>' : ''
+  // A video file with no sound stream must not declare one (Premiere/Resolve would link an empty audio channel pair).
+  const audio = c.kind === 'audio' || (c.kind === 'video' && c.fileHasSound !== false) ? '<audio><channelcount>2</channelcount></audio>' : ''
   const name = p.split(/[\\/]/).pop() ?? c.name
   return `<file id="${id}"><name>${esc(name)}</name><pathurl>${esc(pathUrl(p))}</pathurl>${rateXml(ctx.r)}${dur}<media>${video}${audio}</media></file>`
 }

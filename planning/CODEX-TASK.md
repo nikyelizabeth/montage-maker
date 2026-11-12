@@ -1,50 +1,37 @@
-﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: 1de54628 docs: regenerate MAP after lane B changes (runner)
-Done: QA-1.6.10 run, report planning/reports/QA-1.6.10.md (Result: blocked)
-Next action: manager runs 3511y9a-FIX-QA-1.6.10, then re-QA as QA-1.6.10b.
-Failing: health:check (browser.ts act#1 206->215, BrowserView 65->67); qa:ui 3 blocking (browser pageOk, profile-hc@100/150)
-Files in progress (uncommitted): none from this task
+﻿## STATE (updated 2026-11-11T19:10 by claude-opus)
+Last commit: (this commit) cp1 writer fixes
+Done: cp1 (files checked from the real app; Resolve import itself untested: needs a person)
+Next action: commit cp2 harness check + shots, then cp3 help images, cp4 encoder decision, cp5 full test/build + report.
+Failing: none
+Files in progress (uncommitted): planning/app/checks/timeline-interchange.mjs, planning/app/shots/timeline-interchange-*.png
 
 # Task
 
-Status: blocked
-Model: sonnet
-Id: QA-1.6.10
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: FEATURE-timeline-interchange-roundtrip-and-shots
+Release: 1.6.11
+Lane: A
+Size: medium
+Depends: FEATURE-timeline-interchange-otio-send-to
+Owns: src/main/interchange/, src/renderer/src/components/SendTimelineDialog.tsx, src/renderer/src/store/timelineInterchange.ts, test/interchange.test.ts, planning/app/checks/ (one new check script), docs/help/video/timeline-for-other-editors.md, docs/help/video/images/, planning/reports
+Must-not-touch: project format (read-only mapping), export defaults, the FFmpeg build, any baseline
 
-## Goal
-QA gate for release 1.6.10 DAW plugins and precision editing (end-of-release validation). Reviewers: `qa-engineer` and `senior-engineer` (both read-only; give them the test and typecheck output, they do not run commands).
+# Goal
+Finish the remainder of FEATURE-timeline-interchange-otio-send-to (parent commits 9a682ef5, 3878733d, 2f01b025 + the cp4 docs commit): prove the exported files open in a real editor on this PC, add the real harness screenshots the help page needs, and decide the encoder ("Send video to HandBrake / Media Encoder") path. Install nothing.
 
-## Scope
-- Addendum section 7 criteria that apply to 1.6.10: plugin hosting (representative VST3 instruments and effects, state restore, scan-failure survival, missing plugins without corruption); latency measurement (DAW-E6); automation sample accuracy (DAW-E7); detached plugin editors across monitors (DAW-E5, slice); time stretch and pitch under quality modes (DAW-E9).
-- Journeys from section 0D that apply: journey 2 (video-only: no plugin scan, no devices probed, no blocking at startup) and journey 6 slice (plugin editor detached and restored), journey 7 (old project loads and exports without data loss).
-- Release blockers (any failure stops the release): recording loss, encryption leakage (plugin state blobs, scan cache, derived audio), plugin security (no Library keys or other-profile files reach a plugin or scanner), corrupt projects (missing plugin or corrupt blob).
-- Platform results labelled tested vs unverified: Windows (tested on the dev machine); macOS AU and Linux LV2 are unverified (no runner). CLAP: unverified.
-- Feature matrix (`docs/DAW-FEATURE-MATRIX.md`) updated to implemented / tested / partial / planned; no mock labelled complete.
+# Manager decisions (already made by the parent, keep them)
+- Formats: OTIO (Clip.2/Track.1/Stack.1 JSON), FCP 7 XML (xmeml v5, not FCPX), CMX 3600 EDL (panel 1 + first two sound tracks). Format chosen by the save dialog's extension.
+- Protected projects / Private window / app encryption: both commands refused (same gate as MIDI export, `activeAudioProtectionDomain()` + renderer `protectedBy`). Protected Library items (`mmlib:`) are left out as gaps and never named.
+- Send to: editors only (Resolve â†’ OTIO, Premiere â†’ FCP 7 XML); exe paths never leave main; started with no arguments; the harness (test hooks on) never starts programs or opens Explorer. Media Encoder / HandBrake are detected but not offered.
+- AAF and Pro Tools Scripting SDK: evaluation only (docs/legal/AAF-PROTOOLS-EVALUATION.md), owner/licence rows in DEFERRED-FEATURES.md. Do not start them here.
 
-- UI gate (owner 2026-11-07, UX-ui-qa-gate): run `npm run qa:ui` (full, not `--static`) and copy planning/reports/qa-ui-<version>.md into the QA report; a critical/high failure or untested high-severity check blocks the release.
+# Checkpoints
+1. Round-trip in DaVinci Resolve (installed: C:\Program Files\Blackmagic Design\DaVinci Resolve). Export a fixture project (copy planning/spikes/tm fixtures to %TEMP% first, isolated MM_DATA) as .otio, .xml and .edl via the harness (MM_TEST_SAVE_TIMELINE). Import each in Resolve (File â€º Import â€º Timeline). If GUI driving is not possible from an agent session, use Resolve's own scripting only if it works with the installed (free) edition; otherwise record "untested: needs a person" for that step. Done when the report has, per format, a screenshot of the imported timeline or an honest untested line, and every mismatch found is fixed in the writer with a test.
+2. Harness check `planning/app/checks/timeline-interchange.mjs`: File â€º Export menu shows both rows; Export timeline writes the file (MM_TEST_SAVE_TIMELINE) and the result dialog lists the not-translated items; Send timeline dialog lists Resolve (or the "none found" text). Done when the check passes via planning/hw.ps1 and shots exist for mirage/light/hc at 1366x768 and 1440x900.
+3. Copy the result-dialog and Send-to shots into docs/help/video/images/ with `npm run help:shot` and reference them in the help page. Done when the page links resolve.
+4. Encoders: decide whether "Send video to HandBrake / Adobe Media Encoder" (after an export job finishes, open the finished file in that app) fits the existing Jobs "after export" actions; if yes implement it there (detection already in sendTo.ts), if no record why. CineForm/image-sequence intermediates: only if the 3514e matrix follow-ups have landed; otherwise list as not done.
+5. Full npm test + build before the last commit; report planning/reports/FEATURE-timeline-interchange-roundtrip-and-shots.md; then the UI review 3514gb1 runs.
 
-## Checks
-- `npm run typecheck`, full `npm test`, `npm run build`, one smoke start of the built app on the isolated instance.
-- The in-app checks listed in DAW-E2, E4, E5, E6, E7, E9 (their screenshots).
-
-## Verdict
-Pass / fail per criterion, release blockers first. Write `planning/reports/QA-1.6.10.md`.
-
-## Rules
-- Never touch the stable 1.2.0 checkout or real user data.
-- Commit rule: when the QA is done, commit any docs change on develop with a message in the style of git log ("1.6.10 QA: QA-1.6.10 ..."), after the relevant tests pass. Never leave finished work uncommitted.
-
-Platform quality (owner 2026-11-05 22:15; planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt PQ-5): also gate the Linux and macOS artifacts: CI unit + native tests and launch smoke pass per platform; the 3590 safeStorage guard tests pass (security blocker); labels "Linux (beta)" / "macOS (unsigned beta)" present; results marked tested (CI) vs unverified (no real hardware). A critical/high data-loss or security bug blocks that platform's upload, and Windows too if it is in shared code.
-
-
-
-
-Release split (owner 2026-11-06 02:21, smaller releases): 1.6.10 = plugin scanning, hosting, state/missing recovery, plugin editor windows (DAW-E2..E5), mixer strip inserts/sends/GR/phase/width (MX-5), Linux safeStorage guard + Linux and macOS packaging/publishing (PQ-5, 3552-3554). Gate only these; DAW-E6..E10, MU-2 and MX-2 moved to 1.6.11.
-
-Mixer (owner 2026-11-06): also gate MX-5 (3551).
-
-Release hygiene (owner 2026-11-06 02:38; planning/roadmap/ADDENDUM-RELEASE-HYGIENE-2026-11-06.txt): run `npm run audit:release` (PQ-8: block on unaddressed critical/high reachable in the shipped app) and `npm run bench:budgets` (PQ-9: block on regressions beyond tolerance unless justified with a queued follow-up). If either script does not exist yet in this release, record "not yet available" and do not block on it.
-
-Review hardening (owner 2026-11-06 04:00; planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt RH-1): run `npm run drill:restore` and `npm run drill:crash` (fixed seeds) as release blockers once they exist (3421/3423 create them); a data-loss or corruption finding is a critical blocker.
-
-Review hardening (owner 2026-11-06 04:00; planning/roadmap/ADDENDUM-REVIEW-HARDENING-2026-11-06.txt RH-2): gate the plugin security boundary (3519): hostile-plugin tests blocked under Sandboxed, network off by default, trust levels and quarantine work; failures are plugin-security blockers.
+Commit rule: one commit per checkpoint, subject ends with `(Claude)`; update CODEX-TASK STATE before each commit.

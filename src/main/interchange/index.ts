@@ -25,9 +25,9 @@ export function formatForFile(file: string): InterchangeFormat {
   return hit ?? 'otio'
 }
 
-/** A safe default file name from the project name. */
+/** A safe default file name from the project name ("Trip.montage" from "Trip.montage.json" loses its ".montage"). */
 export const defaultTimelineName = (name: unknown): string =>
-  (typeof name === 'string' ? name : '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().slice(0, 80) || 'Montage'
+  (typeof name === 'string' ? name : '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().replace(/\.montage$/i, '').trim().slice(0, 80) || 'Montage'
 
 export interface InterchangeResult {
   text: string

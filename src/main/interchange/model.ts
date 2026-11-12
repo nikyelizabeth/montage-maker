@@ -39,6 +39,8 @@ export interface IxClip {
   transitionIn?: { kind: 'dissolve' | 'fade'; duration: number }
   /** Video clips only: the clip's own sound plays (has sound, not muted, not reversed/frozen). */
   sound?: boolean
+  /** Video clips only: the source file has a sound stream (false when the project knows it has none). */
+  fileHasSound?: boolean
 }
 
 export interface IxTrack {
@@ -147,6 +149,7 @@ export function interchangeTimeline(project: Project, name = 'Montage'): IxTimel
           speed,
           sourceLength: item?.naturalDuration ?? null,
           gainDb: c.gain ?? 0,
+          ...(item?.kind === 'video' ? { fileHasSound: item.hasAudio !== false } : {}),
           ...(item?.kind === 'video' && item.hasAudio !== false && !c.muteAudio && speed > 0 ? { sound: true } : {}),
           ...(transitionIn ? { transitionIn } : {})
         })

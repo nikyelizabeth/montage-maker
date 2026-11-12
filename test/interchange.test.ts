@@ -211,6 +211,21 @@ test('save dialog: extension picks the format, names are made safe', () => {
   assert.equal(formatForFile('C:/x.y/Cut'), 'otio')
   assert.equal(defaultTimelineName('My: "cut"?'), 'My cut')
   assert.equal(defaultTimelineName(null), 'Montage')
+  // Round-trip finding (3514gb): "Trip.montage.json" reached the writers as "Trip.montage".
+  assert.equal(defaultTimelineName('Trip.montage'), 'Trip')
+  assert.equal(defaultTimelineName('.montage'), 'Montage')
+})
+
+test('fcp xml: a video file without sound declares no audio stream (round-trip finding)', () => {
+  const p = project({ panelsSound: true })
+  p.media[0] = { ...p.media[0], hasAudio: false }
+  const x = buildInterchange(p, 'fcpxml').text
+  const file1 = /<file id="file-1">.*?<\/file>/.exec(x)?.[0] ?? ''
+  assert.ok(file1.includes('a%20b.mp4'), file1)
+  assert.ok(!file1.includes('<audio>'), file1)
+  // With sound (the default fixture) the stream is declared.
+  const y = buildInterchange(project({ panelsSound: true }), 'fcpxml').text
+  assert.ok((/<file id="file-1">.*?<\/file>/.exec(y)?.[0] ?? '').includes('<audio><channelcount>2</channelcount></audio>'))
 })
 
 test('send to: finds Resolve, the newest Premiere / Media Encoder and HandBrake in Program Files', () => {
