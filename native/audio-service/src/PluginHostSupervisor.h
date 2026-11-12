@@ -220,12 +220,13 @@ public:
         stateRegion = r.get();
         state = HostState::Ready;
         stateClient.attach (r->stateBase, &postReq, &waitRep, this);
+        editorClient.attach (r->stateBase); // DAW-E5a: a new host starts with no editor (main re-sends show if wanted)
         if (onReady) onReady (*this);
         if (WaitForSingleObject (proc.process, 0) == WAIT_OBJECT_0 || stateClient.faults != stateFaultsSeen)
         {
             // a protocol fault killed the host during the state apply (or it died): treat as a failed start
             stateFaultsSeen = stateClient.faults;
-            stateClient.detach(); stateRegion = nullptr;
+            stateClient.detach(); editorClient.detach(); stateRegion = nullptr;
             stopProcess();
             return fail (HostState::Crashed, L"host died or broke the state protocol during the state restore");
         }
@@ -291,6 +292,51 @@ public:
     }
     bool stateChannelOpen() const { return ! stateClient.isClosed(); }
 
+    // ---- DAW-E5a: plugin editor over the editor block of the same mailbox (design section 15; owning thread only) ----
+    // Publishes the editor's desired state and wakes the host's message loop. 0 = refused (invalid) or no running host.
+    uint32_t editorPublish (const EditorDesired& d)
+    {
+        if (state != HostState::Ready || ! proc.process || ! stateRegion) return 0;
+        const uint32_t n = editorClient.publish (d);
+        if (n) SetEvent (stateRegion->stateReq);
+        return n;
+    }
+    // Test hook (malformed command): written without validation.
+    uint32_t editorPublishRaw (uint32_t op, uint32_t mode, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t titleLen)
+    {
+        if (state != HostState::Ready || ! stateRegion) return 0;
+        const uint32_t n = editorClient.publishRaw (op, mode, x, y, w, h, titleLen);
+        if (n) SetEvent (stateRegion->stateReq);
+        return n;
+    }
+    // Reads the host's report. A report that breaks the protocol kills the host (crash path); false = nothing new/valid.
+    bool editorRead (EditorClient::Report& r)
+    {
+        bool fault = false;
+        if (state != HostState::Ready || ! stateRegion) return false;
+        if (editorClient.read (r, fault)) return true;
+        if (fault) { ++editorFaults; kill(); }
+        return false;
+    }
+    // Lock order (design section 12): close the editor window and wait (bounded) until the host reports it closed, it
+    // dies, or the time runs out. Returns true when the host confirmed (or there was no editor / no host).
+    bool editorCloseAndWait (DWORD ms)
+    {
+        EditorClient::Report r;
+        if (! editorRead (r) || r.state == kEdStateNone || r.state == kEdStateClosed || r.state == kEdStateUnavailable) return true;
+        EditorDesired d; d.op = kEdClose; d.mode = kModeClosed;
+        const uint32_t n = editorPublish (d);
+        if (! n) return false;
+        const int64_t until = nowMs() + ms;
+        while (nowMs() < until)
+        {
+            if (proc.process && WaitForSingleObject (proc.process, 5) == WAIT_OBJECT_0) return true;
+            if (editorRead (r) && r.ackSeq >= n && r.state != kEdStateShown && r.state != kEdStateHidden) return true;
+        }
+        return false;
+    }
+    uint32_t editorFaults = 0;
+
     // Kills the host (profile lock, project close, test crash injection). The client falls back to the dry line.
     void kill() { if (proc.process) TerminateProcess (proc.process, 0xDEAD); }
 
@@ -328,6 +374,7 @@ private:
         }
     };
     StateClient stateClient;
+    EditorClient editorClient;
     Region* stateRegion = nullptr;
     uint32_t stateFaultsSeen = 0;
 
@@ -359,7 +406,7 @@ private:
 
     void stopProcess()
     {
-        stateClient.detach(); stateRegion = nullptr; stateFaultsSeen = stateClient.faults;
+        stateClient.detach(); editorClient.detach(); stateRegion = nullptr; stateFaultsSeen = stateClient.faults;
         if (proc.process)
         {
             TerminateProcess (proc.process, 0xDEAD);

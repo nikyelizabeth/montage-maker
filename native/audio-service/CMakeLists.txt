@@ -216,13 +216,15 @@ if(WIN32)
         JUCE_PLUGINHOST_LADSPA=0
         JUCE_PLUGINHOST_LV2=0
         JUCE_PLUGINHOST_AU=0)
+    # DAW-E5a: GUI modules for the plugin's editor window (design section 15); the scanner stays headless.
     target_link_libraries(mm_plugin_host PRIVATE
         juce::juce_core
         juce::juce_events
         juce::juce_audio_basics
-        juce::juce_audio_processors_headless
+        juce::juce_audio_processors
+        juce::juce_gui_basics
         juce::juce_recommended_config_flags
-        shell32)
+        shell32 user32)
     set_target_properties(mm_plugin_host PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"

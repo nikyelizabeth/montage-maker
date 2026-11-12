@@ -29,11 +29,152 @@
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
 #include <juce_audio_basics/juce_audio_basics.h>
-#include <juce_audio_processors_headless/juce_audio_processors_headless.h>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 #include "PluginHandoff.h"
 
 namespace {
+
+// ---- DAW-E5a: the plugin's editor window (design section 15) ------------------------------------------------------------
+// A top-level native window of this process (never parented into an Electron window). No owner and no taskbar style, so
+// JUCE gives it WS_EX_TOOLWINDOW: not in the taskbar or Alt-Tab. Shown with SW_SHOWNA (JUCE's setVisible), so restoring it
+// never steals focus; only an explicit user "Show" asks for activation. Bounds are physical pixels of the outer window
+// (this process is per-monitor DPI v2 aware; JUCE scales the editor's content per monitor). The window's close button
+// closes the editor (the plugin keeps running) and is reported as closed by the user.
+class EditorWindow final : public juce::DocumentWindow
+{
+public:
+    explicit EditorWindow (std::function<void()> onClose)
+        : juce::DocumentWindow ("Plugin editor", juce::Colours::black, juce::DocumentWindow::closeButton, false), closed (std::move (onClose))
+    {
+        setUsingNativeTitleBar (true);
+    }
+    void closeButtonPressed() override { if (closed) closed(); }
+    // TopLevelWindow adds windowAppearsOnTaskbar by default (also when JUCE recreates the peer): never for an editor.
+    int getDesktopWindowStyleFlags() const override
+    {
+        return juce::DocumentWindow::getDesktopWindowStyleFlags() & ~juce::ComponentPeer::windowAppearsOnTaskbar;
+    }
+
+private:
+    std::function<void()> closed;
+};
+
+class EditorHost
+{
+public:
+    EditorHost (juce::AudioPluginInstance& p, mmph::EditorServer& s) : plugin (p), server (s) {}
+    ~EditorHost() { destroy(); }
+
+    // Message thread, every loop iteration: newest command first, then what the window looks like now.
+    void pump()
+    {
+        mmph::EditorDesired d; uint32_t n = 0; bool valid = false;
+        if (server.take (d, n, valid))
+        {
+            ackSeq = n;
+            if (! valid) { ++refused; ackStatus = mmph::kAckRefused; dirty = true; }
+            else apply (d);
+        }
+        if (userClosed) { userClosed = false; destroy(); state = mmph::kEdStateClosed; reason = mmph::kEdReasonUser; dirty = true; }
+        mmph::EditorRect r = rect;
+        if (window)
+        {
+            RECT w {};
+            if (auto* h = (HWND) window->getWindowHandle(); h && GetWindowRect (h, &w))
+                r = clampRect ({ (int32_t) w.left, (int32_t) w.top, (int32_t) (w.right - w.left), (int32_t) (w.bottom - w.top) });
+        }
+        if (dirty || r.x != rect.x || r.y != rect.y || r.w != rect.w || r.h != rect.h)
+        {
+            rect = r; dirty = false;
+            server.report (ackSeq, ackStatus, state, reason, flags, refused, rect);
+        }
+    }
+
+private:
+    juce::AudioPluginInstance& plugin;
+    mmph::EditorServer& server;
+    std::unique_ptr<EditorWindow> window;
+    juce::AudioProcessorEditor* editor = nullptr; // owned by the window's content
+    uint32_t ackSeq = 0, ackStatus = 0, state = mmph::kEdStateNone, reason = 0, flags = 0, refused = 0;
+    mmph::EditorRect rect;
+    bool dirty = false, userClosed = false;
+
+    static mmph::EditorRect clampRect (mmph::EditorRect r)
+    {
+        auto c = [] (int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : (v > hi ? hi : v); };
+        return { c (r.x, -mmph::kEditorCoordMax, mmph::kEditorCoordMax), c (r.y, -mmph::kEditorCoordMax, mmph::kEditorCoordMax),
+                 c (r.w, 0, mmph::kEditorSizeMax), c (r.h, 0, mmph::kEditorSizeMax) };
+    }
+
+    void destroy()
+    {
+        if (window) { window->setVisible (false); window->clearContentComponent(); window.reset(); }
+        if (editor) { delete editor; editor = nullptr; }
+        flags = 0;
+    }
+
+    bool create()
+    {
+        if (! plugin.hasEditor()) { state = mmph::kEdStateUnavailable; reason = mmph::kEdReasonNoEditor; return false; }
+        editor = plugin.createEditorIfNeeded();
+        if (! editor) { state = mmph::kEdStateUnavailable; reason = mmph::kEdReasonCreateFailed; return false; }
+        window = std::make_unique<EditorWindow> ([this] { userClosed = true; });
+        const bool resizable = editor->isResizable();
+        window->setContentNonOwned (editor, true); // the window's size follows the editor's (and the editor's limits)
+        window->setResizable (resizable, false);
+        if (resizable)
+            if (auto* k = editor->getConstrainer())
+            {
+                const auto b = window->getContentComponentBorder();
+                window->setResizeLimits (k->getMinimumWidth() + b.getLeftAndRight(), k->getMinimumHeight() + b.getTopAndBottom(),
+                                         k->getMaximumWidth() + b.getLeftAndRight(), k->getMaximumHeight() + b.getTopAndBottom());
+            }
+        flags = resizable ? mmph::kEdFlagResizable : 0u;
+        // No windowAppearsOnTaskbar (see EditorWindow): JUCE then creates the window with WS_EX_TOOLWINDOW.
+        window->addToDesktop (window->getDesktopWindowStyleFlags());
+        if (! window->getWindowHandle()) { destroy(); state = mmph::kEdStateUnavailable; reason = mmph::kEdReasonCreateFailed; return false; }
+        return true;
+    }
+
+    void place (const mmph::EditorDesired& d)
+    {
+        auto* h = (HWND) window->getWindowHandle();
+        if (! h) return;
+        UINT f = SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+        const bool size = (flags & mmph::kEdFlagResizable) && d.r.w > 0 && d.r.h > 0; // fixed-size editors keep their size
+        if (! size) f |= SWP_NOSIZE;
+        SetWindowPos (h, nullptr, d.r.x, d.r.y, d.r.w, d.r.h, f); // the size passes through the window's constrainer
+    }
+
+    void apply (const mmph::EditorDesired& d)
+    {
+        ackStatus = mmph::kAckApplied; dirty = true;
+        if (d.mode == mmph::kModeClosed)
+        {
+            const bool had = window != nullptr;
+            destroy();
+            if (state != mmph::kEdStateUnavailable || had) { state = mmph::kEdStateClosed; reason = mmph::kEdReasonCommand; }
+            return;
+        }
+        if (! window && d.mode == mmph::kModeHidden) return; // parking an editor that is not open: nothing to do
+        if (! window && ! create()) { ackStatus = mmph::kAckUnavailable; return; }
+        // Title: main already stripped control/bidi characters and cut it; the same rule is applied again (untrusted).
+        std::wstring t;
+        for (uint32_t i = 0; i < d.titleLen; ++i) if (mmph::editorTitleChar (d.title[i])) t.push_back ((wchar_t) d.title[i]);
+        window->setName (t.empty() ? juce::String ("Plugin editor") : juce::String (t.c_str()));
+        place (d);
+        if (d.mode == mmph::kModeShown)
+        {
+            window->setVisible (true);  // SW_SHOWNA: no focus steal
+            if (d.activate) window->toFront (true);
+            state = mmph::kEdStateShown;
+        }
+        else { window->setVisible (false); state = mmph::kEdStateHidden; }
+        reason = 0;
+    }
+};
 
 enum Status : uint32_t { kReady = 1, kLoadFailed = 2, kLayoutRefused = 3, kBadRegion = 4, kBadArgs = 5 };
 
@@ -88,6 +229,8 @@ int main() {
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     SetDllDirectoryW(L"");
+    // DAW-E5a: per-monitor DPI v2 before any window exists (editor bounds are physical pixels, design section 15).
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     quietStdio();
 
     int argc = 0;
@@ -130,7 +273,7 @@ int main() {
     std::unique_ptr<juce::AudioPluginInstance> plugin;
     juce::ScopedJuceInitialiser_GUI init;
     {
-        juce::VST3PluginFormatHeadless format;
+        juce::VST3PluginFormat format; // DAW-E5a: the GUI format (editors); processing and state are unchanged
         juce::OwnedArray<juce::PluginDescription> found;
         format.findAllTypesForFile(found, juce::String(path.c_str()));
         const juce::PluginDescription* pick = nullptr;
@@ -170,6 +313,8 @@ int main() {
     juce::AudioBuffer<float> scratch(juce::jmax(pluginChannels, (int)ch), (int)frames);
     mmph::HandoffServer server(view);
     mmph::StateServer stateServer(stateBase, (uint32_t)gen);
+    mmph::EditorServer editorServer(stateBase, (uint32_t)gen);
+    EditorHost editorHost(*plugin, editorServer);
 
     // DAW-E4a: processing runs on a worker thread (same priority this thread had); this main thread is JUCE's message
     // thread, where VST3 requires get/set state (JUCE takes a MessageManagerLock otherwise, which would deadlock here). State
@@ -202,6 +347,7 @@ int main() {
             SetEvent(stateRep);
         MSG m;
         for (int i = 0; i < 64 && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE); ++i) { TranslateMessage(&m); DispatchMessageW(&m); }
+        editorHost.pump(); // DAW-E5a: editor commands (same wake event) and the window's current bounds
     }
 }
 

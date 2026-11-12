@@ -525,14 +525,198 @@ struct StateHeader
     std::atomic<uint32_t> reqSeq; uint32_t op, reqOffset, reqBytes, reqTotal; // service; reqSeq published last (release)
     std::atomic<uint32_t> repSeq; uint32_t status, repBytes, repTotal;          // host; repSeq published last (release)
 };
-inline size_t stateMailboxBytes() { return align64 (sizeof (StateHeader)) + kStateWindow; }
+// ---- DAW-E5a: plugin editor control channel (design section 15) ----------------------------------------------------------
+// A fixed block after the state window in the same section (same generation, no extra handles). Two seqlock records:
+//   EditorCommand (service writes): the editor's whole DESIRED state {mode, bounds, title, activate}. Every command
+//     (editorShow / editorMove / editorHide / editorClose) rewrites the whole record, so the host may skip intermediate
+//     commands and still converge on the newest one. `op` names the command that wrote it (diagnostics, refusals).
+//   EditorReport (host writes, UNTRUSTED): what the host did {ackSeq, ackStatus, state, reason, bounds, flags, refused}.
+// Seqlock: the writer makes seq odd, writes the fields, then publishes seq + 1 (even) with release ordering; a reader copies
+// the fields between two equal even reads and otherwise tries again on its next poll. The host polls on its message loop
+// (<= 20 ms; the service also signals the state request event to wake it); the service polls on its slot tick.
+// Bounds are PHYSICAL screen pixels of the editor's outer window (the host is per-monitor DPI v2 aware; main converts
+// Electron DIP <-> physical with screen.dipToScreenRect / screenToDipRect before sending / after receiving).
+constexpr uint32_t kEditorMagic = 0x44454D4Du;   // "MMED"
+constexpr uint32_t kEditorVersion = 1;
+constexpr uint32_t kEditorTitleMax = 120;        // UTF-16 code units (titles are cut by main to 120 characters)
+constexpr int32_t kEditorCoordMax = 100000;      // |x|, |y| in physical pixels
+constexpr int32_t kEditorSizeMax = 16384;        // w, h in physical pixels (0 = the editor's own size)
+
+enum EditorOp : uint32_t { kEdShow = 1, kEdMove = 2, kEdHide = 3, kEdClose = 4 };
+enum EditorMode : uint32_t { kModeShown = 1, kModeHidden = 2, kModeClosed = 3 };
+enum EditorAck : uint32_t { kAckApplied = 1, kAckRefused = 2, kAckUnavailable = 3 };
+// Report state: 0 = no editor yet, then shown / hidden (parked) / closed / unavailable.
+enum EditorState : uint32_t { kEdStateNone = 0, kEdStateShown = 1, kEdStateHidden = 2, kEdStateClosed = 3, kEdStateUnavailable = 4 };
+// Reasons: closed -> 1 command, 2 user (window's close button); unavailable -> 1 no-editor, 2 create-failed.
+enum EditorReason : uint32_t { kEdReasonNone = 0, kEdReasonCommand = 1, kEdReasonUser = 2, kEdReasonNoEditor = 1, kEdReasonCreateFailed = 2 };
+constexpr uint32_t kEdFlagResizable = 1u;
+
+struct EditorRect { int32_t x = 0, y = 0, w = 0, h = 0; };
+
+struct EditorCommand
+{
+    std::atomic<uint32_t> seq;                 // even = stable; command number = seq / 2
+    uint32_t op, mode, activate;
+    int32_t x, y, w, h;
+    uint32_t titleLen;
+    uint16_t title[kEditorTitleMax];
+};
+struct EditorReport
+{
+    std::atomic<uint32_t> seq;
+    uint32_t ackSeq, ackStatus, state, reason, flags, refused;
+    int32_t x, y, w, h;
+};
+struct EditorMailbox
+{
+    uint32_t magic, version, generation, reserved; // service, written once before the host starts
+    EditorCommand cmd;
+    alignas (64) EditorReport rep;
+};
+
+inline size_t stateMailboxBytes() { return align64 (sizeof (StateHeader)) + kStateWindow + align64 (sizeof (EditorMailbox)); }
 inline uint8_t* statePayload (uint8_t* base) { return base + align64 (sizeof (StateHeader)); }
+inline EditorMailbox* editorMailbox (uint8_t* base) { return reinterpret_cast<EditorMailbox*> (base + align64 (sizeof (StateHeader)) + kStateWindow); }
 inline void stateMailboxInit (uint8_t* base, uint32_t generation)
 {
     std::memset (base, 0, align64 (sizeof (StateHeader)));
     auto* h = reinterpret_cast<StateHeader*> (base);
     h->magic = kStateMagic; h->version = kStateVersion; h->generation = generation; h->window = kStateWindow;
+    auto* e = editorMailbox (base);
+    std::memset (static_cast<void*> (e), 0, sizeof (EditorMailbox));
+    e->magic = kEditorMagic; e->version = kEditorVersion; e->generation = generation;
 }
+
+// What a command carries once validated (both sides use the same rules; the host re-checks everything it reads).
+struct EditorDesired
+{
+    uint32_t op = 0, mode = 0, activate = 0;
+    EditorRect r;
+    uint32_t titleLen = 0;
+    uint16_t title[kEditorTitleMax] = {};
+};
+inline bool editorTitleChar (uint16_t c)
+{
+    if (c < 0x20 || (c >= 0x7F && c <= 0x9F)) return false;                    // control
+    if ((c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069)) return false; // bidi embedding / isolate
+    if (c == 0x200E || c == 0x200F || c == 0x061C) return false;                 // bidi marks
+    return true;
+}
+inline bool editorDesiredValid (const EditorDesired& d)
+{
+    if (d.op < kEdShow || d.op > kEdClose || d.mode < kModeShown || d.mode > kModeClosed || d.activate > 1) return false;
+    if (d.r.x < -kEditorCoordMax || d.r.x > kEditorCoordMax || d.r.y < -kEditorCoordMax || d.r.y > kEditorCoordMax) return false;
+    if (d.r.w < 0 || d.r.w > kEditorSizeMax || d.r.h < 0 || d.r.h > kEditorSizeMax) return false;
+    return d.titleLen <= kEditorTitleMax; // title characters are filtered by whoever uses them (editorTitleChar)
+}
+
+// Service side. One writer thread per slot. publish() refuses invalid input (nothing written); read() validates the
+// host's report (false = torn, try later; `fault` set = the report broke the protocol: the caller kills the host).
+class EditorClient
+{
+public:
+    void attach (uint8_t* mailbox) { base = mailbox; }
+    void detach() { base = nullptr; }
+    bool attached() const { return base != nullptr; }
+
+    // Returns the command number written (0 = refused or no mailbox).
+    uint32_t publish (const EditorDesired& d)
+    {
+        if (! base || ! editorDesiredValid (d)) return 0;
+        auto& c = editorMailbox (base)->cmd;
+        const uint32_t s = c.seq.load (std::memory_order_relaxed);
+        c.seq.store (s + 1, std::memory_order_relaxed);
+        std::atomic_thread_fence (std::memory_order_release);
+        c.op = d.op; c.mode = d.mode; c.activate = d.activate;
+        c.x = d.r.x; c.y = d.r.y; c.w = d.r.w; c.h = d.r.h;
+        uint32_t n = 0; // control and bidi characters dropped here too (main already did; the host does again)
+        for (uint32_t i = 0; i < d.titleLen; ++i) if (editorTitleChar (d.title[i])) c.title[n++] = d.title[i];
+        c.titleLen = n;
+        c.seq.store (s + 2, std::memory_order_release);
+        return (s + 2) / 2;
+    }
+    // Test hook: writes raw fields without validation (proves the host refuses a malformed command).
+    uint32_t publishRaw (uint32_t op, uint32_t mode, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t titleLen)
+    {
+        if (! base) return 0;
+        auto& c = editorMailbox (base)->cmd;
+        const uint32_t s = c.seq.load (std::memory_order_relaxed);
+        c.seq.store (s + 1, std::memory_order_relaxed);
+        std::atomic_thread_fence (std::memory_order_release);
+        c.op = op; c.mode = mode; c.activate = 0; c.x = x; c.y = y; c.w = w; c.h = h; c.titleLen = titleLen;
+        c.seq.store (s + 2, std::memory_order_release);
+        return (s + 2) / 2;
+    }
+
+    struct Report { uint32_t ackSeq = 0, ackStatus = 0, state = 0, reason = 0, flags = 0, refused = 0; EditorRect r; };
+    bool read (Report& out, bool& fault) const
+    {
+        fault = false;
+        if (! base) return false;
+        const auto& e = *editorMailbox (base);
+        if (e.magic != kEditorMagic || e.version != kEditorVersion) { fault = true; return false; }
+        const uint32_t s1 = e.rep.seq.load (std::memory_order_acquire);
+        if (s1 & 1u) return false;
+        Report r;
+        r.ackSeq = e.rep.ackSeq; r.ackStatus = e.rep.ackStatus; r.state = e.rep.state; r.reason = e.rep.reason;
+        r.flags = e.rep.flags; r.refused = e.rep.refused;
+        r.r.x = e.rep.x; r.r.y = e.rep.y; r.r.w = e.rep.w; r.r.h = e.rep.h;
+        std::atomic_thread_fence (std::memory_order_acquire);
+        if (e.rep.seq.load (std::memory_order_relaxed) != s1) return false;
+        const uint32_t cmdNo = editorMailbox (base)->cmd.seq.load (std::memory_order_relaxed) / 2;
+        if (r.ackSeq > cmdNo || r.ackStatus > kAckUnavailable || r.state > kEdStateUnavailable || r.reason > 2 || r.flags > kEdFlagResizable
+            || r.r.x < -kEditorCoordMax || r.r.x > kEditorCoordMax || r.r.y < -kEditorCoordMax || r.r.y > kEditorCoordMax
+            || r.r.w < 0 || r.r.w > kEditorSizeMax || r.r.h < 0 || r.r.h > kEditorSizeMax) { fault = true; return false; }
+        out = r;
+        return true;
+    }
+
+private:
+    uint8_t* base = nullptr;
+};
+
+// Host side (message thread only). take() returns true once per new command number; `valid` says whether its fields
+// passed editorDesiredValid (a refused command is acknowledged with kAckRefused and changes nothing).
+class EditorServer
+{
+public:
+    EditorServer (uint8_t* mailbox, uint32_t generation) : base (mailbox), gen (generation) {}
+
+    bool take (EditorDesired& d, uint32_t& cmdNo, bool& valid)
+    {
+        auto& e = *editorMailbox (base);
+        if (e.magic != kEditorMagic || e.version != kEditorVersion || e.generation != gen) return false;
+        const uint32_t s1 = e.cmd.seq.load (std::memory_order_acquire);
+        if ((s1 & 1u) || s1 / 2 == lastCmd) return false;
+        EditorDesired t;
+        t.op = e.cmd.op; t.mode = e.cmd.mode; t.activate = e.cmd.activate;
+        t.r.x = e.cmd.x; t.r.y = e.cmd.y; t.r.w = e.cmd.w; t.r.h = e.cmd.h;
+        t.titleLen = e.cmd.titleLen;
+        if (t.titleLen <= kEditorTitleMax) std::memcpy (t.title, e.cmd.title, sizeof (uint16_t) * t.titleLen);
+        std::atomic_thread_fence (std::memory_order_acquire);
+        if (e.cmd.seq.load (std::memory_order_relaxed) != s1) return false; // torn: next loop
+        lastCmd = s1 / 2;
+        cmdNo = lastCmd;
+        valid = editorDesiredValid (t);
+        if (valid) d = t;
+        return true;
+    }
+
+    void report (uint32_t ackSeq, uint32_t ackStatus, uint32_t state, uint32_t reason, uint32_t flags, uint32_t refused, const EditorRect& r)
+    {
+        auto& p = editorMailbox (base)->rep;
+        const uint32_t s = p.seq.load (std::memory_order_relaxed);
+        p.seq.store (s + 1, std::memory_order_relaxed);
+        std::atomic_thread_fence (std::memory_order_release);
+        p.ackSeq = ackSeq; p.ackStatus = ackStatus; p.state = state; p.reason = reason; p.flags = flags; p.refused = refused;
+        p.x = r.x; p.y = r.y; p.w = r.w; p.h = r.h;
+        p.seq.store (s + 2, std::memory_order_release);
+    }
+
+private:
+    uint8_t* base;
+    uint32_t gen, lastCmd = 0;
+};
 
 enum class StateResult { Ok, Refused, TooLarge, Timeout, Dead, Aborted, Fault, Closed, NoMemory };
 inline const char* stateResultName (StateResult r)
