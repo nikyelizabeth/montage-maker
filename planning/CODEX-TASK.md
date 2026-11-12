@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-12T15:10 by claude-opus)
-Last commit: e9ac8e67 DAW-E7 cp1 (this cp1 commit follows)
-Done: cp1 (plugin lanes: pluginParam/pluginMix + param {slot,id}, automationPlugin.ts notice, lane shows notice)
-Next action: cp3 gesture recording -> one batch command per gesture (shared automationRecord.ts + test), then cp2 service snapshot
+﻿## STATE (updated 2026-11-12T15:30 by claude-opus)
+Last commit: 0fc7b701 DAW-E7b cp1 (the cp3 commit follows)
+Done: cp1 (plugin lanes: pluginParam/pluginMix + param {slot,id}, automationPlugin.ts notice, lane shows notice); cp3 (automationRecord.ts AutomationRecorder + recordCommand: one batch per gesture, store undo test)
+Next action: cp2 service snapshot (audio-protocol command + native per-sample apply; senior-engineer design review first)
 Failing: none
 Files in progress (uncommitted): none of this task's
 
