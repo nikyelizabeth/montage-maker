@@ -1,16 +1,19 @@
-# FIX-DAW-E5a-review: plugin editor UI fixes (M1-M3, L1-L5)
+# UIREVIEW-DAW-E5a-fix: re-review of the plugin editor UI fixes
 
 Agent: claude-opus
 Result: done
-Full report: planning/reports/FIX-DAW-E5a-review.md
+Verdict: **PASS** (0 high, 0 medium open; 6 lows go to queue-hold polish)
+Full report: planning/reports/UIREVIEW-DAW-E5a-fix.md
 
-Journey: Music Studio, hosted plugin editor: open, toggle dock/show, dock list, Mix view, close, quit/restore, lock. It works at 1366x768, 1440x900 and 1366x768 @150 %. No crash, no data loss, and no stage regressed.
+Journey: Music Studio, hosted plugin editor: open it, toggle dock/show from the slot row, use the list in Arrange and Mix, close it, and reopen it from Ctrl K. This works at 1366x768, 1440x900 and 1366x768 @150 % in all 7 themes. No crash and no stage regressed.
 
-- M1: new editors open on the app window's display, at the window + 80,80. Further new ones cascade +32,+32 inside the workArea. A saved place wins. (`firstEditorPlacement`, injected `anchor`.)
-- M2: the Editor button is a real toggle: pressed while shown, a click docks it; a click while docked or closed shows it. The title and aria-label follow the action.
-- M3: in Mix view the Plugin editors list sits under full-width strips, as one row.
-- L2 tooltips, L3 "Play the song, then try again.", L4 Ctrl K with no target shows a notice, L5 an 8 px gap token in both layouts. L1 is only partly fixed: the section has its own border and does not shrink, but the mixer scroller still clips its last row at 1366. That needs a styles.css change; noted for polish.
+- M1 fixed: the first editor opens at the app window +80 on the app's display, and new ones cascade +32,+32 inside the workArea.
+- M2 fixed: the Editor button toggles shown (pressed) ⇄ docked.
+- M3 fixed: in Mix view the list is one compact row under full-width strips.
+- L2-L5 fixed. L1 is not fixed: the Tools row is still half-cut at 1366 / 150 %.
+- New lows: N1, the Mix view Add group / Add return buttons are half-cut at the list edge at 1366 / 150 % (same scroller cause as L1). N2, two different Dock tooltips. N3, aria-pressed combined with a flipping aria-label. N4, the @150 width needs a real display.
+- Leftovers (L1, L6, N1-N4) are in `planning/queue-hold/3550a1c-POLISH-DAW-E5a-editor-ui.md`. No fix task was queued (review-loop cap).
 
-Evidence: pluginEditors + pluginEditorStore `27/27`; typecheck ok; full `npm test` `tests 4034, pass 4031, fail 0, skipped 3`; build ok; MAP regenerated. `hw.ps1 check uireview-daw-e5a.mjs` gave `63/66 as expected` (the 3 NOTEs are the same as in the review: slot already running). `daw-e5a-plugin-editor.mjs` gave `28/28 passed`. Help page and 3 images updated.
+Evidence: `hw.ps1 check planning/app/checks/uireview-daw-e5a.mjs` → `uireview-daw-e5a: 63/66 as expected` (3 NOTE = slot already running, nothing to refuse). I read 12 shots covering all 7 themes and 3 sizes. No code changed.
 
-Commits: 5e9586b (cp1), e231b3f6 (cp2-cp4), final cp5 commit. Re-review 3550a1b is already queued.
+Manager: delete: planning/app/shots/uireview-daw-e5a-failure-*.png (3, stale, already listed by FIX-DAW-E5a-review).
