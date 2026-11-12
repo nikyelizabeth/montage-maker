@@ -4,7 +4,8 @@
 //
 // Region (one per hosted slot chain, created by the service; the host maps it):
 //   Header | ToHost slot x S | FromHost slot x S      (every part 64-byte aligned; S is a power of two, >= 2)
-//   ToHost   : stamp (u64, written last with release), frames, midiCount, MIDI events [maxMidi], audio [ch][blockFrames]
+//   ToHost   : stamp (u64, written last with release), frames, midiCount, paramCount, MIDI events [maxMidi],
+//              parameter changes [maxParams] (v4, DAW-E7c2), audio [ch][blockFrames]
 //   FromHost : stamp (u64, written last by the host), audio [ch][blockFrames]
 // Only FromHost and the header heartbeat are host-writable. Frames, channels, slots and MIDI caps come from the values
 // negotiated at setup (RegionLayout), never from memory the host can write.
@@ -32,18 +33,28 @@
 namespace mmph
 {
 constexpr uint32_t kMagic = 0x4D4D5048u; // "MMPH"
-constexpr uint32_t kVersion = 3; // 2: DAW-E6-2 CPU counters in the header; 3: DAW-E6b `busy` (group host blame)
+// 2: DAW-E6-2 CPU counters in the header; 3: DAW-E6b `busy` (group host blame); 4: DAW-E7c2 parameter changes per ToHost block
+constexpr uint32_t kVersion = 4;
 constexpr int kMaxChannels = 32;
 constexpr int kMaxBlock = 4096;
 constexpr int kMaxMidi = 1024;          // per block, design section 12
 constexpr int kFade = 32;               // bypass transition, samples
 constexpr float kClamp = 8.0f;          // +18 dBFS: anything louder from the host is clamped and counted
+// DAW-E7c2 (automation spec section 8): plugin parameter automation is sampled on a 32-sample content grid; at most
+// kMaxParamLanes automated parameters per insert, so a block carries at most kMaxParamLanes x (grid starts in the block + the
+// value carried in at offset 0) = kMaxParamLanes x (ceil (blockFrames / kParamGrid) + 1).
+constexpr int kParamGrid = 32;
+constexpr int kMaxParamLanes = 16;
 
 struct MidiEvt { uint32_t offset; uint8_t data[4]; }; // sample offset within the block, up to 3 MIDI bytes + size
+// One parameter change: from sample `offset` of the block on, parameter `id` (the plugin's stable VST3 ParamID) is `value` (0..1).
+struct ParamEvt { uint32_t id; uint32_t offset; float value; };
+static_assert (sizeof (ParamEvt) == 12, "ParamEvt is a shared-memory record");
+inline uint32_t maxParamsFor (uint32_t blockFrames) { return (uint32_t) kMaxParamLanes * ((blockFrames + (uint32_t) kParamGrid - 1) / (uint32_t) kParamGrid + 1); }
 
 struct Header
 {
-    uint32_t magic, version, generation, channels, blockFrames, slots, maxMidi, reserved;
+    uint32_t magic, version, generation, channels, blockFrames, slots, maxMidi, maxParams; // maxParams: v4 (was reserved)
     std::atomic<uint64_t> heartbeat;    // host increments it once per processed block and while idle
     std::atomic<uint32_t> hostReady;    // host sets 1 after it attached and prepared its plugins
     std::atomic<int32_t> latency;       // host-reported plugin latency in samples (untrusted, clamped by the reader)
@@ -80,7 +91,7 @@ struct CpuMeter
     }
 };
 
-struct SlotStamp { std::atomic<uint64_t> stamp; uint32_t frames; uint32_t midiCount; };
+struct SlotStamp { std::atomic<uint64_t> stamp; uint32_t frames; uint32_t midiCount; uint32_t paramCount; };
 
 static_assert (std::atomic<uint64_t>::is_always_lock_free, "64-bit atomics must be lock free (address-free in shared memory)");
 
@@ -89,7 +100,8 @@ inline size_t align64 (size_t v) { return (v + 63) & ~(size_t) 63; }
 struct RegionLayout
 {
     uint32_t channels = 2, blockFrames = 512, slots = 4, maxMidi = 0, generation = 1;
-    size_t toHostStride = 0, fromHostStride = 0, toHostOff = 0, fromHostOff = 0, midiOff = 0, audioOff = 0, total = 0;
+    uint32_t maxParams = 0; // derived from blockFrames in compute() (never negotiated, never read from host-writable memory)
+    size_t toHostStride = 0, fromHostStride = 0, toHostOff = 0, fromHostOff = 0, midiOff = 0, paramOff = 0, audioOff = 0, total = 0;
 
     // Validates the negotiated values and computes offsets. Returns false for anything out of range.
     bool compute()
@@ -98,9 +110,11 @@ struct RegionLayout
         if (blockFrames < 16 || blockFrames > (uint32_t) kMaxBlock) return false;
         if (slots < 2 || slots > 16 || (slots & (slots - 1)) != 0) return false;
         if (maxMidi > (uint32_t) kMaxMidi) return false;
+        maxParams = maxParamsFor (blockFrames);
         const size_t audio = sizeof (float) * channels * blockFrames;
         midiOff = align64 (sizeof (SlotStamp));
-        audioOff = align64 (midiOff + sizeof (MidiEvt) * maxMidi);
+        paramOff = align64 (midiOff + sizeof (MidiEvt) * maxMidi);
+        audioOff = align64 (paramOff + sizeof (ParamEvt) * maxParams);
         toHostStride = align64 (audioOff + audio);
         fromHostStride = align64 (align64 (sizeof (SlotStamp)) + audio);
         toHostOff = align64 (sizeof (Header));
@@ -121,6 +135,7 @@ struct RegionView
     uint8_t* fromHost (uint64_t seq) const { return base + lay.fromHostOff + lay.fromHostStride * (size_t) (seq & (lay.slots - 1)); }
     static SlotStamp* stampOf (uint8_t* slot) { return reinterpret_cast<SlotStamp*> (slot); }
     MidiEvt* midiOf (uint8_t* toHostSlot) const { return reinterpret_cast<MidiEvt*> (toHostSlot + lay.midiOff); }
+    ParamEvt* paramsOf (uint8_t* toHostSlot) const { return reinterpret_cast<ParamEvt*> (toHostSlot + lay.paramOff); }
     float* toHostAudio (uint8_t* slot, uint32_t ch) const { return reinterpret_cast<float*> (slot + lay.audioOff) + (size_t) ch * lay.blockFrames; }
     float* fromHostAudio (uint8_t* slot, uint32_t ch) const { return reinterpret_cast<float*> (slot + align64 (sizeof (SlotStamp))) + (size_t) ch * lay.blockFrames; }
 
@@ -131,6 +146,7 @@ struct RegionView
         auto* h = header();
         h->magic = kMagic; h->version = kVersion; h->generation = lay.generation;
         h->channels = lay.channels; h->blockFrames = lay.blockFrames; h->slots = lay.slots; h->maxMidi = lay.maxMidi;
+        h->maxParams = lay.maxParams;
         h->heartbeat.store (0); h->hostReady.store (0); h->latency.store (0); h->detail.store (0);
     }
 
@@ -139,7 +155,7 @@ struct RegionView
     {
         const auto* h = header();
         return h->magic == kMagic && h->version == kVersion && h->generation == lay.generation && h->channels == lay.channels
-            && h->blockFrames == lay.blockFrames && h->slots == lay.slots && h->maxMidi == lay.maxMidi;
+            && h->blockFrames == lay.blockFrames && h->slots == lay.slots && h->maxMidi == lay.maxMidi && h->maxParams == lay.maxParams;
     }
 };
 
@@ -151,6 +167,7 @@ inline uint64_t stampFor (uint32_t gen, uint64_t seq) { return ((uint64_t) gen <
 struct ClientCounters
 {
     std::atomic<uint64_t> blocks { 0 }, hostLate { 0 }, sanitised { 0 }, fades { 0 }, midiDropped { 0 }, oddBlocks { 0 };
+    std::atomic<uint64_t> paramDropped { 0 }; // DAW-E7c2: parameter changes over the block's cap (or a 17th id per block)
 };
 
 class HandoffClient
@@ -198,7 +215,10 @@ public:
     // the block, capped at the negotiated maxMidi; the excess is dropped and counted.
     // `mixCurve` (DAW-E7c): the automated dry/wet of each sample of THIS block (a negative entry = use `mix`), or nullptr. It is
     // kept with the block and applied when that block's wet output comes back (next call), so it follows the content exactly.
-    void process (float* const* io, int n, const MidiEvt* midi = nullptr, int midiCount = 0, const float* mixCurve = nullptr)
+    // `params` (DAW-E7c2): this block's parameter changes, offsets ascending and < n; written beside the block, capped at the
+    // region's maxParams (excess dropped and counted). The host applies them to this block, so they follow the content exactly.
+    void process (float* const* io, int n, const MidiEvt* midi = nullptr, int midiCount = 0, const float* mixCurve = nullptr,
+                  const ParamEvt* params = nullptr, int paramCount = 0)
     {
         if (n <= 0 || ! dly) return;
         counters.blocks.fetch_add (1, std::memory_order_relaxed);
@@ -229,6 +249,7 @@ public:
             }
             st->frames = (uint32_t) n;
             st->midiCount = mc;
+            st->paramCount = writeParams (*v, s, params, paramCount, n);
             st->stamp.store (stampFor (v->lay.generation, seq), std::memory_order_release);
             if (auto p = postFn.load (std::memory_order_relaxed)) p (postCtx.load (std::memory_order_relaxed));
             sentNow = true;
@@ -296,7 +317,8 @@ public:
     // deadline passes. Returns false on a timeout/crash: the render job must fail with a visible error (design section 12),
     // never bypass silently. Output latency is zero in lockstep (the block's own result is returned).
     template <typename WaitFn>
-    bool processLockstep (float* const* io, int n, WaitFn&& waitStep, int maxSteps, const MidiEvt* midi = nullptr, int midiCount = 0)
+    bool processLockstep (float* const* io, int n, WaitFn&& waitStep, int maxSteps, const MidiEvt* midi = nullptr, int midiCount = 0,
+                          const ParamEvt* params = nullptr, int paramCount = 0)
     {
         const RegionView* v = view.load (std::memory_order_acquire);
         if (v == nullptr || (uint32_t) n > frames || n <= 0 || v->lay.channels != nch) return false;
@@ -316,6 +338,7 @@ public:
             for (uint32_t i = 0; i < mc; ++i) { dst[i] = midi[i]; if (dst[i].offset >= (uint32_t) n) dst[i].offset = (uint32_t) n - 1; }
         }
         st->frames = (uint32_t) n; st->midiCount = mc;
+        st->paramCount = writeParams (*v, s, params, paramCount, n);
         const uint64_t want = stampFor (v->lay.generation, seq);
         st->stamp.store (want, std::memory_order_release);
         if (auto p = postFn.load (std::memory_order_relaxed)) p (postCtx.load (std::memory_order_relaxed));
@@ -361,6 +384,18 @@ private:
     float* dryOf (uint32_t c) { return dryBuf.get() + (size_t) c * kMaxBlock; }
     float* wetOf (uint32_t c) { return wetBuf.get() + (size_t) c * kMaxBlock; }
 
+    // DAW-E7c2: copies the block's parameter changes into ToHost slot `s` (offsets clamped below n). Returns the count written.
+    uint32_t writeParams (const RegionView& v, uint8_t* s, const ParamEvt* pe, int count, int n)
+    {
+        if (pe == nullptr || count <= 0) return 0;
+        const uint32_t cap = v.lay.maxParams;
+        const uint32_t pc = (uint32_t) count > cap ? cap : (uint32_t) count;
+        if ((uint32_t) count > cap) counters.paramDropped.fetch_add ((uint64_t) count - cap, std::memory_order_relaxed);
+        ParamEvt* dst = v.paramsOf (s);
+        for (uint32_t i = 0; i < pc; ++i) { dst[i] = pe[i]; if (dst[i].offset >= (uint32_t) n) dst[i].offset = (uint32_t) n - 1; }
+        return pc;
+    }
+
     static float sanitise (float x, uint64_t& bad)
     {
         if (! std::isfinite (x)) { ++bad; return 0.0f; }
@@ -405,6 +440,10 @@ public:
         out.reset (new float[(size_t) nch * frames]());
         accMix.reset (new float[(size_t) frames]());
         accHasCurve = false;
+        maxParams = maxParamsFor (frames);
+        accParams.reset (new ParamEvt[(size_t) maxParams]());
+        accParamCount = 0;
+        ptCount = 0;
         pos = 0;
         lockstep = false;
         failedFlag.store (false);
@@ -425,14 +464,19 @@ public:
     // Audio thread: `io` holds `nch` channel pointers of `n` frames (any n), processed in place. `mixc` (DAW-E7c): the automated
     // dry/wet of each input sample, or nullptr (the client's `mix`). The values travel with their samples through the adapter
     // block and the handoff, so the dry/wet always applies to the audio it was evaluated for (live and lockstep alike).
-    void process (float* const* io, int n, const float* mixc = nullptr)
+    // `params` (DAW-E7c2): parameter changes of this segment (offsets ascending, < n; spec section 8.2). They are moved into the
+    // adapter block of their sample and handed over with it (deduped, carried into the next block; see addParam / nextParamBlock).
+    void process (float* const* io, int n, const float* mixc = nullptr, const ParamEvt* params = nullptr, int paramCount = 0)
     {
         if (client == nullptr || ! acc) return;
-        if (lockstep) { processLockstep (io, n, mixc); return; }
-        int done = 0;
+        if (params == nullptr) paramCount = 0;
+        if (lockstep) { processLockstep (io, n, mixc, params, paramCount); return; }
+        int done = 0, pi = 0;
         while (done < n)
         {
             const int run = (int) std::min<uint32_t> ((uint32_t) (n - done), frames - pos);
+            for (; pi < paramCount && params[pi].offset < (uint32_t) (done + run); ++pi)
+                addParam (params[pi].id, pos + (params[pi].offset > (uint32_t) done ? params[pi].offset - (uint32_t) done : 0u), params[pi].value);
             for (uint32_t c = 0; c < nch; ++c)
             {
                 float* a = acc.get() + (size_t) c * frames + pos;
@@ -449,8 +493,9 @@ public:
             {
                 float* ch[kMaxChannels];
                 for (uint32_t c = 0; c < nch; ++c) ch[c] = acc.get() + (size_t) c * frames;
-                client->process (ch, (int) frames, nullptr, 0, accHasCurve ? accMix.get() : nullptr);
+                client->process (ch, (int) frames, nullptr, 0, accHasCurve ? accMix.get() : nullptr, accParams.get(), (int) accParamCount);
                 accHasCurve = false;
+                nextParamBlock();
                 acc.swap (out); // out = the processed block; acc is overwritten by the next input
                 pos = 0;
             }
@@ -458,6 +503,9 @@ public:
     }
 
     uint32_t channels() const { return nch; }
+    // Tests / diagnostics: the changes queued for the block being accumulated (live) or the last lockstep run.
+    const ParamEvt* queuedParams() const { return accParams.get(); }
+    uint32_t queuedParamCount() const { return accParamCount; }
     uint32_t latencySamples() const { return lockstep ? 0 : 2 * frames; }
 
 private:
@@ -469,17 +517,65 @@ private:
     int64_t deadline = 2000;
     std::atomic<bool> failedFlag { false };
 
-    void processLockstep (float* const* io, int n, const float* mixc)
+    // DAW-E7c2 parameter changes of the block being built (spec 8.2 + review 8.6). `pt`: the ids seen in this block, the value
+    // last queued for each and where (so a re-statement at the same offset replaces it in place and an equal value is dropped).
+    // `fresh` = the engine sent this id during the block; only fresh ids are carried into the next block at offset 0.
+    struct ParamTrack { uint32_t id; float value; uint32_t lastOffset; uint32_t index; bool used; bool fresh; };
+    std::unique_ptr<ParamEvt[]> accParams;
+    uint32_t maxParams = 0, accParamCount = 0;
+    ParamTrack pt[kMaxParamLanes] {};
+    int ptCount = 0;
+
+    void addParam (uint32_t id, uint32_t offset, float value)
+    {
+        int k = 0;
+        while (k < ptCount && pt[k].id != id) ++k;
+        if (k == ptCount)
+        {
+            if (ptCount == kMaxParamLanes) { client->counters.paramDropped.fetch_add (1, std::memory_order_relaxed); return; }
+            pt[ptCount++] = { id, 0.0f, 0, 0, false, false };
+        }
+        ParamTrack& t = pt[k];
+        t.fresh = true;
+        if (t.used && t.value == value) return; // the value already holds from an earlier entry of this block
+        if (t.used && t.lastOffset == offset) { accParams[t.index].value = value; t.value = value; return; }
+        if (accParamCount == maxParams) { client->counters.paramDropped.fetch_add (1, std::memory_order_relaxed); return; }
+        accParams[accParamCount] = { id, offset, value };
+        t.index = accParamCount++;
+        t.value = value; t.lastOffset = offset; t.used = true;
+    }
+
+    // Starts the next block: ids the engine sent during the finished block are re-stated at offset 0 with their last value (each
+    // block is self-contained: a block the host skipped never leaves a stale value); ids it did not send are forgotten.
+    void nextParamBlock()
+    {
+        accParamCount = 0;
+        int w = 0;
+        for (int k = 0; k < ptCount; ++k)
+        {
+            if (! pt[k].fresh) continue;
+            ParamTrack t = pt[k];
+            accParams[accParamCount] = { t.id, 0, t.value };
+            pt[w++] = { t.id, t.value, 0, accParamCount++, true, false };
+        }
+        ptCount = w;
+    }
+
+    void processLockstep (float* const* io, int n, const float* mixc, const ParamEvt* params, int paramCount)
     {
         if (failedFlag.load (std::memory_order_relaxed)) return; // dry; the render job fails on failed()
         const bool bypassed = client->userBypass.load (std::memory_order_relaxed) || client->forceBypass.load (std::memory_order_relaxed);
         if (bypassed) return;
         float m = client->mix.load (std::memory_order_relaxed);
         m = m >= 0.0f && m <= 1.0f ? m : (m > 1.0f ? 1.0f : 0.0f);
-        int done = 0;
+        int done = 0, pi = 0;
         while (done < n)
         {
             const int run = (int) std::min<uint32_t> ((uint32_t) (n - done), frames);
+            // DAW-E7c2: each run is one host block; its changes are rebased to the run, earlier values carried to offset 0.
+            nextParamBlock();
+            for (; pi < paramCount && params[pi].offset < (uint32_t) (done + run); ++pi)
+                addParam (params[pi].id, params[pi].offset > (uint32_t) done ? params[pi].offset - (uint32_t) done : 0u, params[pi].value);
             float* ch[kMaxChannels];
             for (uint32_t c = 0; c < nch; ++c)
             {
@@ -494,7 +590,7 @@ private:
                 if (++spins < 256) std::this_thread::yield();
                 else std::this_thread::sleep_for (std::chrono::microseconds (200));
                 return std::chrono::steady_clock::now() < until;
-            }, 1 << 30);
+            }, 1 << 30, nullptr, 0, accParams.get(), (int) accParamCount);
             if (! ok) { failedFlag.store (true, std::memory_order_release); return; }
             for (uint32_t c = 0; c < nch; ++c)
             {
@@ -522,7 +618,11 @@ private:
 class HandoffServer
 {
 public:
-    explicit HandoffServer (const RegionView& v) : view (v) {}
+    explicit HandoffServer (const RegionView& v)
+        : view (v), params (new ParamEvt[(size_t) std::max<uint32_t> (1, v.lay.maxParams)]()) {}
+
+    // DAW-E7c2: parameter changes the host refused (offset out of range or going backwards, value not finite in 0..1).
+    uint64_t paramsRejected = 0;
 
     // One pass: processes every block the service has published since the last call. Returns blocks processed.
     template <typename Proc>
@@ -552,7 +652,25 @@ public:
                 chans[c] = view.fromHostAudio (o, c);
                 std::memcpy (chans[c], view.toHostAudio (s, c), sizeof (float) * n);
             }
-            proc (chans, (int) view.lay.channels, (int) n, view.midiOf (s), (int) mc);
+            // DAW-E7c2: a 7-argument proc also gets the block's parameter changes. The service-written count and entries are read
+            // ONCE into host memory and validated there (offset < n and ascending, value finite in 0..1); the rest is skipped.
+            if constexpr (std::is_invocable_v<Proc&, float* const*, int, int, const MidiEvt*, int, const ParamEvt*, int>)
+            {
+                const uint32_t pc0 = st->paramCount;
+                const uint32_t pc = pc0 > view.lay.maxParams ? view.lay.maxParams : pc0;
+                std::memcpy (params.get(), view.paramsOf (s), sizeof (ParamEvt) * pc);
+                uint32_t kept = 0, last = 0;
+                for (uint32_t i = 0; i < pc; ++i)
+                {
+                    const ParamEvt e = params[i];
+                    if (e.offset >= n || e.offset < last || ! (e.value >= 0.0f && e.value <= 1.0f)) { ++paramsRejected; continue; }
+                    last = e.offset;
+                    params[kept++] = e;
+                }
+                paramsRejected += pc0 - pc;
+                proc (chans, (int) view.lay.channels, (int) n, view.midiOf (s), (int) mc, (const ParamEvt*) params.get(), (int) kept);
+            }
+            else proc (chans, (int) view.lay.channels, (int) n, view.midiOf (s), (int) mc);
             RegionView::stampOf (o)->stamp.store (want, std::memory_order_release);
             view.header()->heartbeat.fetch_add (1, std::memory_order_relaxed);
             ++next; ++done;
@@ -568,6 +686,7 @@ private:
     RegionView view;
     uint64_t next = 0;
     bool gapFlag = false;
+    std::unique_ptr<ParamEvt[]> params; // host copy of the block's parameter changes (maxParams)
 };
 
 // ---- DAW-E4a: plugin state mailbox (design section 10, "State control channel") ----------------------------------------

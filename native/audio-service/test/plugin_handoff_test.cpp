@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <mutex>
 #include <new>
 #include <thread>
@@ -280,6 +281,167 @@ static void testLayoutValidation()
     RegionView hostView; hostView.base = r.v.base; hostView.lay = r.v.lay;
     CHECK (hostView.matches(), "matching header accepted");
     hostView.lay.generation = 6; CHECK (! hostView.matches(), "wrong generation refused by the host");
+    // DAW-E7c2: layout version 4 carries maxParams (derived from the block size, never negotiated)
+    hostView.lay.generation = 7;
+    CHECK (r.v.lay.maxParams == maxParamsFor (kFrames) && maxParamsFor (256) == 16u * 9u && maxParamsFor (100) == 16u * 5u, "maxParams = 16 x (ceil (frames / 32) + 1)");
+    hostView.lay.maxParams = r.v.lay.maxParams - 1; CHECK (! hostView.matches(), "a different maxParams refused by the host");
+    hostView.lay.maxParams = r.v.lay.maxParams;
+    r.v.header()->version = 3; CHECK (! hostView.matches(), "a version 3 region refused by a version 4 host");
+    r.v.header()->version = kVersion; CHECK (hostView.matches(), "version 4 accepted");
+}
+
+// ---- DAW-E7c2 plugin parameter changes ------------------------------------------------------------------------------------
+// Reference lane: a linear 0 -> 1 ramp over 4096 samples from sample 1000, sampled on the 32-sample content grid (spec 8.1).
+static float laneVal (int64_t s) { return (float) std::clamp ((double) (s - 1000) / 4096.0, 0.0, 1.0); }
+static int64_t cellOf (int64_t s) { return s - (((s % kParamGrid) + kParamGrid) % kParamGrid); }
+static float qVal (int64_t s) { return laneVal (cellOf (s)); }
+// What the engine sends for one lane and one segment [s0, s0 + n): offset 0, then each grid start where the value changes.
+static int laneChanges (int64_t s0, int n, uint32_t id, ParamEvt* out)
+{
+    int c = 0;
+    float last = laneVal (cellOf (s0));
+    out[c++] = { id, 0u, last };
+    for (int64_t g = cellOf (s0) + kParamGrid; g < s0 + n; g += kParamGrid)
+        if (const float v = laneVal (g); v != last) { last = v; out[c++] = { id, (uint32_t) (g - s0), v }; }
+    return c;
+}
+
+// Host that applies parameter `id` per sample from its offset on (a stub plugin applying parameters exactly) as a gain, and
+// records what each block carried.
+struct ParamHost
+{
+    HandoffServer server;
+    uint32_t id = 7;
+    float cur = 1.0f;
+    int blocks = 0, maxCount = 0, lastCount = 0;
+    ParamEvt last[1024] {};
+    explicit ParamHost (const RegionView& v) : server (v) {}
+    void run()
+    {
+        server.pump ([this] (float* const* io, int nch, int n, const MidiEvt*, int, const ParamEvt* pe, int pc)
+        {
+            ++blocks; lastCount = pc; if (pc > maxCount) maxCount = pc;
+            for (int k = 0; k < pc && k < 1024; ++k) last[k] = pe[k];
+            int k = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                for (; k < pc && pe[k].offset == (uint32_t) i; ++k) if (pe[k].id == id) cur = pe[k].value;
+                for (int c = 0; c < nch; ++c) io[c][i] *= cur;
+            }
+        });
+    }
+    static void post (void* ctx) { static_cast<ParamHost*> (ctx)->run(); }
+};
+
+static void testParamsLiveEqualsLockstep()
+{
+    std::printf ("parameter ramp through PluginInsert: live (2 blocks late) = lockstep = q(content sample) exactly, any segment sizes, no allocation\n");
+    const int segs[] = { 100, 37, 256, 64, 3, 200, 511, 17 };
+    constexpr int64_t kLen = 9000;
+    std::vector<float> live ((size_t) kLen, 0.0f), lock ((size_t) kLen, 0.0f);
+    for (int mode = 0; mode < 2; ++mode)
+    {
+        Region r (2, kFrames, 1);
+        ParamHost host (r.v);
+        HandoffClient cl; cl.prepare (2, kFrames, false); cl.attach (&r.v, &ParamHost::post, &host);
+        PluginInsert ins;
+        if (mode == 0) ins.prepare (&cl, 2, kFrames); else ins.prepareLockstep (&cl, 2, kFrames);
+        Blk b;
+        ParamEvt ev[mmph::kMaxBlock / kParamGrid + 2];
+        int64_t t = 0;
+        gAllocs = 0; gRtGuard = true;
+        for (int si = 0; t < kLen; ++si)
+        {
+            const int n = (int) std::min<int64_t> (segs[si % 8], kLen - t);
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < n; ++i) b.ch[c][(size_t) i] = 1.0f;
+            const int pc = laneChanges (t, n, 7, ev);
+            ins.process (b.p, n, nullptr, ev, pc);
+            for (int i = 0; i < n; ++i) (mode == 0 ? live : lock)[(size_t) (t + i)] = b.ch[0][(size_t) i];
+            t += n;
+        }
+        gRtGuard = false;
+        CHECK (gAllocs.load() == 0, mode == 0 ? "live: no allocation" : "lockstep: no allocation");
+        CHECK (cl.counters.paramDropped.load() == 0 && host.server.paramsRejected == 0, "nothing dropped or rejected");
+        CHECK (host.maxCount <= (int) r.v.lay.maxParams, "every block within maxParams");
+    }
+    int badLock = 0, badLive = 0;
+    for (int64_t s = 0; s < kLen; ++s) if (lock[(size_t) s] != qVal (s)) ++badLock;
+    for (int64_t s = 6 * kFrames; s < kLen; ++s) if (live[(size_t) s] != lock[(size_t) (s - 2 * kFrames)]) ++badLive;
+    CHECK (badLock == 0, "lockstep: every sample = q(s) exactly");
+    CHECK (badLive == 0, "live: every sample = lockstep 2 x blockFrames earlier, exactly");
+    CHECK (lock[999] == 0.0f && lock[(size_t) kLen - 1] == 1.0f && lock[3000] > 0.0f && lock[3000] < 1.0f, "the ramp is really there");
+}
+
+static void testParamsDedupeCarryCap()
+{
+    std::printf ("parameter changes: dedupe, carry into the next block, stale ids forgotten, in-place replace, cap exactly filled, 17th id dropped\n");
+    Region r (2, kFrames, 1);
+    ParamHost host (r.v);
+    HandoffClient cl; cl.prepare (2, kFrames, false); cl.attach (&r.v, &ParamHost::post, &host);
+    PluginInsert ins; ins.prepare (&cl, 2, kFrames);
+    Blk b;
+    auto feed = [&] (int n, std::vector<ParamEvt> ev) { ins.process (b.p, n, nullptr, ev.data(), (int) ev.size()); };
+    auto got = [&] () { return std::vector<ParamEvt> (host.last, host.last + host.lastCount); };
+    auto same = [] (const std::vector<ParamEvt>& a, std::vector<ParamEvt> e)
+    {
+        if (a.size() != e.size()) return false;
+        for (size_t i = 0; i < a.size(); ++i) if (a[i].id != e[i].id || a[i].offset != e[i].offset || a[i].value != e[i].value) return false;
+        return true;
+    };
+    // block 0: three segments; the re-statement at segment start is dropped, the change lands at 100 + 50
+    feed (100, { { 1, 0, 0.5f } });
+    feed (100, { { 1, 0, 0.5f }, { 1, 50, 0.6f } });
+    feed (56, { { 1, 0, 0.6f } });
+    CHECK (host.blocks == 1 && same (got(), { { 1, 0, 0.5f }, { 1, 150, 0.6f } }), "block 0: re-statements deduped, offsets moved into the block");
+    // block 1: id 1 not sent by the engine, id 2 new: id 1 still carried once at offset 0
+    feed (256, { { 2, 0, 0.1f } });
+    CHECK (same (got(), { { 1, 0, 0.6f }, { 2, 0, 0.1f } }), "block 1: id 1 carried at offset 0");
+    // block 2: id 1 forgotten (the engine stopped sending it); id 2 replaced in place at offset 0
+    feed (256, { { 2, 0, 0.2f } });
+    CHECK (same (got(), { { 2, 0, 0.2f } }), "block 2: stale id forgotten, carried value replaced in place (one entry)");
+    // block 3: 16 new ids at offset 0, but id 2 (carried from block 2) still holds one of the 16 places for this block: the
+    // 16th new id is dropped once and counted (it plays from the next block)
+    std::vector<ParamEvt> all;
+    for (uint32_t id = 10; id < 26; ++id) all.push_back ({ id, 0, 0.0f });
+    feed (256, all);
+    CHECK (host.lastCount == 16 && cl.counters.paramDropped.load() == 1, "block 3: carried id 2 + 15 new ids, one dropped and counted");
+    // block 4: id 2 (not sent in block 3) forgotten; 15 ids carried at offset 0 + id 25 at offset 0 (re-statements deduped) +
+    // 8 grid changes each (grid not aligned with the block) = 16 x 9 = 144 = maxParams, none dropped
+    all.clear();
+    for (uint32_t id = 10; id < 26; ++id) all.push_back ({ id, 0, 0.0f });
+    for (int k = 0; k < 8; ++k)
+        for (uint32_t id = 10; id < 26; ++id) all.push_back ({ id, (uint32_t) (5 + 32 * k), 0.1f * (float) (k + 1) });
+    const uint64_t dropped0 = cl.counters.paramDropped.load();
+    feed (256, all);
+    CHECK (host.lastCount == (int) r.v.lay.maxParams, "cap block: exactly maxParams entries delivered");
+    CHECK (cl.counters.paramDropped.load() == dropped0, "cap block: nothing dropped");
+    // block 5: a 17th id while 16 are tracked is dropped and counted
+    std::vector<ParamEvt> more = all;
+    more.push_back ({ 99, 255, 0.5f });
+    feed (256, more);
+    CHECK (cl.counters.paramDropped.load() == dropped0 + 1, "17th id in one block dropped and counted");
+}
+
+static void testParamsHostileEntries()
+{
+    std::printf ("host side: parameter entries copied once and validated (offset, order, value, count)\n");
+    Region r (2, kFrames, 1);
+    HandoffServer srv (r.v);
+    HandoffClient cl; cl.prepare (2, kFrames, false); cl.attach (&r.v, nullptr, nullptr);
+    std::vector<ParamEvt> seen;
+    auto proc = [&] (float* const*, int, int, const MidiEvt*, int, const ParamEvt* pe, int pc) { seen.assign (pe, pe + pc); };
+    Blk b;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const ParamEvt ev[] = { { 1, 10, 0.5f }, { 2, 5, 0.5f }, { 3, 20, nan }, { 4, 30, 1.5f }, { 5, 40, 0.25f } };
+    fill (b, 0, kFrames); cl.process (b.p, kFrames, nullptr, 0, nullptr, ev, 5);
+    srv.pump (proc);
+    CHECK (seen.size() == 2 && seen[0].id == 1 && seen[1].id == 5, "backwards offset, NaN and out-of-range values skipped");
+    CHECK (srv.paramsRejected == 3, "3 entries rejected and counted");
+    fill (b, 1, kFrames); cl.process (b.p, kFrames, nullptr, 0, nullptr, ev, 1);
+    RegionView::stampOf (r.v.toHost (1))->paramCount = 0xFFFFFFFFu; // a corrupted count
+    srv.pump (proc);
+    CHECK (seen.size() <= r.v.lay.maxParams, "count clamped to maxParams");
+    CHECK (srv.paramsRejected >= 3 + (0xFFFFFFFFull - r.v.lay.maxParams), "the excess counted as rejected");
 }
 
 // DAW-E4a state mailbox, synchronous: post() runs the host's serve() at once (plain heap memory, no OS).
@@ -372,6 +534,9 @@ int main()
     testOddBlockAndNoAlloc();
     testInstrumentAndMidiCap();
     testLockstep();
+    testParamsLiveEqualsLockstep();
+    testParamsDedupeCarryCap();
+    testParamsHostileEntries();
     testThreadedHost();
     std::printf (gFailed ? "FAILED: %d check(s)\n" : "ALL PASSED\n", gFailed);
     return gFailed ? 1 : 0;

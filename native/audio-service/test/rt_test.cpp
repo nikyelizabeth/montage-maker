@@ -1324,6 +1324,92 @@ static void testAutomation()
     CHECK (ctl.setAutomation (none).empty(), "an empty snapshot clears the lanes");
 }
 
+// DAW-E7c2: plugin parameter lanes through the engine's insert path. The "plugin" is an in-process synchronous host (no child
+// process) applying parameter 7 as a gain from each change's offset on. Output = input x q(content sample) delayed by the insert
+// latency (2 x blockFrames), with q = the lane sampled at the start of its 32-sample grid cell (spec section 8.1); callbacks of 333
+// samples (segments never aligned with the grid or the handoff block); no allocation; >16 parameters on one insert are ignored.
+namespace e7c2
+{
+struct Host
+{
+    mmph::HandoffServer server;
+    float cur = 1.0f;
+    explicit Host (const mmph::RegionView& v) : server (v) {}
+    static void post (void* ctx)
+    {
+        auto* h = static_cast<Host*> (ctx);
+        h->server.pump ([h] (float* const* io, int nch, int n, const mmph::MidiEvt*, int, const mmph::ParamEvt* pe, int pc)
+        {
+            int k = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                for (; k < pc && pe[k].offset == (uint32_t) i; ++k) if (pe[k].id == 7) h->cur = pe[k].value;
+                for (int c = 0; c < nch; ++c) io[c][i] *= h->cur;
+            }
+        });
+    }
+};
+}
+
+static void testPluginParamLanes()
+{
+    std::printf ("DAW-E7c2: plugin parameter lane through the insert path: output = input x q(content) after the insert latency, exact\n");
+    constexpr uint32_t F = 256;
+    GraphSpec g;
+    g.master = 1.0f;
+    g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+    AutomationSpec s;
+    s.gen = 1;
+    AutomationSpec::Lane p;
+    p.track = "a"; p.kind = AutoKind::PluginParam; p.pos = 0; p.param = 7;
+    p.at = { 1000, 5096, 9000 }; p.v = { 0.0, 1.0, 0.25 }; p.hold = { 0, 1, 0 }; // ramp up, hold, then a step at 9000 + ramp
+    s.lanes = { p };
+
+    mmph::RegionView v;
+    v.lay.channels = 2; v.lay.blockFrames = F; v.lay.slots = 4; v.lay.generation = 1;
+    CHECK (v.lay.compute(), "region layout");
+    std::vector<uint8_t> mem (v.lay.total + 64, 0);
+    v.base = reinterpret_cast<uint8_t*> ((reinterpret_cast<uintptr_t> (mem.data()) + 63) & ~(uintptr_t) 63);
+    v.initialise();
+    e7c2::Host host (v);
+    mmph::HandoffClient cl; cl.prepare (2, F, false); cl.attach (&v, &e7c2::Host::post, &host);
+    mmph::PluginInsert ins; ins.prepare (&cl, 2, F);
+
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "graph accepted");
+    CHECK (e.setPluginInsert (ctl.nodeOf ("a"), 0, &ins) == nullptr, "insert published");
+    int applied = -1, ignored = -1;
+    CHECK (ctl.setAutomation (s, &applied, &ignored).empty() && applied == 1 && ignored == 0, "parameter lane applied (not ignored)");
+    ctl.play (0);
+    const int frames = 16000;
+    const long before = gAllocs.load();
+    const Out rt = renderAll (e, frames, 333);
+    CHECK (gAllocs.load() == before, "no allocation while rendering parameter lanes");
+
+    float pl = 0, pr = 0;
+    panGains (0.0f, pl, pr, 1);
+    const int lat = 2 * (int) F;
+    int bad = 0, firstBad = -1;
+    for (int i = 4 * (int) F; i < frames; ++i)
+    {
+        const int64_t c = i - lat;
+        const int64_t cell = c - (((c % mmph::kParamGrid) + mmph::kParamGrid) % mmph::kParamGrid);
+        const float q = (float) std::clamp (refValue (p.at, p.v, p.hold, cell), 0.0, 1.0);
+        const float wantL = (0.5f * pl) * q, wantR = (0.5f * pr) * q;
+        if (rt.l[(size_t) i] != wantL || rt.r[(size_t) i] != wantR) { if (firstBad < 0) firstBad = i; ++bad; }
+    }
+    if (bad) std::printf ("  %d mismatches, first at %d: got %.9g\n", bad, firstBad, rt.l[(size_t) firstBad]);
+    CHECK (bad == 0, "every sample = input x q(content - latency), exactly (ramp, hold, step)");
+    CHECK (cl.counters.paramDropped.load() == 0 && host.server.paramsRejected == 0, "nothing dropped or rejected");
+
+    // 17 parameters on one insert: the 17th is ignored and counted; a parameter lane on an unknown track is ignored too
+    AutomationSpec many; many.gen = 2;
+    for (uint32_t k = 0; k < 17; ++k) { AutomationSpec::Lane x = p; x.param = 100 + k; many.lanes.push_back (x); }
+    AutomationSpec::Lane other = p; other.track = "nope"; many.lanes.push_back (other);
+    CHECK (ctl.setAutomation (many, &applied, &ignored).empty() && applied == 16 && ignored == 2, "16 parameters per insert played, the 17th and an unknown track ignored");
+    e.setPluginInsert (ctl.nodeOf ("a"), 0, nullptr);
+}
+
 // DAW-CARRY-3d cp2-3: a comp (two takes, one take change with an equal-power crossfade) as overlapping audio clips, exactly as
 // compToClips (src/shared/audioGraph.ts) builds them. The real-time engine, the offline render (twice: stable hash) and an
 // analytic reference agree; no allocation in the callback.
@@ -2306,6 +2392,7 @@ int main (int argc, char** argv)
     testRouting();
     testRoutingOfflineParity();
     testAutomation();
+    testPluginParamLanes();
     testCompCrossfade();
     testRoutedInsertUpdates();
     testDoubleSumming();

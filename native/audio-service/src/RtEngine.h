@@ -490,6 +490,10 @@ struct Automation
     std::vector<uint8_t> hold;
     std::array<int16_t, kMaxTracks + 1> vol {}, pan {};                        // lane index per node, -1 = none
     std::array<std::array<int16_t, kAutoPositions>, kMaxTracks + 1> mix {};   // lane index per node and insert position
+    // DAW-E7c2: plugin parameter lanes per node and insert position (up to mmph::kMaxParamLanes, more are `ignored`)
+    struct ParamLane { int16_t lane = -1; uint32_t id = 0; };
+    std::array<std::array<std::array<ParamLane, mmph::kMaxParamLanes>, kAutoPositions>, kMaxTracks + 1> prm {};
+    std::array<std::array<uint8_t, kAutoPositions>, kMaxTracks + 1> prmCount {};
     std::unique_ptr<AutoCursor[]> cursor;
     std::atomic<bool> applied { false };
     int applies = 0, ignored = 0;
@@ -667,6 +671,7 @@ public:
         scratchDR.assign (kMaxBlock, 0.0);
         busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0);
         autoMixBuf.assign ((size_t) (kMaxWorkers + 1) * kAutoPositions * kMaxBlock, 0.0f); // DAW-E7c per-sample dry/wet curves
+        autoPrmBuf.assign ((size_t) (kMaxWorkers + 1) * mmph::maxParamsFor (kMaxBlock), mmph::ParamEvt {}); // DAW-E7c2 changes
         chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
         for (auto& s : state) s = SlotState {};
         if (auto f = poolFactory.load (std::memory_order_acquire)) setWorkerHost (f (*this));
@@ -743,6 +748,7 @@ public:
         add (accR.data(), accR.size() * sizeof (double));
         add (busIn.data(), busIn.size() * sizeof (double));
         add (autoMixBuf.data(), autoMixBuf.size() * sizeof (float));
+        add (autoPrmBuf.data(), autoPrmBuf.size() * sizeof (mmph::ParamEvt));
         add (sourceScratch.data(), sourceScratch.size() * sizeof (float));
         add (sourceScratchR.data(), sourceScratchR.size() * sizeof (float));
         add (chains.get(), sizeof (mmdsp::Chain) * ((size_t) kMaxTracks + 1));
@@ -838,7 +844,7 @@ public:
         for (size_t p = 0; p < (size_t) parts; ++p)
         {
             float* f = mcFloat.data() + (size_t) kMaxTracks * 4 * B + p * 3 * B;
-            mcScratch[p] = NodeScratch { f, f + B, f + 2 * B, autoMix ((int) p) };
+            mcScratch[p] = NodeScratch { f, f + B, f + 2 * B, autoMix ((int) p), autoPrm ((int) p) };
         }
         if (memoryHook != nullptr)
         {
@@ -1061,9 +1067,12 @@ private:
     std::vector<double> scratchDL, scratchDR; // DAW-MC2 serial NodeOut terms
 
     // DAW-MC2. Per-thread working buffers of one node render (the audio thread's are the engine's scratch vectors).
-    struct NodeScratch { float* mono = nullptr; float* sl = nullptr; float* sr = nullptr; float* mix = nullptr; }; // mix: kAutoPositions x kMaxBlock (DAW-E7c)
+    // mix: kAutoPositions x kMaxBlock (DAW-E7c); prm: mmph::maxParamsFor (kMaxBlock) parameter changes (DAW-E7c2)
+    struct NodeScratch { float* mono = nullptr; float* sl = nullptr; float* sr = nullptr; float* mix = nullptr; mmph::ParamEvt* prm = nullptr; };
     std::vector<float> autoMixBuf; // DAW-E7c: per participant kAutoPositions x kMaxBlock dry/wet curves (construction only)
     float* autoMix (int participant) { return autoMixBuf.data() + (size_t) participant * kAutoPositions * kMaxBlock; }
+    std::vector<mmph::ParamEvt> autoPrmBuf; // DAW-E7c2: per participant, one insert's changes at a time (construction only)
+    mmph::ParamEvt* autoPrm (int participant) { return autoPrmBuf.data() + (size_t) participant * mmph::maxParamsFor (kMaxBlock); }
     // DAW-E7c automation: the lanes of the current graph and of the outgoing graph of a crossfade (audio thread; control side
     // owns the objects and frees one only when its serial is neither published as current nor as fading).
     Automation* autoCur = nullptr;
@@ -1147,15 +1156,46 @@ private:
     }
     // Built-in chain or hosted plugins present: the node takes the insert path (and is never skipped as silent).
     bool nodeActive (int node) const { return chains[(size_t) node].active() || hasPlugins (node); }
+    // DAW-E7c2: where a node's plugin parameter lanes are evaluated (content sample = pos0 + i - lag) and the participant's
+    // change buffer (mmph::maxParamsFor (kMaxBlock) entries).
+    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; };
     // `mixc[k]` (DAW-E7c): the automated dry/wet of insert k per sample of this block, or nullptr (its atomic mix).
-    void runPlugins (int node, float* l, float* r, int n, const float* const* mixc)
+    // `pc` (DAW-E7c2): parameter lanes, filled per insert just before it runs; nullptr = none.
+    void runPlugins (int node, float* l, float* r, int n, const float* const* mixc, const ParamCtx* pc = nullptr)
     {
         for (int k = 0; k < kMaxPluginSlots; ++k)
             if (auto* p = plugins[(size_t) node][(size_t) k].load (std::memory_order_acquire))
             {
                 float* io[2] = { l, r };
-                p->process (io, n, mixc != nullptr ? mixc[k] : nullptr);
+                const int np = pc != nullptr && k < kAutoPositions ? fillParams (pc->au, node, k, pc->pos0, pc->lag, n, pc->buf) : 0;
+                p->process (io, n, mixc != nullptr ? mixc[k] : nullptr, np > 0 ? pc->buf : nullptr, np);
             }
+    }
+    // DAW-E7c2 (spec section 8): the parameter changes of insert `k` of `node` for this segment, sorted by offset: every lane at
+    // offset 0, then at each 32-sample content grid start where its value changes. The value of content sample s is the lane at
+    // the start of its grid cell (s - floormod (s, 32)), so block boundaries never change it (live = offline). Returns the count.
+    static int fillParams (Automation* au, int node, int k, int64_t pos0, int32_t lag, int n, mmph::ParamEvt* buf)
+    {
+        if (au == nullptr || buf == nullptr) return 0;
+        const int c = au->prmCount[(size_t) node][(size_t) k];
+        if (c == 0) return 0;
+        const auto& ln = au->prm[(size_t) node][(size_t) k];
+        constexpr int64_t G = mmph::kParamGrid;
+        const int64_t s0 = pos0 - lag;
+        auto at = [&] (int j, int64_t g) { return (float) std::clamp (au->value (ln[(size_t) j].lane, g), 0.0, 1.0); };
+        float last[mmph::kMaxParamLanes];
+        int cnt = 0;
+        const int64_t cell0 = s0 - (((s0 % G) + G) % G);
+        for (int j = 0; j < c; ++j) { last[j] = at (j, cell0); buf[cnt++] = { ln[(size_t) j].id, 0u, last[j] }; }
+        for (int64_t g = cell0 + G; g < s0 + n; g += G)
+            for (int j = 0; j < c; ++j)
+            {
+                const float v = at (j, g);
+                if (v == last[j]) continue;
+                last[j] = v;
+                buf[cnt++] = { ln[(size_t) j].id, (uint32_t) (g - s0), v };
+            }
+        return cnt;
     }
     // DAW-E7c: fills `buf` (kAutoPositions x kMaxBlock) with the automated dry/wet of every insert of `node` that has a lane,
     // evaluated at `pos0 + i - lag`; out[k] = nullptr for the others. False when the node has no dry/wet lane.
@@ -1175,7 +1215,7 @@ private:
         return any;
     }
     // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
-    bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr)
+    bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr, const ParamCtx* pc = nullptr)
     {
         if (faulted[(size_t) node].load (std::memory_order_relaxed))
         {
@@ -1183,7 +1223,7 @@ private:
             return ! master;
         }
         chains[(size_t) node].process (l, r, n, rate);
-        runPlugins (node, l, r, n, mixc);
+        runPlugins (node, l, r, n, mixc, pc);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
         nodeFaults.fetch_add (1, std::memory_order_relaxed);
@@ -1584,7 +1624,7 @@ private:
                    bool useInserts = true)
     {
         if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts); addClicks (g, L, R, n, pos0); return; }
-        const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data(), autoMix (0) };
+        const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data(), autoMix (0), autoPrm (0) };
         NodeOut o { scratchTL.data(), scratchTR.data(), scratchPL.data(), scratchPR.data(), scratchDL.data(), scratchDR.data(), 0 };
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
             if (g->tracks[ti].hasInput)
@@ -1840,6 +1880,7 @@ private:
             auto panT = [&] (int i) -> float { return lp < 0 ? tgP : (float) std::clamp (au->value (lp, pos0 + i - tr.autoPre), -1.0, 1.0); };
             const float* mixc[kAutoPositions] {};
             const bool hasMix = sc.mix != nullptr && fillMix (au, tr.slot, pos0, tr.autoPre, n, sc.mix, mixc);
+            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm }; // DAW-E7c2: parameter lanes, same content alignment as dry/wet
             // MX-1b2 input trim: the track's own sources (instrument, MIDI, audio clips) are scaled before pan and the insert chain.
             // A trim of exactly 1 (0 dB, the default) skips this block, so untrimmed graphs stay bit-exact. No allocation, no waiting.
             if (s.trim != 1.0f || tg.trim[tr.slot] != 1.0f)
@@ -1902,7 +1943,7 @@ private:
                         tr2[i] = (float) (((double) tr2[i] + br[i] * sl[i]) * pol);
                     }
                 }
-                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr);
+                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx);
                 // tl/tr2 now hold the pre-fader signal (pre sends read it); the fader writes the post-fader copy.
                 for (int i = 0; i < n; ++i)
                 {
@@ -1955,7 +1996,7 @@ private:
                         tr2[i] += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
                     }
                 }
-                guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr);
+                guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx);
                 for (int i = 0; i < n; ++i)
                 {
                     if (const float tG = gainT (i); s.gain != tG)
@@ -2129,7 +2170,8 @@ private:
             PerfScope perf (*this, kMaxTracks, -1, n); // DAW-E6c
             const float* mixc[kAutoPositions] {};
             const bool hasMix = fillMix (am, kMaxTracks, mpos0, 0, n, autoMix (0), mixc);
-            guardedChain (kMaxTracks, outL, outR, n, true, hasMix ? mixc : nullptr);
+            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0) };
+            guardedChain (kMaxTracks, outL, outR, n, true, hasMix ? mixc : nullptr, &prmCtx);
         }
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
         if (badSamples (outL, outR, n))
@@ -2695,7 +2737,8 @@ private:
     uint32_t nextAutoSerial = 1;
 
     // Lanes by engine node for the slot model `m` (track id -> slot; "@master" = the master node). Lanes the engine cannot play
-    // (unknown track, master pan, plugin parameters until DAW-E7c cp4) are counted in `ignored`. Control thread: allocates.
+    // (unknown track, master pan, more than kMaxParamLanes parameters on one insert) are counted in `ignored`. Control thread:
+    // allocates.
     std::unique_ptr<Automation> resolveAutomation (const AutomationSpec& s, const std::vector<std::pair<std::string, int>>& m)
     {
         auto a = std::make_unique<Automation>();
@@ -2722,6 +2765,17 @@ private:
                 if (l.kind == AutoKind::Volume) target = &a->vol[(size_t) node];
                 else if (l.kind == AutoKind::Pan && node < kMaxTracks) target = &a->pan[(size_t) node];
                 else if (l.kind == AutoKind::PluginMix && l.pos >= 0 && l.pos < kAutoPositions) target = &a->mix[(size_t) node][(size_t) l.pos];
+                else if (l.kind == AutoKind::PluginParam && l.pos >= 0 && l.pos < kAutoPositions)
+                {
+                    // DAW-E7c2: up to kMaxParamLanes parameters per insert; the excess is ignored (counted)
+                    uint8_t& c = a->prmCount[(size_t) node][(size_t) l.pos];
+                    if (c < mmph::kMaxParamLanes)
+                    {
+                        auto& pl = a->prm[(size_t) node][(size_t) l.pos][c++];
+                        pl.id = l.param;
+                        target = &pl.lane;
+                    }
+                }
             }
             if (target == nullptr) { ++a->ignored; continue; }
             *target = (int16_t) a->lanes.size();
