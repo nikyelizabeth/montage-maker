@@ -1,39 +1,32 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E3b cp5 report (cp1 da75e902, cp2a f61d1d78, cp2b+cp4 ea91beec, cp3a 4a80ffab, cp3b 142d8249)
-Done: cp1; cp2a; cp2b (protocol 14: slot -1 = track instrument in pluginSlot*/events, instrument track `plugin: true` in instrumentPrepare/renderOffline; PluginSlots instrument config maxMidi 1024 + link publish/unpublish; latency 1 block); cp4 (render's own instrument host via render link, bypassed -> silent + listed, no slot -> fails, host death -> "plugin failed: <track> slot -1 (no answer)"); pluginSlotService 4/4 (offline sample-exact 1000..30000), pluginInstrumentNative incl. lockstep failure, pluginSlotProtocol/audioProtocolV2/asioDevices pins 14
-cp3a done: slotPlan hostedSlots maps the FIRST instrument-category pluginSlots entry of a track to slot -1 (no project format change; more instruments / master -> not-running notice), planSlot negotiates 'instrument' stereo; relay instrumentTracks(); attachSamplers (live, bounce, stems, render) sends plugin:true for those tracks (SamplerSources.plugin); pluginSlotRelay 6/6
-cp3b done: PluginSlotsDialog Instrument picker (instrument tracks only; replaces the first instrument slot in place, one undo step), Instrument tag + Level slider, not-running texts; hostedSlots: instrument only on type 'instrument' tracks; slotStateText "The track is silent." for instruments; help plugins.md "Instruments on a track"; harness planning/app/checks/daw-e3b-instrument.mjs (npm run harness:instrument)
-cp5 run: harness:instrument 8/14 - UI path passes; the host is refused in-app (launch-failed: sandboxed slots are not staged into a container-readable folder, pre-existing since E3c2) -> follow-up queue/3530ca-DAW-E3d-sandboxed-slot-staging.md finishes the audible check; UIREVIEW queue/3530c1 written; report planning/reports/DAW-E3b-instruments-midi.md (Result partial)
-Next action: none in this task (Status done); continue in 3530ca
-Failing: harness:instrument playback/crash steps (launch-failed, see 3530ca); npm test, test:native, build pass
-Files in progress (uncommitted): none
+Last commit: a2898f55 DAW-E3b cp5 (review commit follows)
+Done: 1, 2, 3 (FAIL: 0 high, 4 medium, 4 low; fix task 3530c1a queued)
+Next action: none; task done.
+Failing: none
+Files in progress (uncommitted): none of mine (pre-existing dirty planning files left untouched)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: DAW-E3b-instruments-midi
+Id: UIREVIEW-DAW-E3b-instruments-midi
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: DAW-E3a2-service-integration-effect-inserts (3530a), DAW-D MIDI routing (1.6.7, delivered: MidiHandoff.h / SourceHost.h)
-Owns: native/audio-service/src/Main.cpp (instrument slot commands only), native/audio-service/src/RtEngine.h (instrument source hook only), native/audio-service/src/SourceHost.h, native/audio-service/src/PluginHandoff.h, native/audio-service/src/PluginHostSupervisor.h, native/audio-service/src/PluginHost.cpp, native/audio-service/test/*, native/audio-service/CMakeLists.txt, src/shared/audioProtocol.ts, src/shared/plugins/*, src/main/audio*.ts (plugin relay only), src/renderer/src/components/music/* (instrument picker only), docs/help/music/plugins.md, test/plugin*.test.ts, test/native/plugin*.test.ts
-Must-not-touch: recording path, built-in instruments' DSP, stable install and its data
-Tests: typecheck; the plugin test files above + a new instrument test; full npm test + npm run test:native + npm run build before the last commit
-Output: da75e902, f61d1d78, ea91beec, 4a80ffab, 142d8249 (+ report commit)
+Size: small
+Depends: DAW-E3b-instruments-midi
+Owns: planning/reports/UIREVIEW-DAW-E3b-instruments-midi.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-DAW-E3b: hosted VST3 instruments on instrument tracks. MIDI events are produced by the service (sequenced data + live input) with sample offsets and written into the handoff block (PluginHandoff.h already carries up to maxMidi <= 1024 events per block, excess dropped and counted; the instrument dry path is silence). The instrument renders into the track like the built-in sources.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Studio mixer strip -> "Plugins on <track>" dialog on an INSTRUMENT track (DAW-E3b): Instrument picker, instrument slot (Instrument tag, Level slider, Remove, bypass button, not-running / could-not-start notes, crash notice + Re-enable).
+Targets: the existing Plugins dialog as reviewed in UIREVIEW-DAW-E3a2 (same component, PluginSlotsDialog) and planning/designs/concept/MixerV2.png for tokens/typography; there is no dedicated board for the instrument picker.
+Evidence: planning/app/shots/daw-e3b-instrument-ready-1366x768.png, daw-e3b-instrument-crash-1366x768.png and planning/reports/DAW-E3b-instruments-midi.md. Note: in-app the sandboxed host does not start yet (follow-up 3530ca), so the shot shows the "could not start (launch-failed). The track is silent." state; review that state as shown. If a needed shot is missing, take it with `npm run harness:instrument` (needs npm run build + build:native).
 
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour (Instrument select vs Insert plugin select); priority tier; unclear labels ("Playing: X (choose to replace)", "Level" vs "Dry/wet", technical reason text like "launch-failed"); Ctrl K / menu access; 1366x768 usability; keyboard/focus; all themes (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast).
 ## Checkpoints
-1. Test-only stub instrument VST3 (never shipped): renders a known waveform per note-on (e.g. constant 0.25 while a note is held), so output is checkable sample-exactly against the MIDI offsets. Done when: it builds and mm-plugin-host-test hosts it (kind "i", no input bus).
-2. Service: instrument slot as a track source (SourceHost), MIDI from the existing routing into HandoffClient::process(io, n, midi, count); one block latency reported for PDC (E6 consumes it). Done when: a native test proves note-on at offset k in block b -> output starts at sample k of block b+1, note-off stops it, MIDI cap counted, host kill -> silence + notice + restart.
-3. Main/renderer (musicStudio): pick a scanned instrument for an instrument track (negotiateBus with category 'instrument'), crash notice, re-enable. Done when: unit tests + the UI reachable; help page updated.
-4. Offline render: lockstep with MIDI; host failure fails the render visibly. Done when: test passes.
-5. In-app check (test instance): stub instrument plays a clip; kill host -> notice. Screenshot. Report, CODEX-LOG line, STATE, Status done; queue the UIREVIEW (3530c1) if UI changed.
-
-## Manager decisions (made by the builder in DAW-E3, keep them)
-- Same handoff, supervisor and crash policy as effects (see 3530a Manager decisions).
-- MidiEvt = { uint32 offset; uint8 data[4] } with data[3] = size 1..3; offsets clamped into the block; sysex not carried (later task if needed).
-- Commit rule: "1.6.11 plugins: DAW-E3b ... (claude-opus)" with Co-Authored-By line.
+1. Read EVERY evidence image yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply (honest UI: no control that does nothing; tokens/typography; help text stays out of the way).
+2. Write planning/reports/UIREVIEW-DAW-E3b-instruments-midi.md: verdict PASS or FAIL, a difference table (element | expected | app | difference | severity) and the UX table.
+3. If any high or medium finding: write ONE fix task `planning/queue/3530c1a-FIX-UIREVIEW-DAW-E3b-instruments-midi.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/PluginSlotsDialog.tsx, src/shared/plugins/slotPlan.ts (texts only), docs/help/music/plugins.md, Depends: UIREVIEW-DAW-E3b-instruments-midi) listing every finding with the done-when (re-shoot + Read the images), and a line that a new review `3530c1b-UIREVIEW-...` must follow it (review-loop cap: at most one fix round). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).

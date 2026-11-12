@@ -1,13 +1,12 @@
-# DAW-E3b: hosted VST3 instruments on instrument tracks
+# UIREVIEW-DAW-E3b-instruments-midi: Instrument picker in "Plugins on <track>"
 
 Agent: claude-opus
-Result: partial (code done; audible in-app check moves to 3530ca)
+Result: done (verdict FAIL: 0 high, 4 medium, 4 low)
 
-Journey: Music Studio hosted instrument. Service + offline render proven by native tests (sample-exact MIDI, one block latency, crash -> silence -> restart, render fails on host death). In-app: scan -> Instrument picker -> Instrument slot works; the host does not start in the app (`launch-failed`) because sandboxed slots are not staged into a container-readable folder (pre-existing since E3c2, affects effects too, HIGH) -> follow-up planning/queue/3530ca-DAW-E3d-sandboxed-slot-staging.md.
+Journey: Music Studio hosted instrument still not audible in-app (launch-failed, 3530ca); no passing stage regressed.
 
-Full report: planning/reports/DAW-E3b-instruments-midi.md
+Mediums: "Playing: X (choose to replace)" while the slot is refused and the track silent; raw "launch-failed" reason in the UI; look-alike Instrument vs "Insert plugin..." selects; only Mirage evidence (all-themes gate) and the crash shot shows no crash (crash/Re-enable state untested).
 
-- Commits: da75e902, f61d1d78, ea91beec, 4a80ffab, 142d8249 + this report commit.
-- Tests: typecheck ok; pluginSlotRelay+pluginSlotProtocol 12/12; npm test 3993 all pass on rerun (first run exit 1, failing test not identified: truncated output); test:native 94/96 0 fail 2 skipped; build + build:native ok.
-- In-app: npm run harness:instrument 8/14 (UI path pass; playback/crash steps fail because of launch-failed). Shot: planning/app/shots/daw-e3b-instrument-ready-1366x768.png.
-- Queued: 3530c1-UIREVIEW-DAW-E3b-instruments-midi.md, 3530ca-DAW-E3d-sandboxed-slot-staging.md.
+Fix task: planning/queue/3530c1a-FIX-UIREVIEW-DAW-E3b-instruments-midi.md (one fix round; review 3530c1b after it).
+
+Full report: planning/reports/UIREVIEW-DAW-E3b-instruments-midi.md
