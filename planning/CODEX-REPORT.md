@@ -1,16 +1,14 @@
-# FIX-UIREVIEW-UX-export-several-versions (3514nbb1a)
+# DAW-MC1 multicore audio graph: design + prototype + benchmark
 
 Agent: claude-opus
 Result: done
 
-Journey status: video export with "Also make" (main + 720p + vertical) passes end to end at 1366x768 and 1440x900 on the GPU (NVENC) and CPU (x264) paths; every file decodes at its own size; nothing regressed.
+Journey status: no journey change; shipping engine untouched (prototype disabled, not linked into the service); nothing regressed.
 
-- Item 1 (medium): the Normal summary line now names the estimate's encoder ("CPU (x264)" / "NVIDIA NVENC on …"), from one source (`est.encoderLabel` → `estimateParts` → `withEstimate`).
-- Item 2 (medium): "Video length" reads "3 videos · 0:03 each · 1920×1080, 1280×720, 608×1080 · 30 fps · …" (`BatchEstimate.dims`, `estimateSizesText`).
-- Item 3 (low): footer and summary say "≈ 3.1 MB for 3 files".
-- Item 5 (low): "Also make" stays greyed out for Part / Each panel, ticks kept, reason in its "i".
-- Tests: exportVersions + exportNormalView 15/15; typecheck clean; build ok; full npm test 3889 tests, 3886 pass, 0 fail, 3 skipped. Harness 32/32 at both sizes, 7 themes shot.
-- Deviation: src/shared/exportGoals.ts (not in Owns) changed: `withEstimate` takes the estimate encoder.
-- Follow-up: planning/queue-hold/3514nbb1b-POLISH-export-versions.md (items 6, 7, long GPU label, disabled-state shot).
+- cp1: docs/spec/2026-11-11-multicore-audio-graph.md (levels, RT worker pool, the one barrier-spin exception, pull summing for determinism, plugin host/AE-1/PDC, fallback, worker setting, ME-2 control layer, 3516 acceptance).
+- cp2: native/audio-service/src/ParallelGraph.h (kEnabledInService = false) + mm-mc-bench. `npm run test:mc` ALL PASS: parallel == serial bit for bit (2 fixtures x 4 block sizes x 0/1/2/3/19 workers), 0 allocations, workers really render nodes.
+- cp3: paced benchmark, heavy 64-track fixture, 0 xruns in all rows; speedup 2.8x at 64 frames (stops at 4 workers), 5.2x at 128, 9.3x at 512 (15 workers). Measured with lanes B/C running (contaminated, indicative). GO for 3516 with conditions (capped auto count, ship dark until a QUIET re-measure, bit-exact tests, barrier-spin review), appended to planning/queue/3516-DAW-MC2-multicore-graph-implementation.md.
+- Tests: typecheck clean; npm test 3895 / 3892 pass / 0 fail / 3 skipped; test:native 88 / 86 pass / 0 fail / 2 skipped; build + build:native ok.
+- Deviation: package.json scripts test:mc / bench:mc (not in Owns; direct exe runs are refused in agent sessions).
 
-Full report: planning/reports/FIX-UIREVIEW-UX-export-several-versions.md
+Full report: planning/reports/DAW-MC1.md

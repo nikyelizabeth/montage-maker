@@ -1,13 +1,14 @@
-﻿## STATE (updated 2026-11-11T19:30 by claude-opus)
-Last commit: (this commit) DAW-MC1 cp1+cp2: multicore design doc + disabled ParallelGraph prototype + mm-mc-bench determinism test
-Done: cp1, cp2
-Next action: cp3 run `npm run bench:mc -- 3` and write planning/reports/DAW-MC1.md with the table and go/no-go for 3516.
-Failing: none (npm run test:mc ALL PASS)
-Files in progress (uncommitted): none of mine (pre-existing dirty paths not mine: native/audio-service/src/Main.cpp line endings, planning/* runner files)
+﻿## STATE (updated 2026-11-11T20:05 by claude-opus)
+Last commit: (this commit) DAW-MC1 cp3: benchmark table + GO for 3516 (after b27c8f82 cp1+cp2)
+Done: cp1, cp2, cp3
+Next action: none - task done; 3516 (DAW-MC2) carries the GO conditions.
+Failing: none
+Files in progress (uncommitted): none of mine
 
 # Task
 
-Status: ready
+Status: done
+Output: b27c8f82 + cp3 report commit
 Model: opus
 Agents: claude-opus
 Id: DAW-MC1
