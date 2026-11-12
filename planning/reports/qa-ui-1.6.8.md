@@ -5,25 +5,25 @@ Result: FAIL (release blocked)
 Checks: 731 | pass 717 | fail 9 | untested 5 | blocking 3
 Mode: full (pr matrix)
 Test window mode: background
-Focus log: 63 events (suppress 0, steal 3, reveal 37)
+Focus log: 64 events (suppress 0, steal 3, reveal 37)
 
 ## Failures and untested
 
 | Severity | Status | Stage | Check | Detail |
 |---|---|---|---|---|
-| high | fail | driver | browser real OS clicks (menus + page pill + account + All bookmarks) | exit 1; rue,       "fileOk": true,       "pageOk": false,       "accountOk": true,       "allBmOk": true,       "parkedProof": true,       "videoOk": true,       "videoPageOk": true,       "videoAccountOk": true,       "comparesOk": true,       "shotsOk": true     }   },   "ok": false }  |
+| high | fail | driver | browser real OS clicks (menus + page pill + account + All bookmarks) | exit 0;  true,       "fileOk": true,       "pageOk": true,       "accountOk": true,       "allBmOk": true,       "parkedProof": true,       "videoOk": true,       "videoPageOk": true,       "videoAccountOk": true,       "comparesOk": true,       "shotsOk": true     }   },   "ok": true }  |
 | high | fail | visual | profile-hc-1920x1080@100 | 4.45% of pixels differ (limit 2%) (region x24-1579 y137-954) |
 | high | fail | visual | profile-hc-1920x1080@150 | 4.31% of pixels differ (limit 2%) (region x36-2369 y204-1426) |
+| medium | fail | visual | music-mirage-1366x768@100 | 0.38% of pixels differ (limit 0.2%) (region x11-243 y88-742) |
 | medium | fail | visual | music-light-1366x768@100 | 0.44% of pixels differ (limit 0.2%) (region x11-243 y88-742) |
 | medium | untested | harness | login (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | live (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | capture (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | image (untested: not present in this build) | no command, window or feature flag exists for it yet |
 | medium | untested | harness | documents (untested: not present in this build) | no command, window or feature flag exists for it yet |
-| medium | fail | visual | music-mirage-1366x768@150 | 0.36% of pixels differ (limit 0.2%) (region x18-365 y131-1114) |
 | medium | fail | visual | profile-mirage-1920x1080@100 | 1.03% of pixels differ (limit 0.2%) (region x24-1579 y624-954) |
 | medium | fail | visual | profile-light-1920x1080@100 | 1.04% of pixels differ (limit 0.2%) (region x24-1579 y137-954) |
-| medium | fail | visual | profile-mirage-1920x1080@150 | 0.86% of pixels differ (limit 0.2%) (region x36-2369 y204-1426) |
+| medium | fail | visual | profile-mirage-1920x1080@150 | 0.86% of pixels differ (limit 0.2%) (region x36-2369 y932-1426) |
 | medium | fail | visual | profile-light-1920x1080@150 | 0.86% of pixels differ (limit 0.2%) (region x36-2369 y204-1426) |
 
 ## All checks
@@ -39,7 +39,7 @@ Focus log: 63 events (suppress 0, steal 3, reveal 37)
 | layout | fixed elements inside viewport video-mirage-1366x768@100 | pass |
 | layout | no clipped toolbar items video-mirage-1366x768@100 | pass |
 | keyboard | controls named + focus ring video-mirage-1366x768@100 | pass |
-| visual | music-mirage-1366x768@100 | pass |
+| visual | music-mirage-1366x768@100 | fail |
 | a11y | axe music-mirage-1366x768@100 | pass |
 | layout | fixed elements inside viewport music-mirage-1366x768@100 | pass |
 | layout | no clipped toolbar items music-mirage-1366x768@100 | pass |
@@ -249,7 +249,7 @@ Focus log: 63 events (suppress 0, steal 3, reveal 37)
 | layout | fixed elements inside viewport video-mirage-1366x768@150 | pass |
 | layout | no clipped toolbar items video-mirage-1366x768@150 | pass |
 | keyboard | controls named + focus ring video-mirage-1366x768@150 | pass |
-| visual | music-mirage-1366x768@150 | fail |
+| visual | music-mirage-1366x768@150 | pass |
 | layout | fixed elements inside viewport music-mirage-1366x768@150 | pass |
 | layout | no clipped toolbar items music-mirage-1366x768@150 | pass |
 | keyboard | controls named + focus ring music-mirage-1366x768@150 | pass |
