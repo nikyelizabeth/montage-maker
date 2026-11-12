@@ -20,6 +20,15 @@ function targetTrack(section: MusicSection): MusicSection['tracks'][number] | nu
   return (id && section.tracks.find((t) => t.id === id)) || null
 }
 
+/** Track whose Plugins dialog "Insert plugin..." opens: the selected track, else the first track that plays sound
+ *  (audio, instrument, MIDI, drum), else the first non-folder track. Exported for tests. */
+export function pluginTarget(section: MusicSection): MusicSection['tracks'][number] | null {
+  return targetTrack(section)
+    ?? section.tracks.find((t) => t.type === 'audio' || t.type === 'instrument' || t.type === 'midi' || t.type === 'drum')
+    ?? section.tracks.find((t) => t.type !== 'folder')
+    ?? null
+}
+
 export function addRoutingTrack(section: MusicSection, type: 'bus' | 'aux'): string | null {
   const name = type === 'bus' ? `Group ${section.tracks.filter((t) => t.type === 'bus').length + 1}` : `Return ${section.tracks.filter((t) => t.type === 'aux').length + 1}`
   return musicCommand({ op: 'addTrack', id: crypto.randomUUID(), name, type })
@@ -45,7 +54,8 @@ export function useTrackCommands(section: MusicSection | null): void {
     },
     'music.addGroupTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'bus') } },
     'music.addReturnTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'aux') } },
-    // DAW-E3a2: opens the selected track's Plugins dialog (shown by its mixer strip; editor window only).
-    'music.insertPlugin': { run: () => { const s = ref.current; const t = s && targetTrack(s); if (t && pluginSlotsAvailable() && !isViewWindow()) setPluginsDialog(t.id) } }
+    // DAW-E3a2: opens the selected track's Plugins dialog (shown by its mixer strip; editor window only). UIREVIEW-DAW-E3a2 M3:
+    // with no selected track it opens the first audio/instrument track's dialog instead of silently doing nothing.
+    'music.insertPlugin': { run: () => { const s = ref.current; const t = s && pluginTarget(s); if (t && pluginSlotsAvailable() && !isViewWindow()) setPluginsDialog(t.id) } }
   }), [])
 }

@@ -1,9 +1,8 @@
-# UIREVIEW-DAW-E3a2: track plugin slot UI review
+# FIX-UIREVIEW-DAW-E3a2: track plugin slot UI shows its real state
 
 Agent: claude-opus
 Result: done
-Verdict: FAIL (0 high, 4 medium, 6 low) -> one fix task planning/queue/3530a1a-FIX-UIREVIEW-DAW-E3a2.md
 
-Journey: Music Studio "effect on a track -> play -> crash -> Re-enable" works in all 7 themes at 1366x768 and 1920x1080 (review script 98/100; the 2 failures are Ctrl K "Insert plugin..." doing nothing without a selected track). Mediums: bypass toggle shows green "Active" on a crashed or not-running slot; Ctrl K command enabled but a no-op; crashed strip chip looks like a user bypass.
+Journey: Music Studio "effect on a track -> play -> crash -> Re-enable" works in all 7 themes at 1366x768 and 1920x1080 (review script 110/110, was 98/100; builder harness:inserts 16/16). Fixed all 4 mediums (crashed / not-running slot toggle no longer shows green Active and cannot turn a crash into a user bypass; Ctrl K "Insert plugin..." opens the first audio/instrument track's plug-ins when none is selected; crashed strip chip has a warning colour, ⚠ mark and its own tooltip) plus lows L2, L3, L4, L6 (L5 resolved). npm test 3963/3966 0 fail 3 skipped, typecheck ok, build ok. Not done (visual polish): L1 chip width/truncation.
 
-Full report: planning/reports/UIREVIEW-DAW-E3a2.md
+Full report: planning/reports/FIX-UIREVIEW-DAW-E3a2.md

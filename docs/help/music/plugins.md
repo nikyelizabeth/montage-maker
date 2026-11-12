@@ -40,21 +40,21 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 
 ## Effects on a track
 
-1. In the mixer, click a track's **insert chips** (the list under the track name). **Plugins on <track>** opens. Ctrl K **Insert plugin...** opens it for the selected track (with the mixer shown).
+1. In the mixer, click a track's **insert chips** (the list under the track name). **Plugins on <track>** opens. Ctrl K **Insert plugin...** opens it for the selected track, or for the first audio or instrument track when none is selected (with the mixer shown).
 2. Choose a scanned effect under **Insert plugin...**. It runs while the song plays; the slot shows the added delay in samples.
-3. On each plug-in: the round button **bypasses** it (the chip in the mixer is crossed out), **Dry/wet** mixes the original sound back in, **Remove** takes it off. Each change is one undo step.
+3. On each plug-in: the round button is green with a tick while the plug-in is working; click it to **bypass** the plug-in (the button turns grey and the chip in the mixer is crossed out). **Dry/wet** mixes the original sound back in, **Remove** takes it off. Each change is one undo step.
 
 ![Plugins on Audio 1: a test effect bypassed after a crash, with Re-enable](images/plugins-slot-crash.png)
 
-- **If a plug-in crashes or stops answering**, the track keeps playing without it: the plug-in is restarted but stays **bypassed** ("Bypassed after a crash") until you press **Re-enable**. A notice names the plug-in and the track (while the song plays it goes to the notification centre, the bell). A plug-in that crashes 3 times within a minute stays off for the session.
+- **If a plug-in crashes or stops answering**, the track keeps playing without it: the plug-in is restarted but stays **bypassed** ("Bypassed after a crash") until you press **Re-enable**. Its round button is grey and cannot be clicked until then, and its mixer chip is crossed out in the warning colour with a ⚠ mark (a plug-in you bypassed yourself has no mark). A notice names the plug-in and the track (while the song plays it goes to the notification centre, the bell). A plug-in that crashes 3 times within a minute stays off for the session.
 - **Export:** a mix or stems export runs each plug-in again, block by block, so the file is not delayed by the plug-in. A plug-in that is bypassed (or crashed and was not re-enabled) is left out and the export report says so ("... was bypassed, so this render does not include it."). If a plug-in stops answering during an export, the export fails with its name and nothing is saved.
 - Plug-ins run in the **sandbox** by default, but most cannot load there yet: the slot then says the plug-in "cannot run in the plugin sandbox yet". Use [Scan as Trusted](#scan-as-trusted) only for plug-ins you trust.
-- Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through). While the song plays, a track with a plug-in sounds slightly late by the delay shown on the slot; exports are not affected.
+- Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through; their slot says "Not running" with a grey button, and the mixer chip's tooltip counts them as not running). While the song plays, a track with a plug-in sounds slightly late by the delay shown on the slot; exports are not affected.
 - The picture comes from a test run with Montage Mirage's own test effect (MirageStubGain).
 
 ## Shortcuts
 
-None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins.
+None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected).
 
 ## Limits and troubleshooting
 

@@ -25,7 +25,7 @@ import { TunerPanel } from './TunerPanel'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
-import { pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, usePluginsDialog } from '../../store/plugins'
+import { chipTitle, pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, usePluginsDialog } from '../../store/plugins'
 import { PluginSlotsDialog } from './PluginSlotsDialog'
 
 /** DAW-E3a2: hosted plugin slots need the editor's plugin bridge (Music Studio; main refuses everything else). */
@@ -413,6 +413,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const pluginsOpen = usePluginsDialog() === track.id // DAW-E3a2 (strip click or the "Insert plugin..." command)
   const setPluginsOpen = (open: boolean): void => setPluginsDialog(open ? track.id : null)
   const runtime = useChainRuntime(track.id)
+  const chipSrc: { type: string; bypass: boolean; crashed?: boolean; idle?: boolean }[] = [...(track.inserts ?? []), ...pluginChips(track.pluginSlots, runtime)]
   const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
   const [pan, setPan, endPan] = useGesture(track.pan, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) })))
   const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v })))
@@ -441,8 +442,10 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           (editor window only: plugin hosting is not reachable from pop-outs). */}
       <ul className="mx-chips" data-testid="mixer-chips" aria-label={`${track.name} inserts`}
         {...(musicPluginsOn && !isViewWindow() ? { role: 'button', tabIndex: 0, title: `Plugins on ${track.name}...`, 'aria-label': `Plugins on ${track.name}`, 'data-plugins': 'true', onClick: () => setPluginsOpen(true), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPluginsOpen(true) } } } : {})}>
-        {stripChips({ inserts: [...(track.inserts ?? []), ...pluginChips(track.pluginSlots, runtime)] }).map((c, i) => c ? (
-          <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}`} data-testid="mixer-chip" title={c.more ? `${c.more} more inserts` : `${c.label}${c.bypass ? ' (bypassed)' : ''}`}>{c.label}</li>
+        {stripChips({ inserts: chipSrc }).map((c, i) => c ? (
+          // UIREVIEW-DAW-E3a2 M4/L6: a crashed plugin gets the warning cue and its own tooltip; "+n" names folded crashed / idle ones.
+          <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}${(c.more ? chipSrc.slice(i).some((x) => x.crashed) : chipSrc[i]?.crashed) ? ' crashed' : ''}`} data-testid="mixer-chip"
+            title={chipTitle(c, c.more ? undefined : chipSrc[i], c.more ? chipSrc.slice(i) : [])}>{c.label}</li>
         ) : (
           <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
         ))}

@@ -7,6 +7,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'
 
+// FIX-UIREVIEW-DAW-E3a2: shots are written as fix-daw-e3a2-* (SHOT_PREFIX overrides); the fix checks below assert M1-M4.
+const PFX = process.env.SHOT_PREFIX ?? 'fix-daw-e3a2'
+const TOGGLES = `return [...document.querySelectorAll('[data-testid="plugin-slot"]')].map((s) => { const b = s.querySelector('[data-testid="plugin-slot-bypass"]'); return { pressed: b?.getAttribute('aria-pressed'), disabled: !!b?.disabled, title: b?.getAttribute('title') || b?.getAttribute('data-tip') || '', w: Math.round(b?.getBoundingClientRect().width ?? 0), lat: !!s.querySelector('.mu-plugslot-lat') } })`
 const repo = process.cwd()
 const stub = path.join(repo, 'native', 'audio-service', 'build', 'mm_host_stub_gain_artefacts', 'Release', 'VST3', 'MirageStubGain.vst3')
 const publicDocs = process.env.PUBLIC ? path.join(process.env.PUBLIC, 'Documents') : os.tmpdir()
@@ -71,7 +74,7 @@ for (const size of ['1366x768', '1920x1080']) {
   const allThemes = async (state, extra) => {
     for (const t of THEMES) {
       await app.ev(look(t))
-      await app.shot(path.join(shotsDir, `uireview-daw-e3a2-${state}-${t.id}-${size}.png`))
+      await app.shot(path.join(shotsDir, `${PFX}-${state}-${t.id}-${size}.png`))
       check(`${size} ${state} ${t.id} measurements`, true, await app.ev(extra ?? MEASURE))
     }
     await app.ev(look(THEMES[0]))
@@ -84,10 +87,10 @@ for (const size of ['1366x768', '1920x1080']) {
     check(`${size} mixer strip`, await poll(`return !!document.querySelector('[data-testid="mixer-strip"]')`, 30))
 
     // Empty strip + empty dialog (before any scan/insert): what a first-time user sees.
-    await app.shot(path.join(shotsDir, `uireview-daw-e3a2-strip-empty-mirage-${size}.png`))
+    await app.shot(path.join(shotsDir, `${PFX}-strip-empty-mirage-${size}.png`))
     check(`${size} chips before insert`, true, await app.ev(CHIPS))
     await app.ev(openSlots)
-    await app.shot(path.join(shotsDir, `uireview-daw-e3a2-dialog-empty-mirage-${size}.png`))
+    await app.shot(path.join(shotsDir, `${PFX}-dialog-empty-mirage-${size}.png`))
     check(`${size} empty dialog measurements`, true, await app.ev(MEASURE))
     await app.ev(closeDlg)
 
@@ -107,7 +110,7 @@ for (const size of ['1366x768', '1920x1080']) {
       const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set; s.call(inp,'insert plugin'); inp.dispatchEvent(new Event('input',{bubbles:true})); await new Promise((r) => setTimeout(r, 400));
       return [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent.trim()).slice(0, 6)`)
     check(`${size} Ctrl K finds Insert plugin`, Array.isArray(cmd) && cmd.some((c) => /insert plugin/i.test(c)), cmd)
-    await app.shot(path.join(shotsDir, `uireview-daw-e3a2-ctrlk-mirage-${size}.png`))
+    await app.shot(path.join(shotsDir, `${PFX}-ctrlk-mirage-${size}.png`))
     // Run it: it should open the Plugins dialog of the selected/first track.
     await app.ev(`const o = [...document.querySelectorAll('[role="option"]')].find((x) => /insert plugin/i.test(x.textContent)); o?.click(); await new Promise((r) => setTimeout(r, 700)); return !!o`)
     const viaCmd = await app.ev(`const d = document.querySelector('[data-testid="plugin-slots"]'); return d ? d.getAttribute('aria-label') : null`)
@@ -127,17 +130,25 @@ for (const size of ['1366x768', '1920x1080']) {
     const killed = await app.ev(`const s = document.querySelector('[data-testid="plugin-slot"]'); return await window.api.plugins.testKillSlot(s.getAttribute('data-chain'), s.getAttribute('data-slot-id'))`, 15000)
     check(`${size} killed`, killed?.ok === true, killed)
     check(`${size} crashed shown`, await poll(`return !!document.querySelector('[data-testid="plugin-slot-crashed"]')`, 100))
+    const tCrash = await app.ev(TOGGLES)
+    check(`${size} M1 crashed toggle not active, no latency`, tCrash?.[0]?.pressed === 'false' && tCrash[0].disabled && /crash/.test(tCrash[0].title) && !tCrash[0].lat, tCrash)
+    check(`${size} L4 crash line is the shared Notice`, await app.ev(`return !!document.querySelector('[data-testid="plugin-slot-crashed"] .ui-notice.ui-tone-warn')`))
     await allThemes('crashed')
     await app.ev(closeDlg)
+    const chipCrash = await app.ev(`const c = document.querySelector('[data-testid="mixer-strip"] [data-testid="mixer-chip"].crashed'); return c ? c.title : null`)
+    check(`${size} M4 crashed chip cue + title`, /bypassed after a crash/.test(chipCrash ?? ''), chipCrash)
     await allThemes('strip-crashed', CHIPS)
 
     // Re-enable, then a user bypass (to compare with the crash look).
     await app.ev(openSlots)
     await app.ev(`document.querySelector('[data-testid="plugin-slot-reenable"]').click();return true`)
     await poll(`return !document.querySelector('[data-testid="plugin-slot-crashed"]')`, 50)
+    const tOn = await app.ev(TOGGLES)
     await app.ev(`document.querySelector('[data-testid="plugin-slot-bypass"]').click(); await new Promise((r) => setTimeout(r, 500)); return true`)
-    await app.shot(path.join(shotsDir, `uireview-daw-e3a2-userbypass-mirage-${size}.png`))
+    await app.shot(path.join(shotsDir, `${PFX}-userbypass-mirage-${size}.png`))
     check(`${size} user bypass measurements`, true, await app.ev(MEASURE))
+    const tOff = await app.ev(TOGGLES)
+    check(`${size} L2 toggle same width on/off`, tOn?.[0]?.pressed === 'true' && tOff?.[0]?.pressed === 'false' && !tOff[0].disabled && tOn[0].w === tOff[0].w, { on: tOn?.[0], off: tOff?.[0] })
     await app.ev(`document.querySelector('[data-testid="plugin-slot-bypass"]').click(); await new Promise((r) => setTimeout(r, 500)); return true`)
 
     // Overflow: 5 slots -> the fifth carries the "Not running" note.
@@ -146,15 +157,18 @@ for (const size of ['1366x768', '1920x1080']) {
     check(`${size} overflow note`, !!notes, notes)
     await wait(1500)
     await app.ev(`document.querySelector('[data-testid="plugin-slots"]').closest('[role="dialog"]')?.querySelector('[data-testid="plugin-slot"]:last-of-type')?.scrollIntoView(); return true`)
+    const tOver = await app.ev(TOGGLES)
+    check(`${size} M2 not-running toggle not active`, tOver?.length === 5 && tOver[4].pressed === 'false' && tOver[4].disabled && /Not running/.test(tOver[4].title) && tOver.slice(0, 4).every((t) => t.pressed === 'true'), tOver)
     await allThemes('overflow')
     await app.ev(closeDlg)
-    await app.shot(path.join(shotsDir, `uireview-daw-e3a2-strip-overflow-mirage-${size}.png`))
-    check(`${size} chips with 5 slots`, true, await app.ev(CHIPS))
+    await app.shot(path.join(shotsDir, `${PFX}-strip-overflow-mirage-${size}.png`))
+    const chips5 = await app.ev(CHIPS)
+    check(`${size} L6 chips with 5 slots name the idle one`, Array.isArray(chips5) && chips5.some((c) => /1 not running/.test(c.title ?? '')), chips5)
     await app.ev(`document.querySelector('[data-testid="transport-play"]').click(); return true`)
     check(`${size} app responsive`, (await app.ev('return 1 + 1')) === 2)
   } catch (error) {
     check(`${size} harness completed`, false, { error: String(error) })
-    await app.shot(path.join(shotsDir, `uireview-daw-e3a2-failure-${size}.png`)).catch(() => {})
+    await app.shot(path.join(shotsDir, `${PFX}-failure-${size}.png`)).catch(() => {})
   } finally {
     await app.stop()
     await wait(1000)

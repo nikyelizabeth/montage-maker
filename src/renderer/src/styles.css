@@ -878,6 +878,9 @@ h3:first-child {
 .mx-chip { box-sizing: border-box; height: 16px; line-height: 16px; padding: 0 5px; border-radius: 3px; font-size: var(--font-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); background: color-mix(in srgb, var(--strip-color, var(--border)) 22%, var(--panel)); }
 .mx-chip.off { color: var(--muted); text-decoration: line-through; }
 .mx-chip-none { background: none; color: var(--muted); }
+/* UIREVIEW-DAW-E3a2 M4: a plugin bypassed after a crash is not a user bypass: warning colour + marker (non-colour cue). */
+.mx-chip.crashed { color: var(--warn); box-shadow: inset 2px 0 0 var(--warn); }
+.mx-chip.crashed::before { content: '\26A0'; margin-right: 2px; text-decoration: none; display: inline-block; }
 /* DAW-E3a2 hosted plugin slots: the chip list opens the track's Plugins dialog */
 .mx-chips[data-plugins] { cursor: pointer; border-radius: 3px; }
 .mx-chips[data-plugins]:hover .mx-chip { background: color-mix(in srgb, var(--strip-color, var(--border)) 34%, var(--panel)); }
@@ -890,7 +893,9 @@ h3:first-child {
 .mu-plugslot-head { display: flex; align-items: center; gap: 6px; }
 .mu-plugslot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .mu-plugslot-lat { color: var(--muted); font-size: var(--font-xs); }
-.mu-plugslot-crash { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--warn); font-size: var(--font-sm); }
+.mu-plugslot-crash .ui-notice-text { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1; }
+/* L2: the on/off toggle keeps one width whether or not the tick is shown. */
+.mu-plugslot-power { min-width: 50px; justify-content: center; }
 /* Meter column: the clip latch is a thin bar, the numeric peak/max readouts stay for assistive tech and the meter title but not as clutter */
 .mixer .mx-meters .mx-clip { height: 5px; padding: 0; font-size: 0; border-radius: 2px; background: var(--border); border-color: transparent; width: 100%; }
 .mixer .mx-meters .mx-clip.on { background: var(--danger); }

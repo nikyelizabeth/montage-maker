@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { PluginListResult, TrustedScanReply } from '../../../shared/plugins/scan'
+import { MAX_HOSTED_SLOTS } from '../../../shared/plugins/pluginSlotProtocol'
 import { pushToastNotification } from './notifications'
 import { getState as getProjectState } from './project'
 
@@ -102,21 +103,40 @@ export function usePluginsDialog(): string | null {
   return useSyncExternalStore((l) => { dialogListeners.add(l); return () => dialogListeners.delete(l) }, () => dialogChain)
 }
 
+/** One plugin chip: `crashed` = force-bypassed after a crash (not by the user); `idle` = beyond the hosted slots, not running. */
+export interface PluginChip { type: string; bypass: boolean; crashed: boolean; idle: boolean }
+
 /**
  * Chip entries of a chain's plugin slots for the mixer chip list (same shape as built-in inserts: `type` is the label,
- * which the chip shows as-is). A slot bypassed by the user or after a crash shows as off.
+ * which the chip shows as-is). A slot bypassed by the user, after a crash or not running shows as off; `crashed` / `idle`
+ * tell those apart from a user bypass (UIREVIEW-DAW-E3a2 M4/L6). Slots count toward the hosted limit in chain order,
+ * bypassed ones included (same rule as slotPlan.hostedSlots and the Plugins dialog).
  */
-export function pluginChips(raw: unknown, runtime: Map<string, SlotRuntime>): { type: string; bypass: boolean }[] {
+export function pluginChips(raw: unknown, runtime: Map<string, SlotRuntime>, maxHosted = MAX_HOSTED_SLOTS): PluginChip[] {
   if (!Array.isArray(raw)) return []
-  const out: { type: string; bypass: boolean }[] = []
+  const out: PluginChip[] = []
+  let hosted = 0
   for (const x of raw) {
     if (typeof x !== 'object' || x === null) continue
     const s = x as { id?: unknown; bypass?: unknown; plugin?: { name?: unknown } }
     const name = typeof s.plugin?.name === 'string' ? s.plugin.name : 'Plugin'
-    const forced = typeof s.id === 'string' && runtime.get(s.id)?.forcedBypass === true
-    out.push({ type: name, bypass: s.bypass === true || forced })
+    const user = s.bypass === true
+    const crashed = !user && typeof s.id === 'string' && runtime.get(s.id)?.forcedBypass === true
+    const idle = typeof s.id === 'string' && hosted++ >= maxHosted
+    out.push({ type: name, bypass: user || crashed || idle, crashed, idle })
   }
   return out
+}
+
+/** Tooltip of a mixer chip; `folded` = the chips hidden behind a "+n" chip (crashed / not running ones are named). */
+export function chipTitle(c: { label: string; bypass: boolean; more?: number }, chip?: Partial<PluginChip>, folded: readonly Partial<PluginChip>[] = []): string {
+  if (c.more) {
+    const crashed = folded.filter((f) => f.crashed).length, idle = folded.filter((f) => f.idle).length
+    return [`${c.more} more inserts`, crashed ? `${crashed} bypassed after a crash` : '', idle ? `${idle} not running` : ''].filter(Boolean).join(', ')
+  }
+  if (chip?.crashed) return `${c.label}: bypassed after a crash`
+  if (chip?.idle) return `${c.label}: not running (up to ${MAX_HOSTED_SLOTS} plugins per track)`
+  return `${c.label}${c.bypass ? ' (bypassed)' : ''}`
 }
 
 /** Runtime state of every slot of one chain (track id or "@master"). */

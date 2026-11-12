@@ -48,19 +48,28 @@ export function PluginSlotsDialog({ chain, name, raw, onClose }: { chain: string
             const rt = runtime.get(s.id)
             const over = hosted++ >= MAX_HOSTED_SLOTS
             const crashed = rt?.forcedBypass === true && !s.bypass
+            // UIREVIEW-DAW-E3a2 M1/M2: the toggle shows what the engine does. A crashed or not-running slot is not processing:
+            // shown off, and (unless the user bypassed it) not clickable, so a click cannot turn a crash into a user bypass.
+            const idle = over && !s.bypass
+            const processing = !s.bypass && !crashed && !over
+            const tip = crashed ? 'Bypassed after a crash: use Re-enable' : idle ? `Not running: up to ${MAX_HOSTED_SLOTS} plugins per track` : s.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'
             return (
-              <li key={s.id} className={`mu-plugslot${s.bypass || crashed ? ' bypassed' : ''}`} data-testid="plugin-slot" data-state={rt?.state ?? 'none'} data-chain={chain} data-slot-id={s.id}>
+              <li key={s.id} className={`mu-plugslot${!processing ? ' bypassed' : ''}`} data-testid="plugin-slot" data-state={rt?.state ?? 'none'} data-chain={chain} data-slot-id={s.id}>
                 <div className="mu-plugslot-head">
-                  <Button selected={!s.bypass} tone="ok" aria-label={`${s.bypass ? 'Enable' : 'Bypass'} ${s.plugin.name} on ${name}`} title={s.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="plugin-slot-bypass" onClick={() => change(s.id, { bypass: !s.bypass }, s.bypass ? 'Enable plugin' : 'Bypass plugin')}>●</Button>
+                  <Button className="mu-plugslot-power" selected={processing} tone="ok" disabled={crashed || idle}
+                    aria-label={crashed || idle ? `${s.plugin.name} on ${name}: ${tip}` : `${s.bypass ? 'Enable' : 'Bypass'} ${s.plugin.name} on ${name}`} title={tip}
+                    data-testid="plugin-slot-bypass" onClick={() => change(s.id, { bypass: !s.bypass }, s.bypass ? 'Enable plugin' : 'Bypass plugin')}>●</Button>
                   <span className="mu-plugslot-name" title={`${s.plugin.name}${s.plugin.vendor ? ` (${s.plugin.vendor})` : ''}`}>{s.plugin.name}</span>
-                  {rt && rt.latency > 0 ? <span className="mu-plugslot-lat" title="Added latency (samples)">{rt.latency} smp</span> : null}
+                  {processing && rt && rt.latency > 0 ? <span className="mu-plugslot-lat" title="Added latency (samples)">{rt.latency} smp</span> : null}
                   <Button aria-label={`Remove ${s.plugin.name}`} data-testid="plugin-slot-remove" onClick={() => send(list.filter((x) => (x as PluginSlot)?.id !== s.id), `Remove ${s.plugin.name}`)}>Remove</Button>
                 </div>
                 <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change plugin dry/wet')} />
                 {crashed ? (
-                  <div className="mu-plugslot-crash" role="status" data-testid="plugin-slot-crashed">
-                    <span>Bypassed after a crash</span>
-                    <Button data-testid="plugin-slot-reenable" onClick={() => void pluginService.reenableSlot(chain, s.id)}>Re-enable</Button>
+                  <div className="mu-plugslot-crash" data-testid="plugin-slot-crashed">
+                    <Notice tone="warn">
+                      <span>Bypassed after a crash</span>
+                      <Button data-testid="plugin-slot-reenable" onClick={() => void pluginService.reenableSlot(chain, s.id)}>Re-enable</Button>
+                    </Notice>
                   </div>
                 ) : null}
                 {over ? <p className="mu-plugslot-note">Not running: up to {MAX_HOSTED_SLOTS} hosted plugins per track for now.</p> : rt?.message && !crashed ? <p className="mu-plugslot-note" role="status">{rt.message}</p> : null}
