@@ -6,7 +6,7 @@
 import { getStandardLayout } from '../music/channelLayout'
 import { containerNameFor, loadDecision, type ProjectPluginPolicy, type SandboxSubject } from '../sandbox/policy'
 import { negotiateBus } from './busNegotiation'
-import { readChain, slotView, type PluginRef } from './pluginState'
+import { readChain, slotView, type PluginRef, type PluginStateBlob } from './pluginState'
 import { INSTRUMENT_SLOT, MASTER_CHAIN, MAX_HOSTED_SLOTS, validPluginPath } from './pluginSlotProtocol'
 import type { PluginDescription, ScanCache, ScanCacheEntry } from './scan'
 
@@ -18,6 +18,15 @@ export interface HostedSlot {
   plugin: PluginRef
   bypass: boolean
   mix: number
+  /** DAW-E4a: the saved state to hand to the host (slotView restoreState); decoded only when it is sent. */
+  restore: PluginStateBlob | null
+  /**
+   * DAW-E4a: never replace the saved blob from the running plugin on save (a state from another version/platform that
+   * is kept but not applied: the plugin runs with defaults, so its state must not overwrite the kept one).
+   */
+  keepBlob: boolean
+  /** Installed plugin version (recorded in a blob made from this slot's state). */
+  pluginVersion: string
 }
 
 /** A project slot that does not run in the service, with the reason shown on it (overflow beyond the 4 hosted slots). */
@@ -55,17 +64,25 @@ export function hostedSlots(section: SectionLike, installed: readonly PluginDesc
     let n = 0
     let instrument = false
     for (const r of c.slots) {
-      if (r.status !== 'ok' || slotView(r, installed).engine !== 'host') continue
+      if (r.status !== 'ok') continue
+      const view = slotView(r, installed)
+      if (view.engine !== 'host') continue
       const mix = Number.isFinite(r.slot.mix) ? Math.min(1, Math.max(0, r.slot.mix)) : 1
+      const found = installed.find((p) => p.uid === r.slot.plugin.uid && p.category === r.slot.plugin.category)
+      const state = {
+        restore: view.restoreState && r.slot.state ? r.slot.state : null,
+        keepBlob: view.status === 'version-differs',
+        pluginVersion: found?.version ?? r.slot.plugin.version,
+      }
       if (r.slot.plugin.category === 'instrument') {
         if (!midi) { skipped.push({ chain, slotId: r.slot.id, message: MASTER_INSTRUMENT_NOTICE }); continue }
         if (instrument) { skipped.push({ chain, slotId: r.slot.id, message: ONE_INSTRUMENT_NOTICE }); continue }
         instrument = true
-        slots.push({ chain, slot: INSTRUMENT_SLOT, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix })
+        slots.push({ chain, slot: INSTRUMENT_SLOT, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix, ...state })
         continue
       }
       if (n >= MAX_HOSTED_SLOTS) { skipped.push({ chain, slotId: r.slot.id, message: HOSTED_LIMIT_NOTICE }); continue }
-      slots.push({ chain, slot: n++, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix })
+      slots.push({ chain, slot: n++, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix, ...state })
     }
   }
   return { slots, skipped }

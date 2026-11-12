@@ -352,6 +352,30 @@ export function setApplyAnyway(slot: PluginSlot, on: boolean): PluginSlot {
 }
 
 /**
+ * DAW-E4a save refresh: the chain's slot list with fresh blobs from the running plugins (`fresh`: slot id -> bytes +
+ * installed version). Only readable slots named in `fresh` change; a slot whose stored blob already has the same bytes
+ * (CRC + size) is left as is; corrupt/newer entries and unknown keys are kept byte for byte. Returns null when nothing
+ * changed (no command needed). A state over the cap is skipped (the old blob is kept).
+ */
+export function refreshChainStates(raw: unknown, fresh: ReadonlyMap<string, { bytes: Uint8Array; pluginVersion: string }>, platform = PLATFORM_DEFAULT): unknown[] | null {
+  const c = readChain(raw)
+  if (c.status !== 'ok' || !Array.isArray(raw)) return null
+  let changed = false
+  const next = raw.map((x, i) => {
+    const r = c.slots[i]
+    if (!r || r.status !== 'ok') return x
+    const f = fresh.get(r.slot.id)
+    if (!f || f.bytes.length > PLUGIN_STATE_CAPS.stateBytes) return x
+    const sum = crc32(f.bytes)
+    const old = r.slot.state
+    if (old && old.crc32 === sum && old.bytes === f.bytes.length && old.pluginVersion === f.pluginVersion && old.platform === platform) return x
+    changed = true
+    return withState(r.slot, makeBlob(f.bytes, f.pluginVersion, platform))
+  })
+  return changed ? next : null
+}
+
+/**
  * Checks a new chain against the stored one: every entry must be a valid slot, or an UNCHANGED copy of a stored
  * entry that is corrupt/newer (those are carried byte for byte, never edited). Ids are unique; cap applies.
  */

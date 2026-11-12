@@ -6,6 +6,8 @@
  * Electron-free; works with any AudioService. One instance per playback session (the main window's music session).
  */
 import { INSTRUMENT_SLOT, validatePluginSlotEvent, type PluginSlotState } from '../shared/plugins/pluginSlotProtocol'
+import { STATE_NOT_RESTORED_NOTICE, decodeBase64 } from '../shared/plugins/pluginState'
+import { StateAssembler, stateChunks, validatePluginStateEvent, type PluginStateEvent } from '../shared/plugins/pluginStateProtocol'
 import { hostedSlots, installedPlugins, planSlot, slotStateText, type HostedSlot, type SlotPlanContext } from '../shared/plugins/slotPlan'
 import type { ScanCache } from '../shared/plugins/scan'
 import type { AudioService } from './audioService'
@@ -25,6 +27,11 @@ export interface PluginSlotNotice {
   latency: number
   /** True only for the event that reports a crash (the renderer shows one toast for it). */
   crashed: boolean
+  /**
+   * DAW-E4a: this notice is about the slot's saved settings (restore failed / could not be saved / restored again), not its
+   * running state: the renderer shows `message` as the slot's settings notice (null clears it) and keeps the slot state.
+   */
+  stateNotice?: boolean
 }
 
 export interface RelayDeps {
@@ -94,7 +101,23 @@ const STAGE_TEXT: Record<string, string> = {
   'no-stager': 'The plugin sandbox is not available in this build.',
 }
 
-interface Running { slotId: string; uid: string; name: string; trusted: boolean; bypass: boolean; mix: number; epoch: number; stage: string | null }
+interface Running {
+  slotId: string; uid: string; name: string; trusted: boolean; bypass: boolean; mix: number; epoch: number; stage: string | null
+  /** DAW-E4a: CRC of the state the service holds for this slot (sent or read back); null = plugin defaults. */
+  stateCrc: string | null
+  keepBlob: boolean
+  pluginVersion: string
+}
+
+/** DAW-E4a: one slot's state read from the running plugin for a save (bytes are opaque; main never parses them). */
+export type CapturedState =
+  | { chain: string; slotId: string; ok: true; bytes: Uint8Array; pluginVersion: string }
+  | { chain: string; slotId: string; ok: false; message: string }
+
+/** Save-time read of one slot: event wait + pull, bounded. */
+export const STATE_CAPTURE_TIMEOUT_MS = 15000
+export const STATE_SAVE_FAILED = (name: string): string => `${name}: its current settings could not be read, so the settings saved before are kept.`
+export const STATE_TOO_LARGE = (name: string): string => `${name}: its settings are larger than 16 MB and were not saved; the settings saved before are kept.`
 
 interface SectionLike { tracks?: unknown; master?: unknown }
 
@@ -115,8 +138,18 @@ export class PluginSlotRelay {
       this.running.clear()
       if (this.last) void this.sync(this.last)
     })
-    deps.service.addEventListener((e) => { if (e.name === 'pluginSlot') this.onEvent(e.data) })
+    deps.service.addEventListener((e) => {
+      if (e.name === 'pluginSlot') this.onEvent(e.data)
+      else if (e.name === 'pluginState') this.onStateEvent(e.data)
+    })
   }
+
+  /**
+   * DAW-E4a "do not refresh on save" (review): slots whose saved state is not what the plugin runs with (restore refused or
+   * timed out). Keyed by chain + slot id, so it survives host restarts; cleared by a successful apply or when the slot goes.
+   */
+  private readonly noRefresh = new Set<string>()
+  private readonly getWaiters = new Map<string, (e: PluginStateEvent) => void>()
 
   /** Plugin name of a slot the service runs (export report and render failure text, cp4); null when not running. */
   nameOf(chain: string, slot: number): string | null {
@@ -170,6 +203,7 @@ export class PluginSlotRelay {
     }
     for (const s of wanted.skipped) this.deps.emit({ chain: s.chain, slotId: s.slotId, pluginName: '', state: 'not-running', message: s.message, forcedBypass: false, latency: 0, crashed: false })
     if (!host) return
+    for (const k of [...this.noRefresh]) if (![...want.values()].some((w) => refreshKey(w.chain, w.slotId) === k)) this.noRefresh.delete(k)
     for (const [k, w] of want) {
       const r = this.running.get(k)
       if (r) {
@@ -177,6 +211,10 @@ export class PluginSlotRelay {
           const reply = await this.deps.service.request({ type: 'pluginSlotSet', track: w.chain, slot: w.slot, bypass: w.bypass, mix: w.mix })
           if (reply.ok) { r.bypass = w.bypass; r.mix = w.mix }
         }
+        r.keepBlob = w.keepBlob
+        r.pluginVersion = w.pluginVersion
+        // DAW-E4a: a saved state the service does not hold yet ("Apply saved settings", undo of a state change)
+        if (w.restore && w.restore.crc32 !== r.stateCrc) await this.sendState(w, r)
         continue
       }
       const plan = planSlot(w.plugin, host.cache, host.ctx)
@@ -203,9 +241,95 @@ export class PluginSlotRelay {
         continue
       }
       const epoch = typeof reply.result['epoch'] === 'number' ? reply.result['epoch'] : 0
-      this.running.set(k, { slotId: w.slotId, uid: w.plugin.uid, name: w.plugin.name, trusted: launch.trusted, bypass: w.bypass, mix: w.mix, epoch, stage })
+      const run: Running = { slotId: w.slotId, uid: w.plugin.uid, name: w.plugin.name, trusted: launch.trusted, bypass: w.bypass, mix: w.mix, epoch, stage, stateCrc: null, keepBlob: w.keepBlob, pluginVersion: w.pluginVersion }
+      this.running.set(k, run)
       if (plan.notice) this.deps.emit({ chain: w.chain, slotId: w.slotId, pluginName: w.plugin.name, state: 'starting', message: plan.notice, forcedBypass: false, latency: 0, crashed: false })
+      // DAW-E4a: the saved state goes to the service right away; it is applied before the plugin's first audible block.
+      if (w.restore) await this.sendState(w, run)
     }
+  }
+
+  /** DAW-E4a: moves a slot's saved state to the service (put chunks + apply). The outcome arrives as a `pluginState` event. */
+  private async sendState(w: HostedSlot, r: Running): Promise<void> {
+    const blob = w.restore
+    if (!blob) return
+    let bytes: Uint8Array
+    try { bytes = decodeBase64(blob.data) } catch { this.notRestored(w.chain, r); return }
+    if (bytes.length === 0) { r.stateCrc = blob.crc32; return }
+    const { puts, apply } = stateChunks(bytes)
+    for (const p of puts) {
+      const reply = await this.deps.service.request({ type: 'pluginStatePut', track: w.chain, slot: w.slot, epoch: r.epoch, ...p })
+      if (!reply.ok) { this.notRestored(w.chain, r); return }
+    }
+    const reply = await this.deps.service.request({ type: 'pluginStateApply', track: w.chain, slot: w.slot, epoch: r.epoch, ...apply })
+    if (!reply.ok) { this.notRestored(w.chain, r); return }
+    r.stateCrc = apply.crc32
+  }
+
+  private notRestored(chain: string, r: Running): void {
+    this.noRefresh.add(refreshKey(chain, r.slotId))
+    this.deps.emit({ chain, slotId: r.slotId, pluginName: r.name, state: 'ready', message: `${r.name}: ${STATE_NOT_RESTORED_NOTICE}`, forcedBypass: false, latency: 0, crashed: false, stateNotice: true })
+  }
+
+  private onStateEvent(data: unknown): void {
+    const v = validatePluginStateEvent(data)
+    if (!v.ok) return
+    const e = v.value
+    const k = keyOf(e.track, e.slot)
+    const r = this.running.get(k)
+    if (!r || e.epoch !== r.epoch) return
+    if (e.op === 'get') { this.getWaiters.get(k)?.(e); return }
+    if (e.result === 'applied') {
+      if (this.noRefresh.delete(refreshKey(e.track, r.slotId))) this.deps.emit({ chain: e.track, slotId: r.slotId, pluginName: r.name, state: 'ready', message: null, forcedBypass: false, latency: 0, crashed: false, stateNotice: true })
+      return
+    }
+    this.notRestored(e.track, r)
+  }
+
+  /**
+   * DAW-E4a save refresh: reads the current state of every running slot whose saved state may be replaced (not a kept
+   * version-differs blob, not a slot whose restore failed). One slot after the other; a slot that fails keeps its old blob
+   * (the caller does not touch it) and gets a notice. Main never parses the bytes.
+   */
+  captureStates(): Promise<CapturedState[]> {
+    const run = this.chain.then(() => this.doCapture())
+    this.chain = run.catch(() => undefined)
+    return run
+  }
+
+  private async doCapture(): Promise<CapturedState[]> {
+    const out: CapturedState[] = []
+    for (const [k, r] of [...this.running]) {
+      const [chain, slot] = splitKey(k)
+      if (r.keepBlob || this.noRefresh.has(refreshKey(chain, r.slotId))) continue
+      const fail = (message: string): void => {
+        out.push({ chain, slotId: r.slotId, ok: false, message })
+        this.deps.emit({ chain, slotId: r.slotId, pluginName: r.name, state: 'ready', message, forcedBypass: false, latency: 0, crashed: false, stateNotice: true })
+      }
+      const ev = await new Promise<PluginStateEvent | null>((resolve) => {
+        const timer = setTimeout(() => { this.getWaiters.delete(k); resolve(null) }, STATE_CAPTURE_TIMEOUT_MS)
+        this.getWaiters.set(k, (e) => { clearTimeout(timer); this.getWaiters.delete(k); resolve(e) })
+        void this.deps.service.request({ type: 'pluginStateGet', track: chain, slot, epoch: r.epoch }).then((reply) => {
+          if (!reply.ok) { clearTimeout(timer); this.getWaiters.delete(k); resolve(null) }
+        })
+      })
+      if (!ev || ev.result !== 'ready' || ev.bytes === undefined || ev.crc32 === undefined) {
+        fail(ev?.result === 'too-large' ? STATE_TOO_LARGE(r.name) : STATE_SAVE_FAILED(r.name))
+        continue
+      }
+      const asm = new StateAssembler(ev.bytes, ev.crc32)
+      let problem: string | null = null
+      while (!asm.done && problem === null) {
+        const p = await this.deps.service.request({ type: 'pluginStatePull', track: chain, slot, epoch: r.epoch, offset: asm.nextOffset })
+        problem = p.ok ? asm.add(p.result) : p.error
+      }
+      await this.deps.service.request({ type: 'pluginStateRelease', track: chain, slot, epoch: r.epoch })
+      const bytes = problem === null ? asm.finish() : null
+      if (!bytes) { fail(STATE_SAVE_FAILED(r.name)); continue }
+      r.stateCrc = ev.crc32
+      out.push({ chain, slotId: r.slotId, ok: true, bytes, pluginVersion: r.pluginVersion })
+    }
+    return out
   }
 
   /**
@@ -256,6 +380,7 @@ export class PluginSlotRelay {
 const UNKNOWN_OUTCOME = new Set(['timeout', 'engine stopped', 'write failed'])
 
 const keyOf = (chain: string, slot: number): string => `${chain}#${slot}`
+const refreshKey = (chain: string, slotId: string): string => `${chain}|${slotId}`
 function splitKey(k: string): [string, number] {
   const i = k.lastIndexOf('#')
   return [k.slice(0, i), Number(k.slice(i + 1))]
