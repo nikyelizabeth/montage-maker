@@ -114,3 +114,4 @@
 2026-11-12 | PQ5-linux-first-ci-run | Agent: Claude | 134c91fe | partial | cp3a+3b done; Linux/WSL cps and Linux ffmpeg build moved to queue/3553b-PQ5-linux-ffmpeg-build-and-first-run
 2026-11-12 | PQ5-linux-ffmpeg-build-and-first-run | Agent: Claude | ca3df6f9 | partial | cp1 flags+script+test done; wsl refused, Linux build/run cps not executed
 2026-11-12 | PQ5-linux-ffmpeg-build-and-first-run | Agent: Claude | ca3df6f9 | blocked | 2nd session: `wsl -l -v` refused again (don't-ask mode); no new work possible, needs Linux/WSL or the dispatch workflow (owner enables Actions)
+2026-11-12 | FIX-UX-in-app-help-review | Agent: claude-opus | see git log | done | Help search under tabs on every tab, compact Show-me callout (Back/Next + X, one-sentence steps), offline footer, boxed keycaps; npm test 4036/0 fail, harness 16/16 + 8/8

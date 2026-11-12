@@ -115,6 +115,7 @@ export function TutorialPanel({
     if (query.trim()) return found
     return [...found.filter((t) => t.view === view), ...found.filter((t) => t.view !== view)]
   }, [query, view])
+  const searching = query.trim().length > 0
 
   useEffect(() => {
     setTopic(initialTopic)
@@ -172,8 +173,52 @@ export function TutorialPanel({
           </Button>
         ))}
       </div>
+      {/* NotifyHelpV1: one search under the tabs on every tab; typing shows matching guides. */}
+      <label className="field tutorial-search help-search">
+        <span className="sr-only">Ask or search help</span>
+        <input
+          ref={search}
+          type="search"
+          data-testid="help-search"
+          placeholder="Ask or search help… e.g. “how do I export?”"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setTopic(null)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && results[0]) {
+              setTab('guides')
+              setTopic(results[0].id)
+            }
+            if (e.key === 'Escape' && query) {
+              e.stopPropagation()
+              setQuery('')
+            }
+          }}
+        />
+      </label>
       <div className="tutorial-body">
-        {tab === 'screen' && !topic && (
+        {searching && !topic && (
+          <ul className="tutorial-list" aria-label="Search results" data-testid="help-search-results">
+            {results.map((t) => (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab('guides')
+                    setTopic(t.id)
+                  }}
+                >
+                  <strong>{t.title}</strong>
+                  <span className="muted small">{t.summary}</span>
+                </button>
+              </li>
+            ))}
+            {!results.length && <li className="muted">Nothing found for “{query}”.</li>}
+          </ul>
+        )}
+        {!searching && tab === 'screen' && !topic && (
           <div className="tutorial-page help-screen" data-testid="help-for-screen">
             <h3>{contextual.heading}</h3>
             <ul className="help-screen-list">
@@ -217,34 +262,17 @@ export function TutorialPanel({
             </dl>
           </div>
         )}
-        {tab === 'guides' && (
+        {(tab === 'guides' || topic) && (
           <>
             {topic ? (
               <>
                 <button type="button" className="link small" onClick={() => setTopic(null)}>
-                  ← All topics
+                  {searching ? '← Results' : '← All topics'}
                 </button>
                 <TopicBody topic={helpTopic(topic)} onTopic={setTopic} onTour={onTour} />
               </>
-            ) : (
+            ) : searching ? null : (
               <>
-                <label className="field tutorial-search">
-                  <span className="sr-only">Ask or search help</span>
-                  <input
-                    ref={search}
-                    type="search"
-                    placeholder="Ask or search help… e.g. 'how do I export?'"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && results[0]) setTopic(results[0].id)
-                      if (e.key === 'Escape' && query) {
-                        e.stopPropagation()
-                        setQuery('')
-                      }
-                    }}
-                  />
-                </label>
                 <ul className="tutorial-list" aria-label="Guides">
                   {results.map((t) => (
                     <li key={t.id}>
@@ -261,7 +289,7 @@ export function TutorialPanel({
             )}
           </>
         )}
-        {tab === 'shortcuts' && (
+        {!searching && tab === 'shortcuts' && !topic && (
           <div className="help-screen" data-testid="help-shortcuts-tab">
             <h3>Shortcuts · {contextual.heading}</h3>
             <p className="muted small">These keys apply on this screen. Full list: Help → Keyboard shortcuts.</p>
@@ -281,6 +309,9 @@ export function TutorialPanel({
           </div>
         )}
       </div>
+      <p className="help-footer" data-testid="help-footer">
+        Works offline · guides ship with the app
+      </p>
     </aside>
   )
 }

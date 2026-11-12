@@ -202,25 +202,16 @@ export function TourOverlay({ tour, onClose }: Props): React.JSX.Element {
           <p id={bodyId} aria-live="polite">
             {step.body}
           </p>
-          {missing && <p className="muted small">This control isn't shown right now (for example while a panel is hidden), so there is nothing to point at.</p>}
+          {missing && <p className="muted small">This control isn&apos;t shown right now.</p>}
           <div className="row tour-actions">
-            <button disabled={index <= 0} title="Previous step (←)" onClick={() => void go(index - 1, -1)}>
+            {/* NotifyHelpV2: Back / Next only (← → keys); the X or Esc ends the tour. No tooltips that repeat the label. */}
+            <span className="spacer" />
+            <button disabled={index <= 0} aria-keyshortcuts="ArrowLeft" onClick={() => void go(index - 1, -1)}>
               Back
             </button>
-            <button ref={primary} className="primary" title={last ? 'End the tour' : 'Next step (→)'} onClick={() => (last ? close() : void go(index + 1, 1))}>
+            <button ref={primary} className="primary" aria-keyshortcuts="ArrowRight" onClick={() => (last ? close() : void go(index + 1, 1))}>
               {last ? 'Finish' : 'Next'}
             </button>
-            <span className="spacer" />
-            {index > 0 && (
-              <button className="link small" title="Start this tour again from the first step" onClick={() => void go(0, 1)}>
-                Restart
-              </button>
-            )}
-            {!last && (
-              <button className="link small" title="End the tour now; it is always in the Tutorial" onClick={close}>
-                Skip tour
-              </button>
-            )}
           </div>
         </div>
       )}

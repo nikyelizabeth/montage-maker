@@ -8666,6 +8666,30 @@ html:has(.onb-screen) body {
   color: var(--muted);
   font-size: var(--font-sm);
 }
+/* NotifyHelpV1: boxed keycaps, search under the tabs on every tab, offline footer. */
+.help-shortcut-row kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--font-xs);
+  text-align: center;
+  white-space: nowrap;
+}
+.help-panel .help-search {
+  padding: 10px 12px 0;
+}
+.help-footer {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--font-xs);
+}
 
 /* UQ-8 notification centre (NotifyHelpV1): side panel, taskbar-safe inside the window. */
 .notification-centre {
@@ -8964,7 +8988,7 @@ html:has(.onb-screen) body {
 .tour-card {
   position: fixed;
   z-index: 1050;
-  width: min(340px, calc(100vw - 24px));
+  width: min(300px, calc(100vw - 24px));
   padding: 12px 14px;
   background: var(--panel-2);
   border: 1px solid var(--accent);

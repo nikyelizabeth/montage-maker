@@ -1,25 +1,32 @@
-﻿# Task
-
-## STATE (updated 2026-11-12 by Claude)
-Last commit: see git log (PQ5-macos-unsigned-publish)
-Done: items 1-5 (config, entitlements, updater notice, macos CI job, download text); remainder queued as 3592b
-Next action: none in this task; 3592b covers mac FFmpeg build, first Mac CI run, Keychain check
+﻿## STATE (updated 2026-11-12 by claude-opus)
+Last commit: (this commit) FIX-UX-in-app-help-review cp1-4
+Done: 1, 2, 3, 4
+Next action: none; task done, review 3554c1b-UIREVIEW-UX-in-app-help1a is queued.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of this task's (pre-existing dirty files listed in the report are not mine)
+
+# Task
 
 Status: done
-Model: sonnet
-Id: PQ5-macos-unsigned-publish
+Output: see git log (FIX-UX-in-app-help-review commit)
+Model: opus
+Agents: claude-opus
+Id: FIX-UX-in-app-help-review
+Release: 1.6.11
+Lane: A
+Size: small
+Depends: UIREVIEW-UX-in-app-help
+Owns: src/renderer/src/help, src/renderer/src/styles.css (help rules only), planning/reports
+Must-not-touch: native/, scripts/, baselines
 
 ## Goal
-Ship macOS from 1.6.10 as an UNSIGNED beta (planning/roadmap/ADDENDUM-PLATFORM-QUALITY-2026-11-05.txt, PQ-5).
-1. electron-builder mac targets: dmg + zip, arm64 and x64 (or universal); hardened runtime + entitlements files prepared (audio input, camera for later Live Studio) but signing/notarization disabled unless CSC_LINK/APPLE_ID secrets exist (then they turn on with no code change).
-2. Build mm-audio-service on macOS (JUCE CoreAudio), packaged in the app bundle; microphone permission prompt string (NSMicrophoneUsageDescription).
-3. No Squirrel auto-update while unsigned: check the GitHub release feed and show "new version available" with a download link; switch to real auto-update automatically when the build is signed.
-4. Add the macOS job to .github/workflows/release-platforms.yml (from 3553). If macOS runner minutes are not free for this repo, keep the job disabled behind a repository variable and log "needs owner: macOS CI minutes" in the report.
-5. Download text: "macOS (unsigned beta)" with the steps to open an unsigned app (System Settings > Privacy & Security > Open Anyway).
-6. Keychain-backed safeStorage verified (3552 check passes on macOS).
-Owner purchase to list in the report and planning/roadmap (never buy): Apple Developer Program for signing + notarization.
-Commit rule: when done, commit on develop ("1.6.10 platform: <Id> ...", Codex adds "(Codex)") after the relevant tests pass. Never leave finished work uncommitted. Never edit planning/watch-tasks.ps1 or planning/release-auto.ps1. Never buy anything; anything that costs money is logged "needs owner".
+Fix the medium differences from planning/reports/UIREVIEW-UX-in-app-help.md. Board: planning/designs/concept/NotifyHelpV1.png, NotifyHelpV2.png.
 
-## Manager 2026-11-10 15:10: held until lane B batch merges (touches the updater like 3495w).
+## Checkpoints
+1. Search field shown on every Help tab (For this screen, Guides, Shortcuts) under the tabs, as on the board. Done when: shot of For this screen shows the field; typing filters/jumps to results.
+2. Show-me callout: one short sentence per step, Back/Next only, close via Esc or one X; remove the duplicate Next tooltip; tighten long step texts. Done when: re-shoot of the show-me step shows a compact callout.
+3. Low items if cheap: footer "Works offline - guides ship with the app", boxed keycaps in SHORTCUTS HERE.
+4. Re-shoot (also one studio screen, e.g. Music Arrange, and 1366x768), Read both images against the board, compare, and note in the report. Run typecheck and the help tests only.
+
+## Manager decisions
+A new review `3554c1b-UIREVIEW-UX-in-app-help1a.md` must follow this fix (review cap: this is the last round; further differences go to queue-hold).
