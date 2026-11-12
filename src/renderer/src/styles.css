@@ -828,11 +828,11 @@ h3:first-child {
    Master card follows the last strip in the same row. Only sizes are overridden here. */
 .mixer.docked .mx-board { display: flex; flex: 1 1 100%; min-width: 0; gap: 4px; align-items: stretch; }
 .mixer.docked .mx-strips { gap: 4px; align-items: stretch; padding-bottom: 4px; }
-.mixer.docked .mx-strip, .mixer.docked.narrow .mx-strip { width: 60px; min-width: 60px; padding: 0 3px 6px; gap: 4px; }
+.mixer.docked .mx-strip, .mixer.docked.narrow .mx-strip { width: 60px; min-width: 60px; padding: 0 3px 4px; gap: 3px; }
 .mixer.docked .mx-top { margin: 0 -3px; }
 .mixer.docked .mx-view > .music-section-title { text-transform: none; letter-spacing: 0; }
 .mixer.docked .mx-view > .music-section-title > span { font-weight: 400; }
-.mixer.docked .mx-master { width: 60px; max-width: 60px; padding: 0 3px 6px; --strip-color: var(--text); }
+.mixer.docked .mx-master { width: 60px; max-width: 60px; padding: 0 3px 4px; --strip-color: var(--text); }
 .mixer.docked .mx-name, .mixer.docked .mx-name-edit { font-size: var(--font-xs); max-width: 100%; }
 .mixer.docked .mx-chip { height: 14px; line-height: 14px; padding: 0 3px; }
 .mixer.docked .mx-knob, .mixer.docked .mx-knob-space { width: 24px; height: 24px; }
@@ -862,11 +862,11 @@ h3:first-child {
 .mixer .mx-strip > * { flex-shrink: 0; }
 /* Strips take their content width (shrinking and scrolling only when the row overflows) so the Master card follows the last strip. */
 .mixer:not(.docked) .mx-strips { flex: 0 1 auto; min-width: 0; overflow-x: auto; gap: 6px; align-items: stretch; padding-bottom: 4px; }
-.mixer .mx-strip { position: relative; gap: 6px; padding: 0 6px 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.mixer .mx-strip { position: relative; gap: 5px; padding: 0 6px 6px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .mixer:not(.docked) .mx-strip.pinned { position: sticky; }
 .mixer .mx-strip.selected { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 /* Master sits right after the last strip (same gap, no auto margin); it is pinned to the right edge only when the strips overflow and scroll. */
-.mixer:not(.docked) .mx-master { margin-left: 0; max-width: none; width: 92px; padding: 0 6px 8px; position: sticky; right: 0; z-index: 1; flex: none; --strip-color: var(--text); }
+.mixer:not(.docked) .mx-master { margin-left: 0; max-width: none; width: 92px; padding: 0 6px 6px; position: sticky; right: 0; z-index: 1; flex: none; --strip-color: var(--text); }
 .mixer:not(.docked) .mixer-tools { flex: none; }
 .mixer:not(.docked) .mx-add { flex-direction: row; flex: none; }
 .mixer:not(.docked).narrow .mx-master { width: 92px; }
