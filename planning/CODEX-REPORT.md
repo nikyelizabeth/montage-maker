@@ -1,16 +1,14 @@
-# FIX-UX-jpeg2000-master-export-review (3514mb1a)
+# DAW-MC2 — multicore mixer graph (EP-1)
 
 Agent: claude-opus
-Result: done
+Result: partial (follow-up planning/queue/3516b-DAW-MC2b-processing-threads-ui-quiet-soak.md + review 3516b1-UIREVIEW-DAW-MC2b.md)
 
-Journey status: Video › Export (private build) — Export video › Advanced › JPEG 2000 master › Export › Done works end to end (sequence + MXF, from the dialog's Export button); no stage regressed.
+Journey status: Music Studio playback/export unchanged — single thread by default (auto is dark until the QUIET benchmark); every existing bit-exact fixture passes at 0, 1 and 3 workers. No journey stage regressed; no new user-visible control yet.
 
-Full report: planning/reports/FIX-UX-jpeg2000-master-export-review.md
+Full report: planning/reports/DAW-MC2.md
 
-Summary: all 9 first-review rows handled — labelled J2K option grid ("Quality", "Save as", Bit depth, Colour, Picture files on one line, controls at one x), locked selects in the design-system disabled state, one-sentence X′Y′Z′ reason, estimate follows Quality and Bit depth (88.2 → 51.3 MB visually lossless, 58.9 MB 8-bit), Done dialog names the `_j2k` folder / `.mxf` file and offers Open folder for a sequence, keyboard walk and Audio PCM line shot. Help page updated with new images.
+Summary: multicore graph engine in RtEngine.h (shared per-track node function; serial push = today's engine, parallel pull = level scheduler with generation-tagged claims), GraphWorkers.h MMCSS pool, service protocol 12 `setEngineWorkers` applied at the next device open, main setting `audioengine.workers` (auto | 0..15) resolved and sent before every open. Design §8a reviewed by senior-engineer (go with changes; accepted claim-word/late-worker fix and 32-bit gen; spin timeout rejected with reason).
 
-Tests: typecheck clean; full npm test 3925 tests, 3922 pass, 0 fail, 3 skipped; build ok; docs MAP regenerated; harness j2k-master-export.mjs + j2k-result.mjs PASS at 1366x768 and 1440x900.
+Tests: rt_test ALL PASSED (64-track fixture bit-identical at 1/2/3/7 workers, zero allocations on every thread, chaos late workers, whole suite at 0/1/3 workers); test:native 89 tests / 87 pass / 0 fail / 2 skipped; npm test 3940 / 3937 pass / 0 fail / 3 skipped; typecheck clean; MAP regenerated. Contaminated smoke soak 64 tracks @128: 0 misses both; cpu avg 26.7% -> 11.0% with 3 workers, peak 48.5% -> 43.2%, worst join 47 us.
 
-Follow-up: queued planning/queue/3514mb1b-UIREVIEW-FIX-UX-jpeg2000-master-export-review.md (last review, loop cap). Not J2K-scoped: notification cards name only the job title for every format.
-
-Manager: delete — `C:\Users\nickh\Videos\Montage Maker Dev\Montage_2026-11-11_20-31-15_j2k` (stray test export), `planning/app/shots/j2k-result-after-export-1366x768.png`, `planning/app/shots/j2k-result-jobs-1366x768.png` (stale).
+Not done (in 3516b): Settings UI + help page, QUIET bench/soak and enabling auto, instrument sources inside nodes.

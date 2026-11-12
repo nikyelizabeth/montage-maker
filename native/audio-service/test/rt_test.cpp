@@ -818,6 +818,8 @@ static GraphSpec manyTracksGraph (Engine& e, int n, double sr)
     return g;
 }
 
+static int gSoakWorkers = 0; // DAW-MC2: trailing `workers=N` installs N graph workers (MMCSS unless `noprio`)
+
 static void tracksSoak (int seconds, int nTracks, int bs, bool rtSetup = true)
 {
     PacerRt pacer (rtSetup);
@@ -827,7 +829,9 @@ static void tracksSoak (int seconds, int nTracks, int bs, bool rtSetup = true)
     void* hrTimer = nullptr;
 #endif
     const double sr = 48000.0;
-    Engine e (true); e.setSampleRate (sr); e.setDriven (true);
+    Engine e (true); e.setSampleRate (sr);
+    if (gSoakWorkers > 0) e.setWorkerHost (std::make_unique<GraphWorkers> (e, gSoakWorkers, rtSetup));
+    e.setDriven (true);
     Controller c (e);
     using mmdsp::FxType;
     auto fx = [] (FxType t) { InsertSpec s; s.type = (uint8_t) t; s.mix = 1.0f; mmdsp::defaultParams (t, s.p.data()); return s; };
@@ -918,6 +922,10 @@ static void tracksSoak (int seconds, int nTracks, int bs, bool rtSetup = true)
                  edits.load(), swaps.load(), seeks.load(), editFail.load(), insertFail, heavyFail);
     std::printf ("TRACKSRAM working set start %.1f MB, max %.1f MB, end %.1f MB\n", ramStart, std::max (ramMax, workingSetMb()), workingSetMb());
     printStalls ("TRACKSSTALL", e);
+    const McStats mc = e.mcStats(); // DAW-MC2 (trailing option workers=N)
+    std::printf ("TRACKSMC workers %d, parallel runs %llu, nodes audio %llu / workers %llu, mean join %.1f us, worst join %.1f us\n", mc.workers,
+                 (unsigned long long) mc.runs, (unsigned long long) mc.nodesAudio, (unsigned long long) mc.nodesWorkers,
+                 mc.runs > 0 ? (double) mc.joinNs / (double) mc.runs / 1000.0 : 0.0, (double) mc.worstJoinNs / 1000.0);
 #ifdef _WIN32
     if (hrTimer != nullptr) CloseHandle (hrTimer);
 #endif
@@ -2031,6 +2039,7 @@ int main (int argc, char** argv)
         else if (last == "loudness") gLoudness = true;
         else if (last == "affinity=last") gAffinity = "last";
         else if (last == "affinity=not0") gAffinity = "not0";
+        else if (last.rfind ("workers=", 0) == 0) gSoakWorkers = std::clamp (std::atoi (last.c_str() + 8), 0, kMaxWorkers);
         else break;
         --argc;
     }

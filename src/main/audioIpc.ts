@@ -12,6 +12,8 @@ import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } fr
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { sanitizeTrackMeters } from '../shared/trackMeters'
+import { DEFAULT_ENGINE_WORKERS, normalizeEngineWorkers, resolveEngineWorkers, type EngineWorkersSetting } from '../shared/engineWorkers'
+import os from 'node:os'
 import { DeviceController } from './audioDevices'
 import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
@@ -36,6 +38,17 @@ const NOT_ENABLED = { ok: false, error: 'Music Studio is not enabled in this bui
 
 let ctlFor: AudioService | null = null
 let ctl: DeviceController | null = null
+
+// DAW-MC2: the "Processing threads" setting (app file `audioengine`, profile-scoped like the device choice).
+async function loadEngineWorkers(): Promise<EngineWorkersSetting> {
+  const v = await readAppJson<{ workers?: unknown }>('audioengine').catch(() => null)
+  return normalizeEngineWorkers(v?.workers) ?? DEFAULT_ENGINE_WORKERS
+}
+// Node reports logical cores only; physical is taken as half (SMT), the conservative side for the auto rule.
+function cpuCounts(): { logical: number; physical: number } {
+  const logical = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length
+  return { logical, physical: Math.max(1, Math.floor(logical / 2)) }
+}
 
 /** PQ-1: where the service writes its content-free native crash record (the app's existing log folder, only if it exists). */
 function crashDirArgs(): string[] {
@@ -79,6 +92,8 @@ function controller(): { c: DeviceController } | { error: string } {
     ctl = new DeviceController(svc, 'JUCE native service')
     // DAW-ASIO2 §9: an ASIO driver that disappears falls back to WASAPI, but never while a take is open.
     ctl.allowAutoFallback = () => !rec?.hasOpenTake
+    // DAW-MC2: graph worker threads for the next open, from the saved setting (default auto = single thread until enabled).
+    ctl.workersFor = async (bufferFrames) => resolveEngineWorkers(await loadEngineWorkers(), cpuCounts(), bufferFrames)
     // DAW-ASIO2c §5: never measure during an open take; results live in the profile's app files (encrypted with it).
     ctl.allowMeasure = () => !rec?.hasOpenTake
     ctl.roundTripStore = {
@@ -591,6 +606,18 @@ export function registerAudioIpc(handle: Handle): void {
     if (!v) return { ok: false, error: 'That device choice is not valid.' }
     await writeAppJson('audiodevices', v)
     return { ok: true }
+  })
+  // DAW-MC2: "Processing threads" (auto | 0..15). Applied at the next device open; output is identical for every value.
+  handle('audio:engineWorkers:get', async () => {
+    if (!enabled()) return NOT_ENABLED
+    return { ok: true, value: await loadEngineWorkers(), logicalCores: cpuCounts().logical }
+  })
+  handle('audio:engineWorkers:set', async (_e, value: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    const v = normalizeEngineWorkers(value)
+    if (v === null) return { ok: false, error: 'Processing threads must be Auto or a whole number from 0 to 15.' }
+    await writeAppJson('audioengine', { workers: v })
+    return { ok: true, value: v }
   })
   handle('audio:recPreset:get', async () => {
     if (!enabled()) return NOT_ENABLED

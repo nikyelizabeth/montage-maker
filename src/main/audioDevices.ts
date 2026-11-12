@@ -173,6 +173,7 @@ export class DeviceController {
       if (fb) return fb
       return fail('This ASIO driver stopped the audio engine earlier in this session; choose another driver or WASAPI.')
     }
+    await this.applyWorkers(bufferFrames)
     const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames, ...(outputChannelStart ? { outputChannelStart } : {}) })
     if (!r.ok) {
       if (backend === 'asio' && /engine stopped/i.test(r.error)) this.crashedAsio.add(outputId)
@@ -200,6 +201,16 @@ export class DeviceController {
   private crashedAsio = new Set<string>()
   /** Main sets this: false while a take is open, so an automatic fallback never closes the device mid-take. */
   allowAutoFallback: () => boolean = () => true
+  /** DAW-MC2: main sets this to the resolved graph worker count for a buffer size (src/shared/engineWorkers.ts); null = leave it. */
+  workersFor: (bufferFrames: number) => Promise<number | null> | number | null = () => null
+
+  // DAW-MC2: the service applies the count at this open (it is never changed while a device runs). A refusal (an older service
+  // that does not speak protocol 12) leaves the engine single-threaded, which is the default anyway.
+  private async applyWorkers(bufferFrames: number): Promise<void> {
+    const workers = await Promise.resolve(this.workersFor(bufferFrames)).catch(() => null)
+    if (workers === null) return
+    await this.call({ type: 'setEngineWorkers', workers })
+  }
 
   private async fallbackFromAsio(failed: DeviceChoice, reason: string): Promise<Result<DeviceState> | null> {
     const list = await this.devices('wasapi-shared', true)
@@ -207,6 +218,7 @@ export class DeviceController {
     const plan = asioFallbackChoice(failed, this.lastWasapi, list.value)
     if (!plan) return null
     const { backend, outputId, inputId, sampleRate, bufferFrames } = plan.choice
+    await this.applyWorkers(bufferFrames)
     const r = await this.call({ type: 'openDevice', backend, outputId, ...(inputId ? { inputId } : {}), sampleRate, bufferFrames })
     if (!r.ok) return null
     this.lastWasapi = plan.choice

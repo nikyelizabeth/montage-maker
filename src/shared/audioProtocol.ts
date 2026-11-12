@@ -22,8 +22,11 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version9 (DAW-ASIO2) adds `deviceControlPanel` (the open ASIO driver's own settings window).
  * Version10 (DAW-ASIO2c) adds `measureRoundTrip` (§5) and the optional `outputChannelStart` of `openDevice` (§4).
  * Version11 (DAW-GAP-MT1) adds `loudnessTap` / `loudnessRead` / `loudnessReset` and the optional `loudness` object of `meters`.
+ * Version12 (DAW-MC2) adds `setEngineWorkers` (multicore mixer graph: graph worker threads besides the audio thread).
  */
-export const PROTOCOL_VERSION = 11
+export const PROTOCOL_VERSION = 12
+/** DAW-MC2: most graph worker threads the service runs besides the audio thread (native kMaxWorkers). */
+export const MAX_ENGINE_WORKERS = 15
 /** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
 export const ROUND_TRIP_CHUNK_FRAMES = 8000
 /** Test hook: the largest simulated cable delay of `openNullDevice` (`loopbackDelayFrames`). */
@@ -175,6 +178,12 @@ export type AudioRequest =
   | { type: 'loudnessTap'; id: number; on: boolean }
   | { type: 'loudnessRead'; id: number }
   | { type: 'loudnessReset'; id: number }
+  /**
+   * DAW-MC2 (protocol 12). Graph worker threads besides the audio thread (0 = single thread, the default). Applied at once when no
+   * device runs, otherwise at the next device (re)open; output is bit-identical for every count. Reply: `{workers, requested}`
+   * (`workers` = threads running now; fewer than requested when the system refused some).
+   */
+  | { type: 'setEngineWorkers'; id: number; workers: number }
 
 /**
  * DAW-GAP-MT1 loudness reading. LUFS / LU / dB values; `null` = nothing measurable yet (silence, or not enough audio for the
@@ -314,7 +323,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string): number {
-  return V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+  return type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
 const V11_TYPES = new Set(['loudnessTap', 'loudnessRead', 'loudnessReset'])
 const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
@@ -397,7 +406,8 @@ export type AudioReply =
   | { type: 'reply'; id: number; ok: true; result: Record<string, unknown> }
   | { type: 'reply'; id: number; ok: false; error: string }
 
-/** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget). */
+/** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget);
+ *  DAW-MC2: workers (graph worker threads running), parallelRuns, worstJoinUs (worst level-barrier wait of one run, microseconds). */
 export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus'; data: Record<string, unknown> }
 
 /**
@@ -532,7 +542,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   tunerRead: ['frames'],
   loudnessTap: ['on'],
   loudnessRead: [],
-  loudnessReset: []
+  loudnessReset: [],
+  setEngineWorkers: ['workers']
 }
 const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus'])
 export const MAX_OFFLINE_EVENTS = 256
@@ -712,6 +723,8 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'loudnessRead':
     case 'loudnessReset':
       return null
+    case 'setEngineWorkers':
+      return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
     case 'loadClip':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')

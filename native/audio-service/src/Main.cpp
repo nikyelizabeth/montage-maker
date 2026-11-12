@@ -22,6 +22,7 @@
 #include "RtEngine.h"
 #include "Loudness.h"
 #include "RtThread.h"
+#include "GraphWorkers.h"
 #include "OfflineRender.h"
 #include "RecEngine.h"
 #include "MidiHandoff.h"
@@ -49,7 +50,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 11; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset
+constexpr int kProtocolVersion = 12; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -89,6 +90,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "setEngineWorkers") return 12;
     if (t == "loudnessTap" || t == "loudnessRead" || t == "loudnessReset") return 11;
     if (t == "measureRoundTrip") return 10;
     if (t == "deviceControlPanel") return 9;
@@ -419,6 +421,7 @@ struct Request
     // ARCH-1 (protocol v2)
     juce::String master;
     int hz = 0, bufferFrames = 256;
+    int workers = 0; // DAW-MC2 setEngineWorkers (protocol 12)
     bool manual = false;
     // DAW-B7b (protocol v3)
     int64_t handle = 0, clipOffset = 0;
@@ -488,6 +491,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "tunerTap") return "on";
     if (t == "loudnessTap") return "on"; // DAW-GAP-MT1 (protocol 11)
     if (t == "loudnessRead" || t == "loudnessReset") return "";
+    if (t == "setEngineWorkers") return "workers"; // DAW-MC2 (protocol 12)
     if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
@@ -951,6 +955,12 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         return true;
     }
     if (t == "loudnessRead" || t == "loudnessReset") return true;
+    if (t == "setEngineWorkers")
+    {
+        if (! intIn (obj->getProperty ("workers"), 0, mmrt::kMaxWorkers, i)) { error = "worker count out of range"; return false; }
+        out.workers = (int) i;
+        return true;
+    }
     if (t == "tunerRead")
     {
         if (! intIn (obj->getProperty ("frames"), 1, 4096, out.frames)) { error = "frames out of range"; return false; }
@@ -1218,6 +1228,10 @@ juce::var engineStats (mmrt::Engine& rt, int deviceXruns)
     put (o, "outputFaults", (juce::int64) s.outputFaults);
     put (o, "cpuLoad", std::round (s.cpuAvg * 10000.0) / 10000.0);
     put (o, "cpuPeak", std::round (s.cpuPeak * 10000.0) / 10000.0);
+    const auto mc = rt.mcStats(); // DAW-MC2: graph workers and the worst level-barrier wait (EP-4)
+    put (o, "workers", mc.workers);
+    put (o, "parallelRuns", (juce::int64) mc.runs);
+    put (o, "worstJoinUs", std::round ((double) mc.worstJoinNs / 100.0) / 10.0);
     return o;
 }
 
@@ -1375,8 +1389,18 @@ public:
     mmrt::Controller* ctl = nullptr; // control-thread owner of the track model (MX-1 meters); set once at start
     bool fallbackToNull = true; // device lost -> keep the clock running on the null device instead of stopping
     juce::String master { "audio" };
+    int requestedWorkers = 0; // DAW-MC2: graph worker threads asked for (setEngineWorkers); 0 = single thread (default)
 
     ~Engine() { recHalt(); stopNull(); }
+
+    // DAW-MC2. Control thread, only while nothing drives the engine (just before a device / the null clock starts, or when idle):
+    // builds or removes the graph worker pool to match requestedWorkers. Output is bit-identical for any count.
+    void applyWorkers()
+    {
+        if (rt == nullptr || rt->driven() || rt->workerCount() == requestedWorkers) return;
+        if (requestedWorkers <= 0) rt->setWorkerHost (nullptr);
+        else rt->setWorkerHost (std::make_unique<mmrt::GraphWorkers> (*rt, requestedWorkers));
+    }
 
     // ---- multitrack input recording (DAW-C2b). The callback calls rec.process()/mixMonitor() only (RecEngine.h); a writer thread
     // drains the rings into the sink. Until the crash-safe capture sink exists (DAW-C5) the sink is a bounded memory buffer that
@@ -1810,6 +1834,7 @@ public:
         nullInRestart.store (false);
         nullInPos = 0;
         rt->setSampleRate ((double) rate);
+        applyWorkers();
         if (! manualClock)
         {
             rt->setDriven (true); // from here the null thread is the only consumer of the command queue
@@ -2067,6 +2092,7 @@ public:
         toneOn = false;
         toneGain = 0.0f;
         rt->setSampleRate ((double) lastSr);
+        applyWorkers();
         rt->setDriven (true); // from here the device callback is the only consumer of the command queue
         device->start (this);
         lastReason = note.isNotEmpty() ? note : reason;
@@ -3228,6 +3254,15 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         {
             engine.reportHz = req.hz;
             reply = replyOk (req.id, makeObject());
+        }
+        else if (req.type == "setEngineWorkers") // DAW-MC2: now when nothing drives the engine, else at the next device (re)open
+        {
+            engine.requestedWorkers = req.workers;
+            engine.applyWorkers();
+            auto o = makeObject();
+            put (o, "workers", rt->workerCount());
+            put (o, "requested", engine.requestedWorkers);
+            reply = replyOk (req.id, o);
         }
         else if (req.type == "openNullDevice")
         {

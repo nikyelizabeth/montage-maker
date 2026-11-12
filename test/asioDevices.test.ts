@@ -97,7 +97,7 @@ test('device state: controlPanel and asioFallback are read defensively', () => {
 })
 
 test('protocol 9: deviceControlPanel takes no fields', () => {
-  assert.equal(PROTOCOL_VERSION, 11)
+  assert.equal(PROTOCOL_VERSION, 12)
   assert.equal(requiredVersion('deviceControlPanel'), 9)
   assert.equal(validateRequest({ type: 'deviceControlPanel', id: 1 }).ok, true)
   assert.equal(validateRequest({ type: 'deviceControlPanel', id: 1, path: 'x' }).ok, false)
@@ -145,6 +145,28 @@ test('controller: an ASIO driver that fails to open falls back to WASAPI (shared
   await ctl.open({ backend: 'wasapi-shared', outputId: 'Speakers', sampleRate: 48000, bufferFrames: 512 })
   ctl.handleEvent('deviceState', { state: 'open', backend: 'wasapi-shared', outputId: 'Speakers', sampleRate: 48000, bufferFrames: 512, xruns: 0 })
   assert.equal(ctl.state.asioFallback, undefined)
+})
+
+test('controller (DAW-MC2): the resolved graph worker count is sent right before every device open; none without a resolver', async () => {
+  const { svc, sent } = fakeSvc((r) => {
+    if (r.type === 'openDevice') return { ok: true, result: openState(r) }
+    if (r.type === 'setEngineWorkers') return { ok: true, result: { workers: r['workers'], requested: r['workers'] } }
+    return { ok: false, error: 'unexpected' }
+  })
+  const ctl = new DeviceController(svc as never, 'fake')
+  const choice = { backend: 'wasapi-shared', outputId: 'Speakers', sampleRate: 48000, bufferFrames: 128 } as const
+  assert.equal((await ctl.open(choice)).ok, true)
+  assert.deepEqual(sent.map((x) => x.type), ['openDevice'])
+  const asked: number[] = []
+  ctl.workersFor = (bf) => { asked.push(bf); return 3 }
+  assert.equal((await ctl.open(choice)).ok, true)
+  assert.deepEqual(sent.slice(1).map((x) => `${x.type}:${x['workers'] ?? ''}`), ['setEngineWorkers:3', 'openDevice:'])
+  assert.deepEqual(asked, [128])
+  // An older service refuses the request: the device still opens (single thread).
+  const old = fakeSvc((r) => (r.type === 'openDevice' ? { ok: true, result: openState(r) } : { ok: false, error: 'needs protocol 12' }))
+  const c2 = new DeviceController(old.svc as never, 'fake')
+  c2.workersFor = () => 2
+  assert.equal((await c2.open(choice)).ok, true)
 })
 
 test('controller: an ASIO driver that disappears falls back automatically, but never while a take is open', async () => {

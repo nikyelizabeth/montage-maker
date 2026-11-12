@@ -19,7 +19,7 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 11)
+  assert.equal(PROTOCOL_VERSION, 12)
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
@@ -30,7 +30,15 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(negotiateVersion(9), 9)
   assert.equal(negotiateVersion(10), 10)
   assert.equal(negotiateVersion(11), 11)
-  assert.equal(negotiateVersion(12), 11)
+  assert.equal(negotiateVersion(12), 12)
+  assert.equal(negotiateVersion(13), 12)
+  // DAW-MC2 (v12): setEngineWorkers {workers: 0..15}
+  assert.equal(requiredVersion('setEngineWorkers'), 12)
+  assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: 0 }).ok, true)
+  assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: 15 }).ok, true)
+  for (const w of [-1, 16, 2.5, '3', null]) assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: w }).ok, false)
+  assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1 }).ok, false)
+  assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: 2, auto: true }).ok, false)
   // DAW-ASIO2c (v10): measureRoundTrip (optional read offset) and the null device's simulated loopback cable.
   assert.equal(requiredVersion('measureRoundTrip'), 10)
   assert.equal(validateRequest({ type: 'measureRoundTrip', id: 1 }).ok, true)
