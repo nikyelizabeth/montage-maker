@@ -10706,7 +10706,7 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .kf-rows { position: relative; }
 .kf-labels { position: absolute; left: 0; top: 0; overflow: hidden; }
 .kf-rowlabel { display: flex; align-items: center; padding-left: 8px; color: var(--muted); }
-.kf-track { position: absolute; right: 0; top: 0; bottom: 0; overflow: hidden; background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.kf-track { position: absolute; right: 0; top: 0; bottom: 0; overflow: hidden; background: color-mix(in srgb, var(--bg) 60%, transparent); user-select: none; }
 .kf-track:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
 .kf-row { position: absolute; left: 0; right: 0; }
 .kf-seg { position: absolute; top: 9px; height: 2px; background: var(--muted); opacity: 0.6; }

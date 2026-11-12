@@ -22,6 +22,8 @@ export interface CurvePoint {
   rowLabel: string
   /** Row-local centre in px; default is the middle of the row. */
   y?: number
+  /** Value with its unit for the tooltip (e.g. "-12.0 dB", "R 100%"); default is the plain value. */
+  valueText?: string
 }
 export interface CurveRow {
   key: string
@@ -81,6 +83,11 @@ export interface CurveLaneProps {
   ariaLabel: string
   /** Key that merges the live easing edits of the custom-curve popover into one undo step. */
   coalesceKey: string
+  /**
+   * Keep each diamond glyph whole inside the lane's left edge (a point at time 0 would otherwise be half cut). Only the glyph is
+   * nudged, by at most half its width; the time mapping, the curve line, dragging and box select keep the exact point time.
+   */
+  keepInside?: boolean
   style?: React.CSSProperties
   children?: ReactNode
 }
@@ -244,10 +251,17 @@ export function CurveLane(p: CurveLaneProps): React.JSX.Element {
         role="application"
         aria-label={p.ariaLabel}
         style={p.style}
+        title={p.onAdd ? `Double-click to add a ${noun}` : undefined}
         onPointerDown={onTrackDown}
+        onMouseDown={(e) => {
+          // No browser text selection from lane gestures: a double-click or a box drag here would otherwise select words in the
+          // neighbouring track headers. The lane focuses itself in onTrackDown; diamonds (buttons) keep their single-click focus.
+          if (e.detail > 1 || !(e.target as Element).closest('button')) e.preventDefault()
+        }}
         onDoubleClick={
           p.onAdd
             ? (e) => {
+                window.getSelection()?.removeAllRanges()
                 const r = e.currentTarget.getBoundingClientRect()
                 const y = e.clientY - r.top
                 const ri = Math.min(rows.length - 1, Math.max(0, Math.floor(y / rowH)))
@@ -271,10 +285,10 @@ export function CurveLane(p: CurveLaneProps): React.JSX.Element {
               <button
                 key={pt.id}
                 className={`kf-key${sel.has(pt.id) ? ' selected' : ''}`}
-                style={{ left: x(pt.t + moving(pt.id)) - 7, ...(pt.y !== undefined ? { top: pt.y - 7 } : {}) }}
+                style={{ left: p.keepInside ? Math.max(0, x(pt.t + moving(pt.id)) - 7) : x(pt.t + moving(pt.id)) - 7, ...(pt.y !== undefined ? { top: pt.y - 7 } : {}) }}
                 aria-label={`${pt.rowLabel} ${noun} at ${pt.t.toFixed(2)} s, ${easingName(pt.e)}`}
                 aria-pressed={sel.has(pt.id)}
-                title={`${pt.rowLabel} ${pt.v.toFixed(1)} at ${pt.t.toFixed(2)} s · ${easingName(pt.e)}. Drag to move, right-click for easing and delete.`}
+                title={`${pt.rowLabel} ${pt.valueText ?? pt.v.toFixed(1)} at ${pt.t.toFixed(2)} s · ${easingName(pt.e)}. Drag to move, right-click for easing and delete.`}
                 onPointerDown={(e) => onDiamondDown(e, row.key, pt)}
                 onContextMenu={(e) => openMenu(e, row.key, pt)}
                 onKeyDown={(e) => {

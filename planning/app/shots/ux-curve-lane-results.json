@@ -196,5 +196,96 @@
     2
    ]
   }
+ },
+ {
+  "name": "every music diamond is whole inside its lane (value limits, time 0)",
+  "pass": true,
+  "detail": 7
+ },
+ {
+  "name": "the time-0 volume point can be dragged",
+  "pass": true,
+  "detail": {
+   "v0": [
+    0,
+    3,
+    6,
+    10
+   ],
+   "v0m": [
+    1.25,
+    3,
+    6,
+    10
+   ]
+  }
+ },
+ {
+  "name": "the pan +1 point can be dragged",
+  "pass": true,
+  "detail": {
+   "p0": [
+    0,
+    1,
+    2
+   ],
+   "p0m": [
+    0,
+    2,
+    2.25
+   ]
+  }
+ },
+ {
+  "name": "lane tooltip says double-click adds; point tooltips carry dB / L-R units",
+  "pass": true,
+  "detail": {
+   "track": "Double-click to add a point",
+   "vol": "Audio 1 Volume -12.0 dB at 0.00 s · Linear. Drag to move, right-click for easing and delete.",
+   "pan": [
+    "Audio 2 Pan L 100% at 0.00 s · Linear. Drag to move, right-click for easing and delete.",
+    "Audio 2 Pan R 100% at 1.00 s · Linear. Drag to move, right-click for easing and delete.",
+    "Audio 2 Pan C at 2.00 s · Linear. Drag to move, right-click for easing and delete."
+   ]
+  }
+ },
+ {
+  "name": "a clicked pan point shows the selected state",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "name": "no browser text selection after lane gestures",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "no browser text selection at 1366x768 either",
+  "pass": true,
+  "detail": null
+ },
+ {
+  "name": "skin evidence: studio/hardware computed lane colours (info)",
+  "pass": true,
+  "detail": {
+   "mirage": {
+    "bg": "rgb(15, 17, 21)",
+    "head": "rgb(23, 26, 33)",
+    "line": "rgb(255, 79, 154)",
+    "key": "rgb(255, 79, 154)"
+   },
+   "studio": {
+    "bg": "rgb(16, 18, 22)",
+    "head": "rgb(22, 24, 29)",
+    "line": "rgb(255, 79, 154)",
+    "key": "rgb(255, 79, 154)"
+   },
+   "hardware": {
+    "bg": "rgb(11, 12, 14)",
+    "head": "rgb(20, 22, 26)",
+    "line": "rgb(255, 79, 154)",
+    "key": "rgb(255, 79, 154)"
+   }
+  }
  }
 ]

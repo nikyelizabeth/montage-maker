@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { commandLabel, type MusicCommand } from '../../../../shared/music/model'
 import type { AutomationCurve } from '../../../../shared/music/automation'
 import { copyAutomationPoints, planAutomationPaste } from '../../../../shared/music/automationClipboard'
-import { laneLine, planAutomationMove, pointSample, posAtSample, propLabel, valueToY, yToValue } from '../../../../shared/music/automationLane'
+import { automationValueText, laneLine, planAutomationMove, pointSample, posAtSample, propLabel, valueToY, yToValue } from '../../../../shared/music/automationLane'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import { getKeyClip, hasKeyClip, setKeyClip } from '../../store/keyframeEdits'
 import { musicCommand } from '../../store/musicEdits'
@@ -42,7 +42,7 @@ export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo
           <polyline className="arr-auto-line" data-testid="arr-automation-line" points={laneLine(curve, sr, pps, width, height, t).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
         </svg>
       ),
-      points: curve.points.map((p) => ({ id: String(p.pos), t: secOf(p.pos), v: p.v, e: p.e, rowLabel: `${trackName} ${label}`, y: valueToY(curve.prop, p.v, height) }))
+      points: curve.points.map((p) => ({ id: String(p.pos), t: secOf(p.pos), v: p.v, e: p.e, rowLabel: `${trackName} ${label}`, y: valueToY(curve.prop, p.v, height), valueText: automationValueText(curve.prop, p.v) }))
     }
   ]
 
@@ -104,6 +104,7 @@ export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo
         noun="point"
         ariaLabel={`${label} automation of ${trackName}. Double-click adds a point, Delete removes the selected points.`}
         coalesceKey={`autoease:${curve.id}`}
+        keepInside
         style={{ left: 0, right: 'auto', width, background: 'transparent' }}
       />
       {note && (

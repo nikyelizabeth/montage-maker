@@ -154,11 +154,49 @@ try {
       rec('choosing an easing changes the point and keeps its position', hold.some((l) => /Hold/i.test(l)) && JSON.stringify(times(hold)) === JSON.stringify(panBefore), { hold, panBefore })
       await undo()
     }
+    // FIX-UX-shared-curve-editor-b-review cp1: every diamond whole inside its lane (pan +1/-1, time 0), and the time-0 and
+    // pan +1 points can be dragged.
+    const inside = await app.ev(`return [...document.querySelectorAll('[data-testid="arr-automation-lane"]')].flatMap((l) => { const t = l.querySelector('.kf-track').getBoundingClientRect(); return [...l.querySelectorAll('.kf-key')].map((k) => { const r = k.getBoundingClientRect(); return { prop: l.dataset.prop, ok: r.left >= t.left - 0.5 && r.right <= t.right + 0.5 && r.top >= t.top - 0.5 && r.bottom <= t.bottom + 0.5, r: [r.left, r.top, r.width, r.height].map(Math.round), t: [t.left, t.top, t.width, t.height].map(Math.round) } }) })`)
+    rec('every music diamond is whole inside its lane (value limits, time 0)', inside.length === 7 && inside.every((q) => q.ok), inside.filter((q) => !q.ok).length ? inside.filter((q) => !q.ok) : inside.length)
+    vk = await rects('[data-prop="volume"] .kf-key')
+    const v0 = await curve('auto-vol')
+    await drag(vk[0].x, vk[0].y, vk[0].x + 50, vk[0].y)
+    const v0m = await curve('auto-vol')
+    rec('the time-0 volume point can be dragged', v0m[0] > v0[0] && v0m.length === 4, { v0, v0m })
+    await undo()
+    let pk2 = await rects('[data-prop="pan"] .kf-key')
+    const p0 = await curve('auto-pan')
+    await drag(pk2[1].x, pk2[1].y, pk2[1].x + 50, pk2[1].y)
+    const p0m = await curve('auto-pan')
+    rec('the pan +1 point can be dragged', p0m.length === 3 && p0m[1] !== p0[1], { p0, p0m })
+    await undo()
+    // cp3: tooltips.
+    // The app's tooltip layer (help/tooltips.ts) moves `title` into data-tip once an element was hovered: read either.
+    const tips = await app.ev(`const tip = (e) => e?.getAttribute('title') || e?.getAttribute('data-tip') || ''; return { track: tip(document.querySelector('[data-prop="volume"] .kf-track')), vol: tip(document.querySelector('[data-prop="volume"] .kf-key')), pan: [...document.querySelectorAll('[data-prop="pan"] .kf-key')].map(tip) }`)
+    rec('lane tooltip says double-click adds; point tooltips carry dB / L-R units', tips.track === 'Double-click to add a point' && / dB at /.test(tips.vol) && tips.pan.some((x) => /R 100% at /.test(x)) && tips.pan.some((x) => /L 100% at /.test(x)), tips)
+    // cp4: a selected, unclipped music point for the shots (pan +1).
+    pk2 = await rects('[data-prop="pan"] .kf-key')
+    await click(pk2[1].x, pk2[1].y)
+    rec('a clicked pan point shows the selected state', (await rects('[data-prop="pan"] .kf-key.selected')).length === 1, null)
   }
+  // cp2: no stray text selection after the lane gestures (double-click, right-click, box select, drags).
+  const stray = await app.ev(`return window.getSelection()?.toString() ?? ''`)
+  rec('no browser text selection after lane gestures', stray === '', stray)
   for (const t of THEMES) {
     await setTheme(t)
     await app.shot(path.join(shotsDir, `ux-curve-lane-music-${t.id}-1440x900.png`))
   }
+  await setTheme(THEMES[0])
+  await send('Emulation.setDeviceMetricsOverride', { width: 1366, height: 768, deviceScaleFactor: 1, mobile: false })
+  await wait(800)
+  await app.shot(path.join(shotsDir, 'ux-curve-lane-music-mirage-1366x768.png'))
+  rec('no browser text selection at 1366x768 either', (await app.ev(`return window.getSelection()?.toString() ?? ''`)) === '', null)
+  await send('Emulation.clearDeviceMetricsOverride')
+  // cp4: do the studio / hardware skins change these surfaces? Compare computed colours with mirage.
+  const look = async (t) => { await setTheme(t); return app.ev(`const g = (s, p) => { const e = document.querySelector(s); return e ? getComputedStyle(e)[p] : null }; return { bg: g('.arr-scroll', 'backgroundColor'), head: g('[data-prop="pan"] .arr-head', 'backgroundColor'), line: g('[data-prop="pan"] .arr-auto-line', 'stroke'), key: g('[data-prop="pan"] .kf-key', 'color') }`) }
+  const skins = { mirage: await look(THEMES[0]), studio: await look(THEMES[1]), hardware: await look(THEMES[2]) }
+  rec('skin evidence: studio/hardware computed lane colours (info)', true, skins)
+  await setTheme(THEMES[0])
 } catch (e) {
   rec('script error', false, String(e?.stack ?? e))
 } finally {

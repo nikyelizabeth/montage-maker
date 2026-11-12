@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) UIREVIEW-UX-shared-curve-editor-b verdict FAIL
-Done: 1, 2, 3
-Next action: none (task done; fix task 3554eb1a queued)
+Last commit: 332a7403 UIREVIEW-UX-shared-curve-editor-b verdict FAIL (fix commit follows: see git log FIX-UX-shared-curve-editor-b-review)
+Done: cp1, cp2, cp3, cp4, cp5, cp6
+Next action: none (task done; re-review 3554eb1b queued)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,23 +10,30 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-UX-shared-curve-editor-b
+Id: FIX-UX-shared-curve-editor-b-review
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: UX-shared-curve-editor-b
-Owns: planning/reports/UIREVIEW-UX-shared-curve-editor-b.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: UIREVIEW-UX-shared-curve-editor-b
+Owns: src/renderer (KeyframeLane, music/Arrangement automation lane, ui), src/shared/music/automationLane.ts, src/shared/montage/keyClipboard.ts, src/main (only what this needs), test/, docs/help
+Must-not-touch: native/ audio callback code, planning/reports/fidelity/SIGNOFF.md, baselines
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: the shared curve lane in (a) the Video keyframe lane under the Timeline and (b) the Music Studio arrangement automation lanes (volume lane, pan lane). There is no board for these lanes: judge against the existing keyframe lane look ("keep the lane's existing look", manager decision) and consistency between (a) and (b).
-Evidence (builder's real-app shots, 1440x900, 7 themes each): planning/app/shots/ux-curve-lane-video-<theme>-1440x900.png and ux-curve-lane-music-<theme>-1440x900.png (themes: mirage, studio, hardware, light, gray, pink, hc); check results planning/app/shots/ux-curve-lane-results.json (16/16); report planning/reports/UX-shared-curve-editor-b.md. Check script: planning/app/checks/ux-curve-lane.mjs (rerun with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-curve-lane.mjs` if a shot is missing).
-
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): also judge, in a second table: duplicate controls; look-alike controls with different behaviour (same diamond in both lanes must behave the same: select, drag, box select, Delete, Ctrl+C/V, right-click easing menu); discoverability of "double-click adds a point" in the arrangement lane (tooltip on the lane label only: is that enough?); the half-clipped first diamond at the lane's left edge (point at time 0); small-window usability; keyboard/focus (Tab to the lane, Delete, Ctrl+A, Ctrl+C/V); all-themes gate (readable, diamonds and selected state visible in every theme; hc especially); unclear labels/notes ("Copied 1 point", "Pasted n points, skipped m").
+## Goal
+Fix the differences found by planning/reports/UIREVIEW-UX-shared-curve-editor-b.md in the shared curve lane (src/renderer/src/components/curve/CurveLane.tsx and the Music Studio arrangement automation lanes). Keep the lane's existing look and all behaviour (drag, box select, easing menu, Delete, Ctrl+A/C/V, double-click add, one undo step).
 
 ## Checkpoints
-1. Read EVERY shot yourself (Read the images; do not rely on the builder's report). Check the standing owner rules in planning/CURRENT-RULES.md that apply (all-themes gate, honest UI, tokens).
-2. Write planning/reports/UIREVIEW-UX-shared-curve-editor-b.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high = clearly visible / broken; medium = noticeable; low = pixel-level), then the usability table.
-3. If any high or medium difference: write ONE fix task `planning/queue/3554eb1a-FIX-UX-shared-curve-editor-b-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from the parent task, Depends: UIREVIEW-UX-shared-curve-editor-b) listing every difference with the done-when (re-shoot + Read both images + compare), and a line that a new review `3554eb1b-UIREVIEW-...` must follow it. Review-loop cap (CURRENT-RULES): at most ONE fix round; further differences go to queue-hold. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Edge clipping (review #1, #2, medium): points at the value limits (pan +1/âˆ’1, volume max/min) and points at time 0 must show the whole diamond and keep their full hit area. Inset the value mapping vertically by half a diamond (7 px) in automation rows, and let a diamond at x=0 overflow the lane's left edge (or pad the track) without shifting time mapping relative to the ruler. Done when: re-shot music lanes show full diamonds at pan +1, pan âˆ’1/time 0 and volume time 0 in all 7 themes; harness drag on the time-0 point and the pan +1 point works.
+2. Stray text selection (review #3, medium): double-click / right-click / box-select in a lane must not leave a browser text selection in neighbouring track headers. Prevent default word selection on lane pointer-down with detail > 1 (or `user-select: none` on the lane + header area via existing tokens/classes). Done when: after the check's gestures, `window.getSelection().toString()` is empty (add it as a harness assertion) and no blue selection is visible in the shots.
+3. Discoverability (usability, low, cheap): add a tooltip (`title`) on the editable lane track: "Double-click to add a point" (only when the lane supports add). Tooltip only, no hint line (owner rule 2026-11-08). Diamond tooltip shows the unit (dB for volume, L/R or % for pan) where the row knows it. Done when: harness reads the title attribute.
+4. Evidence (low): re-run planning/app/checks/ux-curve-lane.mjs; add one music shot at 1366x768 (mirage) and a shot with a selected, unclipped music point so the selected state is visible; confirm studio/hardware skins actually apply (note in the report if they genuinely share these surfaces with mirage). Read the new shots AND the previous ones yourself and compare.
+5. Run `npm run typecheck`, the curve/keyframe/automation tests (keyframes, automationOps, automationClipboard, keyClipboard), and full `npm test` before the last commit (CSS change rule). Update help if wording changed. Report planning/reports/FIX-UX-shared-curve-editor-b-review.md with a difference table (item | before | after | fixed/MISSING-with-reason).
+6. Queue the re-review `planning/queue/3554eb1b-UIREVIEW-UX-shared-curve-editor-b-fix.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md). Review-loop cap: this is the ONE fix round; anything still open after 3554eb1b goes to queue-hold.
+
+## Not in scope (low, leave unless trivial)
+- Line colour difference between video (grey) and music (accent) lanes; using track colour for automation.
+- Volume curve vertical resolution at M height.
+- Lane header row with point count for music lanes.
+
+## Manager decisions (reviewer)
+- Keep the existing lane look; fixes are clipping, selection hygiene and a tooltip, not a restyle.
+- Tooltip, never an on-screen hint line.

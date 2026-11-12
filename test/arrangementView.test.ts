@@ -4,8 +4,15 @@ import { TempoMap } from '../src/shared/music/timebase'
 import { snapSample, snapWithin } from '../src/shared/music/snap'
 import { clampPps, clipInRange, dragClip, dragModeAt, laneAt, pxToSample, rulerMarks, sampleToPx, selectClip, visibleRange, zoomAround } from '../src/shared/music/arrangementView'
 
-import { curvesForTrack, laneLine, valueToY } from '../src/shared/music/automationLane'
+import { automationValueText, curvesForTrack, laneLine, valueToY } from '../src/shared/music/automationLane'
 import type { AutomationCurve } from '../src/shared/music/automation'
+
+test('automation lane: point tooltip values carry their unit', () => {
+  assert.equal(automationValueText('volume', -12), '-12.0 dB')
+  assert.equal(automationValueText('pan', 1), 'R 100%')
+  assert.equal(automationValueText('pan', -0.5), 'L 50%')
+  assert.equal(automationValueText('pan', 0), 'C')
+})
 
 test('automation lane: curves per track, y from range, line spans the lane and follows points', () => {
   const lin = { k: 'linear' } as const
@@ -13,14 +20,16 @@ test('automation lane: curves per track, y from range, line spans the lane and f
   assert.equal(curvesForTrack([c], 't1').length, 1)
   assert.equal(curvesForTrack([c], 't2').length, 0)
   assert.equal(curvesForTrack(undefined, 't1').length, 0)
-  assert.equal(valueToY('pan', 1, 40), 2)
-  assert.equal(valueToY('pan', -1, 40), 38)
+  // Inset by half a diamond (7 px) so points at the value limits show whole (FIX-UX-shared-curve-editor-b-review cp1).
+  assert.equal(valueToY('pan', 1, 40), 7)
+  assert.equal(valueToY('pan', -1, 40), 33)
+  assert.equal(valueToY('pan', 1, 16), 4) // short lane: inset shrinks to a quarter of the height
   const line = laneLine(c, 48000, 40, 400, 40)
   assert.equal(line[0].x, 0)
-  assert.equal(line[0].y, 38) // holds the first value before the first point
+  assert.equal(line[0].y, 33) // holds the first value before the first point
   assert.equal(line[line.length - 1].x, 400)
-  assert.equal(line[line.length - 1].y, 2)
-  assert.ok(line.some((q) => q.x === 40 && q.y === 38) && line.some((q) => q.x === 80 && q.y === 2))
+  assert.equal(line[line.length - 1].y, 7)
+  assert.ok(line.some((q) => q.x === 40 && q.y === 33) && line.some((q) => q.x === 80 && q.y === 7))
   const musical: AutomationCurve = { ...c, anchor: 'musical', points: [{ pos: 0, v: 0, e: lin }] }
   assert.deepEqual(laneLine(musical, 48000, 40, 400, 40), []) // no tempo map: nothing drawn rather than wrong
 })

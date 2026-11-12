@@ -16,11 +16,16 @@ const rangeOf = (prop: AutomationCurve['prop']): { min: number; max: number } =>
 export const curvesForTrack = (curves: readonly AutomationCurve[] | undefined, trackId: string): AutomationCurve[] =>
   (curves ?? []).filter((c) => c.target === trackId && c.points.length > 0)
 
-/** Value -> y in a lane `height` px high (max at the top, min at the bottom, 2 px padding). */
+/** Half a point diamond (14 px): the vertical inset so points at the value limits show whole and keep their full hit area. */
+export const LANE_VALUE_INSET = 7
+/** Inset for a lane `height` px high (smaller in very short lanes so the value range keeps half the height). */
+export const laneInset = (height: number): number => Math.max(0, Math.min(LANE_VALUE_INSET, height / 4))
+
+/** Value -> y in a lane `height` px high (max at the top, min at the bottom, inset by half a diamond). */
 export function valueToY(prop: AutomationCurve['prop'], v: number, height: number): number {
   const { min, max } = rangeOf(prop)
   const t = max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0
-  const pad = 2
+  const pad = laneInset(height)
   return pad + (1 - t) * Math.max(0, height - 2 * pad)
 }
 
@@ -50,7 +55,7 @@ export function planAutomationMove(c: AutomationCurve, positions: readonly numbe
 /** y inside a lane `height` px high -> value (the inverse of `valueToY`, clamped to the property range). */
 export function yToValue(prop: AutomationCurve['prop'], y: number, height: number): number {
   const { min, max } = rangeOf(prop)
-  const pad = 2
+  const pad = laneInset(height)
   const span = Math.max(1, height - 2 * pad)
   const t = Math.min(1, Math.max(0, 1 - (y - pad) / span))
   return min + t * (max - min)
@@ -84,4 +89,13 @@ export function laneLine(c: AutomationCurve, sr: number, pps: number, widthPx: n
   return out
 }
 
-export const propLabel = (p: AutomationCurve['prop']): string => (p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p.charAt(0).toUpperCase() + p.slice(1))
+/** A point value with its unit for tooltips: volume in dB, pan as L/C/R percent, other props plain. */
+export const automationValueText = (p: AutomationCurve['prop'], v: number): string => {
+  if (p === 'volume') return `${v.toFixed(1)} dB`
+  if (p === 'pan') {
+    const pct = Math.round(Math.abs(v) * 100)
+    return pct === 0 ? 'C' : `${v < 0 ? 'L' : 'R'} ${pct}%`
+  }
+  return v.toFixed(2)
+}
+export const propLabel =(p: AutomationCurve['prop']): string => (p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p.charAt(0).toUpperCase() + p.slice(1))
