@@ -19,6 +19,7 @@ import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
+import { automationCommandLabel, automationCommandTarget, runAutomation, type AutomationCommand } from './automationOps'
 import { addDrumRow, consolidateDrumClipList, createDrumPattern, DRUM_LIMITS, drumPatternFromMidiClip, drumPatternMidiNotes, setDrumStep, validateDrumPattern, validateDrumPatternList, type DrumPattern, type DrumStepPatch } from './drumPattern'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
@@ -617,6 +618,8 @@ export type MusicCommand =
   /** DAW-D14d: copies a MIDI clip (notes and drum link fields) under a new id at a tick, optionally on another compatible track. */
   | { op: 'duplicateMidiClip'; id: string; newId: string; startTick: number; trackId?: string }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
+  /** SE-5: automation point add/set/move/remove (see automationOps.ts); one undo step each. */
+  | AutomationCommand
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
 export type MusicResult = { ok: true; section: MusicSection } | { ok: false; reason: string }
@@ -631,12 +634,16 @@ export function commandLabel(c: MusicCommand): string {
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
     case 'setDrumStep': return drumStepLabel(c.patch)
     case 'batch': return c.label
+    case 'automationAddPoint':
+    case 'automationSetPoint':
+    case 'automationMovePoint':
+    case 'automationRemovePoint': return automationCommandLabel(c)
     default: return COMMAND_LABELS[c.op]
   }
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setDrumStep' | 'batch'>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -732,6 +739,7 @@ function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
   else if (cmd.op === 'setSend' || cmd.op === 'removeSend') id = cmd.trackId
   else if (cmd.op === 'setOutput') id = cmd.id
   else if (cmd.op === 'setClipEnvelope') id = locate(s, cmd.id)?.track.id // MX-3b: the envelope is a level edit
+  else if (cmd.op === 'automationAddPoint' || cmd.op === 'automationSetPoint' || cmd.op === 'automationMovePoint' || cmd.op === 'automationRemovePoint') id = automationCommandTarget(s, cmd) ?? undefined
   const t = id === undefined ? undefined : findTrack(s, id)
   return t?.locked === true ? no(`${t.name} is locked. Unlock the strip to change it.`) : null
 }
@@ -1325,6 +1333,13 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'addTakes':
     case 'setComp':
     case 'clearComp': return runCompOps(s, cmd)
+    case 'automationAddPoint':
+    case 'automationSetPoint':
+    case 'automationMovePoint':
+    case 'automationRemovePoint': {
+      const r = runAutomation(s, cmd)
+      return typeof r === 'string' ? no(r) : r
+    }
     case 'batch': {
       let cur = s
       for (const c of cmd.commands) {

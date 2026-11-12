@@ -6,7 +6,8 @@
 import { KEY_EPS, KF_ALLOWED, MAX_KEYS, clampKfValue, keyIndex, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp } from './keyframes'
 
 export interface ClipKey {
-  prop: KfProp
+  /** A keyframe property, or `pan` (audio automation only; video items skip it when pasting). */
+  prop: KfProp | 'pan'
   /** Seconds after the earliest copied key. */
   dt: number
   v: number
@@ -40,7 +41,7 @@ export function planPaste(clip: KeyClip, kind: KfKind, duration: number, existin
   let skipped = 0
   for (const k of clip.keys) {
     const t = round3(start + k.dt)
-    if (!allowed.includes(k.prop) || t > duration + KEY_EPS) {
+    if (k.prop === 'pan' || !allowed.includes(k.prop) || t > duration + KEY_EPS) {
       skipped++
       continue
     }
