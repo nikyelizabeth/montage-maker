@@ -4,7 +4,8 @@ import { MAX_HOSTED_SLOTS } from '../../../shared/plugins/pluginSlotProtocol'
 import { pushToastNotification } from './notifications'
 import { getState as getProjectState } from './project'
 import { musicCommand } from './musicEdits'
-import { SAVE_PLUGIN_SETTINGS, saveRefreshCommands, sectionHasPluginSlots } from '../../../shared/plugins/pluginState'
+import { SAVE_PLUGIN_SETTINGS, blobProblem, saveRefreshCommands, sectionHasPluginSlots, type PluginStateBlob } from '../../../shared/plugins/pluginState'
+import type { SlotAction } from '../../../shared/plugins/slotActions'
 
 /** Plugin Browser service (DAW-E2): the only renderer code that talks to the `plugins:*` IPC. Main validates everything. */
 export const pluginService = {
@@ -20,7 +21,59 @@ export const pluginService = {
   onChanged: (cb: () => void): (() => void) => window.api.plugins.onChanged(cb),
   /** DAW-E3a2: clears the forced bypass of a slot that crashed ("Re-enable"). */
   reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => window.api.plugins.reenableSlot(chain, slotId),
+  /** DAW-E4a2: this profile's presets of a plugin (names only). */
+  listPresets: async (uid: string): Promise<{ ok: true; presets: PresetRow[] } | { ok: false; error: string }> => {
+    try { return parsePresetList(await window.api.plugins.listPresets(uid)) } catch (e) { return { ok: false, error: (e as Error).message } }
+  },
+  getPreset: async (id: string): Promise<{ ok: true; name: string; state: PluginStateBlob } | { ok: false; error: string }> => {
+    try {
+      const r = await window.api.plugins.getPreset(id) as { ok?: unknown; name?: unknown; state?: unknown; error?: unknown }
+      if (r?.ok === true && typeof r.name === 'string' && blobProblem(r.state) === null) return { ok: true, name: r.name, state: r.state as PluginStateBlob }
+      return { ok: false, error: typeof r?.error === 'string' ? r.error : 'The preset could not be read.' }
+    } catch (e) { return { ok: false, error: (e as Error).message } }
+  },
+  savePreset: async (uid: string, name: string, blob: PluginStateBlob, protectedProject: boolean): Promise<{ ok: true } | { ok: false; error: string }> => {
+    try {
+      const r = await window.api.plugins.savePreset(uid, name, blob, protectedProject) as { ok?: unknown; error?: unknown }
+      return r?.ok === true ? { ok: true } : { ok: false, error: typeof r?.error === 'string' ? r.error : 'The preset was not saved.' }
+    } catch (e) { return { ok: false, error: (e as Error).message } }
+  },
 }
+
+export interface PresetRow { id: string; name: string; pluginVersion: string }
+/** Main's preset list reply, checked field by field (exported for tests). */
+export function parsePresetList(raw: unknown): { ok: true; presets: PresetRow[] } | { ok: false; error: string } {
+  const r = raw as { ok?: unknown; presets?: unknown; error?: unknown } | null
+  if (r?.ok !== true) return { ok: false, error: typeof r?.error === 'string' ? r.error : 'The presets could not be read.' }
+  const list = Array.isArray(r.presets) ? r.presets : []
+  return { ok: true, presets: list.flatMap((p: { id?: unknown; name?: unknown; pluginVersion?: unknown }) =>
+    typeof p?.id === 'string' && typeof p.name === 'string' ? [{ id: p.id, name: p.name, pluginVersion: typeof p.pluginVersion === 'string' ? p.pluginVersion : '' }] : []) }
+}
+
+// ---- DAW-E4a2 slot actions requested by a command (Ctrl K / slot menu); the Plugins dialog carries them out ----
+
+export interface SlotActionRequest { action: SlotAction; chain: string; slotId: string | null; n: number }
+let actionReq: SlotActionRequest | null = null
+let actionSeq = 0
+const actionListeners = new Set<() => void>()
+/** Asks the chain's Plugins dialog to run `action` on `slotId` (null = the first slot that offers it); opens the dialog. */
+export function requestSlotAction(action: SlotAction, chain: string, slotId: string | null = null): void {
+  actionReq = { action, chain, slotId, n: ++actionSeq }
+  actionListeners.forEach((l) => l())
+  setPluginsDialog(chain)
+}
+export function clearSlotActionRequest(n: number): void {
+  if (actionReq?.n !== n) return
+  actionReq = null
+  actionListeners.forEach((l) => l())
+}
+export function useSlotActionRequest(): SlotActionRequest | null {
+  return useSyncExternalStore((l) => { actionListeners.add(l); return () => actionListeners.delete(l) }, () => actionReq)
+}
+/** The slot last focused in a Plugins dialog (the commands prefer it). */
+let focused: { chain: string; slotId: string } | null = null
+export const setFocusedSlot = (chain: string, slotId: string): void => { focused = { chain, slotId } }
+export const focusedSlot = (): { chain: string; slotId: string } | null => focused
 
 // ---- DAW-E4a2 save refresh ----
 
@@ -67,6 +120,8 @@ export interface SlotRuntime {
   message: string | null
   forcedBypass: boolean
   latency: number
+  /** DAW-E4a2: the slot's settings notice (could not be restored / could not be saved); null = none. Kept apart from `message`. */
+  settings?: string | null
 }
 
 const MAX_SLOTS = 256
@@ -84,17 +139,26 @@ export function applySlotNotice(raw: unknown, trackName: (chain: string) => stri
   const n = raw as Record<string, unknown>
   const chain = str(n['chain'], 128), slotId = str(n['slotId'], 128), state = str(n['state'], 32)
   if (!chain || !slotId || !state) return null
-  const s: SlotRuntime = {
-    chain, slotId, state, pluginName: str(n['pluginName'], 200) ?? '', message: str(n['message']),
-    forcedBypass: n['forcedBypass'] === true, latency: typeof n['latency'] === 'number' && Number.isFinite(n['latency']) ? n['latency'] : 0,
-  }
+  const prev = slots.get(keyOf(chain, slotId))
+  // DAW-E4a2: a settings notice changes only the slot's settings text; its running state stays as last reported
+  const s: SlotRuntime = n['stateNotice'] === true
+    ? { ...(prev ?? { chain, slotId, state, pluginName: str(n['pluginName'], 200) ?? '', message: null, forcedBypass: false, latency: 0 }), settings: str(n['message']) }
+    : {
+        chain, slotId, state, pluginName: str(n['pluginName'], 200) ?? '', message: str(n['message']),
+        forcedBypass: n['forcedBypass'] === true, latency: typeof n['latency'] === 'number' && Number.isFinite(n['latency']) ? n['latency'] : 0,
+        settings: prev?.settings ?? null,
+      }
   const next = new Map(slots)
+  next.delete(keyOf(chain, slotId))
   next.set(keyOf(chain, slotId), s)
   if (next.size > MAX_SLOTS) next.delete(next.keys().next().value as string)
   slots = next
   listeners.forEach((l) => l())
   return n['crashed'] === true ? `${s.pluginName || 'A plugin'} on ${trackName(chain)} stopped responding and was bypassed. Re-enable it in the track's plugins.` : null
 }
+
+/** Runtime state of one slot (tests, commands). */
+export const slotRuntime = (chain: string, slotId: string): SlotRuntime | undefined => slots.get(keyOf(chain, slotId))
 
 /** Clears the runtime state (project change, tests). */
 export function resetSlotRuntime(): void {

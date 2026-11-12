@@ -13,6 +13,9 @@ import { testHooksOn } from '../shared/testHooks'
 import { normalizeWinPath } from '../shared/sandbox/policy'
 import { addFolder, clearQuarantine, findEntry, pluginRows, pruneMissing, removeFolder, type PluginList, type ScanCache, type TrustedScanReply } from '../shared/plugins/scan'
 import type { SlotPlanContext } from '../shared/plugins/slotPlan'
+import { presetSaveAllowed, presetsFor, savePreset, type PluginPreset } from '../shared/plugins/presets'
+import { randomUUID } from 'node:crypto'
+import { loadPresets, savePresets } from './pluginPresets'
 import { broadcast, sendTo } from './ipcGuard'
 import { keyring } from './keyring'
 import { libraryDir } from './library/service'
@@ -237,6 +240,31 @@ export function registerPluginScanIpc(handle: Handle): void {
     if (scan) return { ok: false, error: 'Wait for the plugin scan to finish.' }
     await commit(addFolder(await current(), v.folder))
     return list()
+  }))
+  // DAW-E4a2: per-profile plugin presets (src/main/pluginPresets.ts). Blobs are opaque (validated, never parsed). Saving
+  // from a protected project needs the profile's own encryption: "protected" = the window says so OR any protected
+  // domain is unlocked (main does not trust the renderer to downgrade it).
+  handle('plugins:presets:list', guard(async (_e, uid: unknown) => {
+    if (typeof uid !== 'string' || uid.length > 64) return { ok: false, error: 'Unknown plugin.' }
+    const l = await loadPresets(userDir(), crypto)
+    return { ok: true, state: l.state, presets: presetsFor(l.store, uid).map((p) => ({ id: p.id, name: p.name, savedAt: p.savedAt, pluginVersion: p.state.pluginVersion })) }
+  }))
+  handle('plugins:presets:get', guard(async (_e, id: unknown) => {
+    if (typeof id !== 'string' || id.length > 128) return { ok: false, error: 'No such preset.' }
+    const l = await loadPresets(userDir(), crypto)
+    const p = l.store.presets.find((x) => x.id === id)
+    return p ? { ok: true, uid: p.uid, name: p.name, state: p.state } : { ok: false, error: 'No such preset.' }
+  }))
+  handle('plugins:presets:save', guard(async (_e, uid: unknown, name: unknown, blob: unknown, protectedRaw: unknown) => {
+    const allowed = presetSaveAllowed({ protectedProject: protectedRaw === true || keyring.unlockedIds().length > 0, profileEncrypted: isEncrypted() })
+    if (!allowed.ok) return { ok: false, error: allowed.reason }
+    if (typeof uid !== 'string' || uid.length > 64) return { ok: false, error: 'Unknown plugin.' }
+    const l = await loadPresets(userDir(), crypto)
+    if (l.state === 'locked') return { ok: false, error: 'Montage Maker is locked.' }
+    const r = savePreset(l.store, { id: `p-${randomUUID()}`, uid, name: typeof name === 'string' ? name : '', state: blob as PluginPreset['state'], savedAt: new Date().toISOString() })
+    if (!r.ok) return { ok: false, error: r.reason }
+    await savePresets(userDir(), crypto, r.store)
+    return { ok: true }
   }))
   handle('plugins:removeFolder', guard(async (_e, folder: unknown) => {
     const c = await current()

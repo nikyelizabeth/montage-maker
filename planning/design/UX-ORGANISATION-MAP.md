@@ -94,7 +94,7 @@ Editor: preview, timeline, properties. Page `montage`, studio `video`.
 
 DAW: transport, arrangement, mixer, piano roll. Behind the `musicStudio` flag.
 
-### Owned by Music Studio (44)
+### Owned by Music Studio (49)
 
 | Feature (user-facing name) | Tier | Primary location | Secondary access | Shortcut | Needs / permission | On-screen labels | Id |
 |---|---|---|---|---|---|---|---|
@@ -113,20 +113,25 @@ DAW: transport, arrangement, mixer, piano roll. Behind the `musicStudio` flag.
 | Add group track | S | Mixer › Add routing track | Ctrl K |  | studio:music+combined, project-writable | Add group | music.addGroupTrack |
 | Add MIDI note | S | Piano roll (keyboard) | shortcut, Ctrl K | `Insert` (local) | studio:music+combined, project-writable |  | piano.addNote |
 | Add return track | S | Mixer › Add routing track | Ctrl K |  | studio:music+combined, project-writable | Add return | music.addReturnTrack |
+| Apply saved settings | S | Ctrl K only | Ctrl K |  | studio:music+combined, project-writable |  | music.pluginApplySaved |
 | Bounce to audio | S | Piano roll › More | Ctrl K |  | studio:music+combined, project-writable, instrument-track |  | music.bounceTrack |
 | Cancel real-time bounce | S | Piano roll › More (while a real-time bounce runs) | Ctrl K |  | studio:music+combined, bounce-realtime | Cancel | music.cancelBounce |
 | Clip fades… | S | Menu: Edit > Music clip > Clip fades… | Ctrl K |  | studio:music+combined |  | music.clipFades |
 | Clip gain… | S | Menu: Edit > Music clip > Clip gain… | Ctrl K |  | studio:music+combined |  | music.clipGain |
 | Clip source offset… | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.clipSlip |
 | Delete selected MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Del` (local) | studio:music+combined, project-writable |  | piano.deleteNotes |
+| Discard old settings | S | Ctrl K only | Ctrl K |  | studio:music+combined, project-writable |  | music.pluginDiscardOld |
 | Duplicate clip | S | Arrangement (keyboard) | shortcut, Ctrl K | `Ctrl+D` (local) | studio:music+combined, project-writable |  | music.duplicateClip |
 | Freeze track | S | Piano roll › More | Ctrl K |  | studio:music+combined, project-writable, instrument-track |  | music.freezeTrack |
 | Insert plugin... | S | Mixer track strip insert chips | Ctrl K |  | studio:music+combined, project-writable | Plugins on <track> | music.insertPlugin |
 | Lengthen MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Shift+Right` (local) | studio:music+combined, project-writable |  | piano.lengthen |
+| Load plugin preset... | S | Ctrl K only | Ctrl K |  | studio:music+combined, project-writable |  | music.pluginLoadPreset |
 | Lower MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Down` (local) | studio:music+combined, project-writable |  | piano.pitchDown |
 | Move MIDI notes earlier | S | Piano roll (keyboard) | shortcut, Ctrl K | `Left` (local) | studio:music+combined, project-writable |  | piano.moveLeft |
 | Move MIDI notes later | S | Piano roll (keyboard) | shortcut, Ctrl K | `Right` (local) | studio:music+combined, project-writable |  | piano.moveRight |
 | Raise MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Up` (local) | studio:music+combined, project-writable |  | piano.pitchUp |
+| Relink plugin... | S | Ctrl K only | Ctrl K |  | studio:music+combined, project-writable |  | music.pluginRelink |
+| Save plugin preset... | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.pluginSavePreset |
 | Select all MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Ctrl+A` (local) | studio:music+combined |  | piano.selectAll |
 | Shorten MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Shift+Left` (local) | studio:music+combined, project-writable |  | piano.shorten |
 | Import MIDI… | S | Menu: File > Import > Import MIDI… | Ctrl K |  | studio:music+combined, project-writable |  | music.importMidi |
@@ -171,7 +176,7 @@ DAW: transport, arrangement, mixer, piano roll. Behind the `musicStudio` flag.
 
 Internal id `combined`: the Video editor with the music lanes under one shared time axis.
 
-### Owned by Music Video Studio (97)
+### Owned by Music Video Studio (102)
 
 | Feature (user-facing name) | Tier | Primary location | Secondary access | Shortcut | Needs / permission | On-screen labels | Id |
 |---|---|---|---|---|---|---|---|
@@ -199,6 +204,7 @@ Internal id `combined`: the Video editor with the music lanes under one shared t
 | Add return track | S | Mixer › Add routing track | Ctrl K |  | studio:music+combined, project-writable | Add return | music.addReturnTrack |
 | Add title | S | Menu: Edit > Clip > Add title | shortcut, Ctrl K | `Ctrl+Alt+T` | project-writable, workspace:montage |  | text.addTitle |
 | Add transition to selected clips | S | Menu: Edit > Clip > Add transition to selected clips | shortcut, Ctrl K | `Ctrl+Alt+R` | project-writable, workspace:montage, selection:clip |  | clip.addTransition |
+| Apply saved settings | S | Ctrl K only | Ctrl K |  | studio:music+combined, project-writable |  | music.pluginApplySaved |
 | Bounce to audio | S | Piano roll › More | Ctrl K |  | studio:music+combined, project-writable, instrument-track |  | music.bounceTrack |
 | Cancel real-time bounce | S | Piano roll › More (while a real-time bounce runs) | Ctrl K |  | studio:music+combined, bounce-realtime | Cancel | music.cancelBounce |
 | Clip fades… | S | Menu: Edit > Music clip > Clip fades… | Ctrl K |  | studio:music+combined |  | music.clipFades |
@@ -206,15 +212,19 @@ Internal id `combined`: the Video editor with the music lanes under one shared t
 | Clip source offset… | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.clipSlip |
 | Copy Attributes | S | Timeline clip menu | menu, shortcut, Ctrl K | `Ctrl+Alt+C` (local) | workspace:montage, selection:clip |  | timeline.copyAttributes |
 | Delete selected MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Del` (local) | studio:music+combined, project-writable |  | piano.deleteNotes |
+| Discard old settings | S | Ctrl K only | Ctrl K |  | studio:music+combined, project-writable |  | music.pluginDiscardOld |
 | Duplicate clip | S | Arrangement (keyboard) | shortcut, Ctrl K | `Ctrl+D` (local) | studio:music+combined, project-writable |  | music.duplicateClip |
 | Freeze track | S | Piano roll › More | Ctrl K |  | studio:music+combined, project-writable, instrument-track |  | music.freezeTrack |
 | Insert plugin... | S | Mixer track strip insert chips | Ctrl K |  | studio:music+combined, project-writable | Plugins on <track> | music.insertPlugin |
 | Lengthen MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Shift+Right` (local) | studio:music+combined, project-writable |  | piano.lengthen |
+| Load plugin preset... | S | Ctrl K only | Ctrl K |  | studio:music+combined, project-writable |  | music.pluginLoadPreset |
 | Lower MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Down` (local) | studio:music+combined, project-writable |  | piano.pitchDown |
 | Move MIDI notes earlier | S | Piano roll (keyboard) | shortcut, Ctrl K | `Left` (local) | studio:music+combined, project-writable |  | piano.moveLeft |
 | Move MIDI notes later | S | Piano roll (keyboard) | shortcut, Ctrl K | `Right` (local) | studio:music+combined, project-writable |  | piano.moveRight |
 | Paste Attributes… | S | Timeline clip menu | menu, shortcut, Ctrl K | `Ctrl+Alt+V` (local) | workspace:montage, selection:clip |  | timeline.pasteAttributes |
 | Raise MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Up` (local) | studio:music+combined, project-writable |  | piano.pitchUp |
+| Relink plugin... | S | Ctrl K only | Ctrl K |  | studio:music+combined, project-writable |  | music.pluginRelink |
+| Save plugin preset... | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.pluginSavePreset |
 | Select all MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Ctrl+A` (local) | studio:music+combined |  | piano.selectAll |
 | Shorten MIDI notes | S | Piano roll (keyboard) | shortcut, Ctrl K | `Shift+Left` (local) | studio:music+combined, project-writable |  | piano.shorten |
 | Import MIDI… | S | Menu: File > Import > Import MIDI… | Ctrl K |  | studio:music+combined, project-writable |  | music.importMidi |

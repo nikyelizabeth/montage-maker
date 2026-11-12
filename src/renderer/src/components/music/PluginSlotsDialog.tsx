@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { newSlot, readChain, type PluginSlot } from '../../../../shared/plugins/pluginState'
+import { newSlot, readChain, slotView, type PluginSlot } from '../../../../shared/plugins/pluginState'
 import type { PluginDescription, PluginRow } from '../../../../shared/plugins/scan'
 import { MAX_HOSTED_SLOTS } from '../../../../shared/plugins/pluginSlotProtocol'
+import { SLOT_ACTION_LABEL, installedFromRows, runSlotAction } from '../../../../shared/plugins/slotActions'
 import { musicCommand } from '../../store/musicEdits'
-import { pluginService, useChainRuntime } from '../../store/plugins'
+import { clearSlotActionRequest, pluginService, setFocusedSlot, useChainRuntime, useSlotActionRequest } from '../../store/plugins'
 import { instrumentPickerLabel } from '../../../../shared/plugins/slotPlan'
-import { Badge, Button, Dialog, Notice, Section, Select, Slider } from '../../ui'
+import { Badge, Button, ContextMenu, Dialog, Notice, Section, Select, Slider } from '../../ui'
+import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type SlotPanel } from './PluginSlotSettings'
 
 /**
  * DAW-E3a2: the hosted plugins of one track (or the master): insert a scanned effect, bypass, dry/wet, re-enable after a
@@ -20,12 +22,18 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
   const [rows, setRows] = useState<PluginRow[]>([])
   const [instRows, setInstRows] = useState<PluginRow[]>([])
   const [why, setWhy] = useState<string | null>(null)
+  // DAW-E4a2: the scan cache's plugins (both kinds) decide each slot's status; null until loaded (no "Missing" flash)
+  const [installed, setInstalled] = useState<PluginDescription[] | null>(null)
+  const [panel, setPanel] = useState<SlotPanel | null>(null)
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; slotId: string } | null>(null)
   useEffect(() => {
     let live = true
     void pluginService.list().then((r) => {
-      if (!live || !r.ok) return
+      if (!live) return
+      if (!r.ok) { setInstalled([]); return }
       setRows(r.rows.filter((x) => x.status === 'ok' && x.category === 'effect'))
       setInstRows(r.rows.filter((x) => x.status === 'ok' && x.category === 'instrument'))
+      setInstalled(installedFromRows(r.rows))
     })
     return () => { live = false }
   }, [])
@@ -33,6 +41,17 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
   const list = Array.isArray(raw) ? (raw as unknown[]) : []
   const editable = read.status === 'ok'
   const send = (next: unknown[], label: string): void => setWhy(musicCommand({ op: 'setPluginSlots', target: chain, slots: next, label }))
+  // DAW-E4a2: a slot command (Ctrl K, slot menu, notice button) for this chain, carried out once the plugin list is known
+  const req = useSlotActionRequest()
+  useEffect(() => {
+    if (!req || req.chain !== chain || installed === null) return
+    clearSlotActionRequest(req.n)
+    const r = runSlotAction(req.action, raw, installed, req.slotId)
+    if (r.kind === 'none') setWhy(`No plugin on ${name} offers "${SLOT_ACTION_LABEL[req.action]}".`)
+    else if (r.kind === 'panel') { setWhy(null); setPanel(r.panel) }
+    else if (!r.edit.ok) setWhy(r.edit.reason)
+    else send(r.edit.slots, r.edit.label)
+  }, [req, chain, installed]) // eslint-disable-line react-hooks/exhaustive-deps
   const change = (id: string, patch: Partial<PluginSlot>, label: string): void =>
     send(list.map((x) => (typeof x === 'object' && x !== null && (x as PluginSlot).id === id ? { ...(x as PluginSlot), ...patch } : x)), label)
   const insert = (key: string): void => {
@@ -77,8 +96,11 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
             const idle = (over || down) && !s.bypass
             const processing = !s.bypass && !crashed && !over && !down
             const tip = crashed ? 'Bypassed after a crash: use Re-enable' : idle ? (down ? 'Not running: see the note below' : overText) : s.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'
+            const view = installed ? slotView(r, installed) : null
             return (
-              <li key={s.id} className={`mu-plugslot${!processing ? ' bypassed' : ''}`} data-testid="plugin-slot" data-state={rt?.state ?? 'none'} data-chain={chain} data-slot-id={s.id} data-kind={inst ? 'instrument' : 'effect'}>
+              <li key={s.id} className={`mu-plugslot${!processing ? ' bypassed' : ''}`} data-testid="plugin-slot" data-state={rt?.state ?? 'none'} data-chain={chain} data-slot-id={s.id} data-kind={inst ? 'instrument' : 'effect'}
+                data-status={view?.status ?? 'loading'} onFocus={() => setFocusedSlot(chain, s.id)}
+                onContextMenu={(ev) => { if (!view || !slotMenuEntries(chain, s, view).length) return; ev.preventDefault(); setFocusedSlot(chain, s.id); setMenuAt({ x: ev.clientX, y: ev.clientY, slotId: s.id }) }}>
                 <div className="mu-plugslot-head">
                   <Button className="mu-plugslot-power" selected={processing} tone="ok" disabled={crashed || idle}
                     aria-label={crashed || idle ? `${s.plugin.name} on ${name}: ${tip}` : `${s.bypass ? 'Enable' : 'Bypass'} ${s.plugin.name} on ${name}`} title={tip}
@@ -86,6 +108,7 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                   <span className="mu-plugslot-name" title={`${s.plugin.name}${s.plugin.vendor ? ` (${s.plugin.vendor})` : ''}`}>{s.plugin.name}</span>
                   {inst ? <span data-testid="plugin-slot-kind"><Badge tone="accent">Instrument</Badge></span> : null}
                   {processing && rt && rt.latency > 0 ? <span className="mu-plugslot-lat" title="Added latency (samples)">{rt.latency} smp</span> : null}
+                  {view ? <SlotMenu chain={chain} slot={s} view={view} track={name} /> : null}
                   <Button aria-label={`Remove ${s.plugin.name}`} data-testid="plugin-slot-remove" onClick={() => send(list.filter((x) => (x as PluginSlot)?.id !== s.id), `Remove ${s.plugin.name}`)}>Remove</Button>
                 </div>
                 {inst
@@ -104,6 +127,7 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                   </div>
                 ) : null}
                 {over ? <p className="mu-plugslot-note">{overText}</p> : rt?.message && !crashed ? <p className="mu-plugslot-note" role="status">{rt.message}</p> : null}
+                {view ? <SlotSettingsNotices chain={chain} slot={s} view={view} settings={rt?.settings ?? null} /> : null}
               </li>
             )
   }
@@ -155,7 +179,16 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
             {effectPicker}
           </>
         )}
+        {panel && installed ? (
+          <SlotActionPanel chain={chain} raw={raw} installed={installed} panel={panel}
+            onEdit={(e) => { if (e.ok) send(e.slots, e.label) }} onClose={() => setPanel(null)} />
+        ) : null}
         {why ? <p className="mu-plugslot-note" role="status">{why}</p> : null}
+        {menuAt && installed ? (() => {
+          const r = read.status === 'ok' ? read.slots.find((x) => x.status === 'ok' && x.slot.id === menuAt.slotId) : undefined
+          if (!r || r.status !== 'ok') return null
+          return <ContextMenu at={menuAt} label={`${r.slot.plugin.name} settings`} entries={slotMenuEntries(chain, r.slot, slotView(r, installed))} onClose={() => setMenuAt(null)} />
+        })() : null}
       </div>
     </Dialog>,
     document.body

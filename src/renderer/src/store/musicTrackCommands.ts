@@ -7,7 +7,8 @@ import { pickedStrips } from './mixerSelection'
 import { musicSelection } from './musicSelection'
 import { getRecStrips, useRecStrips } from './recStrips'
 import { isViewWindow } from './project'
-import { pluginSlotsAvailable, setPluginsDialog } from './plugins'
+import { focusedSlot, pluginSlotsAvailable, requestSlotAction, setPluginsDialog } from './plugins'
+import { SLOT_ACTIONS, SLOT_ACTION_COMMAND } from '../../../shared/plugins/slotActions'
 
 /**
  * Registry bindings for the track toggles (UX audit F15): music.muteTrack / soloTrack / armTrack act on the selected track
@@ -56,6 +57,14 @@ export function useTrackCommands(section: MusicSection | null): void {
     'music.addReturnTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'aux') } },
     // DAW-E3a2: opens the selected track's Plugins dialog (shown by its mixer strip; editor window only). UIREVIEW-DAW-E3a2 M3:
     // with no selected track it opens the first audio/instrument track's dialog instead of silently doing nothing.
-    'music.insertPlugin': { run: () => { const s = ref.current; const t = s && pluginTarget(s); if (t && pluginSlotsAvailable() && !isViewWindow()) setPluginsDialog(t.id) } }
+    'music.insertPlugin': { run: () => { const s = ref.current; const t = s && pluginTarget(s); if (t && pluginSlotsAvailable() && !isViewWindow()) setPluginsDialog(t.id) } },
+    // DAW-E4a2: the five slot-settings commands; the Plugins dialog carries them out (picks the slot, shows refusals)
+    ...Object.fromEntries(SLOT_ACTIONS.map((a) => [SLOT_ACTION_COMMAND[a], { run: () => {
+      const s = ref.current
+      if (!s || !pluginSlotsAvailable() || isViewWindow()) return
+      const f = focusedSlot()
+      const chain = f && (f.chain === '@master' || s.tracks.some((t) => t.id === f.chain)) ? f.chain : pluginTarget(s)?.id
+      if (chain) requestSlotAction(a, chain, f?.chain === chain ? f.slotId : null)
+    } }]))
   }), [])
 }

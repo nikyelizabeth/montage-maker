@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E4a2 cp1 save refresh
-Done: cp1
-Next action: cp2 slot UI (slotView status notices, stateNotice kept separate from slot state in store/plugins.ts, Apply/Discard/Relink, presets, five commands + inventory)
+Last commit: (this commit) DAW-E4a2 cp2 slot UI (cp1 = previous commit)
+Done: cp1, cp2
+Next action: cp3 in-app check (planning/app/checks/daw-e4a2-plugin-state.mjs: stub gain 0.25 restored + meter, save refresh, missing plugin pass-through + byte-identical save; all-theme shots of slot notice + relink panel), help docs/help/music/plugins.md, full npm test + test:native + build, report
 Failing: none
 Files in progress (uncommitted): none
 

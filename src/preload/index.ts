@@ -711,6 +711,10 @@ const api = {
     reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:reenable', chain, slotId),
     /** DAW-E4a2: save refresh: the current settings of every running hosted slot (base64), or why a slot kept its old ones. */
     captureStates: (): Promise<unknown> => ipcRenderer.invoke('plugins:captureStates'),
+    /** DAW-E4a2: this profile's presets of one plugin (names only), one preset's state, save one (main checks the protected rule). */
+    listPresets: (uid: string): Promise<unknown> => ipcRenderer.invoke('plugins:presets:list', uid),
+    getPreset: (id: string): Promise<unknown> => ipcRenderer.invoke('plugins:presets:get', id),
+    savePreset: (uid: string, name: string, blob: unknown, protectedProject: boolean): Promise<unknown> => ipcRenderer.invoke('plugins:presets:save', uid, name, blob, protectedProject),
     /** DAW-E3a2: test hooks only (main refuses otherwise): kills a slot's plugin host for the in-app crash check. */
     testKillSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:testKill', chain, slotId),
     /** DAW-E3e test hook: live instrument + slot status for the in-app check (refused without test hooks). */
