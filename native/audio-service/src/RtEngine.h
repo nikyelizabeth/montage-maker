@@ -747,6 +747,54 @@ public:
         return s;
     }
 
+    // ---------- DAW-E6c performance panel (EP-4) ----------
+    // Off by default: then no thread reads a clock for it (one relaxed load per node render). While on, every node render (a
+    // track/bus slot, or the master chain = kMaxTracks) adds its elapsed ns to its node, and the participant that rendered it
+    // (0 = audio thread, 1..kMaxWorkers = graph workers) adds the same ns to its own counter. Relaxed atomics only: no
+    // allocation, no lock, no waiting. perfRead() (control thread) returns the deltas since its previous call.
+    struct PerfRead
+    {
+        uint64_t budgetNs = 0, busyNs = 0;             // device time available / callback busy time in the window
+        std::array<uint64_t, kMaxTracks + 1> nodeNs {}; // per slot; [kMaxTracks] = master chain
+        std::array<float, kMaxTracks + 1> nodePeak {};  // worst single render of the node as a fraction of its block's time
+        std::array<uint64_t, kMaxWorkers + 1> partNs {}; // node render time per participant
+        int workers = 0;
+        uint64_t overruns = 0, lateCommands = 0, missingFrames = 0; // running totals (not deltas)
+        int64_t playhead = 0;
+        bool playing = false;
+    };
+    void setPerfTiming (bool on) noexcept { perfOn.store (on, std::memory_order_relaxed); }
+    bool perfTiming() const noexcept { return perfOn.load (std::memory_order_relaxed); }
+    PerfRead perfRead()
+    {
+        PerfRead p;
+        const uint64_t budget = budgetNs.load (std::memory_order_relaxed), busy = busyNs.load (std::memory_order_relaxed);
+        p.budgetNs = budget - perfPrevBudget;
+        p.busyNs = busy - perfPrevBusy;
+        perfPrevBudget = budget;
+        perfPrevBusy = busy;
+        for (size_t i = 0; i <= (size_t) kMaxTracks; ++i)
+        {
+            const uint64_t v = perfNodeNs[i].load (std::memory_order_relaxed);
+            p.nodeNs[i] = v - perfPrevNode[i];
+            perfPrevNode[i] = v;
+            p.nodePeak[i] = perfNodePeak[i].exchange (0.0f, std::memory_order_relaxed);
+        }
+        for (size_t i = 0; i <= (size_t) kMaxWorkers; ++i)
+        {
+            const uint64_t v = perfPartNs[i].load (std::memory_order_relaxed);
+            p.partNs[i] = v - perfPrevPart[i];
+            perfPrevPart[i] = v;
+        }
+        p.workers = workerCount();
+        p.overruns = overrunCount.load (std::memory_order_relaxed);
+        p.lateCommands = late.load (std::memory_order_relaxed);
+        p.missingFrames = missing.load (std::memory_order_relaxed);
+        p.playhead = playheadMirror.load (std::memory_order_relaxed);
+        p.playing = playingMirror.load (std::memory_order_relaxed);
+        return p;
+    }
+
     // Not while driven.
     void setSampleRate (double sr) { rate = sr; }
     double sampleRate() const { return rate; }
@@ -1003,6 +1051,38 @@ private:
     std::atomic<uint64_t> blocksDone { 0 }, late { 0 }, overrunCount { 0 }, swapCount { 0 }, busyNs { 0 }, budgetNs { 0 };
     std::atomic<float> cpuPeak { 0.0f };
     uint64_t winBusy = 0, winBudget = 0; // control thread only
+
+    // -- DAW-E6c per-node timing (see PerfRead) --
+    std::atomic<bool> perfOn { false };
+    std::array<std::atomic<uint64_t>, kMaxTracks + 1> perfNodeNs {};
+    std::array<std::atomic<float>, kMaxTracks + 1> perfNodePeak {};
+    std::array<std::atomic<uint64_t>, kMaxWorkers + 1> perfPartNs {};
+    std::array<uint64_t, kMaxTracks + 1> perfPrevNode {}; // control thread only
+    std::array<uint64_t, kMaxWorkers + 1> perfPrevPart {};
+    uint64_t perfPrevBudget = 0, perfPrevBusy = 0;
+    // Times one node render while the panel is open. `part` < 0 = not a graph participant's node work (the master chain).
+    struct PerfScope
+    {
+        Engine& e;
+        const int node, part, n;
+        const bool on;
+        std::chrono::steady_clock::time_point t {};
+        PerfScope (Engine& en, int nodeIndex, int participant, int frames) noexcept
+            : e (en), node (nodeIndex), part (participant), n (frames), on (en.perfOn.load (std::memory_order_relaxed))
+        {
+            if (on) t = std::chrono::steady_clock::now();
+        }
+        ~PerfScope()
+        {
+            if (! on || node < 0 || node > kMaxTracks) return;
+            const uint64_t ns = nsSince (t);
+            e.perfNodeNs[(size_t) node].fetch_add (ns, std::memory_order_relaxed);
+            if (part >= 0 && part <= kMaxWorkers) e.perfPartNs[(size_t) part].fetch_add (ns, std::memory_order_relaxed);
+            const float f = (float) ((double) ns * e.rate / ((double) std::max (1, n) * 1.0e9));
+            auto& pk = e.perfNodePeak[(size_t) node];
+            if (f > pk.load (std::memory_order_relaxed)) pk.store (f, std::memory_order_relaxed);
+        }
+    };
 
     // -- stall instrumentation: audio-thread-owned worst list, published to readers as 64-bit words under a seqlock --
     static constexpr size_t kStallWords = sizeof (StallRecord) / 8 * (size_t) kStallSlots;
@@ -1350,6 +1430,7 @@ private:
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
         {
             const bool in = g->tracks[ti].hasInput;
+            PerfScope perf (*this, g->tracks[ti].slot, 0, n); // DAW-E6c
             renderTrack (g, ti, st, tg, n, pos0, useInserts, sc, o, in ? busL (ti) : nullptr, in ? busR (ti) : nullptr);
             pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
         }
@@ -1499,6 +1580,7 @@ private:
     {
         const McRun& r = mcRun;
         const auto& tr = r.g->tracks[(size_t) ti];
+        PerfScope perf (*this, tr.slot, p, r.n); // DAW-E6c
         const double* bl = nullptr;
         const double* br = nullptr;
         const int n = r.n;
@@ -1845,7 +1927,11 @@ private:
             outL[i] = (float) (L[i] * (double) masterState.gain); // the one rounding to float on the master path
             outR[i] = (float) (R[i] * (double) masterState.gain);
         }
-        if (playing && nodeActive (kMaxTracks)) guardedChain (kMaxTracks, outL, outR, n, true);
+        if (playing && nodeActive (kMaxTracks))
+        {
+            PerfScope perf (*this, kMaxTracks, -1, n); // DAW-E6c
+            guardedChain (kMaxTracks, outL, outR, n, true);
+        }
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
         if (badSamples (outL, outR, n))
         {
@@ -2322,6 +2408,9 @@ public:
         for (size_t i = 0; i < lastSpec.tracks.size() && i < lastLatencies.size(); ++i) out.emplace_back (lastSpec.tracks[i].id, lastLatencies[i]);
         return out;
     }
+
+    // DAW-E6c: committed track id -> engine slot (the performance panel maps per-slot timings to ids; ids only, never a path).
+    const std::vector<std::pair<std::string, int>>& trackSlots() const { return model; }
 
     size_t ownedGraphs() const { return owned.size(); }
     int trackCount() const { return (int) model.size(); }

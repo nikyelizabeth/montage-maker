@@ -97,7 +97,7 @@ test('device state: controlPanel and asioFallback are read defensively', () => {
 })
 
 test('protocol 9: deviceControlPanel takes no fields', () => {
-  assert.equal(PROTOCOL_VERSION, 17) // 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot -1 + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+  assert.equal(PROTOCOL_VERSION, 18) // 18: DAW-E6c getPerf; 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot -1 + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
   assert.equal(requiredVersion('deviceControlPanel'), 9)
   assert.equal(validateRequest({ type: 'deviceControlPanel', id: 1 }).ok, true)
   assert.equal(validateRequest({ type: 'deviceControlPanel', id: 1, path: 'x' }).ok, false)

@@ -10,7 +10,7 @@ const add = (over: Record<string, unknown> = {}) => ({
 })
 
 test('protocol 13: pluginSlot requests need version 13', () => {
-  assert.equal(PROTOCOL_VERSION, 17) // 17 DAW-E6 getPdc; DAW-E4a: pluginState* (pluginStateProtocol.test.ts); 16 DAW-E5a pluginEditor
+  assert.equal(PROTOCOL_VERSION, 18) // 18 DAW-E6c getPerf; 17 DAW-E6 getPdc; DAW-E4a: pluginState* (pluginStateProtocol.test.ts); 16 DAW-E5a pluginEditor
   for (const t of ['pluginSlotAdd', 'pluginSlotRemove', 'pluginSlotSet', 'pluginSlotStatus', 'pluginSlotUnlock', 'pluginSlotKill']) assert.equal(requiredVersion(t), 13, t)
   assert.equal(requiredVersion('pluginSlotAdd', add()), 13)
   assert.equal(requiredVersion('setEngineWorkers'), 12)

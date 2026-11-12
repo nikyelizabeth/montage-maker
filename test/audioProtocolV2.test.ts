@@ -19,7 +19,7 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 17) // 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+  assert.equal(PROTOCOL_VERSION, 18) // 18: DAW-E6c getPerf; 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
@@ -36,7 +36,12 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(negotiateVersion(15), 15)
   assert.equal(negotiateVersion(16), 16)
   assert.equal(negotiateVersion(17), 17)
-  assert.equal(negotiateVersion(18), 17)
+  assert.equal(negotiateVersion(18), 18)
+  assert.equal(negotiateVersion(19), 18)
+  // DAW-E6c (v18): getPerf, no fields
+  assert.equal(requiredVersion('getPerf'), 18)
+  ok({ type: 'getPerf', id: 1 })
+  no({ type: 'getPerf', id: 1, track: 'a' })
   // DAW-E6 (v17): getPdc, no fields; the reply carries ids and numbers only
   assert.equal(requiredVersion('getPdc'), 17)
   ok({ type: 'getPdc', id: 1 })

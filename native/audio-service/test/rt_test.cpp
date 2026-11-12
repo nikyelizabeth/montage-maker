@@ -2077,6 +2077,69 @@ static void testMulticoreLateWorkers()
     CHECK (e.setWorkerHost (nullptr) && e.workerCount() == 0, "pool removed while not driven");
 }
 
+// DAW-E6c: per-node timing for the performance panel. Off = nothing counted; on = every rendered node and the master chain
+// counted, participants' node time adds up, output unchanged, no allocation; overhead measured on the 64-track fixture.
+static void testPerfTiming()
+{
+    std::printf ("perf timing: off counts nothing, on times every node and the master, same output, overhead measured\n");
+    for (int w : { 0, 3 })
+    {
+        const int frames = 48000;
+        Engine e0; e0.setSampleRate (48000.0);
+        if (w > 0) CHECK (e0.setWorkerHost (std::make_unique<GraphWorkers> (e0, w, false)), "pool installed");
+        const Out ref = mcRender (e0, frames);
+        const Engine::PerfRead off = e0.perfRead();
+        uint64_t offSum = 0;
+        for (auto v : off.nodeNs) offSum += v;
+        for (auto v : off.partNs) offSum += v;
+        CHECK (offSum == 0, "timing off: no node or participant time recorded");
+        CHECK (off.budgetNs > 0, "budget still counted while off");
+
+        Engine e; e.setSampleRate (48000.0);
+        if (w > 0) CHECK (e.setWorkerHost (std::make_unique<GraphWorkers> (e, w, false)), "pool installed");
+        e.setPerfTiming (true);
+        const long before = gAllocs.load();
+        gWorkerGuard.store (true);
+        const Out o = mcRender (e, frames);
+        gWorkerGuard.store (false);
+        CHECK (gAllocs.load() == before, "timing on: no allocation on the audio thread or a worker");
+        CHECK (same (o, ref), "timing on: output bit-identical to timing off");
+        const Engine::PerfRead on = e.perfRead();
+        int timed = 0;
+        uint64_t trackNs = 0, partSum = 0;
+        for (int s = 0; s < kMaxTracks; ++s) if (on.nodeNs[(size_t) s] > 0) { ++timed; trackNs += on.nodeNs[(size_t) s]; }
+        for (auto v : on.partNs) partSum += v;
+        CHECK (timed >= 60, "every fixture node was timed");
+        CHECK (on.nodeNs[(size_t) kMaxTracks] > 0, "the master chain was timed");
+        CHECK (partSum == trackNs, "participants' node time equals the tracks' node time");
+        CHECK (on.nodePeak[(size_t) kMaxTracks] > 0.0f, "master peak recorded");
+        if (w == 0) CHECK (trackNs <= on.busyNs, "single thread: node time fits inside the callback busy time");
+        if (w > 0) CHECK (on.workers == w, "worker count reported");
+        const Engine::PerfRead again = e.perfRead();
+        CHECK (again.nodeNs[0] == 0 && again.nodePeak[(size_t) kMaxTracks] == 0.0f, "a read returns deltas and resets peaks");
+
+        // Overhead: best of 5 renders of the same fixture, timing off vs on (busy time of the callbacks).
+        auto best = [&] (bool timing) {
+            uint64_t b = UINT64_MAX;
+            for (int i = 0; i < 5; ++i)
+            {
+                Engine x; x.setSampleRate (48000.0);
+                if (w > 0) x.setWorkerHost (std::make_unique<GraphWorkers> (x, w, false));
+                x.setPerfTiming (timing);
+                (void) x.perfRead();
+                mcRender (x, frames);
+                b = std::min (b, x.perfRead().busyNs);
+            }
+            return b;
+        };
+        const uint64_t tOff = best (false), tOn = best (true);
+        const double pct = tOff > 0 ? ((double) tOn - (double) tOff) * 100.0 / (double) tOff : 0.0;
+        std::printf ("    %d workers: busy off %.2f ms, on %.2f ms, overhead %+.2f %% (64 tracks + master, 1 s of audio)\n", w,
+                     (double) tOff / 1.0e6, (double) tOn / 1.0e6, pct);
+        CHECK (pct < 15.0, "timing overhead under 15 % of the render (noise bound; expected ~1 %)");
+    }
+}
+
 static Engine::PoolFactory gSuiteFactory (int w)
 {
     static int workers = 0;
@@ -2117,6 +2180,7 @@ int main (int argc, char** argv)
     testMulticoreParity();
     testMulticoreInstruments();
     testMulticoreLateWorkers();
+    testPerfTiming();
     // DAW-MC2: every fixture below runs single-threaded, then with 1 and 3 graph workers in every engine (offline renders too):
     // the bit-exact references must hold at any worker count.
     for (int workers : { 0, 1, 3 })

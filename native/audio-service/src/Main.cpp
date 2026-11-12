@@ -54,7 +54,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 17; // 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 18; // 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -94,6 +94,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "getPerf") return 18; // DAW-E6c performance panel
     if (t == "getPdc") return 17; // DAW-E6 plugin delay compensation report
     if (t == "pluginEditor") return 16; // DAW-E5a plugin editor window
     if (t.startsWith ("pluginState")) return 15; // DAW-E4a plugin state get/set
@@ -1030,7 +1031,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
-    if (t == "getPdc") return ""; // DAW-E6 (protocol 17)
+    if (t == "getPdc" || t == "getPerf") return ""; // DAW-E6 (protocol 17), DAW-E6c (18)
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     if (t == "deviceControlPanel") return ""; // DAW-ASIO2 (protocol 9)
     return nullptr;
@@ -2096,6 +2097,8 @@ public:
     bool isDisconnected() const { return disconnected; }
     bool tone() const { return toneOn.load(); }
     int xruns() const { return device != nullptr ? device->getXRunCount() : 0; }
+    int bufferFrames() const { return device != nullptr ? device->getCurrentBufferSizeSamples() : (nullOpen ? nullBuf : 0); }
+    uint32_t perfAskedAt = 0; // DAW-E6c: last getPerf (ms counter); per-node timing switches off 3 s after it
     bool testHooks = false;
     // DAW-D8c 7d-i: product capability for instrument sources, independent of --test-hooks (which also enables virtual MIDI
     // test devices and test recording). Set only by --instruments or --test-hooks.
@@ -2978,6 +2981,7 @@ public:
         const auto midiNow = juce::Time::getMillisecondCounterHiRes();
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
+        if (rt != nullptr && rt->perfTiming() && now - perfAskedAt > 3000) rt->setPerfTiming (false); // DAW-E6c: panel closed
         const uint64_t xr = device != nullptr ? (uint64_t) std::max (0, device->getXRunCount()) : 0; // DAW-E6-2 cp4
         for (auto& ev : plugins.tick (clockRunning(), (int64_t) now, xr)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
         // DAW-E6-2 cp2: every PDC re-plan (a hosted plugin changed its latency, a slot came or went, an insert with look-ahead)
@@ -3267,6 +3271,47 @@ juce::var engineState (mmrt::Engine& rt, mmrt::Controller& ctl, Engine& dev)
 
 // Renders frames through the engine in blocks of blockSize on the control thread (nothing else touches the engine then).
 // Returns a checksum of the exact float output so tests can compare runs without moving audio over the pipe.
+// DAW-E6c (protocol 18) getPerf reply: per-node and per-core load since the previous getPerf. A getPerf switches the engine's
+// per-node timing on; the event loop switches it off again 3 s after the last one (panel closed). Graph ids and numbers only.
+juce::var perfJson (mmrt::Engine& rt, const mmrt::Controller& ctl, Engine& dev)
+{
+    const auto p = rt.perfRead();
+    const double budget = (double) std::max<uint64_t> (1, p.budgetNs);
+    auto frac = [&] (uint64_t ns) { return std::round ((double) ns / budget * 10000.0) / 10000.0; };
+    auto o = makeObject();
+    put (o, "windowMs", std::round ((double) p.budgetNs / 1.0e5) / 10.0);
+    put (o, "sampleRate", rt.sampleRate());
+    put (o, "bufferFrames", dev.bufferFrames());
+    put (o, "workers", p.workers);
+    put (o, "cpuLoad", frac (p.busyNs));
+    put (o, "xruns", dev.isOpen() ? std::max (0, dev.xruns()) : 0);
+    put (o, "callbackOverruns", (juce::int64) p.overruns);
+    put (o, "lateCommands", (juce::int64) p.lateCommands);
+    put (o, "missingFrames", (juce::int64) p.missingFrames);
+    put (o, "playing", p.playing);
+    put (o, "position", (juce::int64) p.playhead);
+    juce::Array<juce::var> nodes;
+    for (auto& [id, slot] : ctl.trackSlots())
+    {
+        if (slot < 0 || slot >= mmrt::kMaxTracks) continue;
+        auto t = makeObject();
+        put (t, "track", juce::String (id));
+        put (t, "load", frac (p.nodeNs[(size_t) slot]));
+        put (t, "peak", std::round ((double) p.nodePeak[(size_t) slot] * 10000.0) / 10000.0);
+        nodes.add (t);
+    }
+    o.getDynamicObject()->setProperty ("nodes", nodes);
+    auto m = makeObject();
+    put (m, "load", frac (p.nodeNs[(size_t) mmrt::kMaxTracks]));
+    put (m, "peak", std::round ((double) p.nodePeak[(size_t) mmrt::kMaxTracks] * 10000.0) / 10000.0);
+    put (o, "master", m);
+    juce::Array<juce::var> cores; // [0] = the audio thread (whole callback), then one entry per graph worker (its node time)
+    cores.add (frac (p.busyNs));
+    for (int i = 1; i <= std::min (p.workers, mmrt::kMaxWorkers); ++i) cores.add (frac (p.partNs[(size_t) i]));
+    o.getDynamicObject()->setProperty ("cores", cores);
+    return o;
+}
+
 juce::var renderOffline (mmrt::Engine& rt, mmrt::Controller& ctl, int sampleRate, int frames, int blockSize)
 {
     rt.setSampleRate ((double) sampleRate);
@@ -4103,6 +4148,15 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             reply = replyOk (req.id, engine.transportJson());
         else if (req.type == "getPdc") // DAW-E6 (protocol 17): graph ids and numbers only, never a path or plugin name
             reply = replyOk (req.id, pdcJson (ctl));
+        else if (req.type == "getPerf") // DAW-E6c (protocol 18): turns per-node timing on (off 3 s after the last call)
+        {
+            engine.perfAskedAt = juce::Time::getMillisecondCounter();
+            const bool wasOn = rt->perfTiming();
+            rt->setPerfTiming (true);
+            auto o = perfJson (*rt, ctl, engine);
+            put (o, "timing", wasOn); // false = first call after a pause: node figures start with the next call
+            reply = replyOk (req.id, o);
+        }
         else if (req.type == "setClockMaster")
         {
             engine.master = req.master;

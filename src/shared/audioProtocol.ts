@@ -32,8 +32,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version15 (DAW-E4a) adds the plugin state requests `pluginState*` and the `pluginState` event (shared/plugins/pluginStateProtocol.ts).
  * Version16 (DAW-E5a) adds the plugin editor request `pluginEditor` and the `pluginEditor` event (shared/plugins/pluginEditorProtocol.ts).
  * Version17 (DAW-E6) adds `getPdc`: the engine's plugin delay compensation report (see PdcReport).
+ * Version18 (DAW-E6c) adds `getPerf`: per-track/bus/master and per-core load for the performance panel
+ * (reply checked by shared/music/perfDiagnostics.ts validPerfReport). A call switches per-node timing on; the service
+ * switches it off 3 s after the last call.
  */
-export const PROTOCOL_VERSION = 17
+export const PROTOCOL_VERSION = 18
+/** DAW-E6c: first protocol version with `getPerf`. */
+export const PERF_PROTOCOL = 18
 /** DAW-E6: first protocol version with `getPdc`. */
 export const PDC_PROTOCOL = 17
 /** DAW-E6 `getPdc` reply: total = samples the master is late by after compensation (add to the output latency for video
@@ -130,6 +135,7 @@ export type AudioRequest =
   /** Output/input latency in samples plus the sample rate (the same numbers as a transportState event, on demand). */
   | { type: 'getLatency'; id: number }
   | { type: 'getPdc'; id: number }
+  | { type: 'getPerf'; id: number }
   /** The latest transportState snapshot, on demand. */
   | { type: 'getTransportState'; id: number }
   /** Who is the playback clock: 'audio' = the service (Music/Combined with a working device), 'video' = the preview clock (the service only follows). */
@@ -360,6 +366,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c
   if (type === 'getPdc') return PDC_PROTOCOL // DAW-E6
   if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
   if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, type)) return PLUGIN_STATE_PROTOCOL // DAW-E4a
@@ -539,6 +546,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
   getPdc: [],
+  getPerf: [],
   getTransportState: [],
   setClockMaster: ['master'],
   setTransportReports: ['hz'],
