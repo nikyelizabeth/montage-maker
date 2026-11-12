@@ -1,6 +1,6 @@
 // UX-export-several-versions (3514nbb) cp3, real app, isolated data (lib/fresh.mjs; the project is a temp copy):
 // a 1080p 1-panel photo project with music; the Export window shows "Also make" (Smaller 720p copy, Vertical 9:16 crop)
-// for the whole montage and hides it for a Part; with both ticked the estimate says "Made together" for each file; the export
+// for the whole montage and keeps it disabled (ticks kept, reason in its "i") for a Part (3514nbb1a); with both ticked the estimate says "Made together" for each file; the export
 // writes the main file + "(720p)" + "(vertical)" next to it, each decodes completely at its own size.
 // Shots: planning/app/shots/ux-export-versions-<theme>-<size>.png (group + estimate rows, every theme).
 // Run (after `npm run build`): powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-export-versions.mjs [1366x768|1440x900] [themes]
@@ -53,7 +53,9 @@ const group = () =>
     if (!g) return { shown: false };
     g.scrollIntoView({ block: 'center' }); await new Promise((x) => setTimeout(x, 300));
     const r = g.getBoundingClientRect();
-    return { shown: true, legend: g.querySelector('legend')?.textContent ?? '', boxes: [...g.querySelectorAll('.ui-field')].map((f) => ({ label: f.querySelector('label')?.textContent, on: f.querySelector('input')?.checked })), visible: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight }`)
+    const tip = g.querySelector('legend button.info-tip'); let why = null;
+    if (tip) { tip.click(); await new Promise((x) => setTimeout(x, 300)); why = document.querySelector('.info-pop')?.textContent ?? null; tip.click(); await new Promise((x) => setTimeout(x, 200)) }
+    return { shown: true, disabled: g.disabled, why, legend: g.querySelector('legend')?.textContent ?? '', boxes: [...g.querySelectorAll('.ui-field')].map((f) => ({ label: f.querySelector('label')?.textContent, on: f.querySelector('input')?.checked, disabled: f.querySelector('input')?.disabled })), visible: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight }`)
 const tick = (kind) =>
   app.ev(`const i = document.querySelector('[data-testid="export-also-${kind}"]'); if (!i) return false; if (!i.checked) i.click(); await new Promise((x) => setTimeout(x, 300)); return i.checked`)
 const scope = (label) =>
@@ -69,7 +71,14 @@ const details = () =>
     const row = d.querySelector('[data-testid="export-estimate-strategy"]');
     const reasons = [];
     for (const tip of row?.querySelectorAll('button.info-tip') ?? []) { tip.click(); await new Promise((x) => setTimeout(x, 300)); reasons.push(document.querySelector('.info-pop')?.textContent ?? null); tip.click(); await new Promise((x) => setTimeout(x, 200)) }
-    return { text: row?.textContent ?? null, reasons, encoder: d.textContent.match(/(NVENC|Quick Sync|AMF|graphics card|CPU)[^.·]{0,40}/)?.[0] ?? null, foot: d.querySelector('[data-testid="export-foot-estimate"]')?.textContent ?? null, button: d.querySelector('.ui-dialog-actions button.primary')?.textContent ?? null }`)
+    const length = d.querySelector('.estimate-summary dd')?.textContent?.replace(/\\s+/g, ' ').trim() ?? null;
+    return { text: row?.textContent ?? null, reasons, length, encoder: length?.split(' · ').pop()?.trim() ?? null, summary: d.querySelector('[data-testid="export-summary"] .export-summary-line')?.textContent ?? null, foot: d.querySelector('[data-testid="export-foot-estimate"]')?.textContent ?? null, button: d.querySelector('.ui-dialog-actions button.primary')?.textContent ?? null }`)
+/** 3514nbb1a: the summary names the estimate's encoder; "Video length" lists each file's size; sizes say they are the total. */
+const truthful = (tag, est) => {
+  check(`${tag}: summary line ends with the estimate's encoder "${est?.encoder}"`, !!est?.encoder && !!est?.summary && est.summary.trim().endsWith(est.encoder), { summary: est?.summary, encoder: est?.encoder })
+  check(`${tag}: "Video length" lists 1920×1080, 1280×720, 608×1080`, /3 videos · 0:03 each · 1920×1080, 1280×720, 608×1080 · 30 fps/.test(est?.length ?? ''), est?.length)
+  check(`${tag}: footer and summary size say "for 3 files"`, /≈ [^·]+ for 3 files/.test(est?.foot ?? '') && /≈ [^·]+ for 3 files/.test(est?.summary ?? ''), { foot: est?.foot, summary: est?.summary })
+}
 
 try {
   await wait(1500)
@@ -81,13 +90,23 @@ try {
   check('export window opens', await openExport())
 
   const g0 = await group()
-  check('"Also make" shown for the whole montage with both choices, unticked', g0.shown && /Also make/.test(g0.legend) && JSON.stringify(g0.boxes) === JSON.stringify([{ label: 'Smaller 720p copy', on: false }, { label: 'Vertical 9:16 crop', on: false }]), g0)
-  await scope('Part')
-  const gPart = await group()
-  check('hidden for a Part (From/To or equal parts)', !gPart.shown, gPart)
-  await scope('Whole')
+  check('"Also make" shown for the whole montage with both choices, unticked', g0.shown && /Also make/.test(g0.legend) && !g0.disabled && JSON.stringify(g0.boxes) === JSON.stringify([{ label: 'Smaller 720p copy', on: false, disabled: false }, { label: 'Vertical 9:16 crop', on: false, disabled: false }]), g0)
   check('720p ticked', await tick('scale'))
   check('vertical ticked', await tick('vertical'))
+  await scope('Part')
+  const gPart = await group()
+  check(
+    'Part: group stays, disabled, ticks kept, reason in its "i" (3514nbb1a)',
+    gPart.shown && gPart.disabled && gPart.boxes?.length === 2 && gPart.boxes.every((b) => b.on && b.disabled) && /whole montage is exported as one file/.test(gPart.why ?? ''),
+    gPart
+  )
+  const partButton = await app.ev(`const d = document.querySelector('.ui-dialog.export-window'); return d?.querySelector('.ui-dialog-actions button.primary')?.textContent ?? null`)
+  check('Part: the kept ticks make no extra files (button is not "Export 3 files")', !/Export 3 files/.test(partButton ?? ''), partButton)
+  if (await scope('Each panel')) {
+    const gPanel = await group()
+    check('Each panel: group stays, disabled, reason in its "i"', gPanel.shown && gPanel.disabled && /whole montage/.test(gPanel.why ?? ''), gPanel)
+  }
+  await scope('Whole')
   const g1 = await group()
   check('group in view at this size', g1.shown && g1.visible, g1)
   /** Exports from the open window; checks the newest job's three files (main, 720p, vertical) at their sizes. */
@@ -123,6 +142,7 @@ try {
     est
   )
   check('Export button counts 3 files', /Export 3 files/.test(est?.button ?? ''), est?.button)
+  truthful(gpu ? 'graphics card' : 'default encoder', est)
   await exportAndCheck(gpu ? 'graphics card, one after another' : 'default encoder')
 
   // 2) The CPU encoder (Settings › Performance › Custom › CPU): made together in one pass.
@@ -141,6 +161,8 @@ try {
       est2.reasons.every((r) => r === '3 versions are made from one pass over the panels.'),
     est2
   )
+  truthful('CPU encoder', est2)
+  check('CPU encoder: summary names the CPU, never "graphics card"', /CPU/.test(est2?.encoder ?? '') && !/graphics card/.test(est2?.summary ?? ''), est2?.summary)
   for (const t of THEMES) {
     await look(t)
     await group()

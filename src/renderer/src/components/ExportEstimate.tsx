@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { InfoTip } from './InfoTip'
 import { formatBytes } from './StorageDialog'
 import { formatTime } from '../../../shared/timeline'
-import { BASIS_LABELS, CRITICAL_FREE, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type ExportStrategy, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
+import { BASIS_LABELS, CRITICAL_FREE, estimateSizesText, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type ExportStrategy, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
 import type { ExportRequest } from '../../../shared/exportFormats'
 import type { Project, StorageInfo, StorageKind } from '../../../shared/types'
 import { publishEstimate, useSharedEstimate } from '../store/exportRequest'
@@ -58,11 +58,16 @@ export function EstimateStrategy({ est }: { est: ExportEstimate }): React.JSX.El
   )
 }
 
-/** "≈ 2.7 MB", "up to 3 s", "51 GB free" for the summary line and the footer. */
-export function estimateParts(est: ExportEstimate): { size: string; time: string; free: string | null } {
+/**
+ * "≈ 2.7 MB" ("≈ 3.1 MB for 3 files" when it is the total of several), "up to 3 s", "51 GB free" for the summary line
+ * and the footer, and the estimate's encoder ("CPU (x264)"), which the summary line names too (3514nbb1a: one label).
+ */
+export function estimateParts(est: ExportEstimate): { size: string; time: string; free: string | null; encoder: string } {
   const out = est.volumes.find((v) => v.roles.includes('output'))
+  const files = est.durations.length
   return {
-    size: `≈ ${formatBytes(est.size.mid)}`,
+    encoder: est.encoderLabel,
+    size: `≈ ${formatBytes(est.size.mid)}${files > 1 ? ` for ${files.toLocaleString()} files` : ''}`,
     time: timeRange(est.time),
     free: out && out.free !== null ? `${formatBytes(Math.max(0, out.free - out.reserved))} free` : null
   }
@@ -363,7 +368,7 @@ export function ExportEstimatePanel({ project, request, inputKey, quick, onStatu
           {count > 1 ? `${count} videos · ${sameLength ? `${length} each` : length}` : length}
           <span className="muted small">
             {' '}
-            · {est.W}×{est.H} · {est.fps} fps · {est.formatLabel} · {est.encoderLabel}
+            · {estimateSizesText(est)} · {est.fps} fps · {est.formatLabel} · {est.encoderLabel}
           </span>
         </dd>
         <dt>

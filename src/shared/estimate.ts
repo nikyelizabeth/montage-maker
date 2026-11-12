@@ -260,7 +260,8 @@ export function versionRows(
       size: { ...main.size, ...scale(video, 1, main.size.audioBytes), videoBytes: video },
       segments: { total: 0, cached: 0, shared: 0, fresh: 0 },
       composites: { total: 0, cached: 0 },
-      ...plan
+      ...plan,
+      dims: { W: width, H: height }
     }
   })
   return { main: together ? { ...main, ...plan } : main, rows }
@@ -951,6 +952,13 @@ export interface BatchEstimate {
   /** How this output is made (`exportStrategy`) and why, in one plain sentence. */
   strategy: ExportStrategy
   reason: string
+  /** Picture size of this output when it differs from the estimate's W×H (a version row, 3514nbb1a). */
+  dims?: { W: number; H: number }
+}
+
+/** Every picture size the estimate's files have, in order, each once: "1920×1080, 1280×720, 608×1080". */
+export function estimateSizesText(est: Pick<ExportEstimate, 'W' | 'H' | 'batches'>): string {
+  return [...new Set([`${est.W}×${est.H}`, ...est.batches.map((b) => `${b.dims?.W ?? est.W}×${b.dims?.H ?? est.H}`)])].join(', ')
 }
 
 /** A step that can be added to an export later (e.g. upscaling), with its own measured time and space. */

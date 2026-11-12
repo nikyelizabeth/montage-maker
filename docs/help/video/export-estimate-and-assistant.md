@@ -32,7 +32,9 @@ When you export the **Whole** montage as one video, the Export window offers **A
 
 The extra files go into the same folder as the main file and follow the same “If the file exists” choice. Each one has the same sound, quality and chapters as the main file. **Export** then says how many files it writes (for example **Export 3 files**).
 
-**Also make** is not offered for a **Part**, for **Each panel**, for several videos at once, or when the montage changes layout between scenes (or has inserted scenes).
+For a **Part** or **Each panel**, **Also make** stays in its place but is greyed out: its **i** says why, and your ticks are kept for when you go back to **Whole** (nothing extra is made meanwhile). It is not shown for several videos at once, or when the montage changes layout between scenes (or has inserted scenes).
+
+With extra files, the size in the summary line and at the bottom of the window is the total, for example “≈ 3.1 MB for 3 files”. In **Estimate details**, **Video length** lists the size of each file (for example “1920×1080, 1280×720, 608×1080”), and the summary line names the same encoder as the estimate (for example “CPU (x264)” when **Settings › Performance** uses the processor).
 
 In **Estimate details**, **How it’s made** lists each file:
 

@@ -1,5 +1,5 @@
 {
- "at": "2026-11-11T15:30:08.586Z",
+ "at": "2026-11-12T02:43:23.516Z",
  "size": "1440x900",
  "shots": [
   "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\ux-export-versions-mirage-1440x900.png",
@@ -20,25 +20,22 @@
    "pass": true,
    "detail": {
     "shown": true,
+    "disabled": false,
+    "why": "More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.",
     "legend": "Also make i",
     "boxes": [
      {
       "label": "Smaller 720p copy",
-      "on": false
+      "on": false,
+      "disabled": false
      },
      {
       "label": "Vertical 9:16 crop",
-      "on": false
+      "on": false,
+      "disabled": false
      }
     ],
     "visible": true
-   }
-  },
-  {
-   "name": "hidden for a Part (From/To or equal parts)",
-   "pass": true,
-   "detail": {
-    "shown": false
    }
   },
   {
@@ -50,19 +47,74 @@
    "pass": true
   },
   {
-   "name": "group in view at this size",
+   "name": "Part: group stays, disabled, ticks kept, reason in its \"i\" (3514nbb1a)",
    "pass": true,
    "detail": {
     "shown": true,
+    "disabled": true,
+    "why": "Other versions are made only when the whole montage is exported as one file. Your ticks are kept for when you export the whole montage again; nothing extra is made now.",
     "legend": "Also make i",
     "boxes": [
      {
       "label": "Smaller 720p copy",
-      "on": true
+      "on": true,
+      "disabled": true
      },
      {
       "label": "Vertical 9:16 crop",
-      "on": true
+      "on": true,
+      "disabled": true
+     }
+    ],
+    "visible": true
+   }
+  },
+  {
+   "name": "Part: the kept ticks make no extra files (button is not \"Export 3 files\")",
+   "pass": true,
+   "detail": "Export"
+  },
+  {
+   "name": "Each panel: group stays, disabled, reason in its \"i\"",
+   "pass": true,
+   "detail": {
+    "shown": true,
+    "disabled": true,
+    "why": "Other versions are made only when the whole montage is exported as one file. Your ticks are kept for when you export the whole montage again; nothing extra is made now.",
+    "legend": "Also make i",
+    "boxes": [
+     {
+      "label": "Smaller 720p copy",
+      "on": true,
+      "disabled": true
+     },
+     {
+      "label": "Vertical 9:16 crop",
+      "on": true,
+      "disabled": true
+     }
+    ],
+    "visible": true
+   }
+  },
+  {
+   "name": "group in view at this size",
+   "pass": true,
+   "detail": {
+    "shown": true,
+    "disabled": false,
+    "why": "More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.",
+    "legend": "Also make i",
+    "boxes": [
+     {
+      "label": "Smaller 720p copy",
+      "on": true,
+      "disabled": false
+     },
+     {
+      "label": "Vertical 9:16 crop",
+      "on": true,
+      "disabled": false
      }
     ],
     "visible": true
@@ -78,8 +130,10 @@
      "The graphics card encoder makes one version at a time.",
      "The graphics card encoder makes one version at a time."
     ],
-    "encoder": "graphics cardRecommended for YouTube",
-    "foot": "≈ 3.1 MB · 2–8 s · 22.0 GB free ▾ Estimate details",
+    "length": "3 videos · 0:03 each · 1920×1080, 1280×720, 608×1080 · 30 fps · MP4 · H.264 + AAC 192 kbps · NVIDIA NVENC on NVIDIA GeForce RTX 4080",
+    "encoder": "NVIDIA NVENC on NVIDIA GeForce RTX 4080",
+    "summary": "MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3.1 MB for 3 files · 2–8 s · NVIDIA NVENC on NVIDIA GeForce RTX 4080",
+    "foot": "≈ 3.1 MB for 3 files · 2–8 s · 27.4 GB free ▾ Estimate details",
     "button": "Export 3 files"
    }
   },
@@ -89,6 +143,27 @@
    "detail": "Export 3 files"
   },
   {
+   "name": "graphics card: summary line ends with the estimate's encoder \"NVIDIA NVENC on NVIDIA GeForce RTX 4080\"",
+   "pass": true,
+   "detail": {
+    "summary": "MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3.1 MB for 3 files · 2–8 s · NVIDIA NVENC on NVIDIA GeForce RTX 4080",
+    "encoder": "NVIDIA NVENC on NVIDIA GeForce RTX 4080"
+   }
+  },
+  {
+   "name": "graphics card: \"Video length\" lists 1920×1080, 1280×720, 608×1080",
+   "pass": true,
+   "detail": "3 videos · 0:03 each · 1920×1080, 1280×720, 608×1080 · 30 fps · MP4 · H.264 + AAC 192 kbps · NVIDIA NVENC on NVIDIA GeForce RTX 4080"
+  },
+  {
+   "name": "graphics card: footer and summary size say \"for 3 files\"",
+   "pass": true,
+   "detail": {
+    "foot": "≈ 3.1 MB for 3 files · 2–8 s · 27.4 GB free ▾ Estimate details",
+    "summary": "MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3.1 MB for 3 files · 2–8 s · NVIDIA NVENC on NVIDIA GeForce RTX 4080"
+   }
+  },
+  {
    "name": "graphics card, one after another: export finished",
    "pass": true,
    "detail": [
@@ -96,12 +171,12 @@
      "status": "done",
      "title": "Montage video · 3 versions",
      "outputs": [
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36.mp4",
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36 (720p).mp4",
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36 (vertical).mp4"
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48.mp4",
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48 (720p).mp4",
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48 (vertical).mp4"
      ],
      "error": null,
-     "createdAt": 1794410976574
+     "createdAt": 1794451368014
     }
    ]
   },
@@ -109,23 +184,23 @@
    "name": "graphics card, one after another: three files: main, (720p), (vertical)",
    "pass": true,
    "detail": [
-    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36.mp4",
-    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36 (720p).mp4",
-    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36 (vertical).mp4"
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48.mp4",
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48 (720p).mp4",
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48 (vertical).mp4"
    ]
   },
   {
-   "name": "graphics card, one after another: Montage_2026-11-11_07-29-36.mp4: 1920x1080, 90 frames, every frame decodes",
+   "name": "graphics card, one after another: Montage_2026-11-11_18-42-48.mp4: 1920x1080, 90 frames, every frame decodes",
    "pass": true,
    "detail": "1920x1080x90"
   },
   {
-   "name": "graphics card, one after another: Montage_2026-11-11_07-29-36 (720p).mp4: 1280x720, 90 frames, every frame decodes",
+   "name": "graphics card, one after another: Montage_2026-11-11_18-42-48 (720p).mp4: 1280x720, 90 frames, every frame decodes",
    "pass": true,
    "detail": "1280x720x90"
   },
   {
-   "name": "graphics card, one after another: Montage_2026-11-11_07-29-36 (vertical).mp4: 608x1080, 90 frames, every frame decodes",
+   "name": "graphics card, one after another: Montage_2026-11-11_18-42-48 (vertical).mp4: 608x1080, 90 frames, every frame decodes",
    "pass": true,
    "detail": "608x1080x90"
   },
@@ -138,15 +213,19 @@
    "pass": true,
    "detail": {
     "shown": true,
+    "disabled": false,
+    "why": "More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.",
     "legend": "Also make i",
     "boxes": [
      {
       "label": "Smaller 720p copy",
-      "on": true
+      "on": true,
+      "disabled": false
      },
      {
       "label": "Vertical 9:16 crop",
-      "on": true
+      "on": true,
+      "disabled": false
      }
     ],
     "visible": true
@@ -162,10 +241,38 @@
      "3 versions are made from one pass over the panels.",
      "3 versions are made from one pass over the panels."
     ],
-    "encoder": "graphics cardRecommended for YouTube",
-    "foot": "≈ 3.1 MB · 2–6 s · 22.0 GB free ▾ Estimate details",
+    "length": "3 videos · 0:03 each · 1920×1080, 1280×720, 608×1080 · 30 fps · MP4 · H.264 + AAC 192 kbps · CPU (x264)",
+    "encoder": "CPU (x264)",
+    "summary": "MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3.1 MB for 3 files · 2–6 s · CPU (x264)",
+    "foot": "≈ 3.1 MB for 3 files · 2–6 s · 27.4 GB free ▾ Estimate details",
     "button": "Export 3 files"
    }
+  },
+  {
+   "name": "CPU encoder: summary line ends with the estimate's encoder \"CPU (x264)\"",
+   "pass": true,
+   "detail": {
+    "summary": "MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3.1 MB for 3 files · 2–6 s · CPU (x264)",
+    "encoder": "CPU (x264)"
+   }
+  },
+  {
+   "name": "CPU encoder: \"Video length\" lists 1920×1080, 1280×720, 608×1080",
+   "pass": true,
+   "detail": "3 videos · 0:03 each · 1920×1080, 1280×720, 608×1080 · 30 fps · MP4 · H.264 + AAC 192 kbps · CPU (x264)"
+  },
+  {
+   "name": "CPU encoder: footer and summary size say \"for 3 files\"",
+   "pass": true,
+   "detail": {
+    "foot": "≈ 3.1 MB for 3 files · 2–6 s · 27.4 GB free ▾ Estimate details",
+    "summary": "MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3.1 MB for 3 files · 2–6 s · CPU (x264)"
+   }
+  },
+  {
+   "name": "CPU encoder: summary names the CPU, never \"graphics card\"",
+   "pass": true,
+   "detail": "MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3.1 MB for 3 files · 2–6 s · CPU (x264)"
   },
   {
    "name": "CPU, made together: export finished",
@@ -175,23 +282,23 @@
      "status": "done",
      "title": "Montage video · 3 versions",
      "outputs": [
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36.mp4",
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36 (720p).mp4",
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-29-36 (vertical).mp4"
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48.mp4",
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48 (720p).mp4",
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-42-48 (vertical).mp4"
      ],
      "error": null,
-     "createdAt": 1794410976574
+     "createdAt": 1794451368014
     },
     {
      "status": "done",
      "title": "Montage video · 3 versions",
      "outputs": [
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-30-05.mp4",
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-30-05 (720p).mp4",
-      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-30-05 (vertical).mp4"
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-43-20.mp4",
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-43-20 (720p).mp4",
+      "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-43-20 (vertical).mp4"
      ],
      "error": null,
-     "createdAt": 1794411005088
+     "createdAt": 1794451400288
     }
    ]
   },
@@ -199,23 +306,23 @@
    "name": "CPU, made together: three files: main, (720p), (vertical)",
    "pass": true,
    "detail": [
-    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-30-05.mp4",
-    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-30-05 (720p).mp4",
-    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261111152902\\export\\Montage_2026-11-11_07-30-05 (vertical).mp4"
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-43-20.mp4",
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-43-20 (720p).mp4",
+    "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\work-20261112024211\\export\\Montage_2026-11-11_18-43-20 (vertical).mp4"
    ]
   },
   {
-   "name": "CPU, made together: Montage_2026-11-11_07-30-05.mp4: 1920x1080, 90 frames, every frame decodes",
+   "name": "CPU, made together: Montage_2026-11-11_18-43-20.mp4: 1920x1080, 90 frames, every frame decodes",
    "pass": true,
    "detail": "1920x1080x90"
   },
   {
-   "name": "CPU, made together: Montage_2026-11-11_07-30-05 (720p).mp4: 1280x720, 90 frames, every frame decodes",
+   "name": "CPU, made together: Montage_2026-11-11_18-43-20 (720p).mp4: 1280x720, 90 frames, every frame decodes",
    "pass": true,
    "detail": "1280x720x90"
   },
   {
-   "name": "CPU, made together: Montage_2026-11-11_07-30-05 (vertical).mp4: 608x1080, 90 frames, every frame decodes",
+   "name": "CPU, made together: Montage_2026-11-11_18-43-20 (vertical).mp4: 608x1080, 90 frames, every frame decodes",
    "pass": true,
    "detail": "608x1080x90"
   }

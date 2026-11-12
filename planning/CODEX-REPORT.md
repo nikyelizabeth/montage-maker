@@ -1,12 +1,16 @@
-# FIX-UIREVIEW-FEATURE-timeline-interchange (3514gb1a)
+# FIX-UIREVIEW-UX-export-several-versions (3514nbb1a)
 
 Agent: claude-opus
 Result: done
 
-Journey status: "hand the cut to another editor" passes end to end in the harness (export .otio/.xml/.edl, Send to Resolve) at 1366x768 and 1440x900; nothing regressed.
+Journey status: video export with "Also make" (main + 720p + vertical) passes end to end at 1366x768 and 1440x900 on the GPU (NVENC) and CPU (x264) paths; every file decodes at its own size; nothing regressed.
 
-- Fixed review items 1, 2, 3, 5, 6: result dialog now says "Import it in your editor (DaVinci Resolve: File › Import › Timeline…; Premiere Pro: File › Import…)"; Send rows show "OTIO file · starts DaVinci Resolve"; focus starts on the first editor row; "none found" text names File › Export › Timeline for other editors…; help uses "›" and the re-copied shots. Item 4 accepted, item 7 out of Owns.
-- New observation (outside Owns): the shared focus tooltip shows the row's hover title on open and overlaps Cancel; recorded for the tooltip owner.
-- Tests: typecheck clean; interchange.test.ts 12/12; harness 21/21 PASS at both sizes; build OK; full npm test 3887 tests, 3884 pass, 0 fail.
+- Item 1 (medium): the Normal summary line now names the estimate's encoder ("CPU (x264)" / "NVIDIA NVENC on …"), from one source (`est.encoderLabel` → `estimateParts` → `withEstimate`).
+- Item 2 (medium): "Video length" reads "3 videos · 0:03 each · 1920×1080, 1280×720, 608×1080 · 30 fps · …" (`BatchEstimate.dims`, `estimateSizesText`).
+- Item 3 (low): footer and summary say "≈ 3.1 MB for 3 files".
+- Item 5 (low): "Also make" stays greyed out for Part / Each panel, ticks kept, reason in its "i".
+- Tests: exportVersions + exportNormalView 15/15; typecheck clean; build ok; full npm test 3889 tests, 3886 pass, 0 fail, 3 skipped. Harness 32/32 at both sizes, 7 themes shot.
+- Deviation: src/shared/exportGoals.ts (not in Owns) changed: `withEstimate` takes the estimate encoder.
+- Follow-up: planning/queue-hold/3514nbb1b-POLISH-export-versions.md (items 6, 7, long GPU label, disabled-state shot).
 
-Full report: planning/reports/FIX-UIREVIEW-FEATURE-timeline-interchange.md.
+Full report: planning/reports/FIX-UIREVIEW-UX-export-several-versions.md

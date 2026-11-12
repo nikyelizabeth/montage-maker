@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { versionRows, type BatchEstimate, type DeliverableVariant } from '../src/shared/estimate'
+import { withEstimate } from '../src/shared/exportGoals'
+import { estimateSizesText, versionRows, type BatchEstimate, type DeliverableVariant } from '../src/shared/estimate'
 import { cleanVersions, exportSuffixes, variantProblem, versionsProblem, VERSION_720P, VERSION_VERTICAL, type ExportRequest } from '../src/shared/exportFormats'
 import { batchDoneFiles, batchOutputs, batchPendingFiles, versionsBatch, versionsResume, type RenderBatch } from '../src/shared/jobs'
 import type { Project } from '../src/shared/types'
@@ -115,4 +116,17 @@ test('estimate: one row per version; made together with enough memory, one after
   const gpu = versionRows(mainRow, [VERSION_720P], 1920, 1080, 16000, true)
   assert.match(gpu.rows[0].reason, /graphics card encoder makes one version at a time/)
   assert.equal(versionRows(mainRow, [], 1920, 1080, 16000, false).rows.length, 0)
+})
+
+test('estimate "Video length" names every file size once, not 1920×1080 for all (3514nbb1a)', () => {
+  const { main, rows } = versionRows(mainRow, [VERSION_720P, VERSION_VERTICAL], 1920, 1080, 16000, false)
+  assert.equal(estimateSizesText({ W: 1920, H: 1080, batches: [main, ...rows] }), '1920×1080, 1280×720, 608×1080')
+  assert.equal(estimateSizesText({ W: 1920, H: 1080, batches: [mainRow] }), '1920×1080', 'one file: its size')
+  assert.equal(estimateSizesText({ W: 1920, H: 1080, batches: [mainRow, mainRow] }), '1920×1080', 'several same-size files: once')
+})
+
+test('summary line names the estimate encoder, not its own guess (3514nbb1a)', () => {
+  const line = 'MP4 · H.264 + AAC · 1920×1080 · 30 fps · graphics card'
+  assert.equal(withEstimate(line, { size: '≈ 3.1 MB for 3 files', time: '2–6 s', encoder: 'CPU (x264)' }), 'MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3.1 MB for 3 files · 2–6 s · CPU (x264)')
+  assert.equal(withEstimate(line, { size: '≈ 3 MB', time: '2 s' }), 'MP4 · H.264 + AAC · 1920×1080 · 30 fps · ≈ 3 MB · 2 s · graphics card', 'no estimate encoder: the line keeps its own')
 })

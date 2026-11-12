@@ -185,23 +185,27 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const current = availability.get(fmt.id)!
   const shown = offered.filter((f) => f.video !== 'av1' || availability.get(f.id)!.ok || f.id === fmt.id)
 
-  const { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionChoices, problem } = resolveExport(project, draft)
-  // "Also make" (3514nbb): shown only when this export can make versions; the same group in both views.
+  const { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionOffer, versionsOff, problem } = resolveExport(project, draft)
+  // "Also make" (3514nbb): shown when this picture can have versions; the same group in both views. A part that can't
+  // have them (Part, Each panel) keeps the group visible but disabled, ticks kept, with the reason in its "i" (3514nbb1a).
   const versionOn = (v: DeliverableVariant): boolean => draft.versions.some((x) => versionSuffix(x) === versionSuffix(v))
   const alsoMake =
-    versionChoices.length > 0 ? (
-      <fieldset className="export-also-make" data-testid="export-also-make">
+    versionOffer.length > 0 ? (
+      <fieldset className="export-also-make" data-testid="export-also-make" disabled={!!versionsOff} aria-disabled={!!versionsOff || undefined}>
         <legend>
           Also make{' '}
           <InfoTip topic="Also make">
-            More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.
+            {versionsOff
+              ? `${versionsOff} Your ticks are kept for when you export the whole montage again; nothing extra is made now.`
+              : 'More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.'}
           </InfoTip>
         </legend>
-        {versionChoices.map((v) => (
+        {versionOffer.map((v) => (
           <Checkbox
             key={versionSuffix(v)}
             testId={`export-also-${v.kind}`}
             label={v.kind === 'scale' ? `Smaller ${v.height}p copy` : 'Vertical 9:16 crop'}
+            disabled={!!versionsOff}
             checked={versionOn(v)}
             onChange={(on) =>
               editExportDraft({ versions: on ? [...draft.versions.filter((x) => versionSuffix(x) !== versionSuffix(v)), v] : draft.versions.filter((x) => versionSuffix(x) !== versionSuffix(v)) })

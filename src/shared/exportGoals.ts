@@ -491,14 +491,20 @@ export function videoSummary(r: VideoRecipe): string {
 export interface SummaryEstimate {
   size: string
   time: string
+  /** The encoder the estimate plans with ("CPU (x264)"); replaces the line's own guess so both name the same one (3514nbb1a). */
+  encoder?: string
 }
 
-/** Board 01 summary order: format · size · fps · ≈ MB · about time · encoder (the estimate goes before the last part). */
+/**
+ * Board 01 summary order: format · size · fps · ≈ MB · about time · encoder (the estimate goes before the last part).
+ * With an estimate encoder, that last part is the estimate's, which follows Settings › Performance.
+ */
 export function withEstimate(line: string, est?: SummaryEstimate): string {
   if (!est) return line
   const cut = line.lastIndexOf(' · ')
   const extra = `${est.size} · ${est.time}`
-  return cut < 0 ? `${line} · ${extra}` : `${line.slice(0, cut)} · ${extra}${line.slice(cut)}`
+  if (cut < 0) return `${line} · ${extra}${est.encoder ? ` · ${est.encoder}` : ''}`
+  return `${line.slice(0, cut)} · ${extra} · ${est.encoder || line.slice(cut + 3)}`
 }
 
 export function audioSummary(r: AudioRecipe): string {

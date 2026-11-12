@@ -111,6 +111,10 @@ export interface ResolvedExport {
   splitProblem: string | null
   /** The "Also make" versions this export can make now (empty: the group is hidden). */
   versionChoices: DeliverableVariant[]
+  /** The versions offered for the whole montage (empty: the group is hidden); shown ticked-but-disabled while `versionsOff`. */
+  versionOffer: DeliverableVariant[]
+  /** Why the chosen part can't have versions (Part, Each panel), shown in the group's "i"; null when they can. */
+  versionsOff: string | null
   /** Why this export can't be queued as set up, if it can't. */
   problem: string | null
 }
@@ -131,9 +135,10 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
   const splitProblem = equal ? partsProblem(d.split.count, splitFrames) : null
   const chosen = d.scope === 'panels' ? panels.filter((p) => picked.includes(p.panel)) : undefined
   const [W, H] = parseResolution(s.resolution)
-  const versionChoices = versionsProblem(project, { scope: d.scope, ...(equal ? { split: d.split } : {}) })
-    ? []
-    : [VERSION_720P, VERSION_VERTICAL].filter((v) => !variantProblem(v, W, H))
+  // The versions this picture can have when the whole montage is exported; the chosen part (Part, Each panel) may rule them out.
+  const versionOffer = versionsProblem(project, { scope: 'full' }) ? [] : [VERSION_720P, VERSION_VERTICAL].filter((v) => !variantProblem(v, W, H))
+  const versionsOff = versionOffer.length ? versionsProblem(project, { scope: d.scope, ...(equal ? { split: d.split } : {}) }) : null
+  const versionChoices = versionsOff ? [] : versionOffer
   // Choices that no longer apply (a range, several scenes, a smaller size) are kept in the draft but not asked for.
   const versions = versionChoices.filter((c) => d.versions.some((v) => versionSuffix(v) === versionSuffix(c)))
   const request: ExportRequest = {
@@ -151,7 +156,7 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
     : usesRange && !rangeOk
       ? `Choose a part between 0 and the end of the montage.`
       : (splitProblem ?? panelProblem)
-  return { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionChoices, problem }
+  return { request, range, equal, usesRange, totalFrames, splitFrames, panels, picked, rangeOk, splitProblem, versionChoices, versionOffer, versionsOff, problem }
 }
 
 // ---------- The latest estimate (from the dialog while it is open, otherwise from the toolbar) ----------
