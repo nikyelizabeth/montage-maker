@@ -89,6 +89,11 @@ export interface RenderJobParams {
     attach: (tracks: InstrumentScore['tracks']) => Promise<{ ok: true; tracks: InstrumentScore['tracks'] } | { ok: false; error: string }>
     release: () => Promise<void>
   }
+  /**
+   * DAW-E3a2 cp4: names of a hosted plugin slot for the export report and failure text (`track` = graph track id or
+   * "@master", `slot` = the service slot index). Null = unknown (the text then names the track id and slot number).
+   */
+  describeSlot?: (track: string, slot: number) => { plugin: string; track: string } | null
   /** Loads the clips and sets the graph in the service (the same code path as playback); runs at the start of each attempt. */
   prepare: () => Promise<MediaPrep>
   /** Opens the sink at the start of each attempt. */
@@ -148,6 +153,39 @@ interface RJob {
 }
 
 const ENGINE_STOPPED = 'The audio engine stopped during the render. Nothing was saved. Try again.'
+/** How long a render waits for its plugin hosts to start (the service refuses a host after 15 s itself). */
+const PLUGIN_PREPARE_MS = 30000
+
+type SlotNames = RenderJobParams['describeSlot']
+const slotLabel = (describe: SlotNames, track: string, slot: number): string => {
+  const d = describe?.(track, slot)
+  return d ? `${d.plugin} on ${d.track}` : `The plugin in slot ${slot + 1} of ${track === '@master' ? 'Master' : `track ${track}`}`
+}
+
+/**
+ * DAW-E3a2 cp4 (design section 14): the service's `plugin failed: <track> slot <n> (<reason>)` as user text naming the plugin
+ * and the track; any other error is returned unchanged.
+ */
+export function pluginRenderError(error: string, describe: SlotNames): string {
+  const m = /^plugin failed: (\S{1,128}) slot ([0-9]) \(([^)]{0,200})\)$/.exec(error)
+  if (!m) return error
+  const what = slotLabel(describe, m[1]!, Number(m[2]))
+  const why = m[3] === 'no answer' ? 'stopped responding' : 'could not start'
+  return `${what} ${why}, so the render failed. Nothing was saved. Bypass or remove the plugin and try again.`
+}
+
+/** The export report lines for the render reply's `bypassedPlugins` (untrusted shape: bad entries are skipped). */
+export function bypassedPluginWarnings(raw: unknown, describe: SlotNames): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const x of raw.slice(0, 64)) {
+    if (typeof x !== 'object' || x === null) continue
+    const { track, slot } = x as { track?: unknown; slot?: unknown }
+    if (typeof track !== 'string' || track.length > 128 || typeof slot !== 'number' || !Number.isInteger(slot) || slot < 0 || slot > 15) continue
+    out.push(`${slotLabel(describe, track, slot)} was bypassed, so this render does not include it.`)
+  }
+  return out
+}
 
 /** Files other render jobs are writing: two renders never target the same file. */
 const samePath = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
@@ -247,10 +285,17 @@ export class AudioRenderJobs {
     frameBytes: number,
   ): Promise<{ result: RenderResult; warnings?: string[] }> {
     let bytes = 0
+    const prepareUntil = Date.now() + PLUGIN_PREPARE_MS
     for (;;) {
       if (signal.aborted) throw new Error('cancelled')
       const r = await this.service.request({ type: 'renderPull', frames: MAX_RENDER_PULL_FRAMES })
-      if (!r.ok) throw new Error(r.error === 'timeout' || r.error === 'engine stopped' || r.error === 'engine not ready' ? ENGINE_STOPPED : r.error)
+      if (!r.ok) throw new Error(r.error === 'timeout' || r.error === 'engine stopped' || r.error === 'engine not ready' ? ENGINE_STOPPED : pluginRenderError(r.error, job.p.describeSlot))
+      // DAW-E3a2 cp4: the render's plugin hosts are still starting (no audio yet); ask again shortly.
+      if (r.result['preparing'] === true && r.result['frames'] === 0) {
+        if (Date.now() > prepareUntil) throw new Error('A plugin took too long to start, so the render failed. Nothing was saved. Try again.')
+        await wait(25, signal)
+        continue
+      }
       const frames = r.result['frames']
       const data = r.result['data']
       if (typeof frames !== 'number' || typeof data !== 'string') throw new Error('The audio engine answered with an unexpected render.')
@@ -299,8 +344,9 @@ export class AudioRenderJobs {
       seed: DITHER_SEED,
       ...(instruments ? { instruments } : {})
     })
-    if (!start.ok) throw new Error(start.error === 'timeout' || start.error === 'engine stopped' ? ENGINE_STOPPED : start.error)
+    if (!start.ok) throw new Error(start.error === 'timeout' || start.error === 'engine stopped' ? ENGINE_STOPPED : pluginRenderError(start.error, job.p.describeSlot))
     hold.sessionOpen = true
+    const bypassed = bypassedPluginWarnings(start.result['bypassedPlugins'], job.p.describeSlot)
     const channels = start.result['channels']
     const bitDepth = start.result['bitDepth']
     const total = start.result['totalFrames']
@@ -312,7 +358,8 @@ export class AudioRenderJobs {
     const { result, warnings } = await this.pullOfflinePcm(job, signal, hold.sink, aiff, bitDepth as number, frameBytes)
     hold.sessionOpen = false
     job.result = result
-    if (warnings) job.warnings = warnings
+    const all = [...bypassed, ...(warnings ?? [])]
+    if (all.length) job.warnings = all
   }
 
   /** After a successful commit, a late cancel must still leave no file once the job settles. */

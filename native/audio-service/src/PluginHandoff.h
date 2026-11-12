@@ -19,11 +19,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <thread>
+#include <type_traits>
 
 namespace mmph
 {
@@ -275,7 +278,12 @@ public:
         for (int step = 0; RegionView::stampOf (o)->stamp.load (std::memory_order_acquire) != want; ++step)
         {
             if (step >= maxSteps) { counters.hostLate.fetch_add (1, std::memory_order_relaxed); return false; }
-            waitStep();
+            // A waitStep returning bool may give up (false = deadline passed); a void one just waits a step.
+            if constexpr (std::is_same_v<std::invoke_result_t<WaitFn&>, bool>)
+            {
+                if (! waitStep()) { counters.hostLate.fetch_add (1, std::memory_order_relaxed); return false; }
+            }
+            else waitStep();
         }
         uint64_t bad = 0;
         for (uint32_t c = 0; c < nch; ++c)
@@ -346,12 +354,27 @@ public:
         acc.reset (new float[(size_t) nch * frames]());
         out.reset (new float[(size_t) nch * frames]());
         pos = 0;
+        lockstep = false;
+        failedFlag.store (false);
     }
+
+    // DAW-E3a2 cp4 (design section 14, offline render): the render job's private engine calls process() on its own thread
+    // (never a device callback). Each segment goes to the host in lockstep and its own result comes back: zero latency,
+    // deterministic. Dry/wet uses the client's mix (constant over a render, no glide); a user/forced bypass gives the dry
+    // signal. No answer within `deadlineMs` (crash, hang) = failed(): the segment stays dry and the render must fail.
+    void prepareLockstep (HandoffClient* c, uint32_t channels, uint32_t blockFrames, int64_t deadlineMs = 2000)
+    {
+        prepare (c, channels, blockFrames);
+        lockstep = true;
+        deadline = deadlineMs < 1 ? 1 : deadlineMs;
+    }
+    bool failed() const { return failedFlag.load (std::memory_order_acquire); }
 
     // Audio thread: `io` holds `nch` channel pointers of `n` frames (any n), processed in place.
     void process (float* const* io, int n)
     {
         if (client == nullptr || ! acc) return;
+        if (lockstep) { processLockstep (io, n); return; }
         int done = 0;
         while (done < n)
         {
@@ -377,11 +400,52 @@ public:
     }
 
     uint32_t channels() const { return nch; }
-    uint32_t latencySamples() const { return 2 * frames; }
+    uint32_t latencySamples() const { return lockstep ? 0 : 2 * frames; }
 
 private:
     uint32_t nch = 2, frames = 512, pos = 0;
     std::unique_ptr<float[]> acc, out;
+    bool lockstep = false;
+    int64_t deadline = 2000;
+    std::atomic<bool> failedFlag { false };
+
+    void processLockstep (float* const* io, int n)
+    {
+        if (failedFlag.load (std::memory_order_relaxed)) return; // dry; the render job fails on failed()
+        const bool bypassed = client->userBypass.load (std::memory_order_relaxed) || client->forceBypass.load (std::memory_order_relaxed);
+        if (bypassed) return;
+        float m = client->mix.load (std::memory_order_relaxed);
+        m = m >= 0.0f && m <= 1.0f ? m : (m > 1.0f ? 1.0f : 0.0f);
+        int done = 0;
+        while (done < n)
+        {
+            const int run = (int) std::min<uint32_t> ((uint32_t) (n - done), frames);
+            float* ch[kMaxChannels];
+            for (uint32_t c = 0; c < nch; ++c)
+            {
+                ch[c] = acc.get() + (size_t) c * frames; // acc = wet, out = dry copy of this segment
+                std::memcpy (ch[c], io[c] + done, sizeof (float) * (size_t) run);
+                std::memcpy (out.get() + (size_t) c * frames, io[c] + done, sizeof (float) * (size_t) run);
+            }
+            const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds (deadline);
+            int spins = 0;
+            const bool ok = client->processLockstep (ch, run, [&]() -> bool
+            {
+                if (++spins < 256) std::this_thread::yield();
+                else std::this_thread::sleep_for (std::chrono::microseconds (200));
+                return std::chrono::steady_clock::now() < until;
+            }, 1 << 30);
+            if (! ok) { failedFlag.store (true, std::memory_order_release); return; }
+            for (uint32_t c = 0; c < nch; ++c)
+            {
+                const float* w = acc.get() + (size_t) c * frames;
+                const float* d = out.get() + (size_t) c * frames;
+                float* x = io[c] + done;
+                for (int i = 0; i < run; ++i) x[i] = m == 1.0f ? w[i] : d[i] + (w[i] - d[i]) * m;
+            }
+            done += run;
+        }
+    }
 };
 
 // ---- host side (plugin-host process, its own processing thread; not real-time critical for the service) ---------------

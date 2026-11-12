@@ -12,10 +12,15 @@
 //   mm-plugin-engine-test.exe <path to MirageStubGain.vst3>      exit 0 = all passed
 #define NOMINMAX
 #include "../src/RtEngine.h"
+#include "../src/OfflineRender.h"
 #include "../src/PluginHostSupervisor.h"
 #include <timeapi.h>
 
 #include <atomic>
+#include <chrono>
+#include <cstring>
+#include <functional>
+#include <memory>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -210,10 +215,106 @@ static void runCase (const std::wstring& stub, bool split)
     slot.stop();
 }
 
+// ---- DAW-E3a2 cp4: offline render (lockstep, zero latency) ---------------------------------------------------------------
+constexpr int kOffLen = 48000 * 2;
+
+// Renders the whole range as float32; returns false when the render failed (`why` = OfflineRender::failure()).
+static bool renderAll (mmrt::OfflineRender& o, std::vector<float>& l, std::vector<float>& r, std::string& why, const std::function<void (int64_t)>& between = {})
+{
+    l.clear(); r.clear();
+    while (! o.done())
+    {
+        if (between) between (o.renderedFrames());
+        std::vector<uint8_t> pcm;
+        const auto n = o.pull (mmrt::OfflineRender::kPullFrames, pcm);
+        if (o.feedFailed() || n < 1) { why = o.failure(); return false; }
+        for (int64_t i = 0; i < n; ++i)
+        {
+            float a, b;
+            std::memcpy (&a, pcm.data() + (size_t) i * 8, 4);
+            std::memcpy (&b, pcm.data() + (size_t) i * 8 + 4, 4);
+            l.push_back (a); r.push_back (b);
+        }
+    }
+    return true;
+}
+
+static std::shared_ptr<mmph::SlotRunner> offlineRunner (const std::wstring& stub, float mix)
+{
+    mmph::HostLaunch hl; hl.hostExe = exeDir() + L"\\mm-plugin-host.exe"; hl.pluginPath = stub; hl.sandboxed = false; hl.memoryLimitMb = 1024;
+    auto r = std::make_shared<mmph::SlotRunner> ("a", 0, 0u, hl, INVALID_HANDLE_VALUE);
+    r->offline = true;
+    r->host.client.mix.store (mix);
+    mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) mmph::kMaxBlock; c.rate = 48000;
+    r->reconfigure (c);
+    for (int i = 0; i < 2000 && ! r->readyNow(); ++i) Sleep (10);
+    return r;
+}
+
+static void offlineCase (const std::wstring& stub)
+{
+    std::printf ("offline render with the stub gain plugin (lockstep)\n");
+    mmrt::OfflineSpec spec; spec.sampleRate = 48000; spec.start = 0; spec.length = kOffLen; spec.bitDepth = 32;
+    const auto g = graph();
+    std::vector<float> refL, refR, l, r;
+    std::string why;
+    {
+        mmrt::OfflineRender o;
+        CHECK (o.begin (g, nullptr, spec).empty(), "reference render begins");
+        CHECK (renderAll (o, refL, refR, why), "reference render");
+    }
+    for (const float mix : { 1.0f, 0.5f })
+    {
+        mmrt::OfflineRender o;
+        CHECK (o.begin (g, nullptr, spec).empty(), "plugin render begins");
+        auto runner = offlineRunner (stub, mix);
+        CHECK (runner->readyNow(), "offline host ready");
+        if (! runner->readyNow()) return;
+        CHECK (runner->insert.latencySamples() == 0, "lockstep slot has no latency");
+        CHECK (o.attachPlugin ("zz", 0, &runner->insert) == "unknown track", "unknown track refused");
+        CHECK (o.attachPlugin ("a", 0, &runner->insert).empty(), "plugin attached");
+        o.hold (runner);
+        const bool ok = renderAll (o, l, r, why);
+        CHECK (ok && (int) l.size() == kOffLen, "plugin render complete");
+        if (! ok) { std::printf ("  failed: %s\n", why.c_str()); return; }
+        const float want = mix == 1.0f ? 0.5f : 0.75f;
+        float maxL = 0.0f, maxR = 0.0f;
+        for (int i = 0; i < kOffLen; ++i)
+        {
+            maxL = std::max (maxL, std::fabs (l[(size_t) i] - want * refL[(size_t) i]));
+            maxR = std::max (maxR, std::fabs (r[(size_t) i] - refR[(size_t) i]));
+        }
+        std::printf ("  mix %.2f: left vs %.2f x reference max diff %.3g, right max diff %.3g\n", (double) mix, (double) want, (double) maxL, (double) maxR);
+        CHECK (maxL <= 2e-6f, "left = gain x reference, aligned (no latency)");
+        CHECK (maxR <= 1e-6f, "other track unchanged");
+    }
+    {
+        // host killed mid-render: the render fails with a visible reason (never a silent bypass or a dry hole)
+        mmrt::OfflineRender o;
+        CHECK (o.begin (g, nullptr, spec).empty(), "failing render begins");
+        auto runner = offlineRunner (stub, 1.0f);
+        CHECK (runner->readyNow() && o.attachPlugin ("a", 0, &runner->insert).empty(), "attached");
+        mmph::SlotRunner* raw = runner.get();
+        o.hold (runner);
+        bool killed = false;
+        why.clear();
+        const auto t0 = std::chrono::steady_clock::now();
+        const bool ok = renderAll (o, l, r, why, [&] (int64_t done) { if (! killed && done >= kOffLen / 2) { raw->killHost(); killed = true; Sleep (300); } });
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - t0).count();
+        std::printf ("  killed host: ok=%d after %lld ms, reason \"%s\", rendered %lld\n", ok ? 1 : 0, (long long) ms, why.c_str(), (long long) o.renderedFrames());
+        CHECK (! ok && why == "plugin failed: a slot 0 (no answer)", "render fails naming track + slot");
+        CHECK (o.renderedFrames() < kOffLen, "nothing after the failure is delivered");
+        CHECK (ms < 6000, "failure within the 2 s block deadline (+ start)");
+        o.end();
+        CHECK (! o.active(), "render ended, runner released");
+    }
+}
+
 int wmain (int argc, wchar_t** argv)
 {
     if (argc != 2) { std::printf ("usage: mm-plugin-engine-test <MirageStubGain.vst3>\n"); return 2; }
     timeBeginPeriod (1);
+    offlineCase (argv[1]);
     runCase (argv[1], false);
     gAllocs.store (0);
     runCase (argv[1], true);

@@ -353,6 +353,9 @@ public:
     const uint32_t epoch;
     HostedSlot host;
     PluginInsert insert;
+    // DAW-E3a2 cp4: a render session's own slot (set before reconfigure). The insert runs in lockstep and the runner never
+    // restarts the host: a crash or hang fails the render (design section 12), it is not bypassed silently.
+    bool offline = false;
 
     SlotRunner (std::string t, int s, uint32_t e, const HostLaunch& l, HANDLE pinned)
         : track (std::move (t)), slot (s), epoch (e), launch (l), file (pinned)
@@ -428,7 +431,8 @@ private:
                 ready.store (false);
                 host.stop();
                 if (! host.configure (c, launch)) { post ("refused", hostStateName (host.state)); continue; }
-                insert.prepare (&host.client, c.channels, c.blockFrames);
+                if (offline) insert.prepareLockstep (&host.client, c.channels, c.blockFrames);
+                else insert.prepare (&host.client, c.channels, c.blockFrames);
                 post ("starting");
                 const HostState s = host.start();
                 if (stopFlag.load()) break;
@@ -438,7 +442,7 @@ private:
                 continue;
             }
             if (killFlag.exchange (false)) host.kill();
-            if (host.state != HostState::Ready) continue;
+            if (offline || host.state != HostState::Ready) continue;
             const uint32_t before = host.crashes;
             const HostState s = host.poll (2000, true);
             if (host.crashes != before)

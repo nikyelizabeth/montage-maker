@@ -54,6 +54,11 @@ export class PluginSlotRelay {
     deps.service.addEventListener((e) => { if (e.name === 'pluginSlot') this.onEvent(e.data) })
   }
 
+  /** Plugin name of a slot the service runs (export report and render failure text, cp4); null when not running. */
+  nameOf(chain: string, slot: number): string | null {
+    return this.running.get(keyOf(chain, slot))?.name ?? null
+  }
+
   /** Slots the service runs now (tests, diagnostics). */
   get runningKeys(): string[] { return [...this.running.keys()].sort() }
 

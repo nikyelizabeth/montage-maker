@@ -293,6 +293,15 @@ async function chooseStemsFolder(sender: Electron.WebContents): Promise<string |
   return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
 }
 
+/** DAW-E3a2 cp4: plugin + track names of a hosted slot for a render's report and failure text (`section` = what is rendered). */
+function slotNames(section: { tracks: readonly { id: string; name: string }[] }): RenderJobParams['describeSlot'] {
+  return (track, slot) => {
+    const plugin = pluginSlots?.nameOf(track, slot)
+    if (!plugin) return null
+    return { plugin, track: track === '@master' ? 'Master' : section.tracks.find((x) => x.id === track)?.name ?? track }
+  }
+}
+
 /** One stem's render job: its own section, instrument score and sampler sources, sink and space check. */
 function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planStems>[number], plainRequest: Omit<RenderRequest, 'stems'>, target: string): { job: RenderJobParams } | { error: string } {
   const { domain, refs, container, span } = c
@@ -315,6 +324,7 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
         release: async () => { const hs = loaded.splice(0); for (const h of hs) await samplers.loader.unload(h).catch(() => undefined) }
       } } : {}),
       title: `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.index).padStart(2, '0')} ${it.name}`,
+      describeSlot: slotNames(sec),
       file: target,
       request: plainRequest,
       sampleRate: sec.sampleRate,
@@ -435,6 +445,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
         release: async () => { const hs = renderLoaded.splice(0); for (const h of hs) await renderSamplers.loader.unload(h).catch(() => undefined) }
       } } : {}),
       title: `${domain ? 'Encrypted mix' : 'Mix'} as ${containerLabel(container)}`,
+      describeSlot: slotNames(section),
       file: target,
       request: rq.value,
       sampleRate: section.sampleRate,

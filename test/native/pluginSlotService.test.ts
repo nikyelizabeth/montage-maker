@@ -113,6 +113,59 @@ test('plugin slots in the real service: ready, crash -> restarted + forced bypas
   }
 })
 
+// DAW-E3a2 cp4: an offline render runs the slot through its own lockstep host (aligned, no latency); renderPull answers
+// `preparing` while that host starts; a slot bypassed at render start renders dry and is listed in bypassedPlugins.
+test('plugin slots in an offline render: lockstep wet, bypassed slot listed and dry', { skip, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const st = fs.statSync(binary)
+  const LEN = 48000
+  const render = async (): Promise<{ left: Float32Array; start: Record<string, unknown>; preparing: number }> => {
+    const start = await svc.request({ type: 'renderOffline', sampleRate: 48000, startSample: 0, lengthSamples: LEN, format: 'wav', bitDepth: 32, dither: 'none', seed: 1 } as never)
+    assert.ok(start.ok, JSON.stringify(start))
+    const chunks: Buffer[] = []
+    let preparing = 0
+    for (;;) {
+      const r = await svc.request({ type: 'renderPull', frames: 4096 })
+      assert.ok(r.ok, JSON.stringify(r))
+      if (r.result['preparing'] === true) { assert.equal(r.result['frames'], 0); preparing++; await new Promise((res) => setTimeout(res, 20)); continue }
+      chunks.push(Buffer.from(String(r.result['data']), 'base64'))
+      if (r.result['done'] === true) break
+    }
+    const all = Buffer.concat(chunks)
+    const left = new Float32Array(LEN)
+    for (let i = 0; i < LEN; i++) left[i] = all.readFloatLE(i * 8)
+    return { left, start: start.ok ? start.result : {}, preparing }
+  }
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a']) })).ok)
+    const ref = await render()
+    assert.deepEqual(ref.start['bypassedPlugins'], [])
+    assert.equal(ref.start['plugins'], 0)
+
+    // no device runs: the live slot stays pending, the render starts its own host
+    const add = await svc.request({
+      type: 'pluginSlotAdd', track: 'a', slot: 0, path: stub, uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)
+    assert.ok(add.ok, JSON.stringify(add))
+    const wet = await render()
+    assert.equal(wet.start['plugins'], 1)
+    assert.ok(wet.preparing >= 1, 'renderPull answered preparing while the host started')
+    let maxDiff = 0
+    for (let i = 0; i < LEN; i++) maxDiff = Math.max(maxDiff, Math.abs(wet.left[i]! - 0.5 * ref.left[i]!))
+    assert.ok(maxDiff < 1e-6, `left = 0.5 x reference, aligned (max diff ${maxDiff})`)
+
+    assert.ok((await svc.request({ type: 'pluginSlotSet', track: 'a', slot: 0, bypass: true })).ok)
+    const dry = await render()
+    assert.deepEqual(dry.start['bypassedPlugins'], [{ track: 'a', slot: 0 }])
+    assert.equal(dry.start['plugins'], 0)
+    assert.deepEqual([...dry.left], [...ref.left], 'bypassed slot renders dry')
+  } finally {
+    await svc.stop()
+  }
+})
+
 test('plugin slots: kill is a test hook only', { skip, timeout: 30000 }, async () => {
   const svc = new AudioService({ ...opts!, startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
   try {

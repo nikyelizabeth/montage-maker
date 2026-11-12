@@ -419,11 +419,9 @@ public:
         std::wstring why;
         HANDLE f = mmph::pinPluginBinary (s.path, s.size, s.mtimeMs, why);
         if (f == INVALID_HANDLE_VALUE) return "plugin file refused: " + juce::String (why.c_str()).toStdString();
-        mmph::HostLaunch l;
-        l.hostExe = hostExe; l.pluginPath = s.path; l.uid = s.uid.empty() ? L"-" : s.uid; l.sandboxed = ! s.trusted;
-        l.containerName = s.container; l.memoryLimitMb = s.memoryLimitMb; l.uiLimits = true;
         Entry e;
-        e.r = std::make_unique<mmph::SlotRunner> (track, slot, ++epochs, l, f);
+        e.spec = s;
+        e.r = std::make_unique<mmph::SlotRunner> (track, slot, ++epochs, launchFor (s), f);
         e.r->host.client.userBypass.store (s.bypass);
         e.r->host.client.mix.store (s.mix);
         e.state = "pending";
@@ -474,6 +472,37 @@ public:
         if (e == nullptr) return "no plugin in this slot";
         e->r->killHost();
         return {};
+    }
+
+    // DAW-E3a2 cp4 (design section 14, offline render): what a render session does with each slot at render start. A slot
+    // the user bypassed, that is force-bypassed after a crash, or that does not run (refused / unavailable) renders dry,
+    // the same as playback, and is listed in the reply's bypassedPlugins; every other slot gets its own lockstep host.
+    struct RenderSlot { std::string track; int slot = 0; PluginAddSpec spec; float mix = 1.0f; bool bypassed = false; };
+    std::vector<RenderSlot> forRender() const
+    {
+        std::vector<RenderSlot> out;
+        for (auto& e : slots)
+        {
+            RenderSlot s { e.r->track, e.r->slot, e.spec, e.r->host.client.mix.load(), false };
+            s.bypassed = e.r->host.client.userBypass.load() || e.r->host.client.forceBypass.load() || e.state == "refused" || e.state == "unavailable";
+            out.push_back (std::move (s));
+        }
+        return out;
+    }
+
+    // A render session's own runner for `s` (offline, lockstep, block kMaxBlock at the render's rate), started on its own
+    // thread: the caller never waits for the host here. nullptr + `why` when the binary changed since the scan.
+    std::shared_ptr<mmph::SlotRunner> renderRunner (const RenderSlot& s, int rate, std::string& why) const
+    {
+        std::wstring w;
+        HANDLE f = mmph::pinPluginBinary (s.spec.path, s.spec.size, s.spec.mtimeMs, w);
+        if (f == INVALID_HANDLE_VALUE) { why = "plugin file refused: " + juce::String (w.c_str()).toStdString(); return nullptr; }
+        auto r = std::make_shared<mmph::SlotRunner> (s.track, s.slot, 0u, launchFor (s.spec), f);
+        r->offline = true;
+        r->host.client.mix.store (s.mix);
+        mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) mmph::kMaxBlock; c.slots = 4; c.rate = (uint32_t) rate;
+        r->reconfigure (c);
+        return r;
     }
 
     std::vector<mmph::SlotEvent> status() const
@@ -545,7 +574,15 @@ private:
         uint64_t republishAt = 0, lastLate = 0, lastBad = 0;
         int64_t lastCountersAt = 0;
         std::string state;
+        PluginAddSpec spec; // kept for a render session's own host (cp4)
     };
+    mmph::HostLaunch launchFor (const PluginAddSpec& s) const
+    {
+        mmph::HostLaunch l;
+        l.hostExe = hostExe; l.pluginPath = s.path; l.uid = s.uid.empty() ? L"-" : s.uid; l.sandboxed = ! s.trusted;
+        l.containerName = s.container; l.memoryLimitMb = s.memoryLimitMb; l.uiLimits = true;
+        return l;
+    }
     struct Retired { std::unique_ptr<mmph::SlotRunner> r; uint64_t atBlock = 0; };
     std::vector<Entry> slots;
     std::vector<Retired> retiring;
@@ -3038,6 +3075,10 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     uint64_t pendingGeneration = 0;
     bool instrumentGraphLive = false;
     mmrt::OfflineRender offline; // at most one offline render at a time; its own Engine, so playback is never touched
+    // DAW-E3a2 cp4: the render's plugin hosts still starting (owned by `offline`); renderPull attaches each once ready.
+    struct RenderPluginWait { std::string track; int slot; mmph::SlotRunner* r; };
+    std::vector<RenderPluginWait> offlineWaiting;
+    auto endRender = [&]() { offlineWaiting.clear(); offline.end(); };
     Engine engine;
     engine.rt = rt;
     engine.ctl = &ctl;
@@ -3679,7 +3720,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         {
             // DAW-B8: starts a render session over the current graph; the PCM is fetched with renderPull (pull model: the
             // service never blocks on a slow reader, and a cancel is just the next request). The `events` form is a later release.
-            offline.end();
+            endRender();
             if (parsedHasEvents(parsed)) reply = replyError (req.id, "an event list is not supported yet");
             else if (! haveSpec) reply = replyError (req.id, "no graph is set");
             else if (req.offlineInstruments && ! engine.instrumentsEnabled) reply = replyError (req.id, "instruments are off");
@@ -3714,11 +3755,33 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     if (zoneError.empty()) feed = std::make_unique<mmsynth::OfflineSourceFeed> (std::move (tracks), req.midiEvents);
                     else refusal = zoneError;
                 }
-                const auto e = refusal.empty() ? offline.begin (lastSpec, &clipStore, req.offline, std::move (feed)) : refusal;
-                if (! e.empty()) reply = replyError (req.id, juce::String (e));
+                auto e = refusal.empty() ? offline.begin (lastSpec, &clipStore, req.offline, std::move (feed)) : refusal;
+                // DAW-E3a2 cp4: hosted plugins render through their own lockstep hosts (started now, attached by renderPull
+                // once ready); bypassed / not running slots render dry and are listed.
+                juce::Array<juce::var> bypassedList;
+                if (e.empty())
+                    for (const auto& s : engine.plugins.forRender())
+                    {
+                        if (s.bypassed)
+                        {
+                            auto b = makeObject();
+                            put (b, "track", juce::String (s.track));
+                            put (b, "slot", s.slot);
+                            bypassedList.add (b);
+                            continue;
+                        }
+                        std::string why;
+                        auto runner = engine.plugins.renderRunner (s, req.offline.sampleRate, why);
+                        if (! runner) { e = "plugin failed: " + s.track + " slot " + std::to_string (s.slot) + " (" + why + ")"; break; }
+                        offlineWaiting.push_back ({ s.track, s.slot, runner.get() });
+                        offline.hold (std::move (runner));
+                    }
+                if (! e.empty()) { endRender(); reply = replyError (req.id, juce::String (e)); }
                 else
                 {
                     auto r = makeObject();
+                    put (r, "bypassedPlugins", bypassedList);
+                    put (r, "plugins", (int) offlineWaiting.size());
                     put (r, "totalFrames", (juce::int64) offline.totalFrames());
                     put (r, "channels", mmrt::OfflineRender::kChannels);
                     put (r, "bitDepth", req.offline.bitDepth);
@@ -3730,7 +3793,35 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "renderPull")
         {
+            // DAW-E3a2 cp4: plugin hosts of the render still starting -> attach the ready ones; a refused one fails the render;
+            // otherwise reply `preparing` with no audio (main asks again; the pipe is never held by a host start).
+            std::string pluginError;
+            for (size_t i = 0; i < offlineWaiting.size() && pluginError.empty();)
+            {
+                auto& w = offlineWaiting[i];
+                for (const auto& ev : w.r->takeEvents())
+                    if (ev.state == "refused") pluginError = "plugin failed: " + w.track + " slot " + std::to_string (w.slot) + " (" + (ev.reason.empty() ? std::string ("refused") : ev.reason) + ")";
+                if (! pluginError.empty()) break;
+                if (w.r->readyNow())
+                {
+                    const auto a = offline.attachPlugin (w.track, w.slot, &w.r->insert);
+                    if (! a.empty()) { pluginError = "plugin failed: " + w.track + " slot " + std::to_string (w.slot) + " (" + a + ")"; break; }
+                    offlineWaiting.erase (offlineWaiting.begin() + (std::ptrdiff_t) i);
+                }
+                else ++i;
+            }
             if (! offline.active()) reply = replyError (req.id, "no render is running");
+            else if (! pluginError.empty()) { endRender(); reply = replyError (req.id, juce::String (pluginError)); }
+            else if (! offlineWaiting.empty())
+            {
+                auto r = makeObject();
+                put (r, "frames", (juce::int64) 0);
+                put (r, "rendered", (juce::int64) offline.renderedFrames());
+                put (r, "data", juce::String());
+                put (r, "done", false);
+                put (r, "preparing", true);
+                reply = replyOk (req.id, r);
+            }
             else
             {
                 std::vector<uint8_t> pcm;
@@ -3738,8 +3829,10 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 if (offline.feedFailed())
                 {
                     // DAW-D10: a sample page was not ready (or the instrument feed failed): the render fails loudly, never a hole.
-                    offline.end();
-                    reply = replyError (req.id, "an instrument sample was not ready; the render failed");
+                    // DAW-E3a2 cp4: a plugin host that stopped answering fails it the same way, naming track + slot.
+                    const std::string why = offline.failure().empty() ? std::string ("an instrument sample was not ready; the render failed") : offline.failure();
+                    endRender();
+                    reply = replyError (req.id, juce::String (why));
                 }
                 else
                 {
@@ -3754,7 +3847,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         put (r, "floatHash", juce::String::toHexString ((juce::int64) offline.floatHash()));
                         put (r, "peak", offline.peakLevel());
                         put (r, "missingFrames", (juce::int64) offline.missingFrames());
-                        offline.end();
+                        endRender();
                     }
                     reply = replyOk (req.id, r);
                 }
@@ -3762,7 +3855,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "renderCancel")
         {
-            offline.end();
+            endRender();
             reply = replyOk (req.id, makeObject());
         }
         else if (req.type == "captureStart")

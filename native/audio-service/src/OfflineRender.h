@@ -57,6 +57,8 @@ public:
     static constexpr int kChannels = 2;
     static constexpr int kPullFrames = 4096; // 4096 * 2 * 4 bytes = 32 KiB, 43.7 KiB as base64: fits one JSON frame
 
+    ~OfflineRender() { end(); } // engine first, then the plugin runners it referenced
+
     // "" on success, otherwise the reason. `spec` is the graph exactly as the real-time engine has it.
     // `feed` (optional) supplies instrument sources and per-chunk MIDI; a feed render uses a source-capable private Engine.
     std::string begin (const GraphSpec& graph, ClipStore* store, const OfflineSpec& o, std::unique_ptr<OfflineFeed> newFeed = nullptr)
@@ -87,6 +89,21 @@ public:
         return {};
     }
 
+    // DAW-E3a2 cp4: keeps an object alive for the render (a plugin slot runner); destroyed in end() after the engine.
+    void hold (std::shared_ptr<void> owner) { if (owner) held.push_back (std::move (owner)); }
+    // Control side, between begin() and the first pull: puts a lockstep plugin insert on `track`'s chain. "" on success.
+    std::string attachPlugin (const std::string& track, int slot, mmph::PluginInsert* p)
+    {
+        if (eng == nullptr || ctl == nullptr || p == nullptr) return "no render is running";
+        const int node = ctl->nodeOf (track);
+        if (node < 0) return "unknown track";
+        if (eng->setPluginInsert (node, slot, p) == p) return "plugin slot refused";
+        plugins.push_back ({ track, slot, p });
+        return {};
+    }
+    // Why the render failed ("" = no failure, or a feed failure that Main words itself).
+    const std::string& failure() const { return failReason; }
+
     bool active() const { return eng != nullptr; }
     bool done() const { return eng != nullptr && rendered >= spec.length; }
     int64_t renderedFrames() const { return rendered; }
@@ -105,6 +122,14 @@ public:
         if (feed && ! feed->before (n)) { failed = true; return 0; }
         eng->render (bufL.data(), bufR.data(), n);
         if (feed && ! feed->after()) { failed = true; return 0; }
+        for (const auto& pl : plugins)
+            if (pl.insert->failed())
+            {
+                // Design section 12: a host crash/hang fails the export visibly; the chunk is discarded (never a dry hole).
+                failed = true;
+                failReason = "plugin failed: " + pl.track + " slot " + std::to_string (pl.slot) + " (no answer)";
+                return 0;
+            }
         const size_t base = out.size();
         out.resize (base + (size_t) n * (size_t) bytesPerFrame());
         uint8_t* p = out.data() + base;
@@ -129,12 +154,19 @@ public:
         feed.reset(); // sources reference the Engine: destroy before it
         ctl.reset();
         eng.reset();
+        plugins.clear();
+        held.clear(); // plugin runners: the engine that called their inserts is gone
+        failReason.clear();
     }
 
 private:
     std::unique_ptr<Engine> eng;
     std::unique_ptr<Controller> ctl; // declared after eng, destroyed first
     std::unique_ptr<OfflineFeed> feed; // declared last, destroyed first
+    struct AttachedPlugin { std::string track; int slot; mmph::PluginInsert* insert; };
+    std::vector<AttachedPlugin> plugins;
+    std::vector<std::shared_ptr<void>> held;
+    std::string failReason;
     bool failed = false;
     OfflineSpec spec;
     int64_t rendered = 0;
