@@ -851,6 +851,7 @@ private:
             }
             if (! offline) serviceEditor(); // DAW-E5a
             if (offline || host.state != HostState::Ready) continue;
+            lat.store (host.latency()); // DAW-E6-2: the plugin may change its latency while running (the service re-plans PDC)
             const uint32_t before = host.crashes;
             const HostState s = host.poll (2000, true);
             if (host.crashes != before)

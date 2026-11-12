@@ -348,6 +348,9 @@ int main() {
         MSG m;
         for (int i = 0; i < 64 && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE); ++i) { TranslateMessage(&m); DispatchMessageW(&m); }
         editorHost.pump(); // DAW-E5a: editor commands (same wake event) and the window's current bounds
+        // DAW-E6-2: a plugin that changes its latency (restartComponent kLatencyChanged, handled by JUCE on this thread)
+        // is re-published here; the service re-plans its delay compensation (untrusted value, clamped by the reader).
+        header->latency.store(plugin->getLatencySamples());
     }
 }
 

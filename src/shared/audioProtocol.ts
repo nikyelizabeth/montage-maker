@@ -48,6 +48,13 @@ export function validPdcReport(v: unknown): v is PdcReport {
     (o['tracks'] as unknown[]).every((t) => typeof t === 'object' && t !== null && typeof (t as Record<string, unknown>)['track'] === 'string' &&
       int((t as Record<string, unknown>)['latencySamples']))
 }
+/** DAW-E6-2 `pdcChanged` event (protocol 17 services built from DAW-E6-2 on): sent once per PDC re-plan (a hosted plugin
+ *  changed its latency, a slot came or went, a look-ahead insert). `duringRecording` = a take was being recorded: the UI warns
+ *  that the alignment changed mid-take (3560c). Same ids-and-numbers-only body as PdcReport. */
+export type PdcChangedEvent = PdcReport & { duringRecording: boolean }
+export function validPdcChangedEvent(v: unknown): v is PdcChangedEvent {
+  return validPdcReport(v) && typeof (v as Record<string, unknown>)['duringRecording'] === 'boolean'
+}
 /** DAW-MC2: most graph worker threads the service runs besides the audio thread (native kMaxWorkers). */
 export const MAX_ENGINE_WORKERS = 15
 /** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
@@ -449,7 +456,7 @@ export type AudioReply =
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget);
  *  DAW-MC2: workers (graph worker threads running), parallelRuns, worstJoinUs (worst level-barrier wait of one run, microseconds). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState' | 'pluginEditor'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState' | 'pluginEditor' | 'pdcChanged'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -590,7 +597,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   ...PLUGIN_STATE_FIELDS,
   ...PLUGIN_EDITOR_FIELDS,
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor', 'pdcChanged'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]

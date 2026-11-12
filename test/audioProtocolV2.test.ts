@@ -5,7 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import {
   FrameReader, MAX_OFFLINE_EVENTS, PROTOCOL_VERSION, audiblePositionAt, encodeFrame, encodeJson, negotiateVersion, parseJsonPayload,
-  requiredVersion, serviceNowNs, validPdcReport, validateIncoming, validateRequest, validateTransportState, type TransportState
+  requiredVersion, serviceNowNs, validPdcChangedEvent, validPdcReport, validateIncoming, validateRequest, validateTransportState, type TransportState
 } from '../src/shared/audioProtocol'
 import { AudioService } from '../src/main/audioService'
 
@@ -44,6 +44,13 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(validPdcReport({ totalSamples: 1024, limited: false, replans: 2, tracks: [{ track: 't1', latencySamples: 1024 }, { track: 't2', latencySamples: 0 }] }), true)
   assert.equal(validPdcReport({ totalSamples: -1, limited: false, replans: 0, tracks: [] }), false)
   assert.equal(validPdcReport({ totalSamples: 0, limited: false, replans: 0, tracks: [{ track: 't1' }] }), false)
+  // DAW-E6-2: pdcChanged event = the report + duringRecording; an accepted event name
+  const changed = { totalSamples: 1024, limited: false, replans: 3, tracks: [{ track: 'a', latencySamples: 768 }], duringRecording: true }
+  assert.equal(validPdcChangedEvent(changed), true)
+  assert.equal(validPdcChangedEvent({ ...changed, duringRecording: 'yes' }), false)
+  assert.equal(validPdcChangedEvent({ totalSamples: 1024, limited: false, replans: 3, tracks: [] }), false, 'duringRecording is required')
+  assert.equal(validPdcChangedEvent({ ...changed, totalSamples: 1.5 }), false)
+  assert.equal(validateIncoming({ type: 'event', name: 'pdcChanged', data: changed }).ok, true)
   // DAW-MC2 (v12): setEngineWorkers {workers: 0..15}
   assert.equal(requiredVersion('setEngineWorkers'), 12)
   assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: 0 }).ok, true)

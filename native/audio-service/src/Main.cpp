@@ -1911,6 +1911,25 @@ juce::var engineStats (mmrt::Engine& rt, int deviceXruns)
     return o;
 }
 
+// DAW-E6 (protocol 17) getPdc reply and DAW-E6-2 pdcChanged event body: graph ids and numbers only, never a path or name.
+juce::var pdcJson (const mmrt::Controller& ctl)
+{
+    auto o = makeObject();
+    put (o, "totalSamples", (int) ctl.pdcTotal());
+    put (o, "limited", ctl.pdcLimited());
+    put (o, "replans", (juce::int64) ctl.pdcReplanCount());
+    juce::Array<juce::var> tracks;
+    for (auto& [id, l] : ctl.trackLatencies())
+    {
+        auto t = makeObject();
+        put (t, "track", juce::String (id));
+        put (t, "latencySamples", (int) l);
+        tracks.add (t);
+    }
+    o.getDynamicObject()->setProperty ("tracks", tracks);
+    return o;
+}
+
 // ---- the device ----
 class Engine : public juce::AudioIODeviceCallback
 {
@@ -2063,6 +2082,7 @@ public:
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
     mmrt::Controller* ctl = nullptr; // control-thread owner of the track model (MX-1 meters); set once at start
+    uint64_t lastPdcReplans = 0;     // DAW-E6-2: re-plans already announced with pdcChanged
     PluginSlots plugins;             // DAW-E3a2 hosted plugin slots (control thread)
     bool clockRunning() const { return device != nullptr || nullOpen; }
     int clockRate() const { return device != nullptr ? lastSr : nullRate; }
@@ -2937,6 +2957,15 @@ public:
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
         for (auto& ev : plugins.tick (clockRunning(), (int64_t) now)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
+        // DAW-E6-2 cp2: every PDC re-plan (a hosted plugin changed its latency, a slot came or went, an insert with look-ahead)
+        // is announced once; while recording the UI warns that the take's alignment changed (3560c).
+        if (ctl != nullptr && ctl->pdcReplanCount() != lastPdcReplans)
+        {
+            lastPdcReplans = ctl->pdcReplanCount();
+            auto o = pdcJson (*ctl);
+            put (o, "duringRecording", rec.isRecording());
+            sendJson (h, eventMsg ("pdcChanged", o));
+        }
         for (auto& ev : plugins.takeStateEvents()) sendJson (h, eventMsg ("pluginState", stateEventJson (ev))); // DAW-E4a
         for (auto& ev : plugins.takeEditorEvents()) sendJson (h, eventMsg ("pluginEditor", editorEventJson (ev))); // DAW-E5a
         bool changed = checkAsioReset(); // ASIO only; WASAPI never enters it
@@ -4050,22 +4079,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         else if (req.type == "getLatency" || req.type == "getTransportState")
             reply = replyOk (req.id, engine.transportJson());
         else if (req.type == "getPdc") // DAW-E6 (protocol 17): graph ids and numbers only, never a path or plugin name
-        {
-            auto o = makeObject();
-            put (o, "totalSamples", (int) ctl.pdcTotal());
-            put (o, "limited", ctl.pdcLimited());
-            put (o, "replans", (juce::int64) ctl.pdcReplanCount());
-            juce::Array<juce::var> tracks;
-            for (auto& [id, l] : ctl.trackLatencies())
-            {
-                auto t = makeObject();
-                put (t, "track", juce::String (id));
-                put (t, "latencySamples", (int) l);
-                tracks.add (t);
-            }
-            o.getDynamicObject()->setProperty ("tracks", tracks);
-            reply = replyOk (req.id, o);
-        }
+            reply = replyOk (req.id, pdcJson (ctl));
         else if (req.type == "setClockMaster")
         {
             engine.master = req.master;

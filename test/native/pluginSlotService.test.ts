@@ -10,7 +10,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import type { GraphDescription } from '../../src/shared/audioGraph'
-import { validPdcReport, type PdcReport } from '../../src/shared/audioProtocol'
+import { validPdcChangedEvent, validPdcReport, type PdcChangedEvent, type PdcReport } from '../../src/shared/audioProtocol'
 import { validatePluginSlotEvent, type PluginSlotEvent } from '../../src/shared/plugins/pluginSlotProtocol'
 import { validatePluginEditorEvent, type PluginEditorEvent } from '../../src/shared/plugins/pluginEditorProtocol'
 
@@ -157,6 +157,79 @@ test('DAW-E6: getPdc reports the hosted slot latency, bypass keeps it, remove cl
     assert.equal((await pdc()).totalSamples, 512, 'bypassed plugin keeps its latency')
     assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'a', slot: 0 })).ok)
     await until('total 0 after remove', (p) => p.totalSamples === 0)
+  } finally {
+    await svc.stop()
+  }
+})
+
+// DAW-E6-2 cp2: a plugin that changes its latency while playing. Track a hosts MirageStubLatencySwitch (512, then 256 after
+// one second of audio), track c MirageStubLatency (512), b is direct. Live slot latency = 2 x 256 handoff + the plugin's.
+// The service re-plans when a's latency drops; the total stays 1024 (set by c), so b's compensation does not move; each
+// re-plan is announced as a `pdcChanged` event, which carries duringRecording: true while a take is recorded.
+const latStub = (name: string): string => path.join(build, `mm_host_stub_${name}_artefacts`, 'Release', 'VST3', `${name === 'latency' ? 'MirageStubLatency' : 'MirageStubLatencySwitch'}.vst3`)
+const latBin = (name: string): string => path.join(latStub(name), 'Contents', 'x86_64-win', path.basename(latStub(name)))
+const skipLat = skip || (!fs.existsSync(latBin('latency')) || !fs.existsSync(latBin('latency_switch')) ? 'latency stubs not built (npm run build:native)' : false)
+test('DAW-E6-2: a plugin latency change while playing re-plans PDC, the total holds, pdcChanged (duringRecording while recording)', { skip: skipLat, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const changes: PdcChangedEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name !== 'pdcChanged') return
+    assert.ok(validPdcChangedEvent(e.data), `pdcChanged passes the validator: ${JSON.stringify(e.data)}`)
+    changes.push(e.data as PdcChangedEvent)
+  })
+  const pdc = async (): Promise<PdcReport> => {
+    const r = await svc.request({ type: 'getPdc' } as never)
+    assert.ok(r.ok && validPdcReport(r.result), JSON.stringify(r))
+    return (r.ok ? r.result : {}) as PdcReport
+  }
+  const lat = (p: { tracks: PdcReport['tracks'] }, id: string): number => p.tracks.find((t) => t.track === id)?.latencySamples ?? -1
+  const until = async <T>(what: string, get: () => Promise<T> | T, pred: (v: T) => boolean): Promise<T> => {
+    const end = Date.now() + 20000
+    for (;;) {
+      const v = await get()
+      if (pred(v)) return v
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${JSON.stringify(v)} events ${JSON.stringify(changes)}`)
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+  const add = (track: string, name: string) => {
+    const st = fs.statSync(latBin(name))
+    return svc.request({
+      type: 'pluginSlotAdd', track, slot: 0, path: latStub(name), uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)
+  }
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a', 'b', 'c']) })).ok)
+    assert.ok((await add('c', 'latency')).ok)
+    await until('c at 1024', pdc, (p) => lat(p, 'c') === 1024)
+    assert.ok((await svc.request({ type: 'transport', action: 'play' })).ok)
+    assert.ok((await add('a', 'latency_switch')).ok)
+    const both = await until('a and c at 1024', pdc, (p) => lat(p, 'a') === 1024 && lat(p, 'c') === 1024)
+    assert.equal(both.totalSamples, 1024)
+    assert.equal(lat(both, 'b'), 0)
+    // the switch stub drops to 256 after one second of audio: a = 768, total still 1024 (c), b untouched
+    const switched = await until('a at 768', pdc, (p) => lat(p, 'a') === 768)
+    assert.equal(switched.totalSamples, 1024, 'the total is set by c and holds')
+    assert.equal(lat(switched, 'b'), 0)
+    assert.ok(switched.replans > both.replans, 're-planned on the latency change')
+    const note = await until('pdcChanged for the switch', () => changes, (c) => c.some((e) => lat(e, 'a') === 768))
+    const ev = note.find((e) => lat(e, 'a') === 768)!
+    assert.equal(ev.totalSamples, 1024)
+    assert.equal(ev.duringRecording, false)
+
+    // while recording: removing c re-plans (total 768) and the notice says a take is being recorded
+    assert.ok((await svc.request({ type: 'setNullInput', channels: 2 })).ok)
+    assert.ok((await svc.request({ type: 'recConfigure', tracks: [[0]] })).ok)
+    assert.ok((await svc.request({ type: 'recTrack', track: 0, armed: true })).ok)
+    const rs = await svc.request({ type: 'recStart' })
+    assert.ok(rs.ok && rs.result['recording'] === true, JSON.stringify(rs))
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'c', slot: 0 })).ok)
+    const rec = await until('pdcChanged while recording', () => changes, (c) => c.some((e) => e.duringRecording && e.totalSamples === 768))
+    assert.ok(rec.length >= 2)
+    assert.ok((await svc.request({ type: 'recStop' })).ok)
   } finally {
     await svc.stop()
   }
