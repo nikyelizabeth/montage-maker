@@ -14,6 +14,13 @@
 - [ ] Hardware unverified: audible sampler, drum, metronome and tuner output, physical MIDI keyboards, 4K display at 150 %, real multichannel input. macOS and Linux unverified.
 - [ ] Not in 1.6.8: time stretch, EXS/NKI import, FLAC/MP3/stems export, plugin hosting.
 
+## 1.6.9 release checkpoint (2026-11-12)
+
+- [x] QA-1.6.9 gate `Result: done` (planning/reports/QA-1.6.9.md, from QA-1.6.9g): qa:ui pr 731 checks, 0 blocking.
+- [x] PREP-1.6.9: package and lockfile 1.6.9, release notes [RELEASE-1.6.9.md](RELEASE-1.6.9.md), HANDOFF updated; full `npm test` (3972 pass, 0 fail, 3 skipped), typecheck and build run for this commit.
+- [ ] Scope not re-audited in PREP-1.6.9: D14 patterns and arrangement regions, D15 MIDI import/export, D17 song format and stems, CARRY-5, PQ-5, PQ-6, PQ-7.
+- [ ] Release build source to be decided by the manager: develop HEAD includes later 1.6.10/1.6.11 work; the QA gate covered 853ba05e.
+
 ## 1.6.9 PQ-3 i18n foundation (2026-11-09, partial)
 
 - [x] ADR [adr/2026-11-09-i18n-layer.md](adr/2026-11-09-i18n-layer.md): in-house layer on platform `Intl`, no new dependency.
