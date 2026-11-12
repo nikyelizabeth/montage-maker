@@ -21,7 +21,8 @@ Result: partial
 - Favourites (star column, filter): needs persisted favourites store + IPC.
 - Per-plug-in latency column: needs host-reported latency per plugin.
 - CLAP: no CLAP scanner exists, so no CLAP rows.
-- Right-hand side panel (scan card, safety, selected plug-in with Retry / Run isolated), two-pane page layout, Done/Re-scan top bar.
+- Session 2 (Agent: Claude): clicking a plug-in name now opens a "selected plug-in" details section (vendor, version, type, format, status, detail, file path; real data only) in PluginBrowser.tsx + small CSS in styles.css. `npm run typecheck` clean; full `npm test`: tests 4068, pass 4065, fail 0, cancelled 0. No screenshot taken.
+- Still not done: full two-pane layout with right-hand side panel (scan card, safety), Done/Re-scan top bar.
 - Re-scan all vs Scan new only.
 - GAPS round 2 (MixerV2/PluginsV2): where-used, insert-chain presets, CPU per instance.
 - Side-by-side vs board PNGs, full npm test + build.

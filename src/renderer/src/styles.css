@@ -10615,6 +10615,11 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-plugins-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-overlay); }
 .mu-plugins-scroll td:last-child { width: 1%; white-space: nowrap; }
 .mu-plugins-detail { display: block; font-size: var(--font-xs); }
+.mu-plugins-selected { padding: var(--space-3) 0; border-bottom: var(--border-thin) solid var(--border); }
+.mu-plugins-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
+.mu-plugins-facts dt { color: var(--text-muted); }
+.mu-plugins-facts dd { margin: 0; }
+.mu-plugins-path { overflow-wrap: anywhere; }
 .mu-plugins-folders td:first-child { overflow-wrap: anywhere; }
 .mu-plugins-folders td:last-child { width: 1%; white-space: nowrap; }
 .mu-audio-diag { width: 100%; font-family: var(--font-family-counter); font-size: var(--font-sm); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }

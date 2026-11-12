@@ -37,6 +37,7 @@ export function PluginBrowser(): React.JSX.Element {
   const [filter, setFilter] = useState<Filter>('all')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [rebuiltSeen, setRebuiltSeen] = useState(false)
   const [confirm, setConfirm] = useState<{ file: string; title: string; body: string; nonce: string } | null>(null)
 
@@ -72,7 +73,8 @@ export function PluginBrowser(): React.JSX.Element {
   const rows = useMemo(() => (list ? list.rows.filter((r) => matches(r, query, filter)) : []), [list, query, filter])
   const quarantined = list ? list.rows.filter((r) => r.status === 'quarantined').length : 0
   const scanning = busy || !!list?.scanning
-  const userFolders = list?.folders.filter((f) => !f.standard) ?? []
+  const selected = list?.rows.find((r) => r.key === selectedKey) ?? null
+  const userFolders =list?.folders.filter((f) => !f.standard) ?? []
 
   return (
     <div className="mu-audio mu-plugins" data-testid="plugin-browser">
@@ -120,7 +122,9 @@ export function PluginBrowser(): React.JSX.Element {
           <tbody>
             {rows.map((r) => (
               <tr key={r.key} data-testid={r.status === 'quarantined' ? 'plugin-row-quarantined' : 'plugin-row'} title={r.file}>
-                <td>{r.name}</td>
+                <td>
+                  <Button kind="ghost" aria-pressed={selectedKey === r.key} onClick={() => setSelectedKey(selectedKey === r.key ? null : r.key)} data-testid="plugin-select">{r.name}</Button>
+                </td>
                 <td>{r.status === 'quarantined' ? '—' : r.vendor || <span className="mu-note">Unknown</span>}</td>
                 <td>{r.category === 'instrument' ? 'Instrument' : r.category === 'effect' ? 'Effect' : '—'}</td>
                 <td data-testid="plugin-format">{r.format}</td>
@@ -171,6 +175,20 @@ export function PluginBrowser(): React.JSX.Element {
         </div>
       ) : list && list.rows.length > 0 ? (
         <p className="mu-note">No plugin matches.</p>
+      ) : null}
+      {selected ? (
+        <section className="mu-plugins-selected" aria-label={`Selected plugin: ${selected.name}`} data-testid="plugin-selected">
+          <h3>{selected.name}</h3>
+          <dl className="mu-plugins-facts">
+            <dt>Vendor</dt><dd>{selected.status === 'quarantined' ? '—' : selected.vendor || 'Unknown'}</dd>
+            <dt>Version</dt><dd>{selected.version || '—'}</dd>
+            <dt>Type</dt><dd>{selected.category === 'instrument' ? 'Instrument' : selected.category === 'effect' ? 'Effect' : '—'}</dd>
+            <dt>Format</dt><dd>{selected.format}</dd>
+            <dt>Status</dt><dd>{selected.status === 'quarantined' ? `Quarantined${selected.reason ? `: ${selected.reason}` : ''}` : 'Found'}{selected.trustedScan ? ' (Trusted scan)' : ''}</dd>
+            {selected.detail ? <><dt>Detail</dt><dd>{selected.detail}</dd></> : null}
+            <dt>File</dt><dd className="mu-plugins-path">{selected.file}</dd>
+          </dl>
+        </section>
       ) : null}
       <h3>Plugin folders</h3>
       <table className="mu-audio-table mu-plugins-folders" data-testid="plugin-folders">
