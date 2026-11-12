@@ -24,6 +24,11 @@ function matches(r: PluginRow, q: string, f: Filter): boolean {
   return !s || r.name.toLowerCase().includes(s) || r.vendor.toLowerCase().includes(s) || r.file.toLowerCase().includes(s)
 }
 
+/** Last path segment, for accessible names that tell rows apart. */
+function fileName(p: string): string {
+  return p.split(/[\\/]/).filter(Boolean).pop() ?? p
+}
+
 export function PluginBrowser(): React.JSX.Element {
   const [list, setList] = useState<PluginList | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -58,7 +63,7 @@ export function PluginBrowser(): React.JSX.Element {
   const userFolders = list?.folders.filter((f) => !f.standard) ?? []
 
   return (
-    <div className="mu-audio" data-testid="plugin-browser">
+    <div className="mu-audio mu-plugins" data-testid="plugin-browser">
       <div className="mu-audio-head">
         <SearchField label="Search plugins" value={query} onChange={setQuery} placeholder="Search plugins" testId="plugin-search" />
         <div className="mu-audio-test">
@@ -88,6 +93,7 @@ export function PluginBrowser(): React.JSX.Element {
         <p className="mu-note" data-testid="plugin-empty">No plugins listed yet. Press Scan.</p>
       ) : null}
       {rows.length > 0 ? (
+        <div className="mu-plugins-scroll" data-testid="plugin-list-scroll">
         <table className="mu-audio-table" data-testid="plugin-list">
           <thead>
             <tr><th scope="col">Name</th><th scope="col">Vendor</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
@@ -102,16 +108,24 @@ export function PluginBrowser(): React.JSX.Element {
                   {r.status === 'quarantined' ? (
                     <>
                       <Badge tone="warn">Quarantined</Badge> <span data-testid="plugin-reason">{r.reason}</span>
-                      {r.detail ? <span className="mu-note"> ({r.detail})</span> : null}
+                      {r.detail ? <span className="mu-note mu-plugins-detail" data-testid="plugin-detail">{r.detail}</span> : null}
                     </>
                   ) : (
-                    <Badge tone="ok">Ready</Badge>
+                    // Scanned, not yet loadable: hosting plugins on tracks is a later step (DAW-E3), so never "Ready".
+                    <Badge tone="neutral">Found</Badge>
                   )}
                 </td>
                 <td>
                   {r.status === 'quarantined' ? (
-                    <Button kind="ghost" disabled={scanning} title="Read this file again at the next scan" onClick={() => void act(() => pluginService.clearQuarantine(r.file))} data-testid="plugin-clear-quarantine">
-                      Clear
+                    <Button
+                      kind="ghost"
+                      disabled={scanning}
+                      title="Read this file again at the next scan"
+                      aria-label={`Try again: ${fileName(r.file)}`}
+                      onClick={() => void act(() => pluginService.clearQuarantine(r.file))}
+                      data-testid="plugin-clear-quarantine"
+                    >
+                      Try again
                     </Button>
                   ) : null}
                 </td>
@@ -119,16 +133,17 @@ export function PluginBrowser(): React.JSX.Element {
             ))}
           </tbody>
         </table>
+        </div>
       ) : list && list.rows.length > 0 ? (
         <p className="mu-note">No plugin matches.</p>
       ) : null}
       <h3>Plugin folders</h3>
-      <table className="mu-audio-table" data-testid="plugin-folders">
+      <table className="mu-audio-table mu-plugins-folders" data-testid="plugin-folders">
         <tbody>
           {(list?.folders ?? []).map((f) => (
             <tr key={`${f.standard ? 's' : 'u'}:${f.path}`}>
               <td>{f.path}</td>
-              <td>{f.standard ? <span className="mu-note">Standard VST3 folder</span> : <Button kind="ghost" disabled={scanning} onClick={() => void act(() => pluginService.removeFolder(f.path))}>Remove</Button>}</td>
+              <td>{f.standard ? <span className="mu-note" title="Standard VST3 folder">Standard</span> : <Button kind="ghost" disabled={scanning} onClick={() => void act(() => pluginService.removeFolder(f.path))}>Remove</Button>}</td>
             </tr>
           ))}
         </tbody>

@@ -258,6 +258,11 @@
   border-color: var(--accent);
   border-radius: var(--radius-sm);
 }
+/* The count on a selected segment sits on the accent fill: use the fill's own foreground, not muted text. */
+.ui-tabs-segmented .ui-tab.is-selected .ui-tab-badge {
+  color: inherit;
+  font-weight: 600;
+}
 
 /* Choice cards: large toggle buttons picking one option (selected = accent border + 12 % accent tint) */
 .ui-choice-cards {

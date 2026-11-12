@@ -6,19 +6,21 @@ Music Studio can **find and list** your VST3 plug-ins. It does **not yet load th
 
 1. In Music or Music Video Studio, open **Tools › Plugins…** (or search "Plugins" with Ctrl K).
 2. Press **Scan**. Montage Mirage reads the standard VST3 folders (`C:\Program Files\Common Files\VST3` and your own `AppData\Local\Programs\Common\VST3`) plus any folders you added.
-3. The list shows each plug-in's name, vendor and type (Instrument or Effect). Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Quarantined** to narrow the list.
-4. **Add folder…** picks another plug-in folder on a local drive. **Remove** takes it off the list; its plug-ins disappear at the next scan.
+3. The list shows each plug-in's name, vendor, type (Instrument or Effect) and status: **Found** (scanned and listed; not usable in tracks yet) or **Quarantined**. With many plug-ins only the list scrolls; search, the filters, the folder list and Close stay in view. Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Quarantined** to narrow the list.
+4. **Add folder…** picks another plug-in folder on a local drive. **Remove** takes it off the list; its plug-ins disappear at the next scan. The standard folders are marked **Standard** (point at it for the full name).
 
 Scanning only happens when you press Scan: never when the app starts, never in Video Studio. Files that did not change since the last scan are not read again, so later scans are quick.
 
 ## Quarantine
 
-Each plug-in file is opened in a **separate, short-lived scanner program**, one file at a time (two at once at most). If a plug-in crashes the scanner, does not answer within 30 seconds, returns an invalid description or contains no plug-in, that file is **quarantined**: it stays in the list with a **Quarantined** badge and the reason, and it is not read again. The app and the rest of the scan carry on.
+Each plug-in file is opened in a **separate, short-lived scanner program**, one file at a time (two at once at most). If a plug-in crashes the scanner, does not answer within 30 seconds, returns an invalid description or contains no plug-in, that file is **quarantined**: it stays in the list with a **Quarantined** badge and the reason (technical detail, such as an exit code, in small text below), and it is not read again. The app and the rest of the scan carry on.
 
-- **Clear** on a quarantined row makes the next scan read that file again. If it still fails, it goes straight back into quarantine.
+- **Try again** on a quarantined row makes the next scan read that file again (screen readers hear "Try again:" plus the file name). If it still fails, it goes straight back into quarantine.
 - Updating a quarantined plug-in (a new file size or date) also lets the next scan try it again.
 
-![Plugins dialog with a quarantined plug-in and its reason](images/plugins-quarantine.png)
+![Plugins dialog with two quarantined test files and their reasons](images/plugins-quarantine.png)
+
+The picture comes from a test run: the folder shown (`C:\Users\Public\Documents\MM Test VST3`) is a test folder standing in for the standard folders, not the real standard VST3 folder on your computer.
 
 ## Shortcuts
 

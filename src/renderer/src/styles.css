@@ -10516,6 +10516,18 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-audio-planned { margin: 0; padding-left: 18px; color: var(--muted); }
 .mu-audio-table { border-collapse: collapse; width: 100%; }
 .mu-audio-table th, .mu-audio-table td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); }
+/* Plugins dialog (FIX-DAW-E2): one width whatever the list holds; only the plugin list scrolls, so Search/Scan,
+   filters, Plugin folders, Add folder and the Close footer stay in view with hundreds of plugins. */
+.ui-dialog:has(> .ui-dialog-body > .mu-plugins) { width: calc(100vw - var(--space-6) * 2); }
+.ui-dialog-body:has(> .mu-plugins) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.mu-plugins { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; }
+.mu-plugins > * { flex-shrink: 0; }
+.mu-plugins > .mu-plugins-scroll { flex: 0 1 auto; min-height: calc(var(--space-8) * 4); overflow-y: auto; border-bottom: var(--border-thin) solid var(--border); }
+.mu-plugins-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-overlay); }
+.mu-plugins-scroll td:last-child { width: 1%; white-space: nowrap; }
+.mu-plugins-detail { display: block; font-size: var(--font-xs); }
+.mu-plugins-folders td:first-child { overflow-wrap: anywhere; }
+.mu-plugins-folders td:last-child { width: 1%; white-space: nowrap; }
 .mu-audio-diag { width: 100%; font-family: var(--font-family-counter); font-size: var(--font-sm); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
 .mu-note { color: var(--muted); margin: 0; }
 .mu-block { margin-top: 16px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
