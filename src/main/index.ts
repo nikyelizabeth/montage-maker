@@ -381,6 +381,7 @@ import { withDerivedKinds } from '../shared/projectKind'
 import { INSTRUMENT_HOST_TRACK_TYPES, musicNeedsMigration } from '../shared/music/model'
 import type { ConvertSettings } from '../shared/convert'
 import { cleanVersions, type ExportRequest } from '../shared/exportFormats'
+import { cleanJ2k } from '../shared/jpeg2000'
 import { MAX_PARTS } from '../shared/parts'
 import { isProjectFileName, planRename, projectNameOf, projectNameProblem, samePath } from '../shared/projectName'
 import {
@@ -1262,7 +1263,8 @@ function exportRequest(v: unknown): ExportRequest {
       scope === 'range' && r.split?.mode === 'equal'
         ? { mode: 'equal', count: Math.max(1, Math.min(MAX_PARTS, Math.floor(num(r.split.count)))), over: r.split.over === 'all' ? 'all' : 'range' }
         : undefined,
-    versions: scope === 'full' ? cleanVersions(r.versions) : undefined
+    versions: scope === 'full' ? cleanVersions(r.versions) : undefined,
+    ...(r.j2k !== undefined ? { j2k: cleanJ2k(r.j2k) } : {})
   }
 }
 

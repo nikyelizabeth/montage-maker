@@ -168,8 +168,15 @@ export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOption
         filterSuffix: '',
         codec: ['-c:v', 'libvpx-vp9', '-crf', String(VP9_CRF[q]), '-b:v', '0', '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-threads', threads, '-pix_fmt', 'yuv420p']
       }
+    case 'jpeg2000':
+      // JPEG 2000 master: the pipeline writes a lossless FFV1 intermediate (MOV, the public-safe segment family); the
+      // master is encoded from it in one last step (jpeg2000Export.ts). The picture keeps the graph's own pixel format.
+      return { pre: [], filterSuffix: '', codec: J2K_INTERMEDIATE_ARGS(threads) }
   }
 }
+
+/** The JPEG 2000 master's lossless intermediate (FFV1 level 3, sliced so it encodes on several threads). */
+export const J2K_INTERMEDIATE_ARGS = (threads: string): string[] => ['-c:v', 'ffv1', '-level', '3', '-slices', '16', '-slicecrc', '1', '-threads', threads]
 
 /**
  * The final encode with HDR export on (10-bit, explicit colour tags). HEVC: libx265 (PQ also writes the HDR10
@@ -239,7 +246,7 @@ export function forcedIdrArgs(codec: string[]): string[] {
 }
 
 /** Codec names FFprobe reports for a finished file of each video codec. */
-export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1' }
+export const PROBE_NAMES: Record<string, string> = { h264: 'h264', hevc: 'hevc', prores: 'prores', vp9: 'vp9', av1: 'av1', jpeg2000: 'ffv1' }
 
 /**
  * The lossless reference/temp file encoder (benchmark quality reference, written as `.mkv`): x264 -qp 0, FFV1 in

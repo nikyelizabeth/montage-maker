@@ -54,10 +54,10 @@ test('paths, muxers, extensions, DCI numbers', () => {
   assert.equal(filterPath('C:\\Temp\\a b,c\\x.cube'), 'C\\\\:/Temp/a b\\,c/x.cube')
 })
 
-test('registry: native jpeg2000 backend is private-only (patent review pending) and planned until the export is wired', () => {
+test('registry: native jpeg2000 backend is private-only (patent review pending) and implemented (JPEG 2000 master export, 3514mb)', () => {
   const b = backendById('jpeg2000')!
   assert.equal(b.codec, 'jpeg2000')
-  assert.equal(b.status, 'planned')
+  assert.equal(b.status, 'implemented')
   assert.equal(b.licence, 'lgpl')
   assert.equal(b.patent, 'pending-review')
   assert.equal(isAllowed(b, 'private', 'win'), true)

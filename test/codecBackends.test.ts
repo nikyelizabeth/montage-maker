@@ -44,7 +44,8 @@ test('private profile resolves exactly today\'s CPU encoders for every export fo
     assert.ok(r.video.backend, `${f.id} video: ${r.video.reason}`)
     assert.ok(r.audio.backend, `${f.id} audio: ${r.audio.reason}`)
     const args = formatEncodeArgs(f, CPU_ENCODER, { quality: 'standard', preset: 'medium', threads: 2 }, false)
-    assert.equal(args.codec[args.codec.indexOf('-c:v') + 1], r.video.backend!.encoder, f.id)
+    // JPEG 2000 master: the pipeline writes its FFV1 intermediate; the master step uses the jpeg2000 backend (jpeg2000Export.test.ts).
+    assert.equal(args.codec[args.codec.indexOf('-c:v') + 1], f.video === 'jpeg2000' ? 'ffv1' : r.video.backend!.encoder, f.id)
   }
   assert.equal(resolveBackend('aac', { profile: 'private', os: 'win', present: null }).backend?.encoder, 'aac')
   assert.equal(resolveBackend('pcm', { profile: 'private', os: 'win', present: null }).backend?.codec, 'pcm')
@@ -126,7 +127,8 @@ test('backend probe: fake -encoders list without SVT-AV1 picks libaom; unprobed 
 
 test('workflow categories: labels only', () => {
   assert.equal(workflowCategory(exportFormat('mov-prores')), 'edit-master')
-  for (const f of EXPORT_FORMATS.filter((x) => x.id !== 'mov-prores')) assert.equal(workflowCategory(f), 'delivery')
+  assert.equal(workflowCategory(exportFormat('j2k-master')), 'lossless-master')
+  for (const f of EXPORT_FORMATS.filter((x) => x.id !== 'mov-prores' && x.id !== 'j2k-master')) assert.equal(workflowCategory(f), 'delivery')
   assert.equal(WORKFLOW_CATEGORY_LABELS['lossless-master'], 'Lossless master')
 })
 

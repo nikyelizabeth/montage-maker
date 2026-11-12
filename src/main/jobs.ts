@@ -33,6 +33,8 @@ import {
   exportSuffixes,
   formatOf,
   panelFilesProblem,
+  exportOutputExt,
+  j2kRequestProblem,
   panelProject,
   splitCount,
   variantProblem,
@@ -703,7 +705,7 @@ function reservedOutputs(): string[] {
  * project's own inputs or a file another queued export is writing.
  */
 export function exportTargets(project: Project, outputDir: string, req: ExportRequest): ExportTargets {
-  const fmt = formatOf(project.render)
+  const fmt = { ...formatOf(project.render), ext: exportOutputExt(formatOf(project.render), req) }
   const base = cleanFileName(req.name) || defaultExportName(new Date())
   const suffixes = exportSuffixes(req, project.render.batchCount)
   const reserved = reservedOutputs()
@@ -867,6 +869,11 @@ export function addRenderJob(
   library: LibraryOutput | null = null
 ): string {
   if (protectedBy && !keyring.isUnlocked(protectedBy, 'project')) throw new Error(PROJECT_LOCKED)
+  const j2kFmt = formatOf(input.render)
+  const j2kRefusal = j2kRequestProblem(j2kFmt, request)
+  if (j2kRefusal) throw new Error(j2kRefusal)
+  // A sequence is a folder of files; the Library takes single files (an MXF master goes there like any video).
+  if (j2kFmt.video === 'jpeg2000' && library && request?.j2k?.wrapper !== 'mxf') throw new Error('A JPEG 2000 image sequence is a folder of files and can’t go into the Library. Choose MXF, or export to a folder.')
   const snap = renderSnapshot(input, outputDir, request)
   const { project } = snap
   const job: RenderJob = {
@@ -1630,7 +1637,7 @@ async function renderJobBatches(job: RenderJob, signal: AbortSignal, privateDir?
       continue
     }
     b.status = 'running'
-    b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt), formatOf(job.project.render).ext))
+    b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt), exportOutputExt(formatOf(job.project.render), job.export)))
     changed()
     const name = b.panel ? `Panel ${b.panel.panel + 1}` : `Video ${b.index + 1}`
     const bi = job.batches.indexOf(b)
@@ -1690,6 +1697,7 @@ async function renderJobBatches(job: RenderJob, signal: AbortSignal, privateDir?
         colors: check.colors,
         plan: plan(),
         range: exportRange(job.export),
+        ...(job.export?.j2k ? { j2k: job.export.j2k } : {}),
         privateDir,
         parts: b.parts?.map((p) => ({ f0: p.f0, f1: p.f1, out: p.out, done: p.status === 'done' })),
         onPart: async (i) => {

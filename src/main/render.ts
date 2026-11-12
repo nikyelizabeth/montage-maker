@@ -7,7 +7,9 @@ import path from 'node:path'
 import { chapterMetadata } from '../shared/montage/markers'
 import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs, hdrEncoderFor, hdrSegmentEncoder, isBlocked, losslessTempArgs, PROBE_NAMES, segmentCacheTag, segmentBitsPerPixel, segmentEncodeArgs, segmentExt, shortReason, withSuffix } from './encoders'
 import { formatTestsReady, getHardware } from './hardware'
-import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, resolveBuildProfile, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
+import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, j2kRequestProblem, resolveBuildProfile, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
+import { cleanJ2k, type J2kOptions } from '../shared/jpeg2000'
+import { writeJ2kMaster } from './jpeg2000Export'
 import { encoderMaxSide } from '../shared/outputLimits'
 import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
 import { emptyClasses, PART_WORKERS, SEG_KINDS, sharedMemMB, shareFits, variantFilter, type BatchWorkload, type DeliverableVariant, type SegKind, type StageId, type WorkClass } from '../shared/estimate'
@@ -173,6 +175,11 @@ export interface BatchHooks {
    * otherwise, or when that fails, they are made one after another after the main file.
    */
   versions?: { out: string; variant: DeliverableVariant }[]
+  /**
+   * JPEG 2000 master options (`j2k-master` format, 3514mb). `outFile` is then the master: `<name>.mxf` or the sequence
+   * folder `<name>_j2k` (`exportOutputExt`); defaults when unset.
+   */
+  j2k?: J2kOptions
   /** A version was written, checked and given its name (`index` into `versions`). */
   onVersion?: (index: number) => Promise<void> | void
   /** How the versions were made: `shared` in one pass with the main file, `separate` one after another. */
@@ -639,7 +646,7 @@ function sharedComposeArgs(
 }
 
 /** Scene composites are joined without re-encoding: MP4 (or MOV for ProRes) with a fine timescale, Matroska for VP9. */
-const compositeExt = (fmt: ExportFormat): string => (fmt.video === 'prores' ? '.mov' : fmt.video === 'vp9' ? '.mkv' : '.mp4')
+const compositeExt = (fmt: ExportFormat): string => (fmt.video === 'prores' || fmt.video === 'jpeg2000' ? '.mov' : fmt.video === 'vp9' ? '.mkv' : '.mp4')
 const timescaleArgs = (fmt: ExportFormat): string[] => (compositeExt(fmt) === '.mkv' ? [] : ['-video_track_timescale', '90000'])
 
 /**
@@ -821,7 +828,11 @@ function pictureFileOf(
 }
 
 /** The picture-stream cache is on (`MM_PICTURE_STREAM=0` turns it off) and this output can keep one. */
-const keepsPicture = (fmt: ExportFormat, split: boolean): boolean => !split && !!pictureFamily(fmt) && process.env.MM_PICTURE_STREAM !== '0'
+const keepsPicture = (fmt: ExportFormat, split: boolean): boolean => !split && fmt.video !== 'jpeg2000' && !!pictureFamily(fmt) && process.env.MM_PICTURE_STREAM !== '0'
+
+/** A JPEG 2000 master's sound is PCM 24-bit 48 kHz whatever the project's audio settings say (its intermediate too). */
+const withJ2kSound = (p: Project): Project =>
+  formatOf(p.render).video === 'jpeg2000' ? { ...p, render: { ...p.render, audioQuality: { codec: 'pcm', depth: 24, rate: 48000 } } } : p
 
 /** One cached picture-only file of a multi-scene montage: a scene (maybe trimmed for transitions) or a scene transition. */
 interface CompositePlan {
@@ -1524,9 +1535,13 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
  * given the music.
  */
 export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
-  const project = await withSeeThrough(withHdrRun(project0, hooks.colors))
+  const project = withJ2kSound(await withSeeThrough(withHdrRun(project0, hooks.colors)))
   const s = project.render
   const { signal } = hooks
+  const j2kRefusal = j2kRequestProblem(formatOf(s), { scope: 'full', split: hooks.parts?.length ? { mode: 'equal', count: hooks.parts.length, over: 'all' } : undefined, versions: hooks.versions?.map((v) => v.variant) })
+  if (j2kRefusal) throw new Error(j2kRefusal)
+  /** JPEG 2000 master: the pipeline's file is a lossless intermediate in the work folder; the master is made from it at the end. */
+  const j2k = formatOf(s).video === 'jpeg2000' ? cleanJ2k(hooks.j2k) : null
   const arrangement = batchArrangement(project, b)
   const byId = new Map(project.media.map((m) => [m.id, m]))
   const sceneCount = arrangement.scenes.length
@@ -1805,7 +1820,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   if (stats) stats.ms.prepare = Date.now() - t0
 
   const work = await dirs.work()
-  const part = partFile(outFile)
+  const part = j2k ? path.join(work, 'j2k-intermediate.mov') : partFile(outFile)
   let finished = false
   try {
     t0 = Date.now()
@@ -2334,7 +2349,20 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           hooks.onWarning?.('The markers could not be written as chapters; the video is complete without them.')
         }
       }
-      if (!skipMain) {
+      if (j2k) {
+        // JPEG 2000 master (3514mb): the checked intermediate becomes the sequence folder or MXF; chapters don't apply.
+        report('compose', 0.99, outLen)
+        const bytes = await writeJ2kMaster(part, outFile, j2k, {
+          signal,
+          work,
+          seconds: outLen,
+          frames: outFrames,
+          audio: !!audioFile,
+          onProgress: (f) => setPhase('finalize', f)
+        })
+        if (stats) stats.outputBytes = bytes
+        await rm(part, { force: true }).catch(() => {})
+      } else if (!skipMain) {
         await addChapters(part)
         if (stats) stats.outputBytes = (await stat(part).catch(() => null))?.size ?? 0
         await rename(part, outFile)

@@ -1,28 +1,49 @@
-﻿## STATE (updated 2026-11-11 by claude-opus)
-Last commit: 48f49554 FEATURE-jpeg2000 cp2 (final report commit follows)
-Done: cp1, cp2, cp3 (registry planned until export, CINEMA-DELIVERY plan, proposed DCP/IMF tasks, queue 3514mb + 3514mb1), cp4 (report, log; npm test 3904 pass/0 fail/3 skipped, build ok)
-Next action: none — task done; export wiring/help/harness continue in queue/3514mb.
+﻿## STATE (updated 2026-11-11T21:40 by claude-opus)
+Last commit: (cp1 commit, see git log) FEATURE-jpeg2000-master-export cp1
+Done: cp1 (format entry j2k-master: FFV1 MOV intermediate + src/main/jpeg2000Export.ts master step; ExportRequest.j2k; jobs output names .mxf / _j2k folder; registry implemented)
+Next action: cp2 — ExportSetup Advanced view: use advancedExportFormats(), J2K options (mode/depth/colour/wrapper/fileType) + j2kProblem line, store j2k in the export draft (renderer store/exportRequest.ts) and pass request.j2k; hide Quality/HDR/audio pickers for J2K; harness shots.
 Failing: none
-Files in progress (uncommitted): none of mine (test/j2kProbe.scratch.test.ts is an empty scratch file: Manager delete)
-Output: ae9131a8, 48f49554, + final report commit
+Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: FEATURE-jpeg2000-and-cinema-delivery
+Id: FEATURE-jpeg2000-master-export
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: 3514d (backend registry), 3514k (benchmarks â€” JPEG 2000 measured there too)
-Owns: src/shared/exportFormats.ts (new entries via registry), src/main encoder args for JPEG 2000, import/decode support, docs/legal (JPEG 2000 entry in the three compliance categories), planning/design/CINEMA-DELIVERY.md (new), tests, planning/reports
-Must-not-touch: existing export defaults, project format
+Size: medium
+Depends: FEATURE-jpeg2000-and-cinema-delivery (3514m, done: commits ae9131a8, 48f49554)
+Owns: src/shared/exportFormats.ts (one new format entry), src/shared/jpeg2000.ts, src/main/render.ts (final J2K transcode step only), src/main/encoderArgs.ts (J2K args only), src/main/jpeg2000Export.ts (new), src/renderer/src/components/ExportSetup.tsx (Advanced view J2K options only), docs/help/video/jpeg2000-masters.md (new), docs/help/README.md (one link), planning/app/checks (new check script), test/jpeg2000*.test.ts, planning/reports
+Must-not-touch: existing export defaults (mp4-h264 stays default), argument lists of every existing format, project format (G4), public-safe allow-list (jpeg2000 stays private), Normal export view (J2K appears there only after a verified "Best quality / Archive" pass â€” not in this task)
 
 # Goal
-Owner 2026-11-09 15:00: "add JPEG 2000 if we can".
-Part A (build): JPEG 2000 support through OpenJPEG (BSD-2; licence does not grant all third-party patent rights â€” record in the legal inventory) and/or FFmpeg's native jpeg2000 codec â€” pick by quality/speed benchmark.
-- Import/decode: .j2k/.jp2 stills and image sequences, MXF JPEG 2000 (as available through our FFmpeg build).
-- Export: JPEG 2000 image sequence (lossless 5/3 and visually lossless 9/7; 8/10/12/16-bit; RGB and XYZ), MXF JPEG 2000 wrapper if supported by our FFmpeg build. Lands in the Advanced export view (3514l); appears in Normal under "Best quality / Archive" only if verified.
-- Tests: bit-exact lossless round trip, 12-bit precision, speed, file size, import into installed editors (install nothing).
-Part B (plan only): Digital Cinema Package (DCP) and IMF delivery â€” DCI requirements (2K/4K, 24/48 fps, XYZ 12-bit, â‰¤250 Mb/s, PCM 24-bit 48/96 kHz, CPL/PKL/ASSETMAP XML, optional KDM encryption), what open specs/libraries exist and their licences (note: reference tools like DCP-o-matic are GPL â€” study, don't copy), validation tools, and whether any part needs a separate licence. Deliver a recommended release slot (fits the pro-workflow/colour-management release with ACES/OCIO) and queue files. No purchases.
+Owner 2026-11-09 15:00 "add JPEG 2000 if we can". Parent 3514m built the encoder settings (`src/shared/jpeg2000.ts`: `j2kEncodeArgs`, `j2kMuxArgs`, `j2kOutputPath`, `xyzCubes`, `xyzFilter(dir)`), the registry backend `jpeg2000` (private), import of .jp2/.j2k/.j2c/.mxf, and the cinema plan (planning/design/CINEMA-DELIVERY.md). This task makes it an export choice in the Advanced export view with help, harness evidence and a measured speed number.
+
+## Manager decisions (made by 3514m, keep them)
+- Backend: FFmpeg native `jpeg2000` (bit-exact 5/3; OpenJPEG only later for DCP, P-DCP-1).
+- Registry backend `jpeg2000` is `status: 'planned'` until this task wires the export; flip it to implemented here (test/exportBackends.test.ts then needs a J2K case: it picks `EXPORT_FORMATS.find(video === codec)`).
+- One new ExportFormat entry "JPEG 2000 master" (Advanced view only, workflow category `lossless-master`), resolved through `formatBackends`; other formats' args untouched.
+- Pipeline: render as today to a lossless intermediate (FFV1 MKV via `losslessTempArgs('public-safe')`-style args, 10-bit when HDR), then ONE transcode step to J2K. Sequences: folder `<name>_j2k/` with `<name>_%06d.jp2|.j2c` plus `<name>.wav` (PCM 24-bit 48 kHz) next to it; MXF: one `.mxf` with PCM 24-bit audio.
+- Options (Advanced): Quality lossless (default) / visually lossless; Bit depth 8/10/12 (default)/16; Colour RGB (default) / "Cinema colour Xâ€²Yâ€²Zâ€² (from Rec.709)" (forces 12-bit + .j2c, uses `xyzFilter(dir)` with `xyzCubes()` written to the job's work folder, deleted after); Wrapper image sequence (default, .jp2) / MXF. `j2kProblem` text is the one-line reason for disabled combinations.
+- Protected projects: intermediate + J2K output follow the existing protected-export rules (encrypted work folder; nothing derived from protected media in the shared cache).
+- Words: "JPEG 2000 master"; never "DCP" or "DCI-compliant" (legal packet item 41).
+
+## Platform fit
+- Reuses: Advanced export view sections and controls from docs/design-system (Select/Segmented, inline reason line), registry `formatBackends`.
+- Registers: one ExportFormat entry; no new command/registry.
+- Specialised: none (export view is shared).
+- Tests: unit (args/paths/problem per option), real FFmpeg (3-frame project export â†’ files exist, lossless decode matches the intermediate), harness check of the Advanced view options + one export.
+- New shared pattern?: no.
+- Workflow: Video studio â†’ Export â†’ Advanced â†’ Format "JPEG 2000 master" â†’ options â†’ Export â†’ result names the folder/file.
+- Priority tier: Advanced (format list + its options only).
+- Map: `npm run ui:inventory` row for the new format option.
+- Deviations from the board: none expected (no board for this option; follow the Advanced view's existing layout).
+
+## Checkpoints
+1. Export wiring: format entry + `src/main/jpeg2000Export.ts` transcode step (signal/cancel, progress from `-progress`, work-folder cleanup) + audio WAV/MXF PCM. Done when test/jpeg2000Export.test.ts exports a 3-frame lavfi-based project (or the pure transcode on an FFV1 file) to each wrapper and the 5/3 decode is bit-exact to the intermediate; all existing export tests still pass. Commit.
+2. Advanced view options + `j2kProblem` reasons; defaults unchanged (snapshot of DEFAULT_FORMAT and existing format args). Done when typecheck + export UI tests pass and the harness shows the options (mirage/light/hc, 1366x768 and 1440x900; every theme screenshot review per the all-themes rule). Commit.
+3. Speed/size measurement on a 60 s 1080p test timeline: lossless vs visually lossless, sequence vs MXF (frames/s, MB). Done when numbers are in the report and docs/help page. Commit.
+4. Help page docs/help/video/jpeg2000-masters.md (what it is for, options, import of .jp2/.j2k/.j2c and .mxf, cinema colour caveat "from Rec.709", not a DCP) with real harness shots + an import check (a .jp2 still and a J2K MXF imported, thumbnail + preview proxy visible). Done when the page links from docs/help/README.md and shots exist. Commit.
+5. Full `npm test`, `npm run build`, MAP regenerated, report, STATE, log. The UI review `3514mb1-UIREVIEW-FEATURE-jpeg2000-master-export.md` is already queued (the runner promotes it after this task); do not queue another.

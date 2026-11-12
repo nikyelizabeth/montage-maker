@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CODEC_BACKENDS, parseEncoderList, type CodecBackend } from '../src/shared/codecBackends'
 import { EXPORT_FORMATS } from '../src/shared/exportFormats'
+import { J2K_DEFAULTS, j2kEncodeArgs, j2kMuxArgs, j2kVideoFilter } from '../src/shared/jpeg2000'
 import { containerArgs, formatEncodeArgs, getAv1CpuEncoder, PROBE_NAMES, qsvDeviceArgs, setAv1CpuEncoder, type Av1CpuEncoder } from '../src/main/encoderArgs'
 import type { EncoderRef } from '../src/shared/perf'
 
@@ -54,6 +55,20 @@ test('harness covers every implemented export backend on Windows', () => {
 
 for (const b of VIDEO) {
   const reason = !have ? 'no vendor ffmpeg/ffprobe' : !present.has(b.encoder) ? `${b.encoder} not in vendor/ffmpeg -encoders` : hwSkip(b.encoderKind)
+  if (b.codec === 'jpeg2000') {
+    // JPEG 2000 master: the pipeline writes an FFV1 intermediate (PROBE_NAMES) and the master step encodes with this backend.
+    test(`video backend ${b.encoder} (jpeg2000 master step) encodes 1 s into MXF and probes as jpeg2000`, { skip: reason ?? false, timeout: 120_000 }, () => {
+      const f = EXPORT_FORMATS.find((x) => x.video === b.codec)!
+      assert.equal(formatEncodeArgs(f, refFor(b), { quality: 'standard', preset: 'veryfast', threads: 2 }, false).codec[1], 'ffv1')
+      const o = { ...J2K_DEFAULTS, wrapper: 'mxf' as const }
+      const enc = j2kEncodeArgs(o)
+      assert.equal(enc[enc.indexOf('-c:v') + 1], b.encoder, 'the master step routes this backend to its encoder')
+      const out = join(dir, `${b.encoder}.mxf`)
+      execFileSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-vf', j2kVideoFilter(o), ...enc, '-an', '-t', '1', ...j2kMuxArgs(o), out], { windowsHide: true, timeout: 110_000, stdio: 'pipe' })
+      assert.equal(probe(out, 'v'), 'jpeg2000')
+    })
+    continue
+  }
   test(`video backend ${b.encoder} (${b.codec}) encodes 1 s and probes as ${PROBE_NAMES[b.codec]}`, { skip: reason ?? false, timeout: 120_000 }, () => {
     const f = EXPORT_FORMATS.find((x) => x.video === b.codec)!
     const before = getAv1CpuEncoder()

@@ -75,6 +75,57 @@ export function j2kOutputPath(base: string, o: Pick<J2kOptions, 'wrapper' | 'fil
 /** FFmpeg muxer arguments that go before the output path. */
 export const j2kMuxArgs = (o: Pick<J2kOptions, 'wrapper'>): string[] => (o.wrapper === 'mxf' ? ['-f', 'mxf'] : ['-f', 'image2', '-start_number', '1'])
 
+// ---------- export (3514mb: "JPEG 2000 master" in the Advanced export view) ----------
+
+const MODES: readonly J2kMode[] = ['lossless', 'visually-lossless']
+const DEPTHS: readonly J2kDepth[] = [8, 10, 12, 16]
+
+/**
+ * Options from the renderer or a saved job, field by field; unknown values fall back to the defaults and a combination
+ * `j2kProblem` refuses is repaired the way the Advanced view does it (X′Y′Z′ forces 12-bit and `.j2c`).
+ */
+export function cleanJ2k(v: unknown): J2kOptions {
+  const r = (v && typeof v === 'object' ? v : {}) as Partial<J2kOptions>
+  const o: J2kOptions = {
+    mode: MODES.includes(r.mode as J2kMode) ? (r.mode as J2kMode) : J2K_DEFAULTS.mode,
+    depth: DEPTHS.includes(r.depth as J2kDepth) ? (r.depth as J2kDepth) : J2K_DEFAULTS.depth,
+    colour: r.colour === 'xyz' ? 'xyz' : 'rgb',
+    wrapper: r.wrapper === 'mxf' ? 'mxf' : 'sequence',
+    fileType: r.fileType === 'j2c' ? 'j2c' : 'jp2'
+  }
+  return o.colour === 'xyz' ? { ...o, depth: 12, fileType: 'j2c' } : o
+}
+
+/** Sequences go into one folder per export: `<name>_j2k`. */
+export const J2K_FOLDER_SUFFIX = '_j2k'
+
+/**
+ * What a JPEG 2000 master export adds to its file name, used where other formats add their extension: `.mxf` for one
+ * MXF file, `_j2k` for the folder of a sequence (`Film_j2k/Film_000001.jp2` … plus `Film_j2k/Film.wav`).
+ */
+export const j2kOutputExt = (o: Pick<J2kOptions, 'wrapper'>): string => (o.wrapper === 'mxf' ? '.mxf' : J2K_FOLDER_SUFFIX)
+
+/** The name the frames and the sound file of a sequence share: the folder's name without `_j2k`. */
+export const j2kSequenceName = (folderName: string): string =>
+  folderName.endsWith(J2K_FOLDER_SUFFIX) && folderName.length > J2K_FOLDER_SUFFIX.length ? folderName.slice(0, -J2K_FOLDER_SUFFIX.length) : folderName
+
+/** Sound of a master: uncompressed 24-bit PCM at 48 kHz (a `.wav` next to a sequence's frames, or inside the MXF). */
+export const J2K_AUDIO_ARGS = ['-c:a', 'pcm_s24le', '-ar', '48000'] as const
+
+/**
+ * Picture conversion in front of the encoder. The render's intermediate is Rec.709 limited-range YUV (or RGB, which
+ * ignores the matrix): it becomes the chosen RGB depth, or X′Y′Z′ through `xyzFilter(lutDir)`.
+ */
+export function j2kVideoFilter(o: J2kOptions, lutDir = ''): string {
+  const toRgb = 'scale=in_color_matrix=bt709:in_range=tv:flags=accurate_rnd+full_chroma_int'
+  return o.colour === 'xyz' ? `${toRgb},${xyzFilter(lutDir)}` : `${toRgb},format=${j2kPixFmt(o)}`
+}
+
+/** Rough bytes per frame for estimates: measured montage-like 1080p content (lossless ≈ 45% of raw RGB, 9/7 q3 ≈ 30%). */
+export function j2kFrameBytes(o: Pick<J2kOptions, 'mode' | 'depth'>, W: number, H: number): number {
+  return ((W * H * 3 * o.depth) / 8) * (o.mode === 'lossless' ? 0.45 : 0.3)
+}
+
 // ---------- DCI X'Y'Z' ----------
 
 /** Rec.709 / sRGB primaries, D65 → CIE XYZ (no chromatic adaptation: DCI keeps the D65 white point). */

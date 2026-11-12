@@ -45,7 +45,7 @@ test('flag off: HEVC encode options hidden; saved ids fall back to H.264 with no
   setExportCodecs({ hevcEncode: false })
   assert.deepEqual(
     offeredExportFormats().map((f) => f.id),
-    EXPORT_FORMATS.filter((f) => f.video !== 'hevc').map((f) => f.id)
+    EXPORT_FORMATS.filter((f) => f.video !== 'hevc' && f.id !== 'j2k-master').map((f) => f.id)
   )
   assert.ok(!offeredExportFormats().some((f) => /HEVC|H\.265/.test(f.label)))
   const mp4 = resolveExportFormatId('mp4-hevc')

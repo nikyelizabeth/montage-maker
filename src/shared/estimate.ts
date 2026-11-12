@@ -664,7 +664,8 @@ export function factorFor(records: PerfRecord[], env: Environment, key: string, 
 // ---------- sizes ----------
 
 /** Bits per pixel per frame at Standard quality for montage footage (photos barely move). */
-const VIDEO_BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0.055, av1: 0.04, prores: 0 }
+/** JPEG 2000 master: 12-bit RGB 5/3 lossless ≈ 45% of 36 bits (`j2kFrameBytes`). */
+const VIDEO_BPP: Record<VideoCodecId, number> = { h264: 0.08, hevc: 0.05, vp9: 0.055, av1: 0.04, prores: 0, jpeg2000: 16 }
 const QUALITY_BPP: Record<OutputQuality, number> = { high: 1.35, standard: 1, small: 0.7 }
 /** Apple's ProRes target rates at 1920×1080, 29.97 fps. */
 const PRORES_BPS: Record<number, number> = { 1: 102e6, 2: 147e6, 3: 220e6 }
