@@ -162,6 +162,22 @@ Engineering background: [CODEC-ALTERNATIVES.md](CODEC-ALTERNATIVES.md) (decision
 34. May "DNxHR", "Avid", "CineForm", "GoPro", "AV1", "VP9" appear in the UI or help (compare the ProRes rule: true identity in diagnostics/docs, neutral user-facing names)?
 35. May help pages state measured compatibility facts (e.g. "plays in VLC 3; does not play in Mirage's built-in Player without a preview copy") without vendor approval?
 
+### 6.4 JPEG 2000 and cinema delivery (FEATURE-jpeg2000-and-cinema-delivery, 2026-11-11)
+
+Engineering facts: masters and stills use **FFmpeg's own `jpeg2000` encoder/decoder** inside our self-built FFmpeg (LGPL source in the GPL build; already covered by the corresponding-source archive). **OpenJPEG (`libopenjpeg`, BSD-2-Clause) is not in our build** (FFMPEG-COMPLIANCE.md minimal plan) and was only benchmarked through the unused `ffmpeg-static` binary. Registry backend `jpeg2000`: private profile only, public-safe off, patent status "pending review". Digital Cinema Package / IMF output is a **plan only** ([planning/design/CINEMA-DELIVERY.md](../../planning/design/CINEMA-DELIVERY.md)). No statement below is a legal conclusion.
+
+**(1) Copyright / open-source licences**
+36. FFmpeg `jpeg2000` (LGPL-2.1+ files in a GPL build): any obligation beyond the existing corresponding-source archive? If OpenJPEG (BSD-2-Clause) is added later for speed, is the BSD notice in DEPENDENCIES/notices enough?
+37. DCP tooling studied for the plan (DCP-o-matic, libdcp, asdcplib): DCP-o-matic/libdcp are GPL-2.0+ (study only, no code copied); asdcplib is BSD-3-Clause (engineering knowledge, licence files not re-read this session: **unverified**). Confirm that a later AS-DCP MXF writer may use asdcplib under BSD terms alongside our proprietary app.
+
+**(2) Codec patents and agreements**
+38. JPEG 2000 Part 1 (ISO/IEC 15444-1) was intended to be implementable royalty-free (committee declarations), but neither the FFmpeg nor the OpenJPEG licence grants third-party patent rights. Is there any known programme or holder that applies to encoding/decoding Part 1 codestreams, free or paid distribution?
+39. DCI / SMPTE ST 429 (DCP) and ST 2067 (IMF) documents are copyrighted standards sold by SMPTE; implementing them is an engineering question, but does buying/reading them carry any licence condition for a commercial implementation? (Nothing is bought; owner decision.)
+40. KDM encryption (AES-128, RSA certificates, SMPTE ST 430-1/2): any export-control or certificate-authority requirement for software that writes encrypted DCPs and KDMs?
+
+**(3) Trademarks, certification, compatibility**
+41. May the UI say "DCP", "Digital Cinema Package", "DCI-compliant" or "IMF" without DCI LLC certification or SMPTE approval? Engineering proposal: neutral wording ("Cinema package (DCP), unverified") until a validator passes and counsel answers.
+
 ---
 
 ## 7. Product constraints from owner (do not “fix” in software alone)

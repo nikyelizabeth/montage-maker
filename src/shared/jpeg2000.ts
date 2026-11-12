@@ -1,0 +1,139 @@
+/**
+ * JPEG 2000 encode settings and DCI X'Y'Z' conversion (FEATURE-jpeg2000-and-cinema-delivery, owner 2026-11-09 15:00).
+ *
+ * Backend: FFmpeg's native `jpeg2000` encoder/decoder (in our self-built FFmpeg, LGPL code, no extra library). It was
+ * picked over OpenJPEG (`libopenjpeg`, BSD-2) because it is already inside the build, its 5/3 output decodes bit-exact
+ * (test/jpeg2000.test.ts), and it covers 8–16-bit RGB/YUV. OpenJPEG measured ~2.2x faster on 1080p (report) but would
+ * add a library to the build; that is a follow-up for cinema delivery, not needed for masters.
+ *
+ * Pure data + functions: no Electron, Node or UI imports (Montage Runtime rule).
+ */
+
+/** `lossless` = reversible 5/3 wavelet (bit-exact); `visually-lossless` = irreversible 9/7 at a fixed high quality. */
+export type J2kMode = 'lossless' | 'visually-lossless'
+export type J2kDepth = 8 | 10 | 12 | 16
+/** `rgb` keeps the source RGB; `xyz` converts Rec.709/sRGB to DCI X'Y'Z' (gamma 2.6, 48/52.37 normalisation), 12-bit. */
+export type J2kColour = 'rgb' | 'xyz'
+/** `sequence` = one file per frame; `mxf` = one MXF file (FFmpeg's generic MXF muxer, not an AS-DCP/IMF package). */
+export type J2kWrapper = 'sequence' | 'mxf'
+/** Sequence file type: `.jp2` has a JP2 header (colour box, opens in image apps); `.j2c` is the bare codestream. */
+export type J2kFileType = 'jp2' | 'j2c'
+
+export interface J2kOptions {
+  mode: J2kMode
+  depth: J2kDepth
+  colour: J2kColour
+  wrapper: J2kWrapper
+  fileType: J2kFileType
+}
+
+export const J2K_DEFAULTS: J2kOptions = { mode: 'lossless', depth: 12, colour: 'rgb', wrapper: 'sequence', fileType: 'jp2' }
+
+/** Still image extensions read through FFmpeg's JPEG 2000 decoder (sharp's libvips has no OpenJPEG). */
+export const J2K_EXTS = ['.jp2', '.j2k', '.j2c', '.jpf', '.jpx'] as const
+export const isJ2kExt = (ext: string): boolean => (J2K_EXTS as readonly string[]).includes(ext.toLowerCase())
+
+/**
+ * 9/7 quality for "visually lossless" (`-q:v`). Measured on noisy 1080p 12-bit RGB: q 3 = 63.2 dB PSNR against the
+ * bit-exact 5/3 decode at ~65% of the lossless size (q 1 = 65.9 dB / 71%, q 5 = 61.0 dB / 60%).
+ */
+export const J2K_VISUALLY_LOSSLESS_Q = 3
+
+/** Encoder pixel format. XYZ is always 12-bit (DCI); 8-bit RGB is packed, deeper RGB is planar (encoder-supported list). */
+export function j2kPixFmt(o: Pick<J2kOptions, 'depth' | 'colour'>): string {
+  if (o.colour === 'xyz') return 'gbrp12le'
+  return o.depth === 8 ? 'rgb24' : o.depth === 16 ? 'rgb48le' : `gbrp${o.depth}le`
+}
+
+/** What is wrong with a combination, in plain words (null = fine). */
+export function j2kProblem(o: J2kOptions): string | null {
+  if (o.colour === 'xyz' && o.depth !== 12) return 'Cinema colour (X′Y′Z′) is always 12-bit.'
+  if (o.colour === 'xyz' && o.wrapper === 'sequence' && o.fileType === 'jp2') return 'Cinema colour (X′Y′Z′) needs the bare codestream (.j2c): a .jp2 header would label it as RGB.'
+  return null
+}
+
+/**
+ * FFmpeg output arguments for the video stream (after any filter). The codestream format is `j2k` for MXF and `.j2c`
+ * (MXF wraps a bare codestream), `jp2` for `.jp2` files.
+ */
+export function j2kEncodeArgs(o: J2kOptions): string[] {
+  const p = j2kProblem(o)
+  if (p) throw new Error(p)
+  const format = o.wrapper === 'sequence' && o.fileType === 'jp2' ? 'jp2' : 'j2k'
+  const wavelet = o.mode === 'lossless' ? ['-pred', 'dwt53'] : ['-pred', 'dwt97int', '-q:v', String(J2K_VISUALLY_LOSSLESS_Q)]
+  return ['-c:v', 'jpeg2000', ...wavelet, '-format', format, '-pix_fmt', j2kPixFmt(o)]
+}
+
+/** Output path: `<base>_000001.jp2` pattern for sequences (FFmpeg image2, numbered from 1), `<base>.mxf` otherwise. */
+export function j2kOutputPath(base: string, o: Pick<J2kOptions, 'wrapper' | 'fileType'>): string {
+  return o.wrapper === 'mxf' ? `${base}.mxf` : `${base}_%06d.${o.fileType}`
+}
+
+/** FFmpeg muxer arguments that go before the output path. */
+export const j2kMuxArgs = (o: Pick<J2kOptions, 'wrapper'>): string[] => (o.wrapper === 'mxf' ? ['-f', 'mxf'] : ['-f', 'image2', '-start_number', '1'])
+
+// ---------- DCI X'Y'Z' ----------
+
+/** Rec.709 / sRGB primaries, D65 → CIE XYZ (no chromatic adaptation: DCI keeps the D65 white point). */
+export const REC709_TO_XYZ: readonly (readonly [number, number, number])[] = [
+  [0.4124564, 0.3575761, 0.1804375],
+  [0.2126729, 0.7151522, 0.072175],
+  [0.0193339, 0.119192, 0.9503041]
+]
+/** DCI normalisation: 48 cd/m² reference white over the 52.37 cd/m² code-value ceiling (SMPTE 428-1). */
+export const DCI_NORMALISATION = 48 / 52.37
+/** Source decode gamma. Rec.709 masters are graded on BT.1886 displays (gamma 2.4). */
+export const SOURCE_GAMMA = 2.4
+export const DCI_GAMMA = 2.6
+
+/** Reference X'Y'Z' 12-bit code values for linear RGB (0..1): the formula the filter chain approximates. */
+export function dciCodeValues(rgbLinear: readonly [number, number, number]): [number, number, number] {
+  return REC709_TO_XYZ.map((row) => {
+    const v = (row[0] * rgbLinear[0] + row[1] * rgbLinear[1] + row[2] * rgbLinear[2]) * DCI_NORMALISATION
+    return Math.round(4095 * Math.pow(Math.max(0, Math.min(1, v)), 1 / DCI_GAMMA))
+  }) as [number, number, number]
+}
+
+/** 65536-entry 1D LUT (.cube text) for `lut1d`; runs in 32-bit float so 12-bit shadows are not posterised. */
+export function cube1d(f: (x: number) => number, size = 65536): string {
+  const lines = [`LUT_1D_SIZE ${size}`]
+  for (let i = 0; i < size; i++) {
+    const v = f(i / (size - 1)).toFixed(9)
+    lines.push(`${v} ${v} ${v}`)
+  }
+  return lines.join('\n') + '\n'
+}
+
+export const XYZ_DECODE_CUBE = 'mm-j2k-rgb-decode.cube'
+export const XYZ_ENCODE_CUBE = 'mm-j2k-xyz-encode.cube'
+
+/** The two LUT files the XYZ filter reads (write them into FFmpeg's working directory). */
+export const xyzCubes = (): Record<string, string> => ({
+  [XYZ_DECODE_CUBE]: cube1d((x) => Math.pow(x, SOURCE_GAMMA)),
+  [XYZ_ENCODE_CUBE]: cube1d((x) => Math.pow(x, 1 / DCI_GAMMA))
+})
+
+/**
+ * Filter chain R'G'B' → X'Y'Z' (12-bit planar out; X in the R plane, Y in G, Z in B, as DCI codestreams store them).
+ * Float throughout: decode gamma (LUT), 3x3 matrix with the DCI normalisation (`colorchannelmixer`), encode gamma (LUT).
+ * `dir` = the folder holding the `xyzCubes()` files (absolute; escaped here), '' = FFmpeg's working directory.
+ */
+export function xyzFilter(dir = ''): string {
+  const c = ['r', 'g', 'b']
+  const mix = REC709_TO_XYZ.map((row, i) => row.map((v, j) => `${c[i]}${c[j]}=${(v * DCI_NORMALISATION).toFixed(7)}`).join(':')).join(':')
+  const lut = (name: string): string => filterPath(dir ? `${dir.replace(/[\\/]+$/, '')}/${name}` : name)
+  return `format=gbrpf32le,lut1d=file=${lut(XYZ_DECODE_CUBE)},colorchannelmixer=${mix},lut1d=file=${lut(XYZ_ENCODE_CUBE)},format=gbrp12le`
+}
+
+/**
+ * A file path as a filter option value inside a -vf/-filter_complex string: forward slashes, escaped for the option
+ * parser (`:` `'` `\`), then for the graph parser (`\` `'` `[` `]` `,` `;`). `C:/a,b` → `C\\:/a\,b`.
+ */
+export const filterPath = (p: string): string =>
+  p.replace(/\\/g, '/').replace(/[\\:']/g, '\\$&').replace(/[\\'[\],;]/g, '\\$&')
+
+// ---------- cinema delivery numbers (Part B planning; used by tests and the plan) ----------
+
+/** DCI maximum picture bit rate (Mb/s) and the bytes one frame may use at a frame rate. */
+export const DCI_MAX_MBPS = 250
+export const dciMaxFrameBytes = (fps: number, mbps = DCI_MAX_MBPS): number => Math.floor((mbps * 1e6) / 8 / fps)

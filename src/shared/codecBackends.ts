@@ -25,7 +25,7 @@ export const ALL_OS: readonly OsId[] = ['win', 'mac', 'linux']
 
 /** Codecs the registry knows. Video export codecs match `VideoCodecId`; the rest are lossless, stills and audio. */
 export type BackendCodec =
-  | 'h264' | 'hevc' | 'av1' | 'vp9' | 'vp8' | 'prores' | 'dnxhr' | 'ffv1' | 'mpeg4' | 'mjpeg' | 'png' | 'gif'
+  | 'h264' | 'hevc' | 'av1' | 'vp9' | 'vp8' | 'prores' | 'dnxhr' | 'ffv1' | 'mpeg4' | 'mjpeg' | 'png' | 'gif' | 'jpeg2000'
   | 'aac' | 'opus' | 'mp3' | 'vorbis' | 'flac' | 'alac' | 'pcm' | 'raw' | 'subtitle'
 
 /** Layered model (owner 2026-11-09 14:39): core → OS/hardware → licensed native → optional external. */
@@ -122,6 +122,7 @@ export const CODEC_BACKENDS: readonly CodecBackend[] = [
   b({ encoder: 'mpeg4', codec: 'mpeg4', kind: 'video', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', internal: true, note: 'Split tool: keep-format re-encode of MPEG-4 Part 2 sources.' }),
   b({ encoder: 'mjpeg', codec: 'mjpeg', kind: 'video', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', internal: true, note: 'Thumbnails, stills, library embeddings.' }),
   RF({ encoder: 'png', codec: 'png', kind: 'video', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', encoderKind: 'x264', internal: true, note: 'Stills and overlay frames.' }),
+  b({ encoder: 'jpeg2000', codec: 'jpeg2000', kind: 'video', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', note: 'FFmpeg native JPEG 2000 (5/3 lossless, 9/7, 8-16-bit, X\'Y\'Z\' via src/shared/jpeg2000.ts); image sequence / MXF masters. Part 1 is meant to be royalty-free but no licence covers third-party patents: legal packet item; public-safe off. Export wiring: follow-up task.' }),
   b({ encoder: 'gif', codec: 'gif', kind: 'video', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', internal: true, note: 'Still/animated GIF export.' }),
   // ---- Audio ----
   b({ encoder: 'aac', codec: 'aac', kind: 'audio', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', note: 'FFmpeg native AAC (default for MP4/MKV).' }),
@@ -184,7 +185,7 @@ export function resolveBackend(codec: BackendCodec, ctx: ResolveContext): Resolu
 
 const CODEC_NAMES: Record<BackendCodec, string> = {
   h264: 'H.264', hevc: 'H.265 (HEVC)', av1: 'AV1', vp9: 'VP9', vp8: 'VP8', prores: 'Edit master', dnxhr: 'DNxHR', ffv1: 'FFV1 lossless',
-  mpeg4: 'MPEG-4', mjpeg: 'Motion JPEG', png: 'PNG', gif: 'GIF', aac: 'AAC', opus: 'Opus', mp3: 'MP3', vorbis: 'Vorbis', flac: 'FLAC', alac: 'Apple Lossless', pcm: 'PCM', raw: 'Raw frames', subtitle: 'Subtitles'
+  mpeg4: 'MPEG-4', mjpeg: 'Motion JPEG', png: 'PNG', gif: 'GIF', jpeg2000: 'JPEG 2000', aac: 'AAC', opus: 'Opus', mp3: 'MP3', vorbis: 'Vorbis', flac: 'FLAC', alac: 'Apple Lossless', pcm: 'PCM', raw: 'Raw frames', subtitle: 'Subtitles'
 }
 export const codecName = (c: BackendCodec): string => CODEC_NAMES[c]
 

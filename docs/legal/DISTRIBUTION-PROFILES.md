@@ -70,6 +70,7 @@ Resolution order: the encoder kind the user's performance settings chose (CPU, N
 | mpeg4 | MPEG-4 (internal) | core | - | LGPL | pending review | implemented | P | P | P |
 | mjpeg | Motion JPEG (internal) | core | - | LGPL | pending review | implemented | P | P | P |
 | png | PNG (internal) | core | - | LGPL | royalty-free | implemented | P+S | P+S | P+S |
+| jpeg2000 | JPEG 2000 (masters, image sequence / MXF) | core | - | LGPL | pending review | implemented | P | P | P |
 | gif | GIF (internal) | core | - | LGPL | pending review | implemented | P | P | P |
 | aac | AAC | core | - | LGPL | pending review | implemented | P | P | P |
 | aac_mf | AAC | OS | Media Foundation AAC | OS wrapper | pending review | planned | P | - | - |
