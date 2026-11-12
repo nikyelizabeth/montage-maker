@@ -7,6 +7,11 @@ import { normalizeRoundTrips, type MeasuredRoundTrip } from '../../../shared/aud
  */
 export const openAsioDriverSettings = (): Promise<unknown> => window.api.audio.controlPanel()
 
+/** DAW-MC2b "Processing threads": { value: 'auto' | 0..15, logicalCores, active } (active = workers the running engine uses). */
+export const loadEngineWorkers = (): Promise<unknown> => window.api.audio.engineWorkersGet()
+/** Saves the setting; the service applies it at the next device open. */
+export const saveEngineWorkers = (value: 'auto' | number): Promise<unknown> => window.api.audio.engineWorkersSet(value)
+
 const roundTripListeners = new Set<() => void>()
 
 /** DAW-ASIO2d: called after a measurement so open views (the Record panel) re-read the stored round trip. Returns an unsubscribe. */

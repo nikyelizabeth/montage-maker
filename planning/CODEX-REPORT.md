@@ -1,14 +1,12 @@
-# DAW-MC2 — multicore mixer graph (EP-1)
+# DAW-MC2b — Processing threads UI, QUIET measurement, Auto on, instruments inside graph nodes
 
 Agent: claude-opus
-Result: partial (follow-up planning/queue/3516b-DAW-MC2b-processing-threads-ui-quiet-soak.md + review 3516b1-UIREVIEW-DAW-MC2b.md)
+Result: done (UI review 3516b1-UIREVIEW-DAW-MC2b.md queued next)
 
-Journey status: Music Studio playback/export unchanged — single thread by default (auto is dark until the QUIET benchmark); every existing bit-exact fixture passes at 0, 1 and 3 workers. No journey stage regressed; no new user-visible control yet.
+Journey status: Music Studio playback sounds identical (bit-identical at every thread count); Auto now mixes on several cores on machines with >= 4 logical cores. Export/bounce/freeze unchanged. No journey stage regressed.
 
-Full report: planning/reports/DAW-MC2.md
+Full report: planning/reports/DAW-MC2b.md (what/why, commits, tests with counts, harness 20/20 + 7 theme shots, QUIET bench/soak tables, decisions, deferred risks).
 
-Summary: multicore graph engine in RtEngine.h (shared per-track node function; serial push = today's engine, parallel pull = level scheduler with generation-tagged claims), GraphWorkers.h MMCSS pool, service protocol 12 `setEngineWorkers` applied at the next device open, main setting `audioengine.workers` (auto | 0..15) resolved and sent before every open. Design §8a reviewed by senior-engineer (go with changes; accepted claim-word/late-worker fix and 32-bit gen; spin timeout rejected with reason).
+Key numbers (QUIET PC, lanes B/C idle): soak 64 tracks 60 s, 0 misses everywhere; cpu peak 69.0 -> 32.5 % at 64 frames (4 workers), 64.5 -> 43.1 % at 128 frames (8 workers); bench p99 801.7 -> 265.4 us (64 frames, 4 workers), 1339.9 -> 474.5 us (128 frames, 4 workers). -> `AUTO_MULTICORE_ENABLED = true`.
 
-Tests: rt_test ALL PASSED (64-track fixture bit-identical at 1/2/3/7 workers, zero allocations on every thread, chaos late workers, whole suite at 0/1/3 workers); test:native 89 tests / 87 pass / 0 fail / 2 skipped; npm test 3940 / 3937 pass / 0 fail / 3 skipped; typecheck clean; MAP regenerated. Contaminated smoke soak 64 tracks @128: 0 misses both; cpu avg 26.7% -> 11.0% with 3 workers, peak 48.5% -> 43.2%, worst join 47 us.
-
-Not done (in 3516b): Settings UI + help page, QUIET bench/soak and enabling auto, instrument sources inside nodes.
+Tests: npm test 3942 / 3939 pass / 0 fail / 3 skipped; test:native 89 / 87 / 0 fail / 2 skipped; rt_test ALL PASSED; typecheck clean; build ok; MAP current.

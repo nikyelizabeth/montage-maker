@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 224
+- commands: 226
 - menuEntries: 177
-- withShortcut: 92
-- localShortcuts: 86
-- commandSearchOnly: 49
+- withShortcut: 94
+- localShortcuts: 88
+- commandSearchOnly: 51
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -153,6 +153,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Text | section.text | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Montage toolbar (Quick) |
 | Effects | section.effects | Ctrl K only |  | global | unlocked, workspace:montage | video | S | Montage toolbar (Quick) |
 | Project notes | section.notes | Ctrl K only |  | global | unlocked, workspace:montage | video | A | Ctrl K only |
+| Montage Properties | properties.modeMontage | Ctrl K only | `Ctrl+1` (local) | video | unlocked, workspace:montage | shared | A | InspectorShell (keyboard) |
+| Selection Properties | properties.modeSelection | Ctrl K only | `Ctrl+2` (local) | video | unlocked, workspace:montage | shared | A | InspectorShell (keyboard) |
 | Quick mode | view.modeQuick | View > Quick mode |  | global | unlocked, workspace:montage | video | P | Studio bar Quick \| Advanced switch (More ▾ below 1100 px) |
 | Advanced mode | view.modeAdvanced | View > Advanced mode |  | global | unlocked, workspace:montage | video | P | Studio bar Quick \| Advanced switch (More ▾ below 1100 px) |
 
@@ -304,7 +306,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 49 of 224 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 51 of 226 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -348,6 +350,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - section.text (Text)
   - section.effects (Effects)
   - section.notes (Project notes)
+  - properties.modeMontage (Montage Properties)
+  - properties.modeSelection (Selection Properties)
   - timeline.handoffSend (Edit audio in Music Studio)
   - timeline.handoffUse (Use edited audio from Music Studio)
   - timeline.handoffRevert (Back to the original audio)
@@ -370,4 +374,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

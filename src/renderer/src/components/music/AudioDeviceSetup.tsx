@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ErrorNotice, Notice, Popover, Select } from '../../ui'
 import { measureConfirmText, measureTipText, roundTripErrorText } from './roundTripText'
 import { InfoTip } from '../InfoTip'
-import { measureRoundTrip, openAsioDriverSettings } from '../../store/audioDriverSettings'
+import { loadEngineWorkers, measureRoundTrip, openAsioDriverSettings, saveEngineWorkers } from '../../store/audioDriverSettings'
 import {
   BACKEND_LABEL,
   CLOSED_STATE,
@@ -158,7 +158,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean; midiStep?: boolean })
   const [workersChanged, setWorkersChanged] = useState(false)
   useEffect(() => {
     let alive = true
-    void window.api.audio.engineWorkersGet().then((v) => {
+    void loadEngineWorkers().then((v) => {
       const r = asReply(v)
       if (!alive || r.ok === false) return
       const w = normalizeEngineWorkers(r['value'])
@@ -189,7 +189,7 @@ export function AudioDeviceSetup(p: { testHooks?: boolean; midiStep?: boolean })
     setWorkersChanged(true)
     keyAtChange.current = deviceKey
     deviceMoved.current = false
-    void window.api.audio.engineWorkersSet(w).then((x) => {
+    void saveEngineWorkers(w).then((x) => {
       const r = asReply(x)
       if (r.ok === false) setError(String(r.error ?? 'Could not save the processing threads setting.'))
     })

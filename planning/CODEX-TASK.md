@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-11T21:40 by claude-opus)
-Last commit: (cp2) DAW-MC2b cp2: Settings > Audio "Processing threads" (a4dcfdb9 = cp1)
-Done: cp1, cp2 (harness planning/app/checks/mc2b-processing-threads.mjs 20/20, shots mc2b-threads-<theme>-1366x768.png)
-Next action: cp3 help page docs/help/music (Processing threads) + real shots + feature inventory row; then cp4 QUIET measurement
+Last commit: (final) DAW-MC2b cp3-cp5 (a4dcfdb9 cp1, 4e8e21db cp2)
+Done: cp1, cp2, cp3, cp4 (Auto enabled), cp5 (report planning/reports/DAW-MC2b.md)
+Next action: none; 3516b1-UIREVIEW-DAW-MC2b.md runs next
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-MC2b

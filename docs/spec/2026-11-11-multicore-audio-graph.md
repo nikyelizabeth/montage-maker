@@ -145,6 +145,9 @@ setting field.
    after the other, each through the same selection.
 7. **Default dark.** `workers` setting: `auto` | 0..N. Until the QUIET-PC benchmark and soak show no p99 regression the
    service treats `auto` as 0 (DAW-MC1 condition); explicit numbers take effect. Offline render: same engine, same rule.
+   **Enabled 2026-11-11 (DAW-MC2b):** the QUIET-PC numbers (planning/reports/DAW-MC2b.md) showed no regression at 64 or 128
+   frames, so `AUTO_MULTICORE_ENABLED = true` (main resolves `auto` with the DAW-MC1 rule). The service's offline render keeps
+   its single-thread engine (identical output).
 8. **Failure:** pool creation failure or any worker thread refused -> 0 workers (serial path), reported in the device status
    (`workersActive`).
 9. **Instrument sources in nodes (DAW-MC2b):** `prepareMonoSources` only collects the block's unique sources (cur + old graph)

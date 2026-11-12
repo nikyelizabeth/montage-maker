@@ -67,14 +67,16 @@ try {
   const want = ['Auto (recommended)', '1 (single)', ...Array.from({ length: Math.max(0, Math.min(15, cores.logicalCores - 2)) }, (_, i) => String(i + 2))]
   check('options: Auto, 1 (single), 2..(logical cores - 1)', JSON.stringify(sel?.options) === JSON.stringify(want), { got: sel?.options, want })
   check('no note before a change', (await app.ev(`return !document.querySelector('[data-testid="audio-engine-workers-note"]')`)) === true)
-  check('service runs single-threaded before (auto is dark)', cores.active === 0, cores.active)
+  // Auto (enabled after the QUIET benchmark): DAW-MC1 rule with physical = logical / 2, buffer 480 frames -> min(physical - 1, 8).
+  const autoWant = cores.logicalCores >= 4 ? Math.max(0, Math.min(Math.floor(cores.logicalCores / 2) - 1, 8, 15)) : 0
+  check('service runs the Auto worker count before the change', cores.active === autoWant, { active: cores.active, autoWant })
   const set = await app.ev(setSelect('audio-engine-workers', '3'))
   await wait(600)
   const saved = await app.ev(`return await window.api.audio.engineWorkersGet()`)
   check('choosing 4 threads saves 3 workers', set === '3' && saved?.value === 3, { set, saved })
   const note = await app.ev(`return document.querySelector('[data-testid="audio-engine-workers-note"]')?.textContent.trim() ?? null`)
   check('note: applies at the next device open', /Applies the next time the audio device opens\./.test(note ?? ''), note)
-  check('not applied to the running device yet', saved?.active === 0, saved?.active)
+  check('not applied to the running device yet', saved?.active === autoWant, saved?.active)
   // Re-open the device: another buffer size, then back (each open sends the resolved count first).
   const buf0 = await app.ev(`return document.querySelector('[data-testid="audio-buffer-size"]').value`)
   const other = await app.ev(`const s = document.querySelector('[data-testid="audio-buffer-size"]'); return [...s.options].map((o) => o.value).find((v) => v !== s.value) ?? null`)

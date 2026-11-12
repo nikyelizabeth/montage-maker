@@ -25,7 +25,9 @@ test('DAW-MC2b control: Settings > Audio wires the select to audio:engineWorkers
   assert.ok(src.includes('label="Processing threads"'))
   assert.ok(src.includes('testId="audio-engine-workers"'))
   assert.ok(src.includes('data-setting="processing-threads"'))
-  assert.ok(src.includes('window.api.audio.engineWorkersGet()') && src.includes('window.api.audio.engineWorkersSet('))
+  assert.ok(src.includes('loadEngineWorkers()') && src.includes('saveEngineWorkers('), 'the view goes through the model layer')
+  const model = readFileSync(join(process.cwd(), 'src/renderer/src/store/audioDriverSettings.ts'), 'utf8')
+  assert.ok(model.includes('window.api.audio.engineWorkersGet()') && model.includes('window.api.audio.engineWorkersSet('))
   const preload = readFileSync(join(process.cwd(), 'src/preload/index.ts'), 'utf8')
   assert.ok(preload.includes("'audio:engineWorkers:get'") && preload.includes("'audio:engineWorkers:set'"))
   const entry = SETTINGS_CONTROLS.find((x) => x.id === 'processing-threads')
@@ -48,11 +50,13 @@ test('auto rule (DAW-MC1): none below 4 logical cores; 4 at <= 64 frames, 8 abov
   assert.equal(autoEngineWorkers(64, 32, 1024), 8)
 })
 
-test('auto ships dark: single thread until the QUIET benchmark enables it; explicit counts apply now, capped by cores', () => {
-  assert.equal(AUTO_MULTICORE_ENABLED, false)
+test('auto is on after the QUIET benchmark (DAW-MC2b); the dark switch still gives one thread; explicit counts capped by cores', () => {
+  assert.equal(AUTO_MULTICORE_ENABLED, true)
   const cpu = { logical: 20, physical: 10 }
-  assert.equal(resolveEngineWorkers('auto', cpu, 128), 0)
-  assert.equal(resolveEngineWorkers('auto', cpu, 128, true), 8)
+  assert.equal(resolveEngineWorkers('auto', cpu, 128), 8)
+  assert.equal(resolveEngineWorkers('auto', cpu, 64), 4)
+  assert.equal(resolveEngineWorkers('auto', { logical: 2, physical: 1 }, 128), 0, 'small machines stay single-threaded')
+  assert.equal(resolveEngineWorkers('auto', cpu, 128, false), 0)
   assert.equal(resolveEngineWorkers(0, cpu, 128), 0)
   assert.equal(resolveEngineWorkers(3, cpu, 128), 3)
   assert.equal(resolveEngineWorkers(15, { logical: 4, physical: 2 }, 128), 3)

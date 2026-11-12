@@ -11,9 +11,11 @@ export const DEFAULT_ENGINE_WORKERS: EngineWorkersSetting = 'auto'
 
 /**
  * DAW-MC1 condition: "auto" stays single-threaded (dark) until a QUIET-PC `bench:mc` + soak at 64/128 frames shows no p99
- * regression versus one thread. Explicit counts take effect now.
+ * regression versus one thread. Met 2026-11-11 (DAW-MC2b, planning/reports/DAW-MC2b.md, 20 logical cores): bench p99 64 frames
+ * 801.7 -> 265.4 us at 4 workers, 128 frames 1339.9 -> 474.5 us at 4; soak 64 tracks 60 s, 0 misses at 0 and auto, cpu peak
+ * 69.0 -> 32.5 % (64 frames, 4 workers) and 64.5 -> 43.1 % (128 frames, 8 workers).
  */
-export const AUTO_MULTICORE_ENABLED = false
+export const AUTO_MULTICORE_ENABLED = true
 
 export function normalizeEngineWorkers(v: unknown): EngineWorkersSetting | null {
   if (v === 'auto') return 'auto'
