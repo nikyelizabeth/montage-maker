@@ -68,9 +68,33 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 - While the song plays, the instrument sounds one audio buffer late (the slot shows the delay in samples); exports are exactly on time.
 - Editing the song while it plays (notes, tracks, or a plug-in change) restarts the instruments at the playhead with a very short pause, so they keep playing. Moving a fader or pan does not interrupt them.
 
+## Plug-in settings in your song
+
+- **Saving:** when you save the song, the current settings of every running plug-in are read and saved with it (this is not an undo step). The next time you open the song, each plug-in gets its saved settings back before it plays its first sound, also in exports.
+- **"Settings could not be restored":** if a plug-in refuses its saved settings, it runs with its defaults and its slot says so. The saved settings stay in the song unchanged; Montage Mirage does not overwrite them with the defaults when you save.
+- **"Could not be read" when saving:** if a plug-in does not hand over its current settings in time (or they are larger than 16 MB), the settings saved before are kept and the slot says so.
+- **Other version:** settings saved with another version of the plug-in (or on another system) are kept but not applied; the slot says which version they come from. **Apply saved settings** uses them anyway.
+
+![Plugins on Audio 1: a missing test effect with Relink plugin..., the relink panel below](images/plugins-missing-relink.png)
+
+### Missing plug-ins and Relink
+
+- If a plug-in in the song is not installed (or no longer found by the scan), its slot says **Missing plugin: <name>**. The song opens normally, the track's audio **passes through** the slot unchanged, and the slot and its settings are kept exactly as they were, also when you save.
+- **Relink plugin...** (on the slot's notice, its **⋯** menu, a right-click on the slot, or Ctrl K) lists the installed plug-ins of the same kind that match by id, name or maker. Choose one with **Relink**. The same plug-in (for example installed in another folder) keeps its settings. A different plug-in starts with its defaults; the old plug-in's settings are kept aside in the slot until you choose **Discard old settings**. While those are kept, relinking to yet another plug-in is refused ("Discard them first").
+- When nothing matches, the panel says so: install the plug-in or add its folder in **Tools › Plugins…** and scan, then try again.
+
+### Presets
+
+- **Save plugin preset...** saves the plug-in's current settings under a name in your profile (not in the song), so you can use them in other songs. A song that is protected with a password can only save presets while your profile's encryption is on (the presets would otherwise be stored unencrypted); the panel says so.
+- **Load plugin preset...** lists your presets for that plug-in; **Load preset** puts the preset's settings into the slot (one undo step) and the plug-in uses them right away.
+
+![Plugins on Audio 1: the test effect running with its saved settings restored](images/plugins-slot-settings-restored.png)
+
+The pictures come from a test run with Montage Mirage's own test effect (MirageStubGain): its saved setting halved the level on reopening, and once removed from its folder the slot showed Missing plugin while the audio passed through.
+
 ## Shortcuts
 
-None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected).
+None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected). Ctrl K also has **Relink plugin...**, **Save plugin preset...**, **Load plugin preset...**, **Apply saved settings** and **Discard old settings**: they act on the plug-in slot you used last in a Plugins dialog, otherwise on the first slot of the selected track that offers them.
 
 ## Limits and troubleshooting
 

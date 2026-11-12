@@ -120,7 +120,9 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   // UX-registry-music-transport / track-actions (F15): transport + track commands, no default keys.
   const MUSIC_TRANSPORT_TRACK = ['music.toStart', 'music.record', 'music.loopIn', 'music.loopOut', 'music.muteTrack', 'music.soloTrack', 'music.armTrack', 'music.addGroupTrack', 'music.addReturnTrack',
     // DAW-E3a2: hosted effect inserts work (service slots + strip dialog).
-    'music.insertPlugin']
+    'music.insertPlugin',
+    // DAW-E4a2: plugin slot settings (save refresh, relink, presets, apply/discard) work in the Plugins dialog.
+    'music.pluginRelink', 'music.pluginSavePreset', 'music.pluginLoadPreset', 'music.pluginApplySaved', 'music.pluginDiscardOld']
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
   const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
     // FIX-UX-DAW-D16b-review: Freeze / Bounce (DAW-D9) and Cancel real-time bounce (DAW-D16b), all working features.

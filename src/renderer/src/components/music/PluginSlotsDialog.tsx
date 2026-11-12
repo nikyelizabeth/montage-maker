@@ -92,11 +92,12 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
             // UIREVIEW-DAW-E3a2 M1/M2: the toggle shows what the engine does. A crashed or not-running slot is not processing:
             // shown off, and (unless the user bypassed it) not clickable, so a click cannot turn a crash into a user bypass.
             // DAW-E3b: a slot the service refused (could not start) or gave up on is not processing either
-            const down = rt?.state === 'refused' || rt?.state === 'unavailable'
+            // DAW-E4a2: a missing plugin never starts a host (audio passes through): not processing either
+            const view = installed ? slotView(r, installed) : null
+            const down = rt?.state === 'refused' || rt?.state === 'unavailable' || view?.engine === 'pass-through'
             const idle = (over || down) && !s.bypass
             const processing = !s.bypass && !crashed && !over && !down
             const tip = crashed ? 'Bypassed after a crash: use Re-enable' : idle ? (down ? 'Not running: see the note below' : overText) : s.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'
-            const view = installed ? slotView(r, installed) : null
             return (
               <li key={s.id} className={`mu-plugslot${!processing ? ' bypassed' : ''}`} data-testid="plugin-slot" data-state={rt?.state ?? 'none'} data-chain={chain} data-slot-id={s.id} data-kind={inst ? 'instrument' : 'effect'}
                 data-status={view?.status ?? 'loading'} onFocus={() => setFocusedSlot(chain, s.id)}

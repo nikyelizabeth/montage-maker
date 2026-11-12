@@ -25,6 +25,7 @@
     "harness:plugins": "node planning/app/checks/daw-e2-plugins.mjs",
     "harness:inserts": "node planning/app/checks/daw-e3a2-inserts.mjs",
     "harness:instrument": "node --import ./test/ts-hooks.mjs planning/app/checks/daw-e3b-instrument.mjs",
+    "harness:pluginstate": "node --import ./test/ts-hooks.mjs planning/app/checks/daw-e4a2-plugin-state.mjs",
     "ui:inventory": "node --import ./test/ts-hooks.mjs scripts/ui-audit/inventory.ts",
     "ui:tokens": "node --import ./test/ts-hooks.mjs scripts/ui-tokens.ts",
     "ui:audit": "node --import ./test/ts-hooks.mjs scripts/ui-audit/audit.ts",
