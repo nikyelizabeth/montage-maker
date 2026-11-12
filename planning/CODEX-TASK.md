@@ -1,15 +1,16 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E3b cp3b instrument picker (cp1 da75e902, cp2a f61d1d78, cp2b+cp4 ea91beec, cp3a 4a80ffab)
+Last commit: (this commit) DAW-E3b cp5 report (cp1 da75e902, cp2a f61d1d78, cp2b+cp4 ea91beec, cp3a 4a80ffab, cp3b 142d8249)
 Done: cp1; cp2a; cp2b (protocol 14: slot -1 = track instrument in pluginSlot*/events, instrument track `plugin: true` in instrumentPrepare/renderOffline; PluginSlots instrument config maxMidi 1024 + link publish/unpublish; latency 1 block); cp4 (render's own instrument host via render link, bypassed -> silent + listed, no slot -> fails, host death -> "plugin failed: <track> slot -1 (no answer)"); pluginSlotService 4/4 (offline sample-exact 1000..30000), pluginInstrumentNative incl. lockstep failure, pluginSlotProtocol/audioProtocolV2/asioDevices pins 14
 cp3a done: slotPlan hostedSlots maps the FIRST instrument-category pluginSlots entry of a track to slot -1 (no project format change; more instruments / master -> not-running notice), planSlot negotiates 'instrument' stereo; relay instrumentTracks(); attachSamplers (live, bounce, stems, render) sends plugin:true for those tracks (SamplerSources.plugin); pluginSlotRelay 6/6
 cp3b done: PluginSlotsDialog Instrument picker (instrument tracks only; replaces the first instrument slot in place, one undo step), Instrument tag + Level slider, not-running texts; hostedSlots: instrument only on type 'instrument' tracks; slotStateText "The track is silent." for instruments; help plugins.md "Instruments on a track"; harness planning/app/checks/daw-e3b-instrument.mjs (npm run harness:instrument)
-Next action: cp5 - npm run build + build:native, run npm run harness:instrument (via hw.ps1 check if allowed), Read the shots, full npm test + test:native, report planning/reports/DAW-E3b-instrument-midi.md + CODEX-REPORT, CODEX-LOG line, Status done, UIREVIEW queue file 3530c1
-Failing: none
+cp5 run: harness:instrument 8/14 - UI path passes; the host is refused in-app (launch-failed: sandboxed slots are not staged into a container-readable folder, pre-existing since E3c2) -> follow-up queue/3530ca-DAW-E3d-sandboxed-slot-staging.md finishes the audible check; UIREVIEW queue/3530c1 written; report planning/reports/DAW-E3b-instruments-midi.md (Result partial)
+Next action: none in this task (Status done); continue in 3530ca
+Failing: harness:instrument playback/crash steps (launch-failed, see 3530ca); npm test, test:native, build pass
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-E3b-instruments-midi
@@ -20,6 +21,7 @@ Depends: DAW-E3a2-service-integration-effect-inserts (3530a), DAW-D MIDI routing
 Owns: native/audio-service/src/Main.cpp (instrument slot commands only), native/audio-service/src/RtEngine.h (instrument source hook only), native/audio-service/src/SourceHost.h, native/audio-service/src/PluginHandoff.h, native/audio-service/src/PluginHostSupervisor.h, native/audio-service/src/PluginHost.cpp, native/audio-service/test/*, native/audio-service/CMakeLists.txt, src/shared/audioProtocol.ts, src/shared/plugins/*, src/main/audio*.ts (plugin relay only), src/renderer/src/components/music/* (instrument picker only), docs/help/music/plugins.md, test/plugin*.test.ts, test/native/plugin*.test.ts
 Must-not-touch: recording path, built-in instruments' DSP, stable install and its data
 Tests: typecheck; the plugin test files above + a new instrument test; full npm test + npm run test:native + npm run build before the last commit
+Output: da75e902, f61d1d78, ea91beec, 4a80ffab, 142d8249 (+ report commit)
 
 ## Goal
 DAW-E3b: hosted VST3 instruments on instrument tracks. MIDI events are produced by the service (sequenced data + live input) with sample offsets and written into the handoff block (PluginHandoff.h already carries up to maxMidi <= 1024 events per block, excess dropped and counted; the instrument dry path is silence). The instrument renders into the track like the built-in sources.
