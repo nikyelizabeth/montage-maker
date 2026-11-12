@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: a0a9199d DAW-E6c cp1 (cp2 commit follows)
-Done: cp1 (native per-node/per-core timing + getPerf protocol 18, overhead +0.43 % / +2.75 % with 3 workers, 0 when off), cp3 classifier + store log, cp2 (main PerfPoller audio:perf/audio:perf:watch, Tools > Performance… panel, perfPanel jsdom 3/3)
-Next action: cp4 in-app harness shot of the panel (1-2 themes min, all 7 per all-themes rule), help page docs/help/music/performance.md, report planning/reports/DAW-E6c.md, UIREVIEW queue file 3565?1, full npm test + build, Status done.
+Last commit: 6a1ae209 DAW-E6c cp2 (cp4 wrap-up commit follows)
+Done: cp1, cp2, cp3, cp4 (harness:perf 19/19, help docs/help/music/performance.md, report planning/reports/DAW-E6c.md, UIREVIEW queued 35651)
+Next action: none (task done; UIREVIEW-DAW-E6c runs next).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: DAW-E6c
@@ -28,3 +28,5 @@ EP-4 in planning/roadmap/ADDENDUM-ENGINE-PRIORITIES-2026-11-07.txt: performance 
 4. Help page; report planning/reports/DAW-E6c.md, Status: done.
 
 ADDENDUM-MIXER-UX-2026-11-07 (owner 01:41 PT): show per-strip latency (ms/samples from PDC) in the mixer strip and in this panel.
+
+Output: a0a9199d, 6a1ae209, plus the cp4 wrap-up commit (see git log "DAW-E6c cp4").

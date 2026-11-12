@@ -128,16 +128,14 @@ export function PerformancePanel(): React.JSX.Element {
   const sampleRate = report?.sampleRate ?? 48000
   return (
     <div className="perf-panel" data-testid="perf-panel">
-      <div className="perf-top">
-        <Summary r={report} />
+      <Summary r={report} />
+      <Cores r={report} />
+      <div className="perf-sortbar">
+        <SegmentedControl label="Sort by" items={SORTS} value={sort} onChange={setSort} />
         <InfoTip topic="these figures">
           Average and Peak are shares of the audio block: 100 % means a track alone used the whole time one block may take.
           Plugins show their own processing time in their host. Figures update twice a second while this panel is open.
         </InfoTip>
-      </div>
-      <Cores r={report} />
-      <div className="perf-sortbar">
-        <SegmentedControl label="Sort by" items={SORTS} value={sort} onChange={setSort} />
       </div>
       <RowsTable rows={rows} sampleRate={sampleRate} />
       <div className="perf-log-bar">

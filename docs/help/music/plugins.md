@@ -116,6 +116,8 @@ The pictures come from a test run with Montage Mirage's own test effect (MirageS
 
 ## Latency and CPU in the mixer
 
+For every track, bus and plugin side by side, sorted by cost, and a log of dropouts with their likely cause, open **Tools > Performance…** ([Performance panel](performance.md)).
+
 ![Mix page: Audio 1 with the latency test effect shows 30.7 ms · CPU <1 %; the master shows PDC 30.7 ms](images/plugins-latency-mix.png)
 
 In a song that has plug-ins, each mixer strip shows one more line above its output, for example **30.7 ms · CPU <1 %**:
