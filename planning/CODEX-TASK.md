@@ -1,5 +1,6 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) FIX-UIREVIEW-DAW-E3b-instruments-midi cp1-7
+Last commit: 15f8c8d4 1.6.11 plugins: FIX-UIREVIEW-DAW-E3b instrument picker (cp1-7)
+Output: 15f8c8d4
 Done: cp1 (M1), cp2 (M2), cp3 (M3), cp4 (L1-L4), cp5 (7 theme shots; crash state untested, 3530ca), cp6 (typecheck, tests, full npm test, build), cp7 (review queue/3530c1b)
 Next action: none (task done); next is review 3530c1b.
 Failing: harness:instrument 6 pre-existing checks (host launch-failed in-app, 3530ca); no unit test failures
