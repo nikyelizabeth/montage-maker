@@ -1,53 +1,55 @@
 ﻿## STATE (updated 2026-11-11T21:10 by claude-opus)
-Last commit: (this commit) FIX-UX-jpeg2000-master-export-review cp4+cp5 (cp1+cp2 = 4e490dba, cp3 = a26e6431)
-Done: cp1, cp2, cp3, cp4 (self-check table, help page + images, full npm test 3922/0 fail, build, MAP), cp5 (3514mb1b review queued)
-Next action: none — task done; next is 3514mb1b review.
-Failing: none
-Files in progress (uncommitted): none (native/audio-service/src/Main.cpp dirty on entry, not this task's, not committed)
+Last commit: (this commit) UIREVIEW-FIX-UX-jpeg2000-master-export-review report
+Done: 1, 2, 3, 4
+Next action: none (task done; polish held in planning/queue-hold/3514mb1c-POLISH-jpeg2000-master-export.md; manager writes SIGNOFF)
+Failing: none (review only, no code run)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: 4e490dba, a26e6431, final cp4+cp5 commit
 Model: opus
 Agents: claude-opus
-Id: FIX-UX-jpeg2000-master-export-review
+Id: UIREVIEW-FIX-UX-jpeg2000-master-export-review
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: UIREVIEW-FEATURE-jpeg2000-master-export
-Owns: src/shared/exportFormats.ts (J2K entry only), src/shared/jpeg2000.ts, src/main/render.ts (final J2K step only), src/main/encoderArgs.ts (J2K args only), src/main/jpeg2000Export.ts, src/main/estimate.ts (pass request.j2k into the J2K size estimate only), src/renderer/src/components/ExportSetup.tsx (Advanced view J2K options only), docs/help/video/jpeg2000-masters.md, docs/help/README.md (one link), planning/app/checks (j2k check scripts), test/jpeg2000*.test.ts, planning/reports
-Must-not-touch: existing export defaults (mp4-h264 stays default), argument lists of every existing format, project format (G4), public-safe allow-list (jpeg2000 stays private), Normal export view, shared `.field`/SegmentedControl styles for other formats (change only via J2K-scoped classes or the design-system component if a variant is truly missing), planning/reports/fidelity/SIGNOFF.md, any baseline
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/jpeg2000Export.test.ts (+ estimate test if one covers J2K); harness planning/app/checks/j2k-master-export.mjs 1366x768 and 1440x900
+Depends: FIX-UX-jpeg2000-master-export-review
+Owns: planning/reports/UIREVIEW-FIX-UX-jpeg2000-master-export-review.md, planning/reports/fidelity (review images only), planning/queue-hold (one visual-polish file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, planning/queue (review-loop cap: no new fix task)
 
 # Goal
-Fix every difference from planning/reports/UIREVIEW-FEATURE-jpeg2000-master-export.md (Video studio â€º Export video â€º Advanced â€º "JPEG 2000 master"). Reference: existing Advanced view (planning/app/shots/ux-export-video-advanced-mirage-1366x768.png), boards planning/designs/concept/ExportV1.png / ExportV2.png, docs/spec/ux-guidelines.md.
+UI reviewer (owner 2026-11-08 17:30 PT), second and last review of Video studio â€º Export video â€º Advanced â€º "JPEG 2000 master" after the fix round 3514mb1a. You did NOT build this; review strictly and independently.
+Reference: no board has this option. Use the existing Advanced view `planning/app/shots/ux-export-video-advanced-mirage-1366x768.png`, boards `planning/designs/concept/ExportV1.png` / `ExportV2.png` (compact labelled-field grid), docs/spec/ux-guidelines.md, and the first review `planning/reports/UIREVIEW-FEATURE-jpeg2000-master-export.md` (its 9 rows).
+Evidence (all under planning/app/shots/, both 1366x768 and 1440x900):
+- options per theme: `j2k-master-<mirage|studio|hardware|light|gray|pink|hc>-<size>.png`
+- cinema colour (locked selects + reason): `j2k-master-xyz-<size>.png`, `j2k-master-xyz-light-<size>.png`, `j2k-master-xyz-hc-<size>.png`
+- estimate after "Visually lossless": `j2k-master-estimate-vl-<size>.png`
+- keyboard focus: `j2k-focus-quality-<mirage|hc>-<size>.png`, `j2k-focus-select-â€¦`, `j2k-focus-export-â€¦`
+- Audio section PCM line: `j2k-audio-pcm-sequence-<size>.png`, `j2k-audio-pcm-mxf-<size>.png`
+- Done dialog: `j2k-result-sequence-<size>.png`, `j2k-result-mxf-<size>.png`; notification centre `j2k-result-notifications-<size>.png`
+If a shot is missing or stale, re-take it: `npm run build`, then `node planning/app/checks/j2k-master-export.mjs <size>` and `node planning/app/checks/j2k-result.mjs <size>`.
 
-## Differences to fix (from the review)
-1. (medium) Field labels "Bit depth" / "Picture files" wrap to two lines and the three selects (Bit depth, Colour, Picture files) start at different x. Make them one J2K options grid: labels on one line, controls left-aligned in one column (like the single "Quality" row), at 1366 and 1440.
-2. (medium) Under "Cinema colour Xâ€²Yâ€²Zâ€²" the locked Bit depth and Picture files selects look enabled. Use the design-system disabled state (dimmed, not-allowed cursor, `disabled` attribute / aria-disabled) so they are visibly locked in every theme.
-3. (medium) The two segmented controls are unlabelled. Give each a label in the same label style as the selects: "Quality" (Lossless / Visually lossless) and "Save as" (Image sequence / MXF file) â€” wording may be adjusted, never "DCP"/"DCI-compliant". Keep them the shared SegmentedControl.
-4. (medium) Estimate chip ignores the J2K options (always â‰ˆ 88.2 MB for the test project). Pass `request.j2k` into the J2K size estimate in src/main/estimate.ts so quality (lossless vs visually lossless â‰ˆ 0.6Ã—, from the measured cp3 numbers) and bit depth change the estimate. Add a small unit test.
-5. (medium, evidence) Shoot the export result message for an image-sequence export (names the `<name>_j2k` folder) and an MXF export (names the `.mxf`), and the Audio section with the fixed PCM 24-bit line. If the result message does not name the folder/file, fix it (J2K-scoped).
-6. (low) Reason line: one sentence, e.g. "Cinema colour (Xâ€²Yâ€²Zâ€²) always uses 12-bit .j2c files (a .jp2 header would label it RGB)." Keep `j2kProblem` as the single source of the text (update its test).
-7. (low) Optional: put the segmented pair and the selects in one tidy two-column grid; only if it stays inside the existing Advanced layout.
-8. (low) Keyboard walk: Tab from the format radio through both segmented controls, the selects, "Show technical summary", Export; focus ring visible (1 harness check, mirage + hc).
+UX check (owner philosophy 2026-11-08): duplicate controls; look-alike buttons with different behaviour; priority tier; unclear labels/tooltips; next step obvious; 1366x768 usability; keyboard/focus; every theme readable; honest UI (estimate follows the options; result names what was made).
 
 ## Checkpoints
-1. Fix #1, #2, #3, #6 in ExportSetup.tsx (J2K-scoped) + j2kProblem text. Done when typecheck + test/jpeg2000Export.test.ts pass and the harness j2k-master-export.mjs passes at 1366x768 and 1440x900 (all 7 themes). Commit.
-2. Fix #4 (estimate). Done when a unit test shows visually lossless < lossless and 8-bit < 12-bit for the same project, and the harness shot shows the chip change. Commit.
-3. Evidence #5 and #8: shots of the result message (sequence + MXF), Audio PCM line, keyboard focus walk. Done when the shots exist under planning/app/shots/j2k-*. Commit.
-4. Self-check: Read the reference shot ux-export-video-advanced-mirage-1366x768.png AND the new j2k shots (normal + xyz, mirage/light/hc, 1366 + 1440), write the difference table (element | reference | app | fixed/MISSING-with-reason) in planning/reports/FIX-UX-jpeg2000-master-export-review.md, update the help page images if the options look changed. Full npm test + build before this last commit (CSS rule). Commit, Status: done.
-5. Queue the review `planning/queue/3514mb1b-UIREVIEW-FIX-UX-jpeg2000-master-export-review.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md). Review-loop cap: this is the only fix round; any remaining differences after 3514mb1b go to queue-hold (visual polish), not another fix task.
+1. Read the reference shot and EVERY evidence shot yourself (Read the images). Check the standing rules in planning/CURRENT-RULES.md that apply (menu row, AI button, estimate chip, never "DCP"/"DCI-compliant", all themes).
+2. Write planning/reports/UIREVIEW-FIX-UX-jpeg2000-master-export-review.md: verdict PASS or FAIL, a table element | reference | app | difference | severity, one row per first-review item (#1â€“#9) saying fixed / not fixed, plus any new difference.
+3. Review-loop cap (manager 2026-11-10 04:20): this is the last review. Do NOT queue another fix task in planning/queue. Any remaining medium/low difference goes into ONE file `planning/queue-hold/3514mb1c-POLISH-jpeg2000-master-export.md` (visual polish v5) with full headers. A HIGH difference: name it in the report and in CODEX-LOG as "needs manager".
+4. Set Status: done, CODEX-LOG line, commit the report (git add -f). The manager writes the SIGNOFF line.
+Never change product code in this task.
 
-## Manager decisions (already made by the reviewer)
-- Labels "Quality" and "Save as" for the two segmented controls (wording may be refined, never DCP).
-- Estimate fix is in scope here (src/main/estimate.ts, J2K pass-through only); it was the parent's own follow-up.
-- No board exists for this option: the reference is the existing Advanced view; do not redesign the dialog.
+## Manager decisions (already made by the builder of 3514mb1a)
+- Labels "Quality" and "Save as" (segmented: Lossless / Visually lossless; Image sequence / MXF file); controls share one grid column (`.j2k-options`, CSS subgrid); label column = longest label.
+- Locked selects: design-system disabled state (`--state-disabled-opacity` 0.4, cursor not-allowed, `disabled` + aria-disabled).
+- Reason line: one sentence from `j2kProblem` ("Cinema colour (Xâ€²Yâ€²Zâ€²) always uses 12-bit .j2c files (a .jp2 header would label it RGB).").
+- Estimate: the 12-bit lossless prior scaled by `j2kSizeRatio` (visually lossless 0.58Ã— measured in cp3; bit depth linear; Xâ€²Yâ€²Zâ€² = 12-bit).
+- Done dialog: a line names the `_j2k` folder (and its WAV) or the `.mxf` file because the path is cut short; a sequence folder's Play button becomes "Open folder" and Play in player / Open in Split / Trim are hidden. MXF keeps the normal buttons.
+- Notification-centre cards still show the job title ("Montage video") for every format: general behaviour, not J2K-scoped; recorded as a follow-up in the 3514mb1a report, not a finding against this screen.
 
 ## Platform fit
-- Reuses: shared SegmentedControl, `.field` select pattern, design-system disabled state, inline reason line.
+- Reuses: SegmentedControl, `.field`, design-system disabled token, RenderDialog result list.
 - Registers: nothing new.
-- Specialised: J2K option grid inside the Advanced view only.
-- Tests: jpeg2000Export unit, estimate unit, harness j2k-master-export.
+- Specialised: J2K option grid in the Advanced view; J2K result line.
+- Tests: review only.
 - New shared pattern?: no.
