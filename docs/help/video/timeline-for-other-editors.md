@@ -2,7 +2,13 @@
 
 **File → Export → Timeline for other editors…** saves the Video Studio timeline as a file another editor opens, so you can finish a cut there. **File → Export → Send timeline to…** does the same for an editor installed on this computer and starts it.
 
+![File › Export with Timeline for other editors… and Send timeline to…](images/timeline-interchange-menu.png)
+
 The file lists your clips, where they sit on the timeline, which part of each source file they use, and your markers. It does **not** contain any video: the other editor links to your media files where they are now. Keep them in place (or relink them there).
+
+When the file is saved, a dialog says how many picture and sound tracks it has and lists what your project uses that the format doesn't carry:
+
+![Export timeline result: saved file, track count and what was not kept](images/timeline-interchange-result.png)
 
 ## Formats
 
@@ -46,7 +52,13 @@ These stay in Montage Mirage; the result dialog lists the ones your project uses
 
 ## Send timeline to…
 
-**Send timeline to…** lists DaVinci Resolve and Adobe Premiere Pro when they are installed in their usual place. Pick one: Montage Mirage asks where to save the file (OTIO for Resolve, FCP 7 XML for Premiere), starts the editor and shows the file in Explorer. In the editor:
+**Send timeline to…** lists DaVinci Resolve and Adobe Premiere Pro when they are installed in their usual place. Pick one: Montage Mirage asks where to save the file (OTIO for Resolve, FCP 7 XML for Premiere), starts the editor and shows the file in Explorer. If neither is installed, the dialog says so and points to **Timeline for other editors…**.
+
+![Send timeline to: the editors found on this computer](images/timeline-interchange-send.png)
+
+![After sending: the saved file and the import menu to use in the editor](images/timeline-interchange-send-result.png)
+
+In the editor:
 
 - **DaVinci Resolve:** open a project, then **File → Import → Timeline…** and choose the file.
 - **Adobe Premiere Pro:** open a project, then **File → Import…** and choose the file.

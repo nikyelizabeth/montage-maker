@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-11T19:10 by claude-opus)
-Last commit: f7622ac4 3514gb cp1 writer fixes (cp2 = this commit)
-Done: cp1 (files checked from the real app; Resolve import itself untested: needs a person), cp2 (check passes 1366x768 + 1440x900, 24 shots)
-Next action: cp3 help images, cp4 encoder decision, cp5 full test/build + report.
+Last commit: 0014dce2 3514gb cp2 harness check + shots (cp3 = this commit)
+Done: cp1 (files checked from the real app; Resolve import itself untested: needs a person), cp2 (check passes 1366x768 + 1440x900, 24 shots), cp3 (4 help images linked)
+Next action: cp4 encoder decision, cp5 full test/build + report.
 Failing: none
 Files in progress (uncommitted): none
 
