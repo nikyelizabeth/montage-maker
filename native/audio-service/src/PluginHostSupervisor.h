@@ -353,7 +353,7 @@ class SlotRunner
 {
 public:
     const std::string track;
-    const int slot;
+    const int slot;                 // 0..3 effect insert; -1 = the track's instrument (DAW-E3b, protocol 14)
     const uint32_t epoch;
     HostedSlot host;
     PluginInsert insert;
@@ -394,7 +394,9 @@ public:
     SlotEvent snapshot (const char* state) const
     {
         SlotEvent e; e.track = track; e.slot = slot; e.epoch = epoch; e.state = state;
-        e.latency = (int32_t) insert.latencySamples() + lat.load(); e.crashes = crashes.load(); e.restarts = restarts.load();
+        // DAW-E3b: an instrument slot (slot -1) has no block adapter: one handoff block live, zero in lockstep.
+        const uint32_t own = slot < 0 ? (offline ? 0u : host.client.latencySamples()) : insert.latencySamples();
+        e.latency = (int32_t) own + lat.load(); e.crashes = crashes.load(); e.restarts = restarts.load();
         e.hostLate = host.client.counters.hostLate.load (std::memory_order_relaxed);
         e.sanitised = host.client.counters.sanitised.load (std::memory_order_relaxed);
         e.forcedBypass = host.client.forceBypass.load (std::memory_order_relaxed);

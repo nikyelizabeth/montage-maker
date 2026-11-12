@@ -55,6 +55,7 @@ struct Rig
     int64_t at = 0;
     uint32_t ids = 1;
 
+    bool lockstep = false;
     bool build()
     {
         engine.setSampleRate (48000.0);
@@ -64,6 +65,7 @@ struct Rig
         if (! host) { std::printf ("  host: %s\n", err.c_str()); return false; }
         source = host->addPlugin (1, link, err);
         if (! source) { std::printf ("  addPlugin: %s\n", err.c_str()); return false; }
+        if (lockstep) source->setLockstep (300);
         mmrt::GraphSpec g;
         mmrt::TrackSpec a; a.id = "a"; a.gain = 1.0f; a.pan = 0.0f; a.instrument = source;
         g.tracks.push_back (a);
@@ -180,6 +182,27 @@ int wmain (int argc, wchar_t** argv)
 
     g.link->client.store (nullptr, std::memory_order_release);
     g.span();
+
+    std::printf ("offline lockstep (render): zero latency, sample-exact, host death -> failed (the render fails)\n");
+    {
+        Rig o; o.lockstep = true;
+        CHECK (o.build(), "lockstep rig");
+        o.link->client.store (&slot.client, std::memory_order_release);
+        o.push ({ ev (3 * kFrames + 11, true, o.ids++, 70), ev (5 * kFrames + 200, false, o.ids++, 70) });
+        for (int i = 0; i < 8; ++i) o.span (false);
+        // the host above may still hold notes 64/65 from the re-enable check: only the span of this note is checked
+        bool exact = true;
+        for (int64_t i = 0; i < o.at; ++i)
+        {
+            const bool mine = i >= 3 * kFrames + 11 && i < 5 * kFrames + 200;
+            if (mine && o.l[(size_t) i] != 0.25f) { exact = false; break; }
+        }
+        CHECK (exact && ! o.source->failed(), "lockstep: note sounds from its own sample (no latency)");
+        slot.kill(); Sleep (50);
+        for (int i = 0; i < 3; ++i) o.span (false);
+        CHECK (o.source->failed() && o.link->failed.load(), "dead host in lockstep: source failed (the render must fail visibly)");
+        o.link->client.store (nullptr, std::memory_order_release);
+    }
     slot.stop();
     std::printf ("late events %llu, dropped (source) %llu, blocks %llu\n", (unsigned long long) g.link->lateEvents.load(), (unsigned long long) g.link->droppedEvents.load(), (unsigned long long) g.link->blocks.load());
     std::printf (gFailed ? "FAILED: %d check(s)\n" : "ALL PASSED\n", gFailed);

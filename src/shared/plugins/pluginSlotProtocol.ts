@@ -6,6 +6,12 @@
 import { isValidId } from '../audioGraph'
 
 export const PLUGIN_SLOT_PROTOCOL = 13
+/**
+ * DAW-E3b (protocol 14): slot -1 is the track's hosted INSTRUMENT (MIDI in, stereo out, one handoff block of latency); it is
+ * reached by the track's source (`instrumentPrepare` track `plugin: true`), never by the insert chain. Not on the master.
+ */
+export const INSTRUMENT_SLOT = -1
+export const INSTRUMENT_SLOT_PROTOCOL = 14
 /** Hosted plugin slots per chain the service runs (the project keeps up to 16; the rest pass through). */
 export const MAX_HOSTED_SLOTS = 4
 /** Hosted plugin processes per service. */
@@ -57,7 +63,8 @@ export function validatePluginSlotRequest(m: Record<string, unknown>): { ok: fal
     return m['all'] === true && m['track'] === undefined && m['slot'] === undefined ? null : bad('bad remove-all')
   }
   if (!validChain(m['track'])) return bad('bad track id')
-  if (!whole(m['slot'], 0, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
+  if (!whole(m['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('plugin slot out of range')
+  if (m['slot'] === INSTRUMENT_SLOT && m['track'] === MASTER_CHAIN) return bad('the master has no instrument')
   const bypassOk = (required: boolean): boolean => (m['bypass'] === undefined ? !required : typeof m['bypass'] === 'boolean')
   const mixOk = (required: boolean): boolean => (m['mix'] === undefined ? !required : num(m['mix'], 0, 1))
   switch (m['type']) {
@@ -88,7 +95,10 @@ export const PLUGIN_SLOT_STATES: readonly PluginSlotState[] = ['pending', 'start
 export const PLUGIN_SLOT_REASONS = ['load-failed', 'layout-refused', 'bad-region', 'bad-args', 'launch-failed', 'timeout', 'crashed', 'hung', 'stopped', 'restart limit'] as const
 export type PluginSlotReason = (typeof PLUGIN_SLOT_REASONS)[number]
 
-/** `pluginSlot` event / `pluginSlotStatus` entry. `latency` = slot latency in samples (2 x block + the plugin's own). */
+/**
+ * `pluginSlot` event / `pluginSlotStatus` entry. `latency` = slot latency in samples (effect: 2 x block + the plugin's own;
+ * instrument slot -1: 1 x block + the plugin's own).
+ */
 export interface PluginSlotEvent {
   track: string
   slot: number
@@ -110,7 +120,8 @@ export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSl
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return bad('bad plugin slot event')
   const o = v as Record<string, unknown>
   if (Object.keys(o).some((k) => !EVENT_KEYS.has(k))) return bad('unexpected field')
-  if (!validChain(o['track']) || !whole(o['slot'], 0, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
+  if (!validChain(o['track']) || !whole(o['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
+  if (o['slot'] === INSTRUMENT_SLOT && o['track'] === MASTER_CHAIN) return bad('bad slot')
   if (!whole(o['epoch'], 1, 2 ** 32 - 1)) return bad('bad epoch')
   if (!PLUGIN_SLOT_STATES.includes(o['state'] as PluginSlotState)) return bad('bad state')
   if (o['reason'] !== undefined && !(PLUGIN_SLOT_REASONS as readonly string[]).includes(o['reason'] as string)) return bad('bad reason')

@@ -345,6 +345,9 @@ struct PluginInstrumentLink
     std::atomic<mmph::HandoffClient*> client { nullptr };
     // audio thread writes, control thread reads (status)
     std::atomic<uint64_t> blocks { 0 }, silentBlocks { 0 }, lateEvents { 0 }, droppedEvents { 0 };
+    // Offline render only: `bypassed` = the slot is bypassed/not running at render start, so the track renders silent (same
+    // as playback) instead of failing; `failed` = the render's host did not answer (the render fails, design section 12).
+    std::atomic<bool> bypassed { false }, failed { false };
 };
 
 // mmmidi::Event -> the 3 bytes + size of a MidiEvt (same mapping as MidiPortOutput.h).
@@ -418,8 +421,9 @@ class PluginInstrumentSource final : public HostedSource
     {
         std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f);
         const int count = collect (at, at + n);
+        if (link->bypassed.load (std::memory_order_relaxed)) return; // bypassed at render start: silent, listed by the service
         auto* c = link->client.load (std::memory_order_acquire);
-        if (failedFlag.load (std::memory_order_relaxed) || c == nullptr) { failedFlag.store (true, std::memory_order_release); return; }
+        if (failedFlag.load (std::memory_order_relaxed) || c == nullptr) { failedFlag.store (true, std::memory_order_release); link->failed.store (true); return; }
         if (c->userBypass.load (std::memory_order_relaxed) || c->forceBypass.load (std::memory_order_relaxed)) return; // dry = silence
         float m = c->mix.load (std::memory_order_relaxed);
         m = m >= 0.0f && m <= 1.0f ? m : (m > 1.0f ? 1.0f : 0.0f);
@@ -432,7 +436,7 @@ class PluginInstrumentSource final : public HostedSource
             else std::this_thread::sleep_for (std::chrono::microseconds (200));
             return std::chrono::steady_clock::now() < until;
         }, 1 << 30, midi.data(), count);
-        if (! ok) { failedFlag.store (true, std::memory_order_release); std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); return; }
+        if (! ok) { failedFlag.store (true, std::memory_order_release); link->failed.store (true); std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); return; }
         if (m != 1.0f) for (int i = 0; i < n; ++i) { l[i] *= m; r[i] *= m; }
     }
 public:
@@ -687,7 +691,10 @@ class OfflineSourceFeed final : public mmrt::OfflineFeed
 public:
     // `voice` (DAW-D9) overrides the feed-wide `p` for that track; unset = `p`.
     // DAW-D10 cp4d-3d: a set `sampler` makes the track a multisampler (zones already resolved to ClipBuf); an unready page fails the render.
-    struct Track { std::string graphId; uint32_t midiTrack; std::optional<Parameters> voice {}; std::optional<std::vector<SamplerZoneSpec>> sampler {}; int samplerVoices = 8; };
+    // DAW-E3b: a set `plugin` makes the track a hosted plugin instrument in lockstep (the render's own host, published on
+    // the link by the service before audio is pulled); no answer within the deadline fails the render.
+    struct Track { std::string graphId; uint32_t midiTrack; std::optional<Parameters> voice {}; std::optional<std::vector<SamplerZoneSpec>> sampler {}; int samplerVoices = 8;
+                   std::shared_ptr<PluginInstrumentLink> plugin {}; };
     OfflineSourceFeed (std::vector<Track> t, std::vector<mmmidi::Event> s, Parameters p = {}) : tracks (std::move (t)), score (std::move (s)), parameters (p) {}
     std::string attach (mmrt::Engine& engine, mmrt::GraphSpec& graph) override
     {
@@ -708,6 +715,14 @@ public:
                 auto s = host->addSampler (t.midiTrack, *t.sampler, t.samplerVoices, error);
                 if (! s) return error;
                 samplers.push_back (s);
+                spec->instrument = s;
+            }
+            else if (t.plugin)
+            {
+                auto s = host->addPlugin (t.midiTrack, t.plugin, error);
+                if (! s) return error;
+                s->setLockstep (2000);
+                plugins.push_back (s);
                 spec->instrument = s;
             }
             else spec->instrument = host->addSource (t.midiTrack, t.voice.value_or (parameters), error);
@@ -735,6 +750,7 @@ public:
     bool after() override
     {
         for (const auto& s : samplers) if (s->underrunCount() != 0) return false;
+        for (const auto& s : plugins) if (s->failed()) return false; // DAW-E3b: a hosted instrument that did not answer
         return true;
     }
     const HostShared* stats() const noexcept { return host ? &host->stats() : nullptr; }
@@ -746,6 +762,7 @@ private:
     std::shared_ptr<mmmidi::Handoff> handoff;
     std::shared_ptr<SourceHost> host;
     std::vector<std::shared_ptr<LiveSamplerSource>> samplers;
+    std::vector<std::shared_ptr<PluginInstrumentSource>> plugins;
     size_t next = 0;
 };
 }

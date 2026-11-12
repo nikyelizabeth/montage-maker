@@ -51,7 +51,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 13; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*
+constexpr int kProtocolVersion = 14; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -399,7 +399,17 @@ class PluginSlots
 {
 public:
     static constexpr int kMaxHosts = 16;
+    static constexpr int kInstrumentSlot = -1; // DAW-E3b (protocol 14): the track's hosted instrument
     mmrt::Engine* rt = nullptr;
+
+    // DAW-E3b: the source link of a graph track's hosted instrument (created on first use, kept for the service's life;
+    // an instrumentPrepare source and the instrument slot meet here whatever order they come in).
+    std::shared_ptr<mmsynth::PluginInstrumentLink> linkFor (const std::string& track)
+    {
+        auto& l = links[track];
+        if (! l) l = std::make_shared<mmsynth::PluginInstrumentLink>();
+        return l;
+    }
     mmrt::Controller* ctl = nullptr;
     std::wstring hostExe;
 
@@ -501,6 +511,7 @@ public:
         r->offline = true;
         r->host.client.mix.store (s.mix);
         mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) mmph::kMaxBlock; c.slots = 4; c.rate = (uint32_t) rate;
+        if (s.slot == kInstrumentSlot) { c.instrument = true; c.maxMidi = (uint32_t) mmph::kMaxMidi; } // DAW-E3b
         r->reconfigure (c);
         return r;
     }
@@ -585,6 +596,7 @@ private:
     }
     struct Retired { std::unique_ptr<mmph::SlotRunner> r; uint64_t atBlock = 0; };
     std::vector<Entry> slots;
+    std::map<std::string, std::shared_ptr<mmsynth::PluginInstrumentLink>> links; // DAW-E3b, by graph track id
     std::vector<Retired> retiring;
     std::vector<mmph::SlotEvent> pendingEvents;
     uint32_t epochs = 0;
@@ -599,18 +611,28 @@ private:
     {
         e.rate = rate; e.frames = frames;
         mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) frames; c.slots = 4; c.rate = (uint32_t) rate;
+        if (e.r->slot == kInstrumentSlot) { c.instrument = true; c.maxMidi = (uint32_t) mmph::kMaxMidi; } // DAW-E3b
         e.r->reconfigure (c);
     }
     void publish (Entry& e)
     {
         const int n = ctl->nodeOf (e.r->track);
         if (n < 0) return;
-        rt->setPluginInsert (n, e.r->slot, &e.r->insert);
+        // DAW-E3b: an instrument slot is reached through the track's source link (read by PluginInstrumentSource at each
+        // block start), never through the insert chain.
+        if (e.r->slot == kInstrumentSlot) linkFor (e.r->track)->client.store (&e.r->host.client, std::memory_order_release);
+        else rt->setPluginInsert (n, e.r->slot, &e.r->insert);
         e.node = n;
     }
     void unpublish (Entry& e, bool waitBlocks)
     {
-        if (e.node >= 0 && rt->pluginInsert (e.node, e.r->slot) == &e.r->insert) rt->setPluginInsert (e.node, e.r->slot, nullptr);
+        if (e.r->slot == kInstrumentSlot)
+        {
+            auto it = links.find (e.r->track);
+            mmph::HandoffClient* mine = &e.r->host.client;
+            if (it != links.end()) it->second->client.compare_exchange_strong (mine, nullptr, std::memory_order_acq_rel);
+        }
+        else if (e.node >= 0 && rt->pluginInsert (e.node, e.r->slot) == &e.r->insert) rt->setPluginInsert (e.node, e.r->slot, nullptr);
         e.node = -1;
         e.republishAt = waitBlocks ? rt->blocksRendered() + 2 : 0;
     }
@@ -681,6 +703,7 @@ struct Request
     // against the ClipStore at prepare; never paths or bytes).
     struct WireSampler { int voices = 8; std::vector<std::pair<uint32_t, mmsynth::SamplerZoneSpec>> zones; };
     std::vector<std::optional<WireSampler>> instrumentSamplers;
+    std::vector<bool> instrumentPlugins; // DAW-E3b: parallel to instrumentTracks; true = hosted plugin instrument (protocol 14)
     bool offlineInstruments = false; // renderOffline carried `instruments` (tracks in instrumentTracks, score in midiEvents)
     juce::String type;
     int64_t id = 0;
@@ -921,10 +944,14 @@ bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& 
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler,plugin") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instruments"; return false; }
             mmsynth::Parameters voice;
             if (e->hasProperty ("voice") && e->hasProperty ("sampler")) { error = "an instrument track is a synth or a sampler, not both"; return false; }
+            // DAW-E3b (protocol 14): `plugin: true` = the track's hosted plugin instrument (its instrument slot, slot -1)
+            const bool plugin = e->hasProperty ("plugin");
+            if (plugin && (! e->getProperty ("plugin").isBool() || ! (bool) e->getProperty ("plugin") || e->hasProperty ("voice") || e->hasProperty ("sampler")))
+            { error = "an instrument track is a synth, a sampler or a plugin"; return false; }
             if (e->hasProperty ("voice") && ! parseWireVoice (e->getProperty ("voice"), voice)) { error = "invalid instrument voice"; return false; }
             std::optional<Request::WireSampler> sampler;
             if (e->hasProperty ("sampler")) { Request::WireSampler ws; if (! parseWireSampler (e->getProperty ("sampler"), ws)) { error = "invalid instrument sampler"; return false; } sampler = std::move (ws); }
@@ -932,6 +959,7 @@ bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& 
             out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
             out.instrumentVoices.push_back (voice);
             out.instrumentSamplers.push_back (std::move (sampler));
+            out.instrumentPlugins.push_back (plugin);
         }
         if (! parseWireMidiEvents (score, out.midiEvents, "invalid instruments", error)) return false;
         out.offlineInstruments = true;
@@ -1030,10 +1058,14 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler,plugin") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instrument tracks"; return false; }
             mmsynth::Parameters voice;
             if (e->hasProperty ("voice") && e->hasProperty ("sampler")) { error = "an instrument track is a synth or a sampler, not both"; return false; }
+            // DAW-E3b (protocol 14): `plugin: true` = the track's hosted plugin instrument (its instrument slot, slot -1)
+            const bool plugin = e->hasProperty ("plugin");
+            if (plugin && (! e->getProperty ("plugin").isBool() || ! (bool) e->getProperty ("plugin") || e->hasProperty ("voice") || e->hasProperty ("sampler")))
+            { error = "an instrument track is a synth, a sampler or a plugin"; return false; }
             if (e->hasProperty ("voice") && ! parseWireVoice (e->getProperty ("voice"), voice)) { error = "invalid instrument voice"; return false; }
             std::optional<Request::WireSampler> sampler;
             if (e->hasProperty ("sampler")) { Request::WireSampler ws; if (! parseWireSampler (e->getProperty ("sampler"), ws)) { error = "invalid instrument sampler"; return false; } sampler = std::move (ws); }
@@ -1041,6 +1073,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
             out.instrumentTracks.emplace_back (e->getProperty ("id").toString().toStdString(), (uint32_t) i);
             out.instrumentVoices.push_back (voice);
             out.instrumentSamplers.push_back (std::move (sampler));
+            out.instrumentPlugins.push_back (plugin);
         }
         return true;
     }
@@ -1267,7 +1300,9 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         const auto tv = obj->getProperty ("track");
         if (! (tv.isString() && tv.toString() == "@master") && ! validId (tv)) { error = "bad track id"; return false; }
         out.track = tv.toString();
-        if (! intIn (obj->getProperty ("slot"), 0, mmrt::Engine::kMaxPluginSlots - 1, i)) { error = "plugin slot out of range"; return false; }
+        // slot -1 = the track's hosted instrument (DAW-E3b, protocol 14; not on @master)
+        if (! intIn (obj->getProperty ("slot"), -1, mmrt::Engine::kMaxPluginSlots - 1, i)) { error = "plugin slot out of range"; return false; }
+        if (i == -1 && out.track == "@master") { error = "the master has no instrument"; return false; }
         out.pluginSlot = (int) i;
         auto optBypass = [&] (bool required) {
             if (! obj->hasProperty ("bypass")) return ! required;
@@ -3076,9 +3111,11 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     bool instrumentGraphLive = false;
     mmrt::OfflineRender offline; // at most one offline render at a time; its own Engine, so playback is never touched
     // DAW-E3a2 cp4: the render's plugin hosts still starting (owned by `offline`); renderPull attaches each once ready.
-    struct RenderPluginWait { std::string track; int slot; mmph::SlotRunner* r; };
+    // DAW-E3b: `link` set = an instrument slot of the render (published on the render's own link when ready, not attached).
+    struct RenderPluginWait { std::string track; int slot; mmph::SlotRunner* r; std::shared_ptr<mmsynth::PluginInstrumentLink> link {}; };
     std::vector<RenderPluginWait> offlineWaiting;
-    auto endRender = [&]() { offlineWaiting.clear(); offline.end(); };
+    std::map<std::string, std::shared_ptr<mmsynth::PluginInstrumentLink>> renderLinks; // DAW-E3b: per plugin instrument track of the render
+    auto endRender = [&]() { offlineWaiting.clear(); offline.end(); renderLinks.clear(); };
     Engine engine;
     engine.rt = rt;
     engine.ctl = &ctl;
@@ -3216,6 +3253,9 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         juce::var reply;
         if (requiredVersion (req.type) > negotiated)
             reply = replyError (req.id, "needs protocol " + juce::String (requiredVersion (req.type)));
+        else if (negotiated < 14 && ((req.type.startsWith ("pluginSlot") && req.pluginSlot == -1)
+                 || std::find (req.instrumentPlugins.begin(), req.instrumentPlugins.end(), true) != req.instrumentPlugins.end()))
+            reply = replyError (req.id, "needs protocol 14"); // DAW-E3b instrument slot / plugin instrument track
         else if (req.type == "hello")
         {
             if (req.version < kMinProtocolVersion)
@@ -3566,6 +3606,10 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         if (! error.empty()) { host.reset(); break; }
                         spec->instrument = host->addSampler (req.instrumentTracks[n].second, zones, req.instrumentSamplers[n]->voices, error);
                     }
+                    else if (n < req.instrumentPlugins.size() && req.instrumentPlugins[n])
+                        // DAW-E3b: the hosted instrument plays once the track's instrument slot (pluginSlotAdd slot -1) is ready;
+                        // until then (or while its host restarts) the track is silent.
+                        spec->instrument = host->addPlugin (req.instrumentTracks[n].second, engine.plugins.linkFor (req.instrumentTracks[n].first), error);
                     else spec->instrument = host->addSource (req.instrumentTracks[n].second, req.instrumentVoices[n], error);
                     if (! spec->instrument) { host.reset(); break; }
                 }
@@ -3750,6 +3794,12 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                             tr.sampler = std::move (zones);
                             tr.samplerVoices = req.instrumentSamplers[n]->voices;
                         }
+                        else if (n < req.instrumentPlugins.size() && req.instrumentPlugins[n])
+                        {
+                            // DAW-E3b: the render's own link (never the live one); its host is started below from the slot
+                            tr.plugin = std::make_shared<mmsynth::PluginInstrumentLink>();
+                            renderLinks[tr.graphId] = tr.plugin;
+                        }
                         tracks.push_back (std::move (tr));
                     }
                     if (zoneError.empty()) feed = std::make_unique<mmsynth::OfflineSourceFeed> (std::move (tracks), req.midiEvents);
@@ -3762,8 +3812,17 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 if (e.empty())
                     for (const auto& s : engine.plugins.forRender())
                     {
+                        // DAW-E3b: an instrument slot matters only when the render plays that track's plugin instrument
+                        std::shared_ptr<mmsynth::PluginInstrumentLink> link;
+                        if (s.slot == PluginSlots::kInstrumentSlot)
+                        {
+                            const auto it = renderLinks.find (s.track);
+                            if (it == renderLinks.end()) continue;
+                            link = it->second;
+                        }
                         if (s.bypassed)
                         {
+                            if (link) link->bypassed.store (true); // renders silent, same as playback
                             auto b = makeObject();
                             put (b, "track", juce::String (s.track));
                             put (b, "slot", s.slot);
@@ -3773,9 +3832,15 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         std::string why;
                         auto runner = engine.plugins.renderRunner (s, req.offline.sampleRate, why);
                         if (! runner) { e = "plugin failed: " + s.track + " slot " + std::to_string (s.slot) + " (" + why + ")"; break; }
-                        offlineWaiting.push_back ({ s.track, s.slot, runner.get() });
+                        offlineWaiting.push_back ({ s.track, s.slot, runner.get(), link });
                         offline.hold (std::move (runner));
                     }
+                // DAW-E3b: a plugin instrument track without a running instrument slot cannot render (main sends `plugin`
+                // only for a track whose slot it added; this is the safety net, never silence presented as the plugin).
+                if (e.empty())
+                    for (const auto& [track, link] : renderLinks)
+                        if (! link->bypassed.load() && std::none_of (offlineWaiting.begin(), offlineWaiting.end(), [&] (const RenderPluginWait& w) { return w.link == link; }))
+                        { e = "plugin failed: " + track + " slot -1 (not running)"; break; }
                 if (! e.empty()) { endRender(); reply = replyError (req.id, juce::String (e)); }
                 else
                 {
@@ -3802,7 +3867,12 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 for (const auto& ev : w.r->takeEvents())
                     if (ev.state == "refused") pluginError = "plugin failed: " + w.track + " slot " + std::to_string (w.slot) + " (" + (ev.reason.empty() ? std::string ("refused") : ev.reason) + ")";
                 if (! pluginError.empty()) break;
-                if (w.r->readyNow())
+                if (w.r->readyNow() && w.link)
+                {   // DAW-E3b: the render's plugin instrument source reads its host through the link
+                    w.link->client.store (&w.r->host.client, std::memory_order_release);
+                    offlineWaiting.erase (offlineWaiting.begin() + (std::ptrdiff_t) i);
+                }
+                else if (w.r->readyNow())
                 {
                     const auto a = offline.attachPlugin (w.track, w.slot, &w.r->insert);
                     if (! a.empty()) { pluginError = "plugin failed: " + w.track + " slot " + std::to_string (w.slot) + " (" + a + ")"; break; }
@@ -3830,7 +3900,9 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 {
                     // DAW-D10: a sample page was not ready (or the instrument feed failed): the render fails loudly, never a hole.
                     // DAW-E3a2 cp4: a plugin host that stopped answering fails it the same way, naming track + slot.
-                    const std::string why = offline.failure().empty() ? std::string ("an instrument sample was not ready; the render failed") : offline.failure();
+                    std::string why = offline.failure().empty() ? std::string ("an instrument sample was not ready; the render failed") : offline.failure();
+                    for (const auto& [track, link] : renderLinks) // DAW-E3b: a hosted instrument that stopped answering
+                        if (link->failed.load()) { why = "plugin failed: " + track + " slot -1 (no answer)"; break; }
                     endRender();
                     reply = replyError (req.id, juce::String (why));
                 }

@@ -166,6 +166,103 @@ test('plugin slots in an offline render: lockstep wet, bypassed slot listed and 
   }
 })
 
+// DAW-E3b: the track's hosted INSTRUMENT (slot -1, protocol 14) through the real service with the test-only stub instrument
+// (0.25 while a note is held). Live: ready with one block of latency, the track's instrumentPrepare source is the plugin,
+// crash -> restarted + forced bypass. Offline: the render starts its own lockstep instrument host; MIDI from the render score
+// sounds sample-exactly (note-on at 1000 -> 0.25 from sample 1000, note-off at 30000 -> 0 from 30000); bypassed -> silent +
+// listed; killed render host -> the render fails naming the track.
+const instStub = path.join(build, 'mm_host_stub_inst_artefacts', 'Release', 'VST3', 'MirageStubInstrument.vst3')
+const instBinary = path.join(instStub, 'Contents', 'x86_64-win', 'MirageStubInstrument.vst3')
+const skipInst = skip || (!fs.existsSync(instBinary) ? 'stub instrument not built (npm run build:native)' : false)
+
+test('plugin instrument slot in the real service: live ready + crash, offline render sample-exact from the MIDI score', { skip: skipInst, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const events: PluginSlotEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name !== 'pluginSlot') return
+    const v = validatePluginSlotEvent(e.data)
+    assert.ok(v.ok, `event passes the strict schema: ${JSON.stringify(e.data)}`)
+    if (v.ok) events.push(v.value)
+  })
+  const waitFor = async (what: string, pred: (e: PluginSlotEvent) => boolean, ms = 20000): Promise<PluginSlotEvent> => {
+    const until = Date.now() + ms
+    for (;;) {
+      const hit = events.find(pred)
+      if (hit) return hit
+      if (Date.now() > until) throw new Error(`timed out waiting for ${what}; events: ${JSON.stringify(events)}`)
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+  const st = fs.statSync(instBinary)
+  const add = (over: Record<string, unknown> = {}) => svc.request({
+    type: 'pluginSlotAdd', track: 'a', slot: -1, path: instStub, uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+    protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1, ...over,
+  } as never)
+  const LEN = 48000
+  const note = (sample: number, on: boolean, eventId: number) => ({ sample, track: 1, eventId, kind: on ? 'noteOn' : 'noteOff', channel: 0, number: 60, value: on ? 100 : 0 })
+  const render = async (): Promise<{ ok: boolean; error?: string; left?: Float32Array; right?: Float32Array; start?: Record<string, unknown> }> => {
+    const start = await svc.request({
+      type: 'renderOffline', sampleRate: 48000, startSample: 0, lengthSamples: LEN, format: 'wav', bitDepth: 32, dither: 'none', seed: 1,
+      instruments: { tracks: [{ id: 'a', track: 1, plugin: true }], score: [note(1000, true, 1), note(30000, false, 2)] },
+    } as never)
+    if (!start.ok) return { ok: false, error: start.error }
+    const chunks: Buffer[] = []
+    for (;;) {
+      const r = await svc.request({ type: 'renderPull', frames: 4096 })
+      if (!r.ok) return { ok: false, error: r.error }
+      if (r.result['preparing'] === true) { await new Promise((res) => setTimeout(res, 20)); continue }
+      chunks.push(Buffer.from(String(r.result['data']), 'base64'))
+      if (r.result['done'] === true) break
+    }
+    const all = Buffer.concat(chunks)
+    const left = new Float32Array(LEN), right = new Float32Array(LEN)
+    for (let i = 0; i < LEN; i++) { left[i] = all.readFloatLE(i * 8); right[i] = all.readFloatLE(i * 8 + 4) }
+    return { ok: true, left, right, start: start.result }
+  }
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'setGraph', graph: { master: 1, tracks: [{ id: 'a', gain: 1, pan: 0, clips: [] }] } })).ok)
+    const master = await add({ track: '@master' })
+    assert.ok(!master.ok && /master has no instrument/.test(master.error), JSON.stringify(master))
+
+    // offline first (no device: the live slot stays pending, the render starts its own instrument host)
+    assert.ok((await add()).ok)
+    const wet = await render()
+    assert.ok(wet.ok, wet.error ?? 'render failed')
+    assert.equal(wet.start!['plugins'], 1)
+    let bad = -1
+    for (let i = 0; i < LEN && bad < 0; i++) {
+      const want = i >= 1000 && i < 30000 ? 0.25 : 0
+      if (wet.left![i] !== want || wet.right![i] !== want) bad = i
+    }
+    assert.equal(bad, -1, `render = 0.25 exactly from sample 1000 to 30000 on both channels (first difference at ${bad})`)
+
+    assert.ok((await svc.request({ type: 'pluginSlotSet', track: 'a', slot: -1, bypass: true })).ok)
+    const silent = await render()
+    assert.ok(silent.ok, silent.error ?? 'render failed')
+    assert.deepEqual(silent.start!['bypassedPlugins'], [{ track: 'a', slot: -1 }])
+    assert.ok(silent.left!.every((x) => x === 0), 'bypassed instrument renders silent')
+    assert.ok((await svc.request({ type: 'pluginSlotSet', track: 'a', slot: -1, bypass: false })).ok)
+
+    // live: a clock opens -> ready with one block (256) of latency; the instrument host is the track's source
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    const ready = await waitFor('instrument ready', (e) => e.slot === -1 && e.state === 'ready')
+    assert.equal(ready.latency, 256)
+    const prep = await svc.request({ type: 'instrumentPrepare', tracks: [{ id: 'a', track: 1, plugin: true }] } as never)
+    assert.ok(prep.ok, JSON.stringify(prep))
+    assert.ok((await svc.request({ type: 'instrumentActivate' })).ok)
+    assert.ok((await svc.request({ type: 'pluginSlotKill', track: 'a', slot: -1 })).ok)
+    await waitFor('instrument crashed', (e) => e.slot === -1 && e.state === 'crashed')
+    const restarted = await waitFor('instrument restarted', (e) => e.slot === -1 && e.state === 'restarted')
+    assert.equal(restarted.forcedBypass, true)
+    assert.ok((await svc.request({ type: 'instrumentRetire' })).ok)
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'a', slot: -1 })).ok)
+    await waitFor('instrument removed', (e) => e.slot === -1 && e.state === 'removed')
+  } finally {
+    await svc.stop()
+  }
+})
+
 test('plugin slots: kill is a test hook only', { skip, timeout: 30000 }, async () => {
   const svc = new AudioService({ ...opts!, startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
   try {

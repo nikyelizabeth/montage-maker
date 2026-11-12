@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E3b cp2a PluginInstrumentSource (cp1 = da75e902)
-Done: cp1 (stub instrument, host test); cp2a (SourceHost.h PluginInstrumentSource + PluginInstrumentLink + SourceHost::addPlugin, RtEngine.h MonoSource stereo()/renderStereo hook + sourceScratchR, mm-plugin-instrument-test via test/native/pluginInstrumentNative.test.ts: 3/3 cycles exact one block latency, cap 20->16 dropped 4, kill -> silence, restart, bypassed until re-enable)
-Next action: cp2b - Main.cpp: instrument plugin slot (pluginSlotAdd `instrument: true`, protocol 14, slot -1 = the track's instrument; HostConfig instrument + maxMidi 1024; PluginSlots publishes &host.client into a PluginInstrumentLink per graph track instead of setPluginInsert), instrumentPrepare wire track `plugin: true` -> host->addPlugin(link); latency in the event; native service test in test/native/pluginSlotService.test.ts
+Last commit: (this commit) 1.6.11 plugins: DAW-E3b cp2b + cp4 service instrument slot + offline render (cp1 = da75e902, cp2a = f61d1d78)
+Done: cp1; cp2a; cp2b (protocol 14: slot -1 = track instrument in pluginSlot*/events, instrument track `plugin: true` in instrumentPrepare/renderOffline; PluginSlots instrument config maxMidi 1024 + link publish/unpublish; latency 1 block); cp4 (render's own instrument host via render link, bypassed -> silent + listed, no slot -> fails, host death -> "plugin failed: <track> slot -1 (no answer)"); pluginSlotService 4/4 (offline sample-exact 1000..30000), pluginInstrumentNative incl. lockstep failure, pluginSlotProtocol/audioProtocolV2/asioDevices pins 14
+Next action: cp3 - main relay: PluginSlotRelay (src/main/audioPluginSlots.ts) + slotPlan for the instrument slot (category 'instrument', negotiateBus 'instrument'), LiveInstruments sends `plugin: true` for a track with an instrument plugin; renderer instrument picker (music components), crash notice, re-enable; help page
 Failing: none
 Files in progress (uncommitted): none
 

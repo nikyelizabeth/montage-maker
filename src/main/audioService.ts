@@ -143,7 +143,7 @@ export class AudioService {
   request(req: DistributiveOmit<AudioRequest, 'id'>): Promise<AudioReply> {
     const sock = this.sock
     if (!sock || this.state !== 'ready') return Promise.resolve({ type: 'reply', id: 0, ok: false, error: 'engine not ready' })
-    const need = requiredVersion(req.type)
+    const need = requiredVersion(req.type, req as unknown as Record<string, unknown>) // DAW-E3b: field-level protocol 14
     if (need > this.version) return Promise.resolve({ type: 'reply', id: 0, ok: false, error: `needs protocol ${need}` })
     if (req.type !== 'listDevices') return this.send(sock, req)
     this.enumerating++

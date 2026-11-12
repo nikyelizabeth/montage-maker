@@ -10,7 +10,7 @@ import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
 import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
-import { PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
+import { INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -25,8 +25,10 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version11 (DAW-GAP-MT1) adds `loudnessTap` / `loudnessRead` / `loudnessReset` and the optional `loudness` object of `meters`.
  * Version12 (DAW-MC2) adds `setEngineWorkers` (multicore mixer graph: graph worker threads besides the audio thread).
  * Version13 (DAW-E3a2) adds the hosted plugin slot requests `pluginSlot*` and the `pluginSlot` event (shared/plugins/pluginSlotProtocol.ts).
+ * Version14 (DAW-E3b) adds the instrument slot (`slot: -1` in `pluginSlot*` and the event) and the instrument track field
+ * `plugin: true` (`instrumentPrepare`, `renderOffline` instruments): the track's hosted plugin instrument is its source.
  */
-export const PROTOCOL_VERSION = 13
+export const PROTOCOL_VERSION = 14
 /** DAW-MC2: most graph worker threads the service runs besides the audio thread (native kMaxWorkers). */
 export const MAX_ENGINE_WORKERS = 15
 /** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
@@ -326,8 +328,15 @@ export interface OfflineRenderSpec {
 }
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
-export function requiredVersion(type: string): number {
+export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+}
+/** DAW-E3b: the request addresses an instrument slot (slot -1) or carries a `plugin: true` instrument track (protocol 14). */
+function usesInstrumentPlugin(type: string, msg: Record<string, unknown>): boolean {
+  if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type)) return msg['slot'] === INSTRUMENT_SLOT
+  const ins = type === 'renderOffline' ? (msg['instruments'] as Record<string, unknown> | undefined)?.['tracks'] : type === 'instrumentPrepare' ? msg['tracks'] : undefined
+  return Array.isArray(ins) && ins.some((t) => isPlain(t) && 'plugin' in t)
 }
 const V11_TYPES = new Set(['loudnessTap', 'loudnessRead', 'loudnessReset'])
 const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
@@ -337,7 +346,8 @@ const V7_TYPES = new Set(['midiInputLease', 'midiInputAck', 'instrumentPrepare',
 export const MAX_INSTRUMENT_TRACKS = 8
 /** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
 export interface WireVoice { attack: number; decay: number; sustain: number; release: number; filter: boolean; cutoff: number; q: number; lfoHz: number; lfoDepth: number; gain: number }
-export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler }
+/** `plugin: true` (DAW-E3b, protocol 14): the track's hosted plugin instrument (its instrument slot -1) is the source. */
+export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler; plugin?: true }
 /** DAW-D10 cp4d: a sampler track. Zones reference already-loaded clip handles (loadClip), never paths or bytes. Mirrors native parseWireSampler. */
 export interface WireSamplerZone {
   clip: number; lowNote?: number; highNote?: number; lowVel?: number; highVel?: number; rrIndex?: number; rootNote?: number
@@ -563,8 +573,9 @@ function validateWireInstrumentTrackList(list: unknown, err: string, sampleRate?
   if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad(err)
   const ids = new Set<string>(), numbers = new Set<number>()
   for (const t of list) {
-    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
+    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler' && k !== 'plugin') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
     if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
+    if ('plugin' in t && (t['plugin'] !== true || 'voice' in t || 'sampler' in t)) return bad('an instrument track is a synth, a sampler or a plugin')
     if ('voice' in t && !validWireVoice(t['voice'], sampleRate)) return bad('invalid instrument voice')
     if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
     if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
