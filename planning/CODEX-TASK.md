@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-11T19:10 by claude-opus)
-Last commit: (this commit) cp1 writer fixes
-Done: cp1 (files checked from the real app; Resolve import itself untested: needs a person)
-Next action: commit cp2 harness check + shots, then cp3 help images, cp4 encoder decision, cp5 full test/build + report.
+Last commit: f7622ac4 3514gb cp1 writer fixes (cp2 = this commit)
+Done: cp1 (files checked from the real app; Resolve import itself untested: needs a person), cp2 (check passes 1366x768 + 1440x900, 24 shots)
+Next action: cp3 help images, cp4 encoder decision, cp5 full test/build + report.
 Failing: none
-Files in progress (uncommitted): planning/app/checks/timeline-interchange.mjs, planning/app/shots/timeline-interchange-*.png
+Files in progress (uncommitted): none
 
 # Task
 
