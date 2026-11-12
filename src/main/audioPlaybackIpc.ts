@@ -42,6 +42,7 @@ import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, plug
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
+import { PdcPoller } from './audioPdc'
 import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
 import { pluginHostContext } from './pluginScanIpc'
 import type { DecodeInput } from './audioDecode'
@@ -117,6 +118,9 @@ const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== nul
 const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
 let pluginSlots: PluginSlotRelay | null = null
+let pdcPoller: PdcPoller | null = null
+/** DAW-E6-3: the editor's Mix view is open (kept across sessions; never creates one). */
+let pdcWatch = false
 let gate: RateGate<TransportState> | null = null
 let hz = 30
 
@@ -142,6 +146,10 @@ function playback(): { s: PlaybackSession } | { error: string } {
       editorEvent: (chain, slotId, e) => editorHooks?.event(chain, slotId, e), // DAW-E5a
       editorsLost: () => editorHooks?.lost()
     })
+    // DAW-E6-3: PDC figures for the Mix view (ids and numbers only); polls only while the Mix view says it is open.
+    pdcPoller?.dispose()
+    pdcPoller = new PdcPoller({ service: svc, emit: (n) => broadcast('audio:pdc', n) })
+    pdcPoller.watch(pdcWatch)
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
@@ -214,6 +222,8 @@ export function resetPlayback(): void {
   gate?.dispose()
   session = null
   pluginSlots = null // the service (and with it every plugin host, job kill-on-close) is stopped by stopAudioService
+  pdcPoller?.dispose() // DAW-E6-3: nothing more is sent after a lock or close
+  pdcPoller = null
   gate = null
 }
 
@@ -633,12 +643,22 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
     if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
     if (res.ok && pluginSlots) editorHooks?.synced(m.section) // DAW-E5a: restore saved editors / close removed slots' editors
+    if (res.ok) pdcPoller?.poke() // DAW-E6-3: graph or slots changed
     if (res.ok && resumeAt !== null && live && liveSection && instrumentsOn()) {
       const resumed = await locateWithInstruments(s, { live, section: liveSection }, { action: 'locate', position: resumeAt } as TransportAction & { action: 'locate' })
       if (!resumed.ok) broadcast('audio:instrument:notice', { message: resumed.error })
     }
     return res
   }))
+
+  // DAW-E6-3: the Mix view opened/closed. Never creates the session or starts the service (a video-only project never
+  // syncs, so it has no poller); with a session the poller polls getPdc at most 2 Hz while open.
+  handle('audio:pdc:watch', (_e, openRaw) => {
+    if (typeof openRaw !== 'boolean') return { ok: false, error: 'Bad value.' }
+    pdcWatch = openRaw
+    pdcPoller?.watch(openRaw)
+    return { ok: true }
+  })
 
   // DAW-E3a2: the user's "Re-enable" of a slot bypassed after a crash. Ids only (validated); Music Studio gate as the sync.
   handle('plugins:slot:reenable', wrap(async (_s, chainRaw, slotIdRaw) => {

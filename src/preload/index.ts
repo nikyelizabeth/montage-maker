@@ -789,7 +789,11 @@ const api = {
       setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
       onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb),
       /** The built-in instrument failed while playing (the transport was stopped): `{ message }`. */
-      onInstrumentNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:instrument:notice', cb)
+      onInstrumentNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:instrument:notice', cb),
+      /** DAW-E6-3: the Mix view is open (main polls plugin delay compensation at most 2 Hz) or closed. */
+      watchPdc: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:pdc:watch', open),
+      /** DAW-E6-3: PDC figures (graph track ids and sample counts only). */
+      onPdc: (cb: (n: unknown) => void): (() => void) => listen('audio:pdc', cb)
     },
     /** MIDI files (DAW-D15b). The dialog runs in main; replies are `{ ok, ... }`. Editor window only. */
     midiFile: {

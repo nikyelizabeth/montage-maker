@@ -218,6 +218,18 @@ test('DAW-E3d: launch detail token -> plain words; unknown token from a newer se
   assert.equal(slotDetailText('access-denied'), 'Windows refused to start the sandboxed plugin host.')
 })
 
+test('relay (DAW-E6-3): counters event -> notice metrics (numbers only); no cpu = no metrics', async () => {
+  const svc = fakeService()
+  const notices: PluginSlotNotice[] = []
+  const relay = new PluginSlotRelay({ service: svc, hostContext: async () => ({ cache: cache(), ctx: open }), emit: (n) => notices.push(n) })
+  await relay.sync(section([newSlot('s1', desc())]))
+  const base = { track: 't1', slot: 0, epoch: 1, state: 'ready', latency: 512, crashes: 0, restarts: 0, hostLate: 2, sanitised: 0, forcedBypass: false }
+  svc.fire(base)
+  assert.equal(notices.at(-1)!.metrics, undefined)
+  svc.fire({ ...base, cpu: 0.192, peakCpu: 0.201, memoryMb: 4, underruns: 1 })
+  assert.deepEqual(notices.at(-1)!.metrics, { cpu: 0.192, peakCpu: 0.201, memoryMb: 4, underruns: 1, hostLate: 2 })
+})
+
 test('relay: events -> notices (crash toast once), stale epoch ignored, re-enable, resync after restart, no host context = nothing runs', async () => {
   const svc = fakeService()
   const notices: PluginSlotNotice[] = []

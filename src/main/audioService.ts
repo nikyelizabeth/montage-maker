@@ -325,7 +325,8 @@ export class AudioService {
     } else {
       // clipAck is the credit return of a clip stream (B7c note): every ack must arrive, so it is never coalesced.
       // DAW-E3a2: every pluginSlot state change (crashed, then restarted) must arrive too.
-      if (m.value.name === 'clipAck' || m.value.name === 'pluginSlot') {
+      // DAW-E6-3: every pdcChanged must arrive (a duringRecording notice must not be replaced by a later re-plan).
+      if (m.value.name === 'clipAck' || m.value.name === 'pluginSlot' || m.value.name === 'pdcChanged') {
         this.o.onEvent?.(m.value)
         for (const fn of this.eventListeners) fn(m.value)
         return

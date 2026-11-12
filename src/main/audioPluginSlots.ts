@@ -33,6 +33,12 @@ export interface PluginSlotNotice {
    * running state: the renderer shows `message` as the slot's settings notice (null clears it) and keeps the slot state.
    */
   stateNotice?: boolean
+  /**
+   * DAW-E6-3: the slot's load figures from the service's 1/s counters (numbers only): `cpu`/`peakCpu` = share of the block
+   * budget (1 = the whole budget), `memoryMb` = host private memory, `underruns` = device xruns since the slot became ready,
+   * `hostLate` = blocks this plugin's host delivered late. Absent from older services.
+   */
+  metrics?: { cpu: number; peakCpu: number; memoryMb: number; underruns: number; hostLate: number }
 }
 
 export interface RelayDeps {
@@ -410,6 +416,7 @@ export class PluginSlotRelay {
     this.deps.emit({
       chain: e.track, slotId: r.slotId, pluginName: r.name, state: e.state,
       message: slotStateText(r.name, e.state, e.reason, r.trusted, e.slot === INSTRUMENT_SLOT, e.detail), forcedBypass: e.forcedBypass, latency: e.latency, crashed: e.state === 'crashed',
+      ...(e.cpu !== undefined ? { metrics: { cpu: e.cpu, peakCpu: e.peakCpu ?? e.cpu, memoryMb: e.memoryMb ?? 0, underruns: e.underruns ?? 0, hostLate: e.hostLate } } : {}),
     })
   }
 }
