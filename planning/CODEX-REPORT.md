@@ -1,14 +1,12 @@
-# UIREVIEW-FEATURE-timeline-interchange (3514gb1)
+# FIX-UIREVIEW-FEATURE-timeline-interchange (3514gb1a)
 
 Agent: claude-opus
 Result: done
-Verdict: FAIL (1 medium, 6 low)
 
-Journey status: "hand the cut to another editor" unchanged (review only, no product code touched).
+Journey status: "hand the cut to another editor" passes end to end in the harness (export .otio/.xml/.edl, Send to Resolve) at 1366x768 and 1440x900; nothing regressed.
 
-- Read 8 app shots (menu/result/send/send-result across mirage, light, hc; 1366 and 1440) and the help page; checked the dialog code and registry entries.
-- Medium: the Export timeline result says "Open it in your editor" and names no import menu (Resolve imports a timeline via File › Import › Timeline…). Lows: Send row shows no file type / "starts the editor" except in a hover tooltip; initial focus on Cancel instead of the editor row; "none found" text lacks "File ›"; help uses "→" vs app "›"; title = shortLabel (accepted); Home tooltip on File menu open (pre-existing, outside Owns).
-- Passes: registry/Ctrl K, shared Dialog/ListRow/Button, all three themes readable, fits 1366x768, honest refusals.
-- Fix task queued: planning/queue/3514gb1a-FIX-UIREVIEW-FEATURE-timeline-interchange.md (no second review round).
+- Fixed review items 1, 2, 3, 5, 6: result dialog now says "Import it in your editor (DaVinci Resolve: File › Import › Timeline…; Premiere Pro: File › Import…)"; Send rows show "OTIO file · starts DaVinci Resolve"; focus starts on the first editor row; "none found" text names File › Export › Timeline for other editors…; help uses "›" and the re-copied shots. Item 4 accepted, item 7 out of Owns.
+- New observation (outside Owns): the shared focus tooltip shows the row's hover title on open and overlaps Cancel; recorded for the tooltip owner.
+- Tests: typecheck clean; interchange.test.ts 12/12; harness 21/21 PASS at both sizes; build OK; full npm test 3887 tests, 3884 pass, 0 fail.
 
-Full report: planning/reports/UIREVIEW-FEATURE-timeline-interchange.md.
+Full report: planning/reports/FIX-UIREVIEW-FEATURE-timeline-interchange.md.

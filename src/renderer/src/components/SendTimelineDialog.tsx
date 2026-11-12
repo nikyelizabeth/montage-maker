@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, Dialog, ListRow } from '../ui'
-import { timelineApps, type TimelineApp } from '../store/timelineInterchange'
+import { NO_TIMELINE_APPS_TEXT, timelineAppDetail, timelineApps, type TimelineApp } from '../store/timelineInterchange'
 
 /**
  * File › Export › Send timeline to… (FEATURE-timeline-interchange): the editors found on this computer.
@@ -8,6 +8,7 @@ import { timelineApps, type TimelineApp } from '../store/timelineInterchange'
  */
 export function SendTimelineDialog({ onPick, onClose }: { onPick: (app: TimelineApp) => void; onClose: () => void }): React.JSX.Element {
   const [apps, setApps] = useState<TimelineApp[] | null>(null)
+  const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let live = true
     void timelineApps().then((a) => live && setApps(a))
@@ -15,20 +16,27 @@ export function SendTimelineDialog({ onPick, onClose }: { onPick: (app: Timeline
       live = false
     }
   }, [])
+  // The editors arrive after the dialog opened (focus on Cancel then): move focus to the first one, the primary choice.
+  useEffect(() => {
+    if (apps?.length) list.current?.querySelector<HTMLButtonElement>('button.ui-list-row')?.focus()
+  }, [apps])
   return (
     <Dialog title="Send timeline to" onClose={onClose} actions={<Button onClick={onClose} data-testid="send-timeline-cancel">Cancel</Button>}>
       {apps === null && <p role="status">Looking for editors…</p>}
       {apps?.length === 0 && (
         <p role="status" data-testid="send-timeline-none">
-          No supported editor was found (DaVinci Resolve or Adobe Premiere Pro). Use Export › Timeline for other editors to save a file for any editor.
+          {NO_TIMELINE_APPS_TEXT}
         </p>
       )}
       {!!apps?.length && (
-        <div role="list" data-testid="send-timeline-apps">
+        <div role="list" data-testid="send-timeline-apps" ref={list}>
           {apps.map((a) => (
             <div role="listitem" key={a.id}>
               <ListRow onClick={() => onPick(a)} title={a.importHint ? `Then in ${a.name}: ${a.importHint}` : undefined}>
-                {a.name}
+                <span>{a.name}</span>
+                <span className="muted small" data-testid="send-timeline-app-detail">
+                  {timelineAppDetail(a)}
+                </span>
               </ListRow>
             </div>
           ))}

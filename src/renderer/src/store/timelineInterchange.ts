@@ -21,8 +21,22 @@ type Reply = {
 export interface TimelineApp {
   id: string
   name: string
+  /** The timeline format written for this editor (`interchange:apps`). */
+  format?: 'otio' | 'fcpxml' | 'edl'
   importHint?: string
 }
+
+const FORMAT_LABEL: Record<NonNullable<TimelineApp['format']>, string> = { otio: 'OTIO file', fcpxml: 'FCP 7 XML file', edl: 'EDL file' }
+
+/** Secondary line of a Send to row: what picking it writes and that it starts the editor. */
+export function timelineAppDetail(app: TimelineApp): string {
+  const file = app.format ? FORMAT_LABEL[app.format] : 'Timeline file'
+  return `${file} · starts ${app.name}`
+}
+
+/** Shown in Send to when neither supported editor is installed. */
+export const NO_TIMELINE_APPS_TEXT =
+  'No supported editor was found (DaVinci Resolve or Adobe Premiere Pro). Use File › Export › Timeline for other editors… to save a file for any editor.'
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
 
@@ -45,7 +59,7 @@ function outcome(r: Reply | undefined): MidiFileOutcome | null {
   const saved = `Saved ${file}${t ? ` (${plural(t.video, 'video track')}, ${plural(t.audio, 'sound track')})` : ''}.`
   const next = r.app
     ? ` ${r.app} is starting: choose ${r.importHint ?? 'Import'} there and pick this file (it is shown in Explorer).`
-    : ' Open it in your editor; the media files are linked where they are now.'
+    : ' Import it in your editor (DaVinci Resolve: File › Import › Timeline…; Premiere Pro: File › Import…). The media files are linked where they are now.'
   return { ok: true, message: saved + next, warnings }
 }
 

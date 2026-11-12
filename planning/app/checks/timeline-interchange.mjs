@@ -100,7 +100,13 @@ try {
         : /^TITLE: Interchange\r?$/m.test(text) && /^001 /m.test(text)
       check(`${ext}: file has the expected structure`, shape, { bytes: text.length })
     }
-    if (ext === 'otio') await shoot('result')
+    if (ext === 'otio') {
+      // 3514gb1a item 1: the next step names the import menus (a timeline is imported, not opened).
+      check('result names the import menus', r && r.message.includes('Import it in your editor (DaVinci Resolve: File › Import › Timeline…; Premiere Pro: File › Import…).'), r?.message)
+      const lines = await app.ev(`const m = document.querySelector('[data-testid="midi-file-message"]'); const lh = parseFloat(getComputedStyle(m).lineHeight) || 18; return Math.round(m.getBoundingClientRect().height / lh)`)
+      console.log('result message lines', lines)
+      await shoot('result')
+    }
     await closeResult()
   }
 
@@ -111,8 +117,18 @@ try {
   await openExportSub()
   check('Send timeline to… clicked', await pick('Send timeline to…'))
   const send = await app.ev(`for (let i = 0; i < 40 && !document.querySelector('[data-testid="send-timeline-apps"], [data-testid="send-timeline-none"]'); i++) await new Promise((r) => setTimeout(r, 250));
-    return { apps: [...document.querySelectorAll('[data-testid="send-timeline-apps"] [role="listitem"]')].map((a) => a.textContent.trim()), none: document.querySelector('[data-testid="send-timeline-none"]')?.textContent ?? null }`)
+    await new Promise((r) => setTimeout(r, 200));
+    const first = document.querySelector('[data-testid="send-timeline-apps"] [role="listitem"] button');
+    return { apps: [...document.querySelectorAll('[data-testid="send-timeline-apps"] [role="listitem"]')].map((a) => a.textContent.trim()), details: [...document.querySelectorAll('[data-testid="send-timeline-app-detail"]')].map((d) => d.textContent.trim()), firstFocused: !!first && document.activeElement === first, none: document.querySelector('[data-testid="send-timeline-none"]')?.textContent ?? null }`)
   check('Send dialog lists DaVinci Resolve or says none found', send.apps.some((a) => /Resolve/.test(a)) || !!send.none, send)
+  if (send.apps.length) {
+    // 3514gb1a items 2 and 3: each row says the file type and that it starts the editor; focus starts on the first editor.
+    check('Send rows show file type and "starts <editor>"', send.details.length === send.apps.length && send.details.every((d) => /^(OTIO|FCP 7 XML|EDL) file · starts .+/.test(d)) && send.details.some((d) => d === 'OTIO file · starts DaVinci Resolve'), send.details)
+    check('Send dialog focuses the first editor row', send.firstFocused, send)
+  }
+  // 3514gb1a item 5: the "none found" text gives the full menu path (this PC has Resolve, so the state is checked by its string).
+  const noneText = send.none ?? (readFileSync(path.resolve('src/renderer/src/store/timelineInterchange.ts'), 'utf8').match(/NO_TIMELINE_APPS_TEXT =\s*'([^']+)'/)?.[1] ?? '')
+  check('"None found" text names File › Export › Timeline for other editors…', noneText.includes('Use File › Export › Timeline for other editors… to save a file for any editor.'), noneText)
   await shoot('send')
   if (send.apps.length) {
     await app.ev(`[...document.querySelectorAll('[data-testid="send-timeline-apps"] [role="listitem"] button, [data-testid="send-timeline-apps"] [role="listitem"] [role="button"]')][0]?.click(); await new Promise((r) => setTimeout(r, 300)); return true`)
