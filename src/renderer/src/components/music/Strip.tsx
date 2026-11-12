@@ -68,7 +68,8 @@ function Slider(p: { value: number; min: number; max: number; step: number; rese
       aria-valuenow={p.value}
       aria-valuetext={p.text}
       title={`${p.label}: ${p.text} (double-click to reset; Ctrl/Cmd-drag or Ctrl/Cmd-wheel for fine)`}
-      style={{ touchAction: 'none' }}
+      /* --f drives drawer horizontal fill (::before on the rail) and vertical thumb travel */
+      style={{ touchAction: 'none', ['--f' as string]: frac } as React.CSSProperties}
       onKeyDown={(e) => {
         const fine = e.ctrlKey || e.metaKey
         const v = sliderKey(e.key, e.shiftKey, p.value, p.min, p.max, fine ? p.step / 10 : p.step)

@@ -4692,18 +4692,59 @@ input.narrow {
   font-size: var(--font-xs);
 }
 /* FIX-mixer-fader-alignment-overflow-c: the level is the shared music Fader (horizontal .mu-slider), thumb in the strip's tone. */
+/* FIX-mixer-strip-sliders-look-and-black-bars: restore drawer horizontal fader look (filled tone rail + round thumb), keep thumb inside strip. */
 .mixer-drawer-fader {
   margin: 2px 0 0;
 }
-.mixer-drawer-fader .mu-slider-thumb {
+.mixer-drawer-fader .mu-slider.h {
+  height: 18px;
+}
+.mixer-drawer-fader .mu-slider.h .mu-slider-rail {
+  top: 7px;
+  left: 2px;
+  right: 2px;
+  height: 4px;
+  background: color-mix(in srgb, var(--border) 70%, var(--panel-2));
+  border-radius: 2px;
+  overflow: hidden;
+}
+.mixer-drawer-fader .mu-slider.h .mu-slider-rail::before {
+  content: '';
+  display: block;
+  height: 100%;
+  width: calc(var(--f, 0) * 100%);
   background: var(--tone);
+  border-radius: inherit;
+}
+.mixer-drawer-fader .mu-slider.h .mu-slider-thumb {
+  width: 14px;
+  height: 14px;
+  top: 2px;
+  border-radius: 50%;
+  background: var(--tone);
+  border: 1px solid var(--panel);
+  box-sizing: border-box;
 }
 .mixer-drawer-strip.is-disabled .mixer-drawer-fader {
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* Idle meter track used --bg (near-black) under Video audio / Master; match the strip face instead. */
+.mixer-drawer-strip .meter-track,
+.mixer-drawer-strip .mixer-meter {
+  height: 6px;
+  margin-top: 2px;
+  background: color-mix(in srgb, var(--border) 55%, var(--panel-2));
+  border-radius: 3px;
+}
+.mixer-drawer-strip .meter-bar {
+  background: var(--tone);
+}
 .mixer-drawer-nometer {
-  height: 9px;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
 }
 .mixer-drawer-more {
   align-self: center;

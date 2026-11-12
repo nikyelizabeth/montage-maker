@@ -45,3 +45,19 @@ test('drawer strips use the shared music Fader and the pop-out mixer shows the s
   assert.match(views, /<MixerPanel windowed combined=\{!!song\} \/>/)
   assert.match(views, /useTrackCommands\(song\)/)
 })
+
+test('drawer fader keeps a filled tone rail and round thumb (approved strip look)', () => {
+  assert.match(css, /\.mixer-drawer-fader \.mu-slider\.h \.mu-slider-thumb \{[^}]*border-radius:\s*50%/)
+  assert.match(css, /\.mixer-drawer-fader \.mu-slider\.h \.mu-slider-rail::before \{[^}]*width:\s*calc\(var\(--f/)
+  assert.match(css, /\.mixer-drawer-fader \.mu-slider\.h \.mu-slider-rail::before \{[^}]*background:\s*var\(--tone\)/)
+  assert.match(strip, /\['--f' as string\]: frac/)
+})
+
+test('drawer Video audio / Master meters are not a black bar under the last control', () => {
+  // Idle .meter-track defaults to var(--bg); the drawer must override to a strip-face mix, not --bg.
+  const drawerCss = css.slice(css.indexOf('.mixer-drawer-strip .meter-track'))
+  assert.match(drawerCss, /\.mixer-drawer-strip \.meter-track[\s\S]*?background:\s*color-mix\([^;]*var\(--panel-2\)/)
+  assert.ok(!/\.mixer-drawer-strip \.meter-track[\s\S]*?background:\s*var\(--bg\)/.test(drawerCss.slice(0, 400)), 'drawer meter track must not use --bg')
+  assert.match(css, /\.mixer-drawer-nometer \{[^}]*height:\s*0/)
+  assert.match(drawer, /s\.meter \? <Meter id=\{s\.meter\} \/> : <div className="mixer-drawer-nometer" \/>/)
+})
