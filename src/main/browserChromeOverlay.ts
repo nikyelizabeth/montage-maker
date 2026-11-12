@@ -93,6 +93,11 @@ function placeOverlayWindow(
   return { x: px, y: py, width: w, height: h }
 }
 
+/**
+ * In-page context menus only (right-click on the WebContentsView). App chrome menus (File…Help, page selector,
+ * account, bookmarks bar, …) use the DOM Popup + appOverlay park path — do not reopen that path here
+ * (FIX-browser-menus-use-app-menus-park-page).
+ */
 function showSharedMenu(host: BrowserWindow, req: OverlayMenuRequest): Promise<OverlayResult> {
   return new Promise((resolve) => {
     let settled = false

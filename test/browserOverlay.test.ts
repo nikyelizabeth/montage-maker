@@ -66,16 +66,26 @@ describe('browser chrome overlay layer', () => {
     assert.equal(rectsOverlap(aside, page), false)
   })
 
-  test('opening All bookmarks must not hide the page via useCovered menu detection', () => {
-    const src = readFileSync(new URL('../src/renderer/src/components/BrowserView.tsx', import.meta.url), 'utf8')
-    assert.match(src, /data-page-live/)
-    assert.doesNotMatch(src, /\.menu\[role="menu"\]/)
-    assert.match(src, /chrome overlay layer/)
+  test('app menus park the page via appOverlay still (no chrome-overlay Popup path)', () => {
+    const view = readFileSync(new URL('../src/renderer/src/components/BrowserView.tsx', import.meta.url), 'utf8')
+    const popup = readFileSync(new URL('../src/renderer/src/components/Popup.tsx', import.meta.url), 'utf8')
+    assert.match(view, /data-page-live/)
+    assert.match(view, /act\('captureStill'\)/)
+    assert.match(view, /browser-parked-still/)
+    assert.match(popup, /useAppOverlay/)
+    assert.doesNotMatch(popup, /openBrowserOverlayMenu/)
+    assert.doesNotMatch(popup, /browserPageLive/)
   })
 
   test('VIEW_INVOKE allows browser:overlay', () => {
     const src = readFileSync(new URL('../src/main/windows.ts', import.meta.url), 'utf8')
     assert.match(src, /browser:overlay/)
+  })
+
+  test('browser.ts exposes captureStill for page park', () => {
+    const page = readFileSync(new URL('../src/main/browser.ts', import.meta.url), 'utf8')
+    assert.match(page, /case 'captureStill'/)
+    assert.match(page, /capturePage\(\)/)
   })
 
   test('overlay menus render shared .menu markup (not OS Menu.popup)', () => {

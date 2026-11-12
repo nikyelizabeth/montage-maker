@@ -1518,6 +1518,22 @@ async function act(action: string, p: Record<string, unknown>, win: number): Pro
   if (locked) return { ok: false, error: 'The Browser is locked.' }
   const d = await load()
   switch (action) {
+    // Park helper: still of the active tab for the DOM overlay path (menus/dialogs hide the WebContentsView).
+    case 'captureStill': {
+      const id = activeOf(wins, win)
+      const tab = id != null ? tabs.get(id) : undefined
+      if (!tab || !tab.url || tab.error || tab.view.webContents.isDestroyed()) {
+        return { ok: false, error: 'No live page to capture.' }
+      }
+      try {
+        const img = await tab.view.webContents.capturePage()
+        const png = img.toPNG()
+        if (!png.length) return { ok: false, error: 'Empty page capture.' }
+        return { ok: true, dataUrl: `data:image/png;base64,${png.toString('base64')}` }
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : 'Page capture failed.' }
+      }
+    }
     // Test hook (a): runs the same menu action function with a synthetic click target. Absent in packaged builds / without MM_TEST_HOOKS=1.
     case 'testMenu': {
       if (!testHooksOn(process.env, app.isPackaged)) return { ok: false, error: 'Not available.' }
@@ -2027,7 +2043,7 @@ export function initBrowser(h: BrowserHooks): void {
     } else await start()
     return act(name, (payload ?? {}) as Record<string, unknown>, w)
   })
-  // Where the page goes, and whether it is on screen (the Browser tab is showing and no dialog covers it).
+  // Where the page goes, and whether it is on screen (hidden while app menus/dialogs park a still via captureStill).
   guardedHandle('browser:bounds', (e, r: unknown, visible: unknown) => {
     const w = resolve(e)
     const o = (r ?? {}) as Record<string, unknown>
@@ -2035,7 +2051,7 @@ export function initBrowser(h: BrowserHooks): void {
     geometry.set(w, { rect: { x: n(o['x']), y: n(o['y']), width: n(o['width']), height: n(o['height']) }, shown: visible === true })
     layout()
   })
-  // Chrome overlays above the page WebContentsView (menus/tooltips/dialogs); never hides the page.
+  // Chrome overlays for in-page context menus + tooltip bubbles; app chrome menus use DOM + park instead.
   guardedHandle('browser:overlay', async (e, payload: unknown) => {
     const w = resolve(e)
     const host = hostOf(w)

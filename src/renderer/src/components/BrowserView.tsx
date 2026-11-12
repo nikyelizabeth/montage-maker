@@ -44,9 +44,8 @@ type Reply = { ok: boolean; error?: string }
 const ASK = 'Some sites (for example ones that use passkeys or refuse embedded browsers) will not let you sign in here. Use "Open in external browser" for those.'
 
 /**
- * True while a full-area sheet/scrim still needs the page cleared (complex BrowserMediaDialog).
- * Menus, tooltips and hover cards use the chrome overlay layer and must NOT hide the page
- * (FIX-browser-all-bookmarks-overlay / owner 2026-11-10).
+ * True while anything that paints in the DOM over the Browser page is open (menus via Popup/appOverlay,
+ * Help/Notifications/AI, modal/scrim/sheet). The native WebContentsView is parked (still + hide) until clear.
  */
 function useCovered(): boolean {
   const [covered, setCovered] = useState(false)
@@ -58,7 +57,7 @@ function useCovered(): boolean {
     mo.observe(document.body, { childList: true, subtree: true })
     return () => mo.disconnect()
   }, [])
-  // Side panels (Help, Notifications, AI) register through the shared app-overlay counter.
+  // Menus/panels/dialogs register through the shared app-overlay counter (or a full-area scrim).
   return covered || panelOpen
 }
 
@@ -781,6 +780,9 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const [editBm, setEditBm] = useState<string | null>(null)
   const [addBm, setAddBm] = useState<{ id: string; title: string; url: string } | null>(null)
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [parkedStill, setParkedStill] = useState<string | null>(null)
+  /** After a capture (or when there is nothing to capture), allow bounds(visible=false). */
+  const [parkHideReady, setParkHideReady] = useState(false)
   const page = useRef<HTMLDivElement>(null)
   const covered = useCovered()
 
@@ -789,6 +791,8 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
 
   const act = useCallback(async (a: string, p?: Record<string, unknown>): Promise<Reply & Record<string, unknown>> => {
     const r = await window.api.browser.do(a, p)
+    // Park captures are best-effort; never surface "No live page" in the Browser note strip.
+    if (a === 'captureStill') return r
     if (!r.ok && r.error) setNote(r.error)
     else setNote('')
     return r
@@ -797,9 +801,39 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
 
   const tab = snap?.state.tabs.find((t) => t.id === snap.state.active)
   const blank = !!tab && !tab.url && !tab.error
-  /** Page is ready to show; menus/tooltips never clear this (overlay layer). Sheets still do via `covered`. */
+  /** Page content is ready; menus/dialogs park it via `covered` (still + hide), they do not clear readiness. */
   const pageReady = !!snap && !snap.state.locked && !!tab && !blank && !tab.error
-  const pageVisible = pageReady && !covered
+  // Keep the native view visible until captureStill finishes so the parked <img> is not blank.
+  const pageVisible = pageReady && !(covered && parkHideReady)
+
+  // Park: capture a still, then hide the WebContentsView; restore when the last overlay closes.
+  useEffect(() => {
+    if (!covered) {
+      setParkedStill(null)
+      setParkHideReady(false)
+      return
+    }
+    if (!pageReady) {
+      setParkedStill(null)
+      setParkHideReady(true)
+      return
+    }
+    let gone = false
+    setParkHideReady(false)
+    // Use existing `act` → window.api.browser.do call site (do not add another direct IPC site).
+    void act('captureStill').then((r) => {
+      if (gone) return
+      if (r.ok && typeof r.dataUrl === 'string' && r.dataUrl.startsWith('data:image/')) {
+        setParkedStill(r.dataUrl)
+      } else {
+        setParkedStill(null)
+      }
+      setParkHideReady(true)
+    })
+    return () => {
+      gone = true
+    }
+  }, [covered, pageReady, tab?.id, act])
 
   // Electron + WebContentsView: -webkit-app-region: drag on the integrated title row can ignore nested
   // no-drag holes, so real OS clicks on File/Edit/…, the account button (and sometimes siblings) do nothing
@@ -1276,7 +1310,20 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
             </div>
           )}
           {!tab && <div className="browser-start">No tab is open. Use + to open one.</div>}
-          {tab && covered && !blank && !tab.error && <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>}
+          {tab && covered && !blank && !tab.error && (
+            parkedStill ? (
+              <img
+                className="browser-parked-still"
+                data-testid="browser-parked-still"
+                src={parkedStill}
+                alt=""
+                draggable={false}
+                style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none', userSelect: 'none' }}
+              />
+            ) : (
+              <div className="browser-start muted">The page is hidden while a menu or dialog is open.</div>
+            )
+          )}
         </div>
         {panel && (
           // Each box (Bookmarks, Media, History, Settings) is its own panel, opened from its own button or menu entry; no

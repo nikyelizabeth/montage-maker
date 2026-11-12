@@ -93,7 +93,7 @@ test('Settings homepage: Save + one "Use…" menu (same button style); every pre
   await pick('Use Google')
   await pick('Use blank page')
   assert.deepEqual(
-    calls.map((c) => [c.a, c.p]),
+    calls.filter((c) => c.a !== 'captureStill').map((c) => [c.a, c.p]),
     [
       ['useCurrent', { id: 1 }],
       ['prefs', { prefs: { homepage: DEFAULT_HOMEPAGE } }],

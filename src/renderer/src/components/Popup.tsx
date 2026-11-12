@@ -3,8 +3,7 @@ import { createPortal } from 'react-dom'
 import type { MenuItem } from './Menu'
 import { placeFlyout, placePopover, type Box } from '../../../shared/popover'
 import { navKey, type NavRow } from '../../../shared/menuNav'
-import { browserPageLive, openBrowserOverlayMenu } from '../store/browserChromeOverlay'
-import type { OverlayMenuRequest } from '../../../shared/browserOverlay'
+import { useAppOverlay } from '../store/appOverlay'
 import { useMenuDismiss, type MenuDismissReason } from '../ui/useMenuDismiss'
 
 export type PopupCloseReason = 'select' | 'escape' | 'outside' | 'tab' | MenuDismissReason
@@ -24,8 +23,11 @@ interface PopupProps {
   onSibling?: (dir: 1 | -1) => void
   /** Elements that count as "inside" for outside-click detection (the button that opened it). */
   insideRefs?: React.RefObject<HTMLElement | null>[]
-  /** When the Browser page is live, menus open on the chrome overlay layer (above WebContentsView). */
-  overlayKind?: OverlayMenuRequest['kind']
+  /**
+   * Unused (kept for call-site compatibility). App menus always use the DOM Popup; while open they acquire the shared
+   * app-overlay counter so the Browser page parks a still and steps aside (FIX-browser-menus-use-app-menus-park-page).
+   */
+  overlayKind?: string
 }
 
 const rowsOf = (items: MenuItem[]): NavRow[] =>
@@ -39,30 +41,15 @@ const readAnchor = (a: PopupProps['anchor']): Box => (typeof a === 'function' ? 
  * A menu panel in a portal at the document root (outside any drag region or clipped container).
  * Placed below its anchor (flipping up only when needed), re-placed on resize/zoom; submenus open as flyouts.
  */
-export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, className, header, onSibling, insideRefs, overlayKind = 'context-menu' }: PopupProps): React.JSX.Element | null {
+export function Popup({ anchor, items, onClose, align = 'left', id, ariaLabel, className, header, onSibling, insideRefs }: PopupProps): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null)
-  const live = browserPageLive()
-  useEffect(() => {
-    if (!live) return
-    const a = typeof anchor === 'function' ? anchor() : anchor
-    const x = a.left + (align === 'right' ? a.width : 0)
-    const y = a.top + a.height
-    let gone = false
-    // Open once per mount: parent re-renders must not dismiss/reopen the OS menu.
-    void openBrowserOverlayMenu(overlayKind, x, y, items).then((reason) => {
-      if (!gone) onClose(reason === 'select' ? 'select' : 'escape')
-    })
-    return () => {
-      gone = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only while page-live
-  }, [live, overlayKind])
+  // Park the Browser WebContentsView (still + hide) while this menu is open — same counter as Help/AI dialogs.
+  useAppOverlay(true)
   const { surfaceProps } = useMenuDismiss({
-    open: !live,
+    open: true,
     onClose: (reason) => onClose(reason === 'blur' ? 'outside' : reason),
     refs: insideRefs ? [root, ...insideRefs] : [root]
   })
-  if (live) return null
   return createPortal(
     <div ref={root} className="popup-root" onContextMenu={(e) => e.preventDefault()} {...surfaceProps}>
       <MenuPanel

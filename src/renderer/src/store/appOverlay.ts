@@ -1,9 +1,9 @@
 /**
  * "App overlay open" counter (model layer). The Browser page is a native view that always paints above the app's DOM, so any
- * app panel/dialog drawn in the DOM over the Browser page must make the page step aside while it is open.
- * One shared mechanism: a panel calls `useAppOverlay()` while it is mounted (or `useAppOverlay(open)`); the Browser view
- * reads `useAppOverlayOpen()` and hides the page (it shows its "page hidden" card) until the count returns to zero.
- * Menus/tooltips do not use this: they use the Browser chrome overlay window and keep the page visible.
+ * app panel/dialog/menu drawn in the DOM over the Browser page must make the page step aside while it is open.
+ * One shared mechanism: a panel or Popup calls `useAppOverlay()` / `acquireAppOverlay()` while it is mounted (or
+ * `useAppOverlay(open)`); the Browser view reads `useAppOverlayOpen()`, parks a still of the page, and hides the native
+ * view until the count returns to zero. Menus use the same DOM path as every other page (no chrome-overlay BrowserWindow).
  */
 import { useEffect, useSyncExternalStore } from 'react'
 
@@ -43,7 +43,7 @@ export function useAppOverlayOpen(): boolean {
   return useSyncExternalStore(subscribe, () => count > 0, () => false)
 }
 
-/** Mark an app panel/dialog as open for as long as it is mounted (or while `open` is true). */
+/** Mark an app panel/dialog/menu as open for as long as it is mounted (or while `open` is true). */
 export function useAppOverlay(open = true): void {
   useEffect(() => {
     if (!open) return
