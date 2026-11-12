@@ -32,7 +32,10 @@ const wav = path.join(dir, 'tone.wav')
 const results = []
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, JSON.stringify(detail ?? '')) }
 const size = '1366x768'
-const app = await startFresh({ port: 9437, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_PLUGIN_FOLDERS: folder, MM_TEST_PICK_AUDIO: wav } })
+// --dpr=1.5: same window at 150 % scale (sharper pixels, same CSS layout); then only the worst-case shot is taken (themes are 100 %).
+const dpr = Number(process.argv.find((a) => a.startsWith('--dpr='))?.slice(6) ?? '') || null
+const scaleTag = dpr ? `-${Math.round(dpr * 100)}` : ''
+const app = await startFresh({ port: 9437, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_PLUGIN_FOLDERS: folder, MM_TEST_PICK_AUDIO: wav, ...(dpr ? { MM_TEST_DPR: String(dpr) } : {}) } })
 const poll = async (body, n = 80) => { for (let i = 0; i < n; i++) { const v = await app.ev(body); if (v) return v; await wait(200) } return null }
 const menu = (top, item) => app.ev(`
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -90,11 +93,64 @@ try {
     { id: 'mirage', skin: 'mirage', theme: 'dark' }, { id: 'studio', skin: 'studio', theme: 'dark' }, { id: 'hardware', skin: 'hardware', theme: 'dark' },
     { id: 'light', skin: 'mirage', theme: 'light' }, { id: 'gray', skin: 'gray', theme: 'dark' }, { id: 'pink', skin: 'pink', theme: 'dark' }, { id: 'hc', skin: 'mirage', theme: 'dark', contrast: 'high' },
   ]
-  for (const t of THEMES) {
+  const sortCap = await app.ev(`return document.querySelector('[data-testid="perf-panel"] .perf-sortbar .ui-segmented-label')?.textContent ?? null`)
+  check('visible "Sort by" caption before the sort pills', sortCap === 'Sort by', sortCap)
+  if (!dpr) for (const t of THEMES) {
     await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : 'delete r.dataset.contrast'}; await new Promise((x) => setTimeout(x, 700)); return true`)
     await app.shot(path.join(shotsDir, `daw-e6c-performance-${t.id}-${size}.png`))
   }
   await app.ev(`const r = document.documentElement; r.dataset.skin = 'mirage'; r.dataset.theme = 'dark'; delete r.dataset.contrast; await new Promise((x) => setTimeout(x, 300)); return true`)
+
+  // FIX-DAW-E6c-review cp1 + cp3: worst case = 15 more (group) tracks from the mixer's own button (real rows) and a filled dropout
+  // log. The log is seeded through window.__mmPerf, i.e. the store's own validator + classifier (layout only; entries and the
+  // overload badge are jsdom-tested). The dialog keeps one width whatever the figures; Close, the Dropouts header, the summary,
+  // cores, sort row and the first table rows stay in the window; table and log are focusable scroll areas.
+  const dlgW = `Math.round(document.querySelector('[role="dialog"]').getBoundingClientRect().width * 100) / 100`
+  const w0 = await app.ev(`return ${dlgW}`)
+  for (let i = 0; i < 15; i++) await app.ev(`document.querySelector('[data-testid="mixer-add-group"]')?.click(); await new Promise((r) => setTimeout(r, 250)); return true`)
+  const nRows = await poll(`const n = document.querySelectorAll('[data-testid="perf-row"]').length; return n >= 16 ? n : null`, 40)
+  check('worst case: at least 16 rows in the table', !!nRows, nRows ?? await app.ev(`return document.querySelectorAll('[data-testid="perf-row"]').length`))
+  const seeded = await app.ev(`
+    const p = window.__mmPerf; const r = p?.get().report
+    if (!r) return null
+    for (let i = 1; i <= 5; i++) p.apply({ ...r, timing: true, xruns: r.xruns + i * 3, callbackOverruns: r.callbackOverruns + i, cpuLoad: i % 2 ? 0.95 : 0.2, missingFrames: r.missingFrames + (i === 3 ? 480 : 0) })
+    await new Promise((x) => setTimeout(x, 60))
+    return { log: p.get().log.length, w: ${dlgW}, engine: document.querySelector('[data-testid="perf-summary"]')?.innerText.replace(/\\s+/g, ' ') }`)
+  check('dropout log seeded with at least 4 entries', !!seeded && seeded.log >= 4 && (await app.ev(`return document.querySelectorAll('[data-testid="perf-log-entry"]').length`)) >= 4, seeded)
+  await wait(1500)
+  const w2 = await app.ev(`return ${dlgW}`)
+  check('dialog width stays the same across figure updates (idle, "! 95 %" + large counts, live again, 16 rows)', w0 > 0 && seeded?.w === w0 && w2 === w0, { w0, seeded: seeded?.w, w2 })
+  const fold = await app.ev(`
+    const vh = innerHeight, vw = innerWidth
+    const box = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right) } }
+    const inView = (b) => !!b && b.top >= 0 && b.bottom <= vh && b.left >= 0 && b.right <= vw
+    const dlg = document.querySelector('[role="dialog"]')
+    const close = [...dlg.querySelectorAll('.ui-dialog-actions button')].find((b) => b.textContent.trim() === 'Close')
+    const tw = document.querySelector('[data-testid="perf-table-scroll"]'), lw = document.querySelector('[data-testid="perf-log-scroll"]')
+    const first = document.querySelector('[data-testid="perf-row"]')
+    const twb = box(tw), fb = box(first)
+    const reach = (el) => { el.focus(); return document.activeElement === el && el.tabIndex === 0 }
+    const out = {
+      dialog: box(dlg), dialogScrolls: dlg.scrollHeight > dlg.clientHeight + 1,
+      close: inView(box(close)), dropoutsHeader: inView(box(document.querySelector('.perf-log-bar h3'))),
+      summary: inView(box(document.querySelector('[data-testid="perf-summary"]'))), cores: inView(box(document.querySelector('[data-testid="perf-cores"]'))),
+      coresHeading: inView(box(document.getElementById('perf-cores-h'))), sortRow: inView(box(document.querySelector('.perf-sortbar'))),
+      firstRow: inView(fb) && !!twb && fb.bottom <= twb.bottom, tableH: twb ? twb.bottom - twb.top : 0, logH: (() => { const b = box(lw); return b ? b.bottom - b.top : 0 })(),
+      tableScrolls: tw.scrollHeight > tw.clientHeight, logScrolls: lw ? lw.scrollHeight > lw.clientHeight : false,
+      tableReach: reach(tw), logReach: lw ? reach(lw) : false,
+    }
+    tw.scrollTop = 0; dlg.focus()
+    return out`)
+  check('worst case: Close, Dropouts header, summary, cores (+ heading), sort row and the first table row inside the window; no dialog-level fold', !!fold && fold.close && fold.dropoutsHeader && fold.summary && fold.cores && fold.coresHeading && fold.sortRow && fold.firstRow && !fold.dialogScrolls, fold)
+  check('worst case: table and dropout log are their own keyboard-focusable scroll areas', !!fold && fold.tableReach && fold.logReach && fold.tableScrolls && fold.tableH >= 110 && fold.logH >= 80, fold)
+  const ax2 = await app.ev(`const r = await window.axe.run(document.querySelector('[role="dialog"]'), { resultTypes: ['violations'] }); return r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.map((n) => n.target.join(' ')).slice(0, 6) }))`, 60000)
+  check('axe (worst case, filled log): no serious/critical violation', Array.isArray(ax2) && ax2.length === 0, ax2)
+  await app.shot(path.join(shotsDir, `daw-e6c-performance-worst-mirage-${size}${scaleTag}.png`))
+  if (!dpr) {
+    await app.ev(`const r = document.documentElement; r.dataset.skin = 'mirage'; r.dataset.theme = 'light'; await new Promise((x) => setTimeout(x, 700)); return true`)
+    await app.shot(path.join(shotsDir, `daw-e6c-performance-worst-light-${size}.png`))
+    await app.ev(`const r = document.documentElement; r.dataset.theme = 'dark'; await new Promise((x) => setTimeout(x, 300)); return true`)
+  }
   await closeDialog(); await wait(400)
   check('panel closed', !(await app.ev(`return !!document.querySelector('[data-testid="perf-panel"]')`)))
   await app.ev(`document.querySelector('[data-testid="transport-play"]').click(); await new Promise((r) => setTimeout(r, 400)); return true`)

@@ -961,7 +961,13 @@ h3:first-child {
 .mixer .mx-perf-detail { margin: 0; max-width: 100%; white-space: normal; text-align: left; font-size: var(--font-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
 .mx-pdc-help { margin: 0; display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-xs); }
 /* DAW-E6c Performance panel (Tools > Performance...) */
-.perf-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+/* FIX-DAW-E6c-review: the dialog keeps the Dialog L width whatever the figures say, and its body is a flex column so the table
+   and the dropout log (each its own focusable scroll area) shrink before Close or the Dropouts header leave the window. */
+.ui-dialog:has(> .ui-dialog-body > .perf-panel) { width: min(760px, calc(100vw - var(--space-6) * 2)); }
+.ui-dialog:has(> .ui-dialog-body > .perf-panel) > .ui-dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.perf-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; flex: 1 1 auto; min-height: 0; }
+.perf-panel > * { flex: none; }
+.perf-cores-sec { display: flex; flex-direction: column; gap: var(--space-1); }
 .perf-panel .perf-num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .perf-summary { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
 .perf-summary > div { display: flex; gap: var(--space-2); align-items: baseline; }
@@ -971,8 +977,12 @@ h3:first-child {
 .perf-cores { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-1) var(--space-4); }
 .perf-cores li { display: grid; grid-template-columns: 7em 1fr 4em; align-items: center; gap: var(--space-2); font-size: var(--font-xs); }
 .perf-core-name { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Core bars: ok tone below the busy threshold (BUSY_LOAD), warn at or above; the figure beside the bar carries the value. */
+.perf-cores .ui-progress-fill { background: var(--ok); }
+.perf-cores li.is-busy .ui-progress-fill { background: var(--warn); }
 .perf-sortbar { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); }
-.perf-table-wrap { max-height: 40vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.perf-panel > .perf-table-wrap { flex: 0 1 auto; min-height: 7.5rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.perf-table th.perf-num { width: 5.5em; }
 .perf-table { width: 100%; border-collapse: collapse; font-size: var(--font-sm); }
 .perf-table th, .perf-table td { padding: var(--space-1) var(--space-2); text-align: left; border-bottom: 1px solid var(--border); }
 .perf-table thead th { position: sticky; top: 0; background: var(--surface-overlay); color: var(--muted); font-weight: 600; font-size: var(--font-xs); }
@@ -981,7 +991,8 @@ h3:first-child {
 .perf-parent { color: var(--muted); }
 .perf-log-bar { display: flex; align-items: center; justify-content: space-between; }
 .perf-h { margin: 0; font-size: var(--font-md); }
-.perf-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); max-height: 30vh; overflow: auto; }
+.perf-panel > .perf-log-wrap { flex: 0 1 auto; min-height: 5.5rem; overflow: auto; border-radius: var(--radius-sm); }
+.perf-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .perf-log > li { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2); }
 .perf-log-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; font-size: var(--font-xs); color: var(--muted); }
 .perf-log-text { margin: var(--space-1) 0; }

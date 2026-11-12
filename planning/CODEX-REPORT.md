@@ -1,5 +1,5 @@
-# UIREVIEW-DAW-E6c
+# FIX-DAW-E6c-review
 Agent: claude-opus
 Result: done
-Journey status: Music Studio mixing with plug-ins: no regression (review only).
-Summary: verdict FAIL — 3 medium (dialog width changes with live figures; "Sort by" label not visible so the sort row reads as a second table header; worst-case layout with many rows + filled log at 1366x768 / 150 % unverified and over the CSS height budget), 6 low. All 7 theme shots read; themes readable, units clear, explanation only behind "i". Full report: planning/reports/UIREVIEW-DAW-E6c.md. Fix task: queue/35651a-FIX-DAW-E6c-review.md. No product code changed, no tests run.
+Journey status: Music Studio "find what causes dropouts" still passes (panel opens, figures, sort, log, Close); no regression.
+Summary: Performance panel review fixes. The dialog stays 760 px wide (Dialog L) whatever the figures show. There is a visible "Sort by" caption through the new shared SegmentedControl `showLabel` option. With 21 rows and 5 log entries, the table and dropout log are separate focusable scroll areas, so the summary, cores, sort row, first rows, Dropouts header and Close all stay in the 1366x768 window at 100 % and 150 %. Core bars use the ok tone below 70 % and warn at or above it, there is a "Load per core" heading, and the "<1 %"/"0 %" rule is documented. harness:perf 25/25 (100 %) and 26/26 (150 %, axe 0 in the worst case); perfPanel 4/4; npm test 4106 tests, 4103 pass, 0 fail, 3 skipped; build ok; typecheck ok. Full report: planning/reports/FIX-DAW-E6c-review.md.

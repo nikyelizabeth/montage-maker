@@ -62,6 +62,10 @@ export function resetPerf(): void {
 /** Track names for log texts (the panel sets it from the open project; ids never leave the window as names). */
 export function setPerfNames(fn: (id: string) => string | undefined): void { names = fn }
 
+// In-app checks feed notices through the same validator + classifier the engine's notices take (layout of a busy log); like
+// __mmSel, it only reaches this window's runtime figures, never the project or the engine.
+if (typeof window !== 'undefined') (window as unknown as { __mmPerf?: unknown }).__mmPerf = { apply: (raw: unknown) => applyPerfNotice(raw), get: getPerf }
+
 let started = false
 function start(): void {
   if (started || typeof window === 'undefined' || typeof window.api?.audio?.playback?.onPerf !== 'function') return

@@ -104,6 +104,28 @@ test('dropout log: a report with new xruns logs the node culprit with suggestion
   await flush()
 })
 
+test('FIX-DAW-E6c-review: visible "Sort by" caption (aria name unchanged), "Load per core" heading, busy core tone, focusable scroll areas', async () => {
+  resetPerf(); resetSlotRuntime()
+  await act(async () => { root.render(h(PerformancePanel)) })
+  await flush()
+  await act(async () => { perfCb!(report({ cores: [0.75, 0.2, 0] })) })
+  const cap = q('.perf-sortbar .ui-segmented-label')[0]
+  assert.equal(cap?.textContent, 'Sort by', 'visible caption before the pills')
+  assert.equal(cap.getAttribute('aria-hidden'), 'true', 'caption not read twice')
+  assert.equal(q('.perf-sortbar [role=tablist]')[0].getAttribute('aria-label'), 'Sort by', 'aria name unchanged')
+  const coresH = doc.getElementById('perf-cores-h')
+  assert.equal(coresH?.textContent, 'Load per core')
+  assert.deepEqual(q('[data-testid=perf-cores] li').map((l) => l.className === 'is-busy'), [true, false, false], 'busy tone only at/above BUSY_LOAD')
+  assert.deepEqual(q('[data-testid=perf-cores] li .perf-num').map((n) => n.textContent), ['75 %', '20 %', '0 %'], 'exactly no work reads 0 %')
+  const table = q('[data-testid=perf-table-scroll]')[0]
+  assert.equal(table.getAttribute('tabindex'), '0'); assert.equal(table.getAttribute('role'), 'region')
+  await act(async () => { perfCb!(report({ xruns: 1, cores: [0.75, 0.2, 0] })) })
+  const log = q('[data-testid=perf-log-scroll]')[0]
+  assert.equal(log?.getAttribute('tabindex'), '0'); assert.equal(log.getAttribute('aria-label'), 'Dropout log')
+  await act(async () => { root.render(h('div')) })
+  await flush()
+})
+
 test('store: a counter that went backwards (service restart) is not a dropout; bad notices are ignored', () => {
   resetPerf()
   assert.equal(applyPerfNotice(report({ xruns: 5 }), [], 1), null)

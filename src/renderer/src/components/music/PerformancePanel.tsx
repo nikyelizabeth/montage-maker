@@ -50,24 +50,28 @@ function Summary({ r }: { r: PerfReport | null }): React.JSX.Element {
 function Cores({ r }: { r: PerfReport | null }): React.JSX.Element | null {
   if (!r) return null
   return (
-    <ul className="perf-cores" data-testid="perf-cores" aria-label="Load per core">
+    <section className="perf-cores-sec" aria-labelledby="perf-cores-h">
+      <h3 className="perf-h" id="perf-cores-h">Load per core</h3>
+      <ul className="perf-cores" data-testid="perf-cores">
       {r.cores.map((v, i) => {
         const label = i === 0 ? 'Audio thread' : `Worker ${i}`
         return (
-          <li key={i}>
+          <li key={i} className={v >= BUSY_LOAD ? 'is-busy' : undefined}>
             <span className="perf-core-name">{label}</span>
             <ProgressBar label={`${label} ${cpuPercent(v)}`} value={Math.min(1, v)} />
             <span className="perf-num">{cpuPercent(v)}</span>
           </li>
         )
       })}
-    </ul>
+      </ul>
+    </section>
   )
 }
 
 function RowsTable({ rows, sampleRate }: { rows: PerfRow[]; sampleRate: number }): React.JSX.Element {
   return (
-    <div className="perf-table-wrap">
+    // Own scroll area (keyboard: Tab reaches it, arrows scroll); the dropout log has the other one, so neither pushes Close away.
+    <div className="perf-table-wrap" role="region" aria-label="CPU per track and plugin" tabIndex={0} data-testid="perf-table-scroll">
       <table className="perf-table" data-testid="perf-table">
         <thead>
           <tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col" className="perf-num">Average</th><th scope="col" className="perf-num">Peak</th><th scope="col" className="perf-num">Latency</th></tr>
@@ -91,6 +95,7 @@ function RowsTable({ rows, sampleRate }: { rows: PerfRow[]; sampleRate: number }
 function DropoutLog({ log }: { log: DropoutEntry[] }): React.JSX.Element {
   if (log.length === 0) return <p className="perf-empty" data-testid="perf-log-empty">No dropouts while this panel was open.</p>
   return (
+    <div className="perf-log-wrap" role="region" aria-label="Dropout log" tabIndex={0} data-testid="perf-log-scroll">
     <ol className="perf-log" data-testid="perf-log">
       {log.map((e, i) => (
         <li key={`${e.at}-${i}`} data-testid="perf-log-entry" data-culprit={e.culprit}>
@@ -107,6 +112,7 @@ function DropoutLog({ log }: { log: DropoutEntry[] }): React.JSX.Element {
         </li>
       ))}
     </ol>
+    </div>
   )
 }
 
@@ -131,9 +137,10 @@ export function PerformancePanel(): React.JSX.Element {
       <Summary r={report} />
       <Cores r={report} />
       <div className="perf-sortbar">
-        <SegmentedControl label="Sort by" items={SORTS} value={sort} onChange={setSort} />
+        <SegmentedControl label="Sort by" showLabel items={SORTS} value={sort} onChange={setSort} />
         <InfoTip topic="these figures">
           Average and Peak are shares of the audio block: 100 % means a track alone used the whole time one block may take.
+          &quot;&lt;1 %&quot; means a little work, &quot;0 %&quot; means none at all.
           Plugins show their own processing time in their host. Figures update twice a second while this panel is open.
         </InfoTip>
       </div>
