@@ -87,6 +87,24 @@ try {
   check('the stub instrument plays the clip (master meter > 0.05)', !!peak, peak ?? await app.ev(PEAK))
   await app.shot(path.join(shotsDir, `daw-e3b-instrument-ready-${size}.png`))
 
+  // 3b. FIX-UIREVIEW-DAW-E3b: honest texts + two labelled groups, then the dialog in all 7 themes (M4)
+  const dlg = await app.ev(`const d = document.querySelector('[data-testid="plugin-slots"]'); const s = document.querySelector('[data-testid="plugin-slot-instrument"]'); const sel = s?.tagName === 'SELECT' ? s : s?.querySelector('select');
+    return { text: d?.innerText.replace(/\\s+/g, ' ').trim() ?? '', value: sel ? sel.options[sel.selectedIndex]?.textContent : null, inst: !!document.querySelector('[data-testid="plugin-group-instrument"]'), fx: !!document.querySelector('[data-testid="plugin-group-effects"]'),
+      state: document.querySelector('[data-testid="plugin-slot"][data-kind="instrument"]')?.dataset.state, level: document.querySelector('[data-testid="plugin-slot-level"]')?.dataset.processing }`)
+  check('picker value never says "Playing"; "Current:" only while the slot is ready', !!dlg && !/Playing/.test(dlg.text + (dlg.value ?? '')) && (/^(ready|restarted)$/.test(dlg.state ?? '') === /^Current: /.test(dlg.value ?? '')), dlg)
+  check('no raw reason code in the dialog text', !!dlg && !/launch-failed|load-failed|bad-region|bad-args|layout-refused/.test(dlg.text), dlg?.text)
+  check('two labelled groups (Instrument, Effects) and "Add effect"', !!dlg && dlg.inst && dlg.fx && /Add effect/.test(dlg.text) && !/Insert plugin\.\.\./.test(dlg.text), dlg)
+  check('Level slider dimmed exactly when the instrument is not processing', !!dlg && (dlg.level === 'yes') === /^(ready|restarted)$/.test(dlg.state ?? ''), dlg)
+  const THEMES = [
+    { id: 'mirage', skin: 'mirage', theme: 'dark' }, { id: 'studio', skin: 'studio', theme: 'dark' }, { id: 'hardware', skin: 'hardware', theme: 'dark' },
+    { id: 'light', skin: 'mirage', theme: 'light' }, { id: 'gray', skin: 'gray', theme: 'dark' }, { id: 'pink', skin: 'pink', theme: 'dark' }, { id: 'hc', skin: 'mirage', theme: 'dark', contrast: 'high' },
+  ]
+  for (const t of THEMES) {
+    await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : 'delete r.dataset.contrast'}; await new Promise((x) => setTimeout(x, 500)); return true`)
+    await app.shot(path.join(shotsDir, `daw-e3b-fix-dialog-${t.id}-${size}.png`))
+  }
+  await app.ev(`const r = document.documentElement; r.dataset.skin = 'mirage'; r.dataset.theme = 'dark'; delete r.dataset.contrast; await new Promise((x) => setTimeout(x, 300)); return true`)
+
   // 4. kill the host (test hook) -> crash bypass + Re-enable; the track goes silent
   const killed = await app.ev(`const s = document.querySelector('[data-testid="plugin-slot"][data-kind="instrument"]'); const id = s?.getAttribute('data-slot-id'); const chain = s?.getAttribute('data-chain'); if (!id || !chain) return { ok: false, why: 'no ids' }; return await window.api.plugins.testKillSlot(chain, id)`, 15000)
   check('test hook killed the instrument host', killed?.ok === true, killed)

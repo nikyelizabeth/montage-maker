@@ -142,14 +142,47 @@ export function planSlot(ref: PluginRef, cache: ScanCache, ctx: SlotPlanContext)
   return { ok: true, launch, notice: bus.notice }
 }
 
-/** User text for a service refusal / state (fixed reason names only). */
+/**
+ * UIREVIEW-DAW-E3b M2: plain words for the service's fixed reason names (PLUGIN_SLOT_REASONS). The raw code never
+ * reaches the user text; an unknown reason gets a generic sentence.
+ */
+const REASON_TEXT: Record<string, string> = {
+  'load-failed': 'The plugin could not be loaded.',
+  'layout-refused': 'The plugin does not accept a stereo layout.',
+  'bad-region': 'The plugin host could not connect to the audio engine.',
+  'bad-args': 'The plugin host could not start.',
+  'launch-failed': 'The plugin host could not start.',
+  'timeout': 'The plugin did not answer in time.',
+  'crashed': 'The plugin crashed while starting.',
+  'hung': 'The plugin stopped responding.',
+  'stopped': 'The plugin host stopped.',
+  'restart limit': 'It crashed too often.',
+}
+export function slotReasonText(reason?: string): string {
+  return (reason !== undefined && Object.prototype.hasOwnProperty.call(REASON_TEXT, reason) ? REASON_TEXT[reason] : undefined) ?? 'The plugin host reported a problem.'
+}
+
+/**
+ * UIREVIEW-DAW-E3b M1: the Instrument picker's value text follows the RUNTIME state of the track's instrument slot
+ * (never the scan status): "Current: X" only while it runs; otherwise it says why it is silent. Never "Playing".
+ */
+export function instrumentPickerLabel(name: string | null, bypass: boolean, rt?: { state: string; forcedBypass: boolean }): string {
+  if (name === null) return 'Built-in synth (choose a plugin)'
+  if (bypass) return `${name} (bypassed)`
+  if (rt?.forcedBypass) return `${name} (not running)`
+  if (rt?.state === 'ready' || rt?.state === 'restarted') return `Current: ${name}`
+  if (rt?.state === 'pending' || rt?.state === 'starting') return `${name} (starting)`
+  return `${name} (not running)`
+}
+
+/** User text for a service refusal / state (fixed reason names only, shown in plain words). */
 export function slotStateText(name: string, state: string, reason?: string, trusted?: boolean, instrument = false): string | null {
   // DAW-E3b: a hosted instrument that does not run leaves its track silent (there is no input to pass through)
   const after = instrument ? 'The track is silent.' : 'Audio passes through.'
   switch (state) {
     case 'refused':
       if (reason === 'load-failed' && trusted === false) return `${name} cannot run in the plugin sandbox yet. Use "Scan as Trusted..." in Plugins only if you trust it.`
-      return `${name} could not start (${reason ?? 'unknown'}). ${after}`
+      return `${name} could not start. ${slotReasonText(reason)} ${after}`
     case 'crashed': return `${name} stopped responding and was bypassed.`
     case 'unavailable': return `${name} crashed repeatedly and is off for this session. ${after}`
     default: return null

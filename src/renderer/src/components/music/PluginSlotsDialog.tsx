@@ -5,7 +5,8 @@ import type { PluginDescription, PluginRow } from '../../../../shared/plugins/sc
 import { MAX_HOSTED_SLOTS } from '../../../../shared/plugins/pluginSlotProtocol'
 import { musicCommand } from '../../store/musicEdits'
 import { pluginService, useChainRuntime } from '../../store/plugins'
-import { Button, Dialog, Notice, Select, Slider } from '../../ui'
+import { instrumentPickerLabel } from '../../../../shared/plugins/slotPlan'
+import { Badge, Button, Dialog, Notice, Section, Select, Slider } from '../../ui'
 
 /**
  * DAW-E3a2: the hosted plugins of one track (or the master): insert a scanned effect, bypass, dry/wet, re-enable after a
@@ -53,15 +54,13 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
   }
   let hosted = 0
   let instruments = 0
-  // Portal: opened from a mixer strip, the dialog must not stay inside the mixer's stacking context (the arrangement
-  // playhead was drawn over it while playing).
-  return createPortal(
-    <Dialog title={`Plugins on ${name}`} onClose={onClose} size="M" actions={<Button onClick={onClose}>Close</Button>}>
-      <div className="mu-plugslots" data-testid="plugin-slots" role="group" aria-label={`Plugins on ${name}`}>
-        {!editable ? <Notice tone="warn">{read.status === 'corrupt' ? read.notice : ''}</Notice> : null}
-        {editable && read.slots.length === 0 ? <p className="mu-plugslots-empty">No plugins on this track yet.</p> : null}
-        <ul className="mu-plugslots-list">
-          {editable ? read.slots.map((r, i) => {
+  const slotRows = editable ? read.slots.map((r, i) => ({ r, i })) : []
+  const instSlotRows = instrumentTrack ? slotRows.filter(({ r }) => r.status === 'ok' && r.slot.plugin.category === 'instrument') : []
+  const effectSlotRows = instrumentTrack ? slotRows.filter(({ r }) => !(r.status === 'ok' && r.slot.plugin.category === 'instrument')) : slotRows
+  // UIREVIEW-DAW-E3b M1: the picker's value text follows the runtime state of the track's instrument slot
+  const currentLabel = instrumentPickerLabel(current?.status === 'ok' ? current.slot.plugin.name : null, current?.status === 'ok' && current.slot.bypass === true,
+    current?.status === 'ok' ? runtime.get(current.slot.id) : undefined)
+  const renderSlot = ({ r, i }: (typeof slotRows)[number]): React.JSX.Element => {
             if (r.status !== 'ok') return <li key={`bad${i}`} className="mu-plugslot" data-testid="plugin-slot"><span>{r.notice}</span></li>
             const s = r.slot
             const rt = runtime.get(s.id)
@@ -85,12 +84,16 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                     aria-label={crashed || idle ? `${s.plugin.name} on ${name}: ${tip}` : `${s.bypass ? 'Enable' : 'Bypass'} ${s.plugin.name} on ${name}`} title={tip}
                     data-testid="plugin-slot-bypass" onClick={() => change(s.id, { bypass: !s.bypass }, s.bypass ? 'Enable plugin' : 'Bypass plugin')}>●</Button>
                   <span className="mu-plugslot-name" title={`${s.plugin.name}${s.plugin.vendor ? ` (${s.plugin.vendor})` : ''}`}>{s.plugin.name}</span>
-                  {inst ? <span className="mu-plugslot-lat" data-testid="plugin-slot-kind">Instrument</span> : null}
+                  {inst ? <span data-testid="plugin-slot-kind"><Badge tone="accent">Instrument</Badge></span> : null}
                   {processing && rt && rt.latency > 0 ? <span className="mu-plugslot-lat" title="Added latency (samples)">{rt.latency} smp</span> : null}
                   <Button aria-label={`Remove ${s.plugin.name}`} data-testid="plugin-slot-remove" onClick={() => send(list.filter((x) => (x as PluginSlot)?.id !== s.id), `Remove ${s.plugin.name}`)}>Remove</Button>
                 </div>
                 {inst
-                  ? <Slider label="Level" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change instrument level')} />
+                  // UIREVIEW-DAW-E3b L1: not processing -> dimmed (still operable, the value is stored)
+                  ? <div data-testid="plugin-slot-level" data-processing={processing ? 'yes' : 'no'} title={processing ? undefined : 'The instrument is not running; the level applies when it runs.'}
+                      style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}>
+                      <Slider label="Level" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change instrument level')} />
+                    </div>
                   : <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change plugin dry/wet')} />}
                 {crashed ? (
                   <div className="mu-plugslot-crash" data-testid="plugin-slot-crashed">
@@ -103,29 +106,55 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                 {over ? <p className="mu-plugslot-note">{overText}</p> : rt?.message && !crashed ? <p className="mu-plugslot-note" role="status">{rt.message}</p> : null}
               </li>
             )
-          }) : null}
-        </ul>
+  }
+  const effectPicker = editable ? (
+    <Select
+      label="Add effect"
+      testId="plugin-slot-insert"
+      value=""
+      options={[{ value: '', label: rows.length ? 'Choose an effect' : 'No scanned effects (open Plugins to scan)' }, ...rows.map((r) => ({ value: r.key, label: `${r.name}${r.vendor ? ` - ${r.vendor}` : ''}` }))]}
+      disabled={rows.length === 0}
+      onChange={(v) => insert(v)}
+    />
+  ) : null
+  // Portal: opened from a mixer strip, the dialog must not stay inside the mixer's stacking context (the arrangement
+  // playhead was drawn over it while playing).
+  return createPortal(
+    <Dialog title={`Plugins on ${name}`} onClose={onClose} size="M" actions={<Button onClick={onClose}>Close</Button>}>
+      <div className="mu-plugslots" data-testid="plugin-slots" role="group" aria-label={`Plugins on ${name}`}>
+        {!editable ? <Notice tone="warn">{read.status === 'corrupt' ? read.notice : ''}</Notice> : null}
+        {editable && read.slots.length === 0 && !instrumentTrack ? <p className="mu-plugslots-empty">No plugins on this track yet.</p> : null}
         {editable && instrumentTrack ? (
-          <Select
-            label="Instrument"
-            testId="plugin-slot-instrument"
-            value=""
-            options={[{ value: '', label: instRows.length ? (current?.status === 'ok' ? `Playing: ${current.slot.plugin.name} (choose to replace)` : 'Built-in synth (choose a plugin)') : 'No scanned instruments (open Plugins to scan)' },
-              ...instRows.map((r) => ({ value: r.key, label: `${r.name}${r.vendor ? ` - ${r.vendor}` : ''}` }))]}
-            disabled={instRows.length === 0}
-            onChange={(v) => setInstrument(v)}
-          />
-        ) : null}
-        {editable ? (
-          <Select
-            label="Insert plugin..."
-            testId="plugin-slot-insert"
-            value=""
-            options={[{ value: '', label: rows.length ? 'Choose an effect' : 'No scanned effects (open Plugins to scan)' }, ...rows.map((r) => ({ value: r.key, label: `${r.name}${r.vendor ? ` - ${r.vendor}` : ''}` }))]}
-            disabled={rows.length === 0}
-            onChange={(v) => insert(v)}
-          />
-        ) : null}
+          // UIREVIEW-DAW-E3b M3: two labelled groups so the instrument picker (replaces in place) and the effect picker
+          // (adds a slot) are told apart
+          <>
+            <div data-testid="plugin-group-instrument">
+              <Section title="Instrument">
+                {instSlotRows.length ? <ul className="mu-plugslots-list">{instSlotRows.map(renderSlot)}</ul> : null}
+                <Select
+                  label="Instrument"
+                  testId="plugin-slot-instrument"
+                  value=""
+                  options={[{ value: '', label: current?.status === 'ok' || instRows.length ? currentLabel : 'No scanned instruments (open Plugins to scan)' },
+                    ...instRows.map((r) => ({ value: r.key, label: `${r.name}${r.vendor ? ` - ${r.vendor}` : ''}` }))]}
+                  disabled={instRows.length === 0}
+                  onChange={(v) => setInstrument(v)}
+                />
+              </Section>
+            </div>
+            <div data-testid="plugin-group-effects">
+              <Section title="Effects">
+                {effectSlotRows.length ? <ul className="mu-plugslots-list">{effectSlotRows.map(renderSlot)}</ul> : <p className="mu-plugslots-empty">No effects on this track yet.</p>}
+                {effectPicker}
+              </Section>
+            </div>
+          </>
+        ) : (
+          <>
+            <ul className="mu-plugslots-list">{effectSlotRows.map(renderSlot)}</ul>
+            {effectPicker}
+          </>
+        )}
         {why ? <p className="mu-plugslot-note" role="status">{why}</p> : null}
       </div>
     </Dialog>,

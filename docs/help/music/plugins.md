@@ -41,7 +41,7 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 ## Effects on a track
 
 1. In the mixer, click a track's **insert chips** (the list under the track name). **Plugins on <track>** opens. Ctrl K **Insert plugin...** opens it for the selected track, or for the first audio or instrument track when none is selected (with the mixer shown).
-2. Choose a scanned effect under **Insert plugin...**. It runs while the song plays; the slot shows the added delay in samples.
+2. Choose a scanned effect under **Add effect** (on an instrument track it is in the **Effects** group, below the **Instrument** group). It runs while the song plays; the slot shows the added delay in samples.
 3. On each plug-in: the round button is green with a tick while the plug-in is working; click it to **bypass** the plug-in (the button turns grey and the chip in the mixer is crossed out). **Dry/wet** mixes the original sound back in, **Remove** takes it off. Each change is one undo step.
 
 ![Plugins on Audio 1: a test effect bypassed after a crash, with Re-enable](images/plugins-slot-crash.png)
@@ -55,8 +55,11 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 ## Instruments on a track
 
 1. On an **instrument track**, open **Plugins on <track>** from the mixer chips (as above).
-2. Choose a scanned instrument under **Instrument**. It plays the track's notes instead of the built-in synth, while the song plays and in exports. Choosing another instrument replaces it (one undo step); **Remove** goes back to the built-in synth.
-3. The slot is marked **Instrument**. **Level** sets its volume; the round button bypasses it (the track is then silent).
+2. In the **Instrument** group, choose a scanned instrument in the **Instrument** list. It plays the track's notes instead of the built-in synth, while the song plays and in exports. Choosing another instrument replaces it (one undo step); **Remove** goes back to the built-in synth. The list shows **Current: <name>** while the instrument runs, and **<name> (not running)**, **(starting)** or **(bypassed)** otherwise.
+3. The slot is marked with an **Instrument** badge. **Level** sets its volume; the round button bypasses it (the track is then silent).
+
+- **Level vs Dry/wet:** an effect slot has **Dry/wet**, which mixes the track's original sound back in. An instrument has no original sound to mix in (it makes the sound), so its slot has **Level**, a plain volume for the instrument. While the instrument is not running, the Level slider is dimmed: you can still change it, and the value is used once the instrument runs.
+- **If the instrument cannot start**, the slot says so in plain words (for example "could not start. The plugin host could not start. The track is silent.") and the round button is grey.
 
 - **If the instrument crashes or stops answering**, the track goes silent (other tracks keep playing): it is restarted but stays bypassed ("Bypassed after a crash") until you press **Re-enable**, and a notice names it and the track. Notes held at the moment of the crash are released.
 - **Export:** the instrument plays the notes again, block by block, exactly on time. A bypassed instrument is left out (the track is silent in the file) and the export report says so. If it stops answering during an export, the export fails with its name and nothing is saved.
