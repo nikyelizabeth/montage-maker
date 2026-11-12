@@ -47,13 +47,10 @@ test('sandboxed scanner: crash, hang and non-plugin files are quarantined, the p
   copyFileSync(path.join(stubs, 'StubCRASH.vst3'), path.join(bundle, 'Contents', 'x86_64-win', 'Crash Bundle.vst3'))
   const b = await runSandboxedScan(sb, bundle, { timeoutMs: 10000 })
   console.log('bundle', JSON.stringify(b))
-  assert.ok(b.kind === 'sandbox-refused' || (b.kind === 'crash' && b.detail === 'exit code 0xC0000005'), JSON.stringify(b))
-  if (reasons['Crashes On Scan.vst3'][1] === 'This plugin could not be read inside the plugin sandbox.') {
-    console.log('KNOWN-LIMIT plugin module load refused inside the LPAC (3530b): crash/hang stubs never ran')
-  } else {
-    assert.deepEqual(reasons['Crashes On Scan.vst3'], ['quarantined', 'The scanner crashed while reading this plugin.', 'exit code 0xC0000005'])
-    assert.deepEqual(reasons['Hangs On Scan.vst3'].slice(0, 2), ['quarantined', 'Reading this plugin took too long.'])
-  }
+  // DAW-E3c2: the scanner child has registryRead (threat model 5.3), so the stubs load and run inside the LPAC.
+  assert.deepEqual(b, { kind: 'crash', detail: 'exit code 0xC0000005' }, JSON.stringify(b))
+  assert.deepEqual(reasons['Crashes On Scan.vst3'], ['quarantined', 'The scanner crashed while reading this plugin.', 'exit code 0xC0000005'])
+  assert.deepEqual(reasons['Hangs On Scan.vst3'].slice(0, 2), ['quarantined', 'Reading this plugin took too long.'])
   await new Promise((r) => setTimeout(r, 500))
   const left = readdirSync(sb.stagingRoot).filter((n) => n !== 'containers.json')
   assert.deepEqual(left, [], 'no stage folder left after the pass')
@@ -79,8 +76,8 @@ test('sandboxed scanner: a plugin cannot read a secret file in the user profile 
     assert.deepEqual(control, { kind: 'crash', detail: 'exit code 6210279' }, 'control: the stub reads the secret (0x5EC2E7) without the sandbox')
     const boxed = await runSandboxedScan(sb, p, { timeoutMs: 20000 })
     console.log('sandboxed', JSON.stringify(boxed))
-    if (boxed.kind === 'sandbox-refused') console.log('KNOWN-LIMIT plugin module load refused inside the LPAC (3530b): the stub never ran, so it read nothing')
-    else assert.deepEqual(boxed, { kind: 'crash', detail: 'exit code 23294' }, 'sandboxed: CreateFile on the secret is access denied (0x5AFE)')
+    // The stub runs (registryRead lets it load) and its CreateFile on the secret is access denied (0x5AFE).
+    assert.deepEqual(boxed, { kind: 'crash', detail: 'exit code 23294' }, 'sandboxed: CreateFile on the secret is access denied (0x5AFE)')
     assert.notDeepEqual(boxed, control)
   } finally {
     rmSync(secret, { force: true })

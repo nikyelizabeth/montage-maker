@@ -225,6 +225,9 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
     if (!trusted) r.containerName = container;
     r.internetClient = false;
     r.lessPrivileged = true;
+    // DAW-E3c2 (threat model 5.3): a plugin DLL with an embedded manifest makes the loader read HKLM SideBySide; an LPAC
+    // needs registryRead for that (same allow-listed capability as the plugin host). Sandboxed mode only; never Trusted.
+    if (!trusted) r.lpacCapabilities = { L"registryRead" };
     r.allowChildProcesses = false;  // trusted: the job keeps ActiveProcessLimit = 1
     r.memoryLimitMb = 1024;
     r.inherit = {wr};

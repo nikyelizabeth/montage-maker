@@ -134,6 +134,13 @@ export interface LaunchPolicy {
    * dynamic WFP loopback block in that mode and reports `loopbackBlocked` (RH-2c; needs admin, see NETWORK_ALLOW_WARNING).
    */
   lessPrivileged: boolean
+  /**
+   * Named capabilities added to an LPAC token (DAW-E3c/E3c2, threat model 5.3): a plugin DLL with an embedded manifest
+   * makes the loader read HKLM SideBySide, which an LPAC cannot without `registryRead`. Only sandboxed LPAC vst3
+   * subjects get it (plugin host and scanner child); never Trusted, never the plain-AppContainer network mode. The native
+   * allow-list in Sandbox.h (registryRead only, LPAC only) remains the enforcement.
+   */
+  lpacCapabilities: Array<'registryRead'>
   grantRoots: string[]
   denyRoots: string[]
   memoryLimitMb: number
@@ -169,6 +176,7 @@ export function launchPolicy(s: SandboxSubject, ctx: LoadContext): LaunchPolicy 
     containerName: sandboxed ? containerNameFor(s.id, s.binaryHash) : null,
     capabilities: sandboxed && net ? ['internetClient'] : [],
     lessPrivileged: sandboxed && !net,
+    lpacCapabilities: sandboxed && !net && s.kind === 'vst3' ? ['registryRead'] : [],
     grantRoots,
     denyRoots,
     memoryLimitMb: clampMemory(s.memoryLimitMb),

@@ -20,10 +20,19 @@ extern "C" __declspec(dllexport) void* GetPluginFactory() {
 #elif defined(MM_STUB_SECRET)
     wchar_t dir[MAX_PATH] = {};
     DWORD n = GetEnvironmentVariableW(L"TEMP", dir, MAX_PATH);
-    if (n == 0 || n >= MAX_PATH - 32) TerminateProcess(GetCurrentProcess(), 0x404);
+    if (n == 0 || n >= MAX_PATH - 64) TerminateProcess(GetCurrentProcess(), 0x404);
     lstrcatW(dir, L"\\mm-scan-secret.txt");
     HANDLE h = CreateFileW(dir, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     DWORD e = GetLastError();
+    // DAW-E3c2: inside an AppContainer TEMP points at the container's own AC\Temp, so the secret is "not found" there.
+    // Then try the user's real Temp (USERPROFILE is not redirected): that is the read the sandbox must refuse.
+    if (h == INVALID_HANDLE_VALUE && (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND)) {
+        n = GetEnvironmentVariableW(L"USERPROFILE", dir, MAX_PATH);
+        if (n == 0 || n >= MAX_PATH - 64) TerminateProcess(GetCurrentProcess(), 0x404);
+        lstrcatW(dir, L"\\AppData\\Local\\Temp\\mm-scan-secret.txt");
+        h = CreateFileW(dir, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        e = GetLastError();
+    }
     char buf[16];
     DWORD got = 0;
     if (h != INVALID_HANDLE_VALUE && ReadFile(h, buf, sizeof buf, &got, nullptr) && got > 0) TerminateProcess(GetCurrentProcess(), 0x5EC2E7);

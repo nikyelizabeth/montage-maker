@@ -85,6 +85,26 @@ test('network allow: per plugin, bound to the binary, revocable, never in protec
   assert.deepEqual(t.launch.capabilities, [])
 })
 
+test('LPAC named capability registryRead: sandboxed offline vst3 only (DAW-E3c2, threat model 5.3)', () => {
+  const d = loadDecision(plug(), ctx())
+  assert.ok(d.load)
+  assert.deepEqual(d.launch.lpacCapabilities, ['registryRead'], 'sandboxed vst3 runs LPAC + registryRead')
+  assert.equal(d.launch.lessPrivileged, true)
+  const p = loadDecision(allowNetwork(plug(), NETWORK_ALLOW_WARNING), ctx({ protectedProject: true, projectPolicy: 'sandboxed-only' }))
+  assert.ok(p.load)
+  assert.deepEqual(p.launch.lpacCapabilities, ['registryRead'], 'protected project: offline LPAC keeps registryRead')
+  const net = loadDecision(allowNetwork(plug(), NETWORK_ALLOW_WARNING), ctx())
+  assert.ok(net.load)
+  assert.deepEqual(net.launch.lpacCapabilities, [], 'plain AppContainer network mode: no LPAC named capability')
+  const t = loadDecision(elevateToTrusted(plug(), TRUSTED_WARNING), ctx())
+  assert.ok(t.load)
+  assert.deepEqual(t.launch.lpacCapabilities, [], 'Trusted: no container, no capability')
+  for (const kind of ['ofx', 'extension', 'browser-source'] as const) {
+    const o = launchPolicy(newSubject({ id: `${kind}:x`, kind, name: 'X', binaryHash: 'h' }), ctx())
+    assert.deepEqual(o.lpacCapabilities, [], `${kind}: no capability until measured for that kind`)
+  }
+})
+
 test('stale containers: an update makes the old hash name stale, an uninstall makes its name stale', () => {
   const a = plug()
   const b = newSubject({ id: 'vst3:acme.delay', kind: 'vst3', name: 'Delay', binaryHash: 'd1' })
