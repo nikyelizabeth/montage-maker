@@ -16,4 +16,4 @@ Result: partial
 - Secret `RELEASES_REPO_TOKEN` (fine-grained, contents:write on the releases repo only) must be added by the owner; not created or stored by me.
 
 ## Follow-ups
-Task stays `Status: ready`; STATE in CODEX-TASK.md lists the next action.
+Remainder written to `planning/queue/3553b-PQ5-linux-ffmpeg-build-and-first-run.md` (Linux ffmpeg self-build script + test, then Linux/WSL checkpoints). Task closed as partial (cp3a, cp3b done).
