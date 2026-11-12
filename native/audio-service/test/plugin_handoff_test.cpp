@@ -282,8 +282,88 @@ static void testLayoutValidation()
     hostView.lay.generation = 6; CHECK (! hostView.matches(), "wrong generation refused by the host");
 }
 
+// DAW-E4a state mailbox, synchronous: post() runs the host's serve() at once (plain heap memory, no OS).
+struct StateRig
+{
+    std::vector<uint8_t> mem = std::vector<uint8_t> (stateMailboxBytes() + 64);
+    uint8_t* base;
+    StateServer server;
+    StateClient client;
+    std::vector<uint8_t> pluginState;   // what the "plugin" holds
+    int mode = 0;                       // 0 honest, 1 wrong seq, 2 repBytes over window, 3 total over cap, 4 no reply (timeout), 5 unknown status
+    bool replied = false;
+    StateRig() : base (reinterpret_cast<uint8_t*> ((reinterpret_cast<uintptr_t> (mem.data()) + 63) & ~(uintptr_t) 63)), server (base, 9)
+    {
+        stateMailboxInit (base, 9);
+        client.attach (base, &post, &wait, this);
+    }
+    static void post (void* p)
+    {
+        auto* r = static_cast<StateRig*> (p);
+        r->replied = false;
+        if (r->mode == 4) return;
+        r->replied = r->server.serve (
+            [r] (std::vector<uint8_t>& out) { out = r->pluginState; return (uint32_t) kStOk; },
+            [r] (const uint8_t* d, size_t n) { if (n < 4 || std::memcmp (d, "STAT", 4) != 0) return false; r->pluginState.assign (d, d + n); return true; });
+        auto* h = reinterpret_cast<StateHeader*> (r->base);
+        if (r->mode == 1) h->repSeq.store (h->repSeq.load() + 1);
+        if (r->mode == 2) h->repBytes = kStateWindow + 1;
+        if (r->mode == 3 && h->op == kOpGetBegin) h->repTotal = kStateCap + 1;
+        if (r->mode == 5) h->status = 9;
+    }
+    static int wait (void* p, uint32_t) { return static_cast<StateRig*> (p)->replied ? 0 : 1; }
+};
+
+static void testStateMailbox()
+{
+    std::printf ("state mailbox: chunked set/get round trip (3.5 MiB), refusals, hostile host replies are faults\n");
+    {
+        StateRig r;
+        std::vector<uint8_t> s (3u * 1024u * 1024u + 512u * 1024u);
+        for (size_t i = 0; i < s.size(); ++i) s[i] = (uint8_t) (i * 131u + 7u);
+        std::memcpy (s.data(), "STAT", 4);
+        CHECK (r.client.set (s.data(), (uint32_t) s.size()) == StateResult::Ok, "multi-chunk set accepted");
+        CHECK (r.pluginState == s, "plugin received the exact bytes");
+        std::vector<uint8_t> got;
+        CHECK (r.client.get ([&] (uint32_t n) { got.resize (n); return got.data(); }) == StateResult::Ok && got == s, "multi-chunk get byte-identical");
+        const uint8_t junk[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+        CHECK (r.client.set (junk, 8) == StateResult::Refused, "unreadable state refused by the host");
+        CHECK (r.pluginState == s, "refused state not applied");
+        CHECK (r.client.set (junk, kStateCap + 1) == StateResult::TooLarge, "over the cap refused before sending");
+        CHECK (! r.client.isClosed(), "refusals keep the channel open");
+        r.pluginState.assign (0, 0);
+        CHECK (r.client.get ([&] (uint32_t n) { got.resize (n); return got.data(); }) == StateResult::Ok && got.empty(), "empty state");
+        // host side: a set larger than the cap is refused (as TooLarge) before it allocates
+        auto* h = reinterpret_cast<StateHeader*> (r.base);
+        h->op = kOpSetBegin; h->reqTotal = kStateCap + 1; h->reqSeq.store (h->reqSeq.load() + 1);
+        StateRig::post (&r); // re-serve the raw request
+        CHECK (h->status == kStTooLarge || h->status == kStRefused, "host refuses a total over the cap");
+    }
+    for (int mode : { 1, 2, 3, 5 })
+    {
+        StateRig r; r.pluginState.assign (100, 1); r.mode = mode;
+        std::vector<uint8_t> got;
+        const StateResult res = r.client.get ([&] (uint32_t n) { got.resize (n); return got.data(); });
+        std::printf ("  hostile mode %d: %s\n", mode, stateResultName (res));
+        CHECK (res == StateResult::Fault && r.client.isClosed() && r.client.faults == 1, "hostile reply = protocol fault, channel closed");
+    }
+    {
+        StateRig r; r.mode = 4;
+        const uint8_t s[4] = { 'S', 'T', 'A', 'T' };
+        CHECK (r.client.set (s, 4) == StateResult::Timeout && r.client.isClosed(), "no reply = timeout, channel closed");
+        r.mode = 0;
+        CHECK (r.client.set (s, 4) == StateResult::Closed, "closed channel refuses later requests (no stale reply confusion)");
+    }
+    {
+        StateRig r; reinterpret_cast<StateHeader*> (r.base)->generation = 8; // a mailbox of another generation
+        const uint8_t s[4] = { 'S', 'T', 'A', 'T' };
+        CHECK (r.client.set (s, 4) == StateResult::Timeout, "host ignores a mailbox of another generation (no reply)");
+    }
+}
+
 int main()
 {
+    testStateMailbox();
     testLayoutValidation();
     testStubGainRealtime();
     testLateBlockBypass();

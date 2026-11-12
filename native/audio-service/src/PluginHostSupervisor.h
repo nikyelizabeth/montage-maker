@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -156,13 +157,26 @@ public:
         r->view.initialise();
         r->event = CreateEventW (&sa, FALSE, FALSE, nullptr);
         if (! r->event) return fail (HostState::LaunchFailed, mmsb::lastErr (L"CreateEvent"));
+        // DAW-E4a: the state mailbox (design section 10) lives and dies with this region (same generation).
+        const size_t mb = stateMailboxBytes();
+        r->stateMap = CreateFileMappingW (INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0, (DWORD) mb, nullptr);
+        if (! r->stateMap) return fail (HostState::LaunchFailed, mmsb::lastErr (L"CreateFileMapping state"));
+        r->stateBase = static_cast<uint8_t*> (MapViewOfFile (r->stateMap, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, mb));
+        if (! r->stateBase) return fail (HostState::LaunchFailed, mmsb::lastErr (L"MapViewOfFile state"));
+        stateMailboxInit (r->stateBase, r->view.lay.generation);
+        r->stateReq = CreateEventW (&sa, FALSE, FALSE, nullptr);
+        r->stateRep = CreateEventW (&sa, FALSE, FALSE, nullptr);
+        if (! r->stateReq || ! r->stateRep) return fail (HostState::LaunchFailed, mmsb::lastErr (L"CreateEvent state"));
 
-        wchar_t hm[24], he[24];
+        wchar_t hm[24], he[24], hs[24], hq[24], hr[24];
         std::swprintf (hm, 24, L"%llx", (unsigned long long) (uintptr_t) r->map);
         std::swprintf (he, 24, L"%llx", (unsigned long long) (uintptr_t) r->event);
+        std::swprintf (hs, 24, L"%llx", (unsigned long long) (uintptr_t) r->stateMap);
+        std::swprintf (hq, 24, L"%llx", (unsigned long long) (uintptr_t) r->stateReq);
+        std::swprintf (hr, 24, L"%llx", (unsigned long long) (uintptr_t) r->stateRep);
         mmsb::LaunchRequest q;
         q.exePath = launchSpec.hostExe;
-        q.commandLine = L"\"" + launchSpec.hostExe + L"\" " + hm + L" " + he + L" " + std::to_wstring (r->view.lay.generation) + L" "
+        q.commandLine = L"\"" + launchSpec.hostExe + L"\" " + hm + L" " + he + L" " + hs + L" " + hq + L" " + hr + L" " + std::to_wstring (r->view.lay.generation) + L" "
             + std::to_wstring (cfg.channels) + L" " + std::to_wstring (cfg.blockFrames) + L" " + std::to_wstring (cfg.slots) + L" "
             + std::to_wstring (cfg.maxMidi) + L" " + std::to_wstring (cfg.rate) + L" " + (cfg.instrument ? L"i" : L"e") + L" "
             + launchSpec.uid + L" \"" + launchSpec.pluginPath + L"\"";
@@ -176,7 +190,7 @@ public:
         // read on HKLM SideBySide, which an LPAC lacks (load fails with error 5). registryRead = registry read only
         // (threat model 5.3). A refused launch is reported (LaunchFailed); never retried without it or unsandboxed.
         if (launchSpec.sandboxed) q.lpacCapabilities = { L"registryRead" };
-        q.inherit = { r->map, r->event };
+        q.inherit = { r->map, r->event, r->stateMap, r->stateReq, r->stateRep };
         std::wstring err;
         if (! mmsb::launch (q, proc, err)) return fail (HostState::LaunchFailed, err);
 
@@ -198,6 +212,21 @@ public:
             stopProcess();
             const HostState s = st >= 2 && st <= 5 ? (HostState) st : HostState::Crashed;
             return fail (s, L"host exit " + std::to_wstring (code) + L" detail " + std::to_wstring (r->view.header()->detail.load() & 0xFFFF) + L" win32 " + std::to_wstring (r->view.header()->detail.load() >> 16));
+        }
+        // DAW-E4a (review): the state mailbox opens with the new host, and `onReady` (the runner: apply the pending or last
+        // good state) runs BEFORE the audio client attaches, on the first start and on a restart inside poll() alike, so
+        // the plugin never processes audible blocks with default settings when a state exists.
+        stateRegion = r.get();
+        state = HostState::Ready;
+        stateClient.attach (r->stateBase, &postReq, &waitRep, this);
+        if (onReady) onReady (*this);
+        if (WaitForSingleObject (proc.process, 0) == WAIT_OBJECT_0 || stateClient.faults != stateFaultsSeen)
+        {
+            // a protocol fault killed the host during the state apply (or it died): treat as a failed start
+            stateFaultsSeen = stateClient.faults;
+            stateClient.detach(); stateRegion = nullptr;
+            stopProcess();
+            return fail (HostState::Crashed, L"host died or broke the state protocol during the state restore");
         }
         // Publish: the audio thread switches to the new region on its next block; the old one is retired, not freed.
         client.attach (&r->view, &postEvent, r->event);
@@ -239,6 +268,28 @@ public:
         }
     }
 
+    // ---- DAW-E4a: plugin state over the mailbox (owning thread only, never the audio thread) ----
+    // Called inside start() after the host is ready and before the audio client attaches (also for a restart in poll()).
+    std::function<void (HostedSlot&)> onReady;
+
+    // A protocol fault kills the host (the poll() crash path takes over: forced bypass, restart).
+    StateResult setState (const uint8_t* data, uint32_t n)
+    {
+        if (state != HostState::Ready || ! proc.process) return StateResult::Dead;
+        const StateResult r = stateClient.set (data, n);
+        if (r == StateResult::Fault) kill();
+        return r;
+    }
+    template <typename Alloc>
+    StateResult getState (Alloc&& alloc)
+    {
+        if (state != HostState::Ready || ! proc.process) return StateResult::Dead;
+        const StateResult r = stateClient.get (std::forward<Alloc> (alloc));
+        if (r == StateResult::Fault) kill();
+        return r;
+    }
+    bool stateChannelOpen() const { return ! stateClient.isClosed(); }
+
     // Kills the host (profile lock, project close, test crash injection). The client falls back to the dry line.
     void kill() { if (proc.process) TerminateProcess (proc.process, 0xDEAD); }
 
@@ -260,6 +311,8 @@ private:
     struct Region
     {
         HANDLE map = nullptr, event = nullptr;
+        HANDLE stateMap = nullptr, stateReq = nullptr, stateRep = nullptr; // DAW-E4a state mailbox
+        uint8_t* stateBase = nullptr;
         RegionView view;
         uint64_t retiredAtBlock = 0;
         ~Region()
@@ -267,8 +320,28 @@ private:
             if (view.base) UnmapViewOfFile (view.base);
             if (map) CloseHandle (map);
             if (event) CloseHandle (event);
+            if (stateBase) { SecureZeroMemory (stateBase, stateMailboxBytes()); UnmapViewOfFile (stateBase); } // plaintext state of protected projects
+            if (stateMap) CloseHandle (stateMap);
+            if (stateReq) CloseHandle (stateReq);
+            if (stateRep) CloseHandle (stateRep);
         }
     };
+    StateClient stateClient;
+    Region* stateRegion = nullptr;
+    uint32_t stateFaultsSeen = 0;
+
+    // StateClient callbacks: signal req; wait for rep, the host's death or abort().
+    static void postReq (void* self) { auto* s = static_cast<HostedSlot*> (self); if (s->stateRegion) SetEvent (s->stateRegion->stateReq); }
+    static int waitRep (void* self, uint32_t ms)
+    {
+        auto* s = static_cast<HostedSlot*> (self);
+        if (! s->stateRegion || ! s->proc.process) return 2;
+        HANDLE hs[3] = { s->stateRegion->stateRep, s->proc.process, s->abortEv };
+        const DWORD w = WaitForMultipleObjects (s->abortEv ? 3 : 2, hs, FALSE, ms);
+        if (w == WAIT_OBJECT_0) return 0;
+        if (w == WAIT_TIMEOUT) return 1;
+        return w == WAIT_OBJECT_0 + 1 ? 2 : 3;
+    }
     std::unique_ptr<Region> cur;
     std::vector<std::unique_ptr<Region>> retired;
     mmsb::Launched proc;
@@ -285,6 +358,7 @@ private:
 
     void stopProcess()
     {
+        stateClient.detach(); stateRegion = nullptr; stateFaultsSeen = stateClient.faults;
         if (proc.process)
         {
             TerminateProcess (proc.process, 0xDEAD);

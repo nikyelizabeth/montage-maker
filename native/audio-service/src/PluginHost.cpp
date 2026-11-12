@@ -4,7 +4,9 @@
 // quarantined), negotiates the main bus layout, then processes blocks with HandoffServer until the service kills it.
 //
 // Command line (all values decimal except handles, which are hex handle values in this process's handle table):
-//   mm-plugin-host.exe <region> <event> <generation> <channels> <blockFrames> <slots> <maxMidi> <rate> <kind> <uid> "<plugin path>"
+//   mm-plugin-host.exe <region> <event> <stateMailbox> <stateReq> <stateRep> <generation> <channels> <blockFrames> <slots>
+//                      <maxMidi> <rate> <kind> <uid> "<plugin path>"
+// DAW-E4a: the state mailbox + its two events carry get/set state requests (design section 10); served on the main thread.
 //   kind: e = effect, i = instrument. uid: the scan record's id (8 hex - 8 hex) or "-" for the first class in the file.
 // Status goes back through the region header (`hostReady`): 1 ready, 2 load failed, 3 bus layout refused, 4 region does
 // not match, 5 bad arguments. No pipes, no stdout: the plugin's own output goes to NUL. No key material, no other paths.
@@ -21,6 +23,8 @@
 #include <cstdio>
 #include <cwchar>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
@@ -76,6 +80,9 @@ bool applyLayout(juce::AudioPluginInstance& p, uint32_t ch, bool instrument) {
 
 }  // namespace
 
+static void processLoop(mmph::HandoffServer& server, mmph::Header* header, HANDLE wake, bool instrument, juce::MidiBuffer& midi,
+                        juce::AudioBuffer<float>& scratch, int pluginChannels, juce::AudioPluginInstance& pluginRef);
+
 int main() {
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
@@ -85,14 +92,16 @@ int main() {
 
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    if (!argv || argc != 12) return 64;
-    uint64_t hRegion = 0, hEvent = 0, gen = 0, ch = 0, frames = 0, slots = 0, maxMidi = 0, rate = 0;
-    const bool parsed = parseU64(argv[1], 16, hRegion) && parseU64(argv[2], 16, hEvent) && parseU64(argv[3], 10, gen)
-        && parseU64(argv[4], 10, ch) && parseU64(argv[5], 10, frames) && parseU64(argv[6], 10, slots)
-        && parseU64(argv[7], 10, maxMidi) && parseU64(argv[8], 10, rate);
-    const std::wstring kind = argv[9], uid = argv[10], path = argv[11];
+    if (!argv || argc != 15) return 64;
+    uint64_t hRegion = 0, hEvent = 0, hState = 0, hReq = 0, hRep = 0, gen = 0, ch = 0, frames = 0, slots = 0, maxMidi = 0, rate = 0;
+    const bool parsed = parseU64(argv[1], 16, hRegion) && parseU64(argv[2], 16, hEvent) && parseU64(argv[3], 16, hState)
+        && parseU64(argv[4], 16, hReq) && parseU64(argv[5], 16, hRep) && parseU64(argv[6], 10, gen)
+        && parseU64(argv[7], 10, ch) && parseU64(argv[8], 10, frames) && parseU64(argv[9], 10, slots)
+        && parseU64(argv[10], 10, maxMidi) && parseU64(argv[11], 10, rate);
+    const std::wstring kind = argv[12], uid = argv[13], path = argv[14];
     LocalFree(argv);
     if (!parsed || gen == 0 || gen > 0xFFFFFF || rate < 8000 || rate > 192000) return 64;
+    if (hState == 0 || hReq == 0 || hRep == 0 || hState > 0xFFFFFFFFull || hReq > 0xFFFFFFFFull || hRep > 0xFFFFFFFFull) return 64;
     if (kind != L"e" && kind != L"i") return 64;
     if (uid.size() > 64) return 64;
     // Absolute drive path ending in .vst3 only (main validated it against the scan cache; this is a second, cheap check).
@@ -108,6 +117,14 @@ int main() {
     if (!view.base) return 65;
     auto* header = view.header();
     if (!view.matches()) { header->hostReady.store(kBadRegion); return 66; }
+    // DAW-E4a state mailbox (design section 10): fixed size, the service wrote the header before we started.
+    auto* stateBase = static_cast<uint8_t*>(MapViewOfFile((HANDLE)(uintptr_t)hState, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, mmph::stateMailboxBytes()));
+    if (!stateBase) { header->hostReady.store(kBadRegion); return 66; }
+    {
+        const auto* sh = reinterpret_cast<const mmph::StateHeader*>(stateBase);
+        if (sh->magic != mmph::kStateMagic || sh->version != mmph::kStateVersion || sh->generation != (uint32_t)gen || sh->window != mmph::kStateWindow) { header->hostReady.store(kBadRegion); return 66; }
+    }
+    HANDLE stateReq = (HANDLE)(uintptr_t)hReq, stateRep = (HANDLE)(uintptr_t)hRep;
 
     const bool instrument = kind == L"i";
     std::unique_ptr<juce::AudioPluginInstance> plugin;
@@ -152,9 +169,46 @@ int main() {
     const int pluginChannels = juce::jmax(plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels());
     juce::AudioBuffer<float> scratch(juce::jmax(pluginChannels, (int)ch), (int)frames);
     mmph::HandoffServer server(view);
+    mmph::StateServer stateServer(stateBase, (uint32_t)gen);
+
+    // DAW-E4a: processing runs on a worker thread (same priority this thread had); this main thread is JUCE's message
+    // thread, where VST3 requires get/set state (JUCE takes a MessageManagerLock otherwise, which would deadlock here). State
+    // calls therefore run concurrently with processBlock, the normal VST3 contract. The heartbeat stays on the worker, so
+    // a hang in processBlock is still detected; a plugin stuck in a state call is handled by the service's timeout.
+    const int priority = GetThreadPriority(GetCurrentThread());
+    std::thread worker([&] {
+        SetThreadPriority(GetCurrentThread(), priority);
+        processLoop(server, header, wake, instrument, midi, scratch, pluginChannels, *plugin);
+    });
     header->hostReady.store(kReady);
 
-    // Processing loop on this (main) thread. The service never waits on it; it kills the process to stop it.
+    // Control loop: state requests, and Win32/JUCE messages the plugin posts (callAsync, AsyncUpdater) are dispatched here.
+    for (;;) {
+        MsgWaitForMultipleObjects(1, &stateReq, FALSE, 20, QS_ALLINPUT);
+        if (stateServer.serve(
+                [&](std::vector<uint8_t>& out) {
+                    juce::MemoryBlock mb;
+                    plugin->getStateInformation(mb);
+                    if (mb.getSize() > mmph::kStateCap) return (uint32_t)mmph::kStTooLarge; // reported, never truncated
+                    out.assign(static_cast<const uint8_t*>(mb.getData()), static_cast<const uint8_t*>(mb.getData()) + mb.getSize());
+                    return (uint32_t)mmph::kStOk;
+                },
+                [&](const uint8_t* data, size_t n) {
+                    // Not a VST3 host state (JUCE's wrapper format): refused without calling the plugin.
+                    if (n == 0 || n > (size_t)mmph::kStateCap || juce::AudioProcessor::getXmlFromBinary(data, (int)n) == nullptr) return false;
+                    plugin->setStateInformation(data, (int)n);
+                    return true;
+                }))
+            SetEvent(stateRep);
+        MSG m;
+        for (int i = 0; i < 64 && PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE); ++i) { TranslateMessage(&m); DispatchMessageW(&m); }
+    }
+}
+
+// Block processing (worker thread). The service never waits on it; it kills the process to stop it.
+static void processLoop(mmph::HandoffServer& server, mmph::Header* header, HANDLE wake, bool instrument, juce::MidiBuffer& midi,
+                        juce::AudioBuffer<float>& scratch, int pluginChannels, juce::AudioPluginInstance& pluginRef) {
+    auto* plugin = &pluginRef;
     for (;;) {
         WaitForSingleObject(wake, 50);
         header->heartbeat.fetch_add(1, std::memory_order_relaxed);

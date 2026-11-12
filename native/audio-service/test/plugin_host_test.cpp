@@ -117,6 +117,115 @@ static void testLockstep (const std::wstring& stub)
     slot.stop();
 }
 
+// ---- DAW-E4a: plugin state through the mailbox --------------------------------------------------------------------------
+// JUCE's MemoryBlock base64 ("<size>.<chars>", 6 bits per char, little-endian bit order) as used by the host's VST3 state
+// XML (<IComponent>...). Test-only, to patch the stub's "MMGAIN=0.5000" without changing any length.
+static const char kJ64[] = ".ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+";
+static bool j64Decode (const std::string& s, std::vector<uint8_t>& out)
+{
+    const size_t dot = s.find ('.');
+    if (dot == std::string::npos) return false;
+    const size_t n = (size_t) std::atoll (s.substr (0, dot).c_str());
+    out.assign (n, 0);
+    size_t bit = 0;
+    for (size_t i = dot + 1; i < s.size() && bit < n * 8; ++i, bit += 6)
+    {
+        const char* p = std::strchr (kJ64, s[i]);
+        if (! p || ! *p) return false;
+        const uint32_t v = (uint32_t) (p - kJ64);
+        for (int b = 0; b < 6 && bit + b < n * 8; ++b) if (v & (1u << b)) out[(bit + b) >> 3] |= (uint8_t) (1u << ((bit + b) & 7));
+    }
+    return true;
+}
+static std::string j64Encode (const std::vector<uint8_t>& d)
+{
+    std::string s = std::to_string (d.size()) + ".";
+    const size_t chars = (d.size() * 8 + 5) / 6;
+    for (size_t i = 0; i < chars; ++i)
+    {
+        uint32_t v = 0;
+        for (int b = 0; b < 6; ++b) { const size_t bit = i * 6 + b; if (bit < d.size() * 8 && (d[bit >> 3] >> (bit & 7)) & 1) v |= 1u << b; }
+        s += kJ64[v];
+    }
+    return s;
+}
+// Returns a copy of the host state `a` with the stub's gain text replaced (same length), or empty on failure.
+static std::vector<uint8_t> patchGain (const std::vector<uint8_t>& a, const char* gain6)
+{
+    const std::string text (a.begin(), a.end());
+    const size_t open = text.find ("<IComponent>"), close = text.find ("</IComponent>");
+    if (open == std::string::npos || close == std::string::npos) return {};
+    const size_t from = open + 12;
+    std::vector<uint8_t> comp;
+    if (! j64Decode (text.substr (from, close - from), comp)) return {};
+    const std::string cs (comp.begin(), comp.end());
+    const size_t at = cs.find ("MMGAIN=");
+    if (at == std::string::npos) return {};
+    std::memcpy (comp.data() + at + 7, gain6, 6);
+    const std::string enc = j64Encode (comp);
+    if (enc.size() != close - from) return {};
+    std::vector<uint8_t> b = a;
+    std::memcpy (b.data() + from, enc.data(), enc.size());
+    return b;
+}
+
+static bool lockstepGain (HostedSlot& slot, float g, int blocks)
+{
+    Blk b;
+    for (int k = 0; k < blocks; ++k)
+    {
+        fill (b, (uint64_t) k);
+        if (! slot.client.processLockstep (b.p, (int) kFrames, [] { Sleep (0); }, 200000)) return false;
+        if (! eq (b, (uint64_t) k, g)) return false;
+    }
+    return true;
+}
+
+static void testState (const std::wstring& stub)
+{
+    std::printf ("plugin state (DAW-E4a): get, set gain 0.25 via state, byte-identical read-back, refusals, restore on restart\n");
+    HostedSlot slot;
+    slot.configure (cfg(), launchFor (stub, false));
+    CHECK (slot.start() == HostState::Ready, "host ready");
+    std::vector<uint8_t> a, c;
+    StateResult r = slot.getState ([&] (uint32_t n) { a.resize (n); return a.data(); });
+    std::printf ("  get: %s, %zu bytes\n", stateResultName (r), a.size());
+    CHECK (r == StateResult::Ok && a.size() > 13, "default state read");
+    CHECK (lockstepGain (slot, 0.5f, 20), "default gain 0.5");
+    const std::vector<uint8_t> b = patchGain (a, "0.2500");
+    CHECK (! b.empty() && b != a, "state patched to gain 0.25 (same length)");
+    if (b.empty()) { slot.stop(); return; }
+    r = slot.setState (b.data(), (uint32_t) b.size());
+    std::printf ("  set 0.25: %s\n", stateResultName (r));
+    CHECK (r == StateResult::Ok, "state applied");
+    CHECK (lockstepGain (slot, 0.25f, 50), "after setState the plugin runs at gain 0.25 (bit-exact)");
+    r = slot.getState ([&] (uint32_t n) { c.resize (n); return c.data(); });
+    CHECK (r == StateResult::Ok && c == b, "read-back byte-identical to the state that was set");
+
+    // Malformed state: refused by the host without calling the plugin; host alive, gain unchanged.
+    std::vector<uint8_t> junk (4096, 0x5A);
+    r = slot.setState (junk.data(), (uint32_t) junk.size());
+    std::printf ("  malformed: %s\n", stateResultName (r));
+    CHECK (r == StateResult::Refused, "malformed state refused");
+    CHECK (slot.poll (2000, false) == HostState::Ready, "host still running after a malformed state");
+    CHECK (lockstepGain (slot, 0.25f, 10), "gain unchanged after the refused state");
+    // Oversize: refused before anything is sent.
+    std::vector<uint8_t> big (1, 0);
+    CHECK (slot.setState (big.data(), kStateCap + 1) == StateResult::TooLarge, "state over 16 MiB refused before sending");
+    CHECK (slot.stateChannelOpen(), "channel still open after refusals");
+
+    // Crash restart: onReady re-applies the last good state before the audio client attaches.
+    int applied = 0;
+    slot.onReady = [&] (HostedSlot& s) { if (s.setState (b.data(), (uint32_t) b.size()) == StateResult::Ok) ++applied; };
+    slot.kill();
+    Sleep (100);
+    const HostState after = slot.poll (2000, true);
+    CHECK (after == HostState::Ready && applied == 1, "restarted host got the state in onReady");
+    slot.client.forceBypass.store (false);
+    CHECK (lockstepGain (slot, 0.25f, 20), "restarted host runs at the restored gain 0.25 from its first block");
+    slot.stop();
+}
+
 static void testRefusals (const std::wstring& stub)
 {
     std::printf ("refusals: 5.1 bus refused by a stereo/mono plugin, missing plugin, bad arguments\n");
@@ -505,6 +614,7 @@ int wmain (int argc, wchar_t** argv)
     if (argc == 3) testInstrument (argv[2]);
     testRefusals (stub);
     testLockstep (stub);
+    testState (stub);
     testRealtimeAndCrash (stub, false, exeDir() + L"\\mm-plugin-host.exe");
 
     // Sandboxed (RH-2 LPAC): host exe and plugin bundle staged in a Mirage-owned folder that gets the container ACE.

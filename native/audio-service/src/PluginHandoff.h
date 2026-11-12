@@ -27,6 +27,7 @@
 #include <memory>
 #include <thread>
 #include <type_traits>
+#include <vector>
 
 namespace mmph
 {
@@ -502,5 +503,215 @@ private:
     RegionView view;
     uint64_t next = 0;
     bool gapFlag = false;
+};
+
+// ---- DAW-E4a: plugin state mailbox (design section 10, "State control channel") ----------------------------------------
+// One small shared section per host start (same generation as the audio region): StateHeader | payload window. The service
+// moves an opaque state blob through the window in chunks, one request/reply round trip per chunk (req / rep auto-reset
+// events, created by the caller). Never used on an audio thread. The host is untrusted: the service reads every
+// host-written field ONCE, validates it, and only then copies; any violation is a protocol fault (the caller kills the
+// host, crash path). Nobody here interprets the blob bytes.
+constexpr uint32_t kStateMagic = 0x54534D4Du;              // "MMST"
+constexpr uint32_t kStateVersion = 1;
+constexpr uint32_t kStateCap = 16u * 1024u * 1024u;        // = PLUGIN_STATE_CAPS.stateBytes (src/shared/plugins/pluginState.ts)
+constexpr uint32_t kStateWindow = 1024u * 1024u;           // payload bytes per round trip
+
+enum StateOp : uint32_t { kOpGetBegin = 1, kOpGetChunk = 2, kOpSetBegin = 3, kOpSetChunk = 4, kOpSetCommit = 5 };
+enum StateStatus : uint32_t { kStOk = 1, kStRefused = 2, kStTooLarge = 3 };
+
+struct StateHeader
+{
+    uint32_t magic, version, generation, window;                  // service, written once before the host starts
+    std::atomic<uint32_t> reqSeq; uint32_t op, reqOffset, reqBytes, reqTotal; // service; reqSeq published last (release)
+    std::atomic<uint32_t> repSeq; uint32_t status, repBytes, repTotal;          // host; repSeq published last (release)
+};
+inline size_t stateMailboxBytes() { return align64 (sizeof (StateHeader)) + kStateWindow; }
+inline uint8_t* statePayload (uint8_t* base) { return base + align64 (sizeof (StateHeader)); }
+inline void stateMailboxInit (uint8_t* base, uint32_t generation)
+{
+    std::memset (base, 0, align64 (sizeof (StateHeader)));
+    auto* h = reinterpret_cast<StateHeader*> (base);
+    h->magic = kStateMagic; h->version = kStateVersion; h->generation = generation; h->window = kStateWindow;
+}
+
+enum class StateResult { Ok, Refused, TooLarge, Timeout, Dead, Aborted, Fault, Closed, NoMemory };
+inline const char* stateResultName (StateResult r)
+{
+    switch (r)
+    {
+        case StateResult::Ok: return "ok";
+        case StateResult::Refused: return "refused";
+        case StateResult::TooLarge: return "too-large";
+        case StateResult::Timeout: return "timeout";
+        case StateResult::Dead: return "not-running";
+        case StateResult::Aborted: return "not-running";
+        case StateResult::Fault: return "fault";
+        case StateResult::Closed: return "timeout";
+        case StateResult::NoMemory: return "too-large";
+    }
+    return "fault";
+}
+
+// Service side. `post(ctx)` signals req; `wait(ctx, ms)` waits for rep: 0 replied, 1 timeout, 2 host died, 3 aborted.
+// After a timeout, death, abort or fault the mailbox is closed for this host instance (a late reply can never be
+// confused with a later request); the next host start attaches a fresh mailbox.
+class StateClient
+{
+public:
+    using Post = void (*) (void*);
+    using Wait = int (*) (void*, uint32_t);
+
+    void attach (uint8_t* mailbox, Post p, Wait w, void* c) { base = mailbox; post = p; wait = w; ctx = c; closed = mailbox == nullptr; }
+    void detach() { base = nullptr; closed = true; }
+    bool isClosed() const { return closed; }
+    uint32_t faults = 0, timeouts = 0;
+
+    // Reads the plugin's state: getBegin answers the total (checked against the cap here), then `alloc(total)` must return
+    // a buffer of `total` bytes (or nullptr: NoMemory), then the chunks are copied into it.
+    template <typename Alloc>
+    StateResult get (Alloc&& alloc, uint32_t beginTimeoutMs = 10000)
+    {
+        Rep r;
+        StateResult s = round (kOpGetBegin, 0, 0, 0, beginTimeoutMs, r);
+        if (s != StateResult::Ok) return s;
+        if (r.status == kStTooLarge) return r.bytes == 0 ? StateResult::TooLarge : fault();
+        if (r.status == kStRefused) return r.bytes == 0 ? StateResult::Refused : fault();
+        if (r.bytes != 0 || r.total > kStateCap) return fault();
+        uint8_t* dst = alloc (r.total);
+        if (! dst && r.total > 0) return StateResult::NoMemory;
+        const uint32_t total = r.total;
+        for (uint32_t off = 0; off < total;)
+        {
+            const uint32_t want = std::min (kStateWindow, total - off);
+            s = round (kOpGetChunk, off, 0, total, 2000, r);
+            if (s != StateResult::Ok) return s;
+            if (r.status != kStOk || r.bytes != want || r.total != total) return fault();
+            std::memcpy (dst + off, statePayload (base), want); // opaque bytes; the CRC is computed on this copy
+            off += want;
+        }
+        return StateResult::Ok;
+    }
+
+    // Hands `n` bytes to the plugin (setStateInformation). The commit's timeout grows with the size.
+    StateResult set (const uint8_t* data, uint32_t n)
+    {
+        if (n > kStateCap) return StateResult::TooLarge;
+        Rep r;
+        StateResult s = round (kOpSetBegin, 0, 0, n, 2000, r);
+        if (s != StateResult::Ok) return s;
+        if (r.status == kStRefused || r.status == kStTooLarge) return r.bytes == 0 ? StateResult::Refused : fault();
+        if (r.bytes != 0) return fault();
+        for (uint32_t off = 0; off < n;)
+        {
+            const uint32_t len = std::min (kStateWindow, n - off);
+            std::memcpy (statePayload (base), data + off, len);
+            s = round (kOpSetChunk, off, len, n, 2000, r);
+            if (s != StateResult::Ok) return s;
+            if (r.status == kStRefused) return r.bytes == 0 ? StateResult::Refused : fault();
+            if (r.status != kStOk || r.bytes != 0) return fault();
+            off += len;
+        }
+        s = round (kOpSetCommit, 0, 0, n, 5000 + (n >> 20) * 1000, r);
+        if (s != StateResult::Ok) return s;
+        if (r.bytes != 0) return fault();
+        return r.status == kStOk ? StateResult::Ok : StateResult::Refused;
+    }
+
+private:
+    struct Rep { uint32_t status = 0, bytes = 0, total = 0; };
+    uint8_t* base = nullptr;
+    Post post = nullptr;
+    Wait wait = nullptr;
+    void* ctx = nullptr;
+    uint32_t seq = 0;
+    bool closed = true;
+
+    StateHeader* h() const { return reinterpret_cast<StateHeader*> (base); }
+    StateResult fault() { ++faults; closed = true; return StateResult::Fault; }
+
+    StateResult round (uint32_t op, uint32_t offset, uint32_t bytes, uint32_t total, uint32_t timeoutMs, Rep& out)
+    {
+        if (closed || ! base) return StateResult::Closed;
+        auto* hd = h();
+        seq = seq + 1 == 0 ? 1 : seq + 1;
+        hd->op = op; hd->reqOffset = offset; hd->reqBytes = bytes; hd->reqTotal = total;
+        hd->reqSeq.store (seq, std::memory_order_release);
+        post (ctx);
+        const int w = wait (ctx, timeoutMs);
+        if (w != 0)
+        {
+            closed = true;
+            if (w == 1) { ++timeouts; return StateResult::Timeout; }
+            return w == 2 ? StateResult::Dead : StateResult::Aborted;
+        }
+        // Host-writable fields: read once each, validated by the caller; the sequence must be exactly ours.
+        const uint32_t got = hd->repSeq.load (std::memory_order_acquire);
+        out.status = hd->status; out.bytes = hd->repBytes; out.total = hd->repTotal;
+        if (got != seq || out.status < kStOk || out.status > kStTooLarge || out.bytes > kStateWindow) return fault();
+        return StateResult::Ok;
+    }
+};
+
+// Host side. serve() handles the newest request if there is one (call it after req was signalled). `getFn(std::vector&)`
+// fills the plugin's state and returns kStOk, kStRefused or kStTooLarge (over the cap: nothing copied, never truncated); `setFn(const uint8_t*, size_t)` applies it (false = not a state
+// this plugin can read, nothing was applied). The service's fields are read once; offsets/sizes are checked before use.
+class StateServer
+{
+public:
+    StateServer (uint8_t* mailbox, uint32_t generation) : base (mailbox), gen (generation) {}
+
+    template <typename GetFn, typename SetFn>
+    bool serve (GetFn&& getFn, SetFn&& setFn)
+    {
+        auto* hd = reinterpret_cast<StateHeader*> (base);
+        const uint32_t s = hd->reqSeq.load (std::memory_order_acquire);
+        if (s == 0 || s == lastSeq) return false;
+        lastSeq = s;
+        const uint32_t op = hd->op, off = hd->reqOffset, bytes = hd->reqBytes, total = hd->reqTotal;
+        if (hd->magic != kStateMagic || hd->version != kStateVersion || hd->generation != gen) return false; // not ours: no reply
+        uint32_t status = kStOk, repBytes = 0, repTotal = 0;
+        switch (op)
+        {
+            case kOpGetBegin:
+            {
+                getBuf.clear();
+                const uint32_t g = getFn (getBuf);
+                if (g == kStRefused) { getBuf.clear(); status = kStRefused; }
+                else if (g == kStTooLarge || getBuf.size() > kStateCap) { getBuf.clear(); getBuf.shrink_to_fit(); status = kStTooLarge; }
+                else repTotal = (uint32_t) getBuf.size();
+                break;
+            }
+            case kOpGetChunk:
+                if (total != getBuf.size() || off >= getBuf.size()) { status = kStRefused; break; }
+                repBytes = std::min<uint32_t> (kStateWindow, (uint32_t) getBuf.size() - off);
+                std::memcpy (statePayload (base), getBuf.data() + off, repBytes);
+                repTotal = total;
+                break;
+            case kOpSetBegin:
+                setBuf.clear(); received = 0; setTotal = 0;
+                if (total > kStateCap) { status = kStTooLarge; break; }
+                setBuf.resize (total); setTotal = total;
+                break;
+            case kOpSetChunk:
+                if (off != received || bytes == 0 || bytes > kStateWindow || total != setTotal || (uint64_t) off + bytes > setTotal) { status = kStRefused; break; }
+                std::memcpy (setBuf.data() + off, statePayload (base), bytes);
+                received += bytes;
+                break;
+            case kOpSetCommit:
+                if (total != setTotal || received != setTotal) { status = kStRefused; }
+                else status = setFn (setBuf.data(), setBuf.size()) ? kStOk : kStRefused;
+                setBuf.clear(); setBuf.shrink_to_fit(); received = 0; setTotal = 0;
+                break;
+            default: status = kStRefused; break;
+        }
+        hd->status = status; hd->repBytes = repBytes; hd->repTotal = repTotal;
+        hd->repSeq.store (s, std::memory_order_release);
+        return true;
+    }
+
+private:
+    uint8_t* base;
+    uint32_t gen, lastSeq = 0, received = 0, setTotal = 0;
+    std::vector<uint8_t> getBuf, setBuf;
 };
 } // namespace mmph
