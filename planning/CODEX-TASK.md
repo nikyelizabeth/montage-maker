@@ -1,41 +1,41 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: report commit (after 4800549d cp3)
-Done: cp1 38b12492, cp2 791238b3, cp3 4800549d; cp4 split to queue/3570b1-DAW-E7c2 (allowed by the task); full npm test 4138/4135/0 fail/3 skipped, test:native 105 pass/0 fail/2 skipped, test:rt ALL PASSED, build + build:native ok
-Next action: none (task done; report planning/reports/DAW-E7c.md)
+Last commit: (cp1) design section 8 + review
+Done: cp1
+Next action: cp2 engine side: PluginHandoff.h v4 ParamEvt region area + HandoffClient/PluginInsert params + carry/dedupe; RtEngine Automation param lanes; plugin_handoff_test + rt_test.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Output: 38b12492 791238b3 4800549d (+ report commit)
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: DAW-E7c
+Id: DAW-E7c2
 Release: 1.6.11
 Lane: A
 Size: large
-Depends: DAW-E7b
-Owns: src/shared/audioProtocol.ts (setAutomation command + PROTOCOL_VERSION bump), src/shared/music/automation*.ts, src/main/audioEngine.ts (send the snapshot), src/renderer/src/store (snapshot rebuild on edit/mode change), native/audio-service/src (Main.cpp setAutomation handler, RtEngine.h snapshot handoff + per-sample apply, OfflineRender.h), native/audio-service/test, test/automation*.test.ts, test/native/automationNative.test.ts, package.json (test:native list only), docs/spec (design note)
-Must-not-touch: stable 1.2.0, real-time thread rules (no IPC/disk/locks/allocation on the audio thread), plugin host processes (mm-plugin-host) except a parameter-change path if cp4 is reached, project format version
+Depends: DAW-E7c
+Owns: native/audio-service/src (PluginHandoff.h region layout: per-block parameter-change area; RtEngine.h pluginParam lanes; PluginHost.cpp / host side IParameterChanges; Main.cpp only if the reply counts change), native/audio-service/test (plugin_handoff_test.cpp, rt_test.cpp, stub plugin with a readable parameter if needed: native/audio-service/test/stubs), test/native/automationNative.test.ts, docs/spec/2026-11-12-automation-native-apply.md (new section), docs/help/music/view-modes.md (one line), package.json (test:native list only)
+Must-not-touch: stable 1.2.0; real-time thread rules (no IPC/disk/locks/allocation/waiting on the audio thread); project format version; src/renderer (UI is DAW-E7d); the setAutomation wire format (protocol 20) unless a reviewed reason
+Tests: npm run typecheck; npm run test:rt; node --import ./test/ts-hooks.mjs --test test/native/automationNative.test.ts test/native/pluginEngineNative.test.ts test/native/pluginSlotService.test.ts test/native/audioRenderNative.test.ts; full npm test + npm run test:native + npm run build:native + npm run build before the last commit
 
 ## Goal
-Apply the automation snapshot built by `src/shared/music/automationSnapshot.ts` (DAW-E7b cp2 TS half) in the audio service, sample-accurately, identically live and offline. This is the native half of DAW-E7b cp2.
+Play `pluginParam` automation lanes (normalised 0..1, stable VST3 ParamID) sample-accurately in hosted plugins, live and offline, through the existing plugin host process. This is DAW-E7c checkpoint 4, split off as the task allowed.
 
-## Context (already done, do not redo)
-- `buildAutomationSnapshot(section, { gen, tempo, modeOf, overridden, installed })` -> `{ gen, lanes: [{ track, kind: volume|pan|pluginMix|pluginParam, slot?, param?, pts: [sample, value, hold] * n }] }`; `snapshotProblem` validates (caps 256 lanes, 65536 points/lane, 262144 total); `snapshotValueAt(pts, sample)` is the reference evaluator: before first / after last point the end value holds, hold flag keeps v0 until the next point, else `v0 + (v1 - v0) * ((s - s0) / (s1 - s0))` in double.
-- Units: `volume` = dB ADDED to the strip's gainDb (engine gain = dbToLin(gainDb + v), clamp to MAX_GAIN); `pan` replaces the strip pan; `pluginMix` replaces the slot dry/wet; `pluginParam` = normalised 0..1 plugin parameter (stable VST3 ParamID).
-- Native today (explore notes): graph swap via SPSC `Command{CmdType::Swap, Graph*}` applied at an exact sample (RtEngine.h ~:415/:1211/:2232), gain/pan per-sample glide (kSlewSamples 256, renderTrack ~:1615), send level fixed per graph (SendTap ~:274), plugin dry/wet `PluginInsert::mix` atomic with glide (PluginHandoff.h ~:192/:255), offline render = same engine (OfflineRender.h, floatHash parity test test/native/audioRenderNative.test.ts). No plugin parameter path exists.
+## Context (done by DAW-E7c, do not redo)
+- Design: docs/spec/2026-11-12-automation-native-apply.md (sections 2-4 and the accepted review in section 7).
+- `setAutomation` (protocol 20) already carries `pluginParam` lanes `{ track, kind: 'pluginParam', pos, param, pts }`; the service validates and stores them (`mmrt::AutomationSpec`), and `Controller::resolveAutomation` currently counts them as `ignored` (reply `ignored`).
+- `Automation` (RtEngine.h) has per-node `vol`/`pan`/`mix[pos]` lane tables, `value(lane, sample)` = snapshotValueAt in double, cursor per lane; `fillMix` shows how per-sample curves are built for insert positions at `pos - autoPre`.
+- Dry/wet automation travels with the audio block through `PluginInsert` (accMix) and `HandoffClient` (curvePrev/curveCur) so it follows the content exactly; lockstep applies it per sample.
 
 ## Checkpoints
-1. Design note + review: write the handoff design (new `CmdType::Automation` carrying an immutable, pre-allocated snapshot built on the control thread; retired like Graph; per-track lane pointers resolved at build time by track/slot id; audio thread does a forward-only cursor per lane per block, binary search only after a seek) as a section in docs/spec (or the audio-service design doc). Consult `senior-engineer` (sonnet) ONCE on it before coding. Done when: design section committed with the review verdict and accepted findings.
-2. Protocol + main: `setAutomation { gen, lanes }` in audioProtocol.ts (PROTOCOL_VERSION +1, validated with `snapshotProblem` in main and again in the service); main sends it after setGraph and whenever the snapshot changes (debounced, never per point drag frame faster than ~30 Hz). Done when: protocol tests pass (existing protocol test files + a new case for setAutomation, oversize/invalid refused).
-3. Native apply: volume, pan, pluginMix applied per sample from the snapshot (automation replaces the glide target for that sample; a lane absent = static value with the existing glide). Offline render uses the same code. Done when: a native/offline test renders a linear pluginMix ramp (0 -> 1 over 4096 samples) on MirageStubGain over a DC input and every output sample equals the expected value computed from `snapshotValueAt` with the same float formula (exact), AND the existing realtime-vs-offline floatHash parity test still passes; `npm run test:rt` passes (no allocation/locks: reuse the rt_test allocation guard if present).
-4. (if time) pluginParam: parameter change path service -> mm-plugin-host (sample-offset parameter queue per block, VST3 IParameterChanges). Otherwise split to a follow-up 3570b1 with this text.
-Full `npm test`, `npm run test:native`, `npm run build:native` + `npm run build` before the last commit.
+1. Design section + review: per-block parameter changes in the handoff region (fixed-capacity area per ToHost block: up to N changes `{paramId, sampleOffset, value}`; overflow = thin to the last value per parameter per 32 samples, counted), how the host applies them (VST3 `IParameterChanges` / JUCE `AudioProcessorParameter` with sample offsets via the host's process call), and how the engine produces them (per node and insert position: lane table `param[node][pos]` -> list of lanes; changes only where the value changes, linear ramps as points every 32 samples or VST3 ramp segments). Consult `senior-engineer` (sonnet) ONCE (new shared-memory layout = security/RT sensitive). Done when: section committed with the verdict and accepted findings.
+2. Engine side: `Automation` gains param lanes per (node, pos); `PluginInsert`/`HandoffClient` carry the block's parameter changes beside the audio (same block alignment as the dry/wet curve); region layout version bumped, host and service refuse a mismatched layout. Done when: plugin_handoff_test covers changes arriving in the block they belong to, overflow thinning, no allocation (rt guard).
+3. Host side: mm-plugin-host applies the changes at their sample offsets before processing the block. Done when: a stub with a readable gain parameter (add `MirageStubParam` if no stub exposes one) renders a 0 -> 1 parameter ramp offline and every output sample matches the expected value within the stub's own parameter smoothing (exact if the stub applies parameters per sample), and live equals offline after the handoff latency.
+4. Reply: `ignored` no longer counts pluginParam lanes of running slots; help line updated ("plugin parameter lanes play").
 
-## Manager decisions (made by DAW-E7b, claude-opus)
-- The audio thread never evaluates easing or tempo: TS compiles; native only interpolates linearly or holds (exactness by construction; eased curves are tessellated every 64 samples).
-- Send-level automation is NOT in the snapshot yet (no automation prop for sends exists); add a `sendLevel` prop + kind in a later task rather than widening this one.
-- Lanes in `off` mode, lanes overridden by a live gesture and plugin lanes whose plugin is missing are left out of the snapshot (static value plays).
-- No new IPC surface beyond the existing audio command set (the new command rides the existing audio protocol channel).
+## Manager decisions (made by DAW-E7c, claude-opus)
+- The audio thread never evaluates easing or tempo; TS compiles everything into linear/hold breakpoints (unchanged).
+- Content alignment rule stays: lanes before an insert are evaluated at `pos - arrival`; parameter values travel with their audio block like the dry/wet curve.
+- Master pan stays ignored (the engine has no master pan); instrument-slot (slot -1) dry/wet and parameters are a later task.
+- Main sends at most 10 Hz with content dedupe; modes/overrides come from DAW-E7d (main plays every lane in read until then).
