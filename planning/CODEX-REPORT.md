@@ -1,5 +1,5 @@
-# FIX-mixer-fader-alignment-overflow-review
+# DAW-E6
 Agent: claude-opus
-Result: done
-Journey status: Music Studio Mix and Music Video full mixer/drawer/pop-out: no regression; song strips now look the same on both surfaces in Mirage, Light and High contrast.
-Summary: D1 `.mixer-section h4` scoped to `> h4` (MV strip names centred mixed case); D2 pop-out Mixer default 900x560 (work-area clamped, saved size wins), names/faders/dB/M/S/output visible at scroll 0; D3 Light strip names 35 % track tint (5.59–8.54:1 measured), HC plain text; D4 HC shots of Music page, MV full mixer, drawer; D5 three explanation texts behind shared "?" popovers. Tests: typecheck clean; mixerFaderLayout+windowPlacement 19/19; harness mixer-fader-alignment-d DONE all PASS; npm test 4071 tests, 4068 pass, 0 fail. Lows + remaining paragraphs + help page + HC keyboard ring on the MV panel parked in planning/queue-hold/3554n1b1c-POLISH-mixer-review.md. Full report: planning/reports/FIX-mixer-fader-alignment-overflow-review.md.
+Result: partial
+Journey status: Music Studio mixing: no regression; live playback with a hosted plugin or limiter is now time-aligned across tracks, buses, sends and returns (plugin delay compensation).
+Summary: cp1 src/Pdc.h planner + DelayRing; cp2 RtEngine per-edge PDC on the routed path (serial + parallel), rings per track id across graph swaps, re-plan by graph re-publish on latency change; cp3 PluginSlots::syncLatency -> Controller::setPluginLatency, protocol 17 getPdc. Fixed a pre-existing use-after-free in rt_test testMulticoreInstruments. Tests: test:pdc all passed, test:rt ALL PASSED, test:mc ALL PASS, native TS 31/31 + 32/32 (new getPdc test), protocol TS 38/38, typecheck clean, npm test 4071 tests, 4068 pass, 0 fail. Remaining work queued: 3560b (offline parity with a 512-latency stub, CPU/memory/underrun metrics, recording notice), 3560c (diagnostics display + help + shots), 3560c1 (UI review). Full report: planning/reports/DAW-E6.md.
