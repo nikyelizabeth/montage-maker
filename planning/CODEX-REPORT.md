@@ -1,10 +1,10 @@
-# FIX-UX-shared-curve-editor-b-review
+# UIREVIEW-UX-shared-curve-editor-b-fix
 Agent: claude-opus
 Result: done
-Journey status: Music Studio automation editing unchanged and still passing (harness 24/24); no regression (full suite 0 fail).
-Summary: Fixed the two medium review items in the Music Studio automation lanes: points at the value limits and at time 0 now show whole diamonds with their full hit area (7 px value inset; time-0 glyph nudged inside the lane without changing time mapping), and lane gestures no longer leave a browser text selection (user-select none + mousedown preventDefault). Added the lane tooltip "Double-click to add a point" and units in point tooltips (dB, L/C/R %). New 1366x768 shot and selected-point evidence; studio/hardware skins confirmed to apply (lane surfaces are genuinely shared, only slight background differences).
-Full report: planning/reports/FIX-UX-shared-curve-editor-b-review.md
-Tests: typecheck clean; targeted 33/33; npm test 4068 tests, 4065 pass, 0 fail; build ok; harness ux-curve-lane 24/24.
-Follow-up: planning/queue/3554eb1b-UIREVIEW-UX-shared-curve-editor-b-fix.md (re-review; loop cap → leftovers to queue-hold).
-Commits: see git log (FIX-UX-shared-curve-editor-b-review).
-Deviations: none. test/j2kProbe.scratch.test.ts (untracked, not mine) left uncommitted.
+Journey status: Music Studio automation editing and Video Studio keyframe editing: no regression; first review's medium defects are gone in every theme.
+Summary: Verdict PASS. Read all 15 shots (7 music + 7 video at 1440x900, music 1366x768). Pan +1/−1 and time-0 diamonds are whole in all themes, there is no stray text selection, and the selected point is visible. The time-0 glyph nudge was accepted: the diamond overlaps the bar-1 tick, and time/drag stay exact. Low items left: line colour rule, volume vertical resolution, music lane header parity, video double-click asymmetry, focus-ring and playhead-free selection evidence, near-t0 overlap.
+Full report: planning/reports/UIREVIEW-UX-shared-curve-editor-b-fix.md
+Tests: none run (review only, no product code). Evidence: ux-curve-lane-results.json 24 entries, all pass.
+Follow-up: planning/queue-hold/3554eb1c-POLISH-UX-shared-curve-editor-b.md (review-loop cap; no fix queued). Manager: SIGNOFF.
+Commits: see git log (UIREVIEW-UX-shared-curve-editor-b-fix).
+Deviations: none.
