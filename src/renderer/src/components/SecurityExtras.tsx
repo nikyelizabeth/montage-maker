@@ -263,8 +263,9 @@ export function ActivityTab({ state, auth, run }: ExtraProps): React.JSX.Element
   return (
     <>
       {state.alert && (
-        <div className="lock-warning">
-          {state.alert.count} failed sign-in {state.alert.count === 1 ? 'attempt' : 'attempts'} since you last unlocked (last: {new Date(state.alert.lastAt).toLocaleString()}, {METHOD_TEXT[state.alert.lastMethod] ?? state.alert.lastMethod}).
+        <div className="lock-warning" data-notice="failed-attempts">
+          {state.alert.count} failed unlock attempt{state.alert.count === 1 ? '' : 's'} while you were away — last at{' '}
+          {new Date(state.alert.lastAt).toLocaleString()}.
           <button className="link" onClick={() => void window.api.security.dismissAlert()}>
             Dismiss
           </button>

@@ -34,6 +34,8 @@ const TAB_LABELS: Record<Tab, string> = {
 export const LOCK_ON_MINIMIZE_TIP = 'Locks the app whenever its window is minimised. Has no effect until a PIN or password is set'
 export const AUTO_UNLOCK_PIN_TIP =
   'On: the lock screen and the Browser unlock as soon as the last digit is typed. Off: press ✓ or Enter. A PIN set by an older version needs ✓ once; after that it unlocks automatically.'
+export const SHUFFLE_KEYPAD_TIP =
+  'On: the 0–9 keys appear in a new random order every time a PIN keypad is shown (lock screen, Browser, re-auth). Delete and Unlock stay in place. Typing digits on the keyboard still works. Off: standard phone layout.'
 const IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
 const ATTEMPT_CHOICES = [0, 1, 2, 3, 5, 8, 10, 15, 20]
 const MODE_LABELS: Record<LockMode, string> = { off: 'No lock', pin: 'PIN', password: 'Password' }
@@ -224,7 +226,9 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
   const isPin = mode === 'pin'
   const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 8)
   /** On/off options (no PIN needed, refused by main while locked). */
-  const setToggle = (patch: Partial<Pick<SecurityState, 'lockOnMinimize' | 'autoUnlockPin'>>): Promise<void> => window.api.security.setOptions({ ...state, ...patch })
+  const setToggle = (
+    patch: Partial<Pick<SecurityState, 'lockOnMinimize' | 'autoUnlockPin' | 'shuffleKeypad'>>
+  ): Promise<void> => window.api.security.setOptions({ ...state, ...patch })
 
   const save = async (): Promise<void> => {
     if (mode !== 'off' && secret !== confirm) return setMessage({ ok: false, text: "The two entries don't match." })
@@ -357,6 +361,14 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
               checked={state.autoUnlockPin !== false}
               testId="auto-unlock-pin"
               onChange={(on) => setToggle({ autoUnlockPin: on })}
+            />
+          </Tooltip>
+          <Tooltip text={SHUFFLE_KEYPAD_TIP}>
+            <Switch
+              label="Shuffle keypad digits"
+              checked={!!state.shuffleKeypad}
+              testId="shuffle-keypad"
+              onChange={(on) => setToggle({ shuffleKeypad: on })}
             />
           </Tooltip>
         </>

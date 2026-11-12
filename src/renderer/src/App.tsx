@@ -49,7 +49,7 @@ import {
 import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { RelinkDialog } from './components/RelinkDialog'
-import { LockScreen } from './components/LockScreen'
+import { FailedUnlockNotice, LockScreen, formatFailedUnlockAlert } from './components/LockScreen'
 import { HomePage, NamePrompt } from './components/HomePage'
 import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
 import { type Tab as SecurityTab } from './components/SecurityDialog'
@@ -139,6 +139,7 @@ import { useWhatsThis } from './help/WhatsThis'
 import { FirstUseTipCard } from './help/FirstUseTip'
 import { NotificationCentre } from './components/NotificationCentre'
 import {
+  pushNotification,
   pushToastNotification,
   seedDemoNotifications,
   setNotificationsOpen,
@@ -513,6 +514,28 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const unlocked = !!security && (security.mode === 'off' || (!security.locked && !security.needsNewSecret))
+  // Post failed-unlock alert to the notification centre once per alert (never in a decoy session).
+  const postedUnlockAlert = useRef<string | null>(null)
+  useEffect(() => {
+    if (!unlocked || !security || security.decoy || !security.alert) {
+      if (!security?.alert) postedUnlockAlert.current = null
+      return
+    }
+    const key = `${security.alert.count}:${security.alert.lastAt}`
+    if (postedUnlockAlert.current === key) return
+    postedUnlockAlert.current = key
+    const text = formatFailedUnlockAlert(security.alert)
+    pushNotification({
+      id: `failed-unlock:${key}`,
+      kind: 'warning',
+      tone: 'warn',
+      title: 'Failed unlock attempts',
+      body: text,
+      createdAt: Date.now(),
+      read: false,
+      actions: [{ id: 'view', label: 'View security log' }]
+    })
+  }, [unlocked, security])
   const openHelpShortcuts = useCallback(() => {
     setHelpTab('shortcuts')
     setHelpTopic(null)
@@ -2731,22 +2754,15 @@ export default function App(): React.JSX.Element {
           </button>
         </div>
       )}
-      {unlocked && security.alert && (
-        <div className="toast" data-notice="failed-attempts" style={{ cursor: 'default' }}>
-          {security.alert.count} failed sign-in {security.alert.count === 1 ? 'attempt' : 'attempts'} since you last unlocked (last: {new Date(security.alert.lastAt).toLocaleString()}, {security.alert.lastMethod}).{' '}
-          <button
-            className="link"
-            onClick={() => {
-              openPrefsAt('privacy-security', { securityTab: 'activity' })
-              void window.api.security.dismissAlert()
-            }}
-          >
-            View activity
-          </button>{' '}
-          <button className="link" onClick={() => void window.api.security.dismissAlert()}>
-            Dismiss
-          </button>
-        </div>
+      {unlocked && security && !security.decoy && security.alert && (
+        <FailedUnlockNotice
+          alert={security.alert}
+          onViewLog={() => {
+            openPrefsAt('privacy-security', { securityTab: 'activity' })
+            void window.api.security.dismissAlert()
+          }}
+          onDismiss={() => void window.api.security.dismissAlert()}
+        />
       )}
       {notice && !toastQuiet && (
         <div
@@ -3077,6 +3093,11 @@ export default function App(): React.JSX.Element {
             }
             if (action === 'view' && n.kind === 'update') {
               setShowUpdates(true)
+              return
+            }
+            if (action === 'view' && n.kind === 'warning') {
+              openPrefsAt('privacy-security', { securityTab: 'activity' })
+              void window.api.security.dismissAlert()
               return
             }
             if (action === 'view' && n.kind === 'backup') {

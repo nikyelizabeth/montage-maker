@@ -80,7 +80,7 @@ export function BrowserUnlock({ onUnlock }: { onUnlock: (secret: string) => Prom
       (s) => {
         if (!live) return
         setMode(s.mode === 'pin' ? 'pin' : 'password')
-        setPadSec({ pinLength: s.pinLength, autoUnlockPin: s.autoUnlockPin })
+        setPadSec({ pinLength: s.pinLength, autoUnlockPin: s.autoUnlockPin, shuffleKeypad: s.shuffleKeypad })
       },
       () => live && setMode('password')
     )

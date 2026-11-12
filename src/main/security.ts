@@ -211,6 +211,7 @@ function stateOf(): SecurityState {
     lockOnMinimize: vault.options.lockOnMinimize,
     idleMinutes: vault.options.idleMinutes,
     autoUnlockPin: vault.options.autoUnlockPin !== false,
+    shuffleKeypad: !!vault.options.shuffleKeypad,
     pinLength: exposedPinLength(),
     locked,
     needsNewSecret,
@@ -241,6 +242,7 @@ function stateOf(): SecurityState {
     lockOnMinimize: base.lockOnMinimize,
     idleMinutes: base.idleMinutes,
     autoUnlockPin: base.autoUnlockPin,
+    shuffleKeypad: base.shuffleKeypad,
     pinLength: base.pinLength,
     locked: false,
     needsNewSecret: false,
@@ -983,7 +985,8 @@ export function setOptions(opts: SecurityOptions): Promise<void> {
     vault.options = {
       lockOnMinimize: !!opts.lockOnMinimize,
       idleMinutes: Math.max(0, Number(opts.idleMinutes) || 0),
-      autoUnlockPin: opts.autoUnlockPin !== false
+      autoUnlockPin: opts.autoUnlockPin !== false,
+      shuffleKeypad: !!opts.shuffleKeypad
     }
     await persist()
     emit()

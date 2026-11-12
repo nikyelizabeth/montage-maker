@@ -12,6 +12,39 @@ import { Icon } from './icons'
 import { LoginFooter, LoginWatermark } from './LoginParts'
 import { PadSecurityContext, SecretPad, useCountdown } from './SecretPad'
 
+/** Count + last time only — never PIN digits or guesses (owner UX-shuffled-pinpad-and-failed-unlock-alert). */
+export type FailedUnlockAlertInfo = { count: number; lastAt: number }
+
+/** Dismissible post-unlock copy; decoy sessions must never receive an alert to format. */
+export function formatFailedUnlockAlert(alert: FailedUnlockAlertInfo): string {
+  const n = alert.count
+  const when = new Date(alert.lastAt).toLocaleString()
+  return `${n} failed unlock attempt${n === 1 ? '' : 's'} while you were away — last at ${when}`
+}
+
+/** In-app toast after a real unlock when failed attempts were recorded while locked. */
+export function FailedUnlockNotice({
+  alert,
+  onViewLog,
+  onDismiss
+}: {
+  alert: FailedUnlockAlertInfo
+  onViewLog: () => void
+  onDismiss: () => void
+}): React.JSX.Element {
+  return (
+    <div className="toast" data-notice="failed-attempts" data-testid="failed-unlock-notice" style={{ cursor: 'default' }} role="status">
+      {formatFailedUnlockAlert(alert)}{' '}
+      <button className="link" type="button" onClick={onViewLog}>
+        View security log
+      </button>{' '}
+      <button className="link" type="button" onClick={onDismiss}>
+        Dismiss
+      </button>
+    </div>
+  )
+}
+
 interface Props {
   state: SecurityState
 }

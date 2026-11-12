@@ -421,6 +421,7 @@ test('PIN length with a decoy PIN: shown only when both have the same length; a 
 test('auto-unlock setting: default on, persists, refused while locked', async () => {
   fresh()
   assert.equal(getSecurityState().autoUnlockPin, true, 'default on')
+  assert.equal(getSecurityState().shuffleKeypad, false, 'shuffle keypad default off')
   await setPrimary('', 'pin', '482913')
   await setOptions({ ...getSecurityState(), autoUnlockPin: false })
   assert.equal(getSecurityState().autoUnlockPin, false)
@@ -432,6 +433,14 @@ test('auto-unlock setting: default on, persists, refused while locked', async ()
   assert.equal((await unlock('primary', '482913')).ok, true)
   await setOptions({ lockOnMinimize: false, idleMinutes: 0, autoUnlockPin: true })
   assert.equal(getSecurityState().autoUnlockPin, true)
+  await setOptions({ ...getSecurityState(), shuffleKeypad: true })
+  assert.equal(getSecurityState().shuffleKeypad, true)
+  lock()
+  await restart()
+  assert.equal(getSecurityState().shuffleKeypad, true, 'shuffle kept while locked')
+  assert.equal((await unlock('primary', '482913')).ok, true)
+  await setOptions({ ...getSecurityState(), shuffleKeypad: false })
+  assert.equal(getSecurityState().shuffleKeypad, false)
 })
 
 test('section locks need a counted PIN/password check and close when the app locks', async () => {

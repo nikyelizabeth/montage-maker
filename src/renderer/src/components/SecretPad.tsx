@@ -1,10 +1,19 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { LockMode, SecurityState } from '../../../shared/types'
 import { Button } from '../ui'
-import { PIN_MAX, PIN_MIN, cleanPin, pinDotCount, pinProgressText, shouldAutoSubmit } from './pinEntry'
+import {
+  PIN_MAX,
+  PIN_MIN,
+  cleanPin,
+  digitOrderForPad,
+  keypadKeys,
+  pinDotCount,
+  pinProgressText,
+  shouldAutoSubmit
+} from './pinEntry'
 
-/** What the pad needs from the security status: the PIN length (never the PIN) and the auto-unlock setting. */
-export type PadSecurity = Pick<SecurityState, 'pinLength' | 'autoUnlockPin'>
+/** What the pad needs from the security status: the PIN length (never the PIN) and the keypad options. */
+export type PadSecurity = Pick<SecurityState, 'pinLength' | 'autoUnlockPin' | 'shuffleKeypad'>
 
 /** A screen that already holds the security status (the lock screen) provides it to its pad; without a provider the pad
  * reads it from main once (the Browser card). */
@@ -21,7 +30,9 @@ function usePadSecurity(mode: LockMode, prop?: PadSecurity): PadSecurity | undef
     const get = (window as { api?: { security?: { get?: () => Promise<SecurityState> } } }).api?.security?.get
     if (!get) return
     get().then(
-      (s) => live && setRead({ pinLength: s.pinLength, autoUnlockPin: s.autoUnlockPin }),
+      (s) =>
+        live &&
+        setRead({ pinLength: s.pinLength, autoUnlockPin: s.autoUnlockPin, shuffleKeypad: s.shuffleKeypad }),
       () => {}
     )
     return () => {
@@ -33,7 +44,6 @@ function usePadSecurity(mode: LockMode, prop?: PadSecurity): PadSecurity | undef
 
 const KEY_DELETE = '⌫'
 const KEY_ENTER = '✓'
-const PIN_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', KEY_DELETE, '0', KEY_ENTER]
 /** Phone-style letters under the digits (decorative; the aria-label names the digit). */
 const KEY_LETTERS: Record<string, string> = { '1': '', '2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL', '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ', '0': '' }
 
@@ -105,6 +115,13 @@ export function SecretPad({
   const sec = usePadSecurity(mode, security)
   const pinLength = mode === 'pin' ? sec?.pinLength : undefined
   const autoOn = sec?.autoUnlockPin !== false
+  const shuffleOn = !!sec?.shuffleKeypad
+  // Fresh crypto shuffle whenever this pad is shown (mount) or the setting turns on; off = fixed 1–9,0.
+  const [digitOrder, setDigitOrder] = useState(() => digitOrderForPad(false))
+  useEffect(() => {
+    setDigitOrder(digitOrderForPad(shuffleOn))
+  }, [shuffleOn])
+  const pinKeys = useMemo(() => keypadKeys(digitOrder, KEY_DELETE, KEY_ENTER), [digitOrder])
   // The submit callback goes through a ref so `send` keeps its identity: the auto-submit effect must not re-run (and call
   // unlock again) just because a parent re-rendered with a new function (senior review).
   const submitRef = useRef(submit)
@@ -216,10 +233,10 @@ export function SecretPad({
           reserved in CSS so the keypad does not jump. Password forms keep it under the Unlock button. */}
       {isPin && message}
       {isPin && (
-        <div className="keypad" role="group" aria-label="PIN keypad">
-          {PIN_KEYS.map((k) => (
+        <div className="keypad" role="group" aria-label="PIN keypad" data-shuffled={shuffleOn ? 'true' : undefined}>
+          {pinKeys.map((k, i) => (
             <button
-              key={k}
+              key={`${k}-${i}`}
               type="button"
               data-key={k === KEY_DELETE ? 'delete' : k === KEY_ENTER ? 'enter' : k}
               className={k === KEY_ENTER ? 'keypad-enter' : k === KEY_DELETE ? 'keypad-delete' : undefined}

@@ -342,6 +342,8 @@ export interface SecurityOptions {
   idleMinutes: number
   /** PIN keypads (lock screen, Browser) unlock by themselves once the full PIN is typed. Missing = on (owner default). */
   autoUnlockPin?: boolean
+  /** When on, digit keys are crypto-shuffled each time a PIN keypad is shown. Missing = off (owner default). */
+  shuffleKeypad?: boolean
 }
 
 export type UnlockMethod = 'primary' | 'master' | 'recovery' | 'questions'

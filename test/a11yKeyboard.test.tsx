@@ -459,23 +459,24 @@ test('shared Dialog: header close button, icon badge and details slot', () => {
   unmount()
 })
 
-test('Security › Lock: both immediate settings are switches; their explanation is a tooltip shown on keyboard focus', async () => {
+test('Security › Lock: immediate settings are switches; their explanation is a tooltip shown on keyboard focus', async () => {
   const { SecurityDialog } = await import('../src/renderer/src/components/SecurityDialog')
   const saved: Record<string, unknown>[] = []
   const api = (dom.window as unknown as { api: Record<string, unknown> }).api
   api.security = { setOptions: async (s: Record<string, unknown>) => void saved.push(s) }
-  const state = { ...(lockState('pin') as object), locked: false, lockOnMinimize: false, idleMinutes: 0, autoUnlockPin: true } as never
+  const state = { ...(lockState('pin') as object), locked: false, lockOnMinimize: false, idleMinutes: 0, autoUnlockPin: true, shuffleKeypad: false } as never
   mount(h(SecurityDialog, { state, onClose: () => {}, tabs: ['lock'] }))
   const switches = [...doc.querySelectorAll<HTMLElement>('[role=switch]')].map((s) => s.dataset.testid)
-  assert.deepEqual(switches, ['lock-on-minimize', 'auto-unlock-pin'], 'both rows are role=switch')
+  assert.deepEqual(switches, ['lock-on-minimize', 'auto-unlock-pin', 'shuffle-keypad'], 'Lock tab switches are role=switch')
   assert.equal(doc.querySelector('.security input[type=checkbox]'), null, 'no raw checkbox left on the Lock tab')
-  for (const id of ['lock-on-minimize', 'auto-unlock-pin']) {
+  for (const id of ['lock-on-minimize', 'auto-unlock-pin', 'shuffle-keypad']) {
     const sw = doc.querySelector<HTMLElement>(`[data-testid=${id}]`)!
     assert.equal(sw.closest('[title]'), null, `${id}: no title= tooltip`)
     act(() => sw.focus())
     const tip = doc.querySelector('[role=tooltip]')
     assert.ok(tip, `${id}: tooltip shown on focus`)
     if (id === 'auto-unlock-pin') assert.match(tip!.textContent ?? '', /A PIN set by an older version needs ✓ once; after that it unlocks automatically\./)
+    if (id === 'shuffle-keypad') assert.match(tip!.textContent ?? '', /random order every time a PIN keypad is shown/)
     act(() => sw.blur())
     assert.equal(doc.querySelector('[role=tooltip]'), null, `${id}: tooltip hides on blur`)
   }

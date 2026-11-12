@@ -71,6 +71,7 @@ function baseState(over: Partial<SecurityState> = {}): SecurityState {
     lockOnMinimize: false,
     idleMinutes: 0,
     autoUnlockPin: true,
+    shuffleKeypad: false,
     ...over
   } as SecurityState
 }
@@ -195,5 +196,32 @@ test('setup (no overview tab): still shows its tab bar without the re-auth gate'
   assert.equal(doc.querySelector('[data-testid="security-reauth"]'), null)
   assert.ok(doc.querySelector('[data-testid="security-tabs"]'))
   assert.ok(doc.querySelector('.auth-field'), 'inline confirm field for setup')
+  unmount()
+})
+
+test('Lock tab: Shuffle keypad digits switch present, default off (PIN mode)', async () => {
+  const sets: unknown[] = []
+  api.security = {
+    setOptions: async (o: unknown) => {
+      sets.push(o)
+    }
+  }
+  await mount(
+    h(SecurityDialog, {
+      state: baseState({ mode: 'pin', shuffleKeypad: false }),
+      tabs: ['lock', 'recovery'],
+      initialTab: 'lock',
+      onClose: () => {}
+    })
+  )
+  const sw = doc.querySelector('[data-testid="shuffle-keypad"]') as HTMLButtonElement | null
+  assert.ok(sw, 'Shuffle keypad digits switch')
+  assert.equal(sw!.getAttribute('aria-checked'), 'false', 'default off')
+  await act(async () => {
+    sw!.click()
+  })
+  assert.ok(sets.length >= 1, 'setOptions called')
+  const last = sets[sets.length - 1] as { shuffleKeypad?: boolean }
+  assert.equal(last.shuffleKeypad, true)
   unmount()
 })
