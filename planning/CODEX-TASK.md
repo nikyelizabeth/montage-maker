@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (DAW-E3c commit, sha in CODEX-LOG / Output) 1.6.11 plugins: DAW-E3c plugin loads inside the LPAC host (registryRead)
+Last commit: 608a0955 1.6.11 plugins: DAW-E3c plugin loads inside the LPAC host (registryRead)
 Done: cp1 (denied object = HKLM SideBySide keys via SxS activation context), cp2 (threat model 5.3 + senior-engineer approve-with-changes), cp3 (registryRead on sandboxed hosts; sandboxed real-time + crash test passes, KNOWN-LIMIT gone, hostile probe passes), cp4 (report, matrix, log)
 Next action: none in this task; follow-up planning/queue/3530bb-DAW-E3c2-scanner-registryRead-policy.md
 Failing: none (npm test 3963/3966 0 fail; test:native 92/94 0 fail)
@@ -8,7 +8,7 @@ Files in progress (uncommitted): none of this task's (runner/manager planning fi
 # Task
 
 Status: done
-Output: see STATE / CODEX-LOG
+Output: 608a0955
 Model: opus
 Agents: claude-opus
 Id: DAW-E3c-lpac-plugin-load
