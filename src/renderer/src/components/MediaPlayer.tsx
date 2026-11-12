@@ -70,6 +70,15 @@ import { PlayerCompareSide } from './PlayerCompareSide'
 import { usePlayerWindowKeys } from './usePlayerWindowKeys'
 import { MediaPlayerInfo } from './MediaPlayerInfo'
 import { Menu, type MenuItem } from './Menu'
+import {
+  abRepeatDecision,
+  closePlayerDecision,
+  playlistTotal,
+  queueRowDurationLabel,
+  queueRowMeta
+} from './mediaPlayerComplexityHelpers'
+
+export { playlistTotal }
 
 interface Props {
   items: PlayerItem[]
@@ -97,12 +106,6 @@ interface Props {
 }
 
 type Info = PlayerProbe
-
-/** The playlist's total time: the sum of the known lengths ('' when none is known yet). */
-export function playlistTotal(durations: (number | null | undefined)[]): string {
-  const known = durations.filter((d): d is number => typeof d === 'number' && Number.isFinite(d) && d > 0)
-  return known.length ? formatClock(known.reduce((a, b) => a + b, 0)) : ''
-}
 
 /** The actions menu, in order: what each does is in its tooltip (and in the command's description). */
 const MENU: { id: PlayerActionId | 'properties'; label: string; tip: string }[] = [
@@ -141,9 +144,6 @@ const KEYS: { acc: Accelerator; id: string }[] = COMMANDS.filter((c) => c.id.sta
 /** The audio tracks some engines expose on a media element (absent in Chromium unless enabled). */
 type TrackList = { length: number; [i: number]: { enabled: boolean } }
 const engineAudioTracks = (el: HTMLMediaElement | null): TrackList | null => (el ? ((el as unknown as { audioTracks?: TrackList }).audioTracks ?? null) : null)
-
-/** Empties a media element so its decoder and file handle are freed now, not at garbage collection. */
-const kindName = (k: string): string => (k === 'image' ? 'Picture' : k === 'gif' ? 'GIF' : k === 'audio' ? 'Audio' : 'Video')
 
 /**
  * A queued item's length for its playlist row: read from the file's metadata through the same media:// URL the player plays
@@ -703,14 +703,10 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       volumeDown: () => vol(-0.1),
       loop: () => setLoop((l) => !l),
       abRepeat: () => {
-        if (!timed) return
-        if (abOn) return setAbOn(false)
-        if (marks.a === null) return setNote({ ok: false, text: AB_HELP })
-        if (!abValid)
-          return setNote({
-            ok: false,
-            text: marks.b === null ? 'The In mark is at the very end, so there is nothing to repeat. Mark an earlier In.' : 'The Out mark is at or before the In mark. Mark the Out again after the In, then switch A-B repeat on.'
-          })
+        const d = abRepeatDecision({ timed, abOn, markA: marks.a, markB: marks.b, abValid })
+        if (d.type === 'noop') return
+        if (d.type === 'off') return setAbOn(false)
+        if (d.type === 'note') return setNote({ ok: false, text: d.text })
         setAbOn(true)
         const m = el()
         // Playing outside the range: A-B takes over from where it is (before A it plays on to B); after B it goes back to A.
@@ -788,11 +784,19 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       info: () => setShowInfo((s) => !s),
       detach: () => onDetach?.(),
       close: () => {
-        if (document.fullscreenElement) return void document.exitFullscreen()
-        if (menuOpen) return setMenuOpen(false)
-        if (pickOpen) return setPickOpen(false)
-        if (showQueue && !onPage) return setShowQueue(false) // Esc first closes the queue panel (the page's playlist stays)
-        if (cmp) {
+        const d = closePlayerDecision({
+          fullscreen: !!document.fullscreenElement,
+          menuOpen,
+          pickOpen,
+          showQueue,
+          onPage: !!onPage,
+          comparing: !!cmp
+        })
+        if (d.type === 'exitFullscreen') return void document.exitFullscreen()
+        if (d.type === 'closeMenu') return setMenuOpen(false)
+        if (d.type === 'closePick') return setPickOpen(false)
+        if (d.type === 'closeQueue') return setShowQueue(false) // Esc first closes the queue panel (the page's playlist stays)
+        if (d.type === 'exitCompare') {
           setCmp(null) // Esc first leaves the comparison, back to the single view of A
           return setBSize(null)
         }
@@ -1060,9 +1064,10 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
     </Button>
   )
   const moreMenu = <Menu label="⋯" ariaLabel="More player controls" title="More: stop, In / Out marks, loop, normalize, zoom, fullscreen" className="player-more" align="right" items={moreItems} />
-  return (
-    <div className={`player ${detached ? 'detached' : ''} ${full ? 'is-full' : ''} ${variant ? `v-${variant}` : ''}`} role="region" aria-label="Media player" data-variant={variant ?? 'window'}>
-      {onFloat && (
+  function playerShellHead(): React.JSX.Element {
+    return (
+      <>
+{onFloat && (
         <div className="player-head">
           <span className="player-title" title={title}>{title}</span>
           <span className="player-count muted">{items.length > 1 ? `${index + 1} / ${items.length}` : ''}</span>
@@ -1086,7 +1091,13 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
         <button className="link small" title="Resolution, codec, frame rate and duration (I)" aria-pressed={showInfo} onClick={actions.info}>ⓘ Info</button>
         {!detached && <button className="link small" title="Close the player (Esc)" aria-label="Close player" onClick={onClose}>✕</button>}
       </div>}
-      <div className="player-main">
+      </>
+    )
+  }
+  function playerShellMain(): React.JSX.Element {
+    return (
+      <>
+<div className="player-main">
       <div ref={stage} className={`player-stage${cmp ? ` cmp cmp-${cmp.layout}` : ''}`} onDoubleClick={actions.fullscreen}>
         <div className={cmp ? 'cmp-pane cmp-a' : 'cmp-none'} data-testid={cmp ? 'compare-a' : undefined}>
         {error ? (
@@ -1219,7 +1230,13 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
       </div>
         {showInfo && !showQueue && infoList}
       </div>
-      {(cmp || pickOpen) && (
+      </>
+    )
+  }
+  function playerShellCompare(): React.JSX.Element {
+    return (
+      <>
+{(cmp || pickOpen) && (
         <div className="player-compare" role="group" aria-label="Compare">
           {pickOpen && (
             <div className="player-compare-pick" role="menu" aria-label="Compare with">
@@ -1255,7 +1272,12 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           )}
         </div>
       )}
-      <div className="player-bar">
+      </>
+    )
+  }
+  function playerShellSeek(): React.JSX.Element {
+    return (
+      <>
         <div className="player-seek">
           {timed ? (
             <>
@@ -1287,8 +1309,13 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             <span className="muted player-still-note">{kind === 'gif' ? 'GIF' : 'Picture'}{natural ? ` · ${natural.w} × ${natural.h}` : ''}</span>
           )}
         </div>
-        {variant ? (
-          <div className="player-controls player-controls-one">
+      </>
+    )
+  }
+  function playerShellControlsVariant(): React.JSX.Element {
+    return (
+      <>
+        <div className="player-controls player-controls-one">
             <Toolbar
               label="Player transport"
               items={[
@@ -1350,7 +1377,12 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             )}
             {moreItems.length > 0 && moreMenu}
           </div>
-        ) : (
+      </>
+    )
+  }
+  function playerShellControlsWindow(): React.JSX.Element {
+    return (
+      <>
         <div className="player-controls">
           <Toolbar
             label="Player transport"
@@ -1443,9 +1475,23 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
             </>
           )}
         </div>
-        )}
+      </>
+    )
+  }
+  function playerShellBar(): React.JSX.Element {
+    return (
+      <>
+      <div className="player-bar">
+        {playerShellSeek()}
+        {variant ? playerShellControlsVariant() : playerShellControlsWindow()}
       </div>
-      {showQueue && (
+      </>
+    )
+  }
+  function playerShellQueue(): React.JSX.Element {
+    return (
+      <>
+{showQueue && (
         <div className="player-queue" role="region" aria-label="Queue">
           {onPage && (
             <div className="player-side-tools">
@@ -1537,18 +1583,25 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
                   <span className="q-thumb" aria-hidden>{it.kind === 'audio' ? <span className="thumb-placeholder">🎵</span> : <Thumb file={it.path} kind={it.kind} />}</span>
                   <span className="q-text">
                     <span className="q-title">{displayTitle(it.title, it.kind)}</span>
-                    <span className="q-sub muted">{[kindName(it.kind), i === index && natural && natural.w > 0 ? `${natural.w}×${natural.h}` : isProtectedPath(it.path) ? null : /\.([a-z0-9]{1,5})$/i.exec(it.path)?.[1]?.toUpperCase()].filter(Boolean).join(' · ')}</span>
-                  </span>
-                  {variant ? (
-                    <span className="q-dur muted">
-                      {(() => {
-                        const d = i === index && dur > 0 ? dur : lengths[it.path]
-                        return typeof d === 'number' && d > 0 ? formatClock(d) : '–'
-                      })()}
+                    <span className="q-sub muted">
+                      {queueRowMeta({
+                        kind: it.kind,
+                        path: it.path,
+                        width: i === index && natural && natural.w > 0 ? natural.w : null,
+                        height: i === index && natural && natural.h > 0 ? natural.h : null,
+                        protectedPath: isProtectedPath(it.path)
+                      })}
                     </span>
-                  ) : (
-                    i === index && dur > 0 && <span className="q-dur muted">{formatClock(dur)}</span>
-                  )}
+                  </span>
+                  {(() => {
+                    const label = queueRowDurationLabel({
+                      variant: !!variant,
+                      isCurrent: i === index,
+                      currentDur: dur,
+                      stored: lengths[it.path]
+                    })
+                    return label ? <span className="q-dur muted">{label}</span> : null
+                  })()}
                 </ListRow>
                 <button className="q-x" aria-label={`Remove ${it.title} from the queue`} title="Remove from the queue" onClick={() => queueOps.remove(i)}>✕</button>
               </li>
@@ -1560,7 +1613,13 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           </div>}
         </div>
       )}
-      {(marks.a !== null || marks.b !== null || note || compareNote) && (
+      </>
+    )
+  }
+  function playerShellNotes(): React.JSX.Element {
+    return (
+      <>
+{(marks.a !== null || marks.b !== null || note || compareNote) && (
         <div className="player-notes">
           {compareNote && <span className="player-note" data-testid="compare-size-note">{compareNote}</span>}
           {(marks.a !== null || marks.b !== null) && (
@@ -1578,6 +1637,17 @@ export function MediaPlayer({ items, index, onIndex, onQueue, onClose, onDetach,
           )}
         </div>
       )}
-    </div>
+      </>
+    )
+  }
+  return (
+    <div className={`player ${detached ? 'detached' : ''} ${full ? 'is-full' : ''} ${variant ? `v-${variant}` : ''}`} role="region" aria-label="Media player" data-variant={variant ?? 'window'}>
+      {playerShellHead()}
+      {playerShellMain()}
+      {playerShellCompare()}
+      {playerShellBar()}
+      {playerShellQueue()}
+      {playerShellNotes()}
+</div>
   )
 }
