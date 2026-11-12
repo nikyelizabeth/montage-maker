@@ -135,3 +135,7 @@ Limit: a 100%-CPU-load native run did not push enumeration past 1.7 s here, so t
 original >3 s overrun was not reproduced natively again; the evidence for the cause is
 the measured margin plus the original captured timeout. Fail-then-pass is recorded here:
 locked native run 84/1 fail -> repaired locked native run 88 tests, 86 passed, 0 failed, 2 skipped.
+
+## qa:ui nightly state-dependent visual rows (3511ya, 2026-11-11)
+
+Not security/data tests. Rows `music-{mirage,light}`, `home-{mirage,light,hc}`, `dialog-command-search-{mirage,light,hc}` and `settings-{mirage,light,hc}` fail by 0.28-0.44% (1366x768) up to 2-6% (1920x1080, hc) between identical runs of the same build. Evidence (Read of baseline and new shot): the Music page shows `Audio: starting...` with dimmed transport in one shot and `Audio: ready, 48 kHz` with a meter in the other; Home shows the f1 card chip `1 gap in coverage` and the TODAY row for f1 in one shot and not in the other. Cause: the harness captures before the audio-service start and the coverage analysis of the f1 fixture settle (timing, not a layout change). These baselines were NOT refreshed (a refresh would pin one of two valid states). Target: the harness waits for audio state `ready` and for the coverage chip before shooting (future task; do not widen the pixel limit).
