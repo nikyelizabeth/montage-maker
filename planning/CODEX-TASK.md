@@ -1,28 +1,29 @@
-﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: see git log (UIREVIEW-UX-in-app-help1a report)
-Done: 1, 2, 3
-Next action: none. Task done. Held follow-up planning/queue-hold/3554c1c-FIX-UX-in-app-help-polish.md
+﻿## STATE (updated 2026-11-12 by Claude)
+Last commit: (this commit) 1.6.11 ux: UX-hover-scrub-previews
+Done: shared scrub logic, media pool + Library video scrub, audio snippet + setting, help text, unit tests
+Next action: none here; remainder is queue/3554ea-UX-hover-scrub-previews-b.md (Home cards, templates, timeline, harness check)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-UX-in-app-help1a
-Release: 1.6.11
+Model: sonnet
+Id: UX-hover-scrub-previews
+Release: 1.6.11 (moved 2026-11-10: 1.6.10 is now a smaller, faster checkpoint)
 Lane: A
-Size: small
-Depends: FIX-UX-in-app-help-review
-Owns: planning/reports
-Must-not-touch: native/, src/
-Output: see git log (planning/reports/UIREVIEW-UX-in-app-help1a.md)
+Size: medium
+Depends: UX-extensible-ui-architecture
+Owns: src/renderer (related components), src/main (only what this needs), test/, docs/help
+Must-not-touch: native/ audio callback code
 
 ## Goal
-Independent re-review of FIX-UX-in-app-help-review against NotifyHelpV1.png / NotifyHelpV2.png. Follow planning/templates/UIREVIEW-TEMPLATE.md. Last review round: remaining differences go to queue-hold.
+Owner 2026-11-07 05:32 PT (roadmap/ADDENDUM-COMBINED-MUSIC-VIDEO-2026-11-07.md, suite editing upgrades). SE-1 hover-scrub previews: moving the pointer across a clip in the media pool, timeline, Home recent cards and template pickers scrubs its frames (cached thumbnails, no decode stalls); audio files play a short snippet on hover (setting, off while recording/playing); keyboard equivalent; tests + harness check. Visual target: concept canvas boards Combined/Main/VideoEditor v2.1.
 
 ## Checkpoints
-1. Read the board PNGs and the new shots.
-2. Write planning/reports/UIREVIEW-UX-in-app-help1a.md (difference table + verdict).
-3. Result: done.
+1. Check existing code/tasks for overlap and extend instead of duplicating.
+2. Build it with the shared component library, registries, theme tokens and the taskbar-safe rule (roadmap/DIRECTIVE-2026-11-07-ui-ux-excellence.md).
+3. Tests as listed in the goal; harness screenshots; feature reachability test passes.
+4. Report planning/reports/UX-hover-scrub-previews.md, Status: done.
+
+GAPS round 2 (owner 19:44 PT, ADDENDUM-GAPS-2026-11-07.md): also hover-scrub on Library thumbnails (LibraryV2.png).

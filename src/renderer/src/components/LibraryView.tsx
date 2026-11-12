@@ -2062,7 +2062,7 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
         {!a.src ? (
           <div className="thumb-placeholder">🔒</div>
         ) : (
-          <Thumb file={a.src} kind={a.kind} missing={a.missing} preview hdr={!!a.color && a.color.transfer !== 'sdr'} />
+          <Thumb file={a.src} kind={a.kind} missing={a.missing} preview duration={a.duration ?? undefined} hdr={!!a.color && a.color.transfer !== 'sdr'} />
         )}
         <span className={`badge ${a.kind}`}>{KIND_LABEL[a.kind]}</span>
         <SourceChip a={a} />

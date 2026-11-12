@@ -525,6 +525,8 @@ export interface UiPrefs {
   inspector?: InspectorPrefs
   /** Muted previews when the pointer rests on a video or GIF card (unset: on). The ▶ button works either way. */
   hoverPreview?: 'on' | 'off'
+  /** A short snippet plays when the pointer rests on an audio card (unset: off; never while the transport plays or records). */
+  hoverSnippet?: 'on' | 'off'
   /** Home project-card hover play (music / music video; unset: on). Delay is fixed at 700 ms. */
   homeHoverPreview?: 'on' | 'off'
   /**

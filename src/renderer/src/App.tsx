@@ -165,6 +165,7 @@ import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
 import { useAppearance } from './appearance'
 import { setHoverAutoplay, stopHoverPreviews } from './hover/hoverPreview'
+import { setHoverSnippetSetting } from './hover/scrubRuntime'
 import { tourFor, type TourId } from '../../shared/tours'
 import { setExportDefaults } from './store/exportRequest'
 import { installTooltips, setTooltipPrefs } from './help/tooltips'
@@ -975,6 +976,8 @@ export default function App(): React.JSX.Element {
     mq?.addEventListener('change', apply)
     return () => mq?.removeEventListener('change', apply)
   }, [hoverPref, motion])
+  const snippetPref = settings?.ui.hoverSnippet
+  useEffect(() => setHoverSnippetSetting(snippetPref), [snippetPref])
   useEffect(() => stopHoverPreviews(), [view])
   const tips = settings?.ui.tips
   useEffect(() => installTooltips(), [])

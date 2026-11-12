@@ -9049,6 +9049,25 @@ html:has(.onb-screen) body {
   background: #000; /* design-check-allow: legacy literal with no token yet */
   pointer-events: none;
 }
+/* Hover-scrub: a cached filmstrip frame over the still, and a thin position bar along the bottom edge */
+.hover-scrub {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.hover-scrub-bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: var(--border);
+  pointer-events: none;
+}
+.hover-scrub-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
 .hover-controls {
   /* Centred: the corners hold the type badge, remove/favourite, index and Library chips. */
   position: absolute;
