@@ -701,6 +701,9 @@ const api = {
     /** DAW-E2c: without `nonce` main answers the confirmation to show; with the nonce from it, one Trusted scan runs. */
     scanTrusted: (file: string, nonce?: string): Promise<TrustedScanReply> => ipcRenderer.invoke('plugins:scanTrusted', file, nonce ?? ''),
     clearQuarantine: (file: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:clearQuarantine', file),
+    /** DAW-E6b hosting modes: this profile's settings (validated by the caller); a change (mode / run alone / forget). */
+    getHosting: (): Promise<unknown> => ipcRenderer.invoke('plugins:hosting:get'),
+    setHosting: (change: unknown): Promise<unknown> => ipcRenderer.invoke('plugins:hosting:set', change),
     addFolder: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:addFolder'),
     removeFolder: (folder: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:removeFolder', folder),
     onProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('plugins:progress', cb),

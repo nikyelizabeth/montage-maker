@@ -220,6 +220,8 @@ export function slotStateText(name: string, state: string, reason?: string, trus
     }
     case 'crashed': return `${name} stopped responding and was bypassed.`
     case 'unavailable': return `${name} crashed repeatedly and is off for this session. ${after}`
+    // DAW-E6b: a group mate of a plug-in that crashed (shared host process): restarted with its settings, not bypassed
+    case 'restarted': return reason === 'host-shared' ? `${name} restarted because another plug-in in its host stopped. Its settings were restored; changes since the last save may be lost and its editor was closed.` : null
     default: return null
   }
 }

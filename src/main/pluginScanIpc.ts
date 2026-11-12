@@ -21,8 +21,11 @@ import { keyring } from './keyring'
 import { libraryDir } from './library/service'
 import { isGuestRole } from './profileContext'
 import { getDataKey, inDecoy, isEncrypted } from './security'
-import { userDir } from './storage'
+import { readAppJson, userDir, writeAppJson } from './storage'
 import { workRoot } from './work'
+import { HostingStore } from './pluginHosting'
+import { defaultHostingSettings, hostGroupFor, validHostingChange } from '../shared/plugins/hostGroups'
+import { HOST_GROUP_PROTOCOL } from '../shared/plugins/pluginSlotProtocol'
 import {
   SCANNER_EXE, ScannerUnavailableError, TrustedConfirmations, listPluginFiles, loadScanCache, prepareStagingRoot, runSandboxedScan,
   saveScanCache, scanPluginFiles, sha256OfFile, standardVst3Folders, sweepContainers, sweepStages, trustedScan, trustedScanRefusal,
@@ -37,6 +40,26 @@ type Fail = { ok: false; error: string }
 const enabled = (): boolean => FLAGS.musicStudio || testHooksOn(process.env, app.isPackaged)
 const NOT_ENABLED: Fail = { ok: false, error: 'Music Studio is not enabled in this build.' }
 const crypto: CacheCrypto = { encrypted: isEncrypted, key: getDataKey }
+
+// DAW-E6b: plugin hosting settings of this profile (app file `pluginhosting`, encrypted with the profile). Never read or
+// written in a decoy session (defaults there, like the plugin list).
+export const hostingStore = new HostingStore({ read: () => readAppJson('pluginhosting'), write: (v) => (inDecoy() ? Promise.resolve() : writeAppJson('pluginhosting', v)) })
+let hostingResync: (() => void) | null = null
+/** audioPlaybackIpc registers its relay's re-sync: a hosting change moves running slots at once. */
+export function onHostingChange(fn: () => void): void { hostingResync = fn }
+/**
+ * The relay's hostGroup for one slot (design section 16): undefined for a service older than protocol 19 (field not sent),
+ * '' (alone) in a decoy session or before the settings are loaded.
+ */
+export function hostGroupForSlot(protocol: number, s: { chain: string; uid: string }): string | undefined {
+  if (protocol < HOST_GROUP_PROTOCOL) return undefined
+  return hostGroupFor(inDecoy() ? defaultHostingSettings() : hostingStore.peek(), s.uid, s.chain)
+}
+/** A running plugin crashed or hung (blamed by the service): it runs alone from now on in this profile. */
+export function recordPluginFailure(uid: string, kind: 'crashed' | 'hung'): void {
+  if (inDecoy()) return
+  void hostingStore.failed(uid, kind).catch(() => undefined)
+}
 
 let cache: ScanCache | null = null
 let cacheState: PluginListReply['cacheState'] = 'new'
@@ -199,6 +222,7 @@ export async function pluginHostContext(): Promise<{ cache: ScanCache; ctx: Slot
   if (!enabled() || inDecoy() || isGuestRole()) return null
   const c = await current()
   if (cacheState === 'locked') return null
+  if (!inDecoy()) await hostingStore.get() // DAW-E6b: loaded before the relay asks for host groups (never throws)
   const unlocked = keyring.unlockedIds().length > 0
   return { cache: c, ctx: { protectedProject: unlocked, protectedSessionUnlocked: isEncrypted() || unlocked, protectedProfile: isEncrypted(), denyRoots: denyRoots() } }
 }
@@ -207,6 +231,7 @@ export async function pluginHostContext(): Promise<{ cache: ScanCache; ctx: Slot
 export function cancelPluginScan(): void {
   confirmations.clear()
   scan?.abort.abort()
+  hostingStore.forget() // DAW-E6b: the next profile reads its own hosting settings
   cache = null
   cacheState = 'new'
   lastScan = null
@@ -226,10 +251,23 @@ export function registerPluginScanIpc(handle: Handle): void {
   handle('plugins:clearQuarantine', guard(async (_e, file: unknown) => {
     if (typeof file !== 'string' || file.length > 32767) return { ok: false, error: 'Unknown plugin file.' }
     const c = await current()
-    if (!findEntry(c, file)?.quarantine) return { ok: false, error: 'That plugin is not quarantined.' }
+    const entry = findEntry(c, file)
+    if (!entry?.quarantine) return { ok: false, error: 'That plugin is not quarantined.' }
     if (scan) return { ok: false, error: 'Wait for the plugin scan to finish.' }
     await commit(clearQuarantine(c, file))
+    // DAW-E6b: a plugin that was quarantined runs alone when it is used (its quarantine history isolates it)
+    for (const p of entry.plugins ?? []) await hostingStore.failed(p.uid, 'quarantined').catch(() => undefined)
     return list()
+  }))
+  // DAW-E6b hosting modes: read / change (mode, one plugin's "Run alone", forget one plugin's crash history). Main window
+  // only via the preload's plugins API (same guard as the list); the change is validated here, never trusted.
+  handle('plugins:hosting:get', guard(async () => ({ ok: true, settings: inDecoy() ? defaultHostingSettings() : await hostingStore.get() })))
+  handle('plugins:hosting:set', guard(async (_e, change: unknown) => {
+    if (!validHostingChange(change)) return { ok: false, error: 'Bad hosting change.' }
+    if (inDecoy()) return { ok: true, settings: defaultHostingSettings() }
+    const settings = await hostingStore.change(change)
+    hostingResync?.()
+    return { ok: true, settings }
   }))
   handle('plugins:addFolder', guard(async (e) => {
     const win = BrowserWindow.fromWebContents(e.sender)

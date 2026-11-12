@@ -179,7 +179,7 @@ test('shared UI state (D3.6): views read from the editor and send intents; the e
 
 test('DAW-E2: plugin scan channels are editor-only', () => {
   const r = setup()
-  for (const channel of ['plugins:list', 'plugins:scan', 'plugins:cancelScan', 'plugins:clearQuarantine', 'plugins:addFolder', 'plugins:removeFolder']) {
+  for (const channel of ['plugins:list', 'plugins:scan', 'plugins:cancelScan', 'plugins:clearQuarantine', 'plugins:addFolder', 'plugins:removeFolder', 'plugins:hosting:get', 'plugins:hosting:set']) { // DAW-E6b hosting
     assert.equal(r.refusal(from(1), channel, 'invoke'), null)
     for (const id of [2, 3, 4]) assert.ok(r.refusal(from(id), channel, 'invoke'), `${channel} stays editor-only`)
   }

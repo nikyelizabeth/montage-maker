@@ -45,7 +45,7 @@ import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
 import { PdcPoller } from './audioPdc'
 import { PerfPoller } from './audioPerf'
 import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
-import { pluginHostContext } from './pluginScanIpc'
+import { hostGroupForSlot, onHostingChange, pluginHostContext, recordPluginFailure } from './pluginScanIpc'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
 import { readableFromEncrypted } from './audioProtected'
@@ -148,8 +148,13 @@ function playback(): { s: PlaybackSession } | { error: string } {
     pluginSlots = new PluginSlotRelay({
       service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n), ...(staging ? { stager: fileSlotStager(staging.root, staging.hostExe) } : {}),
       editorEvent: (chain, slotId, e) => editorHooks?.event(chain, slotId, e), // DAW-E5a
-      editorsLost: () => editorHooks?.lost()
+      editorsLost: () => editorHooks?.lost(),
+      // DAW-E6b hosting modes: group token per slot (protocol 19 services only) and the crash/hang history
+      hostGroup: (s) => hostGroupForSlot(svc.protocolVersion, s),
+      pluginFailed: recordPluginFailure,
     })
+    const relay = pluginSlots
+    onHostingChange(() => { void relay.resync() })
     // DAW-E6-3: PDC figures for the Mix view (ids and numbers only); polls only while the Mix view says it is open.
     pdcPoller?.dispose()
     pdcPoller = new PdcPoller({ service: svc, emit: (n) => broadcast('audio:pdc', n) })
