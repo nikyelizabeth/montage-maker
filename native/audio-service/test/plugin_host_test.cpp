@@ -1,7 +1,8 @@
 // DAW-E3 integration test: the real mm-plugin-host.exe child, launched through the RH-2 launcher by HostedSlot
 // (src/PluginHostSupervisor.h), hosting the test-only Mirage Stub Gain VST3 (gain 0.5). Win32, no JUCE in this program,
 // no audio device (a "callback" thread paces blocks).
-//   mm-plugin-host-test.exe <path to MirageStubGain.vst3>      exit 0 = all passed
+//   mm-plugin-host-test.exe <path to MirageStubGain.vst3> [<path to MirageStubInstrument.vst3>]      exit 0 = all passed
+// DAW-E3b: with the second argument the stub instrument (kind i) is hosted too (MIDI offsets, cap, latency, crash).
 #include "../src/PluginHostSupervisor.h"
 #include <winsock2.h>
 #include <timeapi.h>
@@ -135,6 +136,83 @@ static void testRestartGuard()
     CHECK (g.onCrash (2000) == 1000, "third after 1000 ms");
     CHECK (g.onCrash (3000) == -1, "fourth inside the window: unavailable");
     CHECK (g.onCrash (70000) == 250, "after the window the count starts again");
+}
+
+// DAW-E3b: the test-only stub instrument (0.25 while a note is held, sample-exact at the MIDI offsets, no input bus).
+static MidiEvt noteEv (uint32_t offset, bool on) { MidiEvt e {}; e.offset = offset; e.data[0] = on ? 0x90 : 0x80; e.data[1] = 60; e.data[2] = on ? 100 : 0; e.data[3] = 3; return e; }
+// expected output of a block where the held state flips at `k` (from `before` to `after`)
+static bool stepEq (const Blk& b, uint32_t k, bool before, bool after)
+{
+    for (int c = 0; c < 2; ++c) for (uint32_t i = 0; i < kFrames; ++i) if (b.ch[c][i] != ((i < k ? before : after) ? 0.25f : 0.0f)) return false;
+    return true;
+}
+static void zero (Blk& b) { for (int c = 0; c < 2; ++c) std::fill (b.ch[c].begin(), b.ch[c].end(), 0.0f); }
+
+static void testInstrument (const std::wstring& inst)
+{
+    std::printf ("instrument (kind i): stub instrument, MIDI offsets sample-exact, cap counted, one block latency, crash\n");
+    HostConfig c = cfg(); c.instrument = true; c.maxMidi = 4;
+    { // lockstep: note-on at 100 in block 0, note-off at 50 in block 2, output of the block itself
+        HostedSlot slot;
+        CHECK (slot.configure (c, launchFor (inst, false)), "configure instrument");
+        const HostState s = slot.start();
+        std::printf ("  lockstep start: %s %ls\n", hostStateName (s), slot.lastError.c_str());
+        CHECK (s == HostState::Ready, "instrument host ready (no input bus)");
+        if (s != HostState::Ready) return;
+        Blk b; bool ok = true;
+        const MidiEvt on = noteEv (100, true), off = noteEv (50, false);
+        zero (b); ok = ok && slot.client.processLockstep (b.p, (int) kFrames, [] { Sleep (0); }, 200000, &on, 1) && stepEq (b, 100, false, true);
+        zero (b); ok = ok && slot.client.processLockstep (b.p, (int) kFrames, [] { Sleep (0); }, 200000) && stepEq (b, 0, true, true);
+        zero (b); ok = ok && slot.client.processLockstep (b.p, (int) kFrames, [] { Sleep (0); }, 200000, &off, 1) && stepEq (b, 50, true, false);
+        zero (b); ok = ok && slot.client.processLockstep (b.p, (int) kFrames, [] { Sleep (0); }, 200000) && stepEq (b, 0, false, false);
+        CHECK (ok, "lockstep: note-on at 100 -> 0.25 from sample 100, note-off at 50 -> 0 from sample 50");
+        // cap: 6 events into a 4-event block -> 2 dropped and counted; the 4 kept are on/off/on/off at 10/20/30/40
+        MidiEvt six[6] = { noteEv (10, true), noteEv (20, false), noteEv (30, true), noteEv (40, false), noteEv (60, true), noteEv (70, true) };
+        zero (b);
+        const bool sent = slot.client.processLockstep (b.p, (int) kFrames, [] { Sleep (0); }, 200000, six, 6);
+        bool pattern = sent;
+        for (uint32_t i = 0; i < kFrames && pattern; ++i) { const bool held = (i >= 10 && i < 20) || (i >= 30 && i < 40); pattern = b.ch[0][i] == (held ? 0.25f : 0.0f); }
+        CHECK (pattern && slot.client.counters.midiDropped.load() == 2, "MIDI over the cap dropped and counted (2), the rest exact");
+        // an offset past the block is clamped into it (last sample)
+        const MidiEvt late = noteEv (9999, true);
+        zero (b); CHECK (slot.client.processLockstep (b.p, (int) kFrames, [] { Sleep (0); }, 200000, &late, 1) && stepEq (b, kFrames - 1, false, true), "offset clamped into the block");
+        slot.stop();
+    }
+    { // real time: note-on at k in even blocks, note-off at k in odd blocks; output of block j arrives one block later
+        HostedSlot slot;
+        slot.configure (c, launchFor (inst, false));
+        CHECK (slot.start() == HostState::Ready, "instrument host ready (real time)");
+        constexpr uint32_t k = 77;
+        uint64_t exact = 0, silent = 0, other = 0, total = 0;
+        Blk b;
+        for (uint64_t j = 0; j < 300; ++j)
+        {
+            zero (b);
+            const MidiEvt e = noteEv (k, (j % 2) == 0);
+            slot.client.process (b.p, (int) kFrames, &e, 1);
+            if (j > 0)
+            {
+                ++total;
+                const bool prevEven = ((j - 1) % 2) == 0; // output now = the host's result for block j-1
+                if (stepEq (b, k, ! prevEven, prevEven)) ++exact;
+                else if (stepEq (b, 0, false, false)) ++silent;
+                else ++other;
+            }
+            Sleep (5);
+        }
+        std::printf ("  real time: blocks %llu exact %llu silent(late) %llu other %llu late %llu\n", (unsigned long long) total, (unsigned long long) exact, (unsigned long long) silent, (unsigned long long) other, (unsigned long long) slot.client.counters.hostLate.load());
+        CHECK (exact * 10 >= total * 8, "at least 80% of blocks: note edge exactly at sample k of the next block (one block latency)");
+        CHECK (slot.client.latencySamples() == kFrames, "handoff latency = one block");
+        // crash: the dry path of an instrument is silence
+        slot.kill(); Sleep (100);
+        uint64_t quiet = 0;
+        // the first block after the kill may still carry the host's real answer for the last block it finished
+        for (int j = 0; j < 20; ++j) { zero (b); const MidiEvt e = noteEv (0, true); slot.client.process (b.p, (int) kFrames, &e, 1); if (j > 0 && stepEq (b, 0, false, false)) ++quiet; }
+        CHECK (quiet == 19, "dead instrument host: silence (never stale data)");
+        const HostState after = slot.poll (2000, true);
+        CHECK (slot.crashes == 1 && after == HostState::Ready, "instrument crash detected, host restarted");
+        slot.stop();
+    }
 }
 
 // Copies a file tree (the VST3 bundle) into a Mirage-owned folder.
@@ -420,10 +498,11 @@ static void testLpacCapability (const std::wstring& stage, const std::wstring& s
 int wmain (int argc, wchar_t** argv)
 {
     if (argc == 4 && std::wstring (argv[1]) == L"--lpac-probe") ExitProcess ((UINT) lpacProbeChild (argv[2], argv[3]));
-    if (argc != 2) { std::printf ("usage: mm-plugin-host-test <MirageStubGain.vst3>\n"); return 2; }
+    if (argc != 2 && argc != 3) { std::printf ("usage: mm-plugin-host-test <MirageStubGain.vst3> [MirageStubInstrument.vst3]\n"); return 2; }
     const std::wstring stub = argv[1];
     timeBeginPeriod (1); // ~5 ms "callback" pacing (a device callback is periodic; Sleep alone ticks at 15.6 ms)
     testRestartGuard();
+    if (argc == 3) testInstrument (argv[2]);
     testRefusals (stub);
     testLockstep (stub);
     testRealtimeAndCrash (stub, false, exeDir() + L"\\mm-plugin-host.exe");

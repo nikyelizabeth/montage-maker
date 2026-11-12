@@ -1,36 +1,35 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: ca16c899 1.6.11 plugins: DAW-E3c2 sandboxed scanner child gets LPAC registryRead ... (claude-opus)
-Done: 1, 2, 3, 4
-Next action: none (task done; real-plugin rescan with registryRead needs an MM_REAL_PLUGIN_TESTS=1 run scheduled by the manager)
+Last commit: (this commit) 1.6.11 plugins: DAW-E3b cp1 stub instrument VST3
+Done: cp1 (stub instrument MirageStubInstrument.vst3, host test: lockstep sample-exact, cap 6->4 dropped 2 counted, offset clamp, real time 299/299 exact one block latency, crash -> silence + restart; host sends all-notes-off after skipped blocks)
+Next action: cp2 - PluginInstrumentSource (SourceHost.h, HostedSource with mailbox -> MidiEvt, send at block start = 1 block latency, stereo via a MonoSource stereo hook in RtEngine.h) + native test in plugin_engine_test.cpp
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Output: ca16c899
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: DAW-E3c2-scanner-registryRead-policy
+Id: DAW-E3b-instruments-midi
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E3c-lpac-plugin-load (registryRead in Sandbox.h + PluginHostSupervisor.h, threat model 5.3)
-Owns: native/audio-service/src/PluginScanner.cpp, native/audio-service/README.md, src/shared/sandbox/policy.ts, test/pluginSandboxPolicy.test.ts, test/native/pluginScanNative.test.ts, docs/security/plugin-threat-model.md
-Must-not-touch: Sandbox.h launch semantics (named-capability allow-list stays registryRead only), mm-sandbox-test hostile probe (must keep passing, never quarantined), Trusted-scan rules (5.2.1), stable install and its data
-Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/pluginSandboxPolicy.test.ts test/native/pluginScanNative.test.ts test/native/pluginSandboxNative.test.ts (after npm run build:native); full npm test + npm run test:native + npm run build before the last commit
+Size: large
+Depends: DAW-E3a2-service-integration-effect-inserts (3530a), DAW-D MIDI routing (1.6.7, delivered: MidiHandoff.h / SourceHost.h)
+Owns: native/audio-service/src/Main.cpp (instrument slot commands only), native/audio-service/src/RtEngine.h (instrument source hook only), native/audio-service/src/SourceHost.h, native/audio-service/src/PluginHandoff.h, native/audio-service/src/PluginHostSupervisor.h, native/audio-service/src/PluginHost.cpp, native/audio-service/test/*, native/audio-service/CMakeLists.txt, src/shared/audioProtocol.ts, src/shared/plugins/*, src/main/audio*.ts (plugin relay only), src/renderer/src/components/music/* (instrument picker only), docs/help/music/plugins.md, test/plugin*.test.ts, test/native/plugin*.test.ts
+Must-not-touch: recording path, built-in instruments' DSP, stable install and its data
+Tests: typecheck; the plugin test files above + a new instrument test; full npm test + npm run test:native + npm run build before the last commit
 
 ## Goal
-DAW-E3c found why plugin modules do not load in the LPAC: any DLL with an embedded manifest makes the loader build an activation context, which reads HKLM SideBySide; an LPAC has no HKLM read without the `registryRead` capability (threat model 5.3, measured table). The plugin HOST now launches with `registryRead`; the SCANNER (DAW-E2b, `--sandbox`) still does not, so every sandboxed scan of a real plugin ends `sandbox-refused` (stubs, TONEX). Give the scanner child the same capability and make policy.ts the single place that states it.
+DAW-E3b: hosted VST3 instruments on instrument tracks. MIDI events are produced by the service (sequenced data + live input) with sample offsets and written into the handoff block (PluginHandoff.h already carries up to maxMidi <= 1024 events per block, excess dropped and counted; the instrument dry path is silence). The instrument renders into the track like the built-in sources.
 
 ## Checkpoints
-1. Scanner: `runLauncher` (sandboxed mode only) sets `r.lpacCapabilities = { L"registryRead" }`; README line for the scanner + host updated. Done when: test/native/pluginScanNative.test.ts no longer prints KNOWN-LIMIT; the crash stub is quarantined `crash`, the hang stub `timeout`, and the SECRET stub runs sandboxed and does NOT read the user-profile secret (assert its exit/answer shows the read was refused); junction test still access denied.
-2. policy.ts: `launchPolicy()` emits `lpacCapabilities: ['registryRead']` for sandboxed vst3 subjects (never for Trusted, never for the network-allowed plain AppContainer mode), with a test; threat model section 8 + 5.3 "Implementation" line updated (native allow-list remains the enforcement). Done when: pluginSandboxPolicy tests pass with the new cases.
-3. Rescan: confirm the stored `scannerSha256` rescan (5.2.1) picks up `sandbox-refused` entries once after the scanner binary changes (existing test or a new small one). Done when: test output quoted.
-4. Threat model 5.2 "Load refused inside LPAC" + section 7 + matrix rows for the scan stubs updated from measurements only; report, CODEX-LOG line, STATE, Status done.
+1. Test-only stub instrument VST3 (never shipped): renders a known waveform per note-on (e.g. constant 0.25 while a note is held), so output is checkable sample-exactly against the MIDI offsets. Done when: it builds and mm-plugin-host-test hosts it (kind "i", no input bus).
+2. Service: instrument slot as a track source (SourceHost), MIDI from the existing routing into HandoffClient::process(io, n, midi, count); one block latency reported for PDC (E6 consumes it). Done when: a native test proves note-on at offset k in block b -> output starts at sample k of block b+1, note-off stops it, MIDI cap counted, host kill -> silence + notice + restart.
+3. Main/renderer (musicStudio): pick a scanned instrument for an instrument track (negotiateBus with category 'instrument'), crash notice, re-enable. Done when: unit tests + the UI reachable; help page updated.
+4. Offline render: lockstep with MIDI; host failure fails the render visibly. Done when: test passes.
+5. In-app check (test instance): stub instrument plays a clip; kill host -> notice. Screenshot. Report, CODEX-LOG line, STATE, Status done; queue the UIREVIEW (3530c1) if UI changed.
 
-## Manager decisions (made by the builder in DAW-E3c, keep them)
-- `registryRead` is accepted for sandboxed plugin code (senior-engineer Sonnet 2026-11-12: approve with changes): registry READ parity with a plain AppContainer incl. HKCU Environment/RecentDocs; writes, HKCU Run, HKLM\SECURITY, user-profile files and sockets stay refused (measured). Do not add any other capability.
-- Never retry a refused launch without the capability or with the user token; never fall back to Trusted automatically.
-- Real installed plugins only with MM_REAL_PLUGIN_TESTS=1 when the manager schedules it with the owner's OK; stubs otherwise.
-- Commit rule: "1.6.11 plugins: DAW-E3c2 ... (claude-opus)" with Co-Authored-By line.
+## Manager decisions (made by the builder in DAW-E3, keep them)
+- Same handoff, supervisor and crash policy as effects (see 3530a Manager decisions).
+- MidiEvt = { uint32 offset; uint8 data[4] } with data[3] = size 1..3; offsets clamped into the block; sysex not carried (later task if needed).
+- Commit rule: "1.6.11 plugins: DAW-E3b ... (claude-opus)" with Co-Authored-By line.

@@ -160,6 +160,14 @@ int main() {
         header->heartbeat.fetch_add(1, std::memory_order_relaxed);
         server.pump([&](float* const* io, int nch, int n, const mmph::MidiEvt* ev, int mc) {
             midi.clear();
+            // DAW-E3b: blocks were skipped (this host was too slow) and their MIDI is lost, possibly a note-off: release
+            // every note (CC 123 all notes off, CC 120 all sound off, every channel) before this block's events.
+            if (server.gap() && instrument) {
+                for (int c = 1; c <= 16; ++c) {
+                    midi.addEvent(juce::MidiMessage::allNotesOff(c), 0);
+                    midi.addEvent(juce::MidiMessage::allSoundOff(c), 0);
+                }
+            }
             for (int i = 0; i < mc; ++i) {
                 const int size = ev[i].data[3] >= 1 && ev[i].data[3] <= 3 ? ev[i].data[3] : 3;
                 midi.addEvent(ev[i].data, size, (int)ev[i].offset);

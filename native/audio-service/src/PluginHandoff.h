@@ -267,7 +267,9 @@ public:
         if (midi != nullptr && midiCount > 0)
         {
             mc = (uint32_t) midiCount > v->lay.maxMidi ? v->lay.maxMidi : (uint32_t) midiCount;
-            for (uint32_t i = 0; i < mc; ++i) v->midiOf (s)[i] = midi[i];
+            if ((uint32_t) midiCount > mc) counters.midiDropped.fetch_add ((uint64_t) midiCount - mc, std::memory_order_relaxed);
+            MidiEvt* dst = v->midiOf (s);
+            for (uint32_t i = 0; i < mc; ++i) { dst[i] = midi[i]; if (dst[i].offset >= (uint32_t) n) dst[i].offset = (uint32_t) n - 1; }
         }
         st->frames = (uint32_t) n; st->midiCount = mc;
         const uint64_t want = stampFor (v->lay.generation, seq);
@@ -471,7 +473,9 @@ public:
             if (got != want)
             {
                 // the service may have moved on (we were too slow): skip to the newest published block of this slot ring
-                if (got > want && (got >> 40) == view.lay.generation) { next = (got & 0xFFFFFFFFFFull) - 1; continue; }
+                // (DAW-E3b: the skipped blocks' MIDI is gone, so a held note's note-off may be lost: gap() tells the host to
+                // send all-notes-off before the next block, never a stuck note).
+                if (got > want && (got >> 40) == view.lay.generation) { next = (got & 0xFFFFFFFFFFull) - 1; gapFlag = true; ++gaps; continue; }
                 break;
             }
             uint8_t* o = view.fromHost (next);
@@ -490,8 +494,13 @@ public:
         return done;
     }
 
+    // DAW-E3b: true once after blocks were skipped (their MIDI was lost). Call from inside `proc` before using the MIDI.
+    bool gap() { const bool g = gapFlag; gapFlag = false; return g; }
+    uint64_t gaps = 0;
+
 private:
     RegionView view;
     uint64_t next = 0;
+    bool gapFlag = false;
 };
 } // namespace mmph

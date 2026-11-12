@@ -20,17 +20,22 @@ const stub = [
   path.join(build, 'mm_host_stub_gain_artefacts', 'Release', 'VST3', 'MirageStubGain.vst3'),
   path.join(process.cwd(), 'native', 'audio-service', 'build-ninja', 'mm_host_stub_gain_artefacts', 'VST3', 'MirageStubGain.vst3'),
 ].find((p) => fs.existsSync(p))
+// DAW-E3b: test-only stub instrument (0.25 while a note is held, sample-exact at the MIDI offsets)
+const inst = [
+  path.join(build, 'mm_host_stub_inst_artefacts', 'Release', 'VST3', 'MirageStubInstrument.vst3'),
+  path.join(process.cwd(), 'native', 'audio-service', 'build-ninja', 'mm_host_stub_inst_artefacts', 'VST3', 'MirageStubInstrument.vst3'),
+].find((p) => fs.existsSync(p))
 const skip = process.platform !== 'win32' ? 'Windows only'
   : !fs.existsSync(exe) || !fs.existsSync(host) ? 'plugin host programs not built (npm run build:native)'
-  : !stub ? 'test stub VST3 not built (npm run build:native)' : false
+  : !stub || !inst ? 'test stub VST3s not built (npm run build:native)' : false
 
 test('native plugin host: real child process hosts the stub VST3, crash -> bypass -> restart', { skip, timeout: 120000 }, () => {
-  const r = spawnSync(exe, [stub!], { encoding: 'utf8', timeout: 115000, windowsHide: true })
+  const r = spawnSync(exe, [stub!, inst!], { encoding: 'utf8', timeout: 115000, windowsHide: true })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   console.log(out)
   assert.equal(r.status, 0, out)
   assert.match(out, /ALL PASSED/)
-  for (const part of ['restart guard', 'refusals', 'offline lockstep', 'real host, trusted containment', 'LPAC + registryRead',
+  for (const part of ['restart guard', 'instrument (kind i)', 'refusals', 'offline lockstep', 'real host, trusted containment', 'LPAC + registryRead',
     'sandboxed (LPAC) launch', 'real host, sandboxed (LPAC)'])
     assert.ok(out.includes(part), `ran: ${part}`)
   assert.ok(!out.includes('KNOWN-LIMIT'), 'sandboxed plugin load is no longer a known limit')

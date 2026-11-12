@@ -265,6 +265,22 @@ if(WIN32)
     target_sources(mm_host_stub_gain PRIVATE test/host_stub_gain.cpp)
     target_compile_definitions(mm_host_stub_gain PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(mm_host_stub_gain PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-E3b test-only VST3 instrument (never shipped): 0.25 on every channel while a note is held, sample-exact at the
+    # MIDI offsets, no input bus. Bundle under build/mm_host_stub_inst_artefacts/.
+    juce_add_plugin(mm_host_stub_inst
+        PRODUCT_NAME "MirageStubInstrument"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubinst"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsi
+        FORMATS VST3
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_inst PRIVATE test/host_stub_inst.cpp)
+    target_compile_definitions(mm_host_stub_inst PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(mm_host_stub_inst PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
     # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs / tries to read a secret file in the user
     # profile (DAW-E2b sandbox proof). Output: build/Release/scan-stubs/*.vst3
     foreach(mode CRASH HANG SECRET)
