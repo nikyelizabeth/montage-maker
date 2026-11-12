@@ -19,7 +19,7 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 15) // 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*
+  assert.equal(PROTOCOL_VERSION, 16) // 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
@@ -34,7 +34,8 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(negotiateVersion(13), 13)
   assert.equal(negotiateVersion(14), 14)
   assert.equal(negotiateVersion(15), 15)
-  assert.equal(negotiateVersion(16), 15)
+  assert.equal(negotiateVersion(16), 16)
+  assert.equal(negotiateVersion(17), 16)
   // DAW-MC2 (v12): setEngineWorkers {workers: 0..15}
   assert.equal(requiredVersion('setEngineWorkers'), 12)
   assert.equal(validateRequest({ type: 'setEngineWorkers', id: 1, workers: 0 }).ok, true)

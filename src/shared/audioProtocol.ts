@@ -12,6 +12,7 @@ import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, valida
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
 import { INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
+import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -29,8 +30,9 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version14 (DAW-E3b) adds the instrument slot (`slot: -1` in `pluginSlot*` and the event) and the instrument track field
  * `plugin: true` (`instrumentPrepare`, `renderOffline` instruments): the track's hosted plugin instrument is its source.
  * Version15 (DAW-E4a) adds the plugin state requests `pluginState*` and the `pluginState` event (shared/plugins/pluginStateProtocol.ts).
+ * Version16 (DAW-E5a) adds the plugin editor request `pluginEditor` and the `pluginEditor` event (shared/plugins/pluginEditorProtocol.ts).
  */
-export const PROTOCOL_VERSION = 15
+export const PROTOCOL_VERSION = 16
 /** DAW-MC2: most graph worker threads the service runs besides the audio thread (native kMaxWorkers). */
 export const MAX_ENGINE_WORKERS = 15
 /** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
@@ -194,6 +196,8 @@ export type AudioRequest =
   | PluginSlotRequest
   /** DAW-E4a (protocol 15): plugin state get/set (design section 10). */
   | PluginStateRequest
+  /** DAW-E5a (protocol 16): plugin editor window (design section 15). */
+  | PluginEditorRequest
 
 /**
  * DAW-GAP-MT1 loudness reading. LUFS / LU / dB values; `null` = nothing measurable yet (silence, or not enough audio for the
@@ -333,6 +337,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
   if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, type)) return PLUGIN_STATE_PROTOCOL // DAW-E4a
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
@@ -427,7 +432,7 @@ export type AudioReply =
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget);
  *  DAW-MC2: workers (graph worker threads running), parallelRuns, worstJoinUs (worst level-barrier wait of one run, microseconds). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState' | 'pluginEditor'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -565,8 +570,9 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   setEngineWorkers: ['workers'],
   ...PLUGIN_SLOT_FIELDS,
   ...PLUGIN_STATE_FIELDS,
+  ...PLUGIN_EDITOR_FIELDS,
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
@@ -771,6 +777,7 @@ function validateClipOrSlotRequest(m: Record<string, unknown>): { ok: false; err
     default:
       if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, m['type'] as string)) return validatePluginSlotRequest(m)
       if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, m['type'] as string)) return validatePluginStateRequest(m)
+      if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, m['type'] as string)) return validatePluginEditorRequest(m)
       return null
   }
 }

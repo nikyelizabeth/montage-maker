@@ -54,7 +54,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 15; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*
+constexpr int kProtocolVersion = 16; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -94,6 +94,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "pluginEditor") return 16; // DAW-E5a plugin editor window
     if (t.startsWith ("pluginState")) return 15; // DAW-E4a plugin state get/set
     if (t.startsWith ("pluginSlot")) return 13; // DAW-E3a2 hosted plugin slots
     if (t == "setEngineWorkers") return 12;
@@ -589,6 +590,14 @@ public:
         for (auto& e : slots) for (auto& ev : e.r->takeStateEvents()) out.push_back (std::move (ev));
         return out;
     }
+    // DAW-E5a (protocol 16): editor events of the live slots (a removed slot's editor is closed by its runner before the
+    // host is killed; main drops the entry when it removes the slot).
+    std::vector<mmph::EditorEvent> takeEditorEvents()
+    {
+        std::vector<mmph::EditorEvent> out;
+        for (auto& e : slots) for (auto& ev : e.r->takeEditorEvents()) out.push_back (std::move (ev));
+        return out;
+    }
 
     std::string kill (const std::string& track, int slot)
     {
@@ -784,6 +793,23 @@ juce::var slotEventJson (const mmph::SlotEvent& e)
     return o;
 }
 
+juce::var editorEventJson (const mmph::EditorEvent& e) // DAW-E5a (protocol 16): fixed names + numbers only
+{
+    auto o = makeObject();
+    put (o, "track", juce::String (e.track));
+    put (o, "slot", e.slot);
+    put (o, "epoch", (juce::int64) e.epoch);
+    put (o, "kind", juce::String (e.kind));
+    put (o, "state", juce::String (e.state));
+    if (! e.reason.empty()) put (o, "reason", juce::String (e.reason));
+    if (e.kind == "bounds")
+    {
+        put (o, "x", e.rect.x); put (o, "y", e.rect.y); put (o, "w", e.rect.w); put (o, "h", e.rect.h);
+        put (o, "resizable", e.resizable);
+    }
+    return o;
+}
+
 juce::var stateEventJson (const mmph::StateEvent& e) // DAW-E4a (protocol 15): fixed names only, never plugin text
 {
     auto o = makeObject();
@@ -880,6 +906,11 @@ struct Request
     // DAW-E4a (protocol 15)
     uint32_t pluginEpoch = 0, stateOffset = 0, stateTotal = 0, stateBytes = 0, stateCrc = 0;
     std::vector<uint8_t> stateData;
+    // DAW-E5a (protocol 16)
+    uint32_t editorOp = 0;
+    mmph::EditorRect editorRect;
+    std::u16string editorTitle;
+    bool editorActivate = false;
     int64_t recTrack = 0;
     bool hasArmed = false, armed = false, hasRecGain = false, hasMonitor = false, monitorSoftware = false;
     float recGain = 1.0f;
@@ -952,6 +983,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "pluginStateApply") return "track,slot,epoch,bytes,crc32";
     if (t == "pluginStateGet" || t == "pluginStateRelease") return "track,slot,epoch";
     if (t == "pluginStatePull") return "track,slot,epoch,offset";
+    if (t == "pluginEditor") return "track,slot,epoch,op,x,y,w,h,title,activate"; // DAW-E5a (protocol 16)
     if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
@@ -1429,6 +1461,49 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     {
         if (! intIn (obj->getProperty ("workers"), 0, mmrt::kMaxWorkers, i)) { error = "worker count out of range"; return false; }
         out.workers = (int) i;
+        return true;
+    }
+    if (t == "pluginEditor")
+    {
+        // DAW-E5a (protocol 16, design section 15). op show needs x, y, w, h, title; move needs x, y, w, h; hide / close
+        // take none of them (the runner keeps the last bounds and title). Physical pixels; w / h 0 = the editor's own size.
+        const auto tv = obj->getProperty ("track");
+        if (! (tv.isString() && tv.toString() == "@master") && ! validId (tv)) { error = "bad track id"; return false; }
+        out.track = tv.toString();
+        if (! intIn (obj->getProperty ("slot"), -1, mmrt::Engine::kMaxPluginSlots - 1, i)) { error = "plugin slot out of range"; return false; }
+        if (i == -1 && out.track == "@master") { error = "the master has no instrument"; return false; }
+        out.pluginSlot = (int) i;
+        if (! intIn (obj->getProperty ("epoch"), 1, 0x7FFFFFFF, i)) { error = "bad slot epoch"; return false; }
+        out.pluginEpoch = (uint32_t) i;
+        const auto ov = obj->getProperty ("op");
+        const juce::String op = ov.isString() ? ov.toString() : juce::String();
+        out.editorOp = op == "show" ? mmph::kEdShow : op == "move" ? mmph::kEdMove : op == "hide" ? mmph::kEdHide : op == "close" ? mmph::kEdClose : 0u;
+        if (out.editorOp == 0) { error = "bad editor op"; return false; }
+        const bool rect = out.editorOp == mmph::kEdShow || out.editorOp == mmph::kEdMove;
+        for (auto* k : { "x", "y", "w", "h" })
+            if (obj->hasProperty (k) != rect) { error = rect ? "editor bounds required" : "no bounds for this editor op"; return false; }
+        if (out.editorOp != mmph::kEdShow && (obj->hasProperty ("title") || obj->hasProperty ("activate"))) { error = "title / activate only with show"; return false; }
+        if (rect)
+        {
+            int64_t x = 0, y = 0, w = 0, h = 0;
+            if (! intIn (obj->getProperty ("x"), -mmph::kEditorCoordMax, mmph::kEditorCoordMax, x) || ! intIn (obj->getProperty ("y"), -mmph::kEditorCoordMax, mmph::kEditorCoordMax, y)
+                || ! intIn (obj->getProperty ("w"), 0, mmph::kEditorSizeMax, w) || ! intIn (obj->getProperty ("h"), 0, mmph::kEditorSizeMax, h)) { error = "editor bounds out of range"; return false; }
+            out.editorRect = { (int32_t) x, (int32_t) y, (int32_t) w, (int32_t) h };
+        }
+        if (out.editorOp == mmph::kEdShow)
+        {
+            const auto tt = obj->getProperty ("title");
+            if (! tt.isString()) { error = "bad editor title"; return false; }
+            const auto u16 = tt.toString().toUTF16();
+            std::u16string s;
+            for (auto* p = u16.getAddress(); *p; ++p) { if (s.size() >= mmph::kEditorTitleMax) { error = "editor title too long"; return false; } s.push_back ((char16_t) *p); }
+            out.editorTitle = s;
+            if (obj->hasProperty ("activate"))
+            {
+                if (! obj->getProperty ("activate").isBool()) { error = "bad activate flag"; return false; }
+                out.editorActivate = (bool) obj->getProperty ("activate");
+            }
+        }
         return true;
     }
     if (t.startsWith ("pluginState"))
@@ -2842,6 +2917,7 @@ public:
         const auto now = juce::Time::getMillisecondCounter();
         for (auto& ev : plugins.tick (clockRunning(), (int64_t) now)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
         for (auto& ev : plugins.takeStateEvents()) sendJson (h, eventMsg ("pluginState", stateEventJson (ev))); // DAW-E4a
+        for (auto& ev : plugins.takeEditorEvents()) sendJson (h, eventMsg ("pluginEditor", editorEventJson (ev))); // DAW-E5a
         bool changed = checkAsioReset(); // ASIO only; WASAPI never enters it
         if (device != nullptr)
         {
@@ -3593,6 +3669,17 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         }
             }
             reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, e);
+        }
+        else if (req.type == "pluginEditor") // DAW-E5a (protocol 16), design section 15
+        {
+            std::string e;
+            auto r = makeObject();
+            if (auto* run = engine.plugins.stateRunner (req.track.toStdString(), req.pluginSlot, req.pluginEpoch, e))
+            {
+                e = run->editorCommand (req.editorOp, req.editorRect, req.editorTitle, req.editorActivate);
+                if (e.empty()) put (r, "accepted", true);
+            }
+            reply = e.empty() ? replyOk (req.id, r) : replyError (req.id, e);
         }
         else if (req.type.startsWith ("pluginState")) // DAW-E4a (protocol 15), design section 10
         {

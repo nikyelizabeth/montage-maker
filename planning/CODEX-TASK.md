@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12T10:30 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp1 native host editor
-Done: cp1 (native editor in mm-plugin-host, EditorMailbox control channel, stub editor, native test passes)
-Next action: cp2 service relay in Main.cpp (protocol editor requests/events per slot via SlotRunner, lock closes editors before kill, host death -> editorClosed) + native service test.
+Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp2 service relay (cp1 = c75b5732)
+Done: cp1 (native editor in mm-plugin-host, EditorMailbox control channel, stub editor), cp2 (protocol 16 pluginEditor request + event, SlotRunner relay, window-before-kill, host death -> closed/host-ended, src/shared/plugins/pluginEditorProtocol.ts)
+Next action: cp3 main wiring: storage APP_FILES 'plugineditors', real EditorSurface over the service relay (DIP<->physical via screen.dipToScreenRect), broker in index.ts (save before closeViews, closeAll on lock paths, displaysChanged, restore, slotsChanged), IPC plugin:editor:open|park|close|list + preload; tests.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty paths not mine: package.json, package-lock.json, planning/CURRENT-RULES.md, planning/roadmap/RELEASE-MAP.md, planning/app/shots/daw-e3b-*.png, Testing/, test/j2kProbe.scratch.test.ts, vendor/ffmpeg-public-safe/)
 

@@ -11,6 +11,7 @@ import test from 'node:test'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import type { GraphDescription } from '../../src/shared/audioGraph'
 import { validatePluginSlotEvent, type PluginSlotEvent } from '../../src/shared/plugins/pluginSlotProtocol'
+import { validatePluginEditorEvent, type PluginEditorEvent } from '../../src/shared/plugins/pluginEditorProtocol'
 
 const build = path.join(process.cwd(), 'native', 'audio-service', 'build')
 const stub = path.join(build, 'mm_host_stub_gain_artefacts', 'Release', 'VST3', 'MirageStubGain.vst3')
@@ -365,6 +366,79 @@ test('DAW-E3d: sandboxed slots run from a staged copy (effect + instrument), has
     await svc.stop()
     await sweepContainers({ launcher: { command: path.join(build, 'Release', 'mm-plugin-scanner.exe'), args: [] }, scannerExe: path.join(build, 'Release', 'mm-plugin-scanner.exe'), stagingRoot: scanRoot }).catch(() => undefined)
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
+})
+
+// DAW-E5a cp2: the editor relay through the real service (protocol 16): show -> bounds/shown, move, hide, strict request
+// rules, host death -> closed/host-ended reported by the service. The lock order itself is proven in mm-plugin-host-test.
+test('plugin editor in the real service: show, move, hide, refusals, host death -> closed/host-ended', { skip, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const slotEvents: PluginSlotEvent[] = []
+  const editorEvents: PluginEditorEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name === 'pluginSlot') { const v = validatePluginSlotEvent(e.data); if (v.ok) slotEvents.push(v.value) }
+    if (e.name === 'pluginEditor') {
+      const v = validatePluginEditorEvent(e.data)
+      assert.ok(v.ok, `editor event passes the strict schema: ${JSON.stringify(e.data)}`)
+      if (v.ok) editorEvents.push(v.value)
+    }
+  })
+  const waitFor = async <T>(list: T[], what: string, pred: (e: T) => boolean, ms = 20000): Promise<T> => {
+    const until = Date.now() + ms
+    for (;;) {
+      const hit = list.find(pred)
+      if (hit) return hit
+      if (Date.now() > until) throw new Error(`timed out waiting for ${what}; events: ${JSON.stringify(list)}`)
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+  const st = fs.statSync(binary)
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a']) })).ok)
+    assert.ok((await svc.request({
+      type: 'pluginSlotAdd', track: 'a', slot: 0, path: stub, uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)).ok)
+    const ready = await waitFor(slotEvents, 'ready', (e) => e.state === 'ready')
+    const ed = (over: Record<string, unknown>) => svc.request({ type: 'pluginEditor', track: 'a', slot: 0, epoch: ready.epoch, ...over } as never)
+
+    // strict request rules (both sides)
+    for (const [over, why] of [
+      [{ op: 'show', title: 'x' }, /editor bounds required/],
+      [{ op: 'hide', x: 1, y: 1, w: 0, h: 0 }, /no bounds for this editor op/],
+      [{ op: 'show', x: 0, y: 0, w: 0, h: 0, title: 'x'.repeat(121) }, /title too long/],
+      [{ op: 'move', x: 0, y: 0, w: 99999, h: 0 }, /bounds out of range/],
+      [{ op: 'spin' }, /bad editor op/],
+      [{ op: 'close', epoch: ready.epoch + 7 }, /stale slot/],
+    ] as const) {
+      const r = await ed(over)
+      assert.ok(!r.ok && why.test(r.error), `${JSON.stringify(over)} -> ${JSON.stringify(r)}`)
+    }
+
+    assert.ok((await ed({ op: 'show', x: 150, y: 160, w: 0, h: 0, title: 'Mirage Stub Gain - a' })).ok)
+    const shown = await waitFor(editorEvents, 'shown', (e) => e.kind === 'bounds' && e.state === 'shown')
+    assert.equal(shown.x, 150)
+    assert.equal(shown.y, 160)
+    assert.equal(shown.resizable, true)
+    assert.ok((await ed({ op: 'move', x: 310, y: 210, w: 480, h: 280 })).ok)
+    const moved = await waitFor(editorEvents, 'moved', (e) => e.kind === 'bounds' && e.x === 310 && e.w === 480)
+    assert.equal(moved.h, 280)
+    assert.ok((await ed({ op: 'hide' })).ok)
+    await waitFor(editorEvents, 'hidden', (e) => e.kind === 'bounds' && e.state === 'hidden')
+    const n0 = editorEvents.length
+    assert.ok((await ed({ op: 'show', x: 310, y: 210, w: 480, h: 280, title: 'Mirage Stub Gain - a' })).ok)
+    await waitFor(editorEvents, 'shown again', (e) => editorEvents.indexOf(e) >= n0 && e.state === 'shown')
+
+    // host death: the service (not the dead host) reports the editor closed; main parks it
+    assert.ok((await svc.request({ type: 'pluginSlotKill', track: 'a', slot: 0 })).ok)
+    const gone = await waitFor(editorEvents, 'closed/host-ended', (e) => e.kind === 'closed')
+    assert.equal(gone.reason, 'host-ended')
+    await waitFor(slotEvents, 'restarted', (e) => e.state === 'restarted')
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', all: true })).ok)
+  } finally {
+    await svc.stop()
   }
 })
 

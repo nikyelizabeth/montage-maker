@@ -510,6 +510,20 @@ struct StateEvent
     uint32_t bytes = 0, crc = 0;
 };
 
+// DAW-E5a: what the control thread reports to main for one slot's editor (event `pluginEditor`). Fixed names only.
+//   kind bounds (state shown | hidden, rect in physical pixels) | closed (reason command | user | host-ended | restarted |
+//   stopped) | unavailable (reason no-editor | create-failed | not-running)
+struct EditorEvent
+{
+    std::string track;
+    int slot = 0;
+    uint32_t epoch = 0;
+    std::string kind, state, reason;
+    EditorRect rect;
+    bool resizable = false;
+    uint32_t ack = 0;
+};
+
 // What the control thread reports to main for one slot (event `pluginSlot`).
 struct SlotEvent
 {
@@ -632,7 +646,92 @@ public:
     StateBuf lastGoodState() { std::lock_guard<std::mutex> g (mu); return lastGood; }
     void seedState (StateBuf b) { std::lock_guard<std::mutex> g (mu); lastGood = std::move (b); }
 
+    // ---- DAW-E5a editor (protocol 16, design section 15). Control thread: editorCommand / takeEditorEvents; the runner
+    // thread publishes to the host, polls its report and turns changes into events. `op` is applied on top of the last
+    // desired state (hide / close keep the last bounds and title), so the host always gets a whole state.
+    std::string editorCommand (uint32_t op, const EditorRect& r, const std::u16string& title, bool activate)
+    {
+        if (offline) return "no editor for a render session";
+        std::lock_guard<std::mutex> g (mu);
+        EditorDesired d = editorWant;
+        d.op = op; d.activate = activate ? 1u : 0u;
+        d.mode = op == kEdClose ? kModeClosed : (op == kEdHide ? kModeHidden : (op == kEdShow ? kModeShown : (d.mode == kModeHidden ? kModeHidden : kModeShown)));
+        if (op == kEdShow || op == kEdMove) d.r = r;
+        if (op == kEdShow)
+        {
+            if (title.size() > kEditorTitleMax) return "editor title too long";
+            d.titleLen = (uint32_t) title.size();
+            for (size_t i = 0; i < title.size(); ++i) d.title[i] = (uint16_t) title[i];
+        }
+        if (! editorDesiredValid (d)) return "bad editor command";
+        editorWant = d; editorPending = true;
+        SetEvent (cmdEv);
+        return {};
+    }
+    std::vector<EditorEvent> takeEditorEvents() { std::lock_guard<std::mutex> g (mu); std::vector<EditorEvent> o; o.swap (editorEvents); return o; }
+
 private:
+    EditorDesired editorWant;           // under mu
+    bool editorPending = false;         // under mu
+    EditorClient::Report editorSeen;    // runner thread
+    bool editorOpen = false;            // runner thread: the host reported shown or hidden
+    std::vector<EditorEvent> editorEvents;
+
+    void postEditor (const char* kind, const char* state, const char* reason, const EditorClient::Report& r)
+    {
+        EditorEvent e; e.track = track; e.slot = slot; e.epoch = epoch; e.kind = kind; e.state = state; e.reason = reason;
+        e.rect = r.r; e.resizable = (r.flags & kEdFlagResizable) != 0; e.ack = r.ackSeq;
+        std::lock_guard<std::mutex> g (mu);
+        if (editorEvents.size() < 64) editorEvents.push_back (std::move (e));
+    }
+    // Runner thread: the editor is gone with its host (crash, restart for a new device setup); main marks it parked.
+    void editorGone (const char* reason)
+    {
+        if (editorOpen) postEditor ("closed", "closed", reason, EditorClient::Report {});
+        editorOpen = false; editorSeen = EditorClient::Report {};
+        std::lock_guard<std::mutex> g (mu);
+        editorWant.mode = kModeClosed; editorPending = false;
+    }
+    // Runner thread, before every host stop (lock, remove, quit, reconfigure): the editor window is destroyed by the host
+    // first (bounded wait), then the host is killed (design section 12).
+    void closeEditorFirst (const char* reason)
+    {
+        if (editorOpen && host.state == HostState::Ready)
+        {
+            const bool confirmed = host.editorCloseAndWait (500);
+            postEditor ("closed", "closed", confirmed ? reason : "host-ended", EditorClient::Report {});
+            editorOpen = false; editorSeen = EditorClient::Report {};
+            std::lock_guard<std::mutex> g (mu);
+            editorWant.mode = kModeClosed; editorPending = false;
+        }
+        else editorGone ("host-ended");
+    }
+    void serviceEditor()
+    {
+        EditorDesired d; bool send = false;
+        { std::lock_guard<std::mutex> g (mu); if (editorPending) { d = editorWant; editorPending = false; send = true; } }
+        if (send)
+        {
+            if (host.state != HostState::Ready) { EditorClient::Report z; postEditor ("unavailable", "unavailable", "not-running", z); }
+            else host.editorPublish (d);
+        }
+        if (host.state != HostState::Ready) return;
+        EditorClient::Report r;
+        if (! host.editorRead (r)) return;
+        const bool changed = r.ackSeq != editorSeen.ackSeq || r.state != editorSeen.state || r.reason != editorSeen.reason || r.flags != editorSeen.flags
+            || r.r.x != editorSeen.r.x || r.r.y != editorSeen.r.y || r.r.w != editorSeen.r.w || r.r.h != editorSeen.r.h;
+        if (! changed) return;
+        editorSeen = r;
+        switch (r.state)
+        {
+            case kEdStateShown: editorOpen = true; postEditor ("bounds", "shown", "", r); break;
+            case kEdStateHidden: editorOpen = true; postEditor ("bounds", "hidden", "", r); break;
+            case kEdStateClosed: editorOpen = false; postEditor ("closed", "closed", r.reason == kEdReasonUser ? "user" : "command", r); break;
+            case kEdStateUnavailable: editorOpen = false; postEditor ("unavailable", "unavailable", r.reason == kEdReasonNoEditor ? "no-editor" : "create-failed", r); break;
+            default: break;
+        }
+    }
+
     StateBuf staging, pendingSet, lastGood, readBuf; // staging: control thread only; the rest under mu
     uint32_t staged = 0;
     bool wantGet = false;
@@ -717,6 +816,7 @@ private:
             if (cfgNow)
             {
                 ready.store (false);
+                if (! offline) closeEditorFirst ("restarted"); // DAW-E5a: window first, then the host
                 host.stop();
                 if (! host.configure (c, launch)) { post ("refused", hostStateName (host.state)); continue; }
                 if (offline) insert.prepareLockstep (&host.client, c.channels, c.blockFrames);
@@ -743,17 +843,20 @@ private:
                     if (g) postState ("get", StateResult::Dead, "ready");
                 }
             }
+            if (! offline) serviceEditor(); // DAW-E5a
             if (offline || host.state != HostState::Ready) continue;
             const uint32_t before = host.crashes;
             const HostState s = host.poll (2000, true);
             if (host.crashes != before)
             {
+                editorGone ("host-ended"); // DAW-E5a: the service reports it (the host cannot)
                 post ("crashed", host.lastHung ? "hung" : "crashed");
                 if (s == HostState::Ready) { lat.store (host.latency()); post ("restarted"); }
                 else if (s == HostState::Unavailable) post ("unavailable", "restart limit");
             }
         }
         ready.store (false);
+        if (! offline) closeEditorFirst ("stopped"); // DAW-E5a: lock / remove / quit: window destroyed before the kill
         host.stop();
         doneFlag.store (true);
     }
