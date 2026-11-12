@@ -54,7 +54,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 14; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`
+constexpr int kProtocolVersion = 15; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -94,6 +94,7 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t.startsWith ("pluginState")) return 15; // DAW-E4a plugin state get/set
     if (t.startsWith ("pluginSlot")) return 13; // DAW-E3a2 hosted plugin slots
     if (t == "setEngineWorkers") return 12;
     if (t == "loudnessTap" || t == "loudnessRead" || t == "loudnessReset") return 11;
@@ -574,6 +575,21 @@ public:
         return {};
     }
 
+    // DAW-E4a (protocol 15): state requests for the slot's CURRENT epoch only (a replaced slot never gets an old state).
+    mmph::SlotRunner* stateRunner (const std::string& track, int slot, uint32_t epoch, std::string& e)
+    {
+        auto* s = find (track, slot);
+        if (s == nullptr) { e = "no plugin in this slot"; return nullptr; }
+        if (s->r->epoch != epoch) { e = "stale slot"; return nullptr; }
+        return s->r.get();
+    }
+    std::vector<mmph::StateEvent> takeStateEvents()
+    {
+        std::vector<mmph::StateEvent> out;
+        for (auto& e : slots) for (auto& ev : e.r->takeStateEvents()) out.push_back (std::move (ev));
+        return out;
+    }
+
     std::string kill (const std::string& track, int slot)
     {
         auto* e = find (track, slot);
@@ -585,13 +601,14 @@ public:
     // DAW-E3a2 cp4 (design section 14, offline render): what a render session does with each slot at render start. A slot
     // the user bypassed, that is force-bypassed after a crash, or that does not run (refused / unavailable) renders dry,
     // the same as playback, and is listed in the reply's bypassedPlugins; every other slot gets its own lockstep host.
-    struct RenderSlot { std::string track; int slot = 0; PluginAddSpec spec; float mix = 1.0f; bool bypassed = false; };
+    struct RenderSlot { std::string track; int slot = 0; PluginAddSpec spec; float mix = 1.0f; bool bypassed = false; mmph::StateBuf state; };
     std::vector<RenderSlot> forRender() const
     {
         std::vector<RenderSlot> out;
         for (auto& e : slots)
         {
-            RenderSlot s { e.r->track, e.r->slot, e.spec, e.r->host.client.mix.load(), false };
+            // DAW-E4a: the render's own host starts with the live slot's last applied/read state (preview = export).
+            RenderSlot s { e.r->track, e.r->slot, e.spec, e.r->host.client.mix.load(), false, e.r->lastGoodState() };
             s.bypassed = e.r->host.client.userBypass.load() || e.r->host.client.forceBypass.load() || e.state == "refused" || e.state == "unavailable";
             out.push_back (std::move (s));
         }
@@ -608,6 +625,7 @@ public:
         auto r = std::make_shared<mmph::SlotRunner> (s.track, s.slot, 0u, launchFor (s.spec), f);
         r->keep = s.spec.stage; // DAW-E3d: the stage outlives a slot removed during the render
         r->offline = true;
+        r->seedState (s.state); // DAW-E4a: restored before the first rendered block; a failed restore fails the render
         r->host.client.mix.store (s.mix);
         mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) mmph::kMaxBlock; c.slots = 4; c.rate = (uint32_t) rate;
         if (s.slot == kInstrumentSlot) { c.instrument = true; c.maxMidi = (uint32_t) mmph::kMaxMidi; } // DAW-E3b
@@ -766,6 +784,22 @@ juce::var slotEventJson (const mmph::SlotEvent& e)
     return o;
 }
 
+juce::var stateEventJson (const mmph::StateEvent& e) // DAW-E4a (protocol 15): fixed names only, never plugin text
+{
+    auto o = makeObject();
+    put (o, "track", juce::String (e.track));
+    put (o, "slot", e.slot);
+    put (o, "epoch", (juce::int64) e.epoch);
+    put (o, "op", juce::String (e.op));
+    put (o, "result", juce::String (e.result));
+    if (e.op == "get" && e.result == "ready")
+    {
+        put (o, "bytes", (juce::int64) e.bytes);
+        put (o, "crc32", juce::String::toHexString ((juce::int64) e.crc).paddedLeft ('0', 8));
+    }
+    return o;
+}
+
 // pluginSlotAdd path: absolute drive path, backslashes only, no quotes/control characters, no "." / ".." component, no
 // UNC or device prefix, ends in .vst3, at most 1024 characters. The service re-checks the file by handle (pinPluginBinary).
 bool validPluginPath (const juce::String& p)
@@ -843,6 +877,9 @@ struct Request
     PluginAddSpec pluginAdd;
     std::optional<bool> pluginBypass;
     std::optional<float> pluginMix;
+    // DAW-E4a (protocol 15)
+    uint32_t pluginEpoch = 0, stateOffset = 0, stateTotal = 0, stateBytes = 0, stateCrc = 0;
+    std::vector<uint8_t> stateData;
     int64_t recTrack = 0;
     bool hasArmed = false, armed = false, hasRecGain = false, hasMonitor = false, monitorSoftware = false;
     float recGain = 1.0f;
@@ -910,6 +947,11 @@ const char* fieldsFor (const juce::String& t)
     if (t == "pluginSlotSet") return "track,slot,bypass,mix";
     if (t == "pluginSlotStatus" || t == "pluginSlotUnlock") return "";
     if (t == "pluginSlotKill") return "track,slot";
+    // DAW-E4a (protocol 15)
+    if (t == "pluginStatePut") return "track,slot,epoch,offset,total,data";
+    if (t == "pluginStateApply") return "track,slot,epoch,bytes,crc32";
+    if (t == "pluginStateGet" || t == "pluginStateRelease") return "track,slot,epoch";
+    if (t == "pluginStatePull") return "track,slot,epoch,offset";
     if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
@@ -1388,6 +1430,54 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! intIn (obj->getProperty ("workers"), 0, mmrt::kMaxWorkers, i)) { error = "worker count out of range"; return false; }
         out.workers = (int) i;
         return true;
+    }
+    if (t.startsWith ("pluginState"))
+    {
+        // DAW-E4a (protocol 15, design section 10): opaque state bytes in standard base64 chunks of <= 32 KiB.
+        const auto tv = obj->getProperty ("track");
+        if (! (tv.isString() && tv.toString() == "@master") && ! validId (tv)) { error = "bad track id"; return false; }
+        out.track = tv.toString();
+        if (! intIn (obj->getProperty ("slot"), -1, mmrt::Engine::kMaxPluginSlots - 1, i)) { error = "plugin slot out of range"; return false; }
+        if (i == -1 && out.track == "@master") { error = "the master has no instrument"; return false; }
+        out.pluginSlot = (int) i;
+        if (! intIn (obj->getProperty ("epoch"), 1, 0x7FFFFFFF, i)) { error = "bad slot epoch"; return false; }
+        out.pluginEpoch = (uint32_t) i;
+        const int64_t cap = (int64_t) mmph::kStateCap;
+        if (t == "pluginStatePut")
+        {
+            if (! intIn (obj->getProperty ("offset"), 0, cap - 1, i)) { error = "state offset out of range"; return false; }
+            out.stateOffset = (uint32_t) i;
+            if (! intIn (obj->getProperty ("total"), 1, cap, i)) { error = "state size out of range"; return false; }
+            out.stateTotal = (uint32_t) i;
+            const auto dv = obj->getProperty ("data");
+            if (! dv.isString()) { error = "bad state data"; return false; }
+            const auto ds = dv.toString();
+            const int maxChars = (int) (((mmph::kStateChunkBytes + 2) / 3) * 4);
+            if (ds.isEmpty() || ds.length() > maxChars || ds.length() % 4 != 0
+                || ! ds.containsOnly ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")) { error = "bad state data"; return false; }
+            juce::MemoryOutputStream mo;
+            if (! juce::Base64::convertFromBase64 (mo, ds) || mo.getDataSize() < 1 || mo.getDataSize() > mmph::kStateChunkBytes) { error = "bad state data"; return false; }
+            out.stateData.assign ((const uint8_t*) mo.getData(), (const uint8_t*) mo.getData() + mo.getDataSize());
+            return true;
+        }
+        if (t == "pluginStateApply")
+        {
+            if (! intIn (obj->getProperty ("bytes"), 1, cap, i)) { error = "state size out of range"; return false; }
+            out.stateBytes = (uint32_t) i;
+            const auto cv = obj->getProperty ("crc32");
+            if (! cv.isString() || cv.toString().length() != 8 || ! cv.toString().containsOnly ("0123456789abcdef")) { error = "bad state checksum"; return false; }
+            out.stateCrc = (uint32_t) cv.toString().getHexValue64();
+            return true;
+        }
+        if (t == "pluginStatePull")
+        {
+            if (! intIn (obj->getProperty ("offset"), 0, cap, i)) { error = "state offset out of range"; return false; }
+            out.stateOffset = (uint32_t) i;
+            return true;
+        }
+        if (t == "pluginStateGet" || t == "pluginStateRelease") return true;
+        error = "unknown plugin state request";
+        return false;
     }
     if (t.startsWith ("pluginSlot") && t != "pluginSlotStatus" && t != "pluginSlotUnlock")
     {
@@ -2751,6 +2841,7 @@ public:
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
         for (auto& ev : plugins.tick (clockRunning(), (int64_t) now)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
+        for (auto& ev : plugins.takeStateEvents()) sendJson (h, eventMsg ("pluginState", stateEventJson (ev))); // DAW-E4a
         bool changed = checkAsioReset(); // ASIO only; WASAPI never enters it
         if (device != nullptr)
         {
@@ -3502,6 +3593,30 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         }
             }
             reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, e);
+        }
+        else if (req.type.startsWith ("pluginState")) // DAW-E4a (protocol 15), design section 10
+        {
+            std::string e;
+            auto r = makeObject();
+            if (auto* run = engine.plugins.stateRunner (req.track.toStdString(), req.pluginSlot, req.pluginEpoch, e))
+            {
+                if (req.type == "pluginStatePut") e = run->statePut (req.stateOffset, req.stateTotal, req.stateData.data(), req.stateData.size());
+                else if (req.type == "pluginStateApply") { e = run->stateApply (req.stateBytes, req.stateCrc); if (e.empty()) put (r, "accepted", true); }
+                else if (req.type == "pluginStateGet") { run->stateGet(); put (r, "accepted", true); }
+                else if (req.type == "pluginStateRelease") run->stateRelease();
+                else if (req.type == "pluginStatePull")
+                {
+                    std::vector<uint8_t> chunk; uint32_t total = 0;
+                    e = run->statePull (req.stateOffset, chunk, total);
+                    if (e.empty())
+                    {
+                        put (r, "offset", (juce::int64) req.stateOffset);
+                        put (r, "total", (juce::int64) total);
+                        put (r, "data", juce::Base64::toBase64 (chunk.data(), chunk.size()));
+                    }
+                }
+            }
+            reply = e.empty() ? replyOk (req.id, r) : replyError (req.id, e);
         }
         else if (req.type.startsWith ("pluginSlot")) // DAW-E3a2 (protocol 13), design section 14
         {

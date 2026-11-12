@@ -20,6 +20,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <string>
 #include <thread>
 #include <vector>
@@ -425,6 +426,43 @@ inline HANDLE pinPluginBinary (const std::wstring& pluginPath, uint64_t size, in
     return INVALID_HANDLE_VALUE;
 }
 
+// ---- DAW-E4a: service-side state buffers (design section 10) ----
+// Every staging / last-good / read buffer counts against one service-wide budget (refused beyond it, never swapped to
+// disk) and is zeroed when freed (plaintext state of protected projects).
+constexpr uint64_t kStateBudgetBytes = 256ull * 1024 * 1024;
+constexpr uint32_t kStateChunkBytes = 32768; // per protocol 15 put/pull message (base64 inside one 64 KiB JSON frame)
+inline std::atomic<uint64_t>& stateBudgetUsed() { static std::atomic<uint64_t> used { 0 }; return used; }
+using StateBuf = std::shared_ptr<std::vector<uint8_t>>;
+inline StateBuf makeStateBuf (uint32_t n)
+{
+    auto& used = stateBudgetUsed();
+    uint64_t cur = used.load();
+    do { if (cur + n > kStateBudgetBytes) return nullptr; } while (! used.compare_exchange_weak (cur, cur + n));
+    auto* v = new (std::nothrow) std::vector<uint8_t>();
+    if (v) { try { v->resize (n); } catch (...) { delete v; v = nullptr; } }
+    if (! v) { used.fetch_sub (n); return nullptr; }
+    return StateBuf (v, [n] (std::vector<uint8_t>* p) { if (! p->empty()) SecureZeroMemory (p->data(), p->size()); delete p; stateBudgetUsed().fetch_sub (n); });
+}
+inline uint32_t stateCrc32 (const uint8_t* d, size_t n) // CRC-32 (IEEE), as crc32() in src/shared/plugins/pluginState.ts
+{
+    static uint32_t table[256];
+    static const bool init = [] { for (uint32_t i = 0; i < 256; ++i) { uint32_t c = i; for (int k = 0; k < 8; ++k) c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1; table[i] = c; } return true; }();
+    (void) init;
+    uint32_t c = 0xFFFFFFFFu;
+    for (size_t i = 0; i < n; ++i) c = table[(c ^ d[i]) & 0xFF] ^ (c >> 8);
+    return c ^ 0xFFFFFFFFu;
+}
+
+// What the control thread reports to main for one state operation (event `pluginState`).
+struct StateEvent
+{
+    std::string track;
+    int slot = 0;
+    uint32_t epoch = 0;
+    std::string op, result; // op: set | get; result: applied | ready | refused | too-large | timeout | not-running | fault
+    uint32_t bytes = 0, crc = 0;
+};
+
 // What the control thread reports to main for one slot (event `pluginSlot`).
 struct SlotEvent
 {
@@ -461,6 +499,7 @@ public:
         : track (std::move (t)), slot (s), epoch (e), launch (l), file (pinned)
     {
         cmdEv = CreateEventW (nullptr, FALSE, FALSE, nullptr);
+        host.onReady = [this] (HostedSlot& h) { restoreOnReady (h); };
     }
     ~SlotRunner()
     {
@@ -500,7 +539,107 @@ public:
     }
     bool readyNow() const { return ready.load(); }
 
+    // ---- DAW-E4a state (protocol 15). Control thread: put/apply/get/pull/release; the runner thread talks to the host.
+    std::string statePut (uint32_t offset, uint32_t total, const uint8_t* d, size_t n)
+    {
+        if (offset == 0)
+        {
+            staging.reset(); staged = 0;
+            if (total < 1 || total > kStateCap) return "state size out of range";
+            staging = makeStateBuf (total);
+            if (! staging) return "state memory budget exceeded";
+        }
+        if (! staging || total != staging->size() || offset != staged || n < 1 || n > kStateChunkBytes || (uint64_t) offset + n > total)
+        {
+            staging.reset(); staged = 0;
+            return "state chunk out of order";
+        }
+        std::memcpy (staging->data() + offset, d, n);
+        staged += (uint32_t) n;
+        return {};
+    }
+    std::string stateApply (uint32_t bytes, uint32_t crc)
+    {
+        if (! staging || staged != staging->size() || bytes != staged) { staging.reset(); staged = 0; return "state incomplete"; }
+        if (stateCrc32 (staging->data(), staging->size()) != crc) { staging.reset(); staged = 0; return "state checksum does not match"; }
+        { std::lock_guard<std::mutex> g (mu); pendingSet = std::move (staging); }
+        staged = 0;
+        SetEvent (cmdEv);
+        return {};
+    }
+    void stateGet() { { std::lock_guard<std::mutex> g (mu); wantGet = true; } SetEvent (cmdEv); }
+    std::string statePull (uint32_t offset, std::vector<uint8_t>& out, uint32_t& total)
+    {
+        std::lock_guard<std::mutex> g (mu);
+        if (! readBuf) return "no state to read";
+        total = (uint32_t) readBuf->size();
+        if (offset > total || (offset == total && total != 0)) return "state offset out of range";
+        const uint32_t n = std::min (kStateChunkBytes, total - offset);
+        out.assign (readBuf->begin() + offset, readBuf->begin() + offset + n);
+        return {};
+    }
+    void stateRelease() { std::lock_guard<std::mutex> g (mu); readBuf.reset(); }
+    std::vector<StateEvent> takeStateEvents() { std::lock_guard<std::mutex> g (mu); std::vector<StateEvent> o; o.swap (stateEvents); return o; }
+    // The state a render session's own host starts with (the live slot's last applied or read state); seeded before the
+    // render runner's thread starts.
+    StateBuf lastGoodState() { std::lock_guard<std::mutex> g (mu); return lastGood; }
+    void seedState (StateBuf b) { std::lock_guard<std::mutex> g (mu); lastGood = std::move (b); }
+
 private:
+    StateBuf staging, pendingSet, lastGood, readBuf; // staging: control thread only; the rest under mu
+    uint32_t staged = 0;
+    bool wantGet = false;
+    std::vector<StateEvent> stateEvents;
+
+    void postState (const char* op, StateResult r, const char* okName, uint32_t bytes = 0, uint32_t crc = 0)
+    {
+        StateEvent e; e.track = track; e.slot = slot; e.epoch = epoch; e.op = op;
+        e.result = r == StateResult::Ok ? okName : stateResultName (r);
+        e.bytes = bytes; e.crc = crc;
+        std::lock_guard<std::mutex> g (mu);
+        if (stateEvents.size() < 64) stateEvents.push_back (std::move (e));
+    }
+
+    // Runs inside HostedSlot::start() (first start and every restart), before the audio client attaches: the pending state
+    // (from main) or the last good one goes in first. Offline (render): a state that cannot be restored fails the start, so
+    // an export never renders the plugin with default settings silently.
+    void restoreOnReady (HostedSlot& h)
+    {
+        StateBuf p, use;
+        { std::lock_guard<std::mutex> g (mu); p = std::move (pendingSet); use = p ? p : lastGood; }
+        if (! use) return;
+        const StateResult r = h.setState (use->data(), (uint32_t) use->size());
+        if (r == StateResult::Ok) { std::lock_guard<std::mutex> g (mu); lastGood = use; }
+        if (p || r != StateResult::Ok) postState ("set", r, "applied", (uint32_t) use->size());
+        if (r != StateResult::Ok && offline) h.kill();
+    }
+
+    // Runner thread, host ready: a state main sent while the plugin runs, then a read request.
+    void serviceState()
+    {
+        StateBuf p; bool g = false;
+        { std::lock_guard<std::mutex> l (mu); p = std::move (pendingSet); g = wantGet; wantGet = false; }
+        if (p)
+        {
+            const StateResult r = host.setState (p->data(), (uint32_t) p->size());
+            if (r == StateResult::Ok) { std::lock_guard<std::mutex> l (mu); lastGood = p; }
+            postState ("set", r, "applied", (uint32_t) p->size());
+        }
+        if (g)
+        {
+            StateBuf b;
+            const StateResult r = host.getState ([&b] (uint32_t n) -> uint8_t* { b = makeStateBuf (n); return b ? b->data() : nullptr; });
+            if (r == StateResult::Ok && b)
+            {
+                const uint32_t crc = stateCrc32 (b->data(), b->size());
+                { std::lock_guard<std::mutex> l (mu); lastGood = b; readBuf = b; }
+                postState ("get", r, "ready", (uint32_t) b->size(), crc);
+            }
+            else postState ("get", r == StateResult::Ok ? StateResult::NoMemory : r, "ready");
+        }
+    }
+    bool stateWork() { std::lock_guard<std::mutex> l (mu); return pendingSet != nullptr || wantGet; }
+
     HostLaunch launch;
     HANDLE file = INVALID_HANDLE_VALUE, cmdEv = nullptr;
     std::thread th;
@@ -544,6 +683,19 @@ private:
                 continue;
             }
             if (killFlag.exchange (false)) host.kill();
+            // DAW-E4a: state work while the plugin runs; a host that is not running answers at once (main keeps its blob).
+            if (! offline && stateWork())
+            {
+                if (host.state == HostState::Ready) serviceState();
+                else if (host.state != HostState::Stopped)
+                {
+                    bool g = false; StateBuf p;
+                    { std::lock_guard<std::mutex> l (mu); g = wantGet; wantGet = false; p = std::move (pendingSet); }
+                    if (p) { std::lock_guard<std::mutex> l (mu); lastGood = p; } // applied at the next successful start
+                    if (p) postState ("set", StateResult::Dead, "applied");
+                    if (g) postState ("get", StateResult::Dead, "ready");
+                }
+            }
             if (offline || host.state != HostState::Ready) continue;
             const uint32_t before = host.crashes;
             const HostState s = host.poll (2000, true);

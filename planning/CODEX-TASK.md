@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) DAW-E4a cp1-2 state channel design + native mailbox
-Done: cp1 (design in spec section 10 + senior-engineer review approve-with-changes, all accepted), cp2 (PluginHandoff.h StateClient/StateServer 1 MiB chunked mailbox; PluginHostSupervisor.h mailbox per region, onReady before attach, setState/getState; PluginHost.cpp argc 15, processing on a worker, main thread = message thread serving state; stub gain state "MMGAIN=x.xxxx"; plugin_host_test testState + plugin_handoff_test testStateMailbox pass)
-Next action: cp3 part 1 - protocol 15 in Main.cpp (PluginSlots: pluginStatePut/Apply/Get/Pull/Release + pluginState event, SlotRunner staging/lastGood/pending + onReady hook) and src/shared/audioProtocol.ts + validatePluginStateEvent; then main relay + renderer slot UI.
+Last commit: (this commit) DAW-E4a cp3a protocol 15 plugin state service <-> main (a81403b0 = cp1-2)
+Done: cp1, cp2, cp3a (protocol 15: Main.cpp pluginStatePut/Apply/Get/Pull/Release + pluginState event; SlotRunner staging/pending/lastGood/readBuf with 256 MiB budget + zeroing, restore in onReady before attach, render runners seeded with the live last good state (failed restore fails the render); src/shared/plugins/pluginStateProtocol.ts (fields, validation, event, stateChunks, StateAssembler); audioProtocol.ts v15; tests pluginStateService native + pluginStateProtocol pass)
+Next action: cp3b - main relay (src/main/audio*.ts: on music sync after pluginSlotAdd send the slot's state via stateChunks when slotView says host+restoreState; on save getState via StateAssembler -> withState(makeBlob) one setPluginSlots step per chain, no-refresh flag for failed/version-differs/missing), plugins store notices, slot UI (Relink / Apply saved settings / Discard old settings / presets) behind musicStudio; then cp4 in-app check + help.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty planning/ paths and untracked Testing/, test/j2kProbe.scratch.test.ts, vendor/ffmpeg-public-safe/ are not mine, not committed)
 
