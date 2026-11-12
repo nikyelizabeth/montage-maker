@@ -111,6 +111,43 @@ fader, pre/post sends, outputs to master or a later track, folder gains, master 
   control rate through the same operation path; when automation is in Read, the lane wins; Touch/Latch write through the same op.
 - Determinism: offline render consumes the automation lanes, never the live surface stream, so parity holds.
 
+## 8a. Integration design (DAW-MC2, 2026-11-11)
+
+Bounded change inside `native/audio-service/src/RtEngine.h` plus one new header; no new process, no IPC surface beyond one
+setting field.
+
+1. **One node function for both paths.** `mixGraph`'s per-track body moves into `renderTrack (g, ti, st, tg, n, pos0, useInserts,
+   Scratch&, NodeOut&)`. It writes the track's results instead of pushing them:
+   `pre[2]` (float, post-insert pre-fader; routed only), `post[2]` (float: routed post-fader output, or the plain path's
+   `v * pl` term), `dterm[2]` (double: the insert path's `tl * gain`, or the plain path's stereo `al` term) and `masterKind`
+   (0 none, 1 post, 2 dterm, 3 post then dterm). Meter, trim, pan/fader slew, fault guard, sources: unchanged code.
+2. **Serial path (0 workers) = push.** For each track in index order: `renderTrack` into the single serial `NodeOut`, then push
+   exactly as today: pre sends (in order), post sends, `outTo` into `busIn`, or the master terms into L/R. Per sample and per
+   accumulator the sequence of additions is unchanged, so every existing bit-exact fixture is the regression test.
+3. **Parallel path (N workers) = pull.** Control side (`Controller::setGraph`, never the audio thread) adds to the immutable
+   `Graph`: per track `inputs` (sender ascending; per sender pre sends, post sends, main output - the push order) and
+   `mcOrder/mcLevelStart` (topological levels; master is not a node: the audio thread sums master terms in ascending track
+   index after the last level). Each track renders into its own `NodeOut` (pool-owned, `kMaxTracks` x 32 B/frame x kMaxBlock =
+   8.4 MB, allocated and memory-locked only when workers > 0). A bus first sums its inputs into its `busIn` slot in the stored
+   order, then renders. Pre-send gain `level * audible(sender)` is recomputed from the same `Targets`. Result: bit-identical to
+   the serial path for any worker count and claim order.
+4. **Pool** (`GraphWorkers.h`, Windows events / POSIX semaphores, keeps `RtEngine.h` free of `<windows.h>`): N threads,
+   MMCSS Pro Audio via `RtThread.h`, one auto-reset event each; created/destroyed only on the control thread while the engine is
+   not driven (`Engine::setWorkers` refuses while driven; the service applies a changed count on the next device (re)open).
+   The engine sees only `WorkerHost { wake(); count(); }` plus `Engine::participate (worker)`. Claims/done counters and the
+   generation guard are the DAW-MC1 prototype's (64-bit `gen<<32|index` CAS; late workers return). Per-participant scratch
+   (mono/SL/SR/TL/TR) is pool-owned; participant 0 is the audio thread.
+5. **Barrier (the one RT exception, section 2):** the audio thread spins only for nodes already claimed by a worker; it claims
+   and renders every unclaimed node itself, so a worker that never wakes costs nothing but parallelism. Published:
+   `mcBlocks`, `mcJoinNs`, `mcWorstJoinNs` (worst per block, reset with `resetStalls`), nodes by audio thread / workers.
+6. **Selection per block:** parallel only when workers > 0, the graph has >= 2 nodes per participant and some level holds >= 2
+   nodes; otherwise the serial push path (no wake posted). Crossfade blocks run the outgoing graph and the current graph one
+   after the other, each through the same selection.
+7. **Default dark.** `workers` setting: `auto` | 0..N. Until the QUIET-PC benchmark and soak show no p99 regression the
+   service treats `auto` as 0 (DAW-MC1 condition); explicit numbers take effect. Offline render: same engine, same rule.
+8. **Failure:** pool creation failure or any worker thread refused -> 0 workers (serial path), reported in the device status
+   (`workersActive`).
+
 ## 8. Acceptance for 3516 (implementation)
 
 1. `rt_test` bit-exact fixtures pass with the scheduler at 0, 1, N workers; new fixture: 64 tracks + 4 buses + sends.

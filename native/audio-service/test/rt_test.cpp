@@ -22,6 +22,7 @@
  #include <psapi.h>
  #pragma comment(lib, "winmm.lib")
 #endif
+#include "../src/GraphWorkers.h"
 
 // QB-music-pro-readiness-2: process working set in MB (0 when unavailable), sampled by the long soak.
 static double workingSetMb ()
@@ -35,10 +36,13 @@ static double workingSetMb ()
 
 static thread_local bool gRtGuard = false;
 static std::atomic<long> gAllocs { 0 };
+// DAW-MC2: while set, allocations on any thread other than the test's main thread count too (graph workers).
+static std::atomic<bool> gWorkerGuard { false };
+static std::thread::id gMainThread;
 
 void* operator new (std::size_t n)
 {
-    if (gRtGuard) gAllocs.fetch_add (1);
+    if (gRtGuard || (gWorkerGuard.load (std::memory_order_relaxed) && std::this_thread::get_id() != gMainThread)) gAllocs.fetch_add (1);
     if (void* p = std::malloc (n ? n : 1)) return p;
     throw std::bad_alloc();
 }
@@ -1829,8 +1833,190 @@ static void testInputTrim()
     }
 }
 
+// ---- DAW-MC2: multicore graph ------------------------------------------------------------------------------------------
+// 58 sources + 4 group buses + 2 aux returns (64 tracks, the engine maximum): pre/post sends, polarity, folder gains, inserts
+// on sources and buses, a master insert. `v` changes a few levels so a swap to the next variant is audible.
+static GraphSpec mcGraph (int v)
+{
+    GraphSpec g;
+    g.master = 0.8f;
+    for (int t = 0; t < 58; ++t)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "s%d", t);
+        std::vector<Clip> clips { sine ((t * 37) % 900, 200000, 90.0f + 23.0f * (float) t, 0.05f) };
+        if (t % 5 == 0) clips.push_back (dc (1000 + t * 11, 3000, 0.01f));
+        if (t % 7 == 3) clips.push_back (click (2000 + t * 101, 0.3f));
+        TrackSpec ts = track (id, 0.5f + 0.01f * (float) ((t + v) % 9), ((t % 11) - 5) / 6.0f, std::move (clips), t == 13);
+        if (t % 4 != 3) ts.outTo = t % 3 == 0 ? "busA" : (t % 3 == 1 ? "busB" : "busC"); // every 4th source stays on the master
+        if (t % 6 == 1) ts.sends.push_back ({ "aux1", 0.3f, false });
+        if (t % 6 == 2) ts.sends.push_back ({ "aux2", 0.25f + 0.05f * (float) v, true });
+        if (t % 9 == 4) { ts.sends.push_back ({ "aux1", 0.1f, true }); ts.sends.push_back ({ "aux2", 0.2f, false }); }
+        if (t % 8 == 5) ts.invert = true;
+        if (t % 10 == 7) ts.folderGain = 0.6f;
+        g.tracks.push_back (std::move (ts));
+    }
+    auto bus = [] (const char* id, float gain) { return track (id, gain, 0.0f, {}); };
+    auto a = bus ("busA", 0.7f); a.outTo = "busD"; a.sends.push_back ({ "aux1", 0.2f, true });
+    auto b = bus ("busB", 0.6f); b.outTo = "busD";
+    auto c = bus ("busC", 0.65f + 0.05f * (float) v);
+    auto d = bus ("busD", 0.9f); d.sends.push_back ({ "aux2", 0.15f, false });
+    g.tracks.push_back (a); g.tracks.push_back (b); g.tracks.push_back (c); g.tracks.push_back (d);
+    g.tracks.push_back (bus ("aux1", 0.5f)); g.tracks.push_back (bus ("aux2", 0.4f));
+    return g;
+}
+
+static void mcInserts (Controller& c)
+{
+    using mmdsp::FxType;
+    auto fx = [] (FxType t) { InsertSpec s; s.type = (uint8_t) t; s.mix = 1.0f; mmdsp::defaultParams (t, s.p.data()); return s; };
+    for (int t = 0; t < 58; t += 3)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "s%d", t);
+        c.setInsert (id, 0, fx (t % 2 == 0 ? FxType::Eq : FxType::Compressor));
+    }
+    c.setInsert ("busA", 0, fx (FxType::Compressor));
+    c.setInsert ("aux1", 0, fx (FxType::Reverb));
+    c.setInsert ("busD", 0, fx (FxType::Eq));
+    c.setInsert ("@master", 0, fx (FxType::Compressor));
+}
+
+// Renders the heavy fixture: a timed swap with crossfade, a fader move and a mute toggle while playing, odd block sizes.
+static Out mcRender (Engine& e, int frames)
+{
+    Controller c (e);
+    CHECK (c.setGraph (mcGraph (0)).empty(), "mc fixture accepted");
+    mcInserts (c);
+    c.play (0);
+    Out o;
+    o.l.resize ((size_t) frames);
+    o.r.resize ((size_t) frames);
+    int f = 0, k = 0;
+    while (f < frames)
+    {
+        if (k == 20) c.setGraph (mcGraph (1), (int64_t) f + 700); // sample-accurate swap inside a later block
+        if (k == 40) { ParamUpdate u; u.gain = 1.2f; c.setTrack ("s7", u); }
+        if (k == 55) { ParamUpdate u; u.mute = true; c.setTrack ("busB", u); }
+        const int n = std::min (k % 3 == 0 ? 256 : (k % 3 == 1 ? 333 : 1024), frames - f);
+        { RtGuard guard; e.render (o.l.data() + f, o.r.data() + f, n); }
+        f += n;
+        ++k;
+    }
+    return o;
+}
+
+static void testMulticoreParity()
+{
+    std::printf ("multicore: 64-track bus/send/insert fixture is bit-identical at 0, 1, 2, 3 and 7 workers; no allocation on any thread\n");
+    const int frames = 48000;
+    Engine e0; e0.setSampleRate (48000.0);
+    CHECK (e0.setWorkerHost (nullptr), "single-thread engine");
+    const Out ref = mcRender (e0, frames);
+    float peak = 0.0f;
+    for (float v : ref.l) peak = std::max (peak, std::fabs (v));
+    CHECK (peak > 0.05f && peak < 4.0f, "fixture is audible and finite");
+    CHECK (e0.mcStats().runs == 0, "no pool: never runs in parallel");
+    for (int w : { 1, 2, 3, 7 })
+    {
+        Engine e; e.setSampleRate (48000.0);
+        CHECK (e.setWorkerHost (std::make_unique<GraphWorkers> (e, w, false)), "pool installed");
+        CHECK (e.workerCount() == w, "worker count");
+        const long before = gAllocs.load();
+        gWorkerGuard.store (true);
+        const Out o = mcRender (e, frames);
+        gWorkerGuard.store (false);
+        char msg[96];
+        std::snprintf (msg, sizeof msg, "%d workers: bit-identical to the single-thread render", w);
+        CHECK (same (o, ref), msg);
+        std::snprintf (msg, sizeof msg, "%d workers: no allocation on the audio thread or a worker", w);
+        CHECK (gAllocs.load() == before, msg);
+        const McStats s = e.mcStats();
+        CHECK (s.runs > 0 && s.nodesAudio + s.nodesWorkers >= s.runs * 2, "parallel runs happened");
+        std::printf ("    %d workers: runs %llu, nodes audio %llu / workers %llu, worst join %.1f us\n", w,
+                     (unsigned long long) s.runs, (unsigned long long) s.nodesAudio, (unsigned long long) s.nodesWorkers,
+                     (double) s.worstJoinNs / 1000.0);
+    }
+    { // offline render with a pool equals the real-time single-thread engine on the same routed fixture
+        Engine::poolFactory.store ([] (Engine& en) -> std::unique_ptr<WorkerHost> { return std::make_unique<GraphWorkers> (en, 3, false); });
+        GraphSpec g = mcGraph (0);
+        OfflineSpec os; os.sampleRate = 48000; os.start = 0; os.length = 9600; os.bitDepth = 32;
+        OfflineRender off;
+        ClipStore store;
+        CHECK (off.begin (g, &store, os).empty(), "offline render with a pool starts");
+        std::vector<uint8_t> bytes;
+        while (! off.done()) if (off.pull (9600, bytes) <= 0) break;
+        off.end();
+        Engine::poolFactory.store (nullptr);
+        Engine es; es.setSampleRate (48000.0);
+        Controller cs (es);
+        cs.setGraph (g);
+        cs.play (0);
+        const Out rt = renderAll (es, 9600, 256);
+        bool exact = bytes.size() == (size_t) 9600 * 8;
+        for (int i = 0; exact && i < 9600; ++i)
+        {
+            float l, r;
+            std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+            std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+            if (l != rt.l[(size_t) i] || r != rt.r[(size_t) i]) exact = false;
+        }
+        CHECK (exact, "offline render with 3 workers equals the single-thread real-time engine");
+    }
+}
+
+// A host whose wake() does nothing: two "chaos" threads call mcWork at random moments instead, so workers arrive late, early,
+// during swaps and after graphs were freed. Output must still equal the single-thread render, and nothing may crash.
+struct ChaosHost final : WorkerHost
+{
+    int count() const noexcept override { return 2; }
+    void wake() noexcept override {}
+};
+
+static void testMulticoreLateWorkers()
+{
+    std::printf ("multicore: workers that wake late or at random never change the output\n");
+    const int frames = 24000;
+    Engine e0; e0.setSampleRate (48000.0);
+    const Out ref = mcRender (e0, frames);
+    Engine e; e.setSampleRate (48000.0);
+    CHECK (e.setWorkerHost (std::make_unique<ChaosHost>()), "chaos host installed");
+    std::atomic<bool> stop { false };
+    auto chaos = [&] (int p) {
+        uint32_t x = 0x9e3779b9u * (uint32_t) p;
+        while (! stop.load())
+        {
+            e.mcWork (p);
+            x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+            if ((x & 7u) == 0) std::this_thread::yield();
+        }
+    };
+    std::thread t1 (chaos, 1), t2 (chaos, 2);
+    const Out o = mcRender (e, frames);
+    stop.store (true);
+    t1.join();
+    t2.join();
+    CHECK (same (o, ref), "random/late workers: bit-identical to the single-thread render");
+    const McStats s = e.mcStats();
+    CHECK (s.nodesWorkers > 0, "the random workers did render nodes");
+    std::printf ("    runs %llu, nodes audio %llu / workers %llu\n", (unsigned long long) s.runs, (unsigned long long) s.nodesAudio,
+                 (unsigned long long) s.nodesWorkers);
+    // A pool cannot be swapped while driven.
+    e.setDriven (true);
+    CHECK (! e.setWorkerHost (nullptr), "pool change refused while driven");
+    e.setDriven (false);
+    CHECK (e.setWorkerHost (nullptr) && e.workerCount() == 0, "pool removed while not driven");
+}
+
+static Engine::PoolFactory gSuiteFactory (int w)
+{
+    static int workers = 0;
+    workers = w;
+    if (w <= 0) return nullptr;
+    return [] (Engine& en) -> std::unique_ptr<WorkerHost> { return std::make_unique<GraphWorkers> (en, workers, false); };
+}
+
 int main (int argc, char** argv)
 {
+    gMainThread = std::this_thread::get_id();
     // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: long soaks show progress, a crash still shows how far the run got
     // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0`, `loudness` (soak/soakbuf only).
@@ -1856,6 +2042,14 @@ int main (int argc, char** argv)
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
 #endif
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: a crash still shows how far the run got
+    testMulticoreParity();
+    testMulticoreLateWorkers();
+    // DAW-MC2: every fixture below runs single-threaded, then with 1 and 3 graph workers in every engine (offline renders too):
+    // the bit-exact references must hold at any worker count.
+    for (int workers : { 0, 1, 3 })
+    {
+    std::printf ("==== engine graph workers: %d ====\n", workers);
+    Engine::poolFactory.store (gSuiteFactory (workers));
     testBlockIndependence();
     testSampleAccurate();
     testSwapContinuity();
@@ -1880,6 +2074,8 @@ int main (int argc, char** argv)
     testTrackMeters();
     testInputTrim();
     testMetronomeClicks();
+    }
+    Engine::poolFactory.store (nullptr);
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
