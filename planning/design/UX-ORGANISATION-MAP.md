@@ -94,7 +94,7 @@ Editor: preview, timeline, properties. Page `montage`, studio `video`.
 
 DAW: transport, arrangement, mixer, piano roll. Behind the `musicStudio` flag.
 
-### Owned by Music Studio (49)
+### Owned by Music Studio (52)
 
 | Feature (user-facing name) | Tier | Primary location | Secondary access | Shortcut | Needs / permission | On-screen labels | Id |
 |---|---|---|---|---|---|---|---|
@@ -140,7 +140,10 @@ DAW: transport, arrangement, mixer, piano roll. Behind the `musicStudio` flag.
 | Set loop end at playhead | S | Music transport › More | Ctrl K |  | studio:music+combined, audio-engine | Loop out | music.loopOut |
 | Set loop start at playhead | S | Music transport › More | Ctrl K |  | studio:music+combined, audio-engine | Loop in | music.loopIn |
 | Tuner on/off | S | Mixer › Tools › Tuner | shortcut, Ctrl K | `Ctrl+Alt+U` | studio:music+combined | Turn tuner on/off | music.tunerToggle |
+| Close plugin editor | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.pluginEditorClose |
+| Dock plugin editor | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.pluginEditorDock |
 | Show keyboard | S | Lower panel tabs | Ctrl K |  | studio:music+combined | Keyboard | music.showKeyboard |
+| Show plugin editor | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.pluginEditorShow |
 | Pan law… | A | Mixer master strip ⋯ options | menu, Ctrl K |  | studio:music+combined, project-writable | Pan law | music.panLaw |
 | Remove clip gain envelope | A | Menu: Edit > Music clip > Remove clip gain envelope | Ctrl K |  | studio:music+combined, project-writable |  | music.clipEnvelopeClear |
 | Export MIDI… | A | Menu: File > Export > Export MIDI… | Ctrl K |  | studio:music+combined |  | music.exportMidi |
@@ -176,7 +179,7 @@ DAW: transport, arrangement, mixer, piano roll. Behind the `musicStudio` flag.
 
 Internal id `combined`: the Video editor with the music lanes under one shared time axis.
 
-### Owned by Music Video Studio (102)
+### Owned by Music Video Studio (105)
 
 | Feature (user-facing name) | Tier | Primary location | Secondary access | Shortcut | Needs / permission | On-screen labels | Id |
 |---|---|---|---|---|---|---|---|
@@ -248,11 +251,14 @@ Internal id `combined`: the Video editor with the music lanes under one shared t
 | Select all | S | Timeline (keyboard) | shortcut, Ctrl K | `Ctrl+A` (local) | workspace:montage |  | timeline.selectAll |
 | Zoom in | S | Timeline (keyboard) | Ctrl K |  (local) | workspace:montage |  | timeline.zoomIn |
 | Zoom out | S | Timeline (keyboard) | Ctrl K |  (local) | workspace:montage |  | timeline.zoomOut |
+| Close plugin editor | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.pluginEditorClose |
+| Dock plugin editor | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.pluginEditorDock |
 | Effects | S | Montage toolbar (Quick) | Ctrl K |  | workspace:montage |  | section.effects |
 | Focus mode | S | Preview view cluster (Advanced) | shortcut, Ctrl K | `F` | workspace:montage | Focus | view.focusMode |
 | Mixer | S | Montage toolbar (Quick) | menu, Ctrl K |  | workspace:montage |  | view.mixer |
 | Montage | S | Menu: View > Montage | Ctrl K |  | studio:not-music |  | workspace.montage |
 | Show keyboard | S | Lower panel tabs | Ctrl K |  | studio:music+combined | Keyboard | music.showKeyboard |
+| Show plugin editor | S | Ctrl K only | Ctrl K |  | studio:music+combined |  | music.pluginEditorShow |
 | Text | S | Montage toolbar (Quick) | Ctrl K |  | workspace:montage |  | section.text |
 | Fit video to music | A | Menu: Edit > Clip > Fit video to music | shortcut, Ctrl K | `Ctrl+Alt+M` | project-writable, workspace:montage |  | render.fitToMusic |
 | Pan law… | A | Mixer master strip ⋯ options | menu, Ctrl K |  | studio:music+combined, project-writable | Pan law | music.panLaw |

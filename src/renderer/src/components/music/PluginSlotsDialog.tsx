@@ -5,7 +5,7 @@ import type { PluginDescription, PluginRow } from '../../../../shared/plugins/sc
 import { MAX_HOSTED_SLOTS } from '../../../../shared/plugins/pluginSlotProtocol'
 import { SLOT_ACTION_LABEL, installedFromRows, runSlotAction, unreadableSlotHeading } from '../../../../shared/plugins/slotActions'
 import { musicCommand } from '../../store/musicEdits'
-import { clearSlotActionRequest, pluginService, setFocusedSlot, setInstalledPlugins, useChainRuntime, useSlotActionRequest } from '../../store/plugins'
+import { clearSlotActionRequest, editorKeyOf, editorOf, editorsAvailable, pluginService, setFocusedSlot, setInstalledPlugins, showEditor, useChainRuntime, useEditors, useSlotActionRequest } from '../../store/plugins'
 import { instrumentPickerLabel } from '../../../../shared/plugins/slotPlan'
 import { Badge, Button, ContextMenu, Dialog, Notice, Section, Select, Slider } from '../../ui'
 import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type SlotPanel } from './PluginSlotSettings'
@@ -19,6 +19,7 @@ import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type S
  */
 export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, onClose }: { chain: string; name: string; raw: unknown; instrumentTrack?: boolean; onClose: () => void }): React.JSX.Element {
   const runtime = useChainRuntime(chain)
+  const { notice: edNotice } = useEditors() // DAW-E5a: re-render on editor changes (button state, menu entries)
   const [rows, setRows] = useState<PluginRow[]>([])
   const [instRows, setInstRows] = useState<PluginRow[]>([])
   const [why, setWhy] = useState<string | null>(null)
@@ -121,6 +122,12 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                   <span className="mu-plugslot-name" title={`${s.plugin.name}${s.plugin.vendor ? ` (${s.plugin.vendor})` : ''}`}>{s.plugin.name}</span>
                   {inst ? <span data-testid="plugin-slot-kind"><Badge tone="accent">Instrument</Badge></span> : null}
                   {processing && rt && rt.latency > 0 ? <span className="mu-plugslot-lat" title="Added latency (samples)">{rt.latency} smp</span> : null}
+                  {/* DAW-E5a: the plugin's own editor window (host-owned); refused truthfully when the plugin does not run */}
+                  {view?.engine === 'host' && editorsAvailable() ? (
+                    <Button data-testid="plugin-slot-editor" selected={editorOf(chain, s.id)?.state === 'detached'} disabled={over || down}
+                      aria-label={`Show ${s.plugin.name} editor on ${name}`} title={over || down ? 'The plugin is not running, so its editor cannot open' : 'Show the plugin editor window'}
+                      onClick={() => { setFocusedSlot(chain, s.id); void showEditor(chain, s.id) }}>Editor</Button>
+                  ) : null}
                   {view ? <SlotMenu chain={chain} slot={s} view={view} track={name} /> : null}
                   <Button aria-label={`Remove ${s.plugin.name}`} data-testid="plugin-slot-remove" onClick={() => send(list.filter((x) => (x as PluginSlot)?.id !== s.id), `Remove ${s.plugin.name}`)}>Remove</Button>
                 </div>
@@ -144,6 +151,7 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, o
                   </div>
                 ) : null}
                 {over ? <p className="mu-plugslot-note">{overText}</p> : rt?.message && !crashed ? <p className="mu-plugslot-note" role="status">{rt.message}</p> : null}
+                {edNotice && edNotice.key === editorKeyOf(chain, s.id) ? <p className="mu-plugslot-note" role="status" data-testid="plugin-slot-editor-note">{edNotice.message}</p> : null}
                 {view ? <SlotSettingsNotices chain={chain} slot={s} view={view} settings={rt?.settings ?? null} /> : null}
                 {/* UIREVIEW-DAW-E4a M1: Relink / Save preset / Load preset open inside the row of the slot that asked */}
                 {panel?.slotId === s.id && installed ? (

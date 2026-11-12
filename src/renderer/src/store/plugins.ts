@@ -2,10 +2,12 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { PluginDescription, PluginListResult, TrustedScanReply } from '../../../shared/plugins/scan'
 import { MAX_HOSTED_SLOTS } from '../../../shared/plugins/pluginSlotProtocol'
 import { pushToastNotification } from './notifications'
-import { getState as getProjectState } from './project'
+import { getState as getProjectState, isViewWindow, useProjectState } from './project'
 import { musicCommand } from './musicEdits'
-import { SAVE_PLUGIN_SETTINGS, blobProblem, readSlot, saveRefreshCommands, sectionHasPluginSlots, slotView, type PluginStateBlob, type SlotView } from '../../../shared/plugins/pluginState'
+import { SAVE_PLUGIN_SETTINGS, blobProblem, readChain, readSlot, saveRefreshCommands, sectionHasPluginSlots, slotView, type PluginStateBlob, type SlotView } from '../../../shared/plugins/pluginState'
 import { installedFromRows, type SlotAction } from '../../../shared/plugins/slotActions'
+import { editorKey, parseEditorKey } from '../../../shared/plugins/editorWindows'
+import { registerCommands } from './commands'
 
 /** Plugin Browser service (DAW-E2): the only renderer code that talks to the `plugins:*` IPC. Main validates everything. */
 export const pluginService = {
@@ -281,6 +283,126 @@ export function chipTitle(c: { label: string; bypass: boolean; more?: number }, 
   if (chip?.idle) return `${c.label}: not running (up to ${MAX_HOSTED_SLOTS} plugins per track)`
   if (chip?.status === 'version-differs') return `${full}: saved settings from another version, not applied${c.bypass ? ' (bypassed)' : ''}`
   return `${c.label}${c.bypass ? ' (bypassed)' : ''}`
+}
+
+// ---- DAW-E5a plugin editor windows (design section 15). The native window belongs to the plugin host; main keeps the list.
+// "Show" detaches (window shown), "Dock" parks (window hidden, listed in the music dock), "Close" closes the window. None of
+// them unloads the plugin or touches audio. Keys only: `pluginEditor:master:<slot>` / `pluginEditor:t.<track>:<slot>`.
+
+export interface EditorEntry { key: string; chain: string; slotId: string; state: 'detached' | 'parked' }
+let editors: EditorEntry[] = []
+let editorNotice: { key: string; message: string } | null = null
+const editorListeners = new Set<() => void>()
+const tellEditors = (): void => editorListeners.forEach((l) => l())
+
+/** Editor key of a project slot (chain = track id or "@master"); null for ids that are not music ids. */
+export const editorKeyOf = (chain: string, slotId: string): string | null =>
+  editorKey(chain === '@master' ? { kind: 'master' } : { kind: 'track', trackId: chain }, slotId)
+
+/** Main's `{ list, notice }` (or a bare list), checked field by field (exported for tests). */
+export function applyEditorList(raw: unknown): void {
+  const r = raw as { list?: unknown; notice?: unknown } | null
+  const list = Array.isArray(raw) ? raw : Array.isArray(r?.list) ? r.list : []
+  const next: EditorEntry[] = []
+  for (const x of list.slice(0, 64)) {
+    const e = x as { key?: unknown; state?: unknown }
+    const k = parseEditorKey(e?.key)
+    if (!k || (e.state !== 'detached' && e.state !== 'parked')) continue
+    next.push({ key: e.key as string, chain: k.chain.kind === 'master' ? '@master' : k.chain.trackId, slotId: k.slotId, state: e.state })
+  }
+  editors = next
+  const n = (r && !Array.isArray(raw) ? r.notice : null) as { key?: unknown; message?: unknown } | null
+  editorNotice = n && typeof n.key === 'string' && typeof n.message === 'string' && n.message.length <= 300 ? { key: n.key, message: n.message } : (Array.isArray(raw) ? editorNotice : null)
+  tellEditors()
+}
+
+export const editorsAvailable = (): boolean => typeof window !== 'undefined' && typeof window.api?.plugins?.editorOpen === 'function'
+let editorsStarted = false
+/** Starts listening once (editor window). */
+export function startEditorList(): void {
+  if (editorsStarted || !editorsAvailable()) return
+  editorsStarted = true
+  window.api.plugins.onEditors(applyEditorList)
+  void window.api.plugins.editorList().then(applyEditorList, () => undefined)
+}
+export function useEditors(): { list: EditorEntry[]; notice: { key: string; message: string } | null } {
+  const list = useSyncExternalStore((l) => { editorListeners.add(l); return () => editorListeners.delete(l) }, () => editors)
+  const notice = useSyncExternalStore((l) => { editorListeners.add(l); return () => editorListeners.delete(l) }, () => editorNotice)
+  useEffect(startEditorList, [])
+  return { list, notice }
+}
+export const editorOf = (chain: string, slotId: string): EditorEntry | undefined => editors.find((e) => e.chain === chain && e.slotId === slotId)
+
+/** Plugin and track names of an editor entry from the open project (main sends ids only). Exported for tests. */
+export function editorNames(section: { tracks: readonly { id: string; name?: string; pluginSlots?: unknown }[]; master?: unknown }, e: Pick<EditorEntry, 'chain' | 'slotId'>): { plugin: string; track: string } {
+  const owner = e.chain === '@master' ? section.master : section.tracks.find((t) => t.id === e.chain)
+  const read = readChain((owner as { pluginSlots?: unknown } | undefined)?.pluginSlots)
+  const slot = read.status === 'ok' ? read.slots.find((r) => r.status === 'ok' && r.slot.id === e.slotId) : undefined
+  const plugin = slot?.status === 'ok' ? slot.slot.plugin.name : 'Plugin'
+  const track = e.chain === '@master' ? 'Master' : (section.tracks.find((t) => t.id === e.chain)?.name ?? 'Track')
+  return { plugin, track }
+}
+
+/** Plain words for main's refusal reasons (truthful: what happened, what to do). */
+export const EDITOR_REFUSAL: Record<string, string> = {
+  'not-running': 'The plugin is not running, so its editor cannot open. Play or sync the song first.',
+  'no-project': 'Open a project first.',
+  'music-studio-off': 'Music Studio is not enabled in this build.',
+  locked: 'Montage Maker is locked.',
+  'bad-key': 'That plugin slot is no longer there.',
+  'not-open': 'That plugin editor is not open.',
+}
+async function editorCall(fn: () => Promise<{ ok: boolean; reason?: string }>, key: string): Promise<string | null> {
+  try {
+    const r = await fn()
+    if (r?.ok) return null
+    const message = EDITOR_REFUSAL[r?.reason ?? ''] ?? 'The plugin editor could not be opened.'
+    editorNotice = { key, message }
+    tellEditors()
+    return message
+  } catch (e) { return (e as Error).message }
+}
+/** Shows (detaches) a slot's editor. Returns the refusal text or null. */
+export function showEditor(chain: string, slotId: string): Promise<string | null> {
+  const key = editorKeyOf(chain, slotId)
+  if (!key || !editorsAvailable()) return Promise.resolve(EDITOR_REFUSAL['bad-key']!)
+  return editorCall(() => window.api.plugins.editorOpen(key), key)
+}
+export function dockEditor(key: string): Promise<string | null> { return editorsAvailable() ? editorCall(() => window.api.plugins.editorPark(key), key) : Promise.resolve(null) }
+export function closeEditor(key: string): Promise<string | null> { return editorsAvailable() ? editorCall(() => window.api.plugins.editorClose(key), key) : Promise.resolve(null) }
+/** Tells main which project file is open (null = none / unsaved); main decides what that means for saved placement. */
+export function setEditorProject(file: string | null): void {
+  if (editorsAvailable()) void window.api.plugins.editorProject(file).catch(() => undefined)
+}
+
+/**
+ * The editor a command acts on: Show -> the focused slot (a Plugins dialog row), else the first parked editor; Dock -> the
+ * focused slot's open editor, else the last shown one; Close -> the focused slot's editor, else the last one (exported for tests).
+ */
+export function editorTarget(cmd: 'show' | 'dock' | 'close', list: readonly EditorEntry[], focus: { chain: string; slotId: string } | null): { chain: string; slotId: string; key: string } | null {
+  const mine = focus ? list.find((e) => e.chain === focus.chain && e.slotId === focus.slotId) : undefined
+  if (cmd === 'show') {
+    if (focus) { const key = editorKeyOf(focus.chain, focus.slotId); return key ? { ...focus, key } : null }
+    const p = list.find((e) => e.state === 'parked')
+    return p ? { chain: p.chain, slotId: p.slotId, key: p.key } : null
+  }
+  const pick = cmd === 'dock' ? (mine?.state === 'detached' ? mine : [...list].reverse().find((e) => e.state === 'detached')) : (mine ?? list.at(-1))
+  return pick ? { chain: pick.chain, slotId: pick.slotId, key: pick.key } : null
+}
+
+/** Keeps main told which project file is open (music workspace, editor window only); main re-checks it. */
+export function useEditorProject(): void {
+  const { filePath } = useProjectState()
+  useEffect(() => { if (!isViewWindow()) setEditorProject(filePath) }, [filePath])
+}
+
+/** Registry bindings of the three editor commands (music workspace, editor window). */
+export function usePluginEditorCommands(): void {
+  useEffect(() => registerCommands({
+    'music.pluginEditorShow': { run: () => { const t = editorTarget('show', editors, focused); if (t) void showEditor(t.chain, t.slotId) } },
+    'music.pluginEditorDock': { run: () => { const t = editorTarget('dock', editors, focused); if (t) void dockEditor(t.key) } },
+    'music.pluginEditorClose': { run: () => { const t = editorTarget('close', editors, focused); if (t) void closeEditor(t.key) } },
+  }), [])
 }
 
 /** Runtime state of every slot of one chain (track id or "@master"). */

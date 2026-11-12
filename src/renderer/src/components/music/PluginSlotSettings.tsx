@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/plugins/slotActions'
 import { runCommand } from '../../store/commands'
 import { getState as getProjectState } from '../../store/project'
-import { pluginService, refreshPluginStatesForSave, setFocusedSlot, type PresetRow } from '../../store/plugins'
+import { editorOf, editorsAvailable, pluginService, refreshPluginStatesForSave, setFocusedSlot, type PresetRow } from '../../store/plugins'
 import { Button, Menu, Notice, Section, Select, TextField } from '../../ui'
 
 /**
@@ -39,7 +39,22 @@ export function runSlotCommand(chain: string, slotId: string, action: SlotAction
 
 /** The slot's menu ("⋯" button; right-click on the row opens the same entries). */
 export function slotMenuEntries(chain: string, slot: PluginSlot, view: SlotView): { id: string; label: string; run: () => void }[] {
-  return slotActions(slot, view).map((a) => ({ id: a, label: SLOT_ACTION_LABEL[a], run: () => runSlotCommand(chain, slot.id, a) }))
+  return [...slotActions(slot, view).map((a) => ({ id: a, label: SLOT_ACTION_LABEL[a], run: () => runSlotCommand(chain, slot.id, a) })), ...editorMenuEntries(chain, slot, view)]
+}
+
+/**
+ * DAW-E5a: the plugin editor entries of a hosted slot (registry commands "Show / Dock / Close plugin editor" with this
+ * slot focused, same as Ctrl K). Dock and Close only while the slot's editor is open.
+ */
+export function editorMenuEntries(chain: string, slot: PluginSlot, view: SlotView): { id: string; label: string; run: () => void }[] {
+  if (view.engine !== 'host' || !editorsAvailable()) return []
+  const open = editorOf(chain, slot.id)
+  const run = (id: string) => (): void => { setFocusedSlot(chain, slot.id); void runCommand(id) }
+  return [
+    { id: 'editorShow', label: 'Show plugin editor', run: run('music.pluginEditorShow') },
+    ...(open?.state === 'detached' ? [{ id: 'editorDock', label: 'Dock plugin editor', run: run('music.pluginEditorDock') }] : []),
+    ...(open ? [{ id: 'editorClose', label: 'Close plugin editor', run: run('music.pluginEditorClose') }] : []),
+  ]
 }
 
 export function SlotMenu({ chain, slot, view, track }: { chain: string; slot: PluginSlot; view: SlotView; track: string }): React.JSX.Element | null {

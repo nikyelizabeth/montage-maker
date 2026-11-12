@@ -1,0 +1,52 @@
+// DAW-E5a: renderer side of plugin editor windows (src/renderer/src/store/plugins.ts, components/music/PluginEditorsList.tsx):
+// main's list is untrusted (checked field by field), which editor a command acts on, and the names the dock list shows.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { applyEditorList, editorKeyOf, editorNames, editorOf, editorTarget, type EditorEntry } from '../src/renderer/src/store/plugins'
+import { COMMANDS } from '../src/shared/commands'
+
+test('editor list from main: keys parsed, unknown states / bad keys dropped; which editor a command acts on', () => {
+  const k1 = editorKeyOf('trk1', 's1')!
+  const km = editorKeyOf('@master', 'm1')!
+  assert.equal(k1, 'pluginEditor:t.trk1:s1')
+  assert.equal(km, 'pluginEditor:master:m1')
+  assert.equal(editorKeyOf('../x', 's'), null)
+  applyEditorList({ list: [{ key: k1, state: 'detached', bounds: {} }, { key: km, state: 'parked' }, { key: 'pluginEditor:t.a', state: 'parked' }, { key: k1, state: 'open' }, 7], notice: { key: k1, message: 'This plugin has no editor window.' } })
+  assert.equal(editorOf('trk1', 's1')?.state, 'detached')
+  assert.equal(editorOf('@master', 'm1')?.state, 'parked')
+  assert.equal(editorOf('a', 'x'), undefined, 'bad key dropped')
+  applyEditorList({ list: 'nope' })
+  assert.equal(editorOf('trk1', 's1'), undefined, 'malformed reply = empty list')
+  const list: EditorEntry[] = [
+    { key: k1, chain: 'trk1', slotId: 's1', state: 'detached' },
+    { key: km, chain: '@master', slotId: 'm1', state: 'parked' },
+  ]
+  assert.deepEqual(editorTarget('show', list, null), { chain: '@master', slotId: 'm1', key: km }, 'Show without a focused slot -> first docked editor')
+  assert.deepEqual(editorTarget('show', list, { chain: 'trk2', slotId: 'x' }), { chain: 'trk2', slotId: 'x', key: 'pluginEditor:t.trk2:x' }, 'Show acts on the focused slot')
+  assert.deepEqual(editorTarget('dock', list, { chain: '@master', slotId: 'm1' }), { chain: 'trk1', slotId: 's1', key: k1 }, 'Dock: focused one is already docked -> last shown one')
+  assert.deepEqual(editorTarget('dock', list, { chain: 'trk1', slotId: 's1' }), { chain: 'trk1', slotId: 's1', key: k1 })
+  assert.deepEqual(editorTarget('close', list, null), { chain: '@master', slotId: 'm1', key: km }, 'Close without focus -> the last one')
+  assert.equal(editorTarget('dock', [], null), null)
+  assert.equal(editorTarget('close', [], null), null)
+})
+
+test('dock list names: plugin from the slot, track name, "Master"; unknown -> generic', () => {
+  const section = {
+    tracks: [{ id: 'trk1', name: 'Bass', pluginSlots: [{ id: 's1', plugin: { format: 'VST3', uid: 'U', name: 'Mirage Stub Gain', vendor: 'M', version: '1', category: 'effect' }, bypass: false, mix: 1 }] }],
+    master: { pluginSlots: [] },
+  }
+  const n = editorNames(section, { chain: 'trk1', slotId: 's1' })
+  assert.equal(n.track, 'Bass')
+  assert.equal(typeof n.plugin, 'string')
+  assert.deepEqual(editorNames(section, { chain: '@master', slotId: 'zz' }), { plugin: 'Plugin', track: 'Master' })
+  assert.deepEqual(editorNames(section, { chain: 'gone', slotId: 'zz' }), { plugin: 'Plugin', track: 'Track' })
+})
+
+test('the three editor commands are in the registry (Ctrl K), music scope, no shortcut taken', () => {
+  for (const id of ['music.pluginEditorShow', 'music.pluginEditorDock', 'music.pluginEditorClose']) {
+    const c = COMMANDS.find((x) => x.id === id)
+    assert.ok(c, id)
+    assert.equal(c!.scope, 'music')
+    assert.ok(!c!.shortcut, `${id} takes no shortcut`)
+  }
+})

@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 232
+- commands: 235
 - menuEntries: 177
 - withShortcut: 94
 - localShortcuts: 88
-- commandSearchOnly: 57
+- commandSearchOnly: 60
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -147,6 +147,9 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
+| Show plugin editor | music.pluginEditorShow | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Dock plugin editor | music.pluginEditorDock | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Close plugin editor | music.pluginEditorClose | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Show keyboard | music.showKeyboard | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Lower panel tabs |
 | Toggle computer keys | music.toggleComputerKeys | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
 | Focus preview | view.focusPreview | View > Focus preview |  | global | unlocked, workspace:montage | video | A | Montage toolbar |
@@ -312,7 +315,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 57 of 232 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 60 of 235 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -338,6 +341,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.pluginLoadPreset (Load plugin preset...)
   - music.pluginApplySaved (Apply saved plugin settings)
   - music.pluginDiscardOld (Discard old plugin settings)
+  - music.pluginEditorShow (Show plugin editor)
+  - music.pluginEditorDock (Dock plugin editor)
+  - music.pluginEditorClose (Close plugin editor)
   - music.loopIn (Set loop start at playhead)
   - music.loopOut (Set loop end at playhead)
   - music.metronomeToggle (Metronome on/off)

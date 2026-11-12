@@ -70,7 +70,9 @@ test('the five commands are in the registry (Ctrl K), music scope, behind the Mu
     assert.equal(c!.label.replace(' plugin settings', ' settings'), SLOT_ACTION_LABEL[a])
     assert.ok(c!.needs?.includes('unlocked') && c!.needs?.includes('studio:music+combined'), a)
   }
-  assert.equal(COMMANDS.filter((c) => c.id.startsWith('music.plugin') && c.id !== 'music.pluginBrowser').length, 5)
+  // + DAW-E5a: music.pluginEditorShow / Dock / Close (pluginEditorStore.test.ts)
+  assert.equal(COMMANDS.filter((c) => c.id.startsWith('music.plugin') && c.id !== 'music.pluginBrowser' && !c.id.startsWith('music.pluginEditor')).length, 5)
+  assert.equal(COMMANDS.filter((c) => c.id.startsWith('music.pluginEditor')).length, 3)
 })
 
 test('payloads: apply / discard / relink / load preset change one slot; corrupt entries carried byte for byte', () => {

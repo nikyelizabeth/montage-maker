@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-12T10:30 by claude-opus)
-Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp3 main wiring (cp1 = c75b5732, cp2 = 52840a7d)
+Last commit: (this commit) 1.6.11 plugins: DAW-E5a cp4 renderer UI (cp1 = c75b5732, cp2 = 52840a7d, cp3 = 04599993)
 Done: cp1 (native editor), cp2 (protocol 16 service relay), cp3 (storage 'plugineditors', serviceEditorSurface, createEditorController in src/main/pluginEditors.ts, relay hosts/pluginName/editor + events, audioPlaybackIpc setPluginEditorHooks/pluginEditorRelay, index.ts IPC plugin:editor:open|park|close|list|project, onViewsClosed -> closeAll, save before closeViews at shutdown/linger, display events, DELIVERY plugins:editors editor-only, preload plugins.editor*)
-Next action: cp4 renderer UI behind musicStudio: store/plugins.ts editors state (onEditors, editorProject(file) on project open/close/save-as), editor button in each plugin slot row + slot menu entry, "Plugin editors" list in the music dock (plugin, track, Show, Close), commands music.pluginEditorShow / Dock / Close in src/shared/commands.ts (command map + inventory regen), truthful refusal text.
+Done also: cp4 (store/plugins.ts editor state + usePluginEditorCommands + useEditorProject, slot row Editor button + menu entries, PluginEditorsList in the music dock, 3 registry commands, command map row, inventory regenerated).
+Next action: cp5 in-app checks (isolated MM_DATA harness: stub editor show/detach/quit/relaunch restored; lock with editor open -> no plugin window, no crash), screenshots, help docs/help/music/plugins.md editors section, full npm test + test:native + build, report + CODEX-REPORT + CODEX-LOG, Status done.
 Failing: none
 Files in progress (uncommitted): none (pre-existing dirty paths not mine: package.json, package-lock.json, planning/CURRENT-RULES.md, planning/roadmap/RELEASE-MAP.md, planning/app/shots/daw-e3b-*.png, Testing/, test/j2kProbe.scratch.test.ts, vendor/ffmpeg-public-safe/)
 
