@@ -1,14 +1,14 @@
-# FEATURE-timeline-interchange-roundtrip-and-shots (3514gb)
+# UIREVIEW-FEATURE-timeline-interchange (3514gb1)
 
 Agent: claude-opus
 Result: done
+Verdict: FAIL (1 medium, 6 low)
 
-Journey status: "hand the cut to another editor" runs end to end in the real app (menu → .otio/.xml/.edl → result dialog; Send to → Resolve). Import inside Resolve: untested, needs a person. No existing journey changed.
+Journey status: "hand the cut to another editor" unchanged (review only, no product code touched).
 
-- cp1: exported all three formats from the real app; two writer mismatches fixed with tests (timeline name kept ".montage"; FCP XML declared audio for soundless files). Resolve import untested (free edition, no GUI driving).
-- cp2: harness check planning/app/checks/timeline-interchange.mjs passes at 1366x768 and 1440x900; 24 shots (mirage/light/hc).
-- cp3: 4 help images linked in docs/help/video/timeline-for-other-editors.md.
-- cp4: encoder hand-off not added to Jobs after-export (different kind of action, outside Owns, needs a protected-output rule); proposed task planning/replan/proposed-tasks/FEATURE-send-video-to-encoder.md. CineForm/image-sequence: waits for 3514e follow-ups.
-- cp5: full npm test 3887 tests, 3884 pass, 0 fail, 3 skipped; typecheck clean; build ok. docs:map:check stale but NOT committed (working tree has a foreign uncommitted Main.cpp that the digest would bake in) — regenerate on a clean tree.
+- Read 8 app shots (menu/result/send/send-result across mirage, light, hc; 1366 and 1440) and the help page; checked the dialog code and registry entries.
+- Medium: the Export timeline result says "Open it in your editor" and names no import menu (Resolve imports a timeline via File › Import › Timeline…). Lows: Send row shows no file type / "starts the editor" except in a hover tooltip; initial focus on Cancel instead of the editor row; "none found" text lacks "File ›"; help uses "→" vs app "›"; title = shortLabel (accepted); Home tooltip on File menu open (pre-existing, outside Owns).
+- Passes: registry/Ctrl K, shared Dialog/ListRow/Button, all three themes readable, fits 1366x768, honest refusals.
+- Fix task queued: planning/queue/3514gb1a-FIX-UIREVIEW-FEATURE-timeline-interchange.md (no second review round).
 
-Full report: planning/reports/FEATURE-timeline-interchange-roundtrip-and-shots.md. Next: UI review 3514gb1.
+Full report: planning/reports/UIREVIEW-FEATURE-timeline-interchange.md.
