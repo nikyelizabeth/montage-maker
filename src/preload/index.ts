@@ -704,7 +704,11 @@ const api = {
     addFolder: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:addFolder'),
     removeFolder: (folder: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:removeFolder', folder),
     onProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('plugins:progress', cb),
-    onChanged: (cb: () => void): (() => void) => listen('plugins:changed', cb)
+    onChanged: (cb: () => void): (() => void) => listen('plugins:changed', cb),
+    /** DAW-E3a2: state/notice of a hosted plugin slot (ids, plugin name, fixed texts; never a path). */
+    onSlot: (cb: (n: unknown) => void): (() => void) => listen('plugins:slot', cb),
+    /** DAW-E3a2: "Re-enable" a slot bypassed after a crash. */
+    reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:reenable', chain, slotId)
   },
 
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */

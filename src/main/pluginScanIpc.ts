@@ -12,6 +12,7 @@ import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { normalizeWinPath } from '../shared/sandbox/policy'
 import { addFolder, clearQuarantine, findEntry, pluginRows, pruneMissing, removeFolder, type PluginList, type ScanCache, type TrustedScanReply } from '../shared/plugins/scan'
+import type { SlotPlanContext } from '../shared/plugins/slotPlan'
 import { broadcast, sendTo } from './ipcGuard'
 import { keyring } from './keyring'
 import { libraryDir } from './library/service'
@@ -183,6 +184,20 @@ async function runTrustedScanIpc(e: IpcMainInvokeEvent, file: unknown, nonce: un
     release()
     if (launching) broadcast('plugins:changed')
   }
+}
+
+/**
+ * DAW-E3a2: what the plugin slot relay needs to start hosts: this profile's scan cache and the load context. Null (no
+ * plugin runs) when Music Studio is off, in a decoy session, for a guest, or while the cache is locked. Conservative
+ * protection rule: any unlocked protected profile/area/project counts as a protected project (sandboxed-only) and
+ * refuses Trusted plugins, the same gate as the Trusted scan.
+ */
+export async function pluginHostContext(): Promise<{ cache: ScanCache; ctx: SlotPlanContext } | null> {
+  if (!enabled() || inDecoy() || isGuestRole()) return null
+  const c = await current()
+  if (cacheState === 'locked') return null
+  const unlocked = keyring.unlockedIds().length > 0
+  return { cache: c, ctx: { protectedProject: unlocked, protectedSessionUnlocked: isEncrypted() || unlocked, protectedProfile: isEncrypted(), denyRoots: denyRoots() } }
 }
 
 /** Called from security's beforeLock: stops the children and drops the in-memory list before the key goes. */

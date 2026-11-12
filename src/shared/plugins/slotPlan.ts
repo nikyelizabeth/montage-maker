@@ -1,0 +1,139 @@
+/**
+ * DAW-E3a2 (design section 14, "Main: from plugin key to launch"): which project plugin slots run in the audio service and
+ * with what launch request. Pure: no I/O. The renderer never supplies a path: the plugin is looked up in this profile's
+ * scan cache by uid (+ category); the binary is re-checked by handle in the service (size/mtime from the cache entry).
+ */
+import { getStandardLayout } from '../music/channelLayout'
+import { containerNameFor, loadDecision, type ProjectPluginPolicy, type SandboxSubject } from '../sandbox/policy'
+import { negotiateBus } from './busNegotiation'
+import { readChain, slotView, type PluginRef } from './pluginState'
+import { MASTER_CHAIN, MAX_HOSTED_SLOTS, validPluginPath } from './pluginSlotProtocol'
+import type { PluginDescription, ScanCache, ScanCacheEntry } from './scan'
+
+/** One project slot the service should run: `chain` = graph track id or "@master", `slot` = service slot index 0..3. */
+export interface HostedSlot {
+  chain: string
+  slot: number
+  slotId: string
+  plugin: PluginRef
+  bypass: boolean
+  mix: number
+}
+
+/** A project slot that does not run in the service, with the reason shown on it (overflow beyond the 4 hosted slots). */
+export interface SlotSkip { chain: string; slotId: string; message: string }
+
+export const HOSTED_LIMIT_NOTICE = `Not running: up to ${MAX_HOSTED_SLOTS} hosted plugins per track for now. Audio passes through this slot.`
+
+interface SectionLike { tracks?: unknown; master?: unknown }
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** Installed (not quarantined) plugin descriptions of a scan cache. */
+export function installedPlugins(cache: ScanCache): PluginDescription[] {
+  return cache.entries.filter((e) => !e.quarantine).flatMap((e) => e.plugins)
+}
+
+/**
+ * The slots of a music section that start a host: per chain, in list order, slots whose view says `host` (installed,
+ * readable, not newer), at most MAX_HOSTED_SLOTS; later ones are listed in `skipped`.
+ */
+export function hostedSlots(section: SectionLike, installed: readonly PluginDescription[]): { slots: HostedSlot[]; skipped: SlotSkip[] } {
+  const slots: HostedSlot[] = []
+  const skipped: SlotSkip[] = []
+  const chains: { chain: string; raw: unknown }[] = []
+  if (Array.isArray(section.tracks)) for (const t of section.tracks) if (isObj(t) && typeof t['id'] === 'string') chains.push({ chain: t['id'], raw: t['pluginSlots'] })
+  if (isObj(section.master)) chains.push({ chain: MASTER_CHAIN, raw: section.master['pluginSlots'] })
+  for (const { chain, raw } of chains) {
+    const c = readChain(raw)
+    if (c.status !== 'ok') continue
+    let n = 0
+    for (const r of c.slots) {
+      if (r.status !== 'ok' || slotView(r, installed).engine !== 'host') continue
+      if (n >= MAX_HOSTED_SLOTS) { skipped.push({ chain, slotId: r.slot.id, message: HOSTED_LIMIT_NOTICE }); continue }
+      slots.push({ chain, slot: n++, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix: Number.isFinite(r.slot.mix) ? Math.min(1, Math.max(0, r.slot.mix)) : 1 })
+    }
+  }
+  return { slots, skipped }
+}
+
+export interface SlotPlanContext {
+  protectedProject: boolean
+  projectPolicy?: ProjectPluginPolicy
+  /** A protected profile is unlocked in this session (Trusted plugins refused). */
+  protectedSessionUnlocked: boolean
+  /** The current profile is protected (host crash dumps off). */
+  protectedProfile: boolean
+  denyRoots: string[]
+  memoryLimitMb?: number
+}
+
+export interface SlotLaunch {
+  path: string
+  uid: string
+  trusted: boolean
+  container: string
+  memoryLimitMb: number
+  protectedProfile: boolean
+  size: number
+  mtimeMs: number
+}
+
+export type SlotPlan = { ok: true; launch: SlotLaunch; notice: string | null } | { ok: false; message: string }
+
+const UID = /^[A-Za-z0-9-]{1,64}$/
+
+function entryFor(cache: ScanCache, ref: PluginRef): { entry: ScanCacheEntry; desc: PluginDescription } | null {
+  for (const entry of cache.entries) {
+    if (entry.quarantine) continue
+    const desc = entry.plugins.find((p) => p.uid === ref.uid && p.category === ref.category && p.format === ref.format)
+    if (desc) return { entry, desc }
+  }
+  return null
+}
+
+/**
+ * Launch request for one hosted slot, or the message shown on the slot. Effects only (instruments: 3530c). The engine's
+ * insert point is stereo, so the plugin must run as 2.0 (exact or lossless upmix of a stereo bus); anything else is refused.
+ * Codex decision (E3a2): the container name uses size + mtime as the binary identity until the scan cache records a
+ * SHA-256 (sandboxed loading is 3530b; today only Trusted plugins load).
+ */
+export function planSlot(ref: PluginRef, cache: ScanCache, ctx: SlotPlanContext): SlotPlan {
+  if (ref.category !== 'effect') return { ok: false, message: `${ref.name}: instrument plugins cannot run yet.` }
+  const hit = entryFor(cache, ref)
+  if (!hit) {
+    const q = cache.entries.find((e) => e.quarantine && e.plugins.some((p) => p.uid === ref.uid))
+    return { ok: false, message: q ? `${ref.name} is quarantined and is not loaded.` : `${ref.name} is not installed or not scanned. Audio passes through.` }
+  }
+  const { entry, desc } = hit
+  const subject: SandboxSubject = {
+    id: desc.uid, kind: 'vst3', name: desc.name, vendor: desc.vendor, binaryHash: `${entry.size}-${entry.mtimeMs}`,
+    trust: entry.trustedScan ? 'trusted' : 'sandboxed', network: null, dataRoots: [], grants: [], quarantine: null,
+    memoryLimitMb: ctx.memoryLimitMb ?? 2048,
+  }
+  const d = loadDecision(subject, { protectedProject: ctx.protectedProject, projectPolicy: ctx.projectPolicy ?? 'any', protectedSessionUnlocked: ctx.protectedSessionUnlocked, denyRoots: ctx.denyRoots })
+  if (!d.load) return { ok: false, message: `${desc.name} is not loaded: ${d.reason}.` }
+  const stereo = getStandardLayout('2.0')
+  if (!stereo) return { ok: false, message: 'Stereo layout unavailable.' }
+  const bus = negotiateBus(stereo, 'effect', desc.layouts, desc.name)
+  if (!bus.ok) return { ok: false, message: bus.message }
+  if (bus.pluginChannels !== 2) return { ok: false, message: `${desc.name} runs as ${bus.pluginLayout.name ?? `${bus.pluginChannels} channels`}; only stereo plugins can run on a track for now.` }
+  if (!validPluginPath(entry.displayPath)) return { ok: false, message: `${desc.name}: the plugin path is not supported.` }
+  if (!UID.test(desc.uid)) return { ok: false, message: `${desc.name}: unsupported plugin id.` }
+  const launch: SlotLaunch = {
+    path: entry.displayPath, uid: desc.uid, trusted: !d.launch.sandboxed, container: d.launch.sandboxed ? (d.launch.containerName ?? containerNameFor(desc.uid, subject.binaryHash)) : '',
+    memoryLimitMb: Math.min(8192, Math.max(64, d.launch.memoryLimitMb)), protectedProfile: ctx.protectedProfile, size: entry.size, mtimeMs: entry.mtimeMs,
+  }
+  return { ok: true, launch, notice: bus.notice }
+}
+
+/** User text for a service refusal / state (fixed reason names only). */
+export function slotStateText(name: string, state: string, reason?: string, trusted?: boolean): string | null {
+  switch (state) {
+    case 'refused':
+      if (reason === 'load-failed' && trusted === false) return `${name} cannot run in the plugin sandbox yet. Use "Scan as Trusted..." in Plugins only if you trust it.`
+      return `${name} could not start (${reason ?? 'unknown'}). Audio passes through.`
+    case 'crashed': return `${name} stopped responding and was bypassed.`
+    case 'unavailable': return `${name} crashed repeatedly and is off for this session. Audio passes through.`
+    default: return null
+  }
+}

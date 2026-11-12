@@ -452,6 +452,7 @@ public:
         while (! slots.empty()) retire (slots.size() - 1);
     }
     void unlock() { locked = false; }
+    uint32_t lastEpoch() const { return epochs; }
 
     std::string set (const std::string& track, int slot, std::optional<bool> bypass, std::optional<float> mix)
     {
@@ -3292,7 +3293,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             if (req.type == "pluginSlotAdd")
             {
                 e = engine.plugins.add (track, req.pluginSlot, req.pluginAdd, engine.clockRunning(), engine.clockRate(), engine.clockFrames());
-                if (e.empty()) put (r, "accepted", true);
+                if (e.empty()) { put (r, "accepted", true); put (r, "epoch", (juce::int64) engine.plugins.lastEpoch()); }
             }
             else if (req.type == "pluginSlotRemove")
             {

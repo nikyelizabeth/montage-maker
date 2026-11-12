@@ -41,6 +41,8 @@ import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
 import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
+import { PluginSlotRelay } from './audioPluginSlots'
+import { pluginHostContext } from './pluginScanIpc'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
 import { readableFromEncrypted } from './audioProtected'
@@ -113,6 +115,7 @@ const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== nul
 
 const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
+let pluginSlots: PluginSlotRelay | null = null
 let gate: RateGate<TransportState> | null = null
 let hz = 30
 
@@ -131,6 +134,8 @@ function playback(): { s: PlaybackSession } | { error: string } {
     })
     lastTransport = null
     session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG, srcQuality: getLiveSrcQuality }), resolveMedia)
+    // DAW-E3a2: hosted plugin slots follow each synced section; notices (ids, plugin names, fixed texts) go to the editor only.
+    pluginSlots = new PluginSlotRelay({ service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n) })
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
@@ -187,6 +192,7 @@ export function resetPlayback(): void {
   session?.pump.dispose()
   gate?.dispose()
   session = null
+  pluginSlots = null // the service (and with it every plugin host, job kill-on-close) is stopped by stopAudioService
   gate = null
 }
 
@@ -586,7 +592,16 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     // MU-7b: the metronome is a playback-only extra; renders and bounces sync without it, so clicks never reach an exported mix.
     const metronome = metronomeRaw === undefined || metronomeRaw === null ? undefined : validateMetronomeGraph(metronomeRaw)
     if (metronome === 'bad') return { ok: false, error: 'Bad metronome clicks.' }
-    return s.sync(m.section, refs, metronome)
+    const res = await s.sync(m.section, refs, metronome)
+    // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
+    if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
+    return res
+  }))
+
+  // DAW-E3a2: the user's "Re-enable" of a slot bypassed after a crash. Ids only (validated); Music Studio gate as the sync.
+  handle('plugins:slot:reenable', wrap(async (_s, chainRaw, slotIdRaw) => {
+    if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
+    return { ok: (await pluginSlots?.reenable(chainRaw, slotIdRaw)) ?? false }
   }))
 
   handle('audio:playback:import', async (_e, raw: unknown) => {
