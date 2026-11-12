@@ -165,15 +165,59 @@ test('sandboxed scanner: container profile is created for a scan and removed (la
   assert.deepEqual(again, { removed: [], absent: [] }, 'nothing remembered any more')
 })
 
+// DAW-E2c (threat model 5.2.1): the real launcher in --trusted mode (restricted user token, Job 1 process / 1024 MB /
+// UI limits, no container). Stubs run there (unlike in the LPAC): crash and hang are quarantined as usual, the secret
+// stub CAN read the user-profile file (what the warning says), a non-plugin file is "no plugin found", nothing is left.
+test('trusted scanner: stubs run with user rights, crash/hang/non-plugin verdicts, no container, stage removed', { skip, timeout: 90000 }, async () => {
+  const { runTrustedScan } = await import('../../src/main/pluginScanner')
+  await prepareStagingRoot(sb.stagingRoot)
+  const dir = path.join(root, 'trusted')
+  mkdirSync(dir, { recursive: true })
+  const crash = path.join(dir, 'Crashes On Scan.vst3')
+  const hang = path.join(dir, 'Hangs On Scan.vst3')
+  const text = path.join(dir, 'Not A Plugin.vst3')
+  const sec = path.join(dir, 'Reads Secret.vst3')
+  copyFileSync(path.join(stubs, 'StubCRASH.vst3'), crash)
+  copyFileSync(path.join(stubs, 'StubHANG.vst3'), hang)
+  copyFileSync(path.join(stubs, 'StubSECRET.vst3'), sec)
+  writeFileSync(text, 'this is text, not a DLL')
+  const before = await rememberedContainers(sb.stagingRoot)
+  const secret = path.join(tmpdir(), 'mm-scan-secret.txt')
+  writeFileSync(secret, 'top secret key material stand-in')
+  try {
+    const r = {
+      text: await runTrustedScan(sb, text, { timeoutMs: 20000 }),
+      crash: await runTrustedScan(sb, crash, { timeoutMs: 20000 }),
+      hang: await runTrustedScan(sb, hang, { timeoutMs: 4000 }),
+      secret: await runTrustedScan(sb, sec, { timeoutMs: 20000 }),
+    }
+    console.log('trusted', JSON.stringify(r))
+    assert.deepEqual(r.text, { kind: 'ok', plugins: [] }, 'hardened trusted child starts, loads JUCE and answers')
+    assert.deepEqual(r.crash, { kind: 'crash', detail: 'exit code 0xC0000005' })
+    assert.equal(r.hang.kind, 'timeout')
+    assert.deepEqual(r.secret, { kind: 'crash', detail: 'exit code 6210279' }, 'Trusted = user rights: the stub reads the secret (0x5EC2E7)')
+  } finally {
+    rmSync(secret, { force: true })
+  }
+  await new Promise((res) => setTimeout(res, 500))
+  assert.deepEqual(readdirSync(sb.stagingRoot).filter((n) => n !== 'containers.json'), [], 'no stage folder left')
+  assert.deepEqual(await rememberedContainers(sb.stagingRoot), before, 'a Trusted scan creates no container')
+  // The launcher's own checks still apply: a staged plugin outside the stage folder is a launch failure (stderr), not a verdict.
+  await assert.rejects(runScanner({ command: exe, args: ['--trusted', root] }, 'C:\\elsewhere\\x.vst3', { timeoutMs: 5000 }), /sandbox could not start/)
+})
+
 // Installed third-party plugins may open native dialogs: manager/owner opt-in only.
 const common = process.env.CommonProgramFiles ? path.join(process.env.CommonProgramFiles, 'VST3') : ''
 const realPluginSkip = process.env.MM_REAL_PLUGIN_TESTS === '1' ? false : 'real installed plugin tests disabled; enable with MM_REAL_PLUGIN_TESTS=1 (manager scheduled with owner OK)'
 const installed = realPluginSkip ? [] : ['MeldaProduction\\Tools\\MUtility.vst3', 'TONEX.vst3'].map((p) => path.join(common, p)).filter((p) => common && existsSync(p))
 test('real scanner: installed VST3 plugins, sandboxed and unsandboxed (compatibility matrix)', { skip: realPluginSkip || skip || (installed.length ? false : 'no known VST3 plugin installed'), timeout: 240000 }, async () => {
+  const { runTrustedScan } = await import('../../src/main/pluginScanner')
   for (const p of installed) {
     const direct = await runScanner(scanner, p, { timeoutMs: 60000 })
     const boxed = await runSandboxedScan(sb, p, { timeoutMs: 60000 })
-    console.log('MATRIX', path.basename(p), 'unsandboxed:', JSON.stringify(direct).slice(0, 200), 'sandboxed:', JSON.stringify(boxed).slice(0, 200))
+    const trusted = await runTrustedScan(sb, p, { timeoutMs: 60000 })
+    console.log('MATRIX', path.basename(p), 'unsandboxed:', JSON.stringify(direct).slice(0, 200), 'sandboxed:', JSON.stringify(boxed).slice(0, 200), 'trusted:', JSON.stringify(trusted).slice(0, 200))
+    assert.ok(['ok', 'crash', 'timeout', 'invalid-output', 'too-large', 'unsafe-bundle'].includes(trusted.kind), JSON.stringify(trusted))
     assert.equal(direct.kind, 'ok', `${p}: ${JSON.stringify(direct)}`)
     if (direct.kind === 'ok') assert.ok(direct.plugins.length >= 1 && direct.plugins.every((d) => d.name && d.format === 'VST3'))
     // Sandboxed: either it scans, or it is cleanly reported (never a hang of the pass).

@@ -11,15 +11,18 @@ import path from 'node:path'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { normalizeWinPath } from '../shared/sandbox/policy'
-import { addFolder, clearQuarantine, findEntry, pluginRows, pruneMissing, removeFolder, type PluginList, type ScanCache } from '../shared/plugins/scan'
+import { addFolder, clearQuarantine, findEntry, pluginRows, pruneMissing, removeFolder, type PluginList, type ScanCache, type TrustedScanReply } from '../shared/plugins/scan'
 import { broadcast, sendTo } from './ipcGuard'
+import { keyring } from './keyring'
 import { libraryDir } from './library/service'
+import { isGuestRole } from './profileContext'
 import { getDataKey, inDecoy, isEncrypted } from './security'
 import { userDir } from './storage'
 import { workRoot } from './work'
 import {
-  SCANNER_EXE, ScannerUnavailableError, listPluginFiles, loadScanCache, prepareStagingRoot, runSandboxedScan, saveScanCache,
-  scanPluginFiles, standardVst3Folders, sweepContainers, sweepStages, validateScanFolder, type CacheCrypto, type SandboxScanner,
+  SCANNER_EXE, ScannerUnavailableError, TrustedConfirmations, listPluginFiles, loadScanCache, prepareStagingRoot, runSandboxedScan,
+  saveScanCache, scanPluginFiles, sha256OfFile, standardVst3Folders, sweepContainers, sweepStages, trustedScan, trustedScanRefusal,
+  validateScanFolder, type CacheCrypto, type SandboxScanner, type TrustedGateState,
 } from './pluginScanner'
 
 type Handle = (channel: string, fn: (e: IpcMainInvokeEvent, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -107,10 +110,13 @@ async function runScan(e: IpcMainInvokeEvent): Promise<PluginListReply | Fail> {
     const present = new Set(files.map((f) => normalizeWinPath(f.path)).filter((p): p is string => p !== null))
     const pruned = pruneMissing(start, present).cache
     const senderId = e.sender.id
+    // DAW-E2c: hashed once per pass; sandbox-refused entries from another scanner build are retried once.
+    const scannerSha256 = await sha256OfFile(sb.scannerExe)
     let next: ScanCache
     try {
       next = (await scanPluginFiles(pruned, files, (file, signal) => runSandboxedScan(sb, file, { signal }), {
         signal: abort.signal,
+        scannerSha256,
         onProgress: (p) => sendTo(senderId, 'plugins:progress', { done: p.done, total: p.total }),
       })).cache
     } finally {
@@ -135,8 +141,53 @@ async function runScan(e: IpcMainInvokeEvent): Promise<PluginListReply | Fail> {
   }
 }
 
+const confirmations = new TrustedConfirmations()
+const trustedGate = (): TrustedGateState => ({
+  protectedProfile: isEncrypted(),
+  protectedUnlocked: keyring.unlockedIds().length > 0,
+  decoy: inDecoy(),
+  guest: isGuestRole(),
+})
+
+/**
+ * DAW-E2c Trusted scan of one quarantined file (threat model 5.2.1). The scan slot is taken synchronously before any
+ * await (no second scan or Trusted scan can pass the check meanwhile) and held for both phases; the gate is read on
+ * every call and again right before launch inside `trustedScan`.
+ */
+async function runTrustedScanIpc(e: IpcMainInvokeEvent, file: unknown, nonce: unknown): Promise<TrustedScanReply> {
+  if (scan) return { ok: false, error: 'Wait for the plugin scan to finish.' }
+  const blocked = trustedScanRefusal(trustedGate())
+  if (blocked) return { ok: false, error: blocked }
+  const sb = sandboxScanner()
+  if (!sb) return { ok: false, error: 'The plugin scanner is not installed in this build.' }
+  const abort = new AbortController()
+  let release!: () => void
+  scan = { abort, done: new Promise<void>((r) => { release = r }) }
+  const launching = typeof nonce === 'string' && nonce !== ''
+  if (launching) broadcast('plugins:changed')
+  try {
+    await prepareStagingRoot(sb.stagingRoot)
+    if (launching) await sweepStages(sb.stagingRoot)
+    const start = await current()
+    const r = await trustedScan({ sb, cache: start, file, nonce, sender: e.sender.id, gate: trustedGate, confirmations, signal: abort.signal })
+    if (r.kind === 'refused') return { ok: false, error: r.error }
+    if (r.kind === 'confirm') return { ok: false, error: 'Confirm the Trusted scan.', confirm: { title: r.title, body: r.body, nonce: r.nonce } }
+    if (abort.signal.aborted) return { ok: false, error: 'The plugin scan was stopped.' }
+    await commit(r.cache)
+    return list()
+  } catch (err) {
+    if (err instanceof ScannerUnavailableError) return { ok: false, error: err.message }
+    return { ok: false, error: 'The Trusted scan failed. Your plugin list was kept unchanged.' }
+  } finally {
+    scan = null
+    release()
+    if (launching) broadcast('plugins:changed')
+  }
+}
+
 /** Called from security's beforeLock: stops the children and drops the in-memory list before the key goes. */
 export function cancelPluginScan(): void {
+  confirmations.clear()
   scan?.abort.abort()
   cache = null
   cacheState = 'new'
@@ -153,6 +204,7 @@ export function registerPluginScanIpc(handle: Handle): void {
   handle('plugins:list', guard(async () => list()))
   handle('plugins:scan', guard(async (e) => runScan(e)))
   handle('plugins:cancelScan', guard(async () => { scan?.abort.abort(); return { ok: true } }))
+  handle('plugins:scanTrusted', guard(async (e, file: unknown, nonce: unknown) => runTrustedScanIpc(e, file, nonce)))
   handle('plugins:clearQuarantine', guard(async (_e, file: unknown) => {
     if (typeof file !== 'string' || file.length > 32767) return { ok: false, error: 'Unknown plugin file.' }
     const c = await current()

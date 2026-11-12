@@ -3,7 +3,7 @@
 // cache rebuilt, protected (encrypted) profile writes no plaintext.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
@@ -14,8 +14,9 @@ process.env.MM_STUB_USERDATA = path.join(root, 'data')
 const {
   ScannerUnavailableError, listPluginFiles, loadScanCache, runScanner, saveScanCache, scanPluginFiles, scannerEnv, validateScanFolder,
   runSandboxedScan, prepareStagingRoot, sweepStages, sweepContainers, rememberedContainers, rememberContainer, isScanContainerName, newScanContainerName,
+  TrustedConfirmations, trustedScan, trustedScanRefusal, claimedVendor, sha256OfFile, CONFIRM_TTL_MS, MAX_SCANNER_RETRIES_PER_PASS,
 } = await import('../src/main/pluginScanner')
-const { emptyScanCache, pluginRows, applyScanOutcome } = await import('../src/shared/plugins/scan')
+const { emptyScanCache, pluginRows, applyScanOutcome, findEntry } = await import('../src/shared/plugins/scan')
 
 const fake = { command: process.execPath, args: [fileURLToPath(new URL('./fixtures/fake-plugin-scanner.mjs', import.meta.url))] }
 const plugins = path.join(root, 'VST3')
@@ -98,13 +99,14 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 const a = process.argv.slice(2)
 if (a[0] === '--remove-containers') { for (const n of a.slice(1)) process.stdout.write('absent ' + n + '\\n'); process.exit(0) }
-if (a[0] !== '--sandbox' || a.length !== 4) process.exit(64)
-const [, stage, container, plugin] = a
+const trusted = a[0] === '--trusted' && a.length === 3
+if (!trusted && (a[0] !== '--sandbox' || a.length !== 4)) process.exit(64)
+const [stage, container, plugin] = trusted ? [a[1], null, a[2]] : a.slice(1)
 const isDir = statSync(plugin).isDirectory()
 const bin = isDir ? path.join(plugin, 'Contents', 'x86_64-win', path.basename(plugin)) : plugin
 const mode = readFileSync(bin, 'utf8').trim().split(/\\s+/)[0]
 writeFileSync(path.join(stage, '..', '..', '..', 'seen-' + path.basename(plugin) + '.json'), JSON.stringify({
-  env: process.env, argv: process.argv, stage, container, scannerStaged: existsSync(path.join(stage, 'mm-plugin-scanner.exe')),
+  env: process.env, argv: process.argv, stage, container, trusted, scannerStaged: existsSync(path.join(stage, 'mm-plugin-scanner.exe')),
   pluginInStage: plugin.startsWith(stage + path.sep) }))
 const ok = () => process.stdout.write(JSON.stringify({ v: 1, plugins: [{ uid: 'FAKE0001', name: 'Fake Synth', vendor: 'Test', version: '1.0', format: 'VST3', category: 'instrument', layouts: [] }] }))
 switch (mode) {
@@ -112,6 +114,7 @@ switch (mode) {
   case 'forge70': process.exit(70)
   case 'launchfail': process.stderr.write('MMSB-LAUNCH-FAILED CreateProcess failed (5)\\n'); process.exit(70)
   case 'refused': process.exit(67)
+  case 'needtrust': if (trusted) ok(); else process.exit(67); break
   case 'hang': setInterval(() => {}, 1 << 30); break
   default: process.exit(2)
 }
@@ -120,7 +123,7 @@ const sbRoot = path.join(root, 'data', 'plugin-scan')
 const dummyScanner = path.join(root, 'mm-plugin-scanner.exe')
 writeFileSync(dummyScanner, 'MZ fake scanner binary')
 const sb = { launcher: { command: process.execPath, args: [fakeLauncher] }, scannerExe: dummyScanner, stagingRoot: sbRoot }
-const seen = (name: string) => JSON.parse(readFileSync(path.join(root, `seen-${name}.json`), 'utf8')) as { env: Record<string, string>; argv: string[]; stage: string; container: string; scannerStaged: boolean; pluginInStage: boolean }
+const seen = (name: string) => JSON.parse(readFileSync(path.join(root, `seen-${name}.json`), 'utf8')) as { env: Record<string, string>; argv: string[]; stage: string; container: string | null; trusted: boolean; scannerStaged: boolean; pluginInStage: boolean }
 const stageDirs = () => readdirSync(sbRoot).filter((n) => n !== 'containers.json')
 
 test('sandboxed scan: plugin and scanner copied into a fresh stage under the staging root, removed afterwards', async () => {
@@ -223,6 +226,195 @@ test('sandboxed scan: launcher gets no key material; container names remembered 
   assert.deepEqual(await rememberedContainers(sbRoot), ['MontageMirage.Scan.' + 'a'.repeat(32)])
   await rememberContainer(sbRoot, newScanContainerName())
   assert.equal((await rememberedContainers(sbRoot)).length, 2)
+})
+
+// ---- DAW-E2c Trusted scan (threat model 5.2.1) ----
+const openGate = { protectedProfile: false, protectedUnlocked: false, decoy: false, guest: false }
+const trustedDir = path.join(root, 'trusted')
+mkdirSync(trustedDir)
+/** A cache where `name` was quarantined by a sandboxed scan (needtrust exits 67 sandboxed). */
+async function refusedEntry(name: string, mode = 'needtrust') {
+  const p = path.join(trustedDir, name)
+  writeFileSync(p, mode)
+  const files = await listPluginFiles([trustedDir])
+  const f = files.find((x) => x.path === p)!
+  const { cache } = await scanPluginFiles(emptyScanCache(), [f], (file) => runSandboxedScan(sb, file, { timeoutMs: 5000 }))
+  return { p, f, cache }
+}
+const seenExists = (name: string) => existsSync(path.join(root, `seen-${name}.json`))
+const forget = (name: string) => rmSync(path.join(root, `seen-${name}.json`), { force: true })
+
+test('trusted scan: refused without confirmation (phase 1 only answers the warning; bad, reused or foreign nonces launch nothing)', async () => {
+  await prepareStagingRoot(sbRoot)
+  const { p, cache } = await refusedEntry('NoConfirm.vst3')
+  assert.equal(pluginRows(cache)[0].canScanTrusted, true)
+  forget('NoConfirm.vst3')
+  const confirmations = new TrustedConfirmations()
+  const base = { sb, cache, file: p, sender: 7, gate: () => openGate, confirmations, timeoutMs: 5000 }
+  const ask = await trustedScan(base)
+  assert.equal(ask.kind, 'confirm')
+  if (ask.kind !== 'confirm') return
+  assert.equal(ask.title, 'Scan as Trusted?')
+  assert.ok(ask.body.startsWith(p), 'the warning names the plugin file first')
+  assert.match(ask.body, /SHA-256 [0-9a-f]{12}…/)
+  assert.match(ask.body, /can read your files and use the network/)
+  assert.match(ask.body, /does not name its vendor/)
+  assert.ok(!seenExists('NoConfirm.vst3'), 'phase 1 launches nothing')
+  for (const nonce of ['nope', 'a'.repeat(32), 42]) assert.equal((await trustedScan({ ...base, nonce })).kind, 'refused')
+  assert.equal((await trustedScan({ ...base, nonce: ask.nonce, sender: 8 })).kind, 'refused', 'nonce bound to the asking window')
+  assert.equal((await trustedScan({ ...base, nonce: ask.nonce })).kind, 'refused', 'a nonce is single-use, even after a mismatch')
+  // Expired.
+  const late = new TrustedConfirmations()
+  const n = late.issue({ path: 'x', size: 1, mtimeMs: 1, sha256: 'h', sender: 1 }, Date.now() - CONFIRM_TTL_MS - 1)
+  assert.equal(late.take(n, { path: 'x', size: 1, mtimeMs: 1, sha256: 'h', sender: 1 }), false)
+  // The file changed after the warning: the nonce no longer matches.
+  const again = await trustedScan(base)
+  assert.equal(again.kind, 'confirm')
+  writeFileSync(p, 'needtrust changed')
+  if (again.kind === 'confirm') assert.equal((await trustedScan({ ...base, nonce: again.nonce })).kind, 'refused')
+  assert.ok(!seenExists('NoConfirm.vst3'), 'nothing was ever launched')
+  // Only sandbox limits are offered: a crash quarantine is not.
+  const crashed = applyScanOutcome(emptyScanCache(), { path: p, size: 1, mtimeMs: 1 }, { kind: 'crash', detail: 'x' }, 'now')
+  assert.equal(pluginRows(crashed)[0].canScanTrusted, false)
+  assert.equal((await trustedScan({ ...base, cache: crashed })).kind, 'refused')
+})
+
+test('trusted scan: refused while a protected profile, folder or project is unlocked (checked at both phases and right before launch)', async () => {
+  await prepareStagingRoot(sbRoot)
+  const { p, cache } = await refusedEntry('Protected.vst3')
+  forget('Protected.vst3')
+  const confirmations = new TrustedConfirmations()
+  for (const g of [{ protectedProfile: true }, { protectedUnlocked: true }, { decoy: true }, { guest: true }]) {
+    const r = await trustedScan({ sb, cache, file: p, sender: 1, gate: () => ({ ...openGate, ...g }), confirmations })
+    assert.equal(r.kind, 'refused', JSON.stringify(g))
+  }
+  assert.match(trustedScanRefusal({ ...openGate, protectedUnlocked: true })!, /protected profile, folder or project is unlocked/)
+  // Unlocked between the warning and OK: refused at the late check, nothing launched.
+  let unlocked = false
+  const gate = () => ({ ...openGate, protectedUnlocked: unlocked })
+  const ask = await trustedScan({ sb, cache, file: p, sender: 1, gate, confirmations })
+  assert.equal(ask.kind, 'confirm')
+  unlocked = true
+  if (ask.kind === 'confirm') assert.equal((await trustedScan({ sb, cache, file: p, sender: 1, gate, confirmations, nonce: ask.nonce })).kind, 'refused')
+  assert.ok(!seenExists('Protected.vst3'))
+})
+
+test('trusted scan: confirmed scan runs --trusted on the staged copy (no container, no key material) and records trustedScan', async () => {
+  await prepareStagingRoot(sbRoot)
+  const before = await rememberedContainers(sbRoot)
+  const { p, f, cache } = await refusedEntry('Tonexish.vst3')
+  assert.equal(pluginRows(cache)[0].reason, 'This plugin could not be read inside the plugin sandbox.')
+  const containersAfterSandboxed = await rememberedContainers(sbRoot)
+  const secret = randomBytes(32).toString('hex')
+  process.env.MM_TEST_DATA_KEY = secret
+  const confirmations = new TrustedConfirmations()
+  try {
+    const base = { sb, cache, file: p, sender: 3, gate: () => openGate, confirmations, timeoutMs: 5000, now: () => '2026-11-11T12:00:00.000Z' }
+    const ask = await trustedScan(base)
+    assert.equal(ask.kind, 'confirm')
+    if (ask.kind !== 'confirm') return
+    const done = await trustedScan({ ...base, nonce: ask.nonce })
+    assert.equal(done.kind, 'done')
+    if (done.kind !== 'done') return
+    const s = seen('Tonexish.vst3')
+    assert.equal(s.trusted, true)
+    assert.equal(s.container, null)
+    assert.deepEqual(s.argv.slice(2, 4), ['--trusted', s.stage])
+    assert.equal(s.argv.length, 5, 'node, script, --trusted, stage, staged plugin: nothing else')
+    assert.ok(s.scannerStaged && s.pluginInStage, 'scans the staged copy')
+    assert.ok(!JSON.stringify(s.env).includes(secret))
+    for (const k of Object.keys(s.env)) assert.ok(!/^(MM_|MONTAGE_|ELECTRON_|NODE_OPTIONS)/i.test(k), `unexpected variable ${k}`)
+    const rows = pluginRows(done.cache)
+    assert.deepEqual(rows.map((r) => [r.name, r.status, r.trustedScan, r.canScanTrusted]), [['Fake Synth', 'ok', true, false]])
+    assert.deepEqual(stageDirs(), [], 'stage removed')
+    assert.deepEqual(await rememberedContainers(sbRoot), containersAfterSandboxed, 'no container for a Trusted scan')
+    // Survives the cache round trip; a changed file goes back to a SANDBOXED scan (trust was for that binary).
+    const dir = path.join(root, 'profile-trusted')
+    mkdirSync(dir)
+    const crypto = { encrypted: () => false, key: () => null }
+    await saveScanCache(dir, crypto, done.cache)
+    assert.deepEqual((await loadScanCache(dir, crypto)).cache, done.cache)
+    const changed = { ...f, size: f.size + 1 }
+    let ran = ''
+    const next = await scanPluginFiles(done.cache, [changed], async (file) => { ran = file; return { kind: 'sandbox-refused', detail: 'x' } })
+    assert.equal(ran, p)
+    assert.equal(findEntry(next.cache, p)?.trustedScan, undefined)
+    // Exit 67 in Trusted mode is an ordinary crash.
+    const { p: p2, cache: c2 } = await refusedEntry('Refused67.vst3', 'refused')
+    const ask2 = await trustedScan({ ...base, cache: c2, file: p2 })
+    assert.equal(ask2.kind, 'confirm')
+    if (ask2.kind === 'confirm') {
+      const r2 = await trustedScan({ ...base, cache: c2, file: p2, nonce: ask2.nonce })
+      assert.equal(r2.kind, 'done')
+      if (r2.kind === 'done') assert.deepEqual(findEntry(r2.cache, p2)?.quarantine?.reason, 'crash')
+    }
+  } finally {
+    delete process.env.MM_TEST_DATA_KEY
+  }
+  assert.ok(before.length <= (await rememberedContainers(sbRoot)).length)
+})
+
+test('trusted scan: the vendor a bundle claims is shown as a claim, cleaned and capped', async () => {
+  const bundle = path.join(trustedDir, 'Claimed.vst3')
+  mkdirSync(path.join(bundle, 'Contents', 'x86_64-win'), { recursive: true })
+  writeFileSync(path.join(bundle, 'Contents', 'x86_64-win', 'Claimed.vst3'), 'needtrust')
+  writeFileSync(path.join(bundle, 'Contents', 'moduleinfo.json'), JSON.stringify({ 'Factory Info': { Vendor: 'Good‮ Vendor\n  Inc' } }))
+  assert.equal(await claimedVendor(bundle), 'Good Vendor Inc')
+  writeFileSync(path.join(bundle, 'Contents', 'moduleinfo.json'), JSON.stringify({ 'Factory Info': { Vendor: 'V'.repeat(500) } }))
+  assert.equal((await claimedVendor(bundle))!.length, 64)
+  writeFileSync(path.join(bundle, 'Contents', 'moduleinfo.json'), '{ not json')
+  assert.equal(await claimedVendor(bundle), null)
+  writeFileSync(path.join(bundle, 'Contents', 'moduleinfo.json'), JSON.stringify({ 'Factory Info': { Vendor: 'Acme Audio' }, pad: 'x'.repeat(70_000) }))
+  assert.equal(await claimedVendor(bundle), null, 'over 64 KiB is not read')
+  writeFileSync(path.join(bundle, 'Contents', 'moduleinfo.json'), JSON.stringify({ 'Factory Info': { Vendor: 'Acme Audio' } }))
+  const files = await listPluginFiles([trustedDir])
+  const f = files.find((x) => x.path === bundle)!
+  const cache = applyScanOutcome(emptyScanCache(), f, { kind: 'timeout', detail: 'no answer within 30 s' }, 'now')
+  const ask = await trustedScan({ sb, cache, file: bundle, sender: 1, gate: () => openGate, confirmations: new TrustedConfirmations() })
+  assert.equal(ask.kind, 'confirm')
+  if (ask.kind === 'confirm') assert.match(ask.body, /claims to be from "Acme Audio"/)
+})
+
+test('scanner change: sandbox-refused entries are rescanned once when the scanner hash differs, never when unchanged', async () => {
+  const h1 = 'a'.repeat(64)
+  const h2 = 'b'.repeat(64)
+  const dir = path.join(root, 'retry')
+  mkdirSync(dir)
+  writeFileSync(path.join(dir, 'R.vst3'), 'x'); writeFileSync(path.join(dir, 'C.vst3'), 'x')
+  const files = await listPluginFiles([dir])
+  let calls: string[] = []
+  const refuse = async (file: string) => { calls.push(path.basename(file)); return path.basename(file) === 'R.vst3' ? { kind: 'sandbox-refused' as const, detail: 'x' } : { kind: 'crash' as const, detail: 'x' } }
+  const first = await scanPluginFiles(emptyScanCache(), files, refuse, { scannerSha256: h1 })
+  assert.equal(findEntry(first.cache, path.join(dir, 'R.vst3'))?.scannerSha256, h1)
+  assert.equal(findEntry(first.cache, path.join(dir, 'C.vst3'))?.scannerSha256, undefined, 'only sandbox-refused stores the hash')
+  calls = []
+  const same = await scanPluginFiles(first.cache, files, refuse, { scannerSha256: h1 })
+  assert.deepEqual(calls, [], 'unchanged scanner: no rescan')
+  assert.equal(same.retried, 0)
+  const unknown = await scanPluginFiles(first.cache, files, refuse, { scannerSha256: null })
+  assert.deepEqual(calls, [], 'scanner hash unknown: no rescan')
+  assert.equal(unknown.retried, 0)
+  const changed = await scanPluginFiles(first.cache, files, refuse, { scannerSha256: h2 })
+  assert.deepEqual(calls, ['R.vst3'], 'changed scanner: the sandbox-refused entry once, the crash entry never')
+  assert.equal(changed.retried, 1)
+  assert.equal(findEntry(changed.cache, path.join(dir, 'R.vst3'))?.scannerSha256, h2)
+  calls = []
+  await scanPluginFiles(changed.cache, files, refuse, { scannerSha256: h2 })
+  assert.deepEqual(calls, [], 'still refused with the new scanner: not rescanned again')
+  // A DAW-E2b entry without a stored hash counts as "different" once; a Trusted-scan entry is never retried.
+  const legacy = { ...first.cache, entries: first.cache.entries.map((e) => { const { scannerSha256: _drop, ...rest } = e; return rest }) }
+  calls = []
+  await scanPluginFiles(legacy, files, refuse, { scannerSha256: h1 })
+  assert.deepEqual(calls, ['R.vst3'])
+  const trusted = { ...legacy, entries: legacy.entries.map((e) => ({ ...e, trustedScan: true as const })) }
+  calls = []
+  await scanPluginFiles(trusted, files, refuse, { scannerSha256: h2 })
+  assert.deepEqual(calls, [])
+  // Cap per pass.
+  assert.equal(MAX_SCANNER_RETRIES_PER_PASS, 64)
+  // The real installed-scanner hash helper.
+  assert.match((await sha256OfFile(dummyScanner))!, /^[0-9a-f]{64}$/)
+  assert.equal(await sha256OfFile(path.join(root, 'missing.exe')), null)
 })
 
 test('listing: bundles, depth, links not followed', async () => {

@@ -49,6 +49,10 @@ export interface ScanCacheEntry {
   scannedAt: string
   plugins: PluginDescription[]
   quarantine: ScanQuarantine | null
+  /** DAW-E2c: this result came from a user-confirmed Trusted scan (threat model 5.2.1). Absent = sandboxed scan. */
+  trustedScan?: true
+  /** DAW-E2c: SHA-256 of the scanner that produced a `sandbox-refused` quarantine (rescanned once when it changes). */
+  scannerSha256?: string
 }
 
 export interface ScanCache {
@@ -161,8 +165,11 @@ function parseQuarantine(v: unknown): ScanQuarantine | null | undefined {
   return { reason: v.reason as QuarantineReason, detail: v.detail, at: v.at }
 }
 
+const SHA256_RE = /^[0-9a-f]{64}$/
+
 function parseEntry(v: unknown): ScanCacheEntry | null {
-  if (!isPlainObject(v) || !onlyKeys(v, ['path', 'displayPath', 'size', 'mtimeMs', 'scannedAt', 'plugins', 'quarantine'])) return null
+  if (!isPlainObject(v) || !onlyKeys(v, ['path', 'displayPath', 'size', 'mtimeMs', 'scannedAt', 'plugins', 'quarantine', 'trustedScan', 'scannerSha256'])) return null
+  if (v.trustedScan !== undefined && v.trustedScan !== true) return null
   if (typeof v.path !== 'string' || normalizeWinPath(v.path) !== v.path) return null
   if (typeof v.displayPath !== 'string' || normalizeWinPath(v.displayPath) !== v.path) return null
   if (!isCount(v.size) || !isCount(v.mtimeMs)) return null
@@ -176,7 +183,11 @@ function parseEntry(v: unknown): ScanCacheEntry | null {
   }
   const quarantine = parseQuarantine(v.quarantine)
   if (quarantine === undefined) return null
-  return { path: v.path, displayPath: v.displayPath, size: v.size, mtimeMs: v.mtimeMs, scannedAt: v.scannedAt, plugins, quarantine }
+  const entry: ScanCacheEntry = { path: v.path, displayPath: v.displayPath, size: v.size, mtimeMs: v.mtimeMs, scannedAt: v.scannedAt, plugins, quarantine }
+  if (v.trustedScan === true) entry.trustedScan = true
+  // Hostile input: a malformed hash is dropped (counts as "different scanner": at most one rescan), never trusted.
+  if (typeof v.scannerSha256 === 'string' && SHA256_RE.test(v.scannerSha256)) entry.scannerSha256 = v.scannerSha256
+  return entry
 }
 
 /** Whole-document validation: null means "corrupt, rebuild" (never a partial cache). */
@@ -237,7 +248,53 @@ export function needsScan(cache: ScanCache, stamp: FileStamp): boolean {
   return !e || e.size !== stamp.size || e.mtimeMs !== stamp.mtimeMs
 }
 
-export function applyScanOutcome(cache: ScanCache, stamp: FileStamp, outcome: ScanOutcome, at: string): ScanCache {
+/**
+ * DAW-E2c: an unchanged `sandbox-refused` entry (from a sandboxed scan) is rescanned once when the installed scanner's
+ * SHA-256 differs from the one stored with it (e.g. after the LPAC load fix). The new outcome stores the new hash, so an
+ * unchanged scanner never rescans it again. `scannerSha256` null (hashing failed) = never.
+ */
+export function needsScannerRetry(cache: ScanCache, stamp: FileStamp, scannerSha256: string | null): boolean {
+  if (scannerSha256 === null || !SHA256_RE.test(scannerSha256)) return false
+  const e = findEntry(cache, stamp.path)
+  if (!e || e.size !== stamp.size || e.mtimeMs !== stamp.mtimeMs) return false
+  return e.quarantine?.reason === 'sandbox-refused' && !e.trustedScan && e.scannerSha256 !== scannerSha256
+}
+
+/** Quarantine reasons that are limits of the sandbox, where the user may choose a Trusted scan (threat model 5.2.1). */
+export const TRUSTED_SCAN_REASONS: QuarantineReason[] = ['sandbox-refused', 'timeout']
+
+export const canScanTrusted = (e: ScanCacheEntry | undefined): boolean => !!e?.quarantine && TRUSTED_SCAN_REASONS.includes(e.quarantine.reason)
+
+export const TRUSTED_SCAN_TITLE = 'Scan as Trusted?'
+const MAX_VENDOR_SHOWN = 64
+
+/** Vendor a bundle claims (moduleinfo.json, untrusted): printable text only, whitespace collapsed, capped; else null. */
+export function cleanClaimedVendor(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  // eslint-disable-next-line no-control-regex
+  const t = v.replace(/[\u0000-\u001f\u007f-\u009f­؜᠎​-‏‪-‮⁠-⁯﻿]/g, '').replace(/\s+/g, ' ').trim()
+  return t ? t.slice(0, MAX_VENDOR_SHOWN) : null
+}
+
+/**
+ * The confirmation text for one Trusted scan. Main builds it from the cache entry and the file; the path and the hash
+ * prefix identify the plugin, the vendor is only what the file claims.
+ */
+export function trustedScanWarning(file: string, sha256Prefix: string, claimedVendor: string | null): string {
+  const vendor = claimedVendor ? `The plugin claims to be from "${claimedVendor}".` : 'The plugin does not name its vendor.'
+  return `${file} (SHA-256 ${sha256Prefix}…). ${vendor} A Trusted scan runs this plugin outside the plugin sandbox for up to 30 seconds: ` +
+    'it can read your files and use the network. Other Montage Mirage windows or profiles that are unlocked are not detected. ' +
+    'Only scan plugins from vendors you trust.'
+}
+
+export interface OutcomeMeta {
+  /** The result of a user-confirmed Trusted scan. */
+  trusted?: boolean
+  /** Hash of the scanner that ran (stored with a sandbox-refused result). */
+  scannerSha256?: string | null
+}
+
+export function applyScanOutcome(cache: ScanCache, stamp: FileStamp, outcome: ScanOutcome, at: string, meta: OutcomeMeta = {}): ScanCache {
   const path = normalizeWinPath(stamp.path)
   if (path === null) throw new Error('not an absolute local path')
   let plugins: PluginDescription[] = []
@@ -246,6 +303,8 @@ export function applyScanOutcome(cache: ScanCache, stamp: FileStamp, outcome: Sc
   else if (outcome.kind === 'ok') quarantine = { reason: 'no-plugins', detail: '', at }
   else quarantine = { reason: outcome.kind, detail: outcome.detail.slice(0, MAX_DETAIL), at }
   const entry: ScanCacheEntry = { path, displayPath: stamp.path, size: stamp.size, mtimeMs: stamp.mtimeMs, scannedAt: at, plugins, quarantine }
+  if (meta.trusted) entry.trustedScan = true
+  else if (quarantine?.reason === 'sandbox-refused' && meta.scannerSha256 && SHA256_RE.test(meta.scannerSha256)) entry.scannerSha256 = meta.scannerSha256
   const rest = cache.entries.filter((e) => e.path !== path)
   if (rest.length >= MAX_CACHE_ENTRIES) throw new Error('too many plugin files')
   return { ...cache, entries: [...rest, entry] }
@@ -286,6 +345,10 @@ export interface PluginRow {
   reason: string | null
   /** Short reason detail, if any (never shown for 'ok'). */
   detail: string | null
+  /** DAW-E2c: the result came from a Trusted scan. */
+  trustedScan: boolean
+  /** DAW-E2c: "Scan as Trusted…" is offered (quarantined because of a sandbox limit). */
+  canScanTrusted: boolean
 }
 
 function baseName(p: string): string {
@@ -298,10 +361,10 @@ export function pluginRows(cache: ScanCache, query = '', filter: 'all' | 'instru
   const rows: PluginRow[] = []
   for (const e of cache.entries) {
     if (e.quarantine) {
-      rows.push({ key: `q:${e.path}`, name: baseName(e.displayPath), vendor: '', version: '', category: null, format: 'VST3', file: e.displayPath, status: 'quarantined', reason: QUARANTINE_TEXT[e.quarantine.reason], detail: e.quarantine.detail || null })
+      rows.push({ key: `q:${e.path}`, name: baseName(e.displayPath), vendor: '', version: '', category: null, format: 'VST3', file: e.displayPath, status: 'quarantined', reason: QUARANTINE_TEXT[e.quarantine.reason], detail: e.quarantine.detail || null, trustedScan: !!e.trustedScan, canScanTrusted: canScanTrusted(e) })
       continue
     }
-    for (const p of e.plugins) rows.push({ key: `p:${e.path}:${p.uid}`, name: p.name, vendor: p.vendor, version: p.version, category: p.category, format: p.format, file: e.displayPath, status: 'ok', reason: null, detail: null })
+    for (const p of e.plugins) rows.push({ key: `p:${e.path}:${p.uid}`, name: p.name, vendor: p.vendor, version: p.version, category: p.category, format: p.format, file: e.displayPath, status: 'ok', reason: null, detail: null, trustedScan: !!e.trustedScan, canScanTrusted: false })
   }
   const q = query.trim().toLowerCase()
   return rows
@@ -322,6 +385,11 @@ export interface PluginList {
   lastScan: string | null
 }
 export type PluginListResult = PluginList | { ok: false; error: string }
+/**
+ * `plugins:scanTrusted` (DAW-E2c): without a valid nonce main answers `confirm` (nothing launched); the renderer shows it in
+ * the shared confirm dialog and calls again with `confirm.nonce` (single use, 60 s, bound to file, stamp, hash and sender).
+ */
+export type TrustedScanReply = PluginListResult | { ok: false; error: string; confirm: { title: string; body: string; nonce: string } }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype

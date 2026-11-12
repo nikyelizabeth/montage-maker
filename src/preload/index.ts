@@ -1,5 +1,5 @@
 import type { BackgroundState } from '../shared/background'
-import type { PluginListResult } from '../shared/plugins/scan'
+import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
 import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
@@ -698,6 +698,8 @@ const api = {
     list: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:list'),
     scan: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:scan'),
     cancelScan: (): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:cancelScan'),
+    /** DAW-E2c: without `nonce` main answers the confirmation to show; with the nonce from it, one Trusted scan runs. */
+    scanTrusted: (file: string, nonce?: string): Promise<TrustedScanReply> => ipcRenderer.invoke('plugins:scanTrusted', file, nonce ?? ''),
     clearQuarantine: (file: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:clearQuarantine', file),
     addFolder: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:addFolder'),
     removeFolder: (folder: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:removeFolder', folder),

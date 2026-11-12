@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Badge, Button, ErrorNotice, Notice, ProgressBar, SearchField, SegmentedControl } from '../../ui'
 import type { PluginList, PluginListResult, PluginRow } from '../../../../shared/plugins/scan'
 import { pluginService } from '../../store/plugins'
+import { ConfirmDialog } from '../JobsCleanup'
 
 /**
  * Plugin Browser (DAW-E2). Lists the VST3 plugins found by the out-of-process scanner, searchable, with quarantined files
@@ -37,6 +38,7 @@ export function PluginBrowser(): React.JSX.Element {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [rebuiltSeen, setRebuiltSeen] = useState(false)
+  const [confirm, setConfirm] = useState<{ file: string; title: string; body: string; nonce: string } | null>(null)
 
   const take = useCallback((r: PluginListResult): void => {
     if (r.ok) { setList(r); setError(null) } else setError(r.error)
@@ -56,6 +58,16 @@ export function PluginBrowser(): React.JSX.Element {
     try { take(await pluginService.scan()) } finally { setBusy(false); setProgress(null) }
   }
   const act = async (run: () => Promise<PluginListResult>): Promise<void> => { take(await run()) }
+  // DAW-E2c: main writes the warning (plugin path, hash, claimed vendor) and a single-use nonce; OK sends the nonce back.
+  const askTrusted = async (file: string): Promise<void> => {
+    const r = await pluginService.scanTrusted(file)
+    if (!r.ok && 'confirm' in r) setConfirm({ file, ...r.confirm })
+    else take(r)
+  }
+  const runTrusted = async (c: { file: string; nonce: string }): Promise<void> => {
+    setBusy(true)
+    try { take(await pluginService.scanTrusted(c.file, c.nonce)) } finally { setBusy(false) }
+  }
 
   const rows = useMemo(() => (list ? list.rows.filter((r) => matches(r, query, filter)) : []), [list, query, filter])
   const quarantined = list ? list.rows.filter((r) => r.status === 'quarantined').length : 0
@@ -112,7 +124,10 @@ export function PluginBrowser(): React.JSX.Element {
                     </>
                   ) : (
                     // Scanned, not yet loadable: hosting plugins on tracks is a later step (DAW-E3), so never "Ready".
-                    <Badge tone="neutral">Found</Badge>
+                    <>
+                      <Badge tone="neutral">Found</Badge>
+                      {r.trustedScan ? <span className="mu-note" data-testid="plugin-trusted-scan" title="Read by a Trusted scan, outside the plugin sandbox"> Trusted scan</span> : null}
+                    </>
                   )}
                 </td>
                 <td>
@@ -126,6 +141,18 @@ export function PluginBrowser(): React.JSX.Element {
                       data-testid="plugin-clear-quarantine"
                     >
                       Try again
+                    </Button>
+                  ) : null}
+                  {r.canScanTrusted ? (
+                    <Button
+                      kind="ghost"
+                      disabled={scanning}
+                      title="Scan this plugin outside the plugin sandbox (asks first)"
+                      aria-label={`Scan as Trusted: ${fileName(r.file)}`}
+                      onClick={() => void askTrusted(r.file)}
+                      data-testid="plugin-scan-trusted"
+                    >
+                      Scan as Trusted…
                     </Button>
                   ) : null}
                 </td>
@@ -152,6 +179,16 @@ export function PluginBrowser(): React.JSX.Element {
         <Button kind="secondary" disabled={scanning || userFolders.length >= 32} onClick={() => void act(() => pluginService.addFolder())} data-testid="plugin-add-folder">Add folder…</Button>
         {list?.lastScan ? <span className="mu-note">Last scan {new Date(list.lastScan).toLocaleString()}</span> : null}
       </div>
+      {confirm ? (
+        <ConfirmDialog
+          title={confirm.title}
+          body={confirm.body}
+          ok="Scan as Trusted"
+          danger
+          onOk={() => void runTrusted(confirm)}
+          onClose={() => setConfirm(null)}
+        />
+      ) : null}
     </div>
   )
 }

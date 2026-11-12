@@ -12,6 +12,10 @@
 //       relays its answer to stdout and exits with its exit code. Its own failures are reported ONLY on its stderr
 //       ("MMSB-LAUNCH-FAILED ...", exit 70), which the sandboxed child cannot reach, so a plugin cannot forge them.
 //   mm-plugin-scanner --answer <handle> <plugin>                  the sandboxed child: answer on the inherited pipe only
+//   mm-plugin-scanner --trusted <stage dir> <plugin>              DAW-E2c (5.2.1) LAUNCHER for a user-confirmed Trusted scan:
+//       same checks/staging/hash lock/pipe, but the child runs with the restricted user token (no container), Job 1 process,
+//       1024 MB, kill on close, plus UI limits set right after launch; child mode --answer-trusted waits for those limits and
+//       enables the creation-time mitigations itself before the plugin loads. Exit 67 has no special meaning there.
 //   mm-plugin-scanner --remove-containers <names...>             deletes scan container profiles ("removed"/"absent" lines)
 // Exit 67 = the plugin module was refused inside the sandbox (Win32 error 5 on load).
 #ifndef WIN32_LEAN_AND_MEAN
@@ -148,13 +152,43 @@ void writeErr(const std::wstring& w) {
     writeAll(e, s);
 }
 
+constexpr DWORD kTrustedUiLimits = JOB_OBJECT_UILIMIT_HANDLES | JOB_OBJECT_UILIMIT_READCLIPBOARD | JOB_OBJECT_UILIMIT_WRITECLIPBOARD |
+    JOB_OBJECT_UILIMIT_GLOBALATOMS | JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS | JOB_OBJECT_UILIMIT_DESKTOP | JOB_OBJECT_UILIMIT_EXITWINDOWS;
+
+// Trusted child (DAW-E2c, threat model 5.2.1), before the plugin loads: waits (max 5 s) until the launcher has put the
+// job's UI limits in place (mmsb::launch applies them only to sandboxed jobs, and resumes the child before returning),
+// then turns on the mitigations a sandboxed child gets at creation (strict handle checks, no extension points, no
+// remote images). Any failure: exit 65, the plugin never loads.
+bool hardenTrustedChild() {
+    for (int i = 0;; ++i) {
+        JOBOBJECT_BASIC_UI_RESTRICTIONS ui{};
+        if (QueryInformationJobObject(nullptr, JobObjectBasicUIRestrictions, &ui, sizeof ui, nullptr) &&
+            (ui.UIRestrictionsClass & kTrustedUiLimits) == kTrustedUiLimits)
+            break;
+        if (i >= 500) return false;
+        Sleep(10);
+    }
+    PROCESS_MITIGATION_STRICT_HANDLE_CHECK_POLICY strict{};
+    strict.RaiseExceptionOnInvalidHandleReference = 1;
+    strict.HandleExceptionsPermanentlyEnabled = 1;
+    PROCESS_MITIGATION_EXTENSION_POINT_DISABLE_POLICY ext{};
+    ext.DisableExtensionPoints = 1;
+    PROCESS_MITIGATION_IMAGE_LOAD_POLICY img{};
+    img.NoRemoteImages = 1;
+    return SetProcessMitigationPolicy(ProcessStrictHandleCheckPolicy, &strict, sizeof strict) &&
+           SetProcessMitigationPolicy(ProcessExtensionPointDisablePolicy, &ext, sizeof ext) &&
+           SetProcessMitigationPolicy(ProcessImageLoadPolicy, &img, sizeof img);
+}
+
 // Launcher (unsandboxed): see the header comment. Returns the child's exit code, or 70 with a stderr line on its own failure.
-int runLauncher(const std::wstring& stage, const std::wstring& container, const std::wstring& plugin) {
-    auto fail = [&](const std::wstring& why) { writeErr(why); mmsb::removeContainer(container); return 70; };
+// trusted (DAW-E2c --trusted): no container; the child runs with the restricted user token (mmsb::launch sandboxed = false),
+// Job 1 process / 1024 MB / kill on close plus the UI limits set here; everything else (checks, hash lock, pipe) is shared.
+int runLauncher(const std::wstring& stage, const std::wstring& container, const std::wstring& plugin, bool trusted) {
+    auto fail = [&](const std::wstring& why) { writeErr(why); if (!trusted) mmsb::removeContainer(container); return 70; };
     if (stage.size() < 4 || stage.size() > 1024 || !iswalpha(stage[0]) || stage[1] != L':' || stage[2] != L'\\' ||
         stage.find(L':', 2) != std::wstring::npos || stage.find(L'"') != std::wstring::npos || stage.back() == L'\\')
         return fail(L"bad stage folder");
-    if (container.rfind(L"MontageMirage.Scan.", 0) != 0 || container.size() > 64) return fail(L"bad container name");
+    if (!trusted && (container.rfind(L"MontageMirage.Scan.", 0) != 0 || container.size() > 64)) return fail(L"bad container name");
     if (!validPluginPath(plugin) || plugin.rfind(stage + L"\\", 0) != 0 || plugin.find(L'"') != std::wstring::npos ||
         plugin.find(L"\\..") != std::wstring::npos)
         return fail(L"staged plugin is not inside the stage folder");
@@ -168,14 +202,16 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
     const std::wstring ownHash = mmsb::sha256File(std::wstring(self.data(), n));
     if (ownHash.empty()) return fail(L"hashing the scanner failed");
 
-    // A fresh profile per scan: delete any leftover with this name first (nothing a plugin wrote earlier is reused).
-    mmsb::removeContainer(container);
     std::wstring err;
-    PSID sid = mmsb::containerSid(container, err);
-    if (!sid) return fail(err);
-    const bool granted = mmsb::grantContainerReadExecute(stage, sid, err);
-    FreeSid(sid);
-    if (!granted) return fail(err);
+    if (!trusted) {
+        // A fresh profile per scan: delete any leftover with this name first (nothing a plugin wrote earlier is reused).
+        mmsb::removeContainer(container);
+        PSID sid = mmsb::containerSid(container, err);
+        if (!sid) return fail(err);
+        const bool granted = mmsb::grantContainerReadExecute(stage, sid, err);
+        FreeSid(sid);
+        if (!granted) return fail(err);
+    }
 
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE rd = nullptr, wr = nullptr;
@@ -184,11 +220,12 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
 
     mmsb::LaunchRequest r;
     r.exePath = staged;
-    r.commandLine = L"\"" + staged + L"\" --answer " + std::to_wstring((uint64_t)(uintptr_t)wr) + L" \"" + plugin + L"\"";
-    r.sandboxed = true;
-    r.containerName = container;
+    r.commandLine = L"\"" + staged + (trusted ? L"\" --answer-trusted " : L"\" --answer ") + std::to_wstring((uint64_t)(uintptr_t)wr) + L" \"" + plugin + L"\"";
+    r.sandboxed = !trusted;
+    if (!trusted) r.containerName = container;
     r.internetClient = false;
     r.lessPrivileged = true;
+    r.allowChildProcesses = false;  // trusted: the job keeps ActiveProcessLimit = 1
     r.memoryLimitMb = 1024;
     r.inherit = {wr};
     r.expectedSha256 = ownHash;
@@ -196,6 +233,17 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
     const bool ok = mmsb::launch(r, l, err);
     CloseHandle(wr);  // only the child holds the write end now: EOF when it exits
     if (!ok) { CloseHandle(rd); return fail(err); }
+    if (trusted) {
+        // launch() gives unsandboxed jobs no UI limits; the child waits for these before it loads the plugin.
+        JOBOBJECT_BASIC_UI_RESTRICTIONS ui{};
+        ui.UIRestrictionsClass = kTrustedUiLimits;
+        if (!SetInformationJobObject(l.job, JobObjectBasicUIRestrictions, &ui, sizeof ui)) {
+            const std::wstring why = mmsb::lastErr(L"SetInformationJobObject (UI limits)");
+            CloseHandle(rd);
+            mmsb::closeLaunched(l);  // kill on close ends the child
+            return fail(why);
+        }
+    }
 
     // Relay (main enforces the 256 KiB cap and the timeout; past the cap this keeps draining so the child never blocks).
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -212,7 +260,7 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
     DWORD code = 71;
     GetExitCodeProcess(l.process, &code);
     mmsb::closeLaunched(l);
-    mmsb::removeContainer(container);
+    if (!trusted) mmsb::removeContainer(container);
     return (int)code;
 }
 
@@ -246,10 +294,18 @@ int main() {
         if (argc != 5) { LocalFree(argv); return 64; }
         const std::wstring stage = argv[2], container = argv[3], plugin = argv[4];
         LocalFree(argv);
-        const int rc = runLauncher(stage, container, plugin);
+        const int rc = runLauncher(stage, container, plugin, false);
         ExitProcess((UINT)rc);
     }
-    const bool sandboxChild = mode == L"--answer";
+    if (mode == L"--trusted") {
+        if (argc != 4) { LocalFree(argv); return 64; }
+        const std::wstring stage = argv[2], plugin = argv[3];
+        LocalFree(argv);
+        const int rc = runLauncher(stage, L"", plugin, true);
+        ExitProcess((UINT)rc);
+    }
+    const bool trustedChild = mode == L"--answer-trusted";
+    const bool sandboxChild = mode == L"--answer" || trustedChild;
     if (sandboxChild ? argc != 4 : argc != 2) { LocalFree(argv); return 64; }
     const std::wstring path = sandboxChild ? argv[3] : argv[1];
     const std::wstring answerArg = sandboxChild ? argv[2] : L"";
@@ -259,7 +315,8 @@ int main() {
     HANDLE answer = sandboxChild ? takePipeAnswer(answerArg) : takeStdoutAnswer();
     if (!answer) return 65;
 
-    if (sandboxChild) {
+    if (trustedChild && !hardenTrustedChild()) { CloseHandle(answer); TerminateProcess(GetCurrentProcess(), 65); return 65; }
+    if (sandboxChild && !trustedChild) {
         // Inside the LPAC a module load can be refused (Win32 5, measured in DAW-E3 for the host): report it apart
         // from "no plugin found". A plugin could also exit 67 itself: main only quarantines it (never retried, never trusted).
         HMODULE m = LoadLibraryExW(pluginBinary(path).c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);

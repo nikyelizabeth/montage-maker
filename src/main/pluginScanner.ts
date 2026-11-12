@@ -5,13 +5,14 @@
 // Never called at startup or for video-only sessions; never touches the audio service or its real-time thread.
 
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { createHash, randomBytes } from 'node:crypto'
+import { createReadStream, existsSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { isDriveRoot, isPathInside, normalizeWinPath } from '../shared/sandbox/policy'
 import {
-  MAX_SCANNER_OUTPUT, applyScanOutcome, emptyScanCache, needsScan, parseScanCache, parseScannerOutput,
+  MAX_SCANNER_OUTPUT, TRUSTED_SCAN_TITLE, applyScanOutcome, canScanTrusted, cleanClaimedVendor, emptyScanCache, findEntry, needsScan,
+  needsScannerRetry, parseScanCache, parseScannerOutput, trustedScanWarning,
   type FileStamp, type ScanCache, type ScanOutcome,
 } from '../shared/plugins/scan'
 import { writeAtomic } from './atomic'
@@ -31,6 +32,8 @@ const MAX_STAGE_DEPTH = 16
 export const SCANNER_EXE = 'mm-plugin-scanner.exe'
 const CONTAINERS_FILE = 'containers.json'
 const MAX_REMEMBERED = 4096
+/** sandbox-refused entries rescanned per pass after a scanner change (threat model 5.2.1). */
+export const MAX_SCANNER_RETRIES_PER_PASS = 64
 
 /** The scanner binary plus fixed leading arguments; the plugin path is always the last argument. */
 export interface ScannerCommand { command: string; args: string[] }
@@ -62,8 +65,11 @@ export function scannerEnv(src: NodeJS.ProcessEnv = process.env): Record<string,
   return out
 }
 
-/** Runs one scanner child for one plugin file. Resolves with the outcome; rejects only with ScannerUnavailableError. */
-export function runScanner(cmd: ScannerCommand, pluginPath: string, opts: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<ScanOutcome> {
+/**
+ * Runs one scanner child for one plugin file. Resolves with the outcome; rejects only with ScannerUnavailableError.
+ * `trusted`: the launcher ran it unsandboxed (5.2.1), so exit 67 is an ordinary crash, never `sandbox-refused`.
+ */
+export function runScanner(cmd: ScannerCommand, pluginPath: string, opts: { timeoutMs?: number; signal?: AbortSignal; trusted?: boolean } = {}): Promise<ScanOutcome> {
   const timeoutMs = opts.timeoutMs ?? SCAN_TIMEOUT_MS
   return new Promise((resolve, reject) => {
     let child
@@ -116,7 +122,7 @@ export function runScanner(cmd: ScannerCommand, pluginPath: string, opts: { time
         reject(new ScannerUnavailableError(`the plugin sandbox could not start: ${launchFailed[1].slice(0, 200) || 'unknown error'}`))
         return
       }
-      if (code === SANDBOX_REFUSED) { resolve({ kind: 'sandbox-refused', detail: 'the plugin module could not be loaded inside the sandbox' }); return }
+      if (code === SANDBOX_REFUSED && !opts.trusted) { resolve({ kind: 'sandbox-refused', detail: 'the plugin module could not be loaded inside the sandbox' }); return }
       if (code !== 0) {
         const c = code === null ? `signal ${signal}` : code > 0x7fffffff ? `exit code 0x${code.toString(16).toUpperCase()}` : `exit code ${code}`
         resolve({ kind: 'crash', detail: c })
@@ -295,6 +301,150 @@ export async function runSandboxedScan(sb: SandboxScanner, pluginPath: string, o
   }
 }
 
+// ---- Trusted scan (DAW-E2c, threat model 5.2.1) ----
+
+/**
+ * One user-confirmed scan OUTSIDE the LPAC: same staging, same launcher checks and answer pipe, but `--trusted <stage>`
+ * (restricted user token, Job: 1 process, 1024 MB, UI limits, kill on close). No container. Exit 67 is a crash here.
+ * Callers must have passed the gate and the confirmation (`trustedScan`); this only runs it.
+ */
+export async function runTrustedScan(sb: SandboxScanner, pluginPath: string, opts: { timeoutMs?: number; signal?: AbortSignal; caps?: StageCaps } = {}): Promise<ScanOutcome> {
+  const staged = await stagePlugin(sb.stagingRoot, sb.scannerExe, pluginPath, opts.caps)
+  if (!staged.ok) return staged.outcome
+  try {
+    return await runScanner({ command: sb.launcher.command, args: [...sb.launcher.args, '--trusted', staged.dir] }, staged.plugin, { ...opts, trusted: true })
+  } finally {
+    await removeStage(staged.dir)
+  }
+}
+
+/** SHA-256 (lower-case hex) of a file, streamed; null when it cannot be read. */
+export function sha256OfFile(file: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const h = createHash('sha256')
+    const s = createReadStream(file)
+    s.on('data', (b) => h.update(b))
+    s.once('error', () => resolve(null))
+    s.once('end', () => resolve(h.digest('hex')))
+  })
+}
+
+/** The Windows binary of a plugin path: the file itself, or Contents\<arch>-win\<name> inside a bundle folder. */
+export async function pluginBinaryOf(pluginPath: string): Promise<string> {
+  const st = await lstat(pluginPath).catch(() => null)
+  if (!st?.isDirectory()) return pluginPath
+  return path.join(pluginPath, 'Contents', process.arch === 'arm64' ? 'arm64x-win' : 'x86_64-win', path.basename(pluginPath))
+}
+
+const MAX_MODULEINFO = 64 * 1024
+
+/** The vendor a bundle claims in Contents\moduleinfo.json ("Factory Info"."Vendor"); untrusted, capped, cleaned; else null. */
+export async function claimedVendor(pluginPath: string): Promise<string | null> {
+  const f = path.join(pluginPath, 'Contents', 'moduleinfo.json')
+  const st = await lstat(f).catch(() => null)
+  if (!st?.isFile() || st.size > MAX_MODULEINFO) return null
+  try {
+    const v = JSON.parse((await readFile(f, 'utf8')).replace(/^﻿/, '')) as Record<string, unknown>
+    const fi = v && typeof v === 'object' ? (v['Factory Info'] as Record<string, unknown> | undefined) : undefined
+    return cleanClaimedVendor(fi && typeof fi === 'object' ? fi['Vendor'] : undefined)
+  } catch {
+    return null
+  }
+}
+
+/** What main knows when a Trusted scan is asked for (read again right before launch). */
+export interface TrustedGateState {
+  /** This profile is encrypted (it is unlocked whenever the Browser can be used). */
+  protectedProfile: boolean
+  /** Any protected folder / Library area / project key is held in this process. */
+  protectedUnlocked: boolean
+  decoy: boolean
+  guest: boolean
+}
+
+/** The refusal text, or null when a Trusted scan may run. Same rule as Trusted hosting (threat model 4). */
+export function trustedScanRefusal(g: TrustedGateState): string | null {
+  if (g.decoy || g.guest) return 'Trusted scans are not available in this session.'
+  if (g.protectedProfile || g.protectedUnlocked) {
+    return 'Trusted scans are not available while a protected profile, folder or project is unlocked. Use a profile without protection, with every protected folder and project locked.'
+  }
+  return null
+}
+
+interface Binding { path: string; size: number; mtimeMs: number; sha256: string; sender: number }
+export const CONFIRM_TTL_MS = 60_000
+
+/** Single-use confirmation nonces, each bound to one file stamp + hash + sender and valid for 60 s. */
+export class TrustedConfirmations {
+  private pending = new Map<string, Binding & { expires: number }>()
+  issue(b: Binding, now = Date.now()): string {
+    for (const [k, v] of this.pending) if (v.expires <= now) this.pending.delete(k)
+    if (this.pending.size >= 16) this.pending.delete(this.pending.keys().next().value as string)
+    const nonce = randomBytes(16).toString('hex')
+    this.pending.set(nonce, { ...b, expires: now + CONFIRM_TTL_MS })
+    return nonce
+  }
+  /** Consumes the nonce (even on a mismatch); true only when it is fresh and every bound value is the same. */
+  take(nonce: unknown, b: Binding, now = Date.now()): boolean {
+    if (typeof nonce !== 'string' || !/^[0-9a-f]{32}$/.test(nonce)) return false
+    const v = this.pending.get(nonce)
+    this.pending.delete(nonce)
+    return !!v && v.expires > now && v.path === b.path && v.size === b.size && v.mtimeMs === b.mtimeMs && v.sha256 === b.sha256 && v.sender === b.sender
+  }
+  clear(): void { this.pending.clear() }
+}
+
+export type TrustedScanResult =
+  | { kind: 'refused'; error: string }
+  | { kind: 'confirm'; title: string; body: string; nonce: string }
+  | { kind: 'done'; cache: ScanCache }
+
+/**
+ * The whole Trusted-scan request (threat model 5.2.1). Phase 1 (no valid nonce): gate, entry must be offered
+ * (`canScanTrusted`), stamp must match the cache, hash the binary, answer the warning + a nonce; nothing launched.
+ * Phase 2 (nonce): the same checks again, the nonce must match the fresh stamp + hash + sender, the gate is read once
+ * more right before launch, then one Trusted scan; the entry records `trustedScan: true`.
+ * The caller holds the scan slot for the whole call (no concurrent scan or second Trusted scan).
+ */
+export async function trustedScan(a: {
+  sb: SandboxScanner
+  cache: ScanCache
+  file: unknown
+  nonce?: unknown
+  sender: number
+  gate: () => TrustedGateState
+  confirmations: TrustedConfirmations
+  signal?: AbortSignal
+  timeoutMs?: number
+  now?: () => string
+}): Promise<TrustedScanResult> {
+  const refuse = (error: string): TrustedScanResult => ({ kind: 'refused', error })
+  const blocked = trustedScanRefusal(a.gate())
+  if (blocked) return refuse(blocked)
+  if (typeof a.file !== 'string' || a.file.length > 32767) return refuse('Unknown plugin file.')
+  const entry = findEntry(a.cache, a.file)
+  if (!entry || !canScanTrusted(entry)) return refuse('A Trusted scan is only offered for plugins the sandbox could not read.')
+  const binary = await pluginBinaryOf(entry.displayPath)
+  const st = await lstat(binary).catch(() => null)
+  if (!st?.isFile()) return refuse('The plugin file is no longer there. Scan again.')
+  const stamp = { path: entry.displayPath, size: st.size, mtimeMs: Math.round(st.mtimeMs) }
+  if (stamp.size !== entry.size || stamp.mtimeMs !== entry.mtimeMs) return refuse('The plugin file changed since it was scanned. Scan again first.')
+  const sha256 = await sha256OfFile(binary)
+  if (!sha256) return refuse('The plugin file could not be read.')
+  const binding = { path: entry.path, size: stamp.size, mtimeMs: stamp.mtimeMs, sha256, sender: a.sender }
+  if (a.nonce === undefined || a.nonce === null || a.nonce === '') {
+    const vendor = await claimedVendor(entry.displayPath)
+    return { kind: 'confirm', title: TRUSTED_SCAN_TITLE, body: trustedScanWarning(entry.displayPath, sha256.slice(0, 12), vendor), nonce: a.confirmations.issue(binding) }
+  }
+  if (!a.confirmations.take(a.nonce, binding)) return refuse('The confirmation expired or does not match this plugin. Choose "Scan as Trusted" again.')
+  const late = trustedScanRefusal(a.gate())
+  if (late) return refuse(late)
+  const outcome = await runTrustedScan(a.sb, entry.displayPath, { signal: a.signal, timeoutMs: a.timeoutMs })
+  if (a.signal?.aborted) return refuse('The plugin scan was stopped.')
+  const at = (a.now ?? ((): string => new Date().toISOString()))()
+  return { kind: 'done', cache: applyScanOutcome(a.cache, stamp, outcome, at, { trusted: true }) }
+}
+
 // ---- Which files ----
 
 /** The standard per-machine and per-user VST3 folders (Steinberg's documented locations on Windows). */
@@ -372,9 +522,20 @@ export async function scanPluginFiles(
   cache: ScanCache,
   files: FileStamp[],
   run: (file: string, signal?: AbortSignal) => Promise<ScanOutcome>,
-  opts: { concurrency?: number; now?: () => string; signal?: AbortSignal; onProgress?: (p: ScanProgress) => void } = {},
-): Promise<{ cache: ScanCache; scanned: number }> {
-  const todo = files.filter((f) => needsScan(cache, f))
+  opts: {
+    concurrency?: number; now?: () => string; signal?: AbortSignal; onProgress?: (p: ScanProgress) => void
+    /** Hash of the installed scanner, computed once per pass (null = unknown: no scanner-change retries). */
+    scannerSha256?: string | null
+  } = {},
+): Promise<{ cache: ScanCache; scanned: number; retried: number }> {
+  const scannerSha256 = opts.scannerSha256 ?? null
+  let retries = 0
+  const todo = files.filter((f) => {
+    if (needsScan(cache, f)) return true
+    // DAW-E2c: sandbox-refused once more after a scanner change, capped per pass (the rest follow next pass).
+    if (retries < MAX_SCANNER_RETRIES_PER_PASS && needsScannerRetry(cache, f, scannerSha256)) { retries++; return true }
+    return false
+  })
   const now = opts.now ?? ((): string => new Date().toISOString())
   let next = cache
   let i = 0
@@ -385,13 +546,13 @@ export async function scanPluginFiles(
       opts.onProgress?.({ done, total: todo.length, current: f.path })
       const outcome = await run(f.path, opts.signal)
       if (opts.signal?.aborted) return
-      next = applyScanOutcome(next, f, outcome, now())
+      next = applyScanOutcome(next, f, outcome, now(), { scannerSha256 })
       done++
       opts.onProgress?.({ done, total: todo.length, current: null })
     }
   }
   await Promise.all(Array.from({ length: Math.max(1, Math.min(opts.concurrency ?? SCAN_CONCURRENCY, todo.length)) }, worker))
-  return { cache: next, scanned: done }
+  return { cache: next, scanned: done, retried: retries }
 }
 
 // ---- Per-profile cache file ----

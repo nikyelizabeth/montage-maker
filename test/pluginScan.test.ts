@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   MAX_PLUGINS_PER_FILE, MAX_SCANNER_OUTPUT, addFolder, removeFolder, applyScanOutcome, clearQuarantine, emptyScanCache, needsScan, parseScanCache,
-  parseScannerOutput, pluginRows, pruneMissing, quarantineForHostCrash, type PluginDescription,
+  parseScannerOutput, pluginRows, pruneMissing, quarantineForHostCrash, trustedScanWarning, cleanClaimedVendor, type PluginDescription,
 } from '../src/shared/plugins/scan'
 
 const desc = (over: Partial<PluginDescription> = {}): PluginDescription => ({
@@ -95,6 +95,29 @@ test('corrupt or tampered cache documents are rejected as a whole', () => {
     (() => { const d = j(); d.entries.push(d.entries[0]); return d })(),
   ]
   for (const b of bad) assert.equal(parseScanCache(b), null, JSON.stringify(b)?.slice(0, 80))
+})
+
+test('DAW-E2c cache fields: trustedScan and scannerSha256 round trip, old caches load, hostile values handled', () => {
+  const H = 'c'.repeat(64)
+  let c = applyScanOutcome(emptyScanCache(), { path: 'C:\\VST\\R.vst3', size: 1, mtimeMs: 1 }, { kind: 'sandbox-refused', detail: 'x' }, AT, { scannerSha256: H })
+  c = applyScanOutcome(c, { path: 'C:\\VST\\T.vst3', size: 1, mtimeMs: 1 }, { kind: 'ok', plugins: [desc()] }, AT, { trusted: true, scannerSha256: H })
+  c = applyScanOutcome(c, { path: 'C:\\VST\\X.vst3', size: 1, mtimeMs: 1 }, { kind: 'crash', detail: 'x' }, AT, { scannerSha256: H })
+  assert.equal(c.entries[0].scannerSha256, H)
+  assert.equal(c.entries[1].trustedScan, true)
+  assert.equal(c.entries[1].scannerSha256, undefined, 'a Trusted result stores no scanner hash')
+  assert.equal(c.entries[2].scannerSha256, undefined, 'only sandbox-refused stores the hash')
+  assert.deepEqual(parseScanCache(JSON.parse(JSON.stringify(c))), c)
+  const old = { version: 1, entries: [{ path: 'c:\\vst\\r.vst3', displayPath: 'C:\\VST\\R.vst3', size: 1, mtimeMs: 1, scannedAt: AT, plugins: [], quarantine: { reason: 'sandbox-refused', detail: '', at: AT } }], folders: [] }
+  assert.ok(parseScanCache(old), 'a DAW-E2b cache still loads')
+  const withField = (k: string, v: unknown) => ({ ...old, entries: [{ ...old.entries[0], [k]: v }] })
+  assert.equal(parseScanCache(withField('trustedScan', false)), null)
+  assert.equal(parseScanCache(withField('trustedScan', 'yes')), null)
+  assert.equal(parseScanCache(withField('scannerSha256', 'not-a-hash'))?.entries[0].scannerSha256, undefined, 'a malformed hash is dropped (counts as changed)')
+  const rows = pluginRows(c)
+  assert.deepEqual(rows.map((r) => [r.name, r.canScanTrusted, r.trustedScan]), [['R.vst3', true, false], ['Test Synth', false, true], ['X.vst3', false, false]])
+  assert.match(trustedScanWarning('C:\\VST\\R.vst3', 'abcdef012345', null), /^C:\\VST\\R\.vst3 \(SHA-256 abcdef012345…\)\. The plugin does not name its vendor\./)
+  assert.equal(cleanClaimedVendor('  A\u200bcme \u202eAudio '), 'Acme Audio')
+  assert.equal(cleanClaimedVendor(5), null)
 })
 
 test('user scan folders: kept in the cache, deduplicated, validated on load', () => {
