@@ -33,7 +33,7 @@ export const PROJECT_VERSION = 4
  * optional fields that older builds ignore safely; a feature goes here only when a file that uses
  * it must not be saved over by a build that doesn't know it.
  */
-export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed']
+export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed', 'alternates']
 
 /**
  * The features a project actually uses (stamped into `requires` on every save). A 1.6.2 build doesn't know these, so it
@@ -49,6 +49,7 @@ export function deriveRequires(p: { notes?: string; arrangement: Arrangement }):
   const clips = a.scenes.flatMap((s) => s.panels.flatMap((pn) => pn.clips))
   if (a.scenes.some((s) => s.panels.some(hasKf)) || clips.some(hasKf) || [a.layers, a.texts, a.music].some((l) => l?.some(hasKf))) out.push('keyframes')
   if (clips.some((c) => (c.speed !== undefined && c.speed !== 1) || c.reverse || c.freeze || c.muteAudio)) out.push('speed')
+  if (clips.some((c) => c.alts?.length)) out.push('alternates')
   return out
 }
 

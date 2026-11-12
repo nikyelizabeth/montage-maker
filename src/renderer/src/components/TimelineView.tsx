@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from '../../../shared/montage/edit'
 import { recipeHash } from '../../../shared/montage/generate'
 import { speedBadge } from '../../../shared/montage/speed'
+import { alternateCount } from '../../../shared/montage/alternates'
 import { withAlpha } from '../../../shared/appearance'
 import type { Arrangement, ClipInstance, MusicClip, Scene, StretchFill } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
@@ -34,7 +35,7 @@ import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, SECTION_H, sectionBa
 import { CUT, FILTER_LABELS, type AudioTrack, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
-import { applyToRefs, duplicateSelected, effectFields, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
+import { applyToRefs, cycleSelectedAlternates, pickFinalSelected, duplicateSelected, effectFields, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
 import { parseClipLength } from '../../../shared/montage/ripple'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trySplitSelectedMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
@@ -3077,6 +3078,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.split': () => void editKey('s', false),
     'timeline.bladeSelected': () => void editKey('b', true),
     'timeline.bladeAll': () => void editKey('k', true, true),
+    'timeline.altNext': () => { if (editable) cycleSelectedAlternates(1) },
+    'timeline.altPrev': () => { if (editable) cycleSelectedAlternates(-1) },
+    'timeline.altPickFinal': () => { if (editable) pickFinalSelected() },
     'timeline.bladeTool': () => void editKey('c', false),
     'timeline.selectRight': () => void selectFromPlayhead(playhead.current, 1, false),
     'timeline.selectLeft': () => void selectFromPlayhead(playhead.current, -1, false),
@@ -3805,7 +3809,7 @@ function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number]
     if (w > 44 && rowH >= 18) {
       c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: label ink on clip colour
       const badge = speedBadge(b.clip)
-      const marks = `${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
+      const marks = `${alternateCount(b.clip) ? `[${alternateCount(b.clip)}▤] ` : ''}${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
       c.save()
       c.beginPath()
       c.rect(x + 3, y, w - 6, rowH)

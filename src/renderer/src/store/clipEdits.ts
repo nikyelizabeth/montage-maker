@@ -23,6 +23,7 @@ import {
   type MoveTarget,
   type SpeedChange
 } from '../../../shared/montage/edit'
+import { addAlternate, cycleAlternate, pickFinal, type AlternateKind } from '../../../shared/montage/alternates'
 import type { Arrangement, ClipInstance } from '../../../shared/montage/model'
 import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
@@ -323,6 +324,45 @@ export function freezeAt(t: number, seconds: number): number {
     }
   })
   return made
+}
+
+/** Alternates (SE-3): stacks media `sourceId` behind each selected clip. Returns how many clips took it. */
+export function addAlternateToSelected(sourceId: string, kind?: AlternateKind): number {
+  const refs = selectedRefs()
+  let n = 0
+  editClips(`Add alternate (${plural(refs.length, 'clip')})`, (d) => {
+    for (const r of refs) {
+      const l = locate(d as Arrangement, r)
+      if (l && addAlternate(l.clip, { sourceId, kind })) n++
+    }
+  })
+  return n
+}
+
+/** Cycles the selected clips to their next / previous alternate (one undo step; works while playing). Returns how many changed. */
+export function cycleSelectedAlternates(dir: 1 | -1 = 1): number {
+  const refs = selectedRefs()
+  let n = 0
+  editClips('Cycle alternate', (d) => {
+    for (const r of refs) {
+      const l = locate(d as Arrangement, r)
+      if (l && cycleAlternate(l.clip, dir)) n++
+    }
+  })
+  return n
+}
+
+/** Keeps the shown choice on the selected clips and drops their other alternates (undo brings them back). */
+export function pickFinalSelected(): number {
+  const refs = selectedRefs()
+  let n = 0
+  editClips('Pick final alternate', (d) => {
+    for (const r of refs) {
+      const l = locate(d as Arrangement, r)
+      if (l && pickFinal(l.clip)) n++
+    }
+  })
+  return n
 }
 
 export function moveSelection(refs: ClipRef[], target: MoveTarget): void {

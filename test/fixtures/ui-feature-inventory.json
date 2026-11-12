@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 235,
+    "commands": 238,
     "menuEntries": 177,
-    "withShortcut": 94,
-    "localShortcuts": 88,
-    "commandSearchOnly": 60,
+    "withShortcut": 96,
+    "localShortcuts": 91,
+    "commandSearchOnly": 63,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -7873,6 +7873,113 @@
       "primaryLocation": "Timeline (keyboard)",
       "secondaryAccess": [
         "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.altNext",
+      "label": "Next alternate",
+      "shortLabel": "Next alt",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "Alt+]",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.editKey(Alt+])",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.altPrev",
+      "label": "Previous alternate",
+      "shortLabel": "Prev alt",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "Alt+[",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.editKey(Alt+[)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.altPickFinal",
+      "label": "Pick final alternate",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.menuActs",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
         "Ctrl K"
       ],
       "screenLabels": [],

@@ -97,6 +97,8 @@ export interface ClipInstance {
   freeze?: boolean
   /** The clip's own sound is left out. */
   muteAudio?: boolean
+  /** Other shots / takes / cues stacked on this clip (see `alternates.ts`); the clip itself holds the active one. Older builds ignore them. */
+  alts?: import('./alternates').ClipAlternate[]
 }
 
 /**

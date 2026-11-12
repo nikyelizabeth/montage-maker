@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 235
+- commands: 238
 - menuEntries: 177
-- withShortcut: 94
-- localShortcuts: 88
-- commandSearchOnly: 60
+- withShortcut: 96
+- localShortcuts: 91
+- commandSearchOnly: 63
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -289,6 +289,9 @@ New features must be added to the registry (so they appear here, in menus and in
 |---|---|---|---|---|---|---|---|---|
 | Split at playhead | timeline.split | Edit > Clip > Split at playhead | `S` (local) | global | unlocked, workspace:montage | video | P | Timeline edit toolbar |
 | Blade at playhead (selected clips) | timeline.bladeSelected | Edit > Trim > Blade at playhead (selected clips) | `Ctrl+B` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Next alternate | timeline.altNext | Ctrl K only | `Alt+]` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Previous alternate | timeline.altPrev | Ctrl K only | `Alt+[` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Pick final alternate | timeline.altPickFinal | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Blade across all panels | timeline.bladeAll | Edit > Trim > Blade across all panels | `Ctrl+Shift+K` (local) | global | unlocked, workspace:montage | video | S | Timeline edit toolbar |
 | Edit audio in Music Studio | timeline.handoffSend | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
 | Use edited audio from Music Studio | timeline.handoffUse | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
@@ -315,7 +318,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 60 of 235 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 63 of 238 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -370,6 +373,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - section.notes (Project notes)
   - properties.modeMontage (Montage Properties)
   - properties.modeSelection (Selection Properties)
+  - timeline.altNext (Next alternate)
+  - timeline.altPrev (Previous alternate)
+  - timeline.altPickFinal (Pick final alternate)
   - timeline.handoffSend (Edit audio in Music Studio)
   - timeline.handoffUse (Use edited audio from Music Studio)
   - timeline.handoffRevert (Back to the original audio)
