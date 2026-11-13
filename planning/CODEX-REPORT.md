@@ -1,6 +1,6 @@
-# UIREVIEW-DAW-E10
+# UIREVIEW-DAW-E10-fix
 Agent: claude-opus
-Result: done
-Journey status: Music Studio vocal journey (takes → comp regions → pitch correction) works with the mouse; keyboard comping breaks after one arrow press (M1). No regression seen.
-Summary: verdict FAIL (0 high, 3 medium, 7 low). M1 focus goes to BODY after Up/Down on a comp region row; M2 Vocal recording template names "Lead vocal takes"/"Lead vocal comp" both show "Lead v…" in the mixer and the empty comp track does not match the per-track comp model; M3 no Ctrl K entry for Pitch correction (sibling Stretch has one). Lows: used takes unmarked, permanent limit note, long Speed label, ragged region rows, 1366 scroll for Curve/summary, no help image for Pitch correction, takes notice shown on an empty template project. All 7 themes readable at 1366x768 and 1440x900. Evidence: new check planning/app/checks/uireview-daw-e10.mjs (hw.ps1 check, pass:true), 32 shots read. Fix task planning/queue/35851a-FIX-DAW-E10-review.md + last review 35851b-UIREVIEW-DAW-E10-fix.md queued. No product code changed. Full report: planning/reports/UIREVIEW-DAW-E10.md.
-Entry-dirty paths left uncommitted: CODEX-LOG/TASK (runner edits apart from mine), CURRENT-RULES.md, CODEX-TASK.md runner parts, UX-ORGANISATION-MAP.md, other tasks' shots, deleted planning/queue/* files.
+Result: waiting
+Journey status: unchanged since UIREVIEW-DAW-E10 (vocal journey works with the mouse; keyboard comping M1 still open until 35851a runs).
+Summary: Depends FIX-DAW-E10-review not done — planning/queue/35851a-FIX-DAW-E10-review.md still queued, no planning/reports/FIX-DAW-E10-review.md, no fix commit after 5ff62130. Second waiting session on this task; runner/manager should run 35851a first. No product code changed. Full report: planning/reports/UIREVIEW-DAW-E10-fix.md.
+Entry-dirty paths left uncommitted: CURRENT-RULES.md, CODEX-TASK.md runner parts, UX-ORGANISATION-MAP.md, other tasks' shots, deleted planning/queue/* files.

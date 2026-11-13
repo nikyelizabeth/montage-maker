@@ -1,46 +1,29 @@
-﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: see git log (1.6.11 audio: DAW-E10 ...)
-Done: comp region pick/step/remove (UI + pure logic), pitch correction (tune field in E9 stretch pipeline + UI), vocal template, tests, in-app check, help, report
-Next action: none for DAW-E10; UI review 35851-UIREVIEW-DAW-E10 is queued
+﻿## STATE (updated 2026-11-12T20:05 by claude-opus)
+Last commit: a7fc9580 1.6.11 review: UIREVIEW-DAW-E10-fix waiting (Claude)
+Done: none
+Next action: second waiting session; run 35851a-FIX-DAW-E10-review first (still queued, no report/commit), then do checkpoints 1-3.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Model: sonnet
-Id: DAW-E10
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: UIREVIEW-DAW-E10-fix
+Release: 1.6.11
+Lane: A
+Size: small
+Depends: FIX-DAW-E10-review
+Owns: planning/reports/UIREVIEW-DAW-E10-fix.md, planning/reports/fidelity (review images only), planning/queue-hold (one polish file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-Vocal production basics: comping UI on the C4 take model, and basic monophonic pitch correction built on the DAW-E9 processor. Recording artist session template included.
+# Goal
+UI reviewer, LAST round under the review-loop cap (template planning/templates/UIREVIEW-TEMPLATE.md). Independently verify planning/reports/FIX-DAW-E10-review.md against planning/reports/UIREVIEW-DAW-E10.md (M1â€“M3, L1â€“L7): comp region keyboard focus, Vocal recording template names, Ctrl K "Pitch correctionâ€¦", used-take marking, limit note, Retune speed label, region row alignment, help image, takes notice.
+Evidence: the fixer's shots; take what is missing with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-daw-e10.mjs` in all 7 themes (mirage, studio, hardware, light, gray, pink, high contrast) at 1366x768 and 1440x900.
+Must-not-regress: E9/E9b Stretch & pitch group (labels, warp marker row, Apply/Remove stretch), Takes panel Use/Clear comp/Crossfade, unique accessible names, 7-theme readability.
 
-## Scope
-- Comping UI: take lanes in the arrangement, pick a take per region with the keyboard and mouse, comp regions as the C4 data; each change one undo step.
-- Basic pitch correction: monophonic pitch detection on the clip, note-snapping to a chosen scale or chromatic grid, with amount (0-100 %) and speed controls; non-destructive, rendered through DAW-E9.
-- Formant-preserving correction only where DAW-E9 high mode supports it; otherwise the control is hidden and the limit stated.
-- Vocal session template: a template with vocal take lanes, a comp track, and a pitch-correct insert slot (template data only; no bundled sample content).
-
-## Acceptance criteria (from the addendum, copied)
-- "Vocal comping, pitch correction, formant-preserving pitch edits, harmonies where feasible, de-essing, dialogue cleanup, breaths/silence detection, optional advanced note-level vocal editing, and session templates for recording artists." (this task: comping, basic pitch correction, the template; harmonies, de-essing, dialogue cleanup, breath detection and note-level editing are NOT in 1.6.11 and are recorded as planned in the traceability matrix)
-- "Destructive operations must be explicit and backed up; default to nondestructive processing with undo and source preservation."
-
-## Tests
-- Comp: pick and unpick produce expected region list (pure, C4 logic reused).
-- Pitch correction fixture: a 440 Hz sine with a known offset (e.g. +30 cents) snaps to 440 Hz within 5 cents at amount 100 %; amount 0 leaves the source unchanged.
-- Source hash unchanged.
-- Template loads as a valid project.
-- Run touched test files plus `npm run typecheck`.
-
-## In-app checks
-One check: comp two takes on the test instance and listen-free confirm the lanes show the picked regions. Screenshot.
-
-## Security notes
-Derived audio protected like DAW-E9; no new IPC beyond existing audio commands.
-
-## Depends on
-DAW-C4 (3340), DAW-C6 (3350), DAW-E9 (3580).
-
-## Rules
-- Read CLAUDE.md first; docs win on conflicts. Never touch the stable 1.2.0 checkout or real user data.
-- Track B: add a short "Readiness check" to the report.
-- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.11 audio: DAW-E10 ..."), after the relevant tests pass. Never leave finished work uncommitted.
+## Checkpoints
+1. Read every app shot yourself and the applicable rules in planning/CURRENT-RULES.md.
+2. Write planning/reports/UIREVIEW-DAW-E10-fix.md: verdict PASS/FAIL, difference table (element | expectation | app | difference | severity) and UX table.
+3. No new fix task in planning/queue (cap reached): any remaining finding goes to ONE file `planning/queue-hold/35851c-FIX-DAW-E10-polish.md` with full headers. Commit the report (git add -f). Set Status: done.
