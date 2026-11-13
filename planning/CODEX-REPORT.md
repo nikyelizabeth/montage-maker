@@ -1,11 +1,10 @@
-# CODEX-REPORT — UI-builtin-fx-editors
+# CODEX-REPORT — UIREVIEW-UI-builtin-fx-editors
 Agent: claude-opus
 Result: waiting
 
-Journey: no change (no code touched).
+Journey: no change (review task; nothing built to review).
 
-Depends not met: NATIVE-builtin-fx-parametric-eq (3589c) is waiting on 3589b, and FEATURE-builtin-fx-automation-presets is still queued (planning/queue/3589g). MX5c is done. Root blocker: planning/queue/3589b-ARCH-builtin-fx-format-v2-g4.md still queued, planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md (`Approved: yes`) missing.
+Depends not met: UI-builtin-fx-editors (3589h) ended `waiting` twice; the effect editors were never built and no app shots exist. Root blocker: planning/queue/3589b-ARCH-builtin-fx-format-v2-g4.md and 3589g still queued, planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md missing. Visual checks are also deferred until 3499t (owner 2026-11-12 20:38).
 
-Runner note: 5th builtin-fx task blocked on 3589b; run 3589b -> 3589c -> 3589g before this one.
-
-Details: planning/reports/UI-builtin-fx-editors.md. Tests: none run (nothing changed).
+No fix task queued. Details: planning/reports/UIREVIEW-UI-builtin-fx-editors.md.
+Runner note: hold this review until 3589b -> 3589c -> 3589g -> 3589h land.
