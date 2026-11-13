@@ -120,7 +120,9 @@ test('cp3: the slot menu entries create a dry/wet lane and a parameter lane (one
   const entries = automateSlotEntries('t1', 'slotA', false, [{ id: 7, name: 'Cutoff' }])
   assert.deepEqual(entries.map((e) => e.label), ['Automate dry/wet', 'Automate Cutoff'])
   assert.deepEqual(automateSlotEntries('t1', 'slotA', true).map((e) => e.label), ['Automate level'])
+  assert.equal(ctl.hasAutomationLane(entries[0].lane), false, 'slot menu entry unchecked before the lane exists')
   for (const e of entries) assert.equal(ctl.addAutomationLane(e.lane), null)
+  assert.equal(ctl.hasAutomationLane(entries[0].lane), true, 'slot menu entry checked once the lane exists (FIX-DAW-E7d-review)')
   const s = project.getState().project.music as MusicSection
   const mix = findLane(s, entries[0].lane)
   const param = findLane(s, entries[1].lane)

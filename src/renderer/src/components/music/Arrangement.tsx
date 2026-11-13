@@ -6,7 +6,7 @@ import { useTimelineView } from '../../store/timelineView'
 import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
-import { AutomationLane, AutomationModeButton } from './AutomationLane'
+import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
 import { isPluginAutomationProp } from '../../../../shared/music/automation'
 import { pluginLaneLabel, pluginLaneState } from '../../../../shared/music/automationPlugin'
 import { useInstalledPlugins } from '../../store/plugins'
@@ -821,12 +821,15 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 const pl = pluginLaneState(section, c, installedPlugins ?? undefined)
                 const laneLabel = isPluginAutomationProp(c.prop) ? pluginLaneLabel(c, pl.slot) : propLabel(c.prop)
                 return (
-                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} style={{ height: AUTO_H }}>
-                  <div className="arr-head" style={{ width: HEADER_W }}>
+                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} data-applied={pl.notice ? 'false' : 'true'} style={{ height: AUTO_H }}>
+                  <div className="arr-head arr-auto-head" style={{ width: HEADER_W, ['--auto-track' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}>
                     <span className="arr-auto-label" title={`${t.name}: ${laneLabel} automation. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}>{laneLabel}</span>
+                    {pl.notice ? <AutomationLaneNotice notice={pl.notice} /> : null}
                   </div>
                   <AutomationLane
                     notice={pl.notice}
+                    color={t.color ?? `var(${trackSlotVar(ti)})`}
+                    stickyLeft={HEADER_W}
                     curve={c}
                     trackName={t.name}
                     sr={sr}

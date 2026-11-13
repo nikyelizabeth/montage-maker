@@ -210,10 +210,21 @@ export function Combobox({ label, value, options, onChange, placeholder }: { lab
 export type MenuEntry = { id: string; label: string; shortcut?: string; disabled?: boolean; checked?: boolean; danger?: boolean; run?: () => void; commandId?: string } | { separator: true; id: string }
 const isItem = (e: MenuEntry): e is Exclude<MenuEntry, { separator: true }> => !('separator' in e)
 
+/**
+ * First focused item of a menu: in a choice menu (every item checkable, exactly one checked and enabled, e.g. the automation
+ * mode) the current choice, else the first enabled item. Action menus with a checked toggle and several checked toggles keep
+ * the first-item start.
+ */
+export function menuStartIndex(items: { disabled?: boolean; checked?: boolean }[]): number {
+  const checked = items.flatMap((it, i) => (it.checked && !it.disabled ? [i] : []))
+  if (checked.length === 1 && items.every((it) => it.checked !== undefined)) return checked[0]
+  return Math.max(0, items.findIndex((i) => !i.disabled))
+}
+
 /** Menu body (role=menu): roving focus, Enter/Space run, Escape calls onClose. Used by Menu, ContextMenu and the toolbar overflow. */
 export function MenuList({ entries, label, onClose }: { entries: MenuEntry[]; label: string; onClose: () => void }): React.JSX.Element {
   const items = entries.filter(isItem)
-  const [idx, setIdx] = useState(() => Math.max(0, items.findIndex((i) => !i.disabled)))
+  const [idx, setIdx] = useState(() => menuStartIndex(items))
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]')[idx]?.focus()

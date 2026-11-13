@@ -19,6 +19,9 @@ cpSync(stub, path.join(folder, 'MirageStubGain.vst3'), { recursive: true })
 const size = process.argv.find((a) => a.startsWith('--size='))?.slice(7) ?? '1366x768'
 const dpr = Number(process.argv.find((a) => a.startsWith('--dpr='))?.slice(6) ?? '') || null
 const tag = `${size}${dpr ? `-${Math.round(dpr * 100)}` : ''}`
+// FIX-DAW-E7d-review: --prefix=fix-daw-e7d keeps the review's own shots; the checks below are now strict (notice in view,
+// check glyph + initial focus on the current mode, slot entry checked once the lane exists, track-colour / muted lane lines).
+const prefix = process.argv.find((a) => a.startsWith('--prefix='))?.slice(9) ?? 'uireview-daw-e7d'
 
 const dir = path.join(os.tmpdir(), 'mm-uir7d')
 rmSync(dir, { recursive: true, force: true })
@@ -38,7 +41,7 @@ const results = []
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, JSON.stringify(detail ?? '').slice(0, 3000)) }
 const app = await startFresh({ port: 9449, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_PLUGIN_FOLDERS: folder, MM_TEST_PICK_AUDIO: wav, ...(dpr ? { MM_TEST_DPR: String(dpr) } : {}) } })
 const poll = async (body, n = 80) => { for (let i = 0; i < n; i++) { const v = await app.ev(body).catch(() => null); if (v) return v; await wait(200) } return null }
-const shot = (name) => app.shot(path.join(shotsDir, `uireview-daw-e7d-${name}-${tag}.png`))
+const shot = (name) => app.shot(path.join(shotsDir, `${prefix}-${name}-${tag}.png`))
 const esc = () => app.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.activeElement?.blur(); await new Promise((r) => setTimeout(r, 300)); return true`)
 const menu = (top, re) => app.ev(`
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -109,18 +112,35 @@ try {
   // second click on the same entry: does the menu still offer it / show it already exists?
   await openSlots()
   const slotItems2 = await openMenu('[data-testid="plugin-slot-menu"]')
-  check('slot menu after the lane exists (recorded)', !!slotItems2, slotItems2)
+  check('slot menu after the lane exists: Automate dry/wet is checked', (slotItems2 ?? []).some((i) => i.t === 'Automate dry/wet' && i.checked === 'true'), slotItems2)
+  await shot('slot-menu-checked')
   await esc()
   await closeDialog()
 
   // 2. states: Off and Write
+  const readFacts = await facts()
+  check('lane line drawn in the track colour (not the accent)', readFacts.lineStroke && readFacts.lineStroke !== 'rgb(255, 79, 154)', readFacts.lineStroke)
   await pick('[data-testid="mixer-automation-mode"]', '^Off$')
   await esc()
-  check('layout facts (Off)', true, await facts())
+  const offFacts = await facts()
+  check('layout facts (Off)', true, offFacts)
+  check('strip Off: its lane is drawn muted', await app.ev(`return document.querySelector('[data-testid="arr-automation-curve"]')?.dataset.stripOff === 'true'`) && offFacts.lineStroke !== readFacts.lineStroke, { off: offFacts.lineStroke, read: readFacts.lineStroke })
   await shot('off')
   await pick('[data-testid="mixer-automation-mode"]', '^Write$')
   await esc()
   await shot('write')
+  // mixer + lane with the mode in Touch in all 7 themes
+  await pick('[data-testid="mixer-automation-mode"]', '^Touch$')
+  await esc()
+  const THEMES = [
+    { id: 'mirage', skin: 'mirage', theme: 'dark' }, { id: 'studio', skin: 'studio', theme: 'dark' }, { id: 'hardware', skin: 'hardware', theme: 'dark' },
+    { id: 'light', skin: 'mirage', theme: 'light' }, { id: 'gray', skin: 'gray', theme: 'dark' }, { id: 'pink', skin: 'pink', theme: 'dark' }, { id: 'hc', skin: 'mirage', theme: 'dark', contrast: 'high' },
+  ]
+  for (const t of THEMES) {
+    await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : 'delete r.dataset.contrast'}; await new Promise((x) => setTimeout(x, 500)); return true`)
+    await shot(`touch-${t.id}`)
+  }
+  await app.ev(`const r = document.documentElement; r.dataset.skin = 'mirage'; r.dataset.theme = 'dark'; delete r.dataset.contrast; return true`)
   await pick('[data-testid="mixer-automation-mode"]', '^Read$')
   await esc()
 
@@ -133,10 +153,11 @@ try {
   await shot('focus-button')
   await key('Enter', 'Enter', 13)
   const inMenu = await app.ev(FOCUS)
-  check('Enter opens the mode menu; focus lands on (recorded)', inMenu?.role?.startsWith('menuitem'), inMenu)
+  check('Enter opens the mode menu; focus lands on the current mode (Read, checked)', inMenu?.role?.startsWith('menuitem') && inMenu?.checked === 'true' && inMenu?.text === 'Read', inMenu)
   await shot('focus-menu')
   const menuBox = await app.ev(`const m = document.querySelector('[role="menu"]'); const b = m?.getBoundingClientRect(); return b ? { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right), vh: innerHeight, vw: innerWidth, checkGlyph: [...m.querySelectorAll('[aria-checked="true"]')].map((e) => ({ t: e.textContent.trim(), before: getComputedStyle(e, '::before').content, bg: getComputedStyle(e).backgroundColor, weight: getComputedStyle(e).fontWeight })) } : null`)
   check('mode menu inside the window', menuBox && menuBox.bottom <= menuBox.vh && menuBox.right <= menuBox.vw && menuBox.top >= 0, menuBox)
+  check('mode menu draws a check mark on the current mode', menuBox?.checkGlyph?.length === 1 && menuBox.checkGlyph[0].t === 'Read' && /✓/.test(menuBox.checkGlyph[0].before), menuBox?.checkGlyph)
   await key('Escape', 'Escape', 27)
   const back = await app.ev(FOCUS)
   check('Escape returns focus to the mode button', back?.inStripMode, back)
@@ -170,7 +191,8 @@ try {
   check('slot removed (Remove button)', rem, rem)
   await closeDialog()
   const notice = await poll(`const n = document.querySelector('[data-testid="arr-automation-notice"]'); const nb = n?.getBoundingClientRect(); const hit = nb ? document.elementFromPoint(Math.min(innerWidth - 1, nb.left + 4), nb.top + nb.height / 2) : null; return n ? { box: { x: Math.round(nb.left), right: Math.round(nb.right), y: Math.round(nb.top) }, vw: innerWidth, laneW: Math.round(n.parentElement.getBoundingClientRect().width), visibleAtPoint: hit === n || !!n.contains(hit), hitClass: String(hit?.className?.baseVal ?? hit?.className ?? ''), t: n.textContent.trim(), clipped: n.scrollWidth > n.clientWidth + 1, w: Math.round(n.getBoundingClientRect().width), label: document.querySelector('[data-testid="arr-automation-lane"] .arr-auto-label')?.textContent } : null`, 30)
-  check('lane notice shown after the plugin is gone', !!notice, notice)
+  check('lane notice shown inside the window after the plugin is gone', !!notice && notice.visibleAtPoint && notice.box.x >= 0 && notice.box.right <= notice.vw, notice)
+  check('unapplied lane line is muted + dashed', await app.ev(`const l = document.querySelector('[data-testid="arr-automation-line"]'); const s = l && getComputedStyle(l); return s && s.strokeDasharray !== 'none' ? s.strokeDasharray : null`))
   await shot('notice')
   check('app responsive', (await app.ev('return 1 + 1')) === 2)
 } catch (error) {

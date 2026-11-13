@@ -93,7 +93,7 @@ export function setAutomationMode(target: string, mode: AutomationMode): void {
 
 export const cycleAutomationMode = (target: string): void => setAutomationMode(target, nextAutomationMode(automationModeOf(target)))
 
-export const useAutomationMode = (target: string): AutomationMode => useSyncExternalStore(subscribe, () => automationModeOf(target))
+export const useAutomationMode = (target: string): AutomationMode => useSyncExternalStore(subscribe, () => automationModeOf(target), () => automationModeOf(target))
 
 // ---- gestures -------------------------------------------------------------------------------------------------------------
 
@@ -223,6 +223,12 @@ export function useEngineSection(s: MusicSection | null): MusicSection | null {
   const v = useSyncExternalStore(subscribe, () => version)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   return useMemo(() => (s ? engineSectionNow(s) : null), [s, v])
+}
+
+/** True when the lane already exists (slot menu shows its "Automate ..." entry checked). */
+export function hasAutomationLane(ref: LaneRef): boolean {
+  const s = section()
+  return !!s && !!findLane(s, ref)
 }
 
 /** "Automate ..." from a plugin slot menu: creates the lane with the control's current value at the playhead (one undo step). */

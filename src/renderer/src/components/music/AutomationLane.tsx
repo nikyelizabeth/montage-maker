@@ -32,12 +32,25 @@ export function AutomationModeButton({ target, name, testId }: { target: string;
 }
 
 /**
+ * FIX-DAW-E7d-review: the "not played" note of an unapplied lane (plugin missing / slot gone), shown in the sticky lane
+ * header so it is always in view; the full notice is the tooltip and the accessible name.
+ */
+export function AutomationLaneNotice({ notice }: { notice: string }): React.JSX.Element {
+  return (
+    <span className="arr-auto-notice" role="note" data-testid="arr-automation-notice" title={notice} aria-label={notice}>
+      <span aria-hidden="true">⚠</span> Not played
+    </span>
+  )
+}
+
+/**
  * One automation lane of the Music Studio arrangement (SE-5 cp3): the curve polyline with the shared curve-lane behaviour on top
  * (diamonds, drag, box select, easing menu, Delete, copy/paste shared with the keyframe lane). Every edit is one music command,
  * so one undo step; the curve keeps its anchoring (musical ticks follow the tempo map, absolute samples do not).
  */
-export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo, onSeek, notice }: { curve: AutomationCurve; trackName: string; sr: number; pps: number; width: number; height: number; tempo: TempoMap | null; onSeek: (sample: number) => void; notice?: string | null }): React.JSX.Element {
+export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo, onSeek, notice, color, stickyLeft = 0 }: { curve: AutomationCurve; trackName: string; sr: number; pps: number; width: number; height: number; tempo: TempoMap | null; onSeek: (sample: number) => void; notice?: string | null; /** Track colour for the lane line (FIX-DAW-E7d-review). */ color?: string; /** Width of the sticky track header: transient notes pin just right of it so they stay in view. */ stickyLeft?: number }): React.JSX.Element {
   const t = tempo ?? undefined
+  const stripOff = useAutomationMode(curve.target) === 'off'
   const [note, setNote] = useState<string | null>(null)
   useEffect(() => {
     if (!note) return
@@ -85,7 +98,7 @@ export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo
   }
 
   return (
-    <div className="arr-auto-lane" style={{ position: 'relative', width, height, flex: 'none' }} data-testid="arr-automation-curve" data-applied={notice ? 'false' : 'true'}>
+    <div className="arr-auto-lane" style={{ position: 'relative', width, height, flex: 'none', ...(color ? { ['--auto-line' as string]: color } : {}) }} data-testid="arr-automation-curve" data-applied={notice ? 'false' : 'true'} data-strip-off={stripOff ? 'true' : undefined}>
       <CurveLane
         rows={rows}
         rowH={height}
@@ -129,15 +142,13 @@ export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo
         keepInside
         style={{ left: 0, right: 'auto', width, background: 'transparent' }}
       />
-      {notice && !note && (
-        <span className="kf-note small" role="note" data-testid="arr-automation-notice" title={notice} style={{ position: 'absolute', right: 8, top: 2, pointerEvents: 'none' }}>
-          {notice}
-        </span>
-      )}
+      {/* The unapplied-lane notice lives in the sticky lane header (Arrangement); transient notes pin right of that header. */}
       {note && (
-        <span className="kf-note small" role="status" style={{ position: 'absolute', right: 8, top: 2, pointerEvents: 'none' }}>
-          {note}
-        </span>
+        <div className="arr-auto-notes">
+          <span className="kf-note small" role="status" style={{ left: stickyLeft + 8 }}>
+            {note}
+          </span>
+        </div>
       )}
     </div>
   )

@@ -6,7 +6,9 @@ Every track strip and the Master strip has an **automation mode** button. The mi
 
 ## The modes
 
-![The automation mode menu, Touch chosen](images/automation-mode-menu.png)
+![The automation mode menu: the current mode (Read) has a check mark and keyboard focus](images/automation-mode-menu.png)
+
+The menu marks the current mode with a check mark and opens on it, so Enter keeps it and the arrow keys move to the others. Each lane line is drawn in its track's colour; a strip in **Off** draws its lanes grey.
 
 - **Read** (the default): the lanes play.
 - **Touch**: while the song plays, moving a control writes its value into the lane; when you let go, the lane takes over again.
@@ -38,9 +40,11 @@ What you should know:
 
 Open a track's **Plugins** dialog, then the plugin's **⋯** menu:
 
-- **Automate dry/wet** (an instrument plugin: **Automate level**) adds the lane under the track, starting at the playhead with the plugin's current value. If the lane already exists, nothing changes.
+- **Automate dry/wet** (an instrument plugin: **Automate level**) adds the lane under the track, starting at the playhead with the plugin's current value. Once the lane exists, the entry shows a check mark and choosing it again changes nothing.
 - Lanes for single plugin parameters play when a project has them (see [What you hear](view-modes.md#automation-lane)); choosing a parameter from this menu needs the plugin's parameter list, which the Plugins dialog does not show yet.
 
 Edit the new lane like any other: double-click to add points, drag them, right-click for easing ([automation lane](view-modes.md#automation-lane)).
 
-**Missing plugin.** When a lane's plugin is removed, cannot be read or is not installed, the lane stays in the project, is not played, and says so in the lane ("Missing plugin: …"). Relink or install the plugin and it plays again.
+**Missing plugin.** When a lane's plugin is removed, cannot be read or is not installed, the lane stays in the project and is not played. Its header shows **⚠ Not played** (point at it for the reason, for example "Missing plugin: …") and its line is drawn grey and dashed. Relink or install the plugin and it plays again.
+
+![A Dry/wet lane whose plugin slot was removed: the header says Not played and the line is dashed](images/automation-not-played.png)

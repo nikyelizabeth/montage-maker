@@ -9,7 +9,7 @@ import { getState as getProjectState } from '../../store/project'
 import { editorOf, editorsAvailable, pluginService, refreshPluginStatesForSave, setFocusedSlot, type PresetRow } from '../../store/plugins'
 import { Button, Menu, Notice, Section, Select, TextField } from '../../ui'
 import { automateSlotEntries, type PluginParamInfo } from '../../../../shared/music/automationControl'
-import { addAutomationLane } from '../../store/automationControl'
+import { addAutomationLane, hasAutomationLane } from '../../store/automationControl'
 
 /**
  * DAW-E4a2: the saved-settings part of a plugin slot row: its notices (missing -> Relink, other version -> Apply saved
@@ -48,9 +48,10 @@ export function slotMenuEntries(chain: string, slot: PluginSlot, view: SlotView)
  * DAW-E7d: "Automate dry/wet" (instrument: "Automate level") and, once the host lists a plugin's parameters, one
  * "Automate <parameter>" per parameter. Each creates the lane under the track (one undo step); an existing lane is kept.
  */
-export function automateMenuEntries(chain: string, slot: PluginSlot, params: readonly PluginParamInfo[] = []): { id: string; label: string; run: () => void }[] {
+export function automateMenuEntries(chain: string, slot: PluginSlot, params: readonly PluginParamInfo[] = []): { id: string; label: string; checked: boolean; run: () => void }[] {
   const target = chain === '@master' ? 'master' : chain
-  return automateSlotEntries(target, slot.id, slot.plugin.category === 'instrument', params).map((e) => ({ id: e.id, label: e.label, run: () => { addAutomationLane(e.lane) } }))
+  // FIX-DAW-E7d-review: an entry whose lane already exists is shown checked (the menu reads as "lane is there"); picking it again keeps the one lane.
+  return automateSlotEntries(target, slot.id, slot.plugin.category === 'instrument', params).map((e) => ({ id: e.id, label: e.label, checked: hasAutomationLane(e.lane), run: () => { addAutomationLane(e.lane) } }))
 }
 
 /**

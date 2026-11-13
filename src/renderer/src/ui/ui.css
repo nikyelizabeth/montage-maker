@@ -854,6 +854,21 @@ button.ui-list-row:disabled {
   opacity: var(--state-disabled-opacity);
   cursor: default;
 }
+/* Checkable items reserve a check column; the checked one shows a check mark (shape, not colour alone) and a heavier label. */
+.ui-menu-item[role='menuitemcheckbox'] {
+  position: relative;
+  padding-inline-start: calc(var(--space-5) * 2);
+}
+.ui-menu-item[aria-checked='true']::before {
+  content: '\2713';
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  color: currentColor;
+  font-weight: 700;
+}
+.ui-menu-item[aria-checked='true'] > span:first-child {
+  font-weight: 600;
+}
 .ui-menu-key {
   color: var(--muted);
   font-family: var(--font-family-counter);

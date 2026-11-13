@@ -1191,7 +1191,19 @@ h3:first-child {
 .arr-auto-row { background: var(--panel-2, transparent); }
 .arr-auto-label { color: var(--muted); font-size: var(--font-xs); padding-left: 10px; }
 .arr-auto-svg { flex: none; display: block; }
-.arr-auto-line { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.arr-auto-line { fill: none; stroke: var(--auto-line, var(--accent)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+/* FIX-DAW-E7d-review: lane header is an indented sub-row tied to its track by the track-colour edge; the unapplied
+   (plugin missing / slot gone) state is a header note that stays in view (the header is sticky), and the lane line is
+   muted + dashed; a strip in Off draws its lanes muted (they are ignored for playback and Mix as WAV). */
+.arr-auto-head { flex-wrap: wrap; padding-left: 14px; box-shadow: inset 3px 0 0 var(--auto-track, var(--border)); }
+.arr-auto-head > .arr-auto-label { flex: 1 0 100%; min-width: 0; padding-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arr-auto-notice { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--state-warning); font-size: var(--font-xs); font-weight: 600; white-space: nowrap; }
+.arr-auto-lane[data-applied='false'] .arr-auto-line { stroke: var(--muted); stroke-dasharray: 5 4; }
+.arr-auto-lane[data-strip-off='true'] .arr-auto-line { stroke: var(--muted); }
+.arr-auto-lane[data-strip-off='true'] .kf-key,
+.arr-auto-lane[data-applied='false'] .kf-key { opacity: var(--state-disabled-opacity); }
+.arr-auto-notes { position: absolute; inset: 0; pointer-events: none; }
+.arr-auto-notes > .kf-note { position: sticky; top: 2px; display: inline-block; margin-top: 2px; }
 .arr-ruler { position: relative; flex: none; cursor: pointer; background: var(--panel-2, transparent); }
 .arr-mark { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); font-size: var(--font-xs); color: var(--muted); padding-left: 3px; pointer-events: none; }
 .arr-mark.major { border-left-color: var(--muted); }

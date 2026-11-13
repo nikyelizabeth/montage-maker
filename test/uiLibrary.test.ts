@@ -8,6 +8,7 @@ import {
   TextField, SearchField, Select, Slider, Section, InspectorRow, ListRow, Tooltip, ToastStack, Fader, Knob, Combobox, Menu, MenuList, SplitButton, Toolbar, groupBreakBefore, overflowEntries, sliderKey, filterOptions, splitOverflow, rovingIndex, tipText, stepValue,
   applyToolbarPrefs, parseToolbarPrefs, moveToolbarItem, EMPTY_TOOLBAR_PREFS
 } from '../src/renderer/src/ui/index'
+import { menuStartIndex } from '../src/renderer/src/ui/Controls'
 
 test('Button states: disabled, loading (busy, blocked), selected (pressed), error, kinds', () => {
   assert.match(html(h(Button, { disabled: true }, 'x')), /disabled=""/)
@@ -173,6 +174,14 @@ test('Combobox, Menu and Toolbar: roles, aria, filtering, overflow split', () =>
   assert.match(m, /aria-checked="true"/)
   assert.match(m, /aria-disabled="true"/)
   assert.equal((m.match(/tabindex="0"/g) ?? []).length, 1)
+  // FIX-DAW-E7d-review: a choice menu opens on its one checked item; several checked toggles keep the first enabled item.
+  const choice = html(h(MenuList, { label: 'Mode', onClose: () => {}, entries: [{ id: 'off', label: 'Off', checked: false }, { id: 'read', label: 'Read', checked: false }, { id: 'touch', label: 'Touch', checked: true }] }))
+  assert.match(choice, /tabindex="0"[^>]*>(<[^>]*>)*Touch|aria-checked="true"[^>]*tabindex="0"/)
+  assert.equal(menuStartIndex([{ checked: false }, { checked: true }]), 1)
+  assert.equal(menuStartIndex([{ disabled: true, checked: false }, { checked: true }, { checked: true }]), 1)
+  assert.equal(menuStartIndex([{ disabled: true, checked: false }, { checked: false }, { checked: true, disabled: true }]), 1)
+  assert.equal(menuStartIndex([{}, { checked: true }]), 0, 'action menu with one checked toggle starts on the first item')
+  assert.match(readFileSync('src/renderer/src/ui/ui.css', 'utf8'), /\.ui-menu-item\[aria-checked='true'\]::before\s*\{[^}]*content:/)
   assert.match(html(h(Menu, { label: 'More', trigger: 'x', entries: [] })), /aria-haspopup="menu"/)
   const t = html(h(Toolbar, { label: 'Edit', items: [{ id: 'a', label: 'Cut', shortcut: 'X', pressed: true }, { id: 'b', label: 'Copy' }] }))
   assert.match(t, /role="toolbar"/)

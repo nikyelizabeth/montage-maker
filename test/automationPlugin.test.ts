@@ -76,12 +76,15 @@ test('save and reopen: a lane whose plugin is missing is kept unchanged, not app
   assert.ok(again.automation!.some((x) => x.id === 'p1'), 'lane kept after its slot was removed')
   const gone = pluginLaneState(again, again.automation!.find((x) => x.id === 'p1')!, [STUB])
   assert.deepEqual([gone.applied, gone.notice], [false, PLUGIN_LANE_NOTICE.slotGone])
-  // the notice is shown in the lane itself
-  const { AutomationLane } = await import('../src/renderer/src/components/music/AutomationLane')
+  // the lane is drawn unapplied; the notice is a note in the (sticky) lane header with the full text as name + tooltip
+  const { AutomationLane, AutomationLaneNotice } = await import('../src/renderer/src/components/music/AutomationLane')
   const markup = html(h(AutomationLane, { curve: lane, trackName: 'Bass', sr: 48000, pps: 100, width: 400, height: 40, tempo: null, onSeek: () => {}, notice: missing.notice }))
-  assert.match(markup, /data-testid="arr-automation-notice"/)
-  assert.ok(markup.includes('Missing plugin: Mirage Stub Gain. The lane is kept but not played'), markup.slice(0, 300))
   assert.match(markup, /data-applied="false"/)
+  const note = html(h(AutomationLaneNotice, { notice: missing.notice! }))
+  assert.match(note, /data-testid="arr-automation-notice"/)
+  assert.match(note, /role="note"/)
+  assert.match(note, /Not played/)
+  assert.ok(note.includes('aria-label="Missing plugin: Mirage Stub Gain. The lane is kept but not played'), note)
   // a volume lane is never affected
   assert.equal(pluginLaneState(again, { id: 'v', prop: 'volume', target: 't1', anchor: 'absolute', points: [] }).applied, true)
 })
