@@ -1,38 +1,46 @@
-﻿## STATE (updated 2026-11-12T23:59 by claude-opus)
-Last commit: (this commit) 1.6.11 control: UIREVIEW-DAW-E8b-2 PASS (Claude)
-Done: cp1-5
-Next action: none; task done. The manager writes SIGNOFF and decides when to queue queue-hold/3575c1c.
+﻿## STATE (updated 2026-11-12 by Claude)
+Last commit: (this commit) 1.6.11 control: DAW-G1 cp3 device setup model + storage
+Done: cp1 (protocol.ts, 6/6); cp2 pure mapper mapping.ts (7/7); cp3 pure device setup src/shared/controlSurface/devices.ts (main + extenders max 4, port/duplicate refusal, MIDI-learn conflict both directions, whole-validate per-profile storage), test/controlSurfaceDevices.test.ts 4/4, typecheck clean. NOT yet done: main-process pump (like src/main/midiControlIpc.ts) that reads each surface input, runs protocol parse -> SurfaceMapper -> E8b dispatch, sends feedback to the output; IPC get/set; settings UI dialog.
+Next action: write src/main/controlSurfaceIpc.ts (pump + 'controlSurface:get/set' modelled on midiControlIpc.ts, per-device SurfaceMapper with strip offset) and a settings dialog; then cp4 help page + report planning/reports/DAW-G1.md (Result partial unless wiring lands; unit-level only, no loopback).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-DAW-E8b-2
+Status: ready
+Model: sonnet
+Id: DAW-G1
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: FIX-DAW-E8b-learn-dialog-review
-Owns: planning/reports/UIREVIEW-DAW-E8b-2.md, planning/app/checks/uireview-daw-e8b.mjs (reviewer evidence only), planning/queue-hold (one follow-up file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: DAW-E8b
+Owns: src/main (control surface), src/shared, renderer settings UI, test/, docs/help
+Must-not-touch: native/third_party
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT), second and LAST review round for the Controller mapping dialog (Music Studio > Mixer > Tools > "Controller mappingâ€¦", and Ctrl K "Controller mappingâ€¦"). You did NOT build the fix; review it strictly and independently. No board exists for this dialog: judge against the shared Dialog/Button/Notice/Popover components, docs/spec/ux-guidelines.md, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md, CURRENT-RULES (all-themes gate, help-text rule, registry rule) and the first review planning/reports/UIREVIEW-DAW-E8b.md (findings #1-#11).
-
-Evidence: run after `npm run build`: `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-daw-e8b.mjs` (shoots all 7 themes at 1366x768 + Tools panel, armed state and Clear-all confirm; prints opener size, rowCols/colsAligned, status colours, focus after Learn/Cancel, live region text, confirm/cancel result, help popover text, Escape, Ctrl K). Builder report: planning/reports/FIX-DAW-E8b-learn-dialog-review.md.
+## Goal
+G-1 in planning/roadmap/ADDENDUM-DAW-GAPS-2026-11-07.txt: Mackie Control (MCU) and HUI protocol support on top of DAW-E8 MIDI learn.
 
 ## Checkpoints
-1. Run the check, Read EVERY shot yourself (7 themes, tools, armed, clear-confirm). Do not rely on the builder's report.
-2. Verify each first-round finding (#1 opener height, #2 columns, #3 status hierarchy, #4 headings, #5 armed highlight + focus + live region, #6 Clear all confirm, #7 Done primary, #8 help "?", #9 stable width, #11 Ctrl K). Done when: each has a fixed / not fixed line with evidence.
-3. Usability table (duplicate controls, priority tier, labels, registry access, keyboard/focus, 1366x768 fit, honest UI) and a11y check (no critical axe violation if runnable).
-4. Write planning/reports/UIREVIEW-DAW-E8b-2.md: verdict PASS or FAIL, difference table element | expectation | app | difference | severity.
-5. Review-loop cap (manager 2026-11-10): this is the final review. Remaining high/medium items go to ONE file in planning/queue-hold/ (NOT planning/queue), named `3575c1c-HOLD-DAW-E8b-polish.md`. Then set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Protocol layer (own implementation): parse/emit MCU and HUI messages (faders incl. touch, V-pots, buttons, LEDs, transport, jog, banks of 8, meters/scribble strips where supported). Done when: unit tests with recorded message fixtures round-trip.
+2. Mapping to Mirage: track volume/pan/mute/solo/arm/select, sends, transport, bank/channel shift, follows track order and selection; feedback (motor faders, LEDs) kept in sync with UI and automation. Done when: tests drive a virtual device and assert model + feedback.
+3. Device setup UI: choose protocol + MIDI in/out per device, multiple devices (extenders), conflict with MIDI-learn mappings refused with a message; settings per profile. Done when: settings tests pass.
+4. Help page + harness check with a virtual MIDI loopback if available (else unit-level only, labelled). Report planning/reports/DAW-G1.md, Status: done.
 
-## Manager decisions (already made)
-- Record stays NOT learnable (3575c); existing Record bindings stay visible + removable under "Not available yet".
-- Clear all uses a confirm dialog (Cancel autofocused), not undo.
-- The command `music.controllerMapping` is registered by the Mixer (editor window); while the Mixer panel is hidden the command has no handler (Ctrl K shows it, Enter does nothing). Builder decision recorded in the fix report; judge it, but do not reopen the registry design in this round.
-- No change to mapping storage, IPC or dispatch.
+
+## Runner 2026-11-12T17:04:03: held Ã¢â‚¬â€ agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+## Manager 2026-11-12 17:15 PT
+Depends satisfied once DAW-E8b is done (queued just before this). Checkpoint 1 (pure MCU/HUI protocol layer) has no E8 dependency: do it first regardless.
+
+
+## Runner 2026-11-12T18:09:17: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+## Manager 2026-11-12 18:33 PT (2nd re-queue)
+Continue from STATE. Write 'Result: partial' (never 'waiting') unless a dependency is truly missing from develop; for G1 do checkpoint 1 (MCU/HUI protocol layer, no E8 dependency) now.
+
+
+## Runner 2026-11-12T18:37:22: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+## Manager 23:08
+Re-queued: DAW-E8b is done (report Result above). Run G1 now.
