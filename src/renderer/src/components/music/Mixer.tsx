@@ -23,6 +23,7 @@ import { resetStripClip, useStripLevel } from '../../store/trackMeters'
 import { RecordInputs } from './RecordInputs'
 import { MidiLearnDialog } from './MidiLearnDialog'
 import { TunerPanel } from './TunerPanel'
+import { MonitorPanel } from './MonitorPanel'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -849,6 +850,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
           <div className="mixer-tools-body">
             <RecordInputs />
+            <MonitorPanel />
             <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
             <MetronomePanel />
             <TunerPanel />

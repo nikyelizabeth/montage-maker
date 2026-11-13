@@ -1,0 +1,37 @@
+# Monitoring, headphone mixes and talkback
+
+**Monitoring** lives in the Music Studio **Mixer**, under **Tools: recorder, metronome, tuner**, next to the recorder. It only changes what you hear while you work: nothing here enters the tracks, the mix or an export.
+
+![Actual Monitoring panel in the Mixer Tools area](images/monitoring-panel.png)
+
+## Speakers
+
+- **Main / Alt** chooses the speaker set; **trim** matches their loudness.
+- **Dim** lowers the speakers (by 20 dB) without losing your level. **Mono check** plays the speakers in mono. **Mute speakers** silences them; headphone mixes keep playing.
+- Ctrl K: **Speakers dim on/off**, **Mono check on/off**, **Mute speakers on/off**.
+
+## Feedback guard
+
+**Mute on feedback** is on by default. When a monitored microphone keeps getting louder together with the speakers, the speakers are muted and a message appears. Lower the level or use headphones, then choose **Resume speakers**. When input and output are the same device, a warning appears before you monitor.
+
+## Cue (headphone) mixes
+
+Up to four cue mixes, each on its own output pair.
+
+1. Choose a **Cue mix** (1-4), then an **Output** pair (for example *Out 3/4*). A cue with **No output** stays silent.
+2. Set each input's level into the cue (**Off** = not sent). **Pre** sends it before that input's monitor fader.
+3. **Cue level** and **Mute cue** act on the whole cue.
+4. **Hearing limiter** (on by default) keeps the cue below the **Limiter ceiling** (-6 dB unless you change it).
+
+Inputs appear here once the recorder has its inputs set up; see [Record audio](recording.md).
+
+## Talkback
+
+1. Pick the **Talkback mic** input and tick the cues it should reach (**To cue 1**...).
+2. Hold **Talk** (mouse, Space or Enter) to speak; with **Latch** on, one press turns it on and the next turns it off.
+3. **Dim speakers while talking** lowers the speakers while you talk.
+4. Ctrl K: **Talkback on/off**.
+
+## Limits
+
+Settings belong to this window and are not saved in the project. Hardware (direct) monitoring on your interface is outside the app and is not affected by mute, solo or the feedback guard. The output pair list offers the first 16 outputs; a pair the device lacks is refused by the engine.

@@ -95,6 +95,21 @@ test('clearFeedback sends a pure feedback request; the bridge forwards AFL/PFL s
   resetMonitorBridge()
 })
 
+test('cue sends: a send patch adds/updates one source, goes out as monitorSend (post by default, -60 dB = silent)', async () => {
+  assert.equal(cleanMonitorPatch({ cue: { index: 0, send: { source: 40 } } }), null)
+  const f = fake(22)
+  const c = new MonitorControl(f.svc)
+  await c.update({})
+  const base = f.sent.length
+  await c.update(cleanMonitorPatch({ cue: { index: 1, send: { source: 2, levelDb: 0 } } })!)
+  assert.deepEqual(f.sent.at(-1), { type: 'monitorSend', cue: 1, source: 2, level: 1, post: true, mute: false })
+  await c.update(cleanMonitorPatch({ cue: { index: 1, send: { source: 2, pre: true, levelDb: -80 } } })!)
+  assert.deepEqual(f.sent.at(-1), { type: 'monitorSend', cue: 1, source: 2, level: 0, post: false, mute: false })
+  assert.equal(f.sent.length, base + 2)
+  assert.equal(c.state.cues[1]!.sends.length, 1)
+  for (const r of monitorRequests(c.state)) assert.equal(validateMonitorRequest({ ...r, id: 0 } as Record<string, unknown>), null)
+})
+
 test('parseMonitorStatus keeps numbers, flags and bounded warnings only', () => {
   assert.equal(parseMonitorStatus({ ok: false }), null)
   const v = parseMonitorStatus({ ok: true, active: true, feedback: true, latency: { totalMs: 4 }, warnings: ['a', 3, 'x'.repeat(400)] })

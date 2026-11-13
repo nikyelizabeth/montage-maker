@@ -3,6 +3,12 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-13 Music — Monitoring panel (speakers, cue mixes, talkback) in the mixer Tools area (MX2i cp3b)
+- Task: MX2i-monitoring-solo-feedback-ui · Lane A · Agent: claude-opus
+- What: no board shows monitoring (MixerV2 has none). New `MonitorPanel` sits in the existing mixer "Tools" disclosure next to the recorder (Advanced tier): Speakers box (Main/Alt, trim, Dim, Mono check, Mute speakers, Mute on feedback), Cue mix box (1-4 segmented, Output pair, level, mute, Hearing limiter + ceiling, per-input sends with Pre), Talkback box (mic, hold-to-talk button, Latch, auto-dim, target cues). Only shared ui components (SegmentedControl, Select, Slider, Switch, Checkbox, Button) and tokens. Ctrl K: Speakers dim / Mono check / Mute speakers / Talkback (no default keys, avoiding new key conflicts).
+- Why: monitoring is used while recording, the recorder already lives in Tools; a separate top-level control-room panel would be a new navigation surface (approval tier). Cue tabs use 1-4 with a visible "Cue mix" label because "Cue 1..Cue 4" clipped at the 389 px dock width (1366x768).
+- Tier: Flexible (placement/grouping).
+
 ## 2026-11-12 Music — unapplied automation lane note, menu check mark, lane colour (FIX-DAW-E7d-review)
 - Task: FIX-DAW-E7d-review · Lane A · Agent: claude-opus
 - Change: an unapplied lane (plugin missing / slot gone) shows "⚠ Not played" in its sticky lane header (role=note; the full notice is the tooltip and accessible name) and draws its line grey + dashed; transient lane notes pin just right of the header. Lane header = indented sub-row with a track-colour edge; lane line in the track colour (MainV3). A strip in Off draws its lanes grey. Library `MenuList`: checkable items reserve a check column and the checked one shows ✓ + heavier label; a pure choice menu (every item checkable, exactly one checked) opens on the checked item, every other menu still opens on the first enabled item. Slot menu "Automate …" entries are checkable (checked once the lane exists).

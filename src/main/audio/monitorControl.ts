@@ -4,7 +4,7 @@
  * service restart. Requests go out only when the service runs with protocol >= 22, so a video-only project never starts it.
  * Electron-free. Monitoring never enters the track graph: nothing here touches setGraph/setTrack.
  */
-import { MONITOR_MAX_CUES, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from '../../shared/monitorProtocol'
+import { MONITOR_MAX_CUES, MONITOR_MAX_SOURCES, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from '../../shared/monitorProtocol'
 import { DEFAULT_MONITOR_SECTION, resolveMonitorOutput, type MonitorSection } from '../../shared/monitorSection'
 import type { AudioService } from '../audioService'
 
@@ -20,6 +20,16 @@ export interface CueState {
   /** Hearing-protection limiter. On by default (safest for headphones). */
   limiter: boolean
   ceilingDb: number
+  /** Monitor source (= recording input strip) sends into this cue; -60 dB or below = silent. */
+  sends: CueSend[]
+}
+
+export interface CueSend {
+  source: number
+  levelDb: number
+  mute: boolean
+  /** Pre-fader (the input's monitor fader is bypassed). Default post. */
+  pre: boolean
 }
 
 export interface TalkbackState {
@@ -45,11 +55,12 @@ export interface MonitorControlState {
 export interface MonitorPatch {
   section?: Partial<Omit<MonitorSection, 'trimDb'>> & { trimDb?: Partial<MonitorSection['trimDb']> }
   feedbackAutoMute?: boolean
-  cue?: { index: number } & Partial<CueState>
+  cue?: { index: number; send?: { source: number } & Partial<Omit<CueSend, 'source'>> } & Partial<Omit<CueState, 'sends'>>
   talkback?: Partial<TalkbackState>
 }
 
-export const DEFAULT_CUE: CueState = { outL: -1, outR: -1, levelDb: 0, mute: false, limiter: true, ceilingDb: -6 }
+export const SEND_OFF_DB = -60
+export const DEFAULT_CUE: CueState = { outL: -1, outR: -1, levelDb: 0, mute: false, limiter: true, ceilingDb: -6, sends: [] }
 export const DEFAULT_TALKBACK: TalkbackState = { input: -1, levelDb: 0, latch: false, autoDim: true, dimDb: -20, cues: [] }
 
 export function defaultMonitorState(): MonitorControlState {
@@ -57,7 +68,7 @@ export function defaultMonitorState(): MonitorControlState {
     section: { ...DEFAULT_MONITOR_SECTION, trimDb: { ...DEFAULT_MONITOR_SECTION.trimDb } },
     soloActive: false,
     feedbackAutoMute: true,
-    cues: Array.from({ length: MONITOR_MAX_CUES }, () => ({ ...DEFAULT_CUE })),
+    cues: Array.from({ length: MONITOR_MAX_CUES }, () => ({ ...DEFAULT_CUE, sends: [] })),
     talkback: { ...DEFAULT_TALKBACK, cues: [] },
     talkbackOn: false
   }
@@ -105,6 +116,16 @@ export function cleanMonitorPatch(raw: unknown): MonitorPatch | null {
     if (lv !== undefined) cue.levelDb = lv
     if (ce !== undefined) cue.ceilingDb = ce
     for (const k of ['mute', 'limiter'] as const) { const b = bool(c[k]); if (b !== undefined) cue[k] = b }
+    if (isObj(c['send'])) {
+      const sd = c['send']
+      const source = sd['source']
+      if (typeof source !== 'number' || !Number.isInteger(source) || source < 0 || source >= MONITOR_MAX_SOURCES) return null
+      const send: NonNullable<NonNullable<MonitorPatch['cue']>['send']> = { source }
+      const sl = db(sd['levelDb'], SEND_OFF_DB, 12)
+      if (sl !== undefined) send.levelDb = sl
+      for (const k of ['mute', 'pre'] as const) { const b = bool(sd[k]); if (b !== undefined) send[k] = b }
+      cue.send = send
+    }
     out.cue = cue
   }
   if (isObj(raw['talkback'])) {
@@ -124,15 +145,20 @@ export function cleanMonitorPatch(raw: unknown): MonitorPatch | null {
 
 /** Applies a cleaned patch to a state copy (pure). */
 export function applyMonitorPatch(s: MonitorControlState, p: MonitorPatch): MonitorControlState {
-  const next: MonitorControlState = { ...s, section: { ...s.section, trimDb: { ...s.section.trimDb } }, cues: s.cues.map((c) => ({ ...c })), talkback: { ...s.talkback, cues: [...s.talkback.cues] } }
+  const next: MonitorControlState = { ...s, section: { ...s.section, trimDb: { ...s.section.trimDb } }, cues: s.cues.map((c) => ({ ...c, sends: c.sends.map((x) => ({ ...x })) })), talkback: { ...s.talkback, cues: [...s.talkback.cues] } }
   if (p.section) {
     const { trimDb, ...rest } = p.section
     next.section = { ...next.section, ...rest, trimDb: { ...next.section.trimDb, ...(trimDb ?? {}) } }
   }
   if (p.feedbackAutoMute !== undefined) next.feedbackAutoMute = p.feedbackAutoMute
   if (p.cue) {
-    const { index, ...rest } = p.cue
-    next.cues[index] = { ...next.cues[index]!, ...rest }
+    const { index, send, ...rest } = p.cue
+    const cue = { ...next.cues[index]!, ...rest }
+    if (send) {
+      const old = cue.sends.find((x) => x.source === send.source) ?? { source: send.source, levelDb: SEND_OFF_DB, mute: false, pre: false }
+      cue.sends = [...cue.sends.filter((x) => x.source !== send.source), { ...old, ...send }].sort((a, b) => a.source - b.source)
+    }
+    next.cues[index] = cue
   }
   if (p.talkback) next.talkback = { ...next.talkback, ...p.talkback }
   return next
@@ -144,13 +170,14 @@ export function monitorRequests(s: MonitorControlState): Req[] {
   const reqs: Req[] = [{ type: 'monitorSection', gain: out.gain, mono: out.mono, autoMute: s.feedbackAutoMute }]
   s.cues.forEach((c, cue) => {
     reqs.push({ type: 'monitorCue', cue, outL: c.outL, outR: c.outR, level: gain(c.levelDb), mute: c.mute, limiter: c.limiter, ceilingDb: c.ceilingDb })
+    for (const sd of c.sends) reqs.push({ type: 'monitorSend', cue, source: sd.source, level: sd.levelDb <= SEND_OFF_DB ? 0 : gain(sd.levelDb), post: !sd.pre, mute: sd.mute })
   })
   const t = s.talkback
   reqs.push({ type: 'monitorTalkback', action: 'config', input: t.input, level: gain(t.levelDb), latch: t.latch, autoDim: t.autoDim, dimDb: t.dimDb, cues: [...t.cues] })
   return reqs
 }
 
-const keyOf = (r: Req): string => (r.type === 'monitorCue' ? `cue${r.cue}` : r.type)
+const keyOf = (r: Req): string => (r.type === 'monitorCue' ? `cue${r.cue}` : r.type === 'monitorSend' ? `send${r.cue}:${r.source}` : r.type)
 
 export interface MonitorStatusView {
   active: boolean

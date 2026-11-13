@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 245
+- commands: 249
 - menuEntries: 180
 - withShortcut: 96
 - localShortcuts: 93
-- commandSearchOnly: 67
+- commandSearchOnly: 71
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -186,6 +186,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Set loop end at playhead | music.loopOut | Ctrl K only |  | music | unlocked, studio:music+combined, audio-engine | music | S | Music transport › More |
 | Metronome on/off | music.metronomeToggle | Ctrl K only | `C` | music | unlocked, studio:music+combined | music | P | Mixer › Tools › Metronome |
 | Tuner on/off | music.tunerToggle | Ctrl K only | `Ctrl+Alt+U` | music | unlocked, studio:music+combined | music | S | Mixer › Tools › Tuner |
+| Speakers dim on/off | music.monitorDim | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Mono check on/off | music.monitorMono | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Mute speakers on/off | music.monitorMute | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Talkback on/off | music.talkback | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Play / pause | preview.playPause | Edit > Playback > Play / pause | `Space` (local) | global | unlocked, workspace:montage | video | P | Video transport |
 | Previous frame | preview.stepBack | Edit > Playback > Previous frame | `,` (local) | global | unlocked, workspace:montage | video | S | Video transport |
 | Next frame | preview.stepForward | Edit > Playback > Next frame | `.` (local) | global | unlocked, workspace:montage | video | S | Video transport |
@@ -325,7 +329,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 67 of 245 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 71 of 249 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -360,6 +364,10 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.loopOut (Set loop end at playhead)
   - music.metronomeToggle (Metronome on/off)
   - music.tunerToggle (Tuner on/off)
+  - music.monitorDim (Speakers dim on/off)
+  - music.monitorMono (Mono check on/off)
+  - music.monitorMute (Mute speakers on/off)
+  - music.talkback (Talkback on/off)
   - music.clipSlip (Clip source offset…)
   - music.showKeyboard (Show keyboard)
   - music.toggleComputerKeys (Toggle computer keys)
