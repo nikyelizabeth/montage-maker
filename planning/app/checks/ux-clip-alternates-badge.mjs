@@ -49,7 +49,7 @@ try {
   await new Promise((r) => (ws.onopen = r))
   const send = (method, params = {}) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })) })
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-  await send('Page.bringToFront')
+  if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
   const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 })
   const sel = await app.ev(`const sc = document.querySelector('.tl-scroll'); if (!sc) return null; const r = sc.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }`)
   rec('timeline canvas present', !!sel, sel)

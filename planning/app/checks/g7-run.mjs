@@ -47,7 +47,7 @@ async function on(t, body, ms = 20000, shotTo = null) {
           mkdirSync(path.dirname(shotTo), { recursive: true })
           await send('Page.enable')
           await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-          await send('Page.bringToFront')
+          if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
           await wait(500)
           const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
           writeFileSync(shotTo, Buffer.from(s.result.data, 'base64'))

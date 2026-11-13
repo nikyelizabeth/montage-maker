@@ -52,7 +52,7 @@ async function shot(name) {
   mkdirSync(shots, { recursive: true })
   const file = path.join(shots, `u4b-${name}.png`)
   await cdp(async (send) => {
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     await wait(250)
     const s = await send('Page.captureScreenshot', { format: 'png' })
     writeFileSync(file, Buffer.from(s.result.data, 'base64'))

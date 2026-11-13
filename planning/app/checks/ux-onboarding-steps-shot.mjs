@@ -53,7 +53,7 @@ const ev = (body) => cdp(async (send) => {
 const shot = async (name) => {
   const f = path.join(dir, name)
   await cdp(async (send) => {
-    await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Page.bringToFront'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await send('Runtime.evaluate', { expression: 'document.activeElement && document.activeElement.blur && document.activeElement.blur()' }); await wait(500)
+    await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront'); await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 }); await send('Runtime.evaluate', { expression: 'document.activeElement && document.activeElement.blur && document.activeElement.blur()' }); await wait(500)
     const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
     writeFileSync(f, Buffer.from(s.result.data, 'base64'))
   })

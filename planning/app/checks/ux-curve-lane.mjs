@@ -32,7 +32,7 @@ try {
     await new Promise((r) => (ws.onopen = r))
     const send = (method, params = {}) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })) })
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     return send
   }
   let send = await connect()

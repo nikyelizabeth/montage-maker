@@ -10,14 +10,64 @@ export function testHooksOn(env: Record<string, string | undefined>, isPackaged:
 export type TestWindowMode = 'background' | 'foreground' | 'hidden'
 
 /**
- * MM_TEST_WINDOW_MODE: background (default under test hooks) | foreground | hidden.
+ * MM_TEST_WINDOW_MODE: desktop (default under test hooks; alias desktop2) | background | foreground | hidden.
+ * `desktop` behaves exactly like `background` (no activation, showInactive) and additionally moves each test window to another
+ * Windows virtual desktop (`testDesktopPlacement`); with fewer than 2 desktops it simply stays `background`.
  * Packaged builds and runs without MM_TEST_HOOKS never honour it.
  */
 export function testWindowMode(env: Record<string, string | undefined>, isPackaged: boolean): TestWindowMode | null {
   if (!testHooksOn(env, isPackaged)) return null
-  const raw = (env['MM_TEST_WINDOW_MODE'] ?? 'background').trim().toLowerCase()
+  const raw = rawTestWindowMode(env)
   if (raw === 'foreground' || raw === 'hidden' || raw === 'background') return raw
   return 'background'
+}
+
+function rawTestWindowMode(env: Record<string, string | undefined>): string {
+  const raw = (env['MM_TEST_WINDOW_MODE'] ?? '').trim().toLowerCase()
+  return raw === '' || raw === 'desktop2' ? 'desktop' : raw
+}
+
+/** True when test windows should be moved to another virtual desktop (MM_TEST_WINDOW_MODE unset, `desktop` or `desktop2`). */
+export function testDesktopPlacement(env: Record<string, string | undefined>, isPackaged: boolean): boolean {
+  return testHooksOn(env, isPackaged) && rawTestWindowMode(env) === 'desktop'
+}
+
+/** Which agent lane launched the app: MM_LANE=A|B wins, else the worktree folder name; anything else (release, QA, lane C) is `other`. */
+export type TestLane = 'A' | 'B' | 'other'
+
+export function testLane(env: Record<string, string | undefined>, appPath: string): TestLane {
+  const l = (env['MM_LANE'] ?? '').trim().toUpperCase()
+  if (l === 'A' || l === 'B') return l
+  const parts = appPath.replace(/\\/g, '/').toLowerCase().split('/')
+  if (parts.includes('montage-maker-dev')) return 'A'
+  if (parts.includes('montage-maker-laneb')) return 'B'
+  return 'other'
+}
+
+/**
+ * Picks the virtual desktop (0-based index into VirtualDesktopIDs) for test windows, or null = stay in background mode.
+ * Owner mapping 2026-11-12: lane A -> Desktop 2, lane B -> Desktop 3, other -> Desktop 4; MM_TEST_DESKTOP=<n> (1-based) overrides.
+ * Never the desktop the owner is on: a current/missing choice moves to the next existing one of Desktops 2-4, else null.
+ */
+export function pickTestDesktop(opts: { count: number; current: number | null; lane: TestLane; override?: string | undefined }): number | null {
+  if (opts.count < 2) return null
+  const n = Number(opts.override)
+  const preferred = Number.isInteger(n) && n >= 1 && n <= 16 ? n : opts.lane === 'A' ? 2 : opts.lane === 'B' ? 3 : 4
+  const pool = [2, 3, 4]
+  const start = pool.indexOf(preferred)
+  const order = [preferred, ...(start >= 0 ? [...pool.slice(start + 1), ...pool.slice(0, start)] : pool)]
+  for (const d of order) {
+    const i = d - 1
+    if (i < opts.count && i !== opts.current) return i
+  }
+  return null
+}
+
+/** Splits the REG_BINARY VirtualDesktopIDs value into 16-byte GUID records (lower-case hex, registry byte order). */
+export function splitDesktopIds(bytes: Uint8Array): string[] {
+  const out: string[] = []
+  for (let o = 0; o + 16 <= bytes.length; o += 16) out.push(Array.from(bytes.subarray(o, o + 16), (b) => b.toString(16).padStart(2, '0')).join(''))
+  return out
 }
 
 /**

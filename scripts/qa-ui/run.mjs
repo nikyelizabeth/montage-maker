@@ -58,17 +58,19 @@ export function guardOsLevelInput(checksRoot = 'planning/app/checks') {
 
 /** Count lines in MM_TEST_FOCUS_LOG (suppress:* = prevented steals; steal:* = foreground activations; reveal:* = showInactive). */
 export function countFocusLog(file) {
-  if (!file || !existsSync(file)) return { total: 0, suppress: 0, steal: 0, reveal: 0 }
+  if (!file || !existsSync(file)) return { total: 0, suppress: 0, steal: 0, reveal: 0, moved: 0 }
   const lines = readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean)
   let suppress = 0
   let steal = 0
   let reveal = 0
+  let moved = 0
   for (const line of lines) {
     if (line.includes('\tsuppress:')) suppress++
     else if (line.includes('\tsteal:')) steal++
     else if (line.includes('\treveal:')) reveal++
+    else if (line.includes('\tdesktop:moved:')) moved++
   }
-  return { total: lines.length, suppress, steal, reveal }
+  return { total: lines.length, suppress, steal, reveal, moved }
 }
 
 const ROOT = 'src/renderer/src'
@@ -151,7 +153,8 @@ export function runHarness(args, { timeoutMs, heartbeatMs = 60000, shotsDir = 'p
   return new Promise((resolve) => {
     // Default test windows to background (showInactive) so qa:ui does not steal the owner's focus/keyboard.
     const harnessEnv = { ...env }
-    if (!harnessEnv.MM_TEST_WINDOW_MODE) harnessEnv.MM_TEST_WINDOW_MODE = 'background'
+    // desktop = background + moved to another virtual desktop when one exists (docs/TESTING-WINDOWS.md).
+    if (!harnessEnv.MM_TEST_WINDOW_MODE) harnessEnv.MM_TEST_WINDOW_MODE = 'desktop'
     if (!harnessEnv.MM_TEST_FOCUS_LOG) {
       const dir = mkdtempSync(path.join(tmpdir(), 'mm-qa-focus-'))
       harnessEnv.MM_TEST_FOCUS_LOG = path.join(dir, 'focus.log')
@@ -316,7 +319,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     for (const h of osHits) console.error(' ', h)
     process.exit(1)
   }
-  if (!process.env.MM_TEST_WINDOW_MODE) process.env.MM_TEST_WINDOW_MODE = 'background'
+  if (!process.env.MM_TEST_WINDOW_MODE) process.env.MM_TEST_WINDOW_MODE = 'desktop'
   if (!process.env.MM_TEST_FOCUS_LOG) {
     const dir = mkdtempSync(path.join(tmpdir(), 'mm-qa-focus-'))
     process.env.MM_TEST_FOCUS_LOG = path.join(dir, 'focus.log')
@@ -349,11 +352,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     meta: {
       Mode: mode,
       'Test window mode': windowMode,
-      'Focus log': `${focus.total} events (suppress ${focus.suppress}, steal ${focus.steal}, reveal ${focus.reveal})`
+      'Focus log': `${focus.total} events (suppress ${focus.suppress}, steal ${focus.steal}, reveal ${focus.reveal}, moved to desktop ${focus.moved})`
     }
   }))
   for (const r of results.filter((x) => x.status !== 'pass')) console.log(`${r.status.toUpperCase().padEnd(8)} [${r.severity}] ${r.stage}: ${r.id} ${r.detail}`)
   console.log(`qa:ui: ${s.ok ? 'PASS' : 'FAIL'} (pass ${s.passed}, fail ${s.failed}, untested ${s.untested}, blocking ${s.blockers.length}) -> ${file}`)
-  console.log(`qa:ui: MM_TEST_WINDOW_MODE=${windowMode}; focus log ${focus.total} (suppress ${focus.suppress}, steal ${focus.steal}, reveal ${focus.reveal}) -> ${focusLog}`)
+  console.log(`qa:ui: MM_TEST_WINDOW_MODE=${windowMode}; focus log ${focus.total} (suppress ${focus.suppress}, steal ${focus.steal}, reveal ${focus.reveal}, moved to desktop ${focus.moved}) -> ${focusLog}`)
   process.exit(s.ok ? 0 : 1)
 }

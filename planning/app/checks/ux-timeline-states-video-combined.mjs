@@ -25,7 +25,7 @@ try {
   await new Promise((r) => (ws.onopen = r))
   const send = (method, params = {}) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })) })
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-  await send('Page.bringToFront')
+  if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
   const mouse = (type, x, y, extra = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, ...extra })
   const shot = async (name) => { await wait(350); const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true }); mkdirSync(shotsDir, { recursive: true }); writeFileSync(path.join(shotsDir, `ux-tl-vc-${name}.png`), Buffer.from(s.result.data, 'base64')) }
   const rect = (sel) => app.ev(`const e = document.querySelector('${sel}'); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }`)

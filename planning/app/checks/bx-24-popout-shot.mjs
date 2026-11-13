@@ -14,7 +14,7 @@ if (!document.querySelector('.modal-backdrop')) { await window.api.browser.do('t
 const acc = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'I understand'); acc?.click(); await wait(900)
 const m = document.querySelector('.modal'); const b = m?.getBoundingClientRect()
 return { accepted: !!acc, modal: b && [b.x, b.y, b.width, b.height], vp: [innerWidth, innerHeight], scrolls: m && m.scrollHeight > m.clientHeight }`)
-await send('Page.bringToFront')
+if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
 await new Promise((r) => setTimeout(r, 300))
 const s = await send('Page.captureScreenshot', { format: 'png' })
 writeFileSync('planning/app/shots/bx-24-popout-dialog-fit.png', Buffer.from(s.result.data, 'base64'))

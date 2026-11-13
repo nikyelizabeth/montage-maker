@@ -103,7 +103,8 @@ export async function startFamily(opts = {}) {
     try {
       mkdirSync(path.dirname(file), { recursive: true })
       await c.send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await c.send('Page.bringToFront')
+      // Page.bringToFront can activate the OS window (and switch the owner's virtual desktop): foreground mode only.
+      if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await c.send('Page.bringToFront')
       await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       await wait(500)
       const s = await c.send('Page.captureScreenshot', { format: 'png', fromSurface: true })

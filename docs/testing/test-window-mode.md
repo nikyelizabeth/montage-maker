@@ -2,6 +2,8 @@
 
 UI harness runs must not steal the owner's keyboard or screen focus. Unpackaged test launches honour `MM_TEST_WINDOW_MODE` only when `MM_TEST_HOOKS=1` and `MONTAGE_USER_DATA` are set (`src/shared/testHooks.ts`). Packaged builds and normal `start-dev` runs ignore it entirely.
 
+> **Since 2026-11-12 the default is `desktop`** (background + moved to another virtual desktop, per lane) and agents never set `foreground` by hand: see `docs/TESTING-WINDOWS.md`, which wins where this page differs.
+
 ## Modes
 
 | Value | Behaviour |

@@ -65,7 +65,8 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -800,12 +801,43 @@ function installTestWindowBehaviour(): void {
   const origMoveTop = proto.moveTop
   const origFlashFrame = proto.flashFrame
   const origSetAlwaysOnTop = proto.setAlwaysOnTop
+  const origMaximize = proto.maximize
+  // TEST-windows-background-and-desktop2: background windows also go to another virtual desktop (lane A=2, B=3, other=4).
+  const toDesktop = mode === 'background' && testDesktopPlacement(process.env, app.isPackaged)
+  const moved = new WeakSet<BrowserWindow>()
+  let hinted = false
+  const moveAway = (w: BrowserWindow): void => {
+    if (!toDesktop || moved.has(w) || w.isDestroyed()) return
+    const state = desktopState()
+    const target = state ? pickTestDesktop({ count: state.ids.length, current: state.current, lane: testLane(process.env, app.getAppPath()), override: process.env['MM_TEST_DESKTOP'] }) : null
+    if (target === null || !state) {
+      logTestFocus('desktop:fallback-background')
+      if (!hinted) console.log('[test-window] one virtual desktop only (or unavailable): background mode; create a second desktop with Win+Ctrl+D')
+      hinted = true
+      return
+    }
+    const hr = moveToDesktop(w.getNativeWindowHandle(), state.ids[target]!)
+    if (hr === 0) moved.add(w)
+    logTestFocus(hr === 0 ? `desktop:moved:${target + 1}` : `desktop:move-failed:${hr >>> 0}`)
+  }
+  // A window only joins a virtual desktop once shown: reveal it transparent, move it, then make it opaque (no flash on the owner's desktop).
+  const revealInactive = (w: BrowserWindow): void => {
+    if (!toDesktop || moved.has(w)) {
+      origShowInactive.call(w)
+      return
+    }
+    const opacity = w.getOpacity()
+    w.setOpacity(0)
+    origShowInactive.call(w)
+    moveAway(w)
+    w.setOpacity(opacity)
+  }
 
   proto.show = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['show']>) {
     logTestFocus(quiet ? 'suppress:show' : 'steal:show')
     if (mode === 'hidden') return
     if (mode === 'background') {
-      origShowInactive.call(this)
+      revealInactive(this)
       return
     }
     return origShow.apply(this, args)
@@ -813,7 +845,15 @@ function installTestWindowBehaviour(): void {
   proto.showInactive = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['showInactive']>) {
     if (mode === 'hidden') return
     if (quiet) logTestFocus('reveal:showInactive')
+    if (mode === 'background') return revealInactive(this)
     return origShowInactive.apply(this, args)
+  }
+  // maximize() shows AND activates the window: in quiet modes fill the work area of its display and reveal inactive instead.
+  proto.maximize = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['maximize']>) {
+    if (!quiet) return origMaximize.apply(this, args)
+    logTestFocus('suppress:maximize')
+    this.setBounds(screen.getDisplayMatching(this.getBounds()).workArea, false)
+    if (mode === 'background' && !this.isVisible()) this.showInactive()
   }
   proto.focus = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['focus']>) {
     logTestFocus(quiet ? 'suppress:focus' : 'steal:focus')
@@ -846,7 +886,8 @@ function installTestWindowBehaviour(): void {
       /* older Electron: ignore */
     }
     if (!quiet || created.isDestroyed()) return
-    created.setFocusable(false)
+    // Manager 2026-11-12 20:44: NO setFocusable(false) here. On Windows it implies skipTaskbar (WS_EX_TOOLWINDOW), and tool windows
+    // show on EVERY virtual desktop (owner saw test windows on all desktops). Focus is already blocked by the patched show/focus/moveTop.
     created.setSkipTaskbar(false)
     const place = (): void => {
       if (created.isDestroyed()) return
@@ -861,6 +902,8 @@ function installTestWindowBehaviour(): void {
     }
     created.once('ready-to-show', place)
     place()
+    // Constructed with show: true (pop-outs, monitors): already on screen, so move it now; hidden ones move at their reveal.
+    if (created.isVisible()) moveAway(created)
     // A picker hand-off window reveals itself once its first screen is drawn (createWindow); never earlier, also under test hooks.
     if (mode === 'background' && !created.isVisible() && !handoffRevealPending) {
       created.once('ready-to-show', () => {
@@ -912,6 +955,8 @@ function createWindow(): void {
       ? null
       : createSplashWindow(splashHtml(BRAND_NAME, bg, splashOpts), bg)
   const quietStart = winMode === 'background' || winMode === 'hidden'
+  // Quiet test modes never start fullscreen (first-run fullscreen would cover the owner's screen and activate).
+  if (quietStart) plan.fullscreen = false
   // Under any test window mode, start hidden then reveal through show()/showInactive so the focus log counts activations.
   const deferredShow = !!winMode
   const place =

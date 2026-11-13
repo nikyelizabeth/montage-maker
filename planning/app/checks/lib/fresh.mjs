@@ -45,6 +45,8 @@ function electronExe() {
 
 export async function startFresh(opts = {}) {
   const port = opts.port ?? 9371
+  // Page.bringToFront can activate the OS window (and switch the owner to the test desktop): only in foreground mode.
+  const foreground = (opts.env?.MM_TEST_WINDOW_MODE ?? process.env.MM_TEST_WINDOW_MODE) === 'foreground'
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
   const root = path.join(tmpdir(), 'mm-h1')
   const data = opts.data ?? path.join(root, `fresh-${stamp}`)
@@ -143,7 +145,7 @@ export async function startFresh(opts = {}) {
     try {
       mkdirSync(path.dirname(file), { recursive: true })
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await send('Page.bringToFront')
+      if (foreground) await send('Page.bringToFront')
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       await wait(500)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
@@ -161,7 +163,7 @@ export async function startFresh(opts = {}) {
       mkdirSync(path.dirname(file), { recursive: true })
       await send('Page.enable')
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await send('Page.bringToFront')
+      if (foreground) await send('Page.bringToFront')
       // The real OS cursor may rest over the window (hover): park a synthetic pointer outside the content first.
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       // A run with MM_TEST_WINDOW_SIZE + MM_TEST_DPR pins the viewport for the shot: at a fractional scale the OS window frame rounds the content size

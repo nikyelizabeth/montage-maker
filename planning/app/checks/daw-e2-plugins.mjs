@@ -74,7 +74,7 @@ const realTabWalk = async (app, steps) => {
     const ring = a.matches(':focus-visible') && ((cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== 'none');
     return name + (ring ? ' [ring]' : ' [no ring]') })()`
   try {
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await send('Runtime.evaluate', { expression: `document.querySelector('[data-testid="plugin-search"]').focus()` })
     const out = []
