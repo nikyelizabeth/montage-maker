@@ -36,7 +36,7 @@ Owner 2026-11-06 03:35: breadth first (every studio gets a solid core early), th
 | 1.8.2 | Pro ingest, interchange and offline-to-online conforming (OTIO, FCPXML, EDL, AAF where licensed; verified offload; timecode/waveform sync; recorder matching; proxies; conform) | PLAN 4880 |
 | 1.8.3 | Captions, text-based editing, podcast mode, take stacks (+ translation, script-to-rough-cut, burned-in subtitles, storyboard, script-to-caption, brainstorm) | PLAN 4920 |
 | 1.8.4 | Linked variations (master + YouTube/vertical/lyric/teaser/clean versions with inheritance and overrides) + project branching (owner 2026-11-11) | PLAN 4960 |
-| (after 1.8.4) | 3D compositing (3D layers, cameras, lights, glTF models, PBR, depth of field; owner 2026-11-12) | PLAN 4990 |
+| 1.8.4b (after 1.8.4; runner version set by the manager at prep, no free semver slot) | 3D compositing (3D layers, cameras, lights/shadows, glTF + OBJ models, PBR, depth of field, motion blur, text/shape extrusion, track hand-off consumer) + node-based compositing view + expressions (owner 2026-11-12 04:43 and 19:07 PT) | PLAN 4990 done: tasks 4998a-4998zd, gates 4999a-d in replan/proposed-tasks/1.8.4b/ |
 | 1.8.5 | Audio + Auto Montage (+ AI mix tools, audio quantize, creative audio effects, licence-gated AI music) | PLAN 5000 |
 | 1.8.6 | Live Studio pro (+ smart creator lights, live captions, auto switching, graphics panel, soundboard, Stream Deck, guests, instant replay) | PLAN 5040 |
 | 1.8.7 | Music expansion (ARA2, expression maps, notation view, groove extraction, effects pack, clip launcher, synths, racks, MIDI FX, harmonizer, scoring to picture, tempo ramps, DAW import; + guitar tabs/chord diagrams, microtonal tunings, modular builder slice (owner 2026-11-11)) | PLAN 5080 |

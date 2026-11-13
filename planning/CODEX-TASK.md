@@ -1,28 +1,22 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see git log (SEC-import-remove-original-ui-check)
-Done: cp1 (7-theme harness check, all pass), cp2 (help screenshots); cp3 optional, skipped
-Next action: none, task done
-Failing: none
-Files in progress (uncommitted): none
+Last commit: see git log (PLAN-3d-compositing commit)
+Done: all checkpoints (task files, RELEASE-MAP, DEFERRED rows, report)
+Next action: none; manager places planning/replan/proposed-tasks/1.8.4b files
+Failing: none (planning only, no tests run)
+Files in progress (uncommitted): none after commit
 
 # Task
+
 Status: done
 Model: sonnet
-Id: SEC-import-remove-original-ui-check
-Release: 1.6.11
-Lane: A
-Size: small
-Depends: SEC-import-remove-original-limitations
-Owns: Library ImportDialog (src/renderer/src/components/LibraryView.tsx ImportDialog only), docs/help/library/import-and-remove-original.md, planning/app/checks (new check), reports
-Must-not-touch: encryption formats, src/main/library/copy.ts removal logic
+Id: PLAN-3d-compositing
 
-Goal: finish checkpoint 2 of the parent: real harness UI check of the Originals box in the Import dialog in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast), with screenshots into the help page.
+## Goal
+Owner 2026-11-12 04:43 PT (ADDENDUM-OWNER-GAPS-2026-11-12.md): write the queue task files for a **3D compositing** release (After Effects / Fusion style) placed after 1.8.4 (version number set here; update planning/roadmap/RELEASE-MAP.md). Builds on the shared layers/masks/compositing (1.6.16), effects/motion + particles/3D titles (1.6.15) and the GPU compositor. Scope: 3D layer space (position/rotation/scale in X/Y/Z), cameras (lens/focal length, depth of field, camera animation, orbit/dolly tools), lights (point/spot/ambient/parallel, shadows), import of 3D models (glTF/GLB first; OBJ; FBX only if a licence-clean loader exists, else DEFERRED row), materials (PBR basics), 3D text/shape extrusion, 3D camera tracking hand-off from motion tracking, render to the video timeline with motion blur, GPU path with CPU fallback, offline/real-time parity. Planning only, no product code.
 
-Checkpoints
-1. Harness check opens Library > Import (copy), ticks the option, screenshots in all themes (isolated MM_DATA, fixtures copied to a temp folder). Done when: readable warning, no clipped controls, in every theme; screenshots under planning/app/shots.
-2. Copy shots into docs/help/library/images via `npm run help:shot` and reference them; remove the "not yet captured" line. Done when: page shows real screenshots.
-3. Optional in-app proof with a temp file: import with trash and with delete, original gone, failed case keeps it.
+## How
+Audit existing GPU compositor/layers/particles code first; reuse, never rebuild. One task per 1-3 hours with acceptance + tests + in-app check + security notes (protected projects: imported models encrypted like other media). Each UI task followed by a UIREVIEW. Model opus for GPU/renderer core, sonnet otherwise. Write planning/reports/PLAN-3d-compositing.md mapping every scope item to tasks.
 
-Manager decisions (already made)
-- Option off by default; applies to copies only; trash or delete is the user's choice; warning text and BitLocker advice as in the parent.
-- Duplicates skipped by the import are never removed.
+## Owner 2026-11-12 19:07 PT (suite gaps, licence-free items only): also plan
+- Node-based compositing (Fusion/Nuke style) as an alternative view of the same compositing graph: nodes for sources, merges, masks, colour, blur, keyers, transforms, trackers, 3D; caching per node; GPU path; parity with the layer view.
+- Expressions: small sandboxed formulas driving any animatable property (wiggle, loop, link to another property, time/value maths, audio-envelope input via universal modulation); safe interpreter (no file/network access). Licence rule: own code or permissive (MIT/BSD/Apache/ISC) only; record in DEPENDENCIES; anything needing a paid/restricted licence -> DEFERRED row, do not build.
