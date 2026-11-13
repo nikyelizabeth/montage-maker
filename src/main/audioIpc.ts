@@ -19,7 +19,7 @@ import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
 import { MonitorClient } from './audio/monitorClient'
-import { registerMonitorClient } from './audio/monitorBridge'
+import { pathTracksFromRecording, registerMonitorClient, setMonitorPathTracks } from './audio/monitorBridge'
 import { TunerTap } from './audioTuner'
 import { audioServiceStatus, devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
@@ -357,8 +357,10 @@ function registerRecordingIpc(handle: Handle): void {
       return { ok: false, error: (err as Error).message }
     }
   })
-  handle('audio:rec:configure', wrap(async (r, tracks) => {
+  handle('audio:rec:configure', wrap(async (r, tracks, graphTracks) => {
     const res = await r.configure(tracks)
+    // MX-2f cp0: which graph track each recording track feeds, so monitor sources follow that track's PDC latency.
+    if (res.ok) setMonitorPathTracks(pathTracksFromRecording(graphTracks, r.state.tracks.length))
     return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
   handle('audio:rec:track', wrap(async (r, track, change) => {

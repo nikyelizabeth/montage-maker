@@ -33,6 +33,17 @@ export function setMonitorPathTracks(map: ReadonlyMap<number, string>): void {
   if (client && lastPdc) client.applyPdc(lastPdc)
 }
 
+/** MX-2f cp0: validates the renderer's per-recording-track graph track ids (null/missing = not mapped) into a source -> track map. */
+export function pathTracksFromRecording(graphTracks: unknown, trackCount: number): Map<number, string> {
+  const out = new Map<number, string>()
+  if (!Array.isArray(graphTracks)) return out
+  for (let i = 0; i < Math.min(graphTracks.length, trackCount); i++) {
+    const g: unknown = graphTracks[i]
+    if (typeof g === 'string' && g.length > 0 && g.length <= 200) out.set(i, g)
+  }
+  return out
+}
+
 /** Test seam. */
 export function resetMonitorBridge(): void {
   client = null

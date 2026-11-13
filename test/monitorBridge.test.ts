@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { MonitorClient } from '../src/main/audio/monitorClient'
-import { monitorPdcNotice, registerMonitorClient, resetMonitorBridge, setMonitorPathTracks } from '../src/main/audio/monitorBridge'
+import { pathTracksFromRecording, monitorPdcNotice, registerMonitorClient, resetMonitorBridge, setMonitorPathTracks } from '../src/main/audio/monitorBridge'
 
 function fake() {
   const sent: Record<string, unknown>[] = []
@@ -41,6 +41,22 @@ test('a client registered after the first notice still gets the latest figures',
   registerMonitorClient(c)
   await settle()
   assert.ok(f.sent.some((r) => r['extraFrames'] === 96))
+})
+
+test('recording configure graph track ids become the path map and extraFrames follow', async () => {
+  const f = fake()
+  const c = new MonitorClient(f.svc)
+  registerMonitorClient(c)
+  c.syncRecording([[0], [1]], [{ armed: true, monitor: 'software' }, { armed: true, monitor: 'software' }])
+  await settle()
+  const map = pathTracksFromRecording(['t1', null, 'extra', 42], 2)
+  assert.deepEqual([...map], [[0, 't1']])
+  setMonitorPathTracks(map)
+  f.sent.length = 0
+  monitorPdcNotice(notice(240))
+  await settle()
+  assert.deepEqual(f.sent.map((r) => [r['source'], r['extraFrames']]), [[0, 240]])
+  assert.equal(pathTracksFromRecording('nope', 2).size, 0)
 })
 
 test('unmapped sources and a removed client get nothing', async () => {
