@@ -2,7 +2,7 @@
 
 Make an audio clip longer or shorter without changing its pitch, or change its pitch without changing its length. Music Studio, **Stretch & pitch** group in the Clip section of the Inspector.
 
-![Stretch & pitch group of the Clip section: Stretch, Pitch, Quality, Apply stretch and Remove stretch on one row, with the summary line after stretching a 2 s clip to 4 s](images/clip-stretch.png)
+![Stretch & pitch group of the Clip section: Stretch, Pitch, Quality, Apply stretch, Remove stretch and Add marker on one row, with the summary line after stretching a 2 s clip to 5 s](images/clip-stretch.png)
 
 ## Stretch a clip
 
@@ -26,6 +26,27 @@ Make an audio clip longer or shorter without changing its pitch, or change its p
 - You can trim or split a stretched clip; stretching it again uses the matching part of the original audio.
 - Clips longer than 5 minutes cannot be stretched; split them first.
 
+**Edit › Music clip › Stretch and pitch…** (or Ctrl K, "Stretch and pitch") jumps to the Stretch field of the selected clip.
+
 ## Warp markers
 
-A project can hold warp markers on a stretched clip (points of the original audio pinned to points of the stretched clip, each section with its own speed). The Clip section shows how many a clip has. Placing them with the mouse and finding beats automatically are not available yet.
+A warp marker pins one moment of the original audio to a time in the stretched clip, so you can make one part faster and another slower (for example to land a hit on the beat). Each part between markers gets its own speed.
+
+![Stretch & pitch with one warp marker: Marker 1 at source 0.500 s plays at 1.5 s, the clip stretched to 2.5×](images/clip-stretch-warp.png)
+
+1. Stretch the clip first (**Apply stretch**), so markers have a stretched clip to work on.
+2. Put the playhead on the moment you want to move (it must be inside the clip) and press **Add marker**. The marker is placed where that moment plays now, so nothing moves yet. The row shows the moment in the original audio ("source 0.500 s").
+3. Type when that moment should play in **Plays at (s)**, counted from the start of the clip. You can also change **Stretch** at the same time; the clip's total length still follows Stretch.
+4. Press **Apply stretch**. The audio is made again from the original, with each part at its own speed.
+
+**Remove** takes a marker out (press **Apply stretch** to hear it). Markers must stay in order and inside the clip, and no part may be faster or slower than 0.25× to 4×; if a time breaks that, the row says why and Apply stretch waits until it is fixed. Markers work on a whole stretched clip; on a trimmed or split part, Add marker is unavailable (its tooltip says why). Placing markers by dragging in the arrangement and finding beats automatically are not available yet.
+
+## Quality modes compared
+
+The three modes were measured against ideal versions of synthetic test sounds (a voice-like sound, a chord and a drum loop) at 0.5×, 0.8×, 1.25×, 2× and ±12 semitones:
+
+- **High** is the most accurate for chords and voices (pitch within 0.2 cents) and is the right choice for music.
+- **Draft** keeps drum hits the sharpest and is the fastest; good for speech, drums and quick previews.
+- **Normal** sits in between; at large stretches drum hits can move by about 10 ms.
+
+The full numbers and how they were measured are in the time-stretch comparison (docs/spec/time-stretch-comparison.md).
