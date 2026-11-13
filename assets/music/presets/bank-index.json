@@ -19,8 +19,8 @@
       }
     },
     "inserts": {
-      "count": 24,
-      "note": "INSERT_TYPES only; parametricEq presets (factory.peq*, preset version 2) are kept out of the strip menu until its editor lands (3589h)"
+      "count": 30,
+      "note": "INSERT_TYPES only; preset version 2 presets (parametricEq factory.peq*, and the dynamics presets with appended parameters) are kept out of the strip menu until their editors land (3589h, 3589i)"
     },
     "kits": {
       "count": 2,
@@ -278,6 +278,36 @@
       "id": "factory.peqtelephone",
       "kind": "insert",
       "path": "assets/music/presets/inserts/factory.peqtelephone.json"
+    },
+    {
+      "id": "factory.vocalleveler",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.vocalleveler.json"
+    },
+    {
+      "id": "factory.drumbusglue",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.drumbusglue.json"
+    },
+    {
+      "id": "factory.basseven",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.basseven.json"
+    },
+    {
+      "id": "factory.drumgate",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.drumgate.json"
+    },
+    {
+      "id": "factory.mastertp",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.mastertp.json"
+    },
+    {
+      "id": "factory.streamtp",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.streamtp.json"
     },
     {
       "id": "factory.kit.808",

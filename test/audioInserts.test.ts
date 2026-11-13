@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import test from 'node:test'
 import {
   FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
-  defaultParams, insertGrowsFormat, insertProblem, insertRequest, insertTypeInMenu, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion, removeInsert, type MusicInsert
+  defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, insertTypeInMenu, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion, presetInMenu,
+  removeInsert, stripParams, type MusicInsert
 } from '../src/shared/audioInserts'
 import { MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
 import { requiredVersion, validateRequest } from '../src/shared/audioProtocol'
@@ -29,12 +30,62 @@ test('defaults are valid and every type fits the native parameter count', () => 
 
 test('the 1.6.10 types keep their ids and parameter tables (append-only)', () => {
   const v1 = { eq: [1, 12], highpass: [2, 2], lowpass: [3, 2], compressor: [4, 6], limiter: [5, 3], gate: [6, 6], delay: [7, 4], reverb: [8, 3] } as const
+  const v1Keys: Record<string, string> = {
+    compressor: 'threshold,ratio,attack,release,knee,makeup', limiter: 'ceiling,release,input', gate: 'threshold,ratio,attack,release,hold,range'
+  }
   for (const [t, [id, n]] of Object.entries(v1)) {
-    assert.equal(INSERT_TYPE_ID[t as keyof typeof v1], id, `${t} id`)
-    assert.equal(INSERT_PARAMS[t as keyof typeof v1].length, n, `${t} params`)
-    assert.equal(insertGrowsFormat(newInsert('x', t as keyof typeof v1)), false, `${t} is the 1.6.10 format`)
+    const type = t as keyof typeof v1
+    assert.equal(INSERT_TYPE_ID[type], id, `${t} id`)
+    assert.equal(minInsertParams(type), n, `${t}: 1.6.10 parameter count`)
+    assert.ok(INSERT_PARAMS[type].length >= n, `${t} params only appended`)
+    if (v1Keys[t]) assert.equal(INSERT_PARAMS[type].slice(0, n).map((p) => p.key).join(), v1Keys[t], `${t}: 1.6.10 keys keep their order`)
+    assert.equal(insertGrowsFormat(newInsert('x', type)), false, `${t} is the 1.6.10 format`)
+    assert.equal(newInsert('x', type).params.length, n, `${t}: a new insert stores only the 1.6.10 parameters`)
   }
   assert.deepEqual(INSERT_TYPES.slice(0, 8), ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb'])
+})
+
+test('dynamics (3589d): appended params, short 1.6.10 arrays mean defaults, canonical storage', () => {
+  const keys = (t: 'compressor' | 'limiter' | 'gate'): string => INSERT_PARAMS[t].map((p) => p.key).join()
+  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector')
+  assert.equal(keys('limiter'), 'ceiling,release,input,mode')
+  assert.equal(keys('gate'), 'threshold,ratio,attack,release,hold,range,keySource,keyHighPass,lookahead,hysteresis')
+  // native defaults: the gate's hysteresis 2 dB is the 1.6.10 hard-coded value
+  assert.deepEqual(fullParams('gate', [-50, 20, 1, 100, 50, -80]), [-50, 20, 1, 100, 50, -80, 0, 0, 0, 2])
+  // latency-changing and state-resetting choices are not automatable; continuous key filter and hysteresis are
+  const auto = (t: 'compressor' | 'limiter' | 'gate', k: string): boolean => INSERT_PARAMS[t].find((p) => p.key === k)?.automatable === true
+  assert.equal(auto('gate', 'lookahead'), false)
+  assert.equal(auto('limiter', 'mode'), false)
+  assert.equal(auto('compressor', 'keySource'), false)
+  assert.equal(auto('gate', 'hysteresis'), true)
+  assert.equal(auto('compressor', 'keyHighPass'), true)
+  // a 1.6.10 compressor (6 values) is valid; 5 values are not
+  const old: MusicInsert = { id: 'c', type: 'compressor', bypass: false, mix: 1, params: [-18, 3, 10, 120, 6, 0] }
+  assert.equal(insertProblem(old), null)
+  assert.match(insertProblem({ ...old, params: old.params.slice(0, 5) }) ?? '', /number of parameters/)
+  // editing an old parameter keeps the short form (the file stays readable by 1.6.10)
+  const e = changeInsert([old], 'c', { params: { 0: -24 } })
+  assert.ok(e.ok && e.chain[0].params.length === 6 && !insertGrowsFormat(e.chain[0]))
+  // setting an appended one stores up to it; setting it back to its default shrinks it again
+  const rms = changeInsert([old], 'c', { params: { 8: 1 } })
+  assert.ok(rms.ok)
+  if (rms.ok) {
+    assert.deepEqual(rms.chain[0].params, [-18, 3, 10, 120, 6, 0, 0, 0, 1])
+    assert.equal(insertGrowsFormat(rms.chain[0]), true)
+    const back = changeInsert(rms.chain, 'c', { params: { 8: 0 } })
+    assert.ok(back.ok && back.chain[0].params.length === 6, 'back to defaults = the 1.6.10 form')
+  }
+  // choices and ranges of the appended params
+  const g = newInsert('g', 'gate')
+  for (const [k, v] of [[8, 0.5], [8, 10], [9, 0], [9, 12], [7, 500], [6, 1]] as const) assert.ok(changeInsert([g], 'g', { params: { [k]: v } }).ok, `gate p${k}=${v}`)
+  for (const [k, v] of [[8, 3], [8, 11], [9, 13], [7, 501], [6, 0.5]] as const) assert.ok(!changeInsert([g], 'g', { params: { [k]: v } }).ok, `gate p${k}=${v} refused`)
+  assert.ok(!changeInsert([newInsert('l', 'limiter')], 'l', { params: { 3: 2 } }).ok, 'limiter mode is a choice')
+  // the generic strip shows only the 1.6.10 sliders; presets with appended params stay out of its menu (3589i editor)
+  assert.equal(stripParams('gate').length, 6)
+  assert.equal(stripParams('parametricEq').length, 29)
+  assert.equal(FACTORY_PRESETS.filter((p) => presetInMenu(p)).length, 18)
+  // the request carries the short form; native fills the defaults (Main.cpp parseInsert -> defaultParams)
+  assert.equal(insertRequest('t', 0, old).params.length, 6)
 })
 
 test('parametricEq: 29 automatable params, choices refused off their steps, out of range refused', () => {
@@ -138,12 +189,16 @@ test('chain edits: add, remove, reorder, change, copy, limits', () => {
 })
 
 test('factory presets are valid inserts', () => {
-  assert.equal(FACTORY_PRESETS.length, 24)
+  assert.equal(FACTORY_PRESETS.length, 30)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'parametricEq').length, 6)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   const ids = new Set(FACTORY_PRESETS.map((p) => p.id))
-  assert.equal(names.size, 24)
-  assert.equal(ids.size, 24)
+  assert.equal(names.size, 30)
+  assert.equal(ids.size, 30)
+  for (const id of ['factory.vocalleveler', 'factory.drumbusglue', 'factory.basseven', 'factory.drumgate', 'factory.mastertp', 'factory.streamtp']) {
+    const p = FACTORY_PRESETS.find((x) => x.id === id)
+    assert.ok(p && presetFileVersion(p) === 2, `${id}: version 2 preset (appended parameters)`)
+  }
   for (const p of FACTORY_PRESETS) {
     assert.match(p.id ?? '', /^factory\.[a-z0-9]+$/)
     assert.equal(insertProblem(applyPreset('p', p)), null, p.name)

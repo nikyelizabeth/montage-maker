@@ -56,6 +56,15 @@ const peqPass = (k: 'hp' | 'lp', name: string, freq: number): ParamSpec[] => [
   { key: `${k}freq`, label: `${name} frequency`, unit: 'Hz', min: 10, max: 22000, def: freq, automatable: true }
 ]
 
+// ---- dynamics key input (3589d): compressor and gate, native layout in Dsp.h ----
+/** Gate look-ahead choices in ms (each one is a latency the engine reports to PDC). */
+export const GATE_LOOKAHEAD_MS = [0, 0.5, 1, 2, 5, 10] as const
+/** Key source (0 self, 1 external: no key connected = self) and key high-pass in Hz (below 20 = off, 24 dB/oct, detector only). */
+const keyParams = (): ParamSpec[] => [
+  { key: 'keySource', label: 'Key input', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Self', 'External'] },
+  { key: 'keyHighPass', label: 'Key high-pass', unit: 'Hz', min: 0, max: 500, def: 0, automatable: true }
+]
+
 const eqBand = (n: number, freq: number, q: number): ParamSpec[] => [
   { key: `f${n}`, label: `Band ${n} frequency`, unit: 'Hz', min: 20, max: 20000, def: freq },
   { key: `g${n}`, label: `Band ${n} gain`, unit: 'dB', min: -24, max: 24, def: 0 },
@@ -73,18 +82,23 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'freq', label: 'Frequency', unit: 'Hz', min: 10, max: 22000, def: 12000 },
     { key: 'slope', label: 'Slope', unit: 'dB/oct', min: 12, max: 48, def: 12 }
   ],
+  // Parameters after the 1.6.10 ones are appended (G4 format note (c)); their defaults reproduce the 1.6.10 sound exactly.
   compressor: [
     { key: 'threshold', label: 'Threshold', unit: 'dB', min: -60, max: 0, def: -18 },
     { key: 'ratio', label: 'Ratio', unit: ':1', min: 1, max: 100, def: 3 },
     { key: 'attack', label: 'Attack', unit: 'ms', min: 0.05, max: 500, def: 10 },
     { key: 'release', label: 'Release', unit: 'ms', min: 1, max: 5000, def: 120 },
     { key: 'knee', label: 'Knee', unit: 'dB', min: 0, max: 24, def: 6 },
-    { key: 'makeup', label: 'Makeup gain', unit: 'dB', min: -24, max: 24, def: 0 }
+    { key: 'makeup', label: 'Makeup gain', unit: 'dB', min: -24, max: 24, def: 0 },
+    ...keyParams(),
+    { key: 'detector', label: 'Detector', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Peak', 'RMS'] }
   ],
   limiter: [
     { key: 'ceiling', label: 'Ceiling', unit: 'dBFS', min: -24, max: 0, def: -1 },
     { key: 'release', label: 'Release', unit: 'ms', min: 1, max: 2000, def: 80 },
-    { key: 'input', label: 'Input gain', unit: 'dB', min: -12, max: 24, def: 0 }
+    { key: 'input', label: 'Input gain', unit: 'dB', min: -12, max: 24, def: 0 },
+    // true peak: the ceiling is in dBTP (4x oversampled detector) and the look-ahead grows by the filter delay (not automatable)
+    { key: 'mode', label: 'Peak mode', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Sample peak', 'True peak'] }
   ],
   gate: [
     { key: 'threshold', label: 'Threshold', unit: 'dB', min: -90, max: 0, def: -50 },
@@ -92,7 +106,11 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'attack', label: 'Attack', unit: 'ms', min: 0.05, max: 200, def: 1 },
     { key: 'release', label: 'Release', unit: 'ms', min: 1, max: 5000, def: 100 },
     { key: 'hold', label: 'Hold', unit: 'ms', min: 0, max: 2000, def: 50 },
-    { key: 'range', label: 'Range', unit: 'dB', min: -90, max: 0, def: -80 }
+    { key: 'range', label: 'Range', unit: 'dB', min: -90, max: 0, def: -80 },
+    ...keyParams(),
+    // look-ahead delays the audio and is reported to PDC, so it is a choice and not automatable
+    { key: 'lookahead', label: 'Look-ahead', unit: 'ms', min: 0, max: 10, def: 0, steps: GATE_LOOKAHEAD_MS, stepLabels: GATE_LOOKAHEAD_MS.map((v) => (v === 0 ? 'Off' : `${v} ms`)) },
+    { key: 'hysteresis', label: 'Hysteresis', unit: 'dB', min: 0, max: 12, def: 2, automatable: true }
   ],
   delay: [
     { key: 'time', label: 'Time', unit: 'ms', min: 1, max: 1000, def: 350 },
@@ -117,7 +135,10 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
 /** Default dry/wet per type: reverb and delay start as sends-like blends, the rest are fully in the signal path. */
 export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1 }
 
-/** Processors that report a look-ahead latency, in milliseconds at the default rate (native value: round(1.5 ms * rate)). */
+/**
+ * Processors that report a look-ahead latency with their default parameters, in ms (native: round(1.5 ms * rate)). Set
+ * parameters add to it: the limiter's true-peak mode adds 24 frames, the gate reports its look-ahead (native latencyFor).
+ */
 export const LATENCY_MS: Partial<Record<InsertType, number>> = { limiter: 1.5 }
 
 export interface MusicInsert {
@@ -138,8 +159,31 @@ export function defaultParams(type: InsertType): number[] {
   return INSERT_PARAMS[type].map((p) => p.def)
 }
 
+// ---- appended parameters (G4 format note (c)) ----------------------------------------------------------------------------
+// A stored params array may be SHORTER than the table: a 1.6.10 file has only the 1.6.10 parameters, and the missing ones
+// mean their defaults (the engine fills them the same way). This build keeps that canonical short form: appended parameters
+// are stored only when one differs from its default, so opening, editing old parameters and re-saving never grows a file.
+
+/** Fewest stored parameters a type accepts (its 1.6.10 count; the full table for types added since). */
+export const minInsertParams = (type: InsertType): number => V1_PARAM_COUNTS[type] ?? INSERT_PARAMS[type].length
+
+/** The full parameter list of a known type: stored values, then the defaults of the parameters it does not store. */
+export function fullParams(type: InsertType, params: readonly number[]): number[] {
+  const spec = INSERT_PARAMS[type]
+  return spec.map((p, i) => (i < params.length ? params[i] : p.def))
+}
+
+/** The canonical stored form: trailing appended parameters that equal their defaults are left out (never below the 1.6.10 count). */
+export function canonicalParams(type: InsertType, params: readonly number[]): number[] {
+  const spec = INSERT_PARAMS[type]
+  const min = minInsertParams(type)
+  let n = params.length
+  while (n > min && n <= spec.length && params[n - 1] === spec[n - 1].def) n--
+  return params.slice(0, n)
+}
+
 export function newInsert(id: string, type: InsertType): MusicInsert {
-  return { id, type, bypass: false, mix: DEFAULT_MIX[type], params: defaultParams(type) }
+  return { id, type, bypass: false, mix: DEFAULT_MIX[type], params: canonicalParams(type, defaultParams(type)) }
 }
 
 // ---- forward-compatible reader (ARCH-builtin-fx-format-v2-g4, planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md) ----------
@@ -176,8 +220,9 @@ export function insertProblem(x: unknown): string | null {
   if (typeof o['bypass'] !== 'boolean') return 'bad bypass flag'
   if (typeof o['mix'] !== 'number' || !(o['mix'] >= 0 && o['mix'] <= 1)) return 'dry/wet out of range'
   const p = o['params']
-  if (!Array.isArray(p) || p.length < spec.length || (p.length > spec.length && p.length > MAX_FOREIGN_INSERT_PARAMS)) return 'wrong number of parameters'
-  for (let i = 0; i < spec.length; i++) {
+  const min = known ? minInsertParams(o['type'] as InsertType) : 0
+  if (!Array.isArray(p) || p.length < min || (p.length > spec.length && p.length > MAX_FOREIGN_INSERT_PARAMS)) return 'wrong number of parameters'
+  for (let i = 0; i < Math.min(spec.length, p.length); i++) {
     const v = p[i]
     if (typeof v !== 'number' || !Number.isFinite(v) || v < spec[i].min || v > spec[i].max) return `parameter ${spec[i].key} out of range`
     if (spec[i].steps && !spec[i].steps!.includes(v)) return `parameter ${spec[i].key} is not one of its choices`
@@ -271,13 +316,13 @@ export function changeInsert(chain: readonly MusicInsert[], id: string, change: 
   if (i < 0) return fail('no such insert')
   const cur = chain[i]
   if (insertUnavailable(cur)) return fail('this effect was made with a newer version and cannot be changed here')
-  const params = cur.params.slice()
+  const params = fullParams(cur.type, cur.params)
   for (const [k, v] of Object.entries(change.params ?? {})) {
     const idx = Number(k)
     if (!Number.isInteger(idx) || idx < 0 || idx >= params.length) return fail('no such parameter')
     params[idx] = v
   }
-  const next: MusicInsert = { ...cur, bypass: change.bypass ?? cur.bypass, mix: change.mix ?? cur.mix, params }
+  const next: MusicInsert = { ...cur, bypass: change.bypass ?? cur.bypass, mix: change.mix ?? cur.mix, params: canonicalParams(cur.type, params) }
   const p = insertProblem(next)
   if (p) return fail(p)
   return { ok: true, chain: chain.map((x, j) => (j === i ? next : x)) }
@@ -330,11 +375,28 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.peqair', name: 'Air', type: 'parametricEq', mix: 1, params: [2, 80, 0, 0.7, 1, 250, 0, 1, 1, 1000, 0, 1, 1, 2500, 0, 1, 1, 5000, 1, 0.8, 3, 10000, 4, 0.7, 0, 30, 0, 18000, 0] },
   { id: 'factory.peqlowcut80', name: 'Low-cut 80 Hz', type: 'parametricEq', mix: 1, params: [2, 80, 0, 0.7, 1, 250, 0, 1, 1, 1000, 0, 1, 1, 2500, 0, 1, 1, 6000, 0, 1, 3, 12000, 0, 0.7, 24, 80, 0, 18000, 0] },
   { id: 'factory.peqtelephone', name: 'Telephone (parametric)', type: 'parametricEq', mix: 1, params: [2, 80, 0, 0.7, 1, 250, 0, 1, 1, 1500, 5, 1.2, 1, 2500, 0, 1, 1, 6000, 0, 1, 3, 12000, 0, 0.7, 24, 400, 24, 3200, 0] },
+  // dynamics with appended parameters (3589d), canonical form: compressor + key source, key high-pass Hz, detector;
+  // gate + key source, key high-pass Hz, look-ahead ms, hysteresis dB; limiter + peak mode (1 = true peak, ceiling in dBTP)
+  { id: 'factory.vocalleveler', name: 'Vocal leveler', type: 'compressor', mix: 1, params: [-22, 3, 15, 150, 8, 3, 0, 80, 1] },
+  { id: 'factory.drumbusglue', name: 'Drum bus glue', type: 'compressor', mix: 1, params: [-14, 2, 30, 150, 4, 1.5, 0, 90] },
+  { id: 'factory.basseven', name: 'Bass even', type: 'compressor', mix: 1, params: [-20, 4, 20, 120, 6, 2, 0, 0, 1] },
+  { id: 'factory.drumgate', name: 'Noise gate (drums)', type: 'gate', mix: 1, params: [-35, 40, 0.1, 80, 30, -60, 0, 150, 2, 4] },
+  { id: 'factory.mastertp', name: 'Master limiter -1 dBTP', type: 'limiter', mix: 1, params: [-1, 80, 2, 1] },
+  { id: 'factory.streamtp', name: 'Streaming limiter -1 dBTP', type: 'limiter', mix: 1, params: [-1, 200, 0, 1] },
 ]
 
 /** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */
 export const presetFileVersion = (p: { type: string; params: readonly number[] }): 1 | 2 => (insertGrowsFormat(p) ? 2 : 1)
 
+/**
+ * What the generic insert strip offers until the dedicated editors land (3589h, 3589i): its sliders cover the 1.6.10
+ * parameters (the appended choices cannot be hit by a slider), and its preset menu the presets that use only those.
+ * Projects and presets using the appended parameters still load, play and render.
+ */
+export const stripParams = (t: InsertType): ParamSpec[] => INSERT_PARAMS[t].slice(0, minInsertParams(t))
+export const presetInMenu = (p: InsertPreset): boolean => insertTypeInMenu(p.type) && presetFileVersion(p) === 1
+
+/** A preset stored with fewer parameters (a version 1 file) applies with the defaults for the rest; stored canonically. */
 export function applyPreset(id: string, preset: InsertPreset): MusicInsert {
-  return { id, type: preset.type, bypass: false, mix: preset.mix, params: preset.params.slice() }
+  return { id, type: preset.type, bypass: false, mix: preset.mix, params: canonicalParams(preset.type, preset.params) }
 }

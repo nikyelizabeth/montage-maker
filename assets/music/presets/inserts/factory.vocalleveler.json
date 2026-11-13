@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.vocalleveler",
+  "name": "Vocal leveler",
+  "type": "compressor",
+  "mix": 1,
+  "params": [-22, 3, 15, 150, 8, 3, 0, 80, 1]
+}

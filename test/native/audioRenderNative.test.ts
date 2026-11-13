@@ -298,6 +298,51 @@ test('3589a: built-in inserts sent in the graph play live and export: real-time 
     assert.notEqual(String(h.jobs.result(viaInsert.id)!.floatHash), String(res.floatHash))
   }))
 
+test('3589d: compressor (RMS, key high-pass), gate look-ahead and a true-peak master limiter: live equals export, PDC follows a look-ahead change', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    await stream(h.svc, 1, fixture(30000))
+    const comp = { kind: 4, bypass: false, mix: 1, params: [-30, 4, 5, 100, 6, 2, 0, 80, 1] }
+    const gate = { kind: 6, bypass: false, mix: 1, params: [-40, 30, 0.5, 60, 20, -60, 0, 120, 2, 3] } // look-ahead 2 ms = 96 frames
+    const tpLimiter = { kind: 5, bypass: false, mix: 1, params: [-1, 80, 6, 1] } // true peak: 72 + 24 frames
+    const g: GraphDescription = {
+      master: 0.8,
+      masterInserts: [tpLimiter],
+      tracks: [
+        { id: 'a', gain: 0.9, pan: -0.3, clips: [audio(1, 200, 29000, { fadeIn: 1000, fadeOut: 3000 })], inserts: [gate, comp] },
+        { id: 'b', pan: 0.6, clips: [click(4000), click(12345), { start: 9000, length: 6000, source: { kind: 'sine', freq: 440, amp: 0.4 } }] }
+      ]
+    }
+    const N = 32000
+    await req(h.svc, { type: 'openNullDevice', sampleRate: SR, bufferFrames: 256, manual: true })
+    await req(h.svc, { type: 'setGraph', graph: g })
+    const pdc = await req(h.svc, { type: 'getPdc' })
+    assert.equal(pdc['totalSamples'], 96, 'gate look-ahead 2 ms is compensated on the other tracks')
+    assert.equal(pdc['masterSamples'], 96, 'true-peak master limiter: look-ahead 72 + interpolation filter 24 frames')
+    await req(h.svc, { type: 'transport', action: 'locate', position: 0 })
+    await req(h.svc, { type: 'transport', action: 'play' })
+    await req(h.svc, { type: 'advanceNull', frames: pdc['outputSamples'] as number })
+    await req(h.svc, { type: 'captureStart', frames: N })
+    await req(h.svc, { type: 'advanceNull', frames: N })
+    const cap = await req(h.svc, { type: 'captureRead' })
+    assert.equal(cap['frames'], N)
+    await req(h.svc, { type: 'closeDevice' })
+    const r = await render(h, 'dyn.wav', { graph: g, length: N, bits: 32 })
+    const res = h.jobs.result(r.id)!
+    assert.equal(String(res.floatHash), String(cap['floatHash']), 'dynamics: offline render identical to the real-time path (shifted by the output latency)')
+    assert.equal(res.peak, cap['peak'])
+    // a live setInsert that changes only the gate look-ahead (2 -> 5 ms) re-plans PDC and reaches the next export
+    await req(h.svc, { type: 'setGraph', graph: g })
+    const moved = { ...gate, params: gate.params.map((v, i) => (i === 8 ? 5 : v)) }
+    await req(h.svc, { type: 'setInsert', track: 'a', pos: 0, ...moved })
+    const pdc2 = await req(h.svc, { type: 'getPdc' })
+    assert.equal(pdc2['totalSamples'], 240, 'look-ahead 5 ms = 240 frames compensated')
+    const viaInsert = await render(h, 'dyn-knob.wav', { length: N, bits: 32 })
+    const g2: GraphDescription = structuredClone(g)
+    g2.tracks[0]!.inserts![0] = moved
+    const viaGraph = await render(h, 'dyn-knob2.wav', { graph: g2, length: N, bits: 32 })
+    assert.equal(String(h.jobs.result(viaInsert.id)!.floatHash), String(h.jobs.result(viaGraph.id)!.floatHash), 'look-ahead setInsert reaches the offline render')
+  }))
+
 test('3589c: parametric EQ (kind 9, 29 params) plays live and exports bit-identical; a live setInsert of it reaches the next export', { skip, timeout: 60000 }, () =>
   withHarness(async (h) => {
     await stream(h.svc, 1, fixture(30000))

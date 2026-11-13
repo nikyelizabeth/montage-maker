@@ -2728,16 +2728,19 @@ public:
             if (h == nullptr) return "no delay/reverb buffer left (limit 8 per session)";
             ip.heavy.store (h, std::memory_order_release);
         }
+        const int wasLat = mmdsp::insertLatency (ip, engine.sampleRate());
         for (int i = 0; i < mmdsp::kParams; ++i) ip.p[(size_t) i].store (s.p[(size_t) i], std::memory_order_relaxed);
         ip.mix.store (s.mix);
         ip.bypass.store (s.bypass);
         const uint8_t wasType = ip.type.exchange (s.type);
+        const bool latChanged = mmdsp::insertLatency (ip, engine.sampleRate()) != wasLat;
         if (! mmdsp::needsHeavy ((mmdsp::FxType) s.type)) engine.retireHeavy (ci, pos); // 3589aa: buffer back to the pool later
         if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
         // 3589a: an authoritative spec follows the live chain, so a re-publish (PDC re-plan below) never reverts this edit.
         if (hasLastSpec) patchSpecInsert (lastSpec, id, pos, s);
-        // DAW-E6: a processor with look-ahead came or went on a track: re-plan PDC (no-op when the latency is unchanged).
-        if (ci < kMaxTracks && wasType != s.type) return refreshPdc();
+        // DAW-E6: a processor with look-ahead came or went on a track, or its look-ahead setting (gate look-ahead, limiter
+        // true-peak mode) changed: re-plan PDC (no-op when the latency is unchanged). The master is output latency, not PDC.
+        if (ci < kMaxTracks && (wasType != s.type || latChanged)) return refreshPdc();
         return {};
     }
 
@@ -2760,7 +2763,7 @@ public:
                 if (tid == id) { ci = slot; break; }
         if (ci < 0) return 0;
         int sum = 0;
-        for (auto& ip : engine.chain (ci).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), rate);
+        for (auto& ip : engine.chain (ci).ins) sum += mmdsp::insertLatency (ip, rate);
         return sum;
     }
 
@@ -2887,7 +2890,7 @@ public:
     int32_t masterLatency() const
     {
         int32_t sum = 0;
-        for (auto& ip : engine.chain (kMaxTracks).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), engine.sampleRate());
+        for (auto& ip : engine.chain (kMaxTracks).ins) sum += mmdsp::insertLatency (ip, engine.sampleRate());
         return mmpdc::clampLatency ((int64_t) sum + pluginLatencyOf ("@master"));
     }
     int32_t outputLatency() const { return pdcTotalSeen + masterLatency(); } // whole-mix delay at the output (samples)
@@ -3007,7 +3010,7 @@ private:
     int32_t specLatency (const std::vector<InsertSpec>& ins) const
     {
         int32_t sum = 0;
-        for (auto& s : ins) sum += mmdsp::latencyFor ((mmdsp::FxType) s.type, engine.sampleRate());
+        for (auto& s : ins) sum += mmdsp::latencyFor ((mmdsp::FxType) s.type, s.p.data(), engine.sampleRate());
         return sum;
     }
     // 3589aa: delay/reverb positions on slots of tracks that left the graph are emptied so their buffers go back to the pool
@@ -3074,7 +3077,7 @@ private:
     {
         if (slot < 0 || slot >= kMaxTracks) return 0;
         int32_t sum = 0;
-        for (auto& ip : engine.chain (slot).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), engine.sampleRate());
+        for (auto& ip : engine.chain (slot).ins) sum += mmdsp::insertLatency (ip, engine.sampleRate());
         return sum;
     }
     // Rings for a track: the cached ones when big enough (history kept across graph swaps), otherwise new zeroed ones.

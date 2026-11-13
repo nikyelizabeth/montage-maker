@@ -517,6 +517,450 @@ static void testParametricEq()
     }
 }
 
+// ---- dynamics: key input, gate look-ahead, true-peak limiter, gain reduction (3589d) -----------------------------------
+// The 1.6.10 compressor, gate and limiter, copied verbatim from Dsp.h before 3589d: the golden reference that the new code
+// with its appended parameters at their defaults must reproduce bit for bit.
+struct Legacy
+{
+    double grState = 0, gateEnv = 0, gateGain = 1, relG = 1.0, sum = 0;
+    int hold = 0, lw = 0, mw = 0, dqHead = 0, dqTail = 0, look = 72;
+    bool gateOpen = false;
+    float ring[2][kMaxLook + 1] = {}, mring[kMaxLook + 1] = {};
+    int64_t dqIdx[kMaxLook + 2] = {}, sampleIdx = 0;
+    float dqVal[kMaxLook + 2] = {};
+    explicit Legacy (double rate) { look = limiterLook (rate); for (auto& v : mring) v = 1.0f; sum = (double) (look + 1); }
+    static double coef (double ms, double rate) { return std::exp (-1.0 / (std::max (ms, 0.01) * 0.001 * rate)); }
+    void comp (const float* p, float* L, float* R, int n, double rate)
+    {
+        const double thr = clampf (p[0], -60, 0), ratio = clampf (p[1], 1, 100), knee = clampf (p[4], 0, 24), mk = clampf (p[5], -24, 24);
+        const double ca = coef (clampf (p[2], 0.05f, 500), rate), cr = coef (clampf (p[3], 1, 5000), rate);
+        for (int i = 0; i < n; ++i)
+        {
+            const double lvl = linToDb (std::max (std::fabs (L[i]), std::fabs (R[i])));
+            const double over = lvl - thr;
+            double outDb;
+            if (2 * over < -knee) outDb = lvl;
+            else if (knee > 0 && 2 * std::fabs (over) <= knee) outDb = lvl + (1.0 / ratio - 1.0) * (over + knee / 2) * (over + knee / 2) / (2 * knee);
+            else outDb = thr + over / ratio;
+            const double target = outDb - lvl;
+            const double c = target < grState ? ca : cr;
+            grState = c * grState + (1 - c) * target;
+            const float g = (float) dbToLin (grState + mk);
+            L[i] *= g; R[i] *= g;
+        }
+    }
+    void gate (const float* p, float* L, float* R, int n, double rate)
+    {
+        const double thr = clampf (p[0], -90, 0), ratio = clampf (p[1], 1, 100), range = clampf (p[5], -90, 0);
+        const double ca = coef (clampf (p[2], 0.05f, 200), rate), cr = coef (clampf (p[3], 1, 5000), rate), cl = coef (5.0, rate);
+        const int holdN = (int) (clampf (p[4], 0, 2000) * 0.001 * rate);
+        for (int i = 0; i < n; ++i)
+        {
+            const double a = std::max (std::fabs (L[i]), std::fabs (R[i]));
+            gateEnv = a > gateEnv ? a : cl * gateEnv + (1 - cl) * a;
+            const double lvl = linToDb (gateEnv);
+            if (lvl > thr) { gateOpen = true; hold = holdN; }
+            else if (lvl < thr - 2.0) { if (hold > 0) --hold; else gateOpen = false; }
+            double targetDb = 0;
+            if (! gateOpen) targetDb = std::max (range, (lvl - thr) * (ratio - 1.0));
+            const double targetLin = dbToLin (targetDb);
+            const double c = targetLin > gateGain ? ca : cr;
+            gateGain = c * gateGain + (1 - c) * targetLin;
+            L[i] *= (float) gateGain; R[i] *= (float) gateGain;
+        }
+    }
+    void limit (const float* p, float* L, float* R, int n, double rate)
+    {
+        const int D = look;
+        const double ceil = dbToLin (clampf (p[0], -24, 0)), inG = dbToLin (clampf (p[2], -12, 24));
+        const double rel = 1.0 - coef (clampf (p[1], 1, 2000), rate);
+        const int cap = kMaxLook + 1, dqN = kMaxLook + 2;
+        for (int i = 0; i < n; ++i)
+        {
+            const float xl = (float) (L[i] * inG), xr = (float) (R[i] * inG);
+            const double pk = std::max (std::fabs ((double) xl), std::fabs ((double) xr));
+            double raw = pk > ceil ? ceil / pk : 1.0;
+            relG = std::min (raw, relG + (1.0 - relG) * rel);
+            const float g = (float) std::min (raw, relG);
+            while (dqHead != dqTail)
+            {
+                const int last = (dqTail + dqN - 1) % dqN;
+                if (dqVal[last] >= g) dqTail = last; else break;
+            }
+            dqIdx[dqTail] = sampleIdx; dqVal[dqTail] = g; dqTail = (dqTail + 1) % dqN;
+            while (dqIdx[dqHead] < sampleIdx - D) dqHead = (dqHead + 1) % dqN;
+            const float mn = dqVal[dqHead];
+            sum += (double) mn - (double) mring[mw];
+            mring[mw] = mn; mw = (mw + 1) % (D + 1);
+            const float avg = (float) (sum / (double) (D + 1));
+            ring[0][lw] = xl; ring[1][lw] = xr;
+            const int rp = (lw + cap - D) % cap;
+            float ol = ring[0][rp] * avg, orr = ring[1][rp] * avg;
+            const float c = (float) ceil;
+            L[i] = ol > c ? c : (ol < -c ? -c : ol);
+            R[i] = orr > c ? c : (orr < -c ? -c : orr);
+            lw = (lw + 1) % cap;
+            ++sampleIdx;
+        }
+    }
+};
+
+// Loud/quiet material with transients and a stereo difference (exercises attack, release, knee, hold and the limiter).
+static Buf dynBuf (int n, double rate = kRate)
+{
+    Buf b = noiseBuf (n);
+    for (int i = 0; i < n; ++i)
+    {
+        const double env = (i / 6000) % 3 == 0 ? 2.5 : ((i / 6000) % 3 == 1 ? 0.02 : 0.4);
+        b.l[(size_t) i] = (float) (env * (b.l[(size_t) i] + 0.6 * std::sin (6.283185307179586 * 180.0 * i / rate)));
+        b.r[(size_t) i] = (float) (env * 0.7 * b.r[(size_t) i]);
+    }
+    return b;
+}
+
+// Runs a processor at `rate` with explicit parameters (and an optional key) in blocks; returns the meter's per-block GR.
+static std::vector<float> runP (FxType t, const float* p, Buf& b, int block, double rate = kRate, const Buf* key = nullptr)
+{
+    Fx fx; Meter m;
+    std::vector<float> gr;
+    const int n = (int) b.l.size();
+    for (int o = 0; o < n; o += block)
+    {
+        const int k = std::min (block, n - o);
+        fx.process (t, p, b.l.data() + o, b.r.data() + o, k, rate, nullptr, m,
+                    key != nullptr ? key->l.data() + o : nullptr, key != nullptr ? key->r.data() + o : nullptr);
+        gr.push_back (m.grDb.load());
+    }
+    return gr;
+}
+
+static void testDynamicsGolden()
+{
+    std::printf ("dynamics: appended params at their defaults = the 1.6.10 output, bit for bit\n");
+    const int n = 48000;
+    // compressor: several settings, self key, and "external" selected with no key connected (= self)
+    const float comps[][6] = { { -18, 3, 10, 120, 6, 0 }, { -30, 8, 0.05f, 30, 0, 6 }, { -12, 1.5f, 200, 2000, 24, -3 }, { -40, 100, 1, 5, 12, 12 } };
+    for (auto& c : comps)
+        for (float keySrc : { 0.0f, 1.0f })
+        {
+            float p[kParams]; defaultParams (FxType::Compressor, p);
+            for (int i = 0; i < 6; ++i) p[i] = c[i];
+            p[6] = keySrc;
+            Buf a = dynBuf (n), ref = dynBuf (n);
+            runP (FxType::Compressor, p, a, 480);
+            Legacy lg (kRate); lg.comp (p, ref.l.data(), ref.r.data(), n, kRate);
+            CHECK (std::memcmp (a.l.data(), ref.l.data(), sizeof (float) * n) == 0 && std::memcmp (a.r.data(), ref.r.data(), sizeof (float) * n) == 0,
+                   keySrc == 0 ? "compressor (self key) is bit-identical to 1.6.10" : "compressor, external key not connected = self, bit-identical");
+        }
+    const float gates[][6] = { { -50, 20, 1, 100, 50, -80 }, { -30, 2, 0.05f, 10, 0, -90 }, { -20, 100, 50, 1000, 500, -20 } };
+    for (auto& g : gates)
+        for (float keySrc : { 0.0f, 1.0f })
+        {
+            float p[kParams]; defaultParams (FxType::Gate, p);
+            for (int i = 0; i < 6; ++i) p[i] = g[i];
+            p[6] = keySrc;
+            Buf a = dynBuf (n), ref = dynBuf (n);
+            runP (FxType::Gate, p, a, 333);
+            Legacy lg (kRate); lg.gate (p, ref.l.data(), ref.r.data(), n, kRate);
+            CHECK (std::memcmp (a.l.data(), ref.l.data(), sizeof (float) * n) == 0 && std::memcmp (a.r.data(), ref.r.data(), sizeof (float) * n) == 0,
+                   "gate (default look-ahead 0, hysteresis 2 dB) is bit-identical to 1.6.10");
+        }
+    const float lims[][3] = { { -1, 80, 0 }, { -6, 5, 12 }, { -0.1f, 1000, -6 } };
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+        for (auto& l : lims)
+        {
+            float p[kParams]; defaultParams (FxType::Limiter, p);
+            for (int i = 0; i < 3; ++i) p[i] = l[i];
+            Buf a = dynBuf (n, rate), ref = dynBuf (n, rate);
+            runP (FxType::Limiter, p, a, 257, rate);
+            Legacy lg (rate); lg.limit (p, ref.l.data(), ref.r.data(), n, rate);
+            CHECK (std::memcmp (a.l.data(), ref.l.data(), sizeof (float) * n) == 0 && std::memcmp (a.r.data(), ref.r.data(), sizeof (float) * n) == 0,
+                   "limiter (sample-peak mode) is bit-identical to 1.6.10");
+        }
+}
+
+static void testKeyInput()
+{
+    std::printf ("dynamics: external key, key high-pass, RMS detector\n");
+    // (b) compressor on a quiet constant signal, external key impulse at frame 2000: the gain drops on exactly that frame
+    {
+        float p[kParams]; defaultParams (FxType::Compressor, p);
+        p[0] = -20; p[1] = 10; p[2] = 0.05f; p[3] = 50; p[4] = 0; p[6] = 1;
+        Buf main; main.l.assign (4800, 0.03f); main.r.assign (4800, 0.03f);
+        Buf key; key.l.assign (4800, 0.0f); key.r.assign (4800, 0.0f); key.l[2000] = 1.0f;
+        Buf self = main;
+        runP (FxType::Compressor, p, main, 480, kRate, &key);
+        bool before = true;
+        for (int i = 0; i < 2000; ++i) before = before && main.l[(size_t) i] == 0.03f && main.r[(size_t) i] == 0.03f;
+        CHECK (before, "external key: untouched before the key impulse");
+        CHECK (main.l[2000] < 0.03f * 0.9f && main.r[2000] < 0.03f * 0.9f, "external key: ducks on the exact frame of the key impulse (stereo linked)");
+        runP (FxType::Compressor, p, self, 480); // external selected, no key connected
+        CHECK (self.l[2000] == 0.03f && self.l[4799] == 0.03f, "external key not connected: keys from its own (quiet) input");
+    }
+    // gate opened by an external key: quiet main stays closed until the key burst
+    {
+        float p[kParams]; defaultParams (FxType::Gate, p);
+        p[0] = -20; p[1] = 100; p[2] = 0.05f; p[3] = 5; p[4] = 0; p[5] = -60; p[6] = 1; // 5 ms release: closed well before frame 4700
+        Buf main; main.l.assign (9600, 0.01f); main.r.assign (9600, 0.01f);
+        Buf key; key.l.assign (9600, 0.0f); key.r.assign (9600, 0.0f);
+        for (int i = 4800; i < 6000; ++i) key.l[(size_t) i] = 0.5f;
+        runP (FxType::Gate, p, main, 480, kRate, &key);
+        CHECK (main.l[4700] < 0.01f * 0.01f, "external key: the gate stays closed on the quiet main signal");
+        CHECK (main.l[4799] < main.l[4800] && main.l[5900] > 0.0099f, "external key: the gate opens on the key burst's first frame");
+    }
+    // (c) key high-pass 100 Hz removes the ducking from a 40 Hz key tone
+    {
+        float p[kParams]; defaultParams (FxType::Compressor, p);
+        p[0] = -24; p[1] = 4; p[2] = 1; p[3] = 50; p[4] = 0; p[6] = 1;
+        auto worstGr = [&] (float hpHz) {
+            p[7] = hpHz;
+            Buf main = sineBuf (1000, 0.03, 48000);
+            Buf key = sineBuf (40, 0.5, 48000);
+            const auto gr = runP (FxType::Compressor, p, main, 480, kRate, &key);
+            float w = 0; for (size_t i = gr.size() / 2; i < gr.size(); ++i) w = std::min (w, gr[i]);
+            return (double) w;
+        };
+        const double off = worstGr (0), on = worstGr (100);
+        CHECK (off < -10.0, "40 Hz key at -6 dBFS ducks hard without the key high-pass");
+        CHECK (on > -0.01, "key high-pass 100 Hz (24 dB/oct): the 40 Hz key no longer ducks");
+        std::printf ("  40 Hz key: GR %.2f dB without, %.4f dB with the 100 Hz key high-pass\n", off, on);
+    }
+    // block-size independence with a key, high-pass and RMS detector
+    {
+        float p[kParams]; defaultParams (FxType::Compressor, p);
+        p[0] = -30; p[6] = 1; p[7] = 80; p[8] = 1;
+        Buf key = dynBuf (48000);
+        Buf a = noiseBuf (48000), b = a;
+        runP (FxType::Compressor, p, a, 64, kRate, &key);
+        runP (FxType::Compressor, p, b, 4096, kRate, &key);
+        CHECK (hashBuf (a) == hashBuf (b), "compressor with key + high-pass + RMS: identical for 64 and 4096 frame blocks");
+    }
+}
+
+static void testGateLookahead()
+{
+    std::printf ("gate look-ahead, hysteresis, latency\n");
+    float p[kParams]; defaultParams (FxType::Gate, p);
+    p[0] = -40; p[1] = 100; p[2] = 0.5f; p[3] = 5; p[4] = 20; p[5] = -80; // 5 ms release: fully closed by frame 4800
+    // silence, then a transient that starts at its peak at frame 4800
+    auto burst = [] { Buf b; b.l.assign (9600, 0.0f); b.r.assign (9600, 0.0f);
+                      for (int i = 4800; i < 9600; ++i) b.l[(size_t) i] = b.r[(size_t) i] = (float) (0.5 * std::cos (6.283185307179586 * 1000.0 * (i - 4800) / kRate) * std::exp (-(i - 4800) / 2000.0));
+                      return b; };
+    Buf noLa = burst();
+    runP (FxType::Gate, p, noLa, 480);
+    CHECK (std::fabs (noLa.l[4800]) < 0.5f * 0.1f, "without look-ahead the transient's first frame is clipped by the closed gate");
+    p[8] = 2;
+    const int la = latencyFor (FxType::Gate, p, kRate);
+    CHECK (la == 96, "2 ms look-ahead reports 96 frames of latency at 48 kHz");
+    Buf withLa = burst();
+    runP (FxType::Gate, p, withLa, 480);
+    CHECK (std::fabs (withLa.l[(size_t) (4800 + la)]) > 0.5f * 0.95f, "2 ms look-ahead: the transient's first frame passes (gate already open)");
+    double before = 0; for (int i = 0; i < 4800 + la; ++i) before = std::max (before, (double) std::fabs (withLa.l[(size_t) i]));
+    CHECK (before == 0.0, "look-ahead: the output is the input delayed by the reported latency (nothing early)");
+    // in a chain at 50 % dry/wet the dry path is delayed by the same latency (no comb)
+    {
+        Chain ch;
+        ch.ins[0].type.store ((uint8_t) FxType::Gate);
+        for (int i = 0; i < kParams; ++i) ch.ins[0].p[i].store (p[i]);
+        ch.ins[0].mix.store (0.5f);
+        Buf b = burst();
+        for (int o = 0; o < 9600; o += 480) ch.process (b.l.data() + o, b.r.data() + o, 480, kRate);
+        CHECK_NEAR (b.l[(size_t) (4800 + la)], 0.5, 0.5 * 0.03, "mixed gate: dry and wet aligned at +96 frames");
+        CHECK (insertLatency (ch.ins[0], kRate) == 96, "insertLatency reads the live parameters");
+    }
+    // clamps: 10 ms at 44.1/48/96 kHz, clamped to kMaxLat at 192 kHz
+    p[8] = 10;
+    CHECK (latencyFor (FxType::Gate, p, 44100.0) == 441 && latencyFor (FxType::Gate, p, 48000.0) == 480 && latencyFor (FxType::Gate, p, 96000.0) == 960, "10 ms look-ahead at 44.1/48/96 kHz");
+    CHECK (latencyFor (FxType::Gate, p, 192000.0) == kMaxLat, "look-ahead clamps to kMaxLat at 192 kHz");
+    // hysteresis: a level hovering 1 dB under the threshold keeps the gate open with 2 dB hysteresis, closes it with 0 dB
+    {
+        float h[kParams]; defaultParams (FxType::Gate, h);
+        h[0] = -20; h[1] = 100; h[2] = 0.05f; h[3] = 5; h[4] = 0; h[5] = -60;
+        auto run1 = [&] (float hyst) {
+            h[9] = hyst;
+            Buf b; b.l.assign (19200, 0.0f); b.r.assign (19200, 0.0f);
+            for (int i = 0; i < 19200; ++i) b.l[(size_t) i] = (float) ((i < 4800 ? 0.2 : std::pow (10.0, -21.0 / 20.0)) * (i % 2 ? 1 : -1));
+            runP (FxType::Gate, h, b, 480);
+            return std::fabs (b.l[19199]);
+        };
+        CHECK (run1 (2) > 0.08f, "hysteresis 2 dB: 1 dB under the threshold stays open");
+        CHECK (run1 (0) < 0.001f, "hysteresis 0 dB: 1 dB under the threshold closes");
+    }
+    // engine: the reported latency follows the look-ahead parameter (setInsert re-plans PDC)
+    {
+        Engine e; e.setSampleRate (kRate);
+        Controller c (e);
+        GraphSpec g; g.master = 0.9f;
+        TrackSpec t; t.id = "a";
+        g.tracks.push_back (t);
+        CHECK (c.setGraph (g).empty(), "setGraph");
+        InsertSpec sp; sp.type = (uint8_t) FxType::Gate; defaultParams (FxType::Gate, sp.p.data());
+        CHECK (c.setInsert ("a", 0, sp).empty() && c.chainLatency ("a", kRate) == 0, "gate without look-ahead: 0 frames");
+        sp.p[8] = 2;
+        CHECK (c.setInsert ("a", 0, sp).empty() && c.chainLatency ("a", kRate) == 96, "gate look-ahead 2 ms: 96 frames");
+        CHECK (c.pdcReplanCount() >= 1, "changing only the look-ahead parameter re-planned PDC");
+    }
+}
+
+// Largest true peak (BS.1770 meter, Loudness.h) of a stereo buffer from frame `from`.
+static double truePeakDb (const Buf& b, int from, double rate)
+{
+    mmloud::TruePeak tl, tr; tl.prepare (rate); tr.prepare (rate);
+    double pk = 0;
+    for (size_t i = 0; i < b.l.size(); ++i)
+    {
+        const double a = tl.run (b.l[i]), c = tr.run (b.r[i]);
+        if ((int) i >= from) pk = std::max ({ pk, a, c });
+    }
+    return 20.0 * std::log10 (pk + 1e-12);
+}
+
+static void testTruePeakLimiter()
+{
+    std::printf ("true-peak limiter\n");
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+    {
+        float p[kParams]; defaultParams (FxType::Limiter, p);
+        p[0] = -1; p[3] = 1;
+        const int D = latencyFor (FxType::Limiter, p, rate);
+        CHECK (D == limiterLook (rate) + truePeakDelay (rate) && truePeakDelay (rate) == 24, "true-peak latency = look-ahead + 24 frames");
+        // fs/4 at 45 degrees: every sample at full scale (+-1.0), true peak +3 dBTP; on/off bursts with hard onsets; then loud noise
+        const int n = (int) rate * 2;
+        Buf b; b.l.assign ((size_t) n, 0.0f); b.r.assign ((size_t) n, 0.0f);
+        for (int i = 0; i < n; ++i)
+        {
+            const double isp = std::sqrt (2.0) * std::sin (1.5707963267948966 * i + 0.7853981633974483);
+            const bool on = (i / 4000) % 2 == 0 || i > n / 2;
+            b.l[(size_t) i] = on ? (float) isp : 0.0f;
+            b.r[(size_t) i] = on ? (float) (i > (3 * n) / 4 ? -isp : isp) : 0.0f;
+        }
+        Buf n2 = noiseBuf (n / 4);
+        for (int i = 0; i < n / 4; ++i) { b.l[(size_t) (n / 4 + i)] += 3.0f * n2.l[(size_t) i]; b.r[(size_t) (n / 4 + i)] += 3.0f * n2.r[(size_t) i]; }
+        Buf sp = b;
+        CHECK (truePeakDb (b, 0, rate) > 2.9, "test signal has inter-sample peaks above full scale");
+        runP (FxType::Limiter, p, b, 256, rate);
+        const double tpOut = truePeakDb (b, 0, rate);
+        std::printf ("  %.0f Hz: output true peak %.3f dBTP (ceiling -1 dBTP)\n", rate, tpOut);
+        CHECK (tpOut <= -1.0, "true-peak mode: the output never exceeds -1 dBTP on the BS.1770 meter");
+        CHECK (tpOut > -1.6, "true-peak mode: the output reaches the ceiling (not over-limited)");
+        float sp3[kParams]; std::memcpy (sp3, p, sizeof (sp3)); sp3[3] = 0;
+        runP (FxType::Limiter, sp3, sp, 256, rate);
+        CHECK (truePeakDb (sp, 0, rate) > -0.5, "sample-peak mode lets the inter-sample peaks through (why true-peak mode exists)");
+    }
+    // quiet material passes untouched, delayed by the reported latency; block-size independent
+    {
+        float p[kParams]; defaultParams (FxType::Limiter, p);
+        p[3] = 1;
+        const int D = latencyFor (FxType::Limiter, p, kRate);
+        Buf b = sineBuf (997, 0.1, 9600), ref = b;
+        runP (FxType::Limiter, p, b, 480);
+        double err = 0; for (int i = D; i < 9600; ++i) err = std::max (err, (double) std::fabs (b.l[(size_t) i] - ref.l[(size_t) (i - D)]));
+        CHECK (err < 1e-7 && D == 96, "true-peak mode below the ceiling: untouched, delayed by 96 frames at 48 kHz");
+        Buf x = dynBuf (48000), y = x;
+        runP (FxType::Limiter, p, x, 64);
+        runP (FxType::Limiter, p, y, 4096);
+        CHECK (hashBuf (x) == hashBuf (y), "true-peak limiter: identical for 64 and 4096 frame blocks");
+    }
+}
+
+static void testGainReduction()
+{
+    std::printf ("gain reduction meters\n");
+    // compressor 4:1, hard knee, steady tone 6 dB over the threshold -> 6 - 6/4 = 4.5 dB
+    {
+        float p[kParams]; defaultParams (FxType::Compressor, p);
+        p[0] = -20; p[1] = 4; p[4] = 0;
+        Buf sq; sq.l.resize (48000); sq.r.resize (48000);
+        for (int i = 0; i < 48000; ++i) sq.l[(size_t) i] = sq.r[(size_t) i] = (float) (std::pow (10.0, -14.0 / 20.0) * ((i / 24) % 2 ? 1 : -1));
+        const auto gr = runP (FxType::Compressor, p, sq, 480);
+        CHECK_NEAR (gr.back(), -4.5, 0.2, "compressor peak detector: GR 4.5 dB for a tone 6 dB over at 4:1");
+        p[8] = 1;
+        Buf s = sineBuf (1000, std::pow (10.0, -14.0 / 20.0) * std::sqrt (2.0), 48000);
+        const auto gr2 = runP (FxType::Compressor, p, s, 480);
+        CHECK_NEAR (gr2.back(), -4.5, 0.2, "compressor RMS detector: GR 4.5 dB for a sine whose RMS is 6 dB over at 4:1");
+    }
+    {
+        float p[kParams]; defaultParams (FxType::Gate, p);
+        p[0] = -40; p[1] = 100; p[5] = -30;
+        Buf q = sineBuf (500, std::pow (10.0, -60.0 / 20), 48000);
+        const auto gr = runP (FxType::Gate, p, q, 480);
+        CHECK_NEAR (gr.back(), -30.0, 0.2, "gate: GR equals the range while closed");
+    }
+    {
+        float p[kParams]; defaultParams (FxType::Limiter, p);
+        p[0] = -6;
+        Buf d; d.l.assign (48000, 1.0f); d.r.assign (48000, -1.0f);
+        const auto gr = runP (FxType::Limiter, p, d, 480);
+        CHECK_NEAR (gr.back(), -6.0, 0.2, "limiter: GR 6 dB for a 0 dBFS signal at a -6 dB ceiling");
+        p[3] = 1;
+        Buf d2; d2.l.assign (48000, 1.0f); d2.r.assign (48000, -1.0f);
+        const auto gr2 = runP (FxType::Limiter, p, d2, 480);
+        CHECK_NEAR (gr2.back(), -6.05, 0.2, "true-peak limiter: GR about 6 dB (ceiling minus its 0.05 dB margin)");
+    }
+}
+
+// Engine render with the new dynamics settings allocates nothing (true-peak filter set up on the audio thread included).
+static void testDynamicsNoAlloc()
+{
+    std::printf ("dynamics: no allocation in render\n");
+    Engine e; e.setSampleRate (kRate);
+    Controller c (e);
+    GraphSpec g; g.master = 0.9f;
+    TrackSpec t; t.id = "a"; t.gain = 0.8f;
+    Clip s; s.start = 0; s.length = 60000; s.source = Source::Sine; s.freq = 330.0f; s.amp = 0.9f; t.clips.push_back (s);
+    g.tracks.push_back (t);
+    CHECK (c.setGraph (g).empty(), "setGraph");
+    InsertSpec gt; gt.type = (uint8_t) FxType::Gate; defaultParams (FxType::Gate, gt.p.data()); gt.p[7] = 120; gt.p[8] = 5;
+    InsertSpec cp; cp.type = (uint8_t) FxType::Compressor; defaultParams (FxType::Compressor, cp.p.data()); cp.p[7] = 80; cp.p[8] = 1;
+    InsertSpec lm; lm.type = (uint8_t) FxType::Limiter; defaultParams (FxType::Limiter, lm.p.data()); lm.p[3] = 1;
+    CHECK (c.setInsert ("a", 0, gt).empty() && c.setInsert ("a", 1, cp).empty() && c.setInsert ("@master", 0, lm).empty(), "setInsert");
+    CHECK (c.chainLatency ("@master", kRate) == 96, "master true-peak limiter latency reported");
+    CHECK (c.play (0).empty(), "play");
+    std::vector<float> l (48000), r (48000);
+    gAllocs.store (0);
+    for (int f = 0; f < 48000; f += 480)
+    {
+        gRtGuard = true;
+        e.render (l.data() + f, r.data() + f, 480);
+        gRtGuard = false;
+    }
+    CHECK (gAllocs.load() == 0, "no allocation in render with key high-pass, RMS, gate look-ahead and a true-peak limiter");
+    float pk = 0; for (float v : l) pk = std::max (pk, std::fabs (v));
+    CHECK (pk > 0.05f, "output is audible");
+}
+
+// CPU per stereo instance (printed for the report; not a pass/fail figure, timing on a shared PC is noisy).
+static void benchDynamics()
+{
+    std::printf ("dynamics cpu\n");
+    struct Case { const char* name; FxType t; int idx[3]; float val[3]; };
+    const Case cases[] = {
+        { "compressor (RMS, key high-pass)", FxType::Compressor, { 7, 8, 0 }, { 80, 1, -30 } },
+        { "gate (look-ahead 5 ms, key high-pass)", FxType::Gate, { 7, 8, 0 }, { 120, 5, -30 } },
+        { "limiter (sample peak)", FxType::Limiter, { 3, 2, 0 }, { 0, 12, -1 } },
+        { "limiter (true peak)", FxType::Limiter, { 3, 2, 0 }, { 1, 12, -1 } },
+    };
+    for (auto& cs : cases)
+        for (double rate : { 44100.0, 48000.0 })
+            for (int block : { 64, 128, 512 })
+            {
+                Fx fx; Meter m; float p[kParams]; defaultParams (cs.t, p);
+                for (int k = 0; k < 3; ++k) p[cs.idx[k]] = cs.val[k];
+                const int seconds = 5, total = (int) rate * seconds;
+                Buf x = dynBuf (block, rate);
+                const Buf src = x;
+                const auto t0 = std::chrono::steady_clock::now();
+                for (int o = 0; o < total; o += block)
+                {
+                    std::memcpy (x.l.data(), src.l.data(), sizeof (float) * (size_t) block);
+                    std::memcpy (x.r.data(), src.r.data(), sizeof (float) * (size_t) block);
+                    fx.process (cs.t, p, x.l.data(), x.r.data(), block, rate, nullptr, m);
+                }
+                const double sec = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+                std::printf ("  cpu %s %.0f Hz %d frames: %.3f %% of one core\n", cs.name, rate, block, 100.0 * sec / seconds);
+            }
+}
+
 // CPU per stereo instance, all 6 bands boosted + HP and LP at 48 dB/oct (printed for the report; not a pass/fail figure,
 // timing on a shared PC is noisy).
 static void benchParametricEq()
@@ -555,6 +999,13 @@ int main()
     testChain();
     testParametricEq();
     benchParametricEq();
+    testDynamicsGolden();
+    testKeyInput();
+    testGateLookahead();
+    testTruePeakLimiter();
+    testGainReduction();
+    testDynamicsNoAlloc();
+    benchDynamics();
     if (gFailed == 0) std::printf ("ALL PASSED\n");
     else std::printf ("%d CHECK(S) FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;

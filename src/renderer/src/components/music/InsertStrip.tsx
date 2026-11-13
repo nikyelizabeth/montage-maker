@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, insertTypeInMenu, insertUnavailable, moveInsert, newInsert, removeInsert,
+  FACTORY_PRESETS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, fullParams, insertTypeInMenu, insertUnavailable, moveInsert, newInsert, presetInMenu, removeInsert, stripParams,
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
 import { musicCommand } from '../../store/musicEdits'
@@ -76,8 +76,8 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
             </button>
             {open === ins.id && !off ? (
               <div className="ins-params">
-                {INSERT_PARAMS[ins.type].map((p, k) => (
-                  <Slider key={p.key} label={p.label} unit={p.unit} min={p.min} max={p.max} step={(p.max - p.min) / 200} value={ins.params[k]} onCommit={(v) => send(changeInsert(chain, ins.id, { params: { [k]: v } }), `Change ${NAMES[ins.type]}`)} />
+                {stripParams(ins.type).map((p, k) => (
+                  <Slider key={p.key} label={p.label} unit={p.unit} min={p.min} max={p.max} step={(p.max - p.min) / 200} value={fullParams(ins.type, ins.params)[k]} onCommit={(v) => send(changeInsert(chain, ins.id, { params: { [k]: v } }), `Change ${NAMES[ins.type]}`)} />
                 ))}
                 <Slider label="Dry/wet" unit="" min={0} max={1} step={0.01} value={ins.mix} onCommit={(v) => send(changeInsert(chain, ins.id, { mix: v }), `Change ${NAMES[ins.type]} dry/wet`)} />
               </div>
@@ -99,7 +99,7 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
             </option>
           ))}
           <optgroup label="Presets">
-            {FACTORY_PRESETS.map((p, i) => insertTypeInMenu(p.type) ? (
+            {FACTORY_PRESETS.map((p, i) => presetInMenu(p) ? (
               <option key={p.name} value={`p:${i}`}>
                 {p.name}
               </option>
