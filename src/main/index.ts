@@ -166,7 +166,8 @@ import { createLiveLoopFinder } from './library/loopFindLive'
 import { registerMidiFileIpc } from './midiFileIpc'
 import { registerInterchangeIpc } from './interchange/ipc'
 import { checkShellPath } from './shellOpen'
-import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks } from './audioPlaybackIpc'
+import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
+import { registerTimecodeSyncIpc } from './timecodeSyncIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -2316,6 +2317,17 @@ function registerIpc(): void {
     learned: bytes => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:learned', [...bytes]) }
   })
   app.on('before-quit', stopMidiControl)
+  // ST6c cp1: timecode sync (LTC/MTC follow + LTC leader), per profile. Runs only while sync is on and the audio service
+  // is already running (never starts it); Off, lock, sign-out and quit turn reader and leader off.
+  const timecodeSync = registerTimecodeSyncIpc(handle, {
+    enabled: () => FLAGS.musicStudio === true,
+    unlocked: () => !isLocked() && !inDecoy(),
+    storage: { read: () => readAppJson<unknown>('timecode-sync'), write: v => writeAppJson('timecode-sync', v) },
+    service: () => midiCaptureSources.service(),
+    transport: transportSnapshot,
+    apply: (step) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('timecodeSync:step', step) }
+  })
+  app.on('before-quit', () => { void timecodeSync.stop() })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves

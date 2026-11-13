@@ -1,0 +1,120 @@
+/**
+ * ST6c cp1: registration of timecode sync in main. Settings are per profile (app storage, never a project). The pumps
+ * (TimecodeSyncPump for LTC + chase, MidiSyncPump for MTC input with onMtc -> the chase: one consumer of the MIDI sync
+ * queue) run on a 25 ms timer only while sync is active (source not Off, or a leader on) AND an audio service is already
+ * running: this module never starts the service (video-only projects stay service-free). Going inactive, locking or
+ * signing out sends `ltcSet {reader:false, leader:false}` and stops the MIDI sync queue. Electron-free: every dependency
+ * is injected so a fake service can drive it.
+ */
+import { MidiSyncPump } from './midiSyncPump'
+import { TimecodeSyncPump, type TimecodeSyncStatus, type TimecodeSyncStep, type TransportSnapshot } from './timecodeSyncPump'
+import { loadTimecodeSyncSettings, timecodeSyncActive, validateTimecodeSyncSettings, DEFAULT_TIMECODE_SYNC_SETTINGS, type TimecodeSyncSettings } from '../shared/timecodeSyncSettings'
+
+type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export interface TimecodeSyncService { request(message: Record<string, unknown>): Promise<unknown> }
+
+export interface TimecodeSyncIpcDeps {
+  enabled(): boolean
+  /** False while the profile is locked or in a decoy: pumps stop, the cached settings are forgotten. */
+  unlocked(): boolean
+  storage: { read(): Promise<unknown>; write(v: unknown): Promise<void> }
+  /** The running audio service or null. Status only: never creates it. */
+  service(): TimecodeSyncService | null
+  transport(): TransportSnapshot | null
+  /** One chase step for the window that owns the transport (cp2). */
+  apply(step: TimecodeSyncStep): void
+  intervalMs?: number
+}
+
+export interface TimecodeSyncPublicStatus extends TimecodeSyncStatus { running: boolean; serviceRunning: boolean; mtcActive: boolean }
+
+const OFF_STATUS: TimecodeSyncPublicStatus = {
+  source: 'off', state: 'idle', timecode: null, driftPpm: 0, decoded: 0, errors: 0, dropouts: 0, dropped: 0, leaderRunning: false, leaderTimecode: null,
+  running: false, serviceRunning: false, mtcActive: false,
+}
+
+export interface TimecodeSyncHandle {
+  stop(): Promise<void>
+  /** Test/diagnostics hook: the current pumps (null while no service). */
+  pumps(): { timecode: TimecodeSyncPump; midi: MidiSyncPump } | null
+}
+
+export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDeps): TimecodeSyncHandle {
+  const defaults = (): TimecodeSyncSettings => ({ ...DEFAULT_TIMECODE_SYNC_SETTINGS, chase: { ...DEFAULT_TIMECODE_SYNC_SETTINGS.chase } })
+  let settings = defaults()
+  let notice: string | undefined
+  let loaded = false
+  let loading: Promise<void> | null = null
+  const load = (): Promise<void> => (loading ??= deps.storage.read().catch(() => null).then(v => { const r = loadTimecodeSyncSettings(v); settings = r.settings; notice = r.notice; loaded = true }).finally(() => { loading = null }))
+
+  let svc: TimecodeSyncService | null = null
+  let pumps: { timecode: TimecodeSyncPump; midi: MidiSyncPump } | null = null
+  let running = false
+  let stopping: Promise<void> | null = null
+
+  const makePumps = (s: TimecodeSyncService) => {
+    const request = (m: Record<string, unknown>) => s.request(m)
+    const timecode = new TimecodeSyncPump({ request, config: () => settings, transport: () => deps.transport(), apply: step => { try { deps.apply(step) } catch { /* a failing window never blocks the pump */ } } })
+    const midi = new MidiSyncPump({
+      request,
+      config: () => ({ mode: settings.source === 'mtc' && settings.mtcInputId ? 'follower' : 'off', inputId: settings.mtcInputId, mtc: true, clock: false }),
+      onMtc: (tc, t) => timecode.observeMtc(tc, t),
+    })
+    return { timecode, midi }
+  }
+
+  /** Reader + leader off and the MIDI sync queue stopped (inactive, lock, sign-out, quit). */
+  const halt = (): Promise<void> => {
+    if (!running || !pumps) { running = false; return stopping ?? Promise.resolve() }
+    running = false
+    const p = pumps
+    stopping = Promise.all([p.timecode.stop(), p.midi.stop()]).then(() => undefined, () => undefined).finally(() => { stopping = null })
+    return stopping
+  }
+
+  const tick = (): void => {
+    if (!deps.enabled()) return
+    if (!deps.unlocked()) {
+      if (loaded) { settings = defaults(); notice = undefined; loaded = false }
+      void halt()
+      return
+    }
+    if (!loaded) { void load(); return }
+    const s = deps.service()
+    if (s !== svc) { running = false; svc = s; pumps = s ? makePumps(s) : null } // a new service starts clean (nothing applied yet)
+    if (!pumps) return
+    if (!timecodeSyncActive(settings)) { void halt(); return }
+    if (stopping) return
+    running = true
+    void pumps.midi.tick()
+    void pumps.timecode.tick()
+  }
+  const timer = setInterval(tick, deps.intervalMs ?? 25)
+  timer.unref?.()
+
+  const available = (): boolean => deps.enabled() && deps.unlocked()
+
+  handle('timecodeSync:get', async () => {
+    if (!available()) return { settings: defaults() }
+    if (!loaded) await load()
+    return { settings, notice }
+  })
+  handle('timecodeSync:set', async (_e, value: unknown) => {
+    if (!available()) return { ok: false, error: 'Timecode sync is not available right now.' }
+    const clean = validateTimecodeSyncSettings(value)
+    if (!clean) return { ok: false, error: 'The timecode sync settings are not valid.' }
+    try { await deps.storage.write(clean) } catch { return { ok: false, error: 'The timecode sync settings could not be saved.' } }
+    settings = clean; notice = undefined; loaded = true
+    return { ok: true, settings }
+  })
+  handle('timecodeSync:status', (): TimecodeSyncPublicStatus => {
+    if (!available() || !pumps) return { ...OFF_STATUS, source: available() ? settings.source : 'off' }
+    return { ...pumps.timecode.status(), running, serviceRunning: svc !== null, mtcActive: pumps.midi.status().active }
+  })
+
+  return {
+    stop: async () => { clearInterval(timer); await halt() },
+    pumps: () => pumps,
+  }
+}

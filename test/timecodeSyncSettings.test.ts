@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { DEFAULT_TIMECODE_SYNC_SETTINGS, loadTimecodeSyncSettings, timecodeSyncActive, validateTimecodeSyncSettings, type TimecodeSyncSettings } from '../src/shared/timecodeSyncSettings'
+import { registerTimecodeSyncIpc } from '../src/main/timecodeSyncIpc'
+
+const D = DEFAULT_TIMECODE_SYNC_SETTINGS
+const ltc = (over: Partial<TimecodeSyncSettings> = {}): TimecodeSyncSettings => ({ ...D, chase: { ...D.chase }, source: 'ltc', ltcInputChannel: 2, ...over })
+
+test('schema: defaults are valid and Off; out-of-range or foreign values are refused; unknown keys are dropped', () => {
+  assert.deepEqual(validateTimecodeSyncSettings(D), D)
+  assert.equal(timecodeSyncActive(D), false)
+  assert.equal(timecodeSyncActive({ ...D, leader: true }), true)
+  assert.equal(timecodeSyncActive({ ...D, mtcLeader: true }), true)
+  for (const bad of [
+    null, [], 'ltc', { ...D, source: 'smpte' }, { ...D, ltcInputChannel: 64 }, { ...D, leaderChannel: -1 }, { ...D, level: 1.5 }, { ...D, userBits: 2 ** 32 },
+    { ...D, mtcInputId: '' }, { ...D, mtcInputId: 'x'.repeat(257) }, { ...D, leader: 'yes' },
+    { ...D, chase: { ...D.chase, rate: 6 } }, { ...D, chase: { ...D.chase, resolve: 'warp' } }, { ...D, chase: { ...D.chase, sourceOffsetMs: 5000 } },
+    { ...D, chase: { ...D.chase, startOffsetFrames: 1.5 } }, { ...D, chase: { ...D.chase, lockFrames: 0 } }, { ...D, chase: null },
+  ]) assert.equal(validateTimecodeSyncSettings(bad), null, JSON.stringify(bad))
+  const clean = validateTimecodeSyncSettings({ ...D, extra: 1, chase: { ...D.chase, extra: 2 } }) as unknown as Record<string, unknown>
+  assert.equal('extra' in clean, false)
+  assert.equal('extra' in (clean['chase'] as Record<string, unknown>), false)
+})
+
+test('load: nothing stored = defaults; an older partial value keeps its fields and takes defaults for the rest; corrupt = Off + notice', () => {
+  assert.deepEqual(loadTimecodeSyncSettings(null), { settings: D })
+  const older = loadTimecodeSyncSettings({ source: 'ltc', ltcInputChannel: 4, chase: { rate: 1 } })
+  assert.equal(older.notice, undefined)
+  assert.equal(older.settings.source, 'ltc')
+  assert.equal(older.settings.ltcInputChannel, 4)
+  assert.equal(older.settings.chase.rate, 1)
+  assert.equal(older.settings.chase.freewheelFrames, D.chase.freewheelFrames)
+  assert.equal(older.settings.mtcLeader, false)
+  const corrupt = loadTimecodeSyncSettings({ source: 'ltc', level: 'loud' })
+  assert.deepEqual(corrupt.settings, D)
+  assert.match(String(corrupt.notice), /reset/)
+})
+
+function ltcReply(s: Record<string, unknown>) {
+  return { frames: [], reader: false, readerChannel: 0, leader: false, leaderChannel: 0, loopback: false, rate: 2, userBits: 0, level: 0.25, offsetFrames: 0, ...s, decoded: 0, dropped: 0, errors: 0, dropouts: 0, leaderRunning: false, leaderFrame: 0, nowHostNs: 1e9 }
+}
+
+function rig(opts: { stored?: unknown; service?: boolean } = {}) {
+  const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>()
+  const requests: Record<string, unknown>[] = []
+  const state = { unlocked: true, stored: opts.stored ?? null as unknown, service: opts.service ?? true }
+  let applied: Record<string, unknown> = {}
+  const service = { request: async (m: Record<string, unknown>) => { requests.push(m); if (m['type'] === 'ltcSet') { const { type: _t, ...rest } = m; applied = { ...applied, ...rest } } return m['type'] === 'midiSyncSet' || m['type'] === 'midiSyncPull' ? { packets: [], enabled: m['on'] !== false, accepted: 0, dropped: 0, nowHostNs: 1e9 } : ltcReply(applied) } }
+  const reg = registerTimecodeSyncIpc((c, fn) => { handlers.set(c, fn) }, {
+    enabled: () => true, unlocked: () => state.unlocked,
+    storage: { read: async () => state.stored, write: async v => { state.stored = v } },
+    service: () => (state.service ? service : null),
+    transport: () => ({ playing: false, samplePosition: 0, sampleRate: 48000, hostTimeNs: 1e9 }),
+    apply: () => undefined, intervalMs: 5,
+  })
+  const call = (c: string, ...a: unknown[]) => handlers.get(c)!(null, ...a) as Promise<any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  return { call, requests, state, reg }
+}
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+test('registration: Off (the default) sends nothing to the service; no service = nothing started', async () => {
+  const r = rig()
+  const none = rig({ stored: ltc(), service: false })
+  try {
+    await wait(60)
+    assert.equal(r.requests.length, 0)
+    assert.equal(none.requests.length, 0)
+    assert.equal((await none.call('timecodeSync:status')).running, false)
+  } finally { await r.reg.stop(); await none.reg.stop() }
+})
+
+test('registration: source LTC starts the reader; back to Off sends ltcSet reader:false leader:false and the pump goes idle', async () => {
+  const r = rig()
+  try {
+    assert.equal((await r.call('timecodeSync:set', ltc({ leader: true, leaderChannel: 5 }))).ok, true)
+    await wait(60)
+    const set = r.requests.find(m => m['type'] === 'ltcSet')
+    assert.equal(set?.['reader'], true)
+    assert.equal(set?.['readerChannel'], 2)
+    assert.equal(set?.['leader'], true)
+    assert.ok(r.requests.some(m => m['type'] === 'ltcPull'))
+    assert.equal((await r.call('timecodeSync:status')).running, true)
+    assert.equal((r.state.stored as TimecodeSyncSettings).source, 'ltc')
+    assert.equal((await r.call('timecodeSync:set', { ...D })).ok, true)
+    await wait(40)
+    const last = r.requests.filter(m => m['type'] === 'ltcSet').at(-1)!
+    assert.deepEqual({ reader: last['reader'], leader: last['leader'] }, { reader: false, leader: false })
+    const n = r.requests.length
+    await wait(40)
+    assert.equal(r.requests.length, n, 'nothing more while Off')
+    assert.equal((await r.call('timecodeSync:status')).running, false)
+  } finally { await r.reg.stop() }
+})
+
+test('registration: MTC source enables the MIDI sync queue on the chosen input (one consumer)', async () => {
+  const r = rig({ stored: { ...ltc(), source: 'mtc', mtcInputId: 'in1' } })
+  try {
+    await wait(60)
+    assert.ok(r.requests.some(m => m['type'] === 'midiSyncSet' && m['deviceId'] === 'in1' && m['on'] === true))
+    assert.ok(r.requests.some(m => m['type'] === 'midiSyncPull'))
+    assert.equal(r.requests.filter(m => m['type'] === 'ltcSet').at(-1)?.['reader'], false, 'LTC reader stays off for MTC')
+  } finally { await r.reg.stop() }
+})
+
+test('registration: lock stops reader/leader, forgets the settings and refuses changes; a hostile value is refused', async () => {
+  const r = rig({ stored: ltc() })
+  try {
+    assert.equal((await r.call('timecodeSync:set', { ...ltc(), level: 9 })).ok, false)
+    await wait(60)
+    assert.ok(r.requests.some(m => m['type'] === 'ltcSet' && m['reader'] === true))
+    r.state.unlocked = false
+    await wait(40)
+    const last = r.requests.filter(m => m['type'] === 'ltcSet').at(-1)!
+    assert.deepEqual({ reader: last['reader'], leader: last['leader'] }, { reader: false, leader: false })
+    assert.deepEqual((await r.call('timecodeSync:get')).settings, D)
+    assert.equal((await r.call('timecodeSync:set', ltc())).ok, false)
+    assert.equal((await r.call('timecodeSync:status')).source, 'off')
+  } finally { await r.reg.stop() }
+})

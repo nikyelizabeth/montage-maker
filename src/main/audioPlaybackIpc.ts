@@ -213,6 +213,9 @@ export const midiCaptureSources = {
   position: (): number => lastTransport?.samplePosition ?? 0,
   section: (): MusicSection | null => lastSyncedSection
 }
+/** ST6c: the last transport report (service clock) for the timecode chase; null without a session. Never creates one. */
+export const transportSnapshot = (): { playing: boolean; samplePosition: number; sampleRate: number; hostTimeNs: number } | null =>
+  lastTransport ? { playing: lastTransport.playing, samplePosition: lastTransport.samplePosition, sampleRate: lastTransport.sampleRate, hostTimeNs: lastTransport.hostTimeNs } : null
 
 /** DAW-E5a: plugin editor hooks (index.ts wires the PluginEditorBroker). Ids and validated events only. */
 export interface PluginEditorHooks {

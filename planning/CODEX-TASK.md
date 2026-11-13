@@ -1,42 +1,50 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: e62ddbda (review commit follows: UIREVIEW-MX2j-solo-mode PASS)
-Done: cp1, cp2, cp3 (verdict PASS, no fix task)
-Next action: none; task done
+Last commit: ST6c cp1 settings + registration (see git log)
+Done: cp1
+Next action: cp2 transport follow (renderer hook for 'timecodeSync:step' -> audio:transport locate/play/stop + video player follow; preload bridge; window targeting).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-MX2j-solo-mode
+Id: ST6c-timecode-sync-app-wiring-and-ui
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: MX2j-afl-pfl-solo-playback-wiring
-Owns: planning/reports/UIREVIEW-MX2j-solo-mode.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: large
+Depends: ST6b-ltc-timecode-chase-and-machine-link (cp1-cp4 on develop: 9b55141a, f714aced, 64918011, 6520404d)
+Owns: src/main (timecodeSyncPump registration, sync IPC, settings), src/preload (sync bridge), src/renderer (Sync settings section, transport follow hook, video player follow), src/shared (sync settings schema, commands), native/audio-service (MTC leader output only), test, docs/help, docs/spec/timecode-sync.md, planning/reports
+Must-not-touch: project format beyond additive sync settings; native Ltc.h / LtcPort.h behaviour (bug fixes only, with mm-ltc-test); audio thread rules (no IPC/disk/locks)
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music Studio > Tools > Monitoring panel, Speakers box, new **Solo mode** control (In place / AFL / PFL) and Ctrl K "Solo mode: In place / AFL / PFL".
-Targets: no board shows a monitoring section; nearest is planning/designs/concept/MixerV2.png. Judge on consistency with the rest of the panel (Speakers Main/Alt, Cue mix selector) and usability.
-Evidence: planning/app/shots/mx2j-monitor-solo-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png, mx2i-monitor-mirage-1440x900.png, mx2i-monitor-mirage-1366x768@150.png, and planning/reports/MX2j-afl-pfl-solo-playback-wiring.md. Re-shoot if needed with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx2i-monitor-panel.mjs`.
+Make ST6b's timecode sync usable in the app (owner 2026-11-09 14:46 "add it"). Engine, service protocol (ltcSet/ltcPull, protocol 22), chase engine (src/shared/music/timecodeChase.ts) and main pump (src/main/timecodeSyncPump.ts) exist and are tested. Read docs/spec/timecode-sync.md first; it is the behaviour contract.
 
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier; unclear labels/tooltips (are "AFL"/"PFL" understandable with their tooltips?); Ctrl K access; 1366x768 usability; keyboard/focus; every theme readable.
+## Manager decisions (made by claude-opus in ST6b; keep them)
+- Native audio engine has NO varispeed: music transport resolves by jump only. "Resolve: varispeed" applies only to the video player (playbackRate). The UI must say so (no fake control for audio).
+- Leader LTC overwrites its chosen output channel (never mixed); UI warns when the channel is 1/2 (main mix).
+- MTC chase input comes from MidiSyncPump.onMtc (one consumer of the MIDI sync queue); never a second midiSyncPull consumer.
+- Loopback self-test (ltcSet loopback) is a diagnostics action, not a sync mode.
+- Sync is Off by default; video-only projects never start the audio service for sync (Off stays Off).
+- ST6a's remaining Sync UI (queue-hold/ST6a-midi-sync-engine-and-ui-wiring-waiting.md) shares this settings section: build ONE Sync section (MIDI clock/MTC + LTC), do not build two.
 
-## Checkpoints
-1. Read every app shot listed (all 7 themes) and MixerV2.png yourself; check standing owner rules in planning/CURRENT-RULES.md (menu row, help text behind "?"/tooltips, tokens).
-   Done when: the report lists each image read.
-2. Write planning/reports/UIREVIEW-MX2j-solo-mode.md: verdict PASS or FAIL, then a table element | expected | app | difference | severity, plus the UX table.
-   Done when: report committed (git add -f).
-3. If any high or medium finding: write ONE fix task `planning/queue/3586b4ea1a-FIX-MX2j-solo-mode-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from MX2j's MonitorPanel/musicMonitor/styles monitor rules/help/check script, Depends: UIREVIEW-MX2j-solo-mode) listing every difference with its done-when (re-shoot + Read images + compare). Review-loop cap: no further UIREVIEW after that fix (leftovers go to queue-hold). Then set Status: done.
-   Done when: fix file exists or verdict PASS; Status: done.
-Never change product code in this task.
+## Checkpoints (one commit each; typecheck + named tests before each)
+1. Settings + registration: additive sync settings schema in src/shared (source off/ltc/mtc, input channel, leader on/channel/userBits/level, ChaseSettings) with validation + defaults; main creates TimecodeSyncPump (and MidiSyncPump with onMtc) only when source != off or leader on, ticks every 25 ms, stops on Off / sign-out / lock / shutdown. Done when: unit test for schema validation + a main registration test with a fake service (pump starts/stops with settings; Off sends ltcSet reader:false leader:false).
+2. Transport follow: main forwards TimecodeSyncStep to the window owning the transport (new event channel registered in windows.ts); the renderer applies locate/play/stop through its existing audio:transport path (instruments path included) and the video player follows (locate + playbackRate when resolve=varispeed). Done when: renderer hook unit test (steps -> transport calls, throttle respected) + one harness check: loopback self-test leader -> reader with source LTC moves the music transport to the start-offset timecode.
+3. MTC leader out: quarter frames (encodeQuarterFrames) + full frame on locate via the existing MIDI output worker, from the transport playhead + start offset. Done when: test that a 2 s play produces consecutive quarter-frame sets decodable by MtcDecoder at each rate, and a locate sends one full frame.
+4. Sync settings UI in Settings > Audio (or the existing Sync section of ST6a): source, input/output channel pickers from the device's channel list, rate, start offset (timecode field), per-source offset ms, freewheel frames, jump threshold, resolve (varispeed labelled "video player only"), leader on/channel/level/user bits, status line (state, incoming TC, drift ppm, errors), "Test loopback" button; commands registered in src/shared/commands.ts (Ctrl K: "Timecode sync settings", "Toggle timecode leader"). Follow docs/spec/ux-guidelines.md, shared components/tokens; SettingsV2.png is the board for the settings layout. Done when: harness shots in every theme (mirage, studio, hardware, light, gray, pink, hc) at 1366x768 + 1440x900, Read board + shots, difference table in the report.
+5. Help: docs/help page "Timecode sync and machine link" (two-computer setup, calibration, cabling, clock reference, what is tested), linked from the settings "?" popover; tutorial step for the new journey stage; DAW-FEATURE-MATRIX row; UI-FEATURE-INVENTORY entries (npm run ui:inventory).
+6. Drift measurement (QUIET mode, owner hardware): two independently clocked devices (onboard output -> Scarlett Solo 3rd gen input, record driver versions), 1 h with source LTC, log TimecodeSyncPump.status().driftPpm every 10 s into the report. If the owner hardware is unavailable: Result partial for this checkpoint only, never fake a number.
+7. Full npm test + npm run test:native + npm run build before the last commit; then queue 3587cb1-UIREVIEW-ST6c (already queued) runs.
 
-## Manager decisions already made (Claude decisions, MX2j)
-- Exports never follow AFL/PFL; they keep the in-place solo rule.
-- The solo bus goes to the main monitor bus only; Solo mode therefore lives in the Speakers box.
-- No default keyboard shortcut for monitoring commands (Ctrl K only).
-- Monitor settings (incl. solo mode) are per window session, not saved in the project.
-- `soloExclusive` has no UI yet (no fake control).
+## Platform fit
+- Reuses: shared Settings section layout, form controls (select, number, toggle, timecode input if present; else add a TimecodeField to the shared library first), status chip, "?" help popover.
+- Registers: commands timecodeSync.openSettings, timecodeSync.toggleLeader in src/shared/commands.ts; settings section via the settings registry.
+- Specialised: none; sync is app-wide (music + video).
+- Tests: unit (schema, pump registration, renderer follow hook, MTC leader), harness (loopback follow), visual (all themes, 2 sizes); compatibility: settings additive with defaults, projects untouched.
+- New shared pattern?: no (TimecodeField would be a new shared control: add to the library, not one-off).
+- Workflow: Settings > Audio > Sync: pick source/leader, test loopback, play; transport follows.
+- Priority tier: Rare (settings + Ctrl K); status visible only while sync is on.
+- Map: UI inventory rows for the Sync section and the two commands.
+- Deviations from the board: none planned.
