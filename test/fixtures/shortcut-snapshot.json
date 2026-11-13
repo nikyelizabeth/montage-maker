@@ -643,6 +643,34 @@
     "local": false,
     "menu": []
   },
+  "music.fxOpenEditor": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.fxBypass": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.fxSavePreset": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.fxCompareAB": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.insertPlugin": {
     "shortcut": null,
     "also": [],

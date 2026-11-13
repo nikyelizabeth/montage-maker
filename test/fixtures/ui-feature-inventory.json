@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 256,
+    "commands": 260,
     "menuEntries": 183,
     "withShortcut": 96,
     "localShortcuts": 93,
-    "commandSearchOnly": 75,
+    "commandSearchOnly": 79,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -4006,6 +4006,185 @@
           "kind": "panel",
           "where": "Mixer track strip insert chips, send bars and ⋯ › Sends",
           "label": "Effects on <track>",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.fxOpenEditor",
+      "label": "Open effect editor",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InsertStrip.fxOpenEditor",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Effects on <track> › Inserts, effect name",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Edit <effect>"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Effects on <track> › Inserts, effect name",
+          "label": "Edit <effect>",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.fxBypass",
+      "label": "Bypass effect",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InsertStrip.fxBypass",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Effects on <track> › Inserts, ● button",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Bypass <effect> on <track>"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Effects on <track> › Inserts, ● button",
+          "label": "Bypass <effect> on <track>",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.fxSavePreset",
+      "label": "Save effect preset…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InsertStrip.fxSavePreset",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Effect editor › Presets",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Save as preset…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Effect editor › Presets",
+          "label": "Save as preset…",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.fxCompareAB",
+      "label": "Compare A/B",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InsertStrip.fxCompareAB",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Effect editor header",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "A / B"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Effect editor header",
+          "label": "A / B",
           "via": "direct"
         }
       ],

@@ -123,6 +123,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.insertPlugin',
     // MX-5c: the strip's effects dialog (built-in inserts + sends) works; chips, send bars and Ctrl K open it.
     'music.editEffects',
+    // UI-builtin-fx-editors: the effect editor commands act on the open (else first) built-in effect.
+    'music.fxOpenEditor', 'music.fxBypass', 'music.fxSavePreset', 'music.fxCompareAB',
     // DAW-E4a2: plugin slot settings (save refresh, relink, presets, apply/discard) work in the Plugins dialog.
     'music.pluginRelink', 'music.pluginSavePreset', 'music.pluginLoadPreset', 'music.pluginApplySaved', 'music.pluginDiscardOld',
     // DAW-E5a: plugin editor windows (show / dock / close) work through the host.

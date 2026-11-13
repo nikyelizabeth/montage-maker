@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 256
+- commands: 260
 - menuEntries: 183
 - withShortcut: 96
 - localShortcuts: 93
-- commandSearchOnly: 75
+- commandSearchOnly: 79
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -91,6 +91,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Add return track | music.addReturnTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Automation mode | music.automationMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer / Arrangement track strip |
 | Effects and sends… | music.editEffects | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips, send bars and ⋯ › Sends |
+| Open effect editor | music.fxOpenEditor | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Effects on <track> › Inserts, effect name |
+| Bypass effect | music.fxBypass | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Effects on <track> › Inserts, ● button |
+| Save effect preset… | music.fxSavePreset | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Effect editor › Presets |
+| Compare A/B | music.fxCompareAB | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Effect editor header |
 | Insert plugin... | music.insertPlugin | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips |
 | Relink plugin... | music.pluginRelink | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save plugin preset... | music.pluginSavePreset | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -336,7 +340,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 75 of 256 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 79 of 260 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -359,6 +363,10 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.addReturnTrack (Add return track)
   - music.automationMode (Automation mode)
   - music.editEffects (Effects and sends…)
+  - music.fxOpenEditor (Open effect editor)
+  - music.fxBypass (Bypass effect)
+  - music.fxSavePreset (Save effect preset…)
+  - music.fxCompareAB (Compare A/B)
   - music.insertPlugin (Insert plugin...)
   - music.pluginRelink (Relink plugin...)
   - music.pluginSavePreset (Save plugin preset...)

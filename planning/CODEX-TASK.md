@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (this commit) UI-builtin-fx-editors-cp3 cp1
-Done: cp1 (MX5c landed c8c7217b: StripSlotsDialog mounts InsertStrip with section.sampleRate; stale menu helpers removed; mounted-strip knob test)
-Next action: cp2 commands (Open effect editor / Bypass effect / Save effect preset / Compare A/B) in src/shared/commands.ts.
+Last commit: (this commit) UI-builtin-fx-editors-cp3 cp2 (cp1 = af116c4cc)
+Done: cp1 (MX5c landed c8c7217b: StripSlotsDialog mounts InsertStrip with section.sampleRate; stale menu helpers removed; mounted-strip knob test); cp2 (music.fxOpenEditor/fxBypass/fxSavePreset/fxCompareAB, fx/fxFocus.ts, bound by StripChips (ref-counted), Ctrl K only: Edit-menu row needs src/shared/menuModel.ts = outside Owns -> follow-up)
+Next action: cp3 harness shots (EQ + compressor editor) in 7 themes, then cp4 help page.
 Failing: none
 Files in progress (uncommitted): none
 

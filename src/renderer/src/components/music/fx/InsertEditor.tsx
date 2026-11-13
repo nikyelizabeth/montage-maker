@@ -5,6 +5,7 @@ import {
   AB_START, INSERT_NAMES, KNOB_STEP, MIX_UNIT, abSwitch, changeTo, choiceKind, defaultSettings, formatParam, isChoice, knobOf, laneOffered, presetSettings,
   presetsOfType, settingsOf, valueOfKnob, type AbState, type InsertSettings
 } from './insertEditorModel'
+import { registerFxEditor, takeFxAction, type FxEditorAction } from './fxFocus'
 
 /** One change of the insert (sent as ONE setInserts command by the caller = one undo step). */
 export type InsertChange = { bypass?: boolean; mix?: number; params?: Record<number, number> }
@@ -179,15 +180,25 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
     ]
   }
   const abLabel = `Compare A/B: editing ${ab.side}${ab.other ? '' : ' (B starts as a copy)'}`
+  const switchAb = (): void => {
+    const r = abSwitch(ab, settingsOf(ins))
+    setAb(r.ab)
+    apply(r.apply, 'Compare A/B')
+  }
+  // the effect commands (Ctrl K, Edit menu) reach this editor through fxFocus; the ref keeps the latest A/B memory
+  const actions = useRef<(a: FxEditorAction) => void>(() => {})
+  actions.current = (a) => { if (a === 'ab') switchAb(); else if (api) setSaving('') }
+  useEffect(() => {
+    const off = registerFxEditor(ins.id, (a) => actions.current(a))
+    const first = takeFxAction(ins.id)
+    if (first) actions.current(first)
+    return off
+  }, [ins.id])
   return (
     <div className="fx-editor" role="group" aria-label={`${name} on ${owner}`} data-testid="fx-editor" data-insert-type={ins.type}>
       <div className="fx-head">
         <Menu label={`${name} presets`} trigger={<span>Presets ▾</span>} entries={presetEntries} />
-        <Button kind="secondary" selected={ab.side === 'B'} aria-label={abLabel} title={abLabel} data-testid="fx-ab" onClick={() => {
-          const r = abSwitch(ab, settingsOf(ins))
-          setAb(r.ab)
-          apply(r.apply, 'Compare A/B')
-        }}>
+        <Button kind="secondary" selected={ab.side === 'B'} aria-label={abLabel} title={abLabel} data-testid="fx-ab" onClick={switchAb}>
           {ab.side === 'A' ? 'A' : 'B'}
         </Button>
         <Button kind="secondary" data-testid="fx-reset" title={`Reset every ${name} setting`} onClick={() => apply(defaultSettings(ins.type), `Reset ${name}`)}>

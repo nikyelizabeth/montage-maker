@@ -15,6 +15,11 @@ import { InsertEditor } from './fx/InsertEditor'
 import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
 import { FxVisual } from './fx/FxVisual'
 import { bpmAtPlayhead, hasInsertLane, showInsertLane } from './fx/insertLanes'
+import { chainInserts, fxEditorShown, fxTarget, getOpenFx, requestFxAction, setOpenFx, type FxEditorAction } from './fx/fxFocus'
+import { registerCommands } from '../../store/commands'
+import { pluginTarget } from '../../store/musicTrackCommands'
+import * as store from '../../store/project'
+import { readMusic } from '../../../../shared/music/model'
 import './insertStrip.css'
 
 /**
@@ -26,6 +31,7 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
   const chain = inserts ?? []
   const [open, setOpen] = useState<string | null>(initialOpen)
   const [notice, setNotice] = useState('')
+  useEffect(() => { setOpenFx(target, open); return () => setOpenFx(target, null) }, [target, open])
   const send = (r: ReturnType<typeof removeInsert>, label: string): void => {
     if (!r.ok) {
       setNotice(r.reason)
@@ -129,6 +135,52 @@ export function useStripSlots(): { chain: string; focus: SlotsFocus } | null {
   return useSyncExternalStore((l) => { slotsListeners.add(l); return () => slotsListeners.delete(l) }, () => slotsOpen)
 }
 
+/** The built-in effect the effect commands act on: the open editor's, else the first of the selected (or first sounding) track. */
+function fxCommandTarget(): ReturnType<typeof fxTarget> {
+  const r = readMusic(store.getState().project.music)
+  return r.status === 'ok' ? fxTarget(r.section, getOpenFx(), pluginTarget(r.section)?.id ?? null) : null
+}
+function fxEditorAction(a: FxEditorAction): void {
+  const t = fxCommandTarget()
+  if (t?.insert && requestFxAction(t.insert.id, a)) openStripSlots(t.chain, { insert: t.insert.id })
+}
+const FX_COMMANDS = {
+  'music.fxOpenEditor': {
+    run: (): void => {
+      const t = fxCommandTarget()
+      // an editor already on screen keeps its A/B memory: reopening the dialog would remount it
+      if (t && !(t.insert && fxEditorShown(t.insert.id))) openStripSlots(t.chain, t.insert ? { insert: t.insert.id } : null)
+    }
+  },
+  'music.fxBypass': {
+    run: (): void => {
+      const r = readMusic(store.getState().project.music)
+      if (r.status !== 'ok') return
+      const t = fxTarget(r.section, getOpenFx(), pluginTarget(r.section)?.id ?? null)
+      if (!t?.insert) return
+      const c = changeInsert([...(chainInserts(r.section, t.chain) ?? [])], t.insert.id, { bypass: !t.insert.bypass })
+      if (c.ok) musicCommand({ op: 'setInserts', target: t.chain, inserts: c.chain, label: t.insert.bypass ? 'Enable insert' : 'Bypass insert' })
+    }
+  },
+  'music.fxSavePreset': { run: (): void => fxEditorAction('save') },
+  'music.fxCompareAB': { run: (): void => fxEditorAction('ab') }
+}
+// Bound while at least one mixer strip is on screen (the mixer owns the effects dialog). Counted, because the strips
+// mount and unmount independently and an unregister must not drop the binding another strip still relies on.
+let fxCommandUsers = 0
+let fxCommandsOff: (() => void) | null = null
+function useFxCommands(): void {
+  useEffect(() => {
+    if (fxCommandUsers++ === 0) fxCommandsOff = registerCommands(FX_COMMANDS)
+    return () => {
+      if (--fxCommandUsers === 0) {
+        fxCommandsOff?.()
+        fxCommandsOff = null
+      }
+    }
+  }, [])
+}
+
 /** One chip source: a built-in insert or a hosted plugin slot (store/plugins pluginChips). */
 export interface ChipSource { type: string; bypass: boolean; crashed?: boolean; idle?: boolean; status?: ChipStatus }
 /** What a chip click does: open the effects dialog (at an insert), show a plugin's own editor, open Plugins, or nothing. */
@@ -162,6 +214,7 @@ export function StripChips({ chain, name, inserts, pluginSlots, chips, pluginsOn
   chain: string; name: string; inserts: readonly MusicInsert[] | undefined; pluginSlots?: unknown; chips: readonly ChipSource[]; pluginsOn: boolean
   onPlugins?: () => void; onWhy?: (why: string) => void; testId?: string
 }): React.JSX.Element {
+  useFxCommands()
   const builtIns = inserts ?? []
   const ids = slotIds(pluginSlots)
   const shown = stripChips({ inserts: chips })

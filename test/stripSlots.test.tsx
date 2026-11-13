@@ -141,6 +141,47 @@ test('the mounted strip: a chip opens the editor and one knob gesture is exactly
   assert.equal(music().tracks[0]!.inserts![1]!.params[0], thr, 'one undo takes the gesture back')
 })
 
+test('effect commands: open the first effect, bypass it (one step), A/B and Save act on the open editor', async () => {
+  fresh()
+  const { runCommand: run } = await import('../src/renderer/src/store/commands')
+  const { COMMANDS } = await import('../src/shared/commands')
+  let ran = false
+  const runCommand = async (id: string): Promise<void> => { await act(async () => { ran = await run(id) }) }
+  for (const id of ['music.fxOpenEditor', 'music.fxBypass', 'music.fxSavePreset', 'music.fxCompareAB']) assert.ok(COMMANDS.some((c) => c.id === id), id)
+  // nothing open: Open effect editor opens the first effect of the first sounding track
+  await runCommand('music.fxOpenEditor')
+  assert.equal(ran, true, 'bound while a mixer strip is on screen')
+  await flush()
+  assert.deepEqual(q('[data-testid="insert-open"]').map((b) => b.getAttribute('aria-expanded')), ['true', 'false'], 'the EQ editor is open')
+  const before = undoLabels().length
+  await runCommand('music.fxBypass')
+  assert.equal(music().tracks[0]!.inserts![0]!.bypass, true, 'the open effect is bypassed')
+  assert.equal(undoLabels().length, before + 1)
+  assert.equal(undoLabels().at(-1), 'Bypass insert')
+  // A/B: the open editor switches to B (B starts as a copy: no change, no step)
+  await runCommand('music.fxCompareAB')
+  await flush()
+  assert.equal(q('[data-testid="fx-ab"]')[0]!.textContent, 'B')
+  // Save effect preset…: the open editor shows its name field
+  await runCommand('music.fxSavePreset')
+  await flush()
+  assert.equal(q('.fx-save').length, 1, 'the preset name form is shown')
+  assert.equal(undoLabels().length, before + 1, 'A/B to a copy and opening the save form change nothing')
+  // the editor of another effect is opened by the dialog: the commands follow it
+  click(q('[data-testid="insert-open"]')[1]!)
+  await runCommand('music.fxBypass')
+  assert.equal(music().tracks[0]!.inserts![1]!.bypass, true, 'the compressor (now open) is bypassed')
+  // closed dialog + a pending action: the editor opens and takes it
+  act(() => openStripSlots(null))
+  await flush()
+  assert.equal(q('[data-testid="strip-slots"]').length, 0)
+  await flush()
+  await runCommand('music.fxCompareAB')
+  await flush()
+  assert.equal(q('[data-testid="strip-slots"]').length, 1, 'A/B opened the dialog')
+  assert.equal(q('[data-testid="fx-ab"]')[0]!.textContent, 'B', 'and switched the editor it opened')
+})
+
 test('a send level move is one setSend undo step; pre/post toggles; the clicked send is focused', () => {
   fresh()
   act(() => openStripSlots('t1', { send: 's1' }))
