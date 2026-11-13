@@ -1,30 +1,47 @@
-﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see git log (SEC-encrypted-output-pipe-wiring-render)
-Done: cp1 cp2 cp3 cp4
-Next action: none (task done; report planning/reports/SEC-encrypted-output-pipe-wiring-render.md)
+﻿## STATE (updated 2026-11-13 by claude-opus)
+Last commit: (this commit) cp1 harness check fx-editors-dyn-time.mjs + reverb RT60 label fix (Claude)
+Done: cp1 (deps met: MX5c af116c4c mounted InsertStrip, cp3 done db424ec0)
+Next action: cp2 help page docs/help/music/effects.md (dynamics/time section, shots via npm run help:shot, tutorial step "Glue a drum bus and limit the master").
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
-Model: sonnet
-Id: SEC-encrypted-output-pipe-wiring-render
+
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: UI-builtin-fx-editors-dynamics-time-cp4
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: SEC-encrypted-output-pipe-wiring
-Owns: src/main/render.ts, src/main/jobs.ts (protected output only), src/main/split.ts, src/main/library/outputs.ts, src/main/sealedOutput.ts, tests, planning/app/checks (one new check), docs/SECURITY.md (limits section)
-Must-not-touch: MMENC2 format
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 3.2
+Size: small
+Depends: MX5c-strip-insert-send-slots-ui, UI-builtin-fx-editors-cp3
+Owns: src/renderer/src/components/music/fx/, src/renderer/src/components/music/insertStrip.css, planning/app/checks/ (new check), docs/help/ (music effects page + images), docs/DAW-FEATURE-MATRIX.md (row E only), test/, test/fixtures/ui-feature-inventory.json (regenerated)
+Must-not-touch: native/, src/shared/audioInserts.ts parameter tables, Mixer strip layout (MX5c owns it)
+Tests: typecheck; insertEditor + dynamicsCurve tests; one harness check (desktop mode); full npm test + build before the last commit (CSS change)
 
-Goal: finish what SEC-encrypted-output-pipe-wiring left: the export path (render.ts) writes sealed output into a protected folder, and the Library-side adoption and the split path are proven in the real app.
+## Goal
+Finish UI-builtin-fx-editors-dynamics-time (parent, cp1-cp3 done in 88eb4e77): the visual check, help and matrix once the insert strip is actually mounted on the mixer strip (MX5c + UI-builtin-fx-editors-cp3).
 
-Already done (commit of SEC-encrypted-output-pipe-wiring): `SealedTarget` + `runSealedTo`/`sealBuffer`/`isSealedFile`/`withoutFaststart` (sealedOutput.ts); `convertOne` and `runPiece` write sealed through `ConvertContext.sealed` / the `target` argument; `jobs.ts` builds the target with `sealedFor(job)` (protected domain + staging dir) through `OutputDelivery.sealedTarget`; `library/outputs.ts` `sealedTarget()` + `adoptSealed()` (copy ciphertext to an object, journal, index) used by `deliverOutputs` for files that start with MMENC2. Unit test test/sealedWiring.test.ts (convert paths, lock, cancel).
+## Platform fit
+Reuses InsertStrip/InsertEditor/FxVisual, design-system Knob/SegmentedControl/Switch/Select, tokens only. Registers nothing new (editors live in the strip). Specialised: none. New shared pattern?: no.
 
-Checkpoints
-1. Prove adoption and split in the real app. Done when: one new app check (`// check:` tag line, copy fixtures to a temp folder, MM_TEST_WINDOW_MODE=desktop, via planning/hw.ps1) converts a video and a picture and splits a video into a protected Library folder, polls the area's staging during the run and finds no plain file, the Library items play (probe through mmlib), and a lock during the job leaves nothing in staging and no half-listed item. split.ts cannot be unit-tested (imports render.ts / Electron), so this check is the only proof for runPiece.
-2. render.ts final encode/copy/parts into a protected destination use `runSealedTo`; `validate()` and the chapter pass read the encrypted file through `SealedTarget.readable`, not a decrypted copy. Formats that need a seekable file (AVI, classic MP4, streamed WAV) stay on the restricted staging path with a visible note on the job. Done when: export test to a protected folder passes and a scan of staging during and after the run finds no plain file.
-3. Lock and cancel during the export path leave no staging output. Done when: a test per path.
-4. docs/SECURITY.md limits section: protected MP4/MOV outputs are fragmented (moov first); AVI/GIF/WAV conversions into a protected folder still pass through restricted staging until 3600s3h/3600s3c. Done when: the text is in and `npm run typecheck` passes.
+## Checkpoints
+1. Harness: open compressor, limiter (true peak), delay (synced), reverb (decay 2 s), utility on a mixer strip; shots in all 7 themes at 1366x768 and 1440x900 (MM_TEST_WINDOW_MODE=desktop) + keyboard walk (Tab reaches every knob, segmented control and switch; Left/Right on segmented). Done when the check passes and the shots are under planning/app/shots/ with a self-check table in the report (no board: MixerV2.png styling).
+2. Help: docs/help music effects page extended with the dynamics curve / GR meter / synced time / decay / switches, real shots (npm run help:shot), truthful tutorial step "Glue a drum bus and limit the master". Done when the page links resolve and the shots exist.
+3. DAW-FEATURE-MATRIX row E "Built-in effects": what is now usable. Status done; queue the UIREVIEW (3499ui1-UIREVIEW-...) only if this task is judged medium (owner 03:33 rule: Size small = self-review).
 
-Manager decisions (already made): protected MP4/MOV are fragmented with moov first; seek-needing formats stay on restricted staging with a visible note until 3600s3h (mmenc:) or 3600s3c scratch; deliverOutputs accepts an already-encrypted file (no second encryption, no plain copy). Adopted items are listed without a sha256 (computed lazily by the Library when needed). Sealing applies only when the job writes into the area's staging (`library.temp`), not when the user chose "keep the file" in a normal folder.
+## Manager decisions (already made by claude-opus, 2026-11-13)
+- Live gain reduction: the engine computes Meter.grDb (Dsp.h) but no status message carries it to the renderer and native/ is out of scope for these UI tasks. FxVisual takes an optional `grDb` and shows an honest empty state ("â€“", "No live gain-reduction reading"). Wiring grDb through the audio-service status (native + main + preload) is a separate lane A native task; propose it in the report, do not fake a value.
+- Choice rendering (shared fix in insertEditorModel.choiceKind): Off/On (and Off/Tempo) pairs are Switches, up to 4 named options a SegmentedControl, longer lists (EQ shapes/slopes, note values, look-ahead) stay Select. EQ editors unchanged.
+- Synced readout uses the tempo event in force at the playhead (a ramp shows its start BPM) and names the BPM it used.
+- Utility labels stay as in audioInserts.ts ("Invert left"/"Invert right"); the mixer strip has one track-level "Invert polarity" button, a different control.
+- Reverb decay below 0.2 s draws nothing and says "Tail length follows Size" (the engine has no fixed RT60 then).
+
+## Commit rule
+One commit per checkpoint, subject ends with (Claude); STATE in CODEX-TASK.md updated before each commit.
+
+
+## Runner 2026-11-13T10:58:15: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+## Manager 2026-11-13 11:15: re-queued right after MX5c (InsertStrip mount) so the harness shots can run.

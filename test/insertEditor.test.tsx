@@ -155,6 +155,7 @@ test('FxVisual: transfer curve + empty GR meter, synced time readout, reverb dec
   rv.params = fullParams('reverb', rv.params).map((v, i) => (INSERT_PARAMS.reverb[i].key === 'decay' ? 2 : INSERT_PARAMS.reverb[i].key === 'predelay' ? 20 : v))
   show(rv)
   assert.match(q('[data-testid="fx-decay"]')[0].getAttribute('aria-label') ?? '', /20 ms pre-delay, then 60 dB down after 2.00 s/)
+  assert.equal(q('[data-testid="fx-decay-label"]')[0].textContent, 'RT60 2.00 s', 'label matches the Decay time knob (pre-delay not added)')
 })
 
 test('frequency knobs read in Hz/kHz and move on a log scale (like their lanes)', () => {

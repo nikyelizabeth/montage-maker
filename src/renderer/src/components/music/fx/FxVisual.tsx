@@ -89,7 +89,8 @@ function Decay({ ins }: { ins: MusicInsert }): React.JSX.Element {
     <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-decay" aria-label={`Decay: ${pre.toFixed(0)} ms pre-delay, then 60 dB down after ${decay.toFixed(2)} s`}>
       <line className="fx-eq-grid" x1={0} x2={W} y1={y(-60)} y2={y(-60)} />
       <path className="fx-eq-line" d={path} />
-      <text className="fx-eq-axis" x={W - 40} y={H / 2 - 12}>{(pre / 1000 + decay).toFixed(2)} s</text>
+      {/* Same number as the Decay time knob, in the empty top-right corner so the tail line never crosses it */}
+      <text className="fx-eq-axis" data-testid="fx-decay-label" x={W - 4} y={12} textAnchor="end">RT60 {decay.toFixed(2)} s</text>
     </svg>
   )
 }
