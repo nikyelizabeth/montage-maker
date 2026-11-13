@@ -1,41 +1,39 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (this task's commit) NATIVE-builtin-fx-saturation-utility
-Done: 1, 2, 3, 4
-Next action: none (task done; editors for both types come with 3499uh)
+Last commit: 308e29bc (before this session's report commit: 3rd waiting, report + STATE + log only)
+Done: none (Result: waiting, 3rd time; queue/3499ug, 3499uh, 3499ui still queued)
+Next action: hold (queue-hold); when 3499ui UI-builtin-fx-editors-dynamics-time is done, re-queue as 3499ui1 and run checkpoints 1-4 (3499t is already on develop).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: NATIVE-builtin-fx-saturation-utility
+Id: UIREVIEW-UI-builtin-fx-editors-dynamics-time
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: NATIVE-builtin-fx-live-and-export-wiring, ARCH-builtin-fx-format-v2-g4 (and `Approved: yes` in planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md)
-Owns: native/audio-service/src/Dsp.h (new types), native/audio-service/CMakeLists.txt (test target only), src/shared/audioInserts.ts (new types, presets), src/shared/music/stereoWidth.ts (read-only reuse as reference maths), assets/music/presets/inserts/, test/, docs/THIRD-PARTY-AUDIO.md
-Must-not-touch: native/third_party, strip-level width/polarity (MX5b, queue-gated), renderer UI (3589h)
-Tests: typecheck; insert + stereoWidth tests; `npm run test:native` via planning/hw.ps1 test-native (mm_dsp_test); full npm test + build before the last commit
+Size: small
+Depends: UI-builtin-fx-editors-dynamics-time
+Owns: planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-Two small everyday tools: saturation (warmth / drive) and a utility insert (gain, pan, width, polarity, mono).
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Mix view, built-in effect editors part 2 (compressor, gate, limiter, delay, reverb, chorus/flanger, saturation, utility) docked in InsertStrip.
+Targets: no board exists for effect editors; judge against planning/designs/concept/MixerV2.png styling and docs/spec/ux-guidelines.md, and consistency with the 3589h editors.
+Evidence: the shots listed in planning/reports/UI-builtin-fx-editors-dynamics-time.md. If a needed shot is missing, take it via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (all 7 themes; 1440x900 and 1366x768).
+
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): second table for duplicate controls, look-alikes, priority tier, labels/tooltips, registry/Ctrl K access, obvious next step, clutter, 1366x768 usability, keyboard/focus, a GR meter that shows nothing honest when the engine is stopped, zero critical a11y violations.
 
 ## Checkpoints
-1. Saturation: new type `saturation`: mode soft clip / tape / tube (asymmetric) / hard clip, drive 0â€“36 dB, tone (tilt), output gain, auto-gain on/off, oversampling 1x/2x/4x (own polyphase half-band filters; latency reported to PDC). Done when: fixtures show (a) drive 0 dB soft mode is transparent within -100 dBFS residual, (b) a 10 kHz sine at +24 dB drive with 4x oversampling has aliasing products below -60 dBc (FFT in the native test), (c) offline == RT bit-identical.
-2. Utility: new type `utility`: gain -inf..+24 dB, pan / balance, width 0â€“200% (mid/side; must match the reference maths in `src/shared/music/stereoWidth.ts` sample-for-sample), polarity L / R, mono (sum), swap L/R, DC filter. Done when: the native output equals the TS reference on the shared fixtures in `test/stereoWidth.test.ts` (exported fixture vectors), and mono + polarity-R on L=R gives silence.
-3. Presets: Gentle warmth, Tape glue, Drive guitar, Mono check, Wide 150%. CPU per instance at 64/128/512 frames in the report (budget: saturation 4x <= 2%, utility <= 0.3% of one core at 48 kHz/128).
-4. THIRD-PARTY-AUDIO rows (own code). Report planning/reports/NATIVE-builtin-fx-saturation-utility.md, Status: done.
-
-## Rules
-RT audio: no allocations in the callback (oversampling buffers sized at prepare). Golden/parity tests never weakened.
-
-## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- The utility insert is independent of the strip-level width field (MX5b is gated on G4 separately); both use the same reference maths so they cannot drift apart.
+1. Read MixerV2.png and EVERY app shot yourself. Check standing owner rules in planning/CURRENT-RULES.md.
+2. Write planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md: verdict PASS or FAIL, then a table: element | reference | app | difference | severity.
+3. If any high or medium difference: write ONE fix task `planning/queue/3589i1a-FIX-UI-builtin-fx-editors-dynamics-time-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3589i, Depends: UIREVIEW-UI-builtin-fx-editors-dynamics-time) listing every difference, done-when (re-shoot + Read both images + compare), and that review `3589i1b-UIREVIEW-...-fix` must follow (last round). Then Status: done.
+4. If PASS: Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
 
-## Runner 2026-11-12T22:01:18: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+## Runner 2026-11-12T22:07:47: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
 
 
 ## Manager 03:58

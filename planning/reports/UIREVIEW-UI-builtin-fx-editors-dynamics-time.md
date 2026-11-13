@@ -21,6 +21,16 @@ None (not reviewable). No fix task queued (would be fake work).
 ## 2nd session (2026-11-12, claude-opus): still waiting
 Re-checked: planning/queue still holds 3589b, 3589g, 3589i (and 3589j); CODEX-LOG has no done line for UI-builtin-fx-editors or UI-builtin-fx-editors-dynamics-time; HEAD 46e231f0 (no new builder commits). Second `waiting` -> per manager rule 2026-11-10 12:18 this task goes to queue-hold until 3589i lands.
 
+## 3rd session (2026-11-13, claude-opus): still waiting
+The manager's 03:58 note sets the order: 3499ug automation+presets -> 3499uh editors -> uh1 review -> 3499ui editors 2 -> ui1 review (this task) -> 3499uj QA. Re-checked on HEAD 308e29bc:
+| Depends / upstream | State | Evidence |
+|---|---|---|
+| UI-builtin-fx-editors-dynamics-time | NOT done | still queued as planning/queue/3499ui-3589i-UI-builtin-fx-editors-dynamics-time.md; no builder report planning/reports/UI-builtin-fx-editors-dynamics-time.md |
+| UI-builtin-fx-editors (3499uh) | NOT done | planning/queue/3499uh-UI-builtin-fx-editors.md still queued |
+| automation+presets (3499ug) | NOT done | planning/queue/3499ug-3589g-FEATURE-builtin-fx-automation-presets.md still queued |
+
+The screen has not been built and there are no builder shots, so there is nothing to review. No shots taken. No fix task written, because that would be invented work. Following the sibling review's 5th-run precedent, I did not re-queue this task: re-queueing would only repeat the loop. Status stays `ready`, and the runner's waiting rule moves it to queue-hold until 3499ui is done. Manager: when you re-queue it, give it a name that sorts after 3499ui (for example 3499ui1-UIREVIEW-...), as your 03:58 order says.
+
 ## Follow-up
 Re-run after 3589b -> 3589g -> 3589h -> 3589i land and 3499t is merged.
 
