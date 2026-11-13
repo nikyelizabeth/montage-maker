@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (cp1 commit) UI-builtin-fx-editors cp1 generic editor
-Done: cp1 (fx/InsertEditor.tsx + fx/insertEditorModel.ts + fx/insertLanes.ts, InsertStrip docks it; test/insertEditor.test.tsx 7/7)
-Next action: cp2 EQ editor: src/shared/music/eqCurve.ts (RBJ, compare with native fixture from 3589c, test ±0.1 dB) + fx/EqCurve.tsx passed as InsertEditor children for parametricEq. NOTE: InsertStrip is not mounted anywhere (hidden in 1.6.6 commit 7b1ea7f6; Mixer.tsx must-not-touch) -> cp3 must decide the mount point (safest: built-in section in the chip-opened Plugins dialog) before harness shots.
+Last commit: 2fb0f06d cp1 generic editor; cp2 commit follows (EQ curve)
+Done: cp1 (fx/InsertEditor.tsx + fx/insertEditorModel.ts + fx/insertLanes.ts, InsertStrip docks it), cp2 (src/shared/music/eqCurve.ts same design as BuiltinEq.h, fx/EqCurve.tsx nodes + HP/LP handles; eqCurve 3/3, insertEditor 8/8)
+Next action: cp3: mount point, harness shots (7 themes x 1366x768/1440x900), help page + tutorial, commands, report. NOTE: InsertStrip is not mounted anywhere (hidden in 1.6.6 commit 7b1ea7f6; Mixer.tsx must-not-touch) -> cp3 must decide the mount point (safest: built-in section in the chip-opened Plugins dialog) before harness shots.
 Failing: none
 Files in progress (uncommitted): none
 

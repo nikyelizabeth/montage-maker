@@ -20,3 +20,13 @@
 .fx-param .ui-textfield { min-width: 0; }
 .fx-param select { width: 100%; }
 .fx-notice { font-size: var(--font-xs); }
+.fx-eq { width: 100%; height: 160px; background: var(--panel-2); border-radius: var(--radius-sm); touch-action: none; }
+.fx-eq-grid { stroke: var(--border); stroke-width: 0.5; }
+.fx-eq-grid.zero { stroke-width: 1; }
+.fx-eq-axis { fill: var(--text); opacity: 0.6; font-size: 9px; }
+.fx-eq-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.fx-eq-node circle, .fx-eq-pass path { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fx-eq-node text { fill: var(--text); font-size: 9px; pointer-events: none; }
+.fx-eq-node, .fx-eq-pass { cursor: grab; outline: none; }
+.fx-eq-node.off, .fx-eq-pass.off { opacity: 0.45; }
+.fx-eq-node:focus-visible circle, .fx-eq-pass:focus-visible path { stroke-width: 3; stroke: var(--text); }

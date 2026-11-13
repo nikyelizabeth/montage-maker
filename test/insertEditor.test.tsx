@@ -155,6 +155,38 @@ test('presets: factory + user presets of this type; picking one is one change', 
   assert.ok(changeInsert([ins], 'i1', hns.changes[0].change).ok)
 })
 
+test('EQ curve: 6 band nodes + HP/LP handles; keyboard gestures commit once; the curve follows the parameters', async () => {
+  const { EqCurve } = await import('../src/renderer/src/components/music/fx/EqCurve')
+  const { defaultParams } = await import('../src/shared/audioInserts')
+  const commits: { change: Record<number, number>; label: string }[] = []
+  const render = (params: number[]): void => act(() => root.render(h(EqCurve, { params, rate: 48000, owner: 'Vocal', onCommit: (change: Record<number, number>, label: string) => { commits.push({ change, label }) } })))
+  const p = defaultParams('parametricEq')
+  render(p)
+  const nodes = q('[data-testid="fx-eq-node"]')
+  assert.equal(nodes.length, 6)
+  assert.equal(q('[data-testid="fx-eq-pass"]').length, 2)
+  const flat = q('[data-testid="fx-eq-line"]')[0].getAttribute('d')
+  assert.match(flat ?? '', /^M0\.0,80\.0 /, 'flat curve on the 0 dB line')
+  // band 3: two Up presses (held) = +1 dB, one commit
+  key(nodes[2], 'keydown', 'ArrowUp'); key(nodes[2], 'keydown', 'ArrowUp')
+  assert.equal(commits.length, 0)
+  key(nodes[2], 'keyup', 'ArrowUp')
+  assert.deepEqual(commits, [{ change: { 10: 1 }, label: 'Change Band 3' }])
+  // Right = up a semitone of frequency (1/12 octave); PageUp = Q x1.12
+  key(nodes[2], 'keydown', 'ArrowRight'); key(nodes[2], 'keydown', 'PageUp'); key(nodes[2], 'keyup', 'PageUp')
+  assert.equal(commits.length, 2)
+  const c1 = commits[1].change as Record<number, number>
+  assert.ok(Math.abs(c1[9] - 1000 * 2 ** (1 / 12)) < 0.01 && Math.abs(c1[11] - 1.12) < 1e-9)
+  // high-pass handle
+  const hp = q('[data-testid="fx-eq-pass"][data-pass="hp"]')[0]
+  key(hp, 'keydown', 'ArrowRight'); key(hp, 'keyup', 'ArrowRight')
+  assert.deepEqual(Object.keys(commits[2].change), ['25'])
+  // the curve follows new parameters (band 3 +6 dB bell)
+  render(p.map((v, i) => (i === 10 ? 6 : v)))
+  assert.notEqual(q('[data-testid="fx-eq-line"]')[0].getAttribute('d'), flat)
+  assert.match(q('[data-testid="fx-eq-node"]')[2].getAttribute('aria-valuetext') ?? '', /1 kHz, 6\.0 dB, Q 1/)
+})
+
 test('insertLaneCommand: lane created with the current value on the 0..1 scale, once', () => {
   let s = emptyMusicSection()
   const run = (cmd: Parameters<typeof applyMusicCommand>[1]): void => {
