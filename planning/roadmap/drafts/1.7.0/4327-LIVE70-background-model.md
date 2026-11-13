@@ -9,7 +9,7 @@ Size: small
 Owns: existing local model manager manifests/segmentation adapter; Live bounded inference handoff; test/ local model fixtures; docs/DEPENDENCIES.md; docs/help/live/; feature-specific help/coverage and harness evidence; stage HANDOFF/CHECKLIST/report
 Must-not-touch: stable checkout/data; runner and release scripts; unrelated modules; queues outside activated task; central safety policy
 Tests: npm run typecheck; targeted existing tests selected at checkpoint 1 plus concrete checks below; npm test and npm run build before final task commit; native/RT checks if affected
-Depends: LIVE70-source-filters; AI foundation 1.6.13
+Depends: LIVE70-source-filters; AI foundation 1.6.16
 Agent: assigned at activation
 Output: validated checkpoint SHA(s), actual output, evidence and report
 

@@ -9,7 +9,7 @@ Size: small
 Owns: Live image/text source UI; shared TextSpec/layout/asset adapters; test/ text-source fixtures; docs/help/live/; feature-specific help/coverage and harness evidence; stage HANDOFF/CHECKLIST/report
 Must-not-touch: stable checkout/data; runner and release scripts; unrelated modules; queues outside activated task; central safety policy
 Tests: npm run typecheck; targeted existing tests selected at checkpoint 1 plus concrete checks below; npm test and npm run build before final task commit; native/RT checks if affected
-Depends: LIVE70-compositor-layouts; E06 TextSpec evaluation; shared effects 1.6.15
+Depends: LIVE70-compositor-layouts; E06 TextSpec evaluation; shared effects 1.6.19
 Agent: assigned at activation
 Output: validated checkpoint SHA(s), actual output, evidence and report
 

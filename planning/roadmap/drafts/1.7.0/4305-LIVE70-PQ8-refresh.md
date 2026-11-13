@@ -9,7 +9,7 @@ Size: small
 Owns: package.json; package-lock.json; existing dependency pins; docs/DEPENDENCIES.md; docs/CODEC-LICENSING.md; feature-specific help/coverage and harness evidence; stage HANDOFF/CHECKLIST/report
 Must-not-touch: stable checkout/data; runner and release scripts; unrelated modules; queues outside activated task; central safety policy
 Tests: npm run typecheck; targeted existing tests selected at checkpoint 1 plus concrete checks below; npm test and npm run build before final task commit; native/RT checks if affected
-Depends: QA-1.6.18
+Depends: QA-1.6.22
 Agent: assigned at activation
 Output: validated checkpoint SHA(s), actual output, evidence and report
 

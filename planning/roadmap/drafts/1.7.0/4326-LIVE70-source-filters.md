@@ -9,7 +9,7 @@ Size: small
 Owns: Live VOR live-safe filter adapter and shared Inspector controls; test/ filter goldens; docs/help/live/; feature-specific help/coverage and harness evidence; stage HANDOFF/CHECKLIST/report
 Must-not-touch: stable checkout/data; runner and release scripts; unrelated modules; queues outside activated task; central safety policy
 Tests: npm run typecheck; targeted existing tests selected at checkpoint 1 plus concrete checks below; npm test and npm run build before final task commit; native/RT checks if affected
-Depends: LIVE70-compositor-layouts; shared colour 1.6.14; effects 1.6.15; compositing 1.6.16
+Depends: LIVE70-compositor-layouts; shared colour 1.6.18; effects 1.6.19; compositing 1.6.20
 Agent: assigned at activation
 Output: validated checkpoint SHA(s), actual output, evidence and report
 
