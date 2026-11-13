@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-13T00:00 by claude-opus)
-Last commit: (cp1, this commit) native midiOutputSystem
-Done: cp1
-Next action: cp2 MTC leader pump in main (timecodeSyncIpc + new mtcLeaderPump), unit test with fake service.
+Last commit: closing commit (MAP + report) after 0d51e9e8 cp3; cp1 = 5054b9db, cp2 = 3fecbb28
+Done: cp1, cp2, cp3, cp5 (full npm test 4492 pass/0 fail/3 skip, test:native 118/0/2, build ok)
+Next action: none in this task; cp4 drift run is planning/queue-hold/3587cca-ST6c2b-timecode-drift-run.md (owner Scarlett + QUIET); review queue/3587cc1-UIREVIEW-ST6c2.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 5054b9db, 3fecbb28, 0d51e9e8 (+ closing commit)
 Model: opus
 Agents: claude-opus
 Id: ST6c2-mtc-leader-native-send-and-drift-run
