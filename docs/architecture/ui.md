@@ -96,4 +96,4 @@ Mockup SPEC panels are builder guidance — never ship them as UI chrome.
 - Commands own undo; Quick mode never hides data.
 - Locked/private content not retained in previews.
 - Never remove/disable existing features only for looks — reorganize.
-- No “incognito” wording — say **Private Browsing** / Private window.
+- Say **Private Browsing** / Private window only — never another browser's term (test/browserPrivate.test.ts enforces this).

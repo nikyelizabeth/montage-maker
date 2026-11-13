@@ -73,7 +73,7 @@ Full text: [`planning/CURRENT-RULES.md`](../../planning/CURRENT-RULES.md). High-
 3. **RT audio thread** never waits on IPC/disk/locks/renderer; no alloc/locks in callback.
 4. **Protected media** never plaintext disk/shared cache; keys never to plugin host.
 5. **Video-only** never starts the audio service; music features behind `musicStudio` until real.
-6. **Private Browsing** wording (never “incognito”); hidden profiles never listed.
+6. **Private Browsing** wording only (never another browser's term for it — see test/browserPrivate.test.ts); hidden profiles never listed.
 7. **ASIO-off** for publish until `ASIO-EXECUTED`; **FFmpeg public-safe** for release builds.
 8. **UI**: shared registries + design system; `qa:ui` PR matrix is a release gate when required; help + screenshots for user-visible features.
 9. **Hardware** via `planning/hw.ps1`; soaks on QUIET PC.
