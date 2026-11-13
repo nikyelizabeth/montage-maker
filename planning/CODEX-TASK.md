@@ -1,19 +1,27 @@
-﻿# Task
+﻿## STATE (updated 2026-11-13 by Claude)
+Last commit: (this commit) PROTO-adaptive-audio-scheduling (Claude)
+Done: cp1 design doc, cp2 prototype + parity test, cp3 benchmark, cp4 report + GO + PLAN-1.8.7 section
+Next action: none, task done
+Failing: none
+Files in progress (uncommitted): none of mine (planning/* runner edits are pre-existing)
+
+# Task
+
 Status: done
 Model: sonnet
-Id: SEC-hardening-electron-ffmpeg-capture-dumps-e
-Release: 1.6.11
+Id: PROTO-adaptive-audio-scheduling
+Release: planning
 Lane: A
-Size: small
-Depends: SEC-hardening-electron-ffmpeg-capture-dumps-d
-Owns: planning/reports, docs/SECURITY.md, tests
-Must-not-touch: encryption formats, key handling, public release/signing (owner), export defaults, FFmpeg build, `dist:stable`
+Size: medium
+Depends: DAW-E6
+Owns: docs/spec (new design doc), native/audio-service bench prototype behind a disabled flag, planning/reports
+Must-not-touch: shipping defaults (feature stays disabled), native/third_party
 
-# Manager decisions (already made)
-- Whitelist for local FFmpeg inputs is done in -d (`withLocalWhitelist`, test/ffmpegProtocolWhitelist.test.ts). Direct spawn sites (benchmark, library embedder/analyse) are deferred there; routing them through localArgs is optional.
-- FFmpeg restricted-token launcher stays DEFERRED.
+## Goal
+AE-2 Adaptive Audio Scheduling from planning/roadmap/ADDENDUM-AUDIO-ENGINE-2026-11-07.txt: design + benchmark prototype, go/no-go before 1.8.7.
 
-# Checkpoints
-1. Packaged check (dev channel `npm run dist` only, never `dist:stable`): `npx @electron/fuses read` on the built exe (RunAsNode/NODE_OPTIONS/inspect off; asar-only, integrity, cookie encryption on); start the packaged app with isolated MONTAGE_USER_DATA under %TEMP%; confirm Browser cookie encryption works, guest wipe and llama watchdog start via `--mm-helper`; lock screen excluded from a screenshot (capture protection default on) while the unlocked app is still capturable. Done when the report has the verbatim `fuses read` output and helper/capture results; update the "Open" line in docs/SECURITY.md.
-2. Optional: route library embedder/analyse/benchmark FFmpeg spawns through `localArgs` so the whitelist applies; update the SITES table in the test. Done when ffmpegProtocolWhitelist + library tests pass.
-Proof: report planning/reports/SEC-hardening-electron-ffmpeg-capture-dumps-e.md.
+## Checkpoints
+1. Design doc docs/spec/<date>-adaptive-audio-scheduling.md: path classification rules, switch-to-realtime triggers, sync/mixing of both paths, PDC interplay, interaction with plugin host modes (AE-1), failure modes. Done when: doc covers each item.
+2. Disabled-flag native prototype: pre-process playback-only tracks ahead in larger blocks, mix with the real-time path. Done when: render-parity test shows sample-identical output vs real-time-only for a fixture project.
+3. Benchmark: heavy fixture project, dropouts and CPU headroom with/without; switch latency when arming a track. Done when: numbers in report.
+4. Go/no-go recommendation in planning/reports/PROTO-adaptive-audio-scheduling.md; if go, append an implementation section to planning/queue/5080-PLAN-1.8.7.md. Status: done.

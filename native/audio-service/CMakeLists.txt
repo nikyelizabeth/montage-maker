@@ -168,6 +168,19 @@ set_target_properties(mm_pdc_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-pdc-test")
 
+# AE-2 adaptive scheduling PROTOTYPE (src/AdaptiveSched.h): OFF by default, never part of the shipping engine or a release build.
+# Run: build/Release/mm-adaptive-sched-test.exe [--bench [tracks] [seconds]]
+option(MM_ADAPTIVE_SCHED "Build the AE-2 adaptive scheduling prototype test/bench (internal)" OFF)
+if(MM_ADAPTIVE_SCHED)
+    add_executable(mm_adaptive_sched_test test/adaptive_sched_test.cpp)
+    target_include_directories(mm_adaptive_sched_test PRIVATE src)
+    target_link_libraries(mm_adaptive_sched_test PRIVATE Threads::Threads)
+    set_target_properties(mm_adaptive_sched_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-adaptive-sched-test")
+endif()
+
 # ST6b LTC timecode encoder/decoder (src/Ltc.h): plain C++17, deterministic fixtures. Run: build/Release/mm-ltc-test.exe
 add_executable(mm_ltc_test test/ltc_test.cpp)
 target_include_directories(mm_ltc_test PRIVATE src)
