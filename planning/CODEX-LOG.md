@@ -1,3 +1,4 @@
+2026-11-12 | UIREVIEW-UI-builtin-fx-editors-dynamics-time | Agent: claude-opus | none | waiting | Depends UI-builtin-fx-editors-dynamics-time (queue/3589i) not done; chain 3589b/3589g/3589h still open; 3499t not merged; no fix task queued
 2026-11-12 | UIREVIEW-UI-builtin-fx-editors | Agent: claude-opus | none | waiting | 2nd waiting: UI-builtin-fx-editors still not done (3589b, 3589g still queued); 3499t not merged; no fix task queued; hold until 3589h lands
 2026-11-12 | UIREVIEW-UI-builtin-fx-editors | Agent: claude-opus | none | waiting | Depends UI-builtin-fx-editors not done (2x waiting on 3589b/3589g); nothing built to review, visual checks also deferred until 3499t; no fix task queued
 2026-11-12 | UI-builtin-fx-editors | Agent: claude-opus | none | waiting | 2nd waiting: 3589g still queued, 3589b still queued + BUILTIN-FX-FORMAT.md missing, NATIVE-builtin-fx-parametric-eq not done; hold this task until 3589b -> 3589c -> 3589g land
