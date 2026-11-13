@@ -31,6 +31,9 @@ The manager's 03:58 note sets the order: 3499ug automation+presets -> 3499uh edi
 
 The screen has not been built and there are no builder shots, so there is nothing to review. No shots taken. No fix task written, because that would be invented work. Following the sibling review's 5th-run precedent, I did not re-queue this task: re-queueing would only repeat the loop. Status stays `ready`, and the runner's waiting rule moves it to queue-hold until 3499ui is done. Manager: when you re-queue it, give it a name that sorts after 3499ui (for example 3499ui1-UIREVIEW-...), as your 03:58 order says.
 
+## 4th session (2026-11-13, claude-opus): still waiting
+Agent: claude-opus. Re-checked on HEAD acd81ce2: planning/queue still holds 3499ug, 3499uh, 3499ui and 3499uj. There is still no builder report at planning/reports/UI-builtin-fx-editors-dynamics-time.md, and no builder commit since the 3rd session. Nothing to review, so I took no shots and wrote no fix task. I did not re-queue this task (same reason as the 3rd session). Result: waiting. Manager: the runner keeps promoting this task ahead of its dependency. Please keep it in queue-hold until 3499ui is done, then re-queue it as 3499ui1-UIREVIEW-....
+
 ## Follow-up
 Re-run after 3589b -> 3589g -> 3589h -> 3589i land and 3499t is merged.
 
