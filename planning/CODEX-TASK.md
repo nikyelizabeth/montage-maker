@@ -1,42 +1,33 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: cp3b Monitoring panel (see git log) after 1bb6bec0 (cp3a)
-Done: cp3b (MonitorPanel in mixer Tools, store/musicMonitor, cue sends, 4 Ctrl K commands, help page + shot, ui:inventory, full npm test + build green, in-app check + 7 theme shots); cp3a (src/main/audio/monitorControl.ts MonitorControl: section/cue/talkback/feedback state, cleanMonitorPatch, changed-only sends, resend after restart, protocol >= 22 only; IPC audio:monitor:get/set/talkback/status/clearFeedback; preload audio.monitor; monitorBridge setMonitorSoloActive/registerMonitorControl; RecordInputs sends graphTracks via store/musicRecord recordingGraphTracks; test/monitorControl 7/7). cp2 (MonitorMix.h FeedbackGuard: 8 windows of 2048 frames, mic level rising >=1 dB each, >= -40 dBFS, Pearson >= 0.9 with the speaker bus; latched fbTripped + auto-mute of the main monitor bus; monitorSection {autoMute, clearFeedback}; monitorStatus.feedback + warning; shared-device warning already in warnings()); tests: simulated loop (gain 1.06) trips and mutes, noise/decay/steady tone/mic-not-to-speakers do not, no allocation. MX2b..MX2h; cp1c design + review; cp1c implemented (RtEngine tapSnap/tapTrack serial+parallel, current graph only, plain-path PFL copy, Engine::soloL/soloR, MonitorMix::process solo bus, Main.cpp setTrack `tap` 0/1/2 + callback wiring, TS setTrack `tap` + soloTapMode). Tests: mm-monitor-mix-test (memcmp main mix tap on/off serial+2 workers+crossfade, AFL==own contribution, PFL==unity-fader signal), rtEngine 22 s pass, pdc pass.
-Next action: none in this task (done). AFL/PFL mode selection + playback setTrack tap wiring -> queue/3586b4ea-MX2j-afl-pfl-solo-playback-wiring.md; UI review -> queue/3586b4e1-UIREVIEW-MX2i.md.
+Last commit: (this commit) UIREVIEW MX2i monitoring panel: FAIL, fix task 3586b4e1a queued
+Done: cp1, cp2, cp3
+Next action: none (task done; fix runs as queue/3586b4e1a)
 Failing: none
-Files in progress (uncommitted): none of mine
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: MX2i-monitoring-solo-feedback-ui
+Id: UIREVIEW-MX2i-monitoring-panel
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: MX2h cp1b-wire (04145437)
-Owns: native/audio-service/src/Main.cpp, native/audio-service/src/MonitorMix.h, native/audio-service/test/monitor_mix_test.cpp, src/main/audio/*, src/main/audioService.ts, src/shared/monitorProtocol.ts, src/shared/monitorSection.ts, src/shared/audioProtocol.ts, src/main/audioIpc.ts, src/preload/index.ts, src/renderer/ mixer monitor section, docs/help/ (mixer monitoring page), test/monitor*.test.ts, test/native/monitorNative.test.ts
-Must-not-touch: stable 1.2.0 data, RtEngine.h render path (monitoring never enters the track graph)
-Output: ca7310d8 (cp1c), 6b79c744 (cp2), 1bb6bec0 (cp3a), cp3b commit (git log)
+Size: small
+Depends: MX2i-monitoring-solo-feedback-ui
+Owns: planning/reports/UIREVIEW-MX2i-monitoring-panel.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Done already
-- MX2b..MX2g; MX2h cp1b-wire: MonitorMix::setMonitorSection + `monitorSection` request (gain, mono) in Main.cpp and monitorProtocol.ts; TS-vs-C++ parity cases.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Studio mixer dock, "Tools: recorder, metronome, tuner" disclosure, new **Monitoring** panel (Speakers box, Cue mix box, Talkback box).
+Targets: no board shows monitoring. Closest: planning/designs/concept/MixerV2.png and MainV3.png (docked mixer). Judge consistency with them (tokens, type, control styles) and usability; builder's placement decision is in planning/design/DESIGN-DECISIONS.md (2026-11-13 entry).
+Evidence: planning/app/shots/mx2i-monitor-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png and the report planning/reports/MX2i-monitoring-solo-feedback-ui.md. Re-shoot with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx2i-monitor-panel.mjs` (after `npm run build`) if needed; add 1440x900 or 150% if you need them.
 
-## Checkpoints (done when ...)
-1. cp1c: AFL/PFL solo bus feed. Design a read-only tap of post-/pre-fader track signals into the monitor bus (no change to the RtEngine render path or its output; if a tap needs RtEngine edits, write the design and get senior-engineer review first). Done when: C++ test shows AFL/PFL feed the solo bus while the main mix is bit-identical with and without solo; resolveMonitorOutput(soloActive) source 'solo' reaches the engine.
-2. cp2: Feedback detection (ME-3): level growth + correlation between a monitored mic and the speakers warns / auto-mutes; shared-device warning before enabling. Done when: simulated loop triggers it, normal signal does not.
-3. cp3: UI: mixer monitor + cue sections with shared components, registered commands (Ctrl K), talkback button, hearing limiter toggle, help page, renderer passes graphTracks to rec.configure, harness screenshots in every theme (MM_TEST_WINDOW_MODE=desktop), in-app check of monitoring on/off and a cue mix, ui:inventory updated. Full npm test + build before the last commit. Queue UIREVIEW 3586b4e1-UIREVIEW-MX2i after.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier (is monitoring discoverable enough inside Tools?); unclear labels/tooltips (Dim, Mono check, Pre, Hearing limiter, Latch); Ctrl K access (Speakers dim on/off, Mono check on/off, Mute speakers on/off, Talkback on/off); next step obvious (a cue with "No output" is silent; sends appear only once the recorder has inputs); clutter vs wasted space at 1366x768 (panel is ~784 px tall in a 389 px dock and scrolls); keyboard/focus (Talk holds on Space/Enter); every theme readable (all-themes gate 2026-11-09).
 
-## Manager decisions already made
-- Same as MX2f/MX2g/MX2h (monitoring bypasses the track graph; default Off; cue with no output pair silent; ME-5 stays 3586c).
-- Claude decision (MX2h): the speaker section is sent as one resolved `monitorSection {gain, mono}` request (TS resolves trim/dim/mute; engine only applies gain + mono with a 5 ms ramp). No protocol bump (still 22, additive).
-
-## Manager 00:20
-The AFL/PFL solo tap is native audio-engine work: from the next session this task runs on claude-opus (owner rule: Opus for native/audio). Do as many checkpoints per session as fit; do not split into new follow-up tasks for every checkpoint.
-
-
-## Runner 2026-11-13T00:25:40: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-
-## Manager 00:38
-MX2h cp1b-wire is done (04145437) and your cp1c (ca7310d8) and cp2 (6b79c744) landed. Continue with the remaining checkpoints (opus). If something else blocks, name it exactly in the report.
+## Checkpoints
+1. Read every app shot and MixerV2.png yourself. Check standing owner rules in planning/CURRENT-RULES.md (menu row, tokens/typography, honest UI: no control that does nothing, help text out of the way).
+2. Write planning/reports/UIREVIEW-MX2i-monitoring-panel.md: verdict PASS or FAIL, a difference/usability table: element | reference | app | difference | severity.
+3. If any high or medium finding: write ONE fix task `planning/queue/3586b4e1a-FIX-MX2i-monitoring-panel-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/MonitorPanel.tsx, src/renderer/src/store/musicMonitor.ts, src/renderer/src/styles.css (monitor rules only), docs/help/music/monitoring.md, planning/app/checks/mx2i-monitor-panel.mjs; Depends: UIREVIEW-MX2i-monitoring-panel) listing every finding with done-when (re-shoot + Read both images + compare). Review-loop cap (manager 2026-11-10): at most one fix round; further polish goes to queue-hold. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
