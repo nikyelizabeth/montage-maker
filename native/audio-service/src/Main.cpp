@@ -56,7 +56,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 25; // 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 26; // 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -110,6 +110,7 @@ int requiredVersion (const juce::String& t)
     if (t == "deviceControlPanel") return 9;
     if (t == "bounceArm" || t == "bounceRead") return 8;
     if (t == "midiInputLease" || t == "midiInputAck" || t == "instrumentPrepare" || t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return 7;
+    if (t == "midiOutputSystem") return 26; // MTC leader: system messages through the MIDI output worker
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiSyncSet" || t == "midiSyncPull") return 6;
@@ -1026,6 +1027,7 @@ struct Request
     juce::String midiDeviceId;
     uint64_t midiLeaseId = 0;
     std::vector<std::vector<uint8_t>> midiTestMessages;
+    std::vector<mmmidi::SystemPacket> midiSystemPackets; // midiOutputSystem (protocol 26): MTC, dueNs on the host clock
     std::vector<mmmidi::Event> midiEvents;
     // DAW-D8c checkpoint 4 (test-hooks only): graph track id -> MIDI track number for instrumentPrepare.
     std::vector<std::pair<std::string, uint32_t>> instrumentTracks;
@@ -1119,6 +1121,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "midiOutputState" || t == "midiClock") return "";
     if (t == "midiOutputTestRead" || t == "midiOutputDisconnect") return "deviceId";
     if (t == "midiOutputTestHold") return "deviceId,on";
+    if (t == "midiOutputSystem") return "deviceId,cancel,packets";
     if (t == "midiInputSelect") return "ids";
     if (t == "midiInputState") return "";
     if (t == "midiInputPull" || t == "midiSyncPull") return "deviceId";
@@ -1405,7 +1408,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         }
         return true;
     }
-    if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputAck" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold" || t == "midiSyncSet" || t == "midiSyncPull")
+    if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputAck" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold" || t == "midiSyncSet" || t == "midiSyncPull" || t == "midiOutputSystem")
     {
         const auto id = obj->getProperty ("deviceId");
         if (! id.isString() || id.toString().isEmpty() || id.toString().length() > 1024) { error = "invalid MIDI device id"; return false; }
@@ -1414,6 +1417,25 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (t == "midiInputAck") { if (! intIn (obj->getProperty ("leaseId"), 1, int64_t (1) << 40, i)) { error = "invalid MIDI input acknowledgement"; return false; } out.midiLeaseId = (uint64_t) i; return true; }
         if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiSyncPull") return true;
         if (t == "midiInputCapture" || t == "midiOutputTestHold" || t == "midiSyncSet") { if (! obj->getProperty ("on").isBool()) { error = "invalid MIDI capture request"; return false; } out.flag = (bool) obj->getProperty ("on"); return true; }
+        if (t == "midiOutputSystem")
+        {
+            // Same rules as the TS validateMidiOutputSystem: cancel flag, 0..64 packets, MTC bytes only, dueNs 0..2^53 ns.
+            const auto list = obj->getProperty ("packets");
+            if (! obj->getProperty ("cancel").isBool() || ! list.isArray() || list.size() > 64) { error = "invalid MIDI system messages"; return false; }
+            out.flag = (bool) obj->getProperty ("cancel");
+            for (int n = 0; n < list.size(); ++n)
+            {
+                auto* p = list[n].getDynamicObject();
+                if (p == nullptr || p->getProperties().size() != 2) { error = "invalid MIDI system messages"; return false; }
+                const auto bytes = p->getProperty ("bytes");
+                if (! bytes.isArray() || (bytes.size() != 2 && bytes.size() != 10) || ! intIn (p->getProperty ("dueNs"), 0, int64_t (1) << 53, i)) { error = "invalid MIDI system messages"; return false; }
+                mmmidi::SystemPacket packet; packet.dueNs = i; packet.size = (uint8_t) bytes.size();
+                for (int k = 0; k < bytes.size(); ++k) { int64_t b = 0; if (! intIn (bytes[k], 0, 255, b)) { error = "invalid MIDI system messages"; return false; } packet.bytes[(size_t) k] = (uint8_t) b; }
+                if (! mmmidi::validMtcSystemMessage (packet.bytes.data(), packet.size)) { error = "invalid MIDI system messages"; return false; }
+                out.midiSystemPackets.push_back (packet);
+            }
+            return true;
+        }
         const auto messages = obj->getProperty ("messages");
         if (! messages.isArray() || messages.size() > 128) { error = "invalid MIDI test input"; return false; }
         for (int n = 0; n < messages.size(); ++n)
@@ -4376,6 +4398,21 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             reply = replyOk (req.id, engine.midiOutputsJson());
         }
         else if (req.type == "midiClock") reply = replyOk (req.id, engine.midiClockJson());
+        else if (req.type == "midiOutputSystem")
+        {
+            // Control thread: only an output already selected in MIDI devices is used (never opens one, never substitutes).
+            const auto found = engine.midiOutputs.all().find (req.midiDeviceId);
+            if (found == engine.midiOutputs.all().end() || ! engine.midiOutputs.isSelected (req.midiDeviceId)) reply = replyError (req.id, "MIDI output is not selected");
+            else if (! found->second->isOpen()) reply = replyError (req.id, "MIDI output is not open");
+            else
+            {
+                auto& port = *found->second;
+                const int queued = port.enqueueSystem (req.midiSystemPackets, req.flag);
+                auto o = makeObject();
+                put (o, "queued", queued); put (o, "refused", (juce::int64) port.systemRefusedCount()); put (o, "sent", (juce::int64) port.systemSentCount());
+                put (o, "nowHostNs", (juce::int64) hostNowNs()); reply = replyOk (req.id, o);
+            }
+        }
         else if (req.type == "midiOutputTestRead" || req.type == "midiOutputTestHold" || req.type == "midiOutputDisconnect")
         {
             const auto found = engine.midiOutputs.all().find (req.midiDeviceId);
@@ -4392,7 +4429,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     auto p = makeObject(); juce::Array<juce::var> bytes;
                     for (int k = 0; k < packet.size; ++k) bytes.add ((int) packet.bytes[(size_t) k]);
                     put (p, "bytes", bytes); put (p, "eventId", (juce::int64) packet.eventId); put (p, "generation", (juce::int64) packet.generation);
-                    put (p, "dueNs", (juce::int64) packet.dueNs); put (p, "sentNs", (juce::int64) packet.sentNs); put (p, "panic", packet.panic); events.add (p);
+                    put (p, "dueNs", (juce::int64) packet.dueNs); put (p, "sentNs", (juce::int64) packet.sentNs); put (p, "panic", packet.panic); put (p, "system", packet.system); events.add (p);
                 }
                 put (o, "events", events); put (o, "held", port.isHeldForTest()); put (o, "observerDropped", (juce::int64) port.observerLost()); reply = replyOk (req.id, o);
             }

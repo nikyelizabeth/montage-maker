@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: acd81ce2 (before this session's report commit: 4th waiting, report + STATE + log only)
-Done: none (Result: waiting, 4th time; queue/3499ug, 3499uh, 3499ui still queued)
-Next action: hold (queue-hold); when 3499ui UI-builtin-fx-editors-dynamics-time is done, re-queue as 3499ui1 and run checkpoints 1-4 (3499t is already on develop).
+﻿## STATE (updated 2026-11-13T00:00 by claude-opus)
+Last commit: (cp1, this commit) native midiOutputSystem
+Done: cp1
+Next action: cp2 MTC leader pump in main (timecodeSyncIpc + new mtcLeaderPump), unit test with fake service.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,31 +10,35 @@ Files in progress (uncommitted): none
 Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-UI-builtin-fx-editors-dynamics-time
+Id: ST6c2-mtc-leader-native-send-and-drift-run
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: UI-builtin-fx-editors-dynamics-time
-Owns: planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: ST6c-timecode-sync-app-wiring-and-ui (cp1-cp5 on develop: 12662f9d, 15f939c0, d243093c, f0dca6a4, cfd198b5 + cp5 commit), 3587cb1-UIREVIEW-ST6c
+Owns: native/audio-service (MIDI output worker system messages for MTC only), src/shared/audioProtocol.ts (one additive request), src/shared/music/mtcLeader.ts, src/main/timecodeSyncIpc.ts, src/main/timecodeSyncPump.ts, src/renderer/src/components/music/TimecodeSyncSetup.tsx, src/renderer/src/store/timecodeSync.ts, test, docs/help/music/timecode-sync.md, docs/spec/timecode-sync.md, planning/reports
+Must-not-touch: Ltc.h / LtcPort.h behaviour; audio thread rules (no IPC/disk/locks/alloc in the callback); project format; existing 3-byte channel Event path semantics
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Mix view, built-in effect editors part 2 (compressor, gate, limiter, delay, reverb, chorus/flanger, saturation, utility) docked in InsertStrip.
-Targets: no board exists for effect editors; judge against planning/designs/concept/MixerV2.png styling and docs/spec/ux-guidelines.md, and consistency with the 3589h editors.
-Evidence: the shots listed in planning/reports/UI-builtin-fx-editors-dynamics-time.md. If a needed shot is missing, take it via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (all 7 themes; 1440x900 and 1366x768).
+Finish the two ST6c checkpoints that could not be done in ST6c: (cp3b) real MTC leader output through the MIDI output worker, and (cp6) the one-hour two-clock drift measurement on owner hardware.
 
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): second table for duplicate controls, look-alikes, priority tier, labels/tooltips, registry/Ctrl K access, obvious next step, clutter, 1366x768 usability, keyboard/focus, a GR meter that shows nothing honest when the engine is stopped, zero critical a11y violations.
+## Manager decisions (made by claude-opus in ST6c; keep them)
+- MTC generator is pure and tested (src/shared/music/mtcLeader.ts, test/mtcLeader.test.ts 7/7: consecutive sets at all 6 rates, one full frame per locate). 23.976 is sent as the 24 code, 29.97 NDF as the 30 code, frame timing stays real.
+- The MIDI output worker (native/audio-service/src/MidiPortOutput.h) only carries 3-byte channel Events today. MTC needs 2-byte system common (0xF1 dd) and a 10-byte SysEx full frame. Add a separate fixed-size system-message queue on PortOutput (worker-owned send, never the audio callback), fed by a control-thread request; do not widen the RT Event struct.
+- Timing: quarter frames are scheduled from the transport playhead + start offset on the service host clock with a short lookahead (<= 40 ms), so jitter is the worker's 1 ms sleep, not IPC. Generation/cancel semantics like channel events (a locate/stop cancels pending quarter frames and sends one full frame).
+- The settings schema already has mtcLeader + mtcOutputId (Off by default); the UI does NOT show them until this task makes them real.
+- Sync stays Off by default; video-only projects never start the audio service; Off/lock/quit stop MTC output.
+- Drift run (cp6) only in QUIET mode with owner hardware; never fake a number.
 
-## Checkpoints
-1. Read MixerV2.png and EVERY app shot yourself. Check standing owner rules in planning/CURRENT-RULES.md.
-2. Write planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md: verdict PASS or FAIL, then a table: element | reference | app | difference | severity.
-3. If any high or medium difference: write ONE fix task `planning/queue/3589i1a-FIX-UI-builtin-fx-editors-dynamics-time-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3589i, Depends: UIREVIEW-UI-builtin-fx-editors-dynamics-time) listing every difference, done-when (re-shoot + Read both images + compare), and that review `3589i1b-UIREVIEW-...-fix` must follow (last round). Then Status: done.
-4. If PASS: Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+## Checkpoints (one commit each; typecheck + named tests before each)
+1. Native: PortOutput system-message queue + request (e.g. `midiOutputSystem {deviceId, packets:[{bytes, dueNs}]}`, protocol bump, TS + native validators agree, bytes limited to 0xF1 dd and F0 7F .. 01 01 .. F7). Done when: native test with the virtual test output (`mm-test-midi-output`) observes quarter frames in order with dueNs respected and a full frame after a cancel; `npm run test:native` green.
+2. Main: MTC leader pump in timecodeSyncIpc (MtcLeader + transport snapshot -> worker request every tick, lookahead), stops on Off/lock/quit. Done when: unit test with a fake service shows a 2 s play produces sets MtcDecoder reads at 25 and 29.97 DF, and a locate sends exactly one full frame.
+3. UI: "Send MTC" checkbox + MIDI output picker in the Timecode sync section (shared controls), Ctrl K text unchanged; help page "MTC send" moves from "not yet" to "tested". Done when: st6c-timecode-sync check extended (virtual output receives quarter frames while playing) passes, shots in all 7 themes at 1366x768 + 1440x900, board/app difference table.
+4. Drift (QUIET, owner hardware): onboard output -> Scarlett Solo 3rd gen input (record driver versions), source LTC 1 h, log TimecodeSyncPump.status().driftPpm every 10 s into planning/reports. If the hardware or QUIET is unavailable: Result partial for this checkpoint only.
+5. Full npm test + npm run test:native + npm run build before the last commit.
 
-
-## Runner 2026-11-12T22:07:47: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-
-## Manager 03:58
-BUILTIN-FX-FORMAT.md is now Approved: yes (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, read the manager notes). Dependencies run in this order: 3499uc EQ -> ud dynamics -> ue delay/reverb/chorus -> uf saturation/utility -> ug automation+presets -> uh editors -> uh1 review -> ui editors 2 -> ui1 review -> uj QA. Proceed.
+## Platform fit
+- Reuses: MIDI output worker, shared Select/Checkbox, Timecode sync section, settings schema (already additive).
+- Registers: nothing new (existing commands).
+- Specialised: none.
+- Tests: native worker test, main pump unit test, harness extension, visual all themes.
+- New shared pattern?: no.

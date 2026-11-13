@@ -52,8 +52,39 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version24 adds the graph `tempo` map (GraphTempoSeg: timeline samples + BPM, read by tempo-synced inserts) and the chorus /
  * flanger insert kinds 12 / 13. Field-level like 23.
  * Version25 adds the saturation / utility insert kinds 10 / 11. Field-level like 23.
+ * Version26 adds `midiOutputSystem` (MTC leader: quarter frames and full frames sent by the MIDI output worker).
  */
-export const PROTOCOL_VERSION = 25
+export const PROTOCOL_VERSION = 26
+/** First protocol version with `midiOutputSystem`. */
+export const MTC_SEND_PROTOCOL = 26
+/** Most system messages in one `midiOutputSystem` request. */
+export const MAX_MIDI_SYSTEM_PACKETS = 64
+/** One MTC message for the output worker. bytes: [0xF1, dd] or the 10-byte full frame F0 7F dev 01 01 hr mn sc fr F7.
+ *  dueNs: when to send it, on the service host clock (the clock of ltcPull nowHostNs / transport hostTimeNs), 0..2^53 ns. */
+export interface MidiSystemPacket { bytes: number[]; dueNs: number }
+/** `midiOutputSystem` reply: queued = accepted from this request; refused / sent = running totals for the port;
+ *  nowHostNs = service host clock when the request was handled. */
+export interface MidiOutputSystemReply { queued: number; refused: number; sent: number; nowHostNs: number }
+/** Exactly the two MTC shapes the native validMtcSystemMessage accepts. */
+export function validMtcSystemBytes(b: unknown): b is number[] {
+  if (!Array.isArray(b) || !b.every((x) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 255)) return false
+  if (b.length === 2) return b[0] === 0xf1 && b[1] < 0x80
+  if (b.length !== 10 || b[0] !== 0xf0 || b[1] !== 0x7f || b[3] !== 0x01 || b[4] !== 0x01 || b[9] !== 0xf7) return false
+  return b.slice(2, 9).every((x) => x < 0x80)
+}
+export function validMidiSystemPackets(v: unknown): v is MidiSystemPacket[] {
+  return Array.isArray(v) && v.length <= MAX_MIDI_SYSTEM_PACKETS && v.every((p) => {
+    if (typeof p !== 'object' || p === null || Array.isArray(p)) return false
+    const o = p as Record<string, unknown>
+    return Object.keys(o).length === 2 && validMtcSystemBytes(o['bytes']) && typeof o['dueNs'] === 'number' && Number.isInteger(o['dueNs']) && o['dueNs'] >= 0 && o['dueNs'] <= 2 ** 53
+  })
+}
+export function parseMidiOutputSystemReply(v: unknown): MidiOutputSystemReply | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const o = v as Record<string, unknown>
+  const n = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0
+  return n(o['queued']) && n(o['refused']) && n(o['sent']) && n(o['nowHostNs']) ? { queued: o['queued'], refused: o['refused'], sent: o['sent'], nowHostNs: o['nowHostNs'] } : null
+}
 /** First protocol version with insert kinds 10 / 11 (saturation, utility). */
 export const SAT_UTILITY_PROTOCOL = 25
 /** First protocol version with a graph `tempo` map and insert kinds 12 / 13 (chorus, flanger). */
@@ -125,6 +156,8 @@ export type AudioRequest =
   | { type: 'midiOutputState' | 'midiClock'; id: number }
   | { type: 'midiOutputTestRead' | 'midiOutputDisconnect'; id: number; deviceId: string }
   | { type: 'midiOutputTestHold'; id: number; deviceId: string; on: boolean }
+  /** cancel = drop this port's not-yet-sent system messages first (locate/stop). */
+  | { type: 'midiOutputSystem'; id: number; deviceId: string; cancel: boolean; packets: MidiSystemPacket[] }
   | { type: 'midiBatch'; id: number; events: MidiWireEvent[] }
   | { type: 'midiStatus'; id: number }
   | { type: 'midiDevices'; id: number }
@@ -417,6 +450,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
+  if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
   if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, type)) return LTC_PROTOCOL // ST6b
@@ -665,6 +699,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiOutputTestRead: ['deviceId'],
   midiOutputDisconnect: ['deviceId'],
   midiOutputTestHold: ['deviceId', 'on'],
+  midiOutputSystem: ['deviceId', 'cancel', 'packets'],
   midiInputState: [],
   midiInputPull: ['deviceId'],
   midiInputLease: ['deviceId'],
@@ -849,6 +884,7 @@ function validateMidiRequest(m: Record<string, unknown>): { ok: false; error: st
     case 'midiInputPull': case 'midiSyncPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
     case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
     case 'midiInputCapture': case 'midiSyncSet': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiOutputSystem': return validMidiDeviceId(m['deviceId']) && typeof m['cancel'] === 'boolean' && validMidiSystemPackets(m['packets']) ? null : bad('invalid MIDI system messages')
     case 'midiInputInject': return engineReqMidiInputInject(m)
     case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
     default:

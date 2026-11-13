@@ -300,6 +300,45 @@ test('MIDI output worker: explicit opaque route, exact bytes, cancellation ackno
   } finally { await normal.close() }
 })
 
+test('MIDI output system messages (MTC send): quarter frames in order at their due time, cancel drops pending ones, full frame passes', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-output'
+  type Sent = { bytes: number[]; dueNs: number; sentNs: number; panic: boolean; system: boolean }
+  const read = async () => ((await s.req({ type: 'midiOutputTestRead', deviceId })).result! as { events: Sent[] }).events
+  const send = async (cancel: boolean, packets: Array<{ bytes: number[]; dueNs: number }>) => s.req({ type: 'midiOutputSystem', deviceId, cancel, packets })
+  const system: Sent[] = []
+  async function until(check: () => boolean, ms = 3000) {
+    for (const end = Date.now() + ms; Date.now() < end;) { system.push(...(await read()).filter(e => e.system)); if (check()) return; await sleep(5) }
+    assert.fail('MIDI worker did not send the expected system messages')
+  }
+  try {
+    assert.ok((await s.hello(PROTOCOL_VERSION)).ok)
+    assert.equal((await send(false, [])).ok, false, 'needs a selected output')
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
+    for (const bad of [[0x90, 60, 100], [0xf1, 0x80], [0xf2, 1, 2], [0xf0, 0x7f, 0x7f, 1, 1, 0, 0, 0, 0, 0xf8]]) {
+      assert.equal((await send(false, [{ bytes: bad, dueNs: 0 }])).ok, false, `refuses ${bad.join(',')}`)
+    }
+    const now = Number((await send(false, [])).result!['nowHostNs'])
+    assert.ok(now > 0)
+    // Quarter frames for 01:02:03:04 @ 25 fps, 10 ms apart, starting 30 ms from now.
+    const qf = [0x04, 0x10, 0x23, 0x30, 0x42, 0x50, 0x61, 0x72].map(d => [0xf1, d])
+    const r = await send(false, qf.map((bytes, k) => ({ bytes, dueNs: now + 30e6 + k * 10e6 })))
+    assert.equal(r.ok, true); assert.equal(r.result!['queued'], 8)
+    await until(() => system.length >= 8)
+    assert.deepEqual(system.slice(0, 8).map(e => e.bytes), qf, 'in order, exact bytes')
+    for (const e of system.slice(0, 8)) assert.ok(e.sentNs >= e.dueNs, 'never sent before it is due')
+    // A locate: pending quarter frames 400 ms out are cancelled; the full frame goes out now.
+    const later = Number((await send(false, qf.map((bytes, k) => ({ bytes, dueNs: now + 400e6 + k * 10e6 })))).result!['nowHostNs'])
+    const full = [0xf0, 0x7f, 0x7f, 0x01, 0x01, 0x21, 0x02, 0x03, 0x04, 0xf7]
+    assert.ok((await send(true, [{ bytes: full, dueNs: later }])).ok)
+    await until(() => system.some(e => e.bytes.length === 10))
+    await sleep(600)
+    system.push(...(await read()).filter(e => e.system))
+    assert.deepEqual(system.slice(8).map(e => e.bytes), [full], 'cancelled quarter frames never sent; one full frame')
+    assert.ok(system.every(e => !e.panic))
+  } finally { await s.close() }
+})
+
 test('MIDI sync input (ST6a): off by default, clock/transport/MTC bytes drained with host timestamps, never touches a take', { skip }, async () => {
   const s = await new Raw().start(['--test-hooks'])
   const deviceId = 'mm-test-midi-input'
