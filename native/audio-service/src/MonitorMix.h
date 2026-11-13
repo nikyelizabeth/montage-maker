@@ -139,6 +139,15 @@ public:
     }
     bool talkbackActive() const { return tb.input.load() >= 0 && (tb.latch.load() ? tb.latched.load() : tb.held.load()); }
 
+    // ---- control thread: monitor section (MX-2g; mirrors src/shared/monitorSection.ts resolveMonitorOutput) --------------------
+    // gain = linear speaker gain (selected set trim x dim, 0 when muted), mono = fold L/R. Applies to the main monitor bus only,
+    // never to cues. Gain changes ramp over ~5 ms so a dim/mute never clicks.
+    void setMonitorSection (float gain, bool mono)
+    {
+        secGain.store (std::isfinite (gain) ? std::min (kMaxMonGain, std::max (0.0f, gain)) : 1.0f);
+        secMono.store (mono);
+    }
+
     // ---- control thread: warnings ---------------------------------------------------------------------------------------
     // Reasons to tell the user before monitoring: input and output on one device (speakers + live mic), or a monitored source
     // that reaches main speakers while it is also a talkback/recording mic. Informational: nothing is blocked.
@@ -176,11 +185,17 @@ public:
                 const float ml = so.mainLevel.load (std::memory_order_relaxed);
                 float pl, pr; panGains (pan, pl, pr);
                 float d = dim;
+                float sg = secCur;
+                const float sTarget = secGain.load (std::memory_order_relaxed);
+                const bool mono = secMono.load (std::memory_order_relaxed);
                 for (int i = 0; i < n; ++i)
                 {
                     d += std::max (-step, std::min (step, dimTarget - d));
-                    mainL[i] += (a ? a[i] : 0.0f) * g * ml * pl * d;
-                    mainR[i] += (b ? b[i] : 0.0f) * g * ml * pr * d;
+                    sg += std::max (-step, std::min (step, sTarget - sg));
+                    float xl = (a ? a[i] : 0.0f) * pl, xr = (b ? b[i] : 0.0f) * pr;
+                    if (mono) xl = xr = 0.5f * (xl + xr);
+                    mainL[i] += xl * g * ml * d * sg;
+                    mainR[i] += xr * g * ml * d * sg;
                 }
             }
             for (int c = 0; c < kMaxCues; ++c)
@@ -190,6 +205,9 @@ public:
         {
             dim += std::max (-step * (float) n, std::min (step * (float) n, dimTarget - dim)); // advance once per block (sources share it)
             if (dim == dimTarget || std::abs (dimTarget - dim) < 1e-6f) dim = dimTarget;
+            const float st = secGain.load (std::memory_order_relaxed);
+            secCur += std::max (-step * (float) n, std::min (step * (float) n, st - secCur));
+            if (std::abs (st - secCur) < 1e-6f) secCur = st;
         }
         // talkback: mic -> chosen cues; then limiter per cue
         const int tch = tb.input.load (std::memory_order_relaxed);
@@ -293,5 +311,8 @@ private:
     Cue cue[kMaxCues];
     Talkback tb;
     float dim = 1.0f; // audio thread only
+    std::atomic<float> secGain { 1.0f };
+    std::atomic<bool> secMono { false };
+    float secCur = 1.0f; // audio thread only
 };
 } // namespace mmmon

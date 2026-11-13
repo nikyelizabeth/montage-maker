@@ -209,8 +209,32 @@ static void testRealTimeSafety()
     CHECK (same, "two identical runs are bit-identical");
 }
 
+static void testMonitorSection()
+{
+    std::printf ("test: monitor section (trim/dim gain, mono check, mute) on the main bus only\n");
+    Rig r;
+    r.m.setSourceInputs (0, 0, 2); r.m.setSourceMode (0, Mode::Manual); // L = 0.5, R = 0.1
+    r.m.setCueOutputs (0, 2, 3); r.m.setSend (0, 0, 1.0f, true, false, true, 0.0f);
+    r.run (4);
+    CHECK (near (r.mainL[N - 1], 0.5f) && near (r.mainR[N - 1], 0.1f), "default section is transparent");
+    r.m.setMonitorSection (dbToGain (-20.0f), false);
+    r.run (4);
+    CHECK (near (r.mainL[N - 1], 0.05f, 1e-4f) && near (r.mainR[N - 1], 0.01f, 1e-4f), "dim -20 dB scales the main bus");
+    CHECK (near (r.outBuf[2][N - 1], 0.5f), "cue is not affected by the monitor section");
+    r.m.setMonitorSection (1.0f, true);
+    r.run (4);
+    CHECK (near (r.mainL[N - 1], 0.3f) && near (r.mainR[N - 1], 0.3f), "mono check folds to (L+R)/2");
+    r.m.setMonitorSection (0.0f, false);
+    r.run (4);
+    CHECK (near (r.mainL[N - 1], 0.0f) && near (r.mainR[N - 1], 0.0f), "mute silences the main bus");
+    r.m.setMonitorSection (1.0f, false);
+    r.run (1);
+    CHECK (r.mainL[0] < r.mainL[N - 1], "unmute ramps, no step");
+}
+
 int main()
 {
+    testMonitorSection();
     testOffByDefault();
     testPrePostPanMute();
     testStereoSourcesTwoCues();
