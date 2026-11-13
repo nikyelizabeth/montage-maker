@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-12T21:30 by claude-opus)
-Last commit: 9bcb0626 (no task commit; waiting)
+﻿## STATE (updated 2026-11-12T22:00 by claude-opus)
+Last commit: 6910dfdc (no task commit; waiting, 2nd time)
 Done: none
 Next action: run 3589b ARCH-builtin-fx-format-v2-g4 and get `Approved: yes` in planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, then start checkpoint 1 (key input, golden bit-identity first).
 Failing: none (nothing run; no code changed)
