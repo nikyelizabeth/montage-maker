@@ -6,6 +6,7 @@ import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } f
 import type { PresetApplyResult, PresetListResult, WorkspacePreset } from '../shared/workspacePreset'
 import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
+import { insertPresetBridge } from './insertPresets'
 import type { FolderCheck } from '../shared/setup'
 import type { WindowInfo, WindowState } from '../shared/chrome'
 import type { SystemStats } from '../shared/statusStrip'
@@ -822,6 +823,8 @@ const api = {
     engineWorkersGet: (): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:get'),
     engineWorkersSet: (value: 'auto' | number): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:set', value),
     recPresetSet: (preset: { enabled: boolean; frames: number }): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:set', preset),
+    /** User presets of the built-in effects (list / save / rename / delete / import / export). */
+    insertPresets: insertPresetBridge((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
     debugNull: (channels: number, opts?: { realtime: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels, opts),

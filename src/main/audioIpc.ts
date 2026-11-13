@@ -2,7 +2,8 @@
  * IPC for Audio Device Setup (task DAW-B2). Editor window only (default delivery); refused unless the `musicStudio` flag or the
  * test hooks are on, so a video-only install never starts the audio service or lists a device. Replies are `{ ok, ... }`.
  */
-import { app } from 'electron'
+import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { sanitizeLoudness } from '../shared/audioProtocol'
@@ -24,11 +25,12 @@ import { MonitorControl, cleanMonitorPatch, defaultMonitorState } from './audio/
 import { TunerTap } from './audioTuner'
 import { audioServiceStatus, devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
-import { readAppJson, writeAppJson } from './storage'
+import { readAppJson, userDir, writeAppJson } from './storage'
+import { registerInsertPresetIpc } from './insertPresets'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
-import { getDataKey, isEncrypted } from './security'
+import { getDataKey, inDecoy, isEncrypted } from './security'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
 import { protectedAudioPaths } from './protectedAudioStore'
@@ -697,6 +699,28 @@ export function registerAudioIpc(handle: Handle): void {
     liveSrcQuality = quality
     srcQualityLoaded = true
     return { ok: true, quality }
+  })
+  // User presets of the built-in effects (src/main/insertPresets.ts): this profile's folder + data key, like plugin presets.
+  const owner = (e: unknown): BrowserWindow | null => BrowserWindow.fromWebContents((e as IpcMainInvokeEvent).sender)
+  const presetFilters = [{ name: 'Effect preset', extensions: ['json'] }]
+  registerInsertPresetIpc(handle, {
+    enabled,
+    decoy: inDecoy,
+    dir: userDir,
+    crypto: { encrypted: isEncrypted, key: getDataKey },
+    newId: () => `u-${randomUUID()}`,
+    pickImport: async (e) => {
+      const win = owner(e)
+      const opts = { title: 'Import an effect preset', filters: presetFilters, properties: ['openFile' as const] }
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      return r.canceled ? null : (r.filePaths[0] ?? null)
+    },
+    pickExport: async (e, defaultPath) => {
+      const win = owner(e)
+      const opts = { title: 'Export the effect preset', defaultPath, filters: presetFilters }
+      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      return r.canceled ? null : (r.filePath ?? null)
+    }
   })
   handle(
     'audio:diagnostics',

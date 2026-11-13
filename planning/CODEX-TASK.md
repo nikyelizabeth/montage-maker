@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-13T10:30 by claude-opus)
-Last commit: 3458df91 cp2; cp3 + report commit follows (see git log)
-Done: cp1, cp2, cp3, cp4 (report)
-Next action: none; task done. Follow-up queued: planning/queue/3499ugb-FEATURE-builtin-fx-presets-ipc.md
-Failing: none (full npm test 4567 tests, 0 fail; mm-rt-test ALL PASSED)
+﻿## STATE (updated 2026-11-13 by claude-opus)
+Last commit: see planning/CODEX-LOG.md (FEATURE-builtin-fx-presets-ipc cp1-cp3)
+Done: cp1, cp2, cp3
+Next action: none; 3499uh (UI-builtin-fx-editors) uses window.api.audio.insertPresets
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
@@ -10,30 +10,25 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FEATURE-builtin-fx-automation-presets
+Id: FEATURE-builtin-fx-presets-ipc
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: NATIVE-builtin-fx-live-and-export-wiring, ARCH-builtin-fx-format-v2-g4 (and `Approved: yes` in planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md)
-Owns: src/shared/music/automation.ts, src/shared/music/automationSnapshot.ts, src/shared/music/automationLane.ts, src/shared/audioInserts.ts (preset save/load helpers), src/main/ (user preset files under the profile data folder), native/audio-service/src/RtEngine.h (automation lane kind for built-in params), native/audio-service/src/Main.cpp (lane parsing only), test/
-Must-not-touch: plugin automation behaviour (`pluginParam`/`pluginMix` stay identical), renderer UI beyond the existing automation lane picker entries, native/third_party
-Tests: typecheck; automation + automationSnapshot + insert tests; `npm run test:native` via planning/hw.ps1 test-native (mm_rt_test automation fixtures); full npm test + build before the last commit
+Size: small
+Depends: FEATURE-builtin-fx-automation-presets
+Owns: src/main/audioIpc.ts (insert preset handlers only), src/main/insertPresets.ts, src/preload/ (insert preset bridge only), src/shared/audioInserts.ts (preset helpers only), test/
+Must-not-touch: plugin presets (src/main/pluginPresets.ts behaviour), renderer UI (the preset menu is built by 3499uh), native/
+Tests: typecheck; test/insertPresets.test.ts + a new IPC handler test; full npm test + build before the last commit
 
 ## Goal
-Every built-in effect parameter (and its dry/wet and bypass) is an automatable slot, and users can save their own presets.
+The renderer can list, save, rename, delete, import and export the user's built-in effect presets through IPC, so 3499uh (UI-builtin-fx-editors) only has to draw the menu.
 
 ## Checkpoints
-1. Automation addressing per the approved format note: new lane kinds (e.g. `insertParam`, `insertMix`) addressed by insert id + param key (stable when inserts are reordered). Values normalised 0..1 in the lane and mapped through the shared `INSERT_PARAMS` range (log mapping for Hz/ms params). Done when: tests show (a) a lane survives moving its insert to another slot, (b) deleting the insert keeps the lane as an orphan that can be removed (no silent data loss), (c) plugin lanes are unchanged.
-2. Engine: the automation snapshot drives built-in params with per-block (<= 64 frames) ramping, no allocation, offline == RT. Done when: a native fixture automates EQ band gain 0 -> +12 dB over 1 s and offline/RT renders are bit-identical; touch/latch/write modes behave as for volume (reuse the existing write path).
-3. User presets: save / rename / delete user presets per effect type in the profile data folder (encrypted profiles: stored like other profile settings, never in plain files outside the profile), factory presets read-only, import/export of a single `montage-insert-preset` JSON with validation (`insertProblem` rules; refuse unknown/out-of-range, never clamp). Done when: tests cover save -> reload -> apply identical, bad file refused with a message, protected profile path used when the profile is protected.
-4. Report planning/reports/FEATURE-builtin-fx-automation-presets.md, Status: done. (UI for presets/automation picking is in 3589h.)
+1. Main handlers (audioIpc.ts or a small sibling module registered from it): `insertPresets:list` (factory presets read-only + the active profile's user store via `loadInsertPresets(profileDir, crypto)`), `insertPresets:save|rename|delete` (shared `addUserPreset/renameUserPreset/deleteUserPreset`, then `saveInsertPresets`), `insertPresets:import` (open dialog, `.json`, `importInsertPresetFile`), `insertPresets:export` (save dialog, `exportInsertPresetFile`, refused with its message on a protected profile). Use the same profile folder + `CacheCrypto` the plugin presets use (pluginPresets.ts callers). Every payload validated (ids, names, insert body via insertProblem); results are `{ ok, reason }`, never throws to the renderer. Done when: handler tests cover list/save/rename/delete round trip, locked profile refused, damaged store reported as `damaged`, import of a bad file returns the message.
+2. Preload bridge (typed, only these calls). Done when: typecheck passes and a test asserts the bridge exposes exactly these methods.
+3. Report planning/reports/FEATURE-builtin-fx-presets-ipc.md, Status: done.
 
-## Rules
-Security: preset files are untrusted input (validate size <= 64 KB, schema, ranges). Protected profiles: never write preset data unencrypted outside the profile store. Golden/parity tests never weakened.
-
-## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- Address by insert id + param key, not slot index, so reordering never moves automation onto the wrong effect.
-- Orphaned lanes are kept and shown, never silently deleted (keep data over delete).
-
-## Manager 03:58
-BUILTIN-FX-FORMAT.md is now Approved: yes (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, read the manager notes). Dependencies run in this order: 3499uc EQ -> ud dynamics -> ue delay/reverb/chorus -> uf saturation/utility -> ug automation+presets -> uh editors -> uh1 review -> ui editors 2 -> ui1 review -> uj QA. Proceed.
+## Manager decisions (from FEATURE-builtin-fx-automation-presets, claude-opus 2026-11-13)
+- Store file: `insertpresets.json` / sealed `insertpresets.enc` in the profile folder (same pattern and aside-on-damage rule as pluginpresets).
+- Factory presets stay in code (FACTORY_PRESETS), never in the user store; `factory.*` ids are refused for user presets.
+- Export from a protected profile is refused (preset data never leaves the encrypted profile store as plaintext); import is allowed (the imported preset is then stored sealed).
+- Preset files: version 1 when a 1.6.10 build can read it, 2 otherwise; a newer version / unknown type / extra params is refused with "made with a newer version"; out-of-range values refused, never clamped; files over 64 KB refused before reading.
