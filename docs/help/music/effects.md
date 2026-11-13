@@ -7,7 +7,7 @@ Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, 
 ## Open an editor
 
 - Click a built-in effect row on a mixer strip (for example **EQ** or **Comp**): the dialog opens with that effect's editor open.
-- In the dialog, click an effect's name to open or close its editor. **+ Insert** adds an effect or a factory preset and opens its editor.
+- In the dialog, click an effect's name to open or close its editor. **+ Insert** adds an effect and opens its editor; a factory preset from the same list is added with its editor closed, so click its name to open it.
 - Ctrl K **Open effect editor** (also **Edit › Mixer**) opens the editor of the effect you are editing, or else of the first built-in effect on the selected track. **Edit › Mixer** also has **Effects and sends…**, **Bypass effect**, **Save effect preset…** and **Compare A/B**.
 
 ## Change settings
@@ -74,8 +74,19 @@ Right-click a knob (or focus it and press **Shift+F10** or the Menu key; the fir
 
 See [automation](automation.md) for drawing and recording moves.
 
+## Mix a song with built-in effects and export it
+
+You need no plugins. A worked example (checked end to end in the app): a vocal track with **Vocal presence (parametric)** then **Vocal leveler**, a drum track with **Noise gate (drums)** then **Gentle warmth**, a bus with **Quarter echo** then **Plate-ish**, and **Master limiter -1 dBTP** on the master. Add each one from **+ Insert** in the track's **Effects on <track>** dialog, then right-click a parameter and choose **Show automation lane** to automate it.
+
+![A song with built-in effects on three tracks and the master, and an automation lane under the vocal track](images/song-with-builtin-fx.png)
+
+- **Export mix** includes every effect and every automation lane: what you hear while playing is what the file contains (the real-time and the exported mix were compared sample by sample and are identical).
+- **Save** keeps the effects, their settings and the automation lanes with the song; reopening restores them all.
+- The master limiter at **-1 dBTP** keeps the exported file at or below that level in this example (measured true peak -1.05 dBTP).
+
 ## Limits
 
+- A limiter facing a very large overload (about 11 dB over the ceiling, with the default 2 ms look-ahead) can let peaks through above its ceiling (measured 0.2 to 0.3 dB over in one test). Turn the tracks down, or put a compressor before the limiter, when the mix hits it that hard.
 - The compressor, limiter and gate meters show no live gain reduction yet: the engine measures it but does not send that reading to the screen. The GR meter reads **–** rather than a made-up value.
 - With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
 - Music Studio is behind the development `musicStudio` flag.
