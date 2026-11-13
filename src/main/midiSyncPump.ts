@@ -4,7 +4,7 @@
  * MtcFollower. Electron-free: every dependency is injected. The audio thread is never involved (the queue is filled by the MIDI
  * callback; this pump only reads it). Sync is Off by default; Off or a different input stops the queue again.
  */
-import { MidiClockFollower, MtcFollower } from '../shared/music/midiSync'
+import { MidiClockFollower, MtcFollower, type Timecode } from '../shared/music/midiSync'
 import { parseMidiSyncPull } from '../shared/midiSyncPull'
 
 export interface MidiSyncFollowerConfig { mode: 'off' | 'follower'; inputId: string | null; mtc: boolean; clock: boolean }
@@ -12,6 +12,8 @@ export interface MidiSyncFollowerConfig { mode: 'off' | 'follower'; inputId: str
 export interface MidiSyncPumpDeps {
   request(message: Record<string, unknown>): Promise<unknown>
   config(): MidiSyncFollowerConfig
+  /** ST6b: each completed MTC quarter-frame set (timecode valid at host time t, seconds) for the timecode chase. */
+  onMtc?(tc: Timecode & { dir: 1 | -1 }, t: number): void
 }
 
 export interface MidiSyncStatus { active: boolean; inputId: string | null; accepted: number; dropped: number; lastPullNowSeconds: number }
@@ -51,7 +53,10 @@ export class MidiSyncPump {
       for (const p of pull.packets) {
         const t = p.receivedHostNs / 1e9
         this.clock.onMessage(p.data, t)
+        const sets = this.mtc.decoder.completed
         this.mtc.onMessage(p.data, t)
+        const last = this.mtc.decoder.last
+        if (this.deps.onMtc && last && this.mtc.decoder.completed !== sets) this.deps.onMtc(last, t)
       }
     } finally { this.busy = false }
   }
