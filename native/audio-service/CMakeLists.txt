@@ -366,7 +366,7 @@ if(WIN32)
     target_compile_definitions(mm_plugin_multiout_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 UNICODE _UNICODE)
     target_link_libraries(mm_plugin_multiout_test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_recommended_config_flags
         userenv advapi32 ws2_32 ole32 oleaut32 winmm avrt)
-    add_dependencies(mm_plugin_multiout_test mm_plugin_host mm_host_stub_multi mm_host_stub_inst)
+    add_dependencies(mm_plugin_multiout_test mm_plugin_host mm_host_stub_multi mm_host_stub_inst mm_host_stub_latency)
     set_target_properties(mm_plugin_multiout_test PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"

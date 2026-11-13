@@ -15,16 +15,18 @@ const exe = path.join(build, 'Release', 'mm-plugin-multiout-test.exe')
 const host = path.join(build, 'Release', 'mm-plugin-host.exe')
 const multi = path.join(build, 'mm_host_stub_multi_artefacts', 'Release', 'VST3', 'MirageStubMultiOut.vst3')
 const inst = path.join(build, 'mm_host_stub_inst_artefacts', 'Release', 'VST3', 'MirageStubInstrument.vst3')
+const lat = path.join(build, 'mm_host_stub_latency_artefacts', 'Release', 'VST3', 'MirageStubLatency.vst3')
 const skip = process.platform !== 'win32' ? 'Windows only'
   : !fs.existsSync(exe) || !fs.existsSync(host) ? 'multi-output test program not built (npm run build:native)'
-  : !fs.existsSync(multi) || !fs.existsSync(inst) ? 'test stub instruments not built (npm run build:native)' : false
+  : !fs.existsSync(multi) || !fs.existsSync(inst) || !fs.existsSync(lat) ? 'test stub plugins not built (npm run build:native)' : false
 
-test('native multi-output instrument: each output bus on its own track, sample-exact, workers, lockstep, fallback', { skip, timeout: 180000 }, () => {
-  const r = spawnSync(exe, [multi, inst], { encoding: 'utf8', timeout: 175000, windowsHide: true })
+// cp3: plus PDC — a 512-sample latency stub on one linked channel only; every bus still lines up at the master.
+test('native multi-output instrument: each output bus on its own track, sample-exact, workers, lockstep, PDC, fallback', { skip, timeout: 180000 }, () => {
+  const r = spawnSync(exe, [multi, inst, lat], { encoding: 'utf8', timeout: 175000, windowsHide: true })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   console.log(out)
   assert.equal(r.status, 0, out)
   assert.match(out, /ALL PASSED/)
-  for (const part of ['host enabled outputs: 3', 'bus 1 only', 'bus 2 only', '2 graph workers', 'offline lockstep', 'single-bus instrument'])
+  for (const part of ['host enabled outputs: 3', 'bus 1 only', 'bus 2 only', '2 graph workers', 'offline lockstep', 'PDC: 512-sample latency', 'isolation mode', 'single-bus instrument'])
     assert.ok(out.includes(part), `ran: ${part}`)
 })

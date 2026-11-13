@@ -59,6 +59,8 @@ struct Rig
     bool lockstep = false;
     int workers = 0;
     float gA = 1.0f, gK = 1.0f, gS = 1.0f;
+    std::vector<std::pair<std::string, int32_t>> latency; // PDC: own latency per track (what the service's syncLatency reports)
+    mmph::PluginInsert* insertK = nullptr;                // PDC: an effect insert on track k (published after the graph)
 
     bool build()
     {
@@ -80,8 +82,10 @@ struct Rig
         if (lockstep) source->setLockstep (300);
         g.tracks[1].instrument = source;
         if (! mmsynth::OfflineSourceFeed::attachOutputs (*host, source, t.outputs, g, err)) { std::printf ("  outputs: %s\n", err.c_str()); return false; }
+        for (const auto& [id, v] : latency) ctl->setPluginLatency (id, v);
         err = ctl->setGraph (g);
         if (! err.empty()) { std::printf ("  setGraph: %s\n", err.c_str()); return false; }
+        if (insertK != nullptr && engine.setPluginInsert (ctl->nodeOf ("k"), 0, insertK) != nullptr) { std::printf ("  insert refused\n"); return false; }
         if (! host->activate()) return false;
         ctl->play (0);
         return true;
@@ -105,7 +109,7 @@ static bool all (const Rig& g, int64_t from, int64_t to, float v)
 }
 
 // Runs note cycles on a fresh rig over `slot`; returns how many of 3 cycles were sample-exact at level `v`.
-static int cycles (mmph::HostedSlot& slot, Rig& g, float v)
+static int cycles (mmph::HostedSlot& slot, Rig& g, float v, int64_t latency = kFrames)
 {
     g.link->client.store (&slot.client, std::memory_order_release);
     for (int i = 0; i < 4; ++i) g.span(); // first published block has no answer yet; flushes any all-off
@@ -116,8 +120,8 @@ static int cycles (mmph::HostedSlot& slot, Rig& g, float v)
         const uint32_t k = 37 + 40u * (uint32_t) cycle, k2 = 200 - 30u * (uint32_t) cycle;
         const int64_t on = (b0 + 2) * kFrames + k, off = (b0 + 6) * kFrames + k2;
         g.push ({ ev (on, true, g.ids++), ev (off, false, g.ids++) });
-        for (int i = 0; i < 10; ++i) g.span();
-        const int64_t onOut = on + kFrames, offOut = off + kFrames;
+        for (int i = 0; i < 10 + (int) (latency / kFrames); ++i) g.span();
+        const int64_t onOut = on + latency, offOut = off + latency;
         const bool ok = all (g, b0 * kFrames, onOut, 0.0f) && all (g, onOut, offOut, v) && all (g, offOut, g.at, 0.0f);
         std::printf ("  cycle %d: on @%lld -> out @%lld, off -> out @%lld, level %.4f: %s\n", cycle, (long long) on, (long long) onOut,
             (long long) offOut, (double) g.l[(size_t) onOut], ok ? "exact" : "NOT exact");
@@ -128,11 +132,12 @@ static int cycles (mmph::HostedSlot& slot, Rig& g, float v)
     return exact;
 }
 
-static bool startSlot (mmph::HostedSlot& slot, const wchar_t* path)
+static bool startSlot (mmph::HostedSlot& slot, const wchar_t* path, bool group = false)
 {
     mmph::HostConfig c; c.channels = 6; c.blockFrames = kFrames; c.rate = 48000; c.instrument = true; c.maxMidi = 64;
     mmph::HostLaunch launch; launch.hostExe = exeDir() + L"\\mm-plugin-host.exe"; launch.pluginPath = path; launch.sandboxed = false; launch.memoryLimitMb = 1024;
     if (! slot.configure (c, launch)) return false;
+    if (group) slot.joinGroup (std::make_shared<mmph::HostProcess> (launch)); // DAW-E6b shared host process (isolation mode)
     const auto s = slot.start();
     std::printf ("instrument host: %s %ls\n", mmph::hostStateName (s), slot.lastError.c_str());
     return s == mmph::HostState::Ready;
@@ -140,7 +145,7 @@ static bool startSlot (mmph::HostedSlot& slot, const wchar_t* path)
 
 int wmain (int argc, wchar_t** argv)
 {
-    if (argc < 2 || argc > 3) { std::printf ("usage: mm-plugin-multiout-test <MirageStubMultiOut.vst3> [MirageStubInstrument.vst3]\n"); return 2; }
+    if (argc < 2 || argc > 4) { std::printf ("usage: mm-plugin-multiout-test <MirageStubMultiOut.vst3> [MirageStubInstrument.vst3 [MirageStubLatency.vst3]]\n"); return 2; }
     std::setvbuf (stdout, nullptr, _IONBF, 0); // progress survives a crash
     timeBeginPeriod (1);
     {
@@ -182,9 +187,53 @@ int wmain (int argc, wchar_t** argv)
             CHECK (all (o, on, off, 0.875f) && all (o, off, o.at, 0.0f) && ! o.source->failed(), "lockstep: 0.875 exactly from the note's own sample");
             o.link->client.store (nullptr, std::memory_order_release);
         }
+
+        if (argc == 4)
+        {   // cp3 PDC: the latency stub (pure 512-sample delay, reported) as an insert on the Kick channel only. Own latency per
+            // track as the service reports it: every bus carries the instrument slot's (one block); k adds its insert's.
+            std::printf ("PDC: 512-sample latency insert on the Kick channel only: every bus still lines up at the master\n");
+            mmph::HostedSlot fx;
+            mmph::HostConfig hc; hc.channels = 2; hc.blockFrames = kFrames; hc.rate = 48000;
+            mmph::HostLaunch hl; hl.hostExe = exeDir() + L"\\mm-plugin-host.exe"; hl.pluginPath = argv[3]; hl.sandboxed = false; hl.memoryLimitMb = 1024;
+            const bool fxReady = fx.configure (hc, hl) && fx.start() == mmph::HostState::Ready;
+            CHECK (fxReady, "latency stub host ready");
+            if (fxReady)
+            {
+                Sleep (50);
+                mmph::PluginInsert ins;
+                ins.prepare (&fx.client, 2, kFrames);
+                const int32_t inst = (int32_t) slot.client.latencySamples(), kLat = inst + (int32_t) ins.latencySamples() + fx.latency();
+                auto g = std::make_unique<Rig>();
+                g->latency = { { "a", inst }, { "s", inst }, { "k", kLat } };
+                g->insertK = &ins;
+                CHECK (g->build(), "pdc rig");
+                std::printf ("  own latency a = s = %d, k = %d, pdc total %d\n", inst, kLat, g->ctl->pdcTotal());
+                CHECK (kLat == 3 * (int32_t) kFrames + 512 && g->ctl->pdcTotal() == kLat, "total = instrument block + insert handoff + 512");
+                CHECK (cycles (slot, *g, 0.875f, kLat) >= 2, "PDC: all three buses switch on/off on the same sample, late by the total");
+                g->engine.setPluginInsert (g->ctl->nodeOf ("k"), 0, nullptr);
+                g.reset();
+                fx.stop();
+            }
+        }
         slot.stop();
     }
-    if (argc == 3)
+    {
+        std::printf ("isolation mode: the instrument in a shared (group) host process: same routing\n");
+        mmph::HostedSlot slot;
+        const bool ready = startSlot (slot, argv[1], true);
+        CHECK (ready && slot.inGroup(), "multi-output stub ready in a group host");
+        if (ready)
+        {
+            Sleep (50);
+            CHECK (slot.outputsEnabled() == 3 && slot.outputBusesOffered() == 3, "group host: 3 buses offered and enabled");
+            auto g = std::make_unique<Rig>();
+            CHECK (g->build(), "rig");
+            CHECK (cycles (slot, *g, 0.875f) >= 2, "group host: every bus on its own track, sample-exact");
+            g.reset();
+            slot.stop();
+        }
+    }
+    if (argc >= 3)
     {
         std::printf ("single-bus instrument in a 6-channel slot: main bus only, taps silent\n");
         mmph::HostedSlot slot;
