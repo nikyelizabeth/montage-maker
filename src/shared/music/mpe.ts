@@ -91,6 +91,24 @@ export function mpeExpressionLanes(clip: Pick<MidiClip, 'notes' | 'events'>, cfg
   })
 }
 
+/** MU2 cp2: reads the MPE zone layout from recorded controller events. A configuration message is RPN 6 on a master channel:
+ * CC101=0, CC100=6, CC6=<member count> (CC38 is ignored). Events apply in order (tick, then id) per master channel; selecting
+ * any other RPN cancels a pending 6, so ordinary RPNs never change zones. `initial` is the layout already known; with no
+ * messages it is returned unchanged. */
+export function mpeConfigFromEvents(events: readonly MidiControl[], initial: MpeConfig = {}): MpeConfig {
+  let cfg = initial
+  const rpn = new Map<number, { msb?: number; lsb?: number }>()
+  const ordered = events.filter(e => e.type === 'cc' && (e.channel === 0 || e.channel === 15)).sort((a, b) => a.tick - b.tick || a.id.localeCompare(b.id))
+  for (const e of ordered) {
+    const sel = rpn.get(e.channel) ?? {}
+    if (e.number === 101) { sel.msb = e.value; sel.lsb = undefined }
+    else if (e.number === 100) sel.lsb = e.value
+    else if (e.number === 6 && sel.msb === 0 && sel.lsb === 6 && typeof e.value === 'number') cfg = applyMpeConfigurationMessage(cfg, e.channel, e.value)
+    rpn.set(e.channel, sel)
+  }
+  return cfg
+}
+
 /** Encodes one lane value back to MIDI controller data (inverse of the read above), used when editing lanes. */
 export function mpeBendValue(v: number): number { return clamp(Math.round(8192 + clamp(v, -1, 1) * 8192), 0, 16383) }
 export function mpeSevenBit(v: number): number { return clamp(Math.round(clamp(v, 0, 1) * 127), 0, 127) }
