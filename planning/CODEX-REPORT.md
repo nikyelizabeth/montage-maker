@@ -1,13 +1,13 @@
-# CODEX-REPORT — FIX-DAW-E8b-learn-dialog-review
+# CODEX-REPORT — UIREVIEW-DAW-E8b-2
 Agent: claude-opus
 Result: done
 
-Journey status: Music Studio controller mapping (open → learn → unbind → clear) works as before; no passing journey stage regressed; mapping data/storage/IPC/dispatch untouched.
+Journey status: no product code changed. The Music Studio controller-mapping journey (open → learn → unbind → clear) works in the harness, and no passing stage regressed.
 
-Full report: planning/reports/FIX-DAW-E8b-learn-dialog-review.md
+Full report: planning/reports/UIREVIEW-DAW-E8b-2.md
 
-Summary: opener in Mixer > Tools is a normal 155x32 button; dialog rows are a fixed 3-column grid (identical x on all 13 rows), muted vs bound status, headings "Not available yet" / "Tracks not in this project", armed row highlight + focus Cancel → Learn + polite live region, Clear all… confirm (Cancel default), Done primary, "?" help popover, body scrolls so the footer stays visible at 1366x768, Ctrl K command `music.controllerMapping` (Enter opens the dialog). 7 themes re-shot and Read. Help page + real screenshot updated.
+Verdict: PASS for the final round. All 10 first-round findings are fixed: opener 155x32, columns aligned on 13 rows, muted vs bound status, honest headings, armed highlight + focus + live region, Clear all confirm, Done primary, "?" help, fixed width, and the Ctrl K command. I opened and checked all 7 theme shots plus the tools, armed and clear-confirm shots. One medium is still open (R1: the Ctrl K command does nothing when the Mixer is hidden or detached) plus 4 lows; they are in planning/queue-hold/3575c1c-HOLD-DAW-E8b-polish.md (review-loop cap).
 
-Tests: typecheck clean; targeted 61/61; full npm test 4371 tests, 4368 pass, 0 fail, 3 skipped; build ok; ui:inventory complete; MAP regenerated.
+Checks: `npm run build` ok; the hw.ps1 check for uireview-daw-e8b.mjs ran (output quoted in the report). Untested: axe scan; refusal/"Bound." notices (no MIDI hardware).
 
-Follow-up: planning/queue/3575c1b-UIREVIEW-DAW-E8b.md (final review round).
+Manager: SIGNOFF line.
