@@ -1,20 +1,15 @@
-# CODEX-REPORT — NATIVE-builtin-fx-master-latency-and-heavy-pool (3589aa)
+# CODEX-REPORT — FIX-rt-flood-test-timing
 Agent: claude-opus
 Result: done
 
-Journey: Music Studio mix → Music Video export. A Limiter on the Master no longer makes the exported mix start 72 samples (1.5 ms) late: the export starts on the song start, and live reports the delay as getPdc `outputSamples`. Delay/Reverb buffers return to the pool when removed or when their track is deleted, so moving them around a long session never runs out while at most 8 are in use. No journey stage regressed.
+Journey: no journey change (test-only). Unblocks lane B's merge, which failed only on this native test.
 
-Full report (design, tests with real output, residual risks, deviations): planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md
+Full report: planning/reports/FIX-rt-flood-test-timing.md
 
-Tests:
-- typecheck clean; build:native ok; build ok; test:pdc pass.
-- mm-rt-test new fixtures pass at 0/1/3 workers:
-  - master limiter: export == live shifted by 72, max |diff| 0;
-  - 3-track null test still max |diff| 0 at 64/128/512 after the new pre-roll;
-  - reverb moved across 12 tracks: 0 allocations, early claim refused, final layout bit-identical to a fresh engine, removed tracks' buffers reused.
-- audioRenderNative 16/16: the real-service capture equals the export after `outputSamples`.
-- Full npm test 4299/4303. The 1 failure is the pre-existing rt_test "queue stress and flood" thread-timing check, as in 3589a.
+Cause: Windows `sleep_for(500 us)` in the test's audio thread rounds up to the ~15.6 ms timer tick, so a fixed 100 ms wait gave only ~6-9 blocks (measured: 21-22 blocks in 309-323 ms). Not an engine stall: commands accepted in 0 ms, slowest callback <= 727 us, audio kept rendering after the last command.
 
-Deviation: native/audio-service/src/Dsp.h guard (3 lines, outside Owns). It makes a reverb that gets a different buffer reset its state, which reuse needs to be safe.
+Change: rt_test.cpp flood block waits until > 20 blocks AND >= 4 blocks after the last command (max 3 s) instead of sleeping 100 ms; every assertion kept, one stricter "not stalled" assertion added. No engine code changed.
 
-Follow-up: planning/queue/3589aab-NATIVE-output-latency-ts-and-master-plugins.md (TS PdcReport fields, pdcChanged on master chain change, master VST3 latency).
+Tests: build:native ok; test:rt 3x ALL PASSED; full npm test 4303 tests, 4300 pass, 0 fail, 3 skipped.
+
+Follow-ups: none.

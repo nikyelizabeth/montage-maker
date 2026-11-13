@@ -263,6 +263,7 @@ static void testQueueStress()
                 std::this_thread::sleep_for (std::chrono::microseconds (500));
             }
         });
+        const long blocksBefore = blocks.load();
         const auto t0 = std::chrono::steady_clock::now();
         for (int i = 0; i < 10000; ++i)
         {
@@ -272,7 +273,15 @@ static void testQueueStress()
         ParamUpdate fin; fin.gain = 0.25f; fin.pan = -1.0f; fin.mute = false;
         c.setTrack ("t", fin);
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - t0).count();
-        std::this_thread::sleep_for (std::chrono::milliseconds (100));
+        const long blocksAtFinal = blocks.load();
+        // Bounded wait instead of a fixed 100 ms: on a loaded PC the audio thread may get little CPU, so keep it running
+        // until it has rendered > 20 blocks in total AND >= 4 blocks after the last command (the flood did not stall it),
+        // or 3 s elapsed. The assertions below are unchanged.
+        const auto waitStart = std::chrono::steady_clock::now();
+        while ((blocks.load() <= 20 || blocks.load() - blocksAtFinal < 4)
+               && std::chrono::steady_clock::now() - waitStart < std::chrono::seconds (3))
+            std::this_thread::sleep_for (std::chrono::milliseconds (5));
+        const long waitedMs = (long) std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now() - waitStart).count();
         std::vector<float> l (64), r (64);
         stopAudio = true; audio.join();
         e.setDriven (false);
@@ -281,8 +290,10 @@ static void testQueueStress()
         // pan -1 => left gets cos(0)=1, right gets sin(0)=0; gain .25, dc .5 => 0.125
         CHECK (std::abs (l[63] - 0.125f) < 1e-5f && std::abs (r[63]) < 1e-5f, "final parameter values won");
         CHECK (blocks.load() > 20, "audio kept running during the flood");
+        CHECK (blocks.load() - blocksAtFinal >= 4, "audio kept rendering after the flood (not stalled)");
         CHECK (gAllocs.load() == 0, "no allocation in the callback (flood)");
-        std::printf ("  10000 parameter commands in %lld ms; slowest 64-frame callback %ld us over %ld blocks\n", (long long) ms, maxUs.load(), blocks.load());
+        std::printf ("  10000 parameter commands in %lld ms; slowest 64-frame callback %ld us over %ld blocks (%ld before, %ld at last command, waited %ld ms)\n",
+                     (long long) ms, maxUs.load(), blocks.load(), blocksBefore, blocksAtFinal, waitedMs);
     }
     {
         // Full-queue policy: nobody consumes (driven, no audio thread): the ring fills, the producer gets a clean error, nothing is dropped.

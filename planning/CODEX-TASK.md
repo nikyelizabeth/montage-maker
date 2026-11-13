@@ -1,39 +1,29 @@
-﻿## STATE (updated 2026-11-12T21:55 by claude-opus)
-Last commit: (this commit) 1.6.11 audio: NATIVE-builtin-fx-master-latency-and-heavy-pool
-Done: 1, 2, 3
-Next action: none (task done); follow-up planning/queue/3589aab-NATIVE-output-latency-ts-and-master-plugins.md
-Failing: mm-rt-test "queue stress and flood: audio kept running during the flood" (pre-existing thread-sleep timing, 8-9 blocks in 100 ms; also in 3589a/3ad3d7cd)
-Files in progress (uncommitted): none of this task (other dirty planning files belong to the runner/other lanes)
+﻿## STATE (updated 2026-11-12T21:30 by claude-opus)
+Last commit: (this commit) 1.6.11 native test: flood check waits for blocks instead of a fixed 100 ms (Claude)
+Done: 1 (cause: Windows sleep_for rounding, no stall), 2 (bounded wait + not-stalled check), 3 (build:native, test:rt 3x pass, npm test 4300/4303 0 fail)
+Next action: none — task done.
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: see git log (1.6.11 audio: NATIVE-builtin-fx-master-latency-and-heavy-pool)
+Output: see `git log -1` (commit "1.6.11 native test: flood check waits for blocks instead of a fixed 100 ms")
 Model: opus
 Agents: claude-opus
-Id: NATIVE-builtin-fx-master-latency-and-heavy-pool
+Id: FIX-rt-flood-test-timing
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: NATIVE-builtin-fx-live-and-export-wiring
-Owns: native/audio-service/src/RtEngine.h (setGraph chain apply, heavy pool, master latency report only), native/audio-service/src/OfflineRender.h (pre-roll only), native/audio-service/src/Main.cpp (getPdc/renderOffline reply fields only), native/audio-service/test/rt_test.cpp, test/native/audioRenderNative.test.ts, docs/help/music/view-modes.md (insert paragraph)
-Must-not-touch: src/shared/audioInserts.ts parameter tables, src/shared/music/model.ts, renderer UI, native/third_party
-Tests: typecheck; `npm run build:native`; mm-rt-test (planning/hw.ps1 test-rt); mm-pdc-test (`npm run test:pdc`); node --import ./test/ts-hooks.mjs --test test/native/audioRenderNative.test.ts; full npm test + build before the last commit
+Owns: native/audio-service/test/rt_test.cpp
 
 ## Goal
-Two residual risks left by 3589a (NATIVE-builtin-fx-live-and-export-wiring, report planning/reports/NATIVE-builtin-fx-live-and-export-wiring.md):
-(a) A **Limiter on the Master** (look-ahead `mmdsp::limiterLook`, 72 samples at 48 kHz) delays the whole mix. PDC only aligns tracks, so the exported file starts 72 samples late against the timeline (live is equally late, so live == offline still holds). For Music Video sync the export must start at the song start.
-(b) Delay/reverb buffers (`Engine::claimHeavy`, 8 per engine) are attached per chain position and never returned, so a long live session that moves delays/reverbs between tracks/positions can hit "no delay/reverb buffer left" although the project itself uses <= 8.
+Lane B's merge into develop is blocked by ONE test: rt_test.cpp:283 "queue stress and flood: audio kept running during the flood" (`CHECK (blocks.load() > 20, ...)`). In the integration runs it rendered only 8-9 blocks: the 10000 parameter commands finish in 0 ms, then the test sleeps a fixed 100 ms and expects > 20 audio blocks. On a loaded PC (other lane building/testing) the audio thread gets too little CPU in 100 ms. Failed at 0, 1 and 3 workers (logs: planning/logs/laneb-check-20261112-205315.log; lane B report planning/reports/FIX-laneb-integration-tests.md in the laneb worktree). This is a timing assumption in the test, not an engine bug, unless your investigation shows otherwise.
 
-## Checkpoints
-1. Master latency in the export: the offline render also drops the master chain's look-ahead (pre-roll = PDC total + master chain latency); live reports the same total through getPdc so video sync can use it. Done when: an rt_test fixture with a master limiter shows the export's first impulse at the timeline sample and live at +latency, and the 3589a live == offline null test still holds after the documented shift.
-2. Heavy pool reuse: a position whose type no longer needs a buffer gives it back to a free list once the audio thread can no longer read it (after the swap/setInsert is applied and 2 blocks rendered, the same rule as plugin inserts), zeroed before reuse on the control thread. Done when: an rt_test fixture moves a reverb across 12 tracks one after another (never more than 8 at once) without refusal, with 0 allocations on the audio thread and bit-identical output to a fresh engine for the final layout.
-3. Help paragraph updated (master limiter + delay/reverb limit), report planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md, Status: done.
+## Steps
+1. Confirm: read the flood block (~rt_test.cpp:250-285). Check that the audio thread is not actually stalled by the flood (e.g. blocks before vs after the command burst).
+2. Replace the fixed 100 ms sleep with a bounded wait: keep the audio thread running until blocks > 20 or 3 s elapsed, then check. Keep every real assertion (final values won, no allocation in the callback, blocks > 20). Same idea as the earlier rt timing fix 3499e4 (robust, not loosened).
+3. `npm run build:native`, `npm run test:rt` 3x, then full `npm test`. Commit "1.6.11 native test: flood check waits for blocks instead of a fixed 100 ms (Claude)". Report planning/reports/FIX-rt-flood-test-timing.md.
 
 ## Rules
-Native/RT change: never weaken parity or RT-safety tests; no allocation, lock or wait in the callback. Saved projects unchanged (no format change).
-
-## Manager decisions (from 3589a, claude-opus 2026-11-12)
-- Chains travel inside the graph (GraphSpec::chains, authoritative for protocol graphs); offline renders mix Main's lastSpec, which setInsert patches. Keep that single source of truth.
-- Master latency is compensated by dropping pre-roll in the export (safest: no change to live timing, which video sync already reads from getPdc).
-- Heavy buffers are reused, never freed while the engine lives (memory stays pinned for RT safety).
+Test-only change; do not change engine code. No app windows.
