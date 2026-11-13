@@ -5,8 +5,9 @@
  * No native change and nothing in the renderer polls. Electron-free: every dependency is injected so a stub can drive it.
  * A recording take owns the input leases, so the pump releases its capture and stays idle while one is active.
  */
-import { midiControlAction, type MidiControlAction, type MidiControlMap } from '../shared/midiControlMap'
+import { clearMidiControls, midiControlAction, validateMidiControlMap, type MidiControlAction, type MidiControlMap } from '../shared/midiControlMap'
 import { parseMidiInputLease } from '../shared/midiInputCapture'
+import { loadMidiControlMap, saveMidiControlMap, type MidiControlStorage } from '../shared/midiControlStore'
 
 export interface MidiControlPumpDeps {
   /** Audio-service request; resolves to the parsed reply (`{ok:false}` on refusal). */
@@ -66,4 +67,59 @@ export class MidiControlPump {
   private async safe(message: Record<string, unknown>): Promise<unknown> {
     try { return await this.deps.request(message) } catch { return null }
   }
+}
+
+type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export interface MidiControlIpcDeps {
+  enabled(): boolean
+  /** False while the profile is locked or in a decoy: the pump stops and the cached table is forgotten. */
+  unlocked(): boolean
+  storage: MidiControlStorage
+  request(message: Record<string, unknown>): Promise<unknown>
+  inputs(): readonly string[]
+  recordingActive(): boolean
+  dispatch(action: MidiControlAction): void
+  intervalMs?: number
+}
+
+/** DAW-E8b cp2: registration. get/set of the per-profile table and the polling pump. Returns a stop function (quit / sign-out). */
+export function registerMidiControlIpc(handle: Handle, deps: MidiControlIpcDeps): () => void {
+  const EMPTY = clearMidiControls()
+  let map: MidiControlMap = EMPTY
+  let notice: string | undefined
+  let loaded = false
+  let loading: Promise<void> | null = null
+  const load = (): Promise<void> => (loading ??= loadMidiControlMap(deps.storage).then(r => { map = r.map; notice = r.notice; loaded = true }).finally(() => { loading = null }))
+  const forget = (): void => { map = EMPTY; notice = undefined; loaded = false }
+
+  const pump = new MidiControlPump({
+    request: deps.request,
+    map: () => (deps.enabled() && deps.unlocked() ? map : EMPTY),
+    inputs: deps.inputs,
+    recordingActive: deps.recordingActive,
+    dispatch: deps.dispatch
+  })
+  const timer = setInterval(() => {
+    if (!deps.enabled()) return
+    if (!deps.unlocked()) { if (loaded) forget(); void pump.release(); return }
+    if (!loaded) { void load().then(() => pump.tick()); return }
+    void pump.tick()
+  }, deps.intervalMs ?? 20)
+  timer.unref?.()
+
+  handle('midiControl:get', async () => {
+    if (!deps.enabled() || !deps.unlocked()) return { map: EMPTY }
+    if (!loaded) await load()
+    return { map, notice }
+  })
+  handle('midiControl:set', async (_e, value: unknown) => {
+    if (!deps.enabled() || !deps.unlocked()) return { ok: false, error: 'Controller mapping is not available right now.' }
+    const clean = validateMidiControlMap(value)
+    if (!clean) return { ok: false, error: 'The controller mapping is not valid.' }
+    const saved = await saveMidiControlMap(deps.storage, clean)
+    if (saved.ok) { map = clean; notice = undefined; loaded = true }
+    return saved
+  })
+  return () => { clearInterval(timer); void pump.release() }
 }

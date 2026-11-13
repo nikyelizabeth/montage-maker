@@ -150,6 +150,7 @@ import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
 import { bumpProjectGeneration } from './projectGeneration'
 import { registerMidiCaptureIpc } from './midiCaptureIpc'
 import { MidiCaptureHost } from './midiCaptureHost'
+import { registerMidiControlIpc } from './midiControlIpc'
 import { planMidiTake, sectionHasMidiTrack } from './midiCapturePlan'
 import { createHash, randomUUID } from 'node:crypto'
 import { projectGeneration } from './projectGeneration'
@@ -2232,6 +2233,18 @@ function registerIpc(): void {
       midiTokenFromOpen = null
     }
   })
+  // DAW-E8b cp2: MIDI controller mapping (per profile, never in a project). The pump reads the selected inputs through the
+  // existing audio-service lease commands; it never starts the service. Actions go to the windows (cp3 consumes them).
+  const stopMidiControl = registerMidiControlIpc(handle, {
+    enabled: () => FLAGS.musicStudio === true,
+    unlocked: () => !isLocked() && !inDecoy(),
+    storage: { read: () => readAppJson<unknown>('midi-control'), write: v => writeAppJson('midi-control', v) },
+    request: async (m) => { const s = midiCaptureSources.service(); return s ? s.request(m as Parameters<typeof s.request>[0]) : { ok: false } },
+    inputs: () => selectedMidiInputs(),
+    recordingActive: () => (midiHost?.state.capture.phase ?? 'idle') !== 'idle',
+    dispatch: (action) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:action', action) }
+  })
+  app.on('before-quit', stopMidiControl)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
