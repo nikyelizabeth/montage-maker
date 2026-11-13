@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { applyMidiControlAction, volumeToDb, type MidiControlDeps } from '../src/renderer/src/store/midiControl'
 
 function fake(playing = false): { deps: MidiControlDeps; calls: unknown[] } {
@@ -46,4 +47,9 @@ test('transport: play starts only when stopped, stop and loop call the transport
   applyMidiControlAction({ kind: 'transport', action: 'loop' }, c.deps)
   assert.deepEqual(c.calls, [['stop'], ['loop']])
   assert.equal(applyMidiControlAction({ kind: 'transport', action: 'record' }, c.deps), false)
+})
+
+test('MidiLearnDialog view does not call window.api (IPC lives in store/midiControl)', () => {
+  const src = readFileSync(new URL('../src/renderer/src/components/music/MidiLearnDialog.tsx', import.meta.url), 'utf8')
+  assert.equal(/window\.api/.test(src), false)
 })

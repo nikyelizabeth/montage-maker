@@ -1,9 +1,40 @@
 import { MAX_GAIN_DB, MIN_GAIN_DB } from '../../../shared/music/model'
-import type { MidiControlAction } from '../../../shared/midiControlMap'
+import type { MidiControlAction, MidiControlMap } from '../../../shared/midiControlMap'
+import { clearMidiControls, validateMidiControlMap } from '../../../shared/midiControlMap'
 import { musicCommand } from './musicEdits'
 import { playStopMusic, toggleMusicLoop } from './musicShortcuts'
 import { musicPlaying } from './musicTransport'
 import { isViewWindow } from './project'
+
+type MidiControlBridge = NonNullable<Window['api']['audio']>['midiControl']
+
+function midiControlBridge(): MidiControlBridge | undefined {
+  return window.api.audio?.midiControl
+}
+
+/** Profile-scoped controller map load for the learn dialog (not project content). */
+export async function loadProfileMidiControlMap(): Promise<{ map: MidiControlMap; notice?: string }> {
+  const r = await midiControlBridge()?.get() as { map?: unknown; notice?: string } | undefined
+  return {
+    map: validateMidiControlMap(r?.map) ?? clearMidiControls(),
+    notice: typeof r?.notice === 'string' ? r.notice : undefined
+  }
+}
+
+/** Persist the profile controller map; refusals keep the previous table. */
+export async function saveProfileMidiControlMap(map: MidiControlMap): Promise<{ ok: boolean; error?: string }> {
+  const r = await midiControlBridge()?.set(map) as { ok?: boolean; error?: string } | undefined
+  if (!r || r.ok === false) return { ok: false, error: r?.error ?? 'The controller mapping could not be saved.' }
+  return { ok: true }
+}
+
+export async function setMidiControlLearnMode(on: boolean): Promise<void> {
+  await midiControlBridge()?.learn(on)
+}
+
+export function onMidiControlLearned(cb: (bytes: unknown) => void): () => void {
+  return midiControlBridge()?.onLearned(cb) ?? (() => {})
+}
 
 /**
  * DAW-E8b cp3: the one dispatch path for a mapped MIDI controller message. Every action calls the same store function the

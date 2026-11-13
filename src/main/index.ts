@@ -139,6 +139,8 @@ import { chooserTiles } from '../shared/loginChooser'
 import { tryAcquire, isAlive } from './ipcLock'
 import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, othersUnsaved, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
+import { scanCloudSyncLocations } from './library/cloudSyncCheck'
+import { clearProtectedClipboard, setProtectedClipboardPrefs, writeProtectedClipboard } from './protectedClipboard'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
 import { effectiveArrangement } from '../shared/montage/effects'
@@ -1897,7 +1899,13 @@ function registerIpc(): void {
   handle('security:setQuestions', (_e, auth: string, prompts: string[] | null, answers: string[]) =>
     setQuestions(str(auth), prompts, (answers ?? []).map(str))
   )
-  handle('security:setOptions', (_e, opts: SecurityOptions) => setOptions(opts))
+  handle('security:setOptions', async (_e, opts: SecurityOptions) => {
+    await setOptions(opts)
+    setProtectedClipboardPrefs({
+      clearAfterMs: Math.round((opts.protectedClipboardClearSeconds ?? 60) * 1000),
+      blockCopy: !!opts.blockProtectedCopy
+    })
+  })
   handle('security:setPolicy', (_e, auth: string, policy: RetryPolicy, confirm: string) =>
     setPolicy(str(auth), policy, str(confirm))
   )
@@ -2172,8 +2180,25 @@ function registerIpc(): void {
     await switchLibrary(res.filePaths[0])
     return res.filePaths[0]
   })
+  // SEC item 7: warn when Library / projects / app data sit inside cloud sync folders (never auto-move).
+  handle('library:cloudSyncCheck', async () => {
+    const snap = await librarySnapshot().catch(() => null)
+    const projectPaths = (snap?.references ?? [])
+      .map((r: { path?: string }) => r.path)
+      .filter((p: string | undefined): p is string => typeof p === 'string' && !!p)
+      .slice(0, 40)
+    const projectDir = typeof settings?.folders?.projects === 'string' ? settings.folders.projects : undefined
+    return scanCloudSyncLocations({
+      library: libraryDir(),
+      // Protected Library folders live under the Library root; a hit on the Library covers them.
+      protectedFolders: [],
+      projects: projectDir ? [projectDir, ...projectPaths] : projectPaths,
+      appData: app.getPath('userData')
+    })
+  })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
   handle('ops:auditList', () => auditList())
+  handle('clipboard:writeProtected', (_e, text: unknown) => writeProtectedClipboard(typeof text === 'string' ? text : ''))
   // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
@@ -3482,6 +3507,7 @@ app.whenReady().then(async () => {
       documentLifetime.invalidate() // The locked-first security gate already denies grants; invalidate in this same synchronous hook.
       resetPlayback()
       cancelRenders()
+      clearProtectedClipboard() // SEC: protected copies leave the clipboard on lock
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
       void flushBrowser().finally(forgetBrowser)
       closeBrowserViews()
@@ -3549,6 +3575,13 @@ app.whenReady().then(async () => {
     },
     decryptAll
   })
+  {
+    const st = getSecurityState()
+    setProtectedClipboardPrefs({
+      clearAfterMs: Math.round((st.protectedClipboardClearSeconds ?? 60) * 1000),
+      blockCopy: !!st.blockProtectedCopy
+    })
+  }
   await ensureSettings()
   if (isEncrypted() && !isLocked()) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
   void cleanStaleWork()

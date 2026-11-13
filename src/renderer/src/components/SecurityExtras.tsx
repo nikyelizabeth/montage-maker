@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { SecurityLogEntry, SecurityResult, SecurityState } from '../../../shared/types'
 import { PASSWORD_AFTER_HOURS } from '../../../shared/securityPolicy'
+import { checkLibraryCloudSync, type CloudSyncCheckResult } from '../store/library'
 
 /** The tabs added in D10: Overview, Access (timers and section locks), Decoy and Activity. */
 export interface ExtraProps {
@@ -22,6 +23,10 @@ export function OverviewTab({ state }: ExtraProps): React.JSX.Element {
   if (state.policy.maxAttempts === 0 && state.policy.action !== 'wipe') tips.push('Turn on a limit for wrong PIN tries (Protection tab).')
   if (state.passwordAfter === 'never' && state.mode === 'pin') tips.push('Ask for the password again after the app has been locked for a while (Access tab).')
   if (legacy) tips.push(`${legacy} stored sign-in ${legacy === 1 ? 'method uses' : 'methods use'} the older key-derivation form and upgrade to Argon2id the next time ${legacy === 1 ? 'it is' : 'they are'} used.`)
+  const [cloud, setCloud] = useState<CloudSyncCheckResult | null>(null)
+  useEffect(() => {
+    void checkLibraryCloudSync().then(setCloud)
+  }, [])
   return (
     <>
       <p className="muted">A summary of how the app is protected right now.</p>
@@ -51,7 +56,27 @@ export function OverviewTab({ state }: ExtraProps): React.JSX.Element {
         <li>
           <strong>App files encrypted:</strong> {state.encrypted ? 'yes' : 'no'}
         </li>
+        <li>
+          <strong>Protected clipboard:</strong>{' '}
+          {state.blockProtectedCopy
+            ? 'copying out blocked'
+            : `clears after ${state.protectedClipboardClearSeconds ?? 60}s (and on lock)`}
+        </li>
       </ul>
+      {cloud?.warning && (
+        <div className="security-cloud-warning" data-testid="cloud-sync-warning" role="status">
+          <h3>Cloud sync folder</h3>
+          <p>{cloud.warning}</p>
+          <ul className="security-summary">
+            {cloud.findings.map((f) => (
+              <li key={`${f.role}:${f.path}`}>
+                <strong>{f.role}:</strong> {f.summary}
+              </li>
+            ))}
+          </ul>
+          <p className="hint">{cloud.moveLibraryHint}</p>
+        </div>
+      )}
       {tips.length > 0 && (
         <>
           <h3>Suggestions</h3>

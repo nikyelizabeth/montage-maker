@@ -6,6 +6,7 @@
 
 import type { TabMedia } from './pageMedia'
 import type { SavePrompt } from './passwords'
+import { normalizeSitePermissions, type SitePermissionMap } from './browserPermissions'
 
 export const DEFAULT_HOMEPAGE = 'https://www.google.com/'
 /** The homepage before 1.6.2; a profile that still has it (and no search engine saved yet) never changed it and moves to Google. */
@@ -61,6 +62,13 @@ export interface BrowserPrefs {
   showBar: boolean
   /** How many days a history entry is kept (0: until cleared). Applies only while `saveHistory` is on. */
   historyDays: number
+  /**
+   * Per-site permission decisions (camera/mic, location, notifications, clipboard, MIDI).
+   * Deny by default when absent; revocable in Browser / Security › Browser settings.
+   */
+  sitePermissions?: SitePermissionMap
+  /** One-time notice that the in-app Browser has no Safe Browsing phishing/malware protection was accepted. */
+  safeBrowsingNotice?: boolean
 }
 
 /** The retention choices offered for history (days; 0 = keep until cleared). */
@@ -81,7 +89,9 @@ export const defaultPrefs = (): BrowserPrefs => ({
   extractNotice: false,
   extractCompat: 'standard',
   showBar: true,
-  historyDays: DEFAULT_HISTORY_DAYS
+  historyDays: DEFAULT_HISTORY_DAYS,
+  sitePermissions: {},
+  safeBrowsingNotice: false
 })
 
 export interface Bookmark {
@@ -294,7 +304,9 @@ export function normalizePrefs(raw: unknown): BrowserPrefs {
     extractNotice: o['extractNotice'] === true,
     extractCompat: o['extractCompat'] === 'enhanced' ? 'enhanced' : 'standard',
     showBar: o['showBar'] !== false,
-    historyDays: HISTORY_RETENTION.includes(o['historyDays'] as number) ? (o['historyDays'] as number) : DEFAULT_HISTORY_DAYS
+    historyDays: HISTORY_RETENTION.includes(o['historyDays'] as number) ? (o['historyDays'] as number) : DEFAULT_HISTORY_DAYS,
+    sitePermissions: normalizeSitePermissions(o['sitePermissions']),
+    safeBrowsingNotice: o['safeBrowsingNotice'] === true
   }
 }
 

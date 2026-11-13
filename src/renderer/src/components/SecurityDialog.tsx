@@ -36,7 +36,9 @@ export const AUTO_UNLOCK_PIN_TIP =
   'On: the lock screen and the Browser unlock as soon as the last digit is typed. Off: press ✓ or Enter. A PIN set by an older version needs ✓ once; after that it unlocks automatically.'
 export const SHUFFLE_KEYPAD_TIP =
   'On: the 0–9 keys appear in a new random order every time a PIN keypad is shown (lock screen, Browser, re-auth). Delete and Unlock stay in place. Typing digits on the keyboard still works. Off: standard phone layout.'
-const IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
+export const BLOCK_PROTECTED_COPY_TIP =
+  'On: nothing can be copied out of a protected project. Off: copied text is cleared from the clipboard after a short time and when the app locks.'
+const IDLE_CHOICES =[0, 1, 2, 5, 10, 15, 30, 60]
 const ATTEMPT_CHOICES = [0, 1, 2, 3, 5, 8, 10, 15, 20]
 const MODE_LABELS: Record<LockMode, string> = { off: 'No lock', pin: 'PIN', password: 'Password' }
 const ACTION_LABELS: Record<RetryAction, string> = {
@@ -227,7 +229,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
   const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 8)
   /** On/off options (no PIN needed, refused by main while locked). */
   const setToggle = (
-    patch: Partial<Pick<SecurityState, 'lockOnMinimize' | 'autoUnlockPin' | 'shuffleKeypad'>>
+    patch: Partial<Pick<SecurityState, 'lockOnMinimize' | 'autoUnlockPin' | 'shuffleKeypad' | 'blockProtectedCopy'>>
   ): Promise<void> => window.api.security.setOptions({ ...state, ...patch })
 
   const save = async (): Promise<void> => {
@@ -352,6 +354,15 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
       <p className="hint">
         The app also locks when your computer locks or goes to sleep. Auto-lock only works once a PIN or password is set.
       </p>
+      <h3>Protected clipboard</h3>
+      <Tooltip text={BLOCK_PROTECTED_COPY_TIP}>
+        <Switch
+          label="Block copying out of protected projects"
+          checked={!!state.blockProtectedCopy}
+          testId="block-protected-copy"
+          onChange={(on) => setToggle({ blockProtectedCopy: on })}
+        />
+      </Tooltip>
       {state.mode === 'pin' && (
         <>
           <h3>PIN keypad</h3>

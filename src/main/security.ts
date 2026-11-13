@@ -60,6 +60,13 @@ import {
   type LogMethod
 } from './securityLog'
 import { backupPath, loadVault, saveVault, saveVaultFresh, saveVaultSync } from './vaultFile'
+import {
+  isBackupUnlockMethod,
+  lockedOutUnlockResult,
+  normalizeUnlockText0,
+  primaryDecoyAfterFailureKind,
+  retryInSeconds
+} from './securityUnlockComplexityHelpers'
 
 const VERSION = 3
 
@@ -212,6 +219,9 @@ function stateOf(): SecurityState {
     idleMinutes: vault.options.idleMinutes,
     autoUnlockPin: vault.options.autoUnlockPin !== false,
     shuffleKeypad: !!vault.options.shuffleKeypad,
+    protectedClipboardClearSeconds:
+      typeof vault.options.protectedClipboardClearSeconds === 'number' ? vault.options.protectedClipboardClearSeconds : 60,
+    blockProtectedCopy: !!vault.options.blockProtectedCopy,
     pinLength: exposedPinLength(),
     locked,
     needsNewSecret,
@@ -243,6 +253,8 @@ function stateOf(): SecurityState {
     idleMinutes: base.idleMinutes,
     autoUnlockPin: base.autoUnlockPin,
     shuffleKeypad: base.shuffleKeypad,
+    protectedClipboardClearSeconds: base.protectedClipboardClearSeconds,
+    blockProtectedCopy: false,
     pinLength: base.pinLength,
     locked: false,
     needsNewSecret: false,
@@ -674,80 +686,101 @@ async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string,
   if (!wasLegacy) await rm(preFile(), { force: true }).catch(() => {})
 }
 
+function leaveDecoySessionIfNeeded(): void {
+  if (!decoy) return
+  decoy = false
+  hooks?.onDecoyChange?.()
+  emit()
+}
+
+/** Damaged vault or unavailable sealer: refuse before counting; nothing is changed or deleted. */
+function unlockDamagedOrSealerRefusal(): UnlockResult | null {
+  if (damaged) return { ok: false, error: damagedMessage }
+  const refusal = sealerRefusal()
+  return refusal ? { ok: false, error: refusal } : null
+}
+
+async function commitSuccessfulUnlock(
+  key: Buffer,
+  method: UnlockMethod,
+  secret: string,
+  wasLegacy: boolean,
+  seq: number
+): Promise<UnlockResult> {
+  await completeUnlock(key, method, secret, wasLegacy)
+  if (seq !== lockSeq) lock()
+  emit()
+  return { ok: true }
+}
+
+async function unlockViaBackup(
+  method: 'master' | 'recovery',
+  secret: string | string[],
+  seq: number,
+  t: number
+): Promise<UnlockResult> {
+  if (t < vault.backup.blockedUntil) return { ok: false, retryIn: retryInSeconds(vault.backup.blockedUntil, t) }
+  const wrap = vault.wraps[method]
+  const text = method === 'recovery' ? normalizeRecoveryKey(String(secret)) : String(secret)
+  const key = wrap && text ? await unwrapKey(text, wrap, method) : null
+  // A decoy password is checked in the same step so a match costs the same time as a miss.
+  const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(String(secret), 'decoy-password', vault.decoy.password) : false
+  if (key && text) return commitSuccessfulUnlock(key, method, text, !!wrap && isLegacyWrap(wrap), seq)
+  if (isDecoy) return startDecoy('password')
+  return backupFailure(method, text ?? '')
+}
+
+async function unlockViaLegacyPrimary(text0: string, seq: number): Promise<UnlockResult> {
+  if (!legacyMatches(text0)) return primaryFailure('primary')
+  const key = generateDataKey()
+  vault.mode = legacy!.mode
+  dataKey = key
+  installPrimary(await wrapKey(text0, key, legacy!.mode === 'pin', 'primary'))
+  dataKey = null
+  vault.failures = 0
+  legacy = null
+  await persist()
+  await rm(legacyFile(), { force: true })
+  return commitSuccessfulUnlock(key, 'primary', text0, false, seq)
+}
+
+async function unlockViaPrimaryWrap(method: UnlockMethod, text0: string, seq: number): Promise<UnlockResult> {
+  const wrap = vault.wraps[method]
+  const key = wrap ? await unwrapKey(text0, wrap, method) : null
+  const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
+  if (key) return commitSuccessfulUnlock(key, method, text0, !!wrap && isLegacyWrap(wrap), seq)
+  if (decoyHit) {
+    // A decoy entry counts like a wrong one (no oracle), but is not reported as a failed attempt.
+    const r = await primaryFailure(method, true)
+    if (primaryDecoyAfterFailureKind(r) === 'failure') return r
+    return startDecoy('primary')
+  }
+  return primaryFailure(method)
+}
+
+/** Named body of the former unlock `serial` anonymous (health id `<anonymous>#22`). */
+async function runUnlock(method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> {
+  leaveDecoySessionIfNeeded()
+  if (!locked) return { ok: true }
+  const early = unlockDamagedOrSealerRefusal()
+  if (early) return early
+  const seq = lockSeq
+  const t = now()
+  const text0 = normalizeUnlockText0(method, secret)
+
+  if (isBackupUnlockMethod(method)) return unlockViaBackup(method, secret, seq, t)
+
+  if (vault.lockedOut) return lockedOutUnlockResult()
+  if (t < vault.blockedUntil) return { ok: false, retryIn: retryInSeconds(vault.blockedUntil, t) }
+  // The password is due: any PIN (real or decoy) gets the same refusal, uncounted.
+  if (method === 'primary' && pinRefused(t)) return { ok: false, passwordRequired: true }
+
+  if (method === 'primary' && legacy) return unlockViaLegacyPrimary(text0, seq)
+  return unlockViaPrimaryWrap(method, text0, seq)
+}
+
 export function unlock(method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> {
-  return serial(async () => {
-    if (decoy) {
-      decoy = false
-      hooks?.onDecoyChange?.()
-      emit()
-    }
-    if (!locked) return { ok: true }
-    if (damaged) return { ok: false, error: damagedMessage }
-    // No usable keyring: refuse before counting an attempt; nothing is changed or deleted.
-    const refusal = sealerRefusal()
-    if (refusal) return { ok: false, error: refusal }
-    const seq = lockSeq
-    const t = now()
-    const isBackup = method === 'master' || method === 'recovery'
-    const text0 = method === 'questions' ? normalizeAnswers(Array.isArray(secret) ? secret : [String(secret)]) : String(secret)
-
-    if (isBackup) {
-      if (t < vault.backup.blockedUntil) return { ok: false, retryIn: Math.ceil((vault.backup.blockedUntil - t) / 1000) }
-      const wrap = vault.wraps[method]
-      const text = method === 'recovery' ? normalizeRecoveryKey(String(secret)) : String(secret)
-      const key = wrap && text ? await unwrapKey(text, wrap, method) : null
-      // A decoy password is checked in the same step so a match costs the same time as a miss.
-      const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(String(secret), 'decoy-password', vault.decoy.password) : false
-      if (key && text) {
-        await completeUnlock(key, method, text, !!wrap && isLegacyWrap(wrap))
-        if (seq !== lockSeq) lock()
-        emit()
-        return { ok: true }
-      }
-      if (isDecoy) return startDecoy('password')
-      return backupFailure(method, text ?? '')
-    }
-
-    if (vault.lockedOut && !vault.wraps.primary) return { ok: false, lockedOut: true, attemptsLeft: 0 }
-    if (vault.lockedOut) return { ok: false, lockedOut: true, attemptsLeft: 0 }
-    if (t < vault.blockedUntil) return { ok: false, retryIn: Math.ceil((vault.blockedUntil - t) / 1000) }
-    // The password is due: any PIN (real or decoy) gets the same refusal, uncounted.
-    if (method === 'primary' && pinRefused(t)) return { ok: false, passwordRequired: true }
-
-    if (method === 'primary' && legacy) {
-      if (!legacyMatches(text0)) return primaryFailure(method)
-      const key = generateDataKey()
-      vault.mode = legacy.mode
-      dataKey = key
-      installPrimary(await wrapKey(text0, key, legacy.mode === 'pin', 'primary'))
-      dataKey = null
-      vault.failures = 0
-      legacy = null
-      await persist()
-      await rm(legacyFile(), { force: true })
-      await completeUnlock(key, method, text0, false)
-      if (seq !== lockSeq) lock()
-      emit()
-      return { ok: true }
-    }
-
-    const wrap = vault.wraps[method]
-    const key = wrap ? await unwrapKey(text0, wrap, method) : null
-    const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
-    if (key) {
-      await completeUnlock(key, method, text0, !!wrap && isLegacyWrap(wrap))
-      if (seq !== lockSeq) lock()
-      emit()
-      return { ok: true }
-    }
-    if (decoyHit) {
-      // A decoy entry counts like a wrong one (no oracle), but is not reported as a failed attempt.
-      const r = await primaryFailure(method, true)
-      if (r.lockedOut || r.retryIn !== undefined || r.error) return r
-      return startDecoy('primary')
-    }
-    return primaryFailure(method)
-  })
+  return serial(() => runUnlock(method, secret))
 }
 
 async function startDecoy(which: 'primary' | 'password'): Promise<UnlockResult> {
@@ -986,7 +1019,12 @@ export function setOptions(opts: SecurityOptions): Promise<void> {
       lockOnMinimize: !!opts.lockOnMinimize,
       idleMinutes: Math.max(0, Number(opts.idleMinutes) || 0),
       autoUnlockPin: opts.autoUnlockPin !== false,
-      shuffleKeypad: !!opts.shuffleKeypad
+      shuffleKeypad: !!opts.shuffleKeypad,
+      protectedClipboardClearSeconds:
+        typeof opts.protectedClipboardClearSeconds === 'number' && Number.isFinite(opts.protectedClipboardClearSeconds)
+          ? Math.max(0, Math.min(1800, Math.round(opts.protectedClipboardClearSeconds)))
+          : 60,
+      blockProtectedCopy: !!opts.blockProtectedCopy
     }
     await persist()
     emit()

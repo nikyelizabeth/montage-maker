@@ -26,6 +26,7 @@ import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } f
 import { sourcesOf, validateSources, type MusicSource } from './sources'
 import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretch'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
+import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 
 export type { MusicSource }
 
@@ -1347,75 +1348,35 @@ function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusa
   return comps.length ? { ...rest, comps } : rest
 }
 
+const isMusicSection = (r: MusicSection | Refusal): r is MusicSection => 'tracks' in r
+
+/** Nested batch runner (batches do not nest; first refusal aborts the whole batch). */
+function runBatch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'batch' }>): MusicSection | Refusal {
+  return runMusicBatchCommands(s, cmd.commands, run, isMusicSection, no)
+}
+
+/** Family dispatch for one unlocked command (the prior `run` switch, split for complexity). */
+function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
+  const family = musicOpFamily(cmd.op)
+  if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
+  if (family === 'drum') return runDrum(s, cmd as DrumCommand)
+  if (family === 'track') return runTrackOps(s, cmd as TrackOpsCommand)
+  if (family === 'routing') return runRoutingOps(s, cmd as RoutingOpsCommand)
+  if (family === 'instrumentOutput') return runInstrumentOutput(s, cmd as Extract<MusicCommand, { op: 'setInstrumentOutput' }>)
+  if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
+  if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
+  if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
+  if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
+  if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)
+  if (family === 'automation') return wrapAutomationRunResult(runAutomation(s, cmd as AutomationCommand), no)
+  if (family === 'batch') return runBatch(s, cmd as Extract<MusicCommand, { op: 'batch' }>)
+  return no(`unsupported music op: ${String((cmd as { op?: unknown }).op)}`)
+}
+
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   const locked = lockRefusal(s, cmd)
   if (locked) return locked
-  switch (cmd.op) {
-    case 'addMidiTrack':
-    case 'removeEmptyMidiTrack':
-    case 'midi':
-    case 'moveMidiClip':
-    case 'duplicateMidiClip': return runMidiOps(s, cmd)
-    case 'addDrumPattern':
-    case 'addDrumRow':
-    case 'setDrumStep':
-    case 'addDrumTrack':
-    case 'drumPatternToMidiClip':
-    case 'midiClipToDrumPattern':
-    case 'consolidateDrumClips': return runDrum(s, cmd)
-    case 'addTrack':
-    case 'removeTrack':
-    case 'renameTrack':
-    case 'reorderTrack':
-    case 'setFrozen':
-    case 'setTrack':
-    case 'setInstrument': return runTrackOps(s, cmd)
-    case 'setParent':
-    case 'setSend':
-    case 'removeSend':
-    case 'setOutput': return runRoutingOps(s, cmd)
-    case 'setInstrumentOutput': return runInstrumentOutput(s, cmd)
-    case 'setLoop':
-    case 'setPunch':
-    case 'setInserts':
-    case 'setMaster':
-    case 'setPanLaw':
-    case 'setTempo':
-    case 'setTimeSig':
-    case 'addMarker': return runTransportOps(s, cmd)
-    case 'setPluginSlots': return runPluginSlots(s, cmd)
-    case 'addClip':
-    case 'moveClip':
-    case 'trimClip':
-    case 'removeClip':
-    case 'splitClip':
-    case 'slipClip':
-    case 'duplicateClip':
-    case 'setClipGain':
-    case 'setClipFades':
-    case 'setClipEnvelope': return runClipOps(s, cmd)
-    case 'setClipStretch': return runClipStretch(s, cmd)
-    case 'addTakes':
-    case 'setComp':
-    case 'clearComp': return runCompOps(s, cmd)
-    case 'automationAddPoint':
-    case 'automationSetPoint':
-    case 'automationMovePoint':
-    case 'automationRemovePoint': {
-      const r = runAutomation(s, cmd)
-      return typeof r === 'string' ? no(r) : r
-    }
-    case 'batch': {
-      let cur = s
-      for (const c of cmd.commands) {
-        if (c.op === 'batch') return no('batches do not nest')
-        const next = run(cur, c)
-        if (!('tracks' in next)) return next
-        cur = next
-      }
-      return cur
-    }
-  }
+  return dispatchMusicCommand(s, cmd)
 }
 
 /** DAW-C7: the folder/group ancestors of a track, nearest first. Capped, so a corrupt loop cannot hang. */

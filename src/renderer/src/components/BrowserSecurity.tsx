@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { HISTORY_RETENTION, type BrowserPrefs } from '../../../shared/browser'
+import type { SitePermissionMap } from '../../../shared/browserPermissions'
 import { Passwords, SignIns } from './BrowserView'
 import { Button } from '../ui'
 
 type Reply = { ok: boolean; error?: string } & Record<string, unknown>
 type Act = (a: string, p?: Record<string, unknown>) => Promise<Reply>
-type Saved = { prefs: BrowserPrefs; historyCount: number; canProtect: boolean }
+type Saved = { prefs: BrowserPrefs; historyCount: number; canProtect: boolean; sitePermissions: SitePermissionMap }
 
 /**
  * Settings > Security > Browser (owner 2026-11-08: "most settings should be in Security like everything else"): the Browser
@@ -28,7 +29,12 @@ export function BrowserSecurityTab(): React.JSX.Element {
       (r) => {
         if (r.ok) {
           setLocked(false)
-          setSaved({ prefs: r['prefs'] as BrowserPrefs, historyCount: Number(r['historyCount'] ?? 0), canProtect: r['canProtect'] === true })
+          setSaved({
+            prefs: r['prefs'] as BrowserPrefs,
+            historyCount: Number(r['historyCount'] ?? 0),
+            canProtect: r['canProtect'] === true,
+            sitePermissions: (r['sitePermissions'] as SitePermissionMap) ?? (r['prefs'] as BrowserPrefs)?.sitePermissions ?? {}
+          })
         } else setLocked(true)
       },
       () => setLocked(true)
@@ -43,6 +49,7 @@ export function BrowserSecurityTab(): React.JSX.Element {
   if (locked) return <p className="hint" data-testid="browser-security-locked">The Browser is locked. Unlock it in the Browser to change these settings; nothing of it is shown here until then.</p>
   if (!saved) return <p className="muted small">Loading…</p>
   const p = saved.prefs
+  const perms = Object.entries(saved.sitePermissions)
   const clear = (what: 'clearHistory' | 'clearSiteData', label: string, done: string): React.JSX.Element => (
     <Button
       kind={sure === what ? 'danger' : 'secondary'}
@@ -92,6 +99,58 @@ export function BrowserSecurityTab(): React.JSX.Element {
 
       <h3>Saved passwords</h3>
       <Passwords act={act} offer={p.offerPasswords} setOffer={(v) => set({ offerPasswords: v })} />
+
+      <h3>Site permissions</h3>
+      <p className="hint">
+        Camera, microphone, location, notifications, clipboard and MIDI are denied until you allow them for a site. Choices are remembered here and can be revoked.
+      </p>
+      {perms.length === 0 ? (
+        <p className="muted small" data-testid="site-permissions-empty">No site permissions saved yet.</p>
+      ) : (
+        <ul className="security-summary" data-testid="site-permissions-list">
+          {perms.map(([origin, row]) => (
+            <li key={origin}>
+              <strong>{origin}</strong>
+              <ul>
+                {Object.entries(row ?? {}).map(([perm, decision]) => (
+                  <li key={perm}>
+                    {perm}: {decision}{' '}
+                    <Button
+                      kind="ghost"
+                      onClick={() =>
+                        void act('sitePermissionClear', { origin, permission: perm }).then((r) => {
+                          if (r.ok) setMsg('Permission cleared.')
+                          load()
+                        })
+                      }
+                    >
+                      Revoke
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <Button
+                kind="ghost"
+                onClick={() =>
+                  void act('sitePermissionClear', { origin }).then((r) => {
+                    if (r.ok) setMsg('Site permissions cleared.')
+                    load()
+                  })
+                }
+              >
+                Clear all for this site
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h3>Safe Browsing notice</h3>
+      <p className="hint" data-testid="safe-browsing-notice">
+        {p.safeBrowsingNotice
+          ? 'You have seen the notice that the in-app Browser has no Safe Browsing phishing or malware protection. Program and script downloads are blocked with a warning.'
+          : 'The first time you open the Browser you will see a notice that it has no Safe Browsing phishing or malware protection.'}
+      </p>
 
       <h3>Clear</h3>
       <p className="hint">Each is separate; none touches saved passwords. Clearing cookies usually signs you out of websites.</p>

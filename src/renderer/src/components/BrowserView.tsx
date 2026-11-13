@@ -27,6 +27,24 @@ import {
   renameBrowserBookmark,
   resetBookmarkCustomImage
 } from '../store/homeBookmarks'
+import {
+  addressLockGlyph,
+  blockedPopupsHeading,
+  browserKeyAction,
+  browserPageReady,
+  browserPageVisible,
+  captureStillDataUrl,
+  deniedPermissionsNote,
+  navReloadAction,
+  parseDroppedTabId,
+  savePasswordConfirmLabel,
+  savePasswordHeading,
+  shortPopupUrl,
+  shouldTearOffTab,
+  tabAlreadyHere,
+  tabIsBlank,
+  tabTitleBody
+} from './browserViewComplexityHelpers'
 
 type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
 /** Tooltip tail of a toolbar box button while its box is open (the button is pressed; clicking again closes the box). */
@@ -784,8 +802,6 @@ function ParkedStill({ src }: { src: string | null }): React.JSX.Element {
   )
 }
 
-const parkHides = (covered: boolean, hideReady: boolean): boolean => covered && hideReady
-
 type ParkAct = (a: string) => Promise<Reply & Record<string, unknown>>
 
 /** Park: capture a still, then hide the WebContentsView; restore when the last overlay closes. */
@@ -808,8 +824,7 @@ function useParkedStill(
     // Use existing `act` → window.api.browser.do call site (do not add another direct IPC site).
     void act('captureStill').then((r) => {
       if (gone) return
-      const ok = r.ok && typeof r.dataUrl === 'string' && r.dataUrl.startsWith('data:image/')
-      setParkedStill(ok ? (r.dataUrl as string) : null)
+      setParkedStill(captureStillDataUrl(r))
       setParkHideReady(true)
     })
     return () => {
@@ -848,11 +863,11 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const unlock = useCallback((secret: string) => act('unlock', { auth: secret }), [act])
 
   const tab = snap?.state.tabs.find((t) => t.id === snap.state.active)
-  const blank = !!tab && !tab.url && !tab.error
+  const blank = tabIsBlank(tab)
   /** Page content is ready; menus/dialogs park it via `covered` (still + hide), they do not clear readiness. */
-  const pageReady = !!snap && !snap.state.locked && !!tab && !blank && !tab.error
+  const pageReady = browserPageReady({ hasSnap: !!snap, locked: !!snap?.state.locked, tab })
   // Keep the native view visible until captureStill finishes so the parked <img> is not blank.
-  const pageVisible = pageReady && !parkHides(covered, parkHideReady)
+  const pageVisible = browserPageVisible(pageReady, covered, parkHideReady)
 
   useParkedStill(covered, pageReady, tab?.id, act, setParkedStill, setParkHideReady)
 
@@ -957,7 +972,10 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
       </div>
     )
   }
-  const bookmarked = !!tab && data.bookmarks.some((b) => b.url === tab.url)
+  // Locals for nested shells (TS does not keep early-return narrowing inside nested functions).
+  const liveSnap = snap
+  const liveData = data
+  const bookmarked = !!tab && liveData.bookmarks.some((b) => b.url === tab.url)
   const site = tab ? siteOf(tab.url) : null
   const blocked = tab?.blocked ?? []
   const others = state.windows.filter((w) => w.id !== state.windowId)
@@ -966,33 +984,11 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
     { label: 'Move to window', disabled: !others.length, items: others.map((w) => ({ label: w.label, onSelect: () => void act('moveTab', { id, to: w.id }) })) }
   ]
   const isPrivate = state.private
-  const { windowItems, moreItems } = browserMenus({ act, setPanel, isPrivate, hasOthers: others.length > 0, tab, showBar: data.prefs.showBar })
+  const { windowItems, moreItems } = browserMenus({ act, setPanel, isPrivate, hasOthers: others.length > 0, tab, showBar: liveData.prefs.showBar })
   const MIME = 'application/x-mm-browser-tab'
-  return (
-    <div
-      className={`browser-view${isPrivate ? ' private' : ''}`}
-      data-private={isPrivate ? 'true' : undefined}
-      data-page-live={pageReady ? 'true' : undefined}
-      onKeyDown={(e) => {
-        if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'h') {
-          e.preventDefault()
-          setPanel((cur) => (cur === 'history' ? null : 'history'))
-          return
-        }
-        if (e.ctrlKey && !e.altKey && e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'n') {
-          e.preventDefault()
-          e.stopPropagation()
-          void act('newPrivateWindow', {})
-          return
-        }
-        // Ctrl+N while the Browser has focus opens a new Browser window instead of the editor's "New project".
-        if (e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key.toLowerCase() === 'n') {
-          e.preventDefault()
-          e.stopPropagation()
-          void act('newWindow', {})
-        }
-      }}
-    >
+
+  function browserShellTabs(): React.JSX.Element {
+    return (
       <div
         className="browser-tabs"
         onDragOver={(e) => {
@@ -1003,55 +999,59 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
         }}
         onDrop={(e) => {
           // A tab dragged here from another Browser window joins this one.
-          const id = Number(e.dataTransfer.getData(MIME))
-          if (!Number.isFinite(id) || !id || state.tabs.some((t) => t.id === id)) return
+          const id = parseDroppedTabId(e.dataTransfer.getData(MIME))
+          if (id === null || tabAlreadyHere(id, state.tabs.map((t) => t.id))) return
           e.preventDefault()
           void act('moveTab', { id, to: 'here' })
         }}
       >
         <div className="browser-tablist" role="group" aria-label="Browser tabs">
-        {state.tabs.map((t) => (
-          <div
-            key={t.id}
-            className={`browser-tab${t.id === state.active ? ' active' : ''}`}
-            draggable
-            onContextMenu={(e) => {
-              e.preventDefault()
-              setTabMenu({ x: e.clientX, y: e.clientY, items: [...moveItems(t.id), { separator: true, label: '' }, ...windowItems, { separator: true, label: '' }, { label: 'Close tab', onSelect: () => void act('close', { id: t.id }) }] })
-            }}
-            onDragStart={(e) => {
-              e.dataTransfer.setData(MIME, String(t.id))
-              e.dataTransfer.setData('text/plain', t.title || t.url)
-              e.dataTransfer.effectAllowed = 'move'
-            }}
-            onDragEnd={(e) => {
-              // Let go over nothing that takes it (not another window's tab strip): the tab tears off into a window of its own.
-              if (e.dataTransfer.dropEffect === 'none' && (e.screenX !== 0 || e.screenY !== 0)) void act('moveTab', { id: t.id, to: 'new', x: e.screenX, y: e.screenY })
-            }}
-          >
-            <span className="browser-tab-dot" aria-hidden="true" />
-            <button className="browser-tab-title" aria-pressed={t.id === state.active} title={t.title || t.url || 'New tab'} onClick={() => void act('activate', { id: t.id })}>
-              {t.loading ? '… ' : ''}
-              {t.title || (t.url ? siteOf(t.url) : '') || (isPrivate ? 'New Private tab' : 'New tab')}
-            </button>
-            <button className="icon-btn browser-tab-close" aria-label="Close tab" title="Close this tab" onClick={() => void act('close', { id: t.id })}>
-              ✕
-            </button>
-          </div>
-        ))}
+          {state.tabs.map((t) => (
+            <div
+              key={t.id}
+              className={`browser-tab${t.id === state.active ? ' active' : ''}`}
+              draggable
+              onContextMenu={(e) => {
+                e.preventDefault()
+                setTabMenu({ x: e.clientX, y: e.clientY, items: [...moveItems(t.id), { separator: true, label: '' }, ...windowItems, { separator: true, label: '' }, { label: 'Close tab', onSelect: () => void act('close', { id: t.id }) }] })
+              }}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(MIME, String(t.id))
+                e.dataTransfer.setData('text/plain', t.title || t.url)
+                e.dataTransfer.effectAllowed = 'move'
+              }}
+              onDragEnd={(e) => {
+                // Let go over nothing that takes it (not another window's tab strip): the tab tears off into a window of its own.
+                if (shouldTearOffTab(e.dataTransfer.dropEffect, e.screenX, e.screenY)) void act('moveTab', { id: t.id, to: 'new', x: e.screenX, y: e.screenY })
+              }}
+            >
+              <span className="browser-tab-dot" aria-hidden="true" />
+              <button className="browser-tab-title" aria-pressed={t.id === state.active} title={t.title || t.url || 'New tab'} onClick={() => void act('activate', { id: t.id })}>
+                {t.loading ? '… ' : ''}
+                {tabTitleBody(t, isPrivate)}
+              </button>
+              <button className="icon-btn browser-tab-close" aria-label="Close tab" title="Close this tab" onClick={() => void act('close', { id: t.id })}>
+                ✕
+              </button>
+            </div>
+          ))}
         </div>
         <button className="icon-btn" aria-label="New tab" title="Open a new blank tab" onClick={() => void act('open', {})}>
           +
         </button>
       </div>
-      {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
+    )
+  }
+
+  function browserShellBar(): React.JSX.Element {
+    return (
       <div className="browser-bar">
         <Toolbar
           label="Page navigation"
           items={[
             { id: 'back', label: 'Back', icon: '◀', group: 'nav', disabled: !tab?.canBack, run: () => void act('back', { id: tab?.id }) },
             { id: 'forward', label: 'Forward', icon: '▶', group: 'nav', disabled: !tab?.canForward, run: () => void act('forward', { id: tab?.id }) },
-            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(tab?.loading ? 'stop' : 'reload', { id: tab?.id }) },
+            { id: 'reload', label: tab?.loading ? 'Stop loading' : 'Reload', icon: tab?.loading ? '✕' : '⟳', group: 'nav', disabled: !tab, run: () => void act(navReloadAction(tab?.loading), { id: tab?.id }) },
             { id: 'home', testId: 'browser-home', label: 'Home', icon: <Icon name="home" />, hint: 'go to the Browser homepage', group: 'nav', disabled: !tab, run: () => void act('home', { id: tab?.id }) }
           ]}
         />
@@ -1067,7 +1067,7 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
           }}
         >
           <span className="browser-address-lock" aria-hidden="true">
-            {tab?.url?.startsWith('https:') ? '🔒' : '○'}
+            {addressLockGlyph(tab?.url)}
           </span>
           <input
             value={text}
@@ -1114,7 +1114,7 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
             onContextMenu={(e) => {
               e.preventDefault()
               if (!tab?.url) return
-              const existing = data.bookmarks.find((b) => b.url === tab.url)
+              const existing = liveData.bookmarks.find((b) => b.url === tab.url)
               const items: MenuItem[] = existing
                 ? [
                     {
@@ -1207,151 +1207,206 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
           items={moreItems}
         />
       </div>
-      {barVisible(data.prefs.showBar, data.bookmarks) && (
-        <BookmarksBar
-          bookmarks={data.bookmarks}
-          act={act}
-          allowPreviewsWhileLocked={allowPreviewsWhileLocked}
-          onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))}
-          onNewTab={(url) => void act('open', { text: url })}
-          onEdit={(id) => {
-            setEditBm(id)
-            setPanel('bookmarks')
+    )
+  }
+
+  function browserShellBookmarksBar(): React.JSX.Element | null {
+    if (!barVisible(liveData.prefs.showBar, liveData.bookmarks)) return null
+    return (
+      <BookmarksBar
+        bookmarks={liveData.bookmarks}
+        act={act}
+        allowPreviewsWhileLocked={allowPreviewsWhileLocked}
+        onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))}
+        onNewTab={(url) => void act('open', { text: url })}
+        onEdit={(id) => {
+          setEditBm(id)
+          setPanel('bookmarks')
+        }}
+      />
+    )
+  }
+
+  function browserShellAddBm(): React.JSX.Element | null {
+    if (!addBm) return null
+    return (
+      <form
+        className="browser-add-bm"
+        data-testid="browser-add-bookmark"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void renameBrowserBookmark(addBm.id, addBm.title, addBm.url).then(() => setAddBm(null))
+        }}
+      >
+        <strong>Bookmark name</strong>
+        <input /* qa-ui-allow: Add bookmark name field (prefilled page title) */
+          autoFocus
+          aria-label="Bookmark name"
+          value={addBm.title}
+          onChange={(e) => setAddBm({ ...addBm, title: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setAddBm(null)
+            }
           }}
         />
-      )}
-      {addBm && (
-        <form
-          className="browser-add-bm"
-          data-testid="browser-add-bookmark"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void renameBrowserBookmark(addBm.id, addBm.title, addBm.url).then(() => setAddBm(null))
-          }}
-        >
-          <strong>Bookmark name</strong>
-          <input /* qa-ui-allow: Add bookmark name field (prefilled page title) */
-            autoFocus
-            aria-label="Bookmark name"
-            value={addBm.title}
-            onChange={(e) => setAddBm({ ...addBm, title: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                e.preventDefault()
-                setAddBm(null)
-              }
-            }}
-          />
-          <p className="muted small">{addBm.url}</p>
-          <div className="row">
-            <Button kind="primary" type="submit">
-              Save
-            </Button>
-            <Button type="button" onClick={() => setAddBm(null)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      )}
-      {mediaEv && <BrowserMediaDialog key={`${mediaEv.mode}:${mediaEv.ids.join(',')}`} ev={mediaEv} act={act} onClose={() => setMediaEv(null)} />}
-      {blocked.length > 0 && tab && (
-        <div className="browser-popups" role="status">
-          <strong>
-            {blocked.length} popup{blocked.length === 1 ? '' : 's'} blocked
-          </strong>
-          {blocked.map((b) => (
-            <div key={b.id} className="row">
-              <code title="Where the page tried to open">{b.url.length > 90 ? `${b.url.slice(0, 90)}…` : b.url}</code>
-              <span className="spacer" />
-              <button onClick={() => void act('popup', { id: tab.id, popupId: b.id, mode: 'once' })}>Allow once</button>
-              {b.site && <button onClick={() => void act('popup', { id: tab.id, popupId: b.id, mode: 'always' })}>Always allow {b.site}</button>}
-              <button onClick={() => void act('popup', { id: tab.id, popupId: b.id, mode: 'dismiss' })}>Dismiss</button>
-            </div>
-          ))}
+        <p className="muted small">{addBm.url}</p>
+        <div className="row">
+          <Button kind="primary" type="submit">
+            Save
+          </Button>
+          <Button type="button" onClick={() => setAddBm(null)}>
+            Cancel
+          </Button>
         </div>
-      )}
-      {tab?.savePrompt && (
-        <div className="browser-popups" role="status">
-          <strong>
-            {tab.savePrompt.update ? 'Update' : 'Save'} password for {tab.savePrompt.site.replace(/^https?:\/\//, '')}
-            {tab.savePrompt.username ? ` (${tab.savePrompt.username})` : ''}?
-          </strong>
-          <div className="row">
-            <button onClick={() => void act('pwSave', { id: tab.id })}>{tab.savePrompt.update ? 'Update' : 'Save'}</button>
-            <button onClick={() => void act('pwNever', { id: tab.id })}>Never for this site</button>
-            <button onClick={() => void act('pwDismiss', { id: tab.id })}>Not now</button>
-          </div>
-        </div>
-      )}
-      {tab && !tab.savePrompt && tab.logins.length > 0 && (
-        <div className="browser-popups" role="status">
-          <strong>Saved password for {site}</strong>
-          <div className="row wrap">
-            {tab.logins.map((l) => (
-              <button key={l.id} title="Fill the sign-in form on this page" onClick={() => void act('pwFill', { id: tab.id, loginId: l.id })}>
-                Fill {l.username || 'saved password'}
-              </button>
+      </form>
+    )
+  }
+
+  function browserShellNotices(): React.JSX.Element {
+    return (
+      <>
+        {mediaEv && <BrowserMediaDialog key={`${mediaEv.mode}:${mediaEv.ids.join(',')}`} ev={mediaEv} act={act} onClose={() => setMediaEv(null)} />}
+        {blocked.length > 0 && tab && (
+          <div className="browser-popups" role="status">
+            <strong>{blockedPopupsHeading(blocked.length)}</strong>
+            {blocked.map((b) => (
+              <div key={b.id} className="row">
+                <code title="Where the page tried to open">{shortPopupUrl(b.url)}</code>
+                <span className="spacer" />
+                <button onClick={() => void act('popup', { id: tab.id, popupId: b.id, mode: 'once' })}>Allow once</button>
+                {b.site && <button onClick={() => void act('popup', { id: tab.id, popupId: b.id, mode: 'always' })}>Always allow {b.site}</button>}
+                <button onClick={() => void act('popup', { id: tab.id, popupId: b.id, mode: 'dismiss' })}>Dismiss</button>
+              </div>
             ))}
           </div>
-        </div>
-      )}
-      {tab && tab.denied.length > 0 && <div className="browser-popups muted small">This page asked for {tab.denied.join(', ')}. The Browser refuses all site permissions.</div>}
-      {note && (
-        <div className="browser-note" role="alert">
-          {note}
-        </div>
-      )}
-      <div className="browser-main">
-        <div className="browser-page" ref={page}>
-          {blank && (
-            <div className="browser-start">
-              <h2>New tab</h2>
-              <p className="muted browser-start-line">
-                Type an address or a search above, or open a bookmark.
-                <InfoTip topic="Signing in to websites">
-                  <p className="small">{ASK}</p>
-                </InfoTip>
-              </p>
-              <button onClick={() => void act('home', { id: tab?.id })}>Open the homepage</button>
-              {data.bookmarks.slice(0, 12).map((b) => (
-                <button key={b.id} className="link" onClick={() => void act('go', { id: tab?.id, text: b.url })}>
-                  {b.title}
+        )}
+        {tab?.savePrompt && (
+          <div className="browser-popups" role="status">
+            <strong>{savePasswordHeading(tab.savePrompt)}</strong>
+            <div className="row">
+              <button onClick={() => void act('pwSave', { id: tab.id })}>{savePasswordConfirmLabel(tab.savePrompt.update)}</button>
+              <button onClick={() => void act('pwNever', { id: tab.id })}>Never for this site</button>
+              <button onClick={() => void act('pwDismiss', { id: tab.id })}>Not now</button>
+            </div>
+          </div>
+        )}
+        {tab && !tab.savePrompt && tab.logins.length > 0 && (
+          <div className="browser-popups" role="status">
+            <strong>Saved password for {site}</strong>
+            <div className="row wrap">
+              {tab.logins.map((l) => (
+                <button key={l.id} title="Fill the sign-in form on this page" onClick={() => void act('pwFill', { id: tab.id, loginId: l.id })}>
+                  Fill {l.username || 'saved password'}
                 </button>
               ))}
             </div>
-          )}
-          {tab?.error && (
-            <div className="browser-start" role="alert">
-              <h2>This page did not open</h2>
-              <p>{tab.error}</p>
-              {tab.url && <button onClick={() => void act('reload', { id: tab.id })}>Try again</button>}
-              {tab.url && <button onClick={() => void act('external', { id: tab.id })}>Open in external browser</button>}
-              <p className="muted small">{ASK}</p>
-              {site && <p className="muted small">{site}</p>}
-            </div>
-          )}
-          {!tab && <div className="browser-start">No tab is open. Use + to open one.</div>}
-          {tab && covered && !blank && !tab.error && <ParkedStill src={parkedStill} />}
-        </div>
-        {panel && (
-          // Each box (Bookmarks, Media, History, Settings) is its own panel, opened from its own button or menu entry; no
-          // shared tab strip (owner 2026-11-08: "History and settings should be their own box"; Media is not with Bookmarks).
-          <div className="browser-sidewrap" data-panel={panel}>
-            <IconButton className="browser-side-close" label={`Close ${PANEL_NAMES[panel]}`} onClick={() => setPanel(null)}>
-              ✕
-            </IconButton>
-            {panel === 'bookmarks' && <Bookmarks snap={snap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
-            {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
-            {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}
-            {panel === 'settings' && <Settings snap={snap} tab={tab} act={act} />}
-            {isPrivate && (
-              <div className="browser-private-card" data-testid="browser-private-card">
-                <strong>Private Browsing</strong>
-                <span>This window keeps no history, cookies or cache after you close it.</span>
-              </div>
-            )}
           </div>
         )}
+        {tab && tab.denied.length > 0 && <div className="browser-popups muted small">{deniedPermissionsNote(tab.denied)}</div>}
+        {note && (
+          <div className="browser-note" role="alert">
+            {note}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  function browserShellPage(): React.JSX.Element {
+    return (
+      <div className="browser-page" ref={page}>
+        {blank && (
+          <div className="browser-start">
+            <h2>New tab</h2>
+            <p className="muted browser-start-line">
+              Type an address or a search above, or open a bookmark.
+              <InfoTip topic="Signing in to websites">
+                <p className="small">{ASK}</p>
+              </InfoTip>
+            </p>
+            <button onClick={() => void act('home', { id: tab?.id })}>Open the homepage</button>
+            {liveData.bookmarks.slice(0, 12).map((b) => (
+              <button key={b.id} className="link" onClick={() => void act('go', { id: tab?.id, text: b.url })}>
+                {b.title}
+              </button>
+            ))}
+          </div>
+        )}
+        {tab?.error && (
+          <div className="browser-start" role="alert">
+            <h2>This page did not open</h2>
+            <p>{tab.error}</p>
+            {tab.url && <button onClick={() => void act('reload', { id: tab.id })}>Try again</button>}
+            {tab.url && <button onClick={() => void act('external', { id: tab.id })}>Open in external browser</button>}
+            <p className="muted small">{ASK}</p>
+            {site && <p className="muted small">{site}</p>}
+          </div>
+        )}
+        {!tab && <div className="browser-start">No tab is open. Use + to open one.</div>}
+        {tab && covered && !blank && !tab.error && <ParkedStill src={parkedStill} />}
+      </div>
+    )
+  }
+
+  function browserShellSide(): React.JSX.Element | null {
+    if (!panel) return null
+    // Each box (Bookmarks, Media, History, Settings) is its own panel, opened from its own button or menu entry; no
+    // shared tab strip (owner 2026-11-08: "History and settings should be their own box"; Media is not with Bookmarks).
+    return (
+      <div className="browser-sidewrap" data-panel={panel}>
+        <IconButton className="browser-side-close" label={`Close ${PANEL_NAMES[panel]}`} onClick={() => setPanel(null)}>
+          ✕
+        </IconButton>
+        {panel === 'bookmarks' && <Bookmarks snap={liveSnap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
+        {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
+        {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}
+        {panel === 'settings' && <Settings snap={liveSnap} tab={tab} act={act} />}
+        {isPrivate && (
+          <div className="browser-private-card" data-testid="browser-private-card">
+            <strong>Private Browsing</strong>
+            <span>This window keeps no history, cookies or cache after you close it.</span>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={`browser-view${isPrivate ? ' private' : ''}`}
+      data-private={isPrivate ? 'true' : undefined}
+      data-page-live={pageReady ? 'true' : undefined}
+      onKeyDown={(e) => {
+        const action = browserKeyAction(e)
+        if (action === 'toggle-history') {
+          e.preventDefault()
+          setPanel((cur) => (cur === 'history' ? null : 'history'))
+          return
+        }
+        if (action === 'new-private-window') {
+          e.preventDefault()
+          e.stopPropagation()
+          void act('newPrivateWindow', {})
+          return
+        }
+        if (action === 'new-window') {
+          e.preventDefault()
+          e.stopPropagation()
+          void act('newWindow', {})
+        }
+      }}
+    >
+      {browserShellTabs()}
+      {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
+      {browserShellBar()}
+      {browserShellBookmarksBar()}
+      {browserShellAddBm()}
+      {browserShellNotices()}
+      <div className="browser-main">
+        {browserShellPage()}
+        {browserShellSide()}
       </div>
     </div>
   )

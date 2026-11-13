@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { NOTES_MAX } from '../../../shared/montage/notes'
 import { setNotes } from '../store/notesEdits'
 import { useProjectState } from '../store/project'
+import { writeProtectedClipboard } from '../store/protectedClipboard'
 
 /**
  * Notes section of the Inspector (ED-NOTES): free planning/production text saved with the project (and encrypted with it).
@@ -15,7 +16,16 @@ export function NotesPanel({ editable = true }: { editable?: boolean }): React.J
   const sensitive = protection !== null
 
   const copy = async (): Promise<void> => {
-    if (sensitive && !window.confirm('This project is protected. The copied notes will be readable by anything that can read the clipboard. Copy anyway?')) return
+    if (sensitive) {
+      if (!window.confirm('This project is protected. The copied notes will be readable by anything that can read the clipboard until they are cleared. Copy anyway?')) return
+      const r = await writeProtectedClipboard(text)
+      if (!r.ok) {
+        setMsg(r.reason === 'blocked' ? 'Copying out of protected projects is blocked in Settings → Privacy & security.' : 'Could not copy the notes.')
+        return
+      }
+      setMsg('Notes copied (cleared from the clipboard after the Security timeout, and on lock).')
+      return
+    }
     try {
       await navigator.clipboard.writeText(text)
       setMsg('Notes copied.')

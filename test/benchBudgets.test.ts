@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 // @ts-expect-error plain .mjs script
-import { compareBudgets } from '../scripts/bench-budgets.mjs'
+import { compareBudgets, flattenVideoResults } from '../scripts/bench-budgets.mjs'
 
 const budgets = JSON.parse(fs.readFileSync('docs/benchmarks/budgets.json', 'utf8'))
 
@@ -24,6 +24,21 @@ test('compareBudgets: tolerance, zero and min directions', () => {
   assert.equal(by2['export.x264.montageFinalMs'], 'FAIL')
   assert.equal(by2['audioSoak.xruns'], 'FAIL')
   assert.equal(by2['export.x264.montageFrames'], 'FAIL')
+})
+
+test('video profile: warn-only, flattens video-budget results worst-case', () => {
+  const clip = (drop: number, p95: number, x: number) => ({ playback: { droppedPerMin: drop, settleToProxyMs: 100 }, scrub: { p95Ms: p95 }, shuttle: { fwd2: { worstGapMs: 5 } }, electronWorkingSetMiB: 800, exportFormats: { 'mp4-h264': { xRealtime: x } } })
+  const flat = flattenVideoResults([{ hwdec: 'on', clips: { '4k-h264': clip(0, 30, 0.5), '1080-h264': clip(60, 20, 2) } }, { hwdec: 'off', clips: { '4k-h264': clip(0, 51, 0.5) } }])
+  assert.equal(flat['video.playback.droppedPerMinWorst'], 60)
+  assert.equal(flat['video.scrub.p95MsWorst'], 30)
+  assert.equal(flat['video.scrubSwDecode.p95MsWorst'], 51)
+  assert.equal(flat['video.export.xRealtimeMin4k'], 0.5)
+  const rows = compareBudgets(budgets, flat, 'video')
+  const by = Object.fromEntries(rows.map((r: any) => [r.name, r.state]))
+  assert.equal(by['video.playback.droppedPerMinWorst'], 'WARN')
+  assert.equal(by['video.export.xRealtimeMin4k'], 'WARN')
+  assert.equal(by['video.scrub.p95MsWorst'], 'ok')
+  assert.ok(!rows.some((r: any) => r.state === 'FAIL'))
 })
 
 test('perf:budgets (20% tolerance): baseline passes, a doctored >20% regression fails', () => {

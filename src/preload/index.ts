@@ -465,6 +465,12 @@ const api = {
     deleteHiddenSelf: (username: string, password: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteHiddenSelf', username, password)
   },
 
+  clipboard: {
+    /** Copy text from a protected project/media with timed clear + Windows history exclusion (or refuse when blocked). */
+    writeProtected: (text: string): Promise<{ ok: true } | { ok: false; reason: 'blocked' | 'empty' }> =>
+      ipcRenderer.invoke('clipboard:writeProtected', text)
+  },
+
   security: {
     get: (): Promise<SecurityState> => ipcRenderer.invoke('security:get'),
     unlock: (method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> =>
@@ -508,6 +514,12 @@ const api = {
     create: (): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:create'),
     /** Picks the Library folder (opens a Library found there; nothing is moved). */
     chooseDir: (): Promise<string | null> => ipcRenderer.invoke('library:chooseDir'),
+    /** SEC: whether Library / projects / app data sit inside OneDrive / Dropbox / Google Drive / iCloud. */
+    cloudSyncCheck: (): Promise<{
+      findings: { role: string; path: string; summary: string }[]
+      warning: string | null
+      moveLibraryHint: string
+    }> => ipcRenderer.invoke('library:cloudSyncCheck'),
     op: (op: LibraryOp): Promise<Pick<OpResult, 'error' | 'created'>> => ipcRenderer.invoke('library:op', op),
     /** `dupes` 'skip' leaves out files whose exact content is already in that area. */
     import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep'): Promise<number> =>

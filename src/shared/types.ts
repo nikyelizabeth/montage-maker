@@ -345,6 +345,13 @@ export interface SecurityOptions {
   autoUnlockPin?: boolean
   /** When on, digit keys are crypto-shuffled each time a PIN keypad is shown. Missing = off (owner default). */
   shuffleKeypad?: boolean
+  /**
+   * Clear clipboard text copied from protected projects/media after this many seconds (default 60; 0 = only on lock).
+   * Missing = 60.
+   */
+  protectedClipboardClearSeconds?: number
+  /** When true, refuse copying anything out of protected projects/media. Missing = false. */
+  blockProtectedCopy?: boolean
 }
 
 export type UnlockMethod = 'primary' | 'master' | 'recovery' | 'questions'

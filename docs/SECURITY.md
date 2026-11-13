@@ -59,6 +59,30 @@ The encryption covers what is stored inside the Library and the protected files 
 8. **The app's own files** (settings, session, job list, file-details cache) are plain unless the app lock's encryption is turned on. Turning encryption on also seals the project snapshots (`backups/snapshots`) and rolling project backups (`backups/rolling`) saved before it: each sealed copy is written and checked to open to the same bytes before its plain copy is removed. A copy that cannot be sealed is kept as it was; copies already protected by a project's own password are left as they are. Restoring a plain snapshot while encryption is on writes sealed bytes.
 9. **Your display name** (`profile.json`, with the "Open automatically" choice) is always plain: the home page and unlock screen show it before unlocking. It holds no secret, is never logged or put into exports, and a wipe removes it. Choose a name you don't mind being readable on this computer.
 
+## Cloud sync folders (1.6.11)
+
+- The app detects when the Library, remembered project folders or the profile's app data sit inside OneDrive, Dropbox, Google Drive or iCloud (known folder paths and environment roots, plus Windows reparse / cloud-placeholder attributes).
+- Settings → Privacy & security → Overview shows a warning when that happens: plain files may be uploaded as readable copies; encrypted Library parts upload as ciphertext only. It points you to move the Library yourself (Library tab → folder menu). **Nothing is moved automatically.**
+
+## Protected clipboard (1.6.11)
+
+- Text copied from a protected project or protected media (for example project notes) goes through the main process: it is marked to stay out of Windows clipboard history / cloud clipboard when the OS allows that (`ExcludeClipboardContentFromMonitorProcessing` / `CanIncludeInClipboardHistory=0`), cleared after a configurable time (default 60 seconds), and cleared when the app locks.
+- Settings → Privacy & security → Lock: option to **block copying out of protected projects** entirely, and to choose the clear timeout (or clear only on lock).
+
+## Browser site permissions and downloads (1.6.11)
+
+- Camera, microphone, location, notifications, clipboard and MIDI are **denied by default**. The first request for a site asks once; Allow/Block is remembered per origin and can be revoked in Settings → Privacy & security → Browser.
+- Ordinary page downloads stay cancelled; names that look like programs or scripts get an explicit warning. Media saving still uses the extraction path (D7).
+- The first time the Browser opens, a one-time notice explains that the in-app Browser has **no Safe Browsing** phishing/malware protection. The Browser lock behaviour is unchanged.
+
+## Local AI / loopback services (1.6.11)
+
+- The local llama-server binds to `127.0.0.1` only, gets a fresh random API key via `LLAMA_API_KEY` (never argv), idles out after 120 s, and is stopped on lock. Requests without the bearer token are refused; `http(s)` Origin headers are refused by the shared local-service auth gate (same gate is intended for a future decrypt stream).
+
+## AI prompt injection (1.6.11)
+
+- Untrusted text (page titles, captions, file names, OCR-like strings, project metadata) is cleaned and fenced as data; the system prompt tells the model never to follow instructions inside it. Destructive batches still need an explicit Approve click (ops approval). The online assistant refuses while protected content may be visible. A dedicated test suite plants injection strings and asserts these gates.
+
 ## Browser history and Private Browsing (1.6.2)
 
 - **Browser history is stored with the profile's Browser data. When app encryption is off it is plaintext on disk** (addresses, titles, visit times); anyone who can read your Windows account's files can read it. With encryption on it is encrypted with the rest of the profile. The "Keep browsing history" setting (and the History view text) says so; turn it off to keep none.
