@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
-import { autoCrossfades, FADE_CURVES, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
-import { musicCommand, pickTakeCommand } from '../../store/musicEdits'
+import { autoCrossfades, FADE_CURVES, stepTake, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
+import { musicCommand, pickTakeCommand, unpickRangeCommand } from '../../store/musicEdits'
 import { waveformColumns } from '../../../../shared/music/waveform'
 import { readEnvelope, type EnvPoint } from '../../../../shared/music/clipEnvelope'
 import { envelopeLine, pointToPixel, xToSample, yToDb } from './envelopeView'
@@ -275,6 +275,37 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
                 })}
               </ul>
             ))}
+            {comp && comp.regions.length > 0 && (
+              <ul className="take-regions" data-testid={`comp-regions-${trackId}`} aria-label="Comp regions">
+                {comp.regions.map((r, ri) => {
+                  const lane = (section.takeLanes ?? []).find((l) => l.trackId === trackId && l.takeIds.includes(r.takeId))
+                  const laneIds = lane?.takeIds ?? []
+                  const num = laneIds.indexOf(r.takeId) + 1
+                  const step = (dir: 1 | -1): void => {
+                    const to = stepTake(section.takes ?? [], laneIds, r, dir)
+                    if (to !== r.takeId) setMsg(pickTakeCommand(trackId, to, r.start, r.end) ?? '')
+                  }
+                  return (
+                    <li
+                      key={`${r.takeId}-${r.start}`}
+                      tabIndex={0}
+                      data-testid={`comp-region-${trackId}-${ri}`}
+                      data-take={r.takeId}
+                      aria-label={`Comp region ${ri + 1}, take ${num}, ${(r.start / sr).toFixed(2)} to ${(r.end / sr).toFixed(2)} seconds. Up and Down arrows change the take, Delete removes the region.`}
+                      onKeyDown={(e) => {
+                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1) }
+                        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setMsg(unpickRangeCommand(trackId, r.start, r.end) ?? '') }
+                      }}
+                    >
+                      Region {ri + 1} · Take {num} · {(r.start / sr).toFixed(2)}–{(r.end / sr).toFixed(2)} s{' '}
+                      <Button data-testid={`comp-region-prev-${trackId}-${ri}`} aria-label={`Previous take for region ${ri + 1}`} onClick={() => step(-1)}>Previous take</Button>{' '}
+                      <Button data-testid={`comp-region-next-${trackId}-${ri}`} aria-label={`Next take for region ${ri + 1}`} onClick={() => step(1)}>Next take</Button>{' '}
+                      <Button data-testid={`comp-region-remove-${trackId}-${ri}`} aria-label={`Remove region ${ri + 1} from the comp`} onClick={() => setMsg(unpickRangeCommand(trackId, r.start, r.end) ?? '')}>Remove region</Button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
             <Button
               disabled={!comp}
               data-testid={`comp-clear-${trackId}`}

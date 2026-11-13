@@ -11,6 +11,16 @@ When a track has recorded takes (for example one per loop pass), the **take lane
 
 Each pick is one undo step, named **Set comp**. A pick that cannot be applied (unknown take, empty range, range outside the take, or a bad fade length) is refused with a message and changes nothing.
 
+## Comp regions: change the take of one part
+Once a comp exists, **Comp regions** lists each region ("Region 2 · Take 3 · 1.00–3.00 s") under the takes.
+- **Next take** / **Previous take** change that region to the next or previous take of the lane that covers the whole region (it wraps around). Takes that do not cover the region are skipped.
+- **Remove region** takes the region out of the comp. That part plays the track's own clips again (silence if there are none). Removing the last region clears the comp.
+- With the keyboard: Tab to a region, **Down** / **Up** arrow change the take, **Delete** removes the region.
+
+![Comp regions with Next take, Previous take and Remove region](images/comp-regions.png)
+
+Each change is one undo step (**Set comp**, or **Clear comp** when no region is left).
+
 ## Crossfades
 **Crossfade (samples)** and **Curve** (Linear or Equal power) set the automatic crossfade at every point where the comp changes from one take to another. A length of 0 means no crossfade. They are enabled once the track has a comp.
 
@@ -20,8 +30,14 @@ Takes, lanes and comps are saved with the project and come back unchanged when y
 ## Playing and mixing a comp
 A track that has a comp **plays its comp**: press Play on the transport as usual, and **File > Export > Mix as WAV…** renders the same comp. While a comp is set, the clips on that track are not played (they are kept in the project and play again if the track has no comp). The panel shows this note under the lists. At every take change the crossfade you set is applied; with 0 the takes are cut hard. A take whose audio file cannot be found is silent, like a missing clip. In a protected project the comp is played and rendered the same way, and the mix is saved encrypted.
 
+## Vocal recording template
+**New Music Project** offers **Vocal recording (3 tracks)**: a takes track and a comp track, each with an empty take lane, plus a backing track. It contains no audio.
+
+## Pitch correction
+Select an audio clip and open **Clip › Pitch correction**: choose a **Scale** (Chromatic, Major or Minor) and **Key**, then **Amount** (0–100 %) and **Speed** (100 snaps at once, 0 glides slowly) and press **Apply pitch correction**. It renders new audio from the original (the original file is kept; undo brings the clip back) and uses the same processor as Stretch & pitch. **Remove correction** goes back. It works on one voice or instrument at a time (not chords or full mixes), leaves unvoiced and silent parts alone, and has no formant preservation, so there is no control for it.
+
 ## Not available yet
-Choosing among takes by range inside a take (splitting a take into several picks) is not available; **Use** takes a whole take.
+Choosing a range inside a take for a pick (splitting a take into several picks) from the take list is not available; **Use** takes a whole take (change one part afterwards with the comp regions). Harmonies, de-essing, dialogue cleanup, breath detection and note-level vocal editing are planned.
 
 ## Clear comp
 Press **Clear comp** to remove the track's comp so the track plays its own clips again. It is one undo step, named **Clear comp**. The takes stay in the lanes, so you can build a new comp. The button is enabled only while the track has a comp.

@@ -183,6 +183,45 @@ export function picksWithNewPick(
   return [...(old?.regions ?? []).map((r) => ({ takeId: r.takeId, start: r.start, end: r.end })), pick]
 }
 
+/**
+ * Region picks (DAW-E10). The comp is the list of regions; a pick paints a take over a timeline range (`picksWithNewPick`),
+ * an unpick removes the comp's coverage of a range (the track then plays its own clips there, silence if none). All are
+ * pure: they return the picks for one `setComp` step (one undo) or throw a CompError.
+ */
+export function picksWithoutRange(old: Comp | undefined, start: number, end: number): CompPick[] {
+  if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start) fail('range must be whole samples with a positive length')
+  const out: CompPick[] = []
+  for (const r of old?.regions ?? []) {
+    if (r.end <= start || r.start >= end) out.push({ takeId: r.takeId, start: r.start, end: r.end })
+    else {
+      if (r.start < start) out.push({ takeId: r.takeId, start: r.start, end: start })
+      if (r.end > end) out.push({ takeId: r.takeId, start: end, end: r.end })
+    }
+  }
+  return out
+}
+
+/** The region of a comp that covers a timeline position, or undefined. */
+export function regionAt(comp: Comp | undefined, at: number): CompRegion | undefined {
+  return (comp?.regions ?? []).find((r) => at >= r.start && at < r.end)
+}
+
+/**
+ * The take to pick for a region when the user steps to the next (`dir` 1) or previous (-1) take of the lane, wrapping around.
+ * Only takes whose range covers the whole region qualify; with none to move to the same take is returned.
+ */
+export function stepTake(takes: readonly MusicTake[], laneTakeIds: readonly string[], region: Pick<CompRegion, 'takeId' | 'start' | 'end'>, dir: 1 | -1): string {
+  const byId = new Map(takes.map((t) => [t.id, t]))
+  const usable = laneTakeIds.filter((id) => {
+    const t = byId.get(id)
+    return !!t && t.start <= region.start && t.start + t.length >= region.end
+  })
+  const i = usable.indexOf(region.takeId)
+  if (usable.length === 0) return region.takeId
+  if (i < 0) return usable[dir === 1 ? 0 : usable.length - 1]!
+  return usable[(i + dir + usable.length) % usable.length]!
+}
+
 export interface NewTake { id: string; sourceId: string; sourceStart?: number; start: number; length: number }
 
 /** Materialises a `NewTake` (defaults applied). */

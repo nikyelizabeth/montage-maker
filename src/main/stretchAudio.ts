@@ -5,7 +5,8 @@
  * between them, so a long stretch never freezes the main process.
  */
 import { wavHeader } from '../shared/audioRender'
-import { stretchMap, type StretchPlan } from '../shared/music/clipStretch'
+import { activeTune, stretchMap, type StretchPlan } from '../shared/music/clipStretch'
+import { pitchCorrect } from '../shared/music/pitchCorrect'
 import { stretchBackend, type StretchBackend } from '../shared/music/stretchDsp'
 import type { DeriveTransform } from './derivedAudio'
 
@@ -58,7 +59,15 @@ export function stretchTransform(plan: StretchPlan, backend: StretchBackend = st
     const len = plan.lengthSamples
     // The renderer gives exactly the range; fit defensively so the time map always matches.
     const fitted = channels.map((c) => (c.length === len ? c : (() => { const x = new Float32Array(len); x.set(c.subarray(0, len)); return x })()))
-    const job = backend.create({ channels: fitted, map: stretchMap(len, plan.stretch), semitones: plan.stretch.semitones, quality: plan.stretch.quality, sampleRate: sampleRate || plan.renderSection.sampleRate })
+    const rate = sampleRate || plan.renderSection.sampleRate
+    // DAW-E10: pitch correction runs on the original range first, then the stretch (same processor, same backend).
+    const tune = activeTune(plan.stretch.tune)
+    let source = fitted
+    if (tune) {
+      const corrected = await pitchCorrect(fitted, tune, { sampleRate: rate, quality: plan.stretch.quality, backend, tick: async () => { await yieldNow(); return true } })
+      if (corrected) source = corrected
+    }
+    const job = backend.create({ channels: source, map: stretchMap(len, plan.stretch), semitones: plan.stretch.semitones, quality: plan.stretch.quality, sampleRate: sampleRate || plan.renderSection.sampleRate })
     while (!job.step(16384)) await yieldNow()
     const out = job.result()
     return { wav: channelsToFloatWav(out, sampleRate || plan.renderSection.sampleRate), frames: job.length }

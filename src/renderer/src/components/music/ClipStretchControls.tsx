@@ -74,7 +74,7 @@ export function ClipStretchControls({ clip }: { clip: MusicClip }): React.JSX.El
   const [problem, setProblem] = useState('')
   const running = useRef(false)
   const markers = warp ?? now.warp ?? []
-  const want: StretchSettings = { ratio: ratio === null ? now.ratio : Number(ratio), semitones: semis === null ? now.semitones : Number(semis), quality: quality ?? now.quality, ...(markers.length > 0 ? { warp: markers } : {}) }
+  const want: StretchSettings = { ratio: ratio === null ? now.ratio : Number(ratio), semitones: semis === null ? now.semitones : Number(semis), quality: quality ?? now.quality, ...(markers.length > 0 ? { warp: markers } : {}), ...(now.tune ? { tune: now.tune } : {}) }
   const ratioOk = Number.isFinite(want.ratio) && want.ratio >= MIN_RATIO && want.ratio <= MAX_RATIO
   const semisOk = Number.isFinite(want.semitones) && Math.abs(want.semitones) <= MAX_SEMITONES
   const changed = want.ratio !== now.ratio || want.semitones !== now.semitones || want.quality !== now.quality || !sameWarp(want.warp, now.warp)
@@ -124,7 +124,7 @@ export function ClipStretchControls({ clip }: { clip: MusicClip }): React.JSX.El
             <Button data-testid="insp-clip-stretch-apply" disabled={busy || !ratioOk || !semisOk || !changed || warpProblem !== null || rowsBad} title="Render the original audio of this clip with these settings as new audio; the original file is kept and undo brings the clip back" onClick={() => void run(want)}>
               Apply stretch
             </Button>
-            <Button data-testid="insp-clip-stretch-reset" disabled={busy || clip.stretch === undefined} title="Remove the stretch and pitch change: play the original audio again (no render)" onClick={() => void run({ ratio: 1, semitones: 0, quality: now.quality })}>
+            <Button data-testid="insp-clip-stretch-reset" disabled={busy || clip.stretch === undefined} title="Remove the stretch and pitch change: play the original audio again (no render)" onClick={() => void run({ ratio: 1, semitones: 0, quality: now.quality, ...(now.tune ? { tune: now.tune } : {}) })}>
               Remove stretch
             </Button>
             <Button data-testid="insp-clip-warp-add" disabled={busy || warpBlocked !== null} title={warpBlocked ?? 'Add a warp marker where the playhead is; then set when that moment should play and Apply stretch'} onClick={addMarker}>

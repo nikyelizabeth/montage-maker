@@ -853,7 +853,7 @@ const api = {
       /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
       clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs),
       /** DAW-E9: stretch / pitch-shift one clip from its original audio. Reply `{ ok, made?, cached?, reset? }` or `{ ok: false, error }`. */
-      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }> }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs)
+      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }>; tune?: { scale: 'chromatic' | 'major' | 'minor'; key: number; amount: number; speed: number } }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs)
     }
   },
 

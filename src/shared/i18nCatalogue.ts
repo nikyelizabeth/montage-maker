@@ -19,6 +19,8 @@ export const EN_CATALOGUE: Readonly<Record<string, string>> = Object.freeze({
   // Starter templates (src/shared/music/starter.ts, FIX-REVIEW-1.6.9 cp4)
   'musicTemplate.songwriter.label': 'Songwriter (4 tracks)',
   'musicTemplate.songwriter.hint': 'Four empty audio tracks and a master',
+  'musicTemplate.vocal.label': 'Vocal recording (3 tracks)',
+  'musicTemplate.vocal.hint': 'Takes track, comp track and a backing track, ready to record',
   'musicTemplate.empty.label': 'Empty',
   'musicTemplate.empty.hint': 'No tracks; add them as you go',
   'musicTemplate.genre-electronic.label': 'Electronic',

@@ -13,6 +13,10 @@
 import type { MediaRef, MusicClip, MusicCommand, MusicSection, MusicSource, MusicTrack } from './model'
 import { isFiniteNum, isMusicId, isObj, isSample } from './check'
 import { MAX_RATIO, MAX_SEMITONES, MIN_RATIO, STRETCH_QUALITIES, type StretchQuality, type TimeMapPoint } from './stretchDsp'
+import { isNeutralTune, tuneProblem, type PitchTune } from './pitchCorrect'
+
+/** The tune settings when they do something (amount above 0), otherwise undefined: stored and keyed only when active. */
+export const activeTune = (t: PitchTune | undefined): PitchTune | undefined => (t && !isNeutralTune(t) ? { scale: t.scale, key: t.key, amount: t.amount, speed: t.speed } : undefined)
 
 /** Longest original range that is stretched (the work is done in memory; nothing is written in plain form for protected profiles). */
 export const MAX_STRETCH_INPUT_SECONDS = 300
@@ -26,6 +30,8 @@ export interface StretchSettings {
   quality: StretchQuality
   /** Interior markers: `src` samples into the base range sit at `dst` samples into the stretched clip. */
   warp?: WarpMarker[]
+  /** Basic pitch correction (DAW-E10), applied to the original range before the stretch. Absent or amount 0: none. */
+  tune?: PitchTune
 }
 
 export interface ClipStretch extends StretchSettings {
@@ -36,7 +42,7 @@ export interface ClipStretch extends StretchSettings {
 
 export const NEUTRAL_STRETCH: StretchSettings = { ratio: 1, semitones: 0, quality: 'normal' }
 
-export const isNeutral = (s: StretchSettings): boolean => s.ratio === 1 && s.semitones === 0 && !(s.warp && s.warp.length > 0)
+export const isNeutral = (s: StretchSettings): boolean => s.ratio === 1 && s.semitones === 0 && !(s.warp && s.warp.length > 0) && !activeTune(s.tune)
 
 /** Output length in samples of a base range stretched by `ratio`. */
 export const stretchedLength = (baseLength: number, ratio: number): number => Math.max(1, Math.round(baseLength * ratio))
@@ -55,6 +61,10 @@ export function settingsProblem(s: unknown, baseLength: number): string | null {
   if (s.warp !== undefined) {
     if (!Array.isArray(s.warp) || s.warp.length > MAX_WARP_MARKERS) return `up to ${MAX_WARP_MARKERS} warp markers`
     if (!s.warp.every((m) => isObj(m) && isSample(m.src) && isSample(m.dst))) return 'bad warp marker'
+  }
+  if (s.tune !== undefined) {
+    const tp = tuneProblem(s.tune)
+    if (tp) return tp
   }
   const map = stretchMap(baseLength, s as unknown as StretchSettings)
   for (let i = 1; i < map.length; i++) {
@@ -101,7 +111,10 @@ function fnv64(text: string): string {
 /** The stretch key: original source identity (id + content hash when known) + base range + section rate + settings. */
 export function stretchKey(source: { id: string; contentHash?: string } | null, base: ClipStretch['base'], sampleRate: number, s: StretchSettings): string {
   const warp = (s.warp ?? []).map((m) => `${m.src}:${m.dst}`).join(',')
-  return fnv64(['e9v1', base.media.kind, base.media.id, source?.contentHash ?? '', base.sourceStart, base.length, sampleRate, s.ratio, s.semitones, s.quality, warp].join('|'))
+  const t = activeTune(s.tune)
+  // Settings without pitch correction keep the exact key they had before DAW-E10 (existing renders stay cached).
+  const tune = t ? [`tune:${t.scale}`, t.key, t.amount, t.speed] : []
+  return fnv64(['e9v1', base.media.kind, base.media.id, source?.contentHash ?? '', base.sourceStart, base.length, sampleRate, s.ratio, s.semitones, s.quality, warp, ...tune].join('|'))
 }
 
 /** A source made earlier for exactly this key (the render cache), if the project still has it. */
@@ -123,7 +136,8 @@ export function baseOf(clip: MusicClip): ClipStretch['base'] {
 export function settingsOf(clip: MusicClip): StretchSettings {
   const st = clip.stretch as ClipStretch | undefined
   if (!st || clipStretchProblem(st)) return { ...NEUTRAL_STRETCH }
-  return { ratio: st.ratio, semitones: st.semitones, quality: st.quality, ...(st.warp ? { warp: st.warp.map((m) => ({ ...m })) } : {}) }
+  const tune = activeTune(st.tune)
+  return { ratio: st.ratio, semitones: st.semitones, quality: st.quality, ...(st.warp ? { warp: st.warp.map((m) => ({ ...m })) } : {}), ...(tune ? { tune } : {}) }
 }
 
 // ---- warp markers (DAW-E9b) ---------------------------------------------------------------------------------------------
@@ -211,7 +225,9 @@ export function planStretch(section: MusicSection, clipId: string, settings: Str
   const sources = section.sources ?? []
   const original = base.media.kind === 'music' ? sources.find((s) => s.id === base.media.id) : undefined
   if (base.media.kind === 'music' && !original) return fail('The clip uses audio that is not in the project.')
-  const s: StretchSettings = { ratio: settings.ratio, semitones: settings.semitones, quality: settings.quality, ...(settings.warp && settings.warp.length > 0 ? { warp: settings.warp.map((m) => ({ src: m.src, dst: m.dst })) } : {}) }
+  // An invalid tune is passed on as given so settingsProblem refuses it; a valid inactive one is dropped.
+  const tuneField = settings.tune !== undefined && tuneProblem(settings.tune) ? settings.tune : activeTune(settings.tune)
+  const s: StretchSettings = { ratio: settings.ratio, semitones: settings.semitones, quality: settings.quality, ...(settings.warp && settings.warp.length > 0 ? { warp: settings.warp.map((m) => ({ src: m.src, dst: m.dst })) } : {}), ...(tuneField ? { tune: tuneField } : {}) }
   const bad = settingsProblem(s, base.length)
   if (bad) return fail(bad.charAt(0).toUpperCase() + bad.slice(1) + '.')
   if (base.length > MAX_STRETCH_INPUT_SECONDS * section.sampleRate) return fail(`Clips longer than ${MAX_STRETCH_INPUT_SECONDS / 60} minutes cannot be stretched. Split the clip first.`)

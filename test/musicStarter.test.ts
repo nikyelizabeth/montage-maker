@@ -38,7 +38,7 @@ test('options are clamped to what the model accepts; templates are data-driven a
   const junk = normalizeStarterOptions({ bpm: Number.NaN, num: 0, den: 3, sampleRate: 12345, template: 'genre-electronic' })
   assert.deepEqual(junk, { template: 'songwriter', bpm: 120, num: 4, den: 4, sampleRate: 48000 })
   assert.equal(normalizeStarterOptions({ bpm: 9999 }).bpm, 300)
-  assert.deepEqual(availableTemplates().map((t) => t.label), ['Songwriter (4 tracks)', 'Empty'])
+  assert.deepEqual(availableTemplates().map((t) => t.label), ['Songwriter (4 tracks)', 'Vocal recording (3 tracks)', 'Empty'])
   assert.ok(MUSIC_TEMPLATES.some((t) => t.status === 'planned'))
   assert.equal(availableTemplates().some((t) => t.status === 'planned'), false)
 })

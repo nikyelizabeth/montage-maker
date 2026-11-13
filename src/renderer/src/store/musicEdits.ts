@@ -9,7 +9,7 @@ import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
 import { transformMidiCommand, type Transform } from '../../../shared/music/noteTransforms'
 import { arpeggioMidiCommand, insertChordMidiCommand, progressionMidiCommand, scaleLockMidiCommand, type ArpPattern, type ScaleName } from '../../../shared/music/scales'
-import { CompError, picksWithNewPick, type FadeCurve } from '../../../shared/music/comping'
+import { CompError, picksWithNewPick, picksWithoutRange, type FadeCurve } from '../../../shared/music/comping'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 import { setOutputsCommand } from '../../../shared/music/instrumentOutputs'
 
@@ -61,6 +61,25 @@ export function pickTakeCommand(trackId: string, takeId: string, start: number, 
   try {
     const picks = picksWithNewPick(r.section.takes ?? [], old, { takeId, start, end }, fadeLength)
     return musicCommand({ op: 'setComp', trackId, id: old?.id ?? `comp-${trackId}`, picks, fadeLength, fadeCurve: fade?.curve ?? old?.fadeCurve ?? 'linear' })
+  } catch (e) {
+    if (e instanceof CompError) return e.message
+    throw e
+  }
+}
+
+/**
+ * DAW-E10: takes a range out of the comp (the track plays its own clips there again, silence if it has none) as one step
+ * (undo name "Set comp"; "Clear comp" when no region is left). Null on success or the refusal text.
+ */
+export function unpickRangeCommand(trackId: string, start: number, end: number): string | null {
+  const r = readMusic(store.getState().project.music)
+  if (r.status !== 'ok') return 'the music section cannot be edited'
+  const old = (r.section.comps ?? []).find((c) => c.trackId === trackId)
+  if (!old) return 'this track has no comp'
+  try {
+    const picks = picksWithoutRange(old, start, end)
+    if (picks.length === 0) return musicCommand({ op: 'clearComp', trackId })
+    return musicCommand({ op: 'setComp', trackId, id: old.id, picks, fadeLength: old.fadeLength, fadeCurve: old.fadeCurve })
   } catch (e) {
     if (e instanceof CompError) return e.message
     throw e
