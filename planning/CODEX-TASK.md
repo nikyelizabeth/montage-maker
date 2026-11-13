@@ -1,39 +1,29 @@
-﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this commit) 1.6.11 control: DAW-G1 cp2 surface mapping layer
-Done: cp1 (protocol.ts, 6/6); cp2 pure mapper src/shared/controlSurface/mapping.ts (SurfaceMapper: events -> setTrack/arm/select/transport actions, banks of 8, feedback bytes), test/controlSurfaceMapping.test.ts 7/7. NOT yet done for cp2: renderer/main wiring that applies SurfaceAction via the E8b dispatch (store/midiControl.ts) and sends feedback to MIDI out (needs cp3 device setup).
-Next action: cp3 device setup (protocol + MIDI in/out per device, extenders, refuse conflict with MIDI-learn bindings, per-profile settings) and wire SurfaceMapper into the E8b dispatch; then cp4 help + report.
-Failing: none
-Files in progress (uncommitted): none
+﻿# Task
 
-# Task
-
-Status: ready
-Model: sonnet
-Id: DAW-G1
+Status: done
+Model: opus
+Agents: claude-opus
+Id: UIREVIEW-DAW-E9b-fix
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E8b
-Owns: src/main (control surface), src/shared, renderer settings UI, test/, docs/help
-Must-not-touch: native/third_party
+Size: small
+Depends: FIX-DAW-E9b-review
+Owns: planning/reports/UIREVIEW-DAW-E9b-fix.md, planning/reports/fidelity (review images only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-G-1 in planning/roadmap/ADDENDUM-DAW-GAPS-2026-11-07.txt: Mackie Control (MCU) and HUI protocol support on top of DAW-E8 MIDI learn.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this fix; review it strictly and independently. Screen: Music Studio, Clip tab, "Stretch & pitch" group with warp-marker rows.
+Previous review: planning/reports/UIREVIEW-DAW-E9b.md (3 medium, 4 low). Fix report: planning/reports/FIX-DAW-E9b-review.md.
+Evidence: planning/app/shots/daw-e9-stretch-edited-1366x768.png, daw-e9-stretch-mirage-1440x900.png, daw-e9-stretch-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png, daw-e9-stretch-focus-mirage-1366x768.png; help page docs/help/music/time-stretch.md + images/clip-stretch.png, clip-stretch-warp.png. If a shot is missing, re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-e9-stretch.mjs` (after `npm run build`).
+
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): alignment of the marker row with the main row; look-alike buttons; unique accessible names; small-window (1366x768) usability after Add marker; number format consistency; wording matches the help page; all 7 themes readable; keyboard/focus.
 
 ## Checkpoints
-1. Protocol layer (own implementation): parse/emit MCU and HUI messages (faders incl. touch, V-pots, buttons, LEDs, transport, jog, banks of 8, meters/scribble strips where supported). Done when: unit tests with recorded message fixtures round-trip.
-2. Mapping to Mirage: track volume/pan/mute/solo/arm/select, sends, transport, bank/channel shift, follows track order and selection; feedback (motor faders, LEDs) kept in sync with UI and automation. Done when: tests drive a virtual device and assert model + feedback.
-3. Device setup UI: choose protocol + MIDI in/out per device, multiple devices (extenders), conflict with MIDI-learn mappings refused with a message; settings per profile. Done when: settings tests pass.
-4. Help page + harness check with a virtual MIDI loopback if available (else unit-level only, labelled). Report planning/reports/DAW-G1.md, Status: done.
+1. Read EVERY listed shot and both help images yourself. Done when: each is listed in the report as read.
+2. Write planning/reports/UIREVIEW-DAW-E9b-fix.md: verdict PASS or FAIL, table element | previous review | now | difference | severity, covering the 7 items of UIREVIEW-DAW-E9b plus the must-not-regress items (heading "Stretch & pitch", "Remove stretch", input + Apply + summary visible at 1366x768, focus ring). Done when: every row has a severity or "fixed".
+3. Review-loop cap (manager 2026-11-10 04:20): this is the LAST review round. Do NOT queue a fix task in planning/queue; any remaining difference goes as one file in planning/queue-hold/ (visual polish v5) and is named in the report. Set Status: done, commit the report (git add -f), CODEX-REPORT + CODEX-LOG line.
 
-
-## Runner 2026-11-12T17:04:03: held Ã¢â‚¬â€ agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-## Manager 2026-11-12 17:15 PT
-Depends satisfied once DAW-E8b is done (queued just before this). Checkpoint 1 (pure MCU/HUI protocol layer) has no E8 dependency: do it first regardless.
-
-
-## Runner 2026-11-12T18:09:17: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-## Manager 2026-11-12 18:33 PT (2nd re-queue)
-Continue from STATE. Write 'Result: partial' (never 'waiting') unless a dependency is truly missing from develop; for G1 do checkpoint 1 (MCU/HUI protocol layer, no E8 dependency) now.
+## Manager decisions (do not reopen)
+- Warp markers only on a whole stretched clip; markers keep their base sample; total length follows Stretch.
+- Status lines stay directly under the main row; marker rows below them; Add marker stays on the main row.
+- Builder decisions in the fix (accepted unless they cause a real usability problem): marker text is the field's visible label (no differing aria-label, WCAG 2.5.3 label-in-name); times shown with at most 3 decimals, trailing zeros trimmed (fixed 3 decimals clipped in the narrow field); the theme shots scroll the heading to the top on purpose, so the marker field may be cut there â€” the Add-marker flow itself is judged on the edited shot and the check's `afterAdd.inside`.
