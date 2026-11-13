@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (this commit) cp2 help effects.md dynamics/time/utility + 3 shots + tutorial step (Claude)
-Done: cp1, cp2 (deps met: MX5c af116c4c mounted InsertStrip, cp3 done db424ec0)
-Next action: cp3 DAW-FEATURE-MATRIX row E, full npm test, report, log, Status done (Size small: self-review, no UIREVIEW).
+Last commit: (this commit) cp3 matrix row E, MAP, report, log, Status done (Claude)
+Done: cp1, cp2, cp3 (task done; report planning/reports/UI-builtin-fx-editors-dynamics-time-cp4.md)
+Next action: none (task done; live GR wiring = separate native task proposed in the report).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: UI-builtin-fx-editors-dynamics-time-cp4
