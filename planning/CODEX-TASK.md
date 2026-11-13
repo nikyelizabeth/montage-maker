@@ -1,27 +1,38 @@
-﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: HW-SCARLETT-2f cp1 xrun filter (cp2 = 143cd6d8f)
-Done: cp1 (mmxrun::Filter in XrunFilter.h used for wasapi-shared; hardware 60 s shared 441: xruns 739 -> 0, recDropped 0, recGaps 0; mm-xrun-test + test/xrunFilterNative.test.ts pass), cp2 (input picker)
-Next action: cp3 only: 1 h A7 soak is runner-owned (cannot run inside a 10 min Bash call); follow-up queue file 3499ulc.
+﻿## STATE (updated 2026-11-13 by claude-opus)
+Last commit: (this commit) FIX-builtin-limiter-overload-ceiling cp1-3
+Done: 1, 2, 3
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
+# Task
+
 Status: done
+Output: see planning/reports/FIX-builtin-limiter-overload-ceiling.md (commit subject "FIX-builtin-limiter-overload-ceiling")
 Model: opus
-Id: HW-SCARLETT-2f-xrun-counter-input-picker-soak
-Release: 1.6.11 (hardware evidence + engine fix)
+Agents: claude-opus
+Id: FIX-builtin-limiter-overload-ceiling
+Release: 1.6.11
 Lane: A
-Size: medium
-Depends: HW-SCARLETT-2e-exclusive-period-clamp-soak
-Owns: native/audio-service/src/Main.cpp (xrun counter only), src/main/audioDevices.ts, src/renderer/src/components/music/AudioDeviceSetup.tsx (input picker only), test/audio*.test.ts, test/native/audioServiceV2.test.ts, planning/reports/HW-SCARLETT-2f*.md, planning/hw-results/**, planning/app/checks/hw-scarlett-wasapi-sweep.mjs
-Must-not-touch: drivers, Focusrite Control settings, RT callback path, ASIO
+Size: small
+Depends: QA-builtin-fx-song-journey-cpu-licences
+Owns: native/audio-service/src/Dsp.h (limiter only), native/audio-service/test/dsp_test.cpp, test/dspEngine.test.ts, docs/help/music/effects.md (Limits), planning/reports/FIX-builtin-limiter-overload-ceiling.md
+Must-not-touch: other insert types, graph/wire format, renderer UI
+Tests: typecheck; `node --import ./test/ts-hooks.mjs --test test/dspEngine.test.ts`; `npm run test:native` via planning/hw.ps1 test-native; planning/hw.ps1 test-rt; the harness check below
+Patent: none known
 
-# Goal
-Remainder of HW-SCARLETT-2e (cp1 + cp2 done, see planning/reports/HW-SCARLETT-2e-exclusive-period-clamp-soak.md).
+## Goal
+The built-in limiter must never leave the exported file above its ceiling, even against a large overload. Found by QA-builtin-fx-song-journey-cpu-licences.
 
-# Checkpoints
-1. Shared-mode xrun counter fires ~15/s with no frames lost: count only real underflows (JUCE getXRunCount in the shared-mode engine stats); done when a 60 s shared 441 run (`hw.ps1 check ... a2 60 wasapi-shared 441`) shows xruns 0 and a forced underflow (test hook) still counts.
-2. Round-trip UI picks the input channel (default 1; remembered per device); `audio:measureRoundTrip` already carries `inputChannel` (2d cp3); done when the UI passes it and a test covers the picker state.
-3. A7 1 h soak shared 441 with loopback in QUIET + LANE-B-IDLE (`hw.ps1 soak mode a7`, runner-owned background); write FINISHED into planning/QUIET (agents cannot remove it).
+## Evidence (real output, 2026-11-13)
+`planning/app/checks/song-with-builtin-fx.mjs`, stress stage: four copies of a hot clip (each about -0.4 dBFS, so the sum is about +11 dB over the ceiling) on four tracks, only `Master limiter -1 dBTP` (ceiling -1, release 80 ms, look-ahead 2 ms, true peak) on the master, exported 24-bit WAV:
+`FINDING stress: master limiter alone, hot sum -> {"samplePeakDb":-0.767,"truePeakDb":-0.69}`
+Both the sample peak (0.23 dB over) and the true peak (0.31 dB over) exceed -1. With the full song chain in front of it the same limiter passes (true peak -1.051 dBTP).
 
-# Manager decisions already made
-- 44.1 kHz only; no ASIO; contaminated runs invalid; never touch Focusrite Control or drivers; Output R -> Input 2 loopback is plugged in (MM_RT_INPUT=2 default in the script). Exclusive clamp for Focusrite is 1152 frames (2e cp2).
+## Checkpoints
+1. Reproduce headless: add a case to `dsp_test.cpp` (true-peak limiter, -1 dBTP, 2 ms look-ahead, 80 ms release, input +11 dB over the ceiling from sample 0, with clicks): measure the output sample peak and a 4x true peak. Done when the case fails today with the numbers above.
+2. Fix inside the limiter only (for example: look-ahead window long enough for the gain ramp to reach the needed reduction before the peak, or a final hard stage that scales a block, never a clip that adds distortion unannounced). Offline == real time stays bit-identical (rt_test graph chains), no allocation in render, latency reporting stays correct (PDC). Done when the new case passes with output true peak <= ceiling + 0.01 dB, all existing dsp/rt tests pass, and the CPU of the true-peak limiter stays <= 3 % at 48 kHz / 128 frames.
+3. Re-run the harness check: the stress line reads INFO, 21/21 pass. Update the help Limits paragraph (remove the overload caveat or state the new bound). Report with real output, `Agent:`, `Result:`.
+
+## Manager decisions
+- Native DSP: this task may touch Dsp.h's limiter only. A change to defaults of the factory preset (e.g. look-ahead 2 -> 5 ms) is allowed if the limiter itself cannot reach the ceiling at 2 ms and it is stated in the report; a format change is not.

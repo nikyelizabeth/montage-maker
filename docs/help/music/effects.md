@@ -86,7 +86,7 @@ You need no plugins. A worked example (checked end to end in the app): a vocal t
 
 ## Limits
 
-- A limiter facing a very large overload (about 11 dB over the ceiling, with the default 2 ms look-ahead) can let peaks through above its ceiling (measured 0.2 to 0.3 dB over in one test). Turn the tracks down, or put a compressor before the limiter, when the mix hits it that hard.
+- The limiter holds its ceiling at 100% dry/wet, even against a large overload: with four hot tracks about 11 dB over a -1 dBTP ceiling the exported file measured -1.06 dBTP. Below 100% dry/wet the unlimited dry signal is mixed back in, so peaks can go above the ceiling; keep a master limiter at 100%.
 - The compressor, limiter and gate meters show no live gain reduction yet: the engine measures it but does not send that reading to the screen. The GR meter reads **–** rather than a made-up value.
 - With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
 - Music Studio is behind the development `musicStudio` flag.

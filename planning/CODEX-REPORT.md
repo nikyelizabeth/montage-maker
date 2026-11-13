@@ -1,11 +1,12 @@
-# CODEX-REPORT: UI-builtin-fx-editors-dynamics-time-cp4
+# CODEX-REPORT: FIX-builtin-limiter-overload-ceiling
 Agent: claude-opus
 Result: done
 
-Journey status: J1 gains the truthful tutorial step "Glue a drum bus and limit the master". No passing journey stage regressed.
+Journey status: song with built-in effects 21/21 in the app; stress stage (master limiter alone, ≈ +11 dB overload) now INFO at -1.063 dBTP (was FINDING -0.69). No journey stage regressed.
 
-- cp1: harness planning/app/checks/fx-editors-dyn-time.mjs on the mounted strip effects dialog. Covers compressor (Drum bus glue), limiter (True peak, -1 dBTP), delay (synced: "1/4 = 500 ms at 120 BPM"), reverb (decay 2 s) and utility. 70 shots: 7 themes x 1366x768 + 1440x900. Every parameter is a Tab stop and Left/Right moves every segmented choice. The reverb curve label now reads "RT60 2.00 s" (the Decay knob value), top-right and off the tail line (it was "2.02 s" on the line).
-- cp2: help music/effects.md has new Dynamics, Time and Utility sections with 3 real shots. Tutorial step added in tutorials/first-audio-song.md.
-- cp3: DAW-FEATURE-MATRIX row E "Built-in effects" now lists what is usable and what is not yet.
-- Tests: insertEditor 12/12, help 6/6. Full npm test: 4709 tests, 4703 pass, 0 fail, 6 skipped. Typecheck and build ok. MAP regenerated.
-- Self-review table and the minor polish list: planning/reports/UI-builtin-fx-editors-dynamics-time-cp4.md. Size small, so no UIREVIEW was queued. Live GR wiring (native) is proposed as a separate task.
+Cause: `Chain::process` faded each newly set-up insert in from dry over 256 frames; a fresh export sets every chain up anew, so the unlimited input leaked past the ceiling at the start (headless worst case +7.91 dBTP). The limiter processor alone always held -1.050 dBTP.
+Fix: a newly set-up limiter starts at its target dry/wet (limiter only; other inserts keep the fade-in). No format, preset, latency or allocation change.
+
+Tests: dspEngine (mm-dsp-test) pass, overload case -1.050 dBTP chain + processor, TP limiter CPU 1.294 % at 48 kHz/128; test-rt ALL PASSED (offline == real-time diff 0, add/remove click-free); test-native 120 tests 118 pass 0 fail 2 skipped; npm test 4716 tests 4710 pass 0 fail 6 skipped; typecheck + build ok; MAP regenerated.
+
+Full report: planning/reports/FIX-builtin-limiter-overload-ceiling.md

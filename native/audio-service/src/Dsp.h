@@ -1139,8 +1139,11 @@ public:
             const float mix = clampf (autoMix ? au->mix[k] : ip.mix.load (std::memory_order_relaxed), 0, 1);
             const float target = removing ? 0.0f : (ip.bypass.load (std::memory_order_relaxed) ? 0.0f : mix);
             const int lat = latencyFor (t, p, rate);
-            // A newly added insert fades in from dry (wet 0); a replaced one switches type at its target level.
-            if (st.type != t) { const bool added = st.type == FxType::None; st.type = t; st.wet = added ? 0.0f : target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
+            // A newly added insert fades in from dry (wet 0); a replaced one switches type at its target level. A limiter
+            // starts at its target level too: fading it in from dry would let the unlimited input past the ceiling (a fresh
+            // offline render or a flush sets every chain up anew, so the first 256 frames of an export were over it). Both
+            // paths start from silence for the limiter's latency, so nothing clicks.
+            if (st.type != t) { const bool added = st.type == FxType::None && t != FxType::Limiter; st.type = t; st.wet = added ? 0.0f : target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
             if (target == 0.0f && st.wet == 0.0f)
             {
                 if (! st.idle) { st.fx.reset (t, rate, heavy); st.idle = true; }

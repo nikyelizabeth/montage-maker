@@ -863,6 +863,52 @@ static void testTruePeakLimiter()
     }
 }
 
+// The song-journey stress case: four copies of a hot clip (220 Hz + 3.3 kHz, a 40-frame click every 0.5 s, about -0.4 dBFS)
+// summed from frame 0, so about +11 dB over a -1 dBTP ceiling, into the "Master limiter -1 dBTP" factory preset (ceiling -1,
+// release 80 ms, input +2 dB, true peak). Run through a Chain the way the engine and the offline render run it: a chain whose
+// limiter was just set up (fresh render, flush, or added while playing) must hold the ceiling from its first output frame.
+static void testLimiterOverload()
+{
+    std::printf ("limiter: +11 dB overload from frame 0 holds the ceiling\n");
+    const float preset[] = { -1, 80, 2, 1 };
+    const int n = 48000 * 3;
+    Buf hot; hot.l.resize ((size_t) n); hot.r.resize ((size_t) n);
+    for (int i = 0; i < n; ++i)
+    {
+        const double click = i % 24000 < 40 ? 0.5 : 0.0;
+        const double v = std::clamp (std::sin (6.283185307179586 * 220.0 * i / kRate) * 0.45 + std::sin (6.283185307179586 * 3300.0 * i / kRate) * 0.3 + click, -1.0, 1.0);
+        const float s = (float) (4.0 * std::round (v * 0.95 * 32767.0) / 32768.0);
+        hot.l[(size_t) i] = s; hot.r[(size_t) i] = s;
+    }
+    double inPk = 0; for (float x : hot.l) inPk = std::max (inPk, (double) std::fabs (x));
+    CHECK (20.0 * std::log10 (inPk) > 10.0, "stress input is more than +10 dB over a -1 dB ceiling");
+    for (int block : { 128, 480 })
+    {
+        Chain ch;
+        float p[kParams]; defaultParams (FxType::Limiter, p);
+        for (int j = 0; j < 4; ++j) p[j] = preset[j];
+        for (int i = 0; i < kParams; ++i) ch.ins[0].p[i].store (p[i]);
+        ch.ins[0].type.store ((uint8_t) FxType::Limiter);
+        Buf b = hot;
+        for (int o = 0; o < n; o += block) ch.process (b.l.data() + o, b.r.data() + o, std::min (block, n - o), kRate);
+        double sp = 0; for (int i = 0; i < n; ++i) sp = std::max ({ sp, (double) std::fabs (b.l[(size_t) i]), (double) std::fabs (b.r[(size_t) i]) });
+        const double spDb = 20.0 * std::log10 (sp), tpDb = truePeakDb (b, 0, kRate);
+        std::printf ("  chain, %d-frame blocks: sample peak %.3f dBFS, true peak %.3f dBTP (ceiling -1)\n", block, spDb, tpDb);
+        CHECK (spDb <= -1.0 + 1e-4, "overload: output sample peak <= the ceiling");
+        CHECK (tpDb <= -1.0 + 0.01, "overload: output true peak <= ceiling + 0.01 dB");
+        CHECK (tpDb > -1.6, "overload: the output still reaches the ceiling (not over-limited)");
+        // the processor alone (no chain around it)
+        float q[kParams]; defaultParams (FxType::Limiter, q);
+        for (int j = 0; j < 4; ++j) q[j] = preset[j];
+        Buf f = hot;
+        runP (FxType::Limiter, q, f, block);
+        double fsp = 0; for (int i = 0; i < n; ++i) fsp = std::max ({ fsp, (double) std::fabs (f.l[(size_t) i]), (double) std::fabs (f.r[(size_t) i]) });
+        const double fTp = truePeakDb (f, 0, kRate);
+        std::printf ("  processor, %d-frame blocks: sample peak %.3f dBFS, true peak %.3f dBTP (ceiling -1)\n", block, 20.0 * std::log10 (fsp), fTp);
+        CHECK (20.0 * std::log10 (fsp) <= -1.0 + 1e-4 && fTp <= -1.0 + 0.01, "overload, processor alone: sample and true peak <= the ceiling");
+    }
+}
+
 static void testGainReduction()
 {
     std::printf ("gain reduction meters\n");
@@ -1622,6 +1668,7 @@ int main()
     testKeyInput();
     testGateLookahead();
     testTruePeakLimiter();
+    testLimiterOverload();
     testGainReduction();
     testDynamicsNoAlloc();
     benchDynamics();
