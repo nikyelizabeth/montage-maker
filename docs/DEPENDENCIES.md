@@ -46,7 +46,7 @@ Codex decision: retain the existing FFmpeg binary/export defaults and JUCE licen
 
 ## G-3 plugin format SDKs (draft — not yet linked in product builds)
 
-Primary-source matrix: `planning/legal/G3-PLUGIN-FORMAT-LICENCES.md` (R12a-G3-licence-matrix, Agent: cursor, verified 2026-11-10). No SDK blobs in git; builders fetch per that note. VST2 explicitly out.
+Primary-source matrix: `planning/legal/G3-PLUGIN-FORMAT-LICENCES.md` (R12a-G3-licence-matrix, Agent: cursor; first 2026-11-10 Lane C, **re-verified 2026-11-13 Lane B** — texts unchanged). No SDK blobs in git; builders fetch per that note. VST2 explicitly out.
 
 | Format | Version / pin | Licence | Source (primary) | Ship OK? | Obligations |
 |---|---|---|---|---|---|
@@ -59,6 +59,7 @@ Primary-source matrix: `planning/legal/G3-PLUGIN-FORMAT-LICENCES.md` (R12a-G3-li
 
 | Date | Change |
 |---|---|
+| 2026-11-13 | Agent: cursor (Lane B). G-3 primary sources re-fetched (CLAP MIT, LV2 ISC, AudioUnitSDK Apache-2.0, AU logo PDF); ship decisions unchanged; no packages installed; no product link yet. |
 | 2026-11-10 | Agent: cursor (Lane C). G-3 licence matrix draft rows added from primary fetches; no packages installed; no product link yet. |
 
 ## Optional external video I/O SDKs (not shipped until go)

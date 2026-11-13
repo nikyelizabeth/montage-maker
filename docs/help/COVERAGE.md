@@ -2,9 +2,36 @@
 
 Generated2026-11-06 from every checkbox in CHECKLIST.md and every data row in the feature matrices listed below. This deliberately includes internal/partial/planned candidates so user-visible scope cannot be silently omitted. Source x-marks are historical evidence, not help completion. Header/separator rows are excluded; duplicate statements remain identifiable by source/line.
 
-Page present means only a related page file exists. Coverage remains **partial / manual review** until the exact feature behavior, current screenshot, shortcuts, limits and links pass QA. A general Music page never completes an entire broad DAW matrix row. Missing pages remain missing even if an old in-app topic exists. The offline HD-3 viewer is planned1.6.12, not implemented here.
+Page present means only a related page file exists. Coverage remains **partial / manual review** until the exact feature behavior, current screenshot, shortcuts, limits and links pass QA. A general Music page never completes an entire broad DAW matrix row. Missing pages remain missing even if an old in-app topic exists.
+
+**HD-3 / offline help (updated 2026-11-13, R14-help-viewer):** the in-app Help panel (Help menu, F1, ? Help, contextual ?, Ctrl K HELP group) ships with UQ-5 and works offline (no network). Markdown under `docs/help/` remains the offline reference; [OFFLINE-INDEX.md](OFFLINE-INDEX.md) catalogs pages for offline search and future Guides deep-links. Loading every Markdown file inside the panel Guides tab is not required for F1/search acceptance.
 
 Regenerate by scanning the declared source lines using the same conservative rule; do not remove rows to improve the number. This documentation-only checkpoint uses a planning helper rather than adding product code.
+
+## 1.6.15 Music-video tools + polish (R14) — manual coverage
+
+Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, lyrics, transpose, loop browser/downloads, stem exchange, accessibility, budgets, help/demo/tutorials/what's new. Structure pages are present; feature UI is not shipped — coverage stays **partial** (stub) or **missing** until each feature task lands with screenshots.
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| RELEASE-MAP 1.6.15 / R14-analysis | Beat / tempo analysis (NF-6) | present: [music-video/beat-tempo-analysis.md](music-video/beat-tempo-analysis.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-beats | Cut to beat | present: [music-video/cut-to-beat.md](music-video/cut-to-beat.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-anchor | Picture / music anchors | present: [music-video/anchors.md](music-video/anchors.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-modulation-video | Music-driven visuals | present: [music-video/music-driven-visuals.md](music-video/music-driven-visuals.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-lyrics | Lyrics timing | present: [music-video/lyrics.md](music-video/lyrics.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-transpose | Transpose for picture | present: [music-video/transpose.md](music-video/transpose.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-loop-browser | Loop browser / downloads | present: [music-video/loop-browser.md](music-video/loop-browser.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-exchange | Stem exchange | present: [music-video/stem-exchange.md](music-video/stem-exchange.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-workspace | Music Video workspace polish | present: [music-video/workspace.md](music-video/workspace.md) | partial / manual review (studio exists; R14 polish later) |
+| RELEASE-MAP 1.6.15 / R14-help | Offline searchable Help (HD-3) | present: [settings/in-app-help.md](settings/in-app-help.md), [OFFLINE-INDEX.md](OFFLINE-INDEX.md) | partial / manual review (F1 panel shipped; Markdown catalog added) |
+| RELEASE-MAP 1.6.15 / accessibility | Accessibility | present: [accessibility.md](accessibility.md), [settings/accessibility.md](settings/accessibility.md) | partial / manual review |
+| RELEASE-MAP 1.6.15 / budgets | Performance budgets (user-facing) | missing | missing (no user help page yet) |
+| RELEASE-MAP 1.6.15 / demo + what's new | Demo / what's new i18n | present: [whats-new.md](whats-new.md) | partial / manual review (release-specific i18n later) |
+| RELEASE-MAP 1.6.15 / tutorials | Journey tutorials for new stages | present: [tutorials/](tutorials/) | partial / missing per new stage until written |
+
+---
+
+## Historical checklist / matrix candidates
 
 | Source line | Feature/candidate text | Page presence | Coverage state |
 |---|---|---|---|

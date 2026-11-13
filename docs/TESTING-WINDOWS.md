@@ -47,3 +47,7 @@ Every other check, the harness and `npm run qa:ui` run in the default `desktop` 
 ## Focus log
 
 With `MM_TEST_FOCUS_LOG=<file>` (qa:ui sets one) the main process logs one line per event: `suppress:*` (prevented activation), `steal:*` (foreground mode only), `reveal:showInactive`, `desktop:moved:<n>`, `desktop:fallback-background`, `desktop:move-failed:<hresult>`. The qa:ui report shows `steal` and `moved to desktop` counts; `steal` must be 0 outside foreground checks.
+
+## Check timing / flake log (local only)
+
+`npm run qa:ui` and `hw.ps1 check …` runs append one JSON line per check to `planning/logs/check-stats.jsonl` (`{ check, ms, result, retried }`). qa:ui records each stage row; checks that import `planning/app/checks/lib/fresh.mjs` or `profiles.mjs` also record process wall time on exit (covers most `hw.ps1 check` scripts). Set `MM_CHECK_STATS=0` to disable. The file is local (under gitignored `planning/`); the weekly `npm run maint:check` report summarises the 10 slowest and quarantine candidates — it never auto-skips or deletes checks.

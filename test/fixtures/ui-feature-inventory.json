@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 252,
-    "menuEntries": 180,
+    "commands": 255,
+    "menuEntries": 183,
     "withShortcut": 96,
     "localShortcuts": 93,
     "commandSearchOnly": 74,
@@ -6443,6 +6443,138 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Window > Arrangement in its own window",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "output.pictureOpen",
+      "label": "Output picture…",
+      "shortLabel": null,
+      "category": "Window",
+      "menus": [
+        "Window > Output picture…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowPictureOutput",
+      "owner": "shared",
+      "tiers": {
+        "music": "primary",
+        "combined": "primary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Window > Output picture…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "output.pictureStop",
+      "label": "Stop picture output",
+      "shortLabel": null,
+      "category": "Window",
+      "menus": [
+        "Window > Stop picture output"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "window.api.pictureOutput.stop",
+      "owner": "shared",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Window > Stop picture output",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "output.pictureCalibrate",
+      "label": "Calibrate picture output",
+      "shortLabel": null,
+      "category": "Window",
+      "menus": [
+        "Window > Calibrate picture output"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "music-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "window.api.pictureOutput.calibrate",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Window > Calibrate picture output",
       "secondaryAccess": [
         "Ctrl K"
       ],

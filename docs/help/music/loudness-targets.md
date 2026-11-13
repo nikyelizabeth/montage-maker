@@ -40,4 +40,4 @@ No Quick/Standard/Pro difference yet — the feature is not exposed.
 
 ## Evidence
 
-Sources table committed 2026-11-10 from primary vendor / standards pages (see benchmarks doc). No in-app harness screenshot: controls are not built.
+Sources table committed 2026-11-10 from primary vendor / standards pages (see benchmarks doc); re-checked 2026-11-13 with no value changes. No in-app harness screenshot: controls are not built.

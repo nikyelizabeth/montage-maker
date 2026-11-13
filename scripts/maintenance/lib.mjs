@@ -198,14 +198,280 @@ export function planTempPrune(entries, { now = Date.now(), maxAgeMs = TEMP_PRUNE
 
 const table = (head, rows) => rows.length ? [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n') : '_none_'
 
+export const DEFAULT_METRIC_KEYS = [
+  'typecheck_ms', 'build_ms', 'test_ms',
+  'bundle_main_bytes', 'bundle_preload_bytes', 'bundle_renderer_bytes',
+]
+
+export function median(nums) {
+  const a = (nums || []).filter((n) => Number.isFinite(n)).slice().sort((x, y) => x - y)
+  if (!a.length) return null
+  const m = Math.floor(a.length / 2)
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2
+}
+
+export function growthPct(current, baseline) {
+  if (!Number.isFinite(current) || !Number.isFinite(baseline) || baseline <= 0) return null
+  return ((current - baseline) / baseline) * 100
+}
+
+export function warnMetric(key, current, medianVal, budget, reason) {
+  return { key, current, median: medianVal, budget: budget ?? null, reason }
+}
+
+/** Budgets = each numeric metric on sample * 1.30 (today + 30%), rounded. */
+export function mergeBudgets(existing, sample, factor = 1.3) {
+  if (existing && typeof existing === 'object') return { ...existing }
+  const out = {}
+  for (const k of DEFAULT_METRIC_KEYS) {
+    if (Number.isFinite(sample?.[k])) out[k] = Math.round(sample[k] * factor)
+  }
+  return out
+}
+
+/**
+ * Summarise bundle sizes from a flat map of relative paths -> bytes
+ * (e.g. { 'main/index.js': 100, 'renderer/assets/index-abc.js': 200 }).
+ * Keeps this module filesystem-free for unit tests.
+ */
+export function summariseBundleSizes(fileBytes) {
+  let main = 0, preload = 0, renderer = 0
+  const rendererEntries = {}
+  for (const [rel, bytes] of Object.entries(fileBytes || {})) {
+    const p = String(rel).replace(/\\/g, '/')
+    const n = Number(bytes) || 0
+    if (p.startsWith('main/') || p === 'main') main += n
+    else if (p.startsWith('preload/') || p === 'preload') preload += n
+    else if (p.startsWith('renderer/') || p === 'renderer') {
+      renderer += n
+      const m = /^renderer\/assets\/(.+)$/.exec(p)
+      if (m && /\.(js|css|mjs|wasm)$/i.test(m[1])) {
+        const entry = m[1].replace(/-[A-Za-z0-9_]{6,}\.(js|css|mjs|wasm)$/i, '.$1')
+        rendererEntries[entry] = (rendererEntries[entry] || 0) + n
+      } else if (p === 'renderer/index.html') {
+        rendererEntries['index.html'] = (rendererEntries['index.html'] || 0) + n
+      }
+    }
+  }
+  return { main, preload, renderer, rendererEntries }
+}
+
+/** Parse `// check: smoke|regression|oneoff owner=... retire-after=...` (first matching line). */
+export function parseCheckTag(text) {
+  const m = /^\/\/\s*check:\s*(smoke|regression|oneoff)\s+owner=(\S+)\s+retire-after=(\S+)\s*$/m.exec(String(text || ''))
+  if (!m) return null
+  return { kind: m[1], owner: m[2], retireAfter: m[3] }
+}
+
+/**
+ * Auto-classify a check filename when obvious.
+ * Returns { kind, owner, retireAfter, confidence: 'certain'|'uncertain', reason }.
+ */
+export function classifyCheckFile(filename) {
+  const base = String(filename).replace(/\\/g, '/').split('/').pop()
+  const name = base.replace(/\.mjs$/i, '')
+
+  if (/^qa-ui/i.test(name) || /harness/i.test(name)) {
+    return { kind: 'regression', owner: 'qa-ui', retireAfter: 'never', confidence: 'certain', reason: 'qa-ui / harness' }
+  }
+  // Ongoing smoke / permanent regression helpers (before shot/probe so names stay stable)
+  if (/^(browser-real-clicks|test-window-desktop|avsync|fresh|profiles|os-mouse|heavy)$/i.test(name)) {
+    return { kind: name === 'fresh' || name === 'profiles' ? 'regression' : 'smoke', owner: name, retireAfter: 'never', confidence: 'certain', reason: 'shared harness helper' }
+  }
+  if (/(^|-)(shot|shots|probe)(-|$)/i.test(name) || /shot|probe/i.test(name)) {
+    const ver = inferRetireVersion(name)
+    return { kind: 'oneoff', owner: name, retireAfter: ver || 'never', confidence: ver ? 'certain' : 'certain', reason: 'shot/probe' }
+  }
+  // Version-prefixed or queue-id task checks (162-qa-..., 3499t-..., 3589c-...)
+  if (/^(\d{3,4})[a-z0-9]*-/i.test(name)) {
+    const ver = inferRetireVersion(name)
+    return { kind: 'oneoff', owner: name, retireAfter: ver || 'never', confidence: ver ? 'certain' : 'uncertain', reason: 'task-named prefix' }
+  }
+  // Task-named slugs: area + ticket fragment (ux-..., daw-e3b-..., ui0-..., t42-..., pq9b-...)
+  if (/^(ux|fix|daw|ai|arch|asio|mx|st|native|brand|browser|carry|codex|perf|picker|mixer|music|video|export|home|lock|login|onboard|settings|help|fidelity|review|smoke|bench|spike|tm|ui|uireview|pq|mp|mu|mc|hm|hw|bw|sh|rf|rt|sec|session|suite|legal|codec|combined|feature|i18n|j2k|claude|cache|check|baseline|rename|scrub|picture|timeline|tl|ports|wait|pe|pa|ax|wx|kp|k\d|c\d|d\d|j\d|p\d|t\d|u\d|h\d|f\d|b\d|bx|g\d|e\d|p-)/i.test(name)) {
+    const ver = inferRetireVersion(name)
+    return { kind: 'oneoff', owner: name, retireAfter: ver || 'never', confidence: 'certain', reason: 'task-named slug' }
+  }
+  return { kind: 'regression', owner: name, retireAfter: 'never', confidence: 'uncertain', reason: 'no obvious pattern' }
+}
+
+/** Map common task-id prefixes to a release version string, or null. */
+export function inferRetireVersion(name) {
+  const m3 = /^(16[2-9]|17\d|18\d)/.exec(name)
+  if (m3) {
+    // 162 -> 1.6.2, 163 -> 1.6.3, ... 169 -> 1.6.9; 170 -> 1.7.0 (unused)
+    const n = Number(m3[1])
+    if (n >= 162 && n <= 169) return `1.6.${n - 160}`
+    if (n >= 160 && n <= 169) return `1.6.${n - 160}`
+  }
+  const m4 = /^(34\d{2}|35\d{2}|36\d{2}|37\d{2})/.exec(name)
+  if (m4) {
+    const id = Number(m4[1])
+    // Rough release bands used in this repo's queue numbering (best-effort; uncertain listed in report).
+    if (id >= 3430 && id < 3460) return '1.6.8'
+    if (id >= 3460 && id < 3500) return '1.6.9'
+    if (id >= 3500 && id < 3600) return '1.6.10'
+    if (id >= 3600 && id < 3700) return '1.6.11'
+    if (id >= 3700 && id < 3800) return '1.6.12'
+  }
+  const dotted = /(?:^|-)(1\.\d+\.\d+)(?:-|$)/.exec(name)
+  if (dotted) return dotted[1]
+  return null
+}
+
+export function formatCheckTagLine(c) {
+  return `// check: ${c.kind} owner=${c.owner} retire-after=${c.retireAfter}`
+}
+
+/** Parse JSONL check-stats lines into objects (skips bad lines). */
+export function parseCheckStatsLines(text) {
+  const out = []
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (!line.trim()) continue
+    try {
+      const o = JSON.parse(line)
+      if (o && o.check) out.push({
+        ts: o.ts || null,
+        check: String(o.check),
+        ms: Number(o.ms) || 0,
+        result: String(o.result || 'unknown'),
+        retried: Boolean(o.retried),
+      })
+    } catch { /* skip */ }
+  }
+  return out
+}
+
+/**
+ * From check-stats rows: 10 slowest (by max ms in window) and quarantine candidates
+ * (checks that passed only after retry more than twice in `days` days).
+ */
+export function summarizeCheckStats(rows, { now = Date.now(), days = 7 } = {}) {
+  const since = now - days * 24 * 3600 * 1000
+  const inWindow = (rows || []).filter((r) => {
+    const t = r.ts ? Date.parse(r.ts) : NaN
+    return Number.isFinite(t) ? t >= since : true
+  })
+  const byCheck = new Map()
+  for (const r of inWindow) {
+    const cur = byCheck.get(r.check) || { check: r.check, maxMs: 0, lastMs: 0, passAfterRetry: 0, runs: 0 }
+    cur.runs++
+    cur.lastMs = r.ms
+    cur.maxMs = Math.max(cur.maxMs, r.ms)
+    if (r.retried && r.result === 'pass') cur.passAfterRetry++
+    byCheck.set(r.check, cur)
+  }
+  const slowest = [...byCheck.values()].sort((a, b) => b.maxMs - a.maxMs).slice(0, 10)
+  const quarantineCandidates = [...byCheck.values()]
+    .filter((c) => c.passAfterRetry > 2)
+    .sort((a, b) => b.passAfterRetry - a.passAfterRetry)
+  return { slowest, quarantineCandidates, windowDays: days, sampleCount: inWindow.length }
+}
+
+/** oneoff tags whose retire-after is a published release (semver <= latestPublished). */
+export function retirementCandidates(tags, latestPublished) {
+  const latest = parseVersion(latestPublished)
+  if (!latest) return []
+  const out = []
+  for (const t of tags || []) {
+    if (t.kind !== 'oneoff') continue
+    if (!t.retireAfter || t.retireAfter === 'never') continue
+    const v = parseVersion(t.retireAfter)
+    if (!v) continue
+    if (compareVersions(v, latest) <= 0) out.push(t)
+  }
+  return out.sort((a, b) => String(a.file || a.owner).localeCompare(String(b.file || b.owner)))
+}
+
+/** List published release versions from git tag names like v1.6.10. */
+export function publishedFromTags(tagNames) {
+  const vers = []
+  for (const t of tagNames || []) {
+    const m = /^v(\d+\.\d+\.\d+)$/.exec(String(t).trim())
+    if (m) vers.push(m[1])
+  }
+  vers.sort((a, b) => compareVersions(a, b))
+  return vers
+}
+
+export function latestPublished(tagNames) {
+  const vers = publishedFromTags(tagNames)
+  return vers.length ? vers[vers.length - 1] : null
+}
+
+function fmtMs(ms) {
+  if (!Number.isFinite(ms)) return 'n/a'
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`
+  return `${(ms / 60000).toFixed(1)} min`
+}
+function fmtBytes(n) {
+  if (!Number.isFinite(n)) return 'n/a'
+  if (n < 1024) return `${n} B`
+  if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / 1048576).toFixed(2)} MB`
+}
+
 /** Markdown report from the collected data. `errors` = non-fatal network/tool failures. */
 export function renderReport(d) {
   const g = groupOutdated(d.outdated || [])
   const row = (r) => [r.name, r.current, r.latest, r.type]
+  const metrics = d.metrics
+  const warns = d.metricWarnings || []
+  const checkHealth = d.checkHealth
+  const retire = d.retirement || []
   const parts = [
     `# MAINT report ${d.date}`,
     '',
     `Generated by \`npm run maint:check\`. Nothing was changed except our own stale temp folders (see Temp prune).`,
+    '',
+    '## Build / iteration metrics',
+    metrics ? table(
+      ['metric', 'value', 'budget', 'note'],
+      [
+        ['typecheck (cold)', fmtMs(metrics.typecheck_ms), fmtMs(d.budgets?.typecheck_ms), ''],
+        ['build (electron-vite)', fmtMs(metrics.build_ms), fmtMs(d.budgets?.build_ms), 'main+preload+renderer (no per-target CLI)'],
+        ['npm test', fmtMs(metrics.test_ms), fmtMs(d.budgets?.test_ms), ''],
+        ['bundle main', fmtBytes(metrics.bundle_main_bytes), fmtBytes(d.budgets?.bundle_main_bytes), ''],
+        ['bundle preload', fmtBytes(metrics.bundle_preload_bytes), fmtBytes(d.budgets?.bundle_preload_bytes), ''],
+        ['bundle renderer', fmtBytes(metrics.bundle_renderer_bytes), fmtBytes(d.budgets?.bundle_renderer_bytes), ''],
+      ],
+    ) : '_not measured (pass --timings or run without --no-timings)_',
+    '',
+    metrics?.bundle_renderer_entries && Object.keys(metrics.bundle_renderer_entries).length
+      ? '### Renderer entries\n' + table(
+        ['entry', 'size'],
+        Object.entries(metrics.bundle_renderer_entries)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 25)
+          .map(([k, v]) => [k, fmtBytes(v)]),
+      )
+      : '',
+    '',
+    '### Metric warnings (never fail the build)',
+    warns.length
+      ? table(['metric', 'current', '4-week median', 'budget', 'reason'], warns.map((w) => [w.key, String(w.current), String(w.median ?? 'n/a'), String(w.budget ?? 'n/a'), w.reason]))
+      : '_none_',
+    '',
+    '## Check harness health',
+    checkHealth
+      ? [
+        `Window: last ${checkHealth.windowDays} days, ${checkHealth.sampleCount} samples (planning/logs/check-stats.jsonl, local only).`,
+        '',
+        '### 10 slowest checks',
+        table(['check', 'max ms', 'runs'], (checkHealth.slowest || []).map((c) => [c.check, String(c.maxMs), String(c.runs)])),
+        '',
+        '### Quarantine candidates (passed only after retry >2 times in window)',
+        (checkHealth.quarantineCandidates || []).length
+          ? table(['check', 'pass-after-retry', 'runs'], checkHealth.quarantineCandidates.map((c) => [c.check, String(c.passAfterRetry), String(c.runs)]))
+          : '_none_',
+      ].join('\n')
+      : '_no check-stats.jsonl yet_',
+    '',
+    '## Retirement candidates (oneoff, retire-after published)',
+    retire.length
+      ? table(['file', 'owner', 'retire-after'], retire.map((t) => [t.file || t.owner, t.owner, t.retireAfter])) + '\n\nManager may move these to `planning/app/checks/_retired/` (no auto-delete).'
+      : '_none_',
     '',
     '## Security (npm audit)',
     table(['package', 'severity', 'fix'], (d.audit || []).map((a) => [a.name, a.severity, a.fixAvailable])),
@@ -235,5 +501,5 @@ export function renderReport(d) {
     (d.errors || []).length ? d.errors.map((e) => `- ${e}`).join('\n') : '_none_',
     '',
   ]
-  return parts.join('\n')
+  return parts.filter((p, i) => !(p === '' && parts[i - 1] === '')).join('\n')
 }

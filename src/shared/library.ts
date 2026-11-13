@@ -12,6 +12,7 @@ import { redactedPageAddress } from './redactUrl'
 import type { MediaKind } from './types'
 import { analysisTerms, type MediaAnalysis } from './mediaIndex'
 import type { SmartCollection } from './smart'
+import type { GameMetadata } from './gameMetadata'
 
 export type DomainKind = 'library' | 'folder' | 'project'
 
@@ -334,6 +335,11 @@ export interface Asset {
    * cleared the old entry may still exist there; this entry wins and the move is finished on opening.
    */
   moving?: { from: string | null }
+  /**
+   * Optional game-audio metadata (ARCH-game-metadata-hooks). Absent unless used; stored in the
+   * domain index like other asset fields (encrypted when the domain is). See `gameMetadata.ts`.
+   */
+  game?: GameMetadata
 }
 
 export interface MachineMeta {

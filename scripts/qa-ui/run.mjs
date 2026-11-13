@@ -32,7 +32,13 @@ process.on('exit', () => {
   for (const d of createdTemps) { try { rmSync(d, { recursive: true, force: true }) } catch { /* best effort */ } }
 })
 import { parseShard } from './shard.mjs'
+import { appendCheckStat } from '../../planning/app/checks/lib/check-stats.mjs'
 export { parseShard, plannedShardCheckCount, plannedAllShardsCheckCount, PR_CHECK_TOTAL, prComboCheckCount } from './shard.mjs'
+
+/** Append one qa:ui stage/result row to planning/logs/check-stats.jsonl (local only). */
+function recordQaStat(check, ms, result, retried = false) {
+  try { appendCheckStat({ check, ms, result, retried }) } catch { /* never break the gate */ }
+}
 
 /** OS-level input tools are forbidden in harness checks (use CDP Input.* or DOM events). */
 const OS_INPUT_BANNED = [
@@ -344,10 +350,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const populatedOnly = argv.includes('--populated-only')
   const wantPopulated = argv.includes('--populated') || populatedOnly
   // Shard K>1 skips static/click-count so the four shard result sets stay disjoint and sum to the full pr count.
+  const qaStarted = Date.now()
   const head = populatedOnly || (shard && shard.index !== 1) ? [] : [...staticStages(argv), clickCountStage()]
   const main = populatedOnly ? [] : await harnessStage(argv)
   const populated = wantPopulated ? await populatedStage(argv) : []
   const results = [...head, ...main, ...populated]
+  // Flake/timing log: one row per stage result + one whole-run row (retried stays false until a driver retries).
+  const perMs = results.length ? Math.round((Date.now() - qaStarted) / results.length) : 0
+  for (const r of results) recordQaStat(`qa-ui:${r.stage}:${r.id}`, perMs, r.status, false)
+  recordQaStat('qa-ui', Date.now() - qaStarted, summarize(results).ok ? 'pass' : 'fail', false)
   const s = summarize(results)
   const focus = countFocusLog(focusLog)
   const file = `planning/reports/qa-ui-${pkg.version}.md`

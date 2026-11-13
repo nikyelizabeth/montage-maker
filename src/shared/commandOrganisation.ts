@@ -214,6 +214,9 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'window.rememberPopouts': 'rare',
   'window.reset': 'rare',
   'window.restoreDefault': 'rare',
+  'output.pictureOpen': 'primary',
+  'output.pictureStop': 'primary',
+  'output.pictureCalibrate': 'advanced',
   // Help / notifications
   'notifications.open': 'secondary',
   'help.tutorial': 'advanced',

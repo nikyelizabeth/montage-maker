@@ -8,7 +8,7 @@ This sits inside the process-level areas in `docs/MAP.md` / `scripts/module-area
 
 | Layer | Where it lives today (`src/renderer/src/...`) | What it is | May import | Must not |
 |---|---|---|---|---|
-| **shell** | `App.tsx`, `MonitorApp.tsx`, `PlayerApp.tsx`, `ViewApp.tsx`, `main.tsx`, `env.d.ts` | Composition roots for each window: wire stores, views and engines together | everything in the renderer, `src/shared` | be imported by any other layer |
+| **shell** | `App.tsx`, `MonitorApp.tsx`, `PlayerApp.tsx`, `PictureOutputApp.tsx`, `ViewApp.tsx`, `main.tsx`, `env.d.ts` | Composition roots for each window: wire stores, views and engines together | everything in the renderer, `src/shared` | be imported by any other layer |
 | **view** (features/&lt;area&gt;/view) | `components/**` (`components/music/**` = Music Studio views), `help/**` | Screens, panels, dialogs: props in, events out | ui, model, engine, `src/shared` | call IPC (`window.api`) directly; hold persistent app state that another screen needs |
 | **model** (features/&lt;area&gt;/model) | `store/**`, `navigation/**`, `selection.ts`, `inspectorBus.ts`, `scrollMemory.ts`, `useShortcuts.ts`, `appearance.ts`, `util.ts` | State, reducers, view-models, hooks, command wiring. The renderer side of services: this is where `window.api` calls belong | ui logic modules (`.ts` only), engine, `src/shared` | contain JSX; import view or shell; import `.tsx` modules |
 | **engine** | `preview/**`, `text/**`, `hover/**`, `thumbQueue.ts` | Renderer-side media engines (preview compositor, text layout worker, hover preview, thumbnail queue) | model, ui logic, `src/shared` | import view or shell; import `.tsx` modules |

@@ -10,6 +10,7 @@
 import { MidiSyncPump } from './midiSyncPump'
 import { MtcLeaderPump, TimecodeSyncPump, type MtcLeaderStatus, type TimecodeSyncStatus, type TimecodeSyncStep, type TransportSnapshot } from './timecodeSyncPump'
 import { loadTimecodeSyncSettings, timecodeSyncActive, validateTimecodeSyncSettings, DEFAULT_TIMECODE_SYNC_SETTINGS, type TimecodeSyncSettings } from '../shared/timecodeSyncSettings'
+import type { ChaseTransportView } from '../shared/pictureOutputChase'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -41,6 +42,11 @@ export interface TimecodeSyncHandle {
   stop(): Promise<void>
   /** Test/diagnostics hook: the current pumps (null while no service). */
   pumps(): Pumps | null
+  /**
+   * Chase view for picture output (consumer only). Null when sync is off, unlocked, or Follow source is Off
+   * (leader-only: picture stays on local audio-master transport).
+   */
+  chaseView(): ChaseTransportView | null
 }
 
 export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDeps): TimecodeSyncHandle {
@@ -57,6 +63,8 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   let stopping: Promise<void> | null = null
   /** Diagnostics loopback self-test; ends whenever sync stops (inactive, lock, quit). */
   let loopback = false
+  /** Last chase step applied to the transport owner (picture output reads this; never a second policy). */
+  let lastChase: ChaseTransportView | null = null
 
   const makePumps = (s: TimecodeSyncService) => {
     // The audio service answers with an AudioReply envelope ({type:'reply', ok, result}); the pumps parse the result.
@@ -65,7 +73,20 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
       if (r && typeof r === 'object' && (r as { type?: unknown }).type === 'reply') return (r as { ok?: boolean }).ok === true ? (r as { result?: unknown }).result : null
       return r
     }
-    const timecode = new TimecodeSyncPump({ request, config: () => settings, transport: () => deps.transport(), loopback: () => loopback, apply: step => { try { deps.apply({ ...step, sampleRate: deps.transport()?.sampleRate ?? 0 }) } catch { /* a failing window never blocks the pump */ } } })
+    const timecode = new TimecodeSyncPump({
+      request,
+      config: () => settings,
+      transport: () => deps.transport(),
+      loopback: () => loopback,
+      apply: (step) => {
+        lastChase = step.state === 'idle' ? null : { state: step.state, targetSec: step.targetSec }
+        try {
+          deps.apply({ ...step, sampleRate: deps.transport()?.sampleRate ?? 0 })
+        } catch {
+          /* a failing window never blocks the pump */
+        }
+      }
+    })
     const midi = new MidiSyncPump({
       request,
       config: () => ({ mode: settings.source === 'mtc' && settings.mtcInputId ? 'follower' : 'off', inputId: settings.mtcInputId, mtc: true, clock: false }),
@@ -83,6 +104,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   /** Reader + leader off and the MIDI sync queue stopped (inactive, lock, sign-out, quit). */
   const halt = (): Promise<void> => {
     loopback = false
+    lastChase = null
     if (!running || !pumps) { running = false; return stopping ?? Promise.resolve() }
     running = false
     const p = pumps
@@ -142,5 +164,9 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   return {
     stop: async () => { clearInterval(timer); await halt() },
     pumps: () => pumps,
+    chaseView: () => {
+      if (!available() || !running || settings.source === 'off') return null
+      return lastChase
+    }
   }
 }

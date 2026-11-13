@@ -135,6 +135,7 @@ import { UpdatesDialog } from './components/UpdatesDialog'
 import { UpdateNotice } from './components/UpdateNotice'
 import { InstallUpdateFlow, type ProjectInfo, type SaveOutcome } from './components/InstallUpdateFlow'
 import { PreferencesDialog } from './components/PreferencesDialog'
+import { PictureOutputDialog } from './components/PictureOutputDialog'
 import { backupPolicyFor } from '../../shared/backupPolicy'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel, type HelpTab } from './help/TutorialPanel'
@@ -340,6 +341,7 @@ export default function App(): React.JSX.Element {
   const [showPlugins, setShowPlugins] = useState(false)
   const [showPerformance, setShowPerformance] = useState(false) // DAW-E6c
   const [showRenderMix, setShowRenderMix] = useState(false)
+  const [showPictureOutput, setShowPictureOutput] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
   const [sendTimeline, setSendTimeline] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -2216,6 +2218,16 @@ export default function App(): React.JSX.Element {
     'window.popOutMusicMixer': { run: () => void window.api.workspace.popOut('musicMixer'), checked: () => detached.includes('musicMixer') },
     'window.popOutPianoRoll': { run: () => void window.api.workspace.popOut('pianoRoll'), checked: () => detached.includes('pianoRoll') },
     'window.popOutArrangement': { run: () => void window.api.workspace.popOut('arrangement'), checked: () => detached.includes('arrangement') },
+    'output.pictureOpen': { run: () => setShowPictureOutput(true) },
+    'output.pictureStop': { run: () => void window.api.pictureOutput.stop() },
+    'output.pictureCalibrate': {
+      run: () => {
+        void window.api.pictureOutput.calibrate().then((r) => {
+          if (!r.ok) setNotice(r.reason === 'not-open' ? 'Open picture output first, then calibrate.' : 'Could not start calibration.')
+          else setNotice('Calibration flash scheduled (white frame + beep).')
+        })
+      }
+    },
     'window.rememberPopouts': {
       run: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false })),
       label: () => (settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on')
@@ -2893,6 +2905,26 @@ export default function App(): React.JSX.Element {
             exportView={readySettings.exportView}
             onExportView={(exportView) => patchSettings({ exportView })}
             quick={readySettings.ui.mode === 'quick'}
+          />
+        )}
+        {showPictureOutput && (
+          <PictureOutputDialog
+            onClose={() => setShowPictureOutput(false)}
+            loadDisplays={() => window.api.pictureOutput.displays()}
+            openOutput={(opts) => window.api.pictureOutput.open(opts)}
+            loadPrefs={() => window.api.pictureOutput.prefs()}
+            savePrefs={(p) => window.api.pictureOutput.setPrefs(p)}
+            applyLastMeasurement={(id) => window.api.pictureOutput.applyLastMeasurement(id)}
+            projectContext={() => {
+              const r = readMusic(project.music)
+              if (r.status !== 'ok') return { markers: [], tempo: null, sampleRate: 48000 }
+              const s = r.section
+              return {
+                markers: (s.markers ?? []).map((m) => ({ id: m.id, sample: m.sample, name: m.name })),
+                tempo: { sampleRate: s.sampleRate, tempo: s.tempoMap, sig: s.timeSigMap },
+                sampleRate: s.sampleRate
+              }
+            }}
           />
         )}
         {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}

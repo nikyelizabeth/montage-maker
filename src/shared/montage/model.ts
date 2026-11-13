@@ -99,6 +99,8 @@ export interface ClipInstance {
   muteAudio?: boolean
   /** Other shots / takes / cues stacked on this clip (see `alternates.ts`); the clip itself holds the active one. Older builds ignore them. */
   alts?: import('./alternates').ClipAlternate[]
+  /** Optional game-audio metadata (see `../gameMetadata.ts`). Absent unless used; older builds ignore it. */
+  game?: import('../gameMetadata').GameMetadata
 }
 
 /**
@@ -126,6 +128,8 @@ export interface MusicClip {
   link?: AudioLink
   /** Other takes / cues stacked on this piece (see `alternates.ts`); the piece itself holds the active one. Older builds ignore them. */
   alts?: import('./alternates').ClipAlternate[]
+  /** Optional game-audio metadata (see `../gameMetadata.ts`). Absent unless used; older builds ignore it. */
+  game?: import('../gameMetadata').GameMetadata
 }
 
 /** UX-cross-app-handoff: a soundtrack piece linked to a track in the project's music section. The original audio is always kept. */

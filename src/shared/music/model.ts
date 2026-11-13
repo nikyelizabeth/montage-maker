@@ -27,6 +27,7 @@ import { sourcesOf, validateSources, type MusicSource } from './sources'
 import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretch'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
+import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 
 export type { MusicSource }
 
@@ -71,6 +72,8 @@ export interface MusicClip {
   fadeOut: number
   /** MX-3: gain envelope points (see clipEnvelope.ts); absent = none. Read it with `readEnvelope`, never trust it raw. */
   gainEnv?: Array<{ at: number; db: number }>
+  /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used; unknown keys inside are kept. */
+  game?: GameMetadata
   [unknown: string]: unknown
 }
 /** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
@@ -219,6 +222,10 @@ function validateClip(c: unknown, where: string): void {
   if (!isSample(x.fadeIn) || !isSample(x.fadeOut) || (x.fadeIn as number) + (x.fadeOut as number) > (x.length as number)) bad(`clip ${String(x.id)}: fades out of range`)
   if (x.stretch !== undefined) {
     const p = clipStretchProblem(x.stretch)
+    if (p) bad(`clip ${String(x.id)}: ${p}`)
+  }
+  if (x.game !== undefined) {
+    const p = gameMetadataProblem(x.game)
     if (p) bad(`clip ${String(x.id)}: ${p}`)
   }
 }

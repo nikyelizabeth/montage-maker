@@ -217,7 +217,11 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('window.popOutMusicMixer'),
       c('window.popOutPianoRoll'),
-      c('window.popOutArrangement')
+      c('window.popOutArrangement'),
+      SEP,
+      c('output.pictureOpen'),
+      c('output.pictureStop'),
+      c('output.pictureCalibrate')
     ]
   },
   {

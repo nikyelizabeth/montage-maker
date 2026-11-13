@@ -4,4 +4,11 @@ export const app = {
   isPackaged: false,
   getVersion: () => '0.0.0-test'
 }
-export default { app }
+// Main modules import shell; stub keeps those imports loadable without opening real OS paths.
+export const shell = {
+  openPath: async () => '',
+  showItemInFolder: () => undefined,
+  openExternal: async () => undefined,
+  trashItem: async () => undefined
+}
+export default { app, shell }

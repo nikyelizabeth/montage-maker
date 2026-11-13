@@ -45,6 +45,7 @@ import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { cancelLoudness, playerLoudness, enqueueInPlayerWindow,initPlayerWindow, openPlayerWindow, resetPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
+import { initPictureOutputWindow, stopPictureOutput } from './pictureOutputWindow'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
@@ -169,6 +170,7 @@ import { registerInterchangeIpc } from './interchange/ipc'
 import { checkShellPath } from './shellOpen'
 import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
 import { registerTimecodeSyncIpc } from './timecodeSyncIpc'
+import type { ChaseTransportView } from '../shared/pictureOutputChase'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -657,6 +659,8 @@ const lockedFiles = new Set<string>()
 // DAW-E5a: plugin editor placement identity. Project files main itself opened or saved this session, with the protection main
 // saw for them (never taken from the window); the placement id is a hash of the path (no name or path in plugineditors.json).
 let pluginEditors: EditorController | null = null
+/** Set in registerIpc after timecode sync; picture output consumes chase (3587c) without a second policy. */
+let pictureChaseView: (() => ChaseTransportView | null) | null = null
 const editorProjectFiles = new Map<string, boolean>()
 let editorProject: { id: string; protectedProject: boolean | null } | null = null
 function noteEditorProject(file: string, protectedProject: boolean): void {
@@ -2333,6 +2337,8 @@ function registerIpc(): void {
     transport: transportSnapshot,
     apply: (step) => broadcast('timecodeSync:step', step) // editor only (windows.ts): the window that owns the transport
   })
+  // Picture output (Phase 3) reads the same chase snapshot the transport follow uses — no second policy.
+  pictureChaseView = () => timecodeSync.chaseView()
   app.on('before-quit', () => { void timecodeSync.stop() })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
@@ -3741,6 +3747,16 @@ app.whenReady().then(async () => {
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(ev as 'display-added', () => pluginEditors?.displaysChanged())
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   initPlayerWindow({ editor: () => win ?? null, isLocked, persist: () => !isGuestRole() && !inDecoy() })
+  // Picture output: Music / Music Video only (needs audio-master clock; never starts audio for video-only).
+  initPictureOutputWindow({
+    editor: () => win ?? null,
+    isLocked,
+    transportAllowed: () => FLAGS.musicStudio === true,
+    chaseView: () => pictureChaseView?.() ?? null
+  })
+  onViewsClosed(() => {
+    stopPictureOutput()
+  })
   // Started by the picker: its placement normally arrived long ago (the pipe opens first thing); never wait more than a moment for it.
   if (handoffArrived) await Promise.race([handoffArrived, new Promise((r) => setTimeout(r, HANDOFF_PLACEMENT_WAIT_MS))])
   createWindow()

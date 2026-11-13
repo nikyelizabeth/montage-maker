@@ -7,7 +7,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isOwnTempName, planTempPrune, parseOutdated, parseAudit, groupOutdated, latestTag, parseJuceVersion, pinnedLibs, pinStatus, compareVersions, bestUpdate, taskFileText, slug, renderReport } from './lib.mjs'
+import { isOwnTempName, planTempPrune, parseOutdated, parseAudit, groupOutdated, latestTag, parseJuceVersion, pinnedLibs, pinStatus, compareVersions, bestUpdate, taskFileText, slug, renderReport, parseCheckTag, parseCheckStatsLines, summarizeCheckStats, retirementCandidates, latestPublished } from './lib.mjs'
+import { collectIterationMetrics, appendMetricsHistory, loadMetricsHistory, metricWarnings, METRICS_HISTORY_PATH } from './metrics.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? true] : [a, true] }))
@@ -162,10 +163,68 @@ async function main() {
   const prune = args['no-prune'] ? null : pruneTemp(Boolean(args['prune-dry']))
   if (prune) console.log(`Temp prune: ${prune.dry ? 'would remove' : 'removed'} ${prune.removed} folder(s), ${(prune.bytes / 1048576).toFixed(1)} MB; kept ${prune.kept}`)
 
+  // Build/iteration metrics: default on (weekly); --no-timings reuses last history sample only. Never fails the run.
+  let metrics = null
+  let budgets = null
+  let metricWarns = []
+  try {
+    const hist = loadMetricsHistory(METRICS_HISTORY_PATH)
+    budgets = hist.budgets
+    if (!args['no-timings']) {
+      console.log('Collecting cold typecheck / build / test timings (use --no-timings to skip)...')
+      const sample = collectIterationMetrics({
+        skipTest: Boolean(args['no-test']),
+        skipBuild: Boolean(args['no-build']),
+        skipTypecheck: Boolean(args['no-typecheck']),
+      })
+      const saved = appendMetricsHistory(sample, METRICS_HISTORY_PATH)
+      metrics = sample
+      budgets = saved.budgets
+      metricWarns = metricWarnings(saved.history, budgets)
+      for (const r of sample.runs || []) {
+        if (!r.ok) errors.push(`timings ${r.label}: ${r.error || `exit ${r.status}`}`)
+      }
+    } else if (hist.history.length) {
+      metrics = hist.history[hist.history.length - 1]
+      metricWarns = metricWarnings(hist.history, budgets)
+    }
+  } catch (e) {
+    errors.push(`timings: ${e.message}`)
+  }
+
+  // Check-stats (local JSONL) + retirement candidates from tagged checks.
+  let checkHealth = null
+  try {
+    const statsPath = path.join(root, 'planning', 'logs', 'check-stats.jsonl')
+    if (fs.existsSync(statsPath)) {
+      checkHealth = summarizeCheckStats(parseCheckStatsLines(fs.readFileSync(statsPath, 'utf8')))
+    }
+  } catch (e) { errors.push(`check-stats: ${e.message}`) }
+
+  let retirement = []
+  try {
+    const tagsOut = spawnSync('git', ['tag', '-l', 'v1.*'], { cwd: root, encoding: 'utf8', shell: true })
+    const latest = latestPublished((tagsOut.stdout || '').split(/\r?\n/)) || null
+    const checksDir = path.join(root, 'planning', 'app', 'checks')
+    const tagged = []
+    if (fs.existsSync(checksDir) && latest) {
+      for (const name of fs.readdirSync(checksDir)) {
+        if (!name.endsWith('.mjs')) continue
+        const text = fs.readFileSync(path.join(checksDir, name), 'utf8')
+        const tag = parseCheckTag(text)
+        if (tag) tagged.push({ ...tag, file: name })
+      }
+      retirement = retirementCandidates(tagged, latest)
+    }
+  } catch (e) { errors.push(`retirement: ${e.message}`) }
+
   const dir = path.resolve(args.out || path.join(root, 'planning', 'reports'))
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `MAINT-${date}.md`)
-  fs.writeFileSync(file, renderReport({ date, outdated, audit, electron, pins, tasks, errors, prune }))
+  fs.writeFileSync(file, renderReport({
+    date, outdated, audit, electron, pins, tasks, errors, prune,
+    metrics, budgets, metricWarnings: metricWarns, checkHealth, retirement,
+  }))
   console.log(`Wrote ${file} (${outdated.length} outdated, ${audit.length} advisories, ${tasks.length} task files, ${errors.length} errors)`)
 }
 

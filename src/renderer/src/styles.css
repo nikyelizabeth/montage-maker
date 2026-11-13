@@ -804,6 +804,17 @@ h3:first-child {
 .mixer-inputs .mu-toggles { flex-wrap: wrap; align-items: center; min-width: 0; }
 .mixer-inputs .mu-toggles > p, .mixer-inputs .mu-toggles > output { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; word-break: normal; }
 .mixer-inputs > p { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+/* R12b multi-input / band setup dialog (Labs labs.inputPresets) */
+.multi-input-presets { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin: var(--space-3) 0; }
+.multi-input-presets .ui-textfield { flex: 1 1 160px; min-width: 0; }
+.multi-input-grid { display: flex; flex-direction: column; gap: 2px; max-height: min(50vh, 420px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2); }
+.multi-input-head, .multi-input-row { display: grid; grid-template-columns: 4rem minmax(6rem, 1.4fr) 7rem 5.5rem 8rem 2.5rem minmax(4rem, 1fr); gap: var(--space-2); align-items: center; }
+.multi-input-head { font-size: var(--font-xs); color: var(--muted); position: sticky; top: 0; background: var(--surface); z-index: 1; padding-bottom: var(--space-1); }
+.multi-input-ch { font-variant-numeric: tabular-nums; }
+.multi-input-row .ui-textfield { margin: 0; min-width: 0; }
+.multi-input-row .ui-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+.multi-input-row .ui-input { min-width: 0; width: 100%; }
+.multi-input-row .ui-hint { display: none; }
 /* MX-2i: monitoring (speakers, cue mixes, talkback) column in the mixer Tools area */
 .mixer-monitor { flex: 0 1 520px; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); align-self: flex-start; box-sizing: border-box; }
 .mixer-monitor > .mx-name, .mixer-monitor > output, .mixer-monitor > .monitor-feedback { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }

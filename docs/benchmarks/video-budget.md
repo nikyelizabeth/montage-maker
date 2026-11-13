@@ -27,9 +27,9 @@ Results go to `planning/reports/video-budget-<hwdec|swdec>[-quick][-<only>].json
 | 1080p H.264 | 0 | 11.2 / 15.6 / 16.4 | 7.7 | cached (2 ms) | 1.88x |
 | 1080p HEVC | 0 | 11.1 / 15.7 / 16.5 | 10 | cached (4 ms) | 4.93x |
 | 1080p AV1 | 0 | 13.5 / 17.7 / 19.6 | 7.9 | 0.5 s | 3.96x |
-| 4K H.264 | 0 | 11.1 / 15.8 / 17.6 | 8.2 | cached (2 ms) | 0.56x |
-| 4K HEVC | 0 | 15.4 / 35.6 / 41.9 | 8.2 | cached (1 ms) | 0.52x |
-| 4K AV1 | 0 | 11.2 / 15.6 / 19.4 | 5.5 | **10.6 s (1.06x realtime)** | **0.36x** |
+| 4K H.264 | 0 | 13.3 / 19.5 / 19.9 | 12.8 | cached (4 ms) | **2.17x** (was 0.56x; PERF-4k-export-speed) |
+| 4K HEVC | 0 | 14.6 / 18.9 / 19.9 | 8.8 | cached (1 ms) | **2.18x** (was 0.52x; PERF-4k-export-speed) |
+| 4K AV1 | 0 | 11.4 / 15.9 / 19 | 12.6 | **12.8 s** | **0.54x** (was 0.36x; SVT-AV1 bound, WARN ok) |
 
 1080p clips additionally exported to all three formats: H.264 1.88x, HEVC 4.4-4.9x, AV1 3.6-4.4x (an AV1 source to H.264 was 1.3x). The first export in a fresh app includes warm-up.
 
@@ -56,7 +56,7 @@ Hardware decode off (`--disable-accelerated-video-decode`): 1080p H.264 scrub p9
 | Shuttle worst gap | < 33 ms | 10 | ok |
 | Proxy ready for a 10 s source | < 5 s (0.5x realtime) | 10.6 s (4K AV1) | **WARN** |
 | Export, 1080p | >= 1.5x realtime | 1.32 (AV1 source to H.264) | **WARN** |
-| Export, 4K | >= 1.0x realtime | 0.36 (AV1), 0.52 (HEVC), 0.56 (H.264) | **WARN** |
+| Export, 4K | >= 1.0x realtime | H.264 2.17x / HEVC 2.18x ok; AV1 0.54x (SVT-AV1) | **WARN** (AV1 only; manager: may stay WARN) |
 | Open IPC, 2 h / 720 scenes | < 3 s | 61 ms | ok |
 | Memory (all electron.exe) | < 1200 MiB | 841 | ok |
 

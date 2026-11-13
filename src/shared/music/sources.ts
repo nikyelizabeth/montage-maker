@@ -5,6 +5,7 @@
  * `mmlib:` Library reference for protected items) plus what was probed; never audio data. Pure: no I/O.
  */
 import { isFiniteNum, isInt, isMusicId, isObj } from './check'
+import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 
 export const SOURCE_CAPS = { sources: 4096, refLength: 2048, nameLength: 200, channels: 8, maxSeconds: 24 * 3600 } as const
 
@@ -21,6 +22,8 @@ export interface MusicSource {
   sampleRate: number
   /** Lowercase hex SHA-256 of the file's bytes, when known. */
   contentHash?: string
+  /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used. */
+  game?: GameMetadata
   [unknown: string]: unknown
 }
 
@@ -44,6 +47,10 @@ export function validateSources(raw: unknown): MusicSource[] {
     if (!isInt(s.channels) || s.channels < 1 || s.channels > SOURCE_CAPS.channels) fail(`${where}: channel count out of range`)
     if (!isInt(s.sampleRate) || s.sampleRate < 8000 || s.sampleRate > 384000) fail(`${where}: sample rate out of range`)
     if (s.contentHash !== undefined && (typeof s.contentHash !== 'string' || !/^[0-9a-f]{64}$/.test(s.contentHash))) fail(`${where}: content hash is invalid`)
+    if (s.game !== undefined) {
+      const p = gameMetadataProblem(s.game)
+      if (p) fail(`${where}: ${p}`)
+    }
   }
   return raw as MusicSource[]
 }

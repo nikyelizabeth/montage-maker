@@ -21,6 +21,7 @@ import type { WorkspaceMode } from './workspaceMode'
 import type { InspectorPrefs } from './inspector'
 import type { KeymapState } from './keymap'
 import { J2K_EXTS } from './jpeg2000'
+import type { GameAudioProject, GameMetadata } from './gameMetadata'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -259,6 +260,8 @@ export interface MediaItem {
   assetId?: string
   /** HDR transfer of a video, filled by scanning; only for the badge and notes (planning reads the file's colour at export). */
   hdr?: 'pq' | 'hlg'
+  /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used. */
+  game?: GameMetadata
 }
 
 export interface AudioTrack {
@@ -281,6 +284,8 @@ export interface AudioTrack {
   eq?: Eq | null
   /** Narration is listed apart in the mixer; it plays on the music track like any other. */
   role?: 'narration'
+  /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used. */
+  game?: GameMetadata
 }
 
 export interface RenderSettings {
@@ -752,6 +757,11 @@ export interface Project {
   fonts?: ImportedFont[]
   /** Free-text planning/production notes (`shared/montage/notes.ts`). Absent when empty; never exported into the video. */
   notes?: string
+  /**
+   * Optional game-audio project block (export-profile selection + defaults). Absent unless used;
+   * see `gameMetadata.ts`. Older builds ignore it; this build stamps `requires: game-metadata` when present.
+   */
+  gameAudio?: GameAudioProject
 }
 
 /** Text blocks for the export's hidden text window to draw into PNGs. */

@@ -307,9 +307,9 @@ export function closeOtherWindows(): void {
   for (const w of registry.others()) if (!w.isDestroyed()) w.destroy()
 }
 
-/** Destroys every workspace and monitor window now, without waiting for them (lock: before keys drop). */
+/** Destroys every workspace, monitor, player and picture-output window now, without waiting (lock: before keys drop). */
 export function closeViews(): void {
-  for (const role of ['workspace', 'monitor', 'player'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
+  for (const role of ['workspace', 'monitor', 'player', 'pictureOutput'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
   for (const fn of viewsClosedHooks) fn()
 }
 

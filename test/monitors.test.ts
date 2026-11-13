@@ -149,5 +149,5 @@ test('wiring: monitors close on project load, lock (closeViews) and editor close
   const idx = readSource('src/main/index.ts')
   assert.match(idx, /closeMonitors\(\)/)
   const guard = readSource('src/main/ipcGuard.ts')
-  assert.match(guard, /for \(const role of \['workspace', 'monitor', 'player'\] as const\)/)
+  assert.match(guard, /for \(const role of \['workspace', 'monitor', 'player', 'pictureOutput'\] as const\)/)
 })

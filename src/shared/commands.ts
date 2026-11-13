@@ -221,6 +221,9 @@ export const COMMANDS: readonly CommandDef[] = [
   def('window.popOutMusicMixer', 'Music mixer in its own window', 'Window', 'workspace.popOut(musicMixer)', 'Show the Music Studio mixer in a window of its own (for a second monitor); edits there are part of the same undo history', { needs: ['unlocked', 'studio:music+combined'] }),
   def('window.popOutPianoRoll', 'Piano roll in its own window', 'Window', 'workspace.popOut(pianoRoll)', 'Show the Music Studio piano roll in a window of its own (for a second monitor); note edits there are part of the same undo history', { needs: ['unlocked', 'studio:music+combined'] }),
   def('window.popOutArrangement', 'Arrangement in its own window', 'Window', 'workspace.popOut(arrangement)', 'Show the Music Studio arrangement in a window of its own (for a second monitor); clip edits there are part of the same undo history', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('output.pictureOpen', 'Output picture…', 'Window', 'App.setShowPictureOutput', 'Open a full-screen picture output window on a chosen display, locked to the music transport clock', { needs: ['unlocked', 'studio:music+combined', 'music-studio'] }),
+  def('output.pictureStop', 'Stop picture output', 'Window', 'window.api.pictureOutput.stop', 'Close the full-screen picture output window', { needs: ['unlocked', 'music-studio'] }),
+  def('output.pictureCalibrate', 'Calibrate picture output', 'Window', 'window.api.pictureOutput.calibrate', 'Flash a white frame and beep one second ahead so you can measure display latency', { needs: ['unlocked', 'music-studio'] }),
   def('window.rememberPopouts', 'Remember pop-outs', 'Window', 'App.setUi(rememberPopouts)', 'Bring pop-out windows back at the next start', { needs: ['unlocked'] }),
   // Tools (App.tsx settingsItems)
   def('perf.open', 'Performance…', 'Tools', 'App.setShowPerf', 'Hardware, encoders and how much of the computer jobs may use', { needs: ['unlocked'] }),

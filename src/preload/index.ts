@@ -23,6 +23,9 @@ import type { UiIntent, UiMessage } from '../shared/uiSync'
 import type { BrowserSnapshot } from '../shared/browser'
 import type { BrowserMenuEvent } from '../shared/browserMenu'
 import type { MonitorMessage, MonitorRef } from '../shared/monitors'
+import type { PictureDisplayChoice, PictureOutputClock, PictureOutputOpenResult, PictureOutputState } from '../shared/pictureOutput'
+import type { OverlayBurnIn, PictureOutputPrefs } from '../shared/pictureOutputOverlays'
+import type { Fps } from '../shared/music/timebase'
 import type {
   AppSettings,
   AudioTrack,
@@ -700,6 +703,36 @@ const api = {
     /** Editor to every monitor. */
     publish: (m: MonitorMessage): void => ipcRenderer.send('monitor:publish', m),
     onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
+  },
+
+  /** Full-screen picture output (Phase 1a). Open/stop/displays/prefs are editor-only; the sink window only takes config + clock. */
+  pictureOutput: {
+    displays: (): Promise<PictureDisplayChoice[]> => ipcRenderer.invoke('pictureOutput:displays'),
+    open: (opts: {
+      displayId: number
+      offsetSamples?: number
+      fps?: string | Fps
+      dropFrame?: boolean
+      overlays?: PictureOutputPrefs['overlays']
+      markers?: { id: string; sample: number; name?: string }[]
+      tempo?: { sampleRate: number; tempo: unknown[]; sig: unknown[] } | null
+    }): Promise<PictureOutputOpenResult> => ipcRenderer.invoke('pictureOutput:open', opts),
+    stop: (): Promise<boolean> => ipcRenderer.invoke('pictureOutput:stop'),
+    state: (): Promise<PictureOutputState> => ipcRenderer.invoke('pictureOutput:state'),
+    take: (): Promise<PictureOutputState | null> => ipcRenderer.invoke('pictureOutput:take'),
+    prefs: (): Promise<PictureOutputPrefs | null> => ipcRenderer.invoke('pictureOutput:prefs'),
+    setPrefs: (p: PictureOutputPrefs): Promise<PictureOutputPrefs | null> => ipcRenderer.invoke('pictureOutput:setPrefs', p),
+    applyLastMeasurement: (displayId: number | string): Promise<PictureOutputPrefs | null> =>
+      ipcRenderer.invoke('pictureOutput:applyLastMeasurement', displayId),
+    recordMeasurement: (displayId: number | string, ms: number): Promise<PictureOutputPrefs | null> =>
+      ipcRenderer.invoke('pictureOutput:recordMeasurement', displayId, ms),
+    calibrate: (opts?: { repeatSec?: number }): Promise<{ ok: boolean; flashSample?: number; reason?: string }> =>
+      ipcRenderer.invoke('pictureOutput:calibrate', opts ?? {}),
+    onState: (cb: (s: PictureOutputState) => void): (() => void) => listen('pictureOutput:state', cb),
+    onDisplayGone: (cb: (m: { displayId: number }) => void): (() => void) => listen('pictureOutput:displayGone', cb),
+    onConfig: (cb: (s: PictureOutputState) => void): (() => void) => listen('pictureOutput:config', cb),
+    onClock: (cb: (c: PictureOutputClock & { frameIndex: number; overlay?: OverlayBurnIn }) => void): (() => void) =>
+      listen('pictureOutput:clock', cb)
   },
 
   /**

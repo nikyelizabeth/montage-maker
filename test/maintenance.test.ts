@@ -79,8 +79,23 @@ test('parseJuceVersion + pinnedLibs + pinStatus', () => {
 })
 
 test('renderReport and taskFileText produce the expected sections and headers', () => {
-  const md = m.renderReport({ date: '2026-11-12', outdated: m.parseOutdated({ a: { current: '1.0.0', latest: '1.0.1' }, b: { current: '1.0.0', latest: '2.0.0' } }), audit: [], pins: [{ id: 'juce', version: '9.0.5', latest: null, status: 'unknown' }], tasks: [], errors: ['x: timeout'] })
+  const md = m.renderReport({
+    date: '2026-11-12',
+    outdated: m.parseOutdated({ a: { current: '1.0.0', latest: '1.0.1' }, b: { current: '1.0.0', latest: '2.0.0' } }),
+    audit: [],
+    pins: [{ id: 'juce', version: '9.0.5', latest: null, status: 'unknown' }],
+    tasks: [],
+    errors: ['x: timeout'],
+    metrics: { typecheck_ms: 1000, build_ms: 2000, test_ms: 3000, bundle_main_bytes: 100, bundle_preload_bytes: 50, bundle_renderer_bytes: 200 },
+    budgets: { typecheck_ms: 1300, build_ms: 2600, test_ms: 3900, bundle_main_bytes: 130, bundle_preload_bytes: 65, bundle_renderer_bytes: 260 },
+    metricWarnings: [],
+    checkHealth: { windowDays: 7, sampleCount: 2, slowest: [{ check: 'qa-ui', maxMs: 90000, runs: 1 }], quarantineCandidates: [] },
+    retirement: [{ file: '162-qa-run.mjs', owner: '162-qa-run', retireAfter: '1.6.2' }],
+  })
   assert.match(md, /# MAINT report 2026-11-12/)
+  assert.match(md, /## Build \/ iteration metrics/)
+  assert.match(md, /## Check harness health/)
+  assert.match(md, /## Retirement candidates/)
   assert.match(md, /## Patch updates[\s\S]*\| a \| 1\.0\.0 \| 1\.0\.1/)
   assert.match(md, /## Major updates[\s\S]*\| b \| 1\.0\.0 \| 2\.0\.0/)
   assert.match(md, /- x: timeout/)
@@ -88,6 +103,37 @@ test('renderReport and taskFileText produce the expected sections and headers', 
   assert.match(t, /^# Task\n\nStatus: queued/)
   assert.match(t, /Lane: A/)
   assert.match(t, /Release: next/)
+})
+
+test('median, growth, budgets, bundle summarise, check-stats, retirement', () => {
+  assert.equal(m.median([1, 3, 2]), 2)
+  assert.equal(m.median([1, 2, 3, 4]), 2.5)
+  assert.equal(m.growthPct(130, 100), 30)
+  const budgets = m.mergeBudgets(null, { typecheck_ms: 1000, build_ms: 2000, test_ms: 3000, bundle_main_bytes: 10, bundle_preload_bytes: 20, bundle_renderer_bytes: 30 })
+  assert.equal(budgets.typecheck_ms, 1300)
+  const bundles = m.summariseBundleSizes({
+    'main/index.js': 1000,
+    'preload/index.js': 200,
+    'renderer/index.html': 50,
+    'renderer/assets/index-AbCdEf.js': 5000,
+    'renderer/assets/ui-XyZ123.css': 100,
+  })
+  assert.equal(bundles.main, 1000)
+  assert.equal(bundles.preload, 200)
+  assert.equal(bundles.renderer, 5150)
+  assert.equal(bundles.rendererEntries['index.js'], 5000)
+  const rows = m.parseCheckStatsLines('{"ts":"2026-11-13T00:00:00.000Z","check":"a","ms":100,"result":"fail","retried":false}\n{"ts":"2026-11-13T00:01:00.000Z","check":"a","ms":120,"result":"pass","retried":true}\n{"ts":"2026-11-13T00:02:00.000Z","check":"a","ms":110,"result":"pass","retried":true}\n{"ts":"2026-11-13T00:03:00.000Z","check":"a","ms":105,"result":"pass","retried":true}\n{"ts":"2026-11-13T00:04:00.000Z","check":"b","ms":9000,"result":"pass","retried":false}\n')
+  const sum = m.summarizeCheckStats(rows, { now: Date.parse('2026-11-13T12:00:00.000Z'), days: 7 })
+  assert.equal(sum.slowest[0].check, 'b')
+  assert.equal(sum.quarantineCandidates[0].check, 'a')
+  assert.equal(sum.quarantineCandidates[0].passAfterRetry, 3)
+  assert.deepEqual(m.latestPublished(['v1.6.9', 'v1.6.10', 'other']), '1.6.10')
+  const retire = m.retirementCandidates([
+    { kind: 'oneoff', owner: 'old', retireAfter: '1.6.2', file: 'old.mjs' },
+    { kind: 'oneoff', owner: 'future', retireAfter: '1.9.0', file: 'future.mjs' },
+    { kind: 'regression', owner: 'keep', retireAfter: 'never', file: 'keep.mjs' },
+  ], '1.6.10')
+  assert.deepEqual(retire.map((r: { file: string }) => r.file), ['old.mjs'])
 })
 
 test('temp prune: only our exact prefixes, older than 48 h, never a live owner', () => {

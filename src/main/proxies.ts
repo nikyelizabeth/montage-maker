@@ -4,8 +4,10 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
+import type { HardwareInfo } from '../shared/perf'
 import { encryptFile } from './chunked'
 import { alphaDecoder, probeMedia, runFfmpeg, runFfmpegBuffer } from './ffmpeg'
+import { getHardware } from './hardware'
 import { COLOR_VERSION, needsConversion, previewKeySuffix, toSdr, type ColorInfo } from './hdr'
 import { openImage } from './images'
 import { getMeta } from './metaCache'
@@ -228,6 +230,43 @@ function proxyScale(gif: boolean): string {
   return `scale=w=if(gt(ih\\,iw)\\,${side('iw')}\\,-2):h=if(gt(ih\\,iw)\\,-2\\,${side('ih')}):flags=${gif ? 'bicubic' : 'bilinear'}`
 }
 
+/**
+ * Hardware decode for video proxies when detection already verified one. Frames stay in system
+ * memory (no hwaccel_output_format) so the existing software scale/CRF/GOP path is unchanged.
+ * CUDA first (4K AV1 software decode is the budget miss), then D3D11VA.
+ */
+export function videoProxyHwAccelArgs(hw: Pick<HardwareInfo, 'tests'> | null | undefined): string[] {
+  if (!hw?.tests?.length) return []
+  const cuda = hw.tests.find((t) => t.ok && t.role === 'decode' && t.kind === 'cuda')
+  if (cuda) return ['-hwaccel', 'cuda', '-hwaccel_device', String(cuda.device)]
+  const d3d = hw.tests.find((t) => t.ok && t.role === 'decode' && t.kind === 'd3d11va')
+  if (d3d) return ['-hwaccel', 'd3d11va', '-hwaccel_device', String(d3d.device)]
+  return []
+}
+
+/** Picture/encode args for a silent 540p H.264 video proxy (scale, CRF, GOP). Kept stable for budget work. */
+export function videoProxyEncodeArgs(opts: { gif: boolean; color?: ColorInfo }): string[] {
+  return [
+    '-an', '-sn', '-dn',
+    '-vf', `${proxyScale(opts.gif)},${opts.color ? `${toSdr(opts.color)},` : ''}format=yuv420p,setsar=1`,
+    '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', opts.gif ? '18' : '26',
+    '-g', '12', '-keyint_min', '12', '-sc_threshold', '0',
+    '-fps_mode', 'vfr', '-movflags', '+faststart', '-threads', '2'
+  ]
+}
+
+/** Run the video proxy encode; retry once without hwaccel if the preferred decoder fails. */
+async function runVideoProxyFfmpeg(input: string, encode: string[], signal: AbortSignal, gif = false): Promise<void> {
+  const pre = gif ? ['-ignore_loop', '1'] : []
+  const hw = videoProxyHwAccelArgs(getHardware())
+  try {
+    await runFfmpeg([...hw, ...pre, '-i', input, ...encode], { signal })
+  } catch (err) {
+    if (!hw.length || signal.aborted) throw err
+    await runFfmpeg([...pre, '-i', input, ...encode], { signal })
+  }
+}
+
 async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSignal): Promise<string> {
   let out = await target(r)
   if (!out) throw new Error('File not found')
@@ -297,20 +336,10 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
           )
         } else {
           // Timestamps are kept (vfr), so the preview samples the same source moments as the export.
-          await runFfmpeg(
-            [
-              ...(r.kind === 'gif' ? ['-ignore_loop', '1'] : []),
-              '-i', r.path,
-              '-an', '-sn', '-dn',
-              // HDR (or BT.2020) sources: scaled down first (the tone map is the costly step), then converted to SDR.
-              '-vf', `${proxyScale(r.kind === 'gif')},${color ? `${toSdr(color)},` : ''}format=yuv420p,setsar=1`,
-              '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', r.kind === 'gif' ? '18' : '26',
-              '-g', '12', '-keyint_min', '12', '-sc_threshold', '0',
-              '-fps_mode', 'vfr', '-movflags', '+faststart', '-threads', '2',
-              part
-            ],
-            { signal }
-          )
+          // HDR (or BT.2020) sources: scaled down first (the tone map is the costly step), then converted to SDR.
+          // Prefer verified CUDA/D3D11VA decode (system memory) so 4K AV1 proxy ready stays under the budget;
+          // picture args (scale/CRF/GOP) are unchanged.
+          await runVideoProxyFfmpeg(r.path, [...videoProxyEncodeArgs({ gif: r.kind === 'gif', color }), part], signal, r.kind === 'gif')
         }
         const info = await stat(part)
         if (!info.size) throw new Error('empty proxy')

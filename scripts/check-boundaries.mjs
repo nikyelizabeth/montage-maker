@@ -9,7 +9,7 @@ import { inventory, areaOf, slash } from './module-areas.mjs'
 // model = state/view-models/hooks, engine = renderer-side media engines, shell = entry points.
 const R = 'src/renderer/src/'
 const LAYER_DIRS = [['ui/', 'ui'], ['components/', 'view'], ['help/', 'view'], ['store/', 'model'], ['navigation/', 'model'], ['preview/', 'engine'], ['text/', 'engine'], ['hover/', 'engine']]
-const LAYER_FILES = { 'selection.ts': 'model', 'inspectorBus.ts': 'model', 'scrollMemory.ts': 'model', 'useShortcuts.ts': 'model', 'appearance.ts': 'model', 'util.ts': 'model', 'thumbQueue.ts': 'engine', 'App.tsx': 'shell', 'MonitorApp.tsx': 'shell', 'PlayerApp.tsx': 'shell', 'ViewApp.tsx': 'shell', 'main.tsx': 'shell', 'env.d.ts': 'shell' }
+const LAYER_FILES = { 'selection.ts': 'model', 'inspectorBus.ts': 'model', 'scrollMemory.ts': 'model', 'useShortcuts.ts': 'model', 'appearance.ts': 'model', 'util.ts': 'model', 'thumbQueue.ts': 'engine', 'App.tsx': 'shell', 'MonitorApp.tsx': 'shell', 'PlayerApp.tsx': 'shell', 'PictureOutputApp.tsx': 'shell', 'ViewApp.tsx': 'shell', 'main.tsx': 'shell', 'env.d.ts': 'shell' }
 export function rendererLayerOf(file) {
   if (!file.startsWith(R)) return undefined
   const rest = file.slice(R.length)

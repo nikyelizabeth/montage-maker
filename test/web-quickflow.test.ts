@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateSync } from 'node:zlib'
-import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import type { Browser } from 'playwright-core'
+import { cleanup, e2eSkip, launchBrowser, TEST_TIMEOUT_MS } from './web/e2e'
 import { clampSeconds, clipAtFrame, planFrames } from '../web/src/quickPlan'
 
 test('quick plan: frames per clip and lookup', () => {
@@ -51,21 +52,18 @@ function png(w: number, h: number, rgb: [number, number, number]): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
 }
 
-const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
-const haveEdge = existsSync(EDGE) || !!process.env.MM_WEB_BROWSER_PATH
-
 test(
   'quick flow runs headless in the installed browser: sealed media, no foreign network, playable MP4',
-  { skip: haveEdge ? false : 'no installed Edge/Chrome', timeout: 180_000 },
+  { skip: e2eSkip(), timeout: TEST_TIMEOUT_MS },
   async () => {
-    const { chromium } = await import('playwright-core')
     const { createServer } = await import('vite')
     const server = await createServer({ configFile: false, root: resolve('web'), logLevel: 'error', server: { host: '127.0.0.1', port: 0, strictPort: false } })
-    await server.listen()
-    const addr = server.httpServer!.address() as { port: number }
-    const origin = `http://127.0.0.1:${addr.port}`
-    const browser = await chromium.launch({ channel: 'msedge', headless: true }).catch(() => chromium.launch({ channel: 'chrome', headless: true }))
+    let browser: Browser | undefined
     try {
+      await server.listen()
+      const addr = server.httpServer!.address() as { port: number }
+      const origin = `http://127.0.0.1:${addr.port}`
+      browser = await launchBrowser()
       const page = await browser.newPage()
       const foreign: string[] = []
       page.on('request', (r) => {
@@ -120,8 +118,7 @@ test(
       assert.deepEqual(foreign, [], 'no request left the origin')
       assert.deepEqual(errors, [])
     } finally {
-      await browser.close()
-      await server.close()
+      await cleanup(browser, server)
     }
   },
 )

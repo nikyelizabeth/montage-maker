@@ -59,3 +59,7 @@ Timecode tells the follower *where* the leader is, not its exact sample clock. T
 | Sending MTC: quarter frames leave the MIDI output in order at their due time, a jump or stop sends one full frame, the sent sets decode at 25 and 29.97 drop-frame | |
 
 Frame rates: 23.976, 24, 25, 29.97 drop-frame, 29.97 non-drop and 30 fps.
+
+## Related
+
+- [Picture output](picture-output.md) — full-screen picture on a chosen display; when this computer follows LTC/MTC, the picture window follows the same chased transport sample (overlays show chased timecode).

@@ -74,15 +74,21 @@ export function framedGraph(clip: Clip, look: Look, fx: Fx, original: boolean, u
   const pf = hdr ? HDR_PIX : keepAlpha ? 'yuva420p' : 'yuv420p'
   const { cw, ch } = look
   const fit = clipFit(clip, look)
+  // Same pixel size as the panel (after crop): skip scale/pad/crop — same output, much cheaper at 4K.
+  const size = clip.item ? croppedSize(clip.item.width, clip.item.height, clip.crop) : { w: cw, h: ch }
+  const sameSize = size.w === cw && size.h === ch
   if (fit === 'cover') {
+    if (sameSize) return `[0:v]format=${pf}${fx(cw, ch)}`
     const centred = look.focusX === 0.5 && look.focusY === 0.5
     const crop = centred
       ? `crop=${cw}:${ch}`
       : `format=${pf},crop=${cw}:${ch}:floor((iw-ow)*${look.focusX.toFixed(3)}/2)*2:floor((ih-oh)*${look.focusY.toFixed(3)}/2)*2`
     return `[0:v]scale=${cw}:${ch}:force_original_aspect_ratio=increase,${crop},format=${pf}${fx(cw, ch)}`
   }
+  if (sameSize && look.letterbox !== 'blur') {
+    return `[0:v]format=${pf}${fx(cw, ch)}`
+  }
   const fitted = `scale=${cw}:${ch}:force_original_aspect_ratio=decrease:force_divisible_by=2`
-  const size = clip.item ? croppedSize(clip.item.width, clip.item.height, clip.crop) : { w: cw, h: ch }
   const shown = fitRect(size.w, size.h, cw, ch, 'contain')
   const [fw, fh] = [Math.max(2, Math.round(shown.dw)), Math.max(2, Math.round(shown.dh))]
   if (look.letterbox === 'blur') {

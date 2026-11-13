@@ -38,6 +38,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     description: 'Lists the last private-dev builds for an explicit rollback install. Never auto-downgrades.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.inputPresets',
+    name: 'Input presets and band setup',
+    description:
+      '1.6.12 work-ahead: name and save input layouts per interface, and open a multi-input band setup grid (create/arm tracks from inputs). Off until enabled here; ships dark before 1.6.11 is published.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 
