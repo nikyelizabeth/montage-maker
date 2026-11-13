@@ -259,12 +259,12 @@ export class DeviceController {
    * Plays the impulse once on output 1 + 2, records input 1 (service), finds the impulse in the recording (findRoundTrip) and
    * stores the result for this backend + driver + buffer + rate. A failed measurement stores nothing.
    */
-  async measureRoundTrip(now = new Date()): Promise<Result<MeasuredRoundTrip>> {
+  async measureRoundTrip(now = new Date(), inputChannel = 1): Promise<Result<MeasuredRoundTrip>> {
     if (!this.allowMeasure()) return fail('Stop recording before measuring the round trip.')
     const key = this.roundTripKeyNow()
     if (!key) return fail('Open an audio device first.')
     if (!this.current.inputId) return fail('Choose an input first: the measurement records input 1.')
-    const first = await this.call({ type: 'measureRoundTrip' })
+    const first = await this.call(inputChannel === 1 ? { type: 'measureRoundTrip' } : { type: 'measureRoundTrip', inputChannel })
     if (!first.ok) return first
     const rec = readRoundTripChunks(first.value)
     if (!rec) return fail('The audio engine sent a recording that could not be read.')

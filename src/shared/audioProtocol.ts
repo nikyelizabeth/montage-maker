@@ -139,6 +139,8 @@ export const MAX_ENGINE_WORKERS = 15
 export const ROUND_TRIP_CHUNK_FRAMES = 8000
 /** Test hook: the largest simulated cable delay of `openNullDevice` (`loopbackDelayFrames`). */
 export const MAX_LOOPBACK_DELAY_FRAMES = 4096
+/** Highest 1-based input channel `measureRoundTrip` may record (mirrors mmrec::kMaxDeviceInputs). */
+export const MAX_ROUND_TRIP_INPUT = 64
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -197,7 +199,7 @@ export type AudioRequest =
    * DAW-ASIO2c (v10): without `offset` plays the round-trip impulse once on the open output pair and records input 1 for
    * impulse + 1 s, then replies with the first chunk; with `offset` returns a further chunk of that last recording.
    */
-  | { type: 'measureRoundTrip'; id: number; offset?: number }
+  | { type: 'measureRoundTrip'; id: number; offset?: number; /** 1-based input to record, default 1 (HW-SCARLETT-2d). */ inputChannel?: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
   /** DAW-E7c (protocol 20): one ordered part of the automation snapshot (see shared/music/automationWire.ts). */
@@ -654,7 +656,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   testTone: ['on'],
   debugUnplug: ['plugged'],
   deviceControlPanel: [],
-  measureRoundTrip: ['offset'],
+  measureRoundTrip: ['offset', 'inputChannel'],
   setGraph: ['graph'],
   setAutomation: ['gen', 'part', 'parts', 'lanes'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
@@ -909,6 +911,7 @@ function validateRenderRequest(m: Record<string, unknown>): { ok: false; error: 
       if (m['loopbackDelayFrames'] !== undefined && !whole(m['loopbackDelayFrames'], 0, MAX_LOOPBACK_DELAY_FRAMES)) return bad('loopback delay out of range')
       return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
     case 'measureRoundTrip':
+      if (m['inputChannel'] !== undefined && !whole(m['inputChannel'], 1, MAX_ROUND_TRIP_INPUT)) return bad('input channel out of range')
       return m['offset'] === undefined || whole(m['offset'], 0, 192_000 + 64 + 4096) ? null : bad('offset out of range')
     case 'advanceNull':
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')

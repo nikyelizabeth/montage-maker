@@ -1,43 +1,53 @@
-﻿## STATE (updated 2026-11-13 by claude)
-Last commit: (this commit) QA-builtin-fx-song-journey-cpu-licences
-Done: cp1 journey 21/21, cp2 parity (rt 0/1/3 workers diff 0), cp3 CPU table, cp4 licences/help/matrix, cp5 report
-Next action: none for this task; follow-up queue/3589ja-FIX-builtin-limiter-overload-ceiling.md
-Failing: none (finding: limiter 0.2-0.3 dB over ceiling under +11 dB overload, queued as 3589ja)
+﻿## STATE (updated 2026-11-13 by Claude, session 3: LNK1104 gone, build:native ok)
+Last commit: see git log (cp3 code commit by Claude)
+Done: cp3 CODE (measureRoundTrip `inputChannel`, 1-based default 1: Main.cpp, src/shared/audioProtocol.ts, src/main/audioDevices.ts; audioServiceV2 test 56/56, typecheck ok). cp3 hardware measurement (exclusive 2048 + shared 441 via Output R -> Input 2) NOT yet run.
+Next action: run planning/hw.ps1 under HW-LOCK + QUIET: cp3 measurement with inputChannel 2, then cp1 (exclusive period log, GetDevicePeriod), cp2 (clamp offered buffers), cp4 soak (needs a runner-owned background mode). Not wired to UI/IPC yet: audio:measureRoundTrip still uses input 1 from the UI (add a picker when cp3 hardware passes).
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
-Status: done
-Model: sonnet
-Agents: claude
-Id: QA-builtin-fx-song-journey-cpu-licences
-Release: 1.6.11
+Status: ready
+Model: opus
+Id: HW-SCARLETT-2d-fix-exclusive-period-and-a5
+Release: 1.6.11 (hardware evidence + engine fix)
 Lane: A
 Size: medium
-Depends: NATIVE-builtin-fx-live-and-export-wiring, NATIVE-builtin-fx-parametric-eq, NATIVE-builtin-fx-dynamics-truepeak-sidechain, NATIVE-builtin-fx-delay-reverb-chorus, NATIVE-builtin-fx-saturation-utility, FEATURE-builtin-fx-automation-presets, UI-builtin-fx-editors-dynamics-time
-Owns: test/ (journey + budget tests), planning/app/checks/ (new song-with-fx check), docs/DAW-FEATURE-MATRIX.md (rows E), docs/THIRD-PARTY-AUDIO.md, docs/help/ (music effects page: final pass), planning/reports/QA-builtin-fx-song-journey-cpu-licences.md
-Must-not-touch: native/ DSP code, renderer UI (findings become fix tasks), native/third_party
-Tests: typecheck; full npm test; `npm run test:native` via planning/hw.ps1 test-native; npm run build; the new harness check
+Depends: HW-SCARLETT-2c-loopback-and-exclusive
+Owns: native/audio-service/src/Main.cpp (device open / measureRoundTrip only), test/audio*.test.ts, planning/reports/HW-SCARLETT-2d*.md, planning/hw-results/**, planning/app/checks/hw-scarlett-wasapi-sweep.mjs
+Must-not-touch: drivers, Focusrite Control settings, RT callback path, ASIO
 
-## Goal
-Close PLAN-DAW-built-in-effects: prove a musician with NO plugins installed can mix a song with built-in effects and export it, with offline == live, inside the CPU budget, licence-clean.
+# Goal
+Follow-up of planning/reports/HW-SCARLETT-2c-loopback-and-exclusive.md. Real-device results decide the engine work (no synthetic-benchmark tuning).
 
-## Checkpoints
-1. Journey: harness check `song-with-builtin-fx` on a COPY of a fixture project (never the shared fixture): 4 tracks + master; EQ + compressor on vocal, gate + saturation on drums, synced delay + reverb on a bus, true-peak limiter on master; one automated EQ band; save, reopen, export mix. Done when: the export succeeds (no 'Saved insert effects' refusal), the exported file's true peak <= ceiling (measured with the engine meter), and reopen restores every insert and the automation lane. Screenshots committed (git add -f).
-2. Parity: the same project rendered offline and played through the real-time null device gives bit-identical output (or the documented tolerance from 3589a). Multicore 0/1/N workers bit-identical if MC2 is on develop.
-3. CPU table: per-type, per-instance CPU at 44.1/48 kHz and 64/128/512 frames, plus the journey project's total, measured on a quiet PC (create planning/QUIET per rules or mark numbers "contaminated"). Done when: the table is in the report and any type over its budget has a fix task.
-4. Licences: docs/THIRD-PARTY-AUDIO.md has a row per built-in effect (own code + any public-domain/permissive reference); no GPL source. Help page final pass (truthful list of effects, presets, automation). DAW-FEATURE-MATRIX rows E ("Insertsâ€¦", "Built-in effects", "Bus/sidechainâ€¦") updated with evidence and release 1.6.11.
-5. Report, Status: done. Any failure becomes a follow-up `3589j<letter>-â€¦` queued before 3590.
+# Checkpoints
+1. Log callback timestamps in WASAPI exclusive (frames per callback, interval) at 132/512/2048 and read IAudioClient GetDevicePeriod / JUCE min buffer; done when the report states the device minimum period with evidence.
+2. Clamp/offer exclusive buffers >= the device minimum (UI and listDevices); done when a test shows buffers below it are not offered and 2048 still runs real time on the Solo.
+3. measureRoundTrip gets an input channel parameter (default 1) so A5 works with the Output R -> Input 2 cable; done when latency/correlation is measured at exclusive 2048 and shared 441.
+4. A7 1 h soak shared 441 with loopback in a session that can wait (script mode `a7 3600`), QUIET + LANE-B-IDLE, FINISHED in QUIET.
 
-## Rules
-Never quarantine parity, recovery or encryption tests. Hardware/harness via planning/hw.ps1. In-app checks copy fixtures to a temp folder first.
+# Manager decisions already made
+- 44.1 kHz only; no ASIO; contaminated runs invalid; gain/INST are the owner's settings; the shared-mode xrun counter meaning (~15/s healthy) is clarified in the same task.
 
-## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- Sonnet: measurement + docs, no DSP authoring. Reviews of native/RT work use sonnet per CURRENT-RULES.
+## Manager 2026-11-11 16:15
+Priority: next audio task after 1.6.9. Model opus (native). Also include: (1) the shared-mode xrun counter fires ~15/s while no frames are lost â€” fix the counter so it only counts real underflows, (2) the round-trip latency measurement must let the user pick the input channel (the owner's loopback is Output R -> Input 2), (3) then run the 1 h shared soak through the runner-owned background mode (see planning/hw.ps1) instead of a foreground agent wait.
 
 
-## Runner 2026-11-12T22:09:49: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+## Runner 2026-11-11T17:05:54: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
 
 
-## Manager 03:58
-BUILTIN-FX-FORMAT.md is now Approved: yes (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, read the manager notes). Dependencies run in this order: 3499uc EQ -> ud dynamics -> ue delay/reverb/chorus -> uf saturation/utility -> ug automation+presets -> uh editors -> uh1 review -> ui editors 2 -> ui1 review -> uj QA. Proceed.
+## Manager 2026-11-11 18:47
+Uncommitted WIP from this task (measureRoundTrip inputChannel) was blocking dev builds in lane A. Saved to planning/spikes/scarlett-2d-wip/Main.cpp.wip and .diff, and native/audio-service/src/Main.cpp was restored to the committed version. Re-apply the diff when this task resumes.
+
+## Manager 2026-11-12 00:15 PT
+Owner: Scarlett Solo is plugged in (RIGHT output -> input 2 loopback) and ready; run this right AFTER 1.6.10 is published. Manager re-queues it then (HW-SCARLETT-2d first, then this 64-frame trace). Re-apply the WIP from planning/spikes/scarlett-2d-wip/Main.cpp.diff by hand (Main.cpp in lane A is LF; do not paste CRLF). Hardware runs under HW-LOCK with QUIET (lanes B/C idle) for clean numbers. Do not change hardware settings or Focusrite Control.
+
+## Manager 2026-11-12 04:10 PT
+Owner will update the NVIDIA driver in the morning. Do NOT start this hardware run until the owner confirms the driver update is done and the runners are restarted (DPC/latency numbers must reflect the new driver).
+
+## Manager 2026-11-12 04:21 PT
+Owner: do NOT wait for the driver update (overrides the 04:10 note). Run right after 1.6.10 is published. Record the NVIDIA driver version in the report so a later re-run after the update can be compared.
+
+## Manager 2026-11-12 18:03 PT
+Owner is unplugging the Scarlett. Do NOT queue this until the owner says it is plugged back in (right out -> input 2 loopback).
+
+## Manager 2026-11-13 13:50: OWNER CONFIRMED the Scarlett is plugged in. Re-queued. Before build:native, make sure no app/harness/soak is running mm-audio-service.exe from this checkout (the runner runs one lane-A session at a time; if LNK1104 recurs, write waiting and name the blocker). Check git status first: the earlier uncommitted Main.cpp inputChannel change may be gone or already committed. Never change device settings or Focusrite Control; use planning/hw.ps1 + the hardware lock.

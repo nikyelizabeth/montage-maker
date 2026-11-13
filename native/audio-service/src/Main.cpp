@@ -1047,6 +1047,7 @@ struct Request
     bool flag = false;
     Choice choice;
     int loopbackDelay = -1;     // openNullDevice test hook (DAW-ASIO2c): simulated cable, -1 = none
+    int roundTripInput = 1;     // measureRoundTrip: 1-based input channel to record (HW-SCARLETT-2d)
     int64_t roundTripOffset = -1; // measureRoundTrip: -1 = measure now, else read the last recording from this frame
     // DAW-B3
     mmrt::GraphSpec graph;
@@ -1152,7 +1153,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "setClockMaster") return "master";
     if (t == "setTransportReports") return "hz";
     if (t == "openNullDevice") return "sampleRate,bufferFrames,manual,loopbackDelayFrames";
-    if (t == "measureRoundTrip") return "offset"; // DAW-ASIO2c (protocol 10)
+    if (t == "measureRoundTrip") return "offset,inputChannel"; // DAW-ASIO2c (protocol 10)
     if (t == "advanceNull") return "frames";
     if (t == "renderOffline") return "sampleRate,startSample,lengthSamples,format,bitDepth,dither,seed,events,instruments";
     if (t == "loadClip") return "handle,sampleRate,frames";
@@ -1640,6 +1641,8 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     if (t == "measureRoundTrip")
     {
         if (obj->hasProperty ("offset") && ! intIn (obj->getProperty ("offset"), 0, 192000 + mmdev::kImpulseLength + mmdev::kRoundTripTail, out.roundTripOffset)) { error = "offset out of range"; return false; }
+        if (obj->hasProperty ("inputChannel") && ! intIn (obj->getProperty ("inputChannel"), 1, mmrec::kMaxDeviceInputs, i)) { error = "input channel out of range"; return false; }
+        if (obj->hasProperty ("inputChannel")) out.roundTripInput = (int) i;
         return true;
     }
     if (t == "advanceNull")
@@ -2915,9 +2918,10 @@ public:
     // ---- DAW-ASIO2c §5: measured round trip. Plays the impulse once on the open output pair and records input 1 for impulse
     // + 1 s (RoundTripCapture: lock-free on the audio thread). Main correlates the recording (findRoundTrip in audioRoundTrip.ts).
     // Control thread only; it waits here (a manual null clock is advanced by this thread instead). ----
-    std::string measureRoundTrip()
+    std::string measureRoundTrip (int inputChannel = 1)
     {
         if (! isOpen() && ! nullOpen) return "no device or clock is open";
+        roundTripInputIdx.store (std::max (0, inputChannel - 1), std::memory_order_relaxed);
         if (rec.isRecording()) return "recording is running";
         const int rate = isOpen() ? lastSr : nullRate;
         roundTrip.disarm();
@@ -3562,7 +3566,8 @@ public:
         // DAW-ASIO2c §5: while a round-trip measurement runs, outputs 1 + 2 carry only the impulse (mix, monitor and tone are
         // muted so nothing else reaches the loopback cable) and input 1 is recorded. Atomics + preallocated buffers only.
         const bool measuring = roundTrip.begin();
-        const float* in0 = nIn > 0 ? in[0] : nullptr;
+        const int rtIdx = roundTripInputIdx.load (std::memory_order_relaxed);
+        const float* in0 = rtIdx < nIn ? in[rtIdx] : nullptr; // default channel 1 = in[0] as before
         const auto midiCallbackNs = hostNowNs();
         midiOutputAnchor.publish ((int64_t) midi.outputClock(), midiCallbackNs, true);
         midiAnchorValid.store (true, std::memory_order_release);
@@ -3673,6 +3678,7 @@ private:
     std::atomic<int> nullInCh { 0 };
     std::atomic<bool> nullInRestart { false };
     int64_t nullInPos = 0; // written only by the thread that drives the null clock
+    std::atomic<int> roundTripInputIdx { 0 }; // 0-based input recorded by measureRoundTrip (HW-SCARLETT-2d)
     int nullLoopback = -1; // DAW-ASIO2c test hook: simulated cable delay for measureRoundTrip (-1 = none: silence comes back)
     mmdev::RoundTripCapture roundTrip;
     int roundTripRate = 0;
@@ -4842,7 +4848,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         {
             if (req.roundTripOffset < 0)
             {
-                const auto e = engine.measureRoundTrip();
+                const auto e = engine.measureRoundTrip (req.roundTripInput);
                 reply = e.empty() ? replyOk (req.id, engine.roundTripChunk (0)) : replyError (req.id, e);
             }
             else reply = engine.hasRoundTrip() ? replyOk (req.id, engine.roundTripChunk (req.roundTripOffset)) : replyError (req.id, "no round-trip recording");

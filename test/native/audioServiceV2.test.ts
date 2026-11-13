@@ -1061,6 +1061,11 @@ test('measureRoundTrip (DAW-ASIO2c): null device with a simulated cable measures
     assert.ok(!none.ok && /no device or clock is open/.test(String(none.error)))
     assert.ok(!(await c.req({ type: 'measureRoundTrip', offset: 0 })).ok, 'nothing recorded yet')
     assert.ok((await c.req({ type: 'openNullDevice', sampleRate: 44100, bufferFrames: 512, manual: true })).ok)
+    // HW-SCARLETT-2d: the input channel is 1-based; 0 and > 64 are refused, 2 is accepted (an absent input records silence).
+    assert.ok(!(await c.req({ type: 'measureRoundTrip', inputChannel: 0 })).ok, 'input channel 0 refused')
+    assert.ok(!(await c.req({ type: 'measureRoundTrip', inputChannel: 65 })).ok, 'input channel 65 refused')
+    const ch2 = await c.req({ type: 'measureRoundTrip', inputChannel: 2 })
+    assert.ok(ch2.ok, ch2.error ?? '')
     const { samples } = await readRoundTrip(c)
     assert.equal(samples.length, 44100 + 64)
     assert.equal(samples.every((x) => x === 0), true, 'no cable: silence comes back')
