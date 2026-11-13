@@ -35,6 +35,9 @@
 .fx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .fx-save { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .fx-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-3) var(--space-2); align-items: start; }
+/* parametric EQ: its table runs band by band (shape, frequency, gain, Q), so four columns give one band per row and room
+   for the full shape names */
+.fx-editor[data-insert-type="parametricEq"] .fx-params { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fx-param { min-width: 0; }
 .fx-param .ui-textfield { min-width: 0; }
 .fx-param select { width: 100%; }

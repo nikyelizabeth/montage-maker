@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (this commit) UI-builtin-fx-editors-cp3 cp2 (cp1 = af116c4cc)
+Last commit: (this commit) UI-builtin-fx-editors-cp3 cp3 (cp1 = af116c4cc, cp2 = f92257497)
 Done: cp1 (MX5c landed c8c7217b: StripSlotsDialog mounts InsertStrip with section.sampleRate; stale menu helpers removed; mounted-strip knob test); cp2 (music.fxOpenEditor/fxBypass/fxSavePreset/fxCompareAB, fx/fxFocus.ts, bound by StripChips (ref-counted), Ctrl K only: Edit-menu row needs src/shared/menuModel.ts = outside Owns -> follow-up)
-Next action: cp3 harness shots (EQ + compressor editor) in 7 themes, then cp4 help page.
+Done also: cp3 (planning/app/checks/fx-editors-cp3.mjs, shots fx-editors-cp3-* at 1366x768 + 1440x900, 7 themes + 150 %; EQ 4-column layout; menu point / root zoom). Shared defects found (outside Owns): usePopoverPlace ignores the root-zoom UI scale (menus off-window at 150 %), MenuList does not move focus into a menu -> follow-up 3499uhc.
+Next action: cp4 help page docs/help music effects + help shots, report, follow-up 3499uhc.
 Failing: none
 Files in progress (uncommitted): none
 

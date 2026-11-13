@@ -3,6 +3,12 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-13 Music — built-in effect editors docked under the effect in "Effects on <track>" (UI-builtin-fx-editors-cp3)
+- Task: UI-builtin-fx-editors-cp3 · Lane A · Agent: claude-opus
+- What: a built-in effect's editor (fx/InsertEditor: Presets ▾, A/B, Reset, the effect's curve or meter, one knob/list/segmented control per parameter, Dry/wet) opens under its row in the Inserts section of the strip's effects dialog; one editor open at a time. The parametric EQ lays its parameters out four per row (shape, frequency, gain, Q = one band per row, then the high-/low-pass slope and frequency, then output and dry/wet) under the response curve; the other effects use the auto-fill grid. Ctrl K adds Open effect editor, Bypass effect, Save effect preset…, Compare A/B, acting on the editor that is open (else the selected track's first built-in effect).
+- Why: no editor board exists; MixerV2 styling is kept (dark raised panel, accent knobs, mono value readouts, accent curve). Docking in the dialog avoids a new window type (manager decision) and keeps one surface per strip. The EQ's band-by-band table in an auto-fill grid split each band across rows and cut "Low shelf"/"High shelf" in their lists; four columns make each band one readable row. The commands are not in the Edit menu yet (menu model change = separate task).
+- Tier: Flexible (placement/grouping).
+
 ## 2026-11-13 Music — strip insert and send slots open one "Effects on <track>" dialog (MX5c)
 - Task: MX5c-strip-insert-send-slots-ui · Lane A · Agent: claude-opus
 - What: each mixer chip is a button. A built-in insert chip opens the strip's effects dialog (shared Dialog, size M, portalled like "Plugins on <track>") with that insert's editor (InsertStrip / fx/InsertEditor) open; the first empty row (–) and "+n" open it to add. A plugin chip shows the plugin's own editor window through the DAW-E5 broker (`showEditor`); a crashed / missing / not-running plugin opens "Plugins on <track>" with the reason. A send bar opens the same dialog at that send's level (shared Slider, committed once per gesture), with Pre/Post, Remove and Add send. The "Sends" caption and ⋯ › "Sends…" open it too; Ctrl K "Effects and sends…" (`music.editEffects`) for the selected track. The Master strip's chips open its inserts (no sends).

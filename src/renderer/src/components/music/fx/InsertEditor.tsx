@@ -30,6 +30,16 @@ export interface InsertEditorProps {
   children?: React.ReactNode
 }
 
+/**
+ * The UI scale is a CSS zoom on the root (appearance.ts). Chromium reports pointer and element positions in window pixels
+ * but a fixed `left`/`top` is zoomed again, so the menu point is divided by it. The popover placement itself
+ * (usePopoverPlace) has the same window-px vs CSS-px mismatch under a UI scale; that shared fix is a separate task.
+ */
+function rootZoom(): number {
+  const z = parseFloat(globalThis.document?.documentElement.style.zoom ?? '')
+  return z > 0 ? z : 1
+}
+
 function bridge(): PresetBridge | null {
   const api = (globalThis as { window?: { api?: { audio?: { insertPresets?: PresetBridge } } } }).window?.api?.audio?.insertPresets
   return api ?? null
@@ -58,7 +68,8 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault()
       const r = e.currentTarget.getBoundingClientRect()
-      onMenu({ x: r.left + 8, y: r.bottom })
+      const z = rootZoom()
+      onMenu({ x: (r.left + 8) / z, y: r.bottom / z })
     }
   }
   const common = {
@@ -67,7 +78,8 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
     'data-key': spec.key,
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault()
-      onMenu({ x: e.clientX, y: e.clientY })
+      const z = rootZoom()
+      onMenu({ x: e.clientX / z, y: e.clientY / z })
     },
     onKeyDown: menuKey
   }
