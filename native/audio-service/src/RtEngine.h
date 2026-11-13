@@ -384,6 +384,7 @@ struct ParamSlot
 {
     std::atomic<float> gain { 1.0f }, pan { 0.0f }, trim { 1.0f }; // trim: linear input gain before the inserts (MX-1b2)
     std::atomic<bool> mute { false }, solo { false };
+    std::atomic<uint8_t> tapMode { 0 }; // MX-2i cp1c: solo bus tap of this track, 0 none / 1 AFL (post-fader) / 2 PFL (pre-fader)
     std::atomic<bool> snap { true }; // new tenant: the smoothed state jumps to the target instead of gliding
     // MX-1 cp1 meters: one record per block (post-fader peak, sum of squares, frames) in a single-producer single-consumer ring.
     // The audio thread only writes a record and advances `mHead`; the control thread drains the ring, so a reading is always the
@@ -673,6 +674,8 @@ public:
         scratchPR.assign (kMaxBlock, 0.0f);
         scratchDL.assign (kMaxBlock, 0.0);
         scratchDR.assign (kMaxBlock, 0.0);
+        soloAccL.assign (kMaxBlock, 0.0); soloAccR.assign (kMaxBlock, 0.0); // MX-2i cp1c solo bus tap
+        soloOutL.assign (kMaxBlock, 0.0f); soloOutR.assign (kMaxBlock, 0.0f);
         busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0);
         autoMixBuf.assign ((size_t) (kMaxWorkers + 1) * kAutoPositions * kMaxBlock, 0.0f); // DAW-E7c per-sample dry/wet curves
         autoPrmBuf.assign ((size_t) (kMaxWorkers + 1) * mmph::maxParamsFor (kMaxBlock), mmph::ParamEvt {}); // DAW-E7c2 changes
@@ -785,6 +788,10 @@ public:
         add (scratchPR.data(), scratchPR.size() * sizeof (float));
         add (scratchDL.data(), scratchDL.size() * sizeof (double));
         add (scratchDR.data(), scratchDR.size() * sizeof (double));
+        add (soloAccL.data(), soloAccL.size() * sizeof (double));
+        add (soloAccR.data(), soloAccR.size() * sizeof (double));
+        add (soloOutL.data(), soloOutL.size() * sizeof (float));
+        add (soloOutR.data(), soloOutR.size() * sizeof (float));
         add (mcFloat.data(), mcFloat.size() * sizeof (float));
         add (mcDouble.data(), mcDouble.size() * sizeof (double));
         add (scratchL.data(), scratchL.size() * sizeof (double));
@@ -1049,6 +1056,12 @@ public:
     std::atomic<bool> denormalGuard { true }; // FTZ/DAZ during render; tests switch it off to measure the unprotected cost
     std::atomic<double> budgetScale { 1.0 }; // tests: shrink the time budget to provoke overrun counting
 
+    // MX-2i cp1c: the solo bus (AFL/PFL tap of the tracks whose tapMode != 0) of the LAST render() call, or nullptr when no track was
+    // tapped in it. Audio thread only, valid until the next render(); meaningful for calls of at most kMaxBlock frames (the device
+    // callback's chunks). Never part of the returned mix: the main output is identical with or without a tap.
+    const float* soloL() const noexcept { return soloBlockActive ? soloOutL.data() : nullptr; }
+    const float* soloR() const noexcept { return soloBlockActive ? soloOutR.data() : nullptr; }
+
     // ---------- audio thread ----------
     // Renders n frames of stereo. n of any size; processed in pieces of at most kMaxBlock.
     void render (float* outL, float* outR, int n)
@@ -1108,6 +1121,12 @@ private:
     std::array<SlotState, kMaxTracks> state {};
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
+    // MX-2i cp1c: solo bus tap. tapSnap = per-slot tap mode snapshotted once per segment (workers and the tap read only this);
+    // soloAcc* = double accumulators, soloOut* = the block's solo bus as float (valid for the last render() of <= kMaxBlock frames).
+    std::array<uint8_t, kMaxTracks> tapSnap {};
+    std::vector<double> soloAccL, soloAccR;
+    std::vector<float> soloOutL, soloOutR;
+    bool soloBlockActive = false;
     std::vector<float> scratchMono, scratchSL, scratchSR, scratchTL, scratchTR, scratchPL, scratchPR;
     std::vector<double> scratchDL, scratchDR; // DAW-MC2 serial NodeOut terms
 
@@ -1673,9 +1692,9 @@ private:
     // DAW-MC2: with a worker pool and a level holding two or more tracks the tracks are rendered in parallel (pull summing, same
     // arithmetic); otherwise one thread pushes as before. Both give bit-identical output.
     void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n, int64_t pos0,
-                   bool useInserts = true)
+                   bool useInserts = true, bool tap = false)
     {
-        if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts); addClicks (g, L, R, n, pos0); return; }
+        if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts, tap); addClicks (g, L, R, n, pos0); return; }
         const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data(), autoMix (0), autoPrm (0) };
         NodeOut o { scratchTL.data(), scratchTR.data(), scratchPL.data(), scratchPR.data(), scratchDL.data(), scratchDR.data(), 0 };
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
@@ -1690,8 +1709,23 @@ private:
             PerfScope perf (*this, g->tracks[ti].slot, 0, n); // DAW-E6c
             renderTrack (g, ti, st, tg, n, pos0, useInserts, sc, o, in ? busL (ti) : nullptr, in ? busR (ti) : nullptr);
             pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
+            if (tap) tapTrack (g->tracks[ti].slot, o, n); // the serial scratch NodeOut is reused: tap before the next track
         }
         addClicks (g, L, R, n, pos0);
+    }
+
+    // MX-2i cp1c: read-only copy of one track's rendered terms into the solo accumulators. AFL = the track's own contribution to the
+    // master (a track routed to another track, kind 0, taps its post-fader output instead), PFL = the post-insert pre-fader signal.
+    // Delay: AFL via a delayed master edge (kind 2) is time-aligned, PFL and kind 0 are undelayed. Never writes the mix.
+    void tapTrack (int slot, const NodeOut& o, int n) noexcept
+    {
+        const uint8_t mode = tapSnap[(size_t) slot];
+        if (mode == 0) return;
+        double* L = soloAccL.data();
+        double* R = soloAccR.data();
+        if (mode == 2) { for (int i = 0; i < n; ++i) { L[i] += o.preL[i]; R[i] += o.preR[i]; } return; }
+        if (o.kind == 0) { for (int i = 0; i < n; ++i) { L[i] += o.postL[i]; R[i] += o.postR[i]; } return; }
+        addMasterTerms (o, L, R, n);
     }
 
     // Serial push of one rendered track: pre sends, post sends, then the main output (a later track's bus or the master), the same
@@ -1756,7 +1790,7 @@ private:
     // index. The audio thread claims and renders every node no worker has claimed, so it only ever waits (spins) for nodes a
     // worker is already rendering: the one documented exception to the no-waiting rule (spec section 2), measured as join time.
     void mixParallel (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n,
-                      int64_t pos0, bool useInserts)
+                      int64_t pos0, bool useInserts, bool tap = false)
     {
         if (++mcGen == 0) mcGen = 1;
         const uint32_t gen = mcGen;
@@ -1783,6 +1817,8 @@ private:
         if (mcWorstReset.exchange (false, std::memory_order_acq_rel)) mcWorstJoinNs.store (0, std::memory_order_relaxed);
         if (spun > mcWorstJoinNs.load (std::memory_order_relaxed)) mcWorstJoinNs.store (spun, std::memory_order_relaxed);
         for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTerms (mcNodes[ti], L, R, n);
+        if (tap)
+            for (size_t ti = 0; ti < g->tracks.size(); ++ti) tapTrack (g->tracks[ti].slot, mcNodes[ti], n);
     }
 
     static void mcRelax() noexcept
@@ -2064,6 +2100,7 @@ private:
                 o.kind = 2;
                 return;
             }
+            const bool pfl = tapSnap[(size_t) tr.slot] == 2;
             for (int i = 0; i < n; ++i)
             {
                 if (const float tG = gainT (i); s.gain != tG)
@@ -2083,6 +2120,17 @@ private:
                 // unity gain and unity clip gain give back the decoded samples bit for bit.
                 o.postL[i] = v * s.pl; // the master adds this term, then (stereo) the next one: the same additions as before
                 o.postR[i] = v * s.pr;
+                if (pfl) // MX-2i cp1c: pre-fader copy for the PFL solo tap, written to buffers this path leaves unused (after the main terms)
+                {
+                    float pl2 = mono[i] * s.pl, pr2 = mono[i] * s.pr;
+                    if (stereo)
+                    {
+                        pl2 += sl[i] * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
+                        pr2 += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
+                    }
+                    o.preL[i] = pl2;
+                    o.preR[i] = pr2;
+                }
                 if (stereo)
                 {
                     const double al = sl[i] * s.gain * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
@@ -2133,7 +2181,7 @@ private:
         }
     }
 
-    void renderSegment (float* outL, float* outR, int n, int64_t outputSample)
+    void renderSegment (float* outL, float* outR, int n, int64_t outputSample, int blockOff)
     {
         double* L = accL.data();
         double* R = accR.data();
@@ -2155,9 +2203,22 @@ private:
             lawApplied = cur->panLaw;
             for (auto& st : state) panGains (st.pan, st.pl, st.pr, lawApplied);
         }
+        // MX-2i cp1c: snapshot the solo taps once per segment (before any worker is released); only the current graph is tapped.
+        bool tapAny = false;
+        for (int i = 0; i < kMaxTracks; ++i)
+        {
+            tapSnap[(size_t) i] = slots[(size_t) i].tapMode.load (std::memory_order_relaxed);
+            tapAny = tapAny || tapSnap[(size_t) i] != 0;
+        }
+        tapAny = tapAny && playing && cur != nullptr;
+        if (tapAny)
+        {
+            std::memset (soloAccL.data(), 0, sizeof (double) * (size_t) n);
+            std::memset (soloAccR.data(), 0, sizeof (double) * (size_t) n);
+        }
         if (playing)
         {
-            if (cur != nullptr && old == nullptr) mixGraph (cur, state, tg, L, R, n, playhead);
+            if (cur != nullptr && old == nullptr) mixGraph (cur, state, tg, L, R, n, playhead, true, tapAny);
             else if (cur != nullptr)
             {
                 const auto tf = std::chrono::steady_clock::now(); // stall attribution: a crossfade block counts as "graph swap"
@@ -2169,7 +2230,7 @@ private:
                 std::memset (xl, 0, sizeof (double) * (size_t) n);
                 std::memset (xr, 0, sizeof (double) * (size_t) n);
                 mixGraph (old, copy, tg, xl, xr, n, playhead, false); // the outgoing graph is dry: insert state advances once
-                mixGraph (cur, state, tg, L, R, n, playhead);
+                mixGraph (cur, state, tg, L, R, n, playhead, true, tapAny);
                 for (int i = 0; i < n; ++i)
                 {
                     const int k = fadePos + i;
@@ -2183,6 +2244,20 @@ private:
         else
             snapStates (tg);
         finishMonoSources (n);
+        if (tapAny)
+        {
+            if (! soloBlockActive) // first tapped segment of this block: earlier segments of the block carry silence
+            {
+                std::memset (soloOutL.data(), 0, sizeof (float) * kMaxBlock);
+                std::memset (soloOutR.data(), 0, sizeof (float) * kMaxBlock);
+                soloBlockActive = true;
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                soloOutL[(size_t) (blockOff + i)] = (float) soloAccL[(size_t) i];
+                soloOutR[(size_t) (blockOff + i)] = (float) soloAccR[(size_t) i];
+            }
+        }
         if (old != nullptr)
         {
             fadePos += n;
@@ -2254,6 +2329,7 @@ private:
         auto td = std::chrono::steady_clock::now();
         drain();
         acDrain += nsSince (td);
+        soloBlockActive = false;
         int done = 0;
         while (done < n)
         {
@@ -2268,7 +2344,7 @@ private:
             if (playing && loopOn && loopEnd > loopStart) seg = (int) std::min<int64_t> (seg, loopEnd - playhead);
             if (seg < 1) seg = 1; // cannot happen (due commands were applied), kept as a guard against an endless loop
             for (int i = 0; i < seg; ++i) posTag[(size_t) (done + i)] = playing ? playhead + i : -1; // DAW-D16b: timeline sample of each frame
-            renderSegment (L + done, R + done, seg, clockPos + done);
+            renderSegment (L + done, R + done, seg, clockPos + done, done);
             done += seg;
         }
         clockPos += n;
@@ -2347,6 +2423,7 @@ struct ParamUpdate
 {
     std::optional<float> gain, pan, trim;
     std::optional<bool> mute, solo;
+    std::optional<uint8_t> tap; // MX-2i cp1c solo bus tap: 0 none, 1 AFL, 2 PFL
 };
 
 class Controller
@@ -2621,7 +2698,9 @@ public:
         if (u.gain && ! (*u.gain >= 0.0f && *u.gain <= kMaxGain)) return "gain out of range";
         if (u.pan && ! (*u.pan >= -1.0f && *u.pan <= 1.0f)) return "pan out of range";
         if (u.trim && ! (*u.trim >= 0.0f && *u.trim <= kMaxTrim)) return "trim out of range";
+        if (u.tap && *u.tap > 2) return "bad solo tap";
         auto& p = engine.slot (s);
+        if (u.tap) p.tapMode.store (*u.tap, std::memory_order_relaxed);
         if (u.gain) p.gain.store (*u.gain);
         if (u.pan) p.pan.store (*u.pan);
         if (u.trim) p.trim.store (*u.trim);

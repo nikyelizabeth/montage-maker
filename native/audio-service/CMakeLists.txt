@@ -131,6 +131,7 @@ set_target_properties(mm_rec_test PROPERTIES
 # Input monitoring, cue mixes and talkback (MX-2): plain C++17. Run: build/Release/mm-monitor-mix-test.exe
 add_executable(mm_monitor_mix_test test/monitor_mix_test.cpp)
 target_include_directories(mm_monitor_mix_test PRIVATE src)
+target_link_libraries(mm_monitor_mix_test PRIVATE Threads::Threads) # MX-2i cp1c: the solo tap test drives RtEngine.h (+ GraphWorkers)
 set_target_properties(mm_monitor_mix_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"

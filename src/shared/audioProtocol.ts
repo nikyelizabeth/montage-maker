@@ -154,7 +154,7 @@ export type AudioRequest =
   /** DAW-E7c (protocol 20): one ordered part of the automation snapshot (see shared/music/automationWire.ts). */
   | ({ type: 'setAutomation'; id: number } & AutomationPart)
   | ({ type: 'transport'; id: number } & TransportAction)
-  | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean }
+  | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean; tap?: 0 | 1 | 2 }
   | { type: 'setMaster'; id: number; gain: number }
   /** DAW-C8: one insert position of a track chain (`track` = a graph track id, or "@master"). `kind` 0 empties the position. */
   | { type: 'setInsert'; id: number; track: string; pos: number; kind: number; bypass: boolean; mix: number; params: number[] }
@@ -585,7 +585,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   setGraph: ['graph'],
   setAutomation: ['gen', 'part', 'parts', 'lanes'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
-  setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo'],
+  setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo', 'tap'],
   setMaster: ['gain'],
   setInsert: ['track', 'pos', 'kind', 'bypass', 'mix', 'params'],
   getEngineState: [],
@@ -739,7 +739,8 @@ function engineReqSetTrack(m: Record<string, unknown>): { ok: false; error: stri
   if (m['trim'] !== undefined && !num(m['trim'], 0, MAX_TRIM)) return bad('trim out of range')
   if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
   if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
-  return ['gain', 'pan', 'trim', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+  if (m['tap'] !== undefined && m['tap'] !== 0 && m['tap'] !== 1 && m['tap'] !== 2) return bad('bad solo tap') // MX-2i cp1c: 0 none, 1 AFL, 2 PFL
+  return ['gain', 'pan', 'trim', 'mute', 'solo', 'tap'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
 }
 
 function engineReqTransport(m: Record<string, unknown>): { ok: false; error: string } | null {

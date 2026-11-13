@@ -6,6 +6,7 @@ import {
   pressSolo,
   resolveMonitorOutput,
   resolveSolo,
+  soloTapMode,
   type SoloTrack
 } from '../src/shared/monitorSection'
 
@@ -52,6 +53,14 @@ test('AFL/PFL never change the main mix, they feed the solo bus', () => {
     assert.deepEqual(r.map((x) => x.audible), [true, true])
     assert.deepEqual(r.map((x) => x.soloBus), [mode, null])
   }
+})
+
+test('solo bus resolves to the engine tap wire values and an active solo selects the solo source', () => {
+  const r = resolveSolo([mk('a', { solo: true }), mk('b')], { mode: 'pfl', exclusive: false })
+  assert.deepEqual(r.map((x) => soloTapMode(x.soloBus)), [2, 0])
+  assert.equal(soloTapMode('afl'), 1)
+  assert.equal(soloTapMode(null), 0)
+  assert.equal(resolveMonitorOutput(DEFAULT_MONITOR_SECTION, r.some((x) => x.soloBus !== null)).source, 'solo')
 })
 
 test('exclusive solo clears the others; latch toggles; momentary holds', () => {

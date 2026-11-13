@@ -37,6 +37,11 @@ export function resolveSolo(tracks: readonly SoloTrack[], cfg: SoloConfig): Trac
   })
 }
 
+/** Engine wire value of a track's solo bus tap (setTrack `tap`, MX-2i cp1c): 0 none, 1 AFL (post-fader), 2 PFL (pre-fader). */
+export function soloTapMode(soloBus: TrackRouting['soloBus']): 0 | 1 | 2 {
+  return soloBus === 'afl' ? 1 : soloBus === 'pfl' ? 2 : 0
+}
+
 /** Toggle/press a solo button. Exclusive solo clears every other (non-safe) solo; momentary solo holds only while down. */
 export function pressSolo(
   tracks: readonly SoloTrack[],

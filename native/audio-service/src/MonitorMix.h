@@ -164,7 +164,10 @@ public:
     // (added to; dimmed while talkback auto-dim is active). No allocation, no lock.
     // The engine calls it twice per block: first with out == nullptr and the main bus (before the device write), then with
     // mainL == nullptr and the device outputs (cue pairs are added after the write loop); one call with both also works.
-    void process (const float* const* in, int nIn, int n, float* const* out, int nOut, float* mainL, float* mainR)
+    // soloL/soloR (MX-2i cp1c, optional): the engine's AFL/PFL solo bus. It joins the main monitor bus with the same speaker section
+    // gain and mono check (the section is already resolved to the solo source by the control side); cues are never touched by it.
+    void process (const float* const* in, int nIn, int n, float* const* out, int nOut, float* mainL, float* mainR,
+                  const float* soloL = nullptr, const float* soloR = nullptr)
     {
         const bool tbOn = talkbackActive();
         const float dimTarget = (tbOn && tb.autoDim.load (std::memory_order_relaxed)) ? tb.dimGain.load (std::memory_order_relaxed) : 1.0f;
@@ -200,6 +203,20 @@ public:
             }
             for (int c = 0; c < kMaxCues; ++c)
                 sendToCue (c, s, a, b, g, pan, n, out, nOut);
+        }
+        if (mainL != nullptr && mainR != nullptr && soloL != nullptr && soloR != nullptr)
+        {
+            float sg = secCur;
+            const float sTarget = secGain.load (std::memory_order_relaxed);
+            const bool mono = secMono.load (std::memory_order_relaxed);
+            for (int i = 0; i < n; ++i)
+            {
+                sg += std::max (-step, std::min (step, sTarget - sg));
+                float xl = soloL[i], xr = soloR[i];
+                if (mono) xl = xr = 0.5f * (xl + xr);
+                mainL[i] += xl * sg;
+                mainR[i] += xr * sg;
+            }
         }
         if (mainL != nullptr && mainR != nullptr) // the main-bus pass owns the dim ramp: a cue-only pass (mainL == nullptr) leaves it alone
         {

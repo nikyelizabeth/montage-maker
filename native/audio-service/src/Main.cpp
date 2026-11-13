@@ -1114,7 +1114,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "setGraph") return "graph";
     if (t == "setAutomation") return "gen,part,parts,lanes";
     if (t == "transport") return "action,position,atSample,start,end,enabled";
-    if (t == "setTrack") return "track,gain,pan,trim,mute,solo";
+    if (t == "setTrack") return "track,gain,pan,trim,mute,solo,tap";
     if (t == "setMaster") return "gain";
     if (t == "setInsert") return "track,pos,kind,bypass,mix,params";
     if (t == "renderBlocks") return "sampleRate,frames,blockSize";
@@ -1517,7 +1517,13 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (obj->hasProperty ("mute")) { if (! obj->getProperty ("mute").isBool()) { error = "bad mute flag"; return false; } out.update.mute = (bool) obj->getProperty ("mute"); }
         if (obj->hasProperty ("solo")) { if (! obj->getProperty ("solo").isBool()) { error = "bad solo flag"; return false; } out.update.solo = (bool) obj->getProperty ("solo"); }
         if (obj->hasProperty ("trim")) { if (! numIn (obj->getProperty ("trim"), 0.0, mmrt::kMaxTrim, d)) { error = "trim out of range"; return false; } out.update.trim = (float) d; }
-        if (! out.update.gain && ! out.update.pan && ! out.update.trim && ! out.update.mute && ! out.update.solo) { error = "nothing to change"; return false; }
+        if (obj->hasProperty ("tap")) // MX-2i cp1c: solo bus tap 0 none / 1 AFL / 2 PFL
+        {
+            int64_t tapMode = 0;
+            if (! intIn (obj->getProperty ("tap"), 0, 2, tapMode)) { error = "bad solo tap"; return false; }
+            out.update.tap = (uint8_t) tapMode;
+        }
+        if (! out.update.gain && ! out.update.pan && ! out.update.trim && ! out.update.mute && ! out.update.solo && ! out.update.tap) { error = "nothing to change"; return false; }
         return true;
     }
     if (t == "transport")
@@ -3493,7 +3499,9 @@ public:
             if (bOn.load (std::memory_order_relaxed)) bounceWrite (mixL, mixR, rt->blockPositions(), m); // DAW-D16b (m <= kMaxBlock: one block)
             // MX-2b: input monitoring / cue mixes / talkback sit beside the track graph, never in it (MonitorMix.h, lock-free). While a
             // round trip is measured nothing but the impulse may reach the outputs.
-            const bool monOn = ! measuring && mon.anyMonitoring();
+            const float* soloL = measuring ? nullptr : rt->soloL(); // MX-2i cp1c: AFL/PFL solo bus of this chunk (nullptr when no track is tapped)
+            const float* soloR = measuring ? nullptr : rt->soloR();
+            const bool monOn = ! measuring && (mon.anyMonitoring() || soloL != nullptr);
             if (rec.trackCount() > 0 || monOn) // input recording and software monitor: lock-free, no allocation (RecEngine.h)
             {
                 for (int c = 0; c < nInRec; ++c) inOff[c] = in[c] != nullptr ? in[c] + off : nullptr;
@@ -3502,7 +3510,7 @@ public:
                     rec.process (inOff, nInRec, m);
                     rec.mixMonitor (inOff, nInRec, mixL, mixR, m);
                 }
-                if (monOn) mon.process (inOff, nInRec, m, nullptr, 0, mixL, mixR); // main monitor bus; the cue pairs follow the device write
+                if (monOn) mon.process (inOff, nInRec, m, nullptr, 0, mixL, mixR, soloL, soloR); // main monitor bus; the cue pairs follow the device write
             }
             for (int i = 0; i < m; ++i)
             {
