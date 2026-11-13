@@ -31,6 +31,7 @@
 #include "MonitorMix.h"
 #include "MidiHandoff.h"
 #include "MidiPortInput.h"
+#include "LtcPort.h" // ST6b timecode reader / leader
 #include "MidiOutputManager.h"
 #include "SourceHost.h"
 #include "CrashHandler.h"
@@ -97,6 +98,7 @@ int requiredVersion (const juce::String& t)
 {
     if (t == "setAutomation") return 20; // DAW-E7c automation snapshot parts
     if (t.startsWith ("monitor")) return 22; // MX-2b input monitoring, cue mixes, talkback
+    if (t == "ltcSet" || t == "ltcPull") return 22; // ST6b LTC reader / leader
     if (t == "getPerf") return 18; // DAW-E6c performance panel
     if (t == "getPdc") return 17; // DAW-E6 plugin delay compensation report
     if (t == "pluginEditor") return 16; // DAW-E5a plugin editor window
@@ -1085,9 +1087,14 @@ struct Request
     std::optional<float> monGain, monPan, monMainLevel, monLevel, monCeilingDb, monDimDb;
     std::string monAction;
     std::optional<uint32_t> monCueMask;
+    // ST6b ltcSet: absent fields keep the current setting
+    std::optional<bool> ltcReader, ltcLeader, ltcLoopback;
+    std::optional<int64_t> ltcReaderCh, ltcLeaderCh, ltcRate, ltcUserBits, ltcOffset;
+    std::optional<float> ltcLevel;
 };
 
 bool parseMonitorRequest (juce::DynamicObject* obj, const juce::String& t, Request& out, juce::String& error); // MX-2b, below
+bool parseLtcRequest (juce::DynamicObject* obj, const juce::String& t, Request& out, juce::String& error); // ST6b, below
 
 const char* fieldsFor (const juce::String& t)
 {
@@ -1099,6 +1106,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "midiInputState") return "";
     if (t == "midiInputPull" || t == "midiSyncPull") return "deviceId";
     if (t == "midiSyncSet") return "deviceId,on";
+    if (t == "ltcSet") return "reader,readerChannel,leader,leaderChannel,rate,userBits,level,offsetFrames,loopback"; // ST6b
+    if (t == "ltcPull") return "";
     if (t == "midiInputLease") return "deviceId";
     if (t == "midiInputAck") return "deviceId,leaseId";
     if (t == "midiInputInject") return "deviceId,messages";
@@ -1651,6 +1660,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         return true;
     }
     if (t.startsWith ("monitor")) return parseMonitorRequest (obj, t, out, error);
+    if (t == "ltcSet" || t == "ltcPull") return parseLtcRequest (obj, t, out, error);
     if (t == "setNullInput")
     {
         if (! intIn (obj->getProperty ("channels"), 0, mmrec::kMaxTrackChannels, i)) { error = "bad channel count"; return false; }
@@ -1909,6 +1919,24 @@ bool optNum (juce::DynamicObject* o, const char* k, double lo, double hi, std::o
     dst = (float) d;
     return true;
 }
+// ST6b: ltcSet ranges (src/shared/audioProtocol.ts repeats them). Channels 0..63, rate id 0..5 (Ltc.h), user bits 32-bit,
+// level 0..1 linear, offset < one day of frames at 30 fps (the engine wraps per rate).
+bool parseLtcRequest (juce::DynamicObject* obj, const juce::String& t, Request& out, juce::String& error)
+{
+    if (t == "ltcPull") return true;
+    auto optInt = [&] (const char* k, int64_t lo, int64_t hi, std::optional<int64_t>& dst) {
+        if (! obj->hasProperty (k)) return true;
+        int64_t v = 0;
+        if (! intIn (obj->getProperty (k), lo, hi, v)) { error = juce::String ("bad ") + k; return false; }
+        dst = v;
+        return true;
+    };
+    return optFlag (obj, "reader", out.ltcReader, error) && optFlag (obj, "leader", out.ltcLeader, error) && optFlag (obj, "loopback", out.ltcLoopback, error)
+        && optInt ("readerChannel", 0, 63, out.ltcReaderCh) && optInt ("leaderChannel", 0, 63, out.ltcLeaderCh) && optInt ("rate", 0, 5, out.ltcRate)
+        && optInt ("userBits", 0, 4294967295LL, out.ltcUserBits) && optInt ("offsetFrames", 0, 2591999, out.ltcOffset)
+        && optNum (obj, "level", 0, 1, out.ltcLevel, error);
+}
+
 bool parseMonitorRequest (juce::DynamicObject* obj, const juce::String& t, Request& out, juce::String& error)
 {
     int64_t i = 0;
@@ -2359,6 +2387,7 @@ public:
     }
     mmmidi::OutputManager midiOutputs { midi, hostNowNs };
     mmrt::ClockSnap midiOutputAnchor;
+    mmltc::Port ltc; // ST6b: LTC reader / leader on the device callback (LtcPort.h)
     std::atomic<int> midiOutputLatency { 0 };
     std::atomic<bool> midiAnchorValid { false };
     double lastMidiOutputPoll = 0;
@@ -2912,6 +2941,7 @@ public:
         nullInRestart.store (false);
         nullInPos = 0;
         rt->setSampleRate ((double) rate);
+        ltc.setSampleRate ((double) rate); // ST6b
         applyWorkers();
         plugins.onClock (rate, bufferFrames); // DAW-E3a2: before the null thread runs
         if (! manualClock)
@@ -3171,6 +3201,7 @@ public:
         toneOn = false;
         toneGain = 0.0f;
         rt->setSampleRate ((double) lastSr);
+        ltc.setSampleRate ((double) lastSr); // ST6b
         applyWorkers();
         plugins.onClock (lastSr, device->getCurrentBufferSizeSamples()); // DAW-E3a2: before the callback runs
         rt->setDriven (true); // from here the device callback is the only consumer of the command queue
@@ -3543,6 +3574,8 @@ public:
                 for (int c = 0; c < nOutMon; ++c) outOff[c] = out[c] != nullptr ? out[c] + off : nullptr;
                 mon.process (inOff, nInRec, m, outOff, nOutMon, nullptr, nullptr);
             }
+            // ST6b: LTC reader / leader (dedicated output channel, overwritten). Muted while a round trip is measured.
+            if (! measuring) ltc.process (in, nIn, out, nOut, off, m, rt->publishedPlayhead(), rt->publishedPlaying(), midiBlockNs);
             off += m;
         }
         if (measuring) roundTrip.end();
@@ -4378,6 +4411,44 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 put (o, "nowHostNs", (juce::int64) hostNowNs());
                 reply = replyOk (req.id, o);
             }
+        }
+        else if (req.type == "ltcSet" || req.type == "ltcPull")
+        {
+            // ST6b: LTC reader / leader settings and decoded frames for the TS chase engine (timecodeChase.ts).
+            auto& port = engine.ltc;
+            if (req.type == "ltcSet")
+            {
+                auto s = port.settings();
+                if (req.ltcReader) s.reader = *req.ltcReader;
+                if (req.ltcLeader) s.leader = *req.ltcLeader;
+                if (req.ltcLoopback) s.loopback = *req.ltcLoopback;
+                if (req.ltcReaderCh) s.readerChannel = (int32_t) *req.ltcReaderCh;
+                if (req.ltcLeaderCh) s.leaderChannel = (int32_t) *req.ltcLeaderCh;
+                if (req.ltcRate) s.rateId = (int32_t) *req.ltcRate;
+                if (req.ltcUserBits) s.userBits = (uint32_t) *req.ltcUserBits;
+                if (req.ltcOffset) s.offsetFrames = *req.ltcOffset;
+                if (req.ltcLevel) s.level = *req.ltcLevel;
+                port.set (s);
+            }
+            const auto& s = port.settings();
+            auto o = makeObject(); juce::Array<juce::var> frames; mmltc::Event e;
+            for (int n = 0; req.type == "ltcPull" && n < 256 && port.pop (e); ++n)
+            {
+                auto f = makeObject();
+                put (f, "tc", juce::Array<juce::var> { e.hours, e.minutes, e.seconds, e.frames });
+                put (f, "userBits", (juce::int64) e.userBits); put (f, "dir", (int) e.dir); put (f, "drop", e.drop); put (f, "parityOk", e.parityOk);
+                put (f, "hostNs", (juce::int64) e.hostNs); put (f, "frameSamples", (double) e.frameSamples);
+                frames.add (f);
+            }
+            put (o, "frames", frames);
+            put (o, "reader", s.reader); put (o, "readerChannel", s.readerChannel); put (o, "leader", s.leader); put (o, "leaderChannel", s.leaderChannel);
+            put (o, "loopback", s.loopback); put (o, "rate", s.rateId); put (o, "userBits", (juce::int64) s.userBits); put (o, "level", (double) s.level);
+            put (o, "offsetFrames", (juce::int64) s.offsetFrames);
+            put (o, "decoded", (juce::int64) port.decoded()); put (o, "dropped", (juce::int64) port.dropped());
+            put (o, "errors", (juce::int64) port.errors()); put (o, "dropouts", (juce::int64) port.dropouts());
+            put (o, "leaderRunning", port.leaderRunning()); put (o, "leaderFrame", (juce::int64) port.leaderFrame());
+            put (o, "nowHostNs", (juce::int64) hostNowNs());
+            reply = replyOk (req.id, o);
         }
         else if (req.type == "midiInputPull" || req.type == "midiInputLease" || req.type == "midiInputAck" || req.type == "midiInputCapture" || req.type == "midiInputInject" || req.type == "midiInputDisconnect")
         {

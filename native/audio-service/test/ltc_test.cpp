@@ -1,5 +1,6 @@
 // ST6b LTC encoder/decoder fixtures (src/Ltc.h). Plain C++17, deterministic. Run: build/Release/mm-ltc-test.exe
 #include "Ltc.h"
+#include "LtcPort.h"
 
 #include <algorithm>
 #include <atomic>
@@ -254,6 +255,42 @@ int main()
         CHECK (guardedAllocs.load() == 0, "allocations in RT path");
         CHECK (frames > 55, "RT loop decoded %d frames", frames);
         std::printf ("LTC RT: 2 s encode+decode, %d frames, allocations=%zu\n", frames, guardedAllocs.load());
+    }
+
+    // 8. LtcPort (device callback path): leader on output 2 + loopback reader, 3 s of 512-sample callbacks, no allocation.
+    {
+        static mmltc::Port port; // static: the queue is large; construction is outside the guard anyway
+        port.setSampleRate (48000);
+        mmltc::Settings s;
+        s.reader = true; s.leader = true; s.loopback = true; s.leaderChannel = 1; s.rateId = 4; s.offsetFrames = 108000; s.userBits = 0xa5a5a5a5u;
+        port.set (s);
+        static float l[512], r[512];
+        float* outs[2] = { l, r };
+        int64_t playhead = 0;
+        guardedAllocs = 0;
+        guard = true;
+        for (int b = 0; b < 48000 * 3 / 512; ++b)
+        {
+            playhead += 512;
+            port.process (nullptr, 0, outs, 2, 0, 512, playhead, true, (int64_t) b * 10666667);
+        }
+        guard = false;
+        mmltc::Event e;
+        int n = 0, bad = 0;
+        int64_t prev = -1;
+        Rate rr {};
+        rateFromId (4, rr);
+        while (port.pop (e))
+        {
+            const int64_t f = tcToFrames (Tc { e.hours, e.minutes, e.seconds, e.frames }, rr);
+            if ((prev >= 0 && f != prev + 1) || e.userBits != 0xa5a5a5a5u) ++bad;
+            prev = f;
+            ++n;
+        }
+        CHECK (guardedAllocs.load() == 0, "LtcPort allocations");
+        CHECK (n >= 85 && bad == 0 && port.leaderRunning(), "LtcPort loopback: %d frames, %d bad", n, bad);
+        CHECK (r[100] != 0.f && l[100] == 0.f, "leader writes only its channel");
+        std::printf ("LtcPort: 3 s leader+loopback callbacks, %d frames decoded, allocations=%zu\n", n, guardedAllocs.load());
     }
 
     if (failures) { std::printf ("LTC FAILED (%d)\n", failures); return 1; }

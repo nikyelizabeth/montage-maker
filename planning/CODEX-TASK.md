@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13T00:00 by claude-opus)
-Last commit: (cp1) native LTC codec src/Ltc.h + mm-ltc-test
-Done: cp1 (native LTC encoder/decoder, all rates, varispeed, reverse, level, dropout, RT alloc 0)
-Next action: cp2 wire LTC into the audio service (ltcSet {mode reader|leader, channel, rate, userBits, level} / ltcPull returning decoded frames with host ns), protocol + loopback test.
+Last commit: (cp2) LtcPort in the device callback + ltcSet/ltcPull (protocol 22, src/shared/ltcProtocol.ts)
+Done: cp1 (native LTC encoder/decoder, all rates, varispeed, reverse, level, dropout, RT alloc 0); cp2 (LtcPort reader/leader/loopback on the callback, ltcSet/ltcPull native + TS validators, parseLtcState, service loopback test)
+Next action: cp3 pure TS chase engine src/shared/music/timecodeChase.ts + test/timecodeChase.test.ts.
 Plan: cp2 service wiring; cp3 pure TS chase engine src/shared/music/timecodeChase.ts (LTC+MTC source, lock, freewheel frames, relock jump threshold, varispeed resolve vs jump, project start offset, per-source offset) + tests; cp4 main pump -> transport follow (music + video) and leader (LTC + MTC out); cp5 Sync settings UI + Ctrl K + help machine-link page + drift note/1 h loopback measurement.
 Failing: none
 Files in progress (uncommitted): none

@@ -14,5 +14,6 @@ test('native LTC: every rate encode->decode, varispeed, reverse, level, dropout,
   assert.match(out, /LTC reverse: .* pass/)
   assert.match(out, /LTC dropout: .*no false frames/)
   assert.match(out, /LTC RT: .*allocations=0/)
+  assert.match(out, /LtcPort: .*allocations=0/)
   assert.match(out, /LTC all pass/)
 })

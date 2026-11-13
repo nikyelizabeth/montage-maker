@@ -15,6 +15,7 @@ import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
 import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
 import { MONITOR_FIELDS, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from './monitorProtocol'
+import { LTC_FIELDS, LTC_PROTOCOL, validateLtcRequest, type LtcRequest } from './ltcProtocol'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -169,6 +170,7 @@ export type AudioRequest =
   | { type: 'getPdc'; id: number }
   | { type: 'getPerf'; id: number }
   | MonitorRequest // MX-2b (protocol 22)
+  | LtcRequest // ST6b LTC reader / leader (protocol 22)
   /** The latest transportState snapshot, on demand. */
   | { type: 'getTransportState'; id: number }
   /** Who is the playback clock: 'audio' = the service (Music/Combined with a working device), 'video' = the preview clock (the service only follows). */
@@ -401,6 +403,7 @@ export interface OfflineRenderSpec {
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
+  if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, type)) return LTC_PROTOCOL // ST6b
   if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c
   if (type === 'getPdc') return PDC_PROTOCOL // DAW-E6
   if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
@@ -655,6 +658,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   ...PLUGIN_STATE_FIELDS,
   ...PLUGIN_EDITOR_FIELDS,
   ...MONITOR_FIELDS,
+  ...LTC_FIELDS,
 }
 const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor', 'pdcChanged'])
 export const MAX_OFFLINE_EVENTS = 256
@@ -906,6 +910,7 @@ function validateClipOrSlotRequest(m: Record<string, unknown>): { ok: false; err
       if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, m['type'] as string)) return validatePluginStateRequest(m)
       if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, m['type'] as string)) return validatePluginEditorRequest(m)
       if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, m['type'] as string)) return validateMonitorRequest(m)
+      if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, m['type'] as string)) return validateLtcRequest(m)
       return null
   }
 }
