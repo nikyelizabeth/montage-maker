@@ -1,0 +1,278 @@
+// MX-2: input monitoring, cue (headphone) mixes and talkback. Header-only, no JUCE, no allocation, no locks: every setter is an
+// atomic store on a fixed-size table (control thread), process() is the only audio-thread call.
+//
+// Model
+//   Source   one monitored input (mono or stereo pair of device input channels): fader gain, pan, mode Off | Auto | Manual.
+//            Auto monitors while the track is armed, Manual always, Off never. Monitoring is OFF until the user chooses it
+//            (default mode Off), so a plain project never routes an input to an output.
+//   Main     the main monitor bus (stereo, added to the caller's L/R like RecEngine::mixMonitor): input * gain, balance pan.
+//   Cue      up to kMaxCues headphone mixes, each on its own stereo output pair. Per source: send level, pre/post fader,
+//            send pan (or follow the source pan), send mute. Per cue: level, mute, optional hearing-protection limiter.
+//   Talkback one mic input channel sent to the selected cue mixes (momentary = while held, latch = toggles) and optionally
+//            dimming the main bus (auto-dim) while active.
+// Pre-fader send = raw input * send level (the monitor fader is bypassed); post-fader = input * gain * send level.
+// A cue send is live only while its source is monitoring (mode Auto + armed, or Manual); a cue never reaches an output unless
+// the user assigned that cue an output pair, so nothing is routed by default.
+#pragma once
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace mmmon
+{
+constexpr int kMaxSources = 32;
+constexpr int kMaxCues = 4;
+constexpr float kMaxMonGain = 4.0f; // +12 dB, same range as the track faders
+
+enum class Mode : uint8_t { Off = 0, Auto = 1, Manual = 2 };
+
+inline float clampGain (float g) { return std::isfinite (g) ? std::min (kMaxMonGain, std::max (0.0f, g)) : 1.0f; }
+inline float clampPan (float p) { return std::isfinite (p) ? std::min (1.0f, std::max (-1.0f, p)) : 0.0f; }
+inline float dbToGain (float db) { return std::pow (10.0f, db / 20.0f); }
+
+// Balance law: centre = unity on both sides, so a centred mono input is L = R = x (same as the RecEngine monitor).
+inline void panGains (float pan, float& l, float& r) { l = pan <= 0.0f ? 1.0f : 1.0f - pan; r = pan >= 0.0f ? 1.0f : 1.0f + pan; }
+
+// Monitoring latency shown to the user: device input + output latency (frames, as reported by the driver) + any extra
+// (plugin latency on the monitored path / PDC offset). Direct monitoring through the device driver has zero of ours.
+struct Latency
+{
+    double inputMs = 0, outputMs = 0, extraMs = 0, totalMs = 0;
+};
+inline Latency monitoringLatency (int inputFrames, int outputFrames, int extraFrames, double rate)
+{
+    Latency l;
+    if (! (rate > 0.0)) return l;
+    l.inputMs = std::max (0, inputFrames) * 1000.0 / rate;
+    l.outputMs = std::max (0, outputFrames) * 1000.0 / rate;
+    l.extraMs = std::max (0, extraFrames) * 1000.0 / rate;
+    l.totalMs = l.inputMs + l.outputMs + l.extraMs;
+    return l;
+}
+
+class MonitorMix
+{
+public:
+    // ---- control thread: sources ----------------------------------------------------------------------------------------
+    // inL/inR are device input channels (inR = -1 for mono). Returns an empty string on success.
+    std::string setSourceInputs (int s, int inL, int inR)
+    {
+        if (! validSource (s)) return "bad source";
+        if (inL < 0 || inL >= 64 || inR < -1 || inR >= 64) return "bad input channel";
+        src[s].inL.store (inL);
+        src[s].inR.store (inR);
+        return {};
+    }
+    void setSourceMode (int s, Mode m) { if (validSource (s)) src[s].mode.store ((uint8_t) m); }
+    void setSourceArmed (int s, bool on) { if (validSource (s)) src[s].armed.store (on); }
+    void setSourceGain (int s, float g) { if (validSource (s)) src[s].gain.store (clampGain (g)); }
+    void setSourcePan (int s, float p) { if (validSource (s)) src[s].pan.store (clampPan (p)); }
+    void setSourceMainLevel (int s, float g) { if (validSource (s)) src[s].mainLevel.store (clampGain (g)); }
+    Mode sourceMode (int s) const { return validSource (s) ? (Mode) src[s].mode.load() : Mode::Off; }
+
+    // ---- control thread: cue mixes --------------------------------------------------------------------------------------
+    // outL/outR: device output channels of the headphone pair (-1 = the cue has no output and is silent).
+    std::string setCueOutputs (int c, int outL, int outR)
+    {
+        if (! validCue (c)) return "bad cue";
+        if (outL < -1 || outL >= 64 || outR < -1 || outR >= 64) return "bad output channel";
+        if ((outL < 0) != (outR < 0)) return "a cue needs both output channels or none";
+        cue[c].outL.store (outL);
+        cue[c].outR.store (outR);
+        return {};
+    }
+    void setCueLevel (int c, float g) { if (validCue (c)) cue[c].level.store (clampGain (g)); }
+    void setCueMute (int c, bool m) { if (validCue (c)) cue[c].mute.store (m); }
+    // Hearing-protection limiter: ceiling in dBFS (<= 0). Off by default for a cue; on (-6 dB) when enabled without a value.
+    void setCueLimiter (int c, bool on, float ceilingDb = -6.0f)
+    {
+        if (! validCue (c)) return;
+        cue[c].limiterCeil.store (std::isfinite (ceilingDb) ? dbToGain (std::min (0.0f, std::max (-60.0f, ceilingDb))) : dbToGain (-6.0f));
+        cue[c].limiter.store (on);
+    }
+    void setSend (int c, int s, float level, bool post, bool mute, bool followPan, float pan)
+    {
+        if (! validCue (c) || ! validSource (s)) return;
+        Send& sd = cue[c].send[s];
+        sd.level.store (clampGain (level));
+        sd.post.store (post);
+        sd.mute.store (mute);
+        sd.followPan.store (followPan);
+        sd.pan.store (clampPan (pan));
+    }
+
+    // ---- control thread: talkback ---------------------------------------------------------------------------------------
+    std::string setTalkback (int inputChannel, float level, bool latch, bool autoDim, float dimDb, uint32_t cueMask)
+    {
+        if (inputChannel < -1 || inputChannel >= 64) return "bad input channel";
+        tb.input.store (inputChannel);
+        tb.level.store (clampGain (level));
+        tb.latch.store (latch);
+        tb.autoDim.store (autoDim);
+        tb.dimGain.store (dbToGain (std::min (0.0f, std::max (-60.0f, std::isfinite (dimDb) ? dimDb : -20.0f))));
+        tb.cueMask.store (cueMask & ((1u << kMaxCues) - 1u));
+        return {};
+    }
+    // Momentary: press = true, release = false. Latch: each press toggles, release is ignored.
+    void talkbackButton (bool down)
+    {
+        if (tb.latch.load()) { if (down) tb.latched.store (! tb.latched.load()); }
+        else tb.held.store (down);
+    }
+    bool talkbackActive() const { return tb.input.load() >= 0 && (tb.latch.load() ? tb.latched.load() : tb.held.load()); }
+
+    // ---- control thread: warnings ---------------------------------------------------------------------------------------
+    // Reasons to tell the user before monitoring: input and output on one device (speakers + live mic), or a monitored source
+    // that reaches main speakers while it is also a talkback/recording mic. Informational: nothing is blocked.
+    static std::vector<std::string> warnings (bool inputOutputSameDevice, bool monitoringToSpeakers, bool micIsMonitored)
+    {
+        std::vector<std::string> w;
+        if (inputOutputSameDevice) w.push_back ("Input and output share one device: monitoring adds its latency to the direct path.");
+        if (monitoringToSpeakers && micIsMonitored) w.push_back ("A monitored microphone feeds speakers: this can cause feedback. Use headphones or lower the level.");
+        return w;
+    }
+
+    // ---- audio thread ---------------------------------------------------------------------------------------------------
+    // in: device input channels. out: device output channels (cue pairs are ADDED to them). mainL/mainR: the main monitor bus
+    // (added to; dimmed while talkback auto-dim is active). No allocation, no lock.
+    void process (const float* const* in, int nIn, int n, float* const* out, int nOut, float* mainL, float* mainR)
+    {
+        const bool tbOn = talkbackActive();
+        const float dimTarget = (tbOn && tb.autoDim.load (std::memory_order_relaxed)) ? tb.dimGain.load (std::memory_order_relaxed) : 1.0f;
+        const float step = 1.0f / 240.0f; // about 5 ms ramp at 48 kHz: a dim never clicks
+        for (int s = 0; s < kMaxSources; ++s)
+        {
+            Source& so = src[s];
+            if (! isMonitoring (so)) continue;
+            const float* a = chan (in, nIn, so.inL.load (std::memory_order_relaxed));
+            const int rch = so.inR.load (std::memory_order_relaxed);
+            const float* b = rch >= 0 ? chan (in, nIn, rch) : a; // mono: the same channel both sides
+            if (a == nullptr && b == nullptr) continue;
+            const float g = so.gain.load (std::memory_order_relaxed);
+            const float pan = so.pan.load (std::memory_order_relaxed);
+            // main bus (dim applied below, per sample)
+            if (mainL != nullptr && mainR != nullptr)
+            {
+                const float ml = so.mainLevel.load (std::memory_order_relaxed);
+                float pl, pr; panGains (pan, pl, pr);
+                float d = dim;
+                for (int i = 0; i < n; ++i)
+                {
+                    d += std::max (-step, std::min (step, dimTarget - d));
+                    mainL[i] += (a ? a[i] : 0.0f) * g * ml * pl * d;
+                    mainR[i] += (b ? b[i] : 0.0f) * g * ml * pr * d;
+                }
+            }
+            for (int c = 0; c < kMaxCues; ++c)
+                sendToCue (c, s, a, b, g, pan, n, out, nOut);
+        }
+        dim += std::max (-step * (float) n, std::min (step * (float) n, dimTarget - dim)); // advance once per block (sources share it)
+        if (dim == dimTarget || std::abs (dimTarget - dim) < 1e-6f) dim = dimTarget;
+        // talkback: mic -> chosen cues; then limiter per cue
+        const int tch = tb.input.load (std::memory_order_relaxed);
+        const float* mic = (tbOn && tch >= 0) ? chan (in, nIn, tch) : nullptr;
+        const float tl = tb.level.load (std::memory_order_relaxed);
+        const uint32_t mask = tb.cueMask.load (std::memory_order_relaxed);
+        for (int c = 0; c < kMaxCues; ++c)
+        {
+            Cue& q = cue[c];
+            float* l = outChan (out, nOut, q.outL.load (std::memory_order_relaxed));
+            float* r = outChan (out, nOut, q.outR.load (std::memory_order_relaxed));
+            if (l == nullptr || r == nullptr) continue;
+            if (mic != nullptr && (mask & (1u << c)) != 0 && ! q.mute.load (std::memory_order_relaxed))
+            {
+                const float lv = q.level.load (std::memory_order_relaxed);
+                for (int i = 0; i < n; ++i) { const float v = mic[i] * tl * lv; l[i] += v; r[i] += v; }
+            }
+            if (q.limiter.load (std::memory_order_relaxed)) limit (q, l, r, n);
+        }
+    }
+
+private:
+    struct Send
+    {
+        std::atomic<float> level { 0.0f };
+        std::atomic<bool> post { true }, mute { false }, followPan { true };
+        std::atomic<float> pan { 0.0f };
+    };
+    struct Source
+    {
+        std::atomic<int> inL { -1 }, inR { -1 };
+        std::atomic<uint8_t> mode { (uint8_t) Mode::Off };
+        std::atomic<bool> armed { false };
+        std::atomic<float> gain { 1.0f }, pan { 0.0f }, mainLevel { 1.0f };
+    };
+    struct Cue
+    {
+        std::atomic<int> outL { -1 }, outR { -1 };
+        std::atomic<float> level { 1.0f };
+        std::atomic<bool> mute { false }, limiter { false };
+        std::atomic<float> limiterCeil { 0.5f };
+        Send send[kMaxSources];
+        float limGain = 1.0f; // audio thread only
+    };
+    struct Talkback
+    {
+        std::atomic<int> input { -1 };
+        std::atomic<float> level { 1.0f }, dimGain { 0.1f };
+        std::atomic<bool> latch { false }, autoDim { true }, held { false }, latched { false };
+        std::atomic<uint32_t> cueMask { 0 };
+    };
+
+    static bool validSource (int s) { return s >= 0 && s < kMaxSources; }
+    static bool validCue (int c) { return c >= 0 && c < kMaxCues; }
+    static const float* chan (const float* const* in, int nIn, int ch) { return (in != nullptr && ch >= 0 && ch < nIn) ? in[ch] : nullptr; }
+    static float* outChan (float* const* out, int nOut, int ch) { return (out != nullptr && ch >= 0 && ch < nOut) ? out[ch] : nullptr; }
+
+    static bool isMonitoring (const Source& s)
+    {
+        const auto m = (Mode) s.mode.load (std::memory_order_relaxed);
+        return m == Mode::Manual || (m == Mode::Auto && s.armed.load (std::memory_order_relaxed));
+    }
+
+    // One source into one cue mix: send level x (post: fader gain) x cue level, balance by the send pan (or the source pan).
+    void sendToCue (int c, int s, const float* a, const float* b, float g, float srcPan, int n, float* const* out, int nOut)
+    {
+        Cue& q = cue[c];
+        const Send& sd = q.send[s];
+        if (q.mute.load (std::memory_order_relaxed) || sd.mute.load (std::memory_order_relaxed)) return;
+        float* l = outChan (out, nOut, q.outL.load (std::memory_order_relaxed));
+        float* r = outChan (out, nOut, q.outR.load (std::memory_order_relaxed));
+        const float lv = sd.level.load (std::memory_order_relaxed);
+        if (l == nullptr || r == nullptr || lv == 0.0f) return;
+        const float k = lv * q.level.load (std::memory_order_relaxed) * (sd.post.load (std::memory_order_relaxed) ? g : 1.0f);
+        float pl, pr;
+        panGains (sd.followPan.load (std::memory_order_relaxed) ? srcPan : sd.pan.load (std::memory_order_relaxed), pl, pr);
+        for (int i = 0; i < n; ++i)
+        {
+            l[i] += (a ? a[i] : 0.0f) * k * pl;
+            r[i] += (b ? b[i] : 0.0f) * k * pr;
+        }
+    }
+
+    // Peak limiter: instant attack on the louder channel, ~100 ms release; never louder than the ceiling.
+    static void limit (Cue& q, float* l, float* r, int n)
+    {
+        const float ceil = q.limiterCeil.load (std::memory_order_relaxed);
+        const float rel = 1.0f / 4800.0f;
+        float g = q.limGain;
+        for (int i = 0; i < n; ++i)
+        {
+            const float pk = std::max (std::abs (l[i]), std::abs (r[i]));
+            const float need = pk > ceil ? ceil / pk : 1.0f; // the gain this sample allows
+            if (need < g) g = need; else g = std::min (need, g + rel);
+            l[i] *= g; r[i] *= g;
+        }
+        q.limGain = g;
+    }
+
+    Source src[kMaxSources];
+    Cue cue[kMaxCues];
+    Talkback tb;
+    float dim = 1.0f; // audio thread only
+};
+} // namespace mmmon

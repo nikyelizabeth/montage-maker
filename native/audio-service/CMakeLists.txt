@@ -128,6 +128,14 @@ set_target_properties(mm_rec_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-rec-test")
 
+# Input monitoring, cue mixes and talkback (MX-2): plain C++17. Run: build/Release/mm-monitor-mix-test.exe
+add_executable(mm_monitor_mix_test test/monitor_mix_test.cpp)
+target_include_directories(mm_monitor_mix_test PRIVATE src)
+set_target_properties(mm_monitor_mix_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-monitor-mix-test")
+
 # Sampler voice vs golden vectors from the TS oracle (DAW-D10). Plain C++17. Run: build/Release/mm-sampler-test.exe
 add_executable(mm_sampler_test test/sampler_test.cpp)
 target_include_directories(mm_sampler_test PRIVATE src)
