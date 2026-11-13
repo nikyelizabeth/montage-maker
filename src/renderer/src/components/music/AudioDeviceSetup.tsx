@@ -55,6 +55,7 @@ import { findMeasured, normalizeRoundTrips, type MeasuredRoundTrip } from '../..
 import { LevelMeter } from './Strip'
 import { MidiInputsSetup } from './MidiInputsSetup'
 import { MidiOutputsSetup } from './MidiOutputsSetup'
+import { TimecodeSyncSetup } from './TimecodeSyncSetup'
 
 /**
  * Audio Device Setup (task DAW-B2). A self-contained panel: it holds no window assumptions, so it can sit in a dialog now and
@@ -711,6 +712,7 @@ export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }):
         <MidiInputsSetup />
         <MidiOutputsSetup />
         </div>
+        <TimecodeSyncSetup input={list?.inputs.find((d) => d.id === inputId)} output={list?.outputs.find((d) => d.id === outputId)} />
         <h3>Not built yet</h3>
         <ul className="mu-audio-planned">{PLANNED_FEATURES.map((f) => <li key={f}>{f}: planned</li>)}</ul>
 

@@ -755,6 +755,20 @@
     "local": false,
     "menu": []
   },
+  "timecodeSync.openSettings": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timecodeSync.toggleLeader": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.talkback": {
     "shortcut": null,
     "also": [],

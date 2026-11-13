@@ -3,8 +3,8 @@
  * loads as the defaults (sync Off), unknown keys are dropped. Behaviour contract: docs/spec/timecode-sync.md.
  * Pure: no Electron, no IO. Main validates every value from the window with `validateTimecodeSyncSettings`.
  */
-import { LTC_MAX_OFFSET_FRAMES, type LtcRateId } from './ltcProtocol'
-import { DEFAULT_CHASE, type ChaseResolve, type ChaseSettings } from './music/timecodeChase'
+import { LTC_MAX_OFFSET_FRAMES, LTC_RATES, type LtcRateId } from './ltcProtocol'
+import { DEFAULT_CHASE, formatTc, frameCountToTc, tcToFrameCount, type ChaseResolve, type ChaseSettings } from './music/timecodeChase'
 
 export type TimecodeSyncSource = 'off' | 'ltc' | 'mtc'
 
@@ -92,6 +92,26 @@ export function loadTimecodeSyncSettings(stored: unknown): { settings: TimecodeS
   if (ok) return { settings: ok }
   return { settings: { ...D, chase: { ...D.chase } }, notice: 'Timecode sync settings could not be read and were reset (sync is Off).' }
 }
+
+/** "hh:mm:ss:ff" (or ';' before the frames) -> frame count since midnight at `rate`; null when not a valid timecode. */
+export function parseTimecodeText(text: string, rate: LtcRateId): number | null {
+  const m = /^\s*(\d{1,2})[:.](\d{1,2})[:.](\d{1,2})[:;.](\d{1,2})\s*$/.exec(text)
+  if (!m) return null
+  const [h, mi, s, f] = [m[1], m[2], m[3], m[4]].map(Number) as [number, number, number, number]
+  const r = LTC_RATES[rate]
+  if (h > 23 || mi > 59 || s > 59 || f >= r.nominal) return null
+  if (r.drop && s === 0 && f < 2 && mi % 10 !== 0) return null // dropped frame numbers do not exist
+  return tcToFrameCount([h, mi, s, f], rate)
+}
+
+export function formatTimecodeFrames(frames: number, rate: LtcRateId): string {
+  return formatTc(frameCountToTc(frames, rate), LTC_RATES[rate].drop)
+}
+
+/** Leader level choices (dBFS peak) and their linear value. */
+export const LEADER_LEVELS_DB = [-24, -18, -12, -6] as const
+export const dbToLevel = (db: number): number => Math.round(10 ** (db / 20) * 10000) / 10000
+export const levelToDb = (level: number): number => (level > 0 ? Math.round(20 * Math.log10(level)) : -Infinity)
 
 /** True when anything needs the pumps: a follow source, the LTC leader or the MTC leader. */
 export function timecodeSyncActive(s: TimecodeSyncSettings): boolean {

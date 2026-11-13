@@ -1,0 +1,170 @@
+/**
+ * ST6c cp4: Settings › Audio & MIDI › Timecode sync. ONE Sync section (LTC + MTC follow, LTC leader); MIDI clock follow
+ * from ST6a joins here when it ships. Shared controls only (Select, Checkbox, TextField, TimecodeField, Notice, Button,
+ * InfoTip). The music transport resolves by jumping (the native engine has no varispeed): "Varispeed" is labelled as
+ * video player only. The MTC leader output is not offered until its native send path exists.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { Button, Checkbox, Notice, Select, TextField, TimecodeField } from '../../ui'
+import { InfoTip } from '../InfoTip'
+import { LTC_RATES, type LtcRateId } from '../../../../shared/ltcProtocol'
+import type { DeviceInfo } from '../../../../shared/audioDevices'
+import { validateMidiDevices, type MidiDeviceList } from '../../../../shared/midiDevices'
+import {
+  DEFAULT_TIMECODE_SYNC_SETTINGS, LEADER_LEVELS_DB, TIMECODE_SYNC_LIMITS, dbToLevel, formatTimecodeFrames, levelToDb, parseTimecodeText, validateTimecodeSyncSettings,
+  type TimecodeSyncSettings, type TimecodeSyncSource,
+} from '../../../../shared/timecodeSyncSettings'
+import { TIMECODE_SYNC_CHANGED, loadTimecodeSync, saveTimecodeSync, setTimecodeLoopback, timecodeSyncStatus, type TimecodeSyncStatusView } from '../../store/timecodeSync'
+
+const STATE_LABEL: Record<TimecodeSyncStatusView['state'], string> = { idle: 'Waiting for timecode', locking: 'Locking', locked: 'Locked', freewheel: 'Freewheeling (signal lost)' }
+
+function channelOptions(device: DeviceInfo | undefined): { value: string; label: string }[] {
+  const n = Math.max(1, Math.min(64, device?.channels ?? 2))
+  return Array.from({ length: n }, (_, i) => ({ value: String(i), label: device?.channelNames?.[i] ? `${i + 1}: ${device.channelNames[i]}` : `Channel ${i + 1}` }))
+}
+
+const whole = (text: string, lo: number, hi: number): number | null => {
+  const n = Number(text)
+  return text.trim() !== '' && Number.isInteger(n) && n >= lo && n <= hi ? n : null
+}
+
+export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; output?: DeviceInfo }): React.JSX.Element {
+  const [s, setS] = useState<TimecodeSyncSettings>(DEFAULT_TIMECODE_SYNC_SETTINGS)
+  const [notice, setNotice] = useState<string | undefined>()
+  const [error, setError] = useState('')
+  const [status, setStatus] = useState<TimecodeSyncStatusView | null>(null)
+  const [midi, setMidi] = useState<MidiDeviceList | null>(null)
+  const [userBitsDraft, setUserBitsDraft] = useState('00000000')
+
+  const reload = useCallback(() => { void loadTimecodeSync().then(r => { setS(r.settings); setNotice(r.notice); setUserBitsDraft(r.settings.userBits.toString(16).padStart(8, '0')) }) }, [])
+  useEffect(() => {
+    reload()
+    window.addEventListener(TIMECODE_SYNC_CHANGED, reload)
+    return () => window.removeEventListener(TIMECODE_SYNC_CHANGED, reload)
+  }, [reload])
+  useEffect(() => { void window.api.audio?.midi?.setup().then(r => setMidi(validateMidiDevices((r as { devices?: unknown }).devices))).catch(() => {}) }, [])
+  const active = s.source !== 'off' || s.leader
+  useEffect(() => {
+    if (!active) { setStatus(null); return }
+    let alive = true
+    const poll = (): void => { void timecodeSyncStatus().then(v => { if (alive) setStatus(v) }) }
+    poll()
+    const timer = setInterval(poll, 500)
+    return () => { alive = false; clearInterval(timer) }
+  }, [active])
+
+  const update = (next: TimecodeSyncSettings): void => {
+    const clean = validateTimecodeSyncSettings(next)
+    if (!clean) { setError('That value is out of range.'); return }
+    setS(clean); setError('')
+    void saveTimecodeSync(clean).then(r => { if (!r.ok) setError(r.error ?? '') })
+  }
+  const chase = (patch: Partial<TimecodeSyncSettings['chase']>): void => update({ ...s, chase: { ...s.chase, ...patch } })
+  const rate = s.chase.rate
+  const L = TIMECODE_SYNC_LIMITS
+
+  const loopback = async (): Promise<void> => {
+    const r = await setTimecodeLoopback(!status?.loopback)
+    if (!r.ok) setError(r.error ?? '')
+    else setError('')
+  }
+
+  return (
+    <section className="mu-sync" data-setting="timecode-sync" data-testid="timecode-sync" aria-label="Timecode sync">
+      <h3>
+        Timecode sync{' '}
+        <InfoTip topic="Timecode sync">
+          Follow another machine (LTC on an audio input or MTC on a MIDI input) or send LTC from this one. Timecode gives position, not clock: for
+          long sample-locked takes share a word clock. Help: Timecode sync and machine link.
+        </InfoTip>
+      </h3>
+      {notice ? <Notice tone="warn">{notice}</Notice> : null}
+      <div className="mu-audio-grid">
+        <Select<TimecodeSyncSource>
+          label="Follow"
+          value={s.source}
+          options={[{ value: 'off', label: 'Off' }, { value: 'ltc', label: 'LTC (audio input)' }, { value: 'mtc', label: 'MTC (MIDI input)' }]}
+          onChange={(source) => update({ ...s, source })}
+          testId="sync-source"
+        />
+        {s.source === 'ltc' ? (
+          <Select label="LTC input channel" value={String(s.ltcInputChannel)} options={channelOptions(input)} onChange={(v) => update({ ...s, ltcInputChannel: Number(v) })} testId="sync-ltc-input" />
+        ) : null}
+        {s.source === 'mtc' ? (
+          <Select
+            label="MTC input"
+            value={s.mtcInputId ?? ''}
+            options={[{ value: '', label: midi?.inputs.length ? 'Choose a MIDI input' : 'No MIDI inputs found' }, ...(midi?.inputs ?? []).map(d => ({ value: d.id, label: d.name }))]}
+            onChange={(v) => update({ ...s, mtcInputId: v || null })}
+            testId="sync-mtc-input"
+          />
+        ) : null}
+        <Select label="Frame rate" value={String(rate)} options={LTC_RATES.map(r => ({ value: String(r.id), label: `${r.label} fps` }))} onChange={(v) => chase({ rate: Number(v) as LtcRateId, startOffsetFrames: 0 })} testId="sync-rate" />
+        <TimecodeField
+          label="Start offset (timeline 0)"
+          value={formatTimecodeFrames(s.chase.startOffsetFrames, rate)}
+          parse={(t) => parseTimecodeText(t, rate)}
+          onCommit={(startOffsetFrames) => chase({ startOffsetFrames })}
+          testId="sync-start-offset"
+        />
+      </div>
+      {s.source !== 'off' ? (
+        <div className="mu-audio-grid" data-testid="sync-follow-options">
+          <TextField
+            label="Source offset (ms)" type="number" value={String(s.chase.sourceOffsetMs)} min={L.sourceOffsetMs[0]} max={L.sourceOffsetMs[1]}
+            hint="Positive when the timecode arrives late" data-testid="sync-source-offset"
+            onChange={(v) => { const n = Number(v); if (v.trim() !== '' && Number.isFinite(n) && n >= L.sourceOffsetMs[0] && n <= L.sourceOffsetMs[1]) chase({ sourceOffsetMs: n }) }}
+          />
+          <TextField label="Freewheel (frames)" type="number" value={String(s.chase.freewheelFrames)} min={L.freewheelFrames[0]} max={L.freewheelFrames[1]} data-testid="sync-freewheel"
+            onChange={(v) => { const n = whole(v, L.freewheelFrames[0], L.freewheelFrames[1]); if (n !== null) chase({ freewheelFrames: n }) }} />
+          <TextField label="Jump threshold (frames)" type="number" value={String(s.chase.jumpThresholdFrames)} min={L.jumpThresholdFrames[0]} max={L.jumpThresholdFrames[1]} data-testid="sync-jump"
+            onChange={(v) => { const n = whole(v, L.jumpThresholdFrames[0], L.jumpThresholdFrames[1]); if (n !== null) chase({ jumpThresholdFrames: n }) }} />
+          <div className="mu-audio-field">
+            <Select
+              label="Resolve"
+              value={s.chase.resolve}
+              options={[{ value: 'jump', label: 'Jump (music and video)' }, { value: 'varispeed', label: 'Varispeed (video player only)' }]}
+              onChange={(resolve) => chase({ resolve })}
+              testId="sync-resolve"
+            />
+            <InfoTip topic="Resolve">The music transport always follows by jumping: the audio engine has no varispeed. Varispeed only trims the video player speed (up to 10 %).</InfoTip>
+          </div>
+        </div>
+      ) : null}
+      <div className="mu-audio-grid" data-testid="sync-leader">
+        <Checkbox label="Send LTC (leader)" checked={s.leader} onChange={(leader) => update({ ...s, leader })} testId="sync-leader-on" />
+        <Select label="LTC output channel" value={String(s.leaderChannel)} options={channelOptions(output)} onChange={(v) => update({ ...s, leaderChannel: Number(v) })} disabled={!s.leader} testId="sync-leader-channel" />
+        <Select
+          label="LTC level" value={String(levelToDb(s.level))} disabled={!s.leader} testId="sync-leader-level"
+          options={LEADER_LEVELS_DB.map(db => ({ value: String(db), label: `${db} dBFS` }))}
+          onChange={(v) => update({ ...s, level: dbToLevel(Number(v)) })}
+        />
+        <TextField
+          label="User bits (hex)" value={userBitsDraft} maxLength={8} spellCheck={false} disabled={!s.leader} data-testid="sync-user-bits"
+          error={/^[0-9a-fA-F]{1,8}$/.test(userBitsDraft) ? undefined : 'Up to 8 hex digits.'}
+          onChange={(v) => { setUserBitsDraft(v); if (/^[0-9a-fA-F]{1,8}$/.test(v)) update({ ...s, userBits: parseInt(v, 16) >>> 0 }) }}
+        />
+      </div>
+      {s.leader && s.leaderChannel <= 1 ? (
+        <Notice tone="warn" testId="sync-leader-main-warn">Channel {s.leaderChannel + 1} is part of the main mix: LTC replaces what plays there. Pick a spare output channel.</Notice>
+      ) : null}
+      {status ? (
+        <p className="mu-note" role="status" data-testid="sync-status">
+          {!status.serviceRunning ? 'Starts with the audio engine (open Music and press Play).' : (
+            <>
+              {s.source !== 'off' ? <>{STATE_LABEL[status.state]}{status.timecode ? ` · ${status.timecode}` : ''}{status.state === 'locked' ? ` · drift ${status.driftPpm.toFixed(1)} ppm` : ''}{status.errors ? ` · ${status.errors} errors` : ''}{status.dropouts ? ` · ${status.dropouts} dropouts` : ''}</> : null}
+              {s.leader ? <>{s.source !== 'off' ? ' · ' : ''}Leader {status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}` : 'ready (sends while playing)'}</> : null}
+            </>
+          )}
+        </p>
+      ) : null}
+      {error ? <Notice tone="warn" testId="sync-error">{error}</Notice> : null}
+      <div className="mu-row">
+        <Button kind="secondary" data-testid="sync-loopback" disabled={!(s.source === 'ltc' && s.leader)} onClick={() => void loopback()}
+          title="Checks the LTC chain inside the audio engine without a cable (the reader decodes this machine's own leader). It does not test real cabling.">
+          {status?.loopback ? 'Stop loopback test' : 'Test loopback'}
+        </Button>
+      </div>
+    </section>
+  )
+}

@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
 Last commit: ST6c cp3a MTC leader generator (see git log); cp2 15f939c0, cp1 12662f9d
 Done: cp1, cp2 (unit; the loopback harness check runs with the cp4 UI harness), cp3a (pure generator + decode test). cp3b (native send of system messages through the MIDI output worker: worker only carries 3-byte channel Events today) -> follow-up; UI hides MTC leader until then.
-Next action: cp4 Sync settings UI + harness (loopback follow check + theme shots).
+cp4a (Sync section code: components/music/TimecodeSyncSetup.tsx in Settings > Audio & MIDI, shared TimecodeField, store/timecodeSync, Ctrl K timecodeSync.openSettings/toggleLeader) committed.
+Next action: cp4b harness: shots of the Sync section in 7 themes x 1366x768/1440x900, loopback follow check, board comparison (SettingsV2.png); then cp5 help + inventory.
 Failing: none
 Files in progress (uncommitted): none
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULT_TIMECODE_SYNC_SETTINGS, loadTimecodeSyncSettings, timecodeSyncActive, validateTimecodeSyncSettings, type TimecodeSyncSettings } from '../src/shared/timecodeSyncSettings'
+import { DEFAULT_TIMECODE_SYNC_SETTINGS, dbToLevel, formatTimecodeFrames, levelToDb, parseTimecodeText, loadTimecodeSyncSettings, timecodeSyncActive, validateTimecodeSyncSettings, type TimecodeSyncSettings } from '../src/shared/timecodeSyncSettings'
 import { registerTimecodeSyncIpc } from '../src/main/timecodeSyncIpc'
 
 const D = DEFAULT_TIMECODE_SYNC_SETTINGS
@@ -34,6 +34,17 @@ test('load: nothing stored = defaults; an older partial value keeps its fields a
   const corrupt = loadTimecodeSyncSettings({ source: 'ltc', level: 'loud' })
   assert.deepEqual(corrupt.settings, D)
   assert.match(String(corrupt.notice), /reset/)
+})
+
+test('timecode text: parse/format round trip, drop-frame numbers that do not exist are refused, level dB mapping', () => {
+  assert.equal(parseTimecodeText('01:00:00:00', 2), 90000)
+  assert.equal(formatTimecodeFrames(90000, 2), '01:00:00:00')
+  assert.equal(formatTimecodeFrames(parseTimecodeText('00:10:00;00', 3)!, 3), '00:10:00;00')
+  assert.equal(parseTimecodeText('00:01:00;00', 3), null, '00:01:00;00 is dropped at 29.97 DF')
+  assert.equal(parseTimecodeText('00:00:00:25', 2), null)
+  assert.equal(parseTimecodeText('24:00:00:00', 5), null)
+  assert.equal(parseTimecodeText('1:2:3', 5), null)
+  assert.equal(levelToDb(dbToLevel(-12)), -12)
 })
 
 function ltcReply(s: Record<string, unknown>) {

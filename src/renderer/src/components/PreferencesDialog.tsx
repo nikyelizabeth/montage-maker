@@ -605,6 +605,7 @@ export function PreferencesDialog({
                 <AudioDeviceSetup midiStep={wizardOpen && wizardStep === 'midi'} />
               </div>
               <span className="settings-reach" data-setting="midi-setup" hidden />
+              <span className="settings-reach" data-setting="timecode-sync" hidden />
             </div>
           ) : null}
 

@@ -55,6 +55,7 @@ import { HomePage, NamePrompt } from './components/HomePage'
 import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
 import { type Tab as SecurityTab } from './components/SecurityDialog'
 import { queuePrefsJump } from './components/prefsSectionMemory'
+import { toggleTimecodeLeader } from './store/timecodeSync'
 import { SectionLock } from './components/SectionLock'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
@@ -2163,6 +2164,8 @@ export default function App(): React.JSX.Element {
         setShowPrefs(true)
       }
     },
+    'timecodeSync.openSettings': { run: () => openPrefsAt('audio-midi', { pref: 'timecode-sync' }) }, // ST6c
+    'timecodeSync.toggleLeader': { run: () => void toggleTimecodeLeader() },
     'account.saveAndExit': {
       run: () =>
         guard('before exiting', () => {

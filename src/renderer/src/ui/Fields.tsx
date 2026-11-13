@@ -1,7 +1,34 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { stepValue } from './keys'
 
 type FieldCommon = { label: string; hint?: string; error?: string; className?: string }
+
+/**
+ * Timecode input (hh:mm:ss:ff). Shows `value` (already formatted); a typed draft is committed on Enter or blur only when
+ * `parse` accepts it, otherwise the field shows `invalidText` and keeps the last good value. Esc reverts the draft.
+ */
+export function TimecodeField<T>({ label, value, parse, onCommit, hint, invalidText = 'Use hh:mm:ss:ff.', disabled, testId, className }: FieldCommon & {
+  value: string; parse: (text: string) => T | null; onCommit: (v: T) => void; invalidText?: string; disabled?: boolean; testId?: string
+}): React.JSX.Element {
+  const [draft, setDraft] = useState(value)
+  const [bad, setBad] = useState(false)
+  useEffect(() => { setDraft(value); setBad(false) }, [value])
+  const commit = (): void => {
+    if (draft === value) { setBad(false); return }
+    const v = parse(draft)
+    if (v === null) { setBad(true); return }
+    setBad(false)
+    onCommit(v)
+  }
+  return (
+    <TextField
+      label={label} value={draft} onChange={(v) => { setDraft(v); setBad(false) }} hint={hint} error={bad ? invalidText : undefined}
+      className={`ui-timecode ${className ?? ''}`.trim()} inputMode="numeric" spellCheck={false} disabled={disabled} data-testid={testId}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') { setDraft(value); setBad(false) } }}
+    />
+  )
+}
 
 /** Labelled text input. An `error` string shows under the field and sets aria-invalid. */
 export function TextField({
