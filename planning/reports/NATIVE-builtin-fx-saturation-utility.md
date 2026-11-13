@@ -17,6 +17,7 @@ This is the FOURTH builtin-fx task blocked on the same dependency (parametric-eq
 
 ## 2nd session (2026-11-12, claude-opus)
 Re-checked: `planning/queue/3589b-ARCH-builtin-fx-format-v2-g4.md` still queued, no `planning/reports/ARCH-builtin-fx-format-v2-g4*`, and `planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md` still missing. Result stays `waiting` (2nd time: per the 12:18 rule the runner moves this task to queue-hold). No code touched, no tests run.
+Deviation: commit 0cf8a407 also picked up three files that were already staged on entry (`planning/app/checks/browser-overlay-probe.mjs`, `ux-home-customize-drag-bg.mjs`, `ux-home-project-card-previews-shots.mjs`, harness check scripts written by an earlier session). `git reset --soft` was refused in this session, so they stay in that commit. Manager: check these three files are the ones you wanted on develop.
 
 ## Entry state
 `git status` was not clean on entry (runner/manager planning edits: CODEX-TASK.md, CURRENT-RULES.md, planning/app/checks/*, planning/app/shots/*, etc.). None of those were committed by this session.
