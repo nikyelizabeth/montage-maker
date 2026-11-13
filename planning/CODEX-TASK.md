@@ -2,7 +2,8 @@
 Last commit: ST6c cp3a MTC leader generator (see git log); cp2 15f939c0, cp1 12662f9d
 Done: cp1, cp2 (unit; the loopback harness check runs with the cp4 UI harness), cp3a (pure generator + decode test). cp3b (native send of system messages through the MIDI output worker: worker only carries 3-byte channel Events today) -> follow-up; UI hides MTC leader until then.
 cp4a (Sync section code: components/music/TimecodeSyncSetup.tsx in Settings > Audio & MIDI, shared TimecodeField, store/timecodeSync, Ctrl K timecodeSync.openSettings/toggleLeader) committed.
-Next action: cp4b harness: shots of the Sync section in 7 themes x 1366x768/1440x900, loopback follow check, board comparison (SettingsV2.png); then cp5 help + inventory.
+cp4b harness done: planning/app/checks/st6c-timecode-sync.mjs 21/21 (1366) + 11/11 shots (1440); real loopback locks at 01:00:01:xx. Fixed: AudioReply envelope unwrap in timecodeSyncIpc (pumps never got LTC state), App command ids in menuItems.APP_COMMAND_IDS.
+Next action: cp5 help page + tutorial step + DAW matrix row + ui:inventory; then full npm test + build, report, follow-up queue file (cp3b native MTC send, cp6 drift QUIET run).
 Failing: none
 Files in progress (uncommitted): none
 

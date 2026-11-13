@@ -51,12 +51,14 @@ function ltcReply(s: Record<string, unknown>) {
   return { frames: [], reader: false, readerChannel: 0, leader: false, leaderChannel: 0, loopback: false, rate: 2, userBits: 0, level: 0.25, offsetFrames: 0, ...s, decoded: 0, dropped: 0, errors: 0, dropouts: 0, leaderRunning: false, leaderFrame: 0, nowHostNs: 1e9 }
 }
 
-function rig(opts: { stored?: unknown; service?: boolean } = {}) {
+function rig(opts: { stored?: unknown; service?: boolean; envelope?: boolean } = {}) {
   const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>()
   const requests: Record<string, unknown>[] = []
   const state = { unlocked: true, stored: opts.stored ?? null as unknown, service: opts.service ?? true }
   let applied: Record<string, unknown> = {}
-  const service = { request: async (m: Record<string, unknown>) => { requests.push(m); if (m['type'] === 'ltcSet') { const { type: _t, ...rest } = m; applied = { ...applied, ...rest } } return m['type'] === 'midiSyncSet' || m['type'] === 'midiSyncPull' ? { packets: [], enabled: m['on'] !== false, accepted: 0, dropped: 0, nowHostNs: 1e9 } : ltcReply(applied) } }
+  const raw = (m: Record<string, unknown>) => { requests.push(m); if (m['type'] === 'ltcSet') { const { type: _t, ...rest } = m; applied = { ...applied, ...rest } } return m['type'] === 'midiSyncSet' || m['type'] === 'midiSyncPull' ? { packets: [], enabled: m['on'] !== false, accepted: 0, dropped: 0, nowHostNs: 1e9 } : ltcReply(applied) }
+  // The real AudioService answers { type: 'reply', id, ok, result }.
+  const service = { request: async (m: Record<string, unknown>) => (opts.envelope ? { type: 'reply', id: 1, ok: true, result: raw(m) } : raw(m)) }
   const reg = registerTimecodeSyncIpc((c, fn) => { handlers.set(c, fn) }, {
     enabled: () => true, unlocked: () => state.unlocked,
     storage: { read: async () => state.stored, write: async v => { state.stored = v } },
@@ -100,6 +102,15 @@ test('registration: source LTC starts the reader; back to Off sends ltcSet reade
     await wait(40)
     assert.equal(r.requests.length, n, 'nothing more while Off')
     assert.equal((await r.call('timecodeSync:status')).running, false)
+  } finally { await r.reg.stop() }
+})
+
+test('registration: AudioReply envelopes from the real service are unwrapped (settings applied once, status from the pull)', async () => {
+  const r = rig({ stored: ltc({ leader: true }), envelope: true })
+  try {
+    await wait(80)
+    assert.equal(r.requests.filter(m => m['type'] === 'ltcSet').length, 1, 'applied once, not retried every tick')
+    assert.ok(r.requests.some(m => m['type'] === 'ltcPull'))
   } finally { await r.reg.stop() }
 })
 

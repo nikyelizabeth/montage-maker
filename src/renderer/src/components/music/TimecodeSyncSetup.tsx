@@ -23,6 +23,8 @@ function channelOptions(device: DeviceInfo | undefined): { value: string; label:
   return Array.from({ length: n }, (_, i) => ({ value: String(i), label: device?.channelNames?.[i] ? `${i + 1}: ${device.channelNames[i]}` : `Channel ${i + 1}` }))
 }
 
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
 const whole = (text: string, lo: number, hi: number): number | null => {
   const n = Number(text)
   return text.trim() !== '' && Number.isInteger(n) && n >= lo && n <= hi ? n : null
@@ -110,11 +112,13 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
       </div>
       {s.source !== 'off' ? (
         <div className="mu-audio-grid" data-testid="sync-follow-options">
-          <TextField
-            label="Source offset (ms)" type="number" value={String(s.chase.sourceOffsetMs)} min={L.sourceOffsetMs[0]} max={L.sourceOffsetMs[1]}
-            hint="Positive when the timecode arrives late" data-testid="sync-source-offset"
-            onChange={(v) => { const n = Number(v); if (v.trim() !== '' && Number.isFinite(n) && n >= L.sourceOffsetMs[0] && n <= L.sourceOffsetMs[1]) chase({ sourceOffsetMs: n }) }}
-          />
+          <div className="mu-audio-field">
+            <TextField
+              label="Source offset (ms)" type="number" value={String(s.chase.sourceOffsetMs)} min={L.sourceOffsetMs[0]} max={L.sourceOffsetMs[1]} data-testid="sync-source-offset"
+              onChange={(v) => { const n = Number(v); if (v.trim() !== '' && Number.isFinite(n) && n >= L.sourceOffsetMs[0] && n <= L.sourceOffsetMs[1]) chase({ sourceOffsetMs: n }) }}
+            />
+            <InfoTip topic="Source offset">Positive when the timecode arrives late (cable, converters, the other machine's output latency). Measure it once: see Timecode sync and machine link in Help.</InfoTip>
+          </div>
           <TextField label="Freewheel (frames)" type="number" value={String(s.chase.freewheelFrames)} min={L.freewheelFrames[0]} max={L.freewheelFrames[1]} data-testid="sync-freewheel"
             onChange={(v) => { const n = whole(v, L.freewheelFrames[0], L.freewheelFrames[1]); if (n !== null) chase({ freewheelFrames: n }) }} />
           <TextField label="Jump threshold (frames)" type="number" value={String(s.chase.jumpThresholdFrames)} min={L.jumpThresholdFrames[0]} max={L.jumpThresholdFrames[1]} data-testid="sync-jump"
@@ -152,7 +156,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
         <p className="mu-note" role="status" data-testid="sync-status">
           {!status.serviceRunning ? 'Starts with the audio engine (open Music and press Play).' : (
             <>
-              {s.source !== 'off' ? <>{STATE_LABEL[status.state]}{status.timecode ? ` · ${status.timecode}` : ''}{status.state === 'locked' ? ` · drift ${status.driftPpm.toFixed(1)} ppm` : ''}{status.errors ? ` · ${status.errors} errors` : ''}{status.dropouts ? ` · ${status.dropouts} dropouts` : ''}</> : null}
+              {s.source !== 'off' ? <>{STATE_LABEL[status.state]}{status.timecode && status.state !== 'idle' ? ` · ${status.timecode}` : ''}{status.state === 'locked' ? ` · drift ${status.driftPpm.toFixed(1)} ppm` : ''}{status.state !== 'idle' && status.errors ? ` · ${plural(status.errors, 'error')}` : ''}{status.state !== 'idle' && status.dropouts ? ` · ${plural(status.dropouts, 'dropout')}` : ''}</> : null}
               {s.leader ? <>{s.source !== 'off' ? ' · ' : ''}Leader {status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}` : 'ready (sends while playing)'}</> : null}
             </>
           )}

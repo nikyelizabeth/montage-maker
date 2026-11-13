@@ -56,7 +56,12 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   let loopback = false
 
   const makePumps = (s: TimecodeSyncService) => {
-    const request = (m: Record<string, unknown>) => s.request(m)
+    // The audio service answers with an AudioReply envelope ({type:'reply', ok, result}); the pumps parse the result.
+    const request = async (m: Record<string, unknown>): Promise<unknown> => {
+      const r = await s.request(m)
+      if (r && typeof r === 'object' && (r as { type?: unknown }).type === 'reply') return (r as { ok?: boolean }).ok === true ? (r as { result?: unknown }).result : null
+      return r
+    }
     const timecode = new TimecodeSyncPump({ request, config: () => settings, transport: () => deps.transport(), loopback: () => loopback, apply: step => { try { deps.apply({ ...step, sampleRate: deps.transport()?.sampleRate ?? 0 }) } catch { /* a failing window never blocks the pump */ } } })
     const midi = new MidiSyncPump({
       request,
