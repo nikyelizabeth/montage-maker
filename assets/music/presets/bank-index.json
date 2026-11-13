@@ -19,8 +19,8 @@
       }
     },
     "inserts": {
-      "count": 18,
-      "note": "Today INSERT_TYPES only; 3589 extra devices feature-flagged elsewhere"
+      "count": 24,
+      "note": "INSERT_TYPES only; parametricEq presets (factory.peq*, preset version 2) are kept out of the strip menu until its editor lands (3589h)"
     },
     "kits": {
       "count": 2,
@@ -248,6 +248,36 @@
       "id": "factory.plate",
       "kind": "insert",
       "path": "assets/music/presets/inserts/factory.plate.json"
+    },
+    {
+      "id": "factory.peqvocal",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqvocal.json"
+    },
+    {
+      "id": "factory.peqkick",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqkick.json"
+    },
+    {
+      "id": "factory.peqbass",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqbass.json"
+    },
+    {
+      "id": "factory.peqair",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqair.json"
+    },
+    {
+      "id": "factory.peqlowcut80",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqlowcut80.json"
+    },
+    {
+      "id": "factory.peqtelephone",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqtelephone.json"
     },
     {
       "id": "factory.kit.808",

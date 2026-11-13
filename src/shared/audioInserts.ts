@@ -5,12 +5,23 @@
  */
 
 export const MAX_INSERTS = 6
-export const MAX_INSERT_PARAMS = 16
+/** Values per insert on the wire and in the engine (native mmdsp::kParams; 16 -> 32 with parametricEq, G4 format note). */
+export const MAX_INSERT_PARAMS = 32
 
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb'] as const
+/** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8 }
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9 }
+/** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
+const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
+
+/**
+ * Types offered in the insert strip's add menu and preset list. parametricEq has no editor yet (its shape and slope values
+ * are steps the generic sliders cannot hit; task 3589h builds the editor), so it stays out of the menu until then. Saved
+ * projects that use it still load, play and render.
+ */
+export const insertTypeInMenu = (t: InsertType): boolean => t !== 'parametricEq'
 
 export interface ParamSpec {
   key: string
@@ -19,7 +30,31 @@ export interface ParamSpec {
   min: number
   max: number
   def: number
+  /** Only these values are valid (an enumerated choice, e.g. a filter shape); absent = any value in min..max. */
+  steps?: readonly number[]
+  /** Choice names for `steps`, same order (labels for editors). */
+  stepLabels?: readonly string[]
+  /** The value may be automated (built-in parameter automation, task 3589g, addresses it by `key`). */
+  automatable?: boolean
 }
+
+// ---- parametricEq (3589c): 6 bands + high-/low-pass + output; native layout in native/audio-service/src/BuiltinEq.h ----
+/** Band shapes (value 0 = band off). */
+export const PEQ_SHAPES = [0, 1, 2, 3, 4] as const
+export const PEQ_SHAPE_LABELS = ['Off', 'Bell', 'Low shelf', 'High shelf', 'Notch'] as const
+/** High-/low-pass slopes in dB/oct (0 = filter off). */
+export const PEQ_SLOPES = [0, 6, 12, 18, 24, 36, 48] as const
+export const PEQ_BANDS = 6
+const peqBand = (n: number, shape: number, freq: number, q: number): ParamSpec[] => [
+  { key: `b${n}shape`, label: `Band ${n} shape`, unit: '', min: 0, max: 4, def: shape, steps: PEQ_SHAPES, stepLabels: PEQ_SHAPE_LABELS, automatable: true },
+  { key: `b${n}freq`, label: `Band ${n} frequency`, unit: 'Hz', min: 20, max: 20000, def: freq, automatable: true },
+  { key: `b${n}gain`, label: `Band ${n} gain`, unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+  { key: `b${n}q`, label: `Band ${n} Q`, unit: '', min: 0.1, max: 18, def: q, automatable: true }
+]
+const peqPass = (k: 'hp' | 'lp', name: string, freq: number): ParamSpec[] => [
+  { key: `${k}slope`, label: `${name} slope`, unit: 'dB/oct', min: 0, max: 48, def: 0, steps: PEQ_SLOPES, stepLabels: PEQ_SLOPES.map((s) => (s === 0 ? 'Off' : `${s} dB/oct`)), automatable: true },
+  { key: `${k}freq`, label: `${name} frequency`, unit: 'Hz', min: 10, max: 22000, def: freq, automatable: true }
+]
 
 const eqBand = (n: number, freq: number, q: number): ParamSpec[] => [
   { key: `f${n}`, label: `Band ${n} frequency`, unit: 'Hz', min: 20, max: 20000, def: freq },
@@ -69,11 +104,18 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'size', label: 'Size', unit: '', min: 0, max: 1, def: 0.5 },
     { key: 'damping', label: 'Damping', unit: '', min: 0, max: 1, def: 0.5 },
     { key: 'width', label: 'Width', unit: '', min: 0, max: 1, def: 1 }
+  ],
+  // defaults: flat bands (low shelf, 4 bells, high shelf), filters off, output 0 dB = a bit-exact passthrough
+  parametricEq: [
+    ...peqBand(1, 2, 80, 0.7), ...peqBand(2, 1, 250, 1), ...peqBand(3, 1, 1000, 1),
+    ...peqBand(4, 1, 2500, 1), ...peqBand(5, 1, 6000, 1), ...peqBand(6, 3, 12000, 0.7),
+    ...peqPass('hp', 'High-pass', 30), ...peqPass('lp', 'Low-pass', 18000),
+    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
   ]
 }
 
 /** Default dry/wet per type: reverb and delay start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1 }
 
 /** Processors that report a look-ahead latency, in milliseconds at the default rate (native value: round(1.5 ms * rate)). */
 export const LATENCY_MS: Partial<Record<InsertType, number>> = { limiter: 1.5 }
@@ -138,12 +180,40 @@ export function insertProblem(x: unknown): string | null {
   for (let i = 0; i < spec.length; i++) {
     const v = p[i]
     if (typeof v !== 'number' || !Number.isFinite(v) || v < spec[i].min || v > spec[i].max) return `parameter ${spec[i].key} out of range`
+    if (spec[i].steps && !spec[i].steps!.includes(v)) return `parameter ${spec[i].key} is not one of its choices`
   }
   for (let i = spec.length; i < p.length; i++) {
     const v = p[i]
     if (typeof v !== 'number' || !Number.isFinite(v)) return 'parameter out of range'
   }
   return null
+}
+
+/** True when a stored insert needs a build newer than 1.6.10 (a type it does not know, or parameters appended to a known one). */
+export function insertGrowsFormat(ins: unknown): boolean {
+  if (typeof ins !== 'object' || ins === null) return false
+  const o = ins as { type?: unknown; params?: unknown }
+  const known = typeof o.type === 'string' ? V1_PARAM_COUNTS[o.type as InsertType] : undefined
+  if (known === undefined) return true
+  return Array.isArray(o.params) && o.params.length > known
+}
+
+/** True when any chain of a saved music section (tracks and master) uses the grown insert format (see insertGrowsFormat). */
+export function musicChainsGrowFormat(music: unknown): boolean {
+  if (typeof music !== 'object' || music === null) return false
+  const m = music as { tracks?: unknown; master?: unknown }
+  const lists: unknown[] = []
+  if (Array.isArray(m.tracks)) for (const t of m.tracks) if (typeof t === 'object' && t !== null) lists.push((t as { inserts?: unknown }).inserts)
+  if (typeof m.master === 'object' && m.master !== null) lists.push((m.master as { inserts?: unknown }).inserts)
+  return lists.some((l) => Array.isArray(l) && l.some(insertGrowsFormat))
+}
+
+/**
+ * The project writer backs a file up before the FIRST save that writes a grown chain format into it (G4 format note (f)):
+ * the new music section uses it and the one on disk does not.
+ */
+export function chainFormatGrowsOnSave(oldMusic: unknown, newMusic: unknown): boolean {
+  return musicChainsGrowFormat(newMusic) && !musicChainsGrowFormat(oldMusic)
 }
 
 export function chainProblem(list: unknown): string | null {
@@ -253,7 +323,17 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.tighthiss', name: 'Tight hiss gate', type: 'gate', mix: 1, params: [-55, 40, 0.5, 60, 20, -70] },
   { id: 'factory.pingpong', name: 'Ping-pong eighth', type: 'delay', mix: 0.3, params: [250, 0.4, 7000, 1] },
   { id: 'factory.plate', name: 'Bright plate', type: 'reverb', mix: 0.22, params: [0.45, 0.25, 1] },
+  // parametricEq (3589c), layout: 6 x [shape, Hz, dB, Q], HP slope + Hz, LP slope + Hz, output dB
+  { id: 'factory.peqvocal', name: 'Vocal presence (parametric)', type: 'parametricEq', mix: 1, params: [0, 80, 0, 0.7, 1, 250, -2, 1.2, 1, 1000, 0, 1, 1, 3200, 3, 1, 1, 6000, 0, 1, 3, 11000, 2, 0.7, 18, 90, 0, 18000, 0] },
+  { id: 'factory.peqkick', name: 'Kick tighten', type: 'parametricEq', mix: 1, params: [1, 60, 3, 1.2, 1, 350, -4, 1.5, 1, 1000, 0, 1, 1, 3500, 3, 1.2, 1, 6000, 0, 1, 3, 12000, 0, 0.7, 24, 30, 0, 18000, 0] },
+  { id: 'factory.peqbass', name: 'Bass clean-up', type: 'parametricEq', mix: 1, params: [2, 80, 0, 0.7, 1, 200, -2, 1, 1, 800, -2, 2, 1, 2500, 1.5, 1, 1, 6000, 0, 1, 3, 12000, 0, 0.7, 24, 35, 12, 9000, 0] },
+  { id: 'factory.peqair', name: 'Air', type: 'parametricEq', mix: 1, params: [2, 80, 0, 0.7, 1, 250, 0, 1, 1, 1000, 0, 1, 1, 2500, 0, 1, 1, 5000, 1, 0.8, 3, 10000, 4, 0.7, 0, 30, 0, 18000, 0] },
+  { id: 'factory.peqlowcut80', name: 'Low-cut 80 Hz', type: 'parametricEq', mix: 1, params: [2, 80, 0, 0.7, 1, 250, 0, 1, 1, 1000, 0, 1, 1, 2500, 0, 1, 1, 6000, 0, 1, 3, 12000, 0, 0.7, 24, 80, 0, 18000, 0] },
+  { id: 'factory.peqtelephone', name: 'Telephone (parametric)', type: 'parametricEq', mix: 1, params: [2, 80, 0, 0.7, 1, 250, 0, 1, 1, 1500, 5, 1.2, 1, 2500, 0, 1, 1, 6000, 0, 1, 3, 12000, 0, 0.7, 24, 400, 24, 3200, 0] },
 ]
+
+/** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */
+export const presetFileVersion = (p: { type: string; params: readonly number[] }): 1 | 2 => (insertGrowsFormat(p) ? 2 : 1)
 
 export function applyPreset(id: string, preset: InsertPreset): MusicInsert {
   return { id, type: preset.type, bypass: false, mix: preset.mix, params: preset.params.slice() }

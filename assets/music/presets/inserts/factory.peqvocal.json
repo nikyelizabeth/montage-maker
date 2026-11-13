@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.peqvocal",
+  "name": "Vocal presence (parametric)",
+  "type": "parametricEq",
+  "mix": 1,
+  "params": [0, 80, 0, 0.7, 1, 250, -2, 1.2, 1, 1000, 0, 1, 1, 3200, 3, 1, 1, 6000, 0, 1, 3, 11000, 2, 0.7, 18, 90, 0, 18000, 0]
+}

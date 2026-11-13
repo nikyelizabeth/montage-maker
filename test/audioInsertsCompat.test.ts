@@ -10,7 +10,7 @@ import {
 } from '../src/shared/audioInserts'
 import { validateGraphDescription } from '../src/shared/audioGraph'
 import { sectionToGraph } from '../src/shared/audioPlayback'
-import { validateRequest } from '../src/shared/audioProtocol'
+import { BUILTIN_FX_V2_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
 import { musicRenderRefusal } from '../src/shared/music/availability'
 import { applyMusicCommand, readMusic, type MusicSection } from '../src/shared/music/model'
 import { starterMusicSection } from '../src/shared/music/starter'
@@ -36,7 +36,7 @@ function loadSave(stored: MusicSection): { text: string; section: MusicSection }
 
 const chainsText = (s: MusicSection): string => JSON.stringify({ tracks: s.tracks.map((t) => t.inserts ?? null), master: s.master.inserts ?? null })
 
-for (const name of ['chains-1.6.10.json', 'chains-newer.json']) {
+for (const name of ['chains-1.6.10.json', 'chains-newer.json', 'chains-1.6.11-peq.json']) {
   test(`${name}: loads and saves the chains byte-identical`, () => {
     const stored = sectionWith(fixture(name))
     const { text, section } = loadSave(stored)
@@ -57,6 +57,35 @@ test('old 1.6.10 chains: nothing is unavailable, graph and render as before', ()
   const g = sectionToGraph(s, () => 1)
   assert.ok(g.ok)
   if (g.ok) assert.ok(g.value.tracks.flatMap((t) => t.inserts ?? []).every((x) => x.kind > 0))
+})
+
+test('old 1.6.10 chains: the graph needs no new protocol (an older service gets the same graph as before 3589c)', () => {
+  const g = sectionToGraph(sectionWith(fixture('chains-1.6.10.json')), () => 1)
+  assert.ok(g.ok)
+  if (!g.ok) return
+  const all = [...g.value.tracks.flatMap((t) => t.inserts ?? []), ...(g.value.masterInserts ?? [])]
+  assert.ok(all.length > 0 && all.every((x) => x.kind >= 1 && x.kind <= 8 && x.params.length <= 16))
+  assert.ok(requiredVersion('setGraph', { type: 'setGraph', id: 1, graph: g.value }) < BUILTIN_FX_V2_PROTOCOL)
+})
+
+test('3589c parametricEq chains: playable here (kind 9, 29 params, needs protocol 23); a later build appending params is unavailable', () => {
+  const s = sectionWith(fixture('chains-1.6.11-peq.json'))
+  assert.equal([...s.tracks.flatMap((t) => t.inserts ?? []), ...(s.master.inserts ?? [])].some(insertUnavailable), false)
+  assert.equal(musicRenderRefusal(s), null)
+  const g = sectionToGraph(s, () => 1)
+  assert.ok(g.ok, g.ok ? '' : g.error)
+  if (!g.ok) return
+  assert.ok(validateGraphDescription(g.value).ok)
+  const chain = g.value.tracks.find((t) => t.id === s.tracks[0]!.id)!.inserts!
+  assert.deepEqual(chain.map((x) => x.kind), [1, 9, 4])
+  assert.equal(chain[1]!.params.length, 29)
+  assert.deepEqual(g.value.masterInserts?.[0], { kind: 9, bypass: true, mix: 0.8, params: s.master.inserts![0]!.params })
+  assert.equal(requiredVersion('setGraph', { type: 'setGraph', id: 1, graph: g.value }), BUILTIN_FX_V2_PROTOCOL)
+  // a parametricEq saved by a later build with appended params: kept, unavailable, bypassed (same rule as other types)
+  const later = { ...s.tracks[0]!.inserts![1]!, params: [...s.tracks[0]!.inserts![1]!.params, 1, 0] }
+  assert.equal(insertProblem(later), null)
+  assert.equal(insertUnavailable(later), true)
+  assert.equal(insertRequest('t', 1, later).kind, 0)
 })
 
 test('newer chains: unavailable inserts are bypassed in the graph, the render refuses, saved data is untouched', () => {

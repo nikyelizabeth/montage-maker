@@ -52,8 +52,11 @@ export interface GraphClip { id?: string; start: number; length: number; source:
 export interface GraphInsert { kind: number; bypass: boolean; mix: number; params: number[] }
 /** Mirrors native mmdsp::kMaxInserts, kParams, kTypeCount - 1 and kHeavyBuffers (delay/reverb buffers per engine). */
 export const MAX_GRAPH_INSERTS = 6
-export const MAX_GRAPH_INSERT_PARAMS = 16
-export const MAX_INSERT_KIND = 8
+export const MAX_GRAPH_INSERT_PARAMS = 32
+export const MAX_INSERT_KIND = 9
+/** Kinds and parameter counts a protocol 22 service knows; more needs protocol 23 (BUILTIN_FX_V2_PROTOCOL). */
+export const V1_MAX_INSERT_KIND = 8
+export const V1_MAX_INSERT_PARAMS = 16
 export const MAX_HEAVY_INSERTS = 8
 /** Native type ids that need a delay/reverb buffer (delay 7, reverb 8). */
 export const HEAVY_INSERT_KINDS: readonly number[] = [7, 8]

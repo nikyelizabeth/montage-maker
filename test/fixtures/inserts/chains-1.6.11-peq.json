@@ -1,0 +1,13 @@
+{
+  "note": "Insert chains as this build (1.6.11, task 3589c) saves them with the parametric EQ: a track chain mixing an old EQ, a parametricEq preset and a compressor, and a bypassed parametricEq on the master. A 1.6.11 build from before 3589c reads parametricEq as an unknown type (kept, unavailable, bypassed).",
+  "tracks": [
+    [
+      { "id": "p-eq", "type": "eq", "bypass": false, "mix": 1, "params": [100, 0, 0.7, 400, 0, 1, 2500, 0, 1, 8000, 0, 0.7] },
+      { "id": "p-peq", "type": "parametricEq", "bypass": false, "mix": 1, "params": [1, 60, 3, 1.2, 1, 350, -4, 1.5, 1, 1000, 0, 1, 1, 3500, 3, 1.2, 1, 6000, 0, 1, 3, 12000, 0, 0.7, 24, 30, 0, 18000, 0] },
+      { "id": "p-comp", "type": "compressor", "bypass": false, "mix": 1, "params": [-18, 3, 10, 120, 6, 0] }
+    ]
+  ],
+  "master": [
+    { "id": "p-mpeq", "type": "parametricEq", "bypass": true, "mix": 0.8, "params": [0, 80, 0, 0.7, 1, 250, -1.5, 1, 4, 1000, 0, 8, 1, 2500, 1, 1, 1, 6000, 0, 1, 3, 12000, 1.5, 0.7, 12, 25, 48, 20000, -1] }
+  ]
+}

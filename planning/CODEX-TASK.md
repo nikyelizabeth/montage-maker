@@ -1,51 +1,44 @@
-﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: ST6c cp5 help + docs + inventory + report (see git log); cp4b cfd198b5, cp4a f0dca6a4, cp3a d243093c, cp2 15f939c0, cp1 12662f9d
-Done: cp1, cp2, cp3a, cp4 (a+b), cp5, cp7 (full npm test 4461/4465, the 1 ratchet failure fixed + rerun 6/6; build ok; no native change). Not done here: cp3b native MTC send, cp6 1 h drift (QUIET, owner hardware) -> queue/3587cc-ST6c2-mtc-leader-native-send-and-drift-run.md.
-Next action: none in this task (Status done, Result partial); UIREVIEW queue/3587cb1 runs next, then 3587cc.
-Failing: none
+﻿## STATE (updated 2026-11-13T10:30 by claude-opus)
+Last commit: (this commit) 1.6.11 audio: NATIVE-builtin-fx-parametric-eq cp1-5
+Done: cp1 DSP (BuiltinEq.h, fixtures a/b/c), cp2 params (29, steps, automatable, protocol 23), cp3 6 presets, cp4 parity + CPU (0.50 % @48k/128), cp5 licence row + report
+Next action: none (Status: done). Editor/menu/help = 3589h; automation by key = 3589g.
+Failing: none (rtEngine.test.ts load-sensitive 50 s wrapper timeout once in full suite; passes alone 36.6 s)
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: 12662f9d, 15f939c0, d243093c, f0dca6a4, cfd198b5, + cp5 commit
 Model: opus
 Agents: claude-opus
-Id: ST6c-timecode-sync-app-wiring-and-ui
+Id: NATIVE-builtin-fx-parametric-eq
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: ST6b-ltc-timecode-chase-and-machine-link (cp1-cp4 on develop: 9b55141a, f714aced, 64918011, 6520404d)
-Owns: src/main (timecodeSyncPump registration, sync IPC, settings), src/preload (sync bridge), src/renderer (Sync settings section, transport follow hook, video player follow), src/shared (sync settings schema, commands), native/audio-service (MTC leader output only), test, docs/help, docs/spec/timecode-sync.md, planning/reports
-Must-not-touch: project format beyond additive sync settings; native Ltc.h / LtcPort.h behaviour (bug fixes only, with mm-ltc-test); audio thread rules (no IPC/disk/locks)
+Size: medium
+Depends: NATIVE-builtin-fx-live-and-export-wiring, ARCH-builtin-fx-format-v2-g4 (and `Approved: yes` in planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md)
+Owns: native/audio-service/src/Dsp.h (EQ section + new type), native/audio-service/src/BuiltinEq.h (new, optional), native/audio-service/CMakeLists.txt (test target only), src/shared/audioInserts.ts (new type table, factory presets), assets/music/presets/inserts/ (new EQ presets), test/, docs/THIRD-PARTY-AUDIO.md (own-code row)
+Must-not-touch: native/third_party, renderer UI (3589h), existing `eq` type behaviour (must stay bit-identical)
+Tests: typecheck; insert tests; `npm run test:native` via planning/hw.ps1 test-native (mm_dsp_test + new EQ fixtures); full npm test + build before the last commit
 
-# Goal
-Make ST6b's timecode sync usable in the app (owner 2026-11-09 14:46 "add it"). Engine, service protocol (ltcSet/ltcPull, protocol 22), chase engine (src/shared/music/timecodeChase.ts) and main pump (src/main/timecodeSyncPump.ts) exist and are tested. Read docs/spec/timecode-sync.md first; it is the behaviour contract.
+## Goal
+A real parametric EQ for mixing without plugins: new insert type `parametricEq` with 8 bands (each: on/off, shape bell / low shelf / high shelf / notch, frequency, gain, Q) plus high-pass and low-pass (6/12/18/24/36/48 dB/oct, on/off) and output gain. The existing 4-band `eq` type stays as it is (old projects keep their sound).
 
-## Manager decisions (made by claude-opus in ST6b; keep them)
-- Native audio engine has NO varispeed: music transport resolves by jump only. "Resolve: varispeed" applies only to the video player (playbackRate). The UI must say so (no fake control for audio).
-- Leader LTC overwrites its chosen output channel (never mixed); UI warns when the channel is 1/2 (main mix).
-- MTC chase input comes from MidiSyncPump.onMtc (one consumer of the MIDI sync queue); never a second midiSyncPull consumer.
-- Loopback self-test (ltcSet loopback) is a diagnostics action, not a sync mode.
-- Sync is Off by default; video-only projects never start the audio service for sync (Off stays Off).
-- ST6a's remaining Sync UI (queue-hold/ST6a-midi-sync-engine-and-ui-wiring-waiting.md) shares this settings section: build ONE Sync section (MIDI clock/MTC + LTC), do not build two.
+## Checkpoints
+1. DSP: RBJ-cookbook biquads (public-domain formulas, own code) in double precision, coefficients recomputed off the hot path or with per-block smoothing (no zipper noise when a band moves; a parameter jump ramps over <= 20 ms). No allocations, locks or logging in the callback; denormals flushed (reuse `ScopedNoDenormals`). Done when: native fixtures show (a) bell +6 dB @1 kHz Q1 within Â±0.1 dB of the analytic response at 10 test frequencies, (b) HP 24 dB/oct is -24 Â±0.5 dB one octave below cutoff, (c) all bands off = bit-identical passthrough.
+2. Parameters: table appended per the approved format note (stable keys, ranges, defaults), every parameter automatable (uses the 3589g addressing if landed, else the table marks them automatable for 3589g). Done when: `insertProblem` accepts valid chains and refuses out-of-range values for the new type.
+3. Presets: at least 6 factory presets (Vocal presence, Kick tighten, Bass clean-up, Air, Low-cut 80 Hz, Telephone). Done when: presets load and reopen identical.
+4. Parity + budget: offline vs real-time null test (bit-identical) and CPU per instance at 44.1/48 kHz, 64/128/512 frames, all 8 bands on, recorded in the report. Budget: <= 1.5% of one core per stereo instance at 48 kHz / 128 frames on this PC (report the measured number; over budget = optimise or explain).
+5. Licence: docs/THIRD-PARTY-AUDIO.md row "Built-in parametric EQ: own code, RBJ cookbook formulas (public domain)". Report planning/reports/NATIVE-builtin-fx-parametric-eq.md, Status: done.
 
-## Checkpoints (one commit each; typecheck + named tests before each)
-1. Settings + registration: additive sync settings schema in src/shared (source off/ltc/mtc, input channel, leader on/channel/userBits/level, ChaseSettings) with validation + defaults; main creates TimecodeSyncPump (and MidiSyncPump with onMtc) only when source != off or leader on, ticks every 25 ms, stops on Off / sign-out / lock / shutdown. Done when: unit test for schema validation + a main registration test with a fake service (pump starts/stops with settings; Off sends ltcSet reader:false leader:false).
-2. Transport follow: main forwards TimecodeSyncStep to the window owning the transport (new event channel registered in windows.ts); the renderer applies locate/play/stop through its existing audio:transport path (instruments path included) and the video player follows (locate + playbackRate when resolve=varispeed). Done when: renderer hook unit test (steps -> transport calls, throttle respected) + one harness check: loopback self-test leader -> reader with source LTC moves the music transport to the start-offset timecode.
-3. MTC leader out: quarter frames (encodeQuarterFrames) + full frame on locate via the existing MIDI output worker, from the transport playhead + start offset. Done when: test that a 2 s play produces consecutive quarter-frame sets decodable by MtcDecoder at each rate, and a locate sends one full frame.
-4. Sync settings UI in Settings > Audio (or the existing Sync section of ST6a): source, input/output channel pickers from the device's channel list, rate, start offset (timecode field), per-source offset ms, freewheel frames, jump threshold, resolve (varispeed labelled "video player only"), leader on/channel/level/user bits, status line (state, incoming TC, drift ppm, errors), "Test loopback" button; commands registered in src/shared/commands.ts (Ctrl K: "Timecode sync settings", "Toggle timecode leader"). Follow docs/spec/ux-guidelines.md, shared components/tokens; SettingsV2.png is the board for the settings layout. Done when: harness shots in every theme (mirage, studio, hardware, light, gray, pink, hc) at 1366x768 + 1440x900, Read board + shots, difference table in the report.
-5. Help: docs/help page "Timecode sync and machine link" (two-computer setup, calibration, cabling, clock reference, what is tested), linked from the settings "?" popover; tutorial step for the new journey stage; DAW-FEATURE-MATRIX row; UI-FEATURE-INVENTORY entries (npm run ui:inventory).
-6. Drift measurement (QUIET mode, owner hardware): two independently clocked devices (onboard output -> Scarlett Solo 3rd gen input, record driver versions), 1 h with source LTC, log TimecodeSyncPump.status().driftPpm every 10 s into the report. If the owner hardware is unavailable: Result partial for this checkpoint only, never fake a number.
-7. Full npm test + npm run test:native + npm run build before the last commit; then queue 3587cb1-UIREVIEW-ST6c (already queued) runs.
+## Rules
+RT audio: senior-engineer reviews the written smoothing design once (sonnet). Never weaken parity tests. The editor UI is 3589h (keep the shared parameter table the only source of labels/units).
 
-## Platform fit
-- Reuses: shared Settings section layout, form controls (select, number, toggle, timecode input if present; else add a TimecodeField to the shared library first), status chip, "?" help popover.
-- Registers: commands timecodeSync.openSettings, timecodeSync.toggleLeader in src/shared/commands.ts; settings section via the settings registry.
-- Specialised: none; sync is app-wide (music + video).
-- Tests: unit (schema, pump registration, renderer follow hook, MTC leader), harness (loopback follow), visual (all themes, 2 sizes); compatibility: settings additive with defaults, projects untouched.
-- New shared pattern?: no (TimecodeField would be a new shared control: add to the library, not one-off).
-- Workflow: Settings > Audio > Sync: pick source/leader, test loopback, play; transport follows.
-- Priority tier: Rare (settings + Ctrl K); status visible only while sync is on.
-- Map: UI inventory rows for the Sync section and the two commands.
-- Deviations from the board: none planned.
+## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
+- New type instead of growing `eq`, so old projects never change sound.
+- 8 bands + HP/LP + output = 8*5 + 2*3 + 1 = 47 values > 32: store band on/off and shape as one packed value per band only if the format note allows it; otherwise use 6 bands (6*4 + 2*2 + 1 = 29 <= 32). Builder picks per the approved note and records it.
+
+
+## Runner 2026-11-12T21:54:10: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+## Manager 03:58
+BUILTIN-FX-FORMAT.md is now Approved: yes (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, read the manager notes). Dependencies run in this order: 3499uc EQ -> ud dynamics -> ue delay/reverb/chorus -> uf saturation/utility -> ug automation+presets -> uh editors -> uh1 review -> ui editors 2 -> ui1 review -> uj QA. Proceed.

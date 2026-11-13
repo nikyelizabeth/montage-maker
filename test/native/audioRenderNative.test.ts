@@ -298,6 +298,45 @@ test('3589a: built-in inserts sent in the graph play live and export: real-time 
     assert.notEqual(String(h.jobs.result(viaInsert.id)!.floatHash), String(res.floatHash))
   }))
 
+test('3589c: parametric EQ (kind 9, 29 params) plays live and exports bit-identical; a live setInsert of it reaches the next export', { skip, timeout: 60000 }, () =>
+  withHarness(async (h) => {
+    await stream(h.svc, 1, fixture(30000))
+    // 6 bands boosted/cut, HP 18 dB/oct at 60 Hz, LP 48 dB/oct at 9 kHz, output -2 dB
+    const peq = { kind: 9, bypass: false, mix: 1, params: [2, 90, 3, 0.7, 1, 300, -4, 1.4, 4, 1000, 0, 6, 1, 2500, 2.5, 1, 1, 6000, -2, 2, 3, 11000, 4, 0.7, 18, 60, 48, 9000, -2] }
+    const g: GraphDescription = {
+      master: 0.8,
+      masterInserts: [{ ...peq, params: [0, 80, 0, 0.7, 1, 250, 0, 1, 1, 1000, 0, 1, 1, 2500, 0, 1, 1, 6000, 0, 1, 3, 12000, 1.5, 0.7, 12, 25, 0, 18000, 0] }],
+      tracks: [
+        { id: 'a', gain: 0.9, pan: -0.3, clips: [audio(1, 200, 29000, { fadeIn: 1000, fadeOut: 3000 })], inserts: [peq] },
+        { id: 'b', pan: 0.6, clips: [click(4000), { start: 9000, length: 6000, source: { kind: 'sine', freq: 440, amp: 0.4 } }] }
+      ]
+    }
+    const N = 32000
+    await req(h.svc, { type: 'openNullDevice', sampleRate: SR, bufferFrames: 256, manual: true })
+    await req(h.svc, { type: 'setGraph', graph: g })
+    await req(h.svc, { type: 'transport', action: 'locate', position: 0 })
+    await req(h.svc, { type: 'transport', action: 'play' })
+    await req(h.svc, { type: 'captureStart', frames: N })
+    await req(h.svc, { type: 'advanceNull', frames: N })
+    const cap = await req(h.svc, { type: 'captureRead' })
+    assert.equal(cap['frames'], N)
+    await req(h.svc, { type: 'closeDevice' })
+    const r = await render(h, 'peq.wav', { graph: g, length: N, bits: 32 })
+    const res = h.jobs.result(r.id)!
+    assert.equal(String(res.floatHash), String(cap['floatHash']), 'parametric EQ: offline render identical to the real-time path (256-frame device blocks)')
+    assert.equal(res.peak, cap['peak'])
+    const dry = await render(h, 'peq-dry.wav', { graph: { ...g, masterInserts: undefined, tracks: g.tracks.map(({ inserts: _i, ...t }) => t) }, length: N, bits: 32 })
+    assert.notEqual(String(h.jobs.result(dry.id)!.floatHash), String(res.floatHash), 'the EQ changes the export')
+    await req(h.svc, { type: 'setGraph', graph: g })
+    const moved = { ...peq, params: peq.params.map((v, i) => (i === 14 ? -6 : v)) }
+    await req(h.svc, { type: 'setInsert', track: 'a', pos: 0, ...moved })
+    const viaInsert = await render(h, 'peq-knob.wav', { length: N, bits: 32 })
+    const g2: GraphDescription = structuredClone(g)
+    g2.tracks[0]!.inserts![0] = moved
+    const viaGraph = await render(h, 'peq-knob2.wav', { graph: g2, length: N, bits: 32 })
+    assert.equal(String(h.jobs.result(viaInsert.id)!.floatHash), String(h.jobs.result(viaGraph.id)!.floatHash), 'setInsert (kind 9) reaches the offline render')
+  }))
+
 test('DAW-D16b: the product real-time bounce (bounceArm/bounceRead, mid-timeline range) writes the same file as the offline render; a locate inside the range breaks it and leaves nothing', { skip, timeout: 60000 }, () =>
   withHarness(async (h) => {
     await stream(h.svc, 1, fixture(30000))

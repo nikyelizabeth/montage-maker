@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, insertUnavailable, moveInsert, newInsert, removeInsert,
+  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, insertTypeInMenu, insertUnavailable, moveInsert, newInsert, removeInsert,
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
 import { musicCommand } from '../../store/musicEdits'
@@ -12,7 +12,7 @@ import './insertStrip.css'
  * parameters, move and remove. Every edit is built by the pure helpers in shared/audioInserts.ts and sent as ONE `setInserts`
  * command (one undo step); sliders change locally while dragged and commit when the gesture ends.
  */
-const NAMES: Record<InsertType, string> = { eq: 'EQ', highpass: 'High pass', lowpass: 'Low pass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb' }
+const NAMES: Record<InsertType, string> = { eq: 'EQ', highpass: 'High pass', lowpass: 'Low pass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'Parametric EQ' }
 
 function Slider({ label, unit, min, max, value, step, onCommit }: { label: string; unit: string; min: number; max: number; value: number; step: number; onCommit: (v: number) => void }): React.JSX.Element {
   const [local, setLocal] = useState<number | null>(null)
@@ -93,17 +93,17 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
           else if ((INSERT_TYPES as readonly string[]).includes(v)) add(v as InsertType)
         }}>
           <option value="">+ Insert</option>
-          {INSERT_TYPES.map((t) => (
+          {INSERT_TYPES.filter(insertTypeInMenu).map((t) => (
             <option key={t} value={t}>
               {NAMES[t]}
             </option>
           ))}
           <optgroup label="Presets">
-            {FACTORY_PRESETS.map((p, i) => (
+            {FACTORY_PRESETS.map((p, i) => insertTypeInMenu(p.type) ? (
               <option key={p.name} value={`p:${i}`}>
                 {p.name}
               </option>
-            ))}
+            ) : null)}
           </optgroup>
         </select>
       ) : null}

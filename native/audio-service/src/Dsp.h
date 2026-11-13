@@ -6,7 +6,7 @@
 // any block size / segment cut. Parameters are atomics (a newer value replaces an older one); process() takes one snapshot of
 // them per call.
 //
-// Processors (type id -> parameters p[0..15], units in the comment; ranges are clamped, never trusted):
+// Processors (type id -> parameters p[0..kParams-1], units in the comment; ranges are clamped, never trusted):
 //   1 EQ         4 bands, band i uses p[3i]=freq Hz, p[3i+1]=gain dB, p[3i+2]=Q. Band 0 low shelf, 1 and 2 peaking, 3 high shelf.
 //   2 HighPass   p0 = freq Hz, p1 = slope dB/oct (12, 24, 36 or 48). Butterworth.
 //   3 LowPass    same as HighPass.
@@ -15,6 +15,8 @@
 //   6 Gate       p0 threshold dB, p1 ratio (1 = off, large = gate), p2 attack ms, p3 release ms, p4 hold ms, p5 range dB (<= 0).
 //   7 Delay      p0 time ms (1..1000), p1 feedback 0..0.95, p2 damping Hz, p3 ping-pong 0/1.
 //   8 Reverb     p0 size 0..1, p1 damping 0..1, p2 width 0..1. Output is the wet signal only (use the insert's dry/wet).
+//   9 ParametricEq 6 bands (shape, freq Hz, gain dB, Q at 4b), HP/LP slope + freq at 24..27, output dB at 28; see BuiltinEq.h.
+//                Its parameter glides run on 16-frame steps counted from its reset, so it stays block-size independent too.
 #pragma once
 
 #include <algorithm>
@@ -61,15 +63,16 @@ private:
 };
 
 constexpr int kMaxInserts = 6;
-constexpr int kParams = 16;
+constexpr int kParams = 32;                     // values per insert (G4 format note: 16 -> 32 with parametricEq)
 constexpr int kMaxLook = 256;                   // limiter look-ahead cap in frames
 constexpr int kHeavyFrames = 288000;            // per channel: 1.5 s at 192 kHz
 constexpr int kHeavyBuffers = 8;                // delay/reverb buffers, shared pool
 constexpr int kMaxBlockDsp = 4096;
 constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per sample (block independent)
 
-enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8 };
-constexpr int kTypeCount = 9;
+// Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
+enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9 };
+constexpr int kTypeCount = 10;
 
 inline float clampf (float v, float lo, float hi) { return ! (v >= lo) ? lo : (v > hi ? hi : v); }
 inline float flush (float v) { return std::fabs (v) < 1.0e-15f ? 0.0f : v; }
@@ -93,6 +96,16 @@ inline void defaultParams (FxType t, float* p)
         case FxType::Gate: p[0] = -50; p[1] = 20; p[2] = 1; p[3] = 100; p[4] = 50; p[5] = -80; break;
         case FxType::Delay: p[0] = 350; p[1] = 0.35f; p[2] = 6000; p[3] = 0; break;
         case FxType::Reverb: p[0] = 0.5f; p[1] = 0.5f; p[2] = 1.0f; break;
+        case FxType::ParametricEq:
+            // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
+            p[0] = 2; p[1] = 80; p[2] = 0; p[3] = 0.7f;
+            p[4] = 1; p[5] = 250; p[6] = 0; p[7] = 1.0f;
+            p[8] = 1; p[9] = 1000; p[10] = 0; p[11] = 1.0f;
+            p[12] = 1; p[13] = 2500; p[14] = 0; p[15] = 1.0f;
+            p[16] = 1; p[17] = 6000; p[18] = 0; p[19] = 1.0f;
+            p[20] = 3; p[21] = 12000; p[22] = 0; p[23] = 0.7f;
+            p[24] = 0; p[25] = 30; p[26] = 0; p[27] = 18000; p[28] = 0;
+            break;
         default: break;
     }
 }
@@ -164,6 +177,12 @@ inline double butterQ (int stages, int i)
     const int n = stages * 2;
     return 1.0 / (2.0 * std::cos ((2.0 * i + 1.0) * 3.14159265358979323846 / (2.0 * n)));
 }
+} // namespace mmdsp
+
+#include "BuiltinEq.h"
+
+namespace mmdsp
+{
 
 struct Meter
 {
@@ -190,6 +209,7 @@ public:
             case FxType::Gate: gate (p, L, R, n, rate, m); break;
             case FxType::Delay: delay (p, L, R, n, rate, heavy); break;
             case FxType::Reverb: reverb (p, L, R, n, rate, heavy); break;
+            case FxType::ParametricEq: peq.process (p, L, R, n, rate); break;
             default: break;
         }
         float pk = 0.0f;
@@ -203,6 +223,7 @@ public:
         cur = t;
         curHeavy = heavy;
         for (auto& b : bq) b.reset();
+        peq.reset();
         env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false;
         look = limiterLook (rate);
         lw = 0; relG = 1.0; sum = 0; dqHead = dqTail = 0; mw = 0;
@@ -227,6 +248,7 @@ private:
     float* curHeavy = nullptr; // the buffer the delay/reverb state was set up on
     double curRate = 0;
     Bq bq[4];
+    ParametricEq peq;
 
     // dynamics
     double env = 0, grState = 0;

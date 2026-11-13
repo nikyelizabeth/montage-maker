@@ -4,6 +4,7 @@
 // A counting global operator new proves that render() with insert chains active allocates nothing.
 #include "../src/RtEngine.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -314,7 +315,232 @@ static void testChain()
     CHECK (a.first == b.first, "two runs give the same output hash");
     CHECK (a.first == c64.first && a.first == c4096.first, "output identical for 64, 480 and 4096 frame blocks");
     CHECK (a.second > 0.05f && a.second <= 1.0f, "chain output is audible and within the master ceiling");
+    // the chain above uses only the pre-parametricEq types: its output must not change when types/params are appended
+    CHECK (a.first == 0xdaa8d99c964ce2c3ull, "pre-3589c chain output is bit-identical (hash recorded before kParams 16 -> 32)");
     std::printf ("  output hash %016llx, peak %.4f\n", (unsigned long long) a.first, a.second);
+}
+
+// ---- parametric EQ (3589c) -----------------------------------------------------------------------------------------------
+// Magnitude in dB of an RBJ peaking biquad at f, computed here from the cookbook formulas (independent of Bq).
+static double rbjPeakDb (double f0, double gDb, double q, double f, double rate)
+{
+    const double A = std::pow (10.0, gDb / 40.0), w0 = 6.283185307179586 * f0 / rate, al = std::sin (w0) / (2.0 * q), c = std::cos (w0);
+    const double b0 = 1 + al * A, b1 = -2 * c, b2 = 1 - al * A, a0 = 1 + al / A, a1 = -2 * c, a2 = 1 - al / A;
+    const double w = 6.283185307179586 * f / rate;
+    auto mag2 = [w] (double x0, double x1, double x2) {
+        const double re = x0 + x1 * std::cos (w) + x2 * std::cos (2 * w), im = -x1 * std::sin (w) - x2 * std::sin (2 * w);
+        return re * re + im * im;
+    };
+    return 10.0 * std::log10 (mag2 (b0, b1, b2) / mag2 (a0, a1, a2));
+}
+
+// Parametric EQ with every band off and HP/LP off, then `set`.
+static std::vector<std::pair<int, float>> peqOff (std::vector<std::pair<int, float>> set)
+{
+    std::vector<std::pair<int, float>> all;
+    for (int b = 0; b < kPeqBands; ++b) all.push_back ({ 4 * b, 0.0f });
+    for (auto& s : set) all.push_back (s);
+    return all;
+}
+
+static uint64_t hashBuf (const Buf& b)
+{
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < b.l.size(); ++i)
+    {
+        uint32_t x, y; std::memcpy (&x, &b.l[i], 4); std::memcpy (&y, &b.r[i], 4);
+        h = (h ^ x) * 1099511628211ull; h = (h ^ y) * 1099511628211ull;
+    }
+    return h;
+}
+
+static Buf noiseBuf (int n)
+{
+    Buf b; b.l.resize ((size_t) n); b.r.resize ((size_t) n);
+    uint32_t s = 0x9e3779b9u;
+    for (int i = 0; i < n; ++i)
+    {
+        s ^= s << 13; s ^= s >> 17; s ^= s << 5; b.l[(size_t) i] = ((float) (s & 0xffff) / 32768.0f - 1.0f) * 0.3f;
+        s ^= s << 13; s ^= s >> 17; s ^= s << 5; b.r[(size_t) i] = ((float) (s & 0xffff) / 32768.0f - 1.0f) * 0.3f;
+    }
+    return b;
+}
+
+static double maxStep (const std::vector<float>& v, int from, int to)
+{
+    double m = 0;
+    for (int i = from + 1; i < to; ++i) m = std::max (m, (double) std::fabs (v[(size_t) i] - v[(size_t) i - 1]));
+    return m;
+}
+
+static void testParametricEq()
+{
+    std::printf ("parametric eq\n");
+    const auto P = FxType::ParametricEq;
+    // (a) bell +6 dB @ 1 kHz, Q 1 on band 3 (the others off) against the analytic RBJ response at 10 frequencies
+    const auto bell = peqOff ({ { 8, 1 }, { 9, 1000 }, { 10, 6 }, { 11, 1 } });
+    const double fs[] = { 50, 125, 250, 500, 707, 1000, 1414, 2000, 4000, 10000 };
+    for (double f : fs)
+    {
+        char msg[96]; std::snprintf (msg, sizeof msg, "bell +6 dB @1 kHz Q1 at %.0f Hz matches the analytic response", f);
+        CHECK_NEAR (gainDb (P, bell, f), rbjPeakDb (1000, 6, 1, f, kRate), 0.1, msg);
+    }
+    // (b) high-pass 24 dB/oct at 1 kHz: -24 dB one octave below, -3 dB at the cutoff, flat above
+    const auto hp = peqOff ({ { 24, 24 }, { 25, 1000 } });
+    CHECK_NEAR (gainDb (P, hp, 500), -24.0, 0.5, "HP 24 dB/oct one octave below");
+    CHECK_NEAR (gainDb (P, hp, 1000), -3.0, 0.2, "HP 24 dB/oct cutoff");
+    CHECK_NEAR (gainDb (P, hp, 10000), 0.0, 0.1, "HP passband");
+    // every slope one octave past the cutoff (Butterworth: about slope dB; odd orders use a first-order stage)
+    for (int slope : { 6, 12, 18, 24, 36, 48 })
+    {
+        char msg[64]; std::snprintf (msg, sizeof msg, "LP %d dB/oct one octave above", slope);
+        const double expect = 10.0 * std::log10 (1.0 + std::pow (2.0, 2.0 * slope / 6.0));
+        CHECK_NEAR (gainDb (P, peqOff ({ { 26, (float) slope }, { 27, 1000 } }), 2000), -expect, 0.6, msg);
+        std::snprintf (msg, sizeof msg, "LP %d dB/oct passband", slope);
+        CHECK_NEAR (gainDb (P, peqOff ({ { 26, (float) slope }, { 27, 1000 } }), 60), 0.0, 0.1, msg);
+    }
+    // shelves, notch and output gain
+    CHECK_NEAR (gainDb (P, peqOff ({ { 0, 2 }, { 1, 200 }, { 2, 6 }, { 3, 0.7f } }), 30), 6.0, 0.3, "low shelf +6 dB below");
+    CHECK_NEAR (gainDb (P, peqOff ({ { 20, 3 }, { 21, 6000 }, { 22, -6 }, { 23, 0.7f } }), 18000), -6.0, 0.5, "high shelf -6 dB above");
+    CHECK (gainDb (P, peqOff ({ { 4, 4 }, { 5, 1000 }, { 7, 4 } }), 1000) < -30.0, "notch removes its centre frequency");
+    CHECK_NEAR (gainDb (P, peqOff ({ { 4, 4 }, { 5, 1000 }, { 7, 4 } }), 4000), 0.0, 0.2, "notch leaves 2 octaves above alone");
+    CHECK_NEAR (gainDb (P, peqOff ({ { 28, -6 } }), 1000), -6.0, 0.01, "output gain");
+    // (c) all bands off and the defaults (flat bands) are bit-identical passthroughs
+    {
+        Buf ref = noiseBuf (48000), off = ref, def = ref;
+        run (P, peqOff ({}), off);
+        run (P, {}, def);
+        CHECK (std::memcmp (off.l.data(), ref.l.data(), 48000 * 4) == 0 && std::memcmp (off.r.data(), ref.r.data(), 48000 * 4) == 0, "all bands off = bit-identical passthrough");
+        CHECK (std::memcmp (def.l.data(), ref.l.data(), 48000 * 4) == 0 && std::memcmp (def.r.data(), ref.r.data(), 48000 * 4) == 0, "default (flat) EQ = bit-identical passthrough");
+    }
+    // constant parameters: identical output for 64, 128, 480, 512 and 4096 frame blocks (offline vs real-time cuts)
+    {
+        std::vector<std::pair<int, float>> busy;
+        for (int b = 0; b < kPeqBands; ++b) busy.push_back ({ 4 * b + 2, (float) (b % 2 == 0 ? 4.5 : -3.5) });
+        busy.push_back ({ 24, 18 }); busy.push_back ({ 25, 40 }); busy.push_back ({ 26, 36 }); busy.push_back ({ 27, 15000 }); busy.push_back ({ 28, -2 });
+        Buf base = noiseBuf (48000);
+        run (P, busy, base, 480);
+        const uint64_t h = hashBuf (base);
+        bool same = true;
+        for (int blk : { 64, 128, 512, 4096 }) { Buf x = noiseBuf (48000); run (P, busy, x, blk); same = same && hashBuf (x) == h; }
+        CHECK (same, "constant parameters: bit-identical output for 64/128/480/512/4096 frame blocks");
+        std::printf ("  peq hash %016llx\n", (unsigned long long) h);
+    }
+    // a parameter jump glides (<= 20 ms) without a click: bell 2 kHz 0 -> +12 dB at sample 24000
+    {
+        Fx fx; Meter m; float p[kParams]; defaultParams (P, p);
+        for (int b = 0; b < kPeqBands; ++b) p[4 * b] = 0;
+        p[8] = 1; p[9] = 2000; p[10] = 0; p[11] = 1;
+        Buf b = sineBuf (2000, 0.1, 48000);
+        for (int o = 0; o < 48000; o += 480)
+        {
+            if (o == 24000) p[10] = 12;
+            fx.process (P, p, b.l.data() + o, b.r.data() + o, 480, kRate, nullptr, m);
+        }
+        const double target = 0.1 * std::pow (10.0, 12.0 / 20.0);
+        CHECK_NEAR (peakDb (b.l, 24000 + 1200, 24000 + 2400), 20.0 * std::log10 (target), 0.1, "gain jump reaches the target within 25 ms");
+        CHECK (maxStep (b.l, 23000, 27000) <= 6.283185307179586 * 2000 / kRate * target * 1.05, "gain jump: no click (largest step <= the final sine's slope)");
+        // a shape switch (bell -> notch -> off) fades through dry: no step larger than the louder sine's slope
+        p[8] = 4;
+        Buf c = sineBuf (2000, 0.1, 9600);
+        for (int o = 0; o < 9600; o += 480) { if (o == 4800) p[8] = 0; fx.process (P, p, c.l.data() + o, c.r.data() + o, 480, kRate, nullptr, m); }
+        CHECK (maxStep (c.l, 0, 9600) <= 6.283185307179586 * 2000 / kRate * target * 1.05, "shape switches are click-free");
+        CHECK_NEAR (peakDb (c.l, 7200, 9600), 20.0 * std::log10 (0.1), 0.01, "band switched off -> dry level");
+    }
+    // a high-pass slope switch (24 -> 48 -> off) fades through dry: click-free on a 300 Hz sine just above the cutoff
+    {
+        Fx fx; Meter m; float p[kParams]; defaultParams (P, p);
+        for (int b = 0; b < kPeqBands; ++b) p[4 * b] = 0;
+        p[24] = 24; p[25] = 200;
+        Buf b = sineBuf (300, 0.2, 14400);
+        for (int o = 0; o < 14400; o += 480)
+        {
+            if (o == 4800) p[24] = 48;
+            if (o == 9600) p[24] = 0;
+            fx.process (P, p, b.l.data() + o, b.r.data() + o, 480, kRate, nullptr, m);
+        }
+        CHECK (maxStep (b.l, 2400, 14400) <= 6.283185307179586 * 300 / kRate * 0.2 * 1.1, "slope switches are click-free");
+        CHECK_NEAR (peakDb (b.l, 12000, 14400), 20.0 * std::log10 (0.2), 0.01, "high-pass switched off -> dry level");
+    }
+    // in a chain: bypass and re-enable (the processor is reset while idle) gives the same output for any block size
+    {
+        auto chainRun = [] (int block) {
+            Chain ch;
+            ch.ins[0].type.store ((uint8_t) FxType::ParametricEq);
+            float p[kParams]; defaultParams (FxType::ParametricEq, p);
+            p[10] = 6; p[24] = 12; p[25] = 80;
+            for (int i = 0; i < kParams; ++i) ch.ins[0].p[i].store (p[i]);
+            Buf b = noiseBuf (38400);
+            int o = 0;
+            auto runTo = [&] (int end) { for (; o < end; o += std::min (block, end - o)) ch.process (b.l.data() + o, b.r.data() + o, std::min (block, end - o), kRate); };
+            runTo (9600);
+            ch.ins[0].bypass.store (true);
+            runTo (19200);
+            ch.ins[0].bypass.store (false);
+            runTo (38400);
+            return hashBuf (b);
+        };
+        const uint64_t h = chainRun (480);
+        CHECK (h == chainRun (64) && h == chainRun (4096 / 8) && h == chainRun (1920), "bypass + re-enable: identical output for 64/480/512/1920 frame blocks");
+    }
+    // engine: parametric EQ on a track, no allocation in render, identical output for 64 / 480 / 4096 frame blocks
+    {
+        auto renderOnce = [] (int block, bool guard) {
+            Engine e; e.setSampleRate (kRate);
+            Controller c (e);
+            GraphSpec g; g.master = 0.9f;
+            TrackSpec t; t.id = "a"; t.gain = 0.8f;
+            Clip s; s.start = 0; s.length = 60000; s.source = Source::Sine; s.freq = 220.0f; s.amp = 0.6f; t.clips.push_back (s);
+            g.tracks.push_back (t);
+            CHECK (c.setGraph (g).empty(), "setGraph");
+            InsertSpec sp; sp.type = (uint8_t) FxType::ParametricEq; defaultParams (FxType::ParametricEq, sp.p.data());
+            for (int b = 0; b < kPeqBands; ++b) sp.p[(size_t) (4 * b + 2)] = 3.0f;
+            sp.p[24] = 48; sp.p[25] = 60; sp.p[26] = 48; sp.p[27] = 9000; sp.p[28] = -3;
+            CHECK (c.setInsert ("a", 0, sp).empty(), "setInsert parametricEq (28 params)");
+            CHECK (c.play (0).empty(), "play");
+            std::vector<float> l (96000), r (96000);
+            for (int f = 0; f < 96000; f += block)
+            {
+                const int n = std::min (block, 96000 - f);
+                if (guard) gRtGuard = true;
+                e.render (l.data() + f, r.data() + f, n);
+                gRtGuard = false;
+            }
+            Buf b; b.l = l; b.r = r;
+            return hashBuf (b);
+        };
+        gAllocs.store (0);
+        const uint64_t a = renderOnce (480, true);
+        CHECK (gAllocs.load() == 0, "no allocation in render with the parametric EQ active");
+        CHECK (a == renderOnce (64, false) && a == renderOnce (4096, false), "engine: parametric EQ output identical for 64, 480 and 4096 frame blocks");
+        std::printf ("  peq engine hash %016llx\n", (unsigned long long) a);
+    }
+}
+
+// CPU per stereo instance, all 6 bands boosted + HP and LP at 48 dB/oct (printed for the report; not a pass/fail figure,
+// timing on a shared PC is noisy).
+static void benchParametricEq()
+{
+    std::printf ("parametric eq cpu\n");
+    for (double rate : { 44100.0, 48000.0 })
+        for (int block : { 64, 128, 512 })
+        {
+            Fx fx; Meter m; float p[kParams]; defaultParams (FxType::ParametricEq, p);
+            for (int b = 0; b < kPeqBands; ++b) p[4 * b + 2] = 3.0f;
+            p[24] = 48; p[25] = 40; p[26] = 48; p[27] = 15000;
+            const int seconds = 10, total = (int) rate * seconds;
+            Buf x = noiseBuf (block);
+            const Buf src = x;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int o = 0; o < total; o += block)
+            {
+                std::memcpy (x.l.data(), src.l.data(), sizeof (float) * (size_t) block);
+                std::memcpy (x.r.data(), src.r.data(), sizeof (float) * (size_t) block);
+                fx.process (FxType::ParametricEq, p, x.l.data(), x.r.data(), block, rate, nullptr, m);
+            }
+            const double sec = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+            std::printf ("  cpu parametricEq %.0f Hz %d frames: %.3f %% of one core\n", rate, block, 100.0 * sec / seconds);
+        }
 }
 
 int main()
@@ -327,6 +553,8 @@ int main()
     testDelay();
     testReverb();
     testChain();
+    testParametricEq();
+    benchParametricEq();
     if (gFailed == 0) std::printf ("ALL PASSED\n");
     else std::printf ("%d CHECK(S) FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;

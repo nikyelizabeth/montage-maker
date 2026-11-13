@@ -7,7 +7,7 @@ import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from '
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { validMidiBatch, type MidiWireEvent } from './audioMidi'
 import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
-import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
+import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, V1_MAX_INSERT_KIND, V1_MAX_INSERT_PARAMS, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
 import { automationPartProblem, type AutomationPart } from './music/automationWire'
@@ -47,8 +47,12 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * its extra output buses), the `outputs` field of the `pluginSlot` event and `plugin.linkedOutputs` of instrumentStatus.
  * Version22 (MX-2b) adds input monitoring, cue mixes and talkback: monitorSource, monitorCue, monitorSend, monitorTalkback and
  * monitorStatus (shared/monitorProtocol.ts). Monitoring never enters the track graph.
+ * Version23 (3589c, G4 format note) adds built-in insert kind 9 (parametricEq) and up to 32 insert params, in `setInsert`
+ * and in graph chains. Field-level: only a request that uses them needs 23, so an older service never gets one it would refuse.
  */
-export const PROTOCOL_VERSION = 22
+export const PROTOCOL_VERSION = 23
+/** 3589c: first protocol version with insert kinds > 8 or more than 16 insert params. */
+export const BUILTIN_FX_V2_PROTOCOL = 23
 /** DAW-G2: first protocol version with multi-output instruments. */
 export const MULTI_OUTPUT_PROTOCOL = 21
 /** DAW-E7c: first protocol version with `setAutomation`. */
@@ -401,6 +405,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
   if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, type)) return LTC_PROTOCOL // ST6b
@@ -412,6 +417,16 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (type === 'pluginSlotAdd' && msg && msg['hostGroup'] !== undefined) return HOST_GROUP_PROTOCOL // DAW-E6b: field-level
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+}
+/** 3589c: a `setInsert`, or a `setGraph` chain, with an insert kind or parameter count a protocol 22 service refuses. */
+function usesBuiltinFxV2(type: string, msg: Record<string, unknown>): boolean {
+  const grown = (x: unknown): boolean => isPlain(x) && ((typeof x['kind'] === 'number' && x['kind'] > V1_MAX_INSERT_KIND) || (Array.isArray(x['params']) && x['params'].length > V1_MAX_INSERT_PARAMS))
+  if (type === 'setInsert') return grown(msg)
+  if (type !== 'setGraph' || !isPlain(msg['graph'])) return false
+  const g = msg['graph']
+  const chains: unknown[] = [g['masterInserts']]
+  if (Array.isArray(g['tracks'])) for (const t of g['tracks']) if (isPlain(t)) chains.push(t['inserts'])
+  return chains.some((c) => Array.isArray(c) && c.some(grown))
 }
 /** DAW-E3b: the request addresses an instrument slot (slot -1) or carries a `plugin: true` instrument track (protocol 14). */
 function usesInstrumentPlugin(type: string, msg: Record<string, unknown>): boolean {
@@ -732,7 +747,7 @@ function engineReqMidiInputInject(m: Record<string, unknown>): { ok: false; erro
 function engineReqSetInsert(m: Record<string, unknown>): { ok: false; error: string } | null {
   if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
   if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
-  if (!whole(m['kind'], 0, 8)) return bad('unknown processor type')
+  if (!whole(m['kind'], 0, MAX_INSERT_KIND)) return bad('unknown processor type')
   if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
   if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
   const p = m['params']

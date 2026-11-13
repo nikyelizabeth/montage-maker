@@ -388,6 +388,7 @@ import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession, withRequires } from '../shared/montage/migrate'
 import { withDerivedKinds } from '../shared/projectKind'
 import { INSTRUMENT_HOST_TRACK_TYPES, musicNeedsMigration } from '../shared/music/model'
+import { chainFormatGrowsOnSave } from '../shared/audioInserts'
 import type { ConvertSettings } from '../shared/convert'
 import { cleanVersions, type ExportRequest } from '../shared/exportFormats'
 import { cleanJ2k } from '../shared/jpeg2000'
@@ -715,7 +716,9 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     const newer = newerFileReason(old)
     if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
     // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
-    if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
+    // ...and so is a file before the first save that writes a built-in effect older builds cannot read (G4 format note (f))
+    const oldMusic = old === null ? undefined : (old as { music?: unknown }).music
+    if (old === null || isLegacyProject(old) || musicNeedsMigration(oldMusic) || chainFormatGrowsOnSave(oldMusic, project.music)) await backupProjectFile(file)
     await rollingBackupProject(file, Date.now(), backupPolicyFor(settings?.backupKeep))
     // named-version history beside the rolling backups; best effort, never blocks or fails the save
     await snapshotOnSave(file, backupPolicyFor(settings?.backupKeep).keepLast)

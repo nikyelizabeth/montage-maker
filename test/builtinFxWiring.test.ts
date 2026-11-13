@@ -62,7 +62,8 @@ test('chainProblem and the graph validator still guard the chains', () => {
   const base: GraphDescription = { tracks: [{ id: 't', inserts: [{ kind: 1, bypass: false, mix: 1, params: [] }] }] }
   assert.ok(validateGraphDescription(base).ok)
   const bad = (inserts: unknown, why: RegExp) => assert.match((validateGraphDescription({ tracks: [{ id: 't', inserts }] }) as { error: string }).error, why)
-  bad([{ kind: 9, bypass: false, mix: 1, params: [] }], /unknown processor/)
+  bad([{ kind: 10, bypass: false, mix: 1, params: [] }], /unknown processor/) // 9 = parametricEq (3589c)
+  bad([{ kind: 9, bypass: false, mix: 1, params: new Array(33).fill(0) }], /parameter/)
   bad([{ kind: 1, bypass: false, mix: 2, params: [] }], /dry\/wet/)
   bad([{ kind: 1, bypass: 'no', mix: 1, params: [] }], /bypass/)
   bad([{ kind: 1, bypass: false, mix: 1, params: [Number.NaN] }], /parameter/)

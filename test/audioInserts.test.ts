@@ -3,25 +3,94 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import {
-  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, addInsert, applyPreset, chainProblem, changeInsert, copyChain,
-  defaultParams, insertProblem, insertRequest, moveInsert, newInsert, removeInsert, type MusicInsert
+  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
+  defaultParams, insertGrowsFormat, insertProblem, insertRequest, insertTypeInMenu, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion, removeInsert, type MusicInsert
 } from '../src/shared/audioInserts'
+import { MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
 import { requiredVersion, validateRequest } from '../src/shared/audioProtocol'
 import { applyMusicCommand, commandLabel, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 
-test('defaults are valid and every type has at most 16 parameters', () => {
+test('defaults are valid and every type fits the native parameter count', () => {
+  const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
+  assert.equal(Number(/constexpr int kParams = (\d+);/.exec(src)![1]), MAX_INSERT_PARAMS, 'MAX_INSERT_PARAMS = native kParams')
+  assert.equal(Number(/constexpr int kTypeCount = (\d+);/.exec(src)![1]) - 1, MAX_INSERT_KIND, 'MAX_INSERT_KIND = native kTypeCount - 1')
+  assert.equal(MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_PARAMS)
+  assert.equal(Math.max(...Object.values(INSERT_TYPE_ID)), MAX_INSERT_KIND)
   for (const t of INSERT_TYPES) {
     assert.equal(insertProblem(newInsert('i1', t)), null, t)
-    assert.ok(INSERT_PARAMS[t].length <= 16, t)
-    for (const p of INSERT_PARAMS[t]) assert.ok(p.min <= p.def && p.def <= p.max, `${t}.${p.key}`)
+    assert.ok(INSERT_PARAMS[t].length <= MAX_INSERT_PARAMS, t)
+    assert.equal(new Set(INSERT_PARAMS[t].map((p) => p.key)).size, INSERT_PARAMS[t].length, `${t}: unique keys`)
+    for (const p of INSERT_PARAMS[t]) {
+      assert.ok(p.min <= p.def && p.def <= p.max, `${t}.${p.key}`)
+      if (p.steps) assert.ok(p.steps.includes(p.def) && p.steps.every((s) => s >= p.min && s <= p.max) && p.stepLabels?.length === p.steps.length, `${t}.${p.key} steps`)
+    }
   }
+})
+
+test('the 1.6.10 types keep their ids and parameter tables (append-only)', () => {
+  const v1 = { eq: [1, 12], highpass: [2, 2], lowpass: [3, 2], compressor: [4, 6], limiter: [5, 3], gate: [6, 6], delay: [7, 4], reverb: [8, 3] } as const
+  for (const [t, [id, n]] of Object.entries(v1)) {
+    assert.equal(INSERT_TYPE_ID[t as keyof typeof v1], id, `${t} id`)
+    assert.equal(INSERT_PARAMS[t as keyof typeof v1].length, n, `${t} params`)
+    assert.equal(insertGrowsFormat(newInsert('x', t as keyof typeof v1)), false, `${t} is the 1.6.10 format`)
+  }
+  assert.deepEqual(INSERT_TYPES.slice(0, 8), ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb'])
+})
+
+test('parametricEq: 29 automatable params, choices refused off their steps, out of range refused', () => {
+  const spec = INSERT_PARAMS.parametricEq
+  assert.equal(spec.length, 29)
+  assert.equal(INSERT_TYPE_ID.parametricEq, 9)
+  assert.ok(spec.every((p) => p.automatable), 'every parameter is marked automatable for 3589g')
+  const ins = newInsert('p1', 'parametricEq')
+  assert.equal(insertProblem(ins), null)
+  assert.equal(insertGrowsFormat(ins), true)
+  const key = (k: string): number => spec.findIndex((p) => p.key === k)
+  for (const [k, v] of [['b1shape', 4], ['b3gain', -24], ['b6q', 18], ['hpslope', 48], ['lpslope', 6], ['hpfreq', 10], ['lpfreq', 22000], ['output', 24]] as const) {
+    const r = changeInsert([ins], 'p1', { params: { [key(k)]: v } })
+    assert.ok(r.ok, `${k}=${v} accepted`)
+  }
+  for (const [k, v] of [['b1shape', 2.5], ['b1shape', 5], ['hpslope', 30], ['hpslope', 3], ['b2gain', 24.5], ['b2freq', 19], ['b4q', 0.05], ['output', -25]] as const) {
+    assert.ok(!changeInsert([ins], 'p1', { params: { [key(k)]: v } }).ok, `${k}=${v} refused`)
+  }
+  assert.match(insertProblem({ ...ins, params: ins.params.map((v, i) => (i === key('lpslope') ? 7 : v)) }) ?? '', /choices/)
+  assert.ok(insertProblem({ ...ins, params: ins.params.slice(0, 28) }), 'too few params refused')
+  // a chain with it validates, and its request needs protocol 23 (an older service would refuse kind 9)
+  assert.equal(chainProblem([newInsert('e', 'eq'), ins]), null)
+  const req = { ...insertRequest('t1', 0, ins), id: 1 }
+  assert.ok(validateRequest(req).ok, JSON.stringify(validateRequest(req)))
+  assert.equal(req.kind, 9)
+  assert.equal(req.params.length, 29)
+  assert.equal(requiredVersion('setInsert', req as unknown as Record<string, unknown>), 23)
+  assert.equal(requiredVersion('setInsert', { ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1 } as unknown as Record<string, unknown>), 5, 'old kinds keep protocol 5')
+  assert.ok(!validateRequest({ ...req, kind: 10 }).ok)
+  assert.ok(!validateRequest({ ...req, params: new Array(33).fill(0) }).ok)
+})
+
+test('format growth: backup before the first save that writes a parametricEq', () => {
+  const v1 = { version: 1, tracks: [{ id: 't1', inserts: [newInsert('e', 'eq')] }], master: { inserts: [newInsert('l', 'limiter')] } }
+  const grown = { ...v1, master: { inserts: [newInsert('p', 'parametricEq')] } }
+  assert.equal(musicChainsGrowFormat(v1), false)
+  assert.equal(musicChainsGrowFormat(grown), true)
+  assert.equal(musicChainsGrowFormat({ ...v1, tracks: [{ id: 't1', inserts: [{ ...newInsert('r', 'reverb'), params: [0.5, 0.5, 1, 20] }] }] }), true, 'appended params grow the format')
+  assert.equal(chainFormatGrowsOnSave(v1, grown), true, 'first save that adds it: back up')
+  assert.equal(chainFormatGrowsOnSave(grown, grown), false, 'already grown on disk: no extra backup')
+  assert.equal(chainFormatGrowsOnSave(v1, v1), false, 'unchanged format: no backup')
+  assert.equal(chainFormatGrowsOnSave(undefined, v1), false)
+  assert.equal(presetFileVersion(FACTORY_PRESETS.find((p) => p.type === 'eq')!), 1)
+  assert.equal(presetFileVersion(FACTORY_PRESETS.find((p) => p.type === 'parametricEq')!), 2)
+})
+
+test('parametricEq stays out of the insert menu until its editor lands (3589h)', () => {
+  assert.equal(insertTypeInMenu('parametricEq'), false)
+  for (const t of INSERT_TYPES.slice(0, 8)) assert.equal(insertTypeInMenu(t), true, t)
 })
 
 test('type ids and default parameters match native/audio-service/src/Dsp.h', () => {
   const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
   const enumLine = /enum class FxType[^{]*\{([^}]*)\}/.exec(src)![1]
   for (const t of INSERT_TYPES) {
-    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb' }[t]
+    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq' }[t]
     assert.match(enumLine, new RegExp(`${name} = ${INSERT_TYPE_ID[t]}\\b`), `${t} id`)
     const body = new RegExp(`case FxType::${name}:([^\\n]*(?:\\n(?!\\s*(?:case|default|break)\\b)[^\\n]*)*)`).exec(src)
     assert.ok(body, `${t} defaults found`)
@@ -69,11 +138,12 @@ test('chain edits: add, remove, reorder, change, copy, limits', () => {
 })
 
 test('factory presets are valid inserts', () => {
-  assert.equal(FACTORY_PRESETS.length, 18)
+  assert.equal(FACTORY_PRESETS.length, 24)
+  assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'parametricEq').length, 6)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   const ids = new Set(FACTORY_PRESETS.map((p) => p.id))
-  assert.equal(names.size, 18)
-  assert.equal(ids.size, 18)
+  assert.equal(names.size, 24)
+  assert.equal(ids.size, 24)
   for (const p of FACTORY_PRESETS) {
     assert.match(p.id ?? '', /^factory\.[a-z0-9]+$/)
     assert.equal(insertProblem(applyPreset('p', p)), null, p.name)
