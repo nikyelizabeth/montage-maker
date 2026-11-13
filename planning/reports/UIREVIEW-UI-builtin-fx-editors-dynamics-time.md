@@ -18,6 +18,9 @@ No built screen and no builder shots exist; shooting the current InsertStrip wou
 ## Verdict
 None (not reviewable). No fix task queued (would be fake work).
 
+## 2nd session (2026-11-12, claude-opus): still waiting
+Re-checked: planning/queue still holds 3589b, 3589g, 3589i (and 3589j); CODEX-LOG has no done line for UI-builtin-fx-editors or UI-builtin-fx-editors-dynamics-time; HEAD 46e231f0 (no new builder commits). Second `waiting` -> per manager rule 2026-11-10 12:18 this task goes to queue-hold until 3589i lands.
+
 ## Follow-up
 Re-run after 3589b -> 3589g -> 3589h -> 3589i land and 3499t is merged.
 
