@@ -26,3 +26,7 @@ Tests: none run (no code changed). Commits: report + task STATE + log only.
 ## 2nd run (2026-11-12, claude-opus)
 Result: waiting (2nd). Re-checked: planning/queue still holds 3589b-ARCH-builtin-fx-format-v2-g4.md, 3589g-FEATURE-builtin-fx-automation-presets.md; CODEX-LOG has no `done` line for UI-builtin-fx-editors (only 2x waiting). Still nothing to review; 3499t not merged either (visual checks deferred). No fix task queued. Per CURRENT-RULES (manager 2026-11-10 12:18) this 2nd waiting moves the task to queue-hold; re-queue after 3589h is done and 3499t is merged.
 Dirty planning files present at session start (runner/manager edits: shots, queue deletions, replan files, RELEASE-MAP, CURRENT-RULES) were not committed.
+
+## 3rd run (2026-11-13, claude-opus)
+Result: waiting. Re-queued by the manager (03:58 note: order is ug automation+presets -> uh editors -> uh1 this review). Checked: develop HEAD 97079069 (uf saturation/utility done); planning/queue still holds 3499ug-3589g-FEATURE-builtin-fx-automation-presets.md and 3499uh-UI-builtin-fx-editors.md; planning/reports/UI-builtin-fx-editors.md still says `Result: waiting`. The editors are not built, so there is nothing to review. No fix task queued (would be fake work). Re-queue this review after 3499uh is done. The task should sort after 3499uh (e.g. 3499uh1-UIREVIEW-UI-builtin-fx-editors.md) so it is not promoted early again.
+Dirty planning files present at session start (runner/manager edits) were not committed.
