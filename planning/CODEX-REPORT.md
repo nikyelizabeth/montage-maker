@@ -1,11 +1,11 @@
-# CODEX-REPORT — UIREVIEW-UI-builtin-fx-editors-dynamics-time
+# CODEX-REPORT — PLAN-foundations-milestone
 Agent: claude-opus
-Result: waiting
+Result: done
 
-Journey: no change (review task; nothing built to review).
+Journey: no change (planning only, no product code).
 
-Depends not met: UI-builtin-fx-editors-dynamics-time is still queued (planning/queue/3589i-...); no builder report, no app shots. Its chain (3589b, 3589g, 3589h) is also still open. Visual checks deferred until 3499t (owner 2026-11-12 20:38).
-
-No fix task queued. Details: planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md.
-2nd session: unchanged (3589b, 3589g, 3589i still in planning/queue). Second waiting.
-Runner note: hold this review until 3589i is done and 3499t is merged.
+Full report: planning/reports/PLAN-foundations-milestone.md
+Milestone: planning/roadmap/FOUNDATIONS-MILESTONE.md
+Proposed tasks (not queued, owner yes first): planning/replan/proposed-tasks/foundations/FS1z, FS2a, FS2b, FS2c, FS2d
+Tests: none run (docs/planning-only diff).
+Needs owner: approve milestone list; recommendation yes, FS1z first.

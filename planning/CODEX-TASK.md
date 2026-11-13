@@ -1,26 +1,30 @@
-﻿# Task
+﻿## STATE (updated 2026-11-12T23:30 by claude-opus)
+Last commit: (this commit) PLAN-foundations-milestone: milestone doc + 5 proposed tasks
+Done: milestone doc, FS1z/FS2a-d proposed, RELEASE-MAP row, report
+Next action: owner yes on planning/roadmap/FOUNDATIONS-MILESTONE.md, then manager places FS1z
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Model: sonnet
-Id: PQ5-macos-ffmpeg-and-first-ci-run
-Release: 1.6.11
+Model: opus
+Agents: claude-opus
+Id: PLAN-foundations-milestone
+Release: Foundations (after 1.6.11, before 1.6.12 â€” version number set at planning)
 Lane: A
 Size: medium
-Depends: PQ5-macos-unsigned-publish
-Owns: scripts/ffmpeg/, .github/workflows/release-platforms.yml, docs/MACOS-BETA.md, docs/CODEC-LICENSING.md, test/linuxPackaging.test.ts
-Must-not-touch: planning/watch-tasks.ps1, planning/release-auto.ps1, src/main/security*
+Depends: 3514q (+ follow-ups) report reviewed by the OWNER
+Owns: planning/roadmap/RELEASE-MAP.md (insert milestone row), planning/roadmap/FOUNDATIONS-MILESTONE.md (new), queue task files for the milestone, planning/reports
+Must-not-touch: product code
 
-## Goal
-Remainder of PQ5-macos-unsigned-publish (config, entitlements, updater notice, workflow job, docs landed in its commit).
+# Goal
+Owner 2026-11-09 16:15: "I want this done" â€” Montage Core + composition + CIR + formal time + reproducible execution + transactional state + capability backends + self-describing platform.
+After the owner has reviewed 3514q's findings: write the Foundations milestone â€” only the items rated ADOPT NOW / CONTRACTS ONLY, in the shape verify â†’ fix proven deficiencies â†’ prove (reference production, headless render, failure injection, the architecture acceptance tests) â†’ no-regression vs baselines. Each task: size/risk estimate, compatibility adapter or incremental migration, rollback plan, acceptance tests, go/no-go gate. Bounded scope; real-time audio boundaries untouched except to strengthen them. Insert the milestone into RELEASE-MAP and renumber nothing else without telling the owner. Present the milestone task list to the owner for a final yes before the first implementation task becomes ready.
 
-## Checkpoints
-1. Self-built macOS FFmpeg/ffprobe (same pinned source as Windows/Linux, version string contains `montage-mirage`) via a `scripts/ffmpeg/mac-build.sh` modelled on `linux-build.sh`; done when a unit test over the configure flags passes (VideoToolbox/AudioToolbox allowed, Windows-only flags absent) and docs/CODEC-LICENSING.md lists the macOS build.
-2. Corresponding-source archive for the mac build is covered by the existing release source archive; done when documented in docs/MACOS-BETA.md.
-3. First run of the `macos` job (needs owner: repository variable MAC_CI_ENABLED=true and macOS runner minutes). Done when the dry run artifacts (dmg+zip arm64/x64) exist; otherwise log "needs owner" and stop.
-4. Verify Keychain-backed safeStorage on macOS (3552 check) from that run; done when `safeStorageProblem` returns null in the job log.
-5. Verify the mm-audio-service CoreAudio build compiles (CMake `if(APPLE)` block is unverified).
 
-## Manager decisions
-- Unsigned until the owner buys the Apple Developer Program; signing turns on from secrets without code changes.
-- Unsigned builds are notice-only for updates (installKind 'mac-unsigned').
-- macOS plugin hosting (VST3/AU) is out of scope.
+## SUPERSEDED IN PART (owner 2026-11-09 22:50, O-10)
+The large Foundations milestone is deferred until after 1.0. A bounded pre-1.0 Foundations Core is planned by queue-b/3487-PLAN-foundations-core-pre-1.0.md. Keep this file for after 1.0.
+
+## RESTORED (owner revised direction 2026-11-09 22:57)
+The superseded note above no longer applies: Foundations is scheduled by dependencies/readiness, starting with the Foundations Core (queue-b/3487) and continuing at the appropriate milestones.
