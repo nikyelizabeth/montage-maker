@@ -11,15 +11,35 @@ import {
   SNAP_TO_TRANSIENTS_LABS_ID,
   transientCacheKey
 } from '../../../../shared/music/transients'
+import {
+  EDIT_GROUPS_LABS_ID,
+  planGroupFades,
+  planGroupMove,
+  planGroupRemove,
+  planGroupSplit,
+  planGroupTrim
+} from '../../../../shared/music/editGroups'
 import type { AnalysisData } from '../../../../shared/music/analysis'
 import { readMusic } from '../../../../shared/music/model'
-import { clipEditKeyAction, musicCommand, runClipEdit } from '../../store/musicEdits'
+import { clipEditKeyAction, musicCommand, newClipId, playheadInsideClip, runClipEdit } from '../../store/musicEdits'
+import { musicPlayhead } from '../../store/musicTransport'
 import { setSelectedClips } from '../../store/musicSelection'
 import { patchCombinedAxis } from '../../store/combinedAxis'
 import { getState } from '../../store/project'
 import { musicSampleRate } from '../../store/clipStretch'
 import { zoomHeights } from '../../../../shared/music/trackHeights'
 import { labsFlagEnabled } from '../LabsSettingsSection'
+
+function editGroupsEnabled(): boolean {
+  return labsFlagEnabled(EDIT_GROUPS_LABS_ID)
+}
+
+/** Apply fades to a clip and phase-aligned edit-group mates as one undo step when Labs is on. */
+export function arrangementApplyGroupFades(clipId: string, fadeIn: number, fadeOut: number): string | null {
+  const music = readMusic(getState().project.music)
+  if (music.status !== 'ok') return 'The music section is not available.'
+  return musicCommand(planGroupFades(music.section, clipId, fadeIn, fadeOut, editGroupsEnabled()))
+}
 
 /** Audio clips in the section that reference `mediaId` (music media only). */
 export function arrangementClipsUsingMedia(section: MusicSection, mediaId: string): MusicClip[] {
@@ -109,13 +129,17 @@ export function arrangementClipUp(
 ): void {
   if (!d || !p || !d.moved || p.id !== d.id) return
   const same = p.start === d.origin.start && p.length === d.origin.length && p.sourceStart === d.origin.sourceStart
+  const grouped = editGroupsEnabled()
   if (d.mode === 'move') {
     if (same && p.trackIndex === d.trackIndex) return
     const target = section.tracks[p.trackIndex]
-    const err = musicCommand({ op: 'moveClip', id: d.id, start: p.start, ...(p.trackIndex !== d.trackIndex && target ? { trackId: target.id } : {}) })
+    const trackId = p.trackIndex !== d.trackIndex && target ? target.id : undefined
+    const err = musicCommand(planGroupMove(section, d.id, p.start, { trackId, enabled: grouped }))
     if (err) setNote(err)
   } else if (!same) {
-    const err = musicCommand({ op: 'trimClip', id: d.id, sourceStart: p.sourceStart, length: p.length, start: p.start })
+    const err = musicCommand(
+      planGroupTrim(section, d.id, { sourceStart: p.sourceStart, length: p.length, start: p.start }, grouped)
+    )
     if (err) setNote(err)
   }
 }
@@ -136,6 +160,21 @@ export function arrangementKeyDown(
   const edit = clipEditKeyAction(e)
   if (edit && ctx.selected.length === 1) {
     e.preventDefault()
+    if (edit === 'split' && editGroupsEnabled()) {
+      const clip = ctx.section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === ctx.selected[0])
+      const at = musicPlayhead()
+      if (!clip) {
+        ctx.setNote('Select one audio clip first.')
+        return
+      }
+      if (!playheadInsideClip(clip, at)) {
+        ctx.setNote('Move the playhead inside the clip to split it.')
+        return
+      }
+      const err = musicCommand(planGroupSplit(ctx.section, clip.id, at, newClipId, true))
+      if (err) ctx.setNote(err)
+      return
+    }
     const err = runClipEdit(edit)
     if (err) ctx.setNote(err)
     return
@@ -147,10 +186,8 @@ export function arrangementKeyDown(
     e.preventDefault()
     const gone = ctx.selected
     ctx.setSelected([])
-    for (const id of gone) {
-      const err = musicCommand({ op: 'removeClip', id })
-      if (err) ctx.setNote(err)
-    }
+    const err = musicCommand(planGroupRemove(ctx.section, gone, editGroupsEnabled()))
+    if (err) ctx.setNote(err)
   } else if (e.key === 'Escape') ctx.setSelected([])
   else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault()

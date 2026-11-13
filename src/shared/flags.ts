@@ -70,6 +70,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.13 work-ahead: arrangement snap menu gains Transients — edit, split and selection snap to detected onsets from analysis or waveform peaks (shared cache). Off until enabled here.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.editGroups',
+    name: 'Arrangement edit groups',
+    description:
+      '1.6.13 work-ahead: link tracks so move, trim, split, fade and delete apply to phase-aligned clips across the group as one undo step. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 
