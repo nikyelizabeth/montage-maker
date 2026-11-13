@@ -1070,6 +1070,17 @@ struct KeyIn
     const float* r = nullptr;
 };
 
+// Automated values of a chain for one call (built-in parameter automation, 3589g): for position k, parameter j is taken from
+// p[k][j] instead of the control-thread atomic when bit j of mask[k] is set, and the dry/wet (0..1) from mix[k] when bit k of
+// mixOn is set. Values are in the parameter's own unit, already range-checked by the control side. Audio thread, stack only.
+struct ChainAuto
+{
+    uint32_t mask[kMaxInserts] = {};
+    uint32_t mixOn = 0;
+    float p[kMaxInserts][kParams];
+    float mix[kMaxInserts];
+};
+
 class Chain
 {
 public:
@@ -1087,7 +1098,8 @@ public:
     std::atomic<bool> flush { false };
 
     // keys: null, or kMaxInserts entries (one per position). tv: the graph's tempo map at this block, or null.
-    void process (float* L, float* R, int n, double rate, const KeyIn* keys = nullptr, const TempoView* tv = nullptr)
+    // au: automated parameter / dry-wet values for this call, or null (the atomics only).
+    void process (float* L, float* R, int n, double rate, const KeyIn* keys = nullptr, const TempoView* tv = nullptr, const ChainAuto* au = nullptr)
     {
         if (flush.exchange (false, std::memory_order_acq_rel))
             for (int k = 0; k < kMaxInserts; ++k)
@@ -1117,10 +1129,14 @@ public:
             else
             {
                 for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
+                if (au != nullptr && au->mask[k] != 0)
+                    for (int j = 0; j < kParams; ++j)
+                        if ((au->mask[k] >> j) & 1u) p[j] = au->p[k][j];
                 for (int j = 0; j < kParams; ++j) st.lastP[j] = p[j];
             }
             if (needsHeavy (t) && heavy == nullptr) continue; // no buffer attached: pass through
-            const float mix = clampf (ip.mix.load (std::memory_order_relaxed), 0, 1);
+            const bool autoMix = au != nullptr && ((au->mixOn >> k) & 1u) != 0;
+            const float mix = clampf (autoMix ? au->mix[k] : ip.mix.load (std::memory_order_relaxed), 0, 1);
             const float target = removing ? 0.0f : (ip.bypass.load (std::memory_order_relaxed) ? 0.0f : mix);
             const int lat = latencyFor (t, p, rate);
             // A newly added insert fades in from dry (wet 0); a replaced one switches type at its target level.

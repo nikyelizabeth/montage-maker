@@ -123,6 +123,13 @@ test('snapshot values are in the parameter unit; log params ramp every 64 sample
   assert.ok(automationPartProblem({ gen: 3, part: 0, parts: 1, lanes: [{ ...lanes[0], param: 32 }] }))
 })
 
+test('modes: off and a live touch override leave built-in lanes out, like volume lanes', () => {
+  const s = base()
+  assert.equal(buildAutomationSnapshot(s, { gen: 1, modeOf: () => 'off' }).lanes.length, 0)
+  const touched = buildAutomationSnapshot(s, { gen: 1, overridden: new Set(['gain']) })
+  assert.deepEqual(touched.lanes.map((l) => l.kind), ['insertMix'])
+})
+
 test('(c) plugin lanes are compiled exactly as before', () => {
   let s = base()
   s = run(s, { op: 'automationAddPoint', curveId: 'pl', pos: 0, v: 0.25, e: { k: 'linear' }, create: { target: 't1', prop: 'pluginMix', anchor: 'absolute', param: { slot: 'slotX' } } })

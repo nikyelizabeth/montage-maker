@@ -1647,6 +1647,87 @@ static void testAutomation()
     CHECK (ctl.setAutomation (none).empty(), "an empty snapshot clears the lanes");
 }
 
+// 3589g: built-in parameter and dry/wet lanes. EQ band 3 gain (p[7], dB) ramps 0 -> +12 dB over 1 s on a 2.5 kHz sine, then
+// the EQ's dry/wet goes 1 -> 0. Live at 64/333/512-frame callbacks equals the offline render bit for bit; the gain is audible;
+// at dry/wet 0 the output is exactly the dry signal; no allocation; bad lanes refused.
+static void testBuiltinAutomation()
+{
+    std::printf ("3589g: built-in parameter + dry/wet lanes (EQ gain 0 -> +12 dB over 1 s), live == offline at 64/333/512, no allocation\n");
+    using mmdsp::FxType;
+    GraphSpec g;
+    g.chains = true;
+    g.master = 1.0f;
+    auto a = track ("a", 1.0f, 0.0f, { sine (0, 100000, 2500.0f, 0.2f) });
+    a.inserts = { chainFx (FxType::Eq) };
+    g.tracks = { a };
+    AutomationSpec s;
+    s.gen = 5;
+    AutomationSpec::Lane gain;
+    gain.track = "a"; gain.kind = AutoKind::InsertParam; gain.pos = 0; gain.param = 7;
+    gain.at = { 0, 48000 }; gain.v = { 0.0, 12.0 }; gain.hold = { 0, 0 };
+    AutomationSpec::Lane mix;
+    mix.track = "a"; mix.kind = AutoKind::InsertMix; mix.pos = 0;
+    mix.at = { 60000, 70000 }; mix.v = { 1.0, 0.0 }; mix.hold = { 0, 0 };
+    s.lanes = { gain, mix };
+    const int frames = 80000;
+
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off; ClipStore store;
+    CHECK (off.begin (g, &store, o).empty() && off.setAutomation (s).empty(), "offline render with built-in lanes starts");
+    std::vector<uint8_t> bytes;
+    while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+    off.end();
+    CHECK (bytes.size() == (size_t) frames * 8, "offline length");
+    std::vector<float> offL ((size_t) frames);
+    for (int i = 0; i < frames && bytes.size() == (size_t) frames * 8; ++i) std::memcpy (&offL[(size_t) i], bytes.data() + (size_t) i * 8, 4);
+
+    Out first;
+    for (int block : { 64, 333, 512 })
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (g).empty(), "graph accepted");
+        int applied = -1, ignored = -1;
+        CHECK (ctl.setAutomation (s, &applied, &ignored).empty() && applied == 2 && ignored == 0, "both built-in lanes applied");
+        ctl.play (0);
+        gAllocs.store (0);
+        const Out rt = renderAll (e, frames, block);
+        CHECK (gAllocs.load() == 0, "no allocation while rendering built-in automation");
+        int bad = 0, firstBad = -1;
+        for (int i = 0; i < frames; ++i) if (rt.l[(size_t) i] != offL[(size_t) i]) { if (firstBad < 0) firstBad = i; ++bad; }
+        if (bad) std::printf ("  block %d: %d mismatches, first at %d\n", block, bad, firstBad);
+        CHECK (bad == 0, "live equals offline bit for bit");
+        if (block == 64) first = rt;
+    }
+
+    // Reference without lanes: the same insert path with the EQ at dry/wet 0 (the dry signal).
+    GraphSpec dry = g;
+    dry.tracks[0].inserts[0].mix = 0.0f;
+    Engine e0; e0.setSampleRate (48000.0); Controller c0 (e0);
+    c0.setGraph (dry); c0.play (0);
+    const Out plain = renderAll (e0, frames, 512);
+    auto rms = [] (const std::vector<float>& v, int a0, int a1) { double q = 0; for (int i = a0; i < a1; ++i) q += (double) v[(size_t) i] * v[(size_t) i]; return std::sqrt (q / (a1 - a0)); };
+    const double rStart = rms (first.l, 0, 2000) / rms (plain.l, 0, 2000);
+    const double rEnd = rms (first.l, 46000, 50000) / rms (plain.l, 46000, 50000);
+    std::printf ("  level vs dry: start %.3f, after the ramp %.3f (+12 dB = 3.981)\n", rStart, rEnd);
+    CHECK (rStart < 1.05, "the ramp starts near 0 dB");
+    CHECK (rEnd > 3.5 && rEnd < 4.1, "after the ramp the band is about +12 dB");
+    bool dryExact = true;
+    for (int i = 72000; i < frames; ++i) if (first.l[(size_t) i] != plain.l[(size_t) i]) { dryExact = false; break; }
+    CHECK (dryExact, "dry/wet automated to 0: exactly the dry signal");
+
+    // Refusals.
+    Engine e3; e3.setSampleRate (48000.0); Controller c3 (e3);
+    c3.setGraph (g);
+    AutomationSpec bp = s; bp.gen = 6; bp.lanes[0].param = 32;
+    CHECK (c3.setAutomation (bp) == "lane param is invalid", "parameter index 32 refused");
+    AutomationSpec bpos = s; bpos.gen = 7; bpos.lanes[1].pos = 6;
+    CHECK (c3.setAutomation (bpos) == "lane position is invalid", "chain position 6 refused");
+    AutomationSpec bv = s; bv.gen = 8; bv.lanes[0].v[1] = 2.0e6;
+    CHECK (c3.setAutomation (bv) == "point value is out of range", "out-of-bound parameter value refused");
+    AutomationSpec bm = s; bm.gen = 9; bm.lanes[1].v[0] = 1.5;
+    CHECK (c3.setAutomation (bm) == "point value is out of range", "dry/wet above 1 refused");
+}
+
 // DAW-E7c2: plugin parameter lanes through the engine's insert path. The "plugin" is an in-process synchronous host (no child
 // process) applying parameter 7 as a gain from each change's offset on. Output = input x q(content sample) delayed by the insert
 // latency (2 x blockFrames), with q = the lane sampled at the start of its 32-sample grid cell (spec section 8.1); callbacks of 333
@@ -2749,6 +2830,7 @@ int main (int argc, char** argv)
     testHeavyReuse();
     testGraphChainsUpdates();
     testAutomation();
+    testBuiltinAutomation();
     testPluginParamLanes();
     testCompCrossfade();
     testRoutedInsertUpdates();

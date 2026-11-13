@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-13T10:30 by claude-opus)
-Last commit: (cp1 commit, see git log) FEATURE-builtin-fx-automation-presets cp1
-Done: cp1 (insertParam/insertMix lanes by insert id + key, lane 0..1 mapped via paramToNorm/normToParam, orphans kept, snapshot/wire kinds)
-Next action: cp2 native: Main.cpp parse insertMix/insertParam wire lanes (pos 0..5, param 0..31), RtEngine resolve + per-64-frame override of Chain params (needs a small Dsp.h Chain::process hook), mm_rt_test fixture EQ gain 0->+12 dB offline == RT
-Failing: none (until cp2 lands the service refuses a snapshot containing insert lanes; no UI creates them before 3589h)
+Last commit: 6495490a cp1; cp2 commit follows (see git log)
+Done: cp1 (insertParam/insertMix lanes by insert id + key, lane 0..1 mapped via paramToNorm/normToParam, orphans kept, snapshot/wire kinds); cp2 (native InsertMix/InsertParam lanes, 64-sample content grid, Dsp.h ChainAuto hook, mm-rt-test ALL PASSED)
+Next action: cp3 user presets: src/main user preset store per effect type in the profile data folder (protected profiles through the profile store), montage-insert-preset import/export with validation (<= 64 KB, insertProblem rules, refuse newer version), tests
+Failing: none
 Files in progress (uncommitted): none
 
 # Task

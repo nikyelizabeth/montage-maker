@@ -427,7 +427,14 @@ constexpr int kMaxAutoLanes = 256;
 constexpr uint32_t kMaxAutoPoints = 65536;
 constexpr size_t kMaxAutoTotal = 262144;
 constexpr int kAutoPositions = 4; // hosted effect insert positions per chain (Engine::kMaxPluginSlots)
-enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam };
+// InsertMix / InsertParam (3589g): a built-in chain position's dry/wet (0..1) and one of its parameters (index into the type's
+// table, value in the parameter's own unit; the control side maps the lane's 0..1 through the shared range).
+enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam, InsertMix, InsertParam };
+constexpr double kInsertParamBound = 1.0e6;   // magnitude bound of an InsertParam value (the chain's own sanity bound)
+constexpr int kMaxInsertParamLanes = 16;      // automated parameters per built-in position; more are `ignored`
+constexpr int64_t kInsertAutoGrid = 64;       // built-in parameters change on this content-sample grid (block-size independent)
+inline bool isPluginKind (AutoKind k) { return k == AutoKind::PluginMix || k == AutoKind::PluginParam; }
+inline bool isInsertKind (AutoKind k) { return k == AutoKind::InsertMix || k == AutoKind::InsertParam; }
 
 struct AutomationSpec
 {
@@ -435,8 +442,8 @@ struct AutomationSpec
     {
         std::string track; // graph track id or "@master"
         AutoKind kind = AutoKind::Volume;
-        int pos = -1;       // plugin insert position (PluginMix / PluginParam), else -1
-        uint32_t param = 0; // PluginParam: the plugin's stable parameter id
+        int pos = -1;       // plugin insert position (PluginMix / PluginParam) or built-in position (InsertMix / InsertParam), else -1
+        uint32_t param = 0; // PluginParam: the plugin's stable parameter id; InsertParam: the parameter index (0..kParams-1)
         std::vector<int64_t> at;
         std::vector<double> v;
         std::vector<uint8_t> hold;
@@ -449,6 +456,7 @@ inline void autoRange (AutoKind k, double& lo, double& hi)
 {
     if (k == AutoKind::Volume) { lo = -60.0; hi = 24.0; }
     else if (k == AutoKind::Pan) { lo = -1.0; hi = 1.0; }
+    else if (k == AutoKind::InsertParam) { lo = -kInsertParamBound; hi = kInsertParamBound; }
     else { lo = 0.0; hi = 1.0; }
 }
 
@@ -461,8 +469,9 @@ inline std::string automationProblem (const AutomationSpec& s)
     {
         const auto& l = s.lanes[i];
         if (l.track.empty() || l.track.size() > 64) return "lane track is invalid";
-        const bool plugin = l.kind == AutoKind::PluginMix || l.kind == AutoKind::PluginParam;
-        if (plugin != (l.pos >= 0) || l.pos >= kAutoPositions) return "lane position is invalid";
+        const bool plugin = isPluginKind (l.kind), insert = isInsertKind (l.kind);
+        if ((plugin || insert) != (l.pos >= 0) || l.pos >= (insert ? mmdsp::kMaxInserts : kAutoPositions)) return "lane position is invalid";
+        if (l.kind == AutoKind::InsertParam ? l.param >= (uint32_t) mmdsp::kParams : (l.kind != AutoKind::PluginParam && l.param != 0)) return "lane param is invalid";
         const size_t n = l.at.size();
         if (n == 0 || n > kMaxAutoPoints || l.v.size() != n || l.hold.size() != n) return "lane points are invalid";
         total += n;
@@ -500,6 +509,13 @@ struct Automation
     struct ParamLane { int16_t lane = -1; uint32_t id = 0; };
     std::array<std::array<std::array<ParamLane, mmph::kMaxParamLanes>, kAutoPositions>, kMaxTracks + 1> prm {};
     std::array<std::array<uint8_t, kAutoPositions>, kMaxTracks + 1> prmCount {};
+    // 3589g: built-in chain lanes per node and position: dry/wet lane index (-1 none) and up to kMaxInsertParamLanes parameter
+    // lanes (lane index + parameter index); insAny[node] = the node has at least one of them.
+    std::array<std::array<int16_t, mmdsp::kMaxInserts>, kMaxTracks + 1> imix {};
+    struct InsLane { int16_t lane = -1; uint8_t idx = 0; };
+    std::array<std::array<std::array<InsLane, kMaxInsertParamLanes>, mmdsp::kMaxInserts>, kMaxTracks + 1> iprm {};
+    std::array<std::array<uint8_t, mmdsp::kMaxInserts>, kMaxTracks + 1> iprmCount {};
+    std::array<uint8_t, kMaxTracks + 1> insAny {};
     std::unique_ptr<AutoCursor[]> cursor;
     std::atomic<bool> applied { false };
     int applies = 0, ignored = 0;
@@ -1287,6 +1303,44 @@ private:
         }
         return any;
     }
+    // 3589g: a node's built-in chain with its automated parameters and dry/wet. Audio thread (or the worker owning the node);
+    // no allocation, no locks. The block is cut on the kInsertAutoGrid content-sample grid and each piece plays the lanes' values
+    // at the start of its grid cell (content sample = pos0 - lag + offset), so the result does not depend on the callback size
+    // (live == offline). Values change at most every 64 frames; the chain's own dry/wet slew smooths dry/wet steps.
+    void runChainAutomated (int node, float* l, float* r, int n, const ParamCtx& pc, const mmdsp::TempoView* tv)
+    {
+        Automation& au = *pc.au;
+        const auto& mixRow = au.imix[(size_t) node];
+        const auto& prm = au.iprm[(size_t) node];
+        const auto& cnt = au.iprmCount[(size_t) node];
+        mmdsp::ChainAuto ca;
+        for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+        {
+            if (mixRow[(size_t) k] >= 0) ca.mixOn |= 1u << k;
+            for (int j = 0; j < cnt[(size_t) k]; ++j) ca.mask[k] |= 1u << prm[(size_t) k][(size_t) j].idx;
+        }
+        constexpr int64_t G = kInsertAutoGrid;
+        const int64_t s0 = pc.pos0 - pc.lag;
+        for (int off = 0; off < n;)
+        {
+            const int64_t s = s0 + off;
+            const int64_t cell = s - (((s % G) + G) % G);
+            const int len = (int) std::min<int64_t> ((int64_t) (n - off), cell + G - s);
+            for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+            {
+                if (mixRow[(size_t) k] >= 0) ca.mix[k] = (float) std::clamp (au.value (mixRow[(size_t) k], cell), 0.0, 1.0);
+                for (int j = 0; j < cnt[(size_t) k]; ++j)
+                {
+                    const auto& il = prm[(size_t) k][(size_t) j];
+                    ca.p[k][il.idx] = (float) std::clamp (au.value (il.lane, cell), -kInsertParamBound, kInsertParamBound);
+                }
+            }
+            mmdsp::TempoView t2;
+            if (tv != nullptr) { t2 = *tv; t2.pos0 = tv->pos0 + off; }
+            chains[(size_t) node].process (l + off, r + off, len, rate, nullptr, tv != nullptr ? &t2 : nullptr, &ca);
+            off += len;
+        }
+    }
     // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
     bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr, const ParamCtx* pc = nullptr)
     {
@@ -1298,7 +1352,8 @@ private:
         mmdsp::TempoView tv;
         const bool hasTempo = pc != nullptr && pc->tempo != nullptr && ! pc->tempo->empty();
         if (hasTempo) tv = { pc->tempo->data(), (int) pc->tempo->size(), pc->pos0 - pc->lag };
-        chains[(size_t) node].process (l, r, n, rate, nullptr, hasTempo ? &tv : nullptr);
+        if (pc != nullptr && pc->au != nullptr && pc->au->insAny[(size_t) node] != 0) runChainAutomated (node, l, r, n, *pc, hasTempo ? &tv : nullptr);
+        else chains[(size_t) node].process (l, r, n, rate, nullptr, hasTempo ? &tv : nullptr);
         runPlugins (node, l, r, n, mixc, pc);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
@@ -2963,6 +3018,7 @@ private:
         a->vol.fill (-1);
         a->pan.fill (-1);
         for (auto& row : a->mix) row.fill (-1);
+        for (auto& row : a->imix) row.fill (-1);
         size_t total = 0;
         for (auto& l : s.lanes) total += l.at.size();
         a->at.reserve (total);
@@ -2990,6 +3046,22 @@ private:
                         auto& pl = a->prm[(size_t) node][(size_t) l.pos][c++];
                         pl.id = l.param;
                         target = &pl.lane;
+                    }
+                }
+                else if (l.kind == AutoKind::InsertMix && l.pos >= 0 && l.pos < mmdsp::kMaxInserts)
+                {
+                    target = &a->imix[(size_t) node][(size_t) l.pos];
+                    a->insAny[(size_t) node] = 1;
+                }
+                else if (l.kind == AutoKind::InsertParam && l.pos >= 0 && l.pos < mmdsp::kMaxInserts && l.param < (uint32_t) mmdsp::kParams)
+                {
+                    uint8_t& c = a->iprmCount[(size_t) node][(size_t) l.pos];
+                    if (c < kMaxInsertParamLanes)
+                    {
+                        auto& il = a->iprm[(size_t) node][(size_t) l.pos][c++];
+                        il.idx = (uint8_t) l.param;
+                        target = &il.lane;
+                        a->insAny[(size_t) node] = 1;
                     }
                 }
             }

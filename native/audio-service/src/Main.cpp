@@ -1515,12 +1515,18 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
             else if (kv == "pan") w.lane.kind = mmrt::AutoKind::Pan;
             else if (kv == "pluginMix") w.lane.kind = mmrt::AutoKind::PluginMix;
             else if (kv == "pluginParam") w.lane.kind = mmrt::AutoKind::PluginParam;
+            else if (kv == "insertMix") w.lane.kind = mmrt::AutoKind::InsertMix;
+            else if (kv == "insertParam") w.lane.kind = mmrt::AutoKind::InsertParam;
             else { error = "lane kind is invalid"; return false; }
-            const bool plugin = w.lane.kind == mmrt::AutoKind::PluginMix || w.lane.kind == mmrt::AutoKind::PluginParam;
-            if (plugin != e->hasProperty ("pos") || (plugin && ! intIn (e->getProperty ("pos"), 0, mmrt::kAutoPositions - 1, i))) { error = "lane position is invalid"; return false; }
-            w.lane.pos = plugin ? (int) i : -1;
-            const bool param = w.lane.kind == mmrt::AutoKind::PluginParam;
-            if (param != e->hasProperty ("param") || (param && ! intIn (e->getProperty ("param"), 0, 0xffffffffLL, i))) { error = "lane param is invalid"; return false; }
+            // plugin lanes address a hosted slot (0..3), built-in lanes a chain position (0..5) and a parameter index (0..31)
+            const bool insert = mmrt::isInsertKind (w.lane.kind);
+            const bool slotted = insert || mmrt::isPluginKind (w.lane.kind);
+            const int maxPos = insert ? mmdsp::kMaxInserts - 1 : mmrt::kAutoPositions - 1;
+            if (slotted != e->hasProperty ("pos") || (slotted && ! intIn (e->getProperty ("pos"), 0, maxPos, i))) { error = "lane position is invalid"; return false; }
+            w.lane.pos = slotted ? (int) i : -1;
+            const bool param = w.lane.kind == mmrt::AutoKind::PluginParam || w.lane.kind == mmrt::AutoKind::InsertParam;
+            const int64_t maxParam = w.lane.kind == mmrt::AutoKind::InsertParam ? (int64_t) mmdsp::kParams - 1 : 0xffffffffLL;
+            if (param != e->hasProperty ("param") || (param && ! intIn (e->getProperty ("param"), 0, maxParam, i))) { error = "lane param is invalid"; return false; }
             w.lane.param = param ? (uint32_t) i : 0u;
             const auto pts = e->getProperty ("pts");
             if (! pts.isArray() || pts.size() == 0 || pts.size() % 3 != 0 || pts.size() > 1365 * 3) { error = "lane points are invalid"; return false; }
