@@ -1,12 +1,12 @@
 # Time stretch and pitch shift
 
-Make an audio clip longer or shorter without changing its pitch, or change its pitch without changing its length. Music Studio, Clip section of the Inspector.
+Make an audio clip longer or shorter without changing its pitch, or change its pitch without changing its length. Music Studio, **Stretch & pitch** group in the Clip section of the Inspector.
 
-![Clip section with Stretch, Pitch, Quality, Apply stretch and Reset, after stretching a 2 s clip to 4 s](images/clip-stretch.png)
+![Stretch & pitch group of the Clip section: Stretch, Pitch, Quality, Apply stretch and Remove stretch on one row, with the summary line after stretching a 2 s clip to 4 s](images/clip-stretch.png)
 
 ## Stretch a clip
 
-1. Click an audio clip in the arrangement, then open the **Clip** tab.
+1. Click an audio clip in the arrangement, then open the **Clip** tab. The controls are in the **Stretch & pitch** group (click its title to fold or unfold it).
 2. Set **Stretch (× length)**: 2 makes the clip twice as long, 0.5 half as long (0.25 to 4).
 3. Set **Pitch (semitones)**: +12 is one octave up, −12 one octave down (−24 to +24, decimals allowed).
 4. Choose **Quality**:
@@ -15,7 +15,7 @@ Make an audio clip longer or shorter without changing its pitch, or change its p
    - **High · High CPU**: best for chords and full mixes; sharp drum hits can soften slightly. Formants (the character of a voice) are not preserved when the pitch changes.
 5. Press **Apply stretch**. The new audio is made in the Jobs list (where you can cancel it); when it is done the clip shows its new length and a line such as "Stretched 2.000 s → 4.000 s (192000 samples)".
 
-**Reset** plays the original audio again at its original length. **Undo** (Ctrl+Z) brings back the clip as it was before, in one step.
+**Remove stretch** plays the original audio again at its original length. **Undo** (Ctrl+Z) brings back the clip as it was before, in one step.
 
 ## What happens to your audio
 

@@ -1,46 +1,40 @@
-﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: see git log (cp3 "DAW-E8b cp3 dispatch")
-Done: cp1 (src/shared/midiControlStore.ts, AppFile 'midi-control', test 7/7); cp2 complete (MidiControlPump + registerMidiControlIpc, channels midiControl:get/set and event midiControl:action; tests 10/10); cp3 (preload window.api.audio.midiControl get/set/onAction, src/renderer/src/store/midiControl.ts applyMidiControlAction -> musicCommand setTrack gainDb/pan, play/stop/loop; mounted in MusicWorkspace; test/midiControlDispatch.test.ts 4/4; typecheck ok). Record action is NOT dispatched (its stop path lives in RecordInputs.tsx, outside Owns): list as deferred in cp5/report.
-Next action: cp4 MidiLearnDialog (needs a learn channel: main pump reports the next unmapped packet to the renderer, e.g. midiControl:learn on/off + event midiControl:learned), then cp5 help, cp6 defer note.
+﻿## STATE (updated 2026-11-12T19:30 by claude-opus)
+Last commit: (this commit) FIX-DAW-E9-review
+Done: 1, 2, 3, 4, 5, 6, 7
+Next action: none — task done; 35801b-UIREVIEW-DAW-E9-fix queued.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
-Model: sonnet
-Id: DAW-E8b
+Status: done
+Model: opus
+Agents: claude-opus
+Id: FIX-DAW-E9-review
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: DAW-E8 (3575, checkpoint 1 pure table done in commit of this task)
-Owns: src/shared/midiControlMap.ts, src/shared/midiControlStore.ts (new), src/main/midiControlIpc.ts (new), src/main/index.ts (registration only), src/renderer/src/components/music/MidiLearnDialog.tsx (new), src/renderer/src/store/midiControl.ts (new), test/midiControl*.test.ts, docs/help/music/controllers.md, docs/MAP.md
-Must-not-touch: native/audio-service (input comes from the existing 1.6.7 lease path, no native change), src/main/midiRecordingCapture.ts, src/main/midiCaptureHost.ts, stable 1.2.0 checkout, real user data, planning/CODEX-TASK.md
+Size: small
+Depends: UIREVIEW-DAW-E9
+Owns: src/renderer/src/components/music/ClipStretchControls.tsx, src/renderer/src/components/music/MusicInspector.tsx, src/renderer/src/store/clipStretch.ts, docs/help/music/time-stretch.md, docs/help/music/images/clip-stretch.png, planning/app/checks/daw-e9-stretch.mjs, planning/app/shots/daw-e9-*, planning/reports/FIX-DAW-E9-review.md, planning/queue/35801b-UIREVIEW-DAW-E9-fix.md
+Must-not-touch: native/, src/shared/music/stretchDsp.ts (DSP), src/main/ (render path), any baseline, planning/reports/fidelity/SIGNOFF.md
 
-## Goal
-Finish DAW-E8 (3575): wire the pure mapping table in `src/shared/midiControlMap.ts` (done in 3575) to live input, per-profile storage, the learn UI and the on-screen transport/track controls.
+# Goal
+Fix the medium findings of planning/reports/UIREVIEW-DAW-E9.md (read its table first) in the Music Studio â€º Clip tab â€º Stretch & pitch controls. Behaviour (render, undo, cache) stays exactly as is.
 
-## Remaining checkpoints
-1. cp1 per-profile storage: mapping table stored in profile settings (not in the project file), read with `validateMidiControlMap`; a hostile or oversized stored table is dropped with a notice, never partially applied. Done when: test proves a project save/reopen contains no mapping and a corrupt stored table yields an empty map.
-2. cp2 live input pump: while the map is non-empty, the main process reads MIDI input from the audio service through the existing 1.6.7 lease path (not the renderer) and calls `midiControlAction` per message. Done when: a unit test with a stub lease feeds packets and dispatches; no new native code.
-3. cp3 single dispatch path: `setTrack` and `transport` actions call the same store functions the on-screen volume/pan/play/stop/record/loop controls call. Done when: test asserts the mapped action and the button produce identical store calls.
-4. cp4 learn dialog: "Learn" button on a track volume/pan control and on each transport button; the next usable message binds; duplicate/conflict messages from `addMidiControlBinding` shown verbatim; unbind and clear-all. Done when: dialog opens, binds one message, and the refusal text appears (in-app check, 1 screenshot, 7 themes only if the dialog is shown in the UI shot set).
-5. cp5 help + limits: docs/help/music/controllers.md section "Controller mapping" lists supported messages (CC, note-on), no SysEx, no pitch bend, no MPE per-note mapping, MIDI Clock/MTC sync not included (planned); plugin-parameter and send-level targets are not yet included (see below).
-6. cp6 plugin-parameter and send-level targets (DAW-E3 dependency): add targets only if the DAW-E3 plugin parameter API exists on develop; otherwise document as deferred in DEFERRED-FEATURES.md.
+## Platform fit
+Reuses: shared `Button`, `TextField`, `Select` (src/renderer/src/ui), existing inspector section/heading class used elsewhere in the inspector (grep before adding anything). Registers: nothing new (Ctrl K command is 3580b). Specialised: none. Tests: in-app check. New shared pattern: no.
 
-## Manager decisions (decided by the previous session, DAW-E8)
-- Mapping table is per profile and never project content (decided: storage in profile settings, so a mapping cannot carry project data between profiles).
-- Transport accepts CC or note-on; track volume and pan accept CC only (decided in the pure table).
-- Transport press = note-on or CC value >= 64; volume = value/127; pan = value/127*2-1 (decided in the pure table).
-- Duplicate source, duplicate target and duplicate id are refused with a message; an unbound target can be re-learned.
-- Send-level and plugin-parameter targets are NOT in 3575 (deviation from the task list, recorded in the report). Re-add them only in cp6.
-- MIDI Clock/MTC sync is NOT in scope (planned; record in the traceability matrix).
+## Checkpoints
+1. **M1 reachability (1366x768).** Stretch, Pitch, Quality and Apply must be visible together in the lower panel without scrolling between the input and Apply. Safest option: put Stretch, Pitch and Quality on ONE row (compact widths; Quality select not full width â€” also fixes L2) with Apply stretch / Reset right next to them, and move the Stretch & pitch group directly after the Clip gain/fade fields' action row OR make the check scroll the group's heading to the top â€” choose the layout that shows the whole group in the ~140 px panel. Done when: the check (1366x768) scrolls the group into view and asserts the ratio input, the Apply button and the summary all have bounding boxes inside the lower panel's visible rect; shot re-taken; you Read the image and every control (no clipped label) is visible.
+2. **M2 grouping + labels.** Add a small section heading "Stretch & pitch" (existing inspector heading style, no new one-off style) and rename the button "Reset" â†’ "Remove stretch" (tooltip unchanged in meaning). Update data-testids only if needed (keep `insp-clip-stretch-reset`). Done when: shot shows the heading and "Remove stretch"; help page text updated to the new label.
+3. **L3 error tone.** `insp-clip-stretch-problem` uses the shared error/danger text style used by shared fields (grep `error` in ui/Fields) instead of `muted`. Done when: typecheck ok; visible in a forced-error shot is optional.
+4. **M3 help image.** Re-copy the new 1366x768 shot with `npm run help:shot -- planning/app/shots/daw-e9-stretch.png docs/help/music/images/clip-stretch.png`; alt text matches what the image shows. Done when: you Read the help image and it shows Stretch, Pitch, Quality, Apply stretch, Remove stretch and the summary line.
+5. **M4 all themes + 1440x900.** Extend planning/app/checks/daw-e9-stretch.mjs to loop the 7 themes (mirage, studio, hardware, light, gray, pink, high contrast â€” set them the way other 7-theme checks do, e.g. the harness used by FIX-DAW-G2 `harness:outputs`) and to take a 1440x900 shot in the same run (window resize inside the script, not an env-prefixed command, which is refused in unattended sessions). Shots: planning/app/shots/daw-e9-stretch-<theme>-1366x768.png + daw-e9-stretch-mirage-1440x900.png. Done when: you Read all 8 shots and list per theme: labels readable, disabled "Apply stretch" distinguishable, focus ring visible on the ratio input (one keyboard-focus shot is enough).
+6. Checks: `npm run typecheck`; run the check via `planning/hw.ps1 check planning/app/checks/daw-e9-stretch.mjs` (pass:true + new assertions); full `npm test` once before the commit (CSS/token rule, if any CSS changes). Quote real output.
+7. Report planning/reports/FIX-DAW-E9-review.md + CODEX-REPORT.md: table finding | fix | shot | status; Agent line; Result. Write `planning/queue/35801b-UIREVIEW-DAW-E9-fix.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Size: small, Depends: FIX-DAW-E9-review, Owns: planning/reports/UIREVIEW-DAW-E9-fix.md, planning/queue-hold (one polish file only)) â€” review-loop cap: that is the LAST review round; any further differences go to queue-hold. Commit (git add -f for planning files), CODEX-LOG line, Status done.
 
-## Commit rule
-Commit each checkpoint on develop as `1.6.11 control: DAW-E8b cpN ...`; run `npm run typecheck` and the touched test files per checkpoint; full `npm test` + `npm run build` before the last checkpoint commit; `npm run docs:map` after source changes.
-
-
-## Runner 2026-11-12T16:24:58: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-## Manager 2026-11-12 17:15 PT
-Continue the remainder (index.ts wiring, renderer dispatch, learn dialog, help). No unmet dependency: E8 mapping table + E8b storage/input pump are committed. Report partial with the next checkpoint if you stop; never 'waiting'.
+## Manager decisions (from the reviewer)
+- Shared `TextField`/`Select` stay (do not revert to the local `NumberField`); migrating the older Clip fields to shared fields (L1) is NOT in this round.
+- "Remove stretch" is the chosen label (clearer than "Reset"; keeps the same behaviour: back to original audio, no render).
+- Ctrl K command and warp-marker UI stay in 3580b (L4, L5).
+- No change to DSP, render path, model, undo or cache.
