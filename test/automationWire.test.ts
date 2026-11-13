@@ -75,7 +75,7 @@ test('stager refuses out-of-order parts, changed headers and too many points; a 
 })
 
 test('setAutomation request validation (protocol 20): invalid and oversize parts refused', () => {
-  assert.equal(PROTOCOL_VERSION, 24) // 24 tempo map; 23 3589c parametricEq; 22 MX-2b; 21 DAW-G2; setAutomation itself needs 20
+  assert.equal(PROTOCOL_VERSION, 25) // 25 saturation/utility; 24 tempo map; 23 3589c parametricEq; 22 MX-2b; 21 DAW-G2; setAutomation itself needs 20
   assert.equal(requiredVersion('setAutomation'), AUTOMATION_PROTOCOL)
   const ok = { type: 'setAutomation', id: 1, gen: 1, part: 0, parts: 1, lanes: [{ i: 0, track: 't', kind: 'pan', pts: [0, 0.5, 0] }] }
   assert.equal(validateRequest(ok).ok, true)

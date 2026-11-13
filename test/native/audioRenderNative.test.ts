@@ -440,6 +440,44 @@ test('tempo map (protocol 24): a synced 1/8 delay follows the project tempo live
     assert.notEqual(ch.hash, fl.hash)
   }))
 
+// Each case in its own service: a live chain keeps its state (tails, glides) across graph swaps on the same track, an export
+// starts clean. The live capture starts after the output latency (PDC total), as in the 3589d test.
+for (const [name, inserts, latency] of [
+  ['saturation 1x tube + tone + utility', [{ kind: 10, bypass: false, mix: 1, params: [2, 18, 3, -4, 1, 1] }, { kind: 11, bypass: false, mix: 1, params: [-2, 25, 150, 0, 1, 0, 1, 1] }], 0],
+  ['saturation 2x soft', [{ kind: 10, bypass: false, mix: 1, params: [0, 18, 0, 0, 1, 2] }], 43],
+  ['saturation 4x tube + tone + utility', [{ kind: 10, bypass: false, mix: 1, params: [2, 18, 3, -4, 1, 4] }, { kind: 11, bypass: false, mix: 1, params: [-2, 25, 150, 0, 1, 0, 1, 1] }], 50]
+] as const)
+  test(`saturation (10) / utility (11), protocol 25: ${name}: PDC ${latency} frames, live == export`, { skip, timeout: 60000 }, () =>
+    withHarness(async (h) => {
+      await stream(h.svc, 1, fixture(30000))
+      const g: GraphDescription = {
+        master: 0.8,
+        tracks: [
+          { id: 'a', gain: 0.9, clips: [audio(1, 200, 29000, { fadeIn: 1000, fadeOut: 3000 })], inserts: inserts.map((x) => ({ ...x, params: [...x.params] })) },
+          { id: 'b', pan: 0.6, clips: [click(4000), { start: 9000, length: 6000, source: { kind: 'sine', freq: 440, amp: 0.4 } }] }
+        ]
+      }
+      const N = 32000
+      await req(h.svc, { type: 'openNullDevice', sampleRate: SR, bufferFrames: 256, manual: true })
+      await req(h.svc, { type: 'setGraph', graph: g })
+      const pdc = await req(h.svc, { type: 'getPdc' })
+      assert.equal(pdc['totalSamples'], latency, 'the oversampling latency is compensated on the other tracks')
+      await req(h.svc, { type: 'transport', action: 'locate', position: 0 })
+      await req(h.svc, { type: 'transport', action: 'play' })
+      if ((pdc['outputSamples'] as number) > 0) await req(h.svc, { type: 'advanceNull', frames: pdc['outputSamples'] as number })
+      await req(h.svc, { type: 'captureStart', frames: N })
+      await req(h.svc, { type: 'advanceNull', frames: N })
+      const cap = await req(h.svc, { type: 'captureRead' })
+      assert.equal(cap['frames'], N)
+      await req(h.svc, { type: 'closeDevice' })
+      const r = await render(h, 'sat-util.wav', { graph: g, length: N, bits: 32 })
+      const res = h.jobs.result(r.id)!
+      assert.equal(String(res.floatHash), String(cap['floatHash']), 'offline render identical to the real-time path (shifted by the output latency)')
+      assert.equal(res.peak, cap['peak'])
+      const dry = await render(h, 'dry.wav', { graph: { ...g, tracks: g.tracks.map((t) => ({ ...t, inserts: [] })) }, length: N, bits: 32 })
+      assert.notEqual(String(h.jobs.result(dry.id)!.floatHash), String(res.floatHash), 'the inserts change the output')
+    }))
+
 test('DAW-D16b: the product real-time bounce (bounceArm/bounceRead, mid-timeline range) writes the same file as the offline render; a locate inside the range breaks it and leaves nothing', { skip, timeout: 60000 }, () =>
   withHarness(async (h) => {
     await stream(h.svc, 1, fixture(30000))

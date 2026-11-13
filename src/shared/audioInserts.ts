@@ -9,19 +9,20 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
-/** Native type id (0 is "none"; 10 and 11 are reserved for saturation and utility). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13 }
+/** Native type id (0 is "none"). */
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11 }
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
 
 /**
- * Types offered in the insert strip's add menu and preset list. parametricEq, chorus and flanger have no editor yet (their
- * choice values are steps the generic sliders cannot hit; task 3589h builds the editors), so they stay out of the menu until
- * then. Saved projects that use them still load, play and render.
+ * Types offered in the insert strip's add menu and preset list. The types added in 1.6.11 have no editor yet (their choice
+ * values are steps the generic sliders cannot hit; task 3589h builds the editors), so they stay out of the menu until then.
+ * Saved projects that use them still load, play and render.
  */
-export const insertTypeInMenu = (t: InsertType): boolean => t !== 'parametricEq' && t !== 'chorus' && t !== 'flanger'
+const NO_EDITOR_YET: readonly InsertType[] = ['parametricEq', 'chorus', 'flanger', 'saturation', 'utility']
+export const insertTypeInMenu = (t: InsertType): boolean => !NO_EDITOR_YET.includes(t)
 
 export interface ParamSpec {
   key: string
@@ -175,15 +176,44 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'feedback', label: 'Feedback', unit: '', min: -0.95, max: 0.95, def: 0.5, automatable: true },
     { key: 'spread', label: 'Stereo spread', unit: '', min: 0, max: 1, def: 0.5, automatable: true },
     ...syncParams('Rate', 0)
+  ],
+  // drive is applied before the shaper (whose ceiling is 0 dBFS); auto gain divides by the drive again, so signals below the
+  // soft knee (-6 dBFS after drive) keep their level. Oversampling 2x / 4x adds a fixed latency (SATURATION_LATENCY_FRAMES).
+  saturation: [
+    { key: 'mode', label: 'Mode', unit: '', min: 0, max: 3, def: 0, steps: [0, 1, 2, 3], stepLabels: ['Soft clip', 'Tape', 'Tube', 'Hard clip'] },
+    { key: 'drive', label: 'Drive', unit: 'dB', min: 0, max: 36, def: 6, automatable: true },
+    // tilt around 1 kHz after the shaper: + brighter, - darker (half the value on each side)
+    { key: 'tone', label: 'Tone', unit: 'dB', min: -12, max: 12, def: 0, automatable: true },
+    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    { key: 'autoGain', label: 'Auto gain', unit: '', min: 0, max: 1, def: 1, steps: [0, 1], stepLabels: ['Off', 'On'] },
+    { key: 'oversample', label: 'Oversampling', unit: '', min: 1, max: 4, def: 2, steps: [1, 2, 4], stepLabels: ['1x', '2x', '4x'] }
+  ],
+  // order: polarity, swap, DC filter, mono, width (shared/music/stereoWidth.ts maths), balance, gain
+  utility: [
+    // -100 dB = silence (minus infinity)
+    { key: 'gain', label: 'Gain', unit: 'dB', min: -100, max: 24, def: 0, automatable: true },
+    // -100 = left only, +100 = right only; the louder side stays at unity
+    { key: 'balance', label: 'Balance', unit: '%', min: -100, max: 100, def: 0, automatable: true },
+    { key: 'width', label: 'Width', unit: '%', min: 0, max: 200, def: 100, automatable: true },
+    { key: 'invertL', label: 'Invert left', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] },
+    { key: 'invertR', label: 'Invert right', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] },
+    { key: 'mono', label: 'Mono', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] },
+    { key: 'swap', label: 'Swap left / right', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] },
+    // 5 Hz first-order high-pass on both channels
+    { key: 'dcFilter', label: 'DC filter', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] }
   ]
 }
 
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1 }
+
+/** Saturation latency in frames per oversampling factor (native saturationLatency; independent of the sample rate). */
+export const SATURATION_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50 }
 
 /**
  * Processors that report a look-ahead latency with their default parameters, in ms (native: round(1.5 ms * rate)). Set
- * parameters add to it: the limiter's true-peak mode adds 24 frames, the gate reports its look-ahead (native latencyFor).
+ * parameters add to it: the limiter's true-peak mode adds 24 frames, the gate reports its look-ahead, saturation its
+ * oversampling filters (SATURATION_LATENCY_FRAMES; native latencyFor).
  */
 export const LATENCY_MS: Partial<Record<InsertType, number>> = { limiter: 1.5 }
 
@@ -439,6 +469,13 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.rvbhall', name: 'Large hall (3.5 s)', type: 'reverb', mix: 0.28, params: [0.9, 0.4, 1, 35, 3.5, 100, 8000, 0.3] },
   { id: 'factory.vocalchorus', name: 'Vocal chorus', type: 'chorus', mix: 0.35, params: [0.6, 2.5, 18, 3, 1, 0, 0] },
   { id: 'factory.jetflanger', name: 'Jet flanger', type: 'flanger', mix: 0.5, params: [0.12, 4, 1.5, 0.8, 0.6, 0, 0] },
+  // saturation: mode (0 soft, 1 tape, 2 tube, 3 hard), drive dB, tone dB, output dB, auto gain, oversampling;
+  // utility: gain dB, balance %, width %, invert L, invert R, mono, swap, DC filter
+  { id: 'factory.satwarmth', name: 'Gentle warmth', type: 'saturation', mix: 1, params: [1, 4, -1, 0, 1, 2] },
+  { id: 'factory.sattapeglue', name: 'Tape glue', type: 'saturation', mix: 1, params: [1, 9, -2, 0, 1, 2] },
+  { id: 'factory.satguitar', name: 'Drive guitar', type: 'saturation', mix: 1, params: [2, 24, 2, -6, 0, 4] },
+  { id: 'factory.utilmonocheck', name: 'Mono check', type: 'utility', mix: 1, params: [0, 0, 100, 0, 0, 1, 0, 0] },
+  { id: 'factory.utilwide150', name: 'Wide 150%', type: 'utility', mix: 1, params: [0, 0, 150, 0, 0, 0, 0, 0] },
 ]
 
 /** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */

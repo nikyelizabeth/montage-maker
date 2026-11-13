@@ -5,10 +5,10 @@ import test from 'node:test'
 import {
   FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
   defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, insertTypeInMenu, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion, presetInMenu,
-  removeInsert, stripParams, NOTE_VALUE_LABELS, noteBeats, type InsertType, type MusicInsert
+  removeInsert, stripParams, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, type InsertType, type MusicInsert
 } from '../src/shared/audioInserts'
 import { HEAVY_INSERT_KINDS, MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
-import { requiredVersion, validateRequest } from '../src/shared/audioProtocol'
+import { SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
 import { applyMusicCommand, commandLabel, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 
 test('defaults are valid and every type fits the native parameter count', () => {
@@ -114,7 +114,7 @@ test('parametricEq: 29 automatable params, choices refused off their steps, out 
   assert.equal(req.params.length, 29)
   assert.equal(requiredVersion('setInsert', req as unknown as Record<string, unknown>), 23)
   assert.equal(requiredVersion('setInsert', { ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1 } as unknown as Record<string, unknown>), 5, 'old kinds keep protocol 5')
-  assert.ok(!validateRequest({ ...req, kind: 10 }).ok)
+  assert.ok(!validateRequest({ ...req, kind: 14 }).ok)
   assert.ok(!validateRequest({ ...req, params: new Array(33).fill(0) }).ok)
 })
 
@@ -166,11 +166,48 @@ test('delay/reverb appended params, chorus and flanger (12, 13), note values', (
   }
   assert.ok(!changeInsert([newInsert('c', 'chorus')], 'c', { params: { 3: 5 } }).ok, 'chorus voices 1..4')
   assert.ok(!changeInsert([newInsert('f', 'flanger')], 'f', { params: { 3: 0.96 } }).ok, 'flanger feedback within +-0.95')
-  // reserved wire ids 10 and 11 are refused in requests and graphs
-  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 11 }).ok)
+  // wire ids above the table are refused in requests
+  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 14 }).ok)
   assert.equal(HEAVY_INSERT_KINDS.includes(12) && HEAVY_INSERT_KINDS.includes(13), true)
   // presets of this task: version 2, out of the strip menu, valid
   for (const id of ['factory.dlyslap16', 'factory.dlyquarter', 'factory.dlypingpong8d', 'factory.rvbroom', 'factory.rvbplate', 'factory.rvbhall', 'factory.vocalchorus', 'factory.jetflanger']) {
+    const p = FACTORY_PRESETS.find((x) => x.id === id)
+    assert.ok(p, id)
+    assert.equal(presetFileVersion(p!), 2, id)
+    assert.equal(presetInMenu(p!), false, id)
+    assert.equal(insertProblem(applyPreset('x', p!)), null, id)
+  }
+})
+
+test('saturation (10) and utility (11): tables, protocol 25, latency, presets', () => {
+  const keys = (t: InsertType): string => INSERT_PARAMS[t].map((p) => p.key).join()
+  assert.equal(keys('saturation'), 'mode,drive,tone,output,autoGain,oversample')
+  assert.equal(keys('utility'), 'gain,balance,width,invertL,invertR,mono,swap,dcFilter')
+  assert.deepEqual([INSERT_TYPE_ID.saturation, INSERT_TYPE_ID.utility], [10, 11])
+  assert.deepEqual(SATURATION_LATENCY_FRAMES, { 1: 0, 2: 43, 4: 50 })
+  for (const t of ['saturation', 'utility'] as const) {
+    const ins = newInsert('s', t)
+    assert.equal(ins.params.length, INSERT_PARAMS[t].length)
+    assert.equal(insertGrowsFormat(ins), true)
+    assert.equal(insertTypeInMenu(t), false)
+    const req = { ...insertRequest('t1', 0, ins), id: 1 }
+    assert.ok(validateRequest(req).ok, JSON.stringify(validateRequest(req)))
+    // field-level: only a request using kinds 10 / 11 needs protocol 25
+    assert.equal(requiredVersion('setInsert', req), SAT_UTILITY_PROTOCOL)
+  }
+  assert.equal(SAT_UTILITY_PROTOCOL, 25)
+  assert.ok(requiredVersion('setInsert', { ...insertRequest('t1', 0, newInsert('c', 'chorus')), id: 1 }) < SAT_UTILITY_PROTOCOL)
+  // choices are steps: 3x oversampling, mode 4 and a half-on switch are refused; ranges are checked, never clamped
+  const sat = newInsert('s', 'saturation')
+  assert.ok(!changeInsert([sat], 's', { params: { 5: 3 } }).ok, 'oversampling 1 / 2 / 4 only')
+  assert.ok(!changeInsert([sat], 's', { params: { 0: 4 } }).ok, 'four modes')
+  assert.ok(!changeInsert([sat], 's', { params: { 1: 37 } }).ok, 'drive up to 36 dB')
+  const ut = newInsert('u', 'utility')
+  assert.deepEqual(ut.params, [0, 0, 100, 0, 0, 0, 0, 0])
+  assert.ok(changeInsert([ut], 'u', { params: { 0: -100 } }).ok, '-100 dB (silence) allowed')
+  assert.ok(!changeInsert([ut], 'u', { params: { 2: 201 } }).ok, 'width up to 200 %')
+  assert.ok(!changeInsert([ut], 'u', { params: { 5: 0.5 } }).ok, 'mono is a switch')
+  for (const id of ['factory.satwarmth', 'factory.sattapeglue', 'factory.satguitar', 'factory.utilmonocheck', 'factory.utilwide150']) {
     const p = FACTORY_PRESETS.find((x) => x.id === id)
     assert.ok(p, id)
     assert.equal(presetFileVersion(p!), 2, id)
@@ -183,7 +220,7 @@ test('type ids and default parameters match native/audio-service/src/Dsp.h', () 
   const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
   const enumLine = /enum class FxType[^{]*\{([^}]*)\}/.exec(src)![1]
   for (const t of INSERT_TYPES) {
-    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger' }[t]
+    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility' }[t]
     assert.match(enumLine, new RegExp(`${name} = ${INSERT_TYPE_ID[t]}\\b`), `${t} id`)
     const body = new RegExp(`case FxType::${name}:([^\\n]*(?:\\n(?!\\s*(?:case|default|break)\\b)[^\\n]*)*)`).exec(src)
     assert.ok(body, `${t} defaults found`)
@@ -231,13 +268,14 @@ test('chain edits: add, remove, reorder, change, copy, limits', () => {
 })
 
 test('factory presets are valid inserts', () => {
-  assert.equal(FACTORY_PRESETS.length, 38)
+  assert.equal(FACTORY_PRESETS.length, 43)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'parametricEq').length, 6)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'chorus' || p.type === 'flanger').length, 2)
+  assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'saturation' || p.type === 'utility').length, 5)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   const ids = new Set(FACTORY_PRESETS.map((p) => p.id))
-  assert.equal(names.size, 38)
-  assert.equal(ids.size, 38)
+  assert.equal(names.size, 43)
+  assert.equal(ids.size, 43)
   for (const id of ['factory.vocalleveler', 'factory.drumbusglue', 'factory.basseven', 'factory.drumgate', 'factory.mastertp', 'factory.streamtp']) {
     const p = FACTORY_PRESETS.find((x) => x.id === id)
     assert.ok(p && presetFileVersion(p) === 2, `${id}: version 2 preset (appended parameters)`)

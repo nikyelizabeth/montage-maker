@@ -31,7 +31,15 @@
 //                spread 0..1 (right LFO phase offset 0..180 deg), p5 rate sync 0/1, p6 note value index (one LFO cycle). Wet only.
 //  13 Flanger    p0 rate Hz, p1 depth ms (0..10), p2 delay ms (0.1..10), p3 feedback -0.95..0.95, p4 spread, p5 sync, p6 note.
 //                Chorus and flanger: LFO phase 0 at reset (render start), so live and offline renders are identical.
-//  10, 11 are reserved (saturation, utility: G4 format note) and run as an empty position until they exist.
+//  10 Saturation p0 mode 0 soft clip (linear below 0.5, C2 tanh knee to a 1.0 ceiling) / 1 tape (tanh) / 2 tube (asymmetric:
+//                tanh above 0, tanh(1.5x)/1.5 below, then a 5 Hz DC blocker) / 3 hard clip (+-1), p1 drive dB (0..36, before the
+//                shaper), p2 tone dB (-12..12, tilt around 1 kHz: low shelf -tone/2, high shelf +tone/2), p3 output dB (-24..24),
+//                p4 auto gain 0/1 (divides by the drive), p5 oversampling 1 / 2 / 4 (Kaiser half-band FIRs, see HalfBand2x;
+//                latency saturationLatency frames, independent of the sample rate). Drive 0 dB soft clip = linear below -6 dBFS.
+//  11 Utility    p0 gain dB (-100..24; -100 = silence), p1 balance % (-100..100, the louder side stays at unity), p2 width %
+//                (0..200, mid/side, the maths of src/shared/music/stereoWidth.ts in double precision), p3 invert left 0/1,
+//                p4 invert right 0/1, p5 mono 0/1 (both = (L+R)/2), p6 swap L/R 0/1, p7 DC filter 0/1 (5 Hz, first order).
+//                Order: polarity, swap, DC filter, mono or width, balance + gain. Gain, balance and width glide over ~5 ms.
 //   9 ParametricEq 6 bands (shape, freq Hz, gain dB, Q at 4b), HP/LP slope + freq at 24..27, output dB at 28; see BuiltinEq.h.
 //                Its parameter glides run on 16-frame steps counted from its reset, so it stays block-size independent too.
 #pragma once
@@ -92,10 +100,10 @@ constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per 
 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
 enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
-                               Chorus = 12, Flanger = 13 };
+                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13 };
 constexpr int kTypeCount = 14;
-// A wire id this build can run (10 and 11 are reserved for types that do not exist yet).
-inline bool typeKnown (int k) { return k > 0 && k < kTypeCount && k != 10 && k != 11; }
+// A wire id this build can run.
+inline bool typeKnown (int k) { return k > 0 && k < kTypeCount; }
 
 // Tempo map of the graph: `bpm` holds from timeline sample `sample` on (the first segment also covers earlier samples).
 // Immutable with the graph; the audio thread only reads it.
@@ -133,6 +141,7 @@ inline double noteBeats (float idx)
 
 inline float clampf (float v, float lo, float hi) { return ! (v >= lo) ? lo : (v > hi ? hi : v); }
 inline float flush (float v) { return std::fabs (v) < 1.0e-15f ? 0.0f : v; }
+inline double flushD (double v) { return std::fabs (v) < 1.0e-15 ? 0.0 : v; }
 inline double dbToLin (double db) { return std::pow (10.0, db / 20.0); }
 inline double linToDb (double lin) { return 20.0 * std::log10 (lin + 1.0e-12); }
 
@@ -155,6 +164,8 @@ inline void defaultParams (FxType t, float* p)
         case FxType::Reverb: p[0] = 0.5f; p[1] = 0.5f; p[2] = 1.0f; break;
         case FxType::Chorus: p[0] = 0.8f; p[1] = 3; p[2] = 15; p[3] = 2; p[4] = 1; break;
         case FxType::Flanger: p[0] = 0.25f; p[1] = 2; p[2] = 1; p[3] = 0.5f; p[4] = 0.5f; break;
+        case FxType::Saturation: p[0] = 0; p[1] = 6; p[2] = 0; p[3] = 0; p[4] = 1; p[5] = 2; break;
+        case FxType::Utility: p[0] = 0; p[1] = 0; p[2] = 100; break;
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
             p[0] = 2; p[1] = 80; p[2] = 0; p[3] = 0.7f;
@@ -179,11 +190,24 @@ inline int truePeakDelay (double rate) { return mmloud::TruePeak::groupDelay (mm
 inline bool limiterTruePeak (const float* p) { return p[3] >= 0.5f; }
 // Gate look-ahead in frames (p8 ms, 0..10; clamped to kMaxLat above 96 kHz).
 inline int gateLook (const float* p, double rate) { return std::clamp ((int) std::lround (clampf (p[8], 0, 10) * 0.001 * rate), 0, kMaxLat); }
+// Saturation oversampling: half-band FIR orders (length 4K + 3). Stage A runs at 2x (passband 0..0.208 fs2, stopband from
+// 0.292 fs2, ~110 dB), stage B at 4x (passband up to ~0.11 fs4, stopband from ~0.39 fs4).
+constexpr int kHbA = 21, kHbB = 6;
+// Oversampling factor from p5 (1, 2 or 4; the renderer only sends those).
+inline int satFactor (const float* p) { return p[5] >= 3.0f ? 4 : (p[5] >= 1.5f ? 2 : 1); }
+// Saturation latency in frames: up + down through stage A is 2 kHbA + 1 base frames; at 4x stage B adds kHbB + 0.5 and one
+// extra 2x-rate frame of delay rounds it to whole frames. src/shared/audioInserts.ts SATURATION_LATENCY_FRAMES mirrors it.
+inline int saturationLatency (const float* p)
+{
+    const int f = satFactor (p);
+    return f == 4 ? 2 * kHbA + 1 + kHbB + 1 : (f == 2 ? 2 * kHbA + 1 : 0);
+}
 // The latency (frames) an insert reports to PDC. The one formula the audio thread and every control-thread sum use.
 inline int latencyFor (FxType t, const float* p, double rate)
 {
     if (t == FxType::Limiter) return limiterLook (rate) + (limiterTruePeak (p) ? truePeakDelay (rate) : 0);
     if (t == FxType::Gate) return gateLook (p, rate);
+    if (t == FxType::Saturation) return saturationLatency (p);
     return 0;
 }
 // With the type's default parameters (tests).
@@ -255,6 +279,87 @@ inline double butterQ (int stages, int i)
     const int n = stages * 2;
     return 1.0 / (2.0 * std::cos ((2.0 * i + 1.0) * 3.14159265358979323846 / (2.0 * n)));
 }
+
+// ---- half-band FIR for 2x up / down sampling (saturation oversampling) ---------------------------------------------------
+// Kaiser-windowed ideal half-band, length N = 4K + 3, centre tap c = 2K + 1 = 0.5; every other tap at an even distance from
+// the centre is zero. Only the 2K + 2 taps at even indices are stored (e[j] = h[2j]); they are symmetric and normalised to
+// sum to 0.5, so the DC gain is exactly 1. Control thread (computed once, see halfBands()).
+inline void designHalfBand (int K, double beta, double* e)
+{
+    const int N = 4 * K + 3, c = (N - 1) / 2;
+    auto i0 = [] (double x) { double s = 1, t = 1; for (int k = 1; k < 50; ++k) { t *= (x / (2.0 * k)) * (x / (2.0 * k)); s += t; } return s; };
+    const double pi = 3.14159265358979323846;
+    double sum = 0;
+    for (int j = 0; j < 2 * K + 2; ++j)
+    {
+        const int m = 2 * j - c; // odd distance from the centre
+        const double r = 2.0 * (2 * j) / (N - 1) - 1.0;
+        const double w = i0 (beta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0 (beta);
+        e[j] = std::sin (pi * m / 2.0) / (pi * m) * w;
+        sum += e[j];
+    }
+    for (int j = 0; j < 2 * K + 2; ++j) e[j] *= 0.5 / sum;
+}
+struct HalfBands
+{
+    double a[2 * kHbA + 2];
+    double b[2 * kHbB + 2];
+    HalfBands() { designHalfBand (kHbA, 11.2, a); designHalfBand (kHbB, 11.2, b); }
+};
+// The shared coefficient tables. First called from Fx's constructor (control thread), so the audio thread only reads them.
+inline const HalfBands& halfBands() { static const HalfBands h; return h; }
+
+// One channel of 2x up + down sampling through the half-band e (2K + 2 even taps). Audio thread: no allocation, fixed
+// arrays; histories are doubled so every read is contiguous. Up then down delays by 2K + 1 input-rate frames.
+template <int K>
+struct HalfBand2x
+{
+    static constexpr int M = 2 * K + 2;
+    float ux[2 * M] = {};               // up: input history, newest first from uw
+    float ve[2 * M] = {}, vo[2 * M] = {}; // down: even / odd phase history, newest first from dw
+    int uw = 0, dw = 0;
+    void clear() { std::memset (ux, 0, sizeof (ux)); std::memset (ve, 0, sizeof (ve)); std::memset (vo, 0, sizeof (vo)); uw = dw = 0; }
+    static double fir (const double* e, const float* h)
+    {
+        double acc = 0;
+        for (int j = 0; j < M / 2; ++j) acc += e[j] * ((double) h[j] + (double) h[M - 1 - j]);
+        return acc;
+    }
+    // y0, y1: the two output-rate samples for input x (zero-stuffed, gain 2)
+    void up (float x, const double* e, float& y0, float& y1)
+    {
+        uw = uw == 0 ? M - 1 : uw - 1;
+        ux[uw] = ux[uw + M] = x;
+        y0 = (float) (2.0 * fir (e, ux + uw));
+        y1 = ux[uw + K];
+    }
+    // one input-rate sample from the output-rate pair (v0 even, v1 odd)
+    float down (float v0, float v1, const double* e)
+    {
+        dw = dw == 0 ? M - 1 : dw - 1;
+        ve[dw] = ve[dw + M] = v0;
+        vo[dw] = vo[dw + M] = v1;
+        return (float) (fir (e, ve + dw) + 0.5 * (double) vo[dw + K + 1]);
+    }
+};
+
+// Per-sample parameter glide (one pole, ~5 ms), snapped onto the target when within 1e-9 so a steady value is exact.
+// Starts at the target after a reset, so constant parameters are never ramped. Strictly sample-sequential.
+struct Glide
+{
+    double v = 0;
+    bool on = false;
+    double next (double t, double k)
+    {
+        if (! on) { v = t; on = true; return v; }
+        v += (t - v) * k;
+        if (std::fabs (t - v) <= 1.0e-9 * (1.0 + std::fabs (t))) v = t;
+        return v;
+    }
+};
+inline double glideCoef (double rate) { return 1.0 - std::exp (-1.0 / (0.005 * rate)); }
+// First-order DC blocker pole (5 Hz).
+inline double dcPole (double rate) { return std::exp (-6.283185307179586 * 5.0 / rate); }
 } // namespace mmdsp
 
 #include "BuiltinEq.h"
@@ -272,6 +377,8 @@ struct Meter
 class Fx
 {
 public:
+    Fx() { (void) halfBands(); } // control thread: the oversampling tables exist before any audio thread uses them
+
     // Audio thread. `heavy` is null unless the type needs it. Processes n frames in place. keyL/keyR: the external key
     // (sidechain) for this block, n frames each, or null; only the compressor and gate read it (keyR null = keyL on both).
     // tv: the graph's tempo map at this block, or null (tempo-synced delay and LFOs then use their manual time/rate).
@@ -303,6 +410,8 @@ public:
             case FxType::Reverb: reverb (p, L, R, n, rate, heavy); break;
             case FxType::ParametricEq: peq.process (p, L, R, n, rate); break;
             case FxType::Chorus: case FxType::Flanger: modulation (t == FxType::Flanger, p, L, R, n, rate, heavy, tv); break;
+            case FxType::Saturation: saturate (p, L, R, n, rate); break;
+            case FxType::Utility: utility (p, L, R, n, rate); break;
             default: break;
         }
         float pk = 0.0f;
@@ -334,6 +443,8 @@ public:
         curRate = rate;
         dw = 0; dsm = -1.0; dsmR = -1.0; dampL = dampR = 0;
         lfo = 0; cw = 0;
+        for (int ch = 0; ch < 2; ++ch) { hbA[ch].clear(); hbB[ch].clear(); hold2x[ch] = 0; dcX[ch] = dcY[ch] = 0; }
+        gDrive = gPost = gWidth = gLeft = gRight = Glide {};
         std::memset (dqIdx, 0, sizeof (dqIdx)); std::memset (dqVal, 0, sizeof (dqVal));
         sampleIdx = 0;
         if (heavy != nullptr && needsHeavy (t))
@@ -386,6 +497,13 @@ private:
     // chorus / flanger: LFO phase in cycles (0..1), write position
     double lfo = 0;
     int cw = 0;
+
+    // saturation (oversampling stages, the one 2x-rate frame that rounds the 4x latency) and utility; DC blocker shared
+    HalfBand2x<kHbA> hbA[2];
+    HalfBand2x<kHbB> hbB[2];
+    float hold2x[2] = { 0, 0 };
+    double dcX[2] = { 0, 0 }, dcY[2] = { 0, 0 };
+    Glide gDrive, gPost, gWidth, gLeft, gRight;
 
     // reverb
     static constexpr int kComb = 8, kAp = 4, kEarly = 8;
@@ -820,6 +938,104 @@ private:
             if (lfo >= 1.0) lfo -= std::floor (lfo);
         }
     }
+
+    // ---- saturation: drive -> (oversampled) shaper -> DC blocker (tube) -> output / auto gain -> tone tilt ----
+    static float shape (int mode, float xf)
+    {
+        const double x = xf;
+        switch (mode)
+        {
+            case 1: return (float) std::tanh (x);
+            case 2: return (float) (x >= 0 ? std::tanh (x) : std::tanh (1.5 * x) / 1.5);
+            case 3: return clampf (xf, -1.0f, 1.0f);
+            default:
+            {
+                const double a = std::fabs (x);
+                if (a <= 0.5) return xf;
+                const double s = 0.5 + 0.5 * std::tanh ((a - 0.5) * 2.0);
+                return (float) (x < 0 ? -s : s);
+            }
+        }
+    }
+    void saturate (const float* p, float* L, float* R, int n, double rate)
+    {
+        const int mode = std::clamp ((int) std::lround (p[0]), 0, 3);
+        const double drive = dbToLin (clampf (p[1], 0, 36));
+        const float tone = clampf (p[2], -12, 12);
+        const double post = (p[4] >= 0.5f ? 1.0 / drive : 1.0) * dbToLin (clampf (p[3], -24, 24));
+        const int os = satFactor (p);
+        const double k = glideCoef (rate), dcR = dcPole (rate);
+        const HalfBands& hb = halfBands();
+        float* io[2] = { L, R };
+        for (int i = 0; i < n; ++i)
+        {
+            const double g = gDrive.next (drive, k), q = gPost.next (post, k);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const float x = (float) (io[ch][i] * g);
+                float y;
+                if (os == 1) y = shape (mode, x);
+                else
+                {
+                    float a[2];
+                    hbA[ch].up (x, hb.a, a[0], a[1]);
+                    for (int s = 0; s < 2; ++s)
+                    {
+                        if (os == 2) { a[s] = shape (mode, a[s]); continue; }
+                        float b0, b1;
+                        hbB[ch].up (a[s], hb.b, b0, b1);
+                        const float d = hbB[ch].down (shape (mode, b0), shape (mode, b1), hb.b);
+                        a[s] = hold2x[ch]; hold2x[ch] = d;
+                    }
+                    y = hbA[ch].down (a[0], a[1], hb.a);
+                }
+                double z = y;
+                if (mode == 2) { const double o = z - dcX[ch] + dcR * dcY[ch]; dcX[ch] = z; dcY[ch] = flushD (o); z = o; }
+                io[ch][i] = (float) (z * q);
+            }
+        }
+        if (tone != 0.0f)
+        {
+            bq[0].lowShelf (1000.0, -0.5 * tone, 0.7071067811865476, rate);
+            bq[1].highShelf (1000.0, 0.5 * tone, 0.7071067811865476, rate);
+            for (int ch = 0; ch < 2; ++ch) { bq[0].run (ch, io[ch], n); bq[1].run (ch, io[ch], n); }
+        }
+    }
+
+    // ---- utility: the stereo-width maths match src/shared/music/stereoWidth.ts applyStereoWidth exactly (double) ----
+    void utility (const float* p, float* L, float* R, int n, double rate)
+    {
+        const double gain = p[0] <= -100.0f ? 0.0 : dbToLin (clampf (p[0], -100, 24));
+        const double bal = (double) clampf (p[1], -100, 100) / 100.0;
+        const double gl = gain * (bal > 0 ? 1.0 - bal : 1.0), gr = gain * (bal < 0 ? 1.0 + bal : 1.0);
+        const double w = (double) clampf (p[2], 0, 200) / 100.0;
+        const bool invL = p[3] >= 0.5f, invR = p[4] >= 0.5f, mono = p[5] >= 0.5f, swapLR = p[6] >= 0.5f, dc = p[7] >= 0.5f;
+        const double k = glideCoef (rate), dcR = dcPole (rate);
+        for (int i = 0; i < n; ++i)
+        {
+            double l = invL ? -L[i] : L[i];
+            double r = invR ? -R[i] : R[i];
+            if (swapLR) std::swap (l, r);
+            if (dc)
+            {
+                const double ol = l - dcX[0] + dcR * dcY[0], orr = r - dcX[1] + dcR * dcY[1];
+                dcX[0] = l; dcX[1] = r; dcY[0] = flushD (ol); dcY[1] = flushD (orr);
+                l = ol; r = orr;
+            }
+            const double ws = gWidth.next (w, k);
+            if (mono) { const double m = 0.5 * (l + r); l = m; r = m; }
+            else
+            {
+                const double mid = 0.5 * (l + r);
+                const double side = 0.5 * (l - r) * ws;
+                l = mid + side;
+                r = mid - side;
+            }
+            const double a = gLeft.next (gl, k), b = gRight.next (gr, k);
+            L[i] = (float) (l * a);
+            R[i] = (float) (r * b);
+        }
+    }
 };
 
 // ---- insert chain -------------------------------------------------------------------------------------------------------
@@ -839,7 +1055,7 @@ struct InsertParams
 inline int insertLatency (const InsertParams& ip, double rate)
 {
     const auto t = (FxType) ip.type.load();
-    if (t != FxType::Limiter && t != FxType::Gate) return 0;
+    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation) return 0;
     float p[kParams];
     for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
     return latencyFor (t, p, rate);

@@ -51,11 +51,15 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * and in graph chains. Field-level: only a request that uses them needs 23, so an older service never gets one it would refuse.
  * Version24 adds the graph `tempo` map (GraphTempoSeg: timeline samples + BPM, read by tempo-synced inserts) and the chorus /
  * flanger insert kinds 12 / 13. Field-level like 23.
+ * Version25 adds the saturation / utility insert kinds 10 / 11. Field-level like 23.
  */
-export const PROTOCOL_VERSION = 24
+export const PROTOCOL_VERSION = 25
+/** First protocol version with insert kinds 10 / 11 (saturation, utility). */
+export const SAT_UTILITY_PROTOCOL = 25
 /** First protocol version with a graph `tempo` map and insert kinds 12 / 13 (chorus, flanger). */
 export const TEMPO_MAP_PROTOCOL = 24
 const V23_MAX_INSERT_KIND = 9
+const SAT_UTILITY_KINDS: readonly number[] = [10, 11]
 /** 3589c: first protocol version with insert kinds > 8 or more than 16 insert params. */
 export const BUILTIN_FX_V2_PROTOCOL = 23
 /** DAW-G2: first protocol version with multi-output instruments. */
@@ -410,6 +414,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
@@ -437,7 +442,7 @@ function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<
 function usesBuiltinFxV2(type: string, msg: Record<string, unknown>): boolean {
   return anyInsert(type, msg, (x) => (typeof x['kind'] === 'number' && x['kind'] > V1_MAX_INSERT_KIND) || (Array.isArray(x['params']) && x['params'].length > V1_MAX_INSERT_PARAMS))
 }
-/** A `setGraph` with a `tempo` map, or a chorus / flanger insert (kinds above 9) anywhere: a protocol 23 service refuses both. */
+/** A `setGraph` with a `tempo` map, or an insert kind above 9 anywhere: a protocol 23 service refuses both. */
 function usesTempoMapFields(type: string, msg: Record<string, unknown>): boolean {
   if (type === 'setGraph' && isPlain(msg['graph']) && msg['graph']['tempo'] !== undefined) return true
   return anyInsert(type, msg, (x) => typeof x['kind'] === 'number' && x['kind'] > V23_MAX_INSERT_KIND)

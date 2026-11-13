@@ -104,6 +104,8 @@ set_target_properties(mm_mc_bench PROPERTIES
 # Built-in processor tests (DAW-C8): plain C++17, deterministic fixtures. Run: build/Release/mm-dsp-test.exe
 add_executable(mm_dsp_test test/dsp_test.cpp)
 target_include_directories(mm_dsp_test PRIVATE src)
+# shared fixtures written by the TypeScript tests (e.g. the stereo width vectors the utility insert must reproduce)
+target_compile_definitions(mm_dsp_test PRIVATE MM_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../test/fixtures")
 set_target_properties(mm_dsp_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"

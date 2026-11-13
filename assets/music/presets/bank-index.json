@@ -19,8 +19,8 @@
       }
     },
     "inserts": {
-      "count": 38,
-      "note": "INSERT_TYPES only; preset version 2 presets (parametricEq factory.peq*, chorus/flanger, and the dynamics, delay and reverb presets with appended parameters) are kept out of the strip menu until their editors land (3589h, 3589i)"
+      "count": 43,
+      "note": "INSERT_TYPES only; preset version 2 presets (parametricEq factory.peq*, chorus/flanger, saturation/utility, and the dynamics, delay and reverb presets with appended parameters) are kept out of the strip menu until their editors land (3589h, 3589i)"
     },
     "kits": {
       "count": 2,
@@ -348,6 +348,31 @@
       "id": "factory.jetflanger",
       "kind": "insert",
       "path": "assets/music/presets/inserts/factory.jetflanger.json"
+    },
+    {
+      "id": "factory.satwarmth",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.satwarmth.json"
+    },
+    {
+      "id": "factory.sattapeglue",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.sattapeglue.json"
+    },
+    {
+      "id": "factory.satguitar",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.satguitar.json"
+    },
+    {
+      "id": "factory.utilmonocheck",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.utilmonocheck.json"
+    },
+    {
+      "id": "factory.utilwide150",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.utilwide150.json"
     },
     {
       "id": "factory.kit.808",

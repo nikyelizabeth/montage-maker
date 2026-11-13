@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.sattapeglue",
+  "name": "Tape glue",
+  "type": "saturation",
+  "mix": 1,
+  "params": [1, 9, -2, 0, 1, 2]
+}

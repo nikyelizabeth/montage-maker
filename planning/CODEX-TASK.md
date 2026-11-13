@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (this commit) NATIVE-builtin-fx-tempo-map-wiring
+Last commit: (this task's commit) NATIVE-builtin-fx-saturation-utility
 Done: 1, 2, 3, 4
-Next action: none (task done; report planning/reports/NATIVE-builtin-fx-tempo-map-wiring.md).
+Next action: none (task done; editors for both types come with 3499uh)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,26 +10,33 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: NATIVE-builtin-fx-tempo-map-wiring
+Id: NATIVE-builtin-fx-saturation-utility
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: NATIVE-builtin-fx-delay-reverb-chorus
-Owns: native/audio-service/src/Main.cpp (parseGraph `tempo` field, kProtocolVersion), src/shared/audioGraph.ts, src/shared/audioProtocol.ts, src/shared/music/ (graph builder: project tempo map -> graph tempo), test/
-Must-not-touch: native/audio-service/src/Dsp.h processors (done), renderer UI (3589h/3589i), native/third_party
-Tests: typecheck; test/audioInserts*.test.ts, test/builtinFxWiring.test.ts, test/audioProtocolV2.test.ts; `npm run test:native` (audioRenderNative); full npm test + build before the last commit
+Size: medium
+Depends: NATIVE-builtin-fx-live-and-export-wiring, ARCH-builtin-fx-format-v2-g4 (and `Approved: yes` in planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md)
+Owns: native/audio-service/src/Dsp.h (new types), native/audio-service/CMakeLists.txt (test target only), src/shared/audioInserts.ts (new types, presets), src/shared/music/stereoWidth.ts (read-only reuse as reference maths), assets/music/presets/inserts/, test/, docs/THIRD-PARTY-AUDIO.md
+Must-not-touch: native/third_party, strip-level width/polarity (MX5b, queue-gated), renderer UI (3589h)
+Tests: typecheck; insert + stereoWidth tests; `npm run test:native` via planning/hw.ps1 test-native (mm_dsp_test); full npm test + build before the last commit
 
 ## Goal
-Make the tempo-synced delay and the chorus/flanger rate sync follow the PROJECT tempo map live and in export. The engine side landed in NATIVE-builtin-fx-delay-reverb-chorus: `mmrt::GraphSpec::tempo` / `Graph::tempo` (vector of `mmdsp::TempoSeg { int64 sample; double bpm }`, strictly increasing, 20..999 BPM, <= 4096, validated by `Controller::setGraph`), read by `Fx::delay` / `Fx::modulation` per frame at pos0 - lag. Today nothing fills it, so synced inserts fall back to their manual time/rate.
+Two small everyday tools: saturation (warmth / drive) and a utility insert (gain, pan, width, polarity, mono).
 
 ## Checkpoints
-1. Protocol 24: graph JSON field `tempo: [[timelineSample, bpm], ...]` parsed in Main.cpp parseGraph (same rules as setGraph) and validated in `validateGraphDescription`; insert kinds 12/13 (chorus, flanger) and a graph with `tempo` need protocol 24 (field-level in `requiredVersion`, like BUILTIN_FX_V2_PROTOCOL). Update the PROTOCOL_VERSION asserts in test/asioDevices, audioProtocolV2, automationWire. Done when: an old-version service never gets kind 12/13 or `tempo`; validator tests refuse unsorted / out-of-range / oversize maps.
-2. Graph builder: the music section's tempo map (the same source as the metronome clicks) is converted to `tempo` segments in timeline samples (exact sample positions of each tempo change, same conversion as the clicks). Done when: a unit test shows a 120 -> 90 BPM project produces [[0,120],[S,90]] with S = the click planner's sample for that bar.
-3. Service live == export: test/native/audioRenderNative.test.ts renders a project with a synced 1/8 delay and a tempo change through the service (live session) and the offline render; outputs identical and the echo at 250.0 ms / 333.33 ms (+-1 sample). Also one chorus and one flanger insert live == export.
-4. Report planning/reports/NATIVE-builtin-fx-tempo-map-wiring.md, HANDOFF/CHECKLIST if a stage step completes.
+1. Saturation: new type `saturation`: mode soft clip / tape / tube (asymmetric) / hard clip, drive 0â€“36 dB, tone (tilt), output gain, auto-gain on/off, oversampling 1x/2x/4x (own polyphase half-band filters; latency reported to PDC). Done when: fixtures show (a) drive 0 dB soft mode is transparent within -100 dBFS residual, (b) a 10 kHz sine at +24 dB drive with 4x oversampling has aliasing products below -60 dBc (FFT in the native test), (c) offline == RT bit-identical.
+2. Utility: new type `utility`: gain -inf..+24 dB, pan / balance, width 0â€“200% (mid/side; must match the reference maths in `src/shared/music/stereoWidth.ts` sample-for-sample), polarity L / R, mono (sum), swap L/R, DC filter. Done when: the native output equals the TS reference on the shared fixtures in `test/stereoWidth.test.ts` (exported fixture vectors), and mono + polarity-R on L=R gives silence.
+3. Presets: Gentle warmth, Tape glue, Drive guitar, Mono check, Wide 150%. CPU per instance at 64/128/512 frames in the report (budget: saturation 4x <= 2%, utility <= 0.3% of one core at 48 kHz/128).
+4. THIRD-PARTY-AUDIO rows (own code). Report planning/reports/NATIVE-builtin-fx-saturation-utility.md, Status: done.
 
-## Manager decisions (made by claude-opus in NATIVE-builtin-fx-delay-reverb-chorus)
-- No tempo map = synced inserts use the manual time / rate (senior-engineer review: never a silent 120 BPM fallback).
-- Lookup at pos0 - lag (content alignment, same as automation lanes); master chain uses the current graph's map.
-- Chorus and flanger are two types (12, 13) as the approved G4 format note says, not one `modulation` type with a mode; 10/11 stay reserved and are refused by the TS validators.
-- Chorus, flanger and the 8 new presets (v2) stay out of the insert menu until the editors (3589h / 3589i).
+## Rules
+RT audio: no allocations in the callback (oversampling buffers sized at prepare). Golden/parity tests never weakened.
+
+## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
+- The utility insert is independent of the strip-level width field (MX5b is gated on G4 separately); both use the same reference maths so they cannot drift apart.
+
+
+## Runner 2026-11-12T22:01:18: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+## Manager 03:58
+BUILTIN-FX-FORMAT.md is now Approved: yes (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, read the manager notes). Dependencies run in this order: 3499uc EQ -> ud dynamics -> ue delay/reverb/chorus -> uf saturation/utility -> ug automation+presets -> uh editors -> uh1 review -> ui editors 2 -> ui1 review -> uj QA. Proceed.

@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.satguitar",
+  "name": "Drive guitar",
+  "type": "saturation",
+  "mix": 1,
+  "params": [2, 24, 2, -6, 0, 4]
+}

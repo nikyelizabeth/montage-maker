@@ -15,10 +15,10 @@ test('native processors: all headless tests pass', { skip, timeout: 55000 }, (t)
   const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 50000 })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   // the output hashes, CPU figures and failures stay visible in the test log (evidence for parity and budget reports)
-  for (const line of out.split(/\r?\n/)) if (/hash|cpu|FAIL|BPM|RT60|flanger \d|silent tail:/i.test(line)) t.diagnostic(line.trim())
+  for (const line of out.split(/\r?\n/)) if (/hash|cpu|FAIL|BPM|RT60|flanger \d|silent tail:|residual|aliasing|auto gain|stereo width vectors|mismatch|chain latency/i.test(line)) t.diagnostic(line.trim())
   assert.equal(r.status, 0, out)
   assert.match(out, /ALL PASSED/)
   for (const part of ['eq response', 'high/low pass', 'compressor curve', 'limiter ceiling and latency', 'gate', 'delay tail', 'reverb tail', 'insert chain', 'parametric eq', 'parametric eq cpu',
-    'delay/reverb: appended params', 'delay tempo sync', 'reverb: decay time', 'chorus / flanger', 'engine: tempo map'])
+    'delay/reverb: appended params', 'delay tempo sync', 'reverb: decay time', 'chorus / flanger', 'engine: tempo map', 'saturation', 'utility', 'engine: saturation + utility', 'saturation / utility cpu'])
     assert.ok(out.includes(part), `ran: ${part}`)
 })

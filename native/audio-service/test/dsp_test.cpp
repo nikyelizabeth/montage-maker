@@ -1338,6 +1338,240 @@ static void testTempoEngine()
     CHECK (! c.setGraph (bad).empty(), "tempo below 20 BPM refused");
 }
 
+// In-place radix-2 FFT (n a power of two).
+static void fftInPlace (std::vector<double>& re, std::vector<double>& im)
+{
+    const size_t n = re.size();
+    for (size_t i = 1, j = 0; i < n; ++i)
+    {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { std::swap (re[i], re[j]); std::swap (im[i], im[j]); }
+    }
+    for (size_t len = 2; len <= n; len <<= 1)
+    {
+        const double ang = -6.283185307179586 / (double) len;
+        for (size_t i = 0; i < n; i += len)
+            for (size_t k = 0; k < len / 2; ++k)
+            {
+                const double c = std::cos (ang * (double) k), s = std::sin (ang * (double) k);
+                const double xr = re[i + k + len / 2] * c - im[i + k + len / 2] * s, xi = re[i + k + len / 2] * s + im[i + k + len / 2] * c;
+                re[i + k + len / 2] = re[i + k] - xr; im[i + k + len / 2] = im[i + k] - xi;
+                re[i + k] += xr; im[i + k] += xi;
+            }
+    }
+}
+
+// Largest non-harmonic component in 0..20 kHz relative to the fundamental, dBc: a bin-centred sine through the saturation,
+// rectangular window over an exact number of periods (so every true harmonic and every alias lands on its own bin).
+static double satAliasDbc (int os, double ampDb, int mode = 0)
+{
+    const int N = 16384, k0 = 3413, settle = 8192; // k0 * 48000 / 16384 = 9997.6 Hz
+    float p[kParams]; defaultParams (FxType::Saturation, p);
+    p[0] = (float) mode; p[1] = 24; p[4] = 0; p[5] = (float) os;
+    Buf b = sineBuf (k0 * kRate / N, std::pow (10.0, ampDb / 20.0), N + settle);
+    runT (FxType::Saturation, p, b, 512);
+    std::vector<double> re (b.l.begin() + settle, b.l.end()), im ((size_t) N, 0.0);
+    fftInPlace (re, im);
+    auto mag = [&] (int k) { return std::hypot (re[(size_t) k], im[(size_t) k]); };
+    const int top = (int) (20000.0 * N / kRate);
+    double worst = 0;
+    for (int k = 1; k <= top; ++k)
+        if (std::abs (k - k0) > 1 && std::abs (k - 2 * k0) > 1) worst = std::max (worst, mag (k));
+    return 20.0 * std::log10 ((worst + 1e-30) / mag (k0));
+}
+
+static void testSaturation()
+{
+    std::printf ("saturation\n");
+    for (int os : { 1, 2, 4 })
+    {
+        float p[kParams]; defaultParams (FxType::Saturation, p);
+        p[1] = 0; p[5] = (float) os;
+        const int lat = latencyFor (FxType::Saturation, p, kRate);
+        CHECK (lat == (os == 1 ? 0 : (os == 2 ? 43 : 50)), "saturation latency 0 / 43 / 50 frames at 1x / 2x / 4x");
+        // (a) drive 0 dB, soft clip: the output is the input delayed by the latency (residual below -100 dBFS)
+        double worst = 0;
+        for (double f : { 1000.0, 15000.0 })
+        {
+            Buf b = sineBuf (f, 0.25, 24000);
+            const Buf in = b;
+            runT (FxType::Saturation, p, b, 512);
+            for (int i = 2000; i < 24000; ++i)
+                worst = std::max ({ worst, std::fabs ((double) b.l[(size_t) i] - in.l[(size_t) (i - lat)]), std::fabs ((double) b.r[(size_t) i] - in.r[(size_t) (i - lat)]) });
+        }
+        std::printf ("  drive 0 dB soft clip %dx: residual %.1f dBFS (1 kHz + 15 kHz at -12 dBFS, latency %d)\n", os, 20.0 * std::log10 (worst + 1e-30), lat);
+        CHECK (worst < 1.0e-5, "(a) drive 0 dB soft clip transparent within -100 dBFS");
+        // an impulse comes out exactly `lat` frames later
+        Buf imp; imp.l.assign (512, 0.0f); imp.r.assign (512, 0.0f); imp.l[10] = imp.r[10] = 0.25f;
+        runT (FxType::Saturation, p, imp, 64);
+        CHECK (peakIndex (imp.l, 0, 512) == 10 + lat, "saturation impulse peak at the reported latency");
+    }
+    // (b) aliasing at +24 dB drive: 4x must stay below -60 dBc in 0..20 kHz; 1x / 2x and a hotter input are printed for scale
+    for (double amp : { -18.0, -12.0, -6.0 })
+    {
+        const double a1 = satAliasDbc (1, amp), a2 = satAliasDbc (2, amp), a4 = satAliasDbc (4, amp);
+        std::printf ("  aliasing, 10 kHz at %.0f dBFS +24 dB drive, soft clip: 1x %.1f dBc, 2x %.1f dBc, 4x %.1f dBc\n", amp, a1, a2, a4);
+        if (amp == -18.0) CHECK (a4 < -60.0 && a4 < a1 - 20.0, "(b) 4x oversampling: aliasing below -60 dBc");
+    }
+    std::printf ("  aliasing 4x, -18 dBFS: tape %.1f dBc, tube %.1f dBc, hard clip %.1f dBc\n", satAliasDbc (4, -18, 1), satAliasDbc (4, -18, 2), satAliasDbc (4, -18, 3));
+    // (c) offline == RT: every mode / factor / tone gives the same output for any block size
+    bool same = true;
+    for (int mode = 0; mode < 4; ++mode)
+        for (int os : { 1, 2, 4 })
+        {
+            float p[kParams]; defaultParams (FxType::Saturation, p);
+            p[0] = (float) mode; p[1] = 18; p[2] = mode % 2 ? 4.0f : -3.0f; p[3] = -2; p[5] = (float) os;
+            Buf ref = noiseBuf (20000);
+            runT (FxType::Saturation, p, ref, 480);
+            for (int block : { 64, 128, 333 })
+            {
+                Buf b = noiseBuf (20000);
+                runT (FxType::Saturation, p, b, block);
+                same = same && hashBuf (b) == hashBuf (ref);
+            }
+            bool fin = true; for (float v : ref.l) fin = fin && std::isfinite (v) && std::fabs (v) < 4.0f;
+            CHECK (fin, "saturation output finite and bounded");
+        }
+    CHECK (same, "(c) saturation: offline == RT for any block size (bit-identical, 4 modes x 1/2/4x)");
+    // auto gain keeps a signal below the knee at its level; the tube DC offset is removed
+    {
+        const double g = gainDb (FxType::Saturation, { { 1, 12 }, { 5, 1 } }, 1000.0, 0.01);
+        std::printf ("  auto gain at +12 dB drive, -40 dBFS: %.4f dB\n", g);
+        CHECK (std::fabs (g) < 0.01, "auto gain: level kept below the knee");
+        Buf b = sineBuf (200.0, 0.5, 96000);
+        run (FxType::Saturation, { { 0, 2 }, { 1, 18 }, { 5, 1 } }, b);
+        double mean = 0; for (int i = 48000; i < 96000; ++i) mean += b.l[(size_t) i];
+        mean /= 48000.0;
+        CHECK (std::fabs (mean) < 1.0e-3, "tube mode: DC offset removed");
+    }
+}
+
+static void testUtility()
+{
+    std::printf ("utility\n");
+    // the shared fixture vectors from test/stereoWidth.test.ts (the TypeScript reference), one fresh insert per row
+    int rows = 0, bad = 0;
+    if (FILE* f = std::fopen (MM_FIXTURES_DIR "/inserts/stereo-width-vectors.txt", "r"))
+    {
+        char line[512];
+        while (std::fgets (line, sizeof (line), f) != nullptr)
+        {
+            if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') continue;
+            double l, r, w, inv, ol, orr;
+            if (std::sscanf (line, "%lf %lf %lf %lf %lf %lf", &l, &r, &w, &inv, &ol, &orr) != 6) { ++bad; continue; }
+            float p[kParams]; defaultParams (FxType::Utility, p);
+            p[2] = (float) w; p[3] = p[4] = (float) inv;
+            float L = (float) l, R = (float) r;
+            Fx fx; Meter m;
+            fx.process (FxType::Utility, p, &L, &R, 1, kRate, nullptr, m);
+            if (L != (float) ol || R != (float) orr) { if (bad < 3) std::printf ("  mismatch: %s", line); ++bad; }
+            ++rows;
+        }
+        std::fclose (f);
+    }
+    std::printf ("  stereo width vectors: %d rows, %d mismatches\n", rows, bad);
+    CHECK (rows == 112 && bad == 0, "utility width/polarity == src/shared/music/stereoWidth.ts sample for sample");
+    auto withP = [] (std::initializer_list<std::pair<int, float>> set) { std::vector<std::pair<int, float>> v (set); return v; };
+    // default = bit-exact passthrough
+    { Buf b = noiseBuf (4800); const Buf in = b; run (FxType::Utility, {}, b); CHECK (hashBuf (b) == hashBuf (in), "utility defaults are bit-transparent"); }
+    // mono + invert right on L = R: silence
+    {
+        Buf b = noiseBuf (4800); b.r = b.l;
+        run (FxType::Utility, withP ({ { 4, 1 }, { 5, 1 } }), b);
+        bool zero = true; for (size_t i = 0; i < b.l.size(); ++i) zero = zero && b.l[i] == 0.0f && b.r[i] == 0.0f;
+        CHECK (zero, "mono + invert right on L = R gives silence");
+    }
+    { Buf b = noiseBuf (4800); run (FxType::Utility, withP ({ { 0, -100 } }), b); bool z = true; for (float v : b.l) z = z && v == 0.0f; CHECK (z, "gain -100 dB = silence"); }
+    { Buf b = noiseBuf (4800); const Buf in = b; run (FxType::Utility, withP ({ { 6, 1 } }), b); CHECK (b.l == in.r && b.r == in.l, "swap L/R exact"); }
+    { Buf b = noiseBuf (4800); const Buf in = b; run (FxType::Utility, withP ({ { 1, 100 } }), b); bool ok = b.r == in.r; for (float v : b.l) ok = ok && v == 0.0f; CHECK (ok, "balance +100 %: right only, right at unity"); }
+    CHECK_NEAR (gainDb (FxType::Utility, { { 0, 6 } }, 1000.0), 6.0, 0.001, "utility gain +6 dB");
+    {
+        Buf b; b.l.assign (48000, 0.5f); b.r.assign (48000, -0.25f);
+        run (FxType::Utility, withP ({ { 7, 1 } }), b);
+        CHECK (std::fabs (b.l[47999]) < 1.0e-3 && std::fabs (b.r[47999]) < 1.0e-3, "DC filter removes a constant offset within 1 s");
+    }
+    // offline == RT with every switch on and non-default levels
+    {
+        float p[kParams]; defaultParams (FxType::Utility, p);
+        p[0] = -3; p[1] = -30; p[2] = 160; p[3] = 1; p[6] = 1; p[7] = 1;
+        Buf ref = noiseBuf (20000);
+        runT (FxType::Utility, p, ref, 480);
+        bool same = true;
+        for (int block : { 64, 128, 333 }) { Buf b = noiseBuf (20000); runT (FxType::Utility, p, b, block); same = same && hashBuf (b) == hashBuf (ref); }
+        CHECK (same, "utility: offline == RT for any block size (bit-identical)");
+    }
+}
+
+// Engine: saturation 4x + utility in a track chain: the chain reports the oversampling latency, renders at 64 / 128 / 480
+// frames are identical, and render allocates nothing.
+static void testSatUtilityEngine()
+{
+    std::printf ("engine: saturation + utility chain, latency, block-size independent, no allocation\n");
+    auto render = [] (int block, int& latency) {
+        Engine e; e.setSampleRate (kRate);
+        Controller c (e);
+        GraphSpec g; g.master = 1.0f;
+        TrackSpec t; t.id = "a"; t.gain = 1.0f;
+        Clip s; s.start = 0; s.length = 96000; s.source = Source::Sine; s.freq = 440.0f; s.amp = 0.5f; t.clips.push_back (s);
+        g.tracks.push_back (t);
+        CHECK (c.setGraph (g).empty(), "setGraph");
+        InsertSpec sat; sat.type = (uint8_t) FxType::Saturation; defaultParams (FxType::Saturation, sat.p.data()); sat.p[1] = 12; sat.p[5] = 4; sat.mix = 1.0f;
+        InsertSpec ut; ut.type = (uint8_t) FxType::Utility; defaultParams (FxType::Utility, ut.p.data()); ut.p[2] = 150; ut.p[1] = 20; ut.mix = 1.0f;
+        CHECK (c.setInsert ("a", 0, sat).empty() && c.setInsert ("a", 1, ut).empty(), "setInsert saturation + utility");
+        latency = c.chainLatency ("a", kRate);
+        CHECK (c.play (0).empty(), "play");
+        Buf out; out.l.assign (96000, 0.0f); out.r.assign (96000, 0.0f);
+        gAllocs.store (0);
+        for (int f = 0; f < 96000; f += block)
+        {
+            const int k = std::min (block, 96000 - f);
+            gRtGuard = true;
+            e.render (out.l.data() + f, out.r.data() + f, k);
+            gRtGuard = false;
+        }
+        CHECK (gAllocs.load() == 0, "no allocation in render with saturation 4x + utility");
+        return hashBuf (out);
+    };
+    int l480 = 0, l64 = 0, l128 = 0;
+    const uint64_t h480 = render (480, l480), h64 = render (64, l64), h128 = render (128, l128);
+    std::printf ("  chain latency %d frames\n", l480);
+    CHECK (l480 == 50, "chain reports the 4x oversampling latency (50 frames)");
+    CHECK (h480 == h64 && h480 == h128, "engine render identical at 64 / 128 / 480 frames");
+}
+
+static void benchSatUtility()
+{
+    std::printf ("saturation / utility cpu\n");
+    struct Case { const char* name; FxType t; std::vector<std::pair<int, float>> set; };
+    const Case cases[] = {
+        { "saturation soft 1x", FxType::Saturation, { { 1, 18 }, { 5, 1 } } },
+        { "saturation soft 2x", FxType::Saturation, { { 1, 18 }, { 5, 2 } } },
+        { "saturation soft 4x", FxType::Saturation, { { 1, 18 }, { 5, 4 } } },
+        { "saturation tube 4x + tone", FxType::Saturation, { { 0, 2 }, { 1, 18 }, { 2, 3 }, { 5, 4 } } },
+        { "utility (width 150, balance, DC filter)", FxType::Utility, { { 1, 20 }, { 2, 150 }, { 7, 1 } } },
+    };
+    for (auto& cs : cases)
+        for (int block : { 64, 128, 512 })
+        {
+            Fx fx; Meter m; float p[kParams]; defaultParams (cs.t, p);
+            for (auto& [i, v] : cs.set) p[i] = v;
+            const int seconds = 5, total = (int) kRate * seconds;
+            Buf x = noiseBuf (block);
+            const Buf src = x;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int o = 0; o < total; o += block)
+            {
+                std::memcpy (x.l.data(), src.l.data(), sizeof (float) * (size_t) block);
+                std::memcpy (x.r.data(), src.r.data(), sizeof (float) * (size_t) block);
+                fx.process (cs.t, p, x.l.data(), x.r.data(), block, kRate, nullptr, m);
+            }
+            const double sec = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+            std::printf ("  cpu %s 48000 Hz %d frames: %.3f %% of one core\n", cs.name, block, 100.0 * sec / seconds);
+        }
+}
+
 // CPU per stereo instance (printed for the report; not a pass/fail figure, timing on a shared PC is noisy).
 static void benchTimeFx()
 {
@@ -1397,6 +1631,10 @@ int main()
     testModulation();
     testTempoEngine();
     benchTimeFx();
+    testSaturation();
+    testUtility();
+    testSatUtilityEngine();
+    benchSatUtility();
     if (gFailed == 0) std::printf ("ALL PASSED\n");
     else std::printf ("%d CHECK(S) FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
