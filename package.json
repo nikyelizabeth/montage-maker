@@ -72,6 +72,8 @@
     "qb:pro3": "node --import ./test/ts-hooks.mjs --test --test-timeout=120000 planning/app/checks/qb-pro-readiness-3.test.ts",
     "soak:rt:legacy": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60 legacy",
     "dist": "node scripts/dist.mjs dev",
+    "sec:helpers": "node planning/app/checks/sec-packaged-helpers.mjs",
+    "sec:fuses": "electron-fuses read --app \"dist-dev/win-unpacked/Montage Maker Dev.exe\"",
     "dist:public-safe": "node scripts/dist.mjs dev --profile=public-safe",
     "dist:stable": "node scripts/dist.mjs stable",
     "dist:release": "node scripts/dist.mjs stable --profile=public-safe",

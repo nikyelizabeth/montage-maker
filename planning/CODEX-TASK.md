@@ -1,25 +1,19 @@
-﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: 55b807362 cp1 (cp3 commit follows)
-Done: cp1, cp3 (status row, IPC, SECURITY.md, help page, MAP)
-Next action: follow-up queue/3600s3ia: all-theme screenshot check and opt-in real-hibernate harness.
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 Status: done
 Model: sonnet
-Id: SEC-suspend-wipe-bitlocker-status
+Id: SEC-hardening-electron-ffmpeg-capture-dumps-e
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: none
-Owns: src/main/index.ts (suspend/lock-screen handlers only), src/main/keyring.ts (zeroAll), new src/main/diskEncryptionStatus.ts, Settings > Security UI row, tests, docs/SECURITY.md, help page
-Must-not-touch: lock hook order semantics, key formats; never change Windows settings
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 5
+Size: small
+Depends: SEC-hardening-electron-ffmpeg-capture-dumps-d
+Owns: planning/reports, docs/SECURITY.md, tests
+Must-not-touch: encryption formats, key handling, public release/signing (owner), export defaults, FFmpeg build, `dist:stable`
 
-Goal: on suspend/lock-screen, keys are wiped synchronously before the slower orderly lock, so they cannot be in a hibernation image; Settings > Security shows BitLocker/device-encryption status read-only.
+# Manager decisions (already made)
+- Whitelist for local FFmpeg inputs is done in -d (`withLocalWhitelist`, test/ffmpegProtocolWhitelist.test.ts). Direct spawn sites (benchmark, library embedder/analyse) are deferred there; routing them through localArgs is optional.
+- FFmpeg restricted-token launcher stays DEFERRED.
 
-Checkpoints
-1. Synchronous wipe first in the suspend/lock-screen path. Done when: test emits `suspend` and asserts keys are gone in the same tick, then orderly lock still runs.
-2. Hibernate harness (opt-in MM_REAL_HIBERNATE_TESTS=1, owner-attended; default run uses emitted event).
-3. Status row (encrypted / not encrypted / unknown), note about pagefile and hiberfil, link to Windows setting. Done when: UI test in all themes for the row; read-only.
+# Checkpoints
+1. Packaged check (dev channel `npm run dist` only, never `dist:stable`): `npx @electron/fuses read` on the built exe (RunAsNode/NODE_OPTIONS/inspect off; asar-only, integrity, cookie encryption on); start the packaged app with isolated MONTAGE_USER_DATA under %TEMP%; confirm Browser cookie encryption works, guest wipe and llama watchdog start via `--mm-helper`; lock screen excluded from a screenshot (capture protection default on) while the unlocked app is still capturable. Done when the report has the verbatim `fuses read` output and helper/capture results; update the "Open" line in docs/SECURITY.md.
+2. Optional: route library embedder/analyse/benchmark FFmpeg spawns through `localArgs` so the whitelist applies; update the SITES table in the test. Done when ffmpegProtocolWhitelist + library tests pass.
+Proof: report planning/reports/SEC-hardening-electron-ffmpeg-capture-dumps-e.md.

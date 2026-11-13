@@ -104,6 +104,8 @@ const walk = (d) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes:
       await sleep(500)
     }
   }
+  // Electron keeps a helper process alive after its work (no event-loop exit like plain Node); exit explicitly so no idle process lingers.
+  process.exit(0)
 })()
 `
 
