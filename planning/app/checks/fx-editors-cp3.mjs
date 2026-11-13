@@ -1,7 +1,8 @@
 // check: oneoff owner=UI-builtin-fx-editors-cp3 retire-after=3499uh1
 // Built-in effect editors docked in "Effects on <track>": the parametric EQ editor (curve + band nodes) and the generic
 // compressor editor in every theme at 100 % and 150 % root zoom; keyboard walk (Tab order through header, knobs, EQ
-// nodes), Shift+F10 parameter menu and Presets menu inside the window; Ctrl K "Open effect editor". Fresh isolated profile.
+// nodes), Shift+F10 parameter menu and Presets menu inside the window and next to their control at 100/125/150 % with
+// focus in the menu (3499uhc); Ctrl K "Open effect editor"; Edit > Mixer submenu. Fresh isolated profile.
 // Run after `npm run build`:
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/fx-editors-cp3.mjs 1366x768
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
@@ -70,16 +71,27 @@ const walk = `const e = document.querySelector('[data-testid="fx-editor"]'); con
   let i = order.indexOf(first);
   for (let n = 0; n < 40 && i >= 0 && i < order.length; n++, i++) { const x = order[i]; if (!e.contains(x)) break; stops.push((x.getAttribute('role') || x.tagName.toLowerCase()) + ':' + (x.getAttribute('aria-label') || x.textContent.trim()).slice(0, 32)) }
   return stops`
-const ctxMenu = `const k = document.querySelector('[data-testid="fx-editor"] [data-testid="fx-param"] [role="slider"]'); if (!k) return null; k.focus();
+// Escape goes to the focused element (the menu item when focus moved in, else the knob: then the dialog would close).
+// near: the menu's top-left is within 40 window px of the control's bottom-left (x) / bottom (y), or above it when flipped.
+// The parameter menu hangs under the whole parameter control (knob + readout), so that box is the reference.
+const ctxMenu = `const k = document.querySelector('[data-testid="fx-editor"] [data-testid="fx-param"] [role="slider"]'); if (!k) return null; k.scrollIntoView({ block: 'nearest' }); k.focus();
   k.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 400));
   const m = document.querySelector('[role="menu"]'); if (!m) return { open: false };
   const r = m.getBoundingClientRect();
-  const kr = k.getBoundingClientRect(); const res = { rect: [r.x, r.y, r.right, r.bottom].map(Math.round), knob: [kr.x, kr.bottom].map(Math.round), items: [...m.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent.trim()), open: true, inside: r.x >= 0 && r.y >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, focus: document.activeElement?.getAttribute('role') };
-  m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300)); res.closed = !document.querySelector('[role="menu"]'); res.focusBack = document.activeElement === k; res.dialogStillOpen = !!document.querySelector('[data-testid="strip-slots"]'); return res`
-const presetsMenu = `const b = [...document.querySelectorAll('[data-testid="fx-editor"] button')].find((x) => /Presets/.test(x.textContent)); if (!b) return null; b.click(); await new Promise((r) => setTimeout(r, 400));
-  const m = document.querySelector('[role="menu"]'); if (!m) return { open: false }; const r = m.getBoundingClientRect();
-  const res = { open: true, items: [...m.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent.trim()).slice(0, 12), inside: r.x >= 0 && r.y >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, focus: document.activeElement?.getAttribute('role') };
-  m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300)); res.closed = !document.querySelector('[role="menu"]'); return res`
+  const kr = k.closest('[data-testid="fx-param"]').getBoundingClientRect(); const res = { rect: [r.x, r.y, r.right, r.bottom].map(Math.round), knob: [kr.x, kr.bottom].map(Math.round), items: [...m.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent.trim()), open: true, inside: r.x >= 0 && r.y >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, near: Math.abs(r.x - kr.x) <= 40 && (Math.abs(r.y - kr.bottom) <= 40 || Math.abs(r.bottom - kr.top) <= 40), focus: document.activeElement?.getAttribute('role') };
+  (document.activeElement ?? m).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300)); res.closed = !document.querySelector('[role="menu"]'); res.focusBack = document.activeElement === k; res.dialogStillOpen = !!document.querySelector('[data-testid="strip-slots"]'); return res`
+const presetsMenu = `const b = [...document.querySelectorAll('[data-testid="fx-editor"] button')].find((x) => /Presets/.test(x.textContent)); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); b.focus(); b.click(); await new Promise((r) => setTimeout(r, 400));
+  const m = document.querySelector('[role="menu"]'); if (!m) return { open: false }; const r = m.getBoundingClientRect(); const br = b.getBoundingClientRect();
+  const res = { open: true, rect: [r.x, r.y, r.right, r.bottom].map(Math.round), button: [br.x, br.bottom].map(Math.round), items: [...m.querySelectorAll('[role="menuitem"]')].map((x) => x.textContent.trim()).slice(0, 12), inside: r.x >= 0 && r.y >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1, near: Math.abs(r.x - br.x) <= 40 && (Math.abs(r.y - br.bottom) <= 40 || Math.abs(r.bottom - br.top) <= 40), focus: document.activeElement?.getAttribute('role') };
+  (document.activeElement ?? m).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300)); res.closed = !document.querySelector('[role="menu"]'); res.focusBack = document.activeElement === b; res.dialogStillOpen = !!document.querySelector('[data-testid="strip-slots"]'); return res`
+// Edit menu > Mixer submenu (keyboard: focus the Mixer row, ArrowRight opens it)
+const editMixer = `const clk = (el) => { for (const t of ['pointerdown','mousedown','pointerup','mouseup','click']) el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })) };
+  const e = [...document.querySelectorAll('.menubar-btn')].find((x) => x.textContent.replace(/\\s/g, '').startsWith('Edit')); if (!e) return { edit: false }; clk(e); await new Promise((r) => setTimeout(r, 600));
+  const row = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((x) => /^Mixer/.test(x.textContent.trim())); if (!row) return { edit: true, mixer: false, rows: [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((x) => x.textContent.trim().slice(0, 30)) };
+  row.focus(); row.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await new Promise((r) => setTimeout(r, 500));
+  const menus = [...document.querySelectorAll('[role="menu"]')]; const sub = menus.at(-1);
+  return { edit: true, mixer: true, menus: menus.length, items: [...sub.querySelectorAll('[role^="menuitem"]')].map((x) => x.textContent.trim().slice(0, 40)) }`
+const closeMenus = `for (let i = 0; i < 3 && document.querySelector('[role="menu"]'); i++) { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)) } return true`
 const ctrlK = (q, label) => `document.querySelector('[data-testid="strip-slots"]')?.closest('[role="dialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 400));
   document.body.focus(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 500));
   const i = document.querySelector('input[role="combobox"]'); if (!i) return 'no search input'; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 500));
@@ -111,11 +123,22 @@ try {
   await app.shot(path.join(shotsDir, `${tag}-comp-menu-mirage-150-${size}.png`))
   await app.ev(`document.querySelector('[role="menu"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300)); return true`)
   out.compPresets150 = await app.ev(presetsMenu)
+  await app.ev(`const b = [...document.querySelectorAll('[data-testid="fx-editor"] button')].find((x) => /Presets/.test(x.textContent)); b.focus(); b.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+  await app.shot(path.join(shotsDir, `${tag}-comp-presets-mirage-150-${size}.png`))
+  await app.ev(closeMenus)
+  await app.ev(zoom(125))
+  out.compMenu125 = await app.ev(ctxMenu)
+  out.compPresets125 = await app.ev(presetsMenu)
   await app.ev(zoom(100))
   await shoot('comp')
   // Ctrl K: with the dialog closed, "Open effect editor" opens the first effect of the selected track (the EQ)
   out.ctrlKOpen = await app.ev(ctrlK('open effect editor', 'Open effect editor'))
   await app.shot(path.join(shotsDir, `${tag}-ctrlk-open-mirage-${size}.png`))
+  // Edit > Mixer with the effects dialog closed (Music Studio)
+  await app.ev(`document.querySelector('[data-testid="strip-slots"]')?.closest('[role="dialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return true`)
+  out.editMixer = await app.ev(editMixer)
+  await app.shot(path.join(shotsDir, `${tag}-edit-mixer-mirage-${size}.png`))
+  await app.ev(closeMenus)
   console.log(JSON.stringify(out, null, 1))
 } finally {
   await app.stop()

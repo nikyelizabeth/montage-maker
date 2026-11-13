@@ -92,6 +92,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
         ]
       },
       { submenu: 'Arrangement', items: [c('music.panLaw')] },
+      // The built-in effect commands (same studio scope as the other music rows).
+      { submenu: 'Mixer', items: [c('music.editEffects'), SEP, c('music.fxOpenEditor'), c('music.fxBypass'), c('music.fxSavePreset'), c('music.fxCompareAB')] },
       SEP,
       c('prefs.open'),
       // Security lives under Preferences (was the top-level Security menu; same ids and shortcuts).

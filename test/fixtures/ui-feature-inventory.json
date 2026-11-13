@@ -2,10 +2,10 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 260,
-    "menuEntries": 183,
+    "menuEntries": 188,
     "withShortcut": 96,
     "localShortcuts": 93,
-    "commandSearchOnly": 79,
+    "commandSearchOnly": 74,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -3971,7 +3971,9 @@
       "label": "Effects and sends…",
       "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Mixer > Effects and sends…"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "music",
@@ -3982,7 +3984,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "Mixer.openStripSlots",
       "owner": "music",
       "tiers": {
@@ -3996,6 +3998,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Mixer track strip insert chips, send bars and ⋯ › Sends",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
       "screenLabels": [
@@ -4016,7 +4019,9 @@
       "label": "Open effect editor",
       "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Mixer > Open effect editor"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "music",
@@ -4027,7 +4032,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "InsertStrip.fxOpenEditor",
       "owner": "music",
       "tiers": {
@@ -4041,6 +4046,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Effects on <track> › Inserts, effect name",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
       "screenLabels": [
@@ -4061,7 +4067,9 @@
       "label": "Bypass effect",
       "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Mixer > Bypass effect"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "music",
@@ -4072,7 +4080,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "InsertStrip.fxBypass",
       "owner": "music",
       "tiers": {
@@ -4086,6 +4094,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Effects on <track> › Inserts, ● button",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
       "screenLabels": [
@@ -4106,7 +4115,9 @@
       "label": "Save effect preset…",
       "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Mixer > Save effect preset…"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "music",
@@ -4116,7 +4127,7 @@
         "studio:music+combined"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "InsertStrip.fxSavePreset",
       "owner": "music",
       "tiers": {
@@ -4130,6 +4141,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Effect editor › Presets",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
       "screenLabels": [
@@ -4150,7 +4162,9 @@
       "label": "Compare A/B",
       "shortLabel": null,
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Mixer > Compare A/B"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "music",
@@ -4161,7 +4175,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "InsertStrip.fxCompareAB",
       "owner": "music",
       "tiers": {
@@ -4175,6 +4189,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Effect editor header",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
       "screenLabels": [

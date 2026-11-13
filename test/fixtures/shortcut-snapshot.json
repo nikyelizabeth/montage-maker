@@ -641,35 +641,45 @@
     "also": [],
     "scope": "music",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Mixer"
+    ]
   },
   "music.fxOpenEditor": {
     "shortcut": null,
     "also": [],
     "scope": "music",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Mixer"
+    ]
   },
   "music.fxBypass": {
     "shortcut": null,
     "also": [],
     "scope": "music",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Mixer"
+    ]
   },
   "music.fxSavePreset": {
     "shortcut": null,
     "also": [],
     "scope": "music",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Mixer"
+    ]
   },
   "music.fxCompareAB": {
     "shortcut": null,
     "also": [],
     "scope": "music",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Mixer"
+    ]
   },
   "music.insertPlugin": {
     "shortcut": null,

@@ -15,7 +15,14 @@ export interface PresetBridge {
   list: () => Promise<{ ok: true; user: UserInsertPreset[] } | { ok: false; reason: string }>
   save: (name: string, body: { type: MusicInsert['type']; mix: number; params: number[] }) => Promise<{ ok: true; preset: UserInsertPreset } | { ok: false; reason: string; canceled?: true }>
   importFile: () => Promise<{ ok: true; preset: UserInsertPreset } | { ok: false; reason: string; canceled?: true }>
+  /** Rename / delete / export one of the profile's own presets (export opens a main-process save dialog). */
+  rename?: (id: string, name: string) => Promise<{ ok: true } | { ok: false; reason: string; canceled?: true }>
+  remove?: (id: string) => Promise<{ ok: true } | { ok: false; reason: string; canceled?: true }>
+  exportFile?: (id: string) => Promise<{ ok: true } | { ok: false; reason: string; canceled?: true }>
 }
+
+/** The open "manage one of my presets" form: which action, the chosen preset, and the new name (rename only). */
+type Manage = { kind: 'rename' | 'delete' | 'export'; id: string; name: string }
 
 export interface InsertEditorProps {
   ins: MusicInsert
@@ -28,16 +35,6 @@ export interface InsertEditorProps {
   presets?: PresetBridge | null
   /** Shown above the parameters (the EQ curve). */
   children?: React.ReactNode
-}
-
-/**
- * The UI scale is a CSS zoom on the root (appearance.ts). Chromium reports pointer and element positions in window pixels
- * but a fixed `left`/`top` is zoomed again, so the menu point is divided by it. The popover placement itself
- * (usePopoverPlace) has the same window-px vs CSS-px mismatch under a UI scale; that shared fix is a separate task.
- */
-function rootZoom(): number {
-  const z = parseFloat(globalThis.document?.documentElement.style.zoom ?? '')
-  return z > 0 ? z : 1
 }
 
 function bridge(): PresetBridge | null {
@@ -67,9 +64,9 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
   const menuKey = (e: React.KeyboardEvent<HTMLElement>): void => {
     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault()
+      // Window px; ContextMenu converts for the UI-scale zoom.
       const r = e.currentTarget.getBoundingClientRect()
-      const z = rootZoom()
-      onMenu({ x: (r.left + 8) / z, y: r.bottom / z })
+      onMenu({ x: r.left + 8, y: r.bottom })
     }
   }
   const common = {
@@ -78,8 +75,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
     'data-key': spec.key,
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault()
-      const z = rootZoom()
-      onMenu({ x: e.clientX / z, y: e.clientY / z })
+      onMenu({ x: e.clientX, y: e.clientY })
     },
     onKeyDown: menuKey
   }
@@ -135,6 +131,7 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
   const [user, setUser] = useState<UserInsertPreset[]>([])
   const [ab, setAb] = useState<AbState>(AB_START)
   const [saving, setSaving] = useState<string | null>(null)
+  const [manage, setManage] = useState<Manage | null>(null)
   const [notice, setNotice] = useState('')
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; key: string | null; index: number } | null>(null)
 
@@ -154,7 +151,7 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
     ...factory.map((p, i): MenuEntry => ({ id: `f${i}`, label: p.name, run: () => usePreset(p) })),
     ...(mine.length ? [{ separator: true as const, id: 'sep-user' }, ...mine.map((p): MenuEntry => ({ id: `u:${p.id}`, label: p.name, run: () => usePreset(p) }))] : []),
     { separator: true, id: 'sep-actions' },
-    { id: 'save', label: 'Save as preset…', disabled: !api, run: () => setSaving('') },
+    { id: 'save', label: 'Save as preset…', disabled: !api, run: () => { setManage(null); setSaving('') } },
     {
       id: 'import', label: 'Import preset file…', disabled: !api, run: () => {
         void api?.importFile().then((r) => {
@@ -164,8 +161,33 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
           } else if (!r.canceled) setNotice(r.reason)
         })
       }
-    }
+    },
+    // Only the profile's own presets of this type can be renamed, deleted or exported from here (factory presets are fixed).
+    ...(mine.length
+      ? ([
+          { id: 'rename', label: 'Rename preset…', disabled: !api?.rename, run: () => { setSaving(null); setManage({ kind: 'rename', id: mine[0].id, name: mine[0].name }) } },
+          { id: 'export', label: 'Export preset file…', disabled: !api?.exportFile, run: () => { setSaving(null); setManage({ kind: 'export', id: mine[0].id, name: mine[0].name }) } },
+          { id: 'delete', label: 'Delete preset…', danger: true, disabled: !api?.remove, run: () => { setSaving(null); setManage({ kind: 'delete', id: mine[0].id, name: mine[0].name }) } }
+        ] satisfies MenuEntry[])
+      : [])
   ]
+  const managed = manage ? mine.find((p) => p.id === manage.id) : undefined
+  const runManage = (): void => {
+    if (!api || !manage || !managed) return
+    const done = (r: { ok: true } | { ok: false; reason: string; canceled?: true }, ok: string): void => {
+      if (r.ok) {
+        setManage(null)
+        reload()
+        setNotice(ok)
+      } else if (!r.canceled) setNotice(r.reason)
+    }
+    if (manage.kind === 'rename') {
+      const n = manage.name.trim()
+      if (n && api.rename) void api.rename(managed.id, n).then((r) => done(r, `Renamed “${managed.name}” to “${n}”.`))
+    } else if (manage.kind === 'delete') {
+      if (api.remove) void api.remove(managed.id).then((r) => done(r, `Deleted “${managed.name}”.`))
+    } else if (api.exportFile) void api.exportFile(managed.id).then((r) => done(r, `Exported “${managed.name}”.`))
+  }
   const save = (): void => {
     const n = (saving ?? '').trim()
     if (!api || !n) return
@@ -222,6 +244,21 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
           <TextField label="Preset name" value={saving} onChange={setSaving} />
           <Button kind="primary" type="submit" disabled={!saving.trim()}>Save</Button>
           <Button kind="secondary" onClick={() => setSaving(null)}>Cancel</Button>
+        </form>
+      ) : null}
+      {manage && managed ? (
+        <form className="fx-save" data-testid="fx-manage" data-kind={manage.kind} onSubmit={(e) => { e.preventDefault(); runManage() }}>
+          <Select label="My preset" value={manage.id} options={mine.map((p) => ({ value: p.id, label: p.name }))} onChange={(id) => setManage({ ...manage, id, name: mine.find((p) => p.id === id)?.name ?? '' })} />
+          {manage.kind === 'rename' ? <TextField label="New name" value={manage.name} onChange={(name) => setManage({ ...manage, name })} /> : null}
+          {manage.kind === 'delete' ? <span role="note">Delete “{managed.name}” from this profile? This cannot be undone.</span> : null}
+          <Button
+            kind={manage.kind === 'delete' ? 'danger' : 'primary'}
+            type="submit"
+            disabled={manage.kind === 'rename' && (!manage.name.trim() || manage.name.trim() === managed.name)}
+          >
+            {manage.kind === 'rename' ? 'Rename' : manage.kind === 'delete' ? 'Delete' : 'Export…'}
+          </Button>
+          <Button kind="secondary" onClick={() => setManage(null)}>Cancel</Button>
         </form>
       ) : null}
       {children}

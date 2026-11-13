@@ -8,7 +8,7 @@ Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, 
 
 - Click a built-in effect row on a mixer strip (for example **EQ** or **Comp**): the dialog opens with that effect's editor open.
 - In the dialog, click an effect's name to open or close its editor. **+ Insert** adds an effect or a factory preset and opens its editor.
-- Ctrl K **Open effect editor** opens the editor of the effect you are editing, or else of the first built-in effect on the selected track.
+- Ctrl K **Open effect editor** (also **Edit › Mixer**) opens the editor of the effect you are editing, or else of the first built-in effect on the selected track. **Edit › Mixer** also has **Effects and sends…**, **Bypass effect**, **Save effect preset…** and **Compare A/B**.
 
 ## Change settings
 
@@ -35,8 +35,7 @@ The curve shows the EQ's response (its settled shape; there is no live spectrum)
 - Pick one to load it (one Undo step).
 - **Save as preset…** asks for a name and saves the current settings to your profile (Ctrl K **Save effect preset…** does the same for the effect you are editing).
 - **Import preset file…** adds a preset file to your presets.
-
-Renaming, deleting and exporting your own presets are not in the editor yet.
+- **Rename preset…**, **Export preset file…** and **Delete preset…** appear when you have presets of your own for this effect type. Each opens a small form under the header: pick the preset in **My preset**, then **Rename** (type the new name), **Export…** (choose where to save the file) or **Delete** (the form asks first; deleting cannot be undone). Factory presets cannot be renamed or deleted. Export is refused on a protected profile.
 
 ## Compare A/B
 
@@ -46,7 +45,7 @@ Renaming, deleting and exporting your own presets are not in the editor yet.
 
 ## Automation lanes
 
-Right-click a knob (or focus it and press **Shift+F10** or the Menu key) for:
+Right-click a knob (or focus it and press **Shift+F10** or the Menu key; the first entry then has the focus, arrows move between entries and Escape closes just the menu) for:
 
 - **Show automation lane**: adds that parameter's lane to the track at the current value. It reads **Automation lane shown** when the lane already exists, and is not offered for mode switches (they cannot change while playing). Dry/wet has a lane too.
 - **Reset to default**: that one parameter.
@@ -56,7 +55,5 @@ See [automation](automation.md) for drawing and recording moves.
 ## Limits
 
 - The compressor, limiter and gate meters show no live gain reduction yet: the engine does not send that reading to the screen.
-- The effect commands are in Ctrl K; they are not in the Edit menu yet.
-- At a 125 % or 150 % interface scale the right-click menu and the Presets menu can open away from their control, at 150 % even outside the window (use 100 % for now). A menu opened with the keyboard does not take the focus yet: click its entry. A fix for both is planned.
 - With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
 - Music Studio is behind the development `musicStudio` flag.

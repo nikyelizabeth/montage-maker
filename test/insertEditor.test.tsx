@@ -207,6 +207,40 @@ test('parameter menu: "Show automation lane" for automatable parameters and dry/
   fire(doc.body, new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 })
 
+test('keyboard-opened menus: the start item takes focus once the popover is visible; Escape closes only the menu', () => {
+  // Record the popover's visibility at the moment a menu item gets focus (a hidden item cannot take focus in Chromium).
+  const seen: string[] = []
+  const onFocus = (e: Event): void => {
+    const t = e.target as HTMLElement
+    if (t.getAttribute?.('role')?.startsWith('menuitem')) seen.push((t.closest('.ui-popover') as HTMLElement | null)?.style.visibility ?? 'none')
+  }
+  doc.addEventListener('focusin', onFocus, true)
+  try {
+    mount(newInsert('i1', 'compressor'))
+    const param = q('[data-testid="fx-param"][data-key="threshold"]')[0]
+    const dial = q('[role="slider"]', param)[0]
+    act(() => dial.focus())
+    fire(dial, new dom.window.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }))
+    assert.equal(doc.activeElement?.getAttribute('role'), 'menuitem', 'Shift+F10: focus in the menu')
+    assert.deepEqual(seen, ['visible'], 'focused only after placement')
+    key(doc.activeElement!, 'keydown', 'Escape')
+    assert.equal(q('[role="menu"]', doc.body).length, 0, 'menu closed')
+    assert.equal(doc.activeElement, dial, 'focus back on the knob')
+    assert.equal(q('[data-testid="fx-param"]').length > 0, true, 'editor still open')
+
+    seen.length = 0
+    const presets = q('button[aria-haspopup="menu"]')[0]
+    act(() => presets.focus())
+    fire(presets, new dom.window.MouseEvent('click', { bubbles: true }))
+    assert.equal(doc.activeElement?.getAttribute('role'), 'menuitem', 'Presets: focus in the menu')
+    assert.deepEqual(seen, ['visible'])
+    key(doc.activeElement!, 'keydown', 'Escape')
+    assert.equal(doc.activeElement, presets, 'focus back on Presets')
+  } finally {
+    doc.removeEventListener('focusin', onFocus, true)
+  }
+})
+
 test('presets: factory + user presets of this type; picking one is one change', async () => {
   const ins = newInsert('i1', 'saturation')
   const user = [{ id: 'u1', name: 'My crunch', type: 'saturation', mix: 0.8, params: [3, 12, 0, 0, 1, 2] }, { id: 'u2', name: 'Other type', type: 'delay', mix: 0.3, params: [100, 0.2, 5000, 0] }]
@@ -215,11 +249,80 @@ test('presets: factory + user presets of this type; picking one is one change', 
   fire(q('button[aria-haspopup="menu"]')[0], new dom.window.MouseEvent('click', { bubbles: true }))
   const labels = q('[role="menuitem"]', doc.body).map((i) => i.textContent)
   const factory = FACTORY_PRESETS.filter((p) => p.type === 'saturation').map((p) => p.name)
-  assert.deepEqual(labels, [...factory, 'My crunch', 'Save as preset…', 'Import preset file…'])
+  assert.deepEqual(labels, [...factory, 'My crunch', 'Save as preset…', 'Import preset file…', 'Rename preset…', 'Export preset file…', 'Delete preset…'])
   fire(q('[role="menuitem"]', doc.body).find((i) => i.textContent === 'My crunch')!, new dom.window.MouseEvent('click', { bubbles: true }))
   assert.equal(hns.changes.length, 1)
   assert.equal(hns.changes[0].label, 'Preset My crunch')
   assert.ok(changeInsert([ins], 'i1', hns.changes[0].change).ok)
+})
+
+test('my presets: rename, export and delete (with confirmation) through the bridge; none offered without own presets', async () => {
+  const calls: string[] = []
+  let user = [
+    { id: 'u1', name: 'My crunch', type: 'saturation', mix: 0.8, params: [3, 12, 0, 0, 1, 2] },
+    { id: 'u2', name: 'Warm', type: 'saturation', mix: 0.5, params: [3, 6, 0, 0, 1, 2] },
+    { id: 'u3', name: 'Echo', type: 'delay', mix: 0.3, params: [100, 0.2, 5000, 0] }
+  ]
+  const bridgeStub = {
+    list: async () => ({ ok: true, user }),
+    save: async () => ({ ok: false, reason: 'x' }),
+    importFile: async () => ({ ok: false, reason: 'x', canceled: true }),
+    rename: async (id: string, name: string) => { calls.push(`rename ${id} ${name}`); user = user.map((p) => (p.id === id ? { ...p, name } : p)); return { ok: true } },
+    remove: async (id: string) => { calls.push(`delete ${id}`); user = user.filter((p) => p.id !== id); return { ok: true } },
+    exportFile: async (id: string) => { calls.push(`export ${id}`); return { ok: true } }
+  }
+  mount(newInsert('i1', 'saturation'), bridgeStub)
+  await flush()
+  const open = (label: string): void => {
+    fire(q('button[aria-haspopup="menu"]')[0], new dom.window.MouseEvent('click', { bubbles: true }))
+    fire(q('[role="menuitem"]', doc.body).find((i) => i.textContent === label)!, new dom.window.MouseEvent('click', { bubbles: true }))
+  }
+  const form = (): HTMLFormElement => q('[data-testid="fx-manage"]')[0] as HTMLFormElement
+  const submit = async (): Promise<void> => { fire(form(), new dom.window.Event('submit', { bubbles: true, cancelable: true })); await flush() }
+  const setValue = (el: HTMLInputElement | HTMLSelectElement, v: string, ev: 'input' | 'change'): void => {
+    act(() => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, v)
+      el.dispatchEvent(new dom.window.Event(ev, { bubbles: true }))
+    })
+  }
+
+  // rename: choose "Warm" (only this type's presets are listed), type a new name
+  open('Rename preset…')
+  const sel = q('select', form())[0] as HTMLSelectElement
+  assert.deepEqual([...sel.options].map((o) => o.textContent), ['My crunch', 'Warm'])
+  setValue(sel, 'u2', 'change')
+  setValue(q('input', form())[0] as HTMLInputElement, 'Warm tape', 'input')
+  await submit()
+  assert.deepEqual(calls, ['rename u2 Warm tape'])
+  assert.equal(q('[data-testid="fx-manage"]').length, 0, 'form closes on success')
+  assert.match(q('.fx-notice')[0].textContent ?? '', /Renamed “Warm” to “Warm tape”/)
+
+  // export: the first own preset by default
+  open('Export preset file…')
+  await submit()
+  assert.deepEqual(calls.at(-1), 'export u1')
+
+  // delete: the form asks first; nothing is deleted until confirmed
+  open('Delete preset…')
+  assert.equal(form().dataset.kind, 'delete')
+  assert.match(form().textContent ?? '', /Delete “My crunch” from this profile\? This cannot be undone\./)
+  assert.equal(calls.length, 2, 'opening the confirmation deletes nothing')
+  fire([...form().querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!, new dom.window.MouseEvent('click', { bubbles: true }))
+  assert.equal(calls.length, 2, 'Cancel deletes nothing')
+  open('Delete preset…')
+  await submit()
+  assert.deepEqual(calls.at(-1), 'delete u1')
+  fire(q('button[aria-haspopup="menu"]')[0], new dom.window.MouseEvent('click', { bubbles: true }))
+  assert.ok(!q('[role="menuitem"]', doc.body).some((i) => i.textContent === 'My crunch'), 'deleted preset gone after reload')
+  fire(doc.activeElement!, new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+
+  // no own presets of this type: no rename/export/delete rows
+  mount(newInsert('i1', 'compressor'), bridgeStub)
+  await flush()
+  fire(q('button[aria-haspopup="menu"]')[0], new dom.window.MouseEvent('click', { bubbles: true }))
+  const rows = q('[role="menuitem"]', doc.body).map((i) => i.textContent)
+  assert.ok(!rows.includes('Rename preset…') && !rows.includes('Delete preset…') && !rows.includes('Export preset file…'))
+  fire(doc.activeElement!, new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
 })
 
 test('EQ curve: 6 band nodes + HP/LP handles; keyboard gestures commit once; the curve follows the parameters', async () => {

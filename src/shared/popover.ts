@@ -15,6 +15,21 @@ export interface PopoverPlacement {
   side: 'below' | 'above'
 }
 
+/**
+ * The UI scale is a CSS `zoom` on the root element. Chromium reports element rects, pointer positions and the window size
+ * in window pixels, but a fixed `left`/`top`/`max-height` is a CSS length that the root zoom scales again. Placement runs
+ * in CSS pixels: window-px inputs are divided by the zoom first. `styleZoom` is the root's inline `style.zoom` ('' = 1).
+ */
+export function zoomOf(styleZoom: string | undefined | null): number {
+  const z = parseFloat(styleZoom ?? '')
+  return Number.isFinite(z) && z > 0 ? z : 1
+}
+
+/** A box in window pixels as CSS pixels under the root zoom `z`. */
+export function toCssBox(b: Box, z: number): Box {
+  return z === 1 ? b : { left: b.left / z, top: b.top / z, width: b.width / z, height: b.height / z }
+}
+
 const MARGIN = 4
 /** A popover is never squeezed below this height unless the window itself is smaller. */
 const MIN_ROOM = 80

@@ -1,6 +1,31 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { anchorInView, clipRect, placeFlyout, placePopover } from '../src/shared/popover'
+import { anchorInView, clipRect, placeFlyout, placePopover, toCssBox, zoomOf } from '../src/shared/popover'
+
+test('zoomOf: root style.zoom string; empty or invalid is 1', () => {
+  assert.equal(zoomOf('1.5'), 1.5)
+  assert.equal(zoomOf(''), 1)
+  assert.equal(zoomOf(undefined), 1)
+  assert.equal(zoomOf('0'), 1)
+  assert.equal(zoomOf('abc'), 1)
+})
+
+test('UI scale 150 %: window-px anchor converted to CSS px lands next to its control, inside the window', () => {
+  // Measured in UI-builtin-fx-editors-cp3: compressor knob at window x 424 / bottom 619 in a 1440x900 window at 150 %.
+  const z = zoomOf('1.5')
+  const knob = toCssBox({ left: 424, top: 589, width: 60, height: 30 }, z)
+  const pop = { width: 220 / z, height: 180 / z }
+  const vp = { width: 1440 / z, height: 900 / z }
+  const at = placePopover(knob, pop, vp)
+  // Written as CSS px and zoomed back by the root: within 40 window px of the knob and inside the window.
+  const winLeft = at.left * z
+  const winTop = at.top * z
+  assert.ok(Math.abs(winLeft - 424) <= 40, `left ${winLeft}`)
+  assert.ok(Math.abs(winTop - 619) <= 40, `top ${winTop}`)
+  assert.ok(winLeft + 220 <= 1440 && winTop + Math.min(180, at.maxHeight * z) <= 900)
+  // Unscaled is the identity.
+  assert.deepEqual(toCssBox({ left: 1, top: 2, width: 3, height: 4 }, 1), { left: 1, top: 2, width: 3, height: 4 })
+})
 
 test('clipRect: window cut by scroll areas; disjoint gives an empty box', () => {
   const win = { left: 0, top: 0, width: 1366, height: 768 }
