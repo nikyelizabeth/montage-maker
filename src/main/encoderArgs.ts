@@ -59,7 +59,11 @@ export function qsvDeviceArgs(device: number): string[] {
 
 const QSV_UPLOAD = ',format=nv12,hwupload=extra_hw_frames=64'
 
-export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures = true): EncodeArgs {
+/**
+ * H.264 final-encode arguments. The CPU kind is libx264 in private builds; public-safe builds have no libx264 (GPL), so
+ * their CPU-kind H.264 is the Windows encoder (h264_mf), per the owner's public-safe profile decision.
+ */
+export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures = true, profile: BuildProfileId = resolveBuildProfile()): EncodeArgs {
   const inject = injectFailures ? injectFailure : (_e: EncoderRef, c: string[]): string[] => c
   const decodeThreads = ['-threads', String(o.threads)]
   switch (e.kind) {
@@ -89,11 +93,49 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
       }
     }
     default:
+      if (profile === 'public-safe') return { pre: decodeThreads, filterSuffix: '', codec: mfVideoArgs('h264', o.quality) }
       return {
         pre: [],
         filterSuffix: '',
         codec: ['-c:v', 'libx264', '-preset', o.preset, '-crf', String(o.crf ?? X264_CRF[o.quality]), '-pix_fmt', 'yuv420p', '-threads', String(o.threads)]
       }
+  }
+}
+
+// ---------- generated material (benchmark, demo media, animated WebP conversion) ----------
+// Private builds keep their exact x264/AAC arguments. Public-safe builds have no x264 and no FFmpeg AAC encoder, so
+// they use royalty-free encoders that are on the public-safe allow-list (scripts/ffmpeg/profiles.json).
+
+/** VP9 tuned for speed (realtime, cpu-used 8): generated sources only, where encode time matters more than size. */
+const vp9Fast = (crf: number): string[] => ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-crf', String(crf), '-b:v', '0', '-row-mt', '1', '-pix_fmt', 'yuv420p']
+
+/**
+ * Benchmark source clips and conversion source. `crf` is the x264 CRF of the private build; public-safe uses VP9 in
+ * MKV (natively decoded, honours forced key frames for the segment split). FFV1 would be lossless but grain makes it
+ * hundreds of MB at 1080p.
+ */
+export function benchSourceArgs(crf: number, profile: BuildProfileId = resolveBuildProfile()): { codec: string[]; ext: '.mp4' | '.mov' | '.mkv' } {
+  return profile === 'public-safe' ? { codec: vp9Fast(crf + 14), ext: '.mkv' } : { codec: ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', String(crf), '-pix_fmt', 'yuv420p'], ext: '.mp4' }
+}
+
+/** Demo-media clip and music encoders with their file extensions (the demo folder is regenerated when names change). */
+export function demoMediaArgs(profile: BuildProfileId = resolveBuildProfile()): { video: string[]; videoExt: '.mp4' | '.webm'; music: string[]; musicExt: '.m4a' | '.opus' } {
+  return profile === 'public-safe'
+    ? { video: vp9Fast(33), videoExt: '.webm', music: ['-c:a', 'libopus', '-b:a', '128k'], musicExt: '.opus' }
+    : { video: ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'], videoExt: '.mp4', music: ['-c:a', 'aac', '-b:a', '160k'], musicExt: '.m4a' }
+}
+
+/**
+ * Animated WebP → video. Alpha (and every public-safe conversion): lossless PNG frames in MOV. Private opaque: x264
+ * CRF 14 MP4 as before.
+ */
+export function webpConvertArgs(hasAlpha: boolean, profile: BuildProfileId = resolveBuildProfile()): { codec: string[]; vf: string; ext: '.mov' | '.mp4'; mux: string[] } {
+  if (hasAlpha || profile === 'public-safe') return { codec: ['-c:v', 'png', '-pix_fmt', 'rgba'], vf: 'format=rgba', ext: '.mov', mux: [] }
+  return {
+    codec: ['-c:v', 'libx264', '-preset', 'fast', '-crf', '14', '-pix_fmt', 'yuv420p'],
+    vf: 'crop=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p,setsar=1',
+    ext: '.mp4',
+    mux: ['-movflags', '+faststart']
   }
 }
 

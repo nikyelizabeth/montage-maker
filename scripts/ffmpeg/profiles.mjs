@@ -37,6 +37,13 @@ export function configureFlagsFor(profile, os = 'win', versions = loadVersions()
   if (!p) throw new Error(`unknown FFmpeg profile "${profile}" (use ${PROFILES.join(' or ')})`)
   const notForOs = (f) => (os === 'linux' || os === 'mac') && WINDOWS_ONLY_FLAG.test(f) || (os === 'mac' && NVIDIA_FLAG.test(f))
   let base = versions.configureFlags.filter((f) => !p.dropFlags.includes(f) && !notForOs(f))
+  // Profile-only flags (public-safe Media Foundation for the OS H.264/AAC encoders) go before --extra-version.
+  const add = (p.addFlags ?? []).filter((f) => !notForOs(f) && !base.includes(f))
+  if (add.length) {
+    const at = base.findIndex((f) => f.startsWith('--extra-version='))
+    base = [...base]
+    base.splice(at >= 0 ? at : base.length, 0, ...add)
+  }
   if (os === 'mac') {
     const extra = base.findIndex((f) => f.startsWith('--extra-version='))
     base = [...base]

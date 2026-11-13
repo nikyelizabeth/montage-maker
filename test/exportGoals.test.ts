@@ -59,7 +59,8 @@ test('backend registry (3495u2): public-safe Windows has no H.264/HEVC/AAC/Edit 
   const tests = [pass('mp4-h264'), pass('mp4-hevc'), pass('mov-prores'), pass('webm-vp9')]
   const caps = goalCapabilities(tests, false, { audioRender: false, codecs: PUBLIC_SAFE })
   assert.equal(caps.formats['mp4-h264'].offered, false)
-  assert.match(caps.formats['mp4-h264'].reason ?? '', /H\.264 isn't included in this build/)
+  // H.264 itself resolves to h264_mf; MP4 stays unavailable until its AAC audio is routed to aac_mf.
+  assert.match(caps.formats['mp4-h264'].reason ?? '', /AAC isn't included in this build/)
   assert.equal(caps.formats['webm-vp9'].offered, true)
   const yt = recipe(resolveVideoGoal('share', 'youtube', null, project, caps))
   assert.equal(yt.format, 'webm-vp9')

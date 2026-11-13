@@ -72,9 +72,12 @@ test('capability fallback: missing encoder falls back to the CPU path, then to l
   assert.match(none.reason!, /no encoder for it was found/)
 })
 
-test('public-safe Windows: royalty-free only; H.264/HEVC/Edit master/AAC not in the build', () => {
+test('public-safe Windows: royalty-free + Windows encoders; H.264 via h264_mf; HEVC/Edit master/MP3 and FFmpeg AAC not in the build', () => {
   const ctx = { profile: 'public-safe' as const, os: 'win' as OsId, present: null }
-  for (const c of ['h264', 'hevc', 'prores', 'aac', 'mp3'] as const) {
+  assert.equal(resolveBackend('h264', ctx).backend?.encoder, 'h264_mf')
+  assert.ok(allowedEncoders('public-safe', 'win').includes('aac_mf'))
+  assert.ok(!allowedEncoders('public-safe', 'win').includes('aac'))
+  for (const c of ['hevc', 'prores', 'aac', 'mp3'] as const) {
     const r = resolveBackend(c, ctx)
     assert.equal(r.backend, null, c)
     assert.match(r.reason!, /isn't included in this build/)
@@ -169,6 +172,10 @@ test('build flags: private = versions.json unchanged; public-safe drops GPL libs
   const enabled = pub.filter((f) => f.startsWith('--enable-encoder=')).map((f) => f.slice('--enable-encoder='.length)).sort()
   assert.deepEqual(enabled, allowedEncoders('public-safe', 'win').map(configureEncoderName).sort())
   assert.equal(pub[pub.length - 1], '--extra-version=montage-mirage')
+  // Media Foundation (h264_mf / aac_mf) only in the public-safe Windows build; private flags stay exactly versions.json.
+  assert.ok(pub.includes('--enable-mediafoundation'))
+  assert.ok(!profilesMjs.configureFlagsFor('public-safe', 'linux').includes('--enable-mediafoundation'))
+  assert.ok(!profilesMjs.configureFlagsFor('private', 'win').includes('--enable-mediafoundation'))
 })
 
 test('inventory: every literal encoder name in src/main and src/shared is in the registry', () => {
