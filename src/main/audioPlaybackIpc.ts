@@ -14,7 +14,9 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { mkdir, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { deriveAudio, encryptedDest, plainDest } from './derivedAudio'
+import { deriveAudio, encryptedDest, plainDest, type DerivablePlan, type DeriveTransform } from './derivedAudio'
+import { stretchTransform } from './stretchAudio'
+import { planStretch, type StretchSettings } from '../shared/music/clipStretch'
 import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
 import { BOUNCE_MODES, bounceLatency, chooseBounceMode, type BounceMode } from '../shared/music/realtimeBounce'
@@ -564,7 +566,27 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return deriveFromPlan(planned.plan, refs)
   })
 
-  async function deriveFromPlan(plan: DerivedPlan, refs: Record<string, string>, rt?: { latency: number }): Promise<unknown> {
+  /**
+   * DAW-E9: stretch / pitch-shift one audio clip into NEW audio rendered from its ORIGINAL range (reply `{ ok, made?, cached?, reset? }`;
+   * the window applies `stretchCommand` as one undo step). Neutral settings or a source already made for the same stretch key
+   * reply without rendering. Same protected-media rules as Reverse: encrypted destination, in-memory work only.
+   */
+  handle('audio:derive:stretch', async (_e, raw: unknown, idRaw: unknown, settingsRaw: unknown, refsRaw: unknown) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (typeof idRaw !== 'string' || idRaw.length < 1 || idRaw.length > 200) return { ok: false, error: 'Select a clip first.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const planned = planStretch(m.section, idRaw, settingsRaw as StretchSettings)
+    if (!planned.ok) return { ok: false, error: planned.reason }
+    if (planned.plan.reset) return { ok: true, reset: true }
+    if (planned.plan.cached) return { ok: true, cached: planned.plan.cached.id }
+    const tooBig = wavSizeProblem(planned.plan.outputLength, RENDER_CHANNELS, 32)
+    if (tooBig) return { ok: false, error: tooBig }
+    return deriveFromPlan(planned.plan, refs, undefined, stretchTransform(planned.plan))
+  })
+
+  async function deriveFromPlan(plan: DerivablePlan, refs: Record<string, string>, rt?: { latency: number }, transform?: DeriveTransform): Promise<unknown> {
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }
     if (rt && k.s.engine.state.loop?.enabled) return { ok: false, error: 'Turn looping off before a real-time bounce.' }
@@ -586,6 +608,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       : plainDest(dir)
     const r = await deriveAudio({
       plan,
+      ...(transform ? { transform } : {}),
       jobs: renderJobs(k.s.service),
       dest,
       newId: () => randomUUID(),

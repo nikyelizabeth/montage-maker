@@ -12,6 +12,7 @@ import { uiCmd, useUi } from '../../store/viewUi'
 import { Button } from '../../ui/Button'
 import { InspectorShell } from '../InspectorShell'
 import { DerivedAudioActions } from './DerivedAudioActions'
+import { ClipStretchControls } from './ClipStretchControls'
 import type { SectionDef } from '../montageSections'
 import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
@@ -158,6 +159,7 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
         </div>
       )}
       <DerivedAudioActions clipIds={[...selected]} onError={setDerivedProblem} />
+      <ClipStretchControls key={clip.id} clip={clip} />
       {derivedProblem && <p role="alert" className="muted" data-testid="derive-problem">{derivedProblem}</p>}
       <p className="muted">Length {secs(clip.length)} s · source offset {secs(clip.sourceStart)} s. Drag the clip edges in the arrangement to trim.</p>
     </div>

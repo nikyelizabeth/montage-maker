@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp2+cp3, this commit); cp1 = 3322c7a7
-Done: cp1 licence step + DSP (stretchDsp.ts, timeStretch 9/9); cp2 clip model src/shared/music/clipStretch.ts (ClipStretch, stretchKey cache via source.stretchKey, baseOf inverse map, planStretch/stretchCommand) + model.ts setClipStretch + clip.stretch validation; cp3 main: deriveAudio `transform` (in-memory, reverse uses it too), src/main/stretchAudio.ts (float WAV parse/write, stepwise stretchTransform); clipStretch 6/6 (render via job: exact length, pitch, source hash unchanged, new params differ, encrypted only)
-Next action: cp4 IPC `audio:derive:stretch` in src/main/audioPlaybackIpc.ts (like audio:derive:clips: readMusic, planStretch, cached/reset return without render, deriveFromPlan with stretchTransform, wavSizeProblem on outputLength) + preload + renderer ClipStretchControls in MusicInspector (ratio, semitones, quality with CPU cost, Apply/Reset; one musicCommand), help page docs/help/music/time-stretch.md, in-app check 2x render; cp5 full tests/build/report/follow-up 3580b.
+Last commit: (cp4 + report, this commit); cp1 = 3322c7a7, cp2+cp3 = 890e0b2c
+Done: cp1 licence + DSP; cp2 clip model; cp3 main render path; cp4 IPC audio:derive:stretch + preload + ClipStretchControls/store/clipStretch + help docs/help/music/time-stretch.md + in-app check daw-e9-stretch.mjs pass; full suite exit 0, build ok; report planning/reports/DAW-E9.md; follow-ups 35801-UIREVIEW-DAW-E9, 3580b-DAW-E9b queued
+Next action: none (task done); next work is 35801 then 3580b.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 3322c7a7, 890e0b2c, cp4 commit (see CODEX-LOG)
 Model: opus
 Agents: claude-opus
 Id: DAW-E9
