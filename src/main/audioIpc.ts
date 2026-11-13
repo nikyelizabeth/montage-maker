@@ -18,6 +18,7 @@ import { DeviceController } from './audioDevices'
 import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
+import { MonitorClient } from './audio/monitorClient'
 import { TunerTap } from './audioTuner'
 import { audioServiceStatus, devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
@@ -220,8 +221,10 @@ function recording(): { r: RecordingSession } | { error: string } {
   if ('error' in k) return k
   if (k.svc !== recFor || !rec) {
     recFor = k.svc
+    const mon = new MonitorClient(k.svc)
     rec = new RecordingSession(k.svc, {
       available: enabled,
+      onSetup: (tracks, setup) => mon.syncRecording(tracks, setup),
       capture: {
         store: recordingStore(),
         mediaDir: path.join(app.getPath('userData'), 'recordings', 'media'),
