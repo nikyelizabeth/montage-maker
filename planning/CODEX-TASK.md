@@ -1,31 +1,41 @@
-﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: cd26868b SEC-hardening-c cp4 (final commit follows: tests fix, report, follow-up)
-Done: cp1-cp4; cp5 DEFERRED (DEFERRED-FEATURES.md); cp6 untested -> follow-up queue/3600s2d
-Next action: none for this task (Status done); follow-up 3600s2d runs the packaged check
+﻿## STATE (updated 2026-11-13 by claude-opus)
+Last commit: 88eb4e77 UI-builtin-fx-editors-dynamics-time cp1-cp3 (Claude)
+Done: cp1, cp2, cp3; report + follow-up queue/3499uib (cp4)
+Next action: none in this task; cp4 runs as 3499uib after MX5c + UI-builtin-fx-editors-cp3
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (test/j2kProbe.scratch.test.ts is not this task's)
 
 # Task
+
 Status: done
 Model: opus
-Id: SEC-hardening-electron-ffmpeg-capture-dumps-c
+Agents: claude-opus
+Id: UI-builtin-fx-editors-dynamics-time
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: SEC-hardening-electron-ffmpeg-capture-dumps-b (cp1 sandboxed preload + cp2 CSP/navigation/permissions done)
-Owns: src/main window creation + webPreferences, src/main FFmpeg spawn path (process launch options only), src/main crashSetup.ts, Windows recent-list / jump-list helpers, settings key for capture protection, tests, docs/SECURITY.md, package.json scripts (update report only), planning/reports
-Must-not-touch: encryption formats, key handling (3600s1/3600s3* own those), public release/signing (owner)
+Size: medium
+Depends: UI-builtin-fx-editors, NATIVE-builtin-fx-dynamics-truepeak-sidechain, NATIVE-builtin-fx-delay-reverb-chorus, NATIVE-builtin-fx-saturation-utility
+Owns: src/renderer/src/components/music/fx/ (dynamics, time, modulation, saturation, utility editors), src/renderer/src/components/music/insertStrip.css, src/shared/music/dynamicsCurve.ts (new pure helper), src/main/ (status read of grDb only, reuse the MX5a path if landed), test/, docs/help/ (music effects page + images), test/fixtures/ui-feature-inventory.json (regenerated)
+Must-not-touch: native/, src/shared/audioInserts.ts parameter tables, Mixer strip layout, the 3589h generic/EQ editors except shared fixes
+Tests: typecheck; editor render tests + dynamicsCurve test; harness check; full npm test + build before the last commit (CSS change: full npm test is mandatory)
 
-# Manager decisions (already made)
-- RunAsNode fuse OFF; helpers run as `exe --mm-helper=...`. All app windows are sandbox:true; permissions deny by default (src/main/appPermissions.ts). Keep both enforced by test/secHardening.test.ts.
-- Screen-capture protection default ON for lock screen + Security settings; protected preview option. Use BrowserWindow.setContentProtection (WDA_EXCLUDEFROMCAPTURE on Windows 10 2004+). Test hooks must not break screenshots: harness runs with the option forced off via an env var.
-- Crash dumps stay local, never uploaded.
+## Goal
+Part 2 of the built-in effect editors (same Platform fit as 3589h): visual editors for compressor/gate/limiter, delay/reverb/modulation, saturation and utility.
 
-# Checkpoints
-1. Update hygiene: add `npm run sec:updates` (package.json script, no auto-upgrade) printing current vs latest Electron + the bundled FFmpeg pin + `npm audit --omit=dev` summary. Done when it runs and a test covers the pure formatting/parsing.
-2. Screen-capture protection option: setting (default ON for lock/login window + Security settings, optional for protected preview), applied via setContentProtection on the right windows, toggle in Settings > Security. Done when a unit test covers the decision function and a harness check shows the option persists.
-3. Crash dumps: minidumps only, local, uploadToServer false, skipped/scrubbed while a protected area is unlocked; document location + deletion in docs/SECURITY.md. Done when a test covers the crashSetup options and the unlocked-protected rule.
-4. Windows traces: no Recent Items/jump-list entries for protected files, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED on Library + protected staging (attrib +I or equivalent), thumbcache limits documented. Done when a test covers the helper and SECURITY.md lists residual traces.
-5. FFmpeg children with reduced privileges (restricted token + job object, no network): design note first (senior-engineer once), measure export/convert still work. If it needs a native helper, record as DEFERRED with reason.
-6. Packaged check after the next `dist`: `npx @electron/fuses read`, Browser session cookie encryption, guest wipe and llama watchdog via --mm-helper; record in the report.
-Proof: tests per item, docs/SECURITY.md checklist updated, report planning/reports/SEC-hardening-electron-ffmpeg-capture-dumps-c.md.
+## Platform fit
+Same as planning/queue/3589h-UI-builtin-fx-editors.md (reuse InsertStrip, design-system controls, commands registry, no new window type). New shared pattern?: no.
+
+## Checkpoints
+1. Dynamics: transfer curve from `dynamicsCurve.ts` (threshold/ratio/knee; test against native static-curve values Â±0.1 dB), live gain-reduction meter from `grDb` (no meter when the engine is not running: honest empty state), key source + key filter, gate look-ahead, limiter mode sample/true-peak with ceiling in dBTP.
+2. Time/modulation: delay sync toggle + note-value picker (1/1â€¦1/32, dotted, triplet) showing the resulting ms at the current tempo; reverb pre-delay/decay with a simple decay envelope drawing; chorus/flanger mode, rate (Hz or synced), depth.
+3. Saturation/utility: mode segmented control, drive, oversampling; utility width/polarity L/R/mono/swap toggles with the same labels as the strip (MX5b) where they exist.
+4. Harness shots (compressor, limiter, delay, reverb, utility) in all 7 themes at 1366x768 and 1440x900, keyboard walk. Help page extended with real shots and a truthful tutorial step "Glue a drum bus and limit the master". DAW-FEATURE-MATRIX row E "Built-in effects" updated to what is now usable. Report with self-check table (no board: MixerV2.png styling). The review 3589i1 is already queued. Status: done.
+
+## Rules
+Help text stays out of the way. Honest UI. All-themes gate.
+
+## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
+- Split from 3589h to keep each UI task within 1â€“3 hours and each review small.
+
+## Manager 03:58
+BUILTIN-FX-FORMAT.md is now Approved: yes (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, read the manager notes). Dependencies run in this order: 3499uc EQ -> ud dynamics -> ue delay/reverb/chorus -> uf saturation/utility -> ug automation+presets -> uh editors -> uh1 review -> ui editors 2 -> ui1 review -> uj QA. Proceed.

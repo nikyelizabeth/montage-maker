@@ -1,10 +1,9 @@
-# CODEX-REPORT: SEC-hardening-electron-ffmpeg-capture-dumps-c
-Agent: Claude
-Result: partial (full report: planning/reports/SEC-hardening-electron-ffmpeg-capture-dumps-c.md)
+# CODEX-REPORT: UI-builtin-fx-editors-dynamics-time
+Agent: claude-opus
+Result: partial (full report: planning/reports/UI-builtin-fx-editors-dynamics-time.md)
 
-Journey status: no stage changed; lock/unlock, Library and export paths untouched except `attrib +I` on the Library folder and protected staging.
+Journey status: no stage changed; the insert strip that hosts the editors is still not mounted (MX5c queued).
 
-- cp1 `npm run sec:updates`, cp2 screen-capture protection (lock screen + Security settings default on; optional while a protected area is unlocked), cp3 crash-dump scrub after a crashed protected-unlocked run, cp4 Windows traces (not content indexed, recents cleared): done and tested.
-- cp5 (FFmpeg restricted token / job object) DEFERRED: needs a native launcher, manager gate; row in planning/roadmap/DEFERRED-FEATURES.md.
-- cp6 packaged check: untested (needs dist); follow-up queue/3600s2d.
-- Checks: typecheck clean; npm test `tests 4642 pass 4636 fail 0 skipped 6`; build ok; lint:boundaries ratchet ok.
+- cp1 dynamics transfer curve (shared/music/dynamicsCurve.ts = Dsp.h gain computer, native fixture within 0.1 dB) + GR meter with honest empty state (no grDb path to the renderer), cp2 synced delay/chorus/flanger readout + reverb decay envelope, cp3 segmented controls / switches for modes and toggles: done (88eb4e77).
+- cp4 (shots in 7 themes, help + tutorial, DAW matrix row E): follow-up planning/queue/3499uib-UI-builtin-fx-editors-dynamics-time-cp4.md (Depends MX5c, UI-builtin-fx-editors-cp3).
+- Checks: typecheck clean; editor tests 18/18; npm test `tests 4650 pass 4644 fail 0 skipped 6`; build ok; MAP regenerated.
