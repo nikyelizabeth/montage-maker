@@ -1,9 +1,7 @@
-# CODEX-REPORT: SEC-protected-stream-server
-Agent: Claude
+# CODEX-REPORT: FEATURE-builtin-fx-automation-presets
+Agent: claude-opus
 Result: done
 
-Full report: planning/reports/SEC-protected-stream-server.md. Commit 735b5b6f.
-
-Journey status: no journey stage changed; protected-media reads for export, preview prep, probing and analysis now stream with no plaintext copy.
-Tests: test/protectedStreams.test.ts 5 pass / 0 fail; typecheck clean; full suite rerun with dot reporter showed no failure marker (the first run exited 1 and its output was cut off, unexplained).
-Manager: delete planning/_full-test.txt (scratch).
+Journey status: no stage changed (engine + model + preset store; UI in 3499uh).
+Full report: planning/reports/FEATURE-builtin-fx-automation-presets.md. Commits 6495490a (cp1), 3458df91 (cp2), cp3 commit (see log).
+Follow-up: planning/queue/3499ugb-FEATURE-builtin-fx-presets-ipc.md.

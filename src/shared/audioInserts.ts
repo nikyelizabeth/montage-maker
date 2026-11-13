@@ -529,3 +529,112 @@ export function normToParam(s: ParamSpec, n: number): number {
 export function applyPreset(id: string, preset: InsertPreset): MusicInsert {
   return { id, type: preset.type, bypass: false, mix: preset.mix, params: canonicalParams(preset.type, preset.params) }
 }
+
+// ---- user presets (3589g) --------------------------------------------------------------------------------------------------
+// The user's own presets live in one per-profile store (src/main/insertPresets.ts writes it, sealed while the profile is
+// protected). A single preset travels as a `montage-insert-preset` file (G4 format note (e)). Both are untrusted input:
+// size-capped, schema- and range-checked with the insert rules, never clamped and never partially applied.
+
+/** Most bytes of one `montage-insert-preset` file. */
+export const MAX_PRESET_FILE_BYTES = 64 * 1024
+export const USER_PRESET_CAPS = { presets: 1000, name: 80 } as const
+/** Newest preset file version this build reads (1: 1.6.10 types and parameters only; 2: uses newer ones). */
+export const PRESET_FILE_VERSION = 2
+export const PRESET_NEWER_MESSAGE = 'This preset was made with a newer version of Montage Mirage and cannot be used here.'
+
+/** A user preset: an id unique in the store (never `factory.*`), a display name, and the insert settings. */
+export interface UserInsertPreset { id: string; name: string; type: InsertType; mix: number; params: number[] }
+export interface InsertPresetStore { format: 'montage-insert-presets'; version: 1; presets: UserInsertPreset[] }
+export const emptyInsertPresetStore = (): InsertPresetStore => ({ format: 'montage-insert-presets', version: 1, presets: [] })
+
+const presetName = (n: unknown): string | null => {
+  if (typeof n !== 'string') return null
+  const t = n.trim()
+  // eslint-disable-next-line no-control-regex
+  return t.length >= 1 && t.length <= USER_PRESET_CAPS.name && !/[\u0000-\u001f\u007f]/.test(t) ? t : null
+}
+
+/** Why a preset body (type, mix, params) is not usable here, or null. Types or parameters from a newer build are refused. */
+function presetBodyProblem(x: Record<string, unknown>): string | null {
+  if (!isKnownInsertType(x.type)) return PRESET_NEWER_MESSAGE
+  if (Array.isArray(x.params) && x.params.length > INSERT_PARAMS[x.type].length) return PRESET_NEWER_MESSAGE
+  return insertProblem({ id: 'preset', type: x.type, bypass: false, mix: x.mix, params: x.params })
+}
+
+/** A valid store (fresh copy) or null. Ids are unique and never factory ids; names valid; every body passes the insert rules. */
+export function parseInsertPresetStore(raw: unknown): InsertPresetStore | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const o = raw as Record<string, unknown>
+  if (o.format !== 'montage-insert-presets' || o.version !== 1 || !Array.isArray(o.presets) || o.presets.length > USER_PRESET_CAPS.presets) return null
+  const seen = new Set<string>()
+  const out: UserInsertPreset[] = []
+  for (const p of o.presets as unknown[]) {
+    if (typeof p !== 'object' || p === null || Array.isArray(p)) return null
+    const r = p as Record<string, unknown>
+    const name = presetName(r.name)
+    if (!isId(r.id) || r.id.startsWith('factory.') || seen.has(r.id) || name === null || name !== r.name || presetBodyProblem(r)) return null
+    seen.add(r.id)
+    out.push({ id: r.id, name, type: r.type as InsertType, mix: r.mix as number, params: (r.params as number[]).slice() })
+  }
+  return { format: 'montage-insert-presets', version: 1, presets: out }
+}
+
+export type PresetStoreResult = { ok: true; store: InsertPresetStore } | { ok: false; reason: string }
+
+/** Saves the settings of `ins` as a new user preset `id` named `name` (the insert's canonical parameters). */
+export function addUserPreset(store: InsertPresetStore, id: string, name: string, ins: Pick<MusicInsert, 'type' | 'mix' | 'params'>): PresetStoreResult {
+  const n = presetName(name)
+  if (n === null) return { ok: false, reason: `A preset name has 1 to ${USER_PRESET_CAPS.name} characters.` }
+  if (!isId(id) || id.startsWith('factory.') || store.presets.some((p) => p.id === id)) return { ok: false, reason: 'That preset id cannot be used.' }
+  if (store.presets.length >= USER_PRESET_CAPS.presets) return { ok: false, reason: `At most ${USER_PRESET_CAPS.presets} presets can be saved.` }
+  const body = { type: ins.type, mix: ins.mix, params: isKnownInsertType(ins.type) ? canonicalParams(ins.type, ins.params) : ins.params }
+  const p = presetBodyProblem(body)
+  if (p) return { ok: false, reason: p }
+  return { ok: true, store: { ...store, presets: [...store.presets, { id, name: n, type: body.type, mix: body.mix, params: body.params.slice() }] } }
+}
+
+/** Renames a user preset. Factory presets are read-only (they are not in the store). */
+export function renameUserPreset(store: InsertPresetStore, id: string, name: string): PresetStoreResult {
+  const n = presetName(name)
+  if (n === null) return { ok: false, reason: `A preset name has 1 to ${USER_PRESET_CAPS.name} characters.` }
+  if (!store.presets.some((p) => p.id === id)) return { ok: false, reason: id.startsWith('factory.') ? 'Factory presets cannot be changed.' : 'That preset is not there.' }
+  return { ok: true, store: { ...store, presets: store.presets.map((p) => (p.id === id ? { ...p, name: n } : p)) } }
+}
+
+export function deleteUserPreset(store: InsertPresetStore, id: string): PresetStoreResult {
+  if (!store.presets.some((p) => p.id === id)) return { ok: false, reason: id.startsWith('factory.') ? 'Factory presets cannot be deleted.' : 'That preset is not there.' }
+  return { ok: true, store: { ...store, presets: store.presets.filter((p) => p.id !== id) } }
+}
+
+/** The `montage-insert-preset` file text for one preset (version 1 when a 1.6.10 build can read it, else 2). */
+export function presetFileText(p: { name: string; type: InsertType; mix: number; params: readonly number[] }): string {
+  const params = canonicalParams(p.type, p.params)
+  return JSON.stringify({ format: 'montage-insert-preset', version: presetFileVersion({ type: p.type, params }), name: p.name, type: p.type, mix: p.mix, params }, null, 2)
+}
+
+export type PresetFileResult = { ok: true; preset: InsertPreset } | { ok: false; reason: string }
+
+/**
+ * Reads one `montage-insert-preset` file (`bytes` = its size on disk, checked before parsing). Refused with a message, never
+ * clamped or partially applied: too large, not JSON, wrong format, a newer version / type / parameter count, values out of range.
+ */
+export function parsePresetFile(text: string, bytes = new TextEncoder().encode(text).length): PresetFileResult {
+  const bad = (reason: string): PresetFileResult => ({ ok: false, reason })
+  if (bytes > MAX_PRESET_FILE_BYTES) return bad('This preset file is too large (at most 64 KB).')
+  let raw: unknown
+  try {
+    raw = JSON.parse(text.replace(/^﻿/, ''))
+  } catch {
+    return bad('This file is not a Montage Mirage effect preset.')
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return bad('This file is not a Montage Mirage effect preset.')
+  const o = raw as Record<string, unknown>
+  if (o.format !== 'montage-insert-preset') return bad('This file is not a Montage Mirage effect preset.')
+  if (!Number.isInteger(o.version) || (o.version as number) < 1) return bad('This preset file is damaged (bad version).')
+  if ((o.version as number) > PRESET_FILE_VERSION) return bad(PRESET_NEWER_MESSAGE)
+  const p = presetBodyProblem(o)
+  if (p) return bad(p === PRESET_NEWER_MESSAGE ? p : `This preset cannot be used: ${p}.`)
+  const name = o.name === undefined ? 'Imported preset' : presetName(o.name)
+  if (name === null) return bad(`This preset cannot be used: the name must have 1 to ${USER_PRESET_CAPS.name} characters.`)
+  return { ok: true, preset: { name, type: o.type as InsertType, mix: o.mix as number, params: canonicalParams(o.type as InsertType, o.params as number[]) } }
+}

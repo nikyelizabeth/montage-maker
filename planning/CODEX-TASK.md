@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-13T10:30 by claude-opus)
-Last commit: 6495490a cp1; cp2 commit follows (see git log)
-Done: cp1 (insertParam/insertMix lanes by insert id + key, lane 0..1 mapped via paramToNorm/normToParam, orphans kept, snapshot/wire kinds); cp2 (native InsertMix/InsertParam lanes, 64-sample content grid, Dsp.h ChainAuto hook, mm-rt-test ALL PASSED)
-Next action: cp3 user presets: src/main user preset store per effect type in the profile data folder (protected profiles through the profile store), montage-insert-preset import/export with validation (<= 64 KB, insertProblem rules, refuse newer version), tests
-Failing: none
+Last commit: 3458df91 cp2; cp3 + report commit follows (see git log)
+Done: cp1, cp2, cp3, cp4 (report)
+Next action: none; task done. Follow-up queued: planning/queue/3499ugb-FEATURE-builtin-fx-presets-ipc.md
+Failing: none (full npm test 4567 tests, 0 fail; mm-rt-test ALL PASSED)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FEATURE-builtin-fx-automation-presets
