@@ -62,6 +62,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.13 work-ahead: show and edit notes from several MIDI clips/tracks in one piano roll with per-track colours, switching the active track, and one shared undo step per edit. Off until enabled here.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.snapToTransients',
+    name: 'Snap to transients',
+    description:
+      '1.6.13 work-ahead: arrangement snap menu gains Transients — edit, split and selection snap to detected onsets from analysis or waveform peaks (shared cache). Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 

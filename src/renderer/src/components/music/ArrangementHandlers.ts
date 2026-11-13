@@ -1,10 +1,94 @@
 import type { MusicSection, MusicClip } from '../../../../shared/music/model'
 import type { DragMode, ClipGeom } from '../../../../shared/music/arrangementView'
 import { selectClip } from '../../../../shared/music/arrangementView'
+import {
+  clipTransientTimelineSamples,
+  detectTransientsFromAnalysis,
+  detectTransientsFromPeaks,
+  getSourceTransients,
+  setActiveSnapTransients,
+  storeSourceTransients,
+  SNAP_TO_TRANSIENTS_LABS_ID,
+  transientCacheKey
+} from '../../../../shared/music/transients'
+import type { AnalysisData } from '../../../../shared/music/analysis'
+import { readMusic } from '../../../../shared/music/model'
 import { clipEditKeyAction, musicCommand, runClipEdit } from '../../store/musicEdits'
 import { setSelectedClips } from '../../store/musicSelection'
 import { patchCombinedAxis } from '../../store/combinedAxis'
+import { getState } from '../../store/project'
+import { musicSampleRate } from '../../store/clipStretch'
 import { zoomHeights } from '../../../../shared/music/trackHeights'
+import { labsFlagEnabled } from '../LabsSettingsSection'
+
+/**
+ * Detect + cache source transients from already-decoded waveform peaks (no IPC here).
+ * Call from ClipWave / ArrangementLanes when peaks load so snap can use them.
+ */
+export function arrangementRememberSourcePeaks(
+  mediaId: string,
+  peaks: { blockFrames: number; data: Int16Array },
+  clipsUsingMedia: readonly MusicClip[]
+): void {
+  if (!labsFlagEnabled(SNAP_TO_TRANSIENTS_LABS_ID)) return
+  const key = transientCacheKey(mediaId, peaks.blockFrames)
+  const alias = transientCacheKey(mediaId, 0)
+  let detected = getSourceTransients(key)
+  if (!detected) {
+    detected = detectTransientsFromPeaks(peaks.data, peaks.blockFrames)
+    storeSourceTransients(key, detected)
+    storeSourceTransients(alias, detected)
+  }
+  const timeline = clipsUsingMedia.flatMap((c) => clipTransientTimelineSamples(c, detected!))
+  if (timeline.length) setActiveSnapTransients(timeline)
+}
+
+/**
+ * Refresh the active snap-to-transients list from selected audio clips.
+ * Prefers analysis onsets when provided; otherwise uses the shared peak/analysis cache
+ * (filled by arrangementRememberSourcePeaks or tests). No window.api — keep views IPC-free.
+ * No-op when Labs `labs.snapToTransients` is off.
+ */
+export function arrangementPrimeSnapTransients(
+  section: MusicSection,
+  clipIds: readonly string[],
+  _sampleRate: number,
+  analysisByMediaId?: ReadonlyMap<string, Pick<AnalysisData, 'onsets'>>
+): void {
+  if (!labsFlagEnabled(SNAP_TO_TRANSIENTS_LABS_ID)) {
+    setActiveSnapTransients([])
+    return
+  }
+  const clips: MusicClip[] = []
+  for (const t of section.tracks) {
+    for (const c of t.clips ?? []) {
+      if (clipIds.includes(c.id)) clips.push(c)
+    }
+  }
+  if (!clips.length) {
+    setActiveSnapTransients([])
+    return
+  }
+
+  const timeline: number[] = []
+  for (const c of clips) {
+    if (c.media.kind !== 'music') continue
+    const analysis = analysisByMediaId?.get(c.media.id)
+    if (analysis) {
+      const key = transientCacheKey(`analysis:${c.media.id}`, 0)
+      let src = getSourceTransients(key)
+      if (!src) {
+        src = detectTransientsFromAnalysis(analysis)
+        storeSourceTransients(key, src)
+      }
+      timeline.push(...clipTransientTimelineSamples(c, src))
+      continue
+    }
+    const cached = getSourceTransients(transientCacheKey(c.media.id, 0))
+    if (cached) timeline.push(...clipTransientTimelineSamples(c, cached))
+  }
+  setActiveSnapTransients(timeline)
+}
 
 export function arrangementClipUp(
   d: { id: string; mode: DragMode; trackIndex: number; origin: ClipGeom; moved: boolean } | null,
@@ -82,5 +166,11 @@ export function arrangementClipDownSelect(
   selected: readonly string[],
   setSelected: typeof setSelectedClips
 ): void {
+  const next =
+    selected.includes(c.id) && !e.ctrlKey && !e.shiftKey
+      ? selected
+      : selectClip(selected, c.id, e.ctrlKey || e.shiftKey || e.metaKey)
   setSelected((s) => (s.includes(c.id) && !e.ctrlKey && !e.shiftKey ? s : selectClip(s, c.id, e.ctrlKey || e.shiftKey || e.metaKey)))
+  const music = readMusic(getState().project.music)
+  if (music.status === 'ok') arrangementPrimeSnapTransients(music.section, next, musicSampleRate())
 }
