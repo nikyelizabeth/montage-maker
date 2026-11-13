@@ -10702,6 +10702,28 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-audio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; }
 .mu-audio-grid label, .mu-audio-test label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); }
 .mu-audio-grid select { color: var(--text); }
+/* Timecode sync (FIX-ST6c-review): two shared Cards ("Follow", "Send LTC") on an aligned 4-column grid (the last column
+   a little wider so "Jump (music and video)" fits beside its (i); leader card 3 equal columns),
+   fields fill their column, each InfoTip sits right next to its field, status chip + Test loopback in one footer row. */
+.mu-sync { display: flex; flex-direction: column; gap: var(--space-4); }
+.mu-audio .mu-sync > h3 { margin-bottom: var(--space-2); }
+.mu-sync-card > [role='group'] { display: flex; flex-direction: column; gap: var(--space-4); }
+.mu-sync-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--hit-target-min); }
+.mu-sync-eyebrow { font-size: var(--font-xs); font-weight: 700; text-transform: uppercase; color: var(--accent-2); }
+.mu-sync-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.25fr); gap: var(--space-4) var(--space-5); align-items: end; }
+.mu-sync-grid.is-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mu-sync-grid .ui-label { color: var(--muted); }
+.mu-sync-grid .ui-textfield { min-width: 0; }
+.mu-sync-grid .ui-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.mu-sync-grid select { color: var(--text); }
+.mu-sync-field { display: flex; gap: var(--space-2); align-items: flex-end; min-width: 0; }
+.mu-sync-field > .ui-textfield { flex: 1; min-width: 0; }
+.mu-sync-field > .info-tip { flex: none; margin-bottom: var(--space-3); }
+.mu-sync-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.mu-sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; font-variant-numeric: tabular-nums; }
+.mu-sync-status .ui-badge { display: inline-flex; align-items: center; gap: var(--space-2); }
+.mu-sync-status .ui-badge::before { content: ''; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: currentColor; }
+.mu-sync-foot > .ui-btn { flex: none; margin-left: auto; }
 .mu-audio-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0; align-items: center; }
 .mu-audio-facts dt { color: var(--muted); }
 .mu-audio-facts dd { margin: 0; font-variant-numeric: tabular-nums; }

@@ -27,6 +27,10 @@ const results = []
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass }); console.log(pass ? 'PASS' : 'FAIL', name, JSON.stringify(detail ?? '').slice(0, 600)) }
 const look = (app, t) =>
   app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : `delete r.dataset.contrast`}; await new Promise((x) => setTimeout(x, 400)); return true`)
+// Scroll only the Settings pane (not the dialog) so the section top sits under the pane top and the dialog title stays.
+const TO_SECTION = `const sec = document.querySelector('[data-testid="timecode-sync"]'); let p = sec?.parentElement;
+  while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+  if (p) p.scrollTop += sec.getBoundingClientRect().top - p.getBoundingClientRect().top - 8; await new Promise((r) => setTimeout(r, 250));`
 async function poll(app, body, timeout = 15000) { for (const end = Date.now() + timeout; Date.now() < end;) { const r = await app.ev(body).catch(() => null); if (r) return r; await wait(250) } return null }
 
 const OFFSET_25 = 90000 // 01:00:00:00 at 25 fps
@@ -64,6 +68,12 @@ try {
     console.log('AFTER PLAY', JSON.stringify(await app.ev(`return await window.api.audio.timecodeSync.status()`)))
     const locked = await poll(app, `const s = await window.api.audio.timecodeSync.status(); return s?.state === 'locked' && s.timecode ? s : null`, 15000)
     check('reader decodes the leader in loopback and the chase locks', !!locked, locked ?? await app.ev(`return await window.api.audio.timecodeSync.status()`))
+    // FIX-ST6c-review: shot the live "Locked" chip in the section footer while the loopback runs.
+    await app.ev(`window.dispatchEvent(new CustomEvent('mm:timecode-sync-changed')); return true`)
+    const chip = await poll(app, `const p = document.querySelector('[data-testid="sync-status"]'); return p?.dataset.state === 'locked' ? { state: p.dataset.state, text: p.textContent } : null`, 5000)
+    check('footer status chip shows Locked with the timecode', chip && /Locked/.test(chip.text) && /01:00:0\d:\d\d/.test(chip.text), chip)
+    await app.ev(`document.querySelector('[data-testid="sync-loopback"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); return true`)
+    await app.shot(path.join(shotsDir, `st6c-sync-locked-mirage-${size}.png`))
     check('decoded timecode is at the start offset (01:00:0x:xx)', /^01:00:0\d:\d\d$/.test(locked?.timecode ?? ''), locked?.timecode)
     await wait(1500)
     const agree = await app.ev(`
@@ -108,13 +118,47 @@ try {
       resolveText: [...(document.querySelector('[data-testid="sync-resolve"]')?.options ?? [])].map((o) => o.textContent) }`)
   check('section shows source, input channel, start offset, resolve, leader channel, main-mix warning, Test loopback', fields && Object.entries(fields).every(([k, v]) => k === 'resolveText' || v === true), fields)
   check('varispeed labelled "video player only"', (fields?.resolveText ?? []).some((t) => /Varispeed \(video player only\)/.test(t)), fields?.resolveText)
+  // FIX-ST6c-review layout: two Cards (Follow / Send LTC), the Send switch in the leader card header, every (i) next to
+  // its field (gap <= 16 px), number fields as wide as the selects in their grid, loopback button in the footer row.
+  const layout = await app.ev(`const q = (s) => document.querySelector(s); const R = (e) => e.getBoundingClientRect();
+    const sec = q('[data-testid="timecode-sync"]'); const cards = [...sec.querySelectorAll(':scope > .ui-card')];
+    const follow = q('[data-testid="sync-follow"]'); const leader = q('[data-testid="sync-leader"]'); const sw = q('[data-testid="sync-leader-on"]');
+    const tips = [...sec.querySelectorAll('.mu-sync-field')].map((f) => { const i = f.querySelector('.info-tip'); const c = f.querySelector('.ui-input'); return Math.round(R(i).left - R(c).right) });
+    const free = R(q('[data-testid="sync-freewheel"]')).width; const rate = R(q('[data-testid="sync-rate"]')).width;
+    const foot = q('.mu-sync-foot'); const btn = R(q('[data-testid="sync-loopback"]')); const st = R(q('[data-testid="sync-status"]'));
+    return { cards: cards.length, followInCard: !!follow?.closest('.ui-card'), leaderInCard: !!leader?.closest('.ui-card') && follow?.closest('.ui-card') !== leader?.closest('.ui-card'),
+      switchInHead: !!sw?.closest('.mu-sync-head') && sw.getAttribute('role') === 'switch', tips, free: Math.round(free), rate: Math.round(rate),
+      footer: !!foot && Math.abs((btn.top + btn.bottom) / 2 - (st.top + st.bottom) / 2) < 12 && btn.left > st.left }`)
+  check('layout: two cards, switch in leader header, (i) next to field, number fields fill column, footer row', layout && layout.cards === 2 && layout.followInCard && layout.leaderInCard && layout.switchInHead
+    && layout.tips.length === 2 && layout.tips.every((d) => d >= 0 && d <= 16) && Math.abs(layout.free - layout.rate) <= 2 && layout.footer, layout)
+  // Keyboard focus on a field inside the section (mirage + hc).
+  for (const t of THEMES.filter((x) => x.id === 'mirage' || x.id === 'hc')) {
+    await look(app, t)
+    // The shot turns on DevTools focus emulation (a background test window has no OS focus), so focus, shoot, then read the ring.
+    await app.ev(`const e = document.querySelector('[data-testid="sync-freewheel"]'); e.scrollIntoView({ block: 'center' }); e.focus(); await new Promise((r) => setTimeout(r, 250)); return true`)
+    await app.shot(path.join(shotsDir, `st6c-sync-focus-${t.id}-${size}.png`))
+    const f = await app.ev(`const e = document.querySelector('[data-testid="sync-freewheel"]'); const cs = getComputedStyle(e);
+      return { focused: document.activeElement === e, visible: e.matches(':focus-visible'), outline: cs.outlineStyle + ' ' + cs.outlineWidth, shadow: cs.boxShadow }`)
+    check(`${t.id}: keyboard focus ring on a sync field`, f?.focused && f.visible && (f.outline.split(' ')[0] !== 'none' || (f.shadow && f.shadow !== 'none')), f)
+    await app.ev(`document.activeElement?.blur(); return true`)
+  }
   for (const t of THEMES) {
     await look(app, t)
-    await app.ev(`document.querySelector('[data-testid="timecode-sync"]')?.scrollIntoView({ block: 'start' }); await new Promise((r) => setTimeout(r, 250)); return true`)
+    await app.ev(`${TO_SECTION} return true`)
     await app.shot(path.join(shotsDir, `st6c-sync-${t.id}-${size}.png`))
     const v = await app.ev(`const e = document.querySelector('[data-testid="sync-source"]'); const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
       return { inView: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1, vis: cs.visibility, color: cs.color, bg: cs.backgroundColor, skin: document.documentElement.dataset.skin }`)
     check(`${t.id}: section visible`, v?.inView && v.vis === 'visible' && v.skin === t.skin && v.color !== v.bg, v)
+  }
+  // Follow = Off (chase options hidden, Send LTC card still there) and Follow = MTC (MIDI input select), mirage.
+  await look(app, THEMES[0])
+  for (const [id, cfg, expect] of [['off', { ...base, source: 'off' }, 'sync-source'], ['mtc', { ...base, source: 'mtc' }, 'sync-mtc-input']]) {
+    await app.ev(`await window.api.audio.timecodeSync.set(${JSON.stringify(cfg)}); window.dispatchEvent(new CustomEvent('mm:timecode-sync-changed')); return true`)
+    await wait(800)
+    const st = await app.ev(`const q = (t) => !!document.querySelector('[data-testid="' + t + '"]'); ${TO_SECTION}
+      return { want: q(${JSON.stringify(expect)}), options: q('sync-follow-options'), ltcIn: q('sync-ltc-input'), leader: q('sync-leader-on') }`)
+    check(`Follow=${id}: ${id === 'off' ? 'chase options hidden' : 'MTC input shown, chase options shown'}, Send LTC card present`, st?.want && st.leader && !st.ltcIn && (id === 'off' ? !st.options : st.options), st)
+    await app.shot(path.join(shotsDir, `st6c-sync-follow-${id}-mirage-${size}.png`))
   }
   await app.ev(`return await window.api.audio.timecodeSync.set(${JSON.stringify(base)})`)
 } catch (e) { check('no exception', false, String(e?.stack ?? e)) }

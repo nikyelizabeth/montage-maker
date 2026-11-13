@@ -714,7 +714,8 @@ export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }):
         </div>
         <TimecodeSyncSetup input={list?.inputs.find((d) => d.id === inputId)} output={list?.outputs.find((d) => d.id === outputId)} />
         <h3>Not built yet</h3>
-        <ul className="mu-audio-planned">{PLANNED_FEATURES.map((f) => <li key={f}>{f}: planned</li>)}</ul>
+        {/* FIX-ST6c-review: "Clock-source selection" read like Timecode sync above it; name it as the word-clock item it is. */}
+        <ul className="mu-audio-planned">{PLANNED_FEATURES.map((f) => <li key={f}>{f === 'Clock-source selection' ? 'Audio clock source (word clock)' : f}: planned</li>)}</ul>
 
         <h3>Platform support</h3>
         <table className="mu-audio-table">

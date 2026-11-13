@@ -1,11 +1,12 @@
 /**
  * ST6c cp4: Settings › Audio & MIDI › Timecode sync. ONE Sync section (LTC + MTC follow, LTC leader); MIDI clock follow
- * from ST6a joins here when it ships. Shared controls only (Select, Checkbox, TextField, TimecodeField, Notice, Button,
- * InfoTip). The music transport resolves by jumping (the native engine has no varispeed): "Varispeed" is labelled as
+ * from ST6a joins the "Follow" card when it ships. Two shared Cards (FIX-ST6c-review): "Follow" (reader + chase) and
+ * "Send LTC" (leader, Switch in the card header); status chip + Test loopback in the footer row. Shared controls only
+ * (Card, Select, Switch, TextField, TimecodeField, Badge, Notice, Button, InfoTip). The music transport resolves by jumping (the native engine has no varispeed): "Varispeed" is labelled as
  * video player only. The MTC leader output is not offered until its native send path exists.
  */
-import { useCallback, useEffect, useState } from 'react'
-import { Button, Checkbox, Notice, Select, TextField, TimecodeField } from '../../ui'
+import { useCallback, useEffect, useId, useState } from 'react'
+import { Badge, Button, Card, Notice, Select, Switch, TextField, TimecodeField, type Tone } from '../../ui'
 import { InfoTip } from '../InfoTip'
 import { LTC_RATES, type LtcRateId } from '../../../../shared/ltcProtocol'
 import type { DeviceInfo } from '../../../../shared/audioDevices'
@@ -17,6 +18,7 @@ import {
 import { TIMECODE_SYNC_CHANGED, loadMidiInputs, loadTimecodeSync, saveTimecodeSync, setTimecodeLoopback, timecodeSyncStatus, type TimecodeSyncStatusView } from '../../store/timecodeSync'
 
 const STATE_LABEL: Record<TimecodeSyncStatusView['state'], string> = { idle: 'Waiting for timecode', locking: 'Locking', locked: 'Locked', freewheel: 'Freewheeling (signal lost)' }
+const STATE_TONE: Record<TimecodeSyncStatusView['state'], Tone> = { idle: 'neutral', locking: 'accent', locked: 'ok', freewheel: 'warn' }
 
 function channelOptions(device: DeviceInfo | undefined): { value: string; label: string }[] {
   const n = Math.max(1, Math.min(64, device?.channels ?? 2))
@@ -37,6 +39,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
   const [status, setStatus] = useState<TimecodeSyncStatusView | null>(null)
   const [midi, setMidi] = useState<MidiDeviceList | null>(null)
   const [userBitsDraft, setUserBitsDraft] = useState('00000000')
+  const ids = useId()
 
   const reload = useCallback(() => { void loadTimecodeSync().then(r => { setS(r.settings); setNotice(r.notice); setUserBitsDraft(r.settings.userBits.toString(16).padStart(8, '0')) }) }, [])
   useEffect(() => {
@@ -65,6 +68,20 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
   const rate = s.chase.rate
   const L = TIMECODE_SYNC_LIMITS
 
+  // Footer status: the chase state as a chip (dot + words, colour never the only signal), details as text after it.
+  const following = s.source !== 'off'
+  const chip: { state: TimecodeSyncStatusView['state']; tone: Tone; label: string } | null =
+    status?.serviceRunning && following ? { state: status.state, tone: STATE_TONE[status.state], label: STATE_LABEL[status.state] } : null
+  const rest = !status ? '' : !status.serviceRunning ? 'Starts with the audio engine (open Music and press Play).' : [
+    ...(following && status.state !== 'idle' ? [
+      status.timecode ?? '',
+      status.state === 'locked' ? `drift ${status.driftPpm.toFixed(1)} ppm` : '',
+      status.errors ? plural(status.errors, 'error') : '',
+      status.dropouts ? plural(status.dropouts, 'dropout') : '',
+    ] : []),
+    s.leader ? `Leader ${status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}`.trim() : 'ready (sends while playing)'}` : '',
+  ].filter(Boolean).join(' · ')
+
   const loopback = async (): Promise<void> => {
     const r = await setTimecodeLoopback(!status?.loopback)
     if (!r.ok) setError(r.error ?? '')
@@ -81,7 +98,10 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
         </InfoTip>
       </h3>
       {notice ? <Notice tone="warn">{notice}</Notice> : null}
-      <div className="mu-audio-grid">
+      <Card className="mu-sync-card">
+      <div role="group" aria-labelledby={`${ids}-follow`} data-testid="sync-follow">
+      <div className="mu-sync-head"><span className="mu-sync-eyebrow" id={`${ids}-follow`}>Follow</span></div>
+      <div className="mu-sync-grid">
         <Select<TimecodeSyncSource>
           label="Follow"
           value={s.source}
@@ -111,8 +131,8 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
         />
       </div>
       {s.source !== 'off' ? (
-        <div className="mu-audio-grid" data-testid="sync-follow-options">
-          <div className="mu-audio-field">
+        <div className="mu-sync-grid" data-testid="sync-follow-options">
+          <div className="mu-sync-field">
             <TextField
               label="Source offset (ms)" type="number" value={String(s.chase.sourceOffsetMs)} min={L.sourceOffsetMs[0]} max={L.sourceOffsetMs[1]} data-testid="sync-source-offset"
               onChange={(v) => { const n = Number(v); if (v.trim() !== '' && Number.isFinite(n) && n >= L.sourceOffsetMs[0] && n <= L.sourceOffsetMs[1]) chase({ sourceOffsetMs: n }) }}
@@ -123,7 +143,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
             onChange={(v) => { const n = whole(v, L.freewheelFrames[0], L.freewheelFrames[1]); if (n !== null) chase({ freewheelFrames: n }) }} />
           <TextField label="Jump threshold (frames)" type="number" value={String(s.chase.jumpThresholdFrames)} min={L.jumpThresholdFrames[0]} max={L.jumpThresholdFrames[1]} data-testid="sync-jump"
             onChange={(v) => { const n = whole(v, L.jumpThresholdFrames[0], L.jumpThresholdFrames[1]); if (n !== null) chase({ jumpThresholdFrames: n }) }} />
-          <div className="mu-audio-field">
+          <div className="mu-sync-field">
             <Select
               label="Resolve"
               value={s.chase.resolve}
@@ -135,8 +155,15 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
           </div>
         </div>
       ) : null}
-      <div className="mu-audio-grid" data-testid="sync-leader">
-        <Checkbox label="Send LTC (leader)" checked={s.leader} onChange={(leader) => update({ ...s, leader })} testId="sync-leader-on" />
+      </div>
+      </Card>
+      <Card className="mu-sync-card">
+      <div role="group" aria-labelledby={`${ids}-send`} data-testid="sync-leader">
+      <div className="mu-sync-head">
+        <span className="mu-sync-eyebrow" id={`${ids}-send`}>Send LTC</span>
+        <Switch label="Send LTC (leader)" hideLabel checked={s.leader} onChange={(leader) => update({ ...s, leader })} testId="sync-leader-on" />
+      </div>
+      <div className="mu-sync-grid is-3">
         <Select label="LTC output channel" value={String(s.leaderChannel)} options={channelOptions(output)} onChange={(v) => update({ ...s, leaderChannel: Number(v) })} disabled={!s.leader} testId="sync-leader-channel" />
         <Select
           label="LTC level" value={String(levelToDb(s.level))} disabled={!s.leader} testId="sync-leader-level"
@@ -152,18 +179,15 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
       {s.leader && s.leaderChannel <= 1 ? (
         <Notice tone="warn" testId="sync-leader-main-warn">Channel {s.leaderChannel + 1} is part of the main mix: LTC replaces what plays there. Pick a spare output channel.</Notice>
       ) : null}
-      {status ? (
-        <p className="mu-note" role="status" data-testid="sync-status">
-          {!status.serviceRunning ? 'Starts with the audio engine (open Music and press Play).' : (
-            <>
-              {s.source !== 'off' ? <>{STATE_LABEL[status.state]}{status.timecode && status.state !== 'idle' ? ` · ${status.timecode}` : ''}{status.state === 'locked' ? ` · drift ${status.driftPpm.toFixed(1)} ppm` : ''}{status.state !== 'idle' && status.errors ? ` · ${plural(status.errors, 'error')}` : ''}{status.state !== 'idle' && status.dropouts ? ` · ${plural(status.dropouts, 'dropout')}` : ''}</> : null}
-              {s.leader ? <>{s.source !== 'off' ? ' · ' : ''}Leader {status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}` : 'ready (sends while playing)'}</> : null}
-            </>
-          )}
-        </p>
-      ) : null}
+      </div>
+      </Card>
       {error ? <Notice tone="warn" testId="sync-error">{error}</Notice> : null}
-      <div className="mu-row">
+      <div className="mu-sync-foot">
+        <p className="mu-note mu-sync-status" role="status" data-testid="sync-status" data-state={chip?.state}>
+          {chip ? <Badge tone={chip.tone}>{chip.label}</Badge> : null}
+          {chip && rest ? ' ' : null}
+          {status && rest ? <span>{rest}</span> : null}
+        </p>
         <Button kind="secondary" data-testid="sync-loopback" disabled={!(s.source === 'ltc' && s.leader)} onClick={() => void loopback()}
           title="Checks the LTC chain inside the audio engine without a cable (the reader decodes this machine's own leader). It does not test real cabling.">
           {status?.loopback ? 'Stop loopback test' : 'Test loopback'}
