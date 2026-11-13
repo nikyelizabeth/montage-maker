@@ -10,6 +10,16 @@
 - **Dim** lowers the speakers (by 20 dB) without losing your level. **Mono check** plays the speakers in mono. **Mute speakers** silences them; headphone mixes keep playing.
 - Ctrl K: **Speakers dim on/off**, **Mono check on/off**, **Mute speakers on/off**.
 
+## Solo mode (In place, AFL, PFL)
+
+**Solo mode** in the Speakers box decides what a track's **S** (Solo) button does while you play:
+
+- **In place** (default): only the soloed tracks are heard, exactly as when you export with tracks soloed.
+- **AFL** (after-fader listen): the mix keeps playing unchanged and the speakers play the soloed tracks *after* their faders, so you hear them at their mix level. The panel shows *Speakers play the solo bus* while a track is soloed.
+- **PFL** (pre-fader listen): the same, but *before* the faders, so you hear a track even when its fader is down.
+
+AFL and PFL only change what the speakers play. Headphone cue mixes, the mix itself and every export stay the same: exports and bounces always use the in-place solo rule. Ctrl K: **Solo mode: In place / AFL / PFL** steps through the three.
+
 ## Feedback guard
 
 **Mute on feedback** is on by default. When a monitored microphone keeps getting louder together with the speakers, the speakers are muted and a message appears. Lower the level or use headphones, then choose **Resume speakers**. When input and output are the same device, a warning appears before you monitor.

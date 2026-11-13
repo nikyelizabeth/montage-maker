@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 249
+- commands: 250
 - menuEntries: 180
 - withShortcut: 96
 - localShortcuts: 93
-- commandSearchOnly: 71
+- commandSearchOnly: 72
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -189,6 +189,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Speakers dim on/off | music.monitorDim | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Mono check on/off | music.monitorMono | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Mute speakers on/off | music.monitorMute | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Solo mode: In place / AFL / PFL | music.soloMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Talkback on/off | music.talkback | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Play / pause | preview.playPause | Edit > Playback > Play / pause | `Space` (local) | global | unlocked, workspace:montage | video | P | Video transport |
 | Previous frame | preview.stepBack | Edit > Playback > Previous frame | `,` (local) | global | unlocked, workspace:montage | video | S | Video transport |
@@ -329,7 +330,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 71 of 249 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 72 of 250 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -367,6 +368,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.monitorDim (Speakers dim on/off)
   - music.monitorMono (Mono check on/off)
   - music.monitorMute (Mute speakers on/off)
+  - music.soloMode (Solo mode: In place / AFL / PFL)
   - music.talkback (Talkback on/off)
   - music.clipSlip (Clip source offset…)
   - music.showKeyboard (Show keyboard)

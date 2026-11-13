@@ -4,6 +4,7 @@
  * Monitoring never enters the track graph and never changes an export.
  */
 import { validateRecStatus } from '../../../shared/audioProtocol'
+import type { SoloMode } from '../../../shared/monitorSection'
 
 export const MONITOR_CHANGED_EVENT = 'mm-monitor-changed'
 
@@ -15,6 +16,9 @@ export interface MonitorTalkback { input: number; levelDb: number; latch: boolea
 export interface MonitorUiState {
   section: { speakers: 'main' | 'alt'; trimDb: { main: number; alt: number }; dim: boolean; dimDb: number; monoCheck: boolean; mute: boolean; source: 'main' | 'cue' | 'solo'; referenceDb: number | null }
   soloActive: boolean
+  /** MX2j: how a track solo is heard while playing (window setting; exports always solo in place). */
+  soloMode: SoloMode
+  soloExclusive: boolean
   feedbackAutoMute: boolean
   cues: MonitorCue[]
   talkback: MonitorTalkback
@@ -54,6 +58,17 @@ export async function toggleMonitorSwitch(key: 'dim' | 'monoCheck' | 'mute'): Pr
   const cur = await getMonitor()
   if (!cur.ok || !cur.state) return cur
   return patchMonitor({ section: { [key]: !cur.state.section[key] } })
+}
+
+export const SOLO_MODES: readonly SoloMode[] = ['in-place', 'afl', 'pfl']
+/** In place -> AFL -> PFL -> In place. An unknown value starts over at In place. */
+export const nextSoloMode = (m: SoloMode): SoloMode => SOLO_MODES[(SOLO_MODES.indexOf(m) + 1) % SOLO_MODES.length]!
+
+/** Ctrl K: the next solo mode. */
+export async function cycleSoloMode(): Promise<MonitorReply> {
+  const cur = await getMonitor()
+  if (!cur.ok || !cur.state) return cur
+  return patchMonitor({ soloMode: nextSoloMode(cur.state.soloMode) })
 }
 
 /** Ctrl K / talkback button. Momentary talkback from a command acts as a latch: press turns it on, the next press turns it off. */

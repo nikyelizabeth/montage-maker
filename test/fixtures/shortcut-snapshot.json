@@ -748,6 +748,13 @@
     "local": false,
     "menu": []
   },
+  "music.soloMode": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.talkback": {
     "shortcut": null,
     "also": [],

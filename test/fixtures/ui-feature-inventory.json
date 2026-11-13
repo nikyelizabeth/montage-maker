@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 249,
+    "commands": 250,
     "menuEntries": 180,
     "withShortcut": 96,
     "localShortcuts": 93,
-    "commandSearchOnly": 71,
+    "commandSearchOnly": 72,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -4562,6 +4562,41 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "musicShortcuts.monitorMute",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.soloMode",
+      "label": "Solo mode: In place / AFL / PFL",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "musicShortcuts.soloMode",
       "owner": "music",
       "tiers": {
         "music": "secondary",

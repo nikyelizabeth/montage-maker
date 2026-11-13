@@ -16,6 +16,12 @@ const MAX_PAIRS = 8
 const MAX_TALK_INPUTS = 16
 const PAIRS = [{ value: 'none', label: 'No output' }, ...Array.from({ length: MAX_PAIRS }, (_, i) => ({ value: `${2 * i}`, label: outPairText(2 * i, 2 * i + 1) }))]
 const PRE_TIP = "Send before the input's fader: the cue level does not follow the mix"
+// MX2j: how a track's Solo button is heard while playing. Exports always solo in place.
+const SOLO_ITEMS = [
+  { id: 'in-place', label: 'In place', title: 'Solo plays only the soloed tracks (as in an export)', testId: 'monitor-solo-inplace' },
+  { id: 'afl', label: 'AFL', title: 'After-fader listen: the mix is unchanged; the speakers play the soloed tracks after their faders', testId: 'monitor-solo-afl' },
+  { id: 'pfl', label: 'PFL', title: 'Pre-fader listen: the mix is unchanged; the speakers play the soloed tracks before their faders', testId: 'monitor-solo-pfl' }
+]
 const TALK_INPUTS =[{ value: 'off', label: 'Off' }, ...Array.from({ length: MAX_TALK_INPUTS }, (_, i) => ({ value: `${i}`, label: `Input ${i + 1}` }))]
 
 export function MonitorPanel(): React.JSX.Element | null {
@@ -101,6 +107,7 @@ export function MonitorPanel(): React.JSX.Element | null {
         <Switch label="Mono check" testId="monitor-mono" checked={sec.monoCheck} onChange={(v) => set({ section: { monoCheck: v } })} title="Play the speakers in mono to check the mix still works" />
         <Switch label="Mute speakers" testId="monitor-mute" checked={sec.mute} onChange={(v) => set({ section: { mute: v } })} title="Silence the speakers; headphone cue mixes keep playing" />
         <Switch label="Mute on feedback" testId="monitor-fb-guard" checked={state.feedbackAutoMute} onChange={(v) => set({ feedbackAutoMute: v })} title="Mute the speakers when a monitored mic starts to howl" />
+        <SegmentedControl showLabel label="Solo mode" value={state.soloMode} onChange={(v) => set({ soloMode: v })} items={SOLO_ITEMS} />
         {state.soloActive ? <output className="muted small" data-testid="monitor-solo-active">Speakers play the solo bus</output> : null}
         {status?.latencyMs != null && status.active ? <output className="mu-readout" data-testid="monitor-latency">{`${status.latencyMs.toFixed(1)} ms`}</output> : null}
       </div>

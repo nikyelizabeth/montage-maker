@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-13T00:00 by claude-opus)
-Last commit: (cp2 commit, see git log) MX2j cp2 playback wiring; cp1 = 7d2cff72
-Done: cp1, cp2
-Next action: cp3 — renderer store/musicMonitor soloMode + SegmentedControl (In place/AFL/PFL) in MonitorPanel Speakers box, Ctrl K music.soloMode cycle, help section, harness check + theme shots, full npm test + build, report, queue 3586b4ea1-UIREVIEW-MX2j
-Failing: none
+﻿## STATE (updated 2026-11-13T12:00 by claude-opus)
+Last commit: (cp3 commit, see git log) MX2j cp3 Solo mode UI + Ctrl K + help; cp2 = 0743b618, cp1 = 7d2cff72
+Done: cp1, cp2, cp3
+Next action: none — task done; UIREVIEW queued as planning/queue/3586b4ea1-UIREVIEW-MX2j.md
+Failing: none (homeProjectsPerf timing flake once under load, passed on rerun)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: MX2j-afl-pfl-solo-playback-wiring
