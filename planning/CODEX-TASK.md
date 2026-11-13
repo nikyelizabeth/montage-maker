@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: 2fb0f06d cp1 generic editor; cp2 commit follows (EQ curve)
-Done: cp1 (fx/InsertEditor.tsx + fx/insertEditorModel.ts + fx/insertLanes.ts, InsertStrip docks it), cp2 (src/shared/music/eqCurve.ts same design as BuiltinEq.h, fx/EqCurve.tsx nodes + HP/LP handles; eqCurve 3/3, insertEditor 8/8)
-Next action: cp3: mount point, harness shots (7 themes x 1366x768/1440x900), help page + tutorial, commands, report. NOTE: InsertStrip is not mounted anywhere (hidden in 1.6.6 commit 7b1ea7f6; Mixer.tsx must-not-touch) -> cp3 must decide the mount point (safest: built-in section in the chip-opened Plugins dialog) before harness shots.
+Last commit: f27913e4 cp2 EQ curve (+ report commit)
+Done: cp1 (2fb0f06d), cp2 (f27913e4)
+Next action: none in this task; cp3 is planning/queue/3499uhb-UI-builtin-fx-editors-cp3.md (Depends MX5c-strip-insert-send-slots-ui, still queued, which mounts InsertStrip).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: UI-builtin-fx-editors
