@@ -772,12 +772,6 @@ function engineReqRecTrack(m: Record<string, unknown>): { ok: false; error: stri
 /** Range checks for the engine requests (the native side repeats them). */
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
-    case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
-    case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
-    case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
-    case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
-    case 'midiInputInject': return engineReqMidiInputInject(m)
-    case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
     case 'instrumentPrepare': return validateWireInstrumentTrackList(m['tracks'], 'invalid instrument tracks')
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])
@@ -792,6 +786,30 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'setInsert': return engineReqSetInsert(m)
     case 'setTrack': return engineReqSetTrack(m)
     case 'transport': return engineReqTransport(m)
+    case 'setEngineWorkers':
+      return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
+    default:
+      return validateMidiRequest(m)
+  }
+}
+
+/** MIDI device and batch requests; anything else continues down the chain. */
+function validateMidiRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
+    case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
+    case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
+    case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiInputInject': return engineReqMidiInputInject(m)
+    case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
+    default:
+      return validateRenderRequest(m)
+  }
+}
+
+/** Null device, offline render, capture and bounce requests; anything else continues down the chain. */
+function validateRenderRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
     case 'renderBlocks':
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
       if (!whole(m['frames'], 1, 10_000_000)) return bad('frames out of range')
@@ -820,6 +838,14 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return whole(m['lengthSamples'], 0, MAX_BOUNCE_SAMPLES) ? null : bad('length out of range')
     case 'bounceRead':
       return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
+    default:
+      return validateRecRequest(m)
+  }
+}
+
+/** Recording, tuner and loudness requests; anything else continues to the clip/slot validators. */
+function validateRecRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
     case 'recConfigure': return engineReqRecConfigure(m)
     case 'recTrack': return engineReqRecTrack(m)
     case 'setNullInput':
@@ -843,8 +869,6 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'loudnessRead':
     case 'loudnessReset':
       return null
-    case 'setEngineWorkers':
-      return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
     default:
       return validateClipOrSlotRequest(m)
   }
