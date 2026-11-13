@@ -18,5 +18,6 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | mv-loops | Loop browser | [music-video/loop-browser.md](music-video/loop-browser.md) | loop, sample, pack, download | Stub — not in app yet |
 | mv-stems | Stem exchange | [music-video/stem-exchange.md](music-video/stem-exchange.md) | stems, exchange, export | Stub — not in app yet |
 | mv-workspace | Music Video workspace | [music-video/workspace.md](music-video/workspace.md) | music video, combined, studio pill | Partial — studio exists |
+| whats-new | What's new and Help replay | [whats-new.md](whats-new.md) | what's new, demo, dismiss, replay intro | Shipped dialog (1.6.9 list); 1.6.15 help + i18n scaffold |
 
 Studio folders (`music/`, `video/`, `library/`, `settings/`, `tutorials/`, …) keep their own pages; see [README.md](README.md). [COVERAGE.md](COVERAGE.md) remains the conservative feature inventory.

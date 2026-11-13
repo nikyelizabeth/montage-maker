@@ -25,7 +25,7 @@ Music Video tools (1.6.15 structure): [Music Video tools index](music-video/READ
 
 Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [Keyboard shortcuts](settings/keyboard-shortcuts.md) covers presets, the shortcut editor, conflict checks and import/export. [In-app Help](settings/in-app-help.md) covers the Help panel (F1 / ? Help), what's this, first-use tips and HELP results in Ctrl K. [Notification centre](settings/notification-centre.md) covers the top-bar bell, filters, toast linking and Do not disturb. [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
 
-What's new: [What's new and the demo project](whats-new.md) lists this release's features and opens a generated demo copy with Keys and Bass MIDI tracks.
+What's new: [What's new and Help replay](whats-new.md) covers dismissible Help > What's new…, the generated demo copy (Keys and Bass), and Help > Replay intro.
 
 Diagnostics: [Report a problem](report-a-problem.md) builds a local, reviewable zip; nothing is uploaded. [Send feedback](send-feedback.md) adds your note and an optional screenshot (off by default).
 

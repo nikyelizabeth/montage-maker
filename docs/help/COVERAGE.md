@@ -26,7 +26,7 @@ Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, ly
 | RELEASE-MAP 1.6.15 / R14-help | Offline searchable Help (HD-3) | present: [settings/in-app-help.md](settings/in-app-help.md), [OFFLINE-INDEX.md](OFFLINE-INDEX.md) | partial / manual review (F1 panel shipped; Markdown catalog added) |
 | RELEASE-MAP 1.6.15 / accessibility | Accessibility | present: [accessibility.md](accessibility.md), [settings/accessibility.md](settings/accessibility.md) | partial / manual review |
 | RELEASE-MAP 1.6.15 / budgets | Performance budgets (user-facing) | missing | missing (no user help page yet) |
-| RELEASE-MAP 1.6.15 / demo + what's new | Demo / what's new i18n | present: [whats-new.md](whats-new.md) | partial / manual review (release-specific i18n later) |
+| RELEASE-MAP 1.6.15 / demo + what's new | Demo / what's new i18n | present: [whats-new.md](whats-new.md) | partial / manual review (R14 scaffold + catalogue `whatsNew.*`; dialog chrome wiring follow-up) |
 | RELEASE-MAP 1.6.15 / tutorials | Journey tutorials for new stages | present: [tutorials/](tutorials/) | partial / missing per new stage until written |
 
 ---
