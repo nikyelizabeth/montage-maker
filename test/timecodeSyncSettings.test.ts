@@ -102,6 +102,22 @@ test('registration: MTC source enables the MIDI sync queue on the chosen input (
   } finally { await r.reg.stop() }
 })
 
+test('loopback self-test: only with source LTC + leader; sends ltcSet loopback:true and ends when sync goes Off', async () => {
+  const r = rig({ stored: ltc() })
+  try {
+    await wait(30)
+    assert.equal((await r.call('timecodeSync:loopback', true)).ok, false, 'no leader: refused')
+    assert.equal((await r.call('timecodeSync:set', ltc({ leader: true }))).ok, true)
+    assert.equal((await r.call('timecodeSync:loopback', true)).ok, true)
+    await wait(40)
+    assert.equal(r.requests.filter(m => m['type'] === 'ltcSet').at(-1)?.['loopback'], true)
+    assert.equal((await r.call('timecodeSync:status')).loopback, true)
+    await r.call('timecodeSync:set', { ...D })
+    await wait(40)
+    assert.equal((await r.call('timecodeSync:status')).loopback, false)
+  } finally { await r.reg.stop() }
+})
+
 test('registration: lock stops reader/leader, forgets the settings and refuses changes; a hostile value is refused', async () => {
   const r = rig({ stored: ltc() })
   try {

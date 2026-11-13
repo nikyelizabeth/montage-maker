@@ -829,6 +829,14 @@ const api = {
       learn: (on: boolean): Promise<unknown> => ipcRenderer.invoke('midiControl:learn', on),
       onLearned: (cb: (bytes: unknown) => void): (() => void) => listen<unknown>('midiControl:learned', cb)
     },
+    /** Timecode sync (ST6c). Settings are per profile; `onStep` delivers chase steps (numbers only) for the transport. Editor window only. */
+    timecodeSync: {
+      get: (): Promise<unknown> => ipcRenderer.invoke('timecodeSync:get'),
+      set: (settings: unknown): Promise<unknown> => ipcRenderer.invoke('timecodeSync:set', settings),
+      status: (): Promise<unknown> => ipcRenderer.invoke('timecodeSync:status'),
+      loopback: (on: boolean): Promise<unknown> => ipcRenderer.invoke('timecodeSync:loopback', on),
+      onStep: (cb: (step: unknown) => void): (() => void) => listen<unknown>('timecodeSync:step', cb)
+    },
     /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
     rec: {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),

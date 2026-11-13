@@ -2325,7 +2325,7 @@ function registerIpc(): void {
     storage: { read: () => readAppJson<unknown>('timecode-sync'), write: v => writeAppJson('timecode-sync', v) },
     service: () => midiCaptureSources.service(),
     transport: transportSnapshot,
-    apply: (step) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('timecodeSync:step', step) }
+    apply: (step) => broadcast('timecodeSync:step', step) // editor only (windows.ts): the window that owns the transport
   })
   app.on('before-quit', () => { void timecodeSync.stop() })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))

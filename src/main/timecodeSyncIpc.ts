@@ -22,16 +22,16 @@ export interface TimecodeSyncIpcDeps {
   /** The running audio service or null. Status only: never creates it. */
   service(): TimecodeSyncService | null
   transport(): TransportSnapshot | null
-  /** One chase step for the window that owns the transport (cp2). */
-  apply(step: TimecodeSyncStep): void
+  /** One chase step for the window that owns the transport (cp2), with the transport sample rate for locate. */
+  apply(step: TimecodeSyncStep & { sampleRate: number }): void
   intervalMs?: number
 }
 
-export interface TimecodeSyncPublicStatus extends TimecodeSyncStatus { running: boolean; serviceRunning: boolean; mtcActive: boolean }
+export interface TimecodeSyncPublicStatus extends TimecodeSyncStatus { running: boolean; serviceRunning: boolean; mtcActive: boolean; loopback: boolean }
 
 const OFF_STATUS: TimecodeSyncPublicStatus = {
   source: 'off', state: 'idle', timecode: null, driftPpm: 0, decoded: 0, errors: 0, dropouts: 0, dropped: 0, leaderRunning: false, leaderTimecode: null,
-  running: false, serviceRunning: false, mtcActive: false,
+  running: false, serviceRunning: false, mtcActive: false, loopback: false,
 }
 
 export interface TimecodeSyncHandle {
@@ -52,10 +52,12 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   let pumps: { timecode: TimecodeSyncPump; midi: MidiSyncPump } | null = null
   let running = false
   let stopping: Promise<void> | null = null
+  /** Diagnostics loopback self-test; ends whenever sync stops (inactive, lock, quit). */
+  let loopback = false
 
   const makePumps = (s: TimecodeSyncService) => {
     const request = (m: Record<string, unknown>) => s.request(m)
-    const timecode = new TimecodeSyncPump({ request, config: () => settings, transport: () => deps.transport(), apply: step => { try { deps.apply(step) } catch { /* a failing window never blocks the pump */ } } })
+    const timecode = new TimecodeSyncPump({ request, config: () => settings, transport: () => deps.transport(), loopback: () => loopback, apply: step => { try { deps.apply({ ...step, sampleRate: deps.transport()?.sampleRate ?? 0 }) } catch { /* a failing window never blocks the pump */ } } })
     const midi = new MidiSyncPump({
       request,
       config: () => ({ mode: settings.source === 'mtc' && settings.mtcInputId ? 'follower' : 'off', inputId: settings.mtcInputId, mtc: true, clock: false }),
@@ -66,6 +68,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
 
   /** Reader + leader off and the MIDI sync queue stopped (inactive, lock, sign-out, quit). */
   const halt = (): Promise<void> => {
+    loopback = false
     if (!running || !pumps) { running = false; return stopping ?? Promise.resolve() }
     running = false
     const p = pumps
@@ -110,7 +113,15 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   })
   handle('timecodeSync:status', (): TimecodeSyncPublicStatus => {
     if (!available() || !pumps) return { ...OFF_STATUS, source: available() ? settings.source : 'off' }
-    return { ...pumps.timecode.status(), running, serviceRunning: svc !== null, mtcActive: pumps.midi.status().active }
+    return { ...pumps.timecode.status(), running, serviceRunning: svc !== null, mtcActive: pumps.midi.status().active, loopback }
+  })
+  // Diagnostics: "Test loopback" (the reader decodes the leader's own signal inside the service; needs source LTC + leader on).
+  handle('timecodeSync:loopback', (_e, on: unknown) => {
+    if (!available()) return { ok: false, error: 'Timecode sync is not available right now.' }
+    if (on === true && !(settings.source === 'ltc' && settings.leader)) return { ok: false, error: 'Turn on the leader and choose LTC as the source to test the loopback.' }
+    if (on === true && !svc) return { ok: false, error: 'Start the audio engine first (open Music and press Play once).' }
+    loopback = on === true
+    return { ok: true, loopback }
   })
 
   return {

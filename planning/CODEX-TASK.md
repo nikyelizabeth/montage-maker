@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: ST6c cp1 settings + registration (see git log)
-Done: cp1
-Next action: cp2 transport follow (renderer hook for 'timecodeSync:step' -> audio:transport locate/play/stop + video player follow; preload bridge; window targeting).
+Last commit: ST6c cp2 transport follow (see git log); cp1 12662f9d
+Done: cp1, cp2 (unit; the loopback harness check runs with the cp4 UI harness)
+Next action: cp3 MTC leader out (quarter frames + full frame on locate via the MIDI output worker), then cp4 Sync settings UI + harness (loopback follow check + theme shots).
 Failing: none
 Files in progress (uncommitted): none
 

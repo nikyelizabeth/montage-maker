@@ -6,6 +6,7 @@ import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus 
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
 import { startMidiControlDispatch } from '../../store/midiControl'
+import { startTimecodeFollow } from '../../store/timecodeFollow'
 import { useEngineSection } from '../../store/automationControl'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
@@ -284,6 +285,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const status = useEngineStatus()
   useEffect(() => registerMusicShortcuts(), [])
   useEffect(() => startMidiControlDispatch(), []) // DAW-E8b: mapped controller messages -> the same store calls as the on-screen controls
+  useEffect(() => startTimecodeFollow(), []) // ST6c: timecode chase steps -> the same transport calls (music + video player)
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
   useTrackCommands(section)

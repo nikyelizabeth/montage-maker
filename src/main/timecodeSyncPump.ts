@@ -32,6 +32,8 @@ export interface TimecodeSyncDeps {
   config(): TimecodeSyncConfig
   transport(): TransportSnapshot | null
   apply(step: TimecodeSyncStep): void
+  /** ST6c: diagnostics loopback self-test (the reader decodes the leader inside the service). Not a sync mode. */
+  loopback?(): boolean
 }
 
 export interface TimecodeSyncStatus {
@@ -80,7 +82,7 @@ export class TimecodeSyncPump {
       this.chase.configure(cfg.source === 'mtc' ? { ...cfg.chase, rate: this.chase.settings().rate } : cfg.chase)
       const want = {
         reader: cfg.source === 'ltc', readerChannel: cfg.ltcInputChannel, leader: cfg.leader, leaderChannel: cfg.leaderChannel,
-        rate: cfg.chase.rate, userBits: cfg.userBits >>> 0, level: cfg.level, offsetFrames: cfg.chase.startOffsetFrames, loopback: false,
+        rate: cfg.chase.rate, userBits: cfg.userBits >>> 0, level: cfg.level, offsetFrames: cfg.chase.startOffsetFrames, loopback: this.deps.loopback?.() === true,
       }
       const key = JSON.stringify(want)
       if (key !== this.applied) {

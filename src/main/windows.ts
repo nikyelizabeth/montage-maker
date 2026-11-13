@@ -59,7 +59,9 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'project:loaded': 'editor',
   'project:flush': 'editor',
   // DAW-E5a: which plugin editors are open (keys, state, bounds) goes to the editor alone, never a view or the player.
-  'plugins:editors': 'editor'
+  'plugins:editors': 'editor',
+  // ST6c: timecode chase steps (locate/play/stop + speed ratio, numbers only) go to the window that owns the transport: the editor.
+  'timecodeSync:step': 'editor'
 }
 
 export const deliveryOf = (channel: string): Delivery => DELIVERY[channel] ?? 'editor'
