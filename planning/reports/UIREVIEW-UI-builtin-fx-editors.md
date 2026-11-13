@@ -30,3 +30,8 @@ Dirty planning files present at session start (runner/manager edits: shots, queu
 ## 3rd run (2026-11-13, claude-opus)
 Result: waiting. Re-queued by the manager (03:58 note: order is ug automation+presets -> uh editors -> uh1 this review). Checked: develop HEAD 97079069 (uf saturation/utility done); planning/queue still holds 3499ug-3589g-FEATURE-builtin-fx-automation-presets.md and 3499uh-UI-builtin-fx-editors.md; planning/reports/UI-builtin-fx-editors.md still says `Result: waiting`. The editors are not built, so there is nothing to review. No fix task queued (would be fake work). Re-queue this review after 3499uh is done. The task should sort after 3499uh (e.g. 3499uh1-UIREVIEW-UI-builtin-fx-editors.md) so it is not promoted early again.
 Dirty planning files present at session start (runner/manager edits) were not committed.
+
+## 4th run (2026-11-13, claude-opus)
+Result: waiting. Develop HEAD cc8d99fd; planning/queue still holds 3499ug-3589g-FEATURE-builtin-fx-automation-presets.md and 3499uh-UI-builtin-fx-editors.md, so the editors are still not built and there is nothing to review. No fix task queued.
+Claude decision (safest way to stop the loop without losing the review): re-queued this review as planning/queue/3499uh1-UIREVIEW-UI-builtin-fx-editors.md (Status: queued, Depends: UI-builtin-fx-editors, same Id/Owns, fix-task name 3499uh1a). It now sorts after 3499uh, as the manager's 03:58 order requires. This copy is set to Status: done so the runner moves on.
+Dirty planning files present at session start (runner/manager edits) were not committed.
