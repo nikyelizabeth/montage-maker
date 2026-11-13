@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-13 by Claude, session 3: LNK1104 gone, build:native ok)
-Last commit: see git log (cp3 code commit by Claude)
-Done: cp3 CODE (measureRoundTrip `inputChannel`, 1-based default 1: Main.cpp, src/shared/audioProtocol.ts, src/main/audioDevices.ts; audioServiceV2 test 56/56, typecheck ok). cp3 hardware measurement (exclusive 2048 + shared 441 via Output R -> Input 2) NOT yet run.
-Next action: run planning/hw.ps1 under HW-LOCK + QUIET: cp3 measurement with inputChannel 2, then cp1 (exclusive period log, GetDevicePeriod), cp2 (clamp offered buffers), cp4 soak (needs a runner-owned background mode). Not wired to UI/IPC yet: audio:measureRoundTrip still uses input 1 from the UI (add a picker when cp3 hardware passes).
+Last commit: caf081f46 HW-SCARLETT-2d cp3 code (Claude), then the report commit
+Done: cp3 complete (code + tests 56/56 + hardware: shared 441 = 216.49 ms, exclusive 2048 = 270.91 ms on input 2). Task closed partial; cp1, 2, 4 + xrun counter + UI picker -> queue/3499ula-HW-SCARLETT-2e-exclusive-period-clamp-soak.md.
+Next action: none for this task (runner promotes 3499ula).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Id: HW-SCARLETT-2d-fix-exclusive-period-and-a5
 Release: 1.6.11 (hardware evidence + engine fix)
