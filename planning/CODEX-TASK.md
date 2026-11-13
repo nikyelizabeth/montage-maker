@@ -1,26 +1,39 @@
-﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this checkpoint) 1.6.11 mixer: MX2 cp1 MonitorMix core
-Done: cp1 native MonitorMix.h (modes Off/Auto/Manual, main bus, 4 cue mixes with pre/post/pan/mute sends, talkback momentary/latch + auto-dim, hearing limiter, latency + warnings) + mm-monitor-mix-test (test/monitorMix.test.ts passes)
-Next action: cp2 wire MonitorMix into Main.cpp device callback + protocol commands (monitor/cue/talkback set, status with latency); then cp3 TS/UI (mixer monitor section, solo AFL/PFL, monitor section) and in-app check; ME-5 two-device drift = split to 3586c.
+﻿## STATE (updated 2026-11-12T20:30 by claude-opus)
+Last commit: (this commit) 1.6.11 ui: FIX-DAW-E10-review
+Done: 1, 2, 3, 4, 5, 6
+Next action: none — task done; 35851b-UIREVIEW-DAW-E10-fix is queued.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
-Model: sonnet
-Id: MX2-monitoring-cue-mixes-talkback
+Status: done
+Model: opus
+Agents: claude-opus
+Id: FIX-DAW-E10-review
+Release: 1.6.11
+Lane: A
+Size: small
+Depends: UIREVIEW-DAW-E10
+Owns: src/renderer/src/components/music/ArrangementLanes.tsx (TakeLanesPanel only), src/renderer/src/components/music/ClipTuneControls.tsx, src/renderer/src/components/music/MusicInspector.tsx (focus hook for the tune group only), src/shared/commands.ts (one new command), src/shared/music/starter.ts (vocal template only), src/renderer/src/styles.css (take-lanes / take-regions rules only), test/vocalProduction.test.ts, test/musicStarter.test.ts, test/commands*.test.ts snapshot if any, docs/help/music/take-lanes.md, docs/help/music/images/, planning/app/checks/daw-e10-comp.mjs, planning/app/checks/uireview-daw-e10.mjs, planning/reports/FIX-DAW-E10-review.md, test/fixtures/ui-feature-inventory.json (regenerated)
+Must-not-touch: native/, src/main/stretchAudio.ts, src/shared/music/pitchCorrect.ts (DSP), src/shared/music/clipStretch.ts, project format/validation, planning/reports/fidelity/SIGNOFF.md, any baseline
 
-## Goal
-MX-2 from planning/roadmap/ADDENDUM-AUDIO-MIXER-2026-11-06.txt (release 1.6.11): direct/low-latency input monitoring (auto/manual, latency shown), cue (headphone) mixes built from pre/post-fader sends to chosen outputs, and talkback (mic to cue mixes, momentary/latch, auto-dim of the main mix).
-## Rules
-Real-time safe (no allocation/locks on the audio thread). Monitoring is off until the user chooses it; warn when input and output share a device; never create a feedback loop by default. Works with plugin latency/PDC from DAW-E6. Video-only projects never start the audio service. Tests: deterministic routing tests in the native suite, latency reporting tests, in-app check of monitoring on/off and a cue mix.
-Commit rule: when done, commit on develop ("1.6.11 mixer: <Id> ...", Codex adds "(Codex)") after the relevant tests pass. Never leave finished work uncommitted.
+# Goal
+Fix the findings of planning/reports/UIREVIEW-DAW-E10.md (read it first: difference table M1â€“M3, L1â€“L7). UI-only plus the template data; no DSP, model or IPC change.
 
-ADDENDUM-MIXER-UX-2026-11-07 (owner 01:39 PT): also deliver solo modes (solo-in-place, AFL/PFL to cue/monitor bus, solo-safe, exclusive solo, momentary/latch) and a monitor section (main/alt speaker sets with trim, dim, mono check, mute, source select, reference-level mark). Add checkpoints with tests; split into 3586b if it exceeds ~3 hours.
+## Platform fit
+Reuses: Button, Select, TextField, InspectorGroup (its "?"/hint), the command registry (`def(...)` in src/shared/commands.ts, same pattern as `music.clipStretch`). Registers: one command "Pitch correctionâ€¦". Specialised: none. Tests: below. New shared pattern: none.
 
-ADDENDUM-MIXER-UX-2026-11-07 polish (owner 01:41 PT): per-send pan + follow main pan, pre/post per send, send mute, feedback-loop warning for sends/sidechains/routes (if sends live in another 1.6.11 task, put these there).
+## Checkpoints
+1. **M1 keyboard focus on comp regions.** After Up/Down on a region row, focus stays on the row at the same index (now showing the new take); after Delete/Backspace focus moves to the next region row, else the previous one, else the Clear comp button. Do not key region rows by take id (use a key stable across a take change, e.g. region start), or restore focus by index after the command. Done when: the check presses ArrowDown twice on region 1 (take changes twice, `document.activeElement` is still `comp-region-<trk>-0` after each) and Delete on region 2 leaves focus on a region row or Clear comp, never BODY.
+2. **M2 Vocal recording template.** Three distinct, short-prefix track names that match the comp model: `Lead vocal` (take lane; its comp plays on this track), `Harmony vocal` (take lane), `Backing track` (no take lane). Keep the label "Vocal recording (3 tracks)". Update the help sentence in docs/help/music/take-lanes.md ("Vocal recording template") to say comping happens on the Lead vocal track itself. Done when: musicStarter/vocalProduction tests assert the three names, two take lanes on trk-1/trk-2, valid project; the mixer shot shows three different strip labels; Takes heading no longer reads "â€¦ takes takes".
+3. **M3 Ctrl K.** Add `music.clipTune` "Pitch correctionâ€¦" (Edit category, needs unlocked + studio:music+combined, like `music.clipStretch`) that opens the Clip section and focuses the Scale select (`insp-clip-tune-scale`). Done when: the check searches "pitch correction", the option is enabled and focus lands on `insp-clip-tune-scale`; commands snapshot/inventory updated (`npm run ui:inventory`).
+4. **Lows (same pass, small):** L1 mark used takes (shared selected/active token style + "(in comp)" in the row's accessible name); L2 move the limit note into the group's "?" popover / tooltip and the help (no permanent line); L3 label `Retune speed` with title "0 = slow and natural Â· 100 = instant" (defaults unchanged); L4 region rows in a grid so the three buttons align across rows; L5 nothing to do beyond L4 unless trivially fixable; L6 add a help image of the Pitch correction group (copy with `npm run help:shot -- <shot> docs/help/music/images/pitch-correction.png`); L7 hide the "Earlier recording passesâ€¦" notice while the project has no takes.
+5. **Evidence.** Extend planning/app/checks/uireview-daw-e10.mjs (or daw-e10-comp.mjs) for 1â€“4, run via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-daw-e10.mjs` after `npm run build`; shots in all 7 themes at 1366x768 and 1440x900. `npm run typecheck`, the touched test files, then full `npm test` (CSS touched) and `npm run build` before the last commit; `npm run docs:map` if contracts change. Report planning/reports/FIX-DAW-E10-review.md with verbatim output.
+6. Queue nothing else: the review `35851b-UIREVIEW-DAW-E10-fix.md` is already queued. Set Status: done.
 
-ADDENDUM-MIX-ENGINE-2026-11-07 ME-3 (owner 01:44 PT): optional hearing-protection safety limiter on headphone/monitor outputs and feedback detection when a monitored mic feeds speakers.
-
-ADDENDUM-MIX-ENGINE-2026-11-07 ME-5 (owner 01:46 PT): two audio devices at once with clock-drift correction (adaptive resampling on the secondary device, master-clock choice, drift shown); tests with simulated drifting clocks. Split into its own task 3586c if needed.
+## Manager decisions (made by the reviewer)
+- Template keeps 3 tracks; the separate "comp" track is dropped because the comp plays on the track that holds the takes (no model change).
+- Pitch correction defaults (Amount 100, Speed 100) stay; only the label/tooltip change.
+- No Ctrl K command for comp region step/remove in this task (contextual list + keyboard is enough for now).
+- Commit subject ends with `(Claude)` / your agent name; Co-Authored-By line when the harness gives one.

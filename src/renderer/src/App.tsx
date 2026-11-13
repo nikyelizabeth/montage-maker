@@ -100,7 +100,7 @@ import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
 import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
-import { focusClipField, focusClipStretch, focusPanLaw } from './components/music/focusFields'
+import { focusClipField, focusClipStretch, focusClipTune, focusPanLaw } from './components/music/focusFields'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
@@ -2044,6 +2044,7 @@ export default function App(): React.JSX.Element {
     'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
     'music.clipStretch': { run: () => noticeIfRefused(focusClipStretch()) },
+    'music.clipTune': { run: () => noticeIfRefused(focusClipTune()) },
     'music.clipEnvelopeClear': { run: () => noticeIfRefused(runClipEdit('clearEnvelope')) },
     'music.panLaw': { run: () => noticeIfRefused(focusPanLaw()) },
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },

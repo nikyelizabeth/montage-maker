@@ -309,7 +309,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       )}
       <TransportBar tempoMap={tempoMap} bpm={tempo} midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
       {limitation && !noticeHidden && <Notice testId="music-feature-notice" onDismiss={hideNotice}>{limitation}</Notice>}
-      {!!section?.takeLanes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
+      {!!section?.takeLanes?.length && !!section.takes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
       {section && <MusicBody section={section} />}
       <div className={`studio-notice${section ? ' compact' : ''}`} data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (

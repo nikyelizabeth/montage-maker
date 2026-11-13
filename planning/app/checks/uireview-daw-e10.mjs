@@ -4,8 +4,13 @@
 //    shots in all 7 themes at 1366x768 and 1440x900, plus a keyboard-focus shot of a region row.
 // 3. Clip inspector > Pitch correction group revealed, Scale = Major (Apply enabled) -> shots in all 7 themes at both sizes.
 // Collects accessible names of both groups (uniqueness) and in-view facts at 1366x768.
+// FIX-DAW-E10-review: shots now use the prefix "fix-e10" (review shots "uirev-e10" stay for comparison) and the check asserts
+// M1 (focus stays on the region after two ArrowDowns, Delete never drops to BODY), M2 (three distinct vocal track names,
+// no "takes takes", no takes notice on the empty template), M3 (Ctrl K "Pitch correction…" focuses the Scale select),
+// L1 (used take styled), L2 (no limit line; tooltip on the group), L3 (Retune speed), L4 (region buttons aligned).
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-daw-e10.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
+const P = 'fix-e10'
 import { writeFileSync, mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -72,8 +77,8 @@ const allThemes = async (name, reveal) => {
   for (const t of themes) {
     await setTheme(t)
     if (reveal) await reveal()
-    await app.shot(path.join(shotsDir, `uirev-e10-${name}-${t.id}-1366x768.png`))
-    const vp = await shotAtSize(path.join(shotsDir, `uirev-e10-${name}-${t.id}-1440x900.png`), 1440, 900)
+    await app.shot(path.join(shotsDir, `${P}-${name}-${t.id}-1366x768.png`))
+    const vp = await shotAtSize(path.join(shotsDir, `${P}-${name}-${t.id}-1440x900.png`), 1440, 900)
     res.push({ theme: t.id, big: vp })
   }
   await setTheme(themes[0])
@@ -99,10 +104,14 @@ try {
   out.templates = await app.ev(`return [...document.querySelector('[data-testid="nm-template"]').options].map((o) => o.value + '=' + o.textContent)`)
   await app.ev(`const s = document.querySelector('[data-testid="nm-template"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'vocal'); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return s.value`)
   out.dialogText = await app.ev(`return (document.querySelector('[role="dialog"]')?.innerText ?? '').replace(/\\s+/g, ' ').slice(0, 400)`)
-  await app.shot(path.join(shotsDir, 'uirev-e10-newmusic-vocal-mirage-1366x768.png'))
+  await app.shot(path.join(shotsDir, `${P}-newmusic-vocal-mirage-1366x768.png`))
   await click('[data-testid="nm-create"]', 2500)
   out.vocalTracks = await app.ev(`return [...document.querySelectorAll('[data-testid="arr-track-select"]')].map((e) => e.textContent.trim())`)
-  await app.shot(path.join(shotsDir, 'uirev-e10-vocal-project-mirage-1366x768.png'))
+  out.vocalStrips = await app.ev(`return [...document.querySelectorAll('.mx-name')].map((e) => e.innerText.trim())`)
+  out.takesNoticeOnEmptyVocal = await app.ev(`return !!document.querySelector('[data-testid="music-takes-notice"]')`)
+  await app.ev(`document.querySelectorAll('[data-testid="arr-track-select"]')[0]?.click(); await new Promise((r) => setTimeout(r, 700)); return true`)
+  out.vocalTakesHeading = await app.ev(`return [...document.querySelectorAll('.take-track h4')].map((e) => e.innerText.trim())`)
+  await app.shot(path.join(shotsDir, `${P}-vocal-project-mirage-1366x768.png`))
   // 2. Takes panel
   await app.ev(`
     const b = [...document.querySelectorAll('button')].find((x) => x.textContent.includes('Add audio'))
@@ -138,11 +147,25 @@ try {
   out.takesNamesUnique = out.takesNames && new Set(out.takesNames).size === out.takesNames.length
   out.takesThemes = await allThemes('takes', revealTakes)
   out.regionFocus = await app.ev(`const li = document.querySelector('[data-testid="comp-region-${trackId}-0"]'); li.focus({ focusVisible: true }); await new Promise((r) => setTimeout(r, 300)); const cs = getComputedStyle(li); return { focused: document.activeElement === li, visible: li.matches(':focus-visible'), outline: cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineColor, shadow: cs.boxShadow }`)
-  await app.shot(path.join(shotsDir, 'uirev-e10-takes-focus-mirage-1366x768.png'))
-  await keyOn(`[data-testid="comp-region-${trackId}-0"]`, 'ArrowDown', '', 700)
-  out.afterDown = await regions()
-  await wait(300)
-  out.focusAfterDown = await app.ev(`return document.activeElement?.dataset?.testid ?? document.activeElement?.tagName ?? null`)
+  await app.shot(path.join(shotsDir, `${P}-takes-focus-mirage-1366x768.png`))
+  out.regionAlign = await app.ev(`return [0, 1].map((i) => ['prev', 'next', 'remove'].map((k) => Math.round(document.querySelector('[data-testid="comp-region-' + k + '-${trackId}-' + i + '"]')?.getBoundingClientRect().left ?? -1)))`)
+  out.regionAligned = JSON.stringify(out.regionAlign[0]) === JSON.stringify(out.regionAlign[1])
+  // M1: press ArrowDown twice on the FOCUSED element (no re-focus between presses), then Delete on region 2.
+  const pressActive = (k) => app.ev(`
+    const el = document.activeElement
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true }))
+    await new Promise((r) => setTimeout(r, 800))
+    return document.activeElement?.dataset?.testid ?? document.activeElement?.tagName ?? null`)
+  await app.ev(`document.querySelector('[data-testid="comp-region-${trackId}-0"]').focus(); return true`)
+  out.focusAfterDown1 = await pressActive('ArrowDown')
+  out.afterDown1 = await regions()
+  out.focusAfterDown2 = await pressActive('ArrowDown')
+  out.afterDown2 = await regions()
+  out.takeUsedAfter = await app.ev(`return [...document.querySelectorAll('[data-testid^="take-tk"]')].map((e) => e.dataset.testid + ':' + e.dataset.used + ':' + getComputedStyle(e).fontWeight + ':' + getComputedStyle(e).backgroundColor + ':' + (e.querySelector('button')?.getAttribute('aria-label') ?? ''))`)
+  await app.ev(`document.querySelector('[data-testid="comp-region-${trackId}-1"]').focus(); return true`)
+  out.focusAfterDelete = await pressActive('Delete')
+  out.afterDelete = await regions()
+  out.m1 = out.focusAfterDown1 === `comp-region-${trackId}-0` && out.focusAfterDown2 === `comp-region-${trackId}-0` && /^comp-(region|clear)-/.test(out.focusAfterDelete ?? '') && out.afterDown1?.[0] !== out.afterPicks?.[0] && out.afterDown2?.[0] !== out.afterDown1?.[0]
   await app.ev(`document.activeElement?.blur(); return true`)
   // 3. Pitch correction group
   await app.ev(`
@@ -168,7 +191,10 @@ try {
     if (s && head) s.scrollTop += head.getBoundingClientRect().top - s.getBoundingClientRect().top
     await new Promise((r) => setTimeout(r, 300)); return !!g`)
   await revealTune()
-  out.tuneInView = await inPanel(['[data-testid="insp-clip-tune-scale"]', '[data-testid="insp-clip-tune-speed"]', '[data-testid="insp-clip-tune-apply"]', '[data-testid="insp-clip-tune-remove"]', '[data-testid="insp-clip-tune-limit"]'])
+  out.tuneInView = await inPanel(['[data-testid="insp-clip-tune-scale"]', '[data-testid="insp-clip-tune-speed"]', '[data-testid="insp-clip-tune-apply"]', '[data-testid="insp-clip-tune-remove"]'])
+  out.tuneLimitLineGone = await app.ev(`return !document.querySelector('[data-testid="insp-clip-tune-limit"]')`)
+  out.tuneGroupTooltip = await app.ev(`return document.querySelector('[data-testid="clip-tune"]')?.closest('details')?.querySelector('summary')?.title ?? null`)
+  out.tuneSpeedTitle = await app.ev(`return document.querySelector('[data-testid="insp-clip-tune-speed"]')?.title ?? null`)
   out.tuneHeading = await app.ev(`return document.querySelector('[data-testid="clip-tune"]')?.closest('details')?.querySelector('summary')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`)
   out.tuneNames = await names('[data-testid="clip-tune"]')
   out.stretchNames = await names('[data-testid="clip-stretch"]')
@@ -186,7 +212,26 @@ try {
     }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     return res`)
-  out.pass = !!(out.panelShown && out.tuneShown && out.takesThemes.length === 7 && out.tuneThemes.length === 7)
+  // M3: fold the Pitch correction group, then run Ctrl K "Pitch correction…": the group opens and the Scale select has focus.
+  await wait(400)
+  out.cmdTune = await app.ev(`
+    const g = document.querySelector('[data-testid="clip-tune"]')?.closest('details'); if (g) g.open = false
+    document.activeElement?.blur()
+    ;(document.querySelector('[data-testid="studio-search"]') || document.querySelector('[data-testid="topbar-search"]'))?.click()
+    await new Promise((r) => setTimeout(r, 400))
+    const i = document.querySelector('.cmd-search input'); if (!i) return { error: 'no search input' }
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'pitch correction'); i.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 500))
+    const opt = [...document.querySelectorAll('[data-testid="command-search-list"] [role="option"]')].find((o) => /Pitch correction/.test(o.textContent))
+    if (!opt) return { found: false }
+    const enabled = opt.getAttribute('aria-disabled') !== 'true' && !opt.hasAttribute('disabled')
+    opt.click()
+    await new Promise((r) => setTimeout(r, 900))
+    return { found: true, text: opt.textContent.replace(/\\s+/g, ' ').trim(), enabled, groupOpen: !!g?.open, focus: document.activeElement?.dataset?.testid ?? document.activeElement?.tagName ?? null }`)
+  out.m3 = !!(out.cmdTune?.found && out.cmdTune.enabled && out.cmdTune.focus === 'insp-clip-tune-scale')
+  // Track headers append the type badge ("Lead vocalaudio"), so compare the mixer strip names.
+  out.m2 = JSON.stringify((out.vocalStrips ?? []).filter((n) => n && n !== 'Master')) === JSON.stringify(['Lead vocal', 'Harmony vocal', 'Backing track']) && out.takesNoticeOnEmptyVocal === false && !(out.vocalTakesHeading ?? []).some((h) => /takes takes/.test(h))
+  out.pass = !!(out.panelShown && out.tuneShown && out.takesThemes.length === 7 && out.tuneThemes.length === 7 && out.m1 && out.m2 && out.m3 && out.regionAligned && out.tuneLimitLineGone)
 } catch (e) {
   out.error = String(e)
   out.testids = await app.ev(`return [...new Set([...document.querySelectorAll('[data-testid]')].map((e) => e.dataset.testid))].slice(0, 80)`).catch((x) => String(x))

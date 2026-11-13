@@ -244,12 +244,24 @@ export function ClipWave({
  */
 export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSection; selectedTrack: string | null }): React.JSX.Element | null {
   const [msg, setMsg] = useState('')
+  // FIX-DAW-E10 M1: after a keyboard step/remove on a region row, focus goes back to the row at that index (or the one
+  // before it, else Clear comp) once the comp has re-rendered, so Up/Down can be pressed again and Delete never drops to BODY.
+  const panelRef = useRef<HTMLDetailsElement>(null)
+  const refocus = useRef<{ trackId: string; index: number } | null>(null)
+  useEffect(() => {
+    const want = refocus.current
+    if (!want || !panelRef.current) return
+    refocus.current = null
+    const q = (id: string): HTMLElement | null => panelRef.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`) ?? null
+    const el = q(`comp-region-${want.trackId}-${want.index}`) ?? q(`comp-region-${want.trackId}-${want.index - 1}`) ?? q(`comp-clear-${want.trackId}`)
+    if (el && document.activeElement !== el) el.focus()
+  })
   // Shown only for the selected track that has take lanes, so it never fills the page under the timeline.
   const trackIds = [...new Set((section.takeLanes ?? []).map((l) => l.trackId))].filter((id) => id === selectedTrack)
   if (trackIds.length === 0) return null
   const sr = section.sampleRate
   return (
-    <details className="take-lanes" data-testid="take-lanes" open>
+    <details ref={panelRef} className="take-lanes" data-testid="take-lanes" open>
       <summary className="take-lanes-head">Takes</summary>
       {trackIds.map((trackId) => {
         const track = section.tracks.find((t) => t.id === trackId)
@@ -265,9 +277,9 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
                 {row.takes.map((t, i) => {
                   const used = row.regions.some((r) => r.takeId === t.id)
                   return (
-                    <li key={t.id} data-testid={`take-${t.id}`} data-used={used ? '1' : '0'}>
-                      Take {i + 1} · {(t.start / sr).toFixed(2)} s, {(t.length / sr).toFixed(2)} s long{' '}
-                      <Button onClick={() => pick(t.id, t.start, t.start + t.length)} aria-label={`Use take ${i + 1} in the comp`}>
+                    <li key={t.id} data-testid={`take-${t.id}`} data-used={used ? '1' : '0'} className={used ? 'is-used' : undefined}>
+                      Take {i + 1} · {(t.start / sr).toFixed(2)} s, {(t.length / sr).toFixed(2)} s long{used ? ' · in comp' : ''}{' '}
+                      <Button onClick={() => pick(t.id, t.start, t.start + t.length)} aria-label={`Use take ${i + 1} in the comp${used ? ' (in comp)' : ''}`}>
                         Use
                       </Button>
                     </li>
@@ -287,20 +299,22 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
                   }
                   return (
                     <li
-                      key={`${r.takeId}-${r.start}`}
+                      // Keyed by start (not take id) so a take change keeps the same row element and its keyboard focus.
+                      key={r.start}
                       tabIndex={0}
                       data-testid={`comp-region-${trackId}-${ri}`}
                       data-take={r.takeId}
                       aria-label={`Comp region ${ri + 1}, take ${num}, ${(r.start / sr).toFixed(2)} to ${(r.end / sr).toFixed(2)} seconds. Up and Down arrows change the take, Delete removes the region.`}
                       onKeyDown={(e) => {
-                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); step(e.key === 'ArrowDown' ? 1 : -1) }
-                        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); setMsg(unpickRangeCommand(trackId, r.start, r.end) ?? '') }
+                        if (e.target !== e.currentTarget) return
+                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); refocus.current = { trackId, index: ri }; step(e.key === 'ArrowDown' ? 1 : -1) }
+                        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); refocus.current = { trackId, index: ri }; setMsg(unpickRangeCommand(trackId, r.start, r.end) ?? '') }
                       }}
                     >
-                      Region {ri + 1} · Take {num} · {(r.start / sr).toFixed(2)}–{(r.end / sr).toFixed(2)} s{' '}
-                      <Button data-testid={`comp-region-prev-${trackId}-${ri}`} aria-label={`Previous take for region ${ri + 1}`} onClick={() => step(-1)}>Previous take</Button>{' '}
-                      <Button data-testid={`comp-region-next-${trackId}-${ri}`} aria-label={`Next take for region ${ri + 1}`} onClick={() => step(1)}>Next take</Button>{' '}
-                      <Button data-testid={`comp-region-remove-${trackId}-${ri}`} aria-label={`Remove region ${ri + 1} from the comp`} onClick={() => setMsg(unpickRangeCommand(trackId, r.start, r.end) ?? '')}>Remove region</Button>
+                      <span className="take-region-label">Region {ri + 1} · Take {num} · {(r.start / sr).toFixed(2)}–{(r.end / sr).toFixed(2)} s</span>
+                      <Button data-testid={`comp-region-prev-${trackId}-${ri}`} aria-label={`Previous take for region ${ri + 1}`} onClick={() => step(-1)}>Previous take</Button>
+                      <Button data-testid={`comp-region-next-${trackId}-${ri}`} aria-label={`Next take for region ${ri + 1}`} onClick={() => step(1)}>Next take</Button>
+                      <Button data-testid={`comp-region-remove-${trackId}-${ri}`} aria-label={`Remove region ${ri + 1} from the comp`} onClick={() => { refocus.current = { trackId, index: ri }; setMsg(unpickRangeCommand(trackId, r.start, r.end) ?? '') }}>Remove region</Button>
                     </li>
                   )
                 })}

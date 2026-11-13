@@ -20,6 +20,17 @@ export function focusClipStretch(): string | null {
   return null
 }
 
+/** FIX-DAW-E10: "Pitch correction…" puts focus on the Scale choice (opening its Inspector group if it was folded). */
+export function focusClipTune(): string | null {
+  const el = document.querySelector<HTMLElement>('[data-testid="insp-clip-tune-scale"]')
+  if (!el) return 'Select one audio clip first. Pitch correction is in its Clip Inspector.'
+  const group = el.closest('details')
+  if (group) group.open = true
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
+}
+
 export function focusPanLaw(): string | null {
   const el = document.querySelector<HTMLElement>('[data-testid="mixer-pan-law"]')
   if (!el) return 'Open the Mixer to reach the Pan law choice on the Master strip.'

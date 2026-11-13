@@ -772,6 +772,15 @@
       "Edit > Music clip"
     ]
   },
+  "music.clipTune": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
   "music.clipEnvelopeClear": {
     "shortcut": null,
     "also": [],

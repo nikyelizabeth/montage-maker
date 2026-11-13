@@ -144,8 +144,10 @@ test('vocal session template loads as a valid project with take lanes and no aud
   assert.ok(availableTemplates().some((t) => t.id === 'vocal'))
   const s = starterMusicSection({ template: 'vocal' })
   assert.equal(readMusic(s).status, 'ok')
-  assert.deepEqual(s.tracks.map((t) => t.name), ['Lead vocal takes', 'Lead vocal comp', 'Backing'])
-  assert.equal((s.takeLanes ?? []).length, 2)
+  assert.deepEqual(s.tracks.map((t) => t.name), ['Lead vocal', 'Harmony vocal', 'Backing track'])
+  // FIX-DAW-E10 M2: take lanes on the two vocal tracks (their comps play there); the backing track has none.
+  assert.deepEqual((s.takeLanes ?? []).map((l) => l.trackId), ['trk-1', 'trk-2'])
+  assert.equal(new Set(s.tracks.map((t) => t.name.slice(0, 6))).size, 3, 'names differ in their first characters (mixer strips truncate)')
   assert.equal((s.sources ?? []).length, 0)
   assert.ok(s.tracks.every((t) => (t.clips ?? []).length === 0))
 })

@@ -26,6 +26,7 @@ test('F7: Edit Music clip + Arrangement list the existing music.* commands', () 
     'music.clipGain',
     'music.clipFades',
     'music.clipStretch',
+    'music.clipTune',
     'music.clipEnvelopeClear'
   ])
   assert.ok(arrangement, 'Arrangement submenu')
@@ -41,6 +42,7 @@ test('F6/F7: App registers menu-bound music clip commands so resolveMenu does no
     'music.clipGain',
     'music.clipFades',
     'music.clipStretch',
+    'music.clipTune',
     'music.clipEnvelopeClear',
     'music.panLaw'
   ]) {
