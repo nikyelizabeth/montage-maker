@@ -8,7 +8,8 @@ import { Button } from '../../ui'
 import { EqCurve } from './fx/EqCurve'
 import { InsertEditor } from './fx/InsertEditor'
 import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
-import { hasInsertLane, showInsertLane } from './fx/insertLanes'
+import { FxVisual } from './fx/FxVisual'
+import { bpmAtPlayhead, hasInsertLane, showInsertLane } from './fx/insertLanes'
 import './insertStrip.css'
 
 /**
@@ -70,7 +71,10 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000 }: { tar
               >
                 {ins.type === 'parametricEq' ? (
                   <EqCurve params={fullParams(ins.type, ins.params)} rate={sampleRate} owner={name} onCommit={(params, l) => send(changeInsert(chain, ins.id, { params }), l)} />
-                ) : null}
+                ) : (
+                  // no live gain-reduction reading reaches the renderer yet: the meter shows its empty state
+                  <FxVisual ins={ins} bpm={bpmAtPlayhead()} />
+                )}
               </InsertEditor>
             ) : null}
           </li>

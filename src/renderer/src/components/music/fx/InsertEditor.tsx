@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { INSERT_PARAMS, fullParams, type InsertPreset, type MusicInsert, type ParamSpec, type UserInsertPreset } from '../../../../../shared/audioInserts'
-import { Button, ContextMenu, Knob, Menu, Select, TextField, type MenuEntry } from '../../../ui'
+import { Button, ContextMenu, Knob, Menu, SegmentedControl, Select, Switch, TextField, type MenuEntry } from '../../../ui'
 import {
-  AB_START, INSERT_NAMES, KNOB_STEP, MIX_UNIT, abSwitch, changeTo, defaultSettings, formatParam, isChoice, knobOf, laneOffered, presetSettings,
+  AB_START, INSERT_NAMES, KNOB_STEP, MIX_UNIT, abSwitch, changeTo, choiceKind, defaultSettings, formatParam, isChoice, knobOf, laneOffered, presetSettings,
   presetsOfType, settingsOf, valueOfKnob, type AbState, type InsertSettings
 } from './insertEditorModel'
 
@@ -72,6 +72,25 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
   }
   if (isChoice(spec)) {
     const steps = spec.steps!
+    const kind = choiceKind(spec)
+    if (kind === 'switch') {
+      // Switch title names what "on" means (e.g. sync "Tempo") when it is not just "On".
+      return (
+        <div {...common}>
+          <Switch label={spec.label} checked={value === 1} title={formatParam(spec, 1)} onChange={(on) => onCommit(on ? 1 : 0)} />
+        </div>
+      )
+    }
+    if (kind === 'segmented') {
+      return (
+        <div {...common} data-wide="">
+          <SegmentedControl showLabel label={spec.label} value={String(value)} items={steps.map((s) => ({ id: String(s), label: formatParam(spec, s) }))} onChange={(v) => {
+            const n = Number(v)
+            if (n !== value) onCommit(n)
+          }} />
+        </div>
+      )
+    }
     return (
       <div {...common}>
         <Select label={spec.label} value={String(value)} options={steps.map((s) => ({ value: String(s), label: formatParam(spec, s) }))} onChange={(v) => {

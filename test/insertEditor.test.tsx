@@ -78,16 +78,83 @@ test('every built-in type: one control per parameter, one knob gesture = one val
   }
 })
 
-test('choices are lists; a pick is one change with a valid step', () => {
-  const ins = newInsert('i1', 'saturation')
+test('long choices are lists; a pick is one change with a valid step', () => {
+  const ins = newInsert('i1', 'gate')
   const hns = mount(ins)
-  const sel = q('[data-testid="fx-param"][data-key="mode"] select')[0] as HTMLSelectElement
+  const sel = q('[data-testid="fx-param"][data-key="lookahead"] select')[0] as HTMLSelectElement
   assert.ok(sel)
-  assert.deepEqual([...sel.options].map((o) => o.textContent), ['Soft clip', 'Tape', 'Tube', 'Hard clip'])
+  assert.deepEqual([...sel.options].map((o) => o.textContent), ['Off', '0.5 ms', '1 ms', '2 ms', '5 ms', '10 ms'])
   act(() => { sel.value = '2'; sel.dispatchEvent(new dom.window.Event('change', { bubbles: true })) })
   assert.equal(hns.changes.length, 1)
-  assert.deepEqual(hns.changes[0].change, { params: { 0: 2 } })
+  assert.deepEqual(hns.changes[0].change, { params: { 8: 2 } })
   assert.ok(changeInsert([ins], 'i1', hns.changes[0].change).ok)
+})
+
+test('modes are segmented controls, on/off choices are switches; each pick is one change', () => {
+  const sat = newInsert('i1', 'saturation')
+  let hns = mount(sat)
+  const seg = q('[data-testid="fx-param"][data-key="mode"] [role="tab"]')
+  assert.deepEqual(seg.map((b) => b.textContent), ['Soft clip', 'Tape', 'Tube', 'Hard clip'])
+  act(() => seg[2].click())
+  assert.deepEqual(hns.changes.map((c) => c.change), [{ params: { 0: 2 } }])
+  assert.deepEqual(q('[data-testid="fx-param"][data-key="oversample"] [role="tab"]').map((b) => b.textContent), ['1x', '2x', '4x'])
+  assert.equal(q('[data-testid="fx-param"][data-key="autoGain"] [role="switch"]').length, 1)
+
+  const ut = newInsert('i1', 'utility')
+  hns = mount(ut)
+  for (const k of ['invertL', 'invertR', 'mono', 'swap', 'dcFilter']) assert.equal(q(`[data-testid="fx-param"][data-key="${k}"] [role="switch"]`).length, 1, `${k} switch`)
+  act(() => q('[data-testid="fx-param"][data-key="mono"] [role="switch"]')[0].click())
+  assert.deepEqual(hns.changes.map((c) => c.change), [{ params: { 5: 1 } }])
+  assert.ok(changeInsert([ut], 'i1', hns.changes[0].change).ok)
+
+  hns = mount(newInsert('i1', 'limiter'))
+  const lm = q('[data-testid="fx-param"][data-key="mode"] [role="tab"]')
+  assert.deepEqual(lm.map((b) => b.textContent), ['Sample peak', 'True peak'])
+  act(() => lm[1].click())
+  assert.deepEqual(hns.changes.map((c) => c.change), [{ params: { 3: 1 } }])
+
+  hns = mount(newInsert('i1', 'delay'))
+  const sync = q('[data-testid="fx-param"][data-key="sync"] [role="switch"]')[0]
+  assert.equal(sync.getAttribute('aria-checked'), 'false')
+  act(() => sync.click())
+  assert.deepEqual(hns.changes.map((c) => c.change), [{ params: { 4: 1 } }])
+  assert.equal(q('[data-testid="fx-param"][data-key="note"] select')[0].querySelectorAll('option').length, 18, 'note values 1/1..1/32 x straight/dotted/triplet')
+})
+
+test('FxVisual: transfer curve + empty GR meter, synced time readout, reverb decay', async () => {
+  const { FxVisual, syncReadout } = await import('../src/renderer/src/components/music/fx/FxVisual')
+  const show = (ins: Ins, props: Record<string, unknown> = {}): void => { act(() => root.render(h(FxVisual, { ins, ...props }))) }
+  for (const t of ['compressor', 'gate', 'limiter'] as const) {
+    show(newInsert('i1', t))
+    assert.equal(q('[data-testid="fx-transfer"]').length, 1, `${t} curve`)
+    const gr = q('[data-testid="fx-gr"]')[0]
+    assert.equal(gr.hasAttribute('data-live'), false, `${t}: no reading -> no meter`)
+    assert.equal(q('meter', gr).length, 0)
+  }
+  show(newInsert('i1', 'compressor'), { grDb: -4.5 })
+  assert.equal(q('[data-testid="fx-gr"] meter')[0].getAttribute('aria-label'), 'Gain reduction 4.5 dB')
+  const tp = newInsert('i1', 'limiter')
+  tp.params = fullParams('limiter', tp.params).map((v, i) => (i === 3 ? 1 : v))
+  show(tp)
+  assert.match(q('[data-testid="fx-transfer"]')[0].getAttribute('aria-label') ?? '', /dBTP/)
+
+  const d = newInsert('i1', 'delay')
+  assert.equal(syncReadout(d, 120), null, 'unsynced: the Time knob says it')
+  d.params = fullParams('delay', d.params).map((v, i) => (i === 4 ? 1 : v)) // sync on, note 1/8
+  assert.equal(syncReadout(d, 120), '1/8 = 250 ms at 120 BPM')
+  assert.equal(syncReadout(d, null), '1/8: no project tempo, Time is used')
+  const ch = newInsert('i1', 'chorus')
+  ch.params = fullParams('chorus', ch.params).map((v, i) => (INSERT_PARAMS.chorus[i].key === 'sync' ? 1 : v)) // note 1/1
+  assert.equal(syncReadout(ch, 120), '1 cycle per 1/1 = 2.00 s at 120 BPM')
+  show(d, { bpm: 120 })
+  assert.equal(q('[data-testid="fx-sync"]')[0].textContent, '1/8 = 250 ms at 120 BPM')
+
+  const rv = newInsert('i1', 'reverb')
+  show(rv)
+  assert.equal(q('[data-testid="fx-decay-none"]').length, 1, 'decay 0: tail follows Size')
+  rv.params = fullParams('reverb', rv.params).map((v, i) => (INSERT_PARAMS.reverb[i].key === 'decay' ? 2 : INSERT_PARAMS.reverb[i].key === 'predelay' ? 20 : v))
+  show(rv)
+  assert.match(q('[data-testid="fx-decay"]')[0].getAttribute('aria-label') ?? '', /20 ms pre-delay, then 60 dB down after 2.00 s/)
 })
 
 test('frequency knobs read in Hz/kHz and move on a log scale (like their lanes)', () => {

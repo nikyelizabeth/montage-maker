@@ -11,6 +11,20 @@ function section(): MusicSection | null {
   return m && Array.isArray(m.tracks) ? m : null
 }
 
+/** Project tempo (quarter notes per minute) at the playhead, for the synced-time readouts; null without a music section. */
+export function bpmAtPlayhead(): number | null {
+  const s = section()
+  if (!s || !s.tempoMap?.length) return null
+  try {
+    const tick = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate).samplesToTicks(musicPlayhead())
+    let bpm = s.tempoMap[0].bpm
+    for (const e of s.tempoMap) if (e.tick <= tick) bpm = e.bpm
+    return bpm
+  } catch {
+    return null
+  }
+}
+
 /** True when the parameter (`key`, null = dry/wet) of the insert already has a lane. */
 export function hasInsertLane(chainTarget: string, insId: string, key: string | null): boolean {
   const s = section()

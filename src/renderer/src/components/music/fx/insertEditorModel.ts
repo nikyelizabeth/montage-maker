@@ -25,6 +25,17 @@ export const KNOB_STEP = 0.005
 /** Choices (filter shape, sync, oversampling) are lists; everything else is a knob. */
 export const isChoice = (s: ParamSpec): boolean => !!s.steps && s.steps.length > 0
 
+/**
+ * How a choice is shown: an on/off pair ("Off"/"On", sync "Off"/"Tempo") is a switch, up to four named options a segmented
+ * control (modes, peak/RMS, oversampling), longer lists (EQ shapes and slopes, note values, look-ahead) a list.
+ */
+export function choiceKind(s: ParamSpec): 'switch' | 'segmented' | 'list' {
+  const steps = s.steps ?? []
+  const labels = s.stepLabels ?? []
+  if (steps.length === 2 && steps[0] === 0 && steps[1] === 1 && labels[0] === 'Off') return 'switch'
+  return steps.length <= 4 ? 'segmented' : 'list'
+}
+
 /** Pseudo unit of the dry/wet control (0..1 shown as percent wet). */
 export const MIX_UNIT = 'mix'
 export const formatMix = (v: number): string => `${Math.round(v * 100)} % wet`

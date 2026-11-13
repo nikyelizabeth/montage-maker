@@ -29,4 +29,16 @@
 .fx-eq-node text { fill: var(--text); font-size: 9px; pointer-events: none; }
 .fx-eq-node, .fx-eq-pass { cursor: grab; outline: none; }
 .fx-eq-node.off, .fx-eq-pass.off { opacity: 0.45; }
+.fx-param[data-wide] { grid-column: span 2; }
+.fx-param .ui-segmented-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.fx-dyn { display: flex; align-items: flex-end; gap: var(--space-3); }
+.fx-dyn-curve { width: 160px; height: 160px; flex: none; background: var(--panel-2); border-radius: var(--radius-sm); }
+.fx-dyn-unity { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.fx-dyn-thr { stroke: var(--text); opacity: 0.4; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fx-dyn-unit { font-size: var(--font-xs); opacity: 0.7; }
+.fx-gr { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); font-size: var(--font-xs); }
+.fx-gr-bar { width: 72px; }
+.fx-gr-none { opacity: 0.6; }
+.fx-decay { width: 100%; max-width: 320px; height: 80px; background: var(--panel-2); border-radius: var(--radius-sm); }
+.fx-readout { margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .fx-eq-node:focus-visible circle, .fx-eq-pass:focus-visible path { stroke-width: 3; stroke: var(--text); }
