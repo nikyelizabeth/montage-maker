@@ -262,8 +262,8 @@ export async function lockWithAsk(): Promise<void> {
 
 async function quitWithAsk(): Promise<void> {
   if (activeCount(list()) > 0) {
-    const r = await dialog.showMessageBox({
-      type: 'question',
+    const opts = {
+      type: 'question' as const,
       title: BRAND_NAME,
       message: 'Work is still running.',
       detail: 'Quitting stops it. Stopped jobs are saved and can be resumed next time.',
@@ -271,7 +271,9 @@ async function quitWithAsk(): Promise<void> {
       defaultId: 1,
       cancelId: 1,
       noLink: true
-    })
+    }
+    const w = D().editor()
+    const r = w && !w.isDestroyed() && w.isVisible() ? await dialog.showMessageBox(w, opts) : await dialog.showMessageBox(opts)
     if (r.response !== 0) return
   }
   D().quit()

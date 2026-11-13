@@ -56,6 +56,7 @@ import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } fro
 import { broadcast, closeOtherWindows, closeSplashWindow, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onViewsClosed, onWindowGone } from './ipcGuard'
 import { appendFileSync, existsSync, readdirSync } from 'node:fs'
 import { testWindowPlacement } from './windows'
+import { stubDialogsForTests, type DialogLike } from './testDialogs'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry, type FeedbackInput } from './diagnosticsBundle'
 import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import type { SystemStats } from '../shared/statusStrip'
@@ -796,6 +797,8 @@ function logTestFocus(kind: string): void {
 function installTestWindowBehaviour(): void {
   const mode = testWindowMode(process.env, app.isPackaged)
   if (!mode) return
+  // Native dialogs (message/error boxes, pickers) are never shown to the owner during test runs: auto-answered and logged.
+  stubDialogsForTests(dialog as unknown as DialogLike, logTestFocus)
   const quiet = mode === 'background' || mode === 'hidden'
   const proto = BrowserWindow.prototype
   const origShow = proto.show

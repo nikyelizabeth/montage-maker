@@ -367,13 +367,16 @@ async function decideSitePermission(wc: WebContents, permission: string): Promis
 /** One-time Safe Browsing notice (no phishing/malware lists in the in-app Browser). */
 export async function maybeSafeBrowsingNotice(): Promise<void> {
   if (!data || data.prefs.safeBrowsingNotice) return
-  await dialog.showMessageBox({
+  const opts: Electron.MessageBoxOptions = {
     type: 'info',
     buttons: ['Got it'],
     defaultId: 0,
     title: 'Browser safety',
     message: SAFE_BROWSING_NOTICE
-  })
+  }
+  const parent = hostOf(MAIN_WINDOW)
+  if (parent) await dialog.showMessageBox(parent, opts)
+  else await dialog.showMessageBox(opts)
   data.prefs.safeBrowsingNotice = true
   touch()
 }
@@ -409,13 +412,15 @@ function browserSession(priv = false): Session {
       e.preventDefault()
       const name = item.getFilename?.() ?? item.getURL?.() ?? ''
       if (dangerousDownloadName(name) || [...DANGEROUS_DOWNLOAD_EXT].some((ext) => name.toLowerCase().includes(`.${ext}`))) {
-        void dialog.showMessageBox({
+        const opts: Electron.MessageBoxOptions = {
           type: 'warning',
           title: 'Program or script download blocked',
           message: 'This file looks like a program or script. The in-app Browser will not save it.',
           detail: `${name}\n\n${SAFE_BROWSING_NOTICE}`,
           buttons: ['OK']
-        })
+        }
+        const parent = hostOf(MAIN_WINDOW)
+        void (parent ? dialog.showMessageBox(parent, opts) : dialog.showMessageBox(opts))
       }
     })
     // Nothing but web schemes leaves this session: no file:, media: or other app/OS scheme, in any frame or sub-request.
