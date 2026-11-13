@@ -79,6 +79,12 @@ The encryption covers what is stored inside the Library and the protected files 
 
 - The local llama-server binds to `127.0.0.1` only, gets a fresh random API key via `LLAMA_API_KEY` (never argv), idles out after 120 s, and is stopped on lock. Requests without the bearer token are refused; `http(s)` Origin headers are refused by the shared local-service auth gate (same gate is intended for a future decrypt stream).
 
+## Electron hardening checklist (SEC-hardening, 1.6.11)
+
+- **Fuses (done, package time, `build.electronFuses`)**: RunAsNode off, NODE_OPTIONS off, `--inspect` off, OnlyLoadAppFromAsar on, embedded ASAR integrity on, cookie encryption on. Because RunAsNode is off, the guest-wipe and llama watchdog helpers run as `exe --mm-helper=wipe|watchdog` (`src/main/helperMode.ts`, first import of main; inputs in `MM_HELPER_ARGV`), never as `exe -e` with `ELECTRON_RUN_AS_NODE`. Untested here: a packaged run (fuses are applied by electron-builder only); check the Browser session and the helpers after the next `dist`.
+- **Windows (done: audit test; open: sandbox)**: `test/secHardening.test.ts` reads every `webPreferences` in `src/main` and fails on a missing `contextIsolation`, any `nodeIntegration`/`webSecurity:false`, an unsandboxed window that is not on the preload allow-list, or a new direct `new BrowserWindow`/`WebContentsView`. The app's own preload windows (main, player, monitor, picture output, text render, workspace) still use `sandbox:false`; the preload only uses `contextBridge/ipcRenderer/webFrame/webUtils`, so a sandboxed preload is the next step (needs in-app checks).
+- **Open**: CSP/navigation/permission-handler audit, FFmpeg low-privilege spawn, update-hygiene report, capture protection, crash dump scrub, Recent Items / indexing (see the task report).
+
 ## AI prompt injection (1.6.11)
 
 - Untrusted text (page titles, captions, file names, OCR-like strings, project metadata) is cleaned and fenced as data; the system prompt tells the model never to follow instructions inside it. Destructive batches still need an explicit Approve click (ops approval). The online assistant refuses while protected content may be visible. A dedicated test suite plants injection strings and asserts these gates.

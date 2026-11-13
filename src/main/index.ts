@@ -1,3 +1,4 @@
+import './helperMode' // must stay first: headless helper starts (--mm-helper=...) never run the rest of main
 import {
   arm,
   backgroundState,

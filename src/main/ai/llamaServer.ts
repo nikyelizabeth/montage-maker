@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto'
 import { spawn as nodeSpawn } from 'node:child_process'
 import net from 'node:net'
+import { helperSpawn } from '../helperSpawn'
 import path from 'node:path'
 import { verifyModelFile } from '../models/download'
 import { extractZip, verifyExtracted } from './zipExtract'
@@ -54,7 +55,8 @@ export function buildLlamaEnv(parent: NodeJS.ProcessEnv, key: string, dir: strin
 
 /** Parent-exit watchdog: a tiny Node script run with ELECTRON_RUN_AS_NODE. Kills the child when the parent is gone. */
 export const WATCHDOG_SOURCE = `
-const parent = Number(process.argv[1]), child = Number(process.argv[2]), every = Number(process.argv[3]) || 1500
+const a = process.env.MM_HELPER_ARGV ? JSON.parse(process.env.MM_HELPER_ARGV) : process.argv.slice(1)
+const parent = Number(a[0]), child = Number(a[1]), every = Number(a[2]) || 1500
 const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e && e.code === 'EPERM' } }
 setInterval(() => {
   if (!alive(child)) process.exit(0)
@@ -141,8 +143,9 @@ function defaultSpawn(exe: string, args: string[], opts: SpawnOptions): ChildLik
 /** Starts the watchdog with the app's own executable in plain-Node mode. */
 export function defaultWatchdog(childPid: number, parentPid: number = process.pid, everyMs = 1500): ChildLike {
   const sysRoot = process.env['SystemRoot'] ?? 'C:\\Windows'
-  return nodeSpawn(process.execPath, ['-e', WATCHDOG_SOURCE, String(parentPid), String(childPid), String(everyMs)], {
-    env: { ELECTRON_RUN_AS_NODE: '1', SystemRoot: sysRoot },
+  const h = helperSpawn('watchdog', WATCHDOG_SOURCE, [String(parentPid), String(childPid), String(everyMs)])
+  return nodeSpawn(process.execPath, h.args, {
+    env: { ...h.env, SystemRoot: sysRoot },
     windowsHide: true,
     stdio: 'ignore',
     shell: false

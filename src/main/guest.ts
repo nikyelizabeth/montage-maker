@@ -5,6 +5,7 @@
 // No Electron imports: testable on its own.
 import { randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
+import { helperSpawn } from './helperSpawn'
 import { mkdir, open, readdir, rm, writeFile, lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { isFolderId } from './profileContext'
@@ -108,10 +109,10 @@ const walk = (d) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes:
 
 /** Starts the helper (detached, no window). `dirs` are this guest's data folder and its temporary work folder. */
 export function spawnGuestWipe(execPath: string, id: string, pid: number, dirs: string[]): void {
-  spawn(execPath, ['-e', WIPE_HELPER_SCRIPT], {
+  spawn(execPath, helperSpawn('wipe', WIPE_HELPER_SCRIPT, []).args, {
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', MM_GUEST_PID: String(pid), MM_GUEST_ID: id, MM_GUEST_DIRS: JSON.stringify(dirs) }
+    env: { ...process.env, MM_GUEST_PID: String(pid), MM_GUEST_ID: id, MM_GUEST_DIRS: JSON.stringify(dirs) }
   }).unref()
 }
