@@ -80,7 +80,54 @@ async function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
   }
 }
 
-const LOCKED_MID_JOB = 'A protected folder was locked while this was running, so it was stopped.'
+/**
+ * Runs FFmpeg with its single output on stdout (`pipe:1`, a seek-free format such as mjpeg) and returns
+ * the bytes, so a result made from protected content never exists as a plaintext file. A lock during
+ * the run fails it (FFmpeg exits 0 after a cut-off read). The caller writes the result encrypted.
+ */
+export async function runFfmpegBuffer(args: string[], opts: { signal?: AbortSignal; maxBytes?: number } = {}): Promise<Buffer> {
+  const local = await localArgs(args, opts.signal)
+  try {
+    const out = await new Promise<Buffer>((resolve, reject) => {
+      if (opts.signal?.aborted) return reject(new Error('cancelled'))
+      const proc = spawn(FFMPEG, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...local.args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      const chunks: Buffer[] = []
+      let bytes = 0
+      let over = false
+      let stderr = ''
+      const max = opts.maxBytes ?? 256 * 1024 * 1024
+      proc.stdout!.on('data', (c: Buffer) => {
+        bytes += c.length
+        if (bytes > max) {
+          over = true
+          proc.kill('SIGKILL')
+        } else chunks.push(c)
+      })
+      proc.stderr!.on('data', (c: Buffer) => {
+        stderr = (stderr + c.toString()).slice(-4000)
+      })
+      const onAbort = (): void => void proc.kill('SIGKILL')
+      opts.signal?.addEventListener('abort', onAbort, { once: true })
+      proc.on('error', reject)
+      proc.on('close', (code) => {
+        opts.signal?.removeEventListener('abort', onAbort)
+        if (opts.signal?.aborted) return reject(new Error('cancelled'))
+        if (over) return reject(new Error('ffmpeg output was larger than allowed'))
+        if (code !== 0) return reject(new Error(`ffmpeg exited with code ${code}\n${stderr.trim().split('\n').slice(-6).join('\n')}`))
+        resolve(Buffer.concat(chunks))
+      })
+    })
+    if (local.revoked()) {
+      out.fill(0)
+      throw new Error(LOCKED_MID_JOB)
+    }
+    return out
+  } finally {
+    local.release()
+  }
+}
+
+const LOCKED_MID_JOB ='A protected folder was locked while this was running, so it was stopped.'
 
 /** The output of a run whose protected input was cut off (the last argument, unless it is a pipe, null sink or input). */
 async function dropOutput(args: string[]): Promise<void> {

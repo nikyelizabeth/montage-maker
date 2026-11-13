@@ -5,7 +5,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'n
 import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
 import { encryptFile } from './chunked'
-import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
+import { alphaDecoder, probeMedia, runFfmpeg, runFfmpegBuffer } from './ffmpeg'
 import { COLOR_VERSION, needsConversion, previewKeySuffix, toSdr, type ColorInfo } from './hdr'
 import { openImage } from './images'
 import { getMeta } from './metaCache'
@@ -244,7 +244,21 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
     } else color = undefined
   }
   const prot = isProtectedPath(r.path) ? await resolveProtected(r.path) : null
+  const stillProxy = r.kind === 'image' || (r.kind === 'alpha' && isStill(r.path))
+  if (prot && stillProxy) {
+    // Photos are decoded in memory and sealed straight into the area's cache: no plaintext file at all.
+    await scheduler.run({ lane: 'thumb', priority: priority === 'interactive' ? 'interactive' : 'background', threads: 2, memMB: 200 }, async () => {
+      const img = (await openImage(r.path)).resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true })
+      const data = await (r.kind === 'image' ? img.jpeg({ quality: 85 }) : img.png()).toBuffer()
+      if (!data.length) throw new Error('empty proxy')
+      await writeEncrypted(out, prot.domain, data)
+      data.fill(0)
+    }, signal)
+    return out
+  }
   let part: string
+  // Remaining plaintext exception: video/audio previews need a seekable (faststart) MP4/WebM, which FFmpeg cannot
+  // write to a pipe, so they are made in the area's restricted staging, then encrypted (docs/SECURITY.md, limit 2).
   if (prot) part = await stagingTemp(prot.domain, proxyExt(r))
   else {
     await mkdir(proxiesDir(), { recursive: true })
@@ -343,12 +357,15 @@ async function makeWaveform(file: string): Promise<Uint8Array | null> {
     if (held) return new Uint8Array(held)
   } else if (existsSync(out)) return new Uint8Array(await readFile(out))
   if (!prot) await mkdir(proxiesDir(), { recursive: true })
-  const raw = prot ? await stagingTemp(prot.domain, '.raw') : `${out}.part.raw`
+  const raw = `${out}.part.raw`
   try {
-    await scheduler.run({ lane: 'thumb', priority: 'background', threads: 1, memMB: 100 }, () =>
-      runFfmpeg(['-i', file, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '1', '-ar', String(SAMPLE_RATE), '-f', 's16le', raw])
-    )
-    const buf = await readFile(raw)
+    // Protected: the PCM comes back on stdout (never a plaintext file); plain items keep the file route.
+    const buf = await scheduler.run({ lane: 'thumb', priority: 'background', threads: 1, memMB: 100 }, async () => {
+      const args = ['-i', file, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '1', '-ar', String(SAMPLE_RATE), '-f', 's16le']
+      if (prot) return runFfmpegBuffer([...args, 'pipe:1'], { maxBytes: 1024 * 1024 * 1024 })
+      await runFfmpeg([...args, raw])
+      return readFile(raw)
+    })
     const samples = new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + (buf.length & ~1)))
     const per = SAMPLE_RATE / PEAK_RATE
     const peaks = new Uint8Array(Math.ceil(samples.length / per))

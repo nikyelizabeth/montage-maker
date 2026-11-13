@@ -7,7 +7,7 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { EncryptedReader, decryptFile, encryptChunked } from '../src/main/chunked'
-import { FFMPEG, runFfmpeg, probeMedia } from '../src/main/ffmpeg'
+import { FFMPEG, runFfmpeg, runFfmpegBuffer, probeMedia } from '../src/main/ffmpeg'
 import { registerProtectedAccess } from '../src/main/protectedPaths'
 import { ProtectedStreamRegistry } from '../src/main/protectedStreams'
 
@@ -178,4 +178,16 @@ test('leak: no marker bytes under TEMP while streaming; the staging path is caug
   } finally {
     legacyStaging = false
   }
+})
+
+test('runFfmpegBuffer: a protected frame comes back on stdout with no plaintext file under TEMP', async () => {
+  legacyStaging = false
+  await rm(path.join(tmpDir, 'staging'), { recursive: true, force: true }) // left by the deliberate legacy check above
+  const jpeg = await runFfmpegBuffer(['-ss', '1', '-i', `mmlib:${ID_MOOV_END}.mp4`, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'])
+  assert.equal(jpeg[0], 0xff)
+  assert.equal(jpeg[1], 0xd8)
+  const pcm = await runFfmpegBuffer(['-f', 'lavfi', '-i', 'sine=d=1', '-f', 's16le', 'pipe:1'])
+  assert.ok(pcm.length > 1000)
+  await assert.rejects(() => runFfmpegBuffer(['-i', `mmlib:${ID_MOOV_END}.mp4`, '-f', 'mjpeg', 'pipe:1'], { maxBytes: 100 }), /larger than allowed/)
+  assert.deepEqual(scan(tmpDir), [], 'nothing under TEMP')
 })

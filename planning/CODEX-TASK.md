@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: (checkpoint 1 commit pending) SEC-ephemeral-encrypted-scratch cp1
-Done: cp1 (src/main/scratch.ts + test/scratch.test.ts, destroyed from clearStaging on lock/quit)
-Next action: cp2 convert thumbs.ts, frameStrip.ts, proxies.ts (FFmpeg to pipe:1 or scratch) then extract.ts/outputs.ts/jobs.ts privateJobDir; then cp3 Cache-Control no-store on mmlib responses; cp4 SECURITY.md.
+Last commit: 30703eea SEC-ephemeral-encrypted-scratch cp1 (cp2a commit follows)
+Done: cp1; cp2a thumbs/frameStrip/waveform/photo proxies via runFfmpegBuffer (stdout) — no plaintext file
+Next action: cp3 Cache-Control no-store on mmlib responses; cp4 SECURITY.md; then queue follow-up for cp2b (video/audio proxies, outputStaging in extract.ts/outputs.ts, privateJobDir in jobs.ts/estimate.ts: need seekable FFmpeg output -> design needed).
+Remaining plaintext (cp2b): video/audio/alpha-motion proxies (stagingTemp), conversion outputs (outputStaging), export intermediates (privateJobDir).
 Failing: none
 Files in progress (uncommitted): none
 

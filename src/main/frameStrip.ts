@@ -6,8 +6,8 @@ import sharp from 'sharp'
 import { isProtectedPath } from '../shared/library'
 import { STRIP_FRAMES, STRIP_TILE_H, STRIP_TILE_W, stripTimes } from '../shared/timelineVisual'
 import { GIF_EXTS, VIDEO_EXTS } from '../shared/types'
-import { runFfmpeg } from './ffmpeg'
-import { cacheDir, resolveProtected, stagingTemp, writeEncrypted } from './library/access'
+import { runFfmpeg, runFfmpegBuffer } from './ffmpeg'
+import { cacheDir, resolveProtected, writeEncrypted } from './library/access'
 import { COLOR_VERSION, needsConversion, toSdr } from './hdr'
 import { scheduler } from './scheduler'
 import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
@@ -63,13 +63,9 @@ async function makeProtected(file: string, duration: number): Promise<string | n
     try {
       const times = stripTimes(duration)
       for (let k = 0; k < times.length; k++) {
-        const part = await stagingTemp(r.domain, '.jpg')
-        try {
-          await runFfmpeg(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-threads', '1', '-update', '1', part]).catch(() => {})
-          if (existsSync(part)) tiles.push({ input: await readFile(part), left: k * STRIP_TILE_W, top: 0 })
-        } finally {
-          await rm(part, { force: true }).catch(() => {})
-        }
+        // The frame comes back on stdout: no plaintext file exists for a protected item.
+        const frame = await runFfmpegBuffer(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-threads', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], { maxBytes: 8 * 1024 * 1024 }).catch(() => null)
+        if (frame?.length) tiles.push({ input: frame, left: k * STRIP_TILE_W, top: 0 })
       }
       if (!tiles.length) return null
       const jpeg = await composeStrip(tiles)
