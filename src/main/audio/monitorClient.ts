@@ -10,7 +10,7 @@ import type { AudioService } from '../audioService'
 
 type Svc = Pick<AudioService, 'request' | 'addReadyListener' | 'protocolVersion'>
 type SourceReq = Extract<MonitorRequest, { type: 'monitorSource' }>
-type Want = { inL: number; inR: number; mode: MonitorModeWire; armed: boolean }
+type Want = { inL: number; inR: number; mode: MonitorModeWire; armed: boolean; extra: number }
 
 export interface MonitorTrackState {
   armed: boolean
@@ -23,6 +23,9 @@ export class MonitorClient {
   private sent = new Map<number, Want>()
   private want = new Map<number, Want>()
   private chain: Promise<void> = Promise.resolve()
+  /** MX-2d cp1: source -> the graph track whose plugin chain the monitored signal stands for. */
+  private pathTrack = new Map<number, string>()
+  private extra = new Map<number, number>()
 
   constructor(svc: Svc) {
     this.svc = svc
@@ -39,10 +42,26 @@ export class MonitorClient {
       const ch = tracks[i] ?? []
       if (ch.length === 0) continue
       const s = setup[i]
-      next.set(i, { inL: ch[0]!, inR: ch.length > 1 ? ch[1]! : -1, mode: s?.monitor === 'software' ? 'auto' : 'off', armed: s?.armed === true })
+      next.set(i, { inL: ch[0]!, inR: ch.length > 1 ? ch[1]! : -1, mode: s?.monitor === 'software' ? 'auto' : 'off', armed: s?.armed === true, extra: this.extra.get(i) ?? 0 })
     }
-    for (const i of this.want.keys()) if (!next.has(i)) next.set(i, { inL: -1, inR: -1, mode: 'off', armed: false }) // dropped track: silence it
+    for (const i of this.want.keys()) if (!next.has(i)) next.set(i, { inL: -1, inR: -1, mode: 'off', armed: false, extra: 0 }) // dropped track: silence it
     this.want = next
+    this.flush()
+  }
+
+  /** Declares which graph track's plugin latency each monitor source stands for (no entry = no extra latency). */
+  setPathTracks(map: ReadonlyMap<number, string>): void {
+    this.pathTrack = new Map(map)
+  }
+
+  /** A getPdc report / pdcChanged notice: each mapped source gets that track's latency as extraFrames (the engine reports extraMs). */
+  applyPdc(report: { tracks: readonly { track: string; latencySamples: number }[] }): void {
+    for (const [source, track] of this.pathTrack) {
+      const frames = Math.max(0, Math.min(192000, Math.round(report.tracks.find((t) => t.track === track)?.latencySamples ?? 0)))
+      this.extra.set(source, frames)
+      const w = this.want.get(source)
+      if (w) w.extra = frames
+    }
     this.flush()
   }
 
@@ -51,12 +70,13 @@ export class MonitorClient {
     const reqs: SourceReq[] = []
     for (const [source, w] of this.want) {
       const old = this.sent.get(source)
-      if (old && old.inL === w.inL && old.inR === w.inR && old.mode === w.mode && old.armed === w.armed) continue
+      if (old && old.inL === w.inL && old.inR === w.inR && old.mode === w.mode && old.armed === w.armed && old.extra === w.extra) continue
       const r: SourceReq = { type: 'monitorSource', id: 0, source, mode: w.mode, armed: w.armed }
       if (w.inL >= 0 && (!old || old.inL !== w.inL || old.inR !== w.inR)) { r.inL = w.inL; r.inR = w.inR }
+      if (w.extra > 0 || (old && old.extra !== w.extra)) r.extraFrames = w.extra
       if (validateMonitorRequest(r as unknown as Record<string, unknown>)) continue
       reqs.push(r)
-      this.sent.set(source, w)
+      this.sent.set(source, { ...w })
     }
     for (const { id: _id, ...req } of reqs) {
       this.chain = this.chain.then(async () => {

@@ -58,6 +58,26 @@ test('older service (protocol < 22) or no setup sends nothing', async () => {
   assert.equal(g.sent.length, 0)
 })
 
+test('MX-2d: PDC latency of the mapped track goes out as extraFrames, only when it changes', async () => {
+  const f = fake(22)
+  const c = new MonitorClient(f.svc)
+  c.setPathTracks(new Map([[0, 'a']]))
+  c.syncRecording([[0], [1]], [{ armed: true, monitor: 'software' }, { armed: true, monitor: 'software' }])
+  await settle()
+  assert.equal(f.sent.length, 2)
+  assert.equal(f.sent[0]!['extraFrames'], undefined, 'no latency known yet: nothing extra sent')
+  c.applyPdc({ tracks: [{ track: 'a', latencySamples: 1024 }, { track: 'b', latencySamples: 7 }] })
+  await settle()
+  assert.equal(f.sent.length, 3, 'only the mapped source is updated')
+  assert.deepEqual(f.sent[2], { type: 'monitorSource', source: 0, mode: 'auto', armed: true, extraFrames: 1024 })
+  c.applyPdc({ tracks: [{ track: 'a', latencySamples: 1024 }] })
+  await settle()
+  assert.equal(f.sent.length, 3, 'same figure is not resent')
+  c.applyPdc({ tracks: [] }) // plugin removed: back to 0
+  await settle()
+  assert.equal(f.sent[3]!['extraFrames'], 0)
+})
+
 test('a dropped track is silenced', async () => {
   const f = fake(22)
   const c = new MonitorClient(f.svc)
