@@ -1,45 +1,39 @@
-﻿## STATE (updated 2026-11-13T00:00 by claude-opus)
-Last commit: closing commit (MAP + report) after 0d51e9e8 cp3; cp1 = 5054b9db, cp2 = 3fecbb28
-Done: cp1, cp2, cp3, cp5 (full npm test 4492 pass/0 fail/3 skip, test:native 118/0/2, build ok)
-Next action: none in this task; cp4 drift run is planning/queue-hold/3587cca-ST6c2b-timecode-drift-run.md (owner Scarlett + QUIET); review queue/3587cc1-UIREVIEW-ST6c2.md
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
-
+﻿# Task
 Status: done
-Output: 5054b9db, 3fecbb28, 0d51e9e8 (+ closing commit)
 Model: opus
-Agents: claude-opus
-Id: ST6c2-mtc-leader-native-send-and-drift-run
-Release: 1.6.11
+Id: ARCH-no-plaintext-on-disk-ffmpeg-crypto-io
+Release: 1.6.11 (owner request 2026-11-11 17:27)
 Lane: A
-Size: medium
-Depends: ST6c-timecode-sync-app-wiring-and-ui (cp1-cp5 on develop: 12662f9d, 15f939c0, d243093c, f0dca6a4, cfd198b5 + cp5 commit), 3587cb1-UIREVIEW-ST6c
-Owns: native/audio-service (MIDI output worker system messages for MTC only), src/shared/audioProtocol.ts (one additive request), src/shared/music/mtcLeader.ts, src/main/timecodeSyncIpc.ts, src/main/timecodeSyncPump.ts, src/renderer/src/components/music/TimecodeSyncSetup.tsx, src/renderer/src/store/timecodeSync.ts, test, docs/help/music/timecode-sync.md, docs/spec/timecode-sync.md, planning/reports
-Must-not-touch: Ltc.h / LtcPort.h behaviour; audio thread rules (no IPC/disk/locks/alloc in the callback); project format; existing 3-byte channel Event path semantics
+Size: large
+Depends: none
+Owns: planning/design/NO-PLAINTEXT-ON-DISK.md (new), docs/SECURITY.md (the "Where unencrypted copies can exist" section only, after the build), planning/reports, follow-up task files in planning/queue
+Must-not-touch: product code in this task (design + spike only); MMENC2 format; key handling rules
 
-# Goal
-Finish the two ST6c checkpoints that could not be done in ST6c: (cp3b) real MTC leader output through the MIDI output worker, and (cp6) the one-hour two-clock drift measurement on owner hardware.
+# Owner request
+docs/SECURITY.md limits 2 and 3: "while exporting from protected media, FFmpeg needs temporary decrypted copies (private temp folder, deleted afterwards)" and "deleting is not secure erasure, especially on SSDs". "Can we fix this?"
 
-## Manager decisions (made by claude-opus in ST6c; keep them)
-- MTC generator is pure and tested (src/shared/music/mtcLeader.ts, test/mtcLeader.test.ts 7/7: consecutive sets at all 6 rates, one full frame per locate). 23.976 is sent as the 24 code, 29.97 NDF as the 30 code, frame timing stays real.
-- The MIDI output worker (native/audio-service/src/MidiPortOutput.h) only carries 3-byte channel Events today. MTC needs 2-byte system common (0xF1 dd) and a 10-byte SysEx full frame. Add a separate fixed-size system-message queue on PortOutput (worker-owned send, never the audio callback), fed by a control-thread request; do not widen the RT Event struct.
-- Timing: quarter frames are scheduled from the transport playhead + start offset on the service host clock with a short lookahead (<= 40 ms), so jitter is the worker's 1 ms sleep, not IPC. Generation/cancel semantics like channel events (a locate/stop cancels pending quarter frames and sends one full frame).
-- The settings schema already has mtcLeader + mtcOutputId (Off by default); the UI does NOT show them until this task makes them real.
-- Sync stays Off by default; video-only projects never start the audio service; Off/lock/quit stop MTC output.
-- Drift run (cp6) only in QUIET mode with owner hardware; never fake a number.
+# Goal: design (with a measured spike) so protected media is never written to disk in plaintext
+1. FFmpeg input without temp copies. Compare and spike (throwaway code under planning/spikes/crypto-io/, not product):
+   a. A custom FFmpeg protocol in our self-built FFmpeg (e.g. `mmenc:`) that reads MMENC2 chunks and decrypts in-process; the per-file key reaches FFmpeg through an inherited pipe/handle, never the command line, env or disk. We ship the source (LGPL) already â€” confirm the licensing impact (our added file is LGPL-compatible, source archive updated).
+   b. A loopback-only (127.0.0.1) range-capable stream served by the main process with a one-time random token per job (decrypt on the fly; seeking via HTTP Range for MP4/MOV with moov at the end).
+   c. Named pipes (works only for non-seekable reads â€” list which inputs/containers fail).
+   Measure throughput vs today's temp-copy path on a 4K and a 1080p clip, seeking behaviour (timeline scrub/preview, proxies, waveform/peaks, thumbnails), multi-input exports, and failure/cleanup when a job is cancelled or the app is locked mid-job (keys wiped -> stream stops).
+2. FFmpeg OUTPUT into protected destinations: encrypt on the fly (pipe/protocol) so an export saved into a protected folder never exists as a plain file first; note which muxers need seekable output (MP4 faststart) and how to handle that (encrypted scratch with an ephemeral key).
+3. Everything else that may still touch disk (caches, preview copies, proxies, peaks, thumbnails, crash dumps, Chromium cache for protected media, OS paging): give each an answer â€” encrypted with an ephemeral per-session key held only in memory (crypto-erase on lock/quit: the data becomes unreadable the moment the key is gone, which also solves "SSD deletion" for those files), or kept in memory only.
+4. Secure deletion: state honestly that no app can guarantee overwrite on SSDs (wear levelling, TRIM, journals). The fix is "never plaintext on disk + crypto-erase". For the user's own ORIGINAL files (outside Mirage): design an optional "Import and remove the original" with a clear warning that removal is a normal delete, plus a recommendation to enable BitLocker/device encryption (detect and show its status in Settings â†’ Security, read-only).
+5. Output: planning/design/NO-PLAINTEXT-ON-DISK.md with the chosen approach, measurements, risks, and a numbered set of build tasks written into planning/queue (Release 1.6.11 or later as sized), each with tests (a test that fails if any decrypted byte of a protected file appears under %TEMP% or the app data folder during preview, export, conversion and split). Report planning/reports/ARCH-no-plaintext-on-disk-ffmpeg-crypto-io.md.
 
-## Checkpoints (one commit each; typecheck + named tests before each)
-1. Native: PortOutput system-message queue + request (e.g. `midiOutputSystem {deviceId, packets:[{bytes, dueNs}]}`, protocol bump, TS + native validators agree, bytes limited to 0xF1 dd and F0 7F .. 01 01 .. F7). Done when: native test with the virtual test output (`mm-test-midi-output`) observes quarter frames in order with dueNs respected and a full frame after a cancel; `npm run test:native` green.
-2. Main: MTC leader pump in timecodeSyncIpc (MtcLeader + transport snapshot -> worker request every tick, lookahead), stops on Off/lock/quit. Done when: unit test with a fake service shows a 2 s play produces sets MtcDecoder reads at 25 and 29.97 DF, and a locate sends exactly one full frame.
-3. UI: "Send MTC" checkbox + MIDI output picker in the Timecode sync section (shared controls), Ctrl K text unchanged; help page "MTC send" moves from "not yet" to "tested". Done when: st6c-timecode-sync check extended (virtual output receives quarter frames while playing) passes, shots in all 7 themes at 1366x768 + 1440x900, board/app difference table.
-4. Drift (QUIET, owner hardware): onboard output -> Scarlett Solo 3rd gen input (record driver versions), source LTC 1 h, log TimecodeSyncPump.status().driftPpm every 10 s into planning/reports. If the hardware or QUIET is unavailable: Result partial for this checkpoint only.
-5. Full npm test + npm run test:native + npm run build before the last commit.
+## Owner approved 2026-11-11 17:31 â€” also cover key-in-memory hardening (design + build tasks)
+6. Secrets as bytes: PIN / password / recovery-key fields read into Uint8Array (not JS strings), sent over IPC as bytes, wiped (.fill(0)) on both sides right after KDF/unwrap; input fields cleared. Audit every place a secret is a string today (renderer state, IPC payloads, logs) and list them.
+7. Native key vault: design a small C++ module (or the existing native service) that holds DEKs/wrapping keys and performs all MMENC2/AES-GCM/KDF work; JS only holds opaque handles. Keys in VirtualLock-ed memory, wiped with SecureZeroMemory on lock/quit; no Node/OpenSSL copies. It must also serve the FFmpeg crypto I/O path from items 1-2. Size it and split into build tasks.
+8. Hibernation: VirtualLock does NOT keep pages out of hiberfil.sys. Verify auto-lock-on-suspend wipes keys before Windows writes the hibernation image (powerMonitor suspend timing; add a test/harness for hibernate, not only sleep). Settings â†’ Security: show BitLocker/device-encryption status (read-only) with a note that it protects pagefile and hiberfil; optional guidance link to Windows' own setting to turn hibernation off (never change system settings ourselves).
+9. Keep docs/SECURITY.md "Limitations" honest after each build task lands.
 
-## Platform fit
-- Reuses: MIDI output worker, shared Select/Checkbox, Timecode sync section, settings schema (already additive).
-- Registers: nothing new (existing commands).
-- Specialised: none.
-- Tests: native worker test, main pump unit test, harness extension, visual all themes.
-- New shared pattern?: no.
+## Owner approved 2026-11-11 17:55 â€” vault process, anti-dump and crash-dump safety (add to the design + build tasks)
+10. Vault as its own minimal process (no plugins, FFmpeg, web content or UI); all key use goes through it.
+11. Harden the vault process DACL: remove PROCESS_VM_READ / PROCESS_VM_WRITE / PROCESS_DUP_HANDLE / debug rights for ordinary callers (document that same-user malware with WRITE_DAC or an admin can still get in).
+12. Shortest key lifetime: master key wrapped by a short-lived session key; unwrap per operation then wipe; optional key splitting across separate locked pages so a partial dump/pattern scan finds nothing usable.
+13. Debugger detection in the vault (attached debugger / remote debugger) -> immediate lock + wipe.
+14. Crash dumps: own handler; wipe vault key memory FIRST, then write a minidump that explicitly excludes the dedicated key region (MiniDumpWriteDump callback), never full memory; exclude our processes from Windows Error Reporting / LocalDumps (WerAddExcludedApplication) and keep Electron crashpad small + upload off. Test: crash each process (vault, audio service, plugin host, FFmpeg wrapper, main, renderer) while unlocked and scan every dump for the known test key â€” build fails if found.
+15. Future option (needs owner code signing): VBS enclave for the vault on supported Windows 11 â€” record as a deferred follow-up, do not build now.
+16. docs/SECURITY.md: state the threat model plainly (protects data at rest, lost/stolen PC, other Windows users, while locked; cannot protect an unlocked session on an already-compromised PC).
