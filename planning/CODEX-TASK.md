@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: (this commit) HW-SCARLETT-2f cp2 input picker
-Done: cp2 (picker in the Measure confirm, per-device localStorage, IPC audio:measureRoundTrip(inputChannel), test/roundTripInput.test.ts 3/3, typecheck ok)
-Next action: cp1 xrun counter (Main.cpp device->getXRunCount; shared 441 reports ~15/s false xruns), then cp3 soak (needs QUIET + hw.ps1).
+Last commit: HW-SCARLETT-2f cp1 xrun filter (cp2 = 143cd6d8f)
+Done: cp1 (mmxrun::Filter in XrunFilter.h used for wasapi-shared; hardware 60 s shared 441: xruns 739 -> 0, recDropped 0, recGaps 0; mm-xrun-test + test/xrunFilterNative.test.ts pass), cp2 (input picker)
+Next action: cp3 only: 1 h A7 soak is runner-owned (cannot run inside a 10 min Bash call); follow-up queue file 3499ulc.
 Failing: none
 Files in progress (uncommitted): none
 

@@ -23,6 +23,7 @@
 #pragma comment (lib, "shell32.lib")
 
 #include "RtEngine.h"
+#include "XrunFilter.h"
 #include "Loudness.h"
 #include "RtThread.h"
 #include "GraphWorkers.h"
@@ -2478,7 +2479,22 @@ public:
     bool isOpen() const { return device != nullptr; }
     bool isDisconnected() const { return disconnected; }
     bool tone() const { return toneOn.load(); }
-    int xruns() const { return device != nullptr ? device->getXRunCount() : 0; }
+    // HW-SCARLETT-2f: the dropout count everything reports. WASAPI shared goes through mmxrun::Filter (JUCE's raw counter flags
+    // ~12 discontinuities/s on a healthy Focusrite shared 441); every other backend reports the device counter as before.
+    // Control thread only; refreshed once per tick by pollXruns().
+    int xruns() const { return device != nullptr ? shownXruns : 0; }
+    void pollXruns()
+    {
+        if (device == nullptr) { shownXruns = 0; return; }
+        const int raw = std::max (0, device->getXRunCount());
+        if (xrunFiltered && rt != nullptr)
+            shownXruns = xrunFilter.poll (raw, rt->blocksRendered(), juce::Time::getMillisecondCounterHiRes());
+        else
+            shownXruns = raw;
+    }
+    mmxrun::Filter xrunFilter;
+    bool xrunFiltered = false;
+    int shownXruns = 0;
     int bufferFrames() const { return device != nullptr ? device->getCurrentBufferSizeSamples() : (nullOpen ? nullBuf : 0); }
     uint32_t perfAskedAt = 0; // DAW-E6c: last getPerf (ms counter); per-node timing switches off 3 s after it
     bool testHooks = false;
@@ -3162,7 +3178,7 @@ public:
         put (o, "inputLatencySamples", inLat);
         put (o, "sampleRate", (int) rt->sampleRate());
         put (o, "playing", playing);
-        put (o, "xruns", dev ? std::max (0, device->getXRunCount()) : 0);
+        put (o, "xruns", dev ? xruns() : 0);
         put (o, "seq", (juce::int64) ++reportSeq);
         put (o, "clockSource", dev ? "device" : "null");
         put (o, "master", master);
@@ -3245,6 +3261,10 @@ public:
         xrunsBase = 0;
         lastSr = (int) device->getCurrentSampleRate();
         lastXruns = 0;
+        shownXruns = 0;
+        xrunFiltered = rt != nullptr && choice.backend == "wasapi-shared";
+        if (xrunFiltered)
+            xrunFilter.reset (rt->blocksRendered(), juce::Time::getMillisecondCounterHiRes(), device->getCurrentBufferSizeSamples(), device->getCurrentSampleRate());
         outPeak = 0.0f;
         inPeak = 0.0f;
         toneOn = false;
@@ -3415,7 +3435,8 @@ public:
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
         if (rt != nullptr && rt->perfTiming() && now - perfAskedAt > 3000) rt->setPerfTiming (false); // DAW-E6c: panel closed
-        const uint64_t xr = device != nullptr ? (uint64_t) std::max (0, device->getXRunCount()) : 0; // DAW-E6-2 cp4
+        pollXruns();
+        const uint64_t xr = (uint64_t) xruns(); // DAW-E6-2 cp4
         for (auto& ev : plugins.tick (clockRunning(), (int64_t) now, xr)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
         // DAW-E6-2 cp2: every PDC re-plan (a hosted plugin changed its latency, a slot came or went, an insert with look-ahead)
         // is announced once; while recording the UI warns that the take's alignment changed (3560c).
@@ -3436,7 +3457,7 @@ public:
         {
             if (tone() && now - toneStarted > 3000) { toneOn = false; changed = true; }
             const int sr = (int) device->getCurrentSampleRate();
-            const int x = std::max (0, device->getXRunCount());
+            const int x = xruns();
             if (sr != lastSr) { lastSr = sr; changed = true; }
             if (x != lastXruns) { lastXruns = x; changed = true; }
             if (errorFlag.load()) { markDisconnected ("device error: it stopped or was removed"); changed = true; }

@@ -176,6 +176,14 @@ set_target_properties(mm_ltc_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-ltc-test")
 
+# HW-SCARLETT-2f WASAPI shared dropout filter (src/XrunFilter.h): plain C++17. Run: build/Release/mm-xrun-test.exe
+add_executable(mm_xrun_test test/xrun_test.cpp)
+target_include_directories(mm_xrun_test PRIVATE src)
+set_target_properties(mm_xrun_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-xrun-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
 find_package(Threads REQUIRED)
