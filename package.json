@@ -86,6 +86,7 @@
     "perf:arch:measure": "node planning/app/checks/arch-audit-perf-baseline.mjs",
     "bench:distsize": "node scripts/bench/dist-size.mjs",
     "bench:coldstart": "node scripts/bench/coldstart.mjs",
+    "bench:stretch": "node --import ./test/ts-hooks.mjs scripts/bench/stretch-bench.ts",
     "codec:audit": "node planning/app/checks/codec-audit.mjs",
     "codec:bench": "node planning/app/checks/codec-bench.mjs",
     "cache:bench": "node planning/app/checks/cache-bench.mjs",
