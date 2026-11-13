@@ -5,8 +5,9 @@
  * Electron-free. Monitoring never enters the track graph: nothing here touches setGraph/setTrack.
  */
 import { MONITOR_MAX_CUES, MONITOR_MAX_SOURCES, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from '../../shared/monitorProtocol'
-import { DEFAULT_MONITOR_SECTION, resolveMonitorOutput, type MonitorSection } from '../../shared/monitorSection'
+import { DEFAULT_MONITOR_SECTION, resolveMonitorOutput, type MonitorSection, type SoloMode } from '../../shared/monitorSection'
 import type { AudioService } from '../audioService'
+import { setMonitorSoloMode } from './monitorBridge'
 
 type Svc = Pick<AudioService, 'request' | 'addReadyListener' | 'protocolVersion'>
 type Req = MonitorRequest extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never
@@ -46,6 +47,10 @@ export interface MonitorControlState {
   section: MonitorSection
   /** An AFL/PFL solo is active somewhere (the speakers then play the solo bus). Set by the playback side. */
   soloActive: boolean
+  /** MX2j: how a track solo is heard during playback (window setting, never saved in the project; exports stay in place). */
+  soloMode: SoloMode
+  /** MX2j: soloing one track clears the other solos. */
+  soloExclusive: boolean
   feedbackAutoMute: boolean
   cues: CueState[]
   talkback: TalkbackState
@@ -55,6 +60,8 @@ export interface MonitorControlState {
 export interface MonitorPatch {
   section?: Partial<Omit<MonitorSection, 'trimDb'>> & { trimDb?: Partial<MonitorSection['trimDb']> }
   feedbackAutoMute?: boolean
+  soloMode?: SoloMode
+  soloExclusive?: boolean
   cue?: { index: number; send?: { source: number } & Partial<Omit<CueSend, 'source'>> } & Partial<Omit<CueState, 'sends'>>
   talkback?: Partial<TalkbackState>
 }
@@ -67,6 +74,8 @@ export function defaultMonitorState(): MonitorControlState {
   return {
     section: { ...DEFAULT_MONITOR_SECTION, trimDb: { ...DEFAULT_MONITOR_SECTION.trimDb } },
     soloActive: false,
+    soloMode: 'in-place',
+    soloExclusive: false,
     feedbackAutoMute: true,
     cues: Array.from({ length: MONITOR_MAX_CUES }, () => ({ ...DEFAULT_CUE, sends: [] })),
     talkback: { ...DEFAULT_TALKBACK, cues: [] },
@@ -105,6 +114,9 @@ export function cleanMonitorPatch(raw: unknown): MonitorPatch | null {
   }
   const fb = bool(raw['feedbackAutoMute'])
   if (fb !== undefined) out.feedbackAutoMute = fb
+  if (raw['soloMode'] === 'in-place' || raw['soloMode'] === 'afl' || raw['soloMode'] === 'pfl') out.soloMode = raw['soloMode']
+  const ex = bool(raw['soloExclusive'])
+  if (ex !== undefined) out.soloExclusive = ex
   if (isObj(raw['cue'])) {
     const c = raw['cue']
     const index = c['index']
@@ -151,6 +163,8 @@ export function applyMonitorPatch(s: MonitorControlState, p: MonitorPatch): Moni
     next.section = { ...next.section, ...rest, trimDb: { ...next.section.trimDb, ...(trimDb ?? {}) } }
   }
   if (p.feedbackAutoMute !== undefined) next.feedbackAutoMute = p.feedbackAutoMute
+  if (p.soloMode !== undefined) next.soloMode = p.soloMode
+  if (p.soloExclusive !== undefined) next.soloExclusive = p.soloExclusive
   if (p.cue) {
     const { index, send, ...rest } = p.cue
     const cue = { ...next.cues[index]!, ...rest }
@@ -214,7 +228,10 @@ export class MonitorControl {
 
   /** Applies a renderer patch (already cleaned) and sends what changed. */
   update(p: MonitorPatch): Promise<void> {
+    const mode = this.st.soloMode
     this.st = applyMonitorPatch(this.st, p)
+    // MX2j: the playback side re-syncs its graph and solo taps (the mode is not an engine monitor request).
+    if (this.st.soloMode !== mode) setMonitorSoloMode(this.st.soloMode)
     return this.flush()
   }
 

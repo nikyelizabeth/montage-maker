@@ -4,6 +4,7 @@
  * a client registered after the first notice still gets them; a client for a replaced service is simply swapped out.
  */
 import type { MonitorClient } from './monitorClient'
+import type { SoloMode } from '../../shared/monitorSection'
 
 type PdcFigures = Parameters<MonitorClient['applyPdc']>[0]
 type Sink = Pick<MonitorClient, 'applyPdc' | 'setPathTracks'>
@@ -45,13 +46,33 @@ export function pathTracksFromRecording(graphTracks: unknown, trackCount: number
 }
 
 /** MX-2i cp3a: the monitor section control (speaker source follows an active AFL/PFL solo). */
-type SoloSink = { setSoloActive(on: boolean): Promise<void> }
+type SoloSink = { setSoloActive(on: boolean): Promise<void>; readonly state?: { soloMode: SoloMode } }
 let control: SoloSink | null = null
 let lastSoloActive = false
+let soloMode: SoloMode = 'in-place'
+const modeListeners = new Set<(m: SoloMode) => void>()
 
 export function registerMonitorControl(c: SoloSink | null): void {
   control = c
-  if (c) void c.setSoloActive(lastSoloActive)
+  if (!c) return
+  void c.setSoloActive(lastSoloActive)
+  if (c.state) setMonitorSoloMode(c.state.soloMode)
+}
+
+/** MX2j: the monitor control's solo mode changed; the playback side re-syncs (in place = today's graph solo, AFL/PFL = taps). */
+export function setMonitorSoloMode(m: SoloMode): void {
+  if (m === soloMode) return
+  soloMode = m
+  for (const fn of modeListeners) fn(m)
+}
+
+export function monitorSoloMode(): SoloMode {
+  return soloMode
+}
+
+export function onMonitorSoloMode(fn: (m: SoloMode) => void): () => void {
+  modeListeners.add(fn)
+  return () => { modeListeners.delete(fn) }
 }
 
 /** The playback side: whether any track currently feeds the AFL/PFL solo bus. */
@@ -67,4 +88,6 @@ export function resetMonitorBridge(): void {
   lastPaths = new Map()
   control = null
   lastSoloActive = false
+  soloMode = 'in-place'
+  modeListeners.clear()
 }

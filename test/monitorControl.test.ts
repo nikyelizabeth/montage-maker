@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MonitorControl, applyMonitorPatch, cleanMonitorPatch, defaultMonitorState, monitorRequests, parseMonitorStatus } from '../src/main/audio/monitorControl'
 import { validateMonitorRequest } from '../src/shared/monitorProtocol'
-import { registerMonitorControl, resetMonitorBridge, setMonitorSoloActive } from '../src/main/audio/monitorBridge'
+import { monitorSoloMode, onMonitorSoloMode, registerMonitorControl, resetMonitorBridge, setMonitorSoloActive } from '../src/main/audio/monitorBridge'
 
 function fake(protocolVersion: number) {
   const sent: Record<string, unknown>[] = []
@@ -108,6 +108,36 @@ test('cue sends: a send patch adds/updates one source, goes out as monitorSend (
   assert.equal(f.sent.length, base + 2)
   assert.equal(c.state.cues[1]!.sends.length, 1)
   for (const r of monitorRequests(c.state)) assert.equal(validateMonitorRequest({ ...r, id: 0 } as Record<string, unknown>), null)
+})
+
+test('MX2j solo mode: in place by default, cleaned (bad values dropped), applied, sends no engine request, reaches the playback bridge', async () => {
+  resetMonitorBridge()
+  const d = defaultMonitorState()
+  assert.equal(d.soloMode, 'in-place')
+  assert.equal(d.soloExclusive, false)
+  assert.deepEqual(cleanMonitorPatch({ soloMode: 'afl', soloExclusive: true }), { soloMode: 'afl', soloExclusive: true })
+  assert.deepEqual(cleanMonitorPatch({ soloMode: 'solo-in-front', soloExclusive: 'yes' }), {})
+  const s = applyMonitorPatch(d, { soloMode: 'pfl', soloExclusive: true })
+  assert.equal(s.soloMode, 'pfl')
+  assert.equal(s.soloExclusive, true)
+  assert.equal(d.soloMode, 'in-place') // pure
+  assert.deepEqual(monitorRequests(s), monitorRequests(d)) // a playback setting, not a monitor-section request
+  const seen: string[] = []
+  onMonitorSoloMode((m) => seen.push(m))
+  const f = fake(22)
+  const c = new MonitorControl(f.svc)
+  await c.update({})
+  const base = f.sent.length
+  await c.update({ soloMode: 'afl' })
+  await c.update({ soloMode: 'afl', soloExclusive: true })
+  assert.equal(f.sent.length, base)
+  assert.deepEqual(seen, ['afl'])
+  assert.equal(monitorSoloMode(), 'afl')
+  // a new control (service replaced) carries the state over and re-announces it
+  resetMonitorBridge()
+  registerMonitorControl(new MonitorControl(fake(22).svc, c.state))
+  assert.equal(monitorSoloMode(), 'afl')
+  resetMonitorBridge()
 })
 
 test('parseMonitorStatus keeps numbers, flags and bounded warnings only', () => {
