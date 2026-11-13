@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AnalysisData } from '../../../../shared/music/analysis'
 import {
   BEAT_MAPPING_LABS_ID,
@@ -10,8 +10,11 @@ import {
   type BeatMarker,
   type BeatMapSig
 } from '../../../../shared/music/beatMap'
+import type { MusicSection } from '../../../../shared/music/model'
 import type { TempoEvent } from '../../../../shared/music/timebase'
 import { Button, TextField } from '../../ui'
+import { setSelectedClips } from '../../store/musicSelection'
+import { InfoTip } from '../InfoTip'
 import { labsFlagEnabled } from '../LabsSettingsSection'
 import './beatMapPanel.css'
 
@@ -19,6 +22,106 @@ export { BEAT_MAPPING_LABS_ID }
 
 /** Arrangement ruler Alt-click places/moves a bar marker (detail.sample = absolute samples). */
 export const BEAT_MAP_PLACE_EVENT = 'mm-beat-map-place'
+
+export type BeatMapAnalysis = Pick<AnalysisData, 'beats' | 'onsets'>
+
+/** In-memory decoded analysis by media id (Labs). Never persists; protected values stay decrypted only while held here. */
+const decodedByMedia = new Map<string, BeatMapAnalysis>()
+let decodedEpoch = 0
+const decodedListeners = new Set<() => void>()
+const emitDecoded = (): void => {
+  decodedEpoch += 1
+  decodedListeners.forEach((l) => l())
+}
+const subscribeDecoded = (l: () => void): (() => void) => {
+  decodedListeners.add(l)
+  return () => decodedListeners.delete(l)
+}
+
+/** Put decoded beats/onsets for a media id (production decode path or harness). */
+export function putDecodedBeatAnalysis(mediaId: string, data: BeatMapAnalysis | null): void {
+  if (!mediaId) return
+  if (!data) decodedByMedia.delete(mediaId)
+  else decodedByMedia.set(mediaId, { beats: data.beats, onsets: data.onsets })
+  emitDecoded()
+}
+
+export function clearDecodedBeatAnalysis(): void {
+  if (!decodedByMedia.size) return
+  decodedByMedia.clear()
+  emitDecoded()
+}
+
+export function getDecodedBeatAnalysis(mediaId: string): BeatMapAnalysis | null {
+  return decodedByMedia.get(mediaId) ?? null
+}
+
+function useDecodedBeatAnalysisVersion(): number {
+  return useSyncExternalStore(subscribeDecoded, () => decodedEpoch)
+}
+
+if (typeof window !== 'undefined') {
+  ;(window as unknown as { __mmBeatMap?: unknown }).__mmBeatMap = {
+    put: putDecodedBeatAnalysis,
+    clear: clearDecodedBeatAnalysis,
+    get: getDecodedBeatAnalysis,
+    /** Harness: select arrangement clips so Suggest can resolve media analysis. */
+    selectClips: (ids: string[]) => setSelectedClips(Array.isArray(ids) ? ids : [])
+  }
+}
+
+/** True when analysis has at least one beat or onset sample. */
+export function analysisHasEvents(data: BeatMapAnalysis | null | undefined): boolean {
+  return (data?.beats?.length ?? 0) > 0 || (data?.onsets?.length ?? 0) > 0
+}
+
+/**
+ * Why Suggest stays disabled, or null when it may run.
+ * Honest copy for tooltip / short status — never a silent dead control.
+ */
+export function beatMapSuggestDisabledReason(
+  analysis: BeatMapAnalysis | null | undefined,
+  ctx?: { hasClip?: boolean; hasAnalysisRef?: boolean }
+): string | null {
+  if (analysisHasEvents(analysis)) return null
+  if (analysis) return 'No analysis beats or onsets'
+  if (ctx?.hasClip === false) return 'Select an audio clip with analysis'
+  if (ctx?.hasAnalysisRef) return 'No analysis loaded in memory'
+  return 'No analysis'
+}
+
+export interface ResolveBeatMapAnalysisResult {
+  analysis: BeatMapAnalysis | null
+  hasClip: boolean
+  hasAnalysisRef: boolean
+  disabledReason: string | null
+}
+
+/** Selected-clip analysis for Suggest: only already-decoded values (by media id). */
+export function resolveBeatMapAnalysis(
+  section: MusicSection,
+  clipIds: readonly string[],
+  decoded: ReadonlyMap<string, BeatMapAnalysis> = decodedByMedia
+): ResolveBeatMapAnalysisResult {
+  const clipId = clipIds.length ? clipIds[clipIds.length - 1]! : null
+  const clip = clipId
+    ? section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === clipId)
+    : undefined
+  const hasClip = !!clip
+  const mediaId = clip?.media.id
+  const hasAnalysisRef = !!(
+    mediaId &&
+    section.analysis?.some((r) => r.media.id === mediaId)
+  )
+  const raw = mediaId ? (decoded.get(mediaId) ?? null) : null
+  const analysis = analysisHasEvents(raw) ? raw : null
+  return {
+    analysis,
+    hasClip,
+    hasAnalysisRef,
+    disabledReason: beatMapSuggestDisabledReason(analysis, { hasClip, hasAnalysisRef })
+  }
+}
 
 /** Snap radius for moving an existing marker instead of adding (~100 ms). */
 function placeMoveRadius(sampleRate: number): number {
@@ -50,7 +153,9 @@ export interface BeatMapPanelProps {
   /** Constant meter for Phase 1 (arrangement sig wiring later). */
   sig?: BeatMapSig
   /** Optional analysis for Suggest from beats. */
-  analysis?: Pick<AnalysisData, 'beats' | 'onsets'> | null
+  analysis?: BeatMapAnalysis | null
+  /** Extra context when Suggest is disabled (clip / ref). */
+  suggestContext?: { hasClip?: boolean; hasAnalysisRef?: boolean }
   /**
    * Called when the user applies a valid tempo map. Parent owns project undo
    * (one step). Return a refusal string to keep the panel note; null/void = ok.
@@ -61,8 +166,15 @@ export interface BeatMapPanelProps {
 /**
  * Labs Beat mapping panel (shared ui/ only). Edit bar markers, preview the step
  * tempo map that keeps audio samples in place, apply via callback.
+ * Actions stay above the fold at default lower-panel height (actions-first).
  */
-export function BeatMapPanel({ sampleRate, sig = { num: 4, den: 4 }, analysis, onApply }: BeatMapPanelProps): React.JSX.Element | null {
+export function BeatMapPanel({
+  sampleRate,
+  sig = { num: 4, den: 4 },
+  analysis,
+  suggestContext,
+  onApply
+}: BeatMapPanelProps): React.JSX.Element | null {
   const [labsOn, setLabsOn] = useState(() => labsFlagEnabled(BEAT_MAPPING_LABS_ID))
   const [markers, setMarkers] = useState<BeatMarker[]>([{ id: 'bm-1', sample: 0, bar: 1 }])
   const [draftBar, setDraftBar] = useState('')
@@ -70,6 +182,7 @@ export function BeatMapPanel({ sampleRate, sig = { num: 4, den: 4 }, analysis, o
   const [note, setNote] = useState('')
 
   const built = useMemo(() => buildTempoMapFromMarkers(markers, sampleRate, sig), [markers, sampleRate, sig])
+  const suggestDisabled = beatMapSuggestDisabledReason(analysis, suggestContext)
 
   useEffect(() => {
     const sync = (): void => setLabsOn(labsFlagEnabled(BEAT_MAPPING_LABS_ID))
@@ -136,10 +249,38 @@ export function BeatMapPanel({ sampleRate, sig = { num: 4, den: 4 }, analysis, o
 
   return (
     <section className="beat-map-panel" data-testid="beat-map-panel" role="group" aria-label="Beat mapping">
-      <h4 className="beat-map-panel__title">Beat mapping</h4>
-      <p className="beat-map-panel__status">
-        Place bar downbeats on free-time audio. The grid and MIDI follow; audio keeps its sample positions.
-      </p>
+      <div className="beat-map-panel__head">
+        <h4 className="beat-map-panel__title">Beat mapping</h4>
+        <InfoTip topic="Beat mapping">
+          Place bar downbeats on free-time audio. The grid and MIDI follow; audio keeps its sample positions. Alt-click the arrangement ruler to place or move a marker (bar 1 stays at sample 0). See Help › Beat mapping.
+        </InfoTip>
+      </div>
+
+      <div className="beat-map-panel__actions">
+        <Button
+          kind="secondary"
+          data-testid="beat-map-suggest"
+          onClick={suggest}
+          disabled={!!suggestDisabled}
+          title={suggestDisabled ?? 'Suggest markers from the selected clip analysis'}
+        >
+          Suggest from beats
+        </Button>
+        <Button kind="primary" data-testid="beat-map-apply" onClick={apply} disabled={!built.ok}>
+          Apply tempo map
+        </Button>
+      </div>
+
+      {built.ok ? null : (
+        <p className="beat-map-panel__status is-error" role="status" data-testid="beat-map-error">
+          {built.reason}
+        </p>
+      )}
+      {suggestDisabled ? (
+        <p className="beat-map-panel__status" role="status" data-testid="beat-map-suggest-reason">
+          {suggestDisabled}
+        </p>
+      ) : null}
 
       <ul className="beat-map-panel__list" data-testid="beat-map-marker-list">
         {markers.map((m) => (
@@ -209,15 +350,6 @@ export function BeatMapPanel({ sampleRate, sig = { num: 4, den: 4 }, analysis, o
         </Button>
       </div>
 
-      <div className="beat-map-panel__actions">
-        <Button kind="secondary" data-testid="beat-map-suggest" onClick={suggest} disabled={!analysis}>
-          Suggest from beats
-        </Button>
-        <Button kind="primary" data-testid="beat-map-apply" onClick={apply} disabled={!built.ok}>
-          Apply tempo map
-        </Button>
-      </div>
-
       {built.ok ? (
         <ul className="beat-map-panel__tempo" data-testid="beat-map-tempo-preview" aria-label="Tempo preview">
           {built.tempo.map((e) => (
@@ -227,11 +359,7 @@ export function BeatMapPanel({ sampleRate, sig = { num: 4, den: 4 }, analysis, o
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="beat-map-panel__status is-error" role="status" data-testid="beat-map-error">
-          {built.reason}
-        </p>
-      )}
+      ) : null}
       {note ? (
         <p className="beat-map-panel__status" role="status" data-testid="beat-map-note">
           {note}
@@ -239,4 +367,13 @@ export function BeatMapPanel({ sampleRate, sig = { num: 4, den: 4 }, analysis, o
       ) : null}
     </section>
   )
+}
+
+/** LowerPanel helper: re-render when decoded analysis map changes. */
+export function useBeatMapAnalysis(
+  section: MusicSection,
+  clipIds: readonly string[]
+): ResolveBeatMapAnalysisResult {
+  const ver = useDecodedBeatAnalysisVersion()
+  return useMemo(() => resolveBeatMapAnalysis(section, clipIds), [section, clipIds, ver])
 }

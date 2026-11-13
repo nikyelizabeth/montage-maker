@@ -13,7 +13,8 @@ import { Detached } from '../PopOut'
 import { useDetached } from '../../store/workspace'
 import { DrumEditor } from './DrumEditor'
 import { OnScreenKeyboard } from './OnScreenKeyboard'
-import { BeatMapPanel } from './BeatMapPanel'
+import { BeatMapPanel, useBeatMapAnalysis } from './BeatMapPanel'
+import { useMusicSelection } from '../../store/musicSelection'
 import { replaceTempoMap } from '../../store/musicEdits'
 
 /**
@@ -24,6 +25,8 @@ import { replaceTempoMap } from '../../store/musicEdits'
 export function LowerPanel({ section }: { section: MusicSection }): React.JSX.Element {
   const filePath = projectStore.useProjectState().filePath
   const st = useLower(filePath)
+  const sel = useMusicSelection()
+  const beatAnalysis = useBeatMapAnalysis(section, sel.clips)
   const [context, setContext] = useState('')
   const pianoAway = useDetached().includes('pianoRoll')
   const [userOpened, setUserOpened] = useState(false)
@@ -164,6 +167,8 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
             <BeatMapPanel
               sampleRate={section.sampleRate}
               sig={section.timeSigMap[0] ? { num: section.timeSigMap[0].num, den: section.timeSigMap[0].den } : undefined}
+              analysis={beatAnalysis.analysis}
+              suggestContext={{ hasClip: beatAnalysis.hasClip, hasAnalysisRef: beatAnalysis.hasAnalysisRef }}
               onApply={(tempo) => replaceTempoMap(tempo)}
             />
           </div>

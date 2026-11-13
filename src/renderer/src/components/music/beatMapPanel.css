@@ -3,9 +3,16 @@
 .beat-map-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2, 8px);
+  gap: var(--space-1, 4px);
   min-width: 0;
   max-width: 28rem;
+}
+
+.beat-map-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
 }
 
 .beat-map-panel__title {
@@ -27,11 +34,12 @@
 .beat-map-panel__list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2, 8px);
+  gap: var(--space-1, 4px);
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 14rem;
+  /* Keep Add/Apply above the default lower-panel fold; list scrolls inside. */
+  max-height: 4.5rem;
   overflow: auto;
 }
 
@@ -47,6 +55,11 @@
   flex-wrap: wrap;
   gap: var(--space-2, 8px);
   align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: var(--space-1, 4px);
+  background: var(--bg-panel, var(--bg, transparent));
 }
 
 .beat-map-panel__tempo {

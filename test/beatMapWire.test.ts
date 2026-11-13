@@ -3,6 +3,13 @@ import assert from 'node:assert/strict'
 import { buildTempoMapFromMarkers } from '../src/shared/music/beatMap'
 import { emptyMusicSection, readMusic } from '../src/shared/music/model'
 import { applyReplaceTempoMap } from '../src/renderer/src/store/musicEdits'
+import {
+  analysisHasEvents,
+  beatMapSuggestDisabledReason,
+  clearDecodedBeatAnalysis,
+  putDecodedBeatAnalysis,
+  resolveBeatMapAnalysis
+} from '../src/renderer/src/components/music/BeatMapPanel'
 
 const SR = 48000
 const SIG = { num: 4, den: 4 } as const
@@ -73,4 +80,73 @@ test('replaced tempo map survives JSON reopen (readMusic)', () => {
   if (read.status !== 'ok') return
   assert.equal(read.section.tempoMap.length, built.tempo.length)
   assert.ok(Math.abs(read.section.tempoMap[0]!.bpm - built.tempo[0]!.bpm) < 1e-9)
+})
+
+test('Suggest disabled without analysis; enabled with fixture decoded analysis', () => {
+  clearDecodedBeatAnalysis()
+  assert.equal(analysisHasEvents(null), false)
+  assert.equal(beatMapSuggestDisabledReason(null), 'No analysis')
+  assert.equal(beatMapSuggestDisabledReason(null, { hasClip: false }), 'Select an audio clip with analysis')
+  assert.equal(beatMapSuggestDisabledReason(null, { hasClip: true, hasAnalysisRef: true }), 'No analysis loaded in memory')
+  assert.equal(beatMapSuggestDisabledReason({ beats: [] }), 'No analysis beats or onsets')
+  assert.equal(beatMapSuggestDisabledReason({ beats: [0, 48000] }), null)
+
+  const mediaId = 'src-beat-1'
+  const clipId = 'clip-beat-1'
+  const section = {
+    ...emptyMusicSection(SR),
+    tracks: [
+      {
+        id: 't1',
+        type: 'audio' as const,
+        name: 'Audio',
+        gainDb: 0,
+        pan: 0,
+        mute: false,
+        solo: false,
+        clips: [
+          {
+            id: clipId,
+            media: { kind: 'music' as const, id: mediaId },
+            sourceStart: 0,
+            length: SR * 4,
+            start: 0,
+            fadeIn: 0,
+            fadeOut: 0,
+            gainDb: 0,
+            anchor: 'absolute' as const
+          }
+        ]
+      }
+    ],
+    analysis: [
+      {
+        id: 'an1',
+        media: { kind: 'music' as const, id: mediaId },
+        contentHash: 'a'.repeat(64),
+        analyser: { id: 'beats', version: 1 },
+        sampleRate: SR,
+        hopSize: 512,
+        protected: false
+      }
+    ]
+  }
+
+  const empty = resolveBeatMapAnalysis(section, [clipId])
+  assert.equal(empty.hasClip, true)
+  assert.equal(empty.hasAnalysisRef, true)
+  assert.equal(empty.analysis, null)
+  assert.equal(empty.disabledReason, 'No analysis loaded in memory')
+
+  putDecodedBeatAnalysis(mediaId, { beats: [0, SR, SR * 2] })
+  const ready = resolveBeatMapAnalysis(section, [clipId])
+  assert.ok(ready.analysis)
+  assert.equal(ready.disabledReason, null)
+  assert.deepEqual(ready.analysis!.beats, [0, SR, SR * 2])
+
+  const noSel = resolveBeatMapAnalysis(section, [])
+  assert.equal(noSel.hasClip, false)
+  assert.equal(noSel.disabledReason, 'Select an audio clip with analysis')
+
+  clearDecodedBeatAnalysis()
 })
