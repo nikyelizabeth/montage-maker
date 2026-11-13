@@ -1,10 +1,15 @@
-# CODEX-REPORT: MX5c-strip-insert-send-slots-ui
-Agent: claude-opus
-Result: done (full report: planning/reports/MX5c-strip-insert-send-slots-ui.md)
+# CODEX-REPORT: SEC-encrypted-output-pipe
+Agent: Claude
+Result: partial (cp1-cp3 proven on the new helper; wiring into the export/convert/split paths queued as 3600s3b2)
 
-Journey status: Music mix journey gains built-in effects and send levels from the mixer strip (InsertStrip is now mounted). No stage regressed.
+Journey status: no journey changed (the helper is not yet called by a product path).
 
-- Chips are buttons: a built-in chip opens "Effects on <track>" (InsertStrip with the clicked insert open), and the empty row and "+n" add. A plugin chip shows its editor through the DAW-E5 broker; one that cannot run opens Plugins with the reason.
-- Sends: a send bar, the "Sends" caption or ⋯ › Sends… open the same dialog. Level is one undo step per gesture; Pre/Post, Remove and Add send are there too. Ctrl K: "Effects and sends…" (`music.editEffects`).
-- Checks: typecheck ok; stripSlots 3/3; registry/mixer tests 52/52; full suite exit 0 with no failures; build ok; harness mx5c-strip-slots all pass at 1280x800 and 1366x768 (strip width and fader row unchanged); MAP regenerated.
-- Follow-up: planning/queue/MX5c1-UIREVIEW-MX5c-strip-insert-send-slots-ui.md.
+- New `src/main/sealedOutput.ts` (`runFfmpegSealed`, `sealedContainer`): FFmpeg output goes to `pipe:1`, sealed with `ChunkedWriter` (MMENC2). Only `<dst>.part` (already encrypted) exists on disk; failure, cancel and lock remove it and leave no output.
+- cp1 done: MKV, TS, fragmented MP4, FLAC decrypt and ffprobe reads them; marker scan of the output folder finds no plaintext.
+- cp2 deviation (Codex decision): FFmpeg refuses `-movflags faststart` on a pipe (tested), so the "second `-c copy` pass writing through a pipe" cannot produce a classic MP4. A protected MP4/MOV is written fragmented with an empty moov FIRST (test checks moov precedes moof), never plain. A true classic MP4 needs the `mmenc:` protocol (3600s3h) or ephemeral-key scratch (3600s3c). Streamed WAV is refused (header has no length; audioRender writes WAV itself); FLAC streamed has no duration in its header but is readable.
+- cp3 done: tests for failed FFmpeg, cancel mid-run, lock during run: no `.part`, no output.
+- docs/SECURITY.md limit 4 notes the building block and its limits.
+- Tests: `node --import ./test/ts-hooks.mjs --test test/sealedOutput.test.ts` 10 pass 0 fail; `npm run typecheck` ok. Full npm test not run (partial task, no product path changed).
+
+Not done: calling `runFfmpegSealed` from render.ts (final encode `part`, copy path, parts), convert.ts and split.ts outputs for a protected Library destination (they still write a restricted plain staging file that deliverOutputs encrypts). Those paths run validate/chapters/rename on the file, so each needs a decrypt-for-check step. Follow-up: planning/queue/3600s3b2-SEC-encrypted-output-pipe-wiring.md.
+Note: untracked `test/j2kProbe.scratch.test.ts` is not mine; left alone.
