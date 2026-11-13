@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { MenuItem } from './Menu'
-import { placeFlyout, placePopover, type Box } from '../../../shared/popover'
+import { placeFlyout, placePopover, toCssBox, type Box } from '../../../shared/popover'
+import { rootZoom } from './usePopoverPlace'
 import { navKey, type NavRow } from '../../../shared/menuNav'
 import { useAppOverlay } from '../store/appOverlay'
 import { useMenuDismiss, type MenuDismissReason } from '../ui/useMenuDismiss'
@@ -36,6 +37,27 @@ const rowsOf = (items: MenuItem[]): NavRow[] =>
 let lastPointer = { x: -1, y: -1 }
 
 const readAnchor = (a: PopupProps['anchor']): Box => (typeof a === 'function' ? a() : a)
+
+/**
+ * Where a menu panel goes, in CSS px for its fixed `left`/`top`/`max-height`. The anchor, the measured panel size and the
+ * viewport are window px (rects, clientX/Y, innerWidth/Height); under the root-zoom UI scale `z` they are converted once
+ * here, because the root zoom scales the written CSS lengths again. Depth 0 hangs under the anchor, deeper panels are
+ * flyouts beside their row.
+ */
+export function placeMenuPanel(
+  depth: number,
+  anchor: Box,
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+  z: number,
+  align: 'left' | 'right' = 'left'
+): { left: number; top: number; maxHeight: number } {
+  const a = toCssBox(anchor, z)
+  const s = { width: size.width / z, height: size.height / z }
+  const vp = { width: viewport.width / z, height: viewport.height / z }
+  const p = depth === 0 ? placePopover(a, s, vp, align) : placeFlyout(a, s, vp)
+  return { left: p.left, top: p.top, maxHeight: p.maxHeight }
+}
 
 /**
  * A menu panel in a portal at the document root (outside any drag region or clipped container).
@@ -108,9 +130,7 @@ function MenuPanel({ items, depth, anchor, align, id, ariaLabel, className, head
       el.style.maxHeight = 'none'
       const r = el.getBoundingClientRect()
       el.style.maxHeight = keep
-      const vp = { width: window.innerWidth, height: window.innerHeight }
-      const a = readAnchor(anchor)
-      const p = depth === 0 ? placePopover(a, { width: r.width, height: r.height }, vp, align) : placeFlyout(a, { width: r.width, height: r.height }, vp)
+      const p = placeMenuPanel(depth, readAnchor(anchor), { width: r.width, height: r.height }, { width: window.innerWidth, height: window.innerHeight }, rootZoom(), align)
       setPos((old) => (old && old.left === p.left && old.top === p.top && old.maxHeight === p.maxHeight ? old : { left: p.left, top: p.top, maxHeight: p.maxHeight }))
     }
     place()

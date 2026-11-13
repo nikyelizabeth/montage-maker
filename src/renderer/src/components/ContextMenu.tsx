@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MenuItem } from './Menu'
-import { Popup } from './Popup'
-import { placePopover } from '../../../shared/popover'
+import { Popup, placeMenuPanel } from './Popup'
+import { rootZoom } from './usePopoverPlace'
 import type { OverlayMenuRequest } from '../../../shared/browserOverlay'
 
 /** Keeps a popup at (x, y) inside the window. */
@@ -12,7 +12,8 @@ function usePlaced(x: number, y: number): { ref: React.RefObject<HTMLDivElement 
     const place = (): void => {
       const r = ref.current?.getBoundingClientRect()
       if (!r) return
-      const at = placePopover({ left: x, top: y, width: 0, height: 0 }, { width: r.width, height: r.height }, { width: window.innerWidth, height: window.innerHeight })
+      // x/y, the rect and the window size are window px; the fixed left/top are CSS px under the root zoom.
+      const at = placeMenuPanel(0, { left: x, top: y, width: 0, height: 0 }, { width: r.width, height: r.height }, { width: window.innerWidth, height: window.innerHeight }, rootZoom())
       setPos({ left: at.left, top: at.top })
     }
     place()
