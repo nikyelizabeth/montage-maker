@@ -226,6 +226,7 @@ import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
+import { bindSuspendWipe } from './suspendWipe'
 import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { ProjectLockedError } from './projectFile'
@@ -3700,12 +3701,8 @@ app.whenReady().then(async () => {
     lock('sleep-lock')
     void lockForSleep()
   }
-  powerMonitor.on('lock-screen', sleeping)
-  powerMonitor.on('suspend', () => {
-    // Every window pauses its playback; the app locks first when a lock is set (above).
-    broadcast('power:suspend')
-    sleeping()
-  })
+  // Suspend wipes every held key synchronously first (hiberfil.sys), then pauses windows and runs the orderly lock.
+  bindSuspendWipe(powerMonitor, { zeroKeys: () => { keyring.zeroAll() }, orderlyLock: sleeping, onSuspend: () => broadcast('power:suspend') })
   powerMonitor.on('resume', () => broadcast('power:resume'))
   setLockHooks({
     locking: (domains) => {

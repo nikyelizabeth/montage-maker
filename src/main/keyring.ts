@@ -289,6 +289,16 @@ export class Keyring {
     this.lock([...this.keys.keys()])
   }
 
+  /**
+   * Synchronous wipe for suspend/hibernate: listeners (which only start async cleanup) run, then every held
+   * key is zeroed and forgotten in the same tick, before any slower orderly lock. Returns how many were wiped.
+   */
+  zeroAll(): number {
+    const n = this.keys.size
+    this.lockAll()
+    return n
+  }
+
   /** Testing aid: forget the calibrated cost. */
   static resetCalibration(): void {
     calibrated = null
