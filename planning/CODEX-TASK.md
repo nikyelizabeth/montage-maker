@@ -1,56 +1,20 @@
-﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp4 + report, this commit); cp1 = 3322c7a7, cp2+cp3 = 890e0b2c
-Done: cp1 licence + DSP; cp2 clip model; cp3 main render path; cp4 IPC audio:derive:stretch + preload + ClipStretchControls/store/clipStretch + help docs/help/music/time-stretch.md + in-app check daw-e9-stretch.mjs pass; full suite exit 0, build ok; report planning/reports/DAW-E9.md; follow-ups 35801-UIREVIEW-DAW-E9, 3580b-DAW-E9b queued
-Next action: none (task done); next work is 35801 then 3580b.
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Output: 3322c7a7, 890e0b2c, cp4 commit (see CODEX-LOG)
-Model: opus
-Agents: claude-opus
-Id: DAW-E9
+Model: sonnet
+Agents: claude
+Id: FIX-rt-test-perf-timing-flake
+Release: 1.6.10 (release blocker, manager 2026-11-12 16:40)
+Lane: A
+Size: small
+Depends: none
+Owns: native/audio-service/test/rt_test.cpp (perf timing test only)
+Must-not-touch: engine sources, every other test
 
 ## Goal
-Time-stretch and pitch shift for audio clips with selectable quality/performance modes, non-destructive, with the DSP library chosen under a commercial-compatibility check.
-
-## Scope
-- Clip stretch ratio and pitch offset fields in the clip model (source file never modified; derived render cached and invalidated on parameter change).
-- Quality modes: draft (fast), normal, high (formant-preserving where the library supports it). Modes shown with their CPU cost.
-- Offline render path (DAW-B8) and real-time playback path share one processor configuration; any difference is documented.
-- Licence step FIRST: check the current licence of each candidate library (for example, GPL or commercial-only libraries cannot be bundled into the proprietary app). Pick a commercially compatible option, or write a minimal own implementation if none fits; record the choice and reasoning in `docs/THIRD-PARTY-AUDIO.md` and the ADR. Do not bundle a library whose terms are not verified.
-- Basic beat warp: clip-level warp markers that map to stretch segments (no transient detection; that is later).
-
-## Acceptance criteria (from the addendum, copied)
-- "Sample-level waveform editing ... time stretch and pitch shift with adjustable quality/performance modes."
-- "Destructive operations must be explicit and backed up; default to nondestructive processing with undo and source preservation."
-- "Check current, exact licenses and transitive dependencies before committing."
-- Section 7: "offline export should match expected musical timing."
-
-## Tests (deterministic fixtures)
-- 440 Hz sine stretched to 2x length: output length exact (sample count), pitch within 5 cents.
-- +12 semitone shift: output frequency 880 Hz within 5 cents.
-- Source file hash unchanged after stretch and render.
-- Parameter change invalidates the cache; the new render differs.
-- Protected profile: derived files encrypted, no plaintext temp media.
-- Run touched test files plus `npm run typecheck`.
-
-## In-app checks
-One check: stretch a clip to 2x in Music Studio on the test instance, render, confirm the output length in the render summary. Screenshot.
-
-## Security notes
-Derived files stored with the same protected-media rules as recordings (DAW-C9); no source path leaks in logs.
-
-## Depends on
-DAW-B7 (3280), DAW-B8 (3285), DAW-C6 (3350), DAW-C9 (3380).
-
-## Rules
-- Read CLAUDE.md first; docs win on conflicts. Never touch the stable 1.2.0 checkout or real user data.
-- Track B: add a short "Readiness check" to the report.
-- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.11 audio: DAW-E9 ..."), after the relevant tests pass. Never leave finished work uncommitted.
-
-
-## Owner decision 2026-11-06 20:54 PT (binding)
-Read planning/roadmap/DECISION-2026-11-06-licensing-split.md sections 2 and 3 first: replaceable backend, written comparison of Signalsmith Stretch (MIT) / SoundTouch (LGPL 2.1) / Rubber Band (GPL/commercial) on quality, CPU, latency, range, realtime behaviour and future web/WASM compatibility, licence-safe default, no purchase, keep the Rubber Band slot for a possible later commercial licence.
+R-1.6.10 attempt 3 stopped at npm test (planning/logs/npm-test-1.6.10-20261112-162840.log: 4189 pass / 1 fail). The only failure is a TIMING bound in rt_test.cpp:2331 "perf timing ... timing overhead under 15 % of the render": 0 workers +4.9 % (ok), 3 workers +31.5 % (fail). Same output, so this is noise from a loaded PC (other lanes building/testing) with multicore wake-up jitter, not a bug.
+Make the check robust without hiding a real regression:
+- measure each mode several times (e.g. 5) and compare the MINIMUM (or median) busy time on vs off;
+- keep the strict bound for 0 workers; for N workers use the same statistic with a bound that tolerates scheduling jitter (justify the number in a comment, e.g. 25 % on the min), and print the measured values;
+- the output-identity assertion stays exact.
+Run `npm run build:native` + `npm run test:native` 3 times in a row (all pass), then `npm test`. Commit "1.6.10 release: FIX-rt-test-perf-timing-flake ... (Claude)". Report planning/reports/FIX-rt-test-perf-timing-flake.md, Status: done.
