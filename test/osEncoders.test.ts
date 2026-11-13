@@ -14,6 +14,13 @@ test('Windows routes H.264/HEVC/AAC to the Media Foundation encoders by default'
   assert.equal(routeLicensedEncoder({ codec: 'aac', os: 'win', available: null }).osEncoder, 'aac_mf')
 })
 
+test('extract.ts precise cut no longer uses libx264 and routes through the OS encoders', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/main/extract.ts', import.meta.url), 'utf8')
+  assert.ok(!src.includes('libx264'))
+  assert.ok(src.includes("routeOsEncoder('h264')") && src.includes('mfVideoArgs'))
+})
+
 test('a missing OS encoder gives a notice, never a silent non-OS fallback', () => {
   const r = routeLicensedEncoder({ codec: 'hevc', os: 'win', available: new Set(['h264_mf']) })
   assert.equal(r.route, 'none')
