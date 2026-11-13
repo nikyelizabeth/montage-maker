@@ -2,9 +2,8 @@
  * ST6c cp3: MTC leader generator (pure). From the transport playhead (timeline seconds) + the project start offset it
  * produces the MTC a follower expects: quarter frames (0xF1 dd, one every quarter frame, 8 per 2-frame cycle starting on
  * an even frame) while playing, and one full-frame SysEx on a locate. Each message carries the timecode-time (seconds
- * since midnight) at which it is due; the sender converts that to its own clock. No IO, no timers.
- * The native send path (system messages through the MIDI output worker) is follow-up work: until it exists the UI does
- * not offer an MTC leader.
+ * since midnight) at which it is due; the sender (MtcLeaderPump, main) converts that to the service host clock and sends
+ * it through the MIDI output worker (`midiOutputSystem`). No IO, no timers.
  */
 import { encodeFullFrame, encodeQuarterFrames, framesToTimecode, type MtcRate } from './midiSync'
 import type { LtcRateId } from '../ltcProtocol'
@@ -47,6 +46,10 @@ export class MtcLeader {
   }
 
   stop(): void { this.lastQ = null }
+
+  /** Start offset in seconds: a message's timeline time is `atSec - offsetSeconds`. */
+  get offsetSeconds(): number { return this.offsetSec }
+  get running(): boolean { return this.lastQ !== null }
 
   /** Quarter frames due up to the playhead (timeline seconds), in order. Starts with `locate` when not running. */
   advance(timelineSec: number): MtcMessage[] {

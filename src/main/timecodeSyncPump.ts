@@ -10,6 +10,8 @@
 import { LTC_RATES, parseLtcState, type LtcRateId, type LtcState } from '../shared/ltcProtocol'
 import { DEFAULT_CHASE, TimecodeChase, formatTc, frameCountSeconds, frameCountToTc, tcToFrameCount, type ChaseSettings, type ChaseStep } from '../shared/music/timecodeChase'
 import { timecodeSeconds, type MtcRate, type Timecode } from '../shared/music/midiSync'
+import { MtcLeader } from '../shared/music/mtcLeader'
+import { MAX_MIDI_SYSTEM_PACKETS, parseMidiOutputSystemReply } from '../shared/audioProtocol'
 
 export type TimecodeSource = 'off' | 'ltc' | 'mtc'
 export interface TimecodeSyncConfig {
@@ -122,5 +124,127 @@ export class TimecodeSyncPump {
 
   private async safe(message: Record<string, unknown>): Promise<unknown> {
     try { return await this.deps.request(message) } catch { return null }
+  }
+}
+
+export interface MtcLeaderConfig { on: boolean; outputId: string | null; rate: LtcRateId; startOffsetFrames: number }
+export interface MtcLeaderStatus { running: boolean; outputId: string | null; sent: number; refused: number; error: string | null }
+export interface MtcLeaderDeps {
+  /** Raw service request; resolves to the AudioReply envelope ({type:'reply', ok, result, error}). */
+  request(message: Record<string, unknown>): Promise<unknown>
+  config(): MtcLeaderConfig
+  transport(): TransportSnapshot | null
+  /** Local monotonic milliseconds (performance.now); injectable for tests. */
+  nowMs?(): number
+}
+/** How far ahead of the service host clock quarter frames are queued. The worker sends each at its due time (1 ms
+ *  sleep granularity), so IPC timing never shows up as MTC jitter; a locate cancels at most this much. */
+export const MTC_LOOKAHEAD_MS = 40
+/** A playing transport whose position/host-time anchor moves by more than this between ticks was located. */
+const MTC_LOCATE_JUMP_SEC = 0.05
+/** A tick gap longer than this (busy main thread) re-locates instead of sending a burst of late quarter frames. */
+const MTC_STALL_NS = 250e6
+
+/**
+ * MTC leader sender (main, control plane). Each tick turns the transport report into MtcLeader messages and queues them on
+ * the chosen MIDI output (`midiOutputSystem`, due times on the service host clock). Play start, a locate or stop cancels
+ * what is still queued and sends one full frame. Only an output already turned on in MIDI devices is used.
+ */
+export class MtcLeaderPump {
+  private leader: MtcLeader | null = null
+  private key = ''
+  private outputId: string | null = null
+  private playing = false
+  /** Playing: timeline seconds minus host seconds (constant at speed 1). Stopped: the position. null = send a full frame. */
+  private anchor: number | null = null
+  private lastTickNs = 0
+  private clock: { hostNs: number; localMs: number } | null = null
+  private busy = false
+  private sent = 0
+  private refused = 0
+  private error: string | null = null
+  private readonly deps: MtcLeaderDeps
+  constructor(deps: MtcLeaderDeps) { this.deps = deps }
+
+  status(): MtcLeaderStatus {
+    return { running: this.outputId !== null && this.error === null && this.playing, outputId: this.outputId, sent: this.sent, refused: this.refused, error: this.error }
+  }
+
+  /** One bounded round (timer, 20-50 ms). Overlapping calls are skipped. Never throws. */
+  async tick(): Promise<void> {
+    if (this.busy) return
+    this.busy = true
+    try {
+      const cfg = this.deps.config()
+      if (!cfg.on || !cfg.outputId) { if (this.outputId) await this.halt(); return }
+      const key = JSON.stringify([cfg.outputId, cfg.rate, cfg.startOffsetFrames])
+      if (key !== this.key) {
+        if (this.outputId && this.outputId !== cfg.outputId) await this.halt()
+        this.key = key; this.outputId = cfg.outputId; this.leader = new MtcLeader(cfg.rate, cfg.startOffsetFrames)
+        this.anchor = null; this.playing = false; this.clock = null
+      }
+      const leader = this.leader!
+      if (!this.clock && !(await this.send(false, []))) return
+      const tr = this.deps.transport()
+      if (!tr || !(tr.sampleRate > 0)) return
+      const now = this.hostNowNs()
+      const base = tr.samplePosition / tr.sampleRate
+      const posAt = (ns: number): number => (tr.playing ? base + (ns - tr.hostTimeNs) / 1e9 : base)
+      const anchor = tr.playing ? base - tr.hostTimeNs / 1e9 : base
+      const stalled = tr.playing && this.lastTickNs > 0 && now - this.lastTickNs > MTC_STALL_NS
+      const located = this.anchor === null || tr.playing !== this.playing || stalled || Math.abs(anchor - this.anchor) > (tr.playing ? MTC_LOCATE_JUMP_SEC : 1e-6)
+      this.lastTickNs = now
+      const packets: Array<{ bytes: number[]; dueNs: number }> = []
+      if (located) {
+        packets.push({ bytes: leader.locate(posAt(now)).bytes, dueNs: Math.max(0, Math.round(now)) })
+        if (!tr.playing) leader.stop()
+      }
+      this.playing = tr.playing; this.anchor = anchor
+      if (tr.playing) for (const m of leader.advance(posAt(now + MTC_LOOKAHEAD_MS * 1e6))) {
+        const due = tr.hostTimeNs + (m.atSec - leader.offsetSeconds - base) * 1e9
+        packets.push({ bytes: m.bytes, dueNs: Math.max(0, Math.round(due)) })
+      }
+      if (packets.length === 0) return
+      for (let i = 0; i < packets.length; i += MAX_MIDI_SYSTEM_PACKETS) {
+        if (!(await this.send(located && i === 0, packets.slice(i, i + MAX_MIDI_SYSTEM_PACKETS)))) { this.anchor = null; return }
+      }
+    } finally { this.busy = false }
+  }
+
+  /** Cancels what is still queued and forgets the output (Off, output change, lock, quit). */
+  async stop(): Promise<void> {
+    await this.halt()
+  }
+
+  private async halt(): Promise<void> {
+    const id = this.outputId
+    this.outputId = null; this.key = ''; this.leader = null; this.anchor = null; this.playing = false; this.clock = null; this.lastTickNs = 0; this.error = null
+    if (id) await this.send(true, [], id)
+  }
+
+  private hostNowNs(): number {
+    const c = this.clock!
+    return c.hostNs + (this.localMs() - c.localMs) * 1e6
+  }
+
+  private localMs(): number { return this.deps.nowMs ? this.deps.nowMs() : performance.now() }
+
+  private async send(cancel: boolean, packets: Array<{ bytes: number[]; dueNs: number }>, deviceId = this.outputId): Promise<boolean> {
+    if (!deviceId) return false
+    let r: unknown
+    try { r = await this.deps.request({ type: 'midiOutputSystem', deviceId, cancel, packets }) } catch { r = null }
+    const env = (r && typeof r === 'object' ? r : {}) as { ok?: unknown; result?: unknown; error?: unknown }
+    if (env.ok !== true) {
+      const e = typeof env.error === 'string' ? env.error : ''
+      if (deviceId === this.outputId) this.error = /not selected|not open/.test(e) ? 'Turn this output on in MIDI devices to send MTC.' : 'MTC could not be sent to this output.'
+      return false
+    }
+    const p = parseMidiOutputSystemReply(env.result)
+    if (!p) { this.error = 'MTC could not be sent to this output.'; return false }
+    if (deviceId !== this.outputId) return true
+    this.clock = { hostNs: p.nowHostNs, localMs: this.localMs() }
+    this.sent = p.sent; this.refused = p.refused
+    this.error = p.queued < packets.length ? 'Some MTC messages were refused (the output queue was full).' : null
+    return true
   }
 }

@@ -56,7 +56,7 @@ function rig(opts: { stored?: unknown; service?: boolean; envelope?: boolean } =
   const requests: Record<string, unknown>[] = []
   const state = { unlocked: true, stored: opts.stored ?? null as unknown, service: opts.service ?? true }
   let applied: Record<string, unknown> = {}
-  const raw = (m: Record<string, unknown>) => { requests.push(m); if (m['type'] === 'ltcSet') { const { type: _t, ...rest } = m; applied = { ...applied, ...rest } } return m['type'] === 'midiSyncSet' || m['type'] === 'midiSyncPull' ? { packets: [], enabled: m['on'] !== false, accepted: 0, dropped: 0, nowHostNs: 1e9 } : ltcReply(applied) }
+  const raw = (m: Record<string, unknown>) => { requests.push(m); if (m['type'] === 'midiOutputSystem') return { queued: (m['packets'] as unknown[]).length, refused: 0, sent: 0, nowHostNs: 1e9 }; if (m['type'] === 'ltcSet') { const { type: _t, ...rest } = m; applied = { ...applied, ...rest } } return m['type'] === 'midiSyncSet' || m['type'] === 'midiSyncPull' ? { packets: [], enabled: m['on'] !== false, accepted: 0, dropped: 0, nowHostNs: 1e9 } : ltcReply(applied) }
   // The real AudioService answers { type: 'reply', id, ok, result }.
   const service = { request: async (m: Record<string, unknown>) => (opts.envelope ? { type: 'reply', id: 1, ok: true, result: raw(m) } : raw(m)) }
   const reg = registerTimecodeSyncIpc((c, fn) => { handlers.set(c, fn) }, {
@@ -137,6 +137,24 @@ test('loopback self-test: only with source LTC + leader; sends ltcSet loopback:t
     await r.call('timecodeSync:set', { ...D })
     await wait(40)
     assert.equal((await r.call('timecodeSync:status')).loopback, false)
+  } finally { await r.reg.stop() }
+})
+
+test('registration: Send MTC queues a full frame on the chosen output; lock cancels it and sends nothing more', async () => {
+  const r = rig({ stored: { ...D, chase: { ...D.chase }, mtcLeader: true, mtcOutputId: 'out-1' }, envelope: true })
+  try {
+    await wait(60)
+    const mtc = () => r.requests.filter(m => m['type'] === 'midiOutputSystem')
+    assert.ok(mtc().every(m => m['deviceId'] === 'out-1'))
+    assert.equal(mtc().flatMap(m => m['packets'] as Array<{ bytes: number[] }>).filter(p => p.bytes.length === 10).length, 1, 'stopped transport: one full frame')
+    assert.equal((await r.call('timecodeSync:status')).mtcSend.outputId, 'out-1')
+    r.state.unlocked = false
+    await wait(40)
+    const last = mtc().at(-1)!
+    assert.deepEqual([last['cancel'], (last['packets'] as unknown[]).length], [true, 0])
+    const n = mtc().length
+    await wait(40)
+    assert.equal(mtc().length, n)
   } finally { await r.reg.stop() }
 })
 

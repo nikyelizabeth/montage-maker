@@ -3,11 +3,12 @@
  * (TimecodeSyncPump for LTC + chase, MidiSyncPump for MTC input with onMtc -> the chase: one consumer of the MIDI sync
  * queue) run on a 25 ms timer only while sync is active (source not Off, or a leader on) AND an audio service is already
  * running: this module never starts the service (video-only projects stay service-free). Going inactive, locking or
- * signing out sends `ltcSet {reader:false, leader:false}` and stops the MIDI sync queue. Electron-free: every dependency
+ * signing out sends `ltcSet {reader:false, leader:false}`, stops the MIDI sync queue and cancels queued MTC (MtcLeaderPump
+ * sends MTC to the chosen MIDI output while "Send MTC" is on). Electron-free: every dependency
  * is injected so a fake service can drive it.
  */
 import { MidiSyncPump } from './midiSyncPump'
-import { TimecodeSyncPump, type TimecodeSyncStatus, type TimecodeSyncStep, type TransportSnapshot } from './timecodeSyncPump'
+import { MtcLeaderPump, TimecodeSyncPump, type MtcLeaderStatus, type TimecodeSyncStatus, type TimecodeSyncStep, type TransportSnapshot } from './timecodeSyncPump'
 import { loadTimecodeSyncSettings, timecodeSyncActive, validateTimecodeSyncSettings, DEFAULT_TIMECODE_SYNC_SETTINGS, type TimecodeSyncSettings } from '../shared/timecodeSyncSettings'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -27,17 +28,19 @@ export interface TimecodeSyncIpcDeps {
   intervalMs?: number
 }
 
-export interface TimecodeSyncPublicStatus extends TimecodeSyncStatus { running: boolean; serviceRunning: boolean; mtcActive: boolean; loopback: boolean }
+export interface TimecodeSyncPublicStatus extends TimecodeSyncStatus { running: boolean; serviceRunning: boolean; mtcActive: boolean; loopback: boolean; mtcSend: MtcLeaderStatus }
 
 const OFF_STATUS: TimecodeSyncPublicStatus = {
   source: 'off', state: 'idle', timecode: null, driftPpm: 0, decoded: 0, errors: 0, dropouts: 0, dropped: 0, leaderRunning: false, leaderTimecode: null,
-  running: false, serviceRunning: false, mtcActive: false, loopback: false,
+  running: false, serviceRunning: false, mtcActive: false, loopback: false, mtcSend: { running: false, outputId: null, sent: 0, refused: 0, error: null },
 }
+
+type Pumps = { timecode: TimecodeSyncPump; midi: MidiSyncPump; mtc: MtcLeaderPump }
 
 export interface TimecodeSyncHandle {
   stop(): Promise<void>
   /** Test/diagnostics hook: the current pumps (null while no service). */
-  pumps(): { timecode: TimecodeSyncPump; midi: MidiSyncPump } | null
+  pumps(): Pumps | null
 }
 
 export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDeps): TimecodeSyncHandle {
@@ -49,7 +52,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   const load = (): Promise<void> => (loading ??= deps.storage.read().catch(() => null).then(v => { const r = loadTimecodeSyncSettings(v); settings = r.settings; notice = r.notice; loaded = true }).finally(() => { loading = null }))
 
   let svc: TimecodeSyncService | null = null
-  let pumps: { timecode: TimecodeSyncPump; midi: MidiSyncPump } | null = null
+  let pumps: Pumps | null = null
   let running = false
   let stopping: Promise<void> | null = null
   /** Diagnostics loopback self-test; ends whenever sync stops (inactive, lock, quit). */
@@ -68,7 +71,13 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
       config: () => ({ mode: settings.source === 'mtc' && settings.mtcInputId ? 'follower' : 'off', inputId: settings.mtcInputId, mtc: true, clock: false }),
       onMtc: (tc, t) => timecode.observeMtc(tc, t),
     })
-    return { timecode, midi }
+    // The MTC sender reads the raw reply envelope itself (it reports the service's refusal reason).
+    const mtc = new MtcLeaderPump({
+      request: m => s.request(m),
+      config: () => ({ on: settings.mtcLeader, outputId: settings.mtcOutputId, rate: settings.chase.rate, startOffsetFrames: settings.chase.startOffsetFrames }),
+      transport: () => deps.transport(),
+    })
+    return { timecode, midi, mtc }
   }
 
   /** Reader + leader off and the MIDI sync queue stopped (inactive, lock, sign-out, quit). */
@@ -77,7 +86,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
     if (!running || !pumps) { running = false; return stopping ?? Promise.resolve() }
     running = false
     const p = pumps
-    stopping = Promise.all([p.timecode.stop(), p.midi.stop()]).then(() => undefined, () => undefined).finally(() => { stopping = null })
+    stopping = Promise.all([p.timecode.stop(), p.midi.stop(), p.mtc.stop()]).then(() => undefined, () => undefined).finally(() => { stopping = null })
     return stopping
   }
 
@@ -97,6 +106,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
     running = true
     void pumps.midi.tick()
     void pumps.timecode.tick()
+    void pumps.mtc.tick()
   }
   const timer = setInterval(tick, deps.intervalMs ?? 25)
   timer.unref?.()
@@ -118,7 +128,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
   })
   handle('timecodeSync:status', (): TimecodeSyncPublicStatus => {
     if (!available() || !pumps) return { ...OFF_STATUS, source: available() ? settings.source : 'off' }
-    return { ...pumps.timecode.status(), running, serviceRunning: svc !== null, mtcActive: pumps.midi.status().active, loopback }
+    return { ...pumps.timecode.status(), running, serviceRunning: svc !== null, mtcActive: pumps.midi.status().active, loopback, mtcSend: pumps.mtc.status() }
   })
   // Diagnostics: "Test loopback" (the reader decodes the leader's own signal inside the service; needs source LTC + leader on).
   handle('timecodeSync:loopback', (_e, on: unknown) => {
