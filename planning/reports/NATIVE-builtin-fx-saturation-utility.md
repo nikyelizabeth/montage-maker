@@ -15,6 +15,9 @@ Checkpoints 1–3 add new insert types (`saturation`, `utility`) and presets to 
 ## Runner / manager note
 This is the FOURTH builtin-fx task blocked on the same dependency (parametric-eq, dynamics-truepeak-sidechain, delay-reverb-chorus are already in queue-hold). Promote and run 3589b (and approve BUILTIN-FX-FORMAT) before any further builtin-fx DSP task; re-queue this one after it lands.
 
+## 2nd session (2026-11-12, claude-opus)
+Re-checked: `planning/queue/3589b-ARCH-builtin-fx-format-v2-g4.md` still queued, no `planning/reports/ARCH-builtin-fx-format-v2-g4*`, and `planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md` still missing. Result stays `waiting` (2nd time: per the 12:18 rule the runner moves this task to queue-hold). No code touched, no tests run.
+
 ## Entry state
 `git status` was not clean on entry (runner/manager planning edits: CODEX-TASK.md, CURRENT-RULES.md, planning/app/checks/*, planning/app/shots/*, etc.). None of those were committed by this session.
 
