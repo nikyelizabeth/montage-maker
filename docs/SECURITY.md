@@ -220,6 +220,14 @@ A pop-out (a `workspace` window) never edits the project itself: it sends an int
 
 ## Limitations to know
 
+### Sealed outputs into a protected Library folder (convert, split, export)
+
+- A conversion, split or export whose result goes only into a protected Library folder is written sealed (MMENC2) as FFmpeg produces it: the finished file, versions and parts never exist as plain files in the folder's staging, and the export's final check and chapter pass read the sealed file through a loopback stream, never a decrypted copy. A lock or cancel during the run removes the output and its `.part`.
+- Protected MP4/MOV outputs are fragmented with the moov atom first (a pipe cannot be rewritten for `faststart`); players open and stream them, but they are not byte-identical to a classic MP4. MKV, WebM, TS, FLAC and similar streaming containers are written as they are.
+- AVI, GIF and streamed WAV conversions into a protected folder still pass through the folder's restricted staging as a plain file until the `mmenc:` protocol (3600s3h) or the ephemeral-key scratch (3600s3c) exists; the job shows a note when this happens.
+- Scratch files made while rendering (clips, scene composites, picture streams) stay in the private job folder or render cache as before; sealing covers the files written next to the output.
+- Several versions of one export are made one after another (not in one shared pass) when sealed. A JPEG 2000 master is not sealed yet.
+
 ### Recording and music source protection (1.6.6 release gate)
 
 - New captures use the unlocked project's own key when the project has a password, otherwise the encrypted profile's key. A missing key refuses capture; it never falls back to plaintext. Recovery resolves the domain recorded in the take journal, independently of the currently open project.

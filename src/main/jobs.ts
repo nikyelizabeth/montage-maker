@@ -1787,6 +1787,7 @@ async function renderJobBatches(job: RenderJob, signal: AbortSignal, privateDir?
         range: exportRange(job.export),
         ...j2kOf(job.export),
         privateDir,
+        sealed: sealedFor(job),
         parts: b.parts?.map((p) => ({ f0: p.f0, f1: p.f1, out: p.out, done: p.status === 'done' })),
         onPart: async (i) => {
           const p = b.parts![i]

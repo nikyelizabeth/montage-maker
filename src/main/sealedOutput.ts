@@ -9,7 +9,9 @@
  * protocol (3600s3h) or the ephemeral-key scratch (3600s3c).
  */
 import { spawn } from 'node:child_process'
-import { open } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { open, rm, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { ChunkedWriter, MAGIC2 } from './chunked'
 import { FFMPEG } from './ffmpeg'
 import { localArgs } from './protectedPaths'
@@ -92,6 +94,32 @@ export async function runSealedTo(t: SealedTarget, argsWithOutput: string[], opt
   if (!key) throw new Error(LOCKED)
   await runFfmpegSealed({ args: withoutFaststart(argsWithOutput.slice(0, -1)), dst, domainKey: key, domain: Buffer.from(t.domain, 'hex'), signal: opts.signal, onTime: opts.onTime, locked: () => !t.key() })
 }
+
+/**
+ * Routes an export's FFmpeg runs: a file made next to the output (`outDir`: the finished file, versions, parts) is written
+ * sealed, everything else (scratch in the work folder or cache) goes to `plain` as before. Not real-time code.
+ */
+export function sealedRouting(t: SealedTarget, outDir: string, work: string, plain: (args: string[], opts: RunOpts) => Promise<void>) {
+  type A = string[]
+  const isSealedDst = (f: string): boolean => path.dirname(f) === outDir
+  const run = async (args: A, opts: RunOpts = {}): Promise<void> => {
+    if (!isSealedDst(args[args.length - 1])) return plain(args, opts)
+    const i = args.indexOf('-filter_complex')
+    // Windows refuses command lines over 32,767 characters: a long graph goes in a file, as runFfmpeg does.
+    if (i < 0 || args.reduce((n, a) => n + a.length + 3, 0) <= 24_000) return runSealedTo(t, args, opts)
+    const script = path.join(work, `graph-${randomUUID()}.txt`)
+    await writeFile(script, args[i + 1])
+    try {
+      await runSealedTo(t, [...args.slice(0, i), '-filter_complex_script', script, ...args.slice(i + 2)], opts)
+    } finally {
+      await rm(script, { force: true }).catch(() => {})
+    }
+  }
+  /** Runs `fn` on a file; a sealed one is read through a loopback stream and never decrypted to disk. */
+  const read = <T>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (isSealedDst(file) ? t.readable(file, fn) : fn(file))
+  return { isSealedDst, run, read }
+}
+type RunOpts = { signal?: AbortSignal; onTime?: (s: number) => void }
 
 export interface SealedRun {
   /** FFmpeg arguments WITHOUT the output (inputs, filters, codecs); `-f`, container flags and `pipe:1` are appended. */

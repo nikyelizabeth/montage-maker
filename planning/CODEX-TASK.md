@@ -1,37 +1,30 @@
-﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (this commit) 3499uhcb-FIX-legacy-popup-ui-scale cp1-cp3
-Done: cp1, cp2, cp3
-Next action: none (task done)
+﻿## STATE (updated 2026-11-13 by Claude)
+Last commit: see git log (SEC-encrypted-output-pipe-wiring-render)
+Done: cp1 cp2 cp3 cp4
+Next action: none (task done; report planning/reports/SEC-encrypted-output-pipe-wiring-render.md)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
 Status: done
-Model: opus
-Agents: claude-opus
-Id: 3499uhcb-FIX-legacy-popup-ui-scale
+Model: sonnet
+Id: SEC-encrypted-output-pipe-wiring-render
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: 3499uhc-FIX-popover-ui-scale-menu-focus-fx-menu
-Owns: src/renderer/src/components/Popup.tsx (placement only), src/renderer/src/components/ContextMenu.tsx (usePlaced / anchor conversion only), test/popover.test.ts, test/ (new render test if cheap), planning/app/checks/legacy-popup-zoom.mjs, planning/reports/3499uhcb-FIX-legacy-popup-ui-scale.md
-Must-not-touch: native/, src/main/, src/shared/menuModel.ts, styles.css tokens, any qa:ui baseline, src/renderer/src/components/usePopoverPlace.ts and src/shared/popover.ts (use their exports, do not change them)
-Tests: typecheck; test/popover.test.ts + the menu/popup tests under test/ (Grep Popup / MenuPanel / TitlePrompt); harness at 1366x768 and 1440x900; full npm test + build before the last commit (shared UI change)
-Patent: none known
+Size: medium
+Depends: SEC-encrypted-output-pipe-wiring
+Owns: src/main/render.ts, src/main/jobs.ts (protected output only), src/main/split.ts, src/main/library/outputs.ts, src/main/sealedOutput.ts, tests, planning/app/checks (one new check), docs/SECURITY.md (limits section)
+Must-not-touch: MMENC2 format
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 3.2
 
-## Goal
-3499uhc made the shared `ui/` popovers (usePopoverPlace, ui ContextMenu) correct under the root-zoom UI scale with `zoomOf` / `toCssBox` (src/shared/popover.ts) and `rootZoom` / `cssPoint` (components/usePopoverPlace.ts). The older `components/Popup.tsx` MenuPanel (menu-bar menus, flyouts, legacy `components/ContextMenu.tsx`) and `TitlePrompt` (`usePlaced`) still pass window-px rects / clientX and `innerWidth/Height` to `placePopover` / `placeFlyout` and write the result as fixed CSS px, so at 125 % / 150 % they very likely land at zoom x their place.
+Goal: finish what SEC-encrypted-output-pipe-wiring left: the export path (render.ts) writes sealed output into a protected folder, and the Library-side adoption and the split path are proven in the real app.
 
-## Checkpoints
-1. **Measure first.** planning/app/checks/legacy-popup-zoom.mjs (`// check: oneoff ...` tag line): at `document.documentElement.style.zoom = '1.5'` and `'1.25'`, open File and Edit from the menu row, open Edit â€º Mixer (Music Studio, MM_FLAG_MUSIC_STUDIO=1) and one legacy right-click menu (timeline clip). Report each panel's rect vs its anchor (`inside`, `near` = within 40 window px). Done when: the numbers are in the report (if everything is already inside and near, stop: Result done, no code change).
-2. **Fix centrally** (only if cp1 shows the offset): in MenuPanel's `place()` convert the anchor box, panel size and viewport with `toCssBox` / divide by `rootZoom()` before `placePopover` / `placeFlyout` (one place); legacy ContextMenu / TitlePrompt points via `cssPoint`. Done when: a pure test of the conversion for a flyout passes and the harness reports inside + near at 125 % and 150 % for all probes at both sizes, and 100 % unchanged.
-3. Self-review: Read the 150 % shots of the Edit â€º Mixer flyout and a right-click menu; report table; Manager decisions below honoured.
+Already done (commit of SEC-encrypted-output-pipe-wiring): `SealedTarget` + `runSealedTo`/`sealBuffer`/`isSealedFile`/`withoutFaststart` (sealedOutput.ts); `convertOne` and `runPiece` write sealed through `ConvertContext.sealed` / the `target` argument; `jobs.ts` builds the target with `sealedFor(job)` (protected domain + staging dir) through `OutputDelivery.sealedTarget`; `library/outputs.ts` `sealedTarget()` + `adoptSealed()` (copy ciphertext to an object, journal, index) used by `deliverOutputs` for files that start with MMENC2. Unit test test/sealedWiring.test.ts (convert paths, lock, cancel).
 
-## Manager decisions (already made by claude-opus, 2026-11-13, 3499uhc)
-- One conversion only: reuse `zoomOf` / `toCssBox` / `rootZoom` / `cssPoint`; never a per-component correction.
-- Callers keep passing window px (clientX/Y, rects); the placement layer converts.
-- `placePopover` / `placeFlyout` stay pure and unit-agnostic.
+Checkpoints
+1. Prove adoption and split in the real app. Done when: one new app check (`// check:` tag line, copy fixtures to a temp folder, MM_TEST_WINDOW_MODE=desktop, via planning/hw.ps1) converts a video and a picture and splits a video into a protected Library folder, polls the area's staging during the run and finds no plain file, the Library items play (probe through mmlib), and a lock during the job leaves nothing in staging and no half-listed item. split.ts cannot be unit-tested (imports render.ts / Electron), so this check is the only proof for runPiece.
+2. render.ts final encode/copy/parts into a protected destination use `runSealedTo`; `validate()` and the chapter pass read the encrypted file through `SealedTarget.readable`, not a decrypted copy. Formats that need a seekable file (AVI, classic MP4, streamed WAV) stay on the restricted staging path with a visible note on the job. Done when: export test to a protected folder passes and a scan of staging during and after the run finds no plain file.
+3. Lock and cancel during the export path leave no staging output. Done when: a test per path.
+4. docs/SECURITY.md limits section: protected MP4/MOV outputs are fragmented (moov first); AVI/GIF/WAV conversions into a protected folder still pass through restricted staging until 3600s3h/3600s3c. Done when: the text is in and `npm run typecheck` passes.
 
-## Commit rule
-One commit per checkpoint that passes its done-when, subject ending `(Claude)`; report + CODEX-LOG line in the last commit. New planning files with `git add -f`.
+Manager decisions (already made): protected MP4/MOV are fragmented with moov first; seek-needing formats stay on restricted staging with a visible note until 3600s3h (mmenc:) or 3600s3c scratch; deliverOutputs accepts an already-encrypted file (no second encryption, no plain copy). Adopted items are listed without a sha256 (computed lazily by the Library when needed). Sealing applies only when the job writes into the area's staging (`library.temp`), not when the user chose "keep the file" in a normal folder.

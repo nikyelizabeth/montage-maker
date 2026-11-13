@@ -18,7 +18,8 @@ import { keyframeExpr, partSamples } from '../shared/parts'
 import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, textWork } from '../shared/montage/text'
-import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
+import { FFPROBE, probeMedia, runCapture, runFfmpeg, type RunOptions } from './ffmpeg'
+import { canSeal, runSealedTo, sealedRouting, type SealedTarget } from './sealedOutput'
 import { imageMeta, needsImagePipe, pipeStill, sharpInput } from './images'
 import { webpAnimation } from './animatedWebp'
 import { mapLimit } from './limits'
@@ -172,6 +173,12 @@ export interface BatchHooks {
    * jobs), and its work folder (panel streams, sound, text images) is made inside it.
    */
   privateDir?: string
+  /**
+   * The output goes only into this protected Library area: the finished file (and every version/part) is written
+   * sealed (MMENC2, fragmented MP4 or a streaming container) and never exists as a plain file next to the output.
+   * Formats that need a seekable file (AVI, GIF, WAV) keep the restricted staging path and say so with a warning.
+   */
+  sealed?: SealedTarget
   /**
    * The finished picture went through the picture-stream cache (3514na): `remux` reused a cached one (nothing
    * composed or encoded), `made` encoded and kept it, `fallback` couldn't use it and took the single-pass path.
@@ -1677,14 +1684,17 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
 async function addChaptersTo(
   file: string,
   chapters: string | null,
-  o: { work: string; fmt: ExportFormat; signal: AbortSignal; onWarning?: (message: string) => void }
+  o: { work: string; fmt: ExportFormat; signal: AbortSignal; onWarning?: (message: string) => void; sealed?: SealedTarget }
 ): Promise<void> {
   if (!chapters) return
   const meta = path.join(o.work, 'chapters.txt')
   const chaptered = partFile(file)
   try {
     await writeFile(meta, chapters)
-    await runFfmpeg(['-i', file, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(o.fmt), chaptered], { signal: o.signal })
+    const args = (input: string): string[] => ['-i', input, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(o.fmt), chaptered]
+    // A sealed file is read through a loopback stream and the result sealed again: never a plain copy.
+    if (o.sealed) await o.sealed.readable(file, (url) => runSealedTo(o.sealed!, args(url), { signal: o.signal }))
+    else await runFfmpeg(args(file), { signal: o.signal })
     await rename(chaptered, file)
   } catch (err) {
     await rm(chaptered, { force: true }).catch(() => {})
@@ -2097,6 +2107,14 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
 
   const work = await dirs.work()
   const part = pipelineFile(work, outFile, j2k)
+  // Sealed output (design NO-PLAINTEXT-ON-DISK 3.2): every file written next to `outFile` (the finished file, versions, parts)
+  // goes through the sealed writer; scratch inside `work`/the cache stays as it is (restricted when the content is protected).
+  const sealing = hooks.sealed && !j2k && canSeal(outFile) ? hooks.sealed : undefined
+  if (hooks.sealed && !sealing) hooks.onWarning?.('This format needs a seekable file, so it is written to the protected folder\'s restricted staging first and sealed when it is added.')
+  const route = sealing ? sealedRouting(sealing, path.dirname(outFile), work, (a: string[], o: RunOptions) => runFfmpeg(a, o)) : null
+  /** `runFfmpeg`, except that a file made next to the output is written sealed. */
+  const ff = (args: string[], opts: RunOptions = {}): Promise<void> => (route ? route.run(args, opts) : runFfmpeg(args, opts))
+  const readFile = <T>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
   let finished = false
   try {
     t0 = Date.now()
@@ -2178,7 +2196,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         await rm(file, { force: true })
         throw new Error(msg)
       }
-      const info = await probeMedia(file).catch(() => null)
+      const info = await readFile(file, (f) => probeMedia(f)).catch(() => null)
       const tolerance = 2 / s.fps + 0.05
       if (!info?.hasVideo || !info.duration || Math.abs(info.duration - len) > tolerance + (audioFile ? 0.05 : 0)) {
         await fail(`${what} failed validation (expected ${len.toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
@@ -2189,7 +2207,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         await fail(`${what} has the wrong audio codec (${info!.audioCodec ?? 'none'} instead of ${probeCodec(audioQ, MIX_SOURCE)}).`)
       }
       if (frames !== undefined) {
-        const n = await videoFrames(file, signal)
+        const n = await readFile(file, (f) => videoFrames(f, signal))
         if (n !== frames) await fail(`${what} has ${n} frames instead of ${frames}.`)
       }
     }
@@ -2255,7 +2273,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         const m0 = Date.now()
         setPhase('finalize', 0)
         try {
-          await runFfmpeg(
+          await ff(
             ['-i', file, ...(audioFile ? ['-i', audioFile] : []), '-map', '0:v', ...(audioFile ? ['-map', '1:a'] : []), '-c', 'copy', '-t', sec(outLen), ...containerArgs(fmt), part],
             { signal }
           )
@@ -2328,7 +2346,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         await scheduler.run(
           want,
           () =>
-            runFfmpeg(args(want.threads!, lanes), {
+            ff(args(want.threads!, lanes), {
               signal,
               onTime: (t) => {
                 setPhase('compose', Math.min(t, outLen) / outLen)
@@ -2347,6 +2365,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         if (n < 2) return false
         if (enc.kind !== 'x264') {
           hooks.onShared?.('separate', 'The graphics card encoder makes one version at a time.')
+          return false
+        }
+        if (sealing) {
+          hooks.onShared?.('separate', 'A protected folder takes one sealed version at a time.')
           return false
         }
         if (!shareFits(n, W * H, hooks.freeMemMB ?? freemem() / 1048576)) {
@@ -2392,7 +2414,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           await scheduler.run(
             want,
             () =>
-              runFfmpeg(
+              ff(
                 [
                   ...e.pre,
                   ...seek,
@@ -2546,7 +2568,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           await scheduler.run(
             want,
             () =>
-              runFfmpeg(
+              ff(
                 [
                   ...e.pre,
                   '-i', joined,
@@ -2570,7 +2592,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
             signal
           )
         } else {
-          await runFfmpeg(
+          await ff(
             [
               '-i', joined,
               ...(audioFile ? ['-i', audioFile] : []),
@@ -2607,7 +2629,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           const tmp = partFile(p.out)
           const { s0, s1 } = partSamples(p.f0, p.f1, span!.f0, s.fps, MIX_SOURCE.rate!)
           try {
-            await runFfmpeg(
+            await ff(
               [
                 '-i', file,
                 ...(audioFile ? ['-i', audioFile] : []),
@@ -2668,7 +2690,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       } else {
         // Timeline markers become chapters (a copy pass; a failure only costs the chapters, never the video).
         const chapters = chapterMetadata(arrangement.markers, cut ? cut.f0 / s.fps : 0, outLen)
-        const addChapters = (file: string): Promise<void> => addChaptersTo(file, chapters, { work, fmt, signal, onWarning: hooks.onWarning })
+        const addChapters = (file: string): Promise<void> => addChaptersTo(file, chapters, { work, fmt, signal, onWarning: hooks.onWarning, sealed: sealing })
         if (j2k) {
           // JPEG 2000 master (3514mb): the checked intermediate becomes the sequence folder or MXF; chapters don't apply.
           report('compose', 0.99, outLen)
