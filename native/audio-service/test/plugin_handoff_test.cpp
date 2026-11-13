@@ -286,8 +286,8 @@ static void testLayoutValidation()
     CHECK (r.v.lay.maxParams == maxParamsFor (kFrames) && maxParamsFor (256) == 16u * 9u && maxParamsFor (100) == 16u * 5u, "maxParams = 16 x (ceil (frames / 32) + 1)");
     hostView.lay.maxParams = r.v.lay.maxParams - 1; CHECK (! hostView.matches(), "a different maxParams refused by the host");
     hostView.lay.maxParams = r.v.lay.maxParams;
-    r.v.header()->version = 3; CHECK (! hostView.matches(), "a version 3 region refused by a version 4 host");
-    r.v.header()->version = kVersion; CHECK (hostView.matches(), "version 4 accepted");
+    r.v.header()->version = 4; CHECK (! hostView.matches(), "a version 4 region refused by a version 5 host (DAW-G2 outputs)");
+    r.v.header()->version = kVersion; CHECK (kVersion == 5 && hostView.matches(), "version 5 accepted");
 }
 
 // ---- DAW-E7c2 plugin parameter changes ------------------------------------------------------------------------------------

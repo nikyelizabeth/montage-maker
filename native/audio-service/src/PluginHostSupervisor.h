@@ -671,6 +671,14 @@ public:
         const int32_t l = cur->view.header()->latency.load (std::memory_order_relaxed);
         return l < 0 ? 0 : (l > 192000 ? 192000 : l); // untrusted: clamped
     }
+    // DAW-G2: output buses the hosted instrument enabled (untrusted: clamped to 1 .. channels / 2); 0 = no host.
+    uint32_t outputsEnabled() const
+    {
+        if (! cur) return 0;
+        const uint32_t o = cur->view.header()->outputs.load (std::memory_order_relaxed);
+        const uint32_t most = cur->view.lay.channels / 2 < 1 ? 1 : cur->view.lay.channels / 2;
+        return o < 1 ? 1 : (o > most ? most : o);
+    }
     // DAW-E6-2: the host's CPU counters (thousandths of the block budget, clamped: untrusted); the peak is taken (reset to 0).
     // Supervisor thread only (the region changes on a restart).
     void takeCpu (uint32_t& avg, uint32_t& peak)
@@ -895,6 +903,7 @@ struct SlotEvent
     uint32_t memoryMb = 0;                   // DAW-E6-2 cp4: host process private bytes (MiB)
     uint64_t underruns = 0;                  // DAW-E6-2 cp4: device xruns since the slot became ready (set by the service)
     bool shared = false;                     // DAW-E6b: runs in a group host process (memoryMb is the whole process's)
+    uint32_t outputs = 0;                    // DAW-G2: instrument slot: output buses the plugin enabled (0 = not known yet / effect)
 };
 
 // One hosted slot with its own supervisor thread: starts the host (bounded ready wait, interruptible), polls every
@@ -956,6 +965,7 @@ public:
         e.cpuMilli = cpuAvg.load(); e.peakCpuMilli = std::max (cpuPeak.load(), e.cpuMilli);
         e.memoryMb = memMb.load();
         e.shared = host.inGroup();
+        e.outputs = slot < 0 ? outs.load() : 0;
         return e;
     }
     uint32_t memoryNow() const { return memMb.load(); }
@@ -1167,6 +1177,7 @@ private:
     bool hasCfg = false;
     std::atomic<bool> stopFlag { false }, doneFlag { false }, killFlag { false }, ready { false };
     std::atomic<int32_t> lat { 0 };
+    std::atomic<uint32_t> outs { 0 }; // DAW-G2: instrument output buses the host enabled (copied on the runner thread)
     std::atomic<uint32_t> crashes { 0 }, restarts { 0 };
     std::atomic<uint32_t> cpuAvg { 0 }, cpuPeak { 0 }; // DAW-E6-2: thousandths of the block budget
     std::atomic<uint32_t> memMb { 0 };                 // DAW-E6-2 cp4: host private bytes, MiB
@@ -1199,6 +1210,7 @@ private:
                 const HostState s = host.start();
                 if (stopFlag.load()) break;
                 lat.store (host.latency());
+                if (slot < 0) outs.store (host.outputsEnabled()); // DAW-G2
                 if (s == HostState::Ready) { ready.store (true); post ("ready"); }
                 else post ("refused", hostStateName (s));
                 continue;
@@ -1220,6 +1232,7 @@ private:
             if (! offline) serviceEditor(); // DAW-E5a
             if (offline || host.state != HostState::Ready) continue;
             lat.store (host.latency()); // DAW-E6-2: the plugin may change its latency while running (the service re-plans PDC)
+            if (slot < 0) outs.store (host.outputsEnabled()); // DAW-G2
             {   // DAW-E6-2 cp3: CPU of this plugin (average, and the peak since the service last reported it)
                 uint32_t a = 0, p = 0;
                 host.takeCpu (a, p);

@@ -266,6 +266,10 @@ public:
     // clip (balance pan). Same rules: fill every sample, no wait/allocation/I/O. Built-in sources stay mono (default).
     virtual bool stereo() const noexcept { return false; }
     virtual bool renderStereo (float* left, float* right, int frames, const MonoSourceContext&) noexcept { (void) left; (void) right; (void) frames; return false; }
+    // DAW-G2: sources that share one producer (a multi-output hosted instrument and the taps of its extra output buses, each
+    // on its own track) return true. They are always rendered serially before the mix (never deferred to a parallel node),
+    // so the producer runs once per block whatever track asks first and every bus covers the same samples.
+    virtual bool linked() const noexcept { return false; }
 };
 
 // DAW-CARRY-2b: a send tap to a later track of the same graph (index into Graph::tracks, always greater than the sender's).
@@ -1568,7 +1572,7 @@ private:
         }
         const bool mixes = playing && cur != nullptr;
         for (int index = 0; index < segmentSourceCount; ++index)
-            if (! mixes || segmentRefs[(size_t) index] > 1) renderSegmentSource (index, n);
+            if (! mixes || segmentRefs[(size_t) index] > 1 || segmentSources[(size_t) index]->linked()) renderSegmentSource (index, n);
     }
 
     // Renders entry `index` into its sourceScratch block once (owner/rate/finite checks, failures counted). Any thread: called

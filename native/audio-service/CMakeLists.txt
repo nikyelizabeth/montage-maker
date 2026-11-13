@@ -343,6 +343,34 @@ if(WIN32)
     target_sources(mm_host_stub_inst PRIVATE test/host_stub_inst.cpp)
     target_compile_definitions(mm_host_stub_inst PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(mm_host_stub_inst PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-G2 test-only VST3 instrument (never shipped): stereo output buses Main/Kick/Snare (aux off by default) playing
+    # 0.125 / 0.25 / 0.5 while a note is held. Bundle under build/mm_host_stub_multi_artefacts/.
+    juce_add_plugin(mm_host_stub_multi
+        PRODUCT_NAME "MirageStubMultiOut"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubmulti"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsm
+        FORMATS VST3
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_multi PRIVATE test/host_stub_multi.cpp)
+    target_compile_definitions(mm_host_stub_multi PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(mm_host_stub_multi PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-G2: multi-output instrument -> one track per output bus (stub through the real host, engine render, workers, lockstep).
+    juce_add_console_app(mm_plugin_multiout_test PRODUCT_NAME "mm-plugin-multiout-test")
+    target_sources(mm_plugin_multiout_test PRIVATE test/plugin_multiout_test.cpp)
+    target_include_directories(mm_plugin_multiout_test PRIVATE src)
+    target_compile_definitions(mm_plugin_multiout_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 UNICODE _UNICODE)
+    target_link_libraries(mm_plugin_multiout_test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_recommended_config_flags
+        userenv advapi32 ws2_32 ole32 oleaut32 winmm avrt)
+    add_dependencies(mm_plugin_multiout_test mm_plugin_host mm_host_stub_multi mm_host_stub_inst)
+    set_target_properties(mm_plugin_multiout_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-multiout-test")
     # DAW-E6-2 test-only VST3 effects (never shipped): a pure delay reporting exactly its delay as latency (PDC proofs), one
     # source, compile-time variants: fixed 512; 512 switching to 256 after 1 s of audio; no delay + a 1000 us busy-wait per
     # block (per-plugin CPU). Bundles under build/mm_host_stub_<name>_artefacts/.

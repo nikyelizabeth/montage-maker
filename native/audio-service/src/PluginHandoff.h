@@ -34,7 +34,7 @@ namespace mmph
 {
 constexpr uint32_t kMagic = 0x4D4D5048u; // "MMPH"
 // 2: DAW-E6-2 CPU counters in the header; 3: DAW-E6b `busy` (group host blame); 4: DAW-E7c2 parameter changes per ToHost block
-constexpr uint32_t kVersion = 4;
+constexpr uint32_t kVersion = 5; // 5: DAW-G2 header `outputs` (multi-output instruments)
 constexpr int kMaxChannels = 32;
 constexpr int kMaxBlock = 4096;
 constexpr int kMaxMidi = 1024;          // per block, design section 12
@@ -66,6 +66,9 @@ struct Header
     // DAW-E6b (design section 16): the host's processing thread sets 1 around the plugin's processBlock. After a group host
     // died the service blames the unit(s) caught inside a block. Untrusted (diagnostics/blame only).
     std::atomic<uint32_t> busy;
+    // DAW-G2 (v5): output buses the instrument really enabled (1 = main only, e.g. it refused the multi-output layout).
+    // Untrusted (status only): the reader clamps it to the slot's requested outputs.
+    std::atomic<uint32_t> outputs;
 };
 static_assert (sizeof (Header) <= 128, "the header must stay within the first two cache lines (region offsets)");
 
@@ -365,6 +368,7 @@ public:
     }
 
     uint32_t latencySamples() const { return frames; }
+    uint32_t channelCount() const { return nch; } // DAW-G2: an instrument slot carries 2 channels per active output bus
 
 private:
     std::atomic<const RegionView*> view { nullptr };

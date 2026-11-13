@@ -40,8 +40,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * host process), the `shared` flag and the `host-shared` restart reason of the `pluginSlot` event.
  * Version20 (DAW-E7c) adds `setAutomation`: the automation snapshot in ordered parts (shared/music/automationWire.ts,
  * design docs/spec/2026-11-12-automation-native-apply.md).
+ * Version21 (DAW-G2) adds multi-output instruments: the optional `outputs` (1..8 stereo buses) of an instrument slot's
+ * `pluginSlotAdd`, the optional `outputs: [{ id, bus }]` of a `plugin: true` instrument track (the graph tracks that play
+ * its extra output buses), the `outputs` field of the `pluginSlot` event and `plugin.linkedOutputs` of instrumentStatus.
  */
-export const PROTOCOL_VERSION = 20
+export const PROTOCOL_VERSION = 21
+/** DAW-G2: first protocol version with multi-output instruments. */
+export const MULTI_OUTPUT_PROTOCOL = 21
 /** DAW-E7c: first protocol version with `setAutomation`. */
 export const AUTOMATION_PROTOCOL = 20
 /** DAW-E6c: first protocol version with `getPerf`. */
@@ -380,6 +385,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (type === 'getPdc') return PDC_PROTOCOL // DAW-E6
   if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
   if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, type)) return PLUGIN_STATE_PROTOCOL // DAW-E4a
+  if (msg && usesMultiOutput(type, msg)) return MULTI_OUTPUT_PROTOCOL // DAW-G2: field-level
   if (type === 'pluginSlotAdd' && msg && msg['hostGroup'] !== undefined) return HOST_GROUP_PROTOCOL // DAW-E6b: field-level
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
@@ -390,6 +396,12 @@ function usesInstrumentPlugin(type: string, msg: Record<string, unknown>): boole
   const ins = type === 'renderOffline' ? (msg['instruments'] as Record<string, unknown> | undefined)?.['tracks'] : type === 'instrumentPrepare' ? msg['tracks'] : undefined
   return Array.isArray(ins) && ins.some((t) => isPlain(t) && 'plugin' in t)
 }
+/** DAW-G2: the request asks for a multi-output instrument (slot `outputs` or an instrument track's `outputs`). */
+function usesMultiOutput(type: string, msg: Record<string, unknown>): boolean {
+  if (type === 'pluginSlotAdd') return msg['outputs'] !== undefined
+  const ins = type === 'renderOffline' ? (msg['instruments'] as Record<string, unknown> | undefined)?.['tracks'] : type === 'instrumentPrepare' ? msg['tracks'] : undefined
+  return Array.isArray(ins) && ins.some((t) => isPlain(t) && 'outputs' in t)
+}
 const V11_TYPES = new Set(['loudnessTap', 'loudnessRead', 'loudnessReset'])
 const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
 /** DAW-D16b: longest real-time bounce the service arms (30 minutes at the highest rate). */
@@ -399,7 +411,11 @@ export const MAX_INSTRUMENT_TRACKS = 8
 /** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
 export interface WireVoice { attack: number; decay: number; sustain: number; release: number; filter: boolean; cutoff: number; q: number; lfoHz: number; lfoDepth: number; gain: number }
 /** `plugin: true` (DAW-E3b, protocol 14): the track's hosted plugin instrument (its instrument slot -1) is the source. */
-export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler; plugin?: true }
+export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler; plugin?: true; outputs?: WireInstrumentOutput[] }
+/** DAW-G2 (protocol 21): graph track `id` plays output bus `bus` (1..7) of the plugin instrument (plugin tracks only). */
+export interface WireInstrumentOutput { id: string; bus: number }
+/** DAW-G2: stereo output buses of one hosted instrument (native mmsynth::kPluginMaxOutputs). */
+export const MAX_INSTRUMENT_OUTPUTS = 8
 /** DAW-D10 cp4d: a sampler track. Zones reference already-loaded clip handles (loadClip), never paths or bytes. Mirrors native parseWireSampler. */
 export interface WireSamplerZone {
   clip: number; lowNote?: number; highNote?: number; lowVel?: number; highVel?: number; rrIndex?: number; rootNote?: number
@@ -626,13 +642,27 @@ const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+/** DAW-G2: same rules as native parseInstrumentOutputs (1..7 entries, bus 1..7, distinct ids and buses, never the track itself). */
+export function validWireInstrumentOutputs(v: unknown, self: string): boolean {
+  if (!Array.isArray(v) || v.length < 1 || v.length > MAX_INSTRUMENT_OUTPUTS - 1) return false
+  const ids = new Set<string>(), buses = new Set<number>()
+  for (const o of v) {
+    if (!isPlain(o) || Object.keys(o).some((k) => k !== 'id' && k !== 'bus') || !isValidId(o['id']) || !whole(o['bus'], 1, MAX_INSTRUMENT_OUTPUTS - 1)) return false
+    const id = o['id'] as string, bus = o['bus'] as number
+    if (id === self || ids.has(id) || buses.has(bus)) return false
+    ids.add(id); buses.add(bus)
+  }
+  return true
+}
+
 function validateWireInstrumentTrackList(list: unknown, err: string, sampleRate?: number): { ok: false; error: string } | null {
   if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad(err)
   const ids = new Set<string>(), numbers = new Set<number>()
   for (const t of list) {
-    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler' && k !== 'plugin') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
+    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler' && k !== 'plugin' && k !== 'outputs') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
     if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
     if ('plugin' in t && (t['plugin'] !== true || 'voice' in t || 'sampler' in t)) return bad('an instrument track is a synth, a sampler or a plugin')
+    if ('outputs' in t && (!('plugin' in t) || !validWireInstrumentOutputs(t['outputs'], t['id'] as string))) return bad('invalid instrument outputs')
     if ('voice' in t && !validWireVoice(t['voice'], sampleRate)) return bad('invalid instrument voice')
     if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
     if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')

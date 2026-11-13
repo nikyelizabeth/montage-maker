@@ -212,7 +212,29 @@ juce::AudioChannelSet setFor(uint32_t ch) {
 
 // Main bus in/out = the negotiated channel count (instrument: no input); every auxiliary bus disabled (design section 5:
 // unconnected auxiliary buses are disabled and reported by main from the scan record).
-bool applyLayout(juce::AudioPluginInstance& p, uint32_t ch, bool instrument) {
+// DAW-G2: an instrument slot with ch = 2 x N (N > 1) asks for its first N output buses, each stereo (region channels 2b and
+// 2b + 1 = bus b, the order JUCE lays enabled buses out in the process buffer). A plugin that refuses that layout runs with its
+// main bus only; the extra channels are then silent (the service shows the outputs the plugin really enabled, `outputs`).
+int applyMultiOutLayout(juce::AudioPluginInstance& p, uint32_t ch) {
+    const int want = (int)ch / 2;
+    auto layout = p.getBusesLayout();
+    if (want < 2 || (ch % 2) != 0 || layout.outputBuses.size() < 2) return 0;
+    const int use = juce::jmin(want, layout.outputBuses.size());
+    for (int i = 0; i < layout.inputBuses.size(); ++i) layout.inputBuses.getReference(i) = juce::AudioChannelSet::disabled();
+    for (int i = 0; i < layout.outputBuses.size(); ++i)
+        layout.outputBuses.getReference(i) = i < use ? juce::AudioChannelSet::stereo() : juce::AudioChannelSet::disabled();
+    if (!p.setBusesLayout(layout)) return 0;
+    for (int i = 0; i < use; ++i)
+        if (p.getChannelCountOfBus(false, i) != 2) return 0;
+    return use;
+}
+
+bool applyLayout(juce::AudioPluginInstance& p, uint32_t ch, bool instrument, int& outputs) {
+    outputs = 1;
+    if (instrument && ch > 2) {
+        if (const int n = applyMultiOutLayout(p, ch); n > 0) { outputs = n; return true; }
+        ch = 2; // fall back to the main bus (stereo); the region's extra channels stay silent
+    }
     auto layout = p.getBusesLayout();
     const auto set = setFor(ch);
     if (layout.outputBuses.isEmpty()) return false;
@@ -287,6 +309,7 @@ struct Unit {
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> scratch;
     int pluginChannels = 0;
+    int outChannels = 0; // DAW-G2: the plugin's enabled output channels (region channels past them are silent)
     // DAW-E7c2: automatable parameters by VST3 ParamID (sorted, built at load) and the value this host last set on each.
     std::vector<std::pair<uint32_t, juce::AudioProcessorParameter*>> params;
     std::vector<float> paramLast;
@@ -374,7 +397,9 @@ uint32_t loadUnit(Unit& u) {
         if (f.isDirectory()) f = f.getChildFile("Contents").getChildFile("x86_64-win").getChildFile(f.getFileName());
         if (HMODULE own = GetModuleHandleW(f.getFullPathName().toWideCharPointer())) add(own);
     }
-    if (!applyLayout(*u.plugin, (uint32_t)a.ch, a.instrument)) { header->hostReady.store(kLayoutRefused); return kLayoutRefused; }
+    int outputs = 1;
+    if (!applyLayout(*u.plugin, (uint32_t)a.ch, a.instrument, outputs)) { header->hostReady.store(kLayoutRefused); return kLayoutRefused; }
+    header->outputs.store((uint32_t)outputs); // DAW-G2
     u.plugin->setRateAndBufferSizeDetails((double)a.rate, (int)a.frames);
     u.plugin->prepareToPlay((double)a.rate, (int)a.frames);
     u.plugin->setNonRealtime(false);
@@ -382,6 +407,7 @@ uint32_t loadUnit(Unit& u) {
 
     u.midi.ensureSize((size_t)(a.maxMidi ? a.maxMidi : 1) * 16);
     u.pluginChannels = juce::jmax(u.plugin->getTotalNumInputChannels(), u.plugin->getTotalNumOutputChannels());
+    u.outChannels = u.plugin->getTotalNumOutputChannels();
     u.scratch.setSize(juce::jmax(u.pluginChannels, (int)a.ch), (int)a.frames);
     // DAW-E7c2: hosted VST3 parameters report their ParamID as the decimal parameter id string.
     for (auto* p : u.plugin->getParameters())
@@ -503,7 +529,7 @@ void processLoop(Unit& u) {
                 header->busy.store(1, std::memory_order_relaxed); // DAW-E6b blame: inside the plugin
                 // The plugin may want more channels than the bus (e.g. disabled aux buses still counted): process in a
                 // scratch buffer sized at prepare time, copy the main bus back (the sub-block's range only).
-                if (u.pluginChannels <= nch) {
+                if (u.pluginChannels == nch) {
                     float* sub[mmph::kMaxChannels];
                     for (int c = 0; c < nch; ++c) sub[c] = io[c] + start;
                     juce::AudioBuffer<float> buf(sub, nch, len);
@@ -514,7 +540,11 @@ void processLoop(Unit& u) {
                     for (int c = 0; c < nch; ++c) scratch.copyFrom(c, 0, io[c] + start, len);
                     juce::AudioBuffer<float> buf(scratch.getArrayOfWritePointers(), u.pluginChannels, len);
                     plugin->processBlock(buf, midi);
-                    for (int c = 0; c < nch; ++c) std::memcpy(io[c] + start, scratch.getReadPointer(c), sizeof(float) * (size_t)len);
+                    // DAW-G2: region channels the plugin has no output for (a refused multi-output layout) are silent
+                    for (int c = 0; c < nch; ++c) {
+                        if (c < u.outChannels) std::memcpy(io[c] + start, scratch.getReadPointer(c), sizeof(float) * (size_t)len);
+                        else std::memset(io[c] + start, 0, sizeof(float) * (size_t)len);
+                    }
                 }
                 header->busy.store(0, std::memory_order_relaxed);
                 start = end;
