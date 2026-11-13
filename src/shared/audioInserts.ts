@@ -16,14 +16,6 @@ export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, 
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
 
-/**
- * Types offered in the insert strip's add menu and preset list. The types added in 1.6.11 have no editor yet (their choice
- * values are steps the generic sliders cannot hit; task 3589h builds the editors), so they stay out of the menu until then.
- * Saved projects that use them still load, play and render.
- */
-const NO_EDITOR_YET: readonly InsertType[] = ['parametricEq', 'chorus', 'flanger', 'saturation', 'utility']
-export const insertTypeInMenu = (t: InsertType): boolean => !NO_EDITOR_YET.includes(t)
-
 export interface ParamSpec {
   key: string
   label: string
@@ -480,14 +472,6 @@ export const FACTORY_PRESETS: InsertPreset[] = [
 
 /** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */
 export const presetFileVersion = (p: { type: string; params: readonly number[] }): 1 | 2 => (insertGrowsFormat(p) ? 2 : 1)
-
-/**
- * What the generic insert strip offers until the dedicated editors land (3589h, 3589i): its sliders cover the 1.6.10
- * parameters (the appended choices cannot be hit by a slider), and its preset menu the presets that use only those.
- * Projects and presets using the appended parameters still load, play and render.
- */
-export const stripParams = (t: InsertType): ParamSpec[] => INSERT_PARAMS[t].slice(0, minInsertParams(t))
-export const presetInMenu = (p: InsertPreset): boolean => insertTypeInMenu(p.type) && presetFileVersion(p) === 1
 
 // ---- built-in parameter automation (3589g) --------------------------------------------------------------------------------
 // A lane stores 0..1; the engine gets the parameter's own unit. Frequencies and times whose range spans a decade or more map

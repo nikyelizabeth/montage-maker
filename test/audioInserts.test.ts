@@ -4,8 +4,8 @@ import fs from 'node:fs'
 import test from 'node:test'
 import {
   FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
-  defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, insertTypeInMenu, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion, presetInMenu,
-  removeInsert, stripParams, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, type InsertType, type MusicInsert
+  defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion,
+  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, type InsertType, type MusicInsert
 } from '../src/shared/audioInserts'
 import { HEAVY_INSERT_KINDS, MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
 import { SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
@@ -80,10 +80,6 @@ test('dynamics (3589d): appended params, short 1.6.10 arrays mean defaults, cano
   for (const [k, v] of [[8, 0.5], [8, 10], [9, 0], [9, 12], [7, 500], [6, 1]] as const) assert.ok(changeInsert([g], 'g', { params: { [k]: v } }).ok, `gate p${k}=${v}`)
   for (const [k, v] of [[8, 3], [8, 11], [9, 13], [7, 501], [6, 0.5]] as const) assert.ok(!changeInsert([g], 'g', { params: { [k]: v } }).ok, `gate p${k}=${v} refused`)
   assert.ok(!changeInsert([newInsert('l', 'limiter')], 'l', { params: { 3: 2 } }).ok, 'limiter mode is a choice')
-  // the generic strip shows only the 1.6.10 sliders; presets with appended params stay out of its menu (3589i editor)
-  assert.equal(stripParams('gate').length, 6)
-  assert.equal(stripParams('parametricEq').length, 29)
-  assert.equal(FACTORY_PRESETS.filter((p) => presetInMenu(p)).length, 18)
   // the request carries the short form; native fills the defaults (Main.cpp parseInsert -> defaultParams)
   assert.equal(insertRequest('t', 0, old).params.length, 6)
 })
@@ -132,9 +128,9 @@ test('format growth: backup before the first save that writes a parametricEq', (
   assert.equal(presetFileVersion(FACTORY_PRESETS.find((p) => p.type === 'parametricEq')!), 2)
 })
 
-test('parametricEq stays out of the insert menu until its editor lands (3589h)', () => {
-  assert.equal(insertTypeInMenu('parametricEq'), false)
-  for (const t of INSERT_TYPES.slice(0, 8)) assert.equal(insertTypeInMenu(t), true, t)
+test('every insert type and every factory preset is valid for the add menu (the editor covers all of them)', () => {
+  for (const t of INSERT_TYPES) assert.equal(insertProblem(newInsert('x', t)), null, t)
+  for (const p of FACTORY_PRESETS) assert.equal(insertProblem(applyPreset('x', p)), null, p.name)
 })
 
 test('delay/reverb appended params, chorus and flanger (12, 13), note values', () => {
@@ -155,12 +151,11 @@ test('delay/reverb appended params, chorus and flanger (12, 13), note values', (
   assert.ok(synced.ok && synced.chain[0].params.length === 5 && insertGrowsFormat(synced.chain[0]))
   assert.ok(!changeInsert([d], 'd', { params: { 5: 9.5 } }).ok, 'note value is a choice')
   assert.ok(!changeInsert([newInsert('r', 'reverb')], 'r', { params: { 3: 201 } }).ok, 'pre-delay above 200 ms refused')
-  // new types: full table stored, kept out of the menu until their editors (3589h); their requests validate
+  // new types: full table stored; their requests validate
   for (const t of ['chorus', 'flanger'] as const) {
     const ins = newInsert('m', t)
     assert.equal(ins.params.length, 7)
     assert.equal(insertGrowsFormat(ins), true)
-    assert.equal(insertTypeInMenu(t), false)
     const req = { ...insertRequest('t1', 0, ins), id: 1 }
     assert.ok(validateRequest(req).ok, JSON.stringify(validateRequest(req)))
   }
@@ -169,12 +164,11 @@ test('delay/reverb appended params, chorus and flanger (12, 13), note values', (
   // wire ids above the table are refused in requests
   assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 14 }).ok)
   assert.equal(HEAVY_INSERT_KINDS.includes(12) && HEAVY_INSERT_KINDS.includes(13), true)
-  // presets of this task: version 2, out of the strip menu, valid
+  // presets of this task: version 2, valid
   for (const id of ['factory.dlyslap16', 'factory.dlyquarter', 'factory.dlypingpong8d', 'factory.rvbroom', 'factory.rvbplate', 'factory.rvbhall', 'factory.vocalchorus', 'factory.jetflanger']) {
     const p = FACTORY_PRESETS.find((x) => x.id === id)
     assert.ok(p, id)
     assert.equal(presetFileVersion(p!), 2, id)
-    assert.equal(presetInMenu(p!), false, id)
     assert.equal(insertProblem(applyPreset('x', p!)), null, id)
   }
 })
@@ -189,7 +183,6 @@ test('saturation (10) and utility (11): tables, protocol 25, latency, presets', 
     const ins = newInsert('s', t)
     assert.equal(ins.params.length, INSERT_PARAMS[t].length)
     assert.equal(insertGrowsFormat(ins), true)
-    assert.equal(insertTypeInMenu(t), false)
     const req = { ...insertRequest('t1', 0, ins), id: 1 }
     assert.ok(validateRequest(req).ok, JSON.stringify(validateRequest(req)))
     // field-level: only a request using kinds 10 / 11 needs protocol 25
@@ -211,7 +204,6 @@ test('saturation (10) and utility (11): tables, protocol 25, latency, presets', 
     const p = FACTORY_PRESETS.find((x) => x.id === id)
     assert.ok(p, id)
     assert.equal(presetFileVersion(p!), 2, id)
-    assert.equal(presetInMenu(p!), false, id)
     assert.equal(insertProblem(applyPreset('x', p!)), null, id)
   }
 })

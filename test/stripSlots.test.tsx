@@ -124,6 +124,23 @@ test('a built-in chip opens the effects dialog with that insert open; edits are 
   assert.deepEqual(music().tracks[0]!.inserts!.map((i) => i.type), ['eq'], 'one undo takes back the add')
 })
 
+test('the mounted strip: a chip opens the editor and one knob gesture is exactly one setInserts undo step', () => {
+  fresh()
+  click(q('[data-testid="mixer-chip-open"]')[1]!) // the compressor
+  const dial = q('[data-testid="fx-param"] [role="slider"]')[0]
+  assert.ok(dial, 'compressor editor knob rendered inside the effects dialog')
+  const before = undoLabels().length
+  const thr = music().tracks[0]!.inserts![1]!.params[0]
+  const key = (type: 'keydown' | 'keyup', k: string): void => { act(() => { dial.dispatchEvent(new dom.window.KeyboardEvent(type, { key: k, bubbles: true })) }) }
+  key('keydown', 'ArrowUp'); key('keydown', 'ArrowUp'); key('keydown', 'PageUp')
+  assert.equal(undoLabels().length, before, 'nothing committed while the key is held')
+  key('keyup', 'PageUp')
+  assert.equal(undoLabels().length, before + 1, 'one gesture = one musicCommand = one undo step')
+  assert.ok(music().tracks[0]!.inserts![1]!.params[0]! > thr!, 'the first compressor parameter went up')
+  act(() => store.undo())
+  assert.equal(music().tracks[0]!.inserts![1]!.params[0], thr, 'one undo takes the gesture back')
+})
+
 test('a send level move is one setSend undo step; pre/post toggles; the clicked send is focused', () => {
   fresh()
   act(() => openStripSlots('t1', { send: 's1' }))
