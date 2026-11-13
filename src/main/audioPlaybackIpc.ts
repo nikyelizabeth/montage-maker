@@ -46,6 +46,7 @@ import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionM
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
 import { PdcPoller } from './audioPdc'
+import { monitorPdcNotice } from './audio/monitorBridge'
 import { PerfPoller } from './audioPerf'
 import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
 import { hostGroupForSlot, onHostingChange, pluginHostContext, recordPluginFailure } from './pluginScanIpc'
@@ -162,7 +163,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
     onHostingChange(() => { void relay.resync() })
     // DAW-E6-3: PDC figures for the Mix view (ids and numbers only); polls only while the Mix view says it is open.
     pdcPoller?.dispose()
-    pdcPoller = new PdcPoller({ service: svc, emit: (n) => broadcast('audio:pdc', n) })
+    pdcPoller = new PdcPoller({ service: svc, emit: (n) => { monitorPdcNotice(n); broadcast('audio:pdc', n) } })
     pdcPoller.watch(pdcWatch)
     // DAW-E6c: performance figures (ids and numbers only); getPerf only while the Performance panel is open.
     perfPoller?.dispose()
