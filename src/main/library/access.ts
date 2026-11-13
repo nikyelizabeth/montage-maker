@@ -9,6 +9,7 @@ import { EncryptedReader, decryptChunked, decryptFile, encryptChunked } from '..
 import { keyring } from '../keyring'
 import { StrictModeError, registerProtectedAccess, type LocalFile, type LocalOptions } from '../protectedPaths'
 import { ProtectedStreamRegistry, type StreamLease } from '../protectedStreams'
+import { destroyScratch, resetScratch, setScratchRoot } from '../scratch'
 import { workRoot } from '../work'
 import { currentLibrary } from './service'
 import { domainName, inside, type LibraryStore } from './store'
@@ -131,6 +132,7 @@ async function localOrStage(p: string, signal?: AbortSignal, opts?: LocalOptions
 
 const IDLE_MS = 90_000
 const stagingRoot = (): string => path.join(workRoot(), 'staging')
+setScratchRoot(() => path.join(workRoot(), 'scratch'))
 /** An area's staging folder; the id is checked so the folder is always inside staging. */
 const stagingDir = (domain: string): string => inside(stagingRoot(), path.join(stagingRoot(), domainName(domain)))
 
@@ -274,7 +276,11 @@ export async function privateJobDir(): Promise<string> {
 
 /** Removes every temporary decrypted copy of an area (on lock), or of all areas. */
 export async function clearStaging(domain?: string): Promise<void> {
+  // Crypto-erase the session's scratch files first (key zeroed synchronously). Scratch is session-wide, so a lock of any
+  // area ends it; later work starts a new session with a new key. Safe over convenient: a job of another area re-runs.
+  const erased = destroyScratch().then(resetScratch)
   for (const [k, x] of [...staged]) if (!domain || x.domain === domain) await removeStaged(k)
+  await erased.catch(() => {})
   if (domain) {
     let dir: string
     try {
@@ -292,6 +298,7 @@ export async function clearStaging(domain?: string): Promise<void> {
 export async function cleanStaleStaging(): Promise<void> {
   restricted.clear()
   await rm(stagingRoot(), { recursive: true, force: true }).catch(() => {})
+  await rm(path.join(workRoot(), 'scratch'), { recursive: true, force: true }).catch(() => {})
 }
 
 const MAX_BUFFER = 512 * 1024 * 1024
