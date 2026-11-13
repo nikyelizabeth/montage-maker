@@ -28,6 +28,28 @@ The curve shows the EQ's response (its settled shape; there is no live spectrum)
 - The triangles at the left and right edges are the high-pass and low-pass filters: drag them, or use Left/Right.
 - A band's **shape** list (Off, Bell, Low shelf, High shelf, Notch) switches it on or off; the high-/low-pass **slope** list does the same for the filters.
 
+## Dynamics: compressor, limiter, gate
+
+The compressor, limiter and gate editors start with a **transfer curve**: input level (across) against output level (up). The bend sits at the threshold (the limiter's flat top is its ceiling), and the knee and ratio shape it as you turn the knobs. Next to it, the **GR** meter is where gain reduction will show; for now it reads **–** (see [Limits](#limits)).
+
+- **Detector** (Peak / RMS) and **Key input** (Self / External) are segmented buttons: click one, or Tab to the group and use Left/Right.
+- The limiter's **Peak mode** chooses **Sample peak** or **True peak**. In True peak mode the curve labels the ceiling in **dBTP** (the Ceiling knob keeps its dBFS readout, same number), so a -1 dBTP ceiling also catches peaks between samples. The factory presets **Master limiter -1 dBTP** and **Streaming limiter -1 dBTP** use it.
+
+![The limiter editor: transfer curve with the ceiling, the empty GR meter, Ceiling, Release and Input gain knobs, and Peak mode set to True peak](images/fx-editor-limiter.png)
+
+## Time: delay, reverb, chorus, flanger
+
+- **Tempo sync** (a switch) locks the delay time, or the chorus/flanger rate, to the project tempo; **Note value** picks the length (1/4, 1/8 dotted, 1/16 …). The line under the header says what it works out to, for example **1/4 = 500 ms at 120 BPM**. It uses the tempo in force at the playhead (on a tempo ramp, the BPM where the ramp starts) and names that BPM. With no project tempo it says so and the **Time** (or **Rate**) knob is used instead. While sync is on, the Time knob is kept for that case and does not change the sound.
+- The reverb editor draws its **decay**: pre-delay first, then the tail falling 60 dB over the **Decay time**, labelled **RT60** with the same value as the knob. Below 0.2 s there is no fixed decay: the editor says **Tail length follows Size**, and Size and Damping set the tail.
+
+![The delay editor in the Light theme with Tempo sync on: "1/4 = 500 ms at 120 BPM" under the header](images/fx-editor-delay.png)
+
+![The reverb editor with a 2 s decay: the decay curve labelled RT60 2.00 s above the Size, Damping, Width, Pre-delay and Decay time knobs](images/fx-editor-reverb.png)
+
+## Utility
+
+**Utility** has Gain, Balance and Width knobs and switches for **Invert left**, **Invert right**, **Mono**, **Swap left / right** and **DC filter**. Its invert switches flip one channel inside the effect; the mixer strip's own **Invert polarity** button is a separate, track-level control.
+
 ## Presets
 
 **Presets ▾** lists the factory presets for this effect type, then your own presets.
@@ -54,6 +76,6 @@ See [automation](automation.md) for drawing and recording moves.
 
 ## Limits
 
-- The compressor, limiter and gate meters show no live gain reduction yet: the engine does not send that reading to the screen.
+- The compressor, limiter and gate meters show no live gain reduction yet: the engine measures it but does not send that reading to the screen. The GR meter reads **–** rather than a made-up value.
 - With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
 - Music Studio is behind the development `musicStudio` flag.
