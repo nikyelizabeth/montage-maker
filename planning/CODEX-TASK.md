@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
 Last commit: (see git log) SEC-hardening-b cp2 CSP + navigation + permissions
 Done: cp1 (sandboxed preload, 7 windows), cp2 (CSP tightened, guard-enumeration test, deny-by-default app session permissions; secHardening 10/10, picture-output-open 7/7, typecheck + build + docs:map ok)
-Next action: cp3 packaged check needs a `dist` (do when a dev build exists), so start cp4 update-hygiene report (npm script listing Electron/FFmpeg current vs latest + advisories, no auto-upgrade).
+Next action: none here; cp3-cp8 continue in queue/3600s2c-SEC-hardening-electron-ffmpeg-capture-dumps-c.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Id: SEC-hardening-electron-ffmpeg-capture-dumps-b
 Release: 1.6.11
