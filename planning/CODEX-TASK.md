@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: (see git log) SEC-hardening-b cp1 sandboxed preload
-Done: cp1 (all 7 preload windows sandbox:true; secHardening 7/7; harness picture-output-open 7/7; typecheck + build ok)
-Next action: cp2 CSP + navigation guards (will-navigate/setWindowOpenHandler/permission handlers on every window + enumerating test).
+Last commit: (see git log) SEC-hardening-b cp2 CSP + navigation + permissions
+Done: cp1 (sandboxed preload, 7 windows), cp2 (CSP tightened, guard-enumeration test, deny-by-default app session permissions; secHardening 10/10, picture-output-open 7/7, typecheck + build + docs:map ok)
+Next action: cp3 packaged check needs a `dist` (do when a dev build exists), so start cp4 update-hygiene report (npm script listing Electron/FFmpeg current vs latest + advisories, no auto-upgrade).
 Failing: none
 Files in progress (uncommitted): none
 

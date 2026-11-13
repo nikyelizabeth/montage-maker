@@ -6,6 +6,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { helperKind, helperSpawn } from '../src/main/helperSpawn'
 import { WATCHDOG_SOURCE } from '../src/main/ai/llamaServer'
+import { APP_PERMISSIONS, appPermissionAllowed } from '../src/main/appPermissions'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const mainDir = path.join(root, 'src', 'main')
@@ -87,6 +88,50 @@ test('windows are created only through reviewed modules', () => {
   }
   // A new direct constructor call must be reviewed here (and get the settings checked above).
   assert.deepEqual([...makers].sort(), ['src/main/browser.ts', 'src/main/ipcGuard.ts'])
+})
+
+test('every window factory installs a window-open handler and a navigation guard', () => {
+  const guardSrc = readFileSync(path.join(mainDir, 'ipcGuard.ts'), 'utf8')
+  const factories = guardSrc.split(/^export function /m).filter((s) => /^create\w+\(/.test(s))
+  assert.ok(factories.length >= 4, `found ${factories.length} window factories`)
+  for (const f of factories) {
+    const name = f.slice(0, f.indexOf('('))
+    assert.match(f, /setWindowOpenHandler\(/, `${name}: missing setWindowOpenHandler`)
+    // The pre-unlock picker is a script-less page whose forms navigate; pickerRole.ts owns its will-navigate handler.
+    if (name === 'createPickerWindow') continue
+    assert.match(f, /will-navigate/, `${name}: missing will-navigate guard`)
+  }
+  assert.match(readFileSync(path.join(mainDir, 'pickerRole.ts'), 'utf8'), /webContents\.on\('will-navigate'/)
+  const browserSrc = readFileSync(path.join(mainDir, 'browser.ts'), 'utf8')
+  assert.match(browserSrc, /wc\.on\('will-navigate'/)
+  assert.match(browserSrc, /wc\.setWindowOpenHandler\(/)
+})
+
+test('every app page has a strict CSP', () => {
+  const html = readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8')
+  const csp = /Content-Security-Policy"\s+content="([^"]+)"/.exec(html)?.[1] ?? ''
+  assert.match(csp, /default-src 'self'/)
+  assert.match(csp, /script-src 'self'(?!\s+'unsafe)/)
+  assert.doesNotMatch(csp, /unsafe-eval|script-src[^;]*unsafe-inline/)
+  for (const d of ['object-src', 'base-uri', 'form-action']) assert.match(csp, new RegExp(`${d} 'none'`))
+  // Generated pages (splash, picker, countdown) set their own default-src 'none'.
+  for (const f of ['splashHtml.ts', 'pickerPage.ts', 'background.ts']) {
+    assert.match(readFileSync(path.join(mainDir, f), 'utf8'), /Content-Security-Policy" content="default-src 'none'/, f)
+  }
+})
+
+test('permissions are denied by default on the app session; only our pages get the allow-list', () => {
+  const app = 'file:///C:/x/out/renderer/index.html?view=player'
+  for (const p of APP_PERMISSIONS) assert.equal(appPermissionAllowed(p, app), true, p)
+  for (const p of ['notifications', 'geolocation', 'midiSysex', 'clipboard-read', 'openExternal', 'hid', 'usb', 'serial', 'display-capture']) {
+    assert.equal(appPermissionAllowed(p, app), false, p)
+  }
+  assert.equal(appPermissionAllowed('media', 'https://example.com/'), false)
+  assert.equal(appPermissionAllowed('media', 'file:///C:/evil.html'), false)
+  const wiring = readFileSync(path.join(mainDir, 'sessionPermissions.ts'), 'utf8')
+  assert.match(wiring, /setPermissionRequestHandler/)
+  assert.match(wiring, /setPermissionCheckHandler/)
+  assert.match(readFileSync(path.join(mainDir, 'index.ts'), 'utf8'), /installAppPermissionPolicy\(/)
 })
 
 test('helper mode: flag parsing and spawn forms', () => {

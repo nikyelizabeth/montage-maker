@@ -18,6 +18,7 @@ import {
 } from './background'
 import { crashDumpsAllowed, diagLog, logProcessGone, startDiagnostics } from './crashSetup'
 import { beginRun, endRunCleanly } from './crashNotice'
+import { installAppPermissionPolicy } from './sessionPermissions'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
 import { resolveLocale, SOURCE_LOCALE } from '../shared/i18n'
@@ -3423,6 +3424,7 @@ function registerIpc(): void {
 
 app.whenReady().then(async () => {
   installTestWindowBehaviour()
+  installAppPermissionPolicy(process.env['ELECTRON_RENDERER_URL'] || undefined)
   // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
   if (lockEnabled()) {
     // The guard pipe also lets the picker reach a running profile: "open:<project>" (a path only, never a secret).
