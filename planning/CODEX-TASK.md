@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this commit) 1.6.11 control: DAW-G1 cp3 device setup model + storage
-Done: cp1 (protocol.ts, 6/6); cp2 pure mapper mapping.ts (7/7); cp3 pure device setup src/shared/controlSurface/devices.ts (main + extenders max 4, port/duplicate refusal, MIDI-learn conflict both directions, whole-validate per-profile storage), test/controlSurfaceDevices.test.ts 4/4, typecheck clean. NOT yet done: main-process pump (like src/main/midiControlIpc.ts) that reads each surface input, runs protocol parse -> SurfaceMapper -> E8b dispatch, sends feedback to the output; IPC get/set; settings UI dialog.
-Next action: write src/main/controlSurfaceIpc.ts (pump + 'controlSurface:get/set' modelled on midiControlIpc.ts, per-device SurfaceMapper with strip offset) and a settings dialog; then cp4 help page + report planning/reports/DAW-G1.md (Result partial unless wiring lands; unit-level only, no loopback).
+Last commit: (this commit) 1.6.11 control: DAW-G1 cp3b control surface pump + IPC registration
+Done: cp1 (protocol.ts, 6/6); cp2 pure mapper (7/7); cp3 devices.ts (4/4); cp3b src/main/controlSurfaceIpc.ts ControlSurfacePump + registerControlSurfaceIpc (get/add/remove/learnConflict), SurfaceMapper base offset, test/controlSurfacePump.test.ts 4/4, typecheck clean. NOT wired: main bootstrap registration, preload, renderer dispatch of SurfaceAction, settings dialog; feedback to hardware blocked (no native MIDI output send command).
+Next action: register registerControlSurfaceIpc where registerMidiControlIpc is registered (dispatch via existing E8b renderer path), preload bridge, then the settings dialog + cp4 help page; final report DAW-G1.md.
 Failing: none
 Files in progress (uncommitted): none
 

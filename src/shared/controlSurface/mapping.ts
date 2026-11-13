@@ -37,16 +37,18 @@ export class SurfaceMapper {
   private bank = 0
   private readonly touched = new Set<number>()
   private readonly deps: { tracks(): SurfaceTrack[]; selectedId(): string | null }
-  constructor(deps: { tracks(): SurfaceTrack[]; selectedId(): string | null }) { this.deps = deps }
+  private readonly base: number
+  /** `base` = strips owned by earlier devices (8 x position, see devices.ts surfaceStripOffset); an extender continues after them. */
+  constructor(deps: { tracks(): SurfaceTrack[]; selectedId(): string | null }, base = 0) { this.deps = deps; this.base = Math.max(0, Math.floor(base)) }
 
   get bankOffset(): number { return this.bank }
 
   private trackAt(strip: number): SurfaceTrack | null {
-    return this.deps.tracks()[this.bank + strip] ?? null
+    return this.deps.tracks()[this.base + this.bank + strip] ?? null
   }
 
   private moveBank(delta: number): void {
-    const max = Math.max(0, this.deps.tracks().length - 1)
+    const max = Math.max(0, this.deps.tracks().length - 1 - this.base)
     this.bank = Math.max(0, Math.min(max, this.bank + delta))
   }
 
