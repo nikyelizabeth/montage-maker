@@ -74,6 +74,7 @@
     "soak:rt:legacy": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60 legacy",
     "dist": "node scripts/dist.mjs dev",
     "sec:helpers": "node planning/app/checks/sec-packaged-helpers.mjs",
+    "sec:cookie": "node planning/app/checks/sec-packaged-cookie.mjs",
     "sec:fuses": "electron-fuses read --app \"dist-dev/win-unpacked/Montage Maker Dev.exe\"",
     "dist:public-safe": "node scripts/dist.mjs dev --profile=public-safe",
     "dist:stable": "node scripts/dist.mjs stable",

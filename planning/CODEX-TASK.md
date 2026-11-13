@@ -1,27 +1,26 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: (this commit) PROTO-adaptive-audio-scheduling (Claude)
-Done: cp1 design doc, cp2 prototype + parity test, cp3 benchmark, cp4 report + GO + PLAN-1.8.7 section
-Next action: none, task done
+Last commit: see git log (SEC-packaged-probe-cookie-capture)
+Done: cp1 (cookie-probe, sec:cookie PASS), cp3 (SECURITY.md Open line, helper-kind unit test); cp2 = needs owner-attended screenshot (report)
+Next action: none; task done
 Failing: none
-Files in progress (uncommitted): none of mine (planning/* runner edits are pre-existing)
+Files in progress (uncommitted): none
 
 # Task
-
 Status: done
 Model: sonnet
-Id: PROTO-adaptive-audio-scheduling
-Release: planning
+Id: SEC-packaged-probe-cookie-capture
+Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E6
-Owns: docs/spec (new design doc), native/audio-service bench prototype behind a disabled flag, planning/reports
-Must-not-touch: shipping defaults (feature stays disabled), native/third_party
+Size: small
+Depends: SEC-packaged-runtime-capture-cookie
+Owns: src/main/helperMode.ts, src/main/helperSpawn.ts (probe kinds only), planning/app/checks, planning/reports, docs/SECURITY.md, tests
+Must-not-touch: encryption formats, key handling, public release/signing (owner), export defaults, FFmpeg build, `dist:stable`, fuses (GrantFileProtocolExtraPrivileges stays enabled)
 
-## Goal
-AE-2 Adaptive Audio Scheduling from planning/roadmap/ADDENDUM-AUDIO-ENGINE-2026-11-07.txt: design + benchmark prototype, go/no-go before 1.8.7.
+# Manager decisions (already made)
+- The packaged exe cannot be driven by the harness (inspector fuse off, test hooks unpackaged-only). Do NOT enable either for the check. Follow the existing `--mm-helper=<kind>` pattern (wipe/watchdog, verified by `npm run sec:helpers`): headless, no window.
+- Dev channel build only (`dist-dev/win-unpacked/Montage Maker Dev.exe`), isolated user data under %TEMP%, never foreground.
 
-## Checkpoints
-1. Design doc docs/spec/<date>-adaptive-audio-scheduling.md: path classification rules, switch-to-realtime triggers, sync/mixing of both paths, PDC interplay, interaction with plugin host modes (AE-1), failure modes. Done when: doc covers each item.
-2. Disabled-flag native prototype: pre-process playback-only tracks ahead in larger blocks, mix with the real-time path. Done when: render-parity test shows sample-identical output vs real-time-only for a fixture project.
-3. Benchmark: heavy fixture project, dropouts and CPU headroom with/without; switch latency when arming a track. Done when: numbers in report.
-4. Go/no-go recommendation in planning/reports/PROTO-adaptive-audio-scheduling.md; if go, append an implementation section to planning/queue/5080-PLAN-1.8.7.md. Status: done.
+# Checkpoints
+1. Helper `--mm-helper=cookie-probe` (reads its own env, isolated userData): sets a cookie with a recognisable value in a partition, flushes, exits; second run reads it back. Check script `sec-packaged-cookie.mjs` also scans the Cookies file bytes for the plain value. Done when `npm run sec:cookie` prints PASS (value survives restart, not in file) with verbatim output in the report.
+2. Capture-protection: a packaged helper creates a hidden-capture window with `setContentProtection(true)` as the lock screen does, and the check captures the desktop (existing screenshot tooling in planning/app) and asserts the window area is blank; same window with protection off is visible. If no safe automated way exists, write "needs owner-attended screenshot" in the report; do not fake. Done when both screenshot paths are in the report.
+3. Update the "Open" line in docs/SECURITY.md; unit test that unknown helper kinds are still refused.

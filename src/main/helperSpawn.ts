@@ -3,13 +3,13 @@
  * Inputs travel in MM_HELPER_ARGV (JSON array of strings) in Electron mode and as plain argv after `-e script` in Node mode.
  */
 export const HELPER_FLAG = '--mm-helper='
-export type HelperKind = 'wipe' | 'watchdog'
+export type HelperKind = 'wipe' | 'watchdog' | 'cookie-probe'
 
 /** The requested helper, or null for a normal start. Unknown kinds are refused (null). */
 export function helperKind(argv: readonly string[]): HelperKind | null {
   const a = argv.find((x) => x.startsWith(HELPER_FLAG))
   const k = a ? a.slice(HELPER_FLAG.length) : ''
-  return k === 'wipe' || k === 'watchdog' ? k : null
+  return k === 'wipe' || k === 'watchdog' || k === 'cookie-probe' ? k : null
 }
 
 /** Electron needs the flag (RunAsNode fuse off in release builds); plain Node (tests, dev checks) uses the `-e` form. */

@@ -137,7 +137,9 @@ test('permissions are denied by default on the app session; only our pages get t
 test('helper mode: flag parsing and spawn forms', () => {
   assert.equal(helperKind(['x', '--mm-helper=wipe']), 'wipe')
   assert.equal(helperKind(['x', '--mm-helper=watchdog']), 'watchdog')
+  assert.equal(helperKind(['x', '--mm-helper=cookie-probe']), 'cookie-probe')
   assert.equal(helperKind(['x', '--mm-helper=shell']), null)
+  assert.equal(helperKind(['x', '--mm-helper=cookie']), null)
   assert.equal(helperKind(['x']), null)
   const e = helperSpawn('watchdog', WATCHDOG_SOURCE, ['1', '2', '3'], true)
   assert.deepEqual(e.args, ['--mm-helper=watchdog'])
