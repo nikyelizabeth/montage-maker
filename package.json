@@ -287,11 +287,11 @@
     "ffprobe-static": "^3.1.0",
     "hash-wasm": "4.12.0",
     "heic-decode": "^2.1.0",
-    "immer": "^11.2.9",
+    "immer": "^11.2.10",
     "sharp": "^0.35.5"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.12",
+    "@babel/parser": "7.29.14",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
@@ -301,11 +301,11 @@
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
-    "jsdom": "^31.0.0",
-    "koffi": "^3.3.7",
+    "jsdom": "^31.0.1",
+    "koffi": "^3.3.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.3.8"
   }
 }
