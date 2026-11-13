@@ -69,6 +69,9 @@ struct Header
     // DAW-G2 (v5): output buses the instrument really enabled (1 = main only, e.g. it refused the multi-output layout).
     // Untrusted (status only): the reader clamps it to the slot's requested outputs.
     std::atomic<uint32_t> outputs;
+    // DAW-G2: output buses the instrument OFFERS (its bus count, whatever is enabled), so the UI can offer "Outputs".
+    // Untrusted (status only): the reader clamps it to 1 .. 8.
+    std::atomic<uint32_t> outputBuses;
 };
 static_assert (sizeof (Header) <= 128, "the header must stay within the first two cache lines (region offsets)");
 

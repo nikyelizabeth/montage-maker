@@ -895,6 +895,7 @@ juce::var slotEventJson (const mmph::SlotEvent& e)
     put (o, "underruns", (juce::int64) e.underruns); // cp4: device xruns since the slot became ready (beside hostLate)
     if (e.shared) put (o, "shared", true);            // DAW-E6b (protocol 19): runs in a group host (memoryMb = the whole process)
     if (e.outputs > 0) put (o, "outputs", (int) e.outputs); // DAW-G2 (protocol 21): instrument output buses really enabled
+    if (e.outputBuses > 0) put (o, "outputBuses", (int) e.outputBuses); // DAW-G2: output buses the instrument offers
     return o;
 }
 

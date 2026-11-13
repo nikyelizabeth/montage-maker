@@ -400,6 +400,7 @@ uint32_t loadUnit(Unit& u) {
     int outputs = 1;
     if (!applyLayout(*u.plugin, (uint32_t)a.ch, a.instrument, outputs)) { header->hostReady.store(kLayoutRefused); return kLayoutRefused; }
     header->outputs.store((uint32_t)outputs); // DAW-G2
+    if (a.instrument) header->outputBuses.store((uint32_t)juce::jlimit(1, 8, u.plugin->getBusCount(false)));
     u.plugin->setRateAndBufferSizeDetails((double)a.rate, (int)a.frames);
     u.plugin->prepareToPlay((double)a.rate, (int)a.frames);
     u.plugin->setNonRealtime(false);

@@ -11,6 +11,7 @@ import { transformMidiCommand, type Transform } from '../../../shared/music/note
 import { arpeggioMidiCommand, insertChordMidiCommand, progressionMidiCommand, scaleLockMidiCommand, type ArpPattern, type ScaleName } from '../../../shared/music/scales'
 import { CompError, picksWithNewPick, type FadeCurve } from '../../../shared/music/comping'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
+import { setOutputsCommand } from '../../../shared/music/instrumentOutputs'
 
 /**
  * Runs one music command as one step of the single project history, scope `music` (workspace-lifecycle rules 1-4).
@@ -34,6 +35,18 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string; noUnd
     { scope: 'music', ...how }
   )
   return refused
+}
+
+/**
+ * DAW-G2: makes exactly `buses` (1..7) the active extra outputs of the instrument on `trackId`: ONE undo step ("Activate
+ * outputs" / "Deactivate outputs") that adds linked aux channels or removes them. Null on success (or nothing to change),
+ * else the refusal.
+ */
+export function setInstrumentOutputs(trackId: string, buses: readonly number[]): string | null {
+  const read = readMusic(store.getState().project.music)
+  if (read.status !== 'ok') return read.status === 'absent' ? 'No music in this project yet.' : read.notice
+  const cmd = setOutputsCommand(read.section, trackId, buses, () => `tr${crypto.randomUUID().slice(0, 10)}`)
+  return cmd ? musicCommand(cmd) : null
 }
 
 /**

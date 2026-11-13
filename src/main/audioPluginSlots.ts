@@ -39,6 +39,9 @@ export interface PluginSlotNotice {
    * `hostLate` = blocks this plugin's host delivered late. Absent from older services.
    */
   metrics?: { cpu: number; peakCpu: number; memoryMb: number; underruns: number; hostLate: number }
+  /** DAW-G2: instrument slot: output buses the plugin offers / really enabled (absent from older services). */
+  outputBuses?: number
+  outputs?: number
 }
 
 export interface RelayDeps {
@@ -58,6 +61,8 @@ export interface RelayDeps {
    * when they cannot be read).
    */
   hostGroup?: (s: { chain: string; slot: number; uid: string }) => string | undefined
+  /** DAW-G2: the service takes `outputs` on an instrument slot (protocol 21). False/absent = the main bus only is requested. */
+  multiOutput?: () => boolean
   /** DAW-E6b: a running plugin crashed or hung (blamed by the service): recorded in the profile's history. */
   pluginFailed?: (uid: string, kind: 'crashed' | 'hung') => void
 }
@@ -128,6 +133,8 @@ interface Running {
   pluginVersion: string
   /** DAW-E6b: the hostGroup token it was added with (undefined = field not sent). */
   hostGroup?: string
+  /** DAW-G2: instrument output buses it was added with (undefined = main only). */
+  outputs?: number
   /** DAW-E6b: the saved state's CRC when this slot was moved with its live settings (that saved state is not re-sent). */
   carriedPast?: string
 }
@@ -265,13 +272,16 @@ export class PluginSlotRelay {
     const wanted = host ? hostedSlots(section, installedPlugins(host.cache)) : { slots: [], skipped: [] }
     const want = new Map<string, HostedSlot>(wanted.slots.map((s) => [keyOf(s.chain, s.slot), s]))
     const groupOf = (w: HostedSlot): string | undefined => this.deps.hostGroup?.({ chain: w.chain, slot: w.slot, uid: w.plugin.uid })
+    /** DAW-G2: the outputs to request (only from a protocol 21 service; more than 1 only). */
+    const outputsOf = (w: HostedSlot): number | undefined => (w.outputs !== undefined && w.outputs > 1 && this.deps.multiOutput?.() === true ? w.outputs : undefined)
     /** DAW-E6b: live settings of slots moving to another host group, re-applied after the re-add. */
     const carry = new Map<string, Uint8Array>()
     for (const [k, r] of [...this.running]) {
       const w = want.get(k)
       if (w && w.plugin.uid === r.uid && w.slotId === r.slotId) {
         const g = groupOf(w)
-        if ((g ?? '') === (r.hostGroup ?? '')) continue // not sent and '' both mean alone
+        // not sent and '' both mean alone; DAW-G2: a changed output count re-adds the instrument (its settings carried)
+        if ((g ?? '') === (r.hostGroup ?? '') && (outputsOf(w) ?? 1) === (r.outputs ?? 1)) continue
         // a move restarts the plugin: only when its current settings could be read (safest: otherwise it stays put)
         if (r.keepBlob || this.noRefresh.has(refreshKey(w.chain, r.slotId))) continue
         const st = await this.readState(k, r)
@@ -316,7 +326,8 @@ export class PluginSlotRelay {
         launch = { ...launch, path: s.plugin }
       }
       const hostGroup = groupOf(w)
-      const reply = await this.deps.service.request({ type: 'pluginSlotAdd', track: w.chain, slot: w.slot, ...launch, bypass: w.bypass, mix: w.mix, ...(hostGroup !== undefined ? { hostGroup } : {}) })
+      const outputs = outputsOf(w)
+      const reply = await this.deps.service.request({ type: 'pluginSlotAdd', track: w.chain, slot: w.slot, ...launch, bypass: w.bypass, mix: w.mix, ...(hostGroup !== undefined ? { hostGroup } : {}), ...(outputs !== undefined ? { outputs } : {}) })
       if (!reply.ok) {
         // Explicit refusal: the service never took the stage. A timeout or lost connection may have left it with the
         // service (it owns and deletes it); the next sweep removes it otherwise.
@@ -325,7 +336,7 @@ export class PluginSlotRelay {
         continue
       }
       const epoch = typeof reply.result['epoch'] === 'number' ? reply.result['epoch'] : 0
-      const run: Running = { slotId: w.slotId, uid: w.plugin.uid, name: w.plugin.name, trusted: launch.trusted, bypass: w.bypass, mix: w.mix, epoch, stage, stateCrc: null, keepBlob: w.keepBlob, pluginVersion: w.pluginVersion, hostGroup }
+      const run: Running = { slotId: w.slotId, uid: w.plugin.uid, name: w.plugin.name, trusted: launch.trusted, bypass: w.bypass, mix: w.mix, epoch, stage, stateCrc: null, keepBlob: w.keepBlob, pluginVersion: w.pluginVersion, hostGroup, ...(outputs !== undefined ? { outputs } : {}) }
       this.running.set(k, run)
       if (plan.notice) this.deps.emit({ chain: w.chain, slotId: w.slotId, pluginName: w.plugin.name, state: 'starting', message: plan.notice, forcedBypass: false, latency: 0, crashed: false })
       // DAW-E4a: the saved state goes to the service right away; it is applied before the plugin's first audible block.
@@ -474,6 +485,7 @@ export class PluginSlotRelay {
       chain: e.track, slotId: r.slotId, pluginName: r.name, state: e.state,
       message: slotStateText(r.name, e.state, e.reason, r.trusted, e.slot === INSTRUMENT_SLOT, e.detail), forcedBypass: e.forcedBypass, latency: e.latency, crashed: e.state === 'crashed',
       ...(e.cpu !== undefined ? { metrics: { cpu: e.cpu, peakCpu: e.peakCpu ?? e.cpu, memoryMb: e.memoryMb ?? 0, underruns: e.underruns ?? 0, hostLate: e.hostLate } } : {}),
+      ...(e.outputBuses !== undefined ? { outputBuses: e.outputBuses } : {}), ...(e.outputs !== undefined ? { outputs: e.outputs } : {}), // DAW-G2
     })
   }
 }

@@ -31,7 +31,8 @@ import { FLAGS } from '../shared/startup'
 import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
-import { validateTransportState, type TransportState } from '../shared/audioProtocol'
+import { MULTI_OUTPUT_PROTOCOL, validateTransportState, type TransportState } from '../shared/audioProtocol'
+import { wireOutputs } from '../shared/music/instrumentOutputs'
 import { isProtectedPath } from '../shared/library'
 import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
@@ -153,6 +154,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
       editorsLost: () => editorHooks?.lost(),
       // DAW-E6b hosting modes: group token per slot (protocol 19 services only) and the crash/hang history
       hostGroup: (s) => hostGroupForSlot(svc.protocolVersion, s),
+      multiOutput: () => svc.protocolVersion >= MULTI_OUTPUT_PROTOCOL, // DAW-G2
       pluginFailed: recordPluginFailure,
     })
     const relay = pluginSlots
@@ -178,7 +180,8 @@ function playback(): { s: PlaybackSession } | { error: string } {
         return samplerFromInstrument(t?.instrument as { [k: string]: unknown } | undefined)
       },
       loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] }),
-      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b: the hosted instrument is the track's source
+      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b: the hosted instrument is the track's source
+      outputs: (trackId) => (svc.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(liveSection, trackId) : undefined), // DAW-G2
     }
     live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> }, (message) => {
       void eng.transport({ action: 'stop' }).catch(() => undefined)
@@ -365,7 +368,8 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
   const samplers: SamplerSources = {
     plan: (trackId) => samplerFromInstrument(sec.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
     loader: createSampleLoader({ pump: c.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] }),
-    plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b hosted instrument
+    plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b hosted instrument
+    outputs: (trackId) => (c.s.service.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(sec, trackId) : undefined), // DAW-G2
   }
   return {
     job: {
@@ -488,7 +492,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const renderSamplers: SamplerSources = {
       plan: (trackId) => samplerFromInstrument(section.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
       loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] }),
-      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b hosted instrument
+      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b hosted instrument
+      outputs: (trackId) => (k.s.service.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(section, trackId) : undefined), // DAW-G2
     }
     const r = renderJobs(k.s.service).add({
       ...(instruments ? { instruments, samples: {

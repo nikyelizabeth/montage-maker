@@ -27,6 +27,23 @@ export interface HostedSlot {
   keepBlob: boolean
   /** Installed plugin version (recorded in a blob made from this slot's state). */
   pluginVersion: string
+  /**
+   * DAW-G2: instrument slot only: stereo output buses to enable = 1 + the highest bus a linked aux channel plays
+   * (`MusicTrack.instrumentOutput`); absent = the main bus only.
+   */
+  outputs?: number
+}
+
+/** DAW-G2: 1 + the highest output bus an aux channel of `section` plays for instrument track `chain` (undefined = none linked). */
+export function linkedSlotOutputs(section: { tracks?: unknown }, chain: string): number | undefined {
+  let top = 0
+  if (Array.isArray(section.tracks))
+    for (const t of section.tracks) {
+      if (!isObj(t) || t['type'] !== 'aux' || !isObj(t['instrumentOutput'])) continue
+      const o = t['instrumentOutput']
+      if (o['track'] === chain && Number.isInteger(o['bus']) && (o['bus'] as number) >= 1 && (o['bus'] as number) <= 7) top = Math.max(top, o['bus'] as number)
+    }
+  return top > 0 ? top + 1 : undefined
 }
 
 /** A project slot that does not run in the service, with the reason shown on it (overflow beyond the 4 hosted slots). */
@@ -78,7 +95,8 @@ export function hostedSlots(section: SectionLike, installed: readonly PluginDesc
         if (!midi) { skipped.push({ chain, slotId: r.slot.id, message: MASTER_INSTRUMENT_NOTICE }); continue }
         if (instrument) { skipped.push({ chain, slotId: r.slot.id, message: ONE_INSTRUMENT_NOTICE }); continue }
         instrument = true
-        slots.push({ chain, slot: INSTRUMENT_SLOT, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix, ...state })
+        const outputs = linkedSlotOutputs(section, chain) // DAW-G2
+        slots.push({ chain, slot: INSTRUMENT_SLOT, slotId: r.slot.id, plugin: r.slot.plugin, bypass: r.slot.bypass === true, mix, ...state, ...(outputs !== undefined ? { outputs } : {}) })
         continue
       }
       if (n >= MAX_HOSTED_SLOTS) { skipped.push({ chain, slotId: r.slot.id, message: HOSTED_LIMIT_NOTICE }); continue }

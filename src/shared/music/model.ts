@@ -113,6 +113,12 @@ export interface MusicTrack {
   instrument?: MusicInstrument
   /** DAW-D16: set while the track is frozen: the audio track and clip that stand in for it. The MIDI, preset and track stay. */
   frozen?: { audioTrackId: string; clipId: string }
+  /**
+   * DAW-G2: on an aux track: this channel plays output bus `bus` (1..7) of the hosted plugin instrument on track `track`
+   * (a multi-output instrument). Absent = an ordinary aux return. A link to a track that no longer exists is kept and
+   * plays nothing (see `instrumentOutputs.ts`).
+   */
+  instrumentOutput?: { track: string; bus: number }
   [unknown: string]: unknown
 }
 /**
@@ -309,6 +315,10 @@ function validateSectionTracks(tracks: unknown[]): number {
       if (typeof ins.preset !== 'string' || ins.preset.length === 0 || !isName(ins.preset)) bad(`track ${String(tr.id)}: instrument preset must be a name of 1 to ${MUSIC_CAPS.nameLength} characters`)
       if (!INSTRUMENT_HOST_TRACK_TYPES.includes(String(tr.type))) bad(`track ${String(tr.id)}: ${String(tr.type)} tracks cannot have an instrument`)
       if (JSON.stringify(ins).length > MUSIC_CAPS.instrumentBytes) bad(`track ${String(tr.id)}: instrument data is larger than ${MUSIC_CAPS.instrumentBytes} bytes`)
+    }
+    if (tr.instrumentOutput !== undefined) { // DAW-G2: shape only (a link to a removed track is kept and plays nothing)
+      const o = tr.instrumentOutput as Record<string, unknown>
+      if (tr.type !== 'aux' || !isObj(o) || !isMusicId(o.track) || !isInt(o.bus) || (o.bus as number) < 1 || (o.bus as number) > 7) bad(`track ${String(tr.id)}: instrument output is invalid`)
     }
   }
   return clipCount
@@ -560,6 +570,8 @@ export type MusicCommand =
   | { op: 'removeSend'; trackId: string; sendId: string }
   /** DAW-C13: sets a track's output: "master", a group bus or an aux return. `matrix` defaults to the stereo-to-stereo map. Loops are refused. */
   | { op: 'setOutput'; id: string; to: string; matrix?: RoutingMatrix }
+  /** DAW-G2: links an aux track to output bus `bus` of the plugin instrument on `track` (`null` unlinks). One instrument bus feeds one channel. */
+  | { op: 'setInstrumentOutput'; id: string; output: { track: string; bus: number } | null }
   /** DAW-C7: sets the loop or punch range; `null` clears it. */
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
@@ -676,6 +688,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setSend: 'Change send',
   removeSend: 'Remove send',
   setOutput: 'Change output',
+  setInstrumentOutput: 'Link instrument output',
   setLoop: 'Change loop range',
   setPunch: 'Change punch range',
   addTakes: 'Add takes',
@@ -971,6 +984,24 @@ function runTrackOps(s: MusicSection, cmd: TrackOpsCommand): MusicSection | Refu
     case 'setTrack':
       return runTrackMix(s, cmd)
   }
+}
+
+/** DAW-G2: highest output bus a linked channel may play (the instrument's main bus 0 is its own track). */
+export const MAX_INSTRUMENT_OUTPUT_BUS = 7
+function runInstrumentOutput(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setInstrumentOutput' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (t.type !== 'aux') return no('only an aux channel can play an instrument output')
+  if (cmd.output === null) {
+    const { instrumentOutput: _gone, ...rest } = t
+    return mapTrack(s, cmd.id, () => rest as MusicTrack)
+  }
+  const { track, bus } = cmd.output
+  const inst = findTrack(s, track)
+  if (!inst || !INSTRUMENT_HOST_TRACK_TYPES.includes(inst.type)) return no('choose an instrument track')
+  if (!isInt(bus) || bus < 1 || bus > MAX_INSTRUMENT_OUTPUT_BUS) return no('instrument output out of range')
+  if (s.tracks.some((x) => x.id !== cmd.id && x.instrumentOutput?.track === track && x.instrumentOutput.bus === bus)) return no('this instrument output already has a channel')
+  return mapTrack(s, cmd.id, (x) => ({ ...x, instrumentOutput: { track, bus } }))
 }
 
 type RoutingOpsCommand = Extract<MusicCommand, { op: 'setParent' | 'setSend' | 'removeSend' | 'setOutput' }>
@@ -1343,6 +1374,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setSend':
     case 'removeSend':
     case 'setOutput': return runRoutingOps(s, cmd)
+    case 'setInstrumentOutput': return runInstrumentOutput(s, cmd)
     case 'setLoop':
     case 'setPunch':
     case 'setInserts':

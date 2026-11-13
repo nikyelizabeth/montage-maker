@@ -12,6 +12,7 @@ import { instrumentPickerLabel } from '../../../../shared/plugins/slotPlan'
 import { Badge, Button, ContextMenu, Dialog, Notice, Section, Select, Slider } from '../../ui'
 import { CPU_OVERLOAD, cpuPercent, latencyMs, latencySamplesText } from '../../../../shared/music/pdcDisplay'
 import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type SlotPanel } from './PluginSlotSettings'
+import { InstrumentOutputs } from './InstrumentOutputs'
 
 /**
  * DAW-E3a2: the hosted plugins of one track (or the master): insert a scanned effect, bypass, dry/wet, re-enable after a
@@ -216,6 +217,12 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, s
                   onChange={(v) => setInstrument(v)}
                 />
               </Section>
+              {(() => { // DAW-G2: a running multi-output instrument offers its extra outputs as mixer channels
+                const rt = current?.status === 'ok' ? runtime.get(current.slot.id) : undefined
+                return current?.status === 'ok' && rt && (rt.outputBuses ?? 1) > 1
+                  ? <InstrumentOutputs trackId={chain} pluginName={current.slot.plugin.name} offered={rt.outputBuses ?? 1} enabled={rt.outputs} />
+                  : null
+              })()}
             </div>
             <div data-testid="plugin-group-effects">
               <Section title="Effects">

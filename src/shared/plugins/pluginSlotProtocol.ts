@@ -143,12 +143,14 @@ export interface PluginSlotEvent {
   shared?: boolean
   /** DAW-G2: instrument slot: output buses the plugin really enabled (1 = main only, e.g. it refused the multi-output layout). */
   outputs?: number
+  /** DAW-G2: instrument slot: output buses the plugin offers (more than 1 = "Outputs" can activate extra channels). */
+  outputBuses?: number
 }
 
 /** DAW-E6-2: largest CPU fraction the service reports (the host value is clamped to 1000 x the budget). */
 export const MAX_SLOT_CPU = 1000
 
-const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass', 'cpu', 'peakCpu', 'memoryMb', 'underruns', 'shared', 'outputs'])
+const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass', 'cpu', 'peakCpu', 'memoryMb', 'underruns', 'shared', 'outputs', 'outputBuses'])
 
 /** Strict check of what the service reports (unknown keys, states or reasons refused). */
 export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSlotEvent } | { ok: false; error: string } {
@@ -164,7 +166,8 @@ export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSl
   for (const k of ['crashes', 'restarts', 'hostLate', 'sanitised']) if (!whole(o[k], 0, Number.MAX_SAFE_INTEGER)) return bad(`bad ${k}`)
   if (typeof o['forcedBypass'] !== 'boolean') return bad('bad bypass flag')
   if (o['shared'] !== undefined && o['shared'] !== true) return bad('bad shared flag')
-  if (o['outputs'] !== undefined && (o['slot'] !== INSTRUMENT_SLOT || !whole(o['outputs'], 1, MAX_SLOT_OUTPUTS))) return bad('bad outputs')
+  for (const k of ['outputs', 'outputBuses'])
+    if (o[k] !== undefined && (o['slot'] !== INSTRUMENT_SLOT || !whole(o[k], 1, MAX_SLOT_OUTPUTS))) return bad(`bad ${k}`)
   for (const k of ['cpu', 'peakCpu']) {
     const x = o[k]
     if (x !== undefined && !(typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= MAX_SLOT_CPU)) return bad(`bad ${k}`)

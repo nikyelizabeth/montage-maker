@@ -139,6 +139,9 @@ export interface SlotRuntime {
   settings?: string | null
   /** DAW-E6-3: load figures from the service's 1/s counters (kept from the last notice that had them). */
   metrics?: SlotLoad
+  /** DAW-G2: instrument slot: output buses the plugin offers / really enabled (kept from the last notice that had them). */
+  outputBuses?: number
+  outputs?: number
 }
 
 /** DAW-E6-3: a notice's `metrics` (numbers only, checked here again); null when absent or malformed. */
@@ -179,6 +182,12 @@ export function applySlotNotice(raw: unknown, trackName: (chain: string) => stri
   if (metrics) s.metrics = metrics
   else if (n['stateNotice'] !== true && (state === 'ready' || state === 'restarted') && prev?.metrics) s.metrics = prev.metrics
   else if (n['stateNotice'] !== true) delete s.metrics
+  // DAW-G2: bus counts (1..8); a notice without them keeps the last known values
+  for (const k of ['outputBuses', 'outputs'] as const) {
+    const v = n[k]
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 8) s[k] = v
+    else if (prev?.[k] !== undefined) s[k] = prev[k]
+  }
   const next = new Map(slots)
   next.delete(keyOf(chain, slotId))
   next.set(keyOf(chain, slotId), s)

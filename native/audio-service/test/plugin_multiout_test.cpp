@@ -152,6 +152,8 @@ int wmain (int argc, wchar_t** argv)
         const uint32_t outs = slot.client.channelCount() == 6 ? slot.outputsEnabled() : 0;
         std::printf ("host enabled outputs: %u\n", outs);
         CHECK (outs == 3, "host enabled all 3 output buses");
+        std::printf ("plugin offers outputs: %u\n", slot.outputBusesOffered());
+        CHECK (slot.outputBusesOffered() == 3, "plugin offers 3 output buses");
 
         // Rigs live on the heap: each holds a whole engine (several on the stack overflow it).
         auto run = [&] (const char* label, float a, float k, float s, int workers, float level)
@@ -193,6 +195,7 @@ int wmain (int argc, wchar_t** argv)
             Sleep (50);
             std::printf ("host enabled outputs (single-bus): %u\n", slot.outputsEnabled());
             CHECK (slot.outputsEnabled() == 1, "host reports 1 enabled output");
+            CHECK (slot.outputBusesOffered() == 1, "single-bus plugin offers 1 output bus");
             auto g = std::make_unique<Rig>();
             CHECK (g->build(), "rig");
             CHECK (cycles (slot, *g, 0.25f) >= 2, "main bus plays 0.25, taps add nothing");

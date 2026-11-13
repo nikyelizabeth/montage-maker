@@ -41,7 +41,11 @@ export interface SampleLoader {
  * DAW-E3b: `plugin(trackId)` true = the track's hosted instrument plugin runs in the service (slot -1): the wire track is
  * `{ id, track, plugin: true }` (no synth voice, no sampler) and the plugin is the track's source, live and in renders.
  */
-export interface SamplerSources { plan(trackId: string): SamplerPlan | null; loader: SampleLoader; plugin?(trackId: string): boolean }
+export interface SamplerSources {
+  plan(trackId: string): SamplerPlan | null; loader: SampleLoader; plugin?(trackId: string): boolean
+  /** DAW-G2: the linked aux channels playing the plugin instrument's extra output buses (protocol 21 `outputs`), if any. */
+  outputs?(trackId: string): Array<{ id: string; bus: number }> | undefined
+}
 
 /**
  * Streams each distinct sample medium once (shared by live playback and the offline render) and returns the wire tracks with
@@ -51,7 +55,11 @@ export async function attachSamplers(tracks: WireInstrumentTrack[], src: Sampler
   const handles = new Map<string, number>()
   const out: WireInstrumentTrack[] = []
   for (const t of tracks) {
-    if (src.plugin?.(t.id)) { out.push({ id: t.id, track: t.track, plugin: true }); continue } // DAW-E3b hosted instrument
+    if (src.plugin?.(t.id)) { // DAW-E3b hosted instrument; DAW-G2 its linked output channels
+      const outputs = src.outputs?.(t.id)
+      out.push({ id: t.id, track: t.track, plugin: true, ...(outputs ? { outputs } : {}) })
+      continue
+    }
     const plan = src.plan(t.id)
     if (!plan) { out.push(t); continue }
     const zones: WireSamplerZone[] = []
