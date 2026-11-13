@@ -90,7 +90,7 @@ if (configured.status === 0) {
   requireSuccess(run(['--build', ninjaBuild, '--config', 'Release', '--parallel', '4'], env), 'MSVC/Ninja build')
   // Publish the usual development/packaging paths only after every target built successfully.
   const destination = path.join(build, 'Release')
-  const binaries = ['mm-audio-service.exe', 'mm-rt-test.exe', 'mm-rec-test.exe', 'mm-dsp-test.exe', 'mm-loudness-test.exe', 'mm-midi-test.exe', 'mm-plugin-handoff-test.exe', 'mm-pdc-test.exe', 'mm-synth-test.exe', 'mm-sampler-test.exe', 'mm-sandbox-probe.exe', 'mm-sandbox-test.exe', 'mm-plugin-scanner.exe', 'mm-plugin-host.exe', 'mm-plugin-host-test.exe', 'mm-plugin-group-test.exe','scan-stubs/StubCRASH.vst3', 'scan-stubs/StubHANG.vst3']
+  const binaries = ['mm-audio-service.exe', 'mm-rt-test.exe', 'mm-rec-test.exe', 'mm-dsp-test.exe', 'mm-loudness-test.exe', 'mm-midi-test.exe', 'mm-ltc-test.exe', 'mm-plugin-handoff-test.exe', 'mm-pdc-test.exe', 'mm-synth-test.exe', 'mm-sampler-test.exe', 'mm-sandbox-probe.exe', 'mm-sandbox-test.exe', 'mm-plugin-scanner.exe', 'mm-plugin-host.exe', 'mm-plugin-host-test.exe', 'mm-plugin-group-test.exe','scan-stubs/StubCRASH.vst3', 'scan-stubs/StubHANG.vst3']
   for (const name of binaries) if (!existsSync(path.join(ninjaBuild, 'Release', name))) throw new Error(`Native output missing: ${name}`)
   mkdirSync(path.join(destination, 'scan-stubs'), { recursive: true })
   for (const name of binaries) copyFileSync(path.join(ninjaBuild, 'Release', name), path.join(destination, name))

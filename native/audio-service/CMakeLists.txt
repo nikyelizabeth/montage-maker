@@ -166,6 +166,14 @@ set_target_properties(mm_pdc_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-pdc-test")
 
+# ST6b LTC timecode encoder/decoder (src/Ltc.h): plain C++17, deterministic fixtures. Run: build/Release/mm-ltc-test.exe
+add_executable(mm_ltc_test test/ltc_test.cpp)
+target_include_directories(mm_ltc_test PRIVATE src)
+set_target_properties(mm_ltc_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-ltc-test")
+
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
 find_package(Threads REQUIRED)

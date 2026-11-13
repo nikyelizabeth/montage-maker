@@ -1,31 +1,30 @@
-﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see CODEX-LOG.md ST6a line (cp2 main sync pump)
-Done: cp1 = native clock/MTC input queue + midiSyncSet/Pull; cp2 = src/main/midiSyncPump.ts (MidiSyncPump: set/pull/stop, ns->seconds, feeds MidiClockFollower/MtcFollower) + src/shared/midiSyncPull.ts parser + test/midiSyncPump.test.ts (4 pass; midiSync 10 pass; typecheck ok). Pump is NOT yet registered in main/index (needs cp4 settings: config() source + timer + transport hookup)
-Next action: cp3 = leader output (MidiClockLeader/MTC encode -> MIDI output route from the transport); then cp4 Sync settings (store mode/port/MTC rate/offset, register pump timer in main, apply follower tempo/position to transport, UI + Ctrl K + help/matrix/COVERAGE), cp5 drift-over-an-hour test
+﻿## STATE (updated 2026-11-13T00:00 by claude-opus)
+Last commit: (cp1) native LTC codec src/Ltc.h + mm-ltc-test
+Done: cp1 (native LTC encoder/decoder, all rates, varispeed, reverse, level, dropout, RT alloc 0)
+Next action: cp2 wire LTC into the audio service (ltcSet {mode reader|leader, channel, rate, userBits, level} / ltcPull returning decoded frames with host ns), protocol + loopback test.
+Plan: cp2 service wiring; cp3 pure TS chase engine src/shared/music/timecodeChase.ts (LTC+MTC source, lock, freewheel frames, relock jump threshold, varispeed resolve vs jump, project start offset, per-source offset) + tests; cp4 main pump -> transport follow (music + video) and leader (LTC + MTC out); cp5 Sync settings UI + Ctrl K + help machine-link page + drift note/1 h loopback measurement.
 Failing: none
-Files in progress (uncommitted): none (unrelated dirty planning/ shots and scratch files were already dirty on entry and are not committed)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: ready
-Model: sonnet
-Agents: claude
-Id: ST6a-midi-sync-engine-and-ui-wiring
+Model: opus
+Agents: claude-opus
+Id: ST6b-ltc-timecode-chase-and-machine-link
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: ST6-midi-clock-mtc (core done, commit in CODEX-LOG)
-Owns: src/shared/music/midiSync.ts, native/audio-service (sync input/output), src/main (MIDI port routing), src/renderer (Sync settings), test/midiSync*.test.ts, docs/help/music, planning/reports
+Size: large
+Depends: 3587b (MIDI clock + MTC), 3514j design (video output plan)
+Owns: native/audio-service (LTC encode/decode, chase), src (sync settings UI, transport follow), tests, docs, planning/reports
 Must-not-touch: project format beyond additive sync settings
 
 # Goal
-Connect the pure ST6 core (src/shared/music/midiSync.ts: MidiClockLeader/Follower, MtcDecoder/Follower) to the 1.6.7 MIDI device layer and the transport.
-1. Route realtime bytes (F8/FA/FB/FC/F2/F1, full-frame SysEx) from the MIDI input path with host-clock timestamps (src/shared/midiClock.ts) into the followers; no allocation/lock/IPC wait on the audio thread (done when: native/RT test shows zero allocations in the sync callback).
-2. Leader mode: emit clock + start/stop/continue/SPP and MTC from the transport on a chosen MIDI output.
-3. Follower mode: transport follows tempo/position; Sync settings (Off default, Leader/Follower, port, MTC rate, offset); Ctrl K entries via the command registry.
-4. Update docs/help/music/controllers.md ("not yet in the app" section becomes real), real harness screenshot, DAW-FEATURE-MATRIX row, help/COVERAGE.
-5. Tests: loopback/virtual-port end-to-end, drift over a simulated hour, existing midiSync.test.ts stays green.
-
-# Manager decisions
-- Core is a TempoSyncBackend (follower) so the Link/other backends share one interface.
-- Sync stays off by default; 29.97 is drop-frame only (23.976 deferred to ST6b with LTC).
+Owner 2026-11-09 14:46: "add it" â€” timecode sync with other machines, the way studios link separate video and audio computers.
+1. LTC (SMPTE linear timecode as audio): generate on any output channel; read from any input channel; 23.976/24/25/29.97 DF+NDF/30; user bits; sample-accurate generation; robust decode (level, speed Â±10 %, reverse, dropouts).
+2. Chase / follow mode: Mirage transport (music AND video timeline/player) follows incoming LTC or MTC (from 3587b): lock time, freewheel on dropout (configurable frames), re-lock jump threshold, varispeed resolve vs jump, project start offset (e.g. 01:00:00:00), per-source offset in frames/ms.
+3. Leader mode: Mirage sends LTC + MTC so another machine (video playback machine, other DAW, lighting desk) follows it.
+4. Machine link scenario docs: two-computer setup (picture on machine B following machine A), latency/offset calibration, cabling, what was tested on this PC (loopback cable / virtual MIDI) vs not tested with real hardware.
+5. Clock reference note: timecode gives position, not sample clock â€” document word clock/genlock requirement for long-term drift; measure drift over 1 h with loopback.
+6. Tests: deterministic LTC encodeâ†’decode fixtures at every rate, jitter/dropout/varispeed fixtures, chase lock-time and drift tests, RT-safety (no alloc/lock on the audio thread).
+Split into checkpoints/follow-up files if beyond a safe 1â€“3 h checkpoint.
