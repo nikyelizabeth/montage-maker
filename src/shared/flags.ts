@@ -86,6 +86,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.13 work-ahead: build a tempo map from bar markers (and analysis beats) so free-time audio stays in place while the grid and MIDI conform. Off until enabled here.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.stripSilence',
+    name: 'Strip silence',
+    description:
+      '1.6.13 work-ahead: split selected audio clips at quiet gaps using waveform peaks (or analysis RMS). Arrangement clip menu and Ctrl K open the dialog; one undo step. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 

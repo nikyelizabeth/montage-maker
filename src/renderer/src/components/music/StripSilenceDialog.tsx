@@ -44,7 +44,7 @@ function defaultNewId(): string {
 /**
  * Labs Strip silence dialog: threshold / min length / pad / fade with a live
  * preview of kept regions. Shared ui/ only. Returns null when Labs is off.
- * Arrangement mount and Labs Settings row are a follow-up wire task.
+ * Arrangement opens this from the clip context menu and Ctrl K (`labs.stripSilence`).
  */
 export function StripSilenceDialog({
   inputs,

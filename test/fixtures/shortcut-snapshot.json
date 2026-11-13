@@ -909,6 +909,13 @@
       "Edit > Music clip"
     ]
   },
+  "labs.stripSilence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.showKeyboard": {
     "shortcut": null,
     "also": [],

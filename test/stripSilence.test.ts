@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { LABS_FLAGS } from '../src/shared/flags'
+import { commandById } from '../src/shared/commands'
 import { applyMusicCommand, emptyMusicSection } from '../src/shared/music/model'
 import {
   DEFAULT_STRIP_SETTINGS,
@@ -35,6 +37,16 @@ function peaksFromLevels(levels: number[]): Int16Array {
 
 test('STRIP_SILENCE_LABS_ID is stable', () => {
   assert.equal(STRIP_SILENCE_LABS_ID, 'labs.stripSilence')
+})
+
+test('labs.stripSilence is listed and defaults off', () => {
+  const flag = LABS_FLAGS.find((f) => f.id === STRIP_SILENCE_LABS_ID)
+  assert.ok(flag)
+  assert.equal(flag!.defaultEnabled, false)
+  assert.equal(flag!.risk, 'low')
+  const cmd = commandById(STRIP_SILENCE_LABS_ID)
+  assert.ok(cmd)
+  assert.equal(cmd!.label, 'Strip silence…')
 })
 
 test('thresholdDbToLinear matches −40 dBFS', () => {

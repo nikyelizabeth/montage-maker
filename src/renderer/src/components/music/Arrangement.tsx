@@ -13,7 +13,7 @@ import { useInstalledPlugins } from '../../store/plugins'
 import { ContextMenu } from '../ContextMenu'
 import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../../store/musicAddTrack'
 import type { MenuItem } from '../Menu'
-import type { MusicClip, MusicSection } from '../../../../shared/music/model'
+import type { MusicClip, MusicCommand, MusicSection } from '../../../../shared/music/model'
 import { noteRects, trackIconGlyph } from '../../../../shared/musicUi'
 import { TempoMap } from '../../../../shared/music/timebase'
 import { snapSample, type SnapGrid } from '../../../../shared/music/snap'
@@ -22,12 +22,16 @@ import {
   type ClipGeom, type DragMode
 } from '../../../../shared/music/arrangementView'
 import { stripArm } from '../../../../shared/music/recording'
+import type { ClipPeaksInput } from '../../../../shared/music/stripSilence'
 import { useRecStrips } from '../../store/recStrips'
 import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
 import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEnvelopeCommand, musicCommand } from '../../store/musicEdits'
+import { registerCommands } from '../../store/commands'
+import { loadStripSilenceInputs } from '../../store/stripSilencePeaks'
 import { BEAT_MAP_PLACE_EVENT, BEAT_MAPPING_LABS_ID } from './BeatMapPanel'
 import { labsFlagEnabled } from '../LabsSettingsSection'
+import { STRIP_SILENCE_LABS_ID, StripSilenceDialog } from './StripSilenceDialog'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
@@ -238,12 +242,24 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const [note, setNote] = useState('')
   /** Right-click Add track ▸ (owner FIX-add-track-via-right-click); insert below afterTrackId when set. */
   const [addTrackMenu, setAddTrackMenu] = useState<{ x: number; y: number; afterTrackId?: string | null } | null>(null)
+  /** Labs strip-silence clip context menu (window coords). */
+  const [clipMenu, setClipMenu] = useState<{ x: number; y: number; clipId: string } | null>(null)
+  /** Open strip-silence dialog inputs (null = closed). */
+  const [stripInputs, setStripInputs] = useState<readonly ClipPeaksInput[] | null>(null)
   const [overviewOn, setOverviewOn] = useState(readArrangementOverviewPref)
   const openAddTrackContext = (e: ReactMouseEvent, afterTrackId?: string | null): void => {
     if (inView) return
     e.preventDefault()
     e.stopPropagation()
     setAddTrackMenu({ x: e.clientX, y: e.clientY, afterTrackId })
+  }
+  const openStripSilence = (clipIds?: readonly string[]): void => {
+    if (!labsFlagEnabled(STRIP_SILENCE_LABS_ID)) {
+      setStripInputs(null)
+      return
+    }
+    const ids = clipIds?.length ? clipIds : selected
+    void loadStripSilenceInputs(section, ids).then((inputs) => setStripInputs(inputs))
   }
   const addTrackMenuItems = useMemo((): MenuItem[] => {
     if (!addTrackMenu) return []
@@ -262,6 +278,46 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       }
     ]
   }, [addTrackMenu, section])
+  const clipMenuItems = useMemo((): MenuItem[] => {
+    if (!clipMenu || !labsFlagEnabled(STRIP_SILENCE_LABS_ID)) return []
+    return [
+      {
+        label: 'Strip silence…',
+        title: 'Split this clip (and other selected audio clips) at silent regions',
+        onSelect: () => {
+          const ids = selected.includes(clipMenu.clipId) ? selected : [clipMenu.clipId]
+          if (!selected.includes(clipMenu.clipId)) setSelected([clipMenu.clipId])
+          openStripSilence(ids)
+        }
+      }
+    ]
+  }, [clipMenu, selected, section]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (inView) return
+    return registerCommands({
+      [STRIP_SILENCE_LABS_ID]: {
+        run: () => openStripSilence()
+      }
+    })
+  })
+  useEffect(() => {
+    const w = window as unknown as { __mmStripSilence?: unknown }
+    w.__mmStripSilence = {
+      open: () => openStripSilence(),
+      openWithInputs: (inputs: readonly ClipPeaksInput[]) => {
+        if (!labsFlagEnabled(STRIP_SILENCE_LABS_ID)) {
+          setStripInputs(null)
+          return
+        }
+        setStripInputs(inputs)
+      },
+      close: () => setStripInputs(null),
+      labsOn: () => labsFlagEnabled(STRIP_SILENCE_LABS_ID)
+    }
+    return () => {
+      delete w.__mmStripSilence
+    }
+  })
   const loop = useMusicLoop()
   const scroller = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
@@ -778,6 +834,13 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                         title={src?.name ?? 'Missing audio'}
                         onPointerDown={(e) => onClipDown(e, c, ti)}
                         onDoubleClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'audio' }))}
+                        onContextMenu={(e) => {
+                          if (inView || !labsFlagEnabled(STRIP_SILENCE_LABS_ID)) return
+                          e.preventDefault()
+                          e.stopPropagation()
+                          setAddTrackMenu(null)
+                          setClipMenu({ x: e.clientX, y: e.clientY, clipId: c.id })
+                        }}
                         onPointerMove={onClipMove}
                         onPointerUp={onClipUp}
                         onPointerCancel={() => {
@@ -878,6 +941,24 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           y={addTrackMenu.y}
           onClose={() => setAddTrackMenu(null)}
           items={addTrackMenuItems}
+        />
+      )}
+      {clipMenu && clipMenuItems.length > 0 && (
+        <ContextMenu
+          x={clipMenu.x}
+          y={clipMenu.y}
+          onClose={() => setClipMenu(null)}
+          items={clipMenuItems}
+        />
+      )}
+      {stripInputs !== null && (
+        <StripSilenceDialog
+          inputs={stripInputs}
+          onClose={() => setStripInputs(null)}
+          onApply={(cmd: MusicCommand) => {
+            const err = musicCommand(cmd)
+            if (err) setNote(err)
+          }}
         />
       )}
     </div>

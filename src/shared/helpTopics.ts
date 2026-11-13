@@ -214,7 +214,34 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'music-mixer',
     title: 'Music, mixer and EQ',
     summary: 'The music list, levels, mute and solo, EQ, loudness, the limiter and audio quality.',
-    keywords: ['music', 'audio', 'sound', 'song', 'mixer', 'volume', 'level', 'mute', 'solo', 'eq', 'equaliser', 'equalizer', 'bass', 'treble', 'loudness', 'normalize', 'lufs', 'limiter', 'narration', 'bitrate', 'aac'],
+    keywords: [
+      'music',
+      'audio',
+      'sound',
+      'song',
+      'mixer',
+      'volume',
+      'level',
+      'mute',
+      'solo',
+      'eq',
+      'equaliser',
+      'equalizer',
+      'bass',
+      'treble',
+      'loudness',
+      'normalize',
+      'lufs',
+      'limiter',
+      'narration',
+      'bitrate',
+      'aac',
+      'strip silence',
+      'silence',
+      'labs',
+      'threshold',
+      'arrangement'
+    ],
     view: 'montage',
     sections: [
       {
@@ -239,6 +266,14 @@ export const HELP_TOPICS: HelpTopic[] = [
           'The basic view has Bass, Mid and Treble. "All bands" edits up to 8 bands with Output gain.',
           'Presets: Flat, Voice clarity, Bass boost and Music. Bypass lets you hear it without the EQ while keeping the settings.',
           'Clip EQ is in Clips; a music piece\'s EQ is in its fields.'
+        ]
+      },
+      {
+        heading: 'Strip silence (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Strip silence (off by default). Right-click an audio clip in the Arrangement, or search Strip silence… in Ctrl K.',
+          'The dialog splits selected clips at quiet gaps using waveform peaks (or analysis RMS). Apply is one undo step; source files are not rewritten. Entirely silent clips are removed in the same step.',
+          'Full detail: docs/help/music/strip-silence.md.'
         ]
       },
       {
