@@ -56,7 +56,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 23; // 23: built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 24; // 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -312,7 +312,7 @@ bool parseChain (const juce::var& v, std::vector<mmrt::InsertSpec>& out, juce::S
 bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
 {
     auto* g = v.getDynamicObject();
-    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain,masterInserts")) { error = "bad graph"; return false; }
+    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain,masterInserts,tempo")) { error = "bad graph"; return false; }
     out.chains = true;
     if (g->hasProperty ("masterInserts") && ! parseChain (g->getProperty ("masterInserts"), out.masterInserts, error)) return false;
     if (g->hasProperty ("clickGain")) // MU-7b metronome: gain 0..1 and clicks as [[timelineSample, level 0|1|2], ...] sorted by sample
@@ -333,6 +333,23 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
                 || s != std::floor (s) || lv != std::floor (lv)) { error = "bad click"; return false; }
             mmrt::ClickEvt e; e.sample = (int64_t) s; e.level = (uint8_t) lv;
             out.clicks.push_back (e);
+        }
+    }
+    // Tempo map for tempo-synced inserts: [[timelineSample, bpm], ...], samples strictly increasing and whole, 20..999 BPM,
+    // at most kMaxTempoSegs (Controller::setGraph checks the same; src/shared/audioGraph.ts validateTempo). Absent = no map.
+    if (g->hasProperty ("tempo"))
+    {
+        const auto tm = g->getProperty ("tempo");
+        if (! tm.isArray() || tm.size() < 1 || (size_t) tm.size() > mmdsp::kMaxTempoSegs) { error = "bad or too many tempo segments"; return false; }
+        out.tempo.reserve ((size_t) tm.size());
+        for (int i = 0; i < tm.size(); ++i)
+        {
+            double s = 0.0, bpm = 0.0;
+            if (! tm[i].isArray() || tm[i].size() != 2 || ! numIn (tm[i][0], -(double) mmrt::kMaxCountIn, 9.0e15, s) || s != std::floor (s)
+                || ! numIn (tm[i][1], mmdsp::kMinBpm, mmdsp::kMaxBpm, bpm) || (i > 0 && (int64_t) s <= out.tempo.back().sample))
+            { error = "bad tempo segment"; return false; }
+            mmdsp::TempoSeg seg; seg.sample = (int64_t) s; seg.bpm = bpm;
+            out.tempo.push_back (seg);
         }
     }
     if (g->hasProperty ("panLaw")) // MX-4: dB value, exactly one of 0 / -3 / -4.5 / -6 (absent = -3, the pre-MX-4 law)

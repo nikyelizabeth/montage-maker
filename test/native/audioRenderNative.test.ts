@@ -18,6 +18,7 @@ import type { GraphClip, GraphDescription } from '../../src/shared/audioGraph'
 import { DITHER_SEED, type RenderBitDepth, type RenderDither } from '../../src/shared/audioRender'
 import { encodeClipChunk } from '../../src/shared/audioStream'
 import { TempoMap } from '../../src/shared/music/timebase'
+import { graphTempoMap } from '../../src/shared/music/graphTempo'
 import { sectionToGraph } from '../../src/shared/audioPlayback'
 import { applyMusicCommand, emptyMusicSection, readMusic, type MusicCommand, type MusicSource } from '../../src/shared/music/model'
 
@@ -380,6 +381,63 @@ test('3589c: parametric EQ (kind 9, 29 params) plays live and exports bit-identi
     g2.tracks[0]!.inserts![0] = moved
     const viaGraph = await render(h, 'peq-knob2.wav', { graph: g2, length: N, bits: 32 })
     assert.equal(String(h.jobs.result(viaInsert.id)!.floatHash), String(h.jobs.result(viaGraph.id)!.floatHash), 'setInsert (kind 9) reaches the offline render')
+  }))
+
+/** Live (null device, 256-frame blocks, captured) and offline render of the same graph: float hashes and peaks. */
+async function liveAndExport(h: Harness, name: string, g: GraphDescription, n: number) {
+  await req(h.svc, { type: 'openNullDevice', sampleRate: SR, bufferFrames: 256, manual: true })
+  await req(h.svc, { type: 'setGraph', graph: g })
+  await req(h.svc, { type: 'transport', action: 'locate', position: 0 })
+  await req(h.svc, { type: 'transport', action: 'play' })
+  await req(h.svc, { type: 'captureStart', frames: n })
+  await req(h.svc, { type: 'advanceNull', frames: n })
+  const cap = await req(h.svc, { type: 'captureRead' })
+  assert.equal(cap['frames'], n)
+  await req(h.svc, { type: 'closeDevice' })
+  const r = await render(h, name, { graph: g, length: n, bits: 32 })
+  const res = h.jobs.result(r.id)!
+  assert.equal(String(res.floatHash), String(cap['floatHash']), `${name}: offline render identical to the real-time path`)
+  assert.equal(res.peak, cap['peak'])
+  return { wav: parseWav(r.wav), hash: String(res.floatHash) }
+}
+
+test('tempo map (protocol 24): a synced 1/8 delay follows the project tempo live and in export (250 ms at 120 BPM, 333.33 ms at 90 BPM); synced chorus and flanger live == export', { skip, timeout: 90000 }, () =>
+  withHarness(async (h) => {
+    // the project path: 120 BPM, 90 BPM from beat 3 (tick 960 = 1 s), converted like the metronome clicks
+    const tempo = graphTempoMap({ tempoMap: [{ tick: 0, bpm: 120 }, { tick: 960, bpm: 90 }], timeSigMap: [{ bar: 1, num: 4, den: 4 }], sampleRate: SR })!
+    assert.deepEqual(tempo, [[0, 120], [48000, 90]])
+    // wet only, no feedback, damping fully open, manual time 100 ms (used only without a map), synced, note 9 = 1/8
+    const delay = { kind: 7, bypass: false, mix: 1, params: [100, 0, 20000, 0, 1, 9, 0] }
+    const N = 96000
+    const g: GraphDescription = { master: 1, tempo, tracks: [{ id: 'c', clips: [click(12000), click(72000)], inserts: [delay] }] }
+    const { wav } = await liveAndExport(h, 'sync-delay.wav', g, N)
+    const peakIn = (from: number, to: number): number => {
+      let at = from
+      for (let i = from; i < to; i++) if (Math.abs(sampleAt(wav, i, 0)) > Math.abs(sampleAt(wav, at, 0))) at = i
+      return at
+    }
+    const e1 = peakIn(12001, 48000), e2 = peakIn(72001, N)
+    assert.ok(Math.abs(e1 - 12000 - 12000) <= 1, `echo at 120 BPM: ${((e1 - 12000) / SR * 1000).toFixed(3)} ms, wanted 250.000`)
+    assert.ok(Math.abs(e2 - 72000 - 16000) <= 1, `echo at 90 BPM: ${((e2 - 72000) / SR * 1000).toFixed(3)} ms, wanted 333.333`)
+    // the same graph without the map uses the manual 100 ms (never a guessed tempo)
+    const { tempo: _t, ...noMap } = g
+    const manual = await render(h, 'manual-delay.wav', { graph: noMap, length: 20000, bits: 32 })
+    const mw = parseWav(manual.wav)
+    let at = 12001
+    for (let i = 12001; i < 20000; i++) if (Math.abs(sampleAt(mw, i, 0)) > Math.abs(sampleAt(mw, at, 0))) at = i
+    assert.ok(Math.abs(at - 12000 - 4800) <= 1, `no map: manual time (echo after ${at - 12000} samples)`)
+
+    await stream(h.svc, 1, fixture(30000))
+    const src = { id: 'a', gain: 0.9, clips: [audio(1, 200, 29000, { fadeIn: 1000, fadeOut: 3000 })] }
+    const chorus = { kind: 12, bypass: false, mix: 0.5, params: [0.8, 3, 15, 3, 1, 1, 6] } // synced, 1/4 per LFO cycle
+    const flanger = { kind: 13, bypass: false, mix: 0.5, params: [0.25, 2, 1, 0.6, 0.5, 1, 3] } // synced, 1/2 per LFO cycle
+    const M = 32000
+    const tm: GraphDescription['tempo'] = [[0, 120], [16000, 90]]
+    const ch = await liveAndExport(h, 'sync-chorus.wav', { master: 0.8, tempo: tm, tracks: [{ ...src, inserts: [chorus] }] }, M)
+    const fl = await liveAndExport(h, 'sync-flanger.wav', { master: 0.8, tempo: tm, tracks: [{ ...src, inserts: [flanger] }] }, M)
+    const chManual = await render(h, 'manual-chorus.wav', { graph: { master: 0.8, tracks: [{ ...src, inserts: [chorus] }] }, length: M, bits: 32 })
+    assert.notEqual(String(h.jobs.result(chManual.id)!.floatHash), ch.hash, 'the tempo map changes the synced chorus')
+    assert.notEqual(ch.hash, fl.hash)
   }))
 
 test('DAW-D16b: the product real-time bounce (bounceArm/bounceRead, mid-timeline range) writes the same file as the offline render; a locate inside the range breaks it and leaves nothing', { skip, timeout: 60000 }, () =>

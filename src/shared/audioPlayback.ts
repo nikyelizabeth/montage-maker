@@ -3,7 +3,8 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type MusicClipInput } from './audioGraph'
+import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import { graphTempoMap } from './music/graphTempo'
 import { insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
@@ -76,6 +77,12 @@ export function validateMetronomeGraph(raw: unknown): { clicks: GraphClick[]; cl
   return { clicks: g.value.clicks, ...(g.value.clickGain !== undefined ? { clickGain: g.value.clickGain } : {}) }
 }
 
+/** The project tempo map for tempo-synced inserts (buildGraphDescription writes it only when a chain has one). */
+const withTempo = (section: MusicSection): { tempo?: GraphTempoSeg[] } => {
+  const tempo = graphTempoMap(section)
+  return tempo ? { tempo } : {}
+}
+
 /**
  * Graph for the section's audio tracks. `handleOf` gives the service handle of a media key; clips whose media has no handle
  * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
@@ -102,6 +109,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     ...(section.master.inserts && section.master.inserts.length > 0 ? { masterInserts: graphChain(section.master.inserts) } : {}),
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
+    ...withTempo(section),
     tracks: ordered.map((t) => {
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)

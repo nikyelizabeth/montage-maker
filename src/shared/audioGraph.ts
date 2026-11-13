@@ -92,7 +92,20 @@ export const DEFAULT_PAN_LAW_DB = -3
 /** MU-7b metronome clicks: [timeline sample, level] with level 0 accent, 1 beat, 2 subdivision; sorted by sample (planClicks output). */
 export type GraphClick = [number, number]
 export const MAX_GRAPH_CLICKS = 100_000
-export interface GraphDescription { master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[]; masterInserts?: GraphInsert[] }
+/**
+ * Tempo map for tempo-synced inserts (delay, chorus, flanger): [timeline sample, BPM]; the BPM holds from that sample on
+ * (the first segment also covers earlier samples). Samples whole and strictly increasing, BPM 20..999, 1..4096 segments
+ * (native mmdsp::kMinBpm/kMaxBpm/kMaxTempoSegs). Absent = no map: synced inserts use their manual time / rate.
+ */
+export type GraphTempoSeg = [number, number]
+export const MIN_GRAPH_BPM = 20
+export const MAX_GRAPH_BPM = 999
+export const MAX_GRAPH_TEMPO_SEGS = 4096
+/** Index of the tempo `sync` parameter (0 off, 1 on) per insert kind that can follow the tempo: delay 7, chorus 12, flanger 13. */
+export const TEMPO_SYNC_PARAM: Readonly<Record<number, number>> = { 7: 4, 12: 5, 13: 5 }
+/** True when a chain position follows the tempo map (a synced delay / chorus / flanger, bypassed or not). */
+export const insertUsesTempo = (x: GraphInsert): boolean => TEMPO_SYNC_PARAM[x.kind] !== undefined && x.params[TEMPO_SYNC_PARAM[x.kind]] === 1
+export interface GraphDescription { master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[]; masterInserts?: GraphInsert[]; tempo?: GraphTempoSeg[] }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -113,6 +126,17 @@ function validateClicks(cl: unknown): string | null {
   for (const c of cl) {
     if (!Array.isArray(c) || c.length !== 2 || !isInt(c[0], -MAX_COUNT_IN_SAMPLES, Number.MAX_SAFE_INTEGER) || !isInt(c[1], 0, 2) || c[0] < prev) return 'bad click'
     prev = c[0]
+  }
+  return null
+}
+
+/** Tempo map (same rules as native parseGraph / Controller::setGraph). Returns an error string or null. */
+function validateTempo(tm: unknown): string | null {
+  if (!Array.isArray(tm) || tm.length < 1 || tm.length > MAX_GRAPH_TEMPO_SEGS) return 'bad or too many tempo segments'
+  let prev = -Infinity
+  for (const s of tm) {
+    if (!Array.isArray(s) || s.length !== 2 || !isInt(s[0], -MAX_COUNT_IN_SAMPLES, Number.MAX_SAFE_INTEGER) || !inRange(s[1], MIN_GRAPH_BPM, MAX_GRAPH_BPM) || s[0] <= prev) return 'bad tempo segment'
+    prev = s[0]
   }
   return null
 }
@@ -215,7 +239,11 @@ function validateTrack(t: unknown, seen: Set<string>, total: { n: number }, heav
 
 /** Validates a graph description (untrusted input). Returns it unchanged on success. */
 export function validateGraphDescription(v: unknown): Checked<GraphDescription> {
-  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain', 'masterInserts'])) return bad('bad graph')
+  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain', 'masterInserts', 'tempo'])) return bad('bad graph')
+  if (v['tempo'] !== undefined) {
+    const te = validateTempo(v['tempo'])
+    if (te) return bad(te)
+  }
   const heavy = { n: 0 }
   if (v['masterInserts'] !== undefined) {
     const me = validateChain(v['masterInserts'], heavy)
@@ -251,7 +279,12 @@ export interface MusicTrackInput {
   inserts?: GraphInsert[]
 }
 /** What the music section of a project provides (DAW-B5 maps its model to this). Sample positions are at `sampleRate`. */
-export interface MusicSectionInput { sampleRate: number; masterGain?: number; panLawDb?: number; clicks?: GraphClick[]; clickGain?: number; tracks: MusicTrackInput[]; masterInserts?: GraphInsert[] }
+export interface MusicSectionInput {
+  sampleRate: number; masterGain?: number; panLawDb?: number; clicks?: GraphClick[]; clickGain?: number; tracks: MusicTrackInput[]; masterInserts?: GraphInsert[]
+  /** The project tempo map in timeline samples (music/graphTempo.ts). Written only when a chain has a synced insert, so every
+   *  other graph stays byte-equal and keeps working with a protocol 23 service. */
+  tempo?: GraphTempoSeg[]
+}
 
 const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice() }))
 
@@ -303,7 +336,9 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
   const law = section.panLawDb !== undefined && section.panLawDb !== DEFAULT_PAN_LAW_DB ? { panLaw: section.panLawDb } : {}
   const click = section.clicks && section.clicks.length > 0 ? { clicks: section.clicks, ...(section.clickGain !== undefined ? { clickGain: r6(section.clickGain) } : {}) } : {}
   const masterChain = section.masterInserts && section.masterInserts.length > 0 ? { masterInserts: copyChain(section.masterInserts) } : {}
-  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, ...masterChain, tracks })
+  const synced = [section.masterInserts ?? [], ...tracks.map((t) => t.inserts ?? [])].some((c) => c.some(insertUsesTempo))
+  const tempo = synced && section.tempo && section.tempo.length > 0 ? { tempo: section.tempo.map((s): GraphTempoSeg => [s[0], s[1]]) } : {}
+  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, ...masterChain, ...tempo, tracks })
 }
 
 /** One chain position to send with `setInsert` (`track` = graph track id or "@master"; `insert` null = empty position). */
@@ -356,6 +391,7 @@ export function serializeGraph(g: GraphDescription): string {
     master: g.master, ...(g.panLaw !== undefined ? { panLaw: g.panLaw } : {}),
     ...(g.clicks !== undefined && g.clicks.length > 0 ? { clicks: g.clicks, ...(g.clickGain !== undefined ? { clickGain: g.clickGain } : {}) } : {}),
     ...(g.masterInserts !== undefined && g.masterInserts.length > 0 ? { masterInserts: g.masterInserts.map(ins) } : {}),
+    ...(g.tempo !== undefined && g.tempo.length > 0 ? { tempo: g.tempo } : {}),
     tracks: g.tracks.map(track)
   })
 }

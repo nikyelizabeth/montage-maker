@@ -49,8 +49,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * monitorStatus (shared/monitorProtocol.ts). Monitoring never enters the track graph.
  * Version23 (3589c, G4 format note) adds built-in insert kind 9 (parametricEq) and up to 32 insert params, in `setInsert`
  * and in graph chains. Field-level: only a request that uses them needs 23, so an older service never gets one it would refuse.
+ * Version24 adds the graph `tempo` map (GraphTempoSeg: timeline samples + BPM, read by tempo-synced inserts) and the chorus /
+ * flanger insert kinds 12 / 13. Field-level like 23.
  */
-export const PROTOCOL_VERSION = 23
+export const PROTOCOL_VERSION = 24
+/** First protocol version with a graph `tempo` map and insert kinds 12 / 13 (chorus, flanger). */
+export const TEMPO_MAP_PROTOCOL = 24
+const V23_MAX_INSERT_KIND = 9
 /** 3589c: first protocol version with insert kinds > 8 or more than 16 insert params. */
 export const BUILTIN_FX_V2_PROTOCOL = 23
 /** DAW-G2: first protocol version with multi-output instruments. */
@@ -405,6 +410,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
@@ -418,15 +424,23 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
-/** 3589c: a `setInsert`, or a `setGraph` chain, with an insert kind or parameter count a protocol 22 service refuses. */
-function usesBuiltinFxV2(type: string, msg: Record<string, unknown>): boolean {
-  const grown = (x: unknown): boolean => isPlain(x) && ((typeof x['kind'] === 'number' && x['kind'] > V1_MAX_INSERT_KIND) || (Array.isArray(x['params']) && x['params'].length > V1_MAX_INSERT_PARAMS))
-  if (type === 'setInsert') return grown(msg)
+/** True when a `setInsert`, or a chain of a `setGraph`, has an entry matching `test`. */
+function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<string, unknown>) => boolean): boolean {
+  if (type === 'setInsert') return test(msg)
   if (type !== 'setGraph' || !isPlain(msg['graph'])) return false
   const g = msg['graph']
   const chains: unknown[] = [g['masterInserts']]
   if (Array.isArray(g['tracks'])) for (const t of g['tracks']) if (isPlain(t)) chains.push(t['inserts'])
-  return chains.some((c) => Array.isArray(c) && c.some(grown))
+  return chains.some((c) => Array.isArray(c) && c.some((x) => isPlain(x) && test(x)))
+}
+/** 3589c: a `setInsert`, or a `setGraph` chain, with an insert kind or parameter count a protocol 22 service refuses. */
+function usesBuiltinFxV2(type: string, msg: Record<string, unknown>): boolean {
+  return anyInsert(type, msg, (x) => (typeof x['kind'] === 'number' && x['kind'] > V1_MAX_INSERT_KIND) || (Array.isArray(x['params']) && x['params'].length > V1_MAX_INSERT_PARAMS))
+}
+/** A `setGraph` with a `tempo` map, or a chorus / flanger insert (kinds above 9) anywhere: a protocol 23 service refuses both. */
+function usesTempoMapFields(type: string, msg: Record<string, unknown>): boolean {
+  if (type === 'setGraph' && isPlain(msg['graph']) && msg['graph']['tempo'] !== undefined) return true
+  return anyInsert(type, msg, (x) => typeof x['kind'] === 'number' && x['kind'] > V23_MAX_INSERT_KIND)
 }
 /** DAW-E3b: the request addresses an instrument slot (slot -1) or carries a `plugin: true` instrument track (protocol 14). */
 function usesInstrumentPlugin(type: string, msg: Record<string, unknown>): boolean {

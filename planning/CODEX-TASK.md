@@ -1,44 +1,35 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: 94eb51d8 (this task's commit follows: "1.6.11 audio: NATIVE-builtin-fx-delay-reverb-chorus ...")
-Done: 1 (engine + delay sync; project tempo-map wiring -> 3499ueb), 2, 3, 4, 5
-Next action: none in this task; follow-up planning/queue/3499ueb-NATIVE-builtin-fx-tempo-map-wiring.md.
-Failing: none (full npm test 4479/0, test:native 113/0, build ok)
-Files in progress (uncommitted): none of mine (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md and other planning files were dirty on entry, not committed)
+Last commit: (this commit) NATIVE-builtin-fx-tempo-map-wiring
+Done: 1, 2, 3, 4
+Next action: none (task done; report planning/reports/NATIVE-builtin-fx-tempo-map-wiring.md).
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: NATIVE-builtin-fx-delay-reverb-chorus
+Id: NATIVE-builtin-fx-tempo-map-wiring
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: NATIVE-builtin-fx-live-and-export-wiring, ARCH-builtin-fx-format-v2-g4 (and `Approved: yes` in planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md)
-Owns: native/audio-service/src/Dsp.h (delay, reverb sections + new modulation type), native/audio-service/src/RtEngine.h (tempo read for sync only), native/audio-service/CMakeLists.txt (test target only), src/shared/audioInserts.ts (appended params, new type, presets), assets/music/presets/inserts/, test/, docs/THIRD-PARTY-AUDIO.md
-Must-not-touch: native/third_party, convolution reverb (3591), renderer UI (3589h)
-Tests: typecheck; insert tests; `npm run test:native` via planning/hw.ps1 test-native (mm_dsp_test, mm_rt_test); full npm test + build before the last commit
+Size: small
+Depends: NATIVE-builtin-fx-delay-reverb-chorus
+Owns: native/audio-service/src/Main.cpp (parseGraph `tempo` field, kProtocolVersion), src/shared/audioGraph.ts, src/shared/audioProtocol.ts, src/shared/music/ (graph builder: project tempo map -> graph tempo), test/
+Must-not-touch: native/audio-service/src/Dsp.h processors (done), renderer UI (3589h/3589i), native/third_party
+Tests: typecheck; test/audioInserts*.test.ts, test/builtinFxWiring.test.ts, test/audioProtocolV2.test.ts; `npm run test:native` (audioRenderNative); full npm test + build before the last commit
 
 ## Goal
-Time-based and modulation effects a musician expects: tempo-synced delay, a better algorithmic reverb, and chorus/flanger.
+Make the tempo-synced delay and the chorus/flanger rate sync follow the PROJECT tempo map live and in export. The engine side landed in NATIVE-builtin-fx-delay-reverb-chorus: `mmrt::GraphSpec::tempo` / `Graph::tempo` (vector of `mmdsp::TempoSeg { int64 sample; double bpm }`, strictly increasing, 20..999 BPM, <= 4096, validated by `Controller::setGraph`), read by `Fx::delay` / `Fx::modulation` per frame at pos0 - lag. Today nothing fills it, so synced inserts fall back to their manual time/rate.
 
 ## Checkpoints
-1. Delay tempo sync: params appended: sync off/on, note value (1/1 â€¦ 1/32, dotted, triplet), left/right offset. Synced time follows the engine's tempo map at the playhead (the same tempo source as the metronome/MIDI clock; no IPC on the audio thread), changes smoothly at tempo changes (no clicks: crossfade or interpolated read). Done when: fixtures show 1/8 at 120 BPM = 250.0 ms (Â±1 sample) and after a tempo change to 90 BPM = 333.33 ms, live and offline identical.
-2. Algorithmic reverb: params appended to the existing `reverb` (defaults reproduce today's sound bit-identically): pre-delay 0â€“200 ms, decay time 0.2â€“20 s (RT60 target), low cut, high cut (on the wet), early/late balance. Own code (e.g. Schroeder/Moorer or FDN with a Householder matrix; cite public papers only). `heavy` buffers allocated outside the callback as today. Done when: (a) defaults bit-identical to the current reverb golden, (b) RT60 measured on an impulse within Â±15% of the decay setting at 1 s and 4 s, (c) no denormal CPU spike on a 30 s silence tail (CPU stays flat).
-3. Chorus/flanger: new type `modulation` with mode chorus / flanger, rate (Hz or tempo-synced), depth, delay, feedback (flanger, Â±0.95), voices (chorus 1â€“4), stereo spread, mix. Fractional delay with interpolation; LFO phase reset deterministic at render start so offline == RT. Done when: fixtures show offline == RT bit-identical and flanger notch spacing matches the set delay.
-4. Presets: Slap 1/16, Quarter echo, Ping-pong 1/8 dotted, Small room, Plate-ish, Large hall, Vocal chorus, Jet flanger. CPU per instance at 64/128/512 frames in the report (budget: reverb <= 4%, delay/modulation <= 1% of one core at 48 kHz/128).
-5. THIRD-PARTY-AUDIO rows (own code; name any paper used). Report planning/reports/NATIVE-builtin-fx-delay-reverb-chorus.md, Status: done.
+1. Protocol 24: graph JSON field `tempo: [[timelineSample, bpm], ...]` parsed in Main.cpp parseGraph (same rules as setGraph) and validated in `validateGraphDescription`; insert kinds 12/13 (chorus, flanger) and a graph with `tempo` need protocol 24 (field-level in `requiredVersion`, like BUILTIN_FX_V2_PROTOCOL). Update the PROTOCOL_VERSION asserts in test/asioDevices, audioProtocolV2, automationWire. Done when: an old-version service never gets kind 12/13 or `tempo`; validator tests refuse unsorted / out-of-range / oversize maps.
+2. Graph builder: the music section's tempo map (the same source as the metronome clicks) is converted to `tempo` segments in timeline samples (exact sample positions of each tempo change, same conversion as the clicks). Done when: a unit test shows a 120 -> 90 BPM project produces [[0,120],[S,90]] with S = the click planner's sample for that bar.
+3. Service live == export: test/native/audioRenderNative.test.ts renders a project with a synced 1/8 delay and a tempo change through the service (live session) and the offline render; outputs identical and the echo at 250.0 ms / 333.33 ms (+-1 sample). Also one chorus and one flanger insert live == export.
+4. Report planning/reports/NATIVE-builtin-fx-tempo-map-wiring.md, HANDOFF/CHECKLIST if a stage step completes.
 
-## Rules
-RT audio: the tempo read must not wait on locks/IPC; senior-engineer reviews the tempo-source design once (sonnet). Golden/parity tests never weakened. No GPL code (e.g. Freeverb-derived GPL ports are refused; only public-domain/permissive references).
-
-## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- The existing `reverb` keeps its type id; new params are appended with defaults that reproduce today's output, so old projects sound the same.
-- Convolution reverb stays its own task (3591, 1.6.12).
-
-
-## Runner 2026-11-12T21:59:23: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-
-## Manager 03:58
-BUILTIN-FX-FORMAT.md is now Approved: yes (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, read the manager notes). Dependencies run in this order: 3499uc EQ -> ud dynamics -> ue delay/reverb/chorus -> uf saturation/utility -> ug automation+presets -> uh editors -> uh1 review -> ui editors 2 -> ui1 review -> uj QA. Proceed.
+## Manager decisions (made by claude-opus in NATIVE-builtin-fx-delay-reverb-chorus)
+- No tempo map = synced inserts use the manual time / rate (senior-engineer review: never a silent 120 BPM fallback).
+- Lookup at pos0 - lag (content alignment, same as automation lanes); master chain uses the current graph's map.
+- Chorus and flanger are two types (12, 13) as the approved G4 format note says, not one `modulation` type with a mode; 10/11 stay reserved and are refused by the TS validators.
+- Chorus, flanger and the 8 new presets (v2) stay out of the insert menu until the editors (3589h / 3589i).
