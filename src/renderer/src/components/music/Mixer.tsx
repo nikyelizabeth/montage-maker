@@ -847,7 +847,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
       {!isViewWindow() && (
         <details className="mixer-tools" data-testid="mixer-tools">
-          <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
+          <summary className="mixer-tools-sum">Tools: recorder, monitoring, metronome, tuner</summary>
           <div className="mixer-tools-body">
             <RecordInputs />
             <MonitorPanel />

@@ -808,6 +808,12 @@ h3:first-child {
 .mixer-monitor { flex: 0 1 520px; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); align-self: flex-start; box-sizing: border-box; }
 .mixer-monitor > .mx-name, .mixer-monitor > output, .mixer-monitor > .monitor-feedback { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .monitor-speakers, .monitor-cue, .monitor-talkback { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.monitor-talkback { display: block; }
+.monitor-talkback-body { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); min-width: 0; }
+.monitor-box-head { margin: 0; font-weight: 600; }
+summary.monitor-box-head { cursor: pointer; }
+.monitor-tip { display: flex; flex-direction: column; min-width: 0; } /* a real box: the shared tooltip places itself by this element's rect */
+.monitor-send > .monitor-tip { flex: none; }
 .monitor-send { display: flex; align-items: flex-end; gap: var(--space-3); min-width: 0; }
 .monitor-send > .ui-slider { flex: 1 1 auto; min-width: 0; }
 .monitor-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--danger); border-radius: var(--radius-md); color: var(--text); }

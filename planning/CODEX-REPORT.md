@@ -1,14 +1,10 @@
-# CODEX-REPORT — UIREVIEW-MX2i-monitoring-panel
+# CODEX-REPORT — FIX-MX2i-monitoring-panel-review
 Agent: claude-opus
 Result: done
 
-Journey status: no product change; the Music Studio recording journey is unchanged.
+Journey status: Music Studio recording/monitoring journey unchanged in scope; no stage regressed (full npm test 4435 tests, 4432 pass, 0 fail, 3 skipped).
 
-Verdict FAIL: 0 high, 5 medium, 5 low. The full table is in planning/reports/UIREVIEW-MX2i-monitoring-panel.md.
-- Medium: the Tools title does not mention monitoring; a cue with "No output" is silent with no hint; a cue with no recorder inputs is silent with no hint; momentary Talk can stick on when focus is lost while the key is held, and the disabled Talk has no reason; jargon labels (Latch, Mono check, Alt, Mute on feedback, Pre) have no tooltips.
-- Low: the panel is about 784 px tall in a 389 px dock; mixed label sizes in the cue box; the Speakers segment has no label; no box headings; no shots of Talkback, sends, the feedback alert, 1440x900 or 150%.
-- All 7 themes are readable; the panel uses only shared components and tokens; menu row and brand are intact.
+All 10 UIREVIEW-MX2i findings fixed in the mixer Tools > Monitoring panel: Tools title names monitoring; "Not sent anywhere: choose an output" and "Add record inputs to send them to this cue" status lines; momentary Talk released on button blur, window blur and hidden visibility; tooltips on every jargon control (Pre clarified); Speakers / Cue mix / Talkback headings in the mixer `mx-cap` style; Talkback collapsible, closed by default (panel 784 -> 613 px at 1366x768). In-app check (fresh profile) printed every value; 7 themes at 1366x768 + mirage 1440x900 + 150% shot; help page and its shot refreshed.
 
-Evidence: I read all 7 shots and MixerV2.png. I read MonitorPanel.tsx, Mixer.tsx:849-855 and monitorControl.ts talkback. No re-shoot was made: the states that are missing from the shots were reviewed from the code and are listed for the fix task's check. No tests were run (review only, no code change).
-
-Follow-up: planning/queue/3586b4e1a-FIX-MX2i-monitoring-panel-review.md. It is the only fix round allowed by the review-loop cap. Its Owns adds the Mixer.tsx Tools summary line (reviewer decision, because finding 1 is there).
+Full details, check output, board/app table: planning/reports/FIX-MX2i-monitoring-panel-review.md.
+Leftovers (polish, held): planning/queue-hold/3586b4e1b-POLISH-MX2i-monitor-leftovers.md.

@@ -89,6 +89,17 @@ export function onRecorderInputs(cb: (count: number) => void): () => void {
   })
 }
 
+/** A momentary (not latched) talkback that is on must be released when the button or the window loses focus, so it never sticks on. */
+export const releaseTalkOnFocusLoss = (s: Pick<MonitorUiState, 'talkbackOn' | 'talkback'>): boolean => s.talkbackOn && !s.talkback.latch
+
+/** Short status lines for a cue that cannot be heard yet (no output pair, no sources). Empty when the cue is set up. */
+export function cueHints(cue: Pick<MonitorCue, 'outL' | 'outR'>, inputs: number): { silent: string | null; noInputs: string | null } {
+  return {
+    silent: cue.outL < 0 || cue.outR < 0 ? 'Not sent anywhere: choose an output' : null,
+    noInputs: inputs <= 0 ? 'Add record inputs to send them to this cue' : null
+  }
+}
+
 /** "-6.0 dB" style readout. */
 export const dbText = (v: number): string => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`
 /** Output pair label: "Out 3/4", or "No output". */
