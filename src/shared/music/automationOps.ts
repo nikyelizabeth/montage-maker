@@ -5,7 +5,7 @@
  * sample for absolute ones), the same way keyframes are addressed by `t`.
  */
 import { cleanEasing, type Easing } from '../montage/keyframes'
-import { AUTOMATION_CAPS, AUTOMATION_PROPS, automationRange, isPluginAutomationProp, type AutomationAnchor, type AutomationCurve, type AutomationParamRef, type AutomationPoint, type AutomationProp } from './automation'
+import { AUTOMATION_CAPS, AUTOMATION_PROPS, automationRange, isSlotAutomationProp, type AutomationAnchor, type AutomationCurve, type AutomationParamRef, type AutomationPoint, type AutomationProp } from './automation'
 import type { MusicSection } from './model'
 
 export { automationRange }
@@ -55,7 +55,7 @@ export function runAutomation(s: MusicSection, cmd: AutomationCommand): MusicSec
       if (!(AUTOMATION_PROPS as readonly string[]).includes(cmd.create.prop)) return 'that property cannot be automated'
       if (list.length >= AUTOMATION_CAPS.curves) return `a project holds at most ${AUTOMATION_CAPS.curves} automation curves`
       if (cmd.create.target !== 'master' && !s.tracks.some((t) => t.id === cmd.create!.target)) return 'that track is not there'
-      if (isPluginAutomationProp(cmd.create.prop) !== (cmd.create.param !== undefined)) return 'only plugin lanes name a plugin slot, and they must'
+      if (isSlotAutomationProp(cmd.create.prop) !== (cmd.create.param !== undefined)) return 'only effect lanes name an effect slot, and they must'
       base = { id: cmd.curveId, prop: cmd.create.prop, target: cmd.create.target, anchor: cmd.create.anchor, points: [], ...(cmd.create.param ? { param: { ...cmd.create.param } } : {}) }
     }
     if (indexOfPos(base, cmd.pos) !== -1) return 'there is already a point at that position: use automationSetPoint'

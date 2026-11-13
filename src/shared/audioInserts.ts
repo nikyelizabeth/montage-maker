@@ -489,6 +489,42 @@ export const presetFileVersion = (p: { type: string; params: readonly number[] }
 export const stripParams = (t: InsertType): ParamSpec[] => INSERT_PARAMS[t].slice(0, minInsertParams(t))
 export const presetInMenu = (p: InsertPreset): boolean => insertTypeInMenu(p.type) && presetFileVersion(p) === 1
 
+// ---- built-in parameter automation (3589g) --------------------------------------------------------------------------------
+// A lane stores 0..1; the engine gets the parameter's own unit. Frequencies and times whose range spans a decade or more map
+// logarithmically (equal lane height = equal ratio), everything else linearly. Choices snap to the nearest step.
+
+/**
+ * True when a parameter may carry an automation lane: continuous parameters, and choices the table marks `automatable`.
+ * Mode switches and choices that change the latency (look-ahead, oversampling, tempo sync) are left out.
+ */
+export const paramAutomatable = (s: ParamSpec): boolean => s.automatable === true || (s.automatable === undefined && !s.steps)
+/** True when the parameter's lane maps logarithmically (see paramToNorm). */
+export const paramLogScaled = (s: ParamSpec): boolean => s.min > 0 && (s.unit === 'Hz' || s.unit === 'ms' || s.unit === 's') && s.max / s.min >= 10
+
+/** Index of parameter `key` in the type's table, or -1. */
+export const insertParamIndex = (type: InsertType, key: string): number => INSERT_PARAMS[type].findIndex((p) => p.key === key)
+
+/** Parameter value (its unit, min..max) -> lane value 0..1. Out-of-range input is clamped to the ends. */
+export function paramToNorm(s: ParamSpec, v: number): number {
+  if (!(s.max > s.min)) return 0
+  const x = Math.min(s.max, Math.max(s.min, v))
+  const t = paramLogScaled(s) ? Math.log(x / s.min) / Math.log(s.max / s.min) : (x - s.min) / (s.max - s.min)
+  return Math.min(1, Math.max(0, t))
+}
+
+/** Lane value 0..1 -> parameter value in its unit (exactly min at 0 and max at 1; choices snap to the nearest step). */
+export function normToParam(s: ParamSpec, n: number): number {
+  const t = Math.min(1, Math.max(0, Number.isFinite(n) ? n : 0))
+  let v = t === 0 ? s.min : t === 1 ? s.max : paramLogScaled(s) ? s.min * Math.pow(s.max / s.min, t) : s.min + (s.max - s.min) * t
+  v = Math.min(s.max, Math.max(s.min, v))
+  if (s.steps && s.steps.length > 0) {
+    let best = s.steps[0]
+    for (const st of s.steps) if (Math.abs(st - v) < Math.abs(best - v)) best = st
+    v = best
+  }
+  return v
+}
+
 /** A preset stored with fewer parameters (a version 1 file) applies with the defaults for the rest; stored canonically. */
 export function applyPreset(id: string, preset: InsertPreset): MusicInsert {
   return { id, type: preset.type, bypass: false, mix: preset.mix, params: canonicalParams(preset.type, preset.params) }

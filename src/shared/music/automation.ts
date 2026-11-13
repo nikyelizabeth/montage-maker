@@ -16,16 +16,28 @@ export const AUTOMATION_CAPS = { curves: 256, points: 4096 } as const
 /**
  * Keyframe properties (shared vocabulary; `volume` is the same dB offset as a track's gain), audio `pan`, and (DAW-E7b) hosted
  * plugin lanes: `pluginParam` (one plugin parameter, normalised 0..1, addressed by `param.slot` + the plugin's stable
- * parameter id `param.id`) and `pluginMix` (the slot's dry/wet, 0..1, `param.slot` only).
+ * parameter id `param.id`) and `pluginMix` (the slot's dry/wet, 0..1, `param.slot` only). Built-in effect lanes (3589g):
+ * `insertParam` (one parameter of a built-in insert, addressed by the insert's stable id `param.slot` + the parameter KEY
+ * `param.key` from `INSERT_PARAMS`, normalised 0..1 through that parameter's range, see `audioInserts.ts` paramToNorm) and
+ * `insertMix` (the insert's dry/wet, 0..1, `param.slot` only). Addressing by id + key keeps a lane on its effect when the chain
+ * is reordered or the type gains appended parameters.
  */
-export const AUTOMATION_PROPS = [...KF_PROP_NAMES, 'pan', 'pluginParam', 'pluginMix'] as const
+export const AUTOMATION_PROPS = [...KF_PROP_NAMES, 'pan', 'pluginParam', 'pluginMix', 'insertParam', 'insertMix'] as const
 export type AutomationProp = (typeof AUTOMATION_PROPS)[number]
 export type AutomationAnchor = 'musical' | 'absolute'
-/** Plugin lanes only. `id` is the plugin's own stable parameter id (VST3 ParamID, 0..2^32-1), never a list index. */
-export interface AutomationParamRef { slot: string; id?: number }
+/**
+ * Plugin and built-in effect lanes. `id` (pluginParam only) is the plugin's own stable parameter id (VST3 ParamID,
+ * 0..2^32-1), never a list index; `key` (insertParam only) is the built-in parameter key, never an array index.
+ */
+export interface AutomationParamRef { slot: string; id?: number; key?: string }
 export const PLUGIN_AUTOMATION_PROPS: readonly AutomationProp[] = ['pluginParam', 'pluginMix']
 export const isPluginAutomationProp = (p: AutomationProp): boolean => p === 'pluginParam' || p === 'pluginMix'
+export const isInsertAutomationProp = (p: AutomationProp): boolean => p === 'insertParam' || p === 'insertMix'
+/** Lanes that name an effect slot in `param` (hosted plugin or built-in insert). */
+export const isSlotAutomationProp = (p: AutomationProp): boolean => isPluginAutomationProp(p) || isInsertAutomationProp(p)
 export const MAX_PARAM_ID = 0xffffffff
+/** Built-in parameter keys are short identifiers (`INSERT_PARAMS` keys such as `threshold`, `b3gain`). */
+export const isInsertParamKey = (k: unknown): k is string => typeof k === 'string' && /^[A-Za-z][A-Za-z0-9]{0,31}$/.test(k)
 
 export interface AutomationPoint { pos: number; v: number; e: Easing }
 export interface AutomationCurve {
@@ -36,7 +48,7 @@ export interface AutomationCurve {
   anchor: AutomationAnchor
   /** Strictly increasing `pos`. */
   points: AutomationPoint[]
-  /** `pluginParam` / `pluginMix` lanes: which slot (and parameter). Absent for every other property. */
+  /** Plugin and built-in effect lanes: which slot (and parameter). Absent for every other property. */
   param?: AutomationParamRef
 }
 
@@ -44,23 +56,28 @@ function fail(m: string): never {
   throw new Error(m)
 }
 
-/** The value range of an automatable property (the keyframe ranges, pan -1..1, plugin lanes 0..1). */
+/** The value range of an automatable property (the keyframe ranges, pan -1..1, plugin and built-in effect lanes 0..1). */
 export const automationRange = (p: AutomationProp): { min: number; max: number } =>
-  p === 'pan' ? { min: -1, max: 1 } : isPluginAutomationProp(p) ? { min: 0, max: 1 } : KF_PROPS[p as KfProp]
+  p === 'pan' ? { min: -1, max: 1 } : isSlotAutomationProp(p) ? { min: 0, max: 1 } : KF_PROPS[p as KfProp]
 const range = automationRange
 
 function checkParam(c: Record<string, unknown>, where: string): void {
-  const plugin = isPluginAutomationProp(c.prop as AutomationProp)
-  if (!plugin) {
-    if (c.param !== undefined) fail(`${where}: only plugin lanes name a plugin parameter`)
+  const prop = c.prop as AutomationProp
+  if (!isSlotAutomationProp(prop)) {
+    if (c.param !== undefined) fail(`${where}: only effect lanes name an effect parameter`)
     return
   }
+  const plugin = isPluginAutomationProp(prop)
+  const what = plugin ? 'plugin' : 'effect'
   const p = c.param
-  if (!isObj(p) || !isMusicId(p.slot)) fail(`${where}: the plugin slot is missing or invalid`)
-  if (c.prop === 'pluginParam') {
+  if (!isObj(p) || !isMusicId(p.slot)) fail(`${where}: the ${what} slot is missing or invalid`)
+  if (prop === 'pluginParam') {
     if (!isInt(p.id) || (p.id as number) < 0 || (p.id as number) > MAX_PARAM_ID) fail(`${where}: the plugin parameter id is missing or invalid`)
-  } else if (p.id !== undefined) fail(`${where}: a dry/wet lane has no parameter id`)
-  for (const k of Object.keys(p)) if (k !== 'slot' && k !== 'id') fail(`${where}: unknown plugin parameter field`)
+  } else if (p.id !== undefined) fail(`${where}: this lane has no plugin parameter id`)
+  if (prop === 'insertParam') {
+    if (!isInsertParamKey(p.key)) fail(`${where}: the effect parameter key is missing or invalid`)
+  } else if (p.key !== undefined) fail(`${where}: this lane has no effect parameter key`)
+  for (const k of Object.keys(p)) if (k !== 'slot' && k !== 'id' && k !== 'key') fail(`${where}: unknown ${what} parameter field`)
 }
 
 function checkEasing(e: unknown, where: string): void {

@@ -11,7 +11,9 @@
  *    (the engine then uses the static value).
  * Pure: no IO.
  */
+import { MAX_INSERTS, MAX_INSERT_PARAMS, paramLogScaled } from '../audioInserts'
 import { automationAtSample, automationRange, isPluginAutomationProp, type AutomationCurve } from './automation'
+import { insertLaneState, insertLaneValue, type InsertLaneState } from './automationInsert'
 import type { AutomationMode } from './automationModes'
 import { pluginLaneState } from './automationPlugin'
 import type { MusicSection } from './model'
@@ -20,15 +22,26 @@ import type { PluginDescription } from '../plugins/scan'
 
 export const SNAPSHOT_TESS_SAMPLES = 64
 export const SNAPSHOT_CAPS = { lanes: 256, pointsPerLane: 65536, totalPoints: 262144 } as const
-/** Engine-side lane kinds. `volume` = dB added to the strip gain; `pan` replaces the strip pan; `pluginMix` the slot dry/wet; `pluginParam` a normalised parameter. */
-export const SNAPSHOT_KINDS = ['volume', 'pan', 'pluginMix', 'pluginParam'] as const
+/**
+ * Engine-side lane kinds. `volume` = dB added to the strip gain; `pan` replaces the strip pan; `pluginMix` the slot dry/wet;
+ * `pluginParam` a normalised parameter; `insertMix` a built-in insert's dry/wet 0..1; `insertParam` one built-in parameter
+ * in its own unit (Hz, dB, ms, ...; the range of `INSERT_PARAMS`), already mapped from the lane's 0..1.
+ */
+export const SNAPSHOT_KINDS = ['volume', 'pan', 'pluginMix', 'pluginParam', 'insertMix', 'insertParam'] as const
 export type SnapshotKind = (typeof SNAPSHOT_KINDS)[number]
+/** Bound of an `insertParam` value on the wire (the engine's own insert parameter sanity bound). */
+export const INSERT_PARAM_WIRE_MAX = 1.0e6
+export const isInsertKind = (k: unknown): boolean => k === 'insertMix' || k === 'insertParam'
 
 export interface SnapshotLane {
   /** `master` or a music track id. */
   track: string
   kind: SnapshotKind
+  /** Plugin lanes: the hosted slot id (main maps it to the service position). */
   slot?: string
+  /** Built-in insert lanes: the insert's position in its chain (0..MAX_INSERTS-1). */
+  pos?: number
+  /** pluginParam: the plugin's parameter id; insertParam: the parameter index in the type's table (0..MAX_INSERT_PARAMS-1). */
   param?: number
   /** Flat triples: sample (whole, increasing), value (finite, in range), hold (1: keep this value until the next sample point, 0: linear). */
   pts: number[]
@@ -36,7 +49,7 @@ export interface SnapshotLane {
 export interface AutomationSnapshot { gen: number; lanes: SnapshotLane[] }
 
 const kindOf = (c: AutomationCurve): SnapshotKind | null =>
-  c.prop === 'volume' || c.prop === 'pan' || c.prop === 'pluginMix' || c.prop === 'pluginParam' ? c.prop : null
+  (SNAPSHOT_KINDS as readonly string[]).includes(c.prop) ? (c.prop as SnapshotKind) : null
 
 export interface SnapshotOptions {
   gen: number
@@ -59,11 +72,49 @@ export function buildAutomationSnapshot(s: MusicSection, o: SnapshotOptions): Au
     if ((o.modeOf?.(c.target) ?? 'read') === 'off' || o.overridden?.has(c.id)) continue
     if (isPluginAutomationProp(c.prop) && !pluginLaneState(s, c, o.installed).applied) continue
     if (c.anchor === 'musical' && !o.tempo) continue
+    if (isInsertKind(kind)) {
+      const st = insertLaneState(s, c)
+      if (!st.applied) continue
+      const raw = compileCurve(c, o.tempo)
+      const pts = raw && mapInsertLane(raw, st)
+      if (!pts) continue
+      lanes.push({ track: c.target, kind, pos: st.pos, ...(kind === 'insertParam' ? { param: st.index } : {}), pts })
+      continue
+    }
     const pts = compileCurve(c, o.tempo)
     if (!pts) continue
     lanes.push({ track: c.target, kind, ...(c.param ? { slot: c.param.slot } : {}), ...(kind === 'pluginParam' ? { param: c.param?.id } : {}), pts })
   }
   return { gen: o.gen, lanes }
+}
+
+/**
+ * Normalised breakpoints -> engine values. A linear mapping (dry/wet, linear parameters) keeps the breakpoints as they are; a
+ * log mapping is re-sampled every SNAPSHOT_TESS_SAMPLES on linear segments so the engine's linear interpolation follows the
+ * curve; a choice parameter holds each value (no gliding between steps), re-sampled the same way.
+ */
+function mapInsertLane(pts: number[], st: InsertLaneState): number[] | null {
+  const spec = st.spec
+  const steps = !!spec?.steps
+  const curved = !!spec && (steps || paramLogScaled(spec))
+  if (!curved) {
+    const out = pts.slice()
+    for (let i = 1; i < out.length; i += 3) out[i] = insertLaneValue(st, out[i])
+    return out
+  }
+  const out: number[] = []
+  const n = pts.length / 3
+  for (let i = 0; i < n; i++) {
+    const s0 = pts[i * 3]
+    const v0 = pts[i * 3 + 1]
+    const h0 = pts[i * 3 + 2]
+    out.push(s0, insertLaneValue(st, v0), steps ? 1 : h0)
+    if (i === n - 1 || h0 === 1) continue
+    const s1 = pts[(i + 1) * 3]
+    const v1 = pts[(i + 1) * 3 + 1]
+    for (let s = s0 + SNAPSHOT_TESS_SAMPLES; s < s1; s += SNAPSHOT_TESS_SAMPLES) out.push(s, insertLaneValue(st, v0 + (v1 - v0) * ((s - s0) / (s1 - s0))), steps ? 1 : 0)
+  }
+  return out.length / 3 > SNAPSHOT_CAPS.pointsPerLane ? null : out
 }
 
 function compileCurve(c: AutomationCurve, tempo?: TempoMap): number[] | null {
@@ -117,8 +168,13 @@ const RANGE: Record<SnapshotKind, { min: number; max: number }> = {
   volume: automationRange('volume'),
   pan: automationRange('pan'),
   pluginMix: automationRange('pluginMix'),
-  pluginParam: automationRange('pluginParam')
+  pluginParam: automationRange('pluginParam'),
+  insertMix: automationRange('insertMix'),
+  // per-parameter ranges are checked when the lane is compiled (normToParam); the wire only bounds the magnitude
+  insertParam: { min: -INSERT_PARAM_WIRE_MAX, max: INSERT_PARAM_WIRE_MAX }
 }
+/** Value range of a snapshot / wire lane kind. */
+export const snapshotKindRange = (k: SnapshotKind): { min: number; max: number } => RANGE[k]
 
 /** Protocol-side check (main, before sending; the service checks again). Returns the problem or null. */
 export function snapshotProblem(raw: unknown): string | null {
@@ -135,8 +191,11 @@ export function snapshotProblem(raw: unknown): string | null {
     const kind = lane.kind as SnapshotKind
     const plugin = kind === 'pluginMix' || kind === 'pluginParam'
     if (plugin !== (lane.slot !== undefined) || (lane.slot !== undefined && !isId(lane.slot))) return 'lane slot is invalid'
-    if ((kind === 'pluginParam') !== (lane.param !== undefined)) return 'lane param is invalid'
-    if (lane.param !== undefined && (!Number.isSafeInteger(lane.param) || (lane.param as number) < 0 || (lane.param as number) > 0xffffffff)) return 'lane param is invalid'
+    const insert = isInsertKind(kind)
+    if (insert !== (lane.pos !== undefined) || (insert && (!Number.isInteger(lane.pos) || (lane.pos as number) < 0 || (lane.pos as number) >= MAX_INSERTS))) return 'lane position is invalid'
+    if ((kind === 'pluginParam' || kind === 'insertParam') !== (lane.param !== undefined)) return 'lane param is invalid'
+    const maxParam = kind === 'insertParam' ? MAX_INSERT_PARAMS - 1 : 0xffffffff
+    if (lane.param !== undefined && (!Number.isSafeInteger(lane.param) || (lane.param as number) < 0 || (lane.param as number) > maxParam)) return 'lane param is invalid'
     const pts = lane.pts
     if (!Array.isArray(pts) || pts.length === 0 || pts.length % 3 !== 0 || pts.length / 3 > SNAPSHOT_CAPS.pointsPerLane) return 'lane points are invalid'
     total += pts.length / 3

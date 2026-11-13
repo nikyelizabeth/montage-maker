@@ -95,8 +95,8 @@ export const automationValueText = (p: AutomationCurve['prop'], v: number): stri
     const pct = Math.round(Math.abs(v) * 100)
     return pct === 0 ? 'C' : `${v < 0 ? 'L' : 'R'} ${pct}%`
   }
-  if (p === 'pluginParam' || p === 'pluginMix') return `${Math.round(v * 100)}%`
+  if (p === 'pluginParam' || p === 'pluginMix' || p === 'insertParam' || p === 'insertMix') return `${Math.round(v * 100)}%`
   return v.toFixed(2)
 }
 export const propLabel = (p: AutomationCurve['prop']): string =>
-  p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p === 'pluginParam' ? 'Plugin parameter' : p === 'pluginMix' ? 'Dry/wet' : p.charAt(0).toUpperCase() + p.slice(1)
+  p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p === 'pluginParam' ? 'Plugin parameter' : p === 'insertParam' ? 'Effect parameter' : p === 'pluginMix' || p === 'insertMix' ? 'Dry/wet' : p.charAt(0).toUpperCase() + p.slice(1)
