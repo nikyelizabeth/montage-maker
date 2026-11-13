@@ -1,13 +1,13 @@
-# CODEX-REPORT — UIREVIEW-DAW-E8b-2
+# CODEX-REPORT — ST6b-ltc-timecode-chase-and-machine-link
 Agent: claude-opus
-Result: done
+Result: partial
 
-Journey status: no product code changed. The Music Studio controller-mapping journey (open → learn → unbind → clear) works in the harness, and no passing stage regressed.
+Journey status: no user-visible change; no passing journey stage touched (sync is off by default and not wired into the app yet).
 
-Full report: planning/reports/UIREVIEW-DAW-E8b-2.md
+Full report: planning/reports/ST6b-ltc-timecode-chase-and-machine-link.md
 
-Verdict: PASS for the final round. All 10 first-round findings are fixed: opener 155x32, columns aligned on 13 rows, muted vs bound status, honest headings, armed highlight + focus + live region, Clear all confirm, Done primary, "?" help, fixed width, and the Ctrl K command. I opened and checked all 7 theme shots plus the tools, armed and clear-confirm shots. One medium is still open (R1: the Ctrl K command does nothing when the Mixer is hidden or detached) plus 4 lows; they are in planning/queue-hold/3575c1c-HOLD-DAW-E8b-polish.md (review-loop cap).
+Done (4 code commits + docs): native LTC codec (all rates, user bits, ±10 % varispeed, reverse, level/noise, dropout, 0 RT allocations), LTC reader/leader/loopback on the device callback with ltcSet/ltcPull (protocol 22), pure chase engine (lock, freewheel, jump threshold, varispeed vs jump, start + per-source offset, drift ppm), main TimecodeSyncPump with MTC via MidiSyncPump.onMtc, and docs/spec/timecode-sync.md (machine link, calibration, cabling, clock reference, tested vs not).
 
-Checks: `npm run build` ok; the hw.ps1 check for uireview-daw-e8b.mjs ran (output quoted in the report). Untested: axe scan; refusal/"Bound." notices (no MIDI hardware).
+Checks: ltcNative 1/1, ltcService 1/1, audioServiceV2 26/26, timecodeChase 9/9, timecodeSyncPump 2/2, midiSyncPump+midiSync 14/14, typecheck clean, build:native ok. Full npm test/test:native/build not run (task continues).
 
-Manager: SIGNOFF line.
+Follow-up: planning/queue/3587cb-ST6c-timecode-sync-app-wiring-and-ui.md (+ 3587cb1-UIREVIEW-ST6c.md).
