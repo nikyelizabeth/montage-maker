@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-13T12:30 by claude-opus)
-Last commit: 4f4f5e70 MX2j cp3 Solo mode UI + Ctrl K + help; cp2 = 0743b618, cp1 = 7d2cff72
-Done: cp1, cp2, cp3, runner-autocheck fix (typecheck failure was a missing playwright-core install in lane A node_modules; `npm install` fixed it, lockfile unchanged, `npm run typecheck` clean)
-Next action: none — task done; UIREVIEW queued as planning/queue/3586b4ea1-UIREVIEW-MX2j.md
-Failing: none (homeProjectsPerf timing flake once under load, passed on rerun)
+﻿## STATE (updated 2026-11-13 by claude-opus)
+Last commit: e62ddbda (review commit follows: UIREVIEW-MX2j-solo-mode PASS)
+Done: cp1, cp2, cp3 (verdict PASS, no fix task)
+Next action: none; task done
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
@@ -10,30 +10,33 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: MX2j-afl-pfl-solo-playback-wiring
+Id: UIREVIEW-MX2j-solo-mode
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: MX2i-monitoring-solo-feedback-ui
-Owns: src/shared/audioPlayback.ts, src/main/audioPlaybackIpc.ts, src/main/audioEngine.ts, src/main/audio/*, src/shared/monitorSection.ts, src/renderer/src/components/music/MonitorPanel.tsx, src/renderer/src/store/musicMonitor.ts, src/renderer/src/styles.css (monitor rules only), src/shared/commands.ts (music.soloMode only), src/renderer/src/store/musicShortcuts.ts, docs/help/music/monitoring.md, test/monitor*.test.ts, test/audioPlayback*.test.ts, test/fixtures/shortcut-snapshot.json, test/studioNav.test.ts, docs/spec/2026-11-03-ui-command-map.md, planning/app/checks/mx2i-monitor-panel.mjs
-Must-not-touch: stable 1.2.0 data, native/ (the engine side of the tap is done: setTrack `tap` 0/1/2, MonitorMix solo bus), RtEngine.h render path, export/render solo behaviour (src/shared/audioRender.ts)
+Size: small
+Depends: MX2j-afl-pfl-solo-playback-wiring
+Owns: planning/reports/UIREVIEW-MX2j-solo-mode.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Context
-MX2i built the native AFL/PFL solo tap (ca7310d8), the feedback guard (6b79c744), the main monitor control + IPC (1bb6bec0) and the Monitoring panel (cp3b commit). What is missing: nothing in the app ever selects AFL/PFL, so the engine tap is never used. `resolveSolo` / `soloTapMode` (src/shared/monitorSection.ts) and `setMonitorSoloActive` (src/main/audio/monitorBridge.ts) exist and are tested but unwired.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music Studio > Tools > Monitoring panel, Speakers box, new **Solo mode** control (In place / AFL / PFL) and Ctrl K "Solo mode: In place / AFL / PFL".
+Targets: no board shows a monitoring section; nearest is planning/designs/concept/MixerV2.png. Judge on consistency with the rest of the panel (Speakers Main/Alt, Cue mix selector) and usability.
+Evidence: planning/app/shots/mx2j-monitor-solo-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png, mx2i-monitor-mirage-1440x900.png, mx2i-monitor-mirage-1366x768@150.png, and planning/reports/MX2j-afl-pfl-solo-playback-wiring.md. Re-shoot if needed with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx2i-monitor-panel.mjs`.
 
-## Checkpoints (done when ...)
-1. cp1 solo mode setting: `SoloMode` ('in-place' default | 'afl' | 'pfl') + exclusive flag held in main's MonitorControl state (window setting, not saved in the project), patchable via `audio:monitor:set { soloMode, soloExclusive }`. Done when: test/monitorControl.test.ts covers clean/apply of the new fields.
-2. cp2 playback wiring: when the mode is AFL/PFL, the live graph ignores track solo for the main mix (audible = !mute, per `resolveSolo`), and each track gets `setTrack { tap: soloTapMode(...) }` on sync and on solo changes; `setMonitorSoloActive(anyTap)` is called. In-place keeps today's behaviour exactly. Done when: a unit test shows (a) in-place graph unchanged vs. before, (b) AFL: main graph has no solo applied and the soloed track gets tap 1, PFL tap 2, (c) un-solo sends tap 0 and solo-active false.
-3. cp3 UI + help: Solo mode SegmentedControl (In place / AFL / PFL) in the Monitoring panel Speakers box, Ctrl K `music.soloMode` cycle (no default key), "Speakers play the solo bus" line already in the panel; help page section re-added (it was removed from docs/help/music/monitoring.md because AFL/PFL was not reachable). Harness: extend planning/app/checks/mx2i-monitor-panel.mjs (AFL selected -> main state soloMode 'afl'), shots in every theme. Full npm test + build before the last commit. Queue `3586b4ea1-UIREVIEW-MX2j` after.
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier; unclear labels/tooltips (are "AFL"/"PFL" understandable with their tooltips?); Ctrl K access; 1366x768 usability; keyboard/focus; every theme readable.
 
-## Manager decisions already made (Claude decisions, MX2i)
-- Exports never follow AFL/PFL: they keep today's in-place solo rule (audioRender.ts untouched). Monitoring never enters the track graph.
-- The solo bus goes to the main monitor bus only (no separate solo output assignment).
-- No default keyboard shortcuts for monitoring commands (Ctrl K only) to avoid key conflicts.
-- Monitor settings are per window session, not saved in the project.
+## Checkpoints
+1. Read every app shot listed (all 7 themes) and MixerV2.png yourself; check standing owner rules in planning/CURRENT-RULES.md (menu row, help text behind "?"/tooltips, tokens).
+   Done when: the report lists each image read.
+2. Write planning/reports/UIREVIEW-MX2j-solo-mode.md: verdict PASS or FAIL, then a table element | expected | app | difference | severity, plus the UX table.
+   Done when: report committed (git add -f).
+3. If any high or medium finding: write ONE fix task `planning/queue/3586b4ea1a-FIX-MX2j-solo-mode-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from MX2j's MonitorPanel/musicMonitor/styles monitor rules/help/check script, Depends: UIREVIEW-MX2j-solo-mode) listing every difference with its done-when (re-shoot + Read images + compare). Review-loop cap: no further UIREVIEW after that fix (leftovers go to queue-hold). Then set Status: done.
+   Done when: fix file exists or verdict PASS; Status: done.
+Never change product code in this task.
 
-
-## Runner automatic check FAILED (2026-11-13T02:12:22)
-After commit(s) 0743b61..4f4f5e7: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261113-021220.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-Resolved 2026-11-13 by claude-opus: the error was `Cannot find module 'playwright-core'` (lane B devDependency from 9e489c6a not yet installed here). `npm install` added it; package.json/lock unchanged; `npm run typecheck` passes.
-
+## Manager decisions already made (Claude decisions, MX2j)
+- Exports never follow AFL/PFL; they keep the in-place solo rule.
+- The solo bus goes to the main monitor bus only; Solo mode therefore lives in the Speakers box.
+- No default keyboard shortcut for monitoring commands (Ctrl K only).
+- Monitor settings (incl. solo mode) are per window session, not saved in the project.
+- `soloExclusive` has no UI yet (no fake control).
