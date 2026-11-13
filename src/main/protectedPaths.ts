@@ -36,7 +36,23 @@ export const STREAM_URL = /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{48}(\.[a-z0-9]{1
 
 /** Adds FFmpeg's protocol whitelist when an argument list reads a protected stream (default-deny other protocols). */
 export function withStreamOptions(args: string[]): string[] {
-  return args.some((a) => STREAM_URL.test(a)) ? ['-protocol_whitelist', 'http,tcp,file,pipe,crypto', ...args] : args
+  return args.some((a) => STREAM_URL.test(a)) ? ['-protocol_whitelist', 'http,tcp,file,pipe,crypto', ...args] : withLocalWhitelist(args)
+}
+
+/** Protocols a local-input FFmpeg launch may open (no network, no devices of its own). */
+export const LOCAL_PROTOCOLS = 'file,pipe,crc,subfile,concat'
+
+/**
+ * FFmpeg applies `-protocol_whitelist` to the next `-i` only, so it is inserted before every local input.
+ * Inputs that are not plain paths (a `scheme://` URL, which would need a network protocol) are left alone.
+ */
+export function withLocalWhitelist(args: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-i' && i + 1 < args.length && !/^[a-z][a-z0-9+.-]{1,}:\/\//i.test(args[i + 1])) out.push('-protocol_whitelist', LOCAL_PROTOCOLS)
+    out.push(args[i])
+  }
+  return out
 }
 
 export class StrictModeError extends Error {

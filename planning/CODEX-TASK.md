@@ -1,38 +1,26 @@
-﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (this commit) MX5c-strip-insert-send-slots-ui: chips + send bars open the strip effects dialog
-Done: 1, 2, 3, 4, 5, 6
-Next action: none (task done); MX5c1 UIREVIEW queued
+﻿## STATE (updated 2026-11-13 by Claude)
+Last commit: see git log (SEC-hardening-...-d cp2)
+Done: cp2 (local protocol whitelist + spawn-site test)
+Next action: none; cp1 (packaged check) moved to queue/3600s3ga-...-e.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
 Status: done
-Output: see git log (MX5c-strip-insert-send-slots-ui commit)
-Model: opus
-Agents: claude-opus
-Id: MX5c-strip-insert-send-slots-ui
+Model: sonnet
+Id: SEC-hardening-electron-ffmpeg-capture-dumps-d
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: MX5-strip-inserts-sends-gr
-Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/components/music/insertStrip.css
-Must-not-touch: src/shared/audioInserts.ts (chain rules, C8), src/shared/music/model.ts, native/
+Size: small
+Depends: SEC-hardening-electron-ffmpeg-capture-dumps-c
+Owns: tests, docs/SECURITY.md, planning/reports, scripts/ffmpeg-protocol-audit (if added), src/main FFmpeg launch args (protocol whitelist only)
+Must-not-touch: encryption formats, key handling, public release/signing (owner), export defaults, FFmpeg build
 
-## Goal
-MX-5 part 1 (UI): make the insert and send slots on each mixer strip real. Today the strip shows read-only insert chips (`stripChips`) and disabled placeholder slots (`SlotList`, "arrives with the audio engine"). `InsertStrip` (DAW-C8: add, bypass, reorder, remove, parameter editor, presets) exists and is NOT mounted anywhere.
+# Manager decisions (already made)
+- cp5 of task -c (FFmpeg children with restricted token + job object + no network) is DEFERRED (row in planning/roadmap/DEFERRED-FEATURES.md): Node cannot create restricted tokens/job objects, so it needs a native launcher design approved by the manager. Do not start it here.
+- Capture protection, crash-dump scrub and Windows traces are done in -c (src/main/captureProtection.ts, crashSetup.ts, winTraces.ts); harness never applies capture protection (test hooks).
 
-## Checkpoints
-1. Mount the existing `InsertStrip` from the strip's own editor area (one place only: no second selector, no duplicate on-screen control). Chip click opens the editor. Done when: the editor opens from a chip and its add/bypass/move/remove edits go through `musicCommand` (one undo step each), tested by the existing insert tests plus one new render test.
-2. Sends: replace the disabled placeholder slots with the real send list (`sendBars`) and open a send's level on click. Done when: send level edit is one undo step and sends to returns remain as today.
-3. Layout: the strip keeps its width and reserved rows at 1280x800 and 1366x768. Done when: harness screenshots at 1280x800 are committed (git add -f) and compared to the board in planning/designs/concept/ (fidelity table in the report).
-4. Shared components and tokens only (docs/design-system/); register new commands through src/shared/commands.ts; Ctrl K shows them.
-5. Plugin slot editor: a plugin insert slot opens its editor through the DAW-E5 broker (Depends 3550a for this checkpoint only; skip with a note in the report if 3550a is not done). Done when: a harness check (or a render test with a stub broker) shows the slot's open action calls the broker, or the report records the skip.
-6. Help: update the mixer help page with a truthful description of inserts and sends (docs/help/).
-
-## Rules
-Model opus (mockup-matching UI). After this task, queue the review MX5c1-UIREVIEW-MX5c-strip-insert-send-slots-ui.md (template planning/templates/UIREVIEW-TEMPLATE.md). Full `npm test` and `npm run build` before the last commit. Taskbar-safe: menus and popovers stay inside the work area.
-
-## Manager decisions
-- The insert editor opens from the chip, not as a new panel: reuses the existing inspector surface. Builder decides the exact placement; record it in planning/design/DESIGN-DECISIONS.md.
-- Gain reduction, width and polarity controls are out of scope here (MX5a, MX5b).
+# Checkpoints
+1. Packaged check after the next `dist` (dev channel only, never `dist:stable`): `npx @electron/fuses read` on the built exe (RunAsNode/NODE_OPTIONS/inspect off, asar-only + integrity + cookie encryption on); start the packaged app with an isolated MONTAGE_USER_DATA; confirm Browser session cookie encryption works, guest wipe and the llama watchdog start via `--mm-helper`; confirm the lock screen is excluded from a screenshot (capture protection default on) and that a screenshot of the unlocked app still works. Done when the report has the verbatim `fuses read` output and the helper/capture results.
+2. Optional cheap hardening of the no-network goal: audit each FFmpeg launch (src/main/ffmpeg.ts spawn sites) for `-protocol_whitelist file,pipe,crc,subfile,concat` on local-input launches; add only where export/preview/convert regression runs stay green. Done when a test lists every spawn site and the whitelist decision per site, and export/convert tests pass. If any site needs network protocols, record it and skip that site.
+Proof: report planning/reports/SEC-hardening-electron-ffmpeg-capture-dumps-d.md; docs/SECURITY.md checklist updated.
