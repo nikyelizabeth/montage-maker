@@ -5,7 +5,7 @@
  * No native change and nothing in the renderer polls. Electron-free: every dependency is injected so a stub can drive it.
  * A recording take owns the input leases, so the pump releases its capture and stays idle while one is active.
  */
-import { clearMidiControls, midiControlAction, validateMidiControlMap, type MidiControlAction, type MidiControlMap } from '../shared/midiControlMap'
+import { clearMidiControls, midiControlAction, parseMidiControlMessage, validateMidiControlMap, type MidiControlAction, type MidiControlMap } from '../shared/midiControlMap'
 import { parseMidiInputLease } from '../shared/midiInputCapture'
 import { loadMidiControlMap, saveMidiControlMap, type MidiControlStorage } from '../shared/midiControlStore'
 
@@ -17,6 +17,9 @@ export interface MidiControlPumpDeps {
   /** True while a MIDI recording take holds the input leases. */
   recordingActive(): boolean
   dispatch(action: MidiControlAction): void
+  /** Learn mode (optional): while true the pump runs even with an empty map and hands the next usable packet to `learned` instead of dispatching. */
+  learning?(): boolean
+  learned?(bytes: readonly number[]): void
 }
 
 export class MidiControlPump {
@@ -30,7 +33,7 @@ export class MidiControlPump {
     if (this.busy) return
     this.busy = true
     try {
-      if (this.deps.map().bindings.length === 0 || this.deps.recordingActive()) { await this.release(); return }
+      if ((this.deps.map().bindings.length === 0 && !this.deps.learning?.()) || this.deps.recordingActive()) { await this.release(); return }
       const wanted = new Set(this.deps.inputs())
       for (const id of [...this.started]) if (!wanted.has(id)) await this.stop(id)
       for (const id of wanted) {
@@ -58,6 +61,11 @@ export class MidiControlPump {
     const lease = parseMidiInputLease(await this.safe({ type: 'midiInputLease', deviceId: id }))
     if (!lease || lease.packets.length === 0) return
     for (const packet of lease.packets) {
+      if (this.deps.learning?.()) {
+        // Learn mode: the first usable message is reported (and learn ends); nothing is dispatched meanwhile.
+        if (parseMidiControlMessage(packet.data)) { try { this.deps.learned?.(packet.data) } catch { /* ignore */ } }
+        continue
+      }
       const action = midiControlAction(this.deps.map(), packet.data)
       if (action) { try { this.deps.dispatch(action) } catch { /* a failing consumer never blocks the lease */ } }
     }
@@ -80,6 +88,8 @@ export interface MidiControlIpcDeps {
   inputs(): readonly string[]
   recordingActive(): boolean
   dispatch(action: MidiControlAction): void
+  /** Reports the next usable message while learn mode is on (learn then turns itself off). */
+  learned(bytes: readonly number[]): void
   intervalMs?: number
 }
 
@@ -91,14 +101,17 @@ export function registerMidiControlIpc(handle: Handle, deps: MidiControlIpcDeps)
   let loaded = false
   let loading: Promise<void> | null = null
   const load = (): Promise<void> => (loading ??= loadMidiControlMap(deps.storage).then(r => { map = r.map; notice = r.notice; loaded = true }).finally(() => { loading = null }))
-  const forget = (): void => { map = EMPTY; notice = undefined; loaded = false }
+  let learning = false
+  const forget = (): void => { map = EMPTY; notice = undefined; loaded = false; learning = false }
 
   const pump = new MidiControlPump({
     request: deps.request,
     map: () => (deps.enabled() && deps.unlocked() ? map : EMPTY),
     inputs: deps.inputs,
     recordingActive: deps.recordingActive,
-    dispatch: deps.dispatch
+    dispatch: deps.dispatch,
+    learning: () => learning && deps.enabled() && deps.unlocked(),
+    learned: bytes => { learning = false; deps.learned(bytes) }
   })
   const timer = setInterval(() => {
     if (!deps.enabled()) return
@@ -121,5 +134,9 @@ export function registerMidiControlIpc(handle: Handle, deps: MidiControlIpcDeps)
     if (saved.ok) { map = clean; notice = undefined; loaded = true }
     return saved
   })
-  return () => { clearInterval(timer); void pump.release() }
+  handle('midiControl:learn', (_e, on: unknown) => {
+    learning = on === true && deps.enabled() && deps.unlocked()
+    return { ok: true, learning }
+  })
+  return () => { clearInterval(timer); learning = false; void pump.release() }
 }

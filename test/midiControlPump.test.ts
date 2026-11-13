@@ -85,3 +85,23 @@ test('a refused capture start is retried and reads nothing; a throwing service n
   await pump.tick(); await pump.tick()
   assert.deepEqual(types(calls), ['midiInputCapture:true', 'midiInputCapture:true'])
 })
+
+test('learn mode runs with an empty map, reports the first usable packet and dispatches nothing', async () => {
+  const learned: number[][] = []
+  const calls: Record<string, unknown>[] = []
+  let learning = true
+  const pump = new MidiControlPump({
+    request: async (m) => {
+      calls.push(m)
+      if (m.type === 'midiInputLease') return { leaseId: 1, packets: [pkt([0x80, 60, 0]), pkt([0xb0, 21, 64])], interrupted: false, pending: true, capturing: true, accepted: 2, unsupported: 0, refused: 0, timing: 0 }
+      return { ok: true }
+    },
+    map: () => clearMidiControls(), inputs: () => ['in1'], recordingActive: () => false, dispatch: () => { throw new Error('must not dispatch') },
+    learning: () => learning, learned: b => { learning = false; learned.push([...b]) }
+  })
+  await pump.tick()
+  assert.deepEqual(learned, [[0xb0, 21, 64]])
+  assert.equal(types(calls)[0], 'midiInputCapture:true')
+  await pump.tick() // learn finished and the map is empty again: capture released
+  assert.ok(types(calls).includes('midiInputCapture:false'))
+})

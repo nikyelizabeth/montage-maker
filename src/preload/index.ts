@@ -813,7 +813,9 @@ const api = {
     midiControl: {
       get: (): Promise<unknown> => ipcRenderer.invoke('midiControl:get'),
       set: (map: unknown): Promise<unknown> => ipcRenderer.invoke('midiControl:set', map),
-      onAction: (cb: (action: unknown) => void): (() => void) => listen<unknown>('midiControl:action', cb)
+      onAction: (cb: (action: unknown) => void): (() => void) => listen<unknown>('midiControl:action', cb),
+      learn: (on: boolean): Promise<unknown> => ipcRenderer.invoke('midiControl:learn', on),
+      onLearned: (cb: (bytes: unknown) => void): (() => void) => listen<unknown>('midiControl:learned', cb)
     },
     /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
     rec: {

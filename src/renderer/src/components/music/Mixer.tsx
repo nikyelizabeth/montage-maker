@@ -21,6 +21,7 @@ import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
 import { RecordInputs } from './RecordInputs'
+import { MidiLearnDialog } from './MidiLearnDialog'
 import { TunerPanel } from './TunerPanel'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
@@ -666,6 +667,7 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
  * step) when it ends. With no selection only the dragged strip moves. Nothing here creates a group or changes the mix ordering.
  */
 export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
+  const [midiMapOpen, setMidiMapOpen] = useState(false)
   useEffect(() => { if (musicPluginsOn && !isViewWindow()) startSlotNotices() }, []) // DAW-E3a2: once per editor window
   // DAW-E6-3: latency / CPU figures only in the editor and only for a project with plugin slots (main polls while this is mounted)
   const perfOn = musicPluginsOn && !isViewWindow() && sectionHasPluginSlots(section)
@@ -843,6 +845,8 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
           <div className="mixer-tools-body">
             <RecordInputs />
+            <Button data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
+            {midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
             <MetronomePanel />
             <TunerPanel />
           </div>

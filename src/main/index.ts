@@ -2242,7 +2242,8 @@ function registerIpc(): void {
     request: async (m) => { const s = midiCaptureSources.service(); return s ? s.request(m as Parameters<typeof s.request>[0]) : { ok: false } },
     inputs: () => selectedMidiInputs(),
     recordingActive: () => (midiHost?.state.capture.phase ?? 'idle') !== 'idle',
-    dispatch: (action) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:action', action) }
+    dispatch: (action) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:action', action) },
+    learned: bytes => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:learned', [...bytes]) }
   })
   app.on('before-quit', stopMidiControl)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
