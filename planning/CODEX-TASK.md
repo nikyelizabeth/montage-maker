@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-13T00:00 by claude-opus)
-Last commit: (cp2) LtcPort in the device callback + ltcSet/ltcPull (protocol 22, src/shared/ltcProtocol.ts)
-Done: cp1 (native LTC encoder/decoder, all rates, varispeed, reverse, level, dropout, RT alloc 0); cp2 (LtcPort reader/leader/loopback on the callback, ltcSet/ltcPull native + TS validators, parseLtcState, service loopback test)
-Next action: cp3 pure TS chase engine src/shared/music/timecodeChase.ts + test/timecodeChase.test.ts.
+Last commit: (cp3) pure chase engine src/shared/music/timecodeChase.ts
+Done: cp1 (native LTC encoder/decoder, all rates, varispeed, reverse, level, dropout, RT alloc 0); cp2 (LtcPort reader/leader/loopback on the callback, ltcSet/ltcPull native + TS validators, parseLtcState, service loopback test); cp3 (TimecodeChase: lock, freewheel, jump threshold, varispeed ratio vs jump, start offset, per-source offset, reverse scrub, midnight wrap, drift ppm; 9 tests)
+Next action: cp4 src/main/timecodeSyncPump.ts (ltcSet/ltcPull -> TimecodeChase; MTC observations from MidiSyncPump's MtcDecoder) driving the music transport (locate/play/stop; engine has no varispeed -> jump) and the video player follow; leader MTC out (MidiClockLeader-style quarter frames) via midiOutputs.
+Decision: native engine has no varispeed, so "Resolve: varispeed" applies only where the player supports a rate (video preview); the music transport always resolves by jump. Record in report/help.
 Plan: cp2 service wiring; cp3 pure TS chase engine src/shared/music/timecodeChase.ts (LTC+MTC source, lock, freewheel frames, relock jump threshold, varispeed resolve vs jump, project start offset, per-source offset) + tests; cp4 main pump -> transport follow (music + video) and leader (LTC + MTC out); cp5 Sync settings UI + Ctrl K + help machine-link page + drift note/1 h loopback measurement.
 Failing: none
 Files in progress (uncommitted): none
