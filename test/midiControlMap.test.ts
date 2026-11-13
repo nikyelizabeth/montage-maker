@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addMidiControlBinding, clearMidiControls, learnMidiControl, midiControlAction, parseMidiControlMessage, removeMidiControlBinding, validateMidiControlMap, type MidiControlMap } from '../src/shared/midiControlMap'
+import { addMidiControlBinding, clearMidiControls, learnMidiControl, MIDI_LEARNABLE_TRANSPORT_ACTIONS, midiControlAction, midiControlExtraBindings, parseMidiControlMessage, removeMidiControlBinding, validateMidiControlMap, type MidiControlMap } from '../src/shared/midiControlMap'
 
 const vol = { kind: 'trackVolume' as const, trackId: 'track-1' }
 const play = { kind: 'transport' as const, action: 'play' as const }
@@ -77,4 +77,43 @@ test('stored mapping tables are validated and normalised; hostile entries refuse
   const unknownAction = { bindings: [{ id: 'x', source: { kind: 'cc', channel: 0, number: 1 }, target: { kind: 'transport', action: 'eject' } }] }
   for (const raw of [badTrack, noteVolume, badChannel, dupe, unknownAction, null, { bindings: 'no' }]) assert.equal(validateMidiControlMap(raw), null)
   assert.equal(validateMidiControlMap({ bindings: new Array(257).fill(good.bindings[0]) }), null)
+})
+
+test('FIX-REVIEW cp1: record is never newly bound, offered no row, but a stored record binding is kept and listed', () => {
+  assert.deepEqual(MIDI_LEARNABLE_TRANSPORT_ACTIONS, ['play', 'stop', 'loop'])
+  const r = learnMidiControl(clearMidiControls(), { kind: 'transport', action: 'record' }, [0x90, 36, 100], 'r1')
+  assert.equal(r.status, 'refused')
+  const stored = { bindings: [{ id: 'r', source: { kind: 'note', channel: 0, number: 40 }, target: { kind: 'transport', action: 'record' } }] }
+  const kept = validateMidiControlMap(stored)
+  assert.deepEqual(kept, stored)
+  assert.deepEqual(midiControlExtraBindings(kept as MidiControlMap, []).unavailable.map(b => b.id), ['r'])
+})
+
+test('FIX-REVIEW cp3: pan maps CC 0 -> -1, 64 -> 0, 127 -> +1', () => {
+  const map: MidiControlMap = { bindings: [{ id: 'p', source: { kind: 'cc', channel: 0, number: 10 }, target: { kind: 'trackPan', trackId: 't' } }] }
+  const pan = (v: number) => (midiControlAction(map, [0xb0, 10, v]) as { value: number }).value
+  assert.equal(pan(0), -1)
+  assert.equal(pan(64), 0)
+  assert.equal(pan(127), 1)
+})
+
+test('FIX-REVIEW cp4: nested extra fields in source and target are stripped', () => {
+  const raw = { bindings: [
+    { id: 'v', source: { kind: 'cc', channel: 0, number: 7, junk: 1 }, target: { kind: 'trackVolume', trackId: 't', junk: 2 } },
+    { id: 'p', source: { kind: 'note', channel: 0, number: 9, junk: 1 }, target: { kind: 'transport', action: 'play', trackId: 'x' } }
+  ] }
+  assert.deepEqual(validateMidiControlMap(raw), { bindings: [
+    { id: 'v', source: { kind: 'cc', channel: 0, number: 7 }, target: { kind: 'trackVolume', trackId: 't' } },
+    { id: 'p', source: { kind: 'note', channel: 0, number: 9 }, target: { kind: 'transport', action: 'play' } }
+  ] })
+})
+
+test('FIX-REVIEW cp5: bindings whose track is not in the open project are listed as orphans, never deleted', () => {
+  const map: MidiControlMap = { bindings: [
+    { id: 'a', source: { kind: 'cc', channel: 0, number: 7 }, target: { kind: 'trackVolume', trackId: 'here' } },
+    { id: 'b', source: { kind: 'cc', channel: 0, number: 8 }, target: { kind: 'trackPan', trackId: 'gone' } }
+  ] }
+  const extra = midiControlExtraBindings(map, ['here'])
+  assert.deepEqual(extra.orphans.map(b => b.id), ['b'])
+  assert.equal(removeMidiControlBinding(map, 'b').bindings.length, 1)
 })

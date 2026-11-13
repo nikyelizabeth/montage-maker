@@ -105,3 +105,16 @@ test('learn mode runs with an empty map, reports the first usable packet and dis
   await pump.tick() // learn finished and the map is empty again: capture released
   assert.ok(types(calls).includes('midiInputCapture:false'))
 })
+
+test('FIX-REVIEW cp2: a CC drives transport only on a rising edge across 64', async () => {
+  let m = clearMidiControls()
+  const r0 = addMidiControlBinding(m, { id: 'l', source: { kind: 'cc', channel: 0, number: 20 }, target: { kind: 'transport', action: 'loop' } })
+  if (r0.status === 'bound') m = r0.map
+  const sweep = Array.from({ length: 64 }, (_, i) => [0xb0, 20, 64 + i])
+  const r = rig({ map: m, batches: [sweep] })
+  await r.pump.tick()
+  assert.equal(r.actions.length, 1, 'a 64..127 sweep fires once')
+  const r2 = rig({ map: m, batches: [[[0xb0, 20, 127], [0xb0, 20, 0], [0xb0, 20, 127]]] })
+  await r2.pump.tick()
+  assert.equal(r2.actions.length, 2, '127,0,127 fires twice')
+})

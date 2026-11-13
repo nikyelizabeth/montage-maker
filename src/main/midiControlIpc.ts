@@ -24,6 +24,8 @@ export interface MidiControlPumpDeps {
 
 export class MidiControlPump {
   private started = new Set<string>()
+  /** Last CC value per input+channel+controller, for the transport rising-edge rule. Lives in main so a pop-out can never double-fire. */
+  private lastCc = new Map<string, number>()
   private busy = false
   private readonly deps: MidiControlPumpDeps
   constructor(deps: MidiControlPumpDeps) { this.deps = deps }
@@ -54,6 +56,7 @@ export class MidiControlPump {
 
   private async stop(id: string): Promise<void> {
     this.started.delete(id)
+    for (const key of [...this.lastCc.keys()]) if (key.startsWith(`${id}:`)) this.lastCc.delete(key)
     await this.safe({ type: 'midiInputCapture', deviceId: id, on: false })
   }
 
@@ -67,6 +70,15 @@ export class MidiControlPump {
         continue
       }
       const action = midiControlAction(this.deps.map(), packet.data)
+      // A CC drives a transport action only on a rising edge (below 64 -> 64 or more); a held or sweeping knob fires once.
+      const message = parseMidiControlMessage(packet.data)
+      let rising = true
+      if (message?.source.kind === 'cc') {
+        const key = `${id}:${message.source.channel}:${message.source.number}`
+        rising = (this.lastCc.get(key) ?? 0) < 64
+        this.lastCc.set(key, message.value)
+      }
+      if (action?.kind === 'transport' && message?.source.kind === 'cc' && !rising) continue
       if (action) { try { this.deps.dispatch(action) } catch { /* a failing consumer never blocks the lease */ } }
     }
     await this.safe({ type: 'midiInputAck', deviceId: id, leaseId: lease.leaseId })

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
-import { clearMidiControls, learnMidiControl, MIDI_TRANSPORT_ACTIONS, removeMidiControlBinding, validateMidiControlMap, type MidiControlMap, type MidiControlSource, type MidiControlTarget } from '../../../../shared/midiControlMap'
+import { clearMidiControls, learnMidiControl, MIDI_LEARNABLE_TRANSPORT_ACTIONS, midiControlExtraBindings, removeMidiControlBinding, validateMidiControlMap, type MidiControlMap, type MidiControlSource, type MidiControlTarget } from '../../../../shared/midiControlMap'
 import { Button, Dialog, Notice } from '../../ui'
 import { loadMidiControlMap, onMidiLearned, saveMidiControlMap, setMidiLearn } from '../../store/midiControl'
 
@@ -60,13 +60,18 @@ export function MidiLearnDialog({ section, onClose }: { section: MusicSection; o
   const unbind = (id: string): void => { void save(removeMidiControlBinding(map, id)).then(ok => { if (ok) setMessage('Unbound.') }) }
 
   const targets: { target: MidiControlTarget; label: string }[] = [
-    ...MIDI_TRANSPORT_ACTIONS.map(action => ({ target: { kind: 'transport', action } as MidiControlTarget, label: TRANSPORT_LABEL[action] })),
+    ...MIDI_LEARNABLE_TRANSPORT_ACTIONS.map(action => ({ target: { kind: 'transport', action } as MidiControlTarget, label: TRANSPORT_LABEL[action] })),
     ...section.tracks.flatMap(t => [
       { target: { kind: 'trackVolume', trackId: t.id } as MidiControlTarget, label: `${t.name} volume` },
       { target: { kind: 'trackPan', trackId: t.id } as MidiControlTarget, label: `${t.name} pan` }
     ])
   ]
-  const bindingFor = (t: MidiControlTarget) => map.bindings.find(b => targetKey(b.target) === targetKey(t))
+  const extra = midiControlExtraBindings(map, section.tracks.map(t => t.id))
+  const extraRows: { id: string; label: string; note: string; binding: MidiControlMap['bindings'][number] }[] = [
+    ...extra.unavailable.map(b => ({ id: b.id, label: 'Record', note: 'Not available yet', binding: b })),
+    ...extra.orphans.map(b => ({ id: b.id, label: `${b.target.kind === 'trackPan' ? 'Pan' : 'Volume'} (other project)`, note: 'Track not in this project', binding: b }))
+  ]
+  const bindingFor =(t: MidiControlTarget) => map.bindings.find(b => targetKey(b.target) === targetKey(t))
 
   return (
     <Dialog title="Controller mapping" onClose={onClose} actions={<>
@@ -90,6 +95,14 @@ export function MidiLearnDialog({ section, onClose }: { section: MusicSection; o
               </li>
             )
           })}
+          {extraRows.length > 0 ? <li className="ui-inspector-row" data-testid="midi-learn-other-heading"><strong>Other projects</strong></li> : null}
+          {extraRows.map(({ id, label, note, binding }) => (
+            <li key={id} className="ui-inspector-row" data-testid="midi-learn-extra-row">
+              <span>{label}</span>
+              <span className="small">{note}, {sourceText(binding.source)}</span>
+              <Button aria-label={`Unbind ${label}`} data-testid="midi-learn-unbind-extra" onClick={() => unbind(id)}>Unbind</Button>
+            </li>
+          ))}
         </ul>
       )}
     </Dialog>

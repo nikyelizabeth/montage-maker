@@ -69,15 +69,33 @@ export function addMidiControlBinding(map: MidiControlMap, binding: MidiControlB
   if (map.bindings.some(b => b.id === binding.id)) return { status: 'refused', reason: 'That binding already exists.' }
   if (map.bindings.some(b => sourceKey(b.source) === sourceKey(binding.source))) return { status: 'refused', reason: 'That controller input is already bound. Unbind it first.' }
   if (map.bindings.some(b => targetKey(b.target) === targetKey(binding.target))) return { status: 'refused', reason: 'That target already has a controller. Unbind it first.' }
-  const stored: MidiControlBinding = { id: binding.id, source: { ...binding.source }, target: { ...binding.target } } as MidiControlBinding
+  // Only known keys are kept, nested fields included.
+  const { kind, channel, number } = binding.source
+  const t = binding.target
+  const target: MidiControlTarget = t.kind === 'transport' ? { kind: 'transport', action: t.action } : { kind: t.kind, trackId: t.trackId }
+  const stored: MidiControlBinding = { id: binding.id, source: { kind, channel, number }, target }
   return { status: 'bound', map: { bindings: [...map.bindings, stored] }, binding: stored }
 }
 
 /** Learn mode: the next usable message binds to the chosen target. Unusable or non-matching messages are ignored. */
 export function learnMidiControl(map: MidiControlMap, target: MidiControlTarget, bytes: readonly number[], id: string): MidiLearnResult {
+  // Record has no working controller path yet: it is never newly bound (a stored binding is kept, see validateMidiControlMap).
+  if (target.kind === 'transport' && target.action === 'record') return { status: 'refused', reason: 'Record cannot be mapped to a controller yet.' }
   const message = parseMidiControlMessage(bytes)
   if (!message || !acceptsSource(target, message.source)) return { status: 'ignored' }
   return addMidiControlBinding(map, { id, source: message.source, target })
+}
+
+/** Transport actions the learn dialog offers: record is hidden until it works (a stored record binding is kept, listed as unavailable). */
+export const MIDI_LEARNABLE_TRANSPORT_ACTIONS: readonly MidiTransportAction[] = MIDI_TRANSPORT_ACTIONS.filter(a => a !== 'record')
+
+/** Bindings the dialog lists outside its target rows: stored record bindings, and track bindings whose track is not in the open project. Never deleted. */
+export function midiControlExtraBindings(map: MidiControlMap, trackIds: readonly string[]): { unavailable: MidiControlBinding[]; orphans: MidiControlBinding[] } {
+  const known = new Set(trackIds)
+  return {
+    unavailable: map.bindings.filter(b => b.target.kind === 'transport' && b.target.action === 'record'),
+    orphans: map.bindings.filter(b => b.target.kind !== 'transport' && !known.has(b.target.trackId))
+  }
 }
 
 /** Unknown ids leave the table unchanged. */
@@ -99,7 +117,9 @@ export function midiControlAction(map: MidiControlMap, bytes: readonly number[])
   if (target.kind === 'transport') return message.source.kind === 'note' || message.value >= 64 ? { kind: 'transport', action: target.action } : null
   if (message.source.kind !== 'cc') return null
   if (target.kind === 'trackVolume') return { kind: 'setTrack', trackId: target.trackId, parameter: 'volume', value: message.value / 127 }
-  return { kind: 'setTrack', trackId: target.trackId, parameter: 'pan', value: (message.value / 127) * 2 - 1 }
+  // Piecewise so the centre detent (CC 64) is exactly 0: 0 -> -1, 64 -> 0, 127 -> +1.
+  const pan = message.value <= 64 ? (message.value - 64) / 64 : (message.value - 64) / 63
+  return { kind: 'setTrack', trackId: target.trackId, parameter: 'pan', value: pan }
 }
 
 /** Validates a stored mapping table (profile data). Returns a fresh normalised copy or null; unknown fields are dropped. */

@@ -53,3 +53,24 @@ test('MidiLearnDialog view does not call window.api (IPC lives in store/midiCont
   const src = readFileSync(new URL('../src/renderer/src/components/music/MidiLearnDialog.tsx', import.meta.url), 'utf8')
   assert.equal(/window\.api/.test(src), false)
 })
+
+test('FIX-REVIEW cp6: saving reports ok only when main said ok (absent bridge or empty reply is a failure)', async () => {
+  const g = globalThis as unknown as { window?: unknown }
+  const before = g.window
+  try {
+    g.window = { api: {} }
+    const { saveMidiControlMap, saveProfileMidiControlMap } = await import('../src/renderer/src/store/midiControl')
+    assert.equal((await saveMidiControlMap({ bindings: [] })).ok, false)
+    assert.equal((await saveProfileMidiControlMap({ bindings: [] })).ok, false)
+    g.window = { api: { audio: { midiControl: { set: async () => ({}) } } } }
+    assert.equal((await saveMidiControlMap({ bindings: [] })).ok, false)
+    g.window = { api: { audio: { midiControl: { set: async () => ({ ok: true }) } } } }
+    assert.equal((await saveMidiControlMap({ bindings: [] })).ok, true)
+  } finally { g.window = before }
+})
+
+test('FIX-REVIEW cp1: the learn dialog offers no Record row', () => {
+  const src = readFileSync(new URL('../src/renderer/src/components/music/MidiLearnDialog.tsx', import.meta.url), 'utf8')
+  assert.match(src, /MIDI_LEARNABLE_TRANSPORT_ACTIONS\.map/)
+  assert.equal(/MIDI_TRANSPORT_ACTIONS\.map/.test(src), false)
+})

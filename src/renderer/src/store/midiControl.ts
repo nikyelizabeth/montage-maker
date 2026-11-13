@@ -24,7 +24,7 @@ export async function loadProfileMidiControlMap(): Promise<{ map: MidiControlMap
 /** Persist the profile controller map; refusals keep the previous table. */
 export async function saveProfileMidiControlMap(map: MidiControlMap): Promise<{ ok: boolean; error?: string }> {
   const r = await midiControlBridge()?.set(map) as { ok?: boolean; error?: string } | undefined
-  if (!r || r.ok === false) return { ok: false, error: r?.error ?? 'The controller mapping could not be saved.' }
+  if (r?.ok !== true) return { ok: false, error: r?.error ?? 'The controller mapping could not be saved.' }
   return { ok: true }
 }
 
@@ -90,7 +90,8 @@ export async function loadMidiControlMap(): Promise<{ map: unknown; notice?: str
 }
 export async function saveMidiControlMap(map: unknown): Promise<{ ok: boolean; error?: string }> {
   const r = await bridge()?.set(map) as { ok?: boolean; error?: string } | undefined
-  return r?.ok === false ? { ok: false, error: r.error } : { ok: true }
+  // ok only when main said ok: an absent bridge or an empty reply is a failure, never a silent success.
+  return r?.ok === true ? { ok: true } : { ok: false, error: r?.error ?? 'The controller mapping could not be saved.' }
 }
 export function setMidiLearn(on: boolean): void { void bridge()?.learn(on) }
 export function onMidiLearned(cb: (bytes: unknown) => void): () => void { return bridge()?.onLearned(cb) ?? (() => {}) }
