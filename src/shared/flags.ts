@@ -78,6 +78,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.13 work-ahead: link tracks so move, trim, split, fade and delete apply to phase-aligned clips across the group as one undo step. Off until enabled here.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.beatMapping',
+    name: 'Beat mapping',
+    description:
+      '1.6.13 work-ahead: build a tempo map from bar markers (and analysis beats) so free-time audio stays in place while the grid and MIDI conform. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 
