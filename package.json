@@ -25,6 +25,7 @@
     "harness:plugins": "node planning/app/checks/daw-e2-plugins.mjs",
     "harness:inserts": "node planning/app/checks/daw-e3a2-inserts.mjs",
     "harness:instrument": "node --import ./test/ts-hooks.mjs planning/app/checks/daw-e3b-instrument.mjs",
+    "harness:outputs": "node --import ./test/ts-hooks.mjs planning/app/checks/daw-g2-outputs.mjs",
     "harness:pdc": "node planning/app/checks/daw-e6-latency.mjs",
     "harness:perf": "node planning/app/checks/daw-e6c-performance.mjs",
     "harness:hosting": "node planning/app/checks/daw-e6b-hosting.mjs",

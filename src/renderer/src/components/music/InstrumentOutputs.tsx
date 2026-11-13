@@ -26,12 +26,15 @@ export function InstrumentOutputs({ trackId, pluginName, offered, enabled }: { t
   return (
     <div data-testid="instrument-outputs">
       <Section title="Outputs">
-        <Checkbox label={`${outputBusName(0)} (this track)`} checked disabled onChange={() => undefined} testId="instrument-output-0" />
+        {/* one output per row (.ui-field is inline-flex; a block wrapper keeps each box and its hint on its own line) */}
+        <div><Checkbox label={`${outputBusName(0)} (this track)`} checked disabled onChange={() => undefined} testId="instrument-output-0" /></div>
         {Array.from({ length: Math.min(offered, 8) - 1 }, (_, i) => i + 1).map((bus) => {
           const l = linked.find((x) => x.bus === bus)
           return (
-            <Checkbox key={bus} label={outputBusName(bus)} checked={!!l} hint={l ? `Mixer channel: ${l.name}` : undefined}
-              onChange={(on) => toggle(bus, on)} testId={`instrument-output-${bus}`} />
+            <div key={bus}>
+              <Checkbox label={outputBusName(bus)} checked={!!l} hint={l ? `Mixer channel: ${l.name}` : undefined}
+                onChange={(on) => toggle(bus, on)} testId={`instrument-output-${bus}`} />
+            </div>
           )
         })}
         {silent ? <Notice tone="warn">{`${pluginName} turned on ${enabled} output${enabled === 1 ? '' : 's'}; the channels after ${outputBusName(enabled - 1)} are silent.`}</Notice> : null}
