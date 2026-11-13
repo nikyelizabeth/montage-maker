@@ -3,6 +3,7 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { StrictModeError, UnavailableError, mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { partPath } from './convert'
+import { canSeal, runSealedTo, type SealedTarget } from './sealedOutput'
 import { formatEncodeArgs, videoEncodeArgs, type EncodeArgs } from './encoders'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { hdrField, isHdr, toSdr, type ColorInfo } from './hdr'
@@ -489,8 +490,11 @@ const audioTolerance = (codec: string | null): number => (codec === 'mp3' ? 0.06
  * frames within one either way (a copy can't trim a frame); re-encoded pieces must hold exactly the frames
  * asked for, except at the very end of a file whose sound outlasts its last frame.
  */
-export async function runPiece(src: SplitSource, s: SplitSettings, piece: PlannedPiece, copy: boolean, enc: EncoderRef, threads: number, out: string, signal: AbortSignal): Promise<PieceResult> {
-  const tmp = partPath(out)
+export async function runPiece(src: SplitSource, s: SplitSettings, piece: PlannedPiece, copy: boolean, enc: EncoderRef, threads: number, out: string, signal: AbortSignal, target?: SealedTarget): Promise<PieceResult> {
+  // Sealed: written under the final name through a pipe (the encrypted `.part` is renamed when complete); a container that
+  // needs a seekable file (AVI, WAV...) keeps the restricted staging path.
+  const seal = target && canSeal(out) ? target : undefined
+  const tmp = seal ? out : partPath(out)
   await rm(tmp, { force: true }).catch(() => {})
   const kept = keptStreams(src, s)
   const wantVideo = kept.some((x) => x === mainVideo(src))
@@ -504,14 +508,19 @@ export async function runPiece(src: SplitSource, s: SplitSettings, piece: Planne
       subs.set(x.index, file)
     }
     const { args, frames } = pieceArgs(src, s, piece, copy, enc, threads, tmp, subs)
-    await runFfmpeg(args, { signal })
-    const info = await probeMedia(tmp, signal)
+    if (seal) {
+      if (s.collision === 'replace') await rm(out, { force: true })
+      await runSealedTo(seal, args, { signal })
+    } else await runFfmpeg(args, { signal })
+    // A sealed piece is read back through a loopback stream, never decrypted to a file.
+    const readable = <T>(fn: (file: string) => Promise<T>): Promise<T> => (seal ? seal.readable(tmp, fn) : fn(tmp))
+    const info = await readable((f) => probeMedia(f, signal))
     if (wantVideo && !info.hasVideo) throw new Error('The piece came out without its picture.')
     if (kept.some((x) => x.type === 'audio') && !info.hasAudio) throw new Error('The piece came out without its sound.')
     const len = piece.to - piece.at
     const result: PieceResult = { seconds: info.duration ?? undefined }
     if (wantVideo) {
-      const n = await videoFrames(tmp, signal)
+      const n = await readable((f) => videoFrames(f, signal))
       result.frames = n
       if (frames !== null) {
         const atEnd = piece.to >= src.duration - 1 / (src.fps ?? 30)
@@ -526,8 +535,10 @@ export async function runPiece(src: SplitSource, s: SplitSettings, piece: Planne
       const tol = copy ? 0.1 : audioTolerance(info.audioCodec)
       if (Math.abs(info.duration - len) > tol + (copy ? len * 0.001 : 0)) throw new Error(`The piece is ${info.duration.toFixed(3)} s long; ${len.toFixed(3)} s were planned.`)
     }
-    if (s.collision === 'replace') await rm(out, { force: true })
-    await rename(tmp, out)
+    if (!seal) {
+      if (s.collision === 'replace') await rm(out, { force: true })
+      await rename(tmp, out)
+    }
     return result
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => {})

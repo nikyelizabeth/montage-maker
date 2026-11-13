@@ -276,7 +276,7 @@ import {
   setMaintenance,
   type ImportHow
 } from './library/service'
-import { deliverOutputs, libraryOutput, prepareOutputs } from './library/outputs'
+import { deliverOutputs, libraryOutput, prepareOutputs, sealedTarget } from './library/outputs'
 import {
   configurePreparation,
   forgetSteps,
@@ -3545,7 +3545,7 @@ app.whenReady().then(async () => {
     if (!isLocked()) kickPreparation()
   })
   configurePreparation({ policy: 'balanced', pauseReason: prepPause })
-  setOutputDelivery({ deliver: deliverOutputs, prepare: prepareOutputs })
+  setOutputDelivery({ deliver: deliverOutputs, prepare: prepareOutputs, sealedTarget })
   // Exports queued before Library destinations were chosen keep the old behaviour: listed as references.
   onJobDone((id, type) => {
     // Not for projects with their own password: the plain index would tie their exports to the Library.

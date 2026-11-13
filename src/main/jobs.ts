@@ -68,6 +68,7 @@ import {
 } from '../shared/jobs'
 import { CPU_ENCODER, encoderLabel, stageLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { estimateSplitJob, probeSplitSource, recordSplitRun, runPiece, sourceProblem, splitEncoder } from './split'
+import type { SealedTarget } from './sealedOutput'
 import { mainVideo, outputInfo, recordedSource, withStreamTags, type SplitSettings, type SplitSource } from '../shared/split'
 import { untitled } from '../shared/titles'
 import { bulkTargets, finishedInList, setArchived, type CleanupJob } from '../shared/jobCleanup'
@@ -571,11 +572,16 @@ export function jobOutputs(id: string): { src: string; out: string }[] {
 export interface OutputDelivery {
   deliver: (files: string[], out: LibraryOutput, origin: 'export' | 'convert' | 'split', signal: AbortSignal) => Promise<{ failed: number; error?: string }>
   prepare: (out: LibraryOutput) => Promise<void>
+  /** Where a job's outputs are written sealed (encrypted as FFmpeg writes them); null when the area is not open. */
+  sealedTarget: (out: LibraryOutput) => SealedTarget | null
 }
 let delivery: OutputDelivery | null = null
 export function setOutputDelivery(d: OutputDelivery): void {
   delivery = d
 }
+
+/** A job whose outputs go only into a protected Library folder writes them sealed, so no plain output file ever exists in staging. */
+const sealedFor = (job: Job): SealedTarget | undefined => (job.library?.domain && job.library.temp ? delivery?.sealedTarget(job.library) ?? undefined : undefined)
 
 const inLibrary = (job: Job, file: string): boolean => !!job.library?.delivered?.some((d) => samePath(d, file))
 
@@ -1371,7 +1377,7 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
     const enc = encodes && u.kind !== 'image' && longEnough && !isBlocked(job.plan!.encoder) ? job.plan!.encoder : CPU_ENCODER
     const hw = enc.kind !== 'x264'
     // Decoding and scaling still run on the CPU unless GPU decoding applies, so the thread share is the same.
-    const ctx: ConvertContext = { encoder: enc, threads: plan.threadsPerWorker, hwDecode: hw && job.plan!.hwDecode }
+    const ctx: ConvertContext = { encoder: enc, threads: plan.threadsPerWorker, hwDecode: hw && job.plan!.hwDecode, sealed: sealedFor(job) }
     const want = { lane: 'work' as const, priority: 'background' as const, threads: ctx.threads, memMB: memFor(u), gpu: hw ? `${enc.kind}:${enc.device}` : null, gpuMemMB: ctx.hwDecode ? 500 : 300 }
     return scheduler.run(
       want,
@@ -1385,7 +1391,7 @@ async function runConvert(job: ConvertJob, signal: AbortSignal): Promise<void> {
           if (signal.aborted || !hw || (err as { skip?: boolean }).skip) throw err
           const reason = shortReason(err)
           // If the CPU fails as well, the file itself is the problem and the encoder stays in use.
-          await convertOne(item, u.out, job.settings, { encoder: CPU_ENCODER, threads: plan.threadsPerWorker, hwDecode: false }, signal)
+          await convertOne(item, u.out, job.settings, { encoder: CPU_ENCODER, threads: plan.threadsPerWorker, hwDecode: false, sealed: ctx.sealed }, signal)
           blockEncoder(enc.testId!, reason)
           applyFallback(job, enc, reason)
           return `encoded on the CPU because ${encoderLabel(enc)} failed`
@@ -1507,12 +1513,12 @@ async function runSplit(job: SplitJob, signal: AbortSignal): Promise<void> {
             const piece = { index: 0, start: u.start, end: u.end, at: u.at, to: u.to }
             const used = enc
             try {
-              return await runPiece(src, job.settings, piece, job.copy, used, threads, u.out, signal)
+              return await runPiece(src, job.settings, piece, job.copy, used, threads, u.out, signal, sealedFor(job))
             } catch (err) {
               if (signal.aborted || used.kind === 'x264') throw err
               const reason = shortReason(err)
               // If the CPU fails as well, the piece itself is the problem and the encoder stays in use.
-              const r = await runPiece(src, job.settings, piece, job.copy, CPU_ENCODER, threads, u.out, signal)
+              const r = await runPiece(src, job.settings, piece, job.copy, CPU_ENCODER, threads, u.out, signal, sealedFor(job))
               blockEncoder(used.testId!, reason)
               applyFallback(job, used, reason)
               enc = CPU_ENCODER

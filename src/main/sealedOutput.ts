@@ -9,7 +9,8 @@
  * protocol (3600s3h) or the ephemeral-key scratch (3600s3c).
  */
 import { spawn } from 'node:child_process'
-import { ChunkedWriter } from './chunked'
+import { open } from 'node:fs/promises'
+import { ChunkedWriter, MAGIC2 } from './chunked'
 import { FFMPEG } from './ffmpeg'
 import { localArgs } from './protectedPaths'
 
@@ -25,6 +26,71 @@ export function sealedContainer(ext: string): SealedContainer | null {
   if (e === 'mp4' || e === 'm4v' || e === 'mov' || e === 'm4a') return { fmt: e === 'mov' ? 'mov' : e === 'm4a' ? 'ipod' : 'mp4', args: ['-movflags', FRAGMENTED] }
   if (SEEK_FREE.has(e)) return { fmt: e === 'mkv' || e === 'mka' ? 'matroska' : e === 'ts' ? 'mpegts' : e, args: [] }
   return null
+}
+
+/**
+ * A protected Library area a job writes its outputs into as sealed files (never plain). Built by the Library side
+ * (`library/outputs.ts`), so convert/split/render depend on this shape only and not on the Library.
+ */
+export interface SealedTarget {
+  /** Protection domain, hex. */
+  domain: string
+  /** The area key while the area is unlocked, else null (a lock mid-run fails the run and leaves nothing). */
+  key: () => Buffer | null
+  /** Runs `fn` with a loopback stream URL of an already sealed file (probe, frame count); no plaintext copy is made. */
+  readable: <T>(file: string, fn: (url: string) => Promise<T>) => Promise<T>
+}
+
+/** True when the output can be sealed as it is written (a streaming container); false = needs a seekable file. */
+export const canSeal = (dst: string): boolean => sealedContainer(dst.slice(dst.lastIndexOf('.') + 1)) !== null
+
+/** True when the file starts with the MMENC2 magic (a sealed output waiting in staging). */
+export async function isSealedFile(file: string): Promise<boolean> {
+  const fh = await open(file, 'r').catch(() => null)
+  if (!fh) return false
+  try {
+    const b = Buffer.alloc(MAGIC2.length)
+    const { bytesRead } = await fh.read(b, 0, b.length, 0)
+    return bytesRead === b.length && b.equals(MAGIC2)
+  } finally {
+    await fh.close().catch(() => {})
+  }
+}
+
+/** Faststart moves the moov atom by rewriting the file, which a pipe cannot do; the sealed MP4 is fragmented, moov first, instead. */
+export function withoutFaststart(args: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-movflags' && /^[+-]?faststart$/.test(args[i + 1] ?? '')) {
+      i++
+      continue
+    }
+    out.push(args[i])
+  }
+  return out
+}
+
+/** Seals bytes held in memory (a converted picture) into `dst`; nothing plain reaches the disk, and a lock leaves nothing. */
+export async function sealBuffer(t: SealedTarget, dst: string, data: Buffer): Promise<void> {
+  const key = t.key()
+  if (!key) throw new Error(LOCKED)
+  const w = await ChunkedWriter.create(key, Buffer.from(t.domain, 'hex'), dst)
+  try {
+    await w.write(data)
+    if (!t.key()) throw new Error(LOCKED)
+    await w.finish()
+  } catch (err) {
+    await w.abort().catch(() => {})
+    throw err
+  }
+}
+
+/** `args` is the whole FFmpeg argument list ending in the output path; the output becomes a sealed file at that path. */
+export async function runSealedTo(t: SealedTarget, argsWithOutput: string[], opts: { signal?: AbortSignal; onTime?: (s: number) => void } = {}): Promise<void> {
+  const dst = argsWithOutput[argsWithOutput.length - 1]
+  const key = t.key()
+  if (!key) throw new Error(LOCKED)
+  await runFfmpegSealed({ args: withoutFaststart(argsWithOutput.slice(0, -1)), dst, domainKey: key, domain: Buffer.from(t.domain, 'hex'), signal: opts.signal, onTime: opts.onTime, locked: () => !t.key() })
 }
 
 export interface SealedRun {

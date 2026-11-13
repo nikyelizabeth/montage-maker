@@ -1,12 +1,18 @@
-import { randomBytes } from 'node:crypto'
-import { mkdir, rm } from 'node:fs/promises'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { copyFile, mkdir, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
+import sharp from 'sharp'
 import type { LibraryOutput, LibraryOutputChoice } from '../../shared/jobs'
 import { contentDomain, isProtectedPath, protectedId, protectedPath, sourceFromPage, type Asset, type AssetSource } from '../../shared/library'
+import { probeMedia } from '../ffmpeg'
 import { keyring } from '../keyring'
+import { classify } from '../scan'
+import { isSealedFile, type SealedTarget } from '../sealedOutput'
 import { workRoot } from '../work'
-import { outputStaging, reopenOutputStaging } from './access'
-import { assetPath, currentLibrary, importAndWait, saveChanged } from './service'
+import { openEncrypted, outputStaging, reopenOutputStaging, streams } from './access'
+import { readJournal, writeJournal } from './journal'
+import { assetPath, currentLibrary, importAndWait, lockableWork, requestIndexing, saveChanged } from './service'
+import { LibraryStore } from './store'
 
 /**
  * Export, Convert and Split / Trim outputs that go into the Library (spec 28): to an unencrypted
@@ -94,7 +100,7 @@ export async function deliverOutputs(files: string[], out: LibraryOutput, origin
   const got: string[] = []
   const changedAreas = new Set<string | null>()
   const refs = { ...(out.refs ?? {}) }
-  const r = await importAndWait(todo, out.keepFile && !out.domain ? 'reference' : 'copy', out.folderId, origin, signal, (file, a) => {
+  const onAdded = (file: string, a: Asset): void => {
     const f = byLower.get(file.toLowerCase())
     if (!f) return
     got.push(f)
@@ -105,10 +111,135 @@ export async function deliverOutputs(files: string[], out: LibraryOutput, origin
       changedAreas.add(out.domain)
     }
     refs[f] = a.storage.type === 'object' && a.storage.encrypted ? protectedPath(a) : (assetPath(s, a) ?? f)
-  })
+  }
+  // Files a job already wrote sealed (MMENC2) are adopted as they are: no second encryption and no plain copy.
+  const sealed: string[] = []
+  if (out.domain) for (const f of todo) if (await isSealedFile(f)) sealed.push(f)
+  const plain = todo.filter((f) => !sealed.includes(f))
+  let error: string | undefined
+  for (const f of sealed) {
+    if (signal.aborted) break
+    try {
+      onAdded(f, await adoptSealed(s, f, out, origin, signal))
+    } catch (err) {
+      error ??= (err as Error).message
+    }
+  }
+  if (plain.length) error ??= (await importAndWait(plain, out.keepFile && !out.domain ? 'reference' : 'copy', out.folderId, origin, signal, onAdded)).error
   if (changedAreas.size) await saveChanged(s, [...changedAreas]).catch(() => {})
   out.delivered = [...(out.delivered ?? []), ...got]
   out.refs = refs
   if (!out.keepFile) for (const f of got) await rm(f, { force: true }).catch(() => {})
-  return { failed: todo.length - got.length, error: r.error }
+  return { failed: todo.length - got.length, error }
+}
+
+/** The sealed-output target for a job writing into this protected area (null while the area is not open). */
+export function sealedTarget(out: LibraryOutput): SealedTarget | null {
+  const domain = out.domain
+  if (!domain || !keyring.isUnlocked(domain, 'area')) return null
+  return {
+    domain,
+    key: () => keyring.keyFor(domain, 'area'),
+    readable: async (file, fn) => {
+      if (!keyring.keyFor(domain, 'area')) throw new Error(LOCKED_MID)
+      const lease = await streams.issue(file, domain, path.extname(file))
+      try {
+        const r = await fn(lease.url)
+        if (lease.revoked()) throw new Error(LOCKED_MID)
+        return r
+      } finally {
+        lease.release()
+      }
+    }
+  }
+}
+
+const LOCKED_MID = 'A protected folder was locked while this was running, so it was stopped.'
+
+/**
+ * Lists a sealed output in the area without touching its bytes: the ciphertext is copied to an object name (the file the job wrote
+ * is already MMENC2 under the area key), checked by reading its last chunk, then the item is added to the index. Same journal
+ * steps as an imported copy, so a crash leaves nothing unlisted behind.
+ */
+async function adoptSealed(s: LibraryStore, file: string, out: LibraryOutput, origin: Asset['origin'], signal: AbortSignal): Promise<Asset> {
+  const domain = out.domain!
+  const kind = classify(file)
+  if (!kind) throw new Error('This kind of file cannot be listed in the Library.')
+  const target = sealedTarget(out)
+  if (!target) throw new Error('its folder is locked')
+  return lockableWork([domain], async (w) => {
+    const stop = (): void => w.abort.abort()
+    signal.addEventListener('abort', stop)
+    try {
+      const reader = await openEncrypted(file)
+      const size = reader.size
+      let meta: { duration: number | null; width: number; height: number; hasAudio: boolean }
+      try {
+        if (kind === 'image') {
+          const m = await sharp(await reader.read(0, size - 1), { failOn: 'none' }).metadata()
+          if (!m.width || !m.height) throw new Error('Output image is unreadable')
+          meta = { duration: null, width: m.width, height: m.height, hasAudio: false }
+        } else {
+          const p = await target.readable(file, (url) => probeMedia(url, w.abort.signal))
+          if (kind === 'audio' ? !p.hasAudio : !p.hasVideo) throw new Error('Output has no usable stream')
+          meta = { duration: p.duration, width: p.width, height: p.height, hasAudio: p.hasAudio }
+        }
+      } finally {
+        await reader.close()
+      }
+      if (w.abort.signal.aborted) throw new Error('cancelled')
+      const ix = s.index(domain)
+      const key = keyring.keyFor(domain, 'area')
+      if (!ix || !key) throw new Error('its folder is locked')
+      const journal = await readJournal(s.root, domain, key)
+      const object = LibraryStore.newObjectName('')
+      const dst = s.objectPath(object)
+      journal.pending.push({ object, source: file, folderId: out.folderId })
+      await writeJournal(s.root, domain, key, journal)
+      try {
+        await mkdir(path.dirname(dst), { recursive: true })
+        await copyFile(file, `${dst}.part`)
+        await rename(`${dst}.part`, dst)
+        // Reading the last chunk with the area key proves the copy is whole and under this area's key.
+        const check = await openEncrypted(dst)
+        const same = check.size === size
+        await check.close()
+        if (!same) throw new Error('The copy in the Library did not match the output.')
+        const asset: Asset = {
+          id: randomUUID(),
+          kind: kind as Asset['kind'],
+          storage: { type: 'object', object, encrypted: true },
+          originalName: path.basename(file),
+          size,
+          mtimeMs: Date.now(),
+          folderId: out.folderId,
+          favorite: false,
+          tags: [],
+          importedAt: new Date().toISOString(),
+          duration: meta.duration,
+          width: meta.width,
+          height: meta.height,
+          orientation: 1,
+          hasAudio: meta.hasAudio,
+          prep: 'queued',
+          version: 1,
+          origin
+        }
+        ix.assets.push(asset)
+        await saveChanged(s, [domain])
+        journal.pending = journal.pending.filter((e) => e.object !== object)
+        await writeJournal(s.root, domain, key, journal).catch(() => {})
+        requestIndexing()
+        return asset
+      } catch (err) {
+        await rm(`${dst}.part`, { force: true }).catch(() => {})
+        await rm(dst, { force: true }).catch(() => {})
+        journal.pending = journal.pending.filter((e) => e.object !== object)
+        await writeJournal(s.root, domain, key, journal).catch(() => {})
+        throw err
+      }
+    } finally {
+      signal.removeEventListener('abort', stop)
+    }
+  })
 }
