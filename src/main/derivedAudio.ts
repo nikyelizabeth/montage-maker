@@ -86,8 +86,16 @@ function memorySink(then: (wav: Uint8Array) => Promise<void>): RenderSink {
   }
 }
 
+/** What `deriveAudio` needs from a plan (a `DerivedPlan`, or a DAW-E9 `StretchPlan`). */
+export type DerivablePlan = Pick<DerivedPlan, 'renderSection' | 'startSample' | 'lengthSamples' | 'name' | 'instruments'> & { op: DerivedPlan['op'] | 'stretch' }
+
+/** DAW-E9: turns the whole rendered float WAV (in memory) into the new file's bytes; `frames` is its length. */
+export type DeriveTransform = (wav: Uint8Array) => Promise<{ wav: Uint8Array; frames: number }>
+
 export interface DeriveParams {
-  plan: DerivedPlan
+  plan: DerivablePlan
+  /** Applied in memory to the whole render before anything is written (reverse uses `reverseWav`). Required for 'stretch'. */
+  transform?: DeriveTransform
   jobs: AudioRenderJobs
   dest: DerivedDest
   newId: () => string
@@ -105,6 +113,9 @@ export type DeriveResult = { ok: true; made: MadeAudio; bytes: number } | { ok: 
 /** Makes the new audio and waits for it. Resolves `ok: false` on failure, cancel or a refused start; no partial file is left. */
 export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
   const { plan } = p
+  const transform: DeriveTransform | null = p.transform ?? (plan.op === 'reverse' ? async (wav) => ({ wav: reverseWav(wav), frames: plan.lengthSamples }) : null)
+  if (plan.op === 'stretch' && !p.transform) return { ok: false, error: 'Nothing to stretch with.' }
+  let frames = plan.lengthSamples
   const sourceId = p.newId()
   const sampleRate = plan.renderSection.sampleRate
   const request: RenderRequest = { range: { kind: 'selection', start: plan.startSample, end: plan.startSample + plan.lengthSamples }, bitDepth: 32, dither: 'none' }
@@ -117,7 +128,7 @@ export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
     return hashed
   }
   const added = p.jobs.add({
-    title: plan.op === 'reverse' ? 'Reverse clip' : plan.op === 'consolidate' ? 'Consolidate clips' : 'Bounce clips',
+    title: plan.op === 'reverse' ? 'Reverse clip' : plan.op === 'stretch' ? 'Stretch clip' : plan.op === 'consolidate' ? 'Consolidate clips' : 'Bounce clips',
     // Only the name the job is listed and reserved under; the real file is chosen by `dest`.
     file: `${sourceId}.wav`,
     request,
@@ -127,12 +138,15 @@ export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
     lengthSamples: plan.lengthSamples,
     prepare: p.prepare,
     openSink: async () => {
-      if (plan.op !== 'reverse') return openDest()
-      // The reversed file is opened only once the whole render has arrived, so a failed render leaves nothing on disk.
+      if (!transform) return openDest()
+      // The reversed / stretched file is opened only once the whole render has arrived and been transformed in memory, so a failed
+      // render leaves nothing on disk and nothing is ever written in plain form.
       return memorySink(async (wav) => {
+        const t = await transform(wav)
+        frames = t.frames
         const sink = await openDest()
         try {
-          await sink.write(reverseWav(wav))
+          await sink.write(t.wav)
           await sink.commit()
         } catch (err) {
           await sink.abort().catch(() => {})
@@ -150,6 +164,6 @@ export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
   const res = p.jobs.result(added.id)
   if (!job || job.status !== 'done' || !res || !hashed) return { ok: false, error: job?.error ?? (job?.status === 'cancelled' ? 'Cancelled.' : 'The new audio could not be made.') }
   const h: HashingSink = hashed
-  const source: MusicSource = { id: sourceId, ref, name: plan.name, duration: plan.lengthSamples / sampleRate, channels: RENDER_CHANNELS, sampleRate, contentHash: h.digest() }
+  const source: MusicSource = { id: sourceId, ref, name: plan.name, duration: frames / sampleRate, channels: RENDER_CHANNELS, sampleRate, contentHash: h.digest() }
   return { ok: true, made: { source, clipId: p.newId(), ...(plan.op === 'bounce' ? { newTrackId: p.newId() } : {}) }, bytes: h.bytes }
 }

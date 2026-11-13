@@ -24,6 +24,7 @@ import { addDrumRow, consolidateDrumClipList, createDrumPattern, DRUM_LIMITS, dr
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
+import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretch'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 
 export type { MusicSource }
@@ -209,6 +210,10 @@ function validateClip(c: unknown, where: string): void {
   if (x.anchor !== 'musical' && x.anchor !== 'absolute') bad(`clip ${String(x.id)}: anchor must be musical or absolute`)
   if (!isDb(x.gainDb)) bad(`clip ${String(x.id)}: gain out of range`)
   if (!isSample(x.fadeIn) || !isSample(x.fadeOut) || (x.fadeIn as number) + (x.fadeOut as number) > (x.length as number)) bad(`clip ${String(x.id)}: fades out of range`)
+  if (x.stretch !== undefined) {
+    const p = clipStretchProblem(x.stretch)
+    if (p) bad(`clip ${String(x.id)}: ${p}`)
+  }
 }
 
 const validRange = (r: unknown): boolean => {
@@ -598,6 +603,11 @@ export type MusicCommand =
   | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number }
   /** MX-3: sets the clip's gain envelope (points relative to the clip start), or removes it with `points: null`. */
   | { op: 'setClipEnvelope'; id: string; points: Array<{ at: number; db: number }> | null }
+  /**
+   * DAW-E9: points the clip at its stretched (derived) audio with the stretch settings, or back at the original (`stretch: null`).
+   * Start, gain and anchor stay; fades and gain envelope scale to the new length. `source` is added when new (see clipStretch.ts).
+   */
+  | { op: 'setClipStretch'; id: string; media: MediaRef; sourceStart: number; length: number; stretch: ClipStretch | null; source?: MusicSource }
   /** DAW-D12b cp1: adds a drum pattern (its id must be new). Patterns are data until converted to a MIDI clip. */
   | { op: 'addDrumPattern'; id: string; length: number; stepTicks: number }
   /** DAW-D12b cp1: adds a row (kick, snare, ...) with every step off. */
@@ -632,6 +642,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setPluginSlots': return c.label ?? 'Change plugins'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
+    case 'setClipStretch': return c.stretch === null ? 'Reset stretch and pitch' : 'Stretch and pitch clip'
     case 'setDrumStep': return drumStepLabel(c.patch)
     case 'batch': return c.label
     case 'automationAddPoint':
@@ -643,7 +654,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -1245,6 +1256,27 @@ function runClipOps(s: MusicSection, cmd: ClipOpsCommand): MusicSection | Refusa
   }
 }
 
+/** DAW-E9: swaps the clip's audio for its stretched render (or back to the original); the section validation checks the result. */
+function runClipStretch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setClipStretch' }>): MusicSection | Refusal {
+  const at = locate(s, cmd.id)
+  if (!at) return no('no such clip')
+  if (!EDITABLE_TRACK_TYPES.includes(at.track.type)) return no(unsupported(at.track))
+  if (!isSample(cmd.sourceStart) || !isSample(cmd.length) || cmd.length < 1) return no('clip range out of range')
+  if (cmd.stretch !== null) {
+    const p = clipStretchProblem(cmd.stretch)
+    if (p) return no(p)
+  }
+  const known = s.sources ?? []
+  const addSource = cmd.source !== undefined && !known.some((x) => x.id === cmd.source!.id)
+  if (cmd.source !== undefined && cmd.source.id !== cmd.media.id) return no('the new audio does not match the clip')
+  if (cmd.media.kind === 'music' && !known.some((x) => x.id === cmd.media.id) && !addSource) return no('that audio source is not in the project')
+  const withSource: MusicSection = addSource ? { ...s, sources: [...known, cmd.source!] } : s
+  const { stretch: _old, gainEnv: _env, ...plain } = at.clip
+  const shape = scaleClipShape(at.clip, cmd.length)
+  const clip: MusicClip = { ...plain, ...shape, media: { kind: cmd.media.kind, id: cmd.media.id }, sourceStart: cmd.sourceStart, length: cmd.length, ...(cmd.stretch ? { stretch: cmd.stretch } : {}) }
+  return mapTrack(withSource, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? clip : c)) }))
+}
+
 type CompOpsCommand = Extract<MusicCommand, { op: 'addTakes' | 'setComp' | 'clearComp' }>
 function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'addTakes') {
@@ -1330,6 +1362,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setClipGain':
     case 'setClipFades':
     case 'setClipEnvelope': return runClipOps(s, cmd)
+    case 'setClipStretch': return runClipStretch(s, cmd)
     case 'addTakes':
     case 'setComp':
     case 'clearComp': return runCompOps(s, cmd)

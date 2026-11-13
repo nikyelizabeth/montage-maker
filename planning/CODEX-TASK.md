@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (cp1, this commit) DSP backend + licence comparison
-Done: cp1 licence step (docs/spec/time-stretch-comparison.md, THIRD-PARTY-AUDIO rows, docs/adr/2026-11-12-time-stretch-backend.md) + pure DSP src/shared/music/stretchDsp.ts (StretchBackend, mirage WSOLA/PV, resampler, time map) test/timeStretch.test.ts 9/9
-Next action: cp2 clip model: src/shared/music/clipStretch.ts (ClipStretch type/validation, stretch key, time map from ratio+warp, plan of the base range, setClipStretch command in model.ts), then cp3 main derive path (deriveAudio transform, MAX_STRETCH_INPUT_SECONDS, protected dest), cp4 inspector UI + IPC + help + in-app check, cp5 full tests/build/report.
+Last commit: (cp2+cp3, this commit); cp1 = 3322c7a7
+Done: cp1 licence step + DSP (stretchDsp.ts, timeStretch 9/9); cp2 clip model src/shared/music/clipStretch.ts (ClipStretch, stretchKey cache via source.stretchKey, baseOf inverse map, planStretch/stretchCommand) + model.ts setClipStretch + clip.stretch validation; cp3 main: deriveAudio `transform` (in-memory, reverse uses it too), src/main/stretchAudio.ts (float WAV parse/write, stepwise stretchTransform); clipStretch 6/6 (render via job: exact length, pitch, source hash unchanged, new params differ, encrypted only)
+Next action: cp4 IPC `audio:derive:stretch` in src/main/audioPlaybackIpc.ts (like audio:derive:clips: readMusic, planStretch, cached/reset return without render, deriveFromPlan with stretchTransform, wavSizeProblem on outputLength) + preload + renderer ClipStretchControls in MusicInspector (ratio, semitones, quality with CPU cost, Apply/Reset; one musicCommand), help page docs/help/music/time-stretch.md, in-app check 2x render; cp5 full tests/build/report/follow-up 3580b.
 Failing: none
 Files in progress (uncommitted): none
 
