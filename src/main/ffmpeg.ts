@@ -66,10 +66,27 @@ async function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
   // Encrypted Library items are read from temporary decrypted copies, released when FFmpeg exits.
   const local = await localArgs(args, opts.signal)
   try {
-    await spawnFfmpeg(local.args, opts)
+    await spawnFfmpeg(local.args, opts).catch(async (err) => {
+      if (local.revoked()) await dropOutput(args)
+      throw err
+    })
+    // FFmpeg exits 0 after a cut-off HTTP read: a lock during the run must fail the job and leave no output.
+    if (local.revoked()) {
+      await dropOutput(args)
+      throw new Error(LOCKED_MID_JOB)
+    }
   } finally {
     local.release()
   }
+}
+
+const LOCKED_MID_JOB = 'A protected folder was locked while this was running, so it was stopped.'
+
+/** The output of a run whose protected input was cut off (the last argument, unless it is a pipe, null sink or input). */
+async function dropOutput(args: string[]): Promise<void> {
+  const last = args[args.length - 1]
+  if (!last || last.startsWith('-') || last.startsWith('pipe:') || /^nul$/i.test(last) || args[args.length - 2] === '-i') return
+  await rm(last, { force: true }).catch(() => {})
 }
 
 function spawnFfmpeg(args: string[], opts: RunOptions): Promise<void> {
@@ -120,7 +137,9 @@ function spawnFfmpeg(args: string[], opts: RunOptions): Promise<void> {
 export async function runCapture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
   const local = await localArgs(args, signal)
   try {
-    return await capture(bin, local.args, signal)
+    const out = await capture(bin, local.args, signal)
+    if (local.revoked()) throw new Error(LOCKED_MID_JOB)
+    return out
   } finally {
     local.release()
   }
@@ -177,9 +196,12 @@ export interface ProbeInfo {
 
 /** Protected items are decrypted once; the stream read, the first-frame read and the duration fallback share that copy. */
 export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
-  const local = await localFile(file, signal)
+  const local = await localFile(file, signal, { stream: true })
   try {
-    return await probeLocal(local.file, signal)
+    // The probe's own runCapture calls get the protocol whitelist for the stream URL.
+    const info = await probeLocal(local.file, signal)
+    if (local.revoked?.()) throw new Error(LOCKED_MID_JOB)
+    return info
   } finally {
     local.release()
   }

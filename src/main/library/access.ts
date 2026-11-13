@@ -7,7 +7,8 @@ import path from 'node:path'
 import { protectedId, type Asset } from '../../shared/library'
 import { EncryptedReader, decryptChunked, decryptFile, encryptChunked } from '../chunked'
 import { keyring } from '../keyring'
-import { StrictModeError, registerProtectedAccess, type LocalFile } from '../protectedPaths'
+import { StrictModeError, registerProtectedAccess, type LocalFile, type LocalOptions } from '../protectedPaths'
+import { ProtectedStreamRegistry, type StreamLease } from '../protectedStreams'
 import { workRoot } from '../work'
 import { currentLibrary } from './service'
 import { domainName, inside, type LibraryStore } from './store'
@@ -99,7 +100,30 @@ export async function openEncrypted(file: string): Promise<EncryptedReader> {
 
 /** Closes every open reader of these areas (streams being played stop with an error). */
 export async function closeReaders(domains: string[]): Promise<void> {
+  // First, synchronously: no stream of these areas serves another byte (a key wipe alone would not stop them).
+  for (const d of domains) streams.revokeDomain(d)
   await Promise.all([...readers].filter((r) => domains.includes(r.domain)).map((r) => r.close()))
+}
+
+/** Loopback streams for FFmpeg/ffprobe inputs: decrypted on the fly, never written to disk. */
+export const streams = new ProtectedStreamRegistry(openEncrypted)
+
+/** `MM_PROTECTED_STREAMS=0` returns to temporary decrypted copies for every input (fallback switch). */
+const streamsEnabled = (): boolean => process.env['MM_PROTECTED_STREAMS'] !== '0'
+
+async function localOrStage(p: string, signal?: AbortSignal, opts?: LocalOptions): Promise<LocalFile> {
+  if (!opts?.stream || !streamsEnabled()) return stage(p, signal)
+  const r = await resolveProtected(p)
+  if (!r) throw locked()
+  let lease: StreamLease
+  try {
+    lease = await streams.issue(r.file, r.domain, opts.ext)
+  } catch (err) {
+    // A lock is final; anything else (an input the stream can't serve) falls back to a copy, when strict mode allows one.
+    if (closing.has(r.domain) || !usable(r.domain)) throw err
+    return stage(p, signal)
+  }
+  return { file: lease.url, release: lease.release, revoked: lease.revoked }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -273,7 +297,7 @@ export async function cleanStaleStaging(): Promise<void> {
 const MAX_BUFFER = 512 * 1024 * 1024
 
 registerProtectedAccess({
-  local: stage,
+  local: localOrStage,
   buffer: async (p) => {
     const r = await resolveProtected(p)
     if (!r) throw locked()
