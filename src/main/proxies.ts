@@ -6,6 +6,7 @@ import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
 import type { HardwareInfo } from '../shared/perf'
 import { encryptFile } from './chunked'
+import { runFfmpegSealed, withoutFaststart } from './sealedOutput'
 import { alphaDecoder, probeMedia, runFfmpeg, runFfmpegBuffer } from './ffmpeg'
 import { getHardware } from './hardware'
 import { COLOR_VERSION, needsConversion, previewKeySuffix, toSdr, type ColorInfo } from './hdr'
@@ -256,14 +257,42 @@ export function videoProxyEncodeArgs(opts: { gif: boolean; color?: ColorInfo }):
 }
 
 /** Run the video proxy encode; retry once without hwaccel if the preferred decoder fails. */
-async function runVideoProxyFfmpeg(input: string, encode: string[], signal: AbortSignal, gif = false): Promise<void> {
+async function runVideoProxyFfmpeg(input: string, encode: string[], signal: AbortSignal, gif: boolean, sink: ProxySink): Promise<void> {
   const pre = gif ? ['-ignore_loop', '1'] : []
   const hw = videoProxyHwAccelArgs(getHardware())
   try {
-    await runFfmpeg([...hw, ...pre, '-i', input, ...encode], { signal })
+    await sink([...hw, ...pre, '-i', input, ...encode])
   } catch (err) {
     if (!hw.length || signal.aborted) throw err
-    await runFfmpeg([...pre, '-i', input, ...encode], { signal })
+    await sink([...pre, '-i', input, ...encode])
+  }
+}
+
+/** Runs FFmpeg with these arguments (no output) into the proxy file: a plain file, or a sealed cache file for protected items. */
+type ProxySink = (args: string[]) => Promise<void>
+
+/** The FFmpeg encode of a video, GIF, alpha-motion or audio preview into `sink`. */
+async function makeMotionProxy(r: ProxyRequest, color: ColorInfo | undefined, signal: AbortSignal, sink: ProxySink): Promise<void> {
+  if (r.kind === 'alpha' || r.kind === 'alphaMotion') {
+    const info = await probeMedia(r.path, signal)
+    await sink([
+      ...alphaDecoder(info),
+      ...(path.extname(r.path).toLowerCase() === '.gif' ? ['-ignore_loop', '1'] : []),
+      '-i', r.path,
+      '-an', '-sn', '-dn',
+      '-vf', `${proxyScale(false)},format=yuva420p,setsar=1`,
+      '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0', '-deadline', 'realtime', '-cpu-used', '8',
+      '-crf', '30', '-b:v', '0', '-g', '12', '-row-mt', '1', '-threads', '2',
+      '-fps_mode', 'vfr'
+    ])
+  } else if (r.kind === 'audio') {
+    await sink(['-i', r.path, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '2', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'])
+  } else {
+    // Timestamps are kept (vfr), so the preview samples the same source moments as the export.
+    // HDR (or BT.2020) sources: scaled down first (the tone map is the costly step), then converted to SDR.
+    // Prefer verified CUDA/D3D11VA decode (system memory) so 4K AV1 proxy ready stays under the budget;
+    // picture args (scale/CRF/GOP) are unchanged.
+    await runVideoProxyFfmpeg(r.path, videoProxyEncodeArgs({ gif: r.kind === 'gif', color }), signal, r.kind === 'gif', sink)
   }
 }
 
@@ -295,9 +324,31 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
     }, signal)
     return out
   }
+  // Alpha-motion previews are WebM, whose duration and cues FFmpeg can only write to a seekable file (measured: a piped
+  // WebM probes with no duration), so those keep the restricted-staging route below (docs/SECURITY.md, remaining exception).
+  if (prot && proxyExt(r) !== '.webm') {
+    // Video and audio previews of protected items: FFmpeg writes a fragmented MP4 (moov first) to a pipe and the bytes
+    // are sealed into the area's cache as they arrive, so no plaintext file exists at any point.
+    await scheduler.run(
+      { lane: 'thumb', priority: priority === 'interactive' ? 'interactive' : 'background', threads: 2, memMB: 200 },
+      async () => {
+        const key = keyring.keyFor(prot.domain, 'area')
+        if (!key) throw new Error('The protected folder was locked.')
+        await mkdir(path.dirname(out), { recursive: true })
+        const sink = (args: string[]): Promise<void> =>
+          runFfmpegSealed({ args: withoutFaststart(args), dst: out, ext: proxyExt(r).slice(1), domainKey: key, domain: Buffer.from(prot.domain, 'hex'), signal, locked: () => !keyring.keyFor(prot.domain, 'area') })
+        await makeMotionProxy(r, color, signal, sink)
+        const info = await stat(out)
+        if (!info.size) {
+          await rm(out, { force: true }).catch(() => {})
+          throw new Error('empty proxy')
+        }
+      },
+      signal
+    )
+    return out
+  }
   let part: string
-  // Remaining plaintext exception: video/audio previews need a seekable (faststart) MP4/WebM, which FFmpeg cannot
-  // write to a pipe, so they are made in the area's restricted staging, then encrypted (docs/SECURITY.md, limit 2).
   if (prot) part = await stagingTemp(prot.domain, proxyExt(r))
   else {
     await mkdir(proxiesDir(), { recursive: true })
@@ -313,34 +364,7 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
         } else if (r.kind === 'alpha' && isStill(r.path)) {
           const img = await openImage(r.path)
           await img.resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true }).png().toFile(part)
-        } else if (r.kind === 'alpha' || r.kind === 'alphaMotion') {
-          const info = await probeMedia(r.path, signal)
-          await runFfmpeg(
-            [
-              ...alphaDecoder(info),
-              ...(path.extname(r.path).toLowerCase() === '.gif' ? ['-ignore_loop', '1'] : []),
-              '-i', r.path,
-              '-an', '-sn', '-dn',
-              '-vf', `${proxyScale(false)},format=yuva420p,setsar=1`,
-              '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0', '-deadline', 'realtime', '-cpu-used', '8',
-              '-crf', '30', '-b:v', '0', '-g', '12', '-row-mt', '1', '-threads', '2',
-              '-fps_mode', 'vfr',
-              part
-            ],
-            { signal }
-          )
-        } else if (r.kind === 'audio') {
-          await runFfmpeg(
-            ['-i', r.path, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '2', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part],
-            { signal }
-          )
-        } else {
-          // Timestamps are kept (vfr), so the preview samples the same source moments as the export.
-          // HDR (or BT.2020) sources: scaled down first (the tone map is the costly step), then converted to SDR.
-          // Prefer verified CUDA/D3D11VA decode (system memory) so 4K AV1 proxy ready stays under the budget;
-          // picture args (scale/CRF/GOP) are unchanged.
-          await runVideoProxyFfmpeg(r.path, [...videoProxyEncodeArgs({ gif: r.kind === 'gif', color }), part], signal, r.kind === 'gif')
-        }
+        } else await makeMotionProxy(r, color, signal, (args) => runFfmpeg([...args, part], { signal }))
         const info = await stat(part)
         if (!info.size) throw new Error('empty proxy')
         if (prot) {

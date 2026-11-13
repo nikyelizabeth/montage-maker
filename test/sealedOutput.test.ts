@@ -62,6 +62,24 @@ for (const ext of ['mkv', 'ts', 'mp4']) {
   })
 }
 
+// Preview proxies of protected items (proxies.ts): the cache file is named `<key>.<ext>.mmenc`, so the container comes from `ext`.
+for (const [ext, args] of [
+  ['mp4', ['-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=25:duration=2', '-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-metadata', `comment=${MARKER}`]],
+  ['m4a', ['-f', 'lavfi', '-i', 'sine=frequency=440:duration=2', '-c:a', 'aac', '-metadata', `comment=${MARKER}`]]
+  // Alpha-motion WebM is not here: a piped WebM probes with no duration (null), so it keeps the staging route (SECURITY.md).
+] as const) {
+  test(`preview proxy: ${ext} cache file (x.${ext}.mmenc) is sealed, readable, duration known, no plain file`, async () => {
+    const dst = path.join(outDir, `proxy.${ext}.mmenc`)
+    await run(dst, { ext }, [...args])
+    assert.deepEqual(scan().filter((f) => f.endsWith('.part')), [])
+    noPlain()
+    const plain = path.join(root, `proxy-dec.${ext}`)
+    await decryptFile(dst, plain, () => KEY)
+    const info = await probeMedia(plain)
+    assert.ok((info.duration ?? 0) > 1.5, `${ext} duration ${info.duration}`)
+  })
+}
+
 test('cp1: audio (flac) is sealed; streamed WAV is refused (header has no length)', async () => {
   assert.equal(sealedContainer('wav'), null)
   for (const ext of ['flac']) {

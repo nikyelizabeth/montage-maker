@@ -124,8 +124,10 @@ type RunOpts = { signal?: AbortSignal; onTime?: (s: number) => void }
 export interface SealedRun {
   /** FFmpeg arguments WITHOUT the output (inputs, filters, codecs); `-f`, container flags and `pipe:1` are appended. */
   args: string[]
-  /** Destination name; its extension picks the container. The encrypted file appears under this name only when complete. */
+  /** Destination name; its extension picks the container unless `ext` is given. The encrypted file appears under this name only when complete. */
   dst: string
+  /** Container extension without a dot, for a destination whose name does not end in it (a cache file `x.mp4.mmenc`). */
+  ext?: string
   domainKey: Buffer
   domain: Buffer
   signal?: AbortSignal
@@ -140,7 +142,7 @@ const LOCKED = 'A protected folder was locked while this was running, so it was 
 
 /** Runs FFmpeg into a sealed file. Resolves when `dst` exists, complete; on any failure or cancel leaves neither `dst` nor `dst.part`. */
 export async function runFfmpegSealed(run: SealedRun): Promise<void> {
-  const c = sealedContainer(run.dst.slice(run.dst.lastIndexOf('.') + 1))
+  const c = sealedContainer(run.ext ?? run.dst.slice(run.dst.lastIndexOf('.') + 1))
   if (!c) throw new Error('This format needs a seekable output file, which a protected destination cannot have without a plain copy. Choose MKV, MP4 or another streaming format.')
   if (run.signal?.aborted) throw new Error('cancelled')
   const local = await localArgs([...run.args, '-f', c.fmt, ...c.args, 'pipe:1'], run.signal)
