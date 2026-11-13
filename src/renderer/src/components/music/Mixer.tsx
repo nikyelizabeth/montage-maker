@@ -16,7 +16,7 @@ import { sendBars, sendSlots, stripChips, stripHiddenReason, stripSummary } from
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
-import { runCommand } from '../../store/commands'
+import { registerCommands, runCommand } from '../../store/commands'
 import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
 import { resetStripClip, useStripLevel } from '../../store/trackMeters'
@@ -668,6 +668,8 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
  */
 export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
   const [midiMapOpen, setMidiMapOpen] = useState(false)
+  // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
+  useEffect(() => isViewWindow() ? undefined : registerCommands({ 'music.controllerMapping': { run: () => setMidiMapOpen(true) } }), [])
   useEffect(() => { if (musicPluginsOn && !isViewWindow()) startSlotNotices() }, []) // DAW-E3a2: once per editor window
   // DAW-E6-3: latency / CPU figures only in the editor and only for a project with plugin slots (main polls while this is mounted)
   const perfOn = musicPluginsOn && !isViewWindow() && sectionHasPluginSlots(section)
@@ -840,13 +842,14 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         </button>
       </div>
       {/* The recorder, metronome and tuner drive the audio service from the main window only (DAW-CARRY-5). */}
+      {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
+      {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
       {!isViewWindow() && (
         <details className="mixer-tools" data-testid="mixer-tools">
           <summary className="mixer-tools-sum">Tools: recorder, metronome, tuner</summary>
           <div className="mixer-tools-body">
             <RecordInputs />
-            <Button data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
-            {midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
+            <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
             <MetronomePanel />
             <TunerPanel />
           </div>

@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 244
+- commands: 245
 - menuEntries: 180
 - withShortcut: 96
 - localShortcuts: 93
-- commandSearchOnly: 66
+- commandSearchOnly: 67
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -68,6 +68,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Split / Trim | workspace.split | Tools > Split / Trim |  | global | unlocked | tools | S | Studio bar page pill |
 | Jobs | workspace.jobs | Tools > Jobs |  | global | unlocked | tools | S | Studio bar page pill |
 | Browser | workspace.browser | Tools > Browser > Browser |  | global | unlocked | browser | S | Studio bar page pill |
+| Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
 | Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
 | Storage and cache… | storage.open | Tools > Storage and cache… |  | global | unlocked | settings | R | Menu: Tools > Storage and cache… |
@@ -101,7 +102,6 @@ New features must be added to the registry (so they appear here, in menus and in
 | Clip source offset… | music.clipSlip | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Clip gain… | music.clipGain | Edit > Music clip > Clip gain… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip gain… |
 | Stretch and pitch… | music.clipStretch | Edit > Music clip > Stretch and pitch… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Stretch and pitch… |
-| Pitch correction… | music.clipTune | Edit > Music clip > Pitch correction… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Pitch correction… |
 | Pitch correction… | music.clipTune | Edit > Music clip > Pitch correction… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Pitch correction… |
 | Remove clip gain envelope | music.clipEnvelopeClear | Edit > Music clip > Remove clip gain envelope |  | global | unlocked, studio:music+combined, project-writable | music | A | Menu: Edit > Music clip > Remove clip gain envelope |
 | Pan law… | music.panLaw | Edit > Arrangement > Pan law… |  | global | unlocked, studio:music+combined, project-writable | music | A | Mixer master strip ⋯ options |
@@ -325,7 +325,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 66 of 244 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 67 of 245 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -334,6 +334,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - browser.newTab (Browser: New tab)
   - account.saveAndExit (Save and exit)
   - music.deviceSetup (Audio device setup…)
+  - music.controllerMapping (Controller mapping…)
   - music.playStop (Play / stop music)
   - music.loopToggle (Music loop on/off)
   - music.locateBack (Music playhead back one beat)

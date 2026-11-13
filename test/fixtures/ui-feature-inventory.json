@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 244,
+    "commands": 245,
     "menuEntries": 180,
     "withShortcut": 96,
     "localShortcuts": 93,
-    "commandSearchOnly": 66,
+    "commandSearchOnly": 67,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -3188,6 +3188,41 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Tools > Plugins…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.controllerMapping",
+      "label": "Controller mapping…",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.setMidiMapOpen",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],
