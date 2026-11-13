@@ -40,8 +40,8 @@ function webPreferenceBlocks(): { file: string; body: string }[] {
   return res
 }
 
-// App windows that load our own pages with the preload bridge. They keep sandbox:false for now (follow-up: sandboxed preload,
-// the preload only uses contextBridge/ipcRenderer/webFrame/webUtils). Every other window must be fully sandboxed.
+// App windows that load our own pages with the preload bridge (all sandboxed; the preload only uses
+// contextBridge/ipcRenderer/webFrame/webUtils). Every other window gets no preload.
 const PRELOAD_WINDOWS: Record<string, number> = {
   'src/main/index.ts': 1,
   'src/main/monitorWindows.ts': 1,
@@ -62,18 +62,22 @@ test('every window: contextIsolation on, no node integration, web security on', 
   }
 })
 
-test('only the listed preload windows are unsandboxed; every other window is sandboxed', () => {
-  const unsandboxed = new Map<string, number>()
+test('every window is sandboxed; only the listed app windows load the (sandbox-safe) app preload', () => {
+  const withPreload = new Map<string, number>()
   for (const b of webPreferenceBlocks()) {
-    if (/sandbox:\s*false/.test(b.body)) {
-      unsandboxed.set(b.file, (unsandboxed.get(b.file) ?? 0) + 1)
-      assert.match(b.body, /preload:/, `${b.file}: sandbox:false is only allowed together with the app preload`)
-    } else {
-      assert.match(b.body, /sandbox:\s*true/, `${b.file}: sandbox must be explicitly true`)
-      assert.doesNotMatch(b.body, /preload:/, `${b.file}: a sandboxed window loading remote/untrusted content gets no preload`)
+    assert.match(b.body, /sandbox:\s*true/, `${b.file}: sandbox must be explicitly true`)
+    if (/preload:/.test(b.body)) {
+      withPreload.set(b.file, (withPreload.get(b.file) ?? 0) + 1)
+      assert.match(b.body, /preload:\s*path\.join\(__dirname, '\.\.\/preload\/index\.js'\)/, `${b.file}: only the app preload may be loaded`)
     }
   }
-  assert.deepEqual(Object.fromEntries(unsandboxed), PRELOAD_WINDOWS)
+  assert.deepEqual(Object.fromEntries(withPreload), PRELOAD_WINDOWS)
+})
+
+test('the preload bundle only requires electron (needed for sandbox:true)', () => {
+  const src = readFileSync(path.join(root, 'src/preload/index.ts'), 'utf8')
+  assert.doesNotMatch(src, /require\(|from '(?:node:)?(?:fs|path|os|child_process|crypto|url|util|buffer)'/, 'sandboxed preload cannot use Node modules')
+  assert.match(src, /import \{[^}]*\} from 'electron'/)
 })
 
 test('windows are created only through reviewed modules', () => {

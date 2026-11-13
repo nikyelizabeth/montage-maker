@@ -998,7 +998,7 @@ function createWindow(): void {
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       // Always off under test hooks (timers/rAF/audio must keep running while unfocused).
       ...(winMode ? { backgroundThrottling: false } : {}),
       // The preview's muted video elements and music start from app controls, not page gestures.

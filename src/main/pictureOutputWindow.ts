@@ -313,7 +313,7 @@ export function openPictureOutput(raw: unknown): PictureOutputOpenResult {
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       autoplayPolicy: 'no-user-gesture-required',
       backgroundThrottling: false
     }

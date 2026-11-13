@@ -71,7 +71,7 @@ function open(): Promise<void> {
     show: false,
     width: 64,
     height: 64,
-    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, backgroundThrottling: false }
+    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false }
   })
   worker = w
   ready = new Promise<void>((resolve, reject) => {
