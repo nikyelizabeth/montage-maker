@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
+import { readMusic } from '../../../../shared/music/model'
 import { autoCrossfades, FADE_CURVES, stepTake, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
 import { musicCommand, pickTakeCommand, unpickRangeCommand } from '../../store/musicEdits'
+import { getState } from '../../store/project'
 import { waveformColumns } from '../../../../shared/music/waveform'
 import { readEnvelope, type EnvPoint } from '../../../../shared/music/clipEnvelope'
 import { envelopeLine, pointToPixel, xToSample, yToDb } from './envelopeView'
 import { addPoint, createEnvelope, deletePoint, envelopeOk, movePoint } from './envelopeEdit'
+import { arrangementClipsUsingMedia, arrangementRememberSourcePeaks } from './ArrangementHandlers'
 import { Button } from '../../ui/Button'
 import { Select, TextField } from '../../ui/Fields'
 
 /**
  * Track lanes of the Music Studio with a waveform on every audio clip (DAW-B7d3d). The lanes show the same WINDOW_SECONDS from 0
  * as the transport ruler, so a clip sits under the ruler position it plays at. Only clips inside that window are drawn (SH3);
- * each waveform comes from the peak cache in main (`audio:playback:peaks`), once per source. Audio can be dropped on the lanes
- * from the Library or from the operating system.
+ * each waveform comes from the peak cache in main (`audio:playback:peaks`), once per source. When Labs snap-to-transients
+ * is on, the same peaks fill the shared transient cache (no second IPC). Audio can be dropped on the lanes from the Library
+ * or from the operating system.
  */
 type Peaks = { blockFrames: number; data: Int16Array }
 const peakCache = new Map<string, Promise<Peaks | null>>()
@@ -113,7 +117,18 @@ export function ClipWave({
   useEffect(() => {
     let alive = true
     setPeaks(null)
-    if (source) void peaksOf(source.ref, source.id, source.channels, sampleRate).then((p) => alive && setPeaks(p))
+    if (source) {
+      const mediaId = source.id
+      void peaksOf(source.ref, mediaId, source.channels, sampleRate).then((p) => {
+        if (!alive || !p) return
+        setPeaks(p)
+        // Reuse this peaks fetch for Labs snap-to-transients (Handlers stay IPC-free).
+        const music = readMusic(getState().project.music)
+        if (music.status === 'ok') {
+          arrangementRememberSourcePeaks(mediaId, p, arrangementClipsUsingMedia(music.section, mediaId))
+        }
+      })
+    }
     return () => {
       alive = false
     }

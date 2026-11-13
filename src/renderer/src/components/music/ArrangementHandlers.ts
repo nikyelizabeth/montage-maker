@@ -21,6 +21,17 @@ import { musicSampleRate } from '../../store/clipStretch'
 import { zoomHeights } from '../../../../shared/music/trackHeights'
 import { labsFlagEnabled } from '../LabsSettingsSection'
 
+/** Audio clips in the section that reference `mediaId` (music media only). */
+export function arrangementClipsUsingMedia(section: MusicSection, mediaId: string): MusicClip[] {
+  const out: MusicClip[] = []
+  for (const t of section.tracks) {
+    for (const c of t.clips ?? []) {
+      if (c.media.kind === 'music' && c.media.id === mediaId) out.push(c)
+    }
+  }
+  return out
+}
+
 /**
  * Detect + cache source transients from already-decoded waveform peaks (no IPC here).
  * Call from ClipWave / ArrangementLanes when peaks load so snap can use them.
