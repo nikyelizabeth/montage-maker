@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
@@ -34,7 +34,7 @@ import { keyring } from '../keyring'
 import { findMissing, relink, scanPaths } from '../scan'
 import { freeBytes, workRoot } from '../work'
 import { indexGuard } from './commit'
-import { copyVerified, encryptVerified, hashFile } from './copy'
+import { copyVerified, encryptVerified, hashFile, removeVerifiedOriginal, type OriginalRemoval } from './copy'
 import { readJournal, writeJournal, type ImportJournal } from './journal'
 import { LibraryStore } from './store'
 
@@ -447,9 +447,12 @@ export async function startImport(
   onProgress: (p: ImportProgress) => void,
   dupes: ImportDuplicates = 'skip',
   /** Told which Library item each file became (or the exact copy already there that it matched). */
-  onAdded?: (file: string, a: Asset) => void
+  onAdded?: (file: string, a: Asset) => void,
+  /** Off by default. Only applies to copies; a normal delete of the original after its copy is verified. */
+  removeOriginal: OriginalRemoval = 'off'
 ): Promise<number> {
   if (maintenance) throw new Error(maintenance)
+  if (removeOriginal !== 'off' && how !== 'copy') throw new Error('Originals can only be removed when the files are copied into the Library.')
   const s = await currentLibrary()
   if (!s) throw new Error('Create the Library first.')
   const domain = contentDomain(folderId, s.openIndexes(), s.rootDomain)
@@ -512,6 +515,12 @@ export async function startImport(
     p.duplicates++
     onAdded?.(file, a)
   }
+  /** Optional: remove the original once its verified copy is listed and saved (re-checked byte for byte first). */
+  const dropOriginal = async (file: string, r: { sha256: string; size: number }): Promise<void> => {
+    if (removeOriginal === 'off' || abort.signal.aborted) return
+    if (await removeVerifiedOriginal(file, r, removeOriginal, (f) => shell.trashItem(f))) p.originalsRemoved = (p.originalsRemoved ?? 0) + 1
+    else p.originalsKept = (p.originalsKept ?? 0) + 1
+  }
   const add = (item: MediaItem | AudioTrack): void => {
     const size = item.size ?? 0
     if (how === 'reference') {
@@ -568,6 +577,7 @@ export async function startImport(
           // Listed in the index before the journal lets go of it, so a crash can't lose track of the copy.
           await save(true)
           await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object)))
+          await dropOriginal(item.path, r)
           return
         }
         const r = await copyVerified(item.path, s.objectPath(object), {
@@ -575,7 +585,8 @@ export async function startImport(
           onBytes: (n) => (p.bytesDone += n)
         })
         push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: false }, folderId, origin, r.sha256), item.path)
-        await save()
+        await save(removeOriginal !== 'off')
+        await dropOriginal(item.path, r)
       } catch {
         if (domain) await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object))).catch(() => {})
         if (!abort.signal.aborted) fail(item.path)

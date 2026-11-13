@@ -522,8 +522,8 @@ const api = {
     }> => ipcRenderer.invoke('library:cloudSyncCheck'),
     op: (op: LibraryOp): Promise<Pick<OpResult, 'error' | 'created'>> => ipcRenderer.invoke('library:op', op),
     /** `dupes` 'skip' leaves out files whose exact content is already in that area. */
-    import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep'): Promise<number> =>
-      ipcRenderer.invoke('library:import', paths, how, folderId, recursive, dupes),
+    import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep', removeOriginal: 'off' | 'trash' | 'delete' = 'off'): Promise<number> =>
+      ipcRenderer.invoke('library:import', paths, how, folderId, recursive, dupes, removeOriginal),
     setPolicy: (p: PrepPolicy): Promise<void> => ipcRenderer.invoke('library:setPolicy', p),
     /** Queues these items again (including ones that need attention), first in line. */
     prepareNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prepareNow', ids),

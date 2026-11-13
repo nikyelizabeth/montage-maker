@@ -1,27 +1,25 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see git log (final commit after 9791a6f1)
-Done: cp1; cp2a thumbs/frameStrip/waveform/photo proxies via runFfmpegBuffer; cp3 (no-store already present, test added); cp4 SECURITY.md. Task closed partial.
-Next action: none here; remainder is queue/3600s3ca-SEC-scratch-intermediates.md.
-Remaining plaintext (cp2b): video/audio/alpha-motion proxies (stagingTemp), conversion outputs (outputStaging), export intermediates (privateJobDir).
+Last commit: see git log (SEC-import-remove-original-limitations)
+Done: cp1 (verify-then-remove, failed verify keeps original), cp3 (SECURITY.md limits 1/3), help page, dialog option + warning
+Next action: follow-up 3600s3ia runs the all-themes UI check and screenshots.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
-Id: SEC-ephemeral-encrypted-scratch
+Id: SEC-import-remove-original-limitations
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: 3600s3a
-Owns: src/main/library/access.ts, src/main/privateRender.ts, src/main/thumbs.ts, src/main/proxies.ts, src/main/frameStrip.ts, src/main/animatedWebp.ts, protocol handler for mmlib (Cache-Control), tests, docs/SECURITY.md
-Must-not-touch: MMENC2 format, key handling rules
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
+Size: small
+Depends: 3600s3a, 3600s3c
+Owns: Library import code path (original removal), Library UI option, docs/SECURITY.md Limitations, help page, tests
+Must-not-touch: encryption formats
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 6
 
-Goal: every derived file made from protected content that must touch disk is MMENC2-encrypted under a per-session random key held only in memory (crypto-erase on lock/quit); replace `stagingTemp`, `outputStaging`, `privateJobDir` plaintext use; make thumbnails/proxies/peaks use pipes or memory instead of plaintext intermediates.
+Goal: optional "Import and remove the original" (off by default) with the warning that removal is a normal delete; SECURITY.md Limitations stay honest after tasks a-h.
 
 Checkpoints
-1. Session scratch key + helper (create/open/destroy; key destroyed on lock and quit). Done when: after lock a scratch file cannot be opened.
-2. Convert each item in the design table. Done when: marker scan test (preview, export, convert, split, thumbnails, proxies, waveform) finds no plaintext under %TEMP% or app data.
-3. `Cache-Control: no-store` on protected media responses; test that the Chromium cache holds no marker bytes.
-4. SECURITY.md "Where unencrypted copies can exist" item 2 and 3 rewritten truthfully.
+1. Option verifies the encrypted copy byte for byte before removing the original (Recycle Bin or delete, user's choice). Done when: test that a failed verify keeps the original.
+2. Warning text and BitLocker recommendation. Done when: UI check in all themes.
+3. SECURITY.md limits 2, 3 and Limitations rewritten to what actually shipped.

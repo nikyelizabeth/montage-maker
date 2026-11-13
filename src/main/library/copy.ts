@@ -19,6 +19,30 @@ export async function hashFile(file: string, signal?: AbortSignal, onBytes?: (n:
   return h.digest('hex')
 }
 
+export type OriginalRemoval = 'off' | 'trash' | 'delete'
+
+/**
+ * "Import and remove the original": removes `file` only when it is still exactly what was verified
+ * into the Library (same size and SHA-256 re-read now). Anything else (changed, unreadable, trash
+ * refused) keeps the original and returns false. A normal delete, not a secure wipe.
+ */
+export async function removeVerifiedOriginal(
+  file: string,
+  verified: { sha256: string; size: number },
+  mode: 'trash' | 'delete',
+  trash: (f: string) => Promise<void>
+): Promise<boolean> {
+  try {
+    if ((await stat(file)).size !== verified.size) return false
+    if ((await hashFile(file)) !== verified.sha256) return false
+    if (mode === 'trash') await trash(file)
+    else await rm(file, { force: false })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Encrypts `src` into `dst` for a protected area, one chunk at a time: the plaintext is hashed as it
  * is read, the encrypted file is written as `dst.part`, then read back through decryption and

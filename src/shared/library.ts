@@ -1300,6 +1300,9 @@ export interface ImportProgress {
   cancelled: boolean
   /** Files that could not be imported (for Retry), at most 200; sent with the final report only. */
   failedPaths: string[]
+  /** "Import and remove the original": originals removed after a verified copy, and originals kept (verify or removal failed). */
+  originalsRemoved?: number
+  originalsKept?: number
   error?: string
 }
 

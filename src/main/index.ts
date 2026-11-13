@@ -2431,7 +2431,7 @@ function registerIpc(): void {
     const r = await runOp(op)
     return { error: r.error, created: r.created }
   })
-  handle('library:import', (e, paths: string[], how: ImportHow, folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep') => {
+  handle('library:import', (e, paths: string[], how: ImportHow, folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep', removeOriginal?: unknown) => {
     if (how !== 'reference' && how !== 'copy') throw new Error('Choose reference or copy.')
     return startImport(
       paths.map(str),
@@ -2442,7 +2442,9 @@ function registerIpc(): void {
       (p) => {
         if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
       },
-      dupes === 'keep' ? 'keep' : 'skip'
+      dupes === 'keep' ? 'keep' : 'skip',
+      undefined,
+      removeOriginal === 'trash' || removeOriginal === 'delete' ? removeOriginal : 'off'
     )
   })
   handle('library:setPolicy', async (_e, p: PrepPolicy) => {
