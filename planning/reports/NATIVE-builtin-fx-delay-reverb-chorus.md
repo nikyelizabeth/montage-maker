@@ -19,3 +19,10 @@ This is the THIRD builtin-fx task blocked on the same dependency (parametric-eq 
 `git status` was not clean on entry (runner/manager planning edits: CODEX-TASK.md, CURRENT-RULES.md, planning/app/checks/*, planning/app/shots/*, etc.). None of those were committed by this session.
 
 Tests: none run (nothing changed). Commits: report/log only.
+
+## Session 2 (2026-11-12, claude-opus): still waiting
+- `planning/queue/3589b-ARCH-builtin-fx-format-v2-g4.md` still queued (Glob planning/queue/3589* lists it).
+- `planning/MANAGER-DECISIONS/` still contains only `G1-studio-framework.md`; no `BUILTIN-FX-FORMAT.md`.
+- This is the 2nd waiting for this task: per the 2026-11-10 12:18 rule the runner moves it to queue-hold. Manager: run 3589b (and approve BUILTIN-FX-FORMAT) first, then re-queue 3589c/d/e.
+- Entry tree again dirty with runner/manager planning edits; none committed.
+Result: waiting
