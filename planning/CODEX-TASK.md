@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-13T12:00 by claude-opus)
-Last commit: (cp3 commit, see git log) MX2j cp3 Solo mode UI + Ctrl K + help; cp2 = 0743b618, cp1 = 7d2cff72
-Done: cp1, cp2, cp3
+﻿## STATE (updated 2026-11-13T12:30 by claude-opus)
+Last commit: 4f4f5e70 MX2j cp3 Solo mode UI + Ctrl K + help; cp2 = 0743b618, cp1 = 7d2cff72
+Done: cp1, cp2, cp3, runner-autocheck fix (typecheck failure was a missing playwright-core install in lane A node_modules; `npm install` fixed it, lockfile unchanged, `npm run typecheck` clean)
 Next action: none — task done; UIREVIEW queued as planning/queue/3586b4ea1-UIREVIEW-MX2j.md
 Failing: none (homeProjectsPerf timing flake once under load, passed on rerun)
 Files in progress (uncommitted): none
@@ -31,3 +31,9 @@ MX2i built the native AFL/PFL solo tap (ca7310d8), the feedback guard (6b79c744)
 - The solo bus goes to the main monitor bus only (no separate solo output assignment).
 - No default keyboard shortcuts for monitoring commands (Ctrl K only) to avoid key conflicts.
 - Monitor settings are per window session, not saved in the project.
+
+
+## Runner automatic check FAILED (2026-11-13T02:12:22)
+After commit(s) 0743b61..4f4f5e7: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-A-20261113-021220.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+Resolved 2026-11-13 by claude-opus: the error was `Cannot find module 'playwright-core'` (lane B devDependency from 9e489c6a not yet installed here). `npm install` added it; package.json/lock unchanged; `npm run typecheck` passes.
+

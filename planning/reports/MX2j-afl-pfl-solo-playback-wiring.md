@@ -54,3 +54,9 @@ No concept board shows a monitoring section (the UIREVIEW-MX2i report says the s
 
 ## Deviations
 - Outside Owns (regenerated output only): test/fixtures/ui-feature-inventory.json, planning/reports/UI-FEATURE-INVENTORY.md, docs/MAP.md.
+
+## Runner autocheck fix (2026-11-13, Agent: claude-opus)
+- The runner autocheck after 0743b61..4f4f5e7 failed typecheck: `test/web-quickflow.test.ts(61,39): error TS2307: Cannot find module 'playwright-core'` (+ 4 implicit-any errors that followed from it). Cause: lane B (9e489c6a, 3700b0) added the devDependency `playwright-core` to package.json/package-lock.json, but this worktree's node_modules had never been installed with it. Nothing in MX2j caused it.
+- Fix: `npm install` (output: "added 4 packages, and audited 413 packages"). package.json and package-lock.json are unchanged (`git status --short -- package.json package-lock.json` prints nothing), so there is no code to commit.
+- `npm run typecheck` -> `tsc --noEmit` exits clean with no errors.
+- npm reports 6 moderate vulnerabilities (as before, from existing deps). Not addressed here; the weekly MAINT pipeline covers them.
