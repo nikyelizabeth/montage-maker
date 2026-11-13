@@ -444,6 +444,21 @@ test('auto-unlock setting: default on, persists, refused while locked', async ()
   assert.equal(getSecurityState().shuffleKeypad, false)
 })
 
+test('capture-protection options: lock screen default on, protected default off, both persist and are readable while locked', async () => {
+  fresh()
+  assert.equal(getSecurityState().hideFromCapture, true, 'default on')
+  assert.equal(getSecurityState().hideProtectedFromCapture, false, 'default off')
+  await setPrimary('', 'pin', '482913')
+  await setOptions({ ...getSecurityState(), hideFromCapture: false, hideProtectedFromCapture: true })
+  lock()
+  await restart()
+  assert.equal(getSecurityState().hideFromCapture, false)
+  assert.equal(getSecurityState().hideProtectedFromCapture, true)
+  assert.equal((await unlock('primary', '482913')).ok, true)
+  await setOptions({ ...getSecurityState(), shuffleKeypad: true })
+  assert.equal(getSecurityState().hideFromCapture, false, 'unrelated option changes keep it')
+})
+
 test('section locks need a counted PIN/password check and close when the app locks', async () => {
   fresh()
   await setPrimary('', 'password', 'a good password')

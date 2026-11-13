@@ -82,6 +82,7 @@
     "docs:map": "node scripts/docs-map.mjs",
     "docs:map:check": "node scripts/docs-map.mjs --check",
     "audit:release": "node scripts/audit-release.mjs",
+    "sec:updates": "node scripts/sec-updates.mjs",
     "sbom": "node scripts/sbom.mjs",
     "content:manifest-check": "node scripts/content/manifest-check.mjs",
     "bench:budgets": "node scripts/bench-budgets.mjs",

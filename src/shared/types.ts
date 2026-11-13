@@ -357,6 +357,10 @@ export interface SecurityOptions {
   protectedClipboardClearSeconds?: number
   /** When true, refuse copying anything out of protected projects/media. Missing = false. */
   blockProtectedCopy?: boolean
+  /** Hide the lock screen and the Security settings from screenshots/screen sharing (Windows content protection). Missing = on. */
+  hideFromCapture?: boolean
+  /** Also hide windows from capture while a protected area is unlocked. Missing = off. */
+  hideProtectedFromCapture?: boolean
 }
 
 export type UnlockMethod = 'primary' | 'master' | 'recovery' | 'questions'

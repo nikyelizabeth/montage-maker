@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
 import { Switch } from '../ui/Toggle'
 import { Tooltip } from '../ui/Popup'
@@ -38,6 +38,10 @@ export const SHUFFLE_KEYPAD_TIP =
   'On: the 0–9 keys appear in a new random order every time a PIN keypad is shown (lock screen, Browser, re-auth). Delete and Unlock stay in place. Typing digits on the keyboard still works. Off: standard phone layout.'
 export const BLOCK_PROTECTED_COPY_TIP =
   'On: nothing can be copied out of a protected project. Off: copied text is cleared from the clipboard after a short time and when the app locks.'
+export const HIDE_FROM_CAPTURE_TIP =
+  'On (default): screenshots, recorders and screen sharing show a black window for the lock screen and these settings. Off: they can be captured.'
+export const HIDE_PROTECTED_FROM_CAPTURE_TIP =
+  'On: every Montage Mirage window is hidden from screenshots and screen sharing while a protected area or project is unlocked. Off (default): only the lock screen and these settings are hidden.'
 const IDLE_CHOICES =[0, 1, 2, 5, 10, 15, 30, 60]
 const ATTEMPT_CHOICES = [0, 1, 2, 3, 5, 8, 10, 15, 20]
 const MODE_LABELS: Record<LockMode, string> = { off: 'No lock', pin: 'PIN', password: 'Password' }
@@ -103,6 +107,11 @@ export function SecurityPanel({
   const hasLock = state.mode !== 'off'
   const masterOnly = state.policy.requireMasterForSettings && state.hasMaster
   // Remounting (leave the Settings section, close Preferences, or close+reopen the dialog) resets `open`.
+  // While these settings show, main hides the window from screen capture (when the option is on).
+  useEffect(() => {
+    void window.api.security.captureSurface(true)
+    return () => void window.api.security.captureSurface(false)
+  }, [])
 
   /** Runs a settings change and reports the result. */
   const run = async (fn: () => Promise<SecurityResult>, success: string): Promise<SecurityResult> => {
@@ -229,7 +238,9 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
   const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 8)
   /** On/off options (no PIN needed, refused by main while locked). */
   const setToggle = (
-    patch: Partial<Pick<SecurityState, 'lockOnMinimize' | 'autoUnlockPin' | 'shuffleKeypad' | 'blockProtectedCopy'>>
+    patch: Partial<
+      Pick<SecurityState, 'lockOnMinimize' | 'autoUnlockPin' | 'shuffleKeypad' | 'blockProtectedCopy' | 'hideFromCapture' | 'hideProtectedFromCapture'>
+    >
   ): Promise<void> => window.api.security.setOptions({ ...state, ...patch })
 
   const save = async (): Promise<void> => {
@@ -361,6 +372,23 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
           checked={!!state.blockProtectedCopy}
           testId="block-protected-copy"
           onChange={(on) => setToggle({ blockProtectedCopy: on })}
+        />
+      </Tooltip>
+      <h3>Screen capture</h3>
+      <Tooltip text={HIDE_FROM_CAPTURE_TIP}>
+        <Switch
+          label="Hide the lock screen and these settings from screenshots and screen sharing"
+          checked={state.hideFromCapture !== false}
+          testId="hide-from-capture"
+          onChange={(on) => setToggle({ hideFromCapture: on })}
+        />
+      </Tooltip>
+      <Tooltip text={HIDE_PROTECTED_FROM_CAPTURE_TIP}>
+        <Switch
+          label="Hide Montage Mirage from screen capture while a protected area is unlocked"
+          checked={!!state.hideProtectedFromCapture}
+          testId="hide-protected-from-capture"
+          onChange={(on) => setToggle({ hideProtectedFromCapture: on })}
         />
       </Tooltip>
       {state.mode === 'pin' && (

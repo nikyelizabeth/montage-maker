@@ -1,32 +1,31 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: (see git log) SEC-hardening-b cp2 CSP + navigation + permissions
-Done: cp1 (sandboxed preload, 7 windows), cp2 (CSP tightened, guard-enumeration test, deny-by-default app session permissions; secHardening 10/10, picture-output-open 7/7, typecheck + build + docs:map ok)
-Next action: none here; cp3-cp8 continue in queue/3600s2c-SEC-hardening-electron-ffmpeg-capture-dumps-c.md.
+Last commit: (this commit) SEC-hardening-c cp1+cp2
+Done: cp1 sec:updates, cp2 capture protection (captureProtection.ts, vault options hideFromCapture/hideProtectedFromCapture, Security toggles, security:captureSurface IPC)
+Next action: cp3 crash dumps (src/main/crashSetup.ts options + unlocked-protected rule + test + SECURITY.md)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Model: opus
-Id: SEC-hardening-electron-ffmpeg-capture-dumps-b
+Id: SEC-hardening-electron-ffmpeg-capture-dumps-c
 Release: 1.6.11
 Lane: A
 Size: large
-Depends: SEC-hardening-electron-ffmpeg-capture-dumps (cp1 done: fuses + helper mode + window audit test)
-Owns: src/main window creation + webPreferences + CSP + navigation guards, src/main FFmpeg spawn path (process launch options only), src/main crash reporter setup (crashSetup.ts), Windows recent-list / jump-list helpers, src/preload (sandbox only), tests, docs/SECURITY.md, planning/reports
+Depends: SEC-hardening-electron-ffmpeg-capture-dumps-b (cp1 sandboxed preload + cp2 CSP/navigation/permissions done)
+Owns: src/main window creation + webPreferences, src/main FFmpeg spawn path (process launch options only), src/main crashSetup.ts, Windows recent-list / jump-list helpers, settings key for capture protection, tests, docs/SECURITY.md, package.json scripts (update report only), planning/reports
 Must-not-touch: encryption formats, key handling (3600s1/3600s3* own those), public release/signing (owner)
 
 # Manager decisions (already made)
-- RunAsNode fuse is OFF; helpers run as `exe --mm-helper=wipe|watchdog` (helperMode.ts). Never reintroduce ELECTRON_RUN_AS_NODE.
-- sandbox:false preload windows are allow-listed in test/secHardening.test.ts; goal is to empty that list (preload only uses contextBridge/ipcRenderer/webFrame/webUtils).
+- RunAsNode fuse OFF; helpers run as `exe --mm-helper=...`. All app windows are sandbox:true; permissions deny by default (src/main/appPermissions.ts). Keep both enforced by test/secHardening.test.ts.
+- Screen-capture protection default ON for lock screen + Security settings; protected preview option. Use BrowserWindow.setContentProtection (WDA_EXCLUDEFROMCAPTURE on Windows 10 2004+). Test hooks must not break screenshots: harness runs with the option forced off via an env var.
+- Crash dumps stay local, never uploaded.
 
 # Checkpoints
-1. Sandboxed preload: flip the preload windows (index, player, monitor, picture output, text render, workspace x2) to sandbox:true one by one; done when each opens in the harness (MM_TEST_WINDOW_MODE=desktop), IPC works, and PRELOAD_WINDOWS in secHardening.test.ts shrinks to {}.
-2. CSP + navigation: every app page has a strict CSP; will-navigate + setWindowOpenHandler on every window; permission request/check handlers deny by default (Browser asks per site). Done when a test enumerates windows and fails on a missing guard.
-3. Packaged check: after the next `dist`, verify fuses (`npx @electron/fuses read`), Browser session (cookie encryption), guest wipe and llama watchdog via --mm-helper.
-4. Update hygiene: `npm run` report listing current vs latest Electron/FFmpeg + advisories (no auto-upgrade, manager note).
-5. FFmpeg child processes with reduced privileges (restricted token + job object, no network); measure export/convert still work.
-6. Screen-capture protection option (WDA_EXCLUDEFROMCAPTURE) for lock screen/Security settings (default ON) and protected preview (option).
-7. Crash dumps: minidumps only, local, never uploaded, skipped or scrubbed while a protected area is unlocked; document location + deletion.
-8. Windows traces: no Recent Items/jump-list for protected, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED on Library + protected staging, thumbcache limits documented.
-Proof: tests per item, docs/SECURITY.md checklist updated, report planning/reports/SEC-hardening-electron-ffmpeg-capture-dumps-b.md.
+1. Update hygiene: add `npm run sec:updates` (package.json script, no auto-upgrade) printing current vs latest Electron + the bundled FFmpeg pin + `npm audit --omit=dev` summary. Done when it runs and a test covers the pure formatting/parsing.
+2. Screen-capture protection option: setting (default ON for lock/login window + Security settings, optional for protected preview), applied via setContentProtection on the right windows, toggle in Settings > Security. Done when a unit test covers the decision function and a harness check shows the option persists.
+3. Crash dumps: minidumps only, local, uploadToServer false, skipped/scrubbed while a protected area is unlocked; document location + deletion in docs/SECURITY.md. Done when a test covers the crashSetup options and the unlocked-protected rule.
+4. Windows traces: no Recent Items/jump-list entries for protected files, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED on Library + protected staging (attrib +I or equivalent), thumbcache limits documented. Done when a test covers the helper and SECURITY.md lists residual traces.
+5. FFmpeg children with reduced privileges (restricted token + job object, no network): design note first (senior-engineer once), measure export/convert still work. If it needs a native helper, record as DEFERRED with reason.
+6. Packaged check after the next `dist`: `npx @electron/fuses read`, Browser session cookie encryption, guest wipe and llama watchdog via --mm-helper; record in the report.
+Proof: tests per item, docs/SECURITY.md checklist updated, report planning/reports/SEC-hardening-electron-ffmpeg-capture-dumps-c.md.

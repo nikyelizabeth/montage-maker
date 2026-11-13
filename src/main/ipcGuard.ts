@@ -7,6 +7,7 @@
 import { BrowserWindow, ipcMain, screen, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { chromeOptions, isIntegrated, parseChromeMode, type ChromeMode } from '../shared/chrome'
 import { resolvedNow } from './appearanceState'
+import { applyToWindow } from './captureProtection'
 import { decoyAllows } from './decoy'
 import { SPLASH_SIZE } from './splashHtml'
 import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
@@ -69,6 +70,7 @@ function newWindow(role: WindowRole, options: BrowserWindowConstructorOptions): 
     w = new BrowserWindow(options)
   }
   if (process.platform !== 'darwin') w.removeMenu()
+  applyToWindow(w) // new windows follow the current screen-capture protection state
   return w
 }
 

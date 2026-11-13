@@ -492,6 +492,7 @@ const api = {
     setQuestions: (auth: string, prompts: string[] | null, answers: string[]): Promise<SecurityResult> =>
       ipcRenderer.invoke('security:setQuestions', auth, prompts, answers),
     setOptions: (opts: SecurityOptions): Promise<void> => ipcRenderer.invoke('security:setOptions', opts),
+    captureSurface: (open: boolean): Promise<void> => ipcRenderer.invoke('security:captureSurface', open),
     setPolicy: (auth: string, policy: RetryPolicy, confirm: string): Promise<SecurityResult> =>
       ipcRenderer.invoke('security:setPolicy', auth, policy, confirm),
     setEncrypted: (auth: string, on: boolean): Promise<SecurityResult> =>

@@ -226,6 +226,7 @@ import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
+import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { ProjectLockedError } from './projectFile'
 import {
   changeProjectPassword,
@@ -1255,6 +1256,23 @@ setSorter({
   }
 })
 
+let securitySurfaceOpen = false
+/** Screen-capture protection (SEC-hardening-c cp2): recomputed on lock changes, option changes and protected unlocks. */
+function refreshCaptureProtection(): void {
+  const st = getSecurityState()
+  setCaptureHidden(
+    shouldHideFromCapture({
+      forcedOff: captureForcedOff(process.env, app.isPackaged),
+      hideFromCapture: st.hideFromCapture !== false,
+      hideProtectedFromCapture: !!st.hideProtectedFromCapture,
+      locked: st.locked,
+      securitySurfaceOpen,
+      protectedUnlocked: keyring.unlockedIds().length > 0
+    }),
+    BrowserWindow.getAllWindows()
+  )
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Handler =(e: IpcMainInvokeEvent, ...args: any[]) => unknown
 
@@ -1912,8 +1930,14 @@ function registerIpc(): void {
   handle('security:setQuestions', (_e, auth: string, prompts: string[] | null, answers: string[]) =>
     setQuestions(str(auth), prompts, (answers ?? []).map(str))
   )
+  // The editor reports whether the Security settings are showing (they are hidden from screen capture while open).
+  handle('security:captureSurface', (_e, open: unknown) => {
+    securitySurfaceOpen = open === true && !isLocked()
+    refreshCaptureProtection()
+  }, true)
   handle('security:setOptions', async (_e, opts: SecurityOptions) => {
     await setOptions(opts)
+    refreshCaptureProtection()
     setProtectedClipboardPrefs({
       clearAfterMs: Math.round((opts.protectedClipboardClearSeconds ?? 60) * 1000),
       blockCopy: !!opts.blockProtectedCopy
@@ -3544,6 +3568,8 @@ app.whenReady().then(async () => {
     onChange: (state) => {
       const signature = JSON.stringify([state.locked, state.needsNewSecret, state.decoy, state.encrypted, state.mode])
       if (signature !== lifetimeSecuritySignature) { lifetimeSecuritySignature = signature; documentLifetime.invalidate() }
+      if (state.locked) securitySurfaceOpen = false
+      refreshCaptureProtection()
       broadcast('security:changed', state)
       refreshTray()
       refreshAppMenu()
@@ -3604,6 +3630,9 @@ app.whenReady().then(async () => {
     },
     decryptAll
   })
+  refreshCaptureProtection()
+  // Protected areas unlock without a security event; re-check cheaply while that option is on.
+  setInterval(() => { if (getSecurityState().hideProtectedFromCapture) refreshCaptureProtection() }, 1500).unref()
   {
     const st = getSecurityState()
     setProtectedClipboardPrefs({

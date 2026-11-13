@@ -222,6 +222,8 @@ function stateOf(): SecurityState {
     protectedClipboardClearSeconds:
       typeof vault.options.protectedClipboardClearSeconds === 'number' ? vault.options.protectedClipboardClearSeconds : 60,
     blockProtectedCopy: !!vault.options.blockProtectedCopy,
+    hideFromCapture: vault.options.hideFromCapture !== false,
+    hideProtectedFromCapture: !!vault.options.hideProtectedFromCapture,
     pinLength: exposedPinLength(),
     locked,
     needsNewSecret,
@@ -255,6 +257,8 @@ function stateOf(): SecurityState {
     shuffleKeypad: base.shuffleKeypad,
     protectedClipboardClearSeconds: base.protectedClipboardClearSeconds,
     blockProtectedCopy: false,
+    hideFromCapture: base.hideFromCapture,
+    hideProtectedFromCapture: false,
     pinLength: base.pinLength,
     locked: false,
     needsNewSecret: false,
@@ -1024,7 +1028,9 @@ export function setOptions(opts: SecurityOptions): Promise<void> {
         typeof opts.protectedClipboardClearSeconds === 'number' && Number.isFinite(opts.protectedClipboardClearSeconds)
           ? Math.max(0, Math.min(1800, Math.round(opts.protectedClipboardClearSeconds)))
           : 60,
-      blockProtectedCopy: !!opts.blockProtectedCopy
+      blockProtectedCopy: !!opts.blockProtectedCopy,
+      hideFromCapture: opts.hideFromCapture !== false,
+      hideProtectedFromCapture: !!opts.hideProtectedFromCapture
     }
     await persist()
     emit()
