@@ -128,6 +128,22 @@ try {
   out.warp.summary = await applyAndRead(out.summary)
   out.warp.lengthAfter = await clipText()
   out.warp.rowAfter = await app.ev(`return { label: (document.querySelector('[data-testid="insp-clip-warp-row-0"]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(), target: document.querySelector('[data-testid="insp-clip-warp-target-0"]')?.value ?? null }`)
+  // DAW-E9b cp4: Ctrl K "Stretch and pitch…" (music.clipStretch) puts focus on the Stretch field.
+  await app.ev(`document.activeElement?.blur(); (document.querySelector('[data-testid="studio-search"]') || document.querySelector('[data-testid="topbar-search"]')).click(); return true`)
+  await wait(400)
+  out.search = await app.ev(`
+    const i = document.querySelector('.cmd-search input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Stretch and pitch')
+    i.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 400))
+    const opt = [...document.querySelectorAll('[data-testid="command-search-list"] [role="option"]')].find((o) => o.textContent.includes('Stretch and pitch'))
+    if (!opt) return { found: false }
+    const disabled = opt.getAttribute('aria-disabled') === 'true'
+    opt.click()
+    await new Promise((r) => setTimeout(r, 600))
+    return { found: true, disabled, focused: document.activeElement?.dataset?.testid ?? document.activeElement?.tagName ?? null }`)
+  out.searchOk = !!(out.search?.found && !out.search.disabled && out.search.focused === 'insp-clip-stretch-ratio')
+  await app.ev(`document.activeElement?.blur(); return true`)
   out.warp.ok = !!(out.warp.addEnabled && /240000 samples/.test(out.warp.summary ?? '') && out.warp.lengthAfter === 'Length 5 s' && Number(out.warp.rowAfter?.target) === 1.5)
   out.jobs = await jobs()
   out.derivedFiles = (() => { try { return readdirSync(path.join(app.userData ?? '', 'derived-audio')) } catch { return 'unknown userData' } })()
@@ -179,7 +195,7 @@ try {
   await selectClip()
   out.lengthAfterUndo = await clipText()
   out.undoRestored = out.lengthAfterUndo1 === 'Length 4 s' && out.lengthAfterUndo === out.lengthBefore
-  out.pass = out.lengthBefore === 'Length 2 s' && out.lengthAfter === 'Length 4 s' && /192000 samples/.test(out.summary ?? '') && out.warp.ok && out.undoRestored && out.inView && out.labelsOk && out.focusOk && out.bigOk && out.themes.length === 7 && out.themes.every((t) => t.applyDisabled)
+  out.pass = out.lengthBefore === 'Length 2 s' && out.lengthAfter === 'Length 4 s' && /192000 samples/.test(out.summary ?? '') && out.warp.ok && out.searchOk &&out.undoRestored && out.inView && out.labelsOk && out.focusOk && out.bigOk && out.themes.length === 7 && out.themes.every((t) => t.applyDisabled)
 } catch (e) {
   out.error = String(e)
   out.testids = await app.ev(`return [...new Set([...document.querySelectorAll('[data-testid]')].map((e) => e.dataset.testid))].slice(0, 80)`).catch((x) => String(x))

@@ -6,8 +6,8 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 242
-- menuEntries: 178
+- commands: 243
+- menuEntries: 179
 - withShortcut: 96
 - localShortcuts: 93
 - commandSearchOnly: 66
@@ -100,6 +100,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Duplicate clip | music.duplicateClip | Edit > Music clip > Duplicate clip | `Ctrl+D` (local) | music | unlocked, studio:music+combined, project-writable | music | S | Arrangement (keyboard) |
 | Clip source offset… | music.clipSlip | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Clip gain… | music.clipGain | Edit > Music clip > Clip gain… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip gain… |
+| Stretch and pitch… | music.clipStretch | Edit > Music clip > Stretch and pitch… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Stretch and pitch… |
 | Remove clip gain envelope | music.clipEnvelopeClear | Edit > Music clip > Remove clip gain envelope |  | global | unlocked, studio:music+combined, project-writable | music | A | Menu: Edit > Music clip > Remove clip gain envelope |
 | Pan law… | music.panLaw | Edit > Arrangement > Pan law… |  | global | unlocked, studio:music+combined, project-writable | music | A | Mixer master strip ⋯ options |
 | Clip fades… | music.clipFades | Edit > Music clip > Clip fades… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip fades… |
@@ -322,7 +323,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 66 of 242 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 66 of 243 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)

@@ -86,6 +86,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
           SEP,
           c('music.clipGain'),
           c('music.clipFades'),
+          c('music.clipStretch'),
           c('music.clipEnvelopeClear')
         ]
       },

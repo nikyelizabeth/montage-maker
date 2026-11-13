@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 242,
-    "menuEntries": 178,
+    "commands": 243,
+    "menuEntries": 179,
     "withShortcut": 96,
     "localShortcuts": 93,
     "commandSearchOnly": 66,
@@ -4621,6 +4621,43 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Edit > Music clip > Clip gain…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.clipStretch",
+      "label": "Stretch and pitch…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [
+        "Edit > Music clip > Stretch and pitch…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "MusicInspector.focusClipStretch(insp-clip-stretch-ratio)",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Edit > Music clip > Stretch and pitch…",
       "secondaryAccess": [
         "Ctrl K"
       ],
