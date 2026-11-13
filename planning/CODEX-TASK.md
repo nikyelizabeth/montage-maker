@@ -1,32 +1,28 @@
-﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: (this commit) UIREVIEW-DAW-E7d report + fix task
-Done: cp1, cp2, cp3 (FAIL: 1 high, 1 medium -> queue/3570c1a-FIX-DAW-E7d-review.md)
-Next action: none; task done (manager SIGNOFF after the fix).
+﻿## STATE (updated 2026-11-12T17:30 by claude-opus)
+Last commit: (this commit) 1.6.10 release: FIX-release-native-build-asio-off
+Done: cp1 reproduce (C1060 out of heap in fresh ASIO-off build), cp2 fix (out-of-heap retry with _CL_=/MP2 + --build-dir/--asio-off/--cl-mp), cp3 proof (fresh build ok, test:native 106/0 fail/2 skip, normal build ok), cp4 commit + report
+Next action: none (task done); runner re-queues R-1.6.10.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
+Output: see CODEX-LOG (single commit)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-DAW-E7d
-Release: 1.6.11
+Id: FIX-release-native-build-asio-off
+Release: 1.6.10 (release blocker, manager 2026-11-12 15:52)
 Lane: A
-Size: small
-Depends: DAW-E7d
-Owns: planning/reports/UIREVIEW-DAW-E7d.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only), planning/app/checks/uireview-daw-e7d.mjs
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: none
+Owns: native/audio-service (CMakeLists, sources: only what the ASIO-off build needs), scripts/build-native.mjs, test/
+Must-not-touch: native/third_party, any ASIO SDK file, planning/release-auto.ps1
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screens: Music Studio mixer strip automation mode button, track header automation button, automation lanes (incl. a plugin dry/wet lane and the missing-plugin notice), plugin slot "Automate" menu entries.
-Targets: the mixer/arrange boards in planning/designs/concept (MixerV2.png, MainV3.png) for placement and style; docs/spec/ux-guidelines.md.
-Evidence: the daw-e7d-* shots listed in planning/reports/DAW-E7d.md (all 7 themes). If a needed shot is missing, take it with planning/app/checks/daw-e7d-automation.mjs.
+## Goal
+R-1.6.10 attempt 2 (planning/logs/release-1.6.10-20261112-152952.log) passed preflight, backup, merge and npm ci, then STOPPED at `npm run build:native` (exit 1) in the clean MAIN checkout with ASIO forced OFF (`$env:MM_ENABLE_ASIO = ''`, no ASIO SDK). The transcript has no compiler output. develop builds fine in dev worktrees, which normally build with ASIO ON, so the likely cause is code added since v1.6.9 (multicore ParallelGraph, plugin host/editors E3-E5, PDC E6, isolation E6b, automation E7, HW-SCARLETT round-trip, mc_bench) that does not compile or link with ASIO off, or a new file/dependency that exists only in dev worktrees (gitignored/untracked) or only in the persistent build cache.
 
-UX check (owner philosophy 2026-11-08): duplicate controls; look-alike buttons with different behaviour; wrong priority tier; unclear labels/icons/tooltips; missing command registry / Ctrl K access; 1366x768 and 150 % usability; keyboard/focus; axe (zero serious/critical); every theme readable (all-themes gate). Mode button state must be readable without colour alone.
-## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot yourself. Check standing owner rules in planning/CURRENT-RULES.md that apply.
-2. Write planning/reports/UIREVIEW-DAW-E7d.md: verdict PASS or FAIL, table element | board | app | difference | severity; second table for usability findings.
-3. If any high or medium difference: write ONE fix task `planning/queue/3570c1a-FIX-DAW-E7d-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3570c, Depends: UIREVIEW-DAW-E7d) with every difference, done-when (re-shoot + Read both images + compare). Review-loop cap: no second UIREVIEW round; remaining lows go to queue-hold. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Reproduce exactly: set MM_ENABLE_ASIO to empty and build into a FRESH build directory (do not reuse native/audio-service/build). If scripts/build-native.mjs has no option for a separate build dir, add one (env MM_NATIVE_BUILD_DIR), defaulting to today's behaviour. Capture the first compiler/linker errors in the report.
+2. Fix the cause with the smallest change: guard ASIO-only code with the existing ASIO define, add any missing tracked file, or make CMake not depend on untracked/local-only files. Never add ASIO SDK files.
+3. Prove: fresh ASIO-off build passes; `npm run test:native` passes on it; normal (ASIO-on, existing build dir) build still passes. Also check `git status --porcelain --ignored native/` for files the build needs that are not tracked, and list them.
+4. Commit ("1.6.10 release: FIX-release-native-build-asio-off ... (Claude)"), report planning/reports/FIX-release-native-build-asio-off.md with the error and the fix, Status: done.

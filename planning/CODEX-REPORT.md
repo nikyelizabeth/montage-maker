@@ -1,6 +1,6 @@
-# UIREVIEW-DAW-E7d
+# FIX-release-native-build-asio-off
 Agent: claude-opus
 Result: done
-Journey status: Music Studio mixing journey unchanged (review only, no product code). Verdict FAIL: the missing-plugin / slot-gone lane notice renders off screen (x=2190 in a 1366 px window) so an unapplied lane looks like a playing one (HIGH); the mode menu shows no current mode and opens focused on "Off" (MEDIUM, shared MenuList).
-Summary: read MixerV2.png, MainV3.png, the 8 builder shots (7 themes + menu) and 16 new review shots (1366x768 and 150 %) from the new review-only check planning/app/checks/uireview-daw-e7d.mjs (23/23 and 22/22 passed: keyboard Tab/Enter/Escape ok, menu inside the window, axe 0 serious/critical on the mode buttons and arrangement, mixer has 6 pre-existing serious outside E7d, Ctrl K lists the command). Fix task planning/queue/3570c1a-FIX-DAW-E7d-review.md (2 fixes + 5 optional lows, one round). Full report: planning/reports/UIREVIEW-DAW-E7d.md.
-Entry note: working tree was already dirty on entry (planning/CODEX-TASK.md, CURRENT-RULES.md, app shots, UX-ORGANISATION-MAP.md, deleted queue files, ...); not committed by this task.
+Journey status: no journey change (build tooling only); unblocks R-1.6.10 build:native.
+Summary: reproduced in a fresh ASIO-off build dir. The only errors were `C1060 compiler is out of heap space` in JUCE unity files (mm_host_stub_busy) under JUCE's `/MP`. There was no code or ASIO error and no untracked file dependency. scripts/build-native.mjs now retries an out-of-heap build once with `_CL_=/MP2` and adds `--build-dir=`/MM_NATIVE_BUILD_DIR, `--asio-off` and `--cl-mp=<n>`. A second fresh ASIO-off build passed, test:native 106 pass / 0 fail / 2 opt-in skips, the normal build passed, asioBuildConfig 8/8, typecheck ok, MAP regenerated. Full report: planning/reports/FIX-release-native-build-asio-off.md.
+Entry note: working tree was already dirty on entry (planning/CURRENT-RULES.md, app shots, UX-ORGANISATION-MAP.md, RELEASE-MAP.md, deleted queue files, untracked test/j2kProbe.scratch.test.ts and native/audio-service/src/PluginHost.cpp.tail.txt); not committed by this task.
