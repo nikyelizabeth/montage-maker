@@ -467,9 +467,10 @@ test('Security › Lock: immediate settings are switches; their explanation is a
   const state = { ...(lockState('pin') as object), locked: false, lockOnMinimize: false, idleMinutes: 0, autoUnlockPin: true, shuffleKeypad: false } as never
   mount(h(SecurityDialog, { state, onClose: () => {}, tabs: ['lock'] }))
   const switches = [...doc.querySelectorAll<HTMLElement>('[role=switch]')].map((s) => s.dataset.testid)
-  assert.deepEqual(switches, ['lock-on-minimize', 'block-protected-copy', 'auto-unlock-pin', 'shuffle-keypad'], 'Lock tab switches are role=switch')
+  const lockSwitches = ['lock-on-minimize', 'block-protected-copy', 'hide-from-capture', 'hide-protected-from-capture', 'auto-unlock-pin', 'shuffle-keypad']
+  assert.deepEqual(switches, lockSwitches, 'Lock tab switches are role=switch')
   assert.equal(doc.querySelector('.security input[type=checkbox]'), null, 'no raw checkbox left on the Lock tab')
-  for (const id of ['lock-on-minimize', 'block-protected-copy', 'auto-unlock-pin', 'shuffle-keypad']) {
+  for (const id of lockSwitches) {
     const sw = doc.querySelector<HTMLElement>(`[data-testid=${id}]`)!
     assert.equal(sw.closest('[title]'), null, `${id}: no title= tooltip`)
     act(() => sw.focus())

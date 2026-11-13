@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { reportSecuritySurface } from '../store/securitySurface'
 import { Dialog } from '../ui/Dialog'
 import { Switch } from '../ui/Toggle'
 import { Tooltip } from '../ui/Popup'
@@ -109,8 +110,8 @@ export function SecurityPanel({
   // Remounting (leave the Settings section, close Preferences, or close+reopen the dialog) resets `open`.
   // While these settings show, main hides the window from screen capture (when the option is on).
   useEffect(() => {
-    void window.api.security.captureSurface(true)
-    return () => void window.api.security.captureSurface(false)
+    reportSecuritySurface(true)
+    return () => reportSecuritySurface(false)
   }, [])
 
   /** Runs a settings change and reports the result. */

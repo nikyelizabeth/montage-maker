@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: c1bdec87 SEC-hardening-c cp3 (cp4 committed after)
-Done: cp1 sec:updates, cp2 capture protection, cp3 crash dumps, cp4 Windows traces (winTraces.ts)
-Next action: cp5 FFmpeg reduced privileges: write design note in report (senior-engineer once), measure; native helper => DEFERRED. Then cp6 (packaged check, needs dist: record as untested), report, follow-up file.
+Last commit: cd26868b SEC-hardening-c cp4 (final commit follows: tests fix, report, follow-up)
+Done: cp1-cp4; cp5 DEFERRED (DEFERRED-FEATURES.md); cp6 untested -> follow-up queue/3600s2d
+Next action: none for this task (Status done); follow-up 3600s2d runs the packaged check
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Id: SEC-hardening-electron-ffmpeg-capture-dumps-c
 Release: 1.6.11
