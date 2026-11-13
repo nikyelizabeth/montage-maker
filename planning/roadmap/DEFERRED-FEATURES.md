@@ -2,6 +2,7 @@
 
 | Date | Feature | Release | Reason | What unblocks it | Owner decision needed |
 |---|---|---|---|---|---|
+| 2026-11-12 | Ableton Link adapter (ST4) | 1.6.11 | Link SDK is GPLv2+ (dual licensed with a proprietary Ableton licence); cannot ship in a proprietary build without an agreement. Interface + simulated-peer model exist (src/shared/music/tempoSync.ts); engine/UI wiring and the Link adapter itself not built | Owner decides whether to contact Ableton (link-devs@ableton.com, unconfirmed) for a commercial licence, or accepts an off-by-default non-shipped dev build | Yes (licence) |
 | 2026-11-12 | Rubber Band time-stretch backend (formant-preserving pitch shift) for DAW-E9 | slot kept (`RESERVED_BACKENDS` in src/shared/music/stretchDsp.ts) | Rubber Band is GPL v2+ or commercial; GPL cannot ship in the proprietary app (licensing policy 2026-11-06). Own backend ships without formant preservation | A bought Rubber Band commercial licence (Particular Programs Ltd / Breakfast Quay; terms and price not fetched) AND 3580b measurements showing a meaningful quality advantage | Yes (purchase/licence) |
 | 2026-11-11 | PQ-5 Linux/macOS native build (audio-service, JUCE host) | not started (tracked by FIX-REVIEW-1.6.9) | PQ-5 added CI jobs for typecheck/build/npm test only; the native audio service is still built and tested on Windows only (planning/reports/PQ-5.md) | A task that ports build:native/test:native to Linux and macOS runners after the first Windows CI run is green | No (engineering) |
 | 2026-11-11 | AAF timeline export (Pro Tools / Media Composer) | not started (FEATURE-timeline-interchange-otio-send-to) | AAF SDK / pyaaf2 licence texts not yet confirmed; Python runtime not shipped; no Pro Tools/Media Composer on the test PC (docs/legal/AAF-PROTOOLS-EVALUATION.md) | Licence review of the chosen option + an outside spike imported into Pro Tools | Yes (licence) |
@@ -35,3 +36,19 @@
 | 2026-11-12 | Network audio (Dante / AES67) | later (owner 2026-11-12) | Studio/venue niche; Dante needs Audinate licensing | demand + licence review | Yes (licence) |
 | 2026-11-12 | Live setlist mode (instant song switching) | later (owner 2026-11-12) | Belongs with Live Studio | Live Studio core (1.7.0) | No |
 | 2026-11-12 | Deep keyboard integration (NKS-style auto-mapping) | later (owner 2026-11-12) | Needs partner agreements (e.g. Native Instruments) | Owner decision on partnerships | Yes (partnership) |
+| 2026-11-12 | Score follow / auto page turn | later (owner 2026-11-12) | Needs robust real-time score alignment | notation view + audio-to-MIDI mature | No |
+| 2026-11-12 | Live backing-track playback (stems + click + cues to in-ears) | later (owner 2026-11-12) | Goes with live setlist mode | Live Studio core | No |
+| 2026-11-12 | Radio playout / scheduling (playlists, ads, jingles, live assist) | later (owner 2026-11-12) | Cart wall partly covered by Live Studio soundboard | demand | No |
+| 2026-11-12 | Stage plot and input list documents | later (owner 2026-11-12) | Needs Docs studio | Docs core (1.6.18) | No |
+| 2026-11-12 | Front-of-house live mixing mode | not planned (owner 2026-11-12) | Different product category (digital consoles) | - | No |
+| 2026-11-12 | Camera RAW video (BRAW/R3D/ARRIRAW), ProRes 4444 export | not planned | Vendor SDK / Apple licence terms | Owner licence decision | Yes (licence) |
+| 2026-11-12 | AI generation: SFX, image/generative fill, video; vocal synthesis; voice cloning; ML session musicians | not planned | Model licences + policy/ethics | Owner decision per item | Yes (licence/policy) |
+| 2026-11-12 | Cloud review links; direct publishing APIs; Content ID pre-check | not planned | Paid hosting / platform API approval / fingerprint service | Owner decision | Yes (cost/terms) |
+| 2026-11-12 | DNxHR export | not planned | Avid licence terms unclear | licence check | Yes (licence) |
+| 2026-11-12 | Hardware editing/colour panels (Tangent, Loupedeck, editing keyboards) | later | SDK licence check; Speed Editor protocol not public | owner licence decision | Yes (licence) |
+| 2026-11-12 | Multi-user shared projects (bin locking) | later | Needs encrypted collaboration infrastructure (prototype only) | PROTO-encrypted-co-editing go | No |
+| 2026-11-12 | Photo map view (GPS) | later | Online map tiles have usage terms; offline maps needed or terms check | owner decision | Yes (terms) |
+| 2026-11-12 | Video object removal (moving footage) | later | Good models mostly non-commercial licences; own algorithm very hard | licence-clean model | Yes (licence) |
+| 2026-11-12 | Eye-contact correction | later | Needs a licensed model | licence-clean model | Yes (licence) |
+| 2026-11-12 | Relighting steps 2-3 (stable video relight; full normals/skin-aware portrait relight) | later | Step 1 is PLANNED (1.6.20, owner 2026-11-12 20:15); steps 2-3 need temporal stability work and possibly a licence-clean model | step 1 shipped; model licence for step 3 | Yes (licence, step 3) |
+| 2026-11-12 | Astrophotography star stacking | later | Niche | demand | No |
