@@ -3,6 +3,7 @@
  * window never polls the service itself (status comes from main's pump). Views never call window.api directly.
  */
 import { DEFAULT_TIMECODE_SYNC_SETTINGS, validateTimecodeSyncSettings, type TimecodeSyncSettings } from '../../../shared/timecodeSyncSettings'
+import { validateMidiDevices, type MidiDeviceList } from '../../../shared/midiDevices'
 
 export interface TimecodeSyncStatusView {
   source: 'off' | 'ltc' | 'mtc'; state: 'idle' | 'locking' | 'locked' | 'freewheel'; timecode: string | null; driftPpm: number
@@ -30,6 +31,11 @@ export async function timecodeSyncStatus(): Promise<TimecodeSyncStatusView | nul
 export async function setTimecodeLoopback(on: boolean): Promise<{ ok: boolean; error?: string }> {
   const r = (await bridge()?.loopback(on)) as { ok?: boolean; error?: string } | undefined
   return r?.ok === true ? { ok: true } : { ok: false, error: r?.error ?? 'The loopback test is not available.' }
+}
+
+/** MIDI inputs for the MTC source picker (read-only device list; never opens a port). */
+export async function loadMidiInputs(): Promise<MidiDeviceList | null> {
+  try { return validateMidiDevices(((await window.api.audio?.midi?.setup()) as { devices?: unknown } | undefined)?.devices) } catch { return null }
 }
 
 /** Ctrl K "Toggle timecode leader": flips the LTC leader in the saved settings. */

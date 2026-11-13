@@ -1,11 +1,11 @@
-# CODEX-REPORT — UIREVIEW-MX2j-solo-mode
+# CODEX-REPORT — ST6c-timecode-sync-app-wiring-and-ui
 Agent: claude-opus
-Result: done
+Result: partial (cp1, cp2, cp3a, cp4, cp5, cp7 done; native MTC send + 1 h drift run -> queue/3587cc-ST6c2-mtc-leader-native-send-and-drift-run.md)
 
-Journey status: Music Studio mixing journey unchanged by this review; Solo mode (In place / AFL / PFL) is reachable in the Monitoring panel and Ctrl K; no regressed stage seen in the shots.
+Journey status: new stage "follow or lead another machine by timecode" (Music / Music Video): Settings > Audio & MIDI > Timecode sync (or Ctrl K) follows LTC or MTC, sends LTC, shows live status and runs Test loopback; in the real app the loopback locks at the start offset and tracks the playhead (st6c-timecode-sync 21/21). Real two-computer cabling unproven. No stage regressed.
 
-Verdict: PASS (0 high, 0 medium, 5 low). Full report: planning/reports/UIREVIEW-MX2j-solo-mode.md.
-Images read: MixerV2.png, mx2j-monitor-solo-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png, mx2i-monitor-mirage-1440x900.png, mx2i-monitor-mirage-1366x768@150.png, mx2i-monitor-studio-1366x768.png. No re-shoot needed.
-Low findings (not queued, review-loop cap): "Solo mode" caption style differs from row labels in the box; AFL/PFL explained by hover tooltips only; Ctrl K cycle gives no on-screen feedback; solo-active status line not shown in any shot; Studio/Hardware themes identical to Mirage in Music Studio (pre-existing since MX2i).
-No product code changed; no tests run (review-only task, no code diff).
-Commit: (this commit) docs: UIREVIEW-MX2j-solo-mode.
+Tests: full npm test 4465 tests, 4461 pass, 1 fail (UI-layer ratchet: view called window.api; fixed, architectureScaffolding 6/6 on rerun), 3 skipped; typecheck clean; build ok; new/changed suites timecodeSyncSettings 9/9, timecodeFollow 5/5, mtcLeader 7/7, timecodeSyncPump 2/2, commands/settings/shortcut snapshot 32/32. No native change (test:native not run).
+
+Found + fixed: ST6b pump never saw LTC state with the real service (AudioReply envelope not unwrapped). Possible same issue in midiControlIpc lease parsing (not fixed; flagged).
+
+Full report: planning/reports/ST6c-timecode-sync-app-wiring-and-ui.md. Shots: planning/app/shots/st6c-sync-*-{1366x768,1440x900}.png.

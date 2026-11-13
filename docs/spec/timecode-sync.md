@@ -1,8 +1,10 @@
 # Timecode sync: LTC, MTC, chase and machine link (ST6b)
 
-Status: engine, service protocol and main pump are on `develop` (1.6.11, ST6b cp1–cp4). Nothing is user-visible yet: the
-Sync settings UI, the renderer transport follow, settings persistence and the help page are follow-up `3587cb`. Do not
-document this in `docs/help/` until that ships.
+Status: engine, service protocol and main pump on `develop` (1.6.11, ST6b cp1–cp4). ST6c (1.6.11): per-profile settings
+(`src/shared/timecodeSyncSettings.ts`, app file `timecode-sync`), registration (`src/main/timecodeSyncIpc.ts`: pumps only
+while sync is on and a service already runs), transport follow (`timecodeSync:step` -> `store/timecodeFollow.ts`), the
+Settings > Audio & MIDI > Timecode sync section and help page `docs/help/music/timecode-sync.md`. MTC leader: generator
+`src/shared/music/mtcLeader.ts` only; the native send path is follow-up work and the UI does not offer it.
 
 ## Parts
 

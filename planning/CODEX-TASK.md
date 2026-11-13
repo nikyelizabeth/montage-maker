@@ -1,15 +1,14 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: ST6c cp3a MTC leader generator (see git log); cp2 15f939c0, cp1 12662f9d
-Done: cp1, cp2 (unit; the loopback harness check runs with the cp4 UI harness), cp3a (pure generator + decode test). cp3b (native send of system messages through the MIDI output worker: worker only carries 3-byte channel Events today) -> follow-up; UI hides MTC leader until then.
-cp4a (Sync section code: components/music/TimecodeSyncSetup.tsx in Settings > Audio & MIDI, shared TimecodeField, store/timecodeSync, Ctrl K timecodeSync.openSettings/toggleLeader) committed.
-cp4b harness done: planning/app/checks/st6c-timecode-sync.mjs 21/21 (1366) + 11/11 shots (1440); real loopback locks at 01:00:01:xx. Fixed: AudioReply envelope unwrap in timecodeSyncIpc (pumps never got LTC state), App command ids in menuItems.APP_COMMAND_IDS.
-Next action: cp5 help page + tutorial step + DAW matrix row + ui:inventory; then full npm test + build, report, follow-up queue file (cp3b native MTC send, cp6 drift QUIET run).
+Last commit: ST6c cp5 help + docs + inventory + report (see git log); cp4b cfd198b5, cp4a f0dca6a4, cp3a d243093c, cp2 15f939c0, cp1 12662f9d
+Done: cp1, cp2, cp3a, cp4 (a+b), cp5, cp7 (full npm test 4461/4465, the 1 ratchet failure fixed + rerun 6/6; build ok; no native change). Not done here: cp3b native MTC send, cp6 1 h drift (QUIET, owner hardware) -> queue/3587cc-ST6c2-mtc-leader-native-send-and-drift-run.md.
+Next action: none in this task (Status done, Result partial); UIREVIEW queue/3587cb1 runs next, then 3587cc.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 12662f9d, 15f939c0, d243093c, f0dca6a4, cfd198b5, + cp5 commit
 Model: opus
 Agents: claude-opus
 Id: ST6c-timecode-sync-app-wiring-and-ui

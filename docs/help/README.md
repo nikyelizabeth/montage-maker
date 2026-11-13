@@ -14,6 +14,8 @@ Performance and dropouts: [Performance panel](music/performance.md) (CPU per tra
 
 Monitoring: [Monitoring, headphone mixes and talkback](music/monitoring.md) (speaker dim/mono/mute, feedback guard, up to four cue mixes with a hearing limiter, talkback).
 
+Timecode sync: [Timecode sync and machine link](music/timecode-sync.md) (follow LTC or MTC from another machine, send LTC, Test loopback, two-computer setup, calibration, word clock).
+
 Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.
 
 Video projects: [Version history](video/version-history.md) names a version of the project or restores an earlier one (the current work is kept first). [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy. [Alternates on a clip](video/clip-alternates.md) stacks other shots or takes on one clip and cycles them with Alt+] / Alt+[. [Keyframe lane](video/keyframe-lane.md) edits keyframes under the timeline and copies them between clips and music with Ctrl+C / Ctrl+V. [Edit audio in Music Studio](video/edit-audio-in-music-studio.md) sends a soundtrack piece to Music Studio and brings the result back. [Media tools](video/media-tools.md) is the shared Convert + Split / Trim window (Files | Cut | Output | Queue). [Timeline for other editors](video/timeline-for-other-editors.md) saves the timeline as OTIO, FCP 7 XML or EDL, or sends it to DaVinci Resolve / Premiere Pro (protected projects refuse). [JPEG 2000 masters](video/jpeg2000-masters.md) exports an archive master (image sequence or MXF, Advanced export view, development builds) and imports .jp2/.j2k/.j2c stills and MXF.

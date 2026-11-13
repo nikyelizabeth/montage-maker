@@ -9,12 +9,12 @@ import { Button, Checkbox, Notice, Select, TextField, TimecodeField } from '../.
 import { InfoTip } from '../InfoTip'
 import { LTC_RATES, type LtcRateId } from '../../../../shared/ltcProtocol'
 import type { DeviceInfo } from '../../../../shared/audioDevices'
-import { validateMidiDevices, type MidiDeviceList } from '../../../../shared/midiDevices'
+import type { MidiDeviceList } from '../../../../shared/midiDevices'
 import {
   DEFAULT_TIMECODE_SYNC_SETTINGS, LEADER_LEVELS_DB, TIMECODE_SYNC_LIMITS, dbToLevel, formatTimecodeFrames, levelToDb, parseTimecodeText, validateTimecodeSyncSettings,
   type TimecodeSyncSettings, type TimecodeSyncSource,
 } from '../../../../shared/timecodeSyncSettings'
-import { TIMECODE_SYNC_CHANGED, loadTimecodeSync, saveTimecodeSync, setTimecodeLoopback, timecodeSyncStatus, type TimecodeSyncStatusView } from '../../store/timecodeSync'
+import { TIMECODE_SYNC_CHANGED, loadMidiInputs, loadTimecodeSync, saveTimecodeSync, setTimecodeLoopback, timecodeSyncStatus, type TimecodeSyncStatusView } from '../../store/timecodeSync'
 
 const STATE_LABEL: Record<TimecodeSyncStatusView['state'], string> = { idle: 'Waiting for timecode', locking: 'Locking', locked: 'Locked', freewheel: 'Freewheeling (signal lost)' }
 
@@ -44,7 +44,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
     window.addEventListener(TIMECODE_SYNC_CHANGED, reload)
     return () => window.removeEventListener(TIMECODE_SYNC_CHANGED, reload)
   }, [reload])
-  useEffect(() => { void window.api.audio?.midi?.setup().then(r => setMidi(validateMidiDevices((r as { devices?: unknown }).devices))).catch(() => {}) }, [])
+  useEffect(() => { void loadMidiInputs().then(setMidi) }, [])
   const active = s.source !== 'off' || s.leader
   useEffect(() => {
     if (!active) { setStatus(null); return }
