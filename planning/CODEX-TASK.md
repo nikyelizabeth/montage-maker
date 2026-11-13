@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see CODEX-LOG.md ST6a line (cp1 native sync input + protocol)
-Done: cp1 = native clock/MTC input queue (MidiSyncInput.h, PortInput), midiSyncSet/midiSyncPull requests (Main.cpp + audioProtocol.ts), native zero-alloc test, service loopback test
-Next action: cp2 = src/main bridge: poll midiSyncPull, convert receivedHostNs to seconds (src/shared/midiClock.ts), feed MidiClockFollower/MtcFollower, expose follower state; then cp3 leader output via MIDI output route, cp4 Sync settings UI + Ctrl K + help/matrix/COVERAGE, cp5 drift-over-an-hour test
+Last commit: see CODEX-LOG.md ST6a line (cp2 main sync pump)
+Done: cp1 = native clock/MTC input queue + midiSyncSet/Pull; cp2 = src/main/midiSyncPump.ts (MidiSyncPump: set/pull/stop, ns->seconds, feeds MidiClockFollower/MtcFollower) + src/shared/midiSyncPull.ts parser + test/midiSyncPump.test.ts (4 pass; midiSync 10 pass; typecheck ok). Pump is NOT yet registered in main/index (needs cp4 settings: config() source + timer + transport hookup)
+Next action: cp3 = leader output (MidiClockLeader/MTC encode -> MIDI output route from the transport); then cp4 Sync settings (store mode/port/MTC rate/offset, register pump timer in main, apply follower tempo/position to transport, UI + Ctrl K + help/matrix/COVERAGE), cp5 drift-over-an-hour test
 Failing: none
 Files in progress (uncommitted): none (unrelated dirty planning/ shots and scratch files were already dirty on entry and are not committed)
 
