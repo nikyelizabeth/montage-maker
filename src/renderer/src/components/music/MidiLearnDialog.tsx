@@ -2,14 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { clearMidiControls, learnMidiControl, MIDI_TRANSPORT_ACTIONS, removeMidiControlBinding, validateMidiControlMap, type MidiControlMap, type MidiControlSource, type MidiControlTarget } from '../../../../shared/midiControlMap'
 import { Button, Dialog, Notice } from '../../ui'
+import { loadMidiControlMap, onMidiLearned, saveMidiControlMap, setMidiLearn } from '../../store/midiControl'
 
 /**
  * DAW-E8b cp4: learn dialog. "Learn" on a target arms main's learn mode; the next usable controller message arrives as
  * `midiControl:learned` and binds through the same pure `learnMidiControl` (refusals are shown verbatim). The table is saved
  * per profile through `midiControl:set`; nothing is written to the project.
  */
-const bridge = (): NonNullable<Window['api']['audio']>['midiControl'] | undefined => window.api.audio?.midiControl
-
 const targetKey = (t: MidiControlTarget): string => t.kind === 'transport' ? `transport:${t.action}` : `${t.kind}:${t.trackId}`
 const sourceText = (s: MidiControlSource): string => `${s.kind === 'cc' ? 'CC' : 'Note'} ${s.number}, channel ${s.channel + 1}`
 const TRANSPORT_LABEL: Record<string, string> = { play: 'Play', stop: 'Stop', record: 'Record', loop: 'Loop' }
@@ -25,8 +24,8 @@ export function MidiLearnDialog({ section, onClose }: { section: MusicSection; o
   learningRef.current = learning
 
   const save = useCallback(async (next: MidiControlMap): Promise<boolean> => {
-    const r = await bridge()?.set(next) as { ok?: boolean; error?: string } | undefined
-    if (r?.ok === false) { setMessage(r.error ?? 'The controller mapping could not be saved.'); return false }
+    const r = await saveMidiControlMap(next)
+    if (!r.ok) { setMessage(r.error ?? 'The controller mapping could not be saved.'); return false }
     setMap(next)
     return true
   }, [])
@@ -34,13 +33,13 @@ export function MidiLearnDialog({ section, onClose }: { section: MusicSection; o
   useEffect(() => {
     let alive = true
     void (async () => {
-      const r = await bridge()?.get() as { map?: unknown; notice?: string } | undefined
+      const r = await loadMidiControlMap()
       if (!alive) return
-      setMap(validateMidiControlMap(r?.map) ?? clearMidiControls())
-      if (r?.notice) setMessage(r.notice)
+      setMap(validateMidiControlMap(r.map) ?? clearMidiControls())
+      if (r.notice) setMessage(r.notice)
       setLoaded(true)
     })()
-    const off = bridge()?.onLearned((bytes: unknown) => {
+    const off = onMidiLearned((bytes: unknown) => {
       const target = learningRef.current
       if (!target || !Array.isArray(bytes)) return
       setLearning(null)
@@ -49,15 +48,15 @@ export function MidiLearnDialog({ section, onClose }: { section: MusicSection; o
       else if (result.status === 'refused') setMessage(result.reason)
       else setMessage('That message cannot be used for this control. Try another.')
     })
-    return () => { alive = false; off?.(); void bridge()?.learn(false) }
+    return () => { alive = false; off(); setMidiLearn(false) }
   }, [save])
 
   const startLearn = (target: MidiControlTarget): void => {
     setMessage('')
     setLearning(target)
-    void bridge()?.learn(true)
+    setMidiLearn(true)
   }
-  const stopLearn = (): void => { setLearning(null); void bridge()?.learn(false) }
+  const stopLearn = (): void => { setLearning(null); setMidiLearn(false) }
   const unbind = (id: string): void => { void save(removeMidiControlBinding(map, id)).then(ok => { if (ok) setMessage('Unbound.') }) }
 
   const targets: { target: MidiControlTarget; label: string }[] = [

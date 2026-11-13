@@ -23,6 +23,16 @@ If another edit changes the clip while a form is open, the form keeps its draft 
 
 This is MIDI1 data editing, without universal device support, native SysEx input/output, MIDI2, MPE, controller playback or recording. Connecting a port does not enable these features. Full Quick/Standard/Pro behavior is planned; current modes share this editor and keep saved data.
 
+## Controller mapping
+
+Map a hardware controller to the mixer and transport: open the Mixer, expand **Tools: recorder, metronome, tuner** and choose **Controller mapping…**. Each row is one target: Play, Stop, Record, Loop, and the volume and pan of every track. Choose **Learn**, then move a knob or press a key on the controller; the first usable message is bound. **Unbind** removes one binding and **Clear all** removes every binding. If a message or target is already bound, the dialog says so and nothing changes.
+
+- Supported messages: control change (CC) and note-on. Transport targets accept either; volume and pan need a CC. A transport press is a note-on or a CC value of 64 or more.
+- Not supported: SysEx, pitch bend, aftertouch, program change, note-off and per-note (MPE) mapping. MIDI Clock and MTC sync are not included yet (planned).
+- Not yet available: Record from a controller (the recording stop path is outside the mapping), plugin-parameter targets and send-level targets.
+- The mapping belongs to your profile, not the project: it is not saved in project files or shared with a project you send. While a MIDI recording take is running, mapped control pauses so the take keeps the input.
+- A mapped fader or pan move is one undo step per sweep and goes through the same command as dragging the control.
+
 ## Evidence
 
 Windows development1.6.7 app-harness checks cover controller ranges, channel filtering, SysEx bytes, Undo/Redo, stale-form refusal, dense paging/drawing, unknown/future data and plain/protected reopen. Physical devices and sound output are not implied tested; screen-reader and other-platform verification remains outstanding.

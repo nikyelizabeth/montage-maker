@@ -50,6 +50,20 @@ export function applyMidiControlAction(action: MidiControlAction, deps: MidiCont
   }
 }
 
+const bridge = (): NonNullable<Window['api']['audio']>['midiControl'] | undefined => window.api.audio?.midiControl
+
+/** Learn dialog services (DAW-E8b cp4): the per-profile table and main's learn mode. The view never calls window.api itself. */
+export async function loadMidiControlMap(): Promise<{ map: unknown; notice?: string }> {
+  const r = await bridge()?.get() as { map?: unknown; notice?: string } | undefined
+  return { map: r?.map, notice: r?.notice }
+}
+export async function saveMidiControlMap(map: unknown): Promise<{ ok: boolean; error?: string }> {
+  const r = await bridge()?.set(map) as { ok?: boolean; error?: string } | undefined
+  return r?.ok === false ? { ok: false, error: r.error } : { ok: true }
+}
+export function setMidiLearn(on: boolean): void { void bridge()?.learn(on) }
+export function onMidiLearned(cb: (bytes: unknown) => void): () => void { return bridge()?.onLearned(cb) ?? (() => {}) }
+
 /** Subscribes to main's `midiControl:action` events. Editor window only (the preload bridge is absent elsewhere). */
 export function startMidiControlDispatch(): () => void {
   // Main broadcasts to every window; only the editor applies it (a pop-out view must not apply it a second time).
