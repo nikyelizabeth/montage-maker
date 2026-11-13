@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13T00:00 by claude-opus)
-Last commit: (cp1 commit, see git log) MX2j cp1 solo mode in MonitorControl
-Done: cp1
-Next action: cp2 — AudioEngineSession.setSoloTaps (diff, resend after graph swap/restart, protocol>=22), audioPlaybackIpc sync uses a solo-cleared section in AFL/PFL + resolveSolo taps + setMonitorSoloActive, re-sync on bridge mode change; test/audioPlaybackSoloTap.test.ts
+Last commit: (cp2 commit, see git log) MX2j cp2 playback wiring; cp1 = 7d2cff72
+Done: cp1, cp2
+Next action: cp3 — renderer store/musicMonitor soloMode + SegmentedControl (In place/AFL/PFL) in MonitorPanel Speakers box, Ctrl K music.soloMode cycle, help section, harness check + theme shots, full npm test + build, report, queue 3586b4ea1-UIREVIEW-MX2j
 Failing: none
 Files in progress (uncommitted): none
 

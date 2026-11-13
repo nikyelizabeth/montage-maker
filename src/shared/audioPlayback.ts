@@ -13,6 +13,7 @@ import { envelopeToGraph, readEnvelope } from './music/clipEnvelope'
 import { defaultLayout, defaultRouting } from './music/channelLayout'
 import { samplerFromInstrument } from './music/instrumentSampler'
 import { isAudibleInMix, isMutedInMix, mixOrder, trackOutput } from './music/mixer'
+import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
 
 export const MAX_IMPORT_ITEMS = 64
 export const MAX_REF_LENGTH = 2048
@@ -149,6 +150,22 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       }
     })
   })
+}
+
+/**
+ * MX2j: what the LIVE graph plays for a monitor solo mode. In place: the section as is (sectionToGraph applies solo, today's
+ * rule). AFL/PFL: soloing never changes the main mix (every solo flag cleared, mute still applies) and each soloed track (or
+ * member of a soloed folder) feeds the solo bus through its engine tap (resolveSolo/soloTapMode). Playback only: renders and
+ * exports never call this, so they keep the in-place rule.
+ */
+export function playbackSoloPlan(section: MusicSection, mode: SoloMode): { section: MusicSection; taps: Map<string, 1 | 2> } {
+  if (mode === 'in-place') return { section, taps: new Map() }
+  const byId = new Map(section.tracks.map((t) => [t.id, t]))
+  const soloed = (t: MusicTrack): boolean => t.type !== 'folder' && (t.solo || mixAncestors(section, t.id).some((a) => byId.get(a)?.type === 'folder' && byId.get(a)?.solo === true))
+  const routing = resolveSolo(section.tracks.map((t) => ({ id: t.id, solo: soloed(t), soloSafe: false, mute: t.mute })), { mode, exclusive: false })
+  const taps = new Map<string, 1 | 2>()
+  for (const r of routing) { const tap = soloTapMode(r.soloBus); if (tap !== 0) taps.set(r.id, tap) }
+  return { section: section.tracks.some((t) => t.solo) ? { ...section, tracks: section.tracks.map((t) => (t.solo ? { ...t, solo: false } : t)) } : section, taps }
 }
 
 /** 3589a: a saved chain as graph positions (the same fields `setInsert` sends: native type id, bypass, dry/wet, parameters). */

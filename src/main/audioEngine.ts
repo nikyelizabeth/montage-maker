@@ -10,6 +10,7 @@ import { validateRequest, type AudioReply, type TransportAction } from '../share
 import { insertRequest, type MusicInsert } from '../shared/audioInserts'
 import { insertOnlyChanges, validateGraphDescription, type GraphDescription, type GraphInsert, type GraphTrack } from '../shared/audioGraph'
 import { automationParts, wireKey, wireLanesProblem, type WireLane } from '../shared/music/automationWire'
+import { MONITOR_PROTOCOL } from '../shared/monitorProtocol'
 import type { AudioService } from './audioService'
 
 /** DAW-E7c: automation snapshots go to the service at most this often (trailing edge, the newest wins). */
@@ -39,12 +40,23 @@ export class AudioEngineSession {
   private graphChain: Promise<unknown> = Promise.resolve()
   /** Graph swaps avoided by sending only the changed chain positions (diagnostics and tests). */
   insertOnlyUpdates = 0
+  /** MX2j: AFL/PFL solo taps the playback wants (graph track id -> 1 AFL / 2 PFL); every other track is 0. */
+  private tapsWanted = new Map<string, 1 | 2>()
+  /** What the running service was told per track id (absent = never told: a fresh service's slots start at 0). */
+  private tapsSent = new Map<string, 0 | 1 | 2>()
+  /** A tapped track left the graph: the engine slot keeps its tap if reused, so tracks it was never told about get an explicit 0. */
+  private tapStale = false
 
   private readonly service: AudioService
 
   constructor(service: AudioService) {
     this.service = service
-    service.addReadyListener(() => void this.rebuild())
+    service.addReadyListener(() => {
+      // A ready service is a fresh process: no track has a tap.
+      this.tapsSent.clear()
+      this.tapStale = false
+      void this.rebuild()
+    })
     service.addEventListener((e) => {
       if (this.syncing || e.name !== 'engineStats') return
       const p = e.data['position']
@@ -105,6 +117,39 @@ export class AudioEngineSession {
     const t = this.graph?.tracks.find((x: GraphTrack) => x.id === track)
     if (t && (r.ok || !this.ready())) Object.assign(t, change)
     return r
+  }
+
+  /**
+   * MX2j: the AFL/PFL solo taps of the current graph (setTrack `tap`, protocol 22). Only differences go out, after any graph
+   * swap queued before (same chain); a rebuilt service gets them again. The main mix never changes: a tap only copies a track
+   * to the monitor solo bus. Below protocol 22 nothing is sent (an error only when a tap is wanted).
+   */
+  setSoloTaps(taps: ReadonlyMap<string, 1 | 2>): Promise<{ ok: boolean; error?: string }> {
+    this.tapsWanted = new Map(taps)
+    const run = this.graphChain.then(() => this.sendTaps())
+    this.graphChain = run.catch(() => undefined)
+    return run
+  }
+
+  private async sendTaps(): Promise<{ ok: boolean; error?: string }> {
+    if (!this.graph || !this.ready()) return { ok: true } // sent by rebuild()
+    if (this.service.protocolVersion < MONITOR_PROTOCOL) return this.tapsWanted.size > 0 ? { ok: false, error: 'This audio engine has no AFL/PFL solo bus.' } : { ok: true }
+    const ids = new Set(this.graph.tracks.map((t: GraphTrack) => t.id))
+    for (const [id, v] of [...this.tapsSent]) {
+      if (ids.has(id)) continue
+      this.tapsSent.delete(id)
+      if (v !== 0) this.tapStale = true
+    }
+    let error: string | undefined
+    for (const id of ids) {
+      const want = this.tapsWanted.get(id) ?? 0
+      const have = this.tapsSent.get(id)
+      if (have === want || (have === undefined && want === 0 && !this.tapStale)) continue
+      const r = await this.service.request({ type: 'setTrack', track: id, tap: want })
+      if (r.ok) this.tapsSent.set(id, want)
+      else { this.tapsSent.delete(id); error ??= r.error }
+    }
+    return error === undefined ? { ok: true } : { ok: false, error }
   }
 
   async setMaster(gain: number): Promise<AudioReply> {
@@ -241,6 +286,10 @@ export class AudioEngineSession {
         if (this.autoWanted && this.autoWanted.length > 0) {
           const ar = await this.sendAutomation()
           if (ar && !ar.ok) this.lastRebuildError = `automation: ${ar.error}`
+        }
+        if (this.tapsWanted.size > 0) { // MX2j: an active AFL/PFL solo survives a service restart
+          const tr = await this.sendTaps()
+          if (!tr.ok) this.lastRebuildError = `solo tap: ${tr.error}`
         }
       }
       if (this.loop) {
