@@ -1,7 +1,9 @@
 /** DAW-D7: pure scale, key, chord and arpeggio tools for MU-3 chord pads and scale lock.
  * Data-only: no clock, device or UI. Pitches are MIDI numbers (0..127); ticks stay integer.
  * Scale lock = scaleLockPitch / lockNotesToScale (pure; returns new objects, input never mutated).
- * Chord pads = chordPitches (voicing) + diatonicChordPads (chord set per key). Arpeggio = arpeggiate. */
+ * Chord pads = chordPitches (voicing) + diatonicChordPads (chord set per key). Arpeggio = arpeggiate.
+ * R12b scale-aware piano roll: MusicalKey on clips (unknown field kept by MIDI validate), project default =
+ * same key written to every MIDI clip in one undo batch; Labs gate labs.scaleAwarePianoRoll (default off). */
 import { TICKS_PER_QUARTER } from './timebase'
 import { validateMidiData, type MidiClip, type MidiNote } from './midi'
 import type { MusicCommand } from './model'
@@ -255,4 +257,115 @@ export function arpeggioMidiCommand(clip: MidiClip, pitches: readonly number[], 
   if (at.tick + end > clip.lengthTicks) throw new Error('Arpeggio runs past the end of the clip')
   const added: MidiNote[] = events.map((e, i) => ({ id: `${at.idPrefix}-${i}`, tick: at.tick + e.tick, duration: e.duration, pitch: e.pitch, channel: at.channel ?? 0, velocity: at.velocity ?? 100 }))
   return addNotesCommand(clip, added, 'Insert arpeggio')
+}
+
+/** Labs / 1.6.13 work-ahead gate id (must match `LABS_FLAGS` in shared/flags.ts). */
+export const SCALE_AWARE_PIANO_LABS_ID = 'labs.scaleAwarePianoRoll' as const
+
+/** Persisted clip / project musical key (pitch class 0..11 + named scale). Stored on MidiClip as `musicalKey`. */
+export interface MusicalKey {
+  root: number
+  scale: ScaleName
+}
+
+const SCALE_ALIASES: Record<string, ScaleName> = {
+  major: 'major', maj: 'major', ionian: 'major',
+  minor: 'naturalMinor', min: 'naturalMinor', naturalminor: 'naturalMinor', aeolian: 'naturalMinor',
+  harmonicminor: 'harmonicMinor',
+  dorian: 'dorian', phrygian: 'phrygian', lydian: 'lydian', mixolydian: 'mixolydian',
+  majorpentatonic: 'majorPentatonic', minorpentatonic: 'minorPentatonic',
+  blues: 'blues', chromatic: 'chromatic',
+}
+
+function requireMusical(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new Error(message)
+}
+
+/** Validate a MusicalKey. Refuses out-of-range roots and unknown scale names. */
+export function validateMusicalKey(raw: unknown): MusicalKey {
+  requireMusical(!!raw && typeof raw === 'object', 'Invalid musical key')
+  const o = raw as { root?: unknown; scale?: unknown }
+  const root = int(Number(o.root), 0, 11, 'key root')
+  requireMusical(typeof o.scale === 'string' && has(SCALES, o.scale), 'Invalid scale')
+  return { root, scale: o.scale as ScaleName }
+}
+
+/** Read `musicalKey` from a clip when present and valid; otherwise null (unknown/corrupt ignored, clip kept). */
+export function readClipMusicalKey(clip: MidiClip): MusicalKey | null {
+  if (!Object.prototype.hasOwnProperty.call(clip, 'musicalKey') || clip.musicalKey == null) return null
+  try { return validateMusicalKey(clip.musicalKey) } catch { return null }
+}
+
+const NOTE_TO_PC: Record<string, number> = {
+  c: 0, 'c#': 1, db: 1, d: 2, 'd#': 3, eb: 3, e: 4, f: 5, 'f#': 6, gb: 6,
+  g: 7, 'g#': 8, ab: 8, a: 9, 'a#': 10, bb: 10, b: 11,
+}
+
+/**
+ * Parse MusicSection.keySig text when present ("C", "Am", "C major", "F# dorian").
+ * Free text field; unknown shapes return null without throwing.
+ */
+export function parseKeySigText(text: string | null | undefined): MusicalKey | null {
+  if (text == null || typeof text !== 'string') return null
+  const t = text.trim()
+  if (!t) return null
+  const m = /^(c#|db|d#|eb|f#|gb|g#|ab|a#|bb|[a-g])(?:\s+(.+)|(m))?$/i.exec(t)
+  if (!m) return null
+  const root = NOTE_TO_PC[m[1].toLowerCase()]
+  if (root === undefined) return null
+  if (m[2]) {
+    const alias = SCALE_ALIASES[m[2].replace(/\s+/g, '').toLowerCase()]
+    return alias ? { root, scale: alias } : null
+  }
+  if (m[3]) return { root, scale: 'naturalMinor' }
+  return { root, scale: 'major' }
+}
+
+/** Format a MusicalKey as short help/status text (e.g. "C major"). */
+export function formatMusicalKey(key: MusicalKey): string {
+  const k = validateMusicalKey(key)
+  return `${PITCH_CLASS_NAMES[k.root]} ${k.scale}`
+}
+
+/**
+ * Effective key for the piano roll: clip musicalKey wins; else optional project keySig text.
+ * Never mutates inputs.
+ */
+export function resolveEffectiveKey(clip: MidiClip, projectKeySig?: string | null): MusicalKey | null {
+  return readClipMusicalKey(clip) ?? parseKeySigText(projectKeySig)
+}
+
+/** One-undo putClip that sets or clears the clip's musicalKey (unknown fields otherwise preserved).
+ * Clear writes `musicalKey: null` so putClip's `{...existing,...clip}` merge actually replaces a prior key. */
+export function setClipMusicalKeyCommand(clip: MidiClip, key: MusicalKey | null): MusicCommand {
+  const next: MidiClip = { ...clip, musicalKey: key === null ? null : validateMusicalKey(key) }
+  validateMidiData({ formatVersion: 1, clips: [next] })
+  return { op: 'batch', label: key ? 'Set clip key and scale' : 'Clear clip key and scale', commands: [{ op: 'midi', command: { op: 'putClip', clip: next } }] }
+}
+
+/**
+ * Write the same musicalKey onto every MIDI clip (project default) as one undo batch.
+ * Empty clip list refuses. Does not touch MusicSection.keySig (no setKeySig command in Owns).
+ */
+export function setProjectMusicalKeyCommand(clips: readonly MidiClip[], key: MusicalKey): MusicCommand {
+  const k = validateMusicalKey(key)
+  if (!clips.length) throw new Error('No MIDI clips to set key on')
+  const commands = clips.map(clip => {
+    const next = { ...clip, musicalKey: k }
+    validateMidiData({ formatVersion: 1, clips: [next] })
+    return { op: 'midi' as const, command: { op: 'putClip' as const, clip: next } }
+  })
+  return { op: 'batch', label: 'Set project key and scale', commands }
+}
+
+/** True when the pitch class is in the key (for row highlighting). */
+export function pitchInMusicalKey(pitch: number, key: MusicalKey): boolean {
+  const k = validateMusicalKey(key)
+  return isInScale(pitch, k.root, k.scale)
+}
+
+/** Snap one pitch into the scale (alias of scaleLockPitch for piano-roll "snap to scale"). */
+export function snapPitchToScale(pitch: number, key: MusicalKey, mode: LockMode = 'nearest'): number {
+  const k = validateMusicalKey(key)
+  return scaleLockPitch(pitch, k.root, k.scale, mode)
 }

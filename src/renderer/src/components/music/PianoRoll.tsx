@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '../../ui/Button'
 import type { MusicSection } from '../../../../shared/music/model'
 import type { MidiClip } from '../../../../shared/music/midi'
-import { editPianoNotes, pianoNoteRange, pianoPoint, visiblePianoNotes, type NoteEdit, type PianoViewport } from '../../../../shared/music/pianoRoll'
+import { MULTI_CLIP_MIDI_LABS_ID, editMultiClipNotes, editPianoNotes, ghostNotesFromOtherTracks, multiClipVisibleNotes, noteRefKey, pianoNoteRange, pianoPoint, visiblePianoNotes, type MultiNoteEdit, type NoteEdit, type NoteRef, type PianoViewport } from '../../../../shared/music/pianoRoll'
 import { selectClip } from '../../../../shared/music/arrangementView'
-import { musicCommand, pianoCommand } from '../../store/musicEdits'
+import { musicCommand, pianoCommand, scaleLockCommand } from '../../store/musicEdits'
 import { setSelectedMidi, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { getDocumentSerial, isViewWindow, onDocumentBoundary } from '../../store/project'
 import './pianoRoll.css'
@@ -17,11 +17,31 @@ import { usePopoverPlace } from '../usePopoverPlace'
 import { NoteTransformPanel } from './NoteTransformPanel'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
-import { SCALES, scaleLockPitch, scaleStepDelta, snapPitchDelta } from '../../../../shared/music/scales'
+import {
+  PITCH_CLASS_NAMES,
+  SCALE_AWARE_PIANO_LABS_ID,
+  SCALES,
+  formatMusicalKey,
+  pitchInMusicalKey,
+  resolveEffectiveKey,
+  scaleLockPitch,
+  scaleStepDelta,
+  setClipMusicalKeyCommand,
+  setProjectMusicalKeyCommand,
+  snapPitchDelta,
+  type ScaleName,
+} from '../../../../shared/music/scales'
 import { auditionKey, isBlackPitch, keyLabel, noteName, outOfScale, type AuditionSink } from '../../../../shared/music/pianoKeys'
+import { labsFlagEnabled } from '../LabsSettingsSection'
 
 const KEY_W = 44, STEP = 120, ROW = 20, PAGE = 32, VEL_H = 64
 const NOTE_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B']
+const SCALE_LABEL: Record<ScaleName, string> = {
+  major: 'Major', naturalMinor: 'Natural minor', harmonicMinor: 'Harmonic minor', dorian: 'Dorian', phrygian: 'Phrygian',
+  lydian: 'Lydian', mixolydian: 'Mixolydian', majorPentatonic: 'Major pentatonic', minorPentatonic: 'Minor pentatonic',
+  blues: 'Blues', chromatic: 'Chromatic',
+}
+const SCALE_NAMES = Object.keys(SCALES) as ScaleName[]
 const isBlackKey = isBlackPitch
 /** No live single-note path exists in the audio service yet, so key audition only lights the key. */
 const auditionSink: AuditionSink | null = null
@@ -31,10 +51,16 @@ interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; s
 export function PianoRoll({ section, onContext }: { section: MusicSection; onContext?: (text: string) => void }): React.JSX.Element {
   const documentSerial = getDocumentSerial()
   const inView = isViewWindow()
+  const scaleAware = labsFlagEnabled(SCALE_AWARE_PIANO_LABS_ID)
+  const multiAvailable = labsFlagEnabled(MULTI_CLIP_MIDI_LABS_ID)
   const sel = useMusicSelection(), clips = section.midi?.clips ?? []
   const [clipId, setClipId] = useState(''), [zoom, setZoom] = useState(4), [scroll, setScroll] = useState({ x: 0, y: 60 * ROW }), [size, setSize] = useState({ w: 800, h: 260 })
   const [page, setPage] = useState(0), [problem, setProblem] = useState(''), [preview, setPreview] = useState<MidiClip | null>(null)
   const [lock, setLock] = useState<ScaleLock | null>(null), [held, setHeld] = useState<number | null>(null)
+  const [ghostsOn, setGhostsOn] = useState(true)
+  const [multiOn, setMultiOn] = useState(false), [multiSel, setMultiSel] = useState<readonly NoteRef[]>([])
+  const multiDrag = useRef<{ x: number; y: number; serial: number; resize: boolean; refs: readonly NoteRef[] } | null>(null)
+  const [draftRoot, setDraftRoot] = useState(0), [draftScale, setDraftScale] = useState<ScaleName>('major')
   const release = (): void => setHeld(h => { if (h !== null) auditionKey(auditionSink, h, false); return null })
   const [velDrag, setVelDrag] = useState<{ id: string; v: number } | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -46,16 +72,43 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const cancelDrag = (): void => { drag.current = null; setPreview(null) }
   const clip = clips.find(c => c.id === clipId) ?? clips[0]
   useEffect(() => { cancelDrag(); anchor.current = null }, [clip?.id])
+  const effectiveKey = clip && scaleAware ? resolveEffectiveKey(clip, section.keySig) : null
+  useEffect(() => {
+    if (!scaleAware || !clip) return
+    const k = resolveEffectiveKey(clip, section.keySig)
+    if (k) { setDraftRoot(k.root); setDraftScale(k.scale) }
+  }, [scaleAware, clip?.id, clip && 'musicalKey' in clip ? clip.musicalKey : null, section.keySig])
+  // Labs scale-aware: persisted key drives snap/highlight when ScalePad lock is off.
+  const snapKey = lock ?? (scaleAware && effectiveKey ? { root: effectiveKey.root, scale: effectiveKey.scale } : null)
   const clipTrackIndex = clip ? section.tracks.findIndex(t => t.id === clip.trackId) : -1
   const clipTrack = clipTrackIndex >= 0 ? section.tracks[clipTrackIndex] : undefined
   const noteTint = clipTrack?.color ?? `var(${trackSlotVar(Math.max(0, clipTrackIndex))})`
-  const contextText = clip ? `${clipTrack?.name ?? 'MIDI'} · clip ${clips.indexOf(clip) + 1} · scale lock ${lock ? `${NOTE_NAMES[lock.root % 12]} ${lock.scale}` : 'off'}` : ''
+  const keyStatus = snapKey ? `${NOTE_NAMES[snapKey.root % 12]} ${snapKey.scale}` : 'off'
+  const contextText = clip ? `${clipTrack?.name ?? 'MIDI'} · clip ${clips.indexOf(clip) + 1} · scale ${keyStatus}` : ''
   useEffect(() => { onContext?.(contextText) }, [contextText, onContext])
   const existing = new Set(clip?.notes.map(n => n.id)), selected = new Set(sel.midi?.clipId === clip?.id ? sel.midi?.noteIds : [])
   const litPitches = new Set(clip?.notes.filter(n => selected.has(n.id)).map(n => n.pitch))
   const ids = clip && sel.midi?.clipId === clip.id ? sel.midi.noteIds.filter(id => existing.has(id)) : []
   const view: PianoViewport = { tick: scroll.x * zoom, ticksPerPixel: zoom, topPitch: 127 - Math.floor(scroll.y / ROW), rowHeight: ROW, width: size.w, height: size.h + ROW }
-  useEffect(() => onDocumentBoundary(() => { drag.current = null; anchor.current = null; setPreview(null); setClipId(''); setPage(0); setProblem(''); setSelectedTrack(null) }), [])
+  const multi = multiAvailable && multiOn && !!clip
+  const ghosts = scaleAware && ghostsOn && clip && !multi ? ghostNotesFromOtherTracks(clips, clip.id, view) : []
+  const multiNotes = multi && clip ? multiClipVisibleNotes(clips, clip.id, view) : []
+  const multiKeys = new Set(multiSel.map(noteRefKey))
+  const trackTint = (trackId: string): string => { const i = section.tracks.findIndex(t => t.id === trackId); return section.tracks[i]?.color ?? `var(${trackSlotVar(Math.max(0, i))})` }
+  // One undo step for the whole selection; refused when the document changed since the gesture began.
+  const commitMulti = (edit: MultiNoteEdit, refs: readonly NoteRef[] = multiSel, serial = documentSerial): void => {
+    try {
+      if (serial !== getDocumentSerial()) throw new Error('The document changed. Retry the edit.')
+      const error = musicCommand(editMultiClipNotes(clips, refs, edit)); if (error) throw new Error(error)
+      setProblem('')
+    } catch (error) { setProblem(error instanceof Error ? error.message : 'MIDI edit refused') }
+  }
+  const selectMulti = (ref: NoteRef, additive: boolean): void => {
+    const key = noteRefKey(ref)
+    setMultiSel(cur => additive ? (cur.some(r => noteRefKey(r) === key) ? cur.filter(r => noteRefKey(r) !== key) : [...cur, ref]) : [ref])
+    if (ref.clipId !== clip?.id) { cancelDrag(); setClipId(ref.clipId); setPage(0) }
+  }
+  useEffect(() => onDocumentBoundary(() => { drag.current = null; anchor.current = null; setPreview(null); setClipId(''); setPage(0); setProblem(''); setSelectedTrack(null); multiDrag.current = null; setMultiSel([]) }), [])
   useEffect(() => {
     const el = scroller.current
     if (!el) return
@@ -78,9 +131,24 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
     } catch (error) { setProblem(error instanceof Error ? error.message : 'MIDI edit refused') }
   }
   const add = (tick = 0, pitchIn = 60): void => {
-    const pitch = lock ? scaleLockPitch(pitchIn, lock.root, lock.scale) : pitchIn
+    const pitch = snapKey ? scaleLockPitch(pitchIn, snapKey.root, snapKey.scale) : pitchIn
     if (!clip) return
     const id = uid(); commit({ type: 'add', note: { id, tick, duration: Math.min(STEP, clip.lengthTicks - tick), pitch, channel: 0, velocity: 100 } }); choose([id])
+  }
+  const applyClipKey = (): void => {
+    if (!clip) return
+    const err = musicCommand(setClipMusicalKeyCommand(clip, { root: draftRoot, scale: draftScale }))
+    if (err) setProblem(err); else setProblem('')
+  }
+  const applyProjectKey = (): void => {
+    if (!clips.length) { setProblem('No MIDI clips to set key on'); return }
+    const err = musicCommand(setProjectMusicalKeyCommand(clips, { root: draftRoot, scale: draftScale }))
+    if (err) setProblem(err); else setProblem('')
+  }
+  const foldToScale = (): void => {
+    if (!clip) return
+    const err = scaleLockCommand(clip, draftRoot, draftScale, ids.length ? ids : undefined, documentSerial)
+    if (err) setProblem(err); else setProblem('')
   }
   const create = (): void => {
     cancelDrag()
@@ -104,8 +172,8 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
     if (!d) return
     d.ticks = Math.round((e.clientX - d.x) * zoom / STEP) * STEP
     const raw = d.resize ? 0 : -Math.round((e.clientY - d.y) / ROW)
-    // DAW-D7b: with scale lock on, the grabbed note's final pitch snaps into the scale; the same shift applies to the selection.
-    d.pitches = d.resize || !lock ? raw : snapPitchDelta(d.pitch, raw, lock.root, lock.scale)
+    // DAW-D7b / R12b: with scale lock or Labs musical key, the grabbed note's final pitch snaps into the scale.
+    d.pitches = d.resize || !snapKey ? raw : snapPitchDelta(d.pitch, raw, snapKey.root, snapKey.scale)
     try {
       const cmd = editPianoNotes(d.clip, d.resize ? { type: 'resize', ids: d.ids, ticks: d.ticks } : { type: 'move', ids: d.ids, ticks: d.ticks, pitches: d.pitches })
       if (cmd.op === 'batch' && cmd.commands[0].op === 'midi' && cmd.commands[0].command.op === 'putClip') setPreview(cmd.commands[0].command.clip)
@@ -116,6 +184,23 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
     if (!d || (!d.ticks && !d.pitches)) return
     if (d.serial !== getDocumentSerial()) { setProblem('The document changed. Retry the edit.'); return }
     commit(d.resize ? { type: 'resize', ids: d.ids, ticks: d.ticks } : { type: 'move', ids: d.ids, ticks: d.ticks, pitches: d.pitches }, d.clip)
+  }
+  const multiPointerDown = (e: React.PointerEvent<HTMLButtonElement>, ref: NoteRef): void => {
+    if (e.button !== 0) return
+    e.stopPropagation(); e.currentTarget.focus({ preventScroll: true })
+    if (e.ctrlKey || e.metaKey || e.shiftKey) { selectMulti(ref, true); return }
+    const keep = multiKeys.has(noteRefKey(ref)), refs = keep ? multiSel : [ref]
+    if (keep) { if (ref.clipId !== clip?.id) { cancelDrag(); setClipId(ref.clipId) } } else selectMulti(ref, false)
+    const rect = e.currentTarget.getBoundingClientRect()
+    multiDrag.current = { x: e.clientX, y: e.clientY, serial: getDocumentSerial(), resize: rect.right - e.clientX <= 7, refs }
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* canceled pointer */ }
+  }
+  const multiPointerUp = (e: React.PointerEvent): void => {
+    const d = multiDrag.current; multiDrag.current = null
+    if (!d) return
+    const ticks = Math.round((e.clientX - d.x) * zoom / STEP) * STEP, pitches = d.resize ? 0 : -Math.round((e.clientY - d.y) / ROW)
+    if (!ticks && !pitches) return
+    commitMulti(d.resize ? { type: 'resize', ticks } : { type: 'move', ticks, pitches }, d.refs, d.serial)
   }
   const keyDown = (e: React.KeyboardEvent): void => {
     const el = e.target as HTMLElement
@@ -130,6 +215,12 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
     let handled = true
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') choose(clip.notes.map(n => n.id))
     else if (e.ctrlKey || e.metaKey) return // shared Undo/Redo still owns its keys
+    else if (multi && e.key === 'Escape') { multiDrag.current = null; setMultiSel([]) }
+    else if (multi && multiSel.length && e.key === 'Delete') { commitMulti({ type: 'delete' }); setMultiSel([]) }
+    else if (multi && multiSel.length && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const ticks = e.key === 'ArrowLeft' ? -STEP : STEP
+      commitMulti(e.shiftKey ? { type: 'resize', ticks } : { type: 'move', ticks, pitches: 0 })
+    } else if (multi && multiSel.length && ['ArrowUp', 'ArrowDown'].includes(e.key)) commitMulti({ type: 'move', ticks: 0, pitches: e.key === 'ArrowUp' ? 1 : -1 })
     else if (e.key === 'Escape') { drag.current = null; setPreview(null); choose([]) }
     else if (e.key === 'Insert') add()
     else if (e.key === 'Delete' && ids.length) { commit({ type: 'delete', ids }); choose([]) }
@@ -138,9 +229,9 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
       commit(e.shiftKey ? { type: 'resize', ids, ticks } : { type: 'move', ids, ticks, pitches: 0 })
     } else if (ids.length && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
       const dir = e.key === 'ArrowUp' ? 1 : -1
-      // DAW-D7b: with scale lock on, one press moves the selection to the next in-scale pitch of its first note.
-      const first = lock ? clip.notes.find(n => n.id === ids[0]) : undefined
-      const pitches = lock && first ? scaleStepDelta(first.pitch, dir, lock.root, lock.scale) : dir
+      // DAW-D7b / R12b: with scale lock or Labs key, one press moves by one scale step.
+      const first = snapKey ? clip.notes.find(n => n.id === ids[0]) : undefined
+      const pitches = snapKey && first ? scaleStepDelta(first.pitch, dir, snapKey.root, snapKey.scale) : dir
       if (pitches) commit({ type: 'move', ids, ticks: 0, pitches })
     }
     else if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete'].includes(e.key)) { /* piano focus owns these; never dispatch transport */ }
@@ -160,6 +251,26 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         <Button onClick={() => add()} data-testid="midi-add-note">Add note</Button>
         <Button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</Button>
         <label>Zoom <select value={zoom} onChange={e => setZoom(Number(e.target.value))}><option value={8}>60 px/beat</option><option value={4}>120 px/beat</option><option value={2}>240 px/beat</option></select></label></>}
+      {multiAvailable && clip && <fieldset className="piano-multi" data-testid="piano-multi">
+        <legend>Tracks</legend>
+        <label><input type="checkbox" checked={multiOn} data-testid="piano-multi-toggle" onChange={e => { setMultiOn(e.target.checked); setMultiSel([]) }} /> Edit all tracks</label>
+        {multiOn && <span className="piano-multi-tracks" role="group" aria-label="Active track">{[...new Set(clips.map(c => c.trackId))].map(tid => {
+          const t = section.tracks.find(x => x.id === tid), first = clips.find(c => c.trackId === tid)!, current = tid === clip.trackId
+          return <button key={tid} type="button" className={`btn piano-multi-track${current ? ' active' : ''}`} data-testid="piano-multi-track" aria-pressed={current} style={{ ['--note-tint' as string]: trackTint(tid) }}
+            onClick={() => { cancelDrag(); setClipId(first.id) }}>{t?.name ?? 'MIDI'}</button>
+        })}</span>}
+        {multiOn && <span role="status" data-testid="piano-multi-status">{multiSel.length} {multiSel.length === 1 ? 'note' : 'notes'} selected across {new Set(multiSel.map(r => r.clipId)).size} {new Set(multiSel.map(r => r.clipId)).size === 1 ? 'clip' : 'clips'}</span>}
+      </fieldset>}
+      {scaleAware && clip && <fieldset className="piano-scale-aware" data-testid="piano-scale-aware">
+        <legend>Key and scale</legend>
+        <label>Key<select value={draftRoot} data-testid="piano-key-root" onChange={e => setDraftRoot(Number(e.target.value))}>{PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}</select></label>
+        <label>Scale<select value={draftScale} data-testid="piano-key-scale" onChange={e => setDraftScale(e.target.value as ScaleName)}>{SCALE_NAMES.map(s => <option key={s} value={s}>{SCALE_LABEL[s]}</option>)}</select></label>
+        <Button onClick={applyClipKey} data-testid="piano-key-apply-clip">Set clip key</Button>
+        <Button onClick={applyProjectKey} data-testid="piano-key-apply-project" title="Writes this key onto every MIDI clip (one undo step)">Set project key</Button>
+        <Button onClick={foldToScale} data-testid="piano-fold-to-scale" disabled={!clip.notes.length}>{ids.length ? 'Fold selected to scale' : 'Fold all to scale'}</Button>
+        <label><input type="checkbox" checked={ghostsOn} data-testid="piano-ghosts-toggle" onChange={e => setGhostsOn(e.target.checked)} /> Ghost notes</label>
+        <span className="piano-scale-status" role="status" data-testid="piano-scale-status">{effectiveKey ? formatMusicalKey(effectiveKey) : 'No key set'}{snapKey && !lock && scaleAware ? ' · snap on' : ''}{lock ? ' · Scale pad lock on' : ''}</span>
+      </fieldset>}
       <details className="piano-more" data-testid="piano-more" onToggle={e => setMoreOpen(e.currentTarget.open)}>
         <summary ref={more.anchor} className="btn" aria-label="More piano roll tools" title="Instrument, freeze, sampler, transform, scale and clip tools">More ▾</summary>
         {/* FIX-UX-DAW-D16b-review2 N1: fixed placement via the shared usePopoverPlace, so the body is never clipped by the lower panel's scroll area and stays inside the window. */}
@@ -184,9 +295,20 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         onScroll={e => setScroll({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}>
         <div className="piano-plane" style={{ width: Math.max(size.w, clip.lengthTicks / zoom + KEY_W), height: 128 * ROW }}
           onDoubleClick={e => { if (e.target !== e.currentTarget) return; const box = e.currentTarget.getBoundingClientRect(); const at = pianoPoint(e.clientX - box.left - KEY_W,e.clientY - box.top, { ...view, tick: 0, topPitch: 127 }, STEP); if (at.tick < clip.lengthTicks) add(at.tick, at.pitch) }}>
-          {Array.from({ length: Math.ceil(size.h / ROW) + 2 }, (_, i) => 127 - Math.floor(scroll.y / ROW) - i).filter(p => p >= 0 && p <= 127).map(p => <div className={`piano-row${isBlackKey(p) ? ' black' : ''}`} key={p} data-pitch={p} style={{ top: (127 - p) * ROW, height: ROW }}><span className={`piano-key${isBlackKey(p) ? ' black' : ''}${p % 12 === 0 ? ' c' : ''}${held === p ? ' held' : ''}${litPitches.has(p) ? ' lit' : ''}${lock && outOfScale(p, lock.root, SCALES[lock.scale]) ? ' dim' : ''}`} data-testid="piano-key" data-pitch={p} title={noteName(p)} role="button" aria-label={`Play ${noteName(p)}`}
-            onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); auditionKey(auditionSink, p, true); setHeld(p) }} onPointerUp={release} onPointerCancel={release}>{keyLabel(p)}</span></div>)}
-          {visible.map(n => <button key={n.id} className={`piano-note${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-note" data-note-id={n.id} aria-pressed={selected.has(n.id)} aria-label={`Pitch ${n.pitch}, tick ${n.tick}, duration ${n.duration}, velocity ${n.velocity}`} title={`Pitch ${n.pitch} · tick ${n.tick} · velocity ${n.velocity}`}
+          {Array.from({ length: Math.ceil(size.h / ROW) + 2 }, (_, i) => 127 - Math.floor(scroll.y / ROW) - i).filter(p => p >= 0 && p <= 127).map(p => {
+            const scaleRow = scaleAware && effectiveKey ? (pitchInMusicalKey(p, effectiveKey) ? ' in-scale' : ' out-of-scale') : ''
+            const dim = snapKey && outOfScale(p, snapKey.root, SCALES[snapKey.scale])
+            return <div className={`piano-row${isBlackKey(p) ? ' black' : ''}${scaleRow}`} key={p} data-pitch={p} data-testid={scaleRow.trim() ? `piano-row-${scaleRow.trim()}` : undefined} style={{ top: (127 - p) * ROW, height: ROW }}><span className={`piano-key${isBlackKey(p) ? ' black' : ''}${p % 12 === 0 ? ' c' : ''}${held === p ? ' held' : ''}${litPitches.has(p) ? ' lit' : ''}${dim ? ' dim' : ''}`} data-testid="piano-key" data-pitch={p} title={noteName(p)} role="button" aria-label={`Play ${noteName(p)}`}
+            onPointerDown={e => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); auditionKey(auditionSink, p, true); setHeld(p) }} onPointerUp={release} onPointerCancel={release}>{keyLabel(p)}</span></div>
+          })}
+          {ghosts.map(g => <div key={g.id} className="piano-note ghost" data-testid="piano-ghost-note" data-source-clip={g.sourceClipId} aria-hidden="true" title={`Ghost · track ${section.tracks.find(t => t.id === g.trackId)?.name ?? g.trackId}`}
+            style={{ insetInlineStart: g.tick / zoom + KEY_W, top: (127 - g.pitch) * ROW, width: Math.max(7, g.duration / zoom), height: ROW - 2 }} />)}
+          {multiNotes.map(m => { const name = section.tracks.find(t => t.id === m.trackId)?.name ?? 'MIDI'; return <button key={m.key} className={`piano-note multi${multiKeys.has(m.key) ? ' selected' : ''}${m.clipId === clip.id ? ' active-track' : ''}`} data-testid="piano-multi-note" data-note-id={m.note.id} data-clip-id={m.clipId} aria-pressed={multiKeys.has(m.key)}
+            aria-label={`${name}, pitch ${m.note.pitch}, tick ${m.note.tick}, duration ${m.note.duration}, velocity ${m.note.velocity}`} title={`${name} · pitch ${m.note.pitch} · velocity ${m.note.velocity}`}
+            style={{ insetInlineStart: m.tick / zoom + KEY_W, top: (127 - m.note.pitch) * ROW, width: Math.max(7, m.duration / zoom), height: ROW - 2, ['--note-tint' as string]: trackTint(m.trackId) }}
+            onPointerDown={e => multiPointerDown(e, { clipId: m.clipId, noteId: m.note.id })} onPointerUp={multiPointerUp} onPointerCancel={() => { multiDrag.current = null }} onLostPointerCapture={() => { multiDrag.current = null }}
+            onClick={e => { if (e.detail === 0) selectMulti({ clipId: m.clipId, noteId: m.note.id }, e.shiftKey || e.ctrlKey || e.metaKey) }} /> })}
+          {!multi && visible.map(n => <button key={n.id} className={`piano-note${selected.has(n.id) ? ' selected' : ''}`} data-testid="piano-note" data-note-id={n.id} aria-pressed={selected.has(n.id)} aria-label={`Pitch ${n.pitch}, tick ${n.tick}, duration ${n.duration}, velocity ${n.velocity}`} title={`Pitch ${n.pitch} · tick ${n.tick} · velocity ${n.velocity}`}
             style={{ insetInlineStart: n.tick / zoom + KEY_W, top: (127 - n.pitch) * ROW, width: Math.max(7, n.duration / zoom), height: ROW - 2, ['--note-tint' as string]: noteTint }}
             onPointerDown={e => pointerDown(e, n.id)} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag}
             onClick={e => { if (e.detail === 0) selectNote(n.id, e) }} />)}

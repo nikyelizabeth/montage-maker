@@ -1,4 +1,5 @@
-/** Data-only MIDI note editing. Uses persisted local ticks; never owns a clock or device. */
+/** Data-only MIDI note editing. Uses persisted local ticks; never owns a clock or device.
+ * R12b: ghostNotesFromOtherTracks aligns other-track MIDI into the active clip's local tick space (control plane only). */
 import { validateMidiData, type MidiClip, type MidiNote } from './midi'
 import type { MusicCommand } from './model'
 
@@ -54,4 +55,114 @@ export function editPianoNotes(clip: MidiClip, edit: NoteEdit): MusicCommand {
   const next = { ...clip, notes }
   validateMidiData({ formatVersion: 1, clips: [next] })
   return { op: 'batch', label, commands: [{ op: 'midi', command: { op: 'putClip', clip: next } }] }
+}
+
+/** Labs gate for editing notes from several MIDI clips/tracks in one piano roll (default off). */
+export const MULTI_CLIP_MIDI_LABS_ID = 'labs.multiClipMidiEdit' as const
+
+/** One note addressed across clips. Control plane only: ids, never audio-thread data. */
+export interface NoteRef { clipId: string; noteId: string }
+export const noteRefKey = (r: NoteRef): string => `${r.clipId}:${r.noteId}`
+
+export type MultiNoteEdit =
+  | { type: 'delete' }
+  | { type: 'move'; ticks: number; pitches: number }
+  | { type: 'resize'; ticks: number }
+  | { type: 'velocity'; velocity: number }
+
+/**
+ * Applies one edit to notes spread over several clips as a single batch, so it is one undo step.
+ * Ticks are clip-local deltas (identical in every clip, since all clips share the tempo map) and pitches are semitones.
+ * Refuses the whole edit (throws) if any ref is stale, duplicated, or any clip would become invalid.
+ */
+export function editMultiClipNotes(clips: readonly MidiClip[], refs: readonly NoteRef[], edit: MultiNoteEdit): MusicCommand {
+  if (!refs.length) throw new Error('MIDI note selection changed')
+  if (new Set(refs.map(noteRefKey)).size !== refs.length) throw new Error('MIDI note selection changed')
+  const byClip = new Map<string, string[]>()
+  for (const r of refs) byClip.set(r.clipId, [...(byClip.get(r.clipId) ?? []), r.noteId])
+  const commands: MusicCommand[] = []
+  for (const [clipId, ids] of byClip) {
+    const clip = clips.find(c => c.id === clipId)
+    if (!clip) throw new Error('MIDI note selection changed')
+    const sub: NoteEdit = edit.type === 'delete' ? { type: 'delete', ids } : { ...edit, ids }
+    const cmd = editPianoNotes(clip, sub)
+    if (cmd.op !== 'batch') throw new Error('Invalid MIDI edit')
+    commands.push(...cmd.commands)
+  }
+  const label = edit.type === 'delete' ? 'Delete MIDI notes' : edit.type === 'move' ? 'Move MIDI notes' : edit.type === 'resize' ? 'Resize MIDI notes' : 'Change MIDI velocity'
+  return { op: 'batch', label, commands }
+}
+
+/** A note of any clip placed in the active clip's local tick space (display position; clipped at the clip start). */
+export interface MultiClipNote { key: string; clipId: string; trackId: string; note: MidiNote; tick: number; duration: number }
+
+/** Viewport-intersecting notes of every clip, so several tracks can be drawn and picked in one grid. Cap 1024. */
+export function multiClipVisibleNotes(clips: readonly MidiClip[], activeClipId: string, view: PianoViewport, opts?: { max?: number }): MultiClipNote[] {
+  const active = clips.find(c => c.id === activeClipId)
+  if (!active) return []
+  if (![view.tick, view.ticksPerPixel, view.topPitch, view.rowHeight, view.width, view.height].every(Number.isFinite)
+    || view.ticksPerPixel <= 0 || view.rowHeight <= 0) throw new Error('Invalid piano roll geometry')
+  const max = opts?.max ?? 1024
+  const viewEnd = view.tick + view.width * view.ticksPerPixel
+  const low = view.topPitch - Math.ceil(view.height / view.rowHeight)
+  const out: MultiClipNote[] = []
+  for (const c of clips) {
+    for (const n of c.notes) {
+      const tick = n.tick + c.startTick - active.startTick
+      const showTick = Math.max(0, tick), showDur = tick < 0 ? n.duration + tick : n.duration
+      if (showDur < 1 || showTick >= viewEnd || showTick + showDur <= view.tick) continue
+      if (n.pitch > view.topPitch || n.pitch <= low) continue
+      out.push({ key: noteRefKey({ clipId: c.id, noteId: n.id }), clipId: c.id, trackId: c.trackId, note: n, tick: showTick, duration: showDur })
+      if (out.length >= max) return out
+    }
+  }
+  return out
+}
+
+/** Ghost note drawn from another track's MIDI clip (read-only; never selected or edited here). */
+export interface GhostNote {
+  id: string
+  tick: number
+  duration: number
+  pitch: number
+  sourceClipId: string
+  trackId: string
+}
+
+/**
+ * Notes from other MIDI clips, shifted into the active clip's local tick space via arrangement startTick.
+ * Only notes that intersect the viewport (and the active clip's length) are returned. Cap 1024 for dense views.
+ * Pure: never mutates clips; ghosts are display-only.
+ */
+export function ghostNotesFromOtherTracks(
+  clips: readonly MidiClip[],
+  activeClipId: string,
+  view: PianoViewport,
+  opts?: { max?: number }
+): GhostNote[] {
+  const active = clips.find(c => c.id === activeClipId)
+  if (!active) return []
+  if (![view.tick, view.ticksPerPixel, view.topPitch, view.rowHeight, view.width, view.height].every(Number.isFinite)
+    || view.ticksPerPixel <= 0 || view.rowHeight <= 0) throw new Error('Invalid piano roll geometry')
+  const max = opts?.max ?? 1024
+  const viewEnd = view.tick + view.width * view.ticksPerPixel
+  const low = view.topPitch - Math.ceil(view.height / view.rowHeight)
+  const out: GhostNote[] = []
+  for (const c of clips) {
+    if (c.id === activeClipId) continue
+    for (const n of c.notes) {
+      const tick = n.tick + c.startTick - active.startTick
+      if (tick >= active.lengthTicks) continue
+      const duration = Math.min(n.duration, active.lengthTicks - Math.max(0, tick))
+      if (duration < 1) continue
+      const showTick = Math.max(0, tick)
+      const showDur = tick < 0 ? duration + tick : duration
+      if (showDur < 1) continue
+      if (showTick >= viewEnd || showTick + showDur <= view.tick) continue
+      if (n.pitch > view.topPitch || n.pitch <= low) continue
+      out.push({ id: `ghost:${c.id}:${n.id}`, tick: showTick, duration: showDur, pitch: n.pitch, sourceClipId: c.id, trackId: c.trackId })
+      if (out.length >= max) return out
+    }
+  }
+  return out
 }

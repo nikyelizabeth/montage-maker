@@ -34,8 +34,21 @@
 .piano-key.lit, .piano-key.held { background: var(--accent); color: var(--bg); }
 .piano-key.black.lit, .piano-key.black.held { background: var(--accent); box-shadow: 16px 0 0 0 var(--text); }
 .piano-key.dim { opacity: 0.45; }
+/* R12b Labs: scale row highlighting (in-scale soft accent wash; out-of-scale quieter). */
+.piano-row.in-scale { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.piano-row.out-of-scale { opacity: 0.72; }
+.piano-scale-aware { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2, 6px); margin: 0; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; }
+.piano-scale-aware legend { padding-inline: 4px; color: var(--muted); font-size: var(--font-xs); }
+.piano-scale-status { color: var(--muted); font-size: var(--font-xs); }
 .piano-note { position: absolute; padding: 0; overflow: hidden; border: 1px solid var(--note-tint, var(--accent)); background: color-mix(in srgb, var(--note-tint, var(--accent)) 70%, var(--panel)); color: var(--text); cursor: move; touch-action: none; font-size: var(--font-xs); }
 .piano-note.selected { outline: 2px solid var(--text); outline-offset: -2px; background: var(--note-tint, var(--accent)); }
+.piano-note.ghost { pointer-events: none; border-style: dashed; border-color: var(--muted); background: color-mix(in srgb, var(--muted) 35%, transparent); opacity: 0.55; z-index: 0; }
+.piano-multi { display: inline-flex; align-items: center; gap: var(--space-2, 8px); border: 0; padding: 0; margin: 0; }
+.piano-multi legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.piano-multi-tracks { display: inline-flex; gap: 4px; }
+.piano-multi-track { border-inline-start: 4px solid var(--note-tint); }
+.piano-multi-track.active { outline: 2px solid var(--note-tint); }
+.piano-note.multi:not(.active-track) { opacity: 0.7; }
 .piano-context { color: var(--muted); font-size: var(--font-sm); white-space: nowrap; }
 .piano-velocity { position: relative; overflow: hidden; border: 1px solid var(--border); border-block-start: 0; background: var(--panel); }
 .piano-velocity-label { position: absolute; inset-block-start: 2px; inset-inline-end: 6px; color: var(--muted); font-size: var(--font-xs); pointer-events: none; }

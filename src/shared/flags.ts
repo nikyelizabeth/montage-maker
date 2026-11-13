@@ -46,6 +46,22 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.12 work-ahead: name and save input layouts per interface, and open a multi-input band setup grid (create/arm tracks from inputs). Off until enabled here; ships dark before 1.6.11 is published.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.scaleAwarePianoRoll',
+    name: 'Scale-aware piano roll',
+    description:
+      '1.6.13 work-ahead: project/clip key and scale on the piano roll, scale row highlighting, snap/fold to scale, and ghost notes from other MIDI tracks. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.multiClipMidiEdit',
+    name: 'Multi-clip MIDI editing',
+    description:
+      '1.6.13 work-ahead: show and edit notes from several MIDI clips/tracks in one piano roll with per-track colours, switching the active track, and one shared undo step per edit. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 
