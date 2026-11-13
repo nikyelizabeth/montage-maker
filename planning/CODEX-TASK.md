@@ -1,46 +1,33 @@
 ﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this commit) 1.6.11 control: DAW-G1 cp3b control surface pump + IPC registration
-Done: cp1 (protocol.ts, 6/6); cp2 pure mapper (7/7); cp3 devices.ts (4/4); cp3b src/main/controlSurfaceIpc.ts ControlSurfacePump + registerControlSurfaceIpc (get/add/remove/learnConflict), SurfaceMapper base offset, test/controlSurfacePump.test.ts 4/4, typecheck clean. NOT wired: main bootstrap registration, preload, renderer dispatch of SurfaceAction, settings dialog; feedback to hardware blocked (no native MIDI output send command).
-Next action: register registerControlSurfaceIpc where registerMidiControlIpc is registered (dispatch via existing E8b renderer path), preload bridge, then the settings dialog + cp4 help page; final report DAW-G1.md.
+Last commit: see git log (MX2b cp1 engine wiring + protocol 22)
+Done: MX2 cp1 (MonitorMix core, 1894f666); MX2b cp1 (protocol 22 monitorSource/Cue/Send/Talkback/Status, Main.cpp callback wiring, src/shared/monitorProtocol.ts, tests monitorProtocol + native/monitorNative); cp2 partially: status reports inputMs/outputMs/extraMs, extra comes from monitorSource.extraFrames
+Next action: task closed as partial; remainder is queue/3586b2-MX2c-monitoring-latency-solo-feedback-ui.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
-Id: DAW-G1
+Id: MX2b-monitoring-engine-wiring-and-ui
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E8b
-Owns: src/main (control surface), src/shared, renderer settings UI, test/, docs/help
-Must-not-touch: native/third_party
+Size: large
+Depends: MX2-monitoring-cue-mixes-talkback (cp1 committed 1894f666)
+Owns: native/audio-service/src/Main.cpp, native/audio-service/src/MonitorMix.h, native/audio-service/test/monitor_mix_test.cpp, src/main/audio/*, src/shared/ (monitor protocol/types), src/renderer/ mixer monitor section, docs/help/ (mixer monitoring page), test/monitor*.test.ts
+Must-not-touch: stable 1.2.0 data, RtEngine.h render path (monitoring never enters the track graph)
 
 ## Goal
-G-1 in planning/roadmap/ADDENDUM-DAW-GAPS-2026-11-07.txt: Mackie Control (MCU) and HUI protocol support on top of DAW-E8 MIDI learn.
+Finish MX-2 on top of native/audio-service/src/MonitorMix.h (cp1, tested by test/monitorMix.test.ts).
 
-## Checkpoints
-1. Protocol layer (own implementation): parse/emit MCU and HUI messages (faders incl. touch, V-pots, buttons, LEDs, transport, jog, banks of 8, meters/scribble strips where supported). Done when: unit tests with recorded message fixtures round-trip.
-2. Mapping to Mirage: track volume/pan/mute/solo/arm/select, sends, transport, bank/channel shift, follows track order and selection; feedback (motor faders, LEDs) kept in sync with UI and automation. Done when: tests drive a virtual device and assert model + feedback.
-3. Device setup UI: choose protocol + MIDI in/out per device, multiple devices (extenders), conflict with MIDI-learn mappings refused with a message; settings per profile. Done when: settings tests pass.
-4. Help page + harness check with a virtual MIDI loopback if available (else unit-level only, labelled). Report planning/reports/DAW-G1.md, Status: done.
+## Checkpoints (done when ...)
+1. Engine wiring: Main.cpp device callback calls MonitorMix::process next to RecEngine::mixMonitor (same lock-free rules); RecEngine software monitor feeds source modes (Off/Auto/Manual). Protocol commands: monitorSource, monitorCue, monitorSend, monitorTalkback (+ button press/release), monitorStatus (latency from device input/output latency, warnings). Done when: a protocol test sets a cue and reads status; 0 allocations in test:rt; video-only projects never start the service.
+2. Latency/PDC: status reports inputMs/outputMs/extraMs; extra = monitored-path plugin latency from DAW-E6 PDC. Done when: latency test with the stub latency plugin.
+3. Solo modes + monitor section (owner ADDENDUM-MIXER-UX): solo-in-place, AFL/PFL to a cue/monitor bus, solo-safe, exclusive solo, momentary/latch; monitor section with main/alt speaker sets + trim, dim, mono check, mute, source select, reference-level mark. Done when: deterministic routing tests.
+4. Feedback detection (ME-3): detect a monitored mic feeding speakers (level growth with correlation) and warn/auto-mute; shared-device warning shown before enabling. Done when: simulated loop test triggers the warning, no false trigger on normal signal.
+5. UI: mixer monitor + cue sections using shared components, registered commands (Ctrl K), talkback button, hearing limiter toggle, help page + real harness screenshots in every theme; in-app check of monitoring on/off and a cue mix. Done when: check passes, ui:inventory updated.
 
-
-## Runner 2026-11-12T17:04:03: held Ã¢â‚¬â€ agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-## Manager 2026-11-12 17:15 PT
-Depends satisfied once DAW-E8b is done (queued just before this). Checkpoint 1 (pure MCU/HUI protocol layer) has no E8 dependency: do it first regardless.
-
-
-## Runner 2026-11-12T18:09:17: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-## Manager 2026-11-12 18:33 PT (2nd re-queue)
-Continue from STATE. Write 'Result: partial' (never 'waiting') unless a dependency is truly missing from develop; for G1 do checkpoint 1 (MCU/HUI protocol layer, no E8 dependency) now.
-
-
-## Runner 2026-11-12T18:37:22: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-
-## Manager 23:08
-Re-queued: DAW-E8b is done (report Result above). Run G1 now.
+## Manager decisions already made
+- Monitoring bypasses the track graph; pre-fader = raw input, post-fader = input x monitor fader.
+- Default mode Off; a cue with no output pair is silent; nothing routed by default.
+- ME-5 two-device clock-drift correction stays a separate task 3586c.
