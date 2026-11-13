@@ -10,3 +10,13 @@
 .ins-param input[type='range'] { width: 100%; }
 .ins-param output { opacity: 0.8; }
 .ins-add { width: 100%; font-size: var(--font-xs); }
+
+/* Docked built-in effect editor (fx/InsertEditor): header (presets, A/B, reset), optional curve, parameter grid. */
+.fx-editor { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); }
+.fx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.fx-save { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.fx-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-3) var(--space-2); align-items: start; }
+.fx-param { min-width: 0; }
+.fx-param .ui-textfield { min-width: 0; }
+.fx-param select { width: 100%; }
+.fx-notice { font-size: var(--font-xs); }

@@ -1,35 +1,20 @@
 import { useState } from 'react'
 import {
-  FACTORY_PRESETS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, fullParams, insertTypeInMenu, insertUnavailable, moveInsert, newInsert, presetInMenu, removeInsert, stripParams,
+  FACTORY_PRESETS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, insertUnavailable, moveInsert, newInsert, removeInsert,
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
 import { musicCommand } from '../../store/musicEdits'
 import { Button } from '../../ui'
+import { InsertEditor } from './fx/InsertEditor'
+import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
+import { hasInsertLane, showInsertLane } from './fx/insertLanes'
 import './insertStrip.css'
 
 /**
- * Insert strip (DAW-C8) of a mixer channel: the track's built-in processors in signal order, each with bypass, dry/wet,
- * parameters, move and remove. Every edit is built by the pure helpers in shared/audioInserts.ts and sent as ONE `setInserts`
- * command (one undo step); sliders change locally while dragged and commit when the gesture ends.
+ * Insert strip (DAW-C8) of a mixer channel: the track's built-in processors in signal order, each with bypass, move and
+ * remove; the open one docks its editor (fx/InsertEditor) below it. Every edit is built by the pure helpers in
+ * shared/audioInserts.ts and sent as ONE `setInserts` command (one undo step).
  */
-const NAMES: Record<InsertType, string> = { eq: 'EQ', highpass: 'High pass', lowpass: 'Low pass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'Parametric EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility' }
-
-function Slider({ label, unit, min, max, value, step, onCommit }: { label: string; unit: string; min: number; max: number; value: number; step: number; onCommit: (v: number) => void }): React.JSX.Element {
-  const [local, setLocal] = useState<number | null>(null)
-  const end = (): void => {
-    if (local !== null && local !== value) onCommit(local)
-    setLocal(null)
-  }
-  const shown = local ?? value
-  return (
-    <label className="ins-param">
-      <span>{label}</span>
-      <input type="range" min={min} max={max} step={step} value={shown} aria-label={label} onChange={(e) => setLocal(Number(e.target.value))} onPointerUp={end} onKeyUp={end} onBlur={end} />
-      <output>{Number.isInteger(shown) ? shown : shown.toFixed(2)} {unit}</output>
-    </label>
-  )
-}
-
 export function InsertStrip({ target, name, inserts }: { target: string; name: string; inserts: MusicInsert[] | undefined }): React.JSX.Element {
   const chain = inserts ?? []
   const [open, setOpen] = useState<string | null>(null)
@@ -62,7 +47,7 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
             <Button className="mu-toggle t-solo" selected={!ins.bypass && !off} disabled={off} tone="ok" aria-label={`${ins.bypass ? 'Enable' : 'Bypass'} ${label} on ${name}`} title={off ? label : ins.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="insert-bypass" onClick={() => send(changeInsert(chain, ins.id, { bypass: !ins.bypass }), ins.bypass ? 'Enable insert' : 'Bypass insert')}>
               ●
             </Button>
-            <button type="button" className="ins-name" aria-expanded={off ? undefined : open === ins.id} disabled={off} title={off ? label : undefined} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
+            <button type="button" className="ins-name" data-testid="insert-open" aria-expanded={off ? undefined : open === ins.id} disabled={off} title={off ? label : `Edit ${label}`} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
               {label}
             </button>
             <button type="button" className="mu-toggle" aria-label={`Move ${label} up`} disabled={i === 0} onClick={() => send(moveInsert(chain, ins.id, i - 1), 'Move insert')}>
@@ -75,12 +60,13 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
               ×
             </button>
             {open === ins.id && !off ? (
-              <div className="ins-params">
-                {stripParams(ins.type).map((p, k) => (
-                  <Slider key={p.key} label={p.label} unit={p.unit} min={p.min} max={p.max} step={(p.max - p.min) / 200} value={fullParams(ins.type, ins.params)[k]} onCommit={(v) => send(changeInsert(chain, ins.id, { params: { [k]: v } }), `Change ${NAMES[ins.type]}`)} />
-                ))}
-                <Slider label="Dry/wet" unit="" min={0} max={1} step={0.01} value={ins.mix} onCommit={(v) => send(changeInsert(chain, ins.id, { mix: v }), `Change ${NAMES[ins.type]} dry/wet`)} />
-              </div>
+              <InsertEditor
+                ins={ins}
+                owner={name}
+                onChange={(change, l) => send(changeInsert(chain, ins.id, change), l)}
+                onShowLane={(key) => showInsertLane(target, ins, key)}
+                hasLane={(key) => hasInsertLane(target, ins.id, key)}
+              />
             ) : null}
           </li>
           )
@@ -93,17 +79,18 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
           else if ((INSERT_TYPES as readonly string[]).includes(v)) add(v as InsertType)
         }}>
           <option value="">+ Insert</option>
-          {INSERT_TYPES.filter(insertTypeInMenu).map((t) => (
+          {/* every type and preset is offered: the editor covers choices and appended parameters the old sliders could not */}
+          {INSERT_TYPES.map((t) => (
             <option key={t} value={t}>
               {NAMES[t]}
             </option>
           ))}
           <optgroup label="Presets">
-            {FACTORY_PRESETS.map((p, i) => presetInMenu(p) ? (
-              <option key={p.name} value={`p:${i}`}>
+            {FACTORY_PRESETS.map((p, i) => (
+              <option key={p.id ?? p.name} value={`p:${i}`}>
                 {p.name}
               </option>
-            ) : null)}
+            ))}
           </optgroup>
         </select>
       ) : null}
