@@ -1,15 +1,14 @@
-# CODEX-REPORT: SEC-encrypted-output-pipe
-Agent: Claude
-Result: partial (cp1-cp3 proven on the new helper; wiring into the export/convert/split paths queued as 3600s3b2)
+# CODEX-REPORT: UI-builtin-fx-editors-cp3
+Agent: claude-opus
+Result: done (cp1-cp4); shared popover/menu-focus defects + Edit-menu row + user preset rename/delete/export in follow-up planning/queue/3499uhc-FIX-popover-ui-scale-menu-focus-fx-menu.md
 
-Journey status: no journey changed (the helper is not yet called by a product path).
+Journey status: Music Studio J1 mixing: built-in effect editors usable from the mixer (EQ curve, compressor, presets, A/B, bypass, automation lane); tutorial step "Add an EQ to a vocal". No passing journey stage regressed.
 
-- New `src/main/sealedOutput.ts` (`runFfmpegSealed`, `sealedContainer`): FFmpeg output goes to `pipe:1`, sealed with `ChunkedWriter` (MMENC2). Only `<dst>.part` (already encrypted) exists on disk; failure, cancel and lock remove it and leave no output.
-- cp1 done: MKV, TS, fragmented MP4, FLAC decrypt and ffprobe reads them; marker scan of the output folder finds no plaintext.
-- cp2 deviation (Codex decision): FFmpeg refuses `-movflags faststart` on a pipe (tested), so the "second `-c copy` pass writing through a pipe" cannot produce a classic MP4. A protected MP4/MOV is written fragmented with an empty moov FIRST (test checks moov precedes moof), never plain. A true classic MP4 needs the `mmenc:` protocol (3600s3h) or ephemeral-key scratch (3600s3c). Streamed WAV is refused (header has no length; audioRender writes WAV itself); FLAC streamed has no duration in its header but is readable.
-- cp3 done: tests for failed FFmpeg, cancel mid-run, lock during run: no `.part`, no output.
-- docs/SECURITY.md limit 4 notes the building block and its limits.
-- Tests: `node --import ./test/ts-hooks.mjs --test test/sealedOutput.test.ts` 10 pass 0 fail; `npm run typecheck` ok. Full npm test not run (partial task, no product path changed).
-
-Not done: calling `runFfmpegSealed` from render.ts (final encode `part`, copy path, parts), convert.ts and split.ts outputs for a protected Library destination (they still write a restricted plain staging file that deliverOutputs encrypts). Those paths run validate/chapters/rename on the file, so each needs a decrypt-for-check step. Follow-up: planning/queue/3600s3b2-SEC-encrypted-output-pipe-wiring.md.
-Note: untracked `test/j2kProbe.scratch.test.ts` is not mine; left alone.
+- cp1: InsertStrip mounted by MX5c with the project sampleRate; stale add-menu helpers removed; mounted-strip knob test (one gesture = one undo step).
+- cp2: Ctrl K Open effect editor / Bypass effect / Save effect preset… / Compare A/B (fx/fxFocus.ts), command map, tiers, inventory.
+- cp3: harness shots of the EQ + compressor editors in 7 themes at 1366x768 and 1440x900 (+150 %), keyboard walk, menus; EQ editor now one band per row.
+- cp4: docs/help/music/effects.md + 2 real shots, links, presets.md corrected, tutorial step.
+- Tests: full npm test 4685 tests, 4679 pass, 0 fail, 6 skipped; typecheck + build ok; boundaries ratchet ok; MAP regenerated.
+- Found (shared, outside Owns): popovers misplaced under the 125/150 % UI scale (usePopoverPlace ignores the root zoom), keyboard-opened menus do not take focus -> 3499uhc.
+Details: planning/reports/UI-builtin-fx-editors-cp3.md
+Note: untracked `test/j2kProbe.scratch.test.ts` and the dirty planning files from entry are not mine; left alone.

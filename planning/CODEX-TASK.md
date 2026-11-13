@@ -1,14 +1,15 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: (this commit) UI-builtin-fx-editors-cp3 cp3 (cp1 = af116c4cc, cp2 = f92257497)
+Last commit: (this commit) UI-builtin-fx-editors-cp3 cp4 final (cp1 = af116c4cc, cp2 = f92257497, cp3 = 2dc4bf330)
 Done: cp1 (MX5c landed c8c7217b: StripSlotsDialog mounts InsertStrip with section.sampleRate; stale menu helpers removed; mounted-strip knob test); cp2 (music.fxOpenEditor/fxBypass/fxSavePreset/fxCompareAB, fx/fxFocus.ts, bound by StripChips (ref-counted), Ctrl K only: Edit-menu row needs src/shared/menuModel.ts = outside Owns -> follow-up)
 Done also: cp3 (planning/app/checks/fx-editors-cp3.mjs, shots fx-editors-cp3-* at 1366x768 + 1440x900, 7 themes + 150 %; EQ 4-column layout; menu point / root zoom). Shared defects found (outside Owns): usePopoverPlace ignores the root-zoom UI scale (menus off-window at 150 %), MenuList does not move focus into a menu -> follow-up 3499uhc.
-Next action: cp4 help page docs/help music effects + help shots, report, follow-up 3499uhc.
+Done also: cp4 (docs/help/music/effects.md + 2 shots, basics/README/presets links, tutorial step "Add an EQ to a vocal"); report planning/reports/UI-builtin-fx-editors-cp3.md; follow-up queue/3499uhc-FIX-popover-ui-scale-menu-focus-fx-menu.md.
+Next action: none (task done); manager may re-queue 3499uh1 UIREVIEW.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: UI-builtin-fx-editors-cp3
@@ -19,6 +20,7 @@ Depends: MX5c-strip-insert-send-slots-ui
 Owns: src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/components/music/insertStrip.css, src/renderer/src/components/music/fx/, src/shared/audioInserts.ts (only the NO_EDITOR_YET / insertTypeInMenu / stripParams / presetInMenu helpers and their comments, never the parameter tables), src/shared/commands.ts (new command entries only), src/shared/commandOrganisation.ts (tiers/access points of the new commands only), src/renderer/src/store/musicTrackCommands.ts (handlers of the new commands only), src/shared/plugins/editorWindows.ts (built-in editor keys only), test/, docs/help/ (music effects page + images), planning/design/DESIGN-DECISIONS.md, test/fixtures/ui-feature-inventory.json (regenerated)
 Must-not-touch: native/, INSERT_PARAMS tables in src/shared/audioInserts.ts, Mixer strip layout (MX5c owns Mixer.tsx / Strip.tsx), plugin editor native windows
 Tests: typecheck; test/insertEditor.test.tsx, test/eqCurve.test.ts, test/audioInserts.test.ts + new command tests; harness check via planning/hw.ps1 check ...; full npm test + build before the last commit (CSS change: full npm test mandatory)
+Output: af116c4cc, f92257497, 2dc4bf330, final cp4 commit (see CODEX-LOG)
 
 ## Goal
 Finish UI-builtin-fx-editors (part 1 of the built-in effect editors) once MX5c has mounted InsertStrip on the mixer strip: commands, the menu helpers, real harness shots in all 7 themes, help page + tutorial. Part 2 (dynamics/time/modulation/saturation/utility visualisations) stays 3499ui.

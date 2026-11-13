@@ -5,7 +5,8 @@ This tutorial covers currently usable parts of J1: create a song, add existing a
 1. Use an original/licence-free WAV you can keep in place. The repository benchmark marker WAV is suitable for checking steps, but is a synthetic tone, not a musical demo.
 2. Choose **New Music Project** and create it. Open audio device setup if output is not ready.
 3. Choose **Add audio…**. Play with **Space**. Select/move/trim the clip with Snap as needed; try Undo once to verify the change is reversible.
-4. Set basic track/Master gain and pan/mute/solo. Do not expect hidden insert/routing controls to work.
+4. Set basic track/Master gain and pan/mute/solo.
+   **Add an EQ to a vocal:** on the vocal's mixer strip click the first empty effect row (–). In **Effects on <track>** choose **Parametric EQ** from **+ Insert**; its editor opens. Drag node **1** (a low shelf) down a few dB to thin the low end, or open **Presets ▾** and pick **Vocal presence (parametric)**. To compare, press **A** first (it turns to **B**, a copy), change the EQ, then press **B** while playing to hear the settings you started from again; press the effect's **●** to hear it bypassed. Each change is one Undo step; Mix as WAV uses the same EQ. See [built-in effects](../music/effects.md).
 5. Save, close and reopen. Verify the clip, source and settings remain. Keep original audio files; ordinary imports reference them.
 6. Use [Mix as WAV](../music/export-wav.md), follow Jobs and listen/check the output. A saved unsupported-processing warning is a refusal, not a successful empty mix.
 

@@ -2,7 +2,7 @@
 
 Getting around: [Switch studios and pages](settings/switch-studios-and-pages.md) (the one pill at the left of the bar).
 
-Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and mixer rows](music/view-modes.md). Automation: [modes, recording moves and plugin lanes](music/automation.md). Clips: [time stretch and pitch shift](music/time-stretch.md). Plugins: [multi-output instruments](music/multi-output-instruments.md) (each output on its own mixer channel).
+Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and mixer rows](music/view-modes.md). Automation: [modes, recording moves and plugin lanes](music/automation.md). Clips: [time stretch and pitch shift](music/time-stretch.md). Effects: [built-in effect editors, EQ curve, presets and A/B](music/effects.md). Plugins: [multi-output instruments](music/multi-output-instruments.md) (each output on its own mixer channel).
 
 Development MIDI composition: [Piano roll](music/piano-roll.md), [Drum rack](music/drum-rack.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)) or through your own samples ([Sampler](music/sampler.md)); MIDI recording remains unavailable.
 
