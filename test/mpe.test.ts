@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyMpeConfigurationMessage, mpeActive, mpeBendSemitones, mpeBendValue, mpeChannelRole, mpeExpressionLanes, mpeSevenBit } from '../src/shared/music/mpe'
+import { applyMpeConfigurationMessage, mpeActive, mpeBendSemitones, mpeBendValue, mpeChannelRole, mpeExpressionLanes, mpeLaneY, mpeSevenBit } from '../src/shared/music/mpe'
 import type { MidiControl, MidiNote } from '../src/shared/music/midi'
 
 const note = (id: string, tick: number, duration: number, channel: number, pitch = 60): MidiNote => ({ id, tick, duration, channel, pitch, velocity: 90 })
 const ev = (id: string, tick: number, channel: number, type: MidiControl['type'], value: number, number?: number): MidiControl => ({ id, tick, channel, type, value, ...(number === undefined ? {} : { number }) })
+
+test('lane drawing maps bend centred and pressure/slide from the bottom, clamped', () => {
+  assert.equal(mpeLaneY('pitchBend', 0, 64), 32)
+  assert.equal(mpeLaneY('pitchBend', 1, 64), 0)
+  assert.equal(mpeLaneY('pitchBend', -5, 64), 64)
+  assert.equal(mpeLaneY('pressure', 0, 64), 64)
+  assert.equal(mpeLaneY('slide', 2, 64), 0)
+})
 
 test('configuration messages set, switch off and shrink zones without overlap', () => {
   let cfg = applyMpeConfigurationMessage({}, 0, 15)

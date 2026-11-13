@@ -114,3 +114,10 @@ export function mpeBendValue(v: number): number { return clamp(Math.round(8192 +
 export function mpeSevenBit(v: number): number { return clamp(Math.round(clamp(v, 0, 1) * 127), 0, 127) }
 /** Pitch offset in semitones of a normalised member bend; `range` defaults to the spec's 48. */
 export const mpeBendSemitones = (v: number, range: number = MPE_MEMBER_BEND_SEMITONES): number => clamp(v, -1, 1) * range
+
+export type MpeLaneKind = 'pitchBend' | 'pressure' | 'slide'
+/** Vertical position (0 = top, `height` = bottom) of a lane value for drawing: bend is centred, pressure and slide rise from the bottom. */
+export function mpeLaneY(kind: MpeLaneKind, value: number, height: number): number {
+  const unitValue = kind === 'pitchBend' ? (clamp(value, -1, 1) + 1) / 2 : clamp(value, 0, 1)
+  return height - unitValue * height
+}

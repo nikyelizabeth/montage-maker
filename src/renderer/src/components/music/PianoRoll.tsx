@@ -9,6 +9,7 @@ import { setSelectedMidi, setSelectedTrack, useMusicSelection } from '../../stor
 import { getDocumentSerial, isViewWindow, onDocumentBoundary } from '../../store/project'
 import './pianoRoll.css'
 import { MidiControllers } from './MidiControllers'
+import { MpeExpressionLanes } from './MpeExpressionLanes'
 import { InstrumentPicker } from './InstrumentPicker'
 import { SamplerEditor } from './SamplerEditor'
 import { InstrumentFreeze } from './InstrumentFreeze'
@@ -201,6 +202,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
           onPointerCancel={() => setVelDrag(null)}
           onKeyDown={e => { if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return; e.preventDefault(); e.stopPropagation(); const next = Math.max(1, Math.min(127, n.velocity + (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 10 : 1))); if (next !== n.velocity) commit({ type: 'velocity', ids: [n.id], velocity: next }) }} /> })}
       </div>
+      <MpeExpressionLanes clip={clip} scrollX={scroll.x} ticksPerPixel={zoom} width={size.w} selected={selected} />
       {allVisible.length > visible.length && <p className="warn">Dense view: showing the last {visible.length} of {allVisible.length} visible notes. Zoom in or use the note list to inspect every note. All notes are kept.</p>}
       <p role="status" data-testid="midi-selection-count">{ids.length} {ids.length === 1 ? 'note' : 'notes'} selected · {clip.notes.length} {clip.notes.length === 1 ? 'note' : 'notes'} total</p>
       <details><summary>Note list (keyboard and accessible selection)</summary>

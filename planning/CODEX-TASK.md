@@ -1,20 +1,24 @@
-﻿# Task
+﻿## STATE (updated 2026-11-12 by Claude)
+Last commit: (this commit) 1.6.11 midi: MU2-mpe-support cp3 piano-roll MPE expression lanes (display)
+Done: cp1 src/shared/music/mpe.ts + test/mpe.test.ts 6/6; cp2 mpeConfigFromEvents + test/mpeCapture.test.ts 2/2; cp3 MpeExpressionLanes.tsx under the piano roll velocity lane (Bend/Pressure/Slide, per-note polylines, only when the clip has an MPE zone; display only, editing stays in the controller event list), mpeLaneY helper; typecheck ok, ui:inventory complete, MAP regenerated. NOT done in cp3: in-app 1280x800 screenshot of the lanes
+Next action: in-app 1280x800 check of the lanes (needs a clip with RPN-6 + member-channel events, copy fixtures to %TEMP%), then cp4 pass MPE to built-in instruments and VST3 (DAW-E3), cp5 project-format/PQ-2 only if lanes need a stored field; direct lane editing is optional follow-up
+Failing: none
+Files in progress (uncommitted): none
 
-Status: done
+# Task
+
+Status: ready
 Model: sonnet
-Agents: claude
-Id: FIX-rt-test-perf-timing-flake
-Release: 1.6.10 (release blocker, manager 2026-11-12 16:40)
-Lane: A
-Size: small
-Depends: none
-Owns: native/audio-service/test/rt_test.cpp (perf timing test only)
-Must-not-touch: engine sources, every other test
+Id: MU2-mpe-support
 
 ## Goal
-R-1.6.10 attempt 3 stopped at npm test (planning/logs/npm-test-1.6.10-20261112-162840.log: 4189 pass / 1 fail). The only failure is a TIMING bound in rt_test.cpp:2331 "perf timing ... timing overhead under 15 % of the render": 0 workers +4.9 % (ok), 3 workers +31.5 % (fail). Same output, so this is noise from a loaded PC (other lanes building/testing) with multicore wake-up jitter, not a bug.
-Make the check robust without hiding a real regression:
-- measure each mode several times (e.g. 5) and compare the MINIMUM (or median) busy time on vs off;
-- keep the strict bound for 0 workers; for N workers use the same statistic with a bound that tolerates scheduling jitter (justify the number in a comment, e.g. 25 % on the min), and print the measured values;
-- the output-identity assertion stays exact.
-Run `npm run build:native` + `npm run test:native` 3 times in a row (all pass), then `npm test`. Commit "1.6.10 release: FIX-rt-test-perf-timing-flake ... (Claude)". Report planning/reports/FIX-rt-test-perf-timing-flake.md, Status: done.
+MU-2 from planning/roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt (release 1.6.11): MPE input (per-note pitch bend, pressure, slide; MPE zones), recording and editing per-note expression lanes in the piano roll, and passing MPE to built-in instruments and MPE-capable VST3 plugins (DAW-E3). Non-MPE devices unaffected.
+## Rules
+Real-time safe; deterministic MIDI fixtures for tests; project format change follows PQ-2 (formatVersion, migration with backup). UI check of expression lanes at 1280x800.
+Commit rule: when done, commit on develop ("1.6.11 midi: MU2-mpe-support ...", Codex adds "(Codex)") after the relevant tests pass. Never leave finished work uncommitted.
+
+
+## Runner 2026-11-12T16:32:29: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+## Manager 2026-11-12 16:57 PT
+The runner held this as 'waiting' but there is no unmet dependency: cp1 + cp2 are committed. Continue with cp3 (piano-roll expression lanes UI, 1280x800) and cp4. Do not report 'waiting'; if you stop early report 'partial' with the next checkpoint.
