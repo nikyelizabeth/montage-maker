@@ -235,6 +235,70 @@ static void testMonitorSection()
     CHECK (r.mainL[0] < r.mainL[N - 1], "unmute ramps, no step");
 }
 
+constexpr int B = 64; // frames per block in the feedback tests
+// MX-2i cp2: a simulated acoustic loop (speaker -> room gain -> mic, one block of delay) grows until the guard trips and mutes the speakers.
+static void testFeedbackGuard()
+{
+    std::printf ("test: feedback guard trips on a growing loop, not on a normal signal\n");
+    auto runLoop = [&] (float loopGain, bool toSpeakers, bool autoMute, bool& trippedOut, float& lastPeak, int& tripBlock) {
+        MonitorMix m;
+        m.setSourceInputs (0, 0, -1);
+        m.setSourceMode (0, Mode::Manual);
+        m.setSourceMainLevel (0, toSpeakers ? 1.0f : 0.0f);
+        m.setFeedbackGuard (autoMute);
+        float mic[B], spkL[B] = {}, spkR[B] = {};
+        const float* in[1] = { mic };
+        uint32_t rng = 12345u;
+        tripBlock = -1;
+        lastPeak = 0.0f;
+        for (int b = 0; b < 1500; ++b)
+        {
+            for (int i = 0; i < B; ++i)
+            {
+                rng = rng * 1664525u + 1013904223u;
+                const float noise = ((float) (rng >> 9) / 8388608.0f - 1.0f) * 0.001f;
+                mic[i] = loopGain * spkL[i] + noise;
+            }
+            std::fill (spkL, spkL + B, 0.0f); std::fill (spkR, spkR + B, 0.0f);
+            gRtGuard = true;
+            m.process (in, 1, B, nullptr, 0, spkL, spkR);
+            gRtGuard = false;
+            if (tripBlock < 0 && m.feedbackTripped()) tripBlock = b;
+            if (tripBlock >= 0 && ! autoMute) break; // without auto-mute the loop would run away: stop the simulation at the report
+            lastPeak = 0.0f;
+            for (int i = 0; i < B; ++i) lastPeak = std::max (lastPeak, std::abs (spkL[i]));
+        }
+        trippedOut = m.feedbackTripped();
+        if (trippedOut) { m.clearFeedback(); CHECK (! m.feedbackTripped(), "clearFeedback re-arms the guard"); }
+    };
+    bool tripped = false; float peak = 0.0f; int tb = -1;
+    gAllocs.store (0);
+    runLoop (1.06f, true, true, tripped, peak, tb);
+    CHECK (tripped, "a growing loop trips the guard");
+    CHECK (tb > 8 * 2048 / B - 2, "it needs the full history (no instant trip)");
+    CHECK (peak < 0.05f, "auto-mute silences the speakers after the trip");
+    CHECK (gAllocs.load() == 0, "no allocation in the detector");
+    runLoop (1.06f, true, false, tripped, peak, tb);
+    CHECK (tripped, "without auto-mute it still reports");
+    runLoop (0.0f, true, true, tripped, peak, tb);
+    CHECK (! tripped, "noise only (no loop) does not trip");
+    runLoop (0.9f, true, true, tripped, peak, tb);
+    CHECK (! tripped, "a decaying loop (gain < 1) does not trip");
+    runLoop (1.06f, false, true, tripped, peak, tb);
+    CHECK (! tripped, "a mic that does not reach the speakers is not watched");
+    // a steady loud tone is not feedback
+    MonitorMix m;
+    m.setSourceInputs (0, 0, -1); m.setSourceMode (0, Mode::Manual);
+    float mic[B], l[B], r[B]; const float* in[1] = { mic };
+    for (int b = 0; b < 800; ++b)
+    {
+        for (int i = 0; i < B; ++i) mic[i] = 0.3f * std::sin (0.05f * (float) (b * B + i));
+        std::fill (l, l + B, 0.0f); std::fill (r, r + B, 0.0f);
+        m.process (in, 1, B, nullptr, 0, l, r);
+    }
+    CHECK (! m.feedbackTripped(), "a steady loud tone does not trip");
+}
+
 static void testSoloBusIntoMonitor()
 {
     std::printf ("test: solo bus joins the main monitor bus with the section gain and mono, cues untouched\n");
@@ -358,6 +422,7 @@ int main()
 {
     testSoloTap();
     testSoloBusIntoMonitor();
+    testFeedbackGuard();
     testMonitorSection();
     testOffByDefault();
     testPrePostPanMute();

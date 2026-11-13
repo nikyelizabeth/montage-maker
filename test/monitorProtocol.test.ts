@@ -34,6 +34,9 @@ test('monitorSection (MX-2g): gain and mono, protocol 22', () => {
   assert.ok(ok({ type: 'monitorSection' }))
   assert.equal(err({ type: 'monitorSection', gain: -1 }), 'level out of range')
   assert.equal(err({ type: 'monitorSection', mono: 1 }), 'bad flag')
+  assert.ok(ok({ type: 'monitorSection', autoMute: false })) // feedback guard (MX-2i cp2)
+  assert.ok(ok({ type: 'monitorSection', clearFeedback: true }))
+  assert.equal(err({ type: 'monitorSection', autoMute: 'yes' }), 'bad flag')
   assert.equal(err({ type: 'monitorSection', bogus: 1 }), 'unexpected field')
 })
 

@@ -54,9 +54,76 @@ inline Latency monitoringLatency (int inputFrames, int outputFrames, int extraFr
     return l;
 }
 
+// MX-2i cp2 (ME-3): acoustic feedback detector. Audio thread only, allocation-free. Per window of ~2048 frames it keeps the level (dBFS) of the
+// monitored microphone and of the speaker bus; a loop shows as the mic level rising window after window together with the speaker level
+// (Pearson correlation of the two level series) above an audible floor. Stationary, decaying or uncorrelated signals never trip it.
+class FeedbackGuard
+{
+public:
+    static constexpr int kHist = 8;            // windows examined
+    static constexpr int kWindow = 2048;       // frames per window
+    static constexpr float kMinStepDb = 1.0f;  // every window must rise at least this much
+    static constexpr float kFloorDb = -40.0f;  // the mic must be at least this loud at the end
+    static constexpr float kMinCorr = 0.9f;    // mic and speaker level series must move together
+
+    void reset() noexcept { count = 0; frames = 0; accM = accS = 0.0; }
+
+    // Returns true while the detector considers the loop active (it keeps returning true on every window that still qualifies).
+    bool feed (const float* mic, const float* spk, int n) noexcept
+    {
+        bool trip = false;
+        for (int i = 0; i < n; ++i)
+        {
+            const double m = mic[i], s = spk[i];
+            accM += m * m; accS += s * s;
+            if (++frames == kWindow)
+            {
+                push (toDb (accM / kWindow), toDb (accS / kWindow));
+                accM = accS = 0.0; frames = 0;
+                trip = evaluate();
+            }
+        }
+        return trip;
+    }
+
+private:
+    static float toDb (double meanSquare) noexcept
+    {
+        if (! std::isfinite (meanSquare) || meanSquare <= 1e-12) return -120.0f;
+        return (float) (10.0 * std::log10 (meanSquare));
+    }
+    void push (float m, float s) noexcept
+    {
+        if (count == kHist) { for (int i = 1; i < kHist; ++i) { mic[i - 1] = mic[i]; spk[i - 1] = spk[i]; } --count; }
+        mic[count] = m; spk[count] = s; ++count;
+    }
+    bool evaluate() const noexcept
+    {
+        if (count < kHist || mic[kHist - 1] < kFloorDb) return false;
+        for (int i = 1; i < kHist; ++i) if (mic[i] - mic[i - 1] < kMinStepDb) return false;
+        double mm = 0, ms = 0;
+        for (int i = 0; i < kHist; ++i) { mm += mic[i]; ms += spk[i]; }
+        mm /= kHist; ms /= kHist;
+        double sxy = 0, sxx = 0, syy = 0;
+        for (int i = 0; i < kHist; ++i) { const double a = mic[i] - mm, b = spk[i] - ms; sxy += a * b; sxx += a * a; syy += b * b; }
+        return sxx > 1e-9 && syy > 1e-9 && sxy / std::sqrt (sxx * syy) >= kMinCorr;
+    }
+
+    float mic[kHist] {}, spk[kHist] {};
+    int count = 0, frames = 0;
+    double accM = 0.0, accS = 0.0;
+};
+
 class MonitorMix
 {
 public:
+    // ---- control thread: feedback guard (MX-2i cp2) ---------------------------------------------------------------------
+    // The detector watches the first source that feeds the main (speaker) bus. When it trips the event latches (feedbackTripped) and,
+    // with auto-mute on (the default), the main monitor bus ramps to silence; clearFeedback() re-arms it (the user's decision).
+    void setFeedbackGuard (bool autoMute) { fbAutoMute.store (autoMute); }
+    bool feedbackTripped() const { return fbTripped.load (std::memory_order_acquire); }
+    void clearFeedback() { fbTripped.store (false, std::memory_order_release); fbReset.store (true, std::memory_order_release); }
+
     // ---- control thread: sources ----------------------------------------------------------------------------------------
     // inL/inR are device input channels (inR = -1 for mono). Returns an empty string on success.
     std::string setSourceInputs (int s, int inL, int inR)
@@ -172,6 +239,8 @@ public:
         const bool tbOn = talkbackActive();
         const float dimTarget = (tbOn && tb.autoDim.load (std::memory_order_relaxed)) ? tb.dimGain.load (std::memory_order_relaxed) : 1.0f;
         const float step = 1.0f / 240.0f; // about 5 ms ramp at 48 kHz: a dim never clicks
+        const float secTarget = effectiveSecGain();
+        const float* fbMic = nullptr; // MX-2i cp2: the monitored microphone that reaches the speakers (first one)
         for (int s = 0; s < kMaxSources; ++s)
         {
             Source& so = src[s];
@@ -189,8 +258,9 @@ public:
                 float pl, pr; panGains (pan, pl, pr);
                 float d = dim;
                 float sg = secCur;
-                const float sTarget = secGain.load (std::memory_order_relaxed);
+                const float sTarget = secTarget;
                 const bool mono = secMono.load (std::memory_order_relaxed);
+                if (fbMic == nullptr && a != nullptr && ml > 0.0f) fbMic = a;
                 for (int i = 0; i < n; ++i)
                 {
                     d += std::max (-step, std::min (step, dimTarget - d));
@@ -207,7 +277,7 @@ public:
         if (mainL != nullptr && mainR != nullptr && soloL != nullptr && soloR != nullptr)
         {
             float sg = secCur;
-            const float sTarget = secGain.load (std::memory_order_relaxed);
+            const float sTarget = secTarget;
             const bool mono = secMono.load (std::memory_order_relaxed);
             for (int i = 0; i < n; ++i)
             {
@@ -222,7 +292,13 @@ public:
         {
             dim += std::max (-step * (float) n, std::min (step * (float) n, dimTarget - dim)); // advance once per block (sources share it)
             if (dim == dimTarget || std::abs (dimTarget - dim) < 1e-6f) dim = dimTarget;
-            const float st = secGain.load (std::memory_order_relaxed);
+            if (fbReset.exchange (false, std::memory_order_acq_rel)) fb.reset();
+            if (fbMic != nullptr)
+            {
+                if (fb.feed (fbMic, mainL, n)) fbTripped.store (true, std::memory_order_release);
+            }
+            else fb.reset(); // nothing monitored to the speakers: no loop to watch
+            const float st = effectiveSecGain();
             secCur += std::max (-step * (float) n, std::min (step * (float) n, st - secCur));
             if (std::abs (st - secCur) < 1e-6f) secCur = st;
         }
@@ -324,6 +400,15 @@ private:
         q.limGain = g;
     }
 
+    // Speaker section gain with the feedback auto-mute applied (a tripped loop silences the main monitor bus; cues are untouched).
+    float effectiveSecGain() const
+    {
+        if (fbAutoMute.load (std::memory_order_relaxed) && fbTripped.load (std::memory_order_acquire)) return 0.0f;
+        return secGain.load (std::memory_order_relaxed);
+    }
+
+    FeedbackGuard fb; // audio thread only
+    std::atomic<bool> fbAutoMute { true }, fbTripped { false }, fbReset { false };
     Source src[kMaxSources];
     Cue cue[kMaxCues];
     Talkback tb;
