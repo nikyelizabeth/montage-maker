@@ -26,6 +26,8 @@ import { useRecStrips } from '../../store/recStrips'
 import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
 import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEnvelopeCommand, musicCommand } from '../../store/musicEdits'
+import { BEAT_MAP_PLACE_EVENT, BEAT_MAPPING_LABS_ID } from './BeatMapPanel'
+import { labsFlagEnabled } from '../LabsSettingsSection'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
@@ -347,9 +349,14 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     getTime: () => musicPlayhead() / sr
   })
 
-  // ---- ruler: click-to-locate, Shift-drag sets the loop range
+  // ---- ruler: click-to-locate, Shift-drag sets the loop range; Alt-click places Labs beat markers
   const onRulerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
     if (e.button !== 0) return
+    if (e.altKey && !e.shiftKey && labsFlagEnabled(BEAT_MAPPING_LABS_ID)) {
+      e.preventDefault()
+      window.dispatchEvent(new CustomEvent(BEAT_MAP_PLACE_EVENT, { detail: { sample: snap(xToSample(e.clientX)) } }))
+      return
+    }
     if (!e.shiftKey) {
       scrub.onRulerPointerDown(e) // click jumps, drag scrubs (snaps to beats; Alt = free)
       return

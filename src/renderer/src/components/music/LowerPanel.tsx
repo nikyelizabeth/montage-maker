@@ -13,6 +13,8 @@ import { Detached } from '../PopOut'
 import { useDetached } from '../../store/workspace'
 import { DrumEditor } from './DrumEditor'
 import { OnScreenKeyboard } from './OnScreenKeyboard'
+import { BeatMapPanel } from './BeatMapPanel'
+import { replaceTempoMap } from '../../store/musicEdits'
 
 /**
  * DAW-UI-polish cp4: one resizable, collapsible lower panel with tabs over the existing editors (no new editor logic).
@@ -157,6 +159,14 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} onPopOut={() => setPop((p) => ({ ...p, open: true }))} />}
         </div>
         <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys'} data-testid="lower-inspector-host">
+          {/* Labs beat mapping: panel self-hides when labs.beatMapping is off; Apply = one undo step. */}
+          <div data-testid="beat-map-mount-slot">
+            <BeatMapPanel
+              sampleRate={section.sampleRate}
+              sig={section.timeSigMap[0] ? { num: section.timeSigMap[0].num, den: section.timeSigMap[0].den } : undefined}
+              onApply={(tempo) => replaceTempoMap(tempo)}
+            />
+          </div>
           <MusicInspector section={section} />
         </div>
       </div>

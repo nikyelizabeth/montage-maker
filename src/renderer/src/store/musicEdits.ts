@@ -1,5 +1,5 @@
 import { current, castDraft } from 'immer'
-import { applyMusicCommand, commandLabel, type MusicClip, type MusicCommand } from '../../../shared/music/model'
+import { applyMusicCommand, commandLabel, type MusicClip, type MusicCommand, type MusicResult, type MusicSection } from '../../../shared/music/model'
 import type { Project } from '../../../shared/types'
 import * as store from './project'
 import { musicSelection, setSelectedClips } from './musicSelection'
@@ -12,6 +12,7 @@ import { arpeggioMidiCommand, insertChordMidiCommand, progressionMidiCommand, sc
 import { CompError, picksWithNewPick, picksWithoutRange, type FadeCurve } from '../../../shared/music/comping'
 import { editMidiControls, type ControlEdit } from '../../../shared/music/midiControllers'
 import { setOutputsCommand } from '../../../shared/music/instrumentOutputs'
+import { MAX_TEMPO_EVENTS, TempoMap, type TempoEvent } from '../../../shared/music/timebase'
 
 /**
  * Runs one music command as one step of the single project history, scope `music` (workspace-lifecycle rules 1-4).
@@ -33,6 +34,51 @@ export function musicCommand(cmd: MusicCommand, opts: { coalesce?: string; noUnd
       d.music = castDraft(r.section)
     },
     { scope: 'music', ...how }
+  )
+  return refused
+}
+
+/**
+ * Labs beat mapping: replace the whole tempo map in one undo step so orphan ticks
+ * from prior setTempo merges cannot remain. model.ts is outside this task's Owns;
+ * this helper mirrors applyMusicCommand's section write without a new MusicCommand op.
+ * Units: TempoEvent.tick (musical ticks), bpm in [MIN_BPM, MAX_BPM]. Tick 0 required.
+ */
+export function applyReplaceTempoMap(section: MusicSection, tempoIn: readonly TempoEvent[]): MusicResult {
+  if (!Array.isArray(tempoIn) || tempoIn.length < 1 || tempoIn.length > MAX_TEMPO_EVENTS) {
+    return { ok: false, reason: 'tempo map event count is out of range' }
+  }
+  const tempo = tempoIn.map((e) => ({ tick: e.tick, bpm: e.bpm, ...(e.ramp ? { ramp: true as const } : {}) }))
+  if (!tempo.some((e) => e.tick === 0)) {
+    return { ok: false, reason: 'tempo map must include an event at tick 0 (bar 1 / sample 0)' }
+  }
+  try {
+    new TempoMap({ tempo, sig: section.timeSigMap }, section.sampleRate)
+  } catch (e) {
+    return { ok: false, reason: e instanceof Error ? e.message : 'tempo map is invalid' }
+  }
+  return { ok: true, section: { ...section, tempoMap: tempo } }
+}
+
+/** One undo step ("Replace tempo map"). Null on success, else the refusal text. */
+export function replaceTempoMap(tempo: readonly TempoEvent[]): string | null {
+  let refused: string | null = null
+  store.edit(
+    'Replace tempo map',
+    (d) => {
+      const read = readMusic((current(d) as Project).music)
+      if (read.status !== 'ok') {
+        refused = read.status === 'absent' ? 'No music in this project yet.' : read.notice
+        return
+      }
+      const r = applyReplaceTempoMap(read.section, tempo)
+      if (!r.ok) {
+        refused = r.reason
+        return
+      }
+      d.music = castDraft(r.section)
+    },
+    { scope: 'music' }
   )
   return refused
 }
