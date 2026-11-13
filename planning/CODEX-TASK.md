@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this commit) 1.6.11 control: DAW-E8b cp1 per-profile storage
-Done: cp1 (src/shared/midiControlStore.ts, AppFile 'midi-control', test/midiControlStore.test.ts 7/7)
-Next action: cp2 live input pump in src/main/midiControlIpc.ts (read existing 1.6.7 lease path in src/main/audioIpc.ts / midiCaptureHost.ts, stub-lease unit test), then register in index.ts and load the stored map with loadMidiControlMap.
+Last commit: 48c75a2e cp1 (cp2 commit follows it)
+Done: cp1 (src/shared/midiControlStore.ts, AppFile 'midi-control', test 7/7); cp2 (src/main/midiControlIpc.ts MidiControlPump with injected deps, test/midiControlPump.test.ts 6/6)
+Next action: wire the pump in src/main/index.ts (registration only: timer ~20 ms, request = audio service request, inputs = selectedMidiInputs(), recordingActive = midi capture host phase !== idle, map from loadMidiControlMap(readAppJson/writeAppJson 'midi-control'), release on lock/sign-out/quit), add IPC get/set/learn channels + preload types, then cp3 dispatch to the renderer store (same functions as on-screen controls), cp4 MidiLearnDialog, cp5 help, cp6 defer note.
 Failing: none
 Files in progress (uncommitted): none
 
