@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mirage Web (local prototype)</title>
+  <style>
+    body { margin: 0; font: 14px system-ui, sans-serif; background: #14121c; color: #eee; }
+    main { max-width: 760px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+    button, select, input { font: inherit; }
+    ol { padding-left: 20px; margin: 0; }
+    li { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
+    canvas { width: 100%; max-height: 360px; background: #000; object-fit: contain; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mirage Web <small>local prototype</small></h1>
+    <p id="note">Your media stays on this device. Nothing is uploaded.</p>
+    <section aria-label="Add media" class="row">
+      <label>Add media <input id="pick" type="file" accept="image/*" multiple /></label>
+    </section>
+    <section aria-label="Layout and timing"><ol id="clips"></ol></section>
+    <section aria-label="Preview"><canvas id="preview" width="640" height="360"></canvas></section>
+    <section aria-label="Export" class="row">
+      <label>Size
+        <select id="preset"><option value="landscape">Landscape 1280x720</option><option value="portrait">Portrait 720x1280</option><option value="square">Square 1080x1080</option></select>
+      </label>
+      <button id="export" type="button">Export MP4</button>
+      <span id="status" role="status"></span>
+      <a id="download" hidden>Download</a>
+    </section>
+  </main>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>
