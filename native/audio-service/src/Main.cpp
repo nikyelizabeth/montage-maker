@@ -2285,6 +2285,7 @@ public:
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
     mmrt::Controller* ctl = nullptr; // control-thread owner of the track model (MX-1 meters); set once at start
     uint64_t lastPdcReplans = 0;     // DAW-E6-2: re-plans already announced with pdcChanged
+    int32_t lastPdcOutput = 0;       // 3589aab: output latency (PDC + master chain + master plugins) already announced
     PluginSlots plugins;             // DAW-E3a2 hosted plugin slots (control thread)
     bool clockRunning() const { return device != nullptr || nullOpen; }
     int clockRate() const { return device != nullptr ? lastSr : nullRate; }
@@ -3163,9 +3164,12 @@ public:
         for (auto& ev : plugins.tick (clockRunning(), (int64_t) now, xr)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
         // DAW-E6-2 cp2: every PDC re-plan (a hosted plugin changed its latency, a slot came or went, an insert with look-ahead)
         // is announced once; while recording the UI warns that the take's alignment changed (3560c).
-        if (ctl != nullptr && ctl->pdcReplanCount() != lastPdcReplans)
+        // 3589aab: a change of the whole-mix output latency alone (master limiter added/removed by setInsert on "@master", a
+        // graph swap with another master chain, a hosted plugin on the master) is announced too; no PDC re-plan happens there.
+        if (ctl != nullptr && (ctl->pdcReplanCount() != lastPdcReplans || ctl->outputLatency() != lastPdcOutput))
         {
             lastPdcReplans = ctl->pdcReplanCount();
+            lastPdcOutput = ctl->outputLatency();
             auto o = pdcJson (*ctl);
             put (o, "duringRecording", rec.isRecording());
             sendJson (h, eventMsg ("pdcChanged", o));

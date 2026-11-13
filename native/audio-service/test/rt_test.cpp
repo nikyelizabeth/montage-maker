@@ -1377,6 +1377,14 @@ static void testMasterLatency()
     CHECK (ctl.setGraph (b).empty() && ctl.outputLatency() == lat, "bypassed master limiter keeps its look-ahead");
     GraphSpec none = g; none.masterInserts.clear();
     CHECK (ctl.setGraph (none).empty() && ctl.outputLatency() == 0, "no master chain: no extra latency");
+    // 3589aab cp3: hosted plugin latency on the master is output latency too (master chain + plugin), with no PDC re-plan
+    // (the master is not a track) and the track total unchanged; removing it returns to the chain's own look-ahead.
+    CHECK (ctl.setGraph (g).empty(), "master limiter graph again");
+    const auto replans = ctl.pdcReplanCount();
+    CHECK (ctl.setPluginLatency ("@master", 300).empty(), "master plugin latency accepted");
+    CHECK (ctl.masterLatency() == lat + 300 && ctl.outputLatency() == lat + 300 && ctl.pdcTotal() == 0, "master plugin latency adds to the output latency");
+    CHECK (ctl.pdcReplanCount() == replans, "no PDC re-plan for a master-only latency change");
+    CHECK (ctl.setPluginLatency ("@master", 0).empty() && ctl.outputLatency() == lat, "removed master plugin: chain look-ahead only");
 }
 
 // 3589aa cp2: delay/reverb buffers return to the pool. 12 tracks; 8 reverbs at once; the reverb moves from track k-8 to track

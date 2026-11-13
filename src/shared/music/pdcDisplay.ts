@@ -7,6 +7,10 @@
 /** Renderer view of one PDC report. `tracks` = own plugin latency per graph track id (samples). */
 export interface PdcNotice {
   totalSamples: number
+  /** Master chain look-ahead + master plugin latency (0 from older services). */
+  masterSamples: number
+  /** Whole live mix delay against the timeline (= totalSamples from older services). */
+  outputSamples: number
   limited: boolean
   tracks: Record<string, number>
   /** True only on a pdcChanged event sent while a take was being recorded. */
@@ -24,6 +28,8 @@ export function validatePdcNotice(v: unknown): PdcNotice | null {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
   const o = v as Record<string, unknown>
   if (!sampleCount(o['totalSamples']) || typeof o['limited'] !== 'boolean' || typeof o['duringRecording'] !== 'boolean' || typeof o['changed'] !== 'boolean') return null
+  const master = o['masterSamples'] ?? 0, output = o['outputSamples'] ?? o['totalSamples']
+  if (!sampleCount(master) || !sampleCount(output)) return null
   if (!Array.isArray(o['tracks']) || o['tracks'].length > MAX_TRACKS) return null
   const tracks: Record<string, number> = Object.create(null)
   for (const t of o['tracks'] as unknown[]) {
@@ -32,7 +38,7 @@ export function validatePdcNotice(v: unknown): PdcNotice | null {
     if (typeof id !== 'string' || id.length < 1 || id.length > 128 || !sampleCount(lat)) return null
     tracks[id] = lat
   }
-  return { totalSamples: o['totalSamples'], limited: o['limited'], tracks, duringRecording: o['duringRecording'], changed: o['changed'] }
+  return { totalSamples: o['totalSamples'], masterSamples: master, outputSamples: output, limited: o['limited'], tracks, duringRecording: o['duringRecording'], changed: o['changed'] }
 }
 
 /** "10.7 ms" (1 decimal); 0 samples -> "0.0 ms". A bad rate gives "– ms". */

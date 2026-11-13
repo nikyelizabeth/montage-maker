@@ -48,12 +48,31 @@ test('poke asks getPdc once and emits ids + numbers only; same figures are not r
   const { svc, out, p } = make()
   p.poke(); await flush()
   assert.deepEqual(svc.sent, [{ type: 'getPdc' }])
-  assert.deepEqual(out, [{ ...report(), duringRecording: false, changed: false }])
+  assert.deepEqual(out, [{ ...report(), masterSamples: 0, outputSamples: 1024, duringRecording: false, changed: false }], 'old service: master 0, output = total')
   p.poke(); await flush()
   assert.equal(out.length, 1, 'unchanged report is not broadcast again')
   svc.result = report(768, [{ track: 't1', latencySamples: 768 }]); p.poke(); await flush()
   assert.equal(out.length, 2)
-  assert.deepEqual(Object.keys(out[1]).sort(), ['changed', 'duringRecording', 'limited', 'replans', 'totalSamples', 'tracks'])
+  assert.deepEqual(Object.keys(out[1]).sort(), ['changed', 'duringRecording', 'limited', 'masterSamples', 'outputSamples', 'replans', 'totalSamples', 'tracks'])
+})
+
+test('3589aab: masterSamples/outputSamples parsed with and without the fields; an outputSamples change alone is a change', async () => {
+  const { svc, out, p } = make()
+  svc.result = { ...report(), masterSamples: 0, outputSamples: 1024, extra: 'ignored' }; p.poke(); await flush()
+  assert.equal(out.length, 1)
+  assert.deepEqual({ m: out[0].masterSamples, o: out[0].outputSamples }, { m: 0, o: 1024 })
+  assert.equal('extra' in out[0], false, 'unknown service keys do not travel on')
+  svc.result = { ...report(), masterSamples: 72, outputSamples: 1096 }; p.poke(); await flush()
+  assert.equal(out.length, 2, 'only the output latency changed (master limiter added)')
+  assert.deepEqual({ m: out[1].masterSamples, o: out[1].outputSamples, t: out[1].totalSamples }, { m: 72, o: 1096, t: 1024 })
+  svc.result = report(); p.poke(); await flush()
+  assert.equal(out.length, 3, 'back to an old-service reply: output = total again, a change')
+  assert.deepEqual({ m: out[2].masterSamples, o: out[2].outputSamples }, { m: 0, o: 1024 })
+  svc.fire('pdcChanged', { ...report(), masterSamples: 72, outputSamples: 1096, duringRecording: false })
+  assert.deepEqual({ m: out[3].masterSamples, o: out[3].outputSamples }, { m: 72, o: 1096 }, 'pdcChanged forwards them too')
+  svc.fire('pdcChanged', { ...report(), outputSamples: -1, duringRecording: false })
+  svc.fire('pdcChanged', { ...report(), masterSamples: 1.5, duringRecording: false })
+  assert.equal(out.length, 4, 'a bad optional field drops the event')
 })
 
 test('protocol < 17: never asks', async () => {
@@ -115,8 +134,11 @@ test('a pluginSlot event and a service restart ask again; dispose stops everythi
 
 test('validatePdcNotice: accepts the wire shape, refuses bad shapes', () => {
   const ok = validatePdcNotice({ ...report(), duringRecording: false, changed: true })
-  assert.deepEqual(ok && { ...ok, tracks: { ...ok.tracks } }, { totalSamples: 1024, limited: false, tracks: { t1: 1024 }, duringRecording: false, changed: true })
-  for (const bad of [null, [], { ...report(), duringRecording: false }, { ...report(), duringRecording: false, changed: false, totalSamples: 1.5 },
+  assert.deepEqual(ok && { ...ok, tracks: { ...ok.tracks } }, { totalSamples: 1024, masterSamples: 0, outputSamples: 1024, limited: false, tracks: { t1: 1024 }, duringRecording: false, changed: true })
+  const withOut = validatePdcNotice({ ...report(), masterSamples: 72, outputSamples: 1096, duringRecording: false, changed: true })
+  assert.deepEqual(withOut && { m: withOut.masterSamples, o: withOut.outputSamples }, { m: 72, o: 1096 })
+  for (const bad of [null, [], { ...report(), duringRecording: false },
+    { ...report(), masterSamples: -1, duringRecording: false, changed: false }, { ...report(), outputSamples: 'x', duringRecording: false, changed: false }, { ...report(), duringRecording: false, changed: false, totalSamples: 1.5 },
     { ...report(1024, [{ track: '', latencySamples: 1 }]), duringRecording: false, changed: false },
     { ...report(1024, [{ track: 't', latencySamples: -1 }]), duringRecording: false, changed: false },
     { ...report(), tracks: 'x', duringRecording: false, changed: false }]) assert.equal(validatePdcNotice(bad), null)

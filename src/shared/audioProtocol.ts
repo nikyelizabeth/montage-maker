@@ -55,15 +55,28 @@ export const PERF_PROTOCOL = 18
 export const PDC_PROTOCOL = 17
 /** DAW-E6 `getPdc` reply: total = samples the master is late by after compensation (add to the output latency for video
  *  sync); limited = a compensating delay was clamped (65536 samples); tracks = own latency per graph track id (ids only). */
-export type PdcReport = { totalSamples: number; limited: boolean; replans: number; tracks: Array<{ track: string; latencySamples: number }> }
-/** Checks a `getPdc` reply (extra keys tolerated: newer service). */
+export type PdcReport = {
+  totalSamples: number; limited: boolean; replans: number; tracks: Array<{ track: string; latencySamples: number }>
+  /** 3589aa: master chain look-ahead + master plugin latency (samples). Absent from older services (= 0). */
+  masterSamples?: number
+  /** 3589aa: the whole live mix's delay against the timeline = totalSamples + masterSamples. Absent from older services
+   *  (= totalSamples). totalSamples keeps its meaning (track PDC total, mixer display). */
+  outputSamples?: number
+}
+/** Checks a `getPdc` reply (extra keys tolerated: newer service). The optional 3589aa fields must be valid when present. */
 export function validPdcReport(v: unknown): v is PdcReport {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
   const int = (x: unknown): boolean => typeof x === 'number' && Number.isInteger(x) && x >= 0
+  const optInt = (x: unknown): boolean => x === undefined || int(x)
   return int(o['totalSamples']) && typeof o['limited'] === 'boolean' && int(o['replans']) && Array.isArray(o['tracks']) &&
+    optInt(o['masterSamples']) && optInt(o['outputSamples']) &&
     (o['tracks'] as unknown[]).every((t) => typeof t === 'object' && t !== null && typeof (t as Record<string, unknown>)['track'] === 'string' &&
       int((t as Record<string, unknown>)['latencySamples']))
+}
+/** The report with the 3589aa fields filled in for older services (master 0, output = track total). */
+export function pdcOutputFigures(r: PdcReport): { masterSamples: number; outputSamples: number } {
+  return { masterSamples: r.masterSamples ?? 0, outputSamples: r.outputSamples ?? r.totalSamples }
 }
 /** DAW-E6-2 `pdcChanged` event (protocol 17 services built from DAW-E6-2 on): sent once per PDC re-plan (a hosted plugin
  *  changed its latency, a slot came or went, a look-ahead insert). `duringRecording` = a take was being recorded: the UI warns

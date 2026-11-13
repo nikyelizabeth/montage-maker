@@ -2802,11 +2802,14 @@ public:
     int32_t pdcTotal() const { return pdcTotalSeen; }      // samples the master is late by after compensation
     // 3589aa: look-ahead of the master's built-in chain (e.g. a master limiter; bypassed processors keep it). It delays the whole
     // mix on top of pdcTotal(); the offline render drops both (OfflineRender::prime), getPdc reports both for video sync.
+    // 3589aab: plus the hosted plugin slots on the master (setPluginLatency("@master"): live = handoff + the plugin's latency,
+    // offline lockstep = the plugin's own latency). PDC never compensates them (the master is not a track), so they are output
+    // latency like the built-in look-ahead. Control thread.
     int32_t masterLatency() const
     {
         int32_t sum = 0;
         for (auto& ip : engine.chain (kMaxTracks).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), engine.sampleRate());
-        return sum;
+        return mmpdc::clampLatency ((int64_t) sum + pluginLatencyOf ("@master"));
     }
     int32_t outputLatency() const { return pdcTotalSeen + masterLatency(); } // whole-mix delay at the output (samples)
     bool pdcLimited() const { return pdcLimitedSeen; }
