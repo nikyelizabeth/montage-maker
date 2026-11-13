@@ -711,15 +711,55 @@ public:
     }
     uint64_t blocksRendered() const { return blocksDone.load (std::memory_order_relaxed); }
     // Control thread: a zeroed delay/reverb buffer (2 x kHeavyFrames floats), allocated on first use and kept for the engine's
-    // life; nullptr when the pool is used up. The audio thread only sees it after the insert's `heavy` pointer is published.
-    int heavyFree() const { return mmdsp::kHeavyBuffers - heavyUsed; } // 3589a: setGraph checks a whole graph's need first
+    // life (pinned memory, never freed while the engine lives); nullptr when the pool is used up. The audio thread only sees it
+    // after the insert's `heavy` pointer is published. 3589aa: a buffer given back (retireHeavy) is reused once detached.
+    int heavyFree() { collectHeavy(); return mmdsp::kHeavyBuffers - heavyUsed + heavySpareCount; } // 3589a: setGraph checks first
     float* claimHeavy()
     {
+        collectHeavy();
+        if (heavySpareCount > 0) return heavySpare[(size_t) --heavySpareCount];
         if (heavyUsed >= mmdsp::kHeavyBuffers) return nullptr;
         heavyPool[(size_t) heavyUsed].reset (new float[(size_t) mmdsp::kHeavyFrames * 2]());
         float* b = heavyPool[(size_t) heavyUsed++].get();
         if (memoryHook != nullptr) memoryHook (b, sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
         return b;
+    }
+    // 3589aa control thread: insert position `pos` of chain `ci` was just given a type that needs no delay/reverb buffer while
+    // one is attached. The buffer stays attached (a removed delay/reverb keeps running while its wet level glides to 0) until
+    // the audio thread can no longer read it: 2 more blocks rendered AND kMaxBlock + kSlewSamples more frames (the block in
+    // flight plus the whole removal glide). Then collectHeavy detaches it, zeroes it here and keeps it for reuse. A position
+    // that needs a buffer again before that simply keeps its own.
+    void retireHeavy (int ci, int pos)
+    {
+        if (ci < 0 || ci > kMaxTracks || pos < 0 || pos >= mmdsp::kMaxInserts) return;
+        if (chains[(size_t) ci].ins[pos].heavy.load (std::memory_order_relaxed) == nullptr) return;
+        for (int i = 0; i < heavyRetireCount; ++i)
+            if (heavyRetire[(size_t) i].chain == ci && heavyRetire[(size_t) i].pos == pos) return; // already waiting: keep the earlier time
+        if (heavyRetireCount >= (int) heavyRetire.size()) return; // cannot happen: at most one entry per attached buffer
+        heavyRetire[(size_t) heavyRetireCount++] = { ci, pos, blocksRendered(), framesDone.load (std::memory_order_acquire) };
+    }
+    // Buffers waiting to be detached (diagnostics / tests).
+    int heavyRetiring() const { return heavyRetireCount; }
+    // Control thread: detaches and zeroes every retired buffer the audio thread can no longer read.
+    void collectHeavy()
+    {
+        const uint64_t blocks = blocksRendered();
+        const uint64_t frames = framesDone.load (std::memory_order_acquire);
+        for (int i = 0; i < heavyRetireCount;)
+        {
+            const auto r = heavyRetire[(size_t) i];
+            auto& ip = chains[(size_t) r.chain].ins[r.pos];
+            const bool wanted = mmdsp::needsHeavy ((mmdsp::FxType) ip.type.load (std::memory_order_relaxed));
+            const bool quiet = blocks >= r.block + 2 && frames >= r.frame + (uint64_t) kMaxBlock + (uint64_t) kSlewSamples;
+            if (! wanted && ! quiet) { ++i; continue; }
+            if (! wanted)
+                if (float* b = ip.heavy.exchange (nullptr, std::memory_order_acq_rel))
+                {
+                    std::memset (b, 0, sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
+                    heavySpare[(size_t) heavySpareCount++] = b;
+                }
+            heavyRetire[(size_t) i] = heavyRetire[(size_t) --heavyRetireCount];
+        }
     }
 
     // Control thread. Optional pin/prefault hook for engine-lifetime buffers (the service and the soak pass
@@ -1142,6 +1182,13 @@ private:
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
+    // 3589aa: buffers given back and zeroed, ready for reuse; positions whose buffer is waiting to be detached. Control thread.
+    std::array<float*, mmdsp::kHeavyBuffers> heavySpare {};
+    int heavySpareCount = 0;
+    struct HeavyRetire { int chain = -1, pos = -1; uint64_t block = 0, frame = 0; };
+    std::array<HeavyRetire, mmdsp::kHeavyBuffers> heavyRetire {};
+    int heavyRetireCount = 0;
+    std::atomic<uint64_t> framesDone { 0 }; // frames rendered (all blocks, playing or not): the heavy pool's time base
     MemoryHook memoryHook = nullptr; // control thread only (lockRealtimeRegions)
     std::atomic<uint64_t> missing { 0 };
     std::array<std::atomic<bool>, kMaxTracks + 1> faulted {};
@@ -2225,6 +2272,7 @@ private:
             done += seg;
         }
         clockPos += n;
+        framesDone.fetch_add ((uint64_t) n, std::memory_order_release); // 3589aa: before blocksDone (heavy buffer reuse rule)
         blocksDone.fetch_add (1, std::memory_order_relaxed);
         publish();
     }
@@ -2448,6 +2496,7 @@ public:
         // 3589a: every delay/reverb position without a buffer needs one from the session pool (claimed below, after validation).
         if (spec.chains)
         {
+            releaseUnusedChains(); // 3589aa: removed tracks give their delay/reverb buffers back (reusable after the time rule)
             int need = heavyNeeded (kMaxTracks, spec.masterInserts);
             for (size_t i = 0; i < spec.tracks.size(); ++i) need += heavyNeeded (next[i].second, spec.tracks[i].inserts);
             if (need > engine.heavyFree()) return "no delay/reverb buffer left (limit 8 per session)";
@@ -2604,6 +2653,7 @@ public:
         ip.mix.store (s.mix);
         ip.bypass.store (s.bypass);
         const uint8_t wasType = ip.type.exchange (s.type);
+        if (! mmdsp::needsHeavy ((mmdsp::FxType) s.type)) engine.retireHeavy (ci, pos); // 3589aa: buffer back to the pool later
         if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
         // 3589a: an authoritative spec follows the live chain, so a re-publish (PDC re-plan below) never reverts this edit.
         if (hasLastSpec) patchSpecInsert (lastSpec, id, pos, s);
@@ -2750,6 +2800,15 @@ public:
         return setGraph (lastSpec, -1, cut);
     }
     int32_t pdcTotal() const { return pdcTotalSeen; }      // samples the master is late by after compensation
+    // 3589aa: look-ahead of the master's built-in chain (e.g. a master limiter; bypassed processors keep it). It delays the whole
+    // mix on top of pdcTotal(); the offline render drops both (OfflineRender::prime), getPdc reports both for video sync.
+    int32_t masterLatency() const
+    {
+        int32_t sum = 0;
+        for (auto& ip : engine.chain (kMaxTracks).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), engine.sampleRate());
+        return sum;
+    }
+    int32_t outputLatency() const { return pdcTotalSeen + masterLatency(); } // whole-mix delay at the output (samples)
     bool pdcLimited() const { return pdcLimitedSeen; }
     uint64_t pdcReplanCount() const { return pdcReplans; }
     // Own latency per track of the last graph (diagnostics; ids only, never a path).
@@ -2869,6 +2928,26 @@ private:
         for (auto& s : ins) sum += mmdsp::latencyFor ((mmdsp::FxType) s.type, engine.sampleRate());
         return sum;
     }
+    // 3589aa: delay/reverb positions on slots of tracks that left the graph are emptied so their buffers go back to the pool
+    // (Engine::retireHeavy). Only while the committed graph is the only one the audio thread may render (applied, nothing
+    // fading or waiting): then no graph uses those slots. Other positions of such a slot are left as they are (a fresh track
+    // on the slot rewrites its whole chain anyway).
+    void releaseUnusedChains()
+    {
+        reclaim();
+        if (owned.size() != 1 || ! owned[0]->applied.load()) return;
+        std::array<bool, kMaxTracks> used {};
+        for (auto& [id, s] : model) used[(size_t) s] = true;
+        for (int s = 0; s < kMaxTracks; ++s)
+            if (! used[(size_t) s])
+                for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+                {
+                    auto& ip = engine.chain (s).ins[k];
+                    if (ip.heavy.load() == nullptr || ! mmdsp::needsHeavy ((mmdsp::FxType) ip.type.load())) continue;
+                    ip.type.store (0);
+                    engine.retireHeavy (s, k);
+                }
+    }
     // Delay/reverb positions of `ins` on chain `ci` that have no buffer attached yet.
     int heavyNeeded (int ci, const std::vector<InsertSpec>& ins)
     {
@@ -2904,6 +2983,7 @@ private:
             if (mmdsp::needsHeavy ((mmdsp::FxType) s.type) && ip.heavy.load() == nullptr)
                 if (float* h = engine.claimHeavy()) ip.heavy.store (h, std::memory_order_release);
             changed = writeInsert (ip, s) || changed;
+            if (! mmdsp::needsHeavy ((mmdsp::FxType) s.type)) engine.retireHeavy (ci, k); // 3589aa: no-op without a buffer
         }
         if (fresh || (changed && engine.nodeFaulted (ci))) engine.clearNodeFault (ci);
     }

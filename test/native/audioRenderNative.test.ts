@@ -267,16 +267,23 @@ test('3589a: built-in inserts sent in the graph play live and export: real-time 
     const N = 32000
     await req(h.svc, { type: 'openNullDevice', sampleRate: SR, bufferFrames: 256, manual: true })
     await req(h.svc, { type: 'setGraph', graph: g })
+    // 3589aa: the master limiter's look-ahead delays the live mix; the export drops it (starts on the timeline sample). getPdc
+    // reports it, and the live output after that many frames equals the export frame for frame.
+    const pdc = await req(h.svc, { type: 'getPdc' })
+    assert.equal(pdc['totalSamples'], 0, 'no track latency')
+    assert.equal(pdc['masterSamples'], 72, 'master limiter look-ahead at 48 kHz')
+    assert.equal(pdc['outputSamples'], 72, 'whole-mix output latency')
     await req(h.svc, { type: 'transport', action: 'locate', position: 0 })
-    await req(h.svc, { type: 'captureStart', frames: N })
     await req(h.svc, { type: 'transport', action: 'play' })
+    await req(h.svc, { type: 'advanceNull', frames: pdc['outputSamples'] as number }) // the look-ahead: not part of the export
+    await req(h.svc, { type: 'captureStart', frames: N })
     await req(h.svc, { type: 'advanceNull', frames: N })
     const cap = await req(h.svc, { type: 'captureRead' })
     assert.equal(cap['frames'], N)
     await req(h.svc, { type: 'closeDevice' })
     const r = await render(h, 'fx.wav', { graph: g, length: N, bits: 32 })
     const res = h.jobs.result(r.id)!
-    assert.equal(String(res.floatHash), String(cap['floatHash']), 'float output with inserts identical to the real-time path')
+    assert.equal(String(res.floatHash), String(cap['floatHash']), 'float output with inserts identical to the real-time path (shifted by the master look-ahead)')
     assert.equal(res.peak, cap['peak'])
     const dry = await render(h, 'dry.wav', { graph: { ...g, masterInserts: undefined, tracks: g.tracks.map(({ inserts: _i, ...t }) => t) }, length: N, bits: 32 })
     assert.notEqual(String(h.jobs.result(dry.id)!.floatHash), String(res.floatHash), 'the inserts change the export')

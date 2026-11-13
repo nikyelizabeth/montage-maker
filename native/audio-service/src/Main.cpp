@@ -2112,6 +2112,10 @@ juce::var pdcJson (const mmrt::Controller& ctl)
 {
     auto o = makeObject();
     put (o, "totalSamples", (int) ctl.pdcTotal());
+    // 3589aa: the master chain's look-ahead (master limiter) delays the whole mix on top of the PDC total; outputSamples is the
+    // live mix's full delay against the timeline (what video sync uses; the export drops exactly this many frames).
+    put (o, "masterSamples", (int) ctl.masterLatency());
+    put (o, "outputSamples", (int) ctl.outputLatency());
     put (o, "limited", ctl.pdcLimited());
     put (o, "replans", (juce::int64) ctl.pdcReplanCount());
     juce::Array<juce::var> tracks;
@@ -4648,6 +4652,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         put (r, "floatHash", juce::String::toHexString ((juce::int64) offline.floatHash()));
                         put (r, "peak", offline.peakLevel());
                         put (r, "missingFrames", (juce::int64) offline.missingFrames());
+                        put (r, "preRollSamples", (juce::int64) offline.preRollFrames()); // 3589aa: PDC + master look-ahead dropped
                         endRender();
                     }
                     reply = replyOk (req.id, r);

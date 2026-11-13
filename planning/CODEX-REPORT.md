@@ -1,11 +1,20 @@
-# CODEX-REPORT — NATIVE-builtin-fx-live-and-export-wiring (3589a)
+# CODEX-REPORT — NATIVE-builtin-fx-master-latency-and-heavy-pool (3589aa)
 Agent: claude-opus
 Result: done
 
-Journey: Music Studio mix without plugins — saved built-in inserts (EQ, HP, LP, compressor, limiter, gate, delay, reverb) on tracks, buses, returns and master now play live and render in the mix export, bit-identical (offline == real time). Projects without inserts: byte-identical graphs.
+Journey: Music Studio mix → Music Video export. A Limiter on the Master no longer makes the exported mix start 72 samples (1.5 ms) late: the export starts on the song start, and live reports the delay as getPdc `outputSamples`. Delay/Reverb buffers return to the pool when removed or when their track is deleted, so moving them around a long session never runs out while at most 8 are in use. No journey stage regressed.
 
-Full report (design, senior-engineer review, tests with real output, residual risks): planning/reports/NATIVE-builtin-fx-live-and-export-wiring.md
+Full report (design, tests with real output, residual risks, deviations): planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md
 
-Tests: typecheck clean; build + build:native ok; builtinFxWiring + related 38/38; mm-rt-test new fixtures pass at 0/1/3 workers (null test max |diff| 0 at 64/128/512, limiter alignment, 0 allocations); test:pdc pass; dspEngine 1/1; audioRenderNative 16/16 incl. new real-service insert test; full npm test 4299/4303, 1 fail = pre-existing rt_test "queue stress and flood" thread-timing check (also in 3ad3d7cd).
+Tests:
+- typecheck clean; build:native ok; build ok; test:pdc pass.
+- mm-rt-test new fixtures pass at 0/1/3 workers:
+  - master limiter: export == live shifted by 72, max |diff| 0;
+  - 3-track null test still max |diff| 0 at 64/128/512 after the new pre-roll;
+  - reverb moved across 12 tracks: 0 allocations, early claim refused, final layout bit-identical to a fresh engine, removed tracks' buffers reused.
+- audioRenderNative 16/16: the real-service capture equals the export after `outputSamples`.
+- Full npm test 4299/4303. The 1 failure is the pre-existing rt_test "queue stress and flood" thread-timing check, as in 3589a.
 
-Follow-up: planning/queue/3589aa-NATIVE-builtin-fx-master-latency-and-heavy-pool.md (master limiter look-ahead in the export, delay/reverb buffer reuse). Handoff to 3589b: unknown insert types are currently refused (sectionToGraph + availability); 3589b's reader should map them to bypassed positions.
+Deviation: native/audio-service/src/Dsp.h guard (3 lines, outside Owns). It makes a reverb that gets a different buffer reset its state, which reuse needs to be safe.
+
+Follow-up: planning/queue/3589aab-NATIVE-output-latency-ts-and-master-plugins.md (TS PdcReport fields, pdcChanged on master chain change, master VST3 latency).

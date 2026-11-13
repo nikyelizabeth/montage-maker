@@ -178,7 +178,9 @@ public:
     // Audio thread. `heavy` is null unless the type needs it. Processes n frames in place.
     void process (FxType t, const float* p, float* L, float* R, int n, double rate, float* heavy, Meter& m)
     {
-        if (t != cur || rate != curRate) { cur = t; curRate = rate; reset (t, rate, heavy); }
+        // 3589aa: a delay/reverb position can get a different (reused) pool buffer after a removal: start clean on it, so
+        // the reverb's comb pointers never point into a buffer another position now owns.
+        if (t != cur || rate != curRate || (needsHeavy (t) && heavy != curHeavy)) { cur = t; curRate = rate; reset (t, rate, heavy); }
         switch (t)
         {
             case FxType::Eq: eq (p, L, R, n, rate); break;
@@ -199,6 +201,7 @@ public:
     void reset (FxType t, double rate, float* heavy)
     {
         cur = t;
+        curHeavy = heavy;
         for (auto& b : bq) b.reset();
         env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false;
         look = limiterLook (rate);
@@ -221,6 +224,7 @@ public:
 
 private:
     FxType cur = FxType::None;
+    float* curHeavy = nullptr; // the buffer the delay/reverb state was set up on
     double curRate = 0;
     Bq bq[4];
 

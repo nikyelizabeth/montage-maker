@@ -1270,7 +1270,8 @@ static void testGraphChainsNull()
     int64_t pre = -1;
     const auto off = offlineFloats (g, frames, &pre);
     CHECK (off.size() == (size_t) frames * 2, "offline render of the chain fixture");
-    CHECK (pre == lat, "offline pre-roll = the limited track's look-ahead (PDC total)");
+    // 3589aa: the master limiter's look-ahead is dropped too (PDC total + master chain latency)
+    CHECK (pre == 2 * lat, "offline pre-roll = the limited track's look-ahead (PDC total) + the master limiter's look-ahead");
     GraphSpec dry = g;
     for (auto& t : dry.tracks) t.inserts.clear();
     dry.masterInserts.clear();
@@ -1284,17 +1285,18 @@ static void testGraphChainsNull()
         Engine e; e.setSampleRate (48000.0); Controller ctl (e);
         CHECK (ctl.setGraph (g).empty(), "chain graph accepted");
         CHECK (ctl.pdcTotal() == lat, "PDC planned from the graph's own chain");
+        CHECK (ctl.masterLatency() == lat && ctl.outputLatency() == pre, "live reports PDC + master look-ahead = the export's pre-roll");
         ctl.play (0);
         gAllocs.store (0);
         gWorkerGuard.store (true);
-        const Out rt = renderAll (e, frames + lat, block);
+        const Out rt = renderAll (e, frames + (int) pre, block);
         gWorkerGuard.store (false);
         CHECK (gAllocs.load() == 0, "no allocation while rendering graph chains");
         double maxd = 0.0;
         bool exact = off.size() == (size_t) frames * 2;
         for (int i = 0; exact && i < frames; ++i)
         {
-            const float l = rt.l[(size_t) (i + lat)], r = rt.r[(size_t) (i + lat)];
+            const float l = rt.l[(size_t) (i + pre)], r = rt.r[(size_t) (i + pre)];
             maxd = std::max ({ maxd, (double) std::fabs (l - off[(size_t) i * 2]), (double) std::fabs (r - off[(size_t) i * 2 + 1]) });
         }
         exact = exact && maxd == 0.0;
@@ -1327,6 +1329,132 @@ static void testGraphChainsAlignment()
         for (size_t i = 0; i < off.size(); i += 2) l.push_back (off[i]);
         CHECK (firstNonZero (l) == 1000, which == 0 ? "export: limited impulse at 1000" : "export: dry impulse at 1000");
     }
+}
+
+// 3589aa cp1: a limiter on the MASTER delays the whole mix by its look-ahead (PDC only aligns tracks). Live: the impulse is
+// late by the look-ahead and getPdc's numbers say so; export: the impulse is on the timeline sample and the rest equals live
+// shifted by exactly that many samples.
+static void testMasterLatency()
+{
+    std::printf ("3589aa: master limiter look-ahead dropped by the export, reported live\n");
+    using mmdsp::FxType;
+    const int lat = mmdsp::limiterLook (48000.0);
+    GraphSpec g; g.chains = true;
+    g.tracks = { track ("a", 1.0f, 0.0f, { click (1000, 0.5f), sine (2000, 8000, 330.0f, 0.4f) }) };
+    g.masterInserts = { chainFx (FxType::Limiter) };
+    g.masterInserts[0].p[0] = -6.0f; // ceiling below the sine: the limiter works
+    const int frames = 12000;
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "master limiter graph");
+    CHECK (ctl.pdcTotal() == 0 && ctl.masterLatency() == lat && ctl.outputLatency() == lat, "PDC 0, master look-ahead reported");
+    ctl.play (0);
+    const Out rt = renderAll (e, frames + lat, 128);
+    CHECK (firstNonZero (rt.l) == 1000 + lat, "live: impulse at 1000 + master look-ahead");
+    int64_t pre = -1;
+    const auto off = offlineFloats (g, frames, &pre);
+    CHECK (pre == lat, "export pre-roll = master look-ahead");
+    std::vector<float> l;
+    for (size_t i = 0; i < off.size(); i += 2) l.push_back (off[i]);
+    CHECK (firstNonZero (l) == 1000, "export: impulse on the timeline sample");
+    double maxd = off.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+    for (int i = 0; maxd == 0.0 && i < frames; ++i)
+        maxd = std::max ({ maxd, (double) std::fabs (rt.l[(size_t) (i + lat)] - off[(size_t) i * 2]), (double) std::fabs (rt.r[(size_t) (i + lat)] - off[(size_t) i * 2 + 1]) });
+    std::printf ("    live shifted by %d vs export max |diff| %.3g\n", lat, maxd);
+    CHECK (maxd == 0.0, "export == live shifted by the master look-ahead, sample for sample");
+    // A bypassed master limiter keeps its latency (same rule as tracks); an empty master chain has none.
+    GraphSpec b = g; b.masterInserts[0].bypass = true;
+    CHECK (ctl.setGraph (b).empty() && ctl.outputLatency() == lat, "bypassed master limiter keeps its look-ahead");
+    GraphSpec none = g; none.masterInserts.clear();
+    CHECK (ctl.setGraph (none).empty() && ctl.outputLatency() == 0, "no master chain: no extra latency");
+}
+
+// 3589aa cp2: delay/reverb buffers return to the pool. 12 tracks; 8 reverbs at once; the reverb moves from track k-8 to track
+// k (k = 8..11) through setInsert and a graph, then 8 reverb tracks are removed and 8 new ones added. Nothing refused, no
+// allocation on the audio thread, and the final layout sounds bit-identical to a fresh engine that had it from the start.
+static void testHeavyReuse()
+{
+    std::printf ("3589aa: delay/reverb buffers reused (reverb moved across 12 tracks, removed tracks give buffers back)\n");
+    using mmdsp::FxType;
+    const int T = 60000, N = T + 24000, block = 128; // sources start at T: every move happens on silence
+    auto make = [&] (int firstReverb, int count = 8) {
+        GraphSpec g; g.chains = true;
+        for (int k = 0; k < 12; ++k)
+        {
+            char id[8]; std::snprintf (id, sizeof id, "t%d", k);
+            auto t = track (id, 0.7f, 0.0f, { click (T + 100 * k, 0.6f), sine (T + 500, 6000, 200.0f + 50.0f * (float) k, 0.2f) });
+            if (k >= firstReverb && k < firstReverb + count) t.inserts = { chainFx (FxType::Eq), chainFx (FxType::Reverb, 0.5f) };
+            else t.inserts = { chainFx (FxType::Eq) };
+            g.tracks.push_back (t);
+        }
+        return g;
+    };
+    Engine e; e.setSampleRate (48000.0); Controller c (e);
+    CHECK (c.setGraph (make (0)).empty(), "8 reverbs (the whole pool)");
+    CHECK (e.heavyFree() == 0, "pool used up");
+    c.play (0);
+    int refused = 0, wrong = 0;
+    const int G = 48 * block; // 6144 frames: block-aligned, more than the time rule (2 blocks + kMaxBlock + glide)
+    auto step = [&] (int f) {
+        const int k = 8 + (f - G) / (2 * G); // moves at G, 3G, 5G, 7G
+        if (f < G || (f - G) % (2 * G) != 0 || k > 11) return;
+        char from[8], to[8];
+        std::snprintf (from, sizeof from, "t%d", k - 8);
+        std::snprintf (to, sizeof to, "t%d", k);
+        // `wrong` counts a too-early claim that was accepted (the buffer is still attached to the old position)
+        if (k % 2 == 0)
+        {   // setInsert: the old position is emptied, then (after the time rule) the new one gets the buffer
+            if (! c.setInsert (from, 1, InsertSpec {}).empty()) ++refused;
+            if (c.setInsert (to, 1, chainFx (FxType::Reverb, 0.5f)).empty()) ++wrong;
+        }
+        else
+        {   // the same move by graphs: the whole move is refused while the pool is full, the removal alone is accepted
+            if (c.setGraph (make (k - 7)).empty()) ++wrong;
+            if (! c.setGraph (make (k - 7, 7)).empty()) ++refused;
+        }
+    };
+    // Second half of each interval: the move is retried after the time rule (2 blocks + kMaxBlock + glide frames).
+    auto retry = [&] (int f) {
+        const int k = 8 + (f - 2 * G) / (2 * G); // retries at 2G, 4G, 6G, 8G (8G = 49152 < T)
+        if (f < 2 * G || (f - 2 * G) % (2 * G) != 0 || k > 11) return;
+        char to[8]; std::snprintf (to, sizeof to, "t%d", k);
+        if (k % 2 == 0) { if (! c.setInsert (to, 1, chainFx (FxType::Reverb, 0.5f)).empty()) ++refused; }
+        else if (! c.setGraph (make (k - 7)).empty()) ++refused;
+    };
+    gAllocs.store (0);
+    const Out o = renderAll (e, N, block, [&] (int f) { step (f); retry (f); });
+    CHECK (gAllocs.load() == 0, "no allocation on the audio thread while buffers move");
+    CHECK (refused == 0, "no move refused once its buffer was back");
+    CHECK (wrong == 0, "a claim before the time rule is refused (the audio thread may still read the old position)");
+    CHECK (e.heavyFree() == 0 && e.chain (c.nodeOf ("t11")).ins[1].heavy.load() != nullptr, "reverb now on t4..t11 (8 buffers)");
+    CHECK (e.chain (c.nodeOf ("t0")).ins[1].heavy.load() == nullptr, "t0's buffer detached");
+
+    Engine fe; fe.setSampleRate (48000.0); Controller fc (fe);
+    CHECK (fc.setGraph (make (4)).empty(), "fresh engine with the final layout");
+    fc.play (0);
+    const Out ref = renderAll (fe, N, block);
+    bool equal = true;
+    for (int i = T; i < N; ++i) if (o.l[(size_t) i] != ref.l[(size_t) i] || o.r[(size_t) i] != ref.r[(size_t) i]) { equal = false; break; }
+    double energy = 0.0;
+    for (int i = T; i < N; ++i) energy += std::fabs (ref.l[(size_t) i]);
+    CHECK (energy > 1.0, "the final layout is audible");
+    CHECK (equal, "final layout bit-identical to a fresh engine");
+
+    // Removed tracks give their buffers back: swap to 8 new reverb tracks, accepted after the time rule.
+    GraphSpec repl; repl.chains = true;
+    for (int k = 0; k < 8; ++k)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "n%d", k);
+        auto t = track (id, 1.0f, 0.0f, {});
+        t.inserts = { chainFx (FxType::Delay, 0.3f) };
+        repl.tracks.push_back (t);
+    }
+    GraphSpec empty; empty.chains = true; empty.tracks = { track ("x", 1.0f, 0.0f, {}) };
+    CHECK (c.setGraph (empty).empty(), "all reverb tracks removed");
+    renderAll (e, 4096, block);          // the swap applies, the old graph is reclaimed
+    CHECK (! c.setGraph (repl).empty(), "buffers of removed tracks not reusable yet");
+    renderAll (e, 8192, block);          // time rule passes
+    CHECK (c.setGraph (repl).empty(), "8 delays on new tracks accepted with the removed tracks' buffers");
+    CHECK (e.heavyFree() == 0, "still 8 buffers in total (reused, none allocated beyond the pool)");
 }
 
 // Checkpoint 6 + review notes: chain edits through a new graph allocate nothing on the audio thread; re-publishing an
@@ -2572,6 +2700,8 @@ int main (int argc, char** argv)
     testRoutingOfflineParity();
     testGraphChainsNull();
     testGraphChainsAlignment();
+    testMasterLatency();
+    testHeavyReuse();
     testGraphChainsUpdates();
     testAutomation();
     testPluginParamLanes();

@@ -1,48 +1,39 @@
-﻿## STATE (updated 2026-11-12T20:55 by claude-opus)
-Last commit: (this commit) TEST-windows-background-and-desktop2
-Done: maximize/fullscreen leak, bringToFront guard, desktop mode + lane mapping, docs, unit tests, desktop check, qa:ui row
-Next action: none (task done); manager copies the rule line from the report into CURRENT-RULES
-Failing: test/rtEngine.test.ts native flood timing check (pre-existing, timer resolution; not this task)
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-12T21:55 by claude-opus)
+Last commit: (this commit) 1.6.11 audio: NATIVE-builtin-fx-master-latency-and-heavy-pool
+Done: 1, 2, 3
+Next action: none (task done); follow-up planning/queue/3589aab-NATIVE-output-latency-ts-and-master-plugins.md
+Failing: mm-rt-test "queue stress and flood: audio kept running during the flood" (pre-existing thread-sleep timing, 8-9 blocks in 100 ms; also in 3589a/3ad3d7cd)
+Files in progress (uncommitted): none of this task (other dirty planning files belong to the runner/other lanes)
 
 # Task
 
 Status: done
-Output: see CODEX-LOG.md line for TEST-windows-background-and-desktop2
+Output: see git log (1.6.11 audio: NATIVE-builtin-fx-master-latency-and-heavy-pool)
 Model: opus
 Agents: claude-opus
-Id: TEST-windows-background-and-desktop2
-Release: infra (owner 2026-11-12 20:24 PT: test windows must stop taking over the screen)
+Id: NATIVE-builtin-fx-master-latency-and-heavy-pool
+Release: 1.6.11
 Lane: A
-Size: medium
-Depends: none
-Overlap-ok: yes
-Owns: src/shared/testHooks.ts, src/main (test-window placement only, under MM_TEST_HOOKS), native helper for virtual desktops (new small tool or addon, Windows only), planning/app/*.mjs and planning/app/checks/*.mjs (window-mode env only), docs/TESTING-WINDOWS.md
-Must-not-touch: product behaviour outside test hooks, planning/run-agents.ps1, real-click check logic
+Size: small
+Depends: NATIVE-builtin-fx-live-and-export-wiring
+Owns: native/audio-service/src/RtEngine.h (setGraph chain apply, heavy pool, master latency report only), native/audio-service/src/OfflineRender.h (pre-roll only), native/audio-service/src/Main.cpp (getPdc/renderOffline reply fields only), native/audio-service/test/rt_test.cpp, test/native/audioRenderNative.test.ts, docs/help/music/view-modes.md (insert paragraph)
+Must-not-touch: src/shared/audioInserts.ts parameter tables, src/shared/music/model.ts, renderer UI, native/third_party
+Tests: typecheck; `npm run build:native`; mm-rt-test (planning/hw.ps1 test-rt); mm-pdc-test (`npm run test:pdc`); node --import ./test/ts-hooks.mjs --test test/native/audioRenderNative.test.ts; full npm test + build before the last commit
 
 ## Goal
-Owner choice: (1) background everywhere possible + (2) second virtual desktop.
-1. Background by default: audit every check/harness that sets MM_TEST_WINDOW_MODE=foreground (or launches visible windows). Remove forced foreground wherever OS-level mouse/keyboard input is NOT needed (screenshots, CDP-driven checks, qa:ui rows). Keep foreground ONLY for checks that send real OS input (browser-real-clicks.mjs and any other listed explicitly in docs/TESTING-WINDOWS.md with the reason).
-2. Second virtual desktop: new mode MM_TEST_WINDOW_MODE=desktop2 (make it the default under test hooks when a second Windows virtual desktop exists): after each test BrowserWindow is created, move it to a virtual desktop that is NOT the user's current one, using the documented IVirtualDesktopManager::MoveWindowToDesktop (own-process windows only); find a target desktop GUID from HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops (VirtualDesktopIDs) - never create desktops via undocumented APIs. If only one desktop exists, fall back to background mode (no focus steal, show inactive) and log a one-line hint "create a second desktop with Win+Ctrl+D". Never steal focus or activate windows in any test mode except foreground.
-3. Verify screenshots still work for windows on the other desktop (DWM may cloak them): if capturePage/CDP screenshots come back blank there, use offscreen rendering or a 1-px offscreen position fallback for screenshot-only checks and document it. Prove with a check run: shots non-blank in desktop2 mode.
-4. Agents: add to docs/TESTING-WINDOWS.md and report text for the manager to copy into CURRENT-RULES: "never set MM_TEST_WINDOW_MODE=foreground by hand; only the listed real-input checks use it".
-5. Tests for the mode selection logic; one qa:ui pr row + one check run in desktop2 mode with non-blank shots. Report planning/reports/TEST-windows-background-and-desktop2.md, Status: done.
+Two residual risks left by 3589a (NATIVE-builtin-fx-live-and-export-wiring, report planning/reports/NATIVE-builtin-fx-live-and-export-wiring.md):
+(a) A **Limiter on the Master** (look-ahead `mmdsp::limiterLook`, 72 samples at 48 kHz) delays the whole mix. PDC only aligns tracks, so the exported file starts 72 samples late against the timeline (live is equally late, so live == offline still holds). For Music Video sync the export must start at the song start.
+(b) Delay/reverb buffers (`Engine::claimHeavy`, 8 per engine) are attached per chain position and never returned, so a long live session that moves delays/reverbs between tracks/positions can hit "no delay/reverb buffer left" although the project itself uses <= 8.
 
-## Owner update 2026-11-12 20:28
-The owner created Desktops 2, 3 and 4 and said all three may be used. Change the desktop2 mode to pick a desktop per lane so parallel checks never share or collide:
-- Lane A (montage-maker-dev) -> Desktop 2; lane B (montage-maker-laneb) -> Desktop 3; anything else (release-auto, QA, lane C) -> Desktop 4.
-- Allow an override MM_TEST_DESKTOP=<n> (1-based index from VirtualDesktopIDs). Never use the desktop the owner is currently on; if the chosen one is current or missing, use the next free one of 2-4, then fall back to background.
-- Name the mode MM_TEST_WINDOW_MODE=desktop (keep desktop2 as an alias). Make it the default when 2+ desktops exist.
-- Document the mapping in docs/TESTING-WINDOWS.md.
+## Checkpoints
+1. Master latency in the export: the offline render also drops the master chain's look-ahead (pre-roll = PDC total + master chain latency); live reports the same total through getPdc so video sync can use it. Done when: an rt_test fixture with a master limiter shows the export's first impulse at the timeline sample and live at +latency, and the 3589a live == offline null test still holds after the documented shift.
+2. Heavy pool reuse: a position whose type no longer needs a buffer gives it back to a free list once the audio thread can no longer read it (after the swap/setInsert is applied and 2 blocks rendered, the same rule as plugin inserts), zeroed before reuse on the control thread. Done when: an rt_test fixture moves a reverb across 12 tracks one after another (never more than 8 at once) without refusal, with 0 allocations on the audio thread and bit-identical output to a fresh engine for the final layout.
+3. Help paragraph updated (master limiter + delay/reverb limit), report planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md, Status: done.
 
-## Manager 2026-11-12 20:35 (owner: "it is still doing it")
-- Overlap-ok set on purpose: lane B's unmerged src/main/index.ts change is browser/security code. Keep your index.ts edits inside installTestWindowBehaviour and the test-mode reveal code only, so integration stays clean.
-- Known cause to fix FIRST: background mode still shows windows on the owner's current desktop (showInactive), and the reveal path calls editor.maximize() when the plan maximizes, which SHOWS AND ACTIVATES the window even in background mode. In quiet modes patch maximize to: set bounds to the work area + showInactive (no activation); log suppress:maximize.
-- Then desktop placement (Desktops 2/3/4 exist). Note: IVirtualDesktopManager::MoveWindowToDesktop only works for windows owned by the calling process, so it must run inside the Electron main process (small N-API/native helper or an existing native module), not from an outside tool.
+## Rules
+Native/RT change: never weaken parity or RT-safety tests; no allocation, lock or wait in the callback. Saved projects unchanged (no format change).
 
-## Manager 20:38 (owner order: "fix it now")
-The owner wants this landed ASAP: the windows currently show on every desktop he switches to. Do checkpoint order: (1) maximize/show never activates in quiet modes, (2) desktop placement, (3) docs. Commit after (1) as soon as its tests pass so it reaches develop quickly. This task itself may use visible test windows to verify placement; all OTHER checks use hidden.
-
-## Manager 20:44 URGENT (owner report: "its on all screens")
-The owner sees the test window on EVERY virtual desktop during your desktop-mode qa:ui run. Root cause found: installTestWindowBehaviour called `created.setFocusable(false)`; on Windows Electron's focusable:false implies skipTaskbar (WS_EX_TOOLWINDOW), and tool windows are shown on all virtual desktops, so MoveWindowToDesktop cannot pin them. The manager removed that line in src/main/index.ts (comment left in place; re-read the file before editing). Keep it removed; focus is already blocked by the patched show/focus/moveTop. Add a test that asserts quiet mode never calls setFocusable(false) / setSkipTaskbar(true) on test windows, and in your desktop check assert the window is NOT WS_EX_TOOLWINDOW and IsWindowOnCurrentVirtualDesktop is false after the move. Rebuild before the next visible run.
-Also: src/main/index.ts is CRLF in the working tree right now; before committing make sure `git diff --stat src/main/index.ts` shows only your real changes (no whole-file line-ending rewrite).
+## Manager decisions (from 3589a, claude-opus 2026-11-12)
+- Chains travel inside the graph (GraphSpec::chains, authoritative for protocol graphs); offline renders mix Main's lastSpec, which setInsert patches. Keep that single source of truth.
+- Master latency is compensated by dropping pre-roll in the export (safest: no change to live timing, which video sync already reads from getPdc).
+- Heavy buffers are reused, never freed while the engine lives (memory stays pinned for RT safety).
