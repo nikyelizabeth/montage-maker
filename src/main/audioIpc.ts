@@ -19,7 +19,8 @@ import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
 import { MonitorClient } from './audio/monitorClient'
-import { pathTracksFromRecording, registerMonitorClient, setMonitorPathTracks } from './audio/monitorBridge'
+import { pathTracksFromRecording, registerMonitorClient, registerMonitorControl, setMonitorPathTracks } from './audio/monitorBridge'
+import { MonitorControl, cleanMonitorPatch, defaultMonitorState } from './audio/monitorControl'
 import { TunerTap } from './audioTuner'
 import { audioServiceStatus, devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
@@ -178,6 +179,8 @@ async function syncRecordingBuffer(): Promise<{ bufferNotice?: string }> {
 let debugNullRate: number | null = null
 let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
+/** MX-2i cp3a: monitor section / cues / talkback; the settings carry over to a replaced service. */
+let monCtl: MonitorControl | null = null
 let recordingOperations = 0
 const recordingOperationWaiters = new Set<() => void>()
 let changingProtection = false
@@ -224,7 +227,9 @@ function recording(): { r: RecordingSession } | { error: string } {
     recFor = k.svc
     const mon = new MonitorClient(k.svc)
     registerMonitorClient(mon) // MX-2e: PDC notices from the playback session reach it
-    rec = new RecordingSession(k.svc, {
+    monCtl = new MonitorControl(k.svc, monCtl ? { ...monCtl.state, talkbackOn: false } : undefined)
+    registerMonitorControl(monCtl)
+    rec =new RecordingSession(k.svc, {
       available: enabled,
       onSetup: (tracks, setup) => mon.syncRecording(tracks, setup),
       capture: {
@@ -368,6 +373,21 @@ function registerRecordingIpc(handle: Handle): void {
     const res = await r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
     return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
+  // MX-2i cp3a: monitor section, cue mixes, talkback, feedback guard. `get` never starts the service.
+  handle('audio:monitor:get', () => ({ ok: true, state: monCtl?.state ?? defaultMonitorState() }))
+  handle('audio:monitor:set', wrap(async (_r, raw) => {
+    const p = cleanMonitorPatch(raw)
+    if (!p || !monCtl) return { ok: false, error: 'Bad monitor settings.' }
+    await monCtl.update(p)
+    return { ok: true, state: monCtl.state, status: await monCtl.status() }
+  }))
+  handle('audio:monitor:talkback', wrap(async (_r, action) => {
+    if ((action !== 'press' && action !== 'release') || !monCtl) return { ok: false, error: 'Bad talkback action.' }
+    const status = await monCtl.talkback(action)
+    return { ok: true, state: monCtl.state, status }
+  }))
+  handle('audio:monitor:status', wrap(async () => (monCtl ? { ok: true, state: monCtl.state, status: await monCtl.status() } : { ok: false, error: 'Monitoring is not running.' })))
+  handle('audio:monitor:clearFeedback', wrap(async () => (monCtl ? { ok: true, state: monCtl.state, status: await monCtl.clearFeedback() } : { ok: false, error: 'Monitoring is not running.' })))
   handle('audio:rec:start', wrap(async (r, raw) => {
     // Set before any await: a queued buffer switch re-checks this right before it reopens the device, and one already reopening is waited for.
     const sw = ctl ? bufferSwitcher(ctl) : null

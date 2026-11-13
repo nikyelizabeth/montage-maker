@@ -3,7 +3,7 @@ import { validateRecStatus, validateTransportState, type RecStatusReport } from 
 import type { MeasuredRoundTrip } from '../../../../shared/audioRoundTrip'
 import { canArm, latencyIndicator, newMeter, updateMeter, type LatencyReport, type MeterState } from '../../../../shared/music/recording'
 import { watchMeasuredRoundTrip } from '../../store/audioDriverSettings'
-import { startRecording, stopRecording } from '../../store/musicRecord'
+import { recordingGraphTracks, startRecording, stopRecording } from '../../store/musicRecord'
 import { Button } from '../../ui'
 import { LevelMeter } from './Strip'
 
@@ -124,7 +124,7 @@ export function RecordInputs(): React.JSX.Element | null {
   const setup = async (pairs = false): Promise<void> => {
     const inputs = status?.deviceInputs ?? 0
     const tracksFor = pairs ? Array.from({ length: Math.min(MAX_DEFAULT_TRACKS, Math.floor(inputs / 2)) }, (_, i) => [2 * i, 2 * i + 1]) : Array.from({ length: Math.min(MAX_DEFAULT_TRACKS, inputs) }, (_, i) => [i])
-    take(await window.api.audio.rec.configure(tracksFor))
+    take(await window.api.audio.rec.configure(tracksFor, recordingGraphTracks(tracksFor.length)))
   }
 
   return (

@@ -46,6 +46,19 @@ export async function startRecording(
   return reply
 }
 
+/**
+ * MX-2i cp3a: the music track each recording input feeds (input N -> the N-th audio track, null when it will be added on the take),
+ * sent with `rec.configure` so the input's monitor path follows that track's plugin latency.
+ */
+export function recordingGraphTracks(inputs: number, section: MusicSection | null = currentSection()): (string | null)[] {
+  const audio = (section?.tracks ?? []).filter((t) => t.type === 'audio')
+  return Array.from({ length: inputs }, (_, i) => audio[i]?.id ?? null)
+}
+function currentSection(): MusicSection | null {
+  const read = readMusic(store.getState().project.music)
+  return read.status === 'ok' ? read.section : null
+}
+
 export async function stopRecording(send: () => Promise<unknown> = () => window.api.audio.rec.stop(), compensation?: number | null): Promise<{ reply: RecordingReply; message: string }> {
   const origin = recordingOrigin
   const reply = await send() as RecordingReply

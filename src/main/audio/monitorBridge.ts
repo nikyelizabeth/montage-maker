@@ -44,9 +44,27 @@ export function pathTracksFromRecording(graphTracks: unknown, trackCount: number
   return out
 }
 
+/** MX-2i cp3a: the monitor section control (speaker source follows an active AFL/PFL solo). */
+type SoloSink = { setSoloActive(on: boolean): Promise<void> }
+let control: SoloSink | null = null
+let lastSoloActive = false
+
+export function registerMonitorControl(c: SoloSink | null): void {
+  control = c
+  if (c) void c.setSoloActive(lastSoloActive)
+}
+
+/** The playback side: whether any track currently feeds the AFL/PFL solo bus. */
+export function setMonitorSoloActive(on: boolean): void {
+  lastSoloActive = on
+  void control?.setSoloActive(on)
+}
+
 /** Test seam. */
 export function resetMonitorBridge(): void {
   client = null
   lastPdc = null
   lastPaths = new Map()
+  control = null
+  lastSoloActive = false
 }

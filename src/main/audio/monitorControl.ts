@@ -1,0 +1,240 @@
+/**
+ * MX-2i cp3a: main-process control of the audio service's monitor section, cue (headphone) mixes, talkback and feedback guard
+ * (protocol 22, shared/monitorProtocol.ts). Holds the user's settings, sends only what changed, and re-sends everything after a
+ * service restart. Requests go out only when the service runs with protocol >= 22, so a video-only project never starts it.
+ * Electron-free. Monitoring never enters the track graph: nothing here touches setGraph/setTrack.
+ */
+import { MONITOR_MAX_CUES, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from '../../shared/monitorProtocol'
+import { DEFAULT_MONITOR_SECTION, resolveMonitorOutput, type MonitorSection } from '../../shared/monitorSection'
+import type { AudioService } from '../audioService'
+
+type Svc = Pick<AudioService, 'request' | 'addReadyListener' | 'protocolVersion'>
+type Req = MonitorRequest extends infer R ? (R extends { id: number } ? Omit<R, 'id'> : never) : never
+
+export interface CueState {
+  /** Device output channel pair; -1/-1 = no output (the cue stays silent). */
+  outL: number
+  outR: number
+  levelDb: number
+  mute: boolean
+  /** Hearing-protection limiter. On by default (safest for headphones). */
+  limiter: boolean
+  ceilingDb: number
+}
+
+export interface TalkbackState {
+  /** Device input channel of the talkback mic; -1 = talkback off. */
+  input: number
+  levelDb: number
+  latch: boolean
+  autoDim: boolean
+  dimDb: number
+  cues: number[]
+}
+
+export interface MonitorControlState {
+  section: MonitorSection
+  /** An AFL/PFL solo is active somewhere (the speakers then play the solo bus). Set by the playback side. */
+  soloActive: boolean
+  feedbackAutoMute: boolean
+  cues: CueState[]
+  talkback: TalkbackState
+  talkbackOn: boolean
+}
+
+export interface MonitorPatch {
+  section?: Partial<Omit<MonitorSection, 'trimDb'>> & { trimDb?: Partial<MonitorSection['trimDb']> }
+  feedbackAutoMute?: boolean
+  cue?: { index: number } & Partial<CueState>
+  talkback?: Partial<TalkbackState>
+}
+
+export const DEFAULT_CUE: CueState = { outL: -1, outR: -1, levelDb: 0, mute: false, limiter: true, ceilingDb: -6 }
+export const DEFAULT_TALKBACK: TalkbackState = { input: -1, levelDb: 0, latch: false, autoDim: true, dimDb: -20, cues: [] }
+
+export function defaultMonitorState(): MonitorControlState {
+  return {
+    section: { ...DEFAULT_MONITOR_SECTION, trimDb: { ...DEFAULT_MONITOR_SECTION.trimDb } },
+    soloActive: false,
+    feedbackAutoMute: true,
+    cues: Array.from({ length: MONITOR_MAX_CUES }, () => ({ ...DEFAULT_CUE })),
+    talkback: { ...DEFAULT_TALKBACK, cues: [] },
+    talkbackOn: false
+  }
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const db = (v: unknown, lo: number, hi: number): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : undefined)
+const ch = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v >= -1 && v <= 63 ? v : undefined)
+const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined)
+const gain = (dB: number): number => Math.pow(10, dB / 20)
+
+/** Validates a renderer patch into the allowed fields; unknown or out-of-type fields are dropped, numbers clamped. */
+export function cleanMonitorPatch(raw: unknown): MonitorPatch | null {
+  if (!isObj(raw)) return null
+  const out: MonitorPatch = {}
+  if (isObj(raw['section'])) {
+    const s = raw['section']
+    const sec: NonNullable<MonitorPatch['section']> = {}
+    if (s['speakers'] === 'main' || s['speakers'] === 'alt') sec.speakers = s['speakers']
+    if (isObj(s['trimDb'])) {
+      const t: Partial<MonitorSection['trimDb']> = {}
+      const m = db(s['trimDb']['main'], -24, 12), a = db(s['trimDb']['alt'], -24, 12)
+      if (m !== undefined) t.main = m
+      if (a !== undefined) t.alt = a
+      sec.trimDb = t
+    }
+    for (const k of ['dim', 'monoCheck', 'mute'] as const) { const b = bool(s[k]); if (b !== undefined) sec[k] = b }
+    const dimDb = db(s['dimDb'], -60, 0)
+    if (dimDb !== undefined) sec.dimDb = dimDb
+    if (s['source'] === 'main' || s['source'] === 'cue' || s['source'] === 'solo') sec.source = s['source']
+    if (s['referenceDb'] === null) sec.referenceDb = null
+    else { const r = db(s['referenceDb'], -60, 0); if (r !== undefined) sec.referenceDb = r }
+    out.section = sec
+  }
+  const fb = bool(raw['feedbackAutoMute'])
+  if (fb !== undefined) out.feedbackAutoMute = fb
+  if (isObj(raw['cue'])) {
+    const c = raw['cue']
+    const index = c['index']
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MONITOR_MAX_CUES) return null
+    const cue: NonNullable<MonitorPatch['cue']> = { index }
+    const oL = ch(c['outL']), oR = ch(c['outR'])
+    if (oL !== undefined && oR !== undefined && (oL < 0) === (oR < 0)) { cue.outL = oL; cue.outR = oR }
+    const lv = db(c['levelDb'], -60, 12), ce = db(c['ceilingDb'], -60, 0)
+    if (lv !== undefined) cue.levelDb = lv
+    if (ce !== undefined) cue.ceilingDb = ce
+    for (const k of ['mute', 'limiter'] as const) { const b = bool(c[k]); if (b !== undefined) cue[k] = b }
+    out.cue = cue
+  }
+  if (isObj(raw['talkback'])) {
+    const t = raw['talkback']
+    const tb: NonNullable<MonitorPatch['talkback']> = {}
+    const inp = ch(t['input'])
+    if (inp !== undefined) tb.input = inp
+    const lv = db(t['levelDb'], -60, 12), dd = db(t['dimDb'], -60, 0)
+    if (lv !== undefined) tb.levelDb = lv
+    if (dd !== undefined) tb.dimDb = dd
+    for (const k of ['latch', 'autoDim'] as const) { const b = bool(t[k]); if (b !== undefined) tb[k] = b }
+    if (Array.isArray(t['cues'])) tb.cues = [...new Set(t['cues'].filter((c): c is number => typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < MONITOR_MAX_CUES))].sort()
+    out.talkback = tb
+  }
+  return out
+}
+
+/** Applies a cleaned patch to a state copy (pure). */
+export function applyMonitorPatch(s: MonitorControlState, p: MonitorPatch): MonitorControlState {
+  const next: MonitorControlState = { ...s, section: { ...s.section, trimDb: { ...s.section.trimDb } }, cues: s.cues.map((c) => ({ ...c })), talkback: { ...s.talkback, cues: [...s.talkback.cues] } }
+  if (p.section) {
+    const { trimDb, ...rest } = p.section
+    next.section = { ...next.section, ...rest, trimDb: { ...next.section.trimDb, ...(trimDb ?? {}) } }
+  }
+  if (p.feedbackAutoMute !== undefined) next.feedbackAutoMute = p.feedbackAutoMute
+  if (p.cue) {
+    const { index, ...rest } = p.cue
+    next.cues[index] = { ...next.cues[index]!, ...rest }
+  }
+  if (p.talkback) next.talkback = { ...next.talkback, ...p.talkback }
+  return next
+}
+
+/** The engine requests that express a state (the full set; the client drops the ones already sent). */
+export function monitorRequests(s: MonitorControlState): Req[] {
+  const out = resolveMonitorOutput(s.section, s.soloActive)
+  const reqs: Req[] = [{ type: 'monitorSection', gain: out.gain, mono: out.mono, autoMute: s.feedbackAutoMute }]
+  s.cues.forEach((c, cue) => {
+    reqs.push({ type: 'monitorCue', cue, outL: c.outL, outR: c.outR, level: gain(c.levelDb), mute: c.mute, limiter: c.limiter, ceilingDb: c.ceilingDb })
+  })
+  const t = s.talkback
+  reqs.push({ type: 'monitorTalkback', action: 'config', input: t.input, level: gain(t.levelDb), latch: t.latch, autoDim: t.autoDim, dimDb: t.dimDb, cues: [...t.cues] })
+  return reqs
+}
+
+const keyOf = (r: Req): string => (r.type === 'monitorCue' ? `cue${r.cue}` : r.type)
+
+export interface MonitorStatusView {
+  active: boolean
+  talkback: boolean
+  feedback: boolean
+  latencyMs: number | null
+  warnings: string[]
+}
+
+/** Numbers, flags and the service's fixed warning texts only. */
+export function parseMonitorStatus(reply: unknown): MonitorStatusView | null {
+  if (!isObj(reply) || reply['ok'] !== true) return null
+  const lat = isObj(reply['latency']) && typeof reply['latency']['totalMs'] === 'number' && Number.isFinite(reply['latency']['totalMs']) ? (reply['latency']['totalMs'] as number) : null
+  const warnings = Array.isArray(reply['warnings']) ? reply['warnings'].filter((w): w is string => typeof w === 'string' && w.length <= 300).slice(0, 8) : []
+  return { active: reply['active'] === true, talkback: reply['talkback'] === true, feedback: reply['feedback'] === true, latencyMs: lat, warnings }
+}
+
+export class MonitorControl {
+  private readonly svc: Svc
+  private st: MonitorControlState
+  private sent = new Map<string, string>()
+  private chain: Promise<unknown> = Promise.resolve()
+
+  constructor(svc: Svc, initial: MonitorControlState = defaultMonitorState()) {
+    this.svc = svc
+    this.st = initial
+    svc.addReadyListener((restarted) => {
+      if (restarted) { this.sent.clear(); this.st = { ...this.st, talkbackOn: false } }
+      void this.flush()
+    })
+  }
+
+  get state(): MonitorControlState { return this.st }
+
+  /** Applies a renderer patch (already cleaned) and sends what changed. */
+  update(p: MonitorPatch): Promise<void> {
+    this.st = applyMonitorPatch(this.st, p)
+    return this.flush()
+  }
+
+  /** The playback side reports whether any track feeds the AFL/PFL solo bus. */
+  setSoloActive(on: boolean): Promise<void> {
+    if (this.st.soloActive === on) return Promise.resolve()
+    this.st = { ...this.st, soloActive: on }
+    return this.flush()
+  }
+
+  /** Talkback button. A latching talkback toggles on press; a momentary one follows press/release. */
+  talkback(action: 'press' | 'release'): Promise<MonitorStatusView | null> {
+    if (this.st.talkback.input < 0) return Promise.resolve(null)
+    let on = this.st.talkbackOn
+    if (this.st.talkback.latch) { if (action === 'press') on = !on } else on = action === 'press'
+    this.st = { ...this.st, talkbackOn: on }
+    return this.run({ type: 'monitorTalkback', action })
+  }
+
+  /** Clears a latched feedback trip (the speakers play again). */
+  clearFeedback(): Promise<MonitorStatusView | null> {
+    return this.run({ type: 'monitorSection', clearFeedback: true })
+  }
+
+  status(): Promise<MonitorStatusView | null> {
+    return this.run({ type: 'monitorStatus' })
+  }
+
+  private run(req: Req): Promise<MonitorStatusView | null> {
+    if (this.svc.protocolVersion < MONITOR_PROTOCOL) return Promise.resolve(null)
+    const p = this.chain.then(async () => parseMonitorStatus(await this.svc.request(req as never).catch(() => null)))
+    this.chain = p.catch(() => null)
+    return p
+  }
+
+  private flush(): Promise<void> {
+    if (this.svc.protocolVersion < MONITOR_PROTOCOL) return Promise.resolve()
+    for (const req of monitorRequests(this.st)) {
+      const k = keyOf(req), v = JSON.stringify(req)
+      if (this.sent.get(k) === v) continue
+      if (validateMonitorRequest({ ...req, id: 0 } as Record<string, unknown>)) continue
+      this.sent.set(k, v)
+      this.chain = this.chain.then(async () => {
+        const reply = await this.svc.request(req as never).catch(() => null)
+        if (!reply || !reply.ok) this.sent.delete(k) // retry on the next change or restart
+      })
+    }
+    return this.chain.then(() => undefined)
+  }
+}

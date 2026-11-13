@@ -846,6 +846,17 @@ const api = {
       /** DAW-C9: a take was stopped by lock, logout or device disconnect. `{ reason, message }`; the audio is kept as a recoverable take. */
       onNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:rec:notice', cb)
     },
+    /**
+     * MX-2i monitor section, cue (headphone) mixes, talkback and feedback guard. Replies `{ ok, state, status? }`; `get` never
+     * starts the audio service. `set` takes a patch `{ section?, feedbackAutoMute?, cue?: { index, ... }, talkback? }`.
+     */
+    monitor: {
+      get: (): Promise<unknown> => ipcRenderer.invoke('audio:monitor:get'),
+      set: (patch: unknown): Promise<unknown> => ipcRenderer.invoke('audio:monitor:set', patch),
+      talkback: (action: 'press' | 'release'): Promise<unknown> => ipcRenderer.invoke('audio:monitor:talkback', action),
+      status: (): Promise<unknown> => ipcRenderer.invoke('audio:monitor:status'),
+      clearFeedback: (): Promise<unknown> => ipcRenderer.invoke('audio:monitor:clearFeedback')
+    },
     /** MU-7b chromatic tuner: analysis of input channel 0, never monitored or stored. `read` replies `{ ok, reading: { pitch, level, sampleRate, frames } }`. */
     tuner: {
       start: (): Promise<unknown> => ipcRenderer.invoke('audio:tuner:start'),
