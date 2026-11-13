@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createLogger, newCorrelationId, type Logger, type LogProcess } from './diagnosticsLog'
 
@@ -15,6 +15,96 @@ import { createLogger, newCorrelationId, type Logger, type LogProcess } from './
 export function crashDumpsAllowed(dataDir: string, roleKind: string): boolean {
   if (roleKind !== 'legacy') return false
   return !existsSync(join(dataDir, 'vault.json'))
+}
+
+/**
+ * Protected areas can be unlocked in an ordinary (no-vault) folder, so a dump can still capture decrypted data. The crash
+ * reporter cannot be stopped once started, so the rule is: while any protected area is unlocked a marker file holds the time
+ * it first opened; a crash leaves the marker behind, and the next start deletes every dump written since then (a clean
+ * lock removes the marker). Dumps stay local and are never uploaded.
+ */
+export const PROTECTED_OPEN_MARKER = 'protected-open.json'
+const DUMP_SUBDIRS = ['', 'completed', 'pending', 'new', 'reports']
+const DUMP_EXT = /\.(dmp|meta)$/i
+
+export function markProtectedOpen(dataDir: string, nowMs: number = Date.now()): void {
+  const p = join(dataDir, PROTECTED_OPEN_MARKER)
+  try {
+    if (existsSync(p)) return
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(p, JSON.stringify({ since: nowMs }), 'utf8')
+  } catch {
+    /* best effort: a missing marker only means no scrub */
+  }
+}
+
+export function clearProtectedOpen(dataDir: string): void {
+  try {
+    rmSync(join(dataDir, PROTECTED_OPEN_MARKER), { force: true })
+  } catch {
+    /* ignore */
+  }
+}
+
+/** The recorded time a protected area opened, or null when none was left open. A garbled marker counts as "since the start of time" (safest: scrub). */
+export function readProtectedOpen(dataDir: string): number | null {
+  const p = join(dataDir, PROTECTED_OPEN_MARKER)
+  if (!existsSync(p)) return null
+  try {
+    const v = Number((JSON.parse(readFileSync(p, 'utf8')) as { since?: unknown }).since)
+    return Number.isFinite(v) && v >= 0 ? v : 0
+  } catch {
+    return 0
+  }
+}
+
+/** Deletes dumps (and their .meta files) written since the marker time; ignores anything it cannot read or remove. */
+export function scrubDumpsSince(dumpsDir: string, sinceMs: number): number {
+  let removed = 0
+  for (const sub of DUMP_SUBDIRS) {
+    const dir = sub ? join(dumpsDir, sub) : dumpsDir
+    let names: string[]
+    try {
+      names = readdirSync(dir)
+    } catch {
+      continue
+    }
+    for (const n of names) {
+      if (!DUMP_EXT.test(n)) continue
+      const f = join(dir, n)
+      try {
+        const st = statSync(f)
+        // 2 s of slack: the marker is written by a poll, so a dump can predate it by a moment.
+        if (st.isFile() && st.mtimeMs >= sinceMs - 2000) {
+          rmSync(f, { force: true })
+          removed++
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  return removed
+}
+
+/** Start-up rule: if the previous run ended with a protected area unlocked, scrub the dumps from that period. */
+export function scrubAfterProtectedRun(dataDir: string, dumpsDir: string): number {
+  const since = readProtectedOpen(dataDir)
+  if (since === null) return 0
+  const n = scrubDumpsSince(dumpsDir, since)
+  clearProtectedOpen(dataDir)
+  return n
+}
+
+/** Tracks "a protected area is unlocked" transitions (called from a cheap poll): writes/clears the marker. */
+export function createProtectedDumpGuard(dataDir: string, now: () => number = Date.now): (anyUnlocked: boolean) => void {
+  let open = false
+  return (anyUnlocked) => {
+    if (anyUnlocked === open) return
+    open = anyUnlocked
+    if (anyUnlocked) markProtectedOpen(dataDir, now())
+    else clearProtectedOpen(dataDir)
+  }
 }
 
 export interface CrashApp {

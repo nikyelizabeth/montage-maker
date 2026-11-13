@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: (this commit) SEC-hardening-c cp1+cp2
-Done: cp1 sec:updates, cp2 capture protection (captureProtection.ts, vault options hideFromCapture/hideProtectedFromCapture, Security toggles, security:captureSurface IPC)
-Next action: cp3 crash dumps (src/main/crashSetup.ts options + unlocked-protected rule + test + SECURITY.md)
+Last commit: df433b06 SEC-hardening-c cp1+cp2 (cp3 committed after)
+Done: cp1 sec:updates, cp2 capture protection, cp3 crash dumps (protected-open marker + scrub at next start)
+Next action: cp4 Windows traces (recent-list/jump-list, NOT_CONTENT_INDEXED on Library + protected staging, helper + test + SECURITY.md)
 Failing: none
 Files in progress (uncommitted): none
 

@@ -16,7 +16,7 @@ import {
   restoreApp,
   setPrivacyMode
 } from './background'
-import { crashDumpsAllowed, diagLog, logProcessGone, startDiagnostics } from './crashSetup'
+import { crashDumpsAllowed, createProtectedDumpGuard, diagLog, logProcessGone, scrubAfterProtectedRun, startDiagnostics } from './crashSetup'
 import { beginRun, endRunCleanly } from './crashNotice'
 import { installAppPermissionPolicy } from './sessionPermissions'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
@@ -477,6 +477,11 @@ function profileUserDataPath(): string {
 setDataDir(app.getPath('userData'))
 // PQ-1: local-only crash capture and structured log (no network; native dumps only for an unprotected data folder).
 startDiagnostics({ dataDir: app.getPath('userData'), roleKind: getRole().kind, crash: crashReporter })
+// SEC-hardening-c cp3: a run that ended with a protected area unlocked must leave no dump from that period.
+{
+  const scrubbed = scrubAfterProtectedRun(app.getPath('userData'), app.getPath('crashDumps'))
+  if (scrubbed > 0) diagLog()?.log('info', 'main', 'crash-dumps-scrubbed', undefined, { count: scrubbed })
+}
 // PQ-1 cp3: the previous run's unclean end (null if it quit normally); the renderer notice reads this.
 const previousRun = beginRun(app.getPath('userData'))
 if (previousRun.previousCrashAt) diagLog()?.log('warn', 'main', 'previous-run-unclean', undefined, { startedAt: previousRun.previousCrashAt })
@@ -3632,7 +3637,12 @@ app.whenReady().then(async () => {
   })
   refreshCaptureProtection()
   // Protected areas unlock without a security event; re-check cheaply while that option is on.
-  setInterval(() => { if (getSecurityState().hideProtectedFromCapture) refreshCaptureProtection() }, 1500).unref()
+  // The same poll keeps the crash-dump scrub marker (crashSetup.ts): present while any protected area is unlocked.
+  const dumpGuard = createProtectedDumpGuard(app.getPath('userData'))
+  setInterval(() => {
+    dumpGuard(keyring.unlockedIds().length > 0)
+    if (getSecurityState().hideProtectedFromCapture) refreshCaptureProtection()
+  }, 1500).unref()
   {
     const st = getSecurityState()
     setProtectedClipboardPrefs({
