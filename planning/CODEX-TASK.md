@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-12T20:30 by claude-opus)
-Last commit: (this commit) 1.6.11 ui: FIX-DAW-E10-review
-Done: 1, 2, 3, 4, 5, 6
-Next action: none — task done; 35851b-UIREVIEW-DAW-E10-fix is queued.
+﻿## STATE (updated 2026-11-12T20:40 by claude-opus)
+Last commit: 4b328a3f FIX-DAW-E10-review (this task's review commit follows)
+Done: 1, 2, 3
+Next action: none — task done; verdict FAIL (N1 medium), polish held in planning/queue-hold/35851c-FIX-DAW-E10-polish.md.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,30 +10,26 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-DAW-E10-review
+Id: UIREVIEW-DAW-E10-fix
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: UIREVIEW-DAW-E10
-Owns: src/renderer/src/components/music/ArrangementLanes.tsx (TakeLanesPanel only), src/renderer/src/components/music/ClipTuneControls.tsx, src/renderer/src/components/music/MusicInspector.tsx (focus hook for the tune group only), src/shared/commands.ts (one new command), src/shared/music/starter.ts (vocal template only), src/renderer/src/styles.css (take-lanes / take-regions rules only), test/vocalProduction.test.ts, test/musicStarter.test.ts, test/commands*.test.ts snapshot if any, docs/help/music/take-lanes.md, docs/help/music/images/, planning/app/checks/daw-e10-comp.mjs, planning/app/checks/uireview-daw-e10.mjs, planning/reports/FIX-DAW-E10-review.md, test/fixtures/ui-feature-inventory.json (regenerated)
-Must-not-touch: native/, src/main/stretchAudio.ts, src/shared/music/pitchCorrect.ts (DSP), src/shared/music/clipStretch.ts, project format/validation, planning/reports/fidelity/SIGNOFF.md, any baseline
+Depends: FIX-DAW-E10-review
+Owns: planning/reports/UIREVIEW-DAW-E10-fix.md, planning/reports/fidelity (review images only), planning/queue-hold (one polish file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the findings of planning/reports/UIREVIEW-DAW-E10.md (read it first: difference table M1â€“M3, L1â€“L7). UI-only plus the template data; no DSP, model or IPC change.
-
-## Platform fit
-Reuses: Button, Select, TextField, InspectorGroup (its "?"/hint), the command registry (`def(...)` in src/shared/commands.ts, same pattern as `music.clipStretch`). Registers: one command "Pitch correctionâ€¦". Specialised: none. Tests: below. New shared pattern: none.
+UI reviewer, LAST round under the review-loop cap (template planning/templates/UIREVIEW-TEMPLATE.md). Independently verify planning/reports/FIX-DAW-E10-review.md against planning/reports/UIREVIEW-DAW-E10.md (M1Ã¢â‚¬â€œM3, L1Ã¢â‚¬â€œL7): comp region keyboard focus, Vocal recording template names, Ctrl K "Pitch correctionÃ¢â‚¬Â¦", used-take marking, limit note, Retune speed label, region row alignment, help image, takes notice.
+Evidence: the fixer's shots; take what is missing with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-daw-e10.mjs` in all 7 themes (mirage, studio, hardware, light, gray, pink, high contrast) at 1366x768 and 1440x900.
+Must-not-regress: E9/E9b Stretch & pitch group (labels, warp marker row, Apply/Remove stretch), Takes panel Use/Clear comp/Crossfade, unique accessible names, 7-theme readability.
 
 ## Checkpoints
-1. **M1 keyboard focus on comp regions.** After Up/Down on a region row, focus stays on the row at the same index (now showing the new take); after Delete/Backspace focus moves to the next region row, else the previous one, else the Clear comp button. Do not key region rows by take id (use a key stable across a take change, e.g. region start), or restore focus by index after the command. Done when: the check presses ArrowDown twice on region 1 (take changes twice, `document.activeElement` is still `comp-region-<trk>-0` after each) and Delete on region 2 leaves focus on a region row or Clear comp, never BODY.
-2. **M2 Vocal recording template.** Three distinct, short-prefix track names that match the comp model: `Lead vocal` (take lane; its comp plays on this track), `Harmony vocal` (take lane), `Backing track` (no take lane). Keep the label "Vocal recording (3 tracks)". Update the help sentence in docs/help/music/take-lanes.md ("Vocal recording template") to say comping happens on the Lead vocal track itself. Done when: musicStarter/vocalProduction tests assert the three names, two take lanes on trk-1/trk-2, valid project; the mixer shot shows three different strip labels; Takes heading no longer reads "â€¦ takes takes".
-3. **M3 Ctrl K.** Add `music.clipTune` "Pitch correctionâ€¦" (Edit category, needs unlocked + studio:music+combined, like `music.clipStretch`) that opens the Clip section and focuses the Scale select (`insp-clip-tune-scale`). Done when: the check searches "pitch correction", the option is enabled and focus lands on `insp-clip-tune-scale`; commands snapshot/inventory updated (`npm run ui:inventory`).
-4. **Lows (same pass, small):** L1 mark used takes (shared selected/active token style + "(in comp)" in the row's accessible name); L2 move the limit note into the group's "?" popover / tooltip and the help (no permanent line); L3 label `Retune speed` with title "0 = slow and natural Â· 100 = instant" (defaults unchanged); L4 region rows in a grid so the three buttons align across rows; L5 nothing to do beyond L4 unless trivially fixable; L6 add a help image of the Pitch correction group (copy with `npm run help:shot -- <shot> docs/help/music/images/pitch-correction.png`); L7 hide the "Earlier recording passesâ€¦" notice while the project has no takes.
-5. **Evidence.** Extend planning/app/checks/uireview-daw-e10.mjs (or daw-e10-comp.mjs) for 1â€“4, run via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-daw-e10.mjs` after `npm run build`; shots in all 7 themes at 1366x768 and 1440x900. `npm run typecheck`, the touched test files, then full `npm test` (CSS touched) and `npm run build` before the last commit; `npm run docs:map` if contracts change. Report planning/reports/FIX-DAW-E10-review.md with verbatim output.
-6. Queue nothing else: the review `35851b-UIREVIEW-DAW-E10-fix.md` is already queued. Set Status: done.
+1. Read every app shot yourself and the applicable rules in planning/CURRENT-RULES.md.
+2. Write planning/reports/UIREVIEW-DAW-E10-fix.md: verdict PASS/FAIL, difference table (element | expectation | app | difference | severity) and UX table.
+3. No new fix task in planning/queue (cap reached): any remaining finding goes to ONE file `planning/queue-hold/35851c-FIX-DAW-E10-polish.md` with full headers. Commit the report (git add -f). Set Status: done.
 
-## Manager decisions (made by the reviewer)
-- Template keeps 3 tracks; the separate "comp" track is dropped because the comp plays on the track that holds the takes (no model change).
-- Pitch correction defaults (Amount 100, Speed 100) stay; only the label/tooltip change.
-- No Ctrl K command for comp region step/remove in this task (contextual list + keyboard is enough for now).
-- Commit subject ends with `(Claude)` / your agent name; Co-Authored-By line when the harness gives one.
+
+## Runner 2026-11-12T19:54:20: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+## Manager 2026-11-12 20:12 PT
+Re-queued: dependency (FIX-DAW-E10-review) is the running task; this review runs right after it. Do not report 'waiting' - if the fix is not merged yet, wait for it to finish first (it is ahead of you in the queue).
