@@ -33,6 +33,23 @@ export function pickStrip(id: string, additive: boolean): void {
   emit()
 }
 
+/**
+ * FIX-DAW-G2-review #1: "Show in mixer" selects exactly this strip (same look as a plain click, never toggles it off) and
+ * scrolls the mixer so it is in view. Returns false when no strip for it is on screen (mixer closed, strip hidden or
+ * filtered); nothing else is opened.
+ */
+export function revealStrip(id: string): boolean {
+  if (!(selected.size === 1 && selected.has(id))) {
+    selected = new Set([id])
+    emit()
+  }
+  const el = typeof document === 'undefined' ? null
+    : [...document.querySelectorAll<HTMLElement>('[data-testid="mixer-strip"]')].find((x) => x.dataset.trackId === id) ?? null
+  if (!el) return false
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  return true
+}
+
 /** Non-reactive read for command handlers. */
 export function pickedStrips(): ReadonlySet<string> {
   return selected

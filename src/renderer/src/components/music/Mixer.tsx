@@ -486,7 +486,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const sends = sendBars(track, nameOf)
   const stripStyle = { '--strip-color': color, ...(pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : {}) } as React.CSSProperties
   return (
-    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
       <StripName track={track} selected={selected} />
       {/* DAW-E3a2: hosted plugins follow the built-in inserts in the same chips; the list opens the track's Plugins dialog

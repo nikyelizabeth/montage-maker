@@ -153,6 +153,9 @@ test('Plugins dialog: slot latency in ms and samples, load line with CPU, peak, 
   assert.equal(load.dataset['overload'], 'true')
   assert.equal(load.querySelector('.ui-badge.ui-tone-warn')?.textContent, '! CPU 95 %')
   assert.match(load.textContent ?? '', /peak 120 %.*4 MB.*3 underruns/)
+  // FIX-DAW-G2-review #2: the latency leads the load line; the header keeps its room for the plugin name
+  assert.ok(load.querySelector('[data-testid="plugin-slot-latency"]'), 'latency on the stats line')
+  assert.equal(doc.querySelector('.mu-plugslot-head [data-testid="plugin-slot-latency"]'), null, 'not in the slot header')
 })
 
 test('cp3: a re-plan during recording warns once per take; polls and other takes behave', () => {

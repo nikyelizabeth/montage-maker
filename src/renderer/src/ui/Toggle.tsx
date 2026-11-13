@@ -46,11 +46,15 @@ export function Switch({ label, checked, onChange, disabled, error, hint, classN
   )
 }
 
-/** Tick box for choosing items (several can be on). */
-export function Checkbox({ label, checked, onChange, disabled, error, hint, className, testId }: Common): React.JSX.Element {
+/**
+ * Tick box for choosing items (several can be on). `locked` (FIX-DAW-G2-review #4): a fixed choice that cannot change
+ * (aria-disabled, clicks and Space ignored) but keeps the normal tick, so its on/off state stays readable in every theme
+ * (a natively disabled box is drawn pale grey in Light); only its label is muted.
+ */
+export function Checkbox({ label, checked, onChange, disabled, error, hint, className, testId, locked }: Common & { locked?: boolean }): React.JSX.Element {
   const id = useId()
   return (
-    <span className={`ui-field ${className ?? ''}`.trim()}>
+    <span className={`ui-field${locked ? ' is-locked' : ''} ${className ?? ''}`.trim()}>
       <input
         id={id}
         data-testid={testId}
@@ -58,9 +62,11 @@ export function Checkbox({ label, checked, onChange, disabled, error, hint, clas
         className={`ui-check${error ? ' is-error' : ''}`}
         checked={checked}
         disabled={disabled}
+        aria-disabled={locked || undefined}
         aria-invalid={error || undefined}
         aria-describedby={hint ? `${id}-hint` : undefined}
-        onChange={(e) => onChange(e.target.checked)}
+        onClick={locked ? (e) => e.preventDefault() : undefined}
+        onChange={(e) => { if (!locked) onChange(e.target.checked) }}
       />
       <label htmlFor={id} className="ui-label">
         {label}

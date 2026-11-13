@@ -150,6 +150,9 @@
   accent-color: var(--accent);
   margin: 0;
 }
+/* a locked (fixed) choice keeps the accent tick readable; only the label is muted */
+.ui-field.is-locked .ui-check { cursor: default; }
+.ui-field.is-locked .ui-label { color: var(--muted); }
 .ui-check.is-error {
   outline: var(--border-thick) solid var(--state-error);
 }

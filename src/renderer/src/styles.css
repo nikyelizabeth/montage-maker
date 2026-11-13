@@ -902,6 +902,7 @@ h3:first-child {
 .mu-plugslot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .mu-plugslot-lat { color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* DAW-E6-3: one line of load figures under a running slot */
+.mu-outputs-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .mu-plugslot-load { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .mu-plugslot-crash .ui-notice-text { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1; }
 /* UIREVIEW-DAW-E4a L1 / M2: slot notices stack text, then the action button on its own line; an unreadable slot gets a heading */

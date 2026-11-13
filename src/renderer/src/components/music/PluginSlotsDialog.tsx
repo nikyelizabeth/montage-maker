@@ -126,7 +126,6 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, s
                     data-testid="plugin-slot-bypass" onClick={() => change(s.id, { bypass: !s.bypass }, s.bypass ? 'Enable plugin' : 'Bypass plugin')}>●</Button>
                   <span className="mu-plugslot-name" title={`${s.plugin.name}${s.plugin.vendor ? ` (${s.plugin.vendor})` : ''}`}>{s.plugin.name}</span>
                   {inst ? <span data-testid="plugin-slot-kind"><Badge tone="accent">Instrument</Badge></span> : null}
-                  {processing && rt && rt.latency > 0 ? <span className="mu-plugslot-lat" data-testid="plugin-slot-latency" title={`Added latency ${latencyMs(rt.latency, sampleRate)} (${latencySamplesText(rt.latency)})`}>{latencyMs(rt.latency, sampleRate)} · {latencySamplesText(rt.latency)}</span> : null}
                   {/* DAW-E5a: the plugin's own editor window (host-owned); refused truthfully when the plugin does not run */}
                   {/* FIX-DAW-E5a M2: a real toggle, shown (pressed) -> dock, docked/closed -> show */}
                   {view?.engine === 'host' && editorsAvailable() ? (() => {
@@ -154,14 +153,18 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, s
                       onPointerUp={() => laneRelease(mixLane(s.id))} onKeyUp={() => laneRelease(mixLane(s.id))} onBlur={() => laneRelease(mixLane(s.id))}>
                       <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => { if (!laneValue(mixLane(s.id), v / 100)) change(s.id, { mix: v / 100 }, 'Change plugin dry/wet') }} />
                     </div>}
-                {/* DAW-E6-3: the slot's load (service counters, 1/s): CPU share of the audio block, peak, host memory, underruns */}
-                {processing && rt?.metrics ? (
-                  <p className="mu-plugslot-load" data-testid="plugin-slot-load" data-cpu={rt.metrics.cpu} data-overload={rt.metrics.cpu > CPU_OVERLOAD}
-                    title={`CPU ${cpuPercent(rt.metrics.cpu)} of the audio block (peak ${cpuPercent(rt.metrics.peakCpu)}). Memory ${rt.metrics.memoryMb} MB. Underruns ${rt.metrics.underruns} (audio device). Late blocks ${rt.metrics.hostLate} (this plugin).`}>
-                    {rt.metrics.cpu > CPU_OVERLOAD ? <Badge tone="warn">! CPU {cpuPercent(rt.metrics.cpu)}</Badge> : <span>CPU {cpuPercent(rt.metrics.cpu)}</span>}
-                    <span>peak {cpuPercent(rt.metrics.peakCpu)}</span>
-                    <span>{rt.metrics.memoryMb} MB</span>
-                    <span>{rt.metrics.underruns} underruns</span>
+                {/* DAW-E6-3: the slot's load (service counters, 1/s): CPU share of the audio block, peak, host memory, underruns.
+                    FIX-DAW-G2-review #2: the added latency leads this line (it no longer squeezes the plugin name in the header). */}
+                {processing && rt && (rt.metrics || rt.latency > 0) ? (
+                  <p className="mu-plugslot-load" data-testid={rt.metrics ? 'plugin-slot-load' : 'plugin-slot-stats'} data-cpu={rt.metrics?.cpu} data-overload={rt.metrics ? rt.metrics.cpu > CPU_OVERLOAD : undefined}
+                    title={rt.metrics ? `CPU ${cpuPercent(rt.metrics.cpu)} of the audio block (peak ${cpuPercent(rt.metrics.peakCpu)}). Memory ${rt.metrics.memoryMb} MB. Underruns ${rt.metrics.underruns} (audio device). Late blocks ${rt.metrics.hostLate} (this plugin).` : undefined}>
+                    {rt.latency > 0 ? <span className="mu-plugslot-lat" data-testid="plugin-slot-latency" title={`Added latency ${latencyMs(rt.latency, sampleRate)} (${latencySamplesText(rt.latency)})`}>{latencyMs(rt.latency, sampleRate)} · {latencySamplesText(rt.latency)}</span> : null}
+                    {rt.metrics ? (<>
+                      {rt.metrics.cpu > CPU_OVERLOAD ? <Badge tone="warn">! CPU {cpuPercent(rt.metrics.cpu)}</Badge> : <span>CPU {cpuPercent(rt.metrics.cpu)}</span>}
+                      <span>peak {cpuPercent(rt.metrics.peakCpu)}</span>
+                      <span>{rt.metrics.memoryMb} MB</span>
+                      <span>{rt.metrics.underruns} underruns</span>
+                    </>) : null}
                   </p>
                 ) : null}
                 {crashed ? (
@@ -220,7 +223,7 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, s
               {(() => { // DAW-G2: a running multi-output instrument offers its extra outputs as mixer channels
                 const rt = current?.status === 'ok' ? runtime.get(current.slot.id) : undefined
                 return current?.status === 'ok' && rt && (rt.outputBuses ?? 1) > 1
-                  ? <InstrumentOutputs trackId={chain} pluginName={current.slot.plugin.name} offered={rt.outputBuses ?? 1} enabled={rt.outputs} />
+                  ? <InstrumentOutputs trackId={chain} pluginName={current.slot.plugin.name} offered={rt.outputBuses ?? 1} enabled={rt.outputs} state={rt.state} />
                   : null
               })()}
             </div>
