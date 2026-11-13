@@ -5,7 +5,7 @@ Next action: cp3 only: 1 h A7 soak is runner-owned (cannot run inside a 10 min B
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: opus
 Id: HW-SCARLETT-2f-xrun-counter-input-picker-soak
 Release: 1.6.11 (hardware evidence + engine fix)
