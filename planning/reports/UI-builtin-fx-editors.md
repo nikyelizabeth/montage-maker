@@ -23,3 +23,10 @@ Building against the current tables would mean rework or controls that do nothin
 This is the 5th builtin-fx task waiting on 3589b. Order needed: 3589b -> 3589c -> 3589g -> 3589h (this task).
 
 Tests: none run (nothing changed). Commits: report + log only.
+
+## 2nd session (2026-11-12, claude-opus): still waiting
+- planning/queue/3589g-FEATURE-builtin-fx-automation-presets.md: still queued.
+- planning/queue/3589b-ARCH-builtin-fx-format-v2-g4.md: still queued; planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md still missing.
+- NATIVE-builtin-fx-parametric-eq: no `done` line in CODEX-LOG; its queue file 3589c is no longer in planning/queue or queue-hold (removed from queue, not completed).
+- No code changes. Per the rules, a 2nd `waiting` moves this task to queue-hold; re-queue it after 3589b -> 3589c -> 3589g land.
+- The working tree had dirty planning files when this session started (runner/manager edits: shots, queue deletions, replan files, RELEASE-MAP). They were not committed; only CODEX-TASK.md, this report and CODEX-LOG.md were.

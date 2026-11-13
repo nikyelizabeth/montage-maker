@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-12T22:00 by claude-opus)
-Last commit: 6910dfdc (no task commit; waiting, 2nd time)
+﻿## STATE (updated 2026-11-12 by claude-opus, 2nd waiting)
+Last commit: 21403978 1.6.11 ui: UI-builtin-fx-editors waiting (claude-opus)
 Done: none
-Next action: run 3589b ARCH-builtin-fx-format-v2-g4 and get `Approved: yes` in planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, then start checkpoint 1 (key input, golden bit-identity first).
-Failing: none (nothing run; no code changed)
+Next action: wait until 3589b (ARCH format v2 + MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md), NATIVE-builtin-fx-parametric-eq (3589c) and 3589g (FEATURE-builtin-fx-automation-presets) are done, then start checkpoint 1.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
@@ -10,29 +10,36 @@ Files in progress (uncommitted): none
 Status: ready
 Model: opus
 Agents: claude-opus
-Id: NATIVE-builtin-fx-dynamics-truepeak-sidechain
+Id: UI-builtin-fx-editors
 Release: 1.6.11
 Lane: A
 Size: medium
-Depends: NATIVE-builtin-fx-live-and-export-wiring, ARCH-builtin-fx-format-v2-g4 (and `Approved: yes` in planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md)
-Owns: native/audio-service/src/Dsp.h (compressor, gate, limiter sections), native/audio-service/src/Loudness.h (reuse `TruePeak` only, no behaviour change), native/audio-service/CMakeLists.txt (test target only), src/shared/audioInserts.ts (appended params, presets), assets/music/presets/inserts/, test/, docs/THIRD-PARTY-AUDIO.md
-Must-not-touch: native/third_party, sidechain ROUTING between tracks (DAW-GAP-SC1/SC2), renderer UI (3589h)
-Tests: typecheck; insert tests; `npm run test:native` via planning/hw.ps1 test-native (mm_dsp_test, mm_loudness_test, mm_pdc_test); full npm test + build before the last commit
+Depends: MX5c-strip-insert-send-slots-ui, NATIVE-builtin-fx-parametric-eq, FEATURE-builtin-fx-automation-presets
+Owns: src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/components/music/insertStrip.css, src/renderer/src/components/music/fx/ (new: generic + EQ editor), src/shared/music/eqCurve.ts (new pure helper), src/shared/commands.ts (new command entries only), src/shared/plugins/editorWindows.ts (built-in editor keys only), test/, docs/help/ (music effects page + images), test/fixtures/ui-feature-inventory.json (regenerated)
+Must-not-touch: native/, src/shared/audioInserts.ts parameter tables (labels/units come from there), Mixer strip layout (MX5c), plugin editor native windows
+Tests: typecheck; insert/editor render tests + eqCurve test; harness check (planning/hw.ps1 check â€¦); full npm test + build before the last commit (CSS change: full npm test is mandatory)
 
 ## Goal
-Make the existing compressor, gate and limiter good enough to mix and master with: a key (sidechain) INPUT on compressor and gate, a key filter, gate look-ahead, and a TRUE-PEAK limiter.
+Part 1 of the built-in effect editors: a generic editor for every built-in type and a real EQ editor, opened from the insert chips / InsertStrip (MX5c). Part 2 (dynamics, time, modulation, saturation, utility visualisations) is 3589i.
+
+## Platform fit
+- Reuses: InsertStrip (DAW-C8) as the docked editor surface; design-system knobs/sliders/segmented controls/meters (docs/design-system/); DAW-E5 `EditorWindows` registry (`src/shared/plugins/editorWindows.ts`) for editor key, open/park state and per-project placement â€” no new window type.
+- Registers: commands in src/shared/commands.ts ("Open effect editor", "Bypass effect", "Save effect presetâ€¦", "Compare A/B"), Ctrl K + Edit > Mixer menu entries; inventory rows via `npm run ui:inventory`.
+- Specialised: EQ curve is music-only.
+- Tests: render tests per type (parameters from the shared table, one undo step per drag end); harness shots 1366x768 + 1440x900 in all 7 themes; keyboard (Tab/arrows/PageUp/PageDown/Home/End); 100/150% scale.
+- New shared pattern?: no â€” if the curve/node control must become shared, add it to the library first (docs/design-system) and record it.
+- Workflow: Mix view -> click insert chip -> editor docks -> adjust -> A/B -> save preset -> "Show automation lane".
+- Priority tier: chain/bypass Primary; parameters Secondary; presets/A-B Secondary; automation Advanced (context menu).
+- Map: commands + inventory rows listed in the report.
+- Deviations from the board: no board exists for effect editors; follow MixerV2 styling + docs/spec/ux-guidelines.md; record placement in planning/design/DESIGN-DECISIONS.md.
 
 ## Checkpoints
-1. Key input (DSP side only): compressor and gate accept an optional key buffer (stereo-linked detector); params appended: key source = self / external (external is silent-safe: no key connected = self), key high-pass (20â€“500 Hz, off), detector RMS/peak (compressor). Done when: fixtures show (a) with no external key the output is bit-identical to today's compressor/gate (golden), (b) a synthetic external key impulse ducks the main signal on the exact sample, (c) key HPF 100 Hz removes ducking from a 40 Hz key tone.
-2. Gate: look-ahead 0â€“10 ms (reported to PDC like the limiter), hysteresis, hold already exists. Done when: a transient behind the gate is not clipped with 2 ms look-ahead (fixture) and PDC aligns it.
-3. True-peak limiter: params appended: mode sample-peak / true-peak, ceiling in dBTP. True-peak detection reuses `TruePeak` (4x oversampled, `Loudness.h:87`), look-ahead covers the oversampling filter, latency reported to PDC. Done when: a fixture of full-scale inter-sample-peak test signals (fs/4 at 45Â° phase) measured by `mm_loudness_test`'s true-peak meter never exceeds the ceiling (-1 dBTP -> <= -1.0 dBTP), and sample-peak mode is bit-identical to today's limiter.
-4. Gain reduction: compressor, gate and limiter publish `grDb` (atomic, as `Dsp.h` already does for the compressor) for the MX5a strip meter and the 3589h editor. Done when: native fixture reads the expected GR for a steady -6 dB-over-threshold tone at ratio 4:1 (4.5 dB Â±0.2).
-5. Presets: Vocal leveler, Drum bus glue, Bass even, Noise gate (drums), Master limiter -1 dBTP, Streaming limiter -1 dBTP. Parity offline vs RT (bit-identical) and CPU per instance at 64/128/512 frames in the report (budget: true-peak limiter <= 3% of one core at 48 kHz/128, others <= 1%).
-6. THIRD-PARTY-AUDIO row (own code). Report planning/reports/NATIVE-builtin-fx-dynamics-truepeak-sidechain.md, Status: done.
+1. Generic editor: every built-in type gets an editor generated from `INSERT_PARAMS` (labels, units, ranges, log mapping for Hz/ms), with bypass, dry/wet, preset menu (factory + user from 3589g), A/B compare, reset; each parameter's context menu has "Show automation lane" (3589g). Done when: render tests open each type and change one parameter with exactly one undo step.
+2. EQ editor: response curve from a pure TS helper `eqCurve.ts` using the same RBJ formulas (test: within Â±0.1 dB of the native fixture values from 3589c), draggable band nodes (drag = freq/gain, wheel or Alt-drag = Q, keyboard equivalents), band on/off + shape, HP/LP handles. Spectrum overlay ONLY if the engine already provides one; never a fake spectrum.
+3. Harness shots (EQ editor + generic compressor editor) in all 7 themes at 1366x768 and 1440x900, keyboard walk, taskbar-safe popovers. Help page docs/help/ (music effects) with real shots via `npm run help:shot`, truthful tutorial step "Add an EQ to a vocal". Report with the self-check table (no board: compare with MixerV2.png styling). The review 3589h1 is already queued. Status: done.
 
 ## Rules
-RT audio: senior-engineer reviews the key-buffer design once (sonnet). Golden/parity tests never weakened.
+Help text stays out of the way (no hint paragraphs; "?" popovers). Honest UI: no control that does nothing. All-themes gate applies.
 
 ## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- Routing a key from another track/bus is DAW-GAP-SC1/SC2 (proposed tasks). This task builds the DSP input and the "no key = self" safe default so SC2 only has to connect buffers.
-- True-peak reuses the BS.1770 meter code we already ship; no new dependency.
+- Built-in editors are React UI docked in InsertStrip; the DAW-E5 registry is reused only for keys/placement. A detached built-in editor window would be a new window type (architecture) and is NOT in scope.
