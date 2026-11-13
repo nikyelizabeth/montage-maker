@@ -1,29 +1,27 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: this commit HW-SCARLETT-2e cp1+cp2
-Done: cp1 (cadence table, min clean exclusive buffer 1152 on Solo), cp2 (clampExclusiveBuffers in src/main/audioDevices.ts + test)
-Next action: cp3/cp4/cp5 are in queue/3499ulb-HW-SCARLETT-2f-xrun-counter-input-picker-soak.md
+Last commit: (this commit) HW-SCARLETT-2f cp2 input picker
+Done: cp2 (picker in the Measure confirm, per-device localStorage, IPC audio:measureRoundTrip(inputChannel), test/roundTripInput.test.ts 3/3, typecheck ok)
+Next action: cp1 xrun counter (Main.cpp device->getXRunCount; shared 441 reports ~15/s false xruns), then cp3 soak (needs QUIET + hw.ps1).
 Failing: none
 Files in progress (uncommitted): none
 
-Status: done
+Status: ready
 Model: opus
-Id: HW-SCARLETT-2e-exclusive-period-clamp-soak
+Id: HW-SCARLETT-2f-xrun-counter-input-picker-soak
 Release: 1.6.11 (hardware evidence + engine fix)
 Lane: A
 Size: medium
-Depends: HW-SCARLETT-2d-fix-exclusive-period-and-a5
-Owns: native/audio-service/src/Main.cpp (device open / xrun counter / measureRoundTrip only), src/main/audioDevices.ts, src/renderer/src/components/music/AudioDeviceSetup.tsx (input picker only), test/audio*.test.ts, test/native/audioServiceV2.test.ts, planning/reports/HW-SCARLETT-2e*.md, planning/hw-results/**, planning/app/checks/hw-scarlett-wasapi-sweep.mjs
+Depends: HW-SCARLETT-2e-exclusive-period-clamp-soak
+Owns: native/audio-service/src/Main.cpp (xrun counter only), src/main/audioDevices.ts, src/renderer/src/components/music/AudioDeviceSetup.tsx (input picker only), test/audio*.test.ts, test/native/audioServiceV2.test.ts, planning/reports/HW-SCARLETT-2f*.md, planning/hw-results/**, planning/app/checks/hw-scarlett-wasapi-sweep.mjs
 Must-not-touch: drivers, Focusrite Control settings, RT callback path, ASIO
 
 # Goal
-Finish the remainder of HW-SCARLETT-2d (cp3 done: inputChannel in measureRoundTrip, A5 measured shared 441 = 216.49 ms, exclusive 2048 = 270.91 ms, report planning/reports/HW-SCARLETT-2d-fix-exclusive-period-and-a5.md).
+Remainder of HW-SCARLETT-2e (cp1 + cp2 done, see planning/reports/HW-SCARLETT-2e-exclusive-period-clamp-soak.md).
 
 # Checkpoints
-1. Log callback timestamps in WASAPI exclusive (frames per callback, interval) at 132/512/2048 and read IAudioClient GetDevicePeriod / JUCE min buffer; done when the report states the device minimum period with evidence (hw-results json).
-2. Clamp/offer exclusive buffers >= the device minimum (UI and listDevices); done when a unit/native test shows buffers below it are not offered and a hardware run shows 2048 still runs real time on the Solo.
-3. Shared-mode xrun counter fires ~15/s with no frames lost: count only real underflows; done when a 60 s shared 441 run shows xruns 0 and a forced underflow (test hook) still counts.
-4. Round-trip UI/IPC picks the input channel (default 1; remembered per device); done when `audio:measureRoundTrip` passes it through and a test covers it.
-5. A7 1 h soak shared 441 with loopback in QUIET + LANE-B-IDLE (planning/hw.ps1 soak mode, runner-owned background); FINISHED in QUIET; move planning/QUIET to planning/_to_delete/ at the end.
+1. Shared-mode xrun counter fires ~15/s with no frames lost: count only real underflows (JUCE getXRunCount in the shared-mode engine stats); done when a 60 s shared 441 run (`hw.ps1 check ... a2 60 wasapi-shared 441`) shows xruns 0 and a forced underflow (test hook) still counts.
+2. Round-trip UI picks the input channel (default 1; remembered per device); `audio:measureRoundTrip` already carries `inputChannel` (2d cp3); done when the UI passes it and a test covers the picker state.
+3. A7 1 h soak shared 441 with loopback in QUIET + LANE-B-IDLE (`hw.ps1 soak mode a7`, runner-owned background); write FINISHED into planning/QUIET (agents cannot remove it).
 
 # Manager decisions already made
-- 44.1 kHz only; no ASIO; contaminated runs invalid; gain/INST are the owner's settings; never touch Focusrite Control or drivers; the Output R -> Input 2 loopback is plugged in (owner 2026-11-13). Run a5 with `MM_RT_INPUT=2` (default 2 in the script).
+- 44.1 kHz only; no ASIO; contaminated runs invalid; never touch Focusrite Control or drivers; Output R -> Input 2 loopback is plugged in (MM_RT_INPUT=2 default in the script). Exclusive clamp for Focusrite is 1152 frames (2e cp2).

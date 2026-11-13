@@ -806,7 +806,7 @@ const api = {
     tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
     controlPanel: (): Promise<unknown> => ipcRenderer.invoke('audio:controlPanel'),
     /** DAW-ASIO2c §5: plays the impulse on output 1 + 2, records input 1, stores the measured round trip for this setup. */
-    measureRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip'),
+    measureRoundTrip: (inputChannel?: number): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip', inputChannel),
     /** DAW-ASIO2d: the stored round trip for the open setup (backend + driver + buffer + rate), or null. Read only. */
     measuredRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measuredRoundTrip'),
     /** Saved choice, what would be opened now (with fallback notices), and the live state. */

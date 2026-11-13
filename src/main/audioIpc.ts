@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { sanitizeLoudness } from '../shared/audioProtocol'
 import { findMeasured } from '../shared/audioRoundTrip'
+import { normalizeRoundTripInput } from '../shared/roundTripInput'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../shared/screenNote'
 import { FLAGS } from '../shared/startup'
@@ -595,10 +596,10 @@ export function registerAudioIpc(handle: Handle): void {
     return c.controlPanel()
   }))
   // DAW-ASIO2c §5: "Measure round trip…" and the stored results (the renderer shows Measured / Reported / not measured).
-  handle('audio:measureRoundTrip', wrap(async (c) => {
+  handle('audio:measureRoundTrip', wrap(async (c, inputChannel) => {
     if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring the round trip.' }
     await switcher?.whenIdle()
-    return c.measureRoundTrip()
+    return c.measureRoundTrip(undefined, normalizeRoundTripInput(inputChannel))
   }))
   // DAW-ASIO2d: the stored measurement for the OPEN backend + driver + buffer + rate (null when none or no device is open).
   // Read only: nothing is opened, measured or written. The Record panel hands it to latencyIndicator for take compensation.

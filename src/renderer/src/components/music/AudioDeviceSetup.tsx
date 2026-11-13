@@ -52,6 +52,7 @@ import {
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../../../../shared/srcQuality'
 import { DEFAULT_ENGINE_WORKERS, engineWorkerChoices, engineWorkersFromChoice, normalizeEngineWorkers, type EngineWorkersSetting } from '../../../../shared/engineWorkers'
 import { findMeasured, normalizeRoundTrips, type MeasuredRoundTrip } from '../../../../shared/audioRoundTrip'
+import { ROUND_TRIP_INPUT_CHOICES, loadRoundTripInput, normalizeRoundTripInput, saveRoundTripInput } from '../../../../shared/roundTripInput'
 import { LevelMeter } from './Strip'
 import { MidiInputsSetup } from './MidiInputsSetup'
 import { MidiOutputsSetup } from './MidiOutputsSetup'
@@ -123,6 +124,7 @@ export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }):
   const [roundTrips, setRoundTrips] = useState<MeasuredRoundTrip[]>([]) // DAW-ASIO2c §5: this profile's measurements
   const [measuring, setMeasuring] = useState(false)
   const [rtError, setRtError] = useState('')
+  const [rtInput, setRtInput] = useState(1) // HW-SCARLETT-2f: 1-based input the round trip records; remembered per input device
   const [state, setState] = useState<DeviceState>({ ...CLOSED_STATE })
   const [notices, setNotices] = useState<string[]>([])
   const [error, setError] = useState('')
@@ -359,7 +361,7 @@ export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }):
     setRtError('')
     setMeasuring(true)
     try {
-      const r = asReply(await measureRoundTrip())
+      const r = asReply(await measureRoundTrip(rtInput))
       if (r.ok === false) setRtError(roundTripErrorText(String(r.error ?? 'Could not measure the round trip.'), openStart))
       else {
         const row = normalizeRoundTrips([r['value']])[0]
@@ -368,6 +370,13 @@ export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }):
     } finally {
       setMeasuring(false)
     }
+  }
+  const rtDevice = state.inputId ?? inputId
+  useEffect(() => { setRtInput(loadRoundTripInput(window.localStorage, rtDevice)) }, [rtDevice])
+  const onRtInput = (v: string): void => {
+    const n = normalizeRoundTripInput(v)
+    setRtInput(n)
+    saveRoundTripInput(window.localStorage, rtDevice, n)
   }
   const onInput = (id: string): void => {
     setInputId(id)
@@ -614,6 +623,13 @@ export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }):
                 {(close) => (
                   <div className="mu-audio-confirm" data-testid="audio-measure-confirm">
                     <p>{measureConfirmText(openStart)}</p>
+                    <Select
+                      label="Record input"
+                      value={String(rtInput)}
+                      options={ROUND_TRIP_INPUT_CHOICES.map((n) => ({ value: String(n), label: `Input ${n}` }))}
+                      onChange={onRtInput}
+                      testId="audio-measure-input"
+                    />
                     <div className="mu-audio-confirm-actions">
                       <Button kind="primary" onClick={() => { close(); void measure() }} data-testid="audio-measure-go">Measure</Button>
                       <Button kind="secondary" autoFocus onClick={close} data-testid="audio-measure-cancel">Cancel</Button>
