@@ -33,6 +33,15 @@ Map a hardware controller to the mixer and transport: open the Mixer, expand **T
 - The mapping belongs to your profile, not the project: it is not saved in project files or shared with a project you send. While a MIDI recording take is running, mapped control pauses so the take keeps the input.
 - A mapped fader or pan move is one undo step per sweep and goes through the same command as dragging the control.
 
+## MIDI Clock and MTC chase (not yet in the app)
+
+The sync logic is built and unit tested, but it is not connected to a MIDI port or shown in the app yet, so nothing here changes what you hear. How it will chase, as implemented in `src/shared/music/midiSync.ts`:
+
+- Clock follower: 24 pulses per quarter note. Tempo is a trimmed average of the last 24 pulses, so a late packet or a lost pulse does not jerk the tempo, and a real tempo change is followed within about one beat. Start goes to the beginning, Song Position Pointer jumps to the position (16th notes), Continue resumes, Stop freezes; pulses that arrive while stopped are ignored. A cable that stalls does not run the position away.
+- Clock leader: sends the same messages, and a tempo change keeps the pulse phase continuous.
+- MTC follower: reads quarter-frame messages (24, 25, 29.97 drop-frame and 30 fps) and full-frame locate messages. A broken sequence is thrown away rather than guessed; lock is lost after a quarter second of silence and the position then stays where it was.
+- Sync is off until you turn it on.
+
 ## Evidence
 
 Windows development1.6.7 app-harness checks cover controller ranges, channel filtering, SysEx bytes, Undo/Redo, stale-form refusal, dense paging/drawing, unknown/future data and plain/protected reopen. Physical devices and sound output are not implied tested; screen-reader and other-platform verification remains outstanding.
