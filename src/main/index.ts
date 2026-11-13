@@ -227,6 +227,7 @@ import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
 import { bindSuspendWipe } from './suspendWipe'
+import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryptionStatus'
 import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { ProjectLockedError } from './projectFile'
@@ -1863,6 +1864,9 @@ function registerIpc(): void {
     return r
   })
   handle('security:get', () => getSecurityState(), true)
+  handle('security:diskEncryption', () => diskEncryptionStatus(), true)
+  // Opens the fixed Windows settings page only (never a renderer-supplied URL); the app changes nothing itself.
+  handle('security:openDiskEncryptionSettings', () => shell.openExternal(DISK_ENCRYPTION_SETTINGS_URI).then(() => true, () => false), true)
   handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
   handle(
     'security:lock',

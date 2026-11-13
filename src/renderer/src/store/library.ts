@@ -205,6 +205,23 @@ export type CloudSyncCheckResult = {
   moveLibraryHint: string
 }
 
+/** Read-only Windows drive-encryption state (BitLocker / device encryption); anything unreadable is 'unknown'. */
+export async function readDiskEncryption(): Promise<'encrypted' | 'not-encrypted' | 'unknown'> {
+  try {
+    return (await window.api.security.diskEncryption()).state
+  } catch {
+    return 'unknown'
+  }
+}
+
+export async function openDiskEncryptionSettings(): Promise<void> {
+  try {
+    await window.api.security.openDiskEncryptionSettings()
+  } catch {
+    /* nothing to do: the app never changes the setting itself */
+  }
+}
+
 export async function checkLibraryCloudSync(): Promise<CloudSyncCheckResult | null> {
   try {
     return await window.api.library.cloudSyncCheck()

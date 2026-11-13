@@ -477,6 +477,8 @@ const api = {
 
   security: {
     get: (): Promise<SecurityState> => ipcRenderer.invoke('security:get'),
+    diskEncryption: (): Promise<{ state: 'encrypted' | 'not-encrypted' | 'unknown'; settingsUri: string }> => ipcRenderer.invoke('security:diskEncryption'),
+    openDiskEncryptionSettings: (): Promise<boolean> => ipcRenderer.invoke('security:openDiskEncryptionSettings'),
     unlock: (method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> =>
       ipcRenderer.invoke('security:unlock', method, secret),
     lock: (): Promise<void> => ipcRenderer.invoke('security:lock'),

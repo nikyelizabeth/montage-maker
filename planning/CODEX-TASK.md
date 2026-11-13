@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: (this commit) SEC-suspend-wipe cp1
-Done: cp1 (keyring.zeroAll + src/main/suspendWipe.ts bindSuspendWipe wired in index.ts; test/suspendWipe.test.ts 3/3, keyring 16/16, typecheck ok)
-Next action: cp3 status row (src/main/diskEncryptionStatus.ts + IPC + Settings > Security row + docs/SECURITY.md + help), then cp2 opt-in hibernate harness.
+Last commit: 55b807362 cp1 (cp3 commit follows)
+Done: cp1, cp3 (status row, IPC, SECURITY.md, help page, MAP)
+Next action: follow-up queue/3600s3ia: all-theme screenshot check and opt-in real-hibernate harness.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: sonnet
 Id: SEC-suspend-wipe-bitlocker-status
 Release: 1.6.11

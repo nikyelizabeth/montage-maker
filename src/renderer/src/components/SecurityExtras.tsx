@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { SecurityLogEntry, SecurityResult, SecurityState } from '../../../shared/types'
 import { PASSWORD_AFTER_HOURS } from '../../../shared/securityPolicy'
-import { checkLibraryCloudSync, type CloudSyncCheckResult } from '../store/library'
+import { checkLibraryCloudSync, openDiskEncryptionSettings, readDiskEncryption, type CloudSyncCheckResult } from '../store/library'
+import { Button } from '../ui/Button'
 
 /** The tabs added in D10: Overview, Access (timers and section locks), Decoy and Activity. */
 export interface ExtraProps {
@@ -24,8 +25,10 @@ export function OverviewTab({ state }: ExtraProps): React.JSX.Element {
   if (state.passwordAfter === 'never' && state.mode === 'pin') tips.push('Ask for the password again after the app has been locked for a while (Access tab).')
   if (legacy) tips.push(`${legacy} stored sign-in ${legacy === 1 ? 'method uses' : 'methods use'} the older key-derivation form and upgrade to Argon2id the next time ${legacy === 1 ? 'it is' : 'they are'} used.`)
   const [cloud, setCloud] = useState<CloudSyncCheckResult | null>(null)
+  const [disk, setDisk] = useState<'encrypted' | 'not-encrypted' | 'unknown' | null>(null)
   useEffect(() => {
     void checkLibraryCloudSync().then(setCloud)
+    void readDiskEncryption().then(setDisk)
   }, [])
   return (
     <>
@@ -61,6 +64,16 @@ export function OverviewTab({ state }: ExtraProps): React.JSX.Element {
           {state.blockProtectedCopy
             ? 'copying out blocked'
             : `clears after ${state.protectedClipboardClearSeconds ?? 60}s (and on lock)`}
+        </li>
+        <li data-testid="disk-encryption-row">
+          <strong>Windows drive encryption:</strong>{' '}
+          <span data-testid="disk-encryption-state">{disk === null ? 'checking…' : disk === 'encrypted' ? 'on (BitLocker / device encryption)' : disk === 'not-encrypted' ? 'off' : 'unknown'}</span>{' '}
+          <Button kind="ghost" onClick={() => void openDiskEncryptionSettings()}>
+            Open Windows setting
+          </Button>
+          <div className="hint">
+            Drive encryption also protects the pagefile and the hibernation file, which the app cannot. When the PC sleeps, the app erases its keys first. This is read-only: the app never changes Windows settings.
+          </div>
         </li>
       </ul>
       {cloud?.warning && (

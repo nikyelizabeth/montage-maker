@@ -59,6 +59,13 @@ The encryption covers what is stored inside the Library and the protected files 
 8. **The app's own files** (settings, session, job list, file-details cache) are plain unless the app lock's encryption is turned on. Turning encryption on also seals the project snapshots (`backups/snapshots`) and rolling project backups (`backups/rolling`) saved before it: each sealed copy is written and checked to open to the same bytes before its plain copy is removed. A copy that cannot be sealed is kept as it was; copies already protected by a project's own password are left as they are. Restoring a plain snapshot while encryption is on writes sealed bytes.
 9. **Your display name** (`profile.json`, with the "Open automatically" choice) is always plain: the home page and unlock screen show it before unlocking. It holds no secret, is never logged or put into exports, and a wipe removes it. Choose a name you don't mind being readable on this computer.
 
+## Suspend, hibernation and drive encryption (1.6.11)
+
+- When Windows signals `suspend`, the app zeroes **every held key** (`keyring.zeroAll()`, `src/main/suspendWipe.ts`) in the same tick as the event, before the slower orderly lock (windows pause, app lock, folder lock hooks). This is deliberately independent of the "lock folders on sleep" setting, because a hibernation image (`hiberfil.sys`) may be written right after the event. Locking the screen alone keeps the process running, so it only runs the orderly lock and the folder setting still applies.
+- Limits: memory locking does not stop Windows from writing hiberfil.sys, and a key already copied into a page before the event may still be in the image if the OS saved it earlier. The wipe narrows the window; it is not a guarantee. Turn on drive encryption for the real protection.
+- Settings → Privacy & security → Overview shows **Windows drive encryption** (on / off / unknown) read-only, with a button that opens the Windows setting page. It queries `Win32_EncryptableVolume` for the system drive; where Windows will not answer (not an administrator) it says "unknown". The app never changes system settings, BitLocker or hibernation.
+- Tests: `test/suspendWipe.test.ts` (emitted `suspend`: keys gone in the same tick, then orderly lock) and `test/diskEncryptionStatus.test.ts`. A real hibernate is an owner-attended opt-in only (`MM_REAL_HIBERNATE_TESTS=1`).
+
 ## Cloud sync folders (1.6.11)
 
 - The app detects when the Library, remembered project folders or the profile's app data sit inside OneDrive, Dropbox, Google Drive or iCloud (known folder paths and environment roots, plus Windows reparse / cloud-placeholder attributes).
