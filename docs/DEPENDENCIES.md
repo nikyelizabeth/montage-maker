@@ -91,3 +91,12 @@ Licence: MIT License, Copyright (c) 2023 AJA Video Systems. Full permission noti
 Source: https://github.com/aja-video/libajantv2
 Status: NOT SHIPPED until manager accepts planning/legal/VIDEO-IO-SDK.md go/no-go; no proprietary AJA drivers in Mirage packages.
 ```
+
+## Mirage Web prototype (devDependencies, 2026-11-13, WEB-local-first-prototype)
+
+| Package | Version | Licence | Use | Shipped in desktop? |
+|---|---|---|---|---|
+| playwright-core | 1.65.0 | Apache-2.0 | Headless browser test driver; no browser download (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, uses installed Edge/Chrome channel) | No (dev only) |
+| mp4-muxer | 5.2.2 | MIT | MP4 muxing for WebCodecs export in `web/` (deprecated upstream in favour of Mediabunny; revisit) | No (web prototype only) |
+
+No ffmpeg.wasm: FFmpeg stays GPL, so it is not put in a hosted page without legal review.
