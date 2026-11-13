@@ -1,30 +1,21 @@
-﻿## STATE (updated 2026-11-12T23:30 by claude-opus)
-Last commit: (this commit) PLAN-foundations-milestone: milestone doc + 5 proposed tasks
-Done: milestone doc, FS1z/FS2a-d proposed, RELEASE-MAP row, report
-Next action: owner yes on planning/roadmap/FOUNDATIONS-MILESTONE.md, then manager places FS1z
+﻿## STATE (updated 2026-11-12 by claude)
+Last commit: 500f69ac 1.6.11 native: scanner child runs on a private never-shown desktop
+Done: hidden desktop for scan child (sandboxed + Trusted), DESKTOP/DIALOG stubs, test, report
+Next action: none (Melda data-folder grant belongs to queue-hold DAW-E2c2, owner-attended)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
 Status: done
+Output: 500f69ac
 Model: opus
-Agents: claude-opus
-Id: PLAN-foundations-milestone
-Release: Foundations (after 1.6.11, before 1.6.12 â€” version number set at planning)
+Id: NATIVE-scanner-suppress-plugin-dialogs
+Release: 1.6.11
 Lane: A
 Size: medium
-Depends: 3514q (+ follow-ups) report reviewed by the OWNER
-Owns: planning/roadmap/RELEASE-MAP.md (insert milestone row), planning/roadmap/FOUNDATIONS-MILESTONE.md (new), queue task files for the milestone, planning/reports
-Must-not-touch: product code
+Depends: none
+Owns: native/audio-service/src/PluginScanner.cpp, native/audio-service/src/PluginHost.cpp (scan path only), src/main/pluginScanner.ts, test/native/pluginScanNative.test.ts, planning/reports
+Must-not-touch: plugin editor windows (the user must still see real plugin UIs when they open them)
 
 # Goal
-Owner 2026-11-09 16:15: "I want this done" â€” Montage Core + composition + CIR + formal time + reproducible execution + transactional state + capability backends + self-describing platform.
-After the owner has reviewed 3514q's findings: write the Foundations milestone â€” only the items rated ADOPT NOW / CONTRACTS ONLY, in the shape verify â†’ fix proven deficiencies â†’ prove (reference production, headless render, failure injection, the architecture acceptance tests) â†’ no-regression vs baselines. Each task: size/risk estimate, compatibility adapter or incremental migration, rollback plan, acceptance tests, go/no-go gate. Bounded scope; real-time audio boundaries untouched except to strengthen them. Insert the milestone into RELEASE-MAP and renumber nothing else without telling the owner. Present the milestone task list to the owner for a final yes before the first implementation task becomes ready.
-
-
-## SUPERSEDED IN PART (owner 2026-11-09 22:50, O-10)
-The large Foundations milestone is deferred until after 1.0. A bounded pre-1.0 Foundations Core is planned by queue-b/3487-PLAN-foundations-core-pre-1.0.md. Keep this file for after 1.0.
-
-## RESTORED (owner revised direction 2026-11-09 22:57)
-The superseded note above no longer applies: Foundations is scheduled by dependencies/readiness, starting with the Foundations Core (queue-b/3487) and continuing at the appropriate milestones.
+Third-party plugins can show their own message boxes during a SCAN (e.g. MeldaProduction "plugin kernel not found" when sandboxed). A scan must never pop dialogs on the user's desktop. Run the scanner child on a separate, invisible Win32 desktop (CreateDesktop + STARTUPINFO.lpDesktop, or a hidden window station) so any MessageBox it raises is not shown; the existing timeout/quarantine handles a plugin that blocks waiting on its dialog (mark it "needs its own installer files / failed to load in safe scan", with the reason). Also investigate why Melda fails in the sandbox (kernel location under %ProgramData%/MeldaProduction or Common Files) and whether the sandbox can grant read-only access to the plugin vendor's own data folders so such plugins scan correctly. Tests with the stub plugin (add a stub that calls MessageBox during scan) prove nothing appears on the visible desktop and the scan completes. Report planning/reports/NATIVE-scanner-suppress-plugin-dialogs.md.
