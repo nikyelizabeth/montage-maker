@@ -2,6 +2,7 @@
 #include "MidiHandoff.h"
 #include "MidiInputQueue.h"
 #include "MidiInputLease.h"
+#include "MidiSyncInput.h"
 #include <atomic>
 #include <cstdlib>
 #include <iostream>
@@ -223,7 +224,36 @@ int main()
         while(got<total)check(expected.dispatchExpected(1,0,64,[&](const Event&e,int offset)noexcept{check(e.id==got++&&offset==0);}));
         rtMemoryGuard=false;publish.join();check(expected.consumedEvents()==total);
     }
+    // ST6a: clock/MTC sync input. The port callback path (offer) must not allocate; overflow is counted, never blocks.
+    {
+        SyncInput sync;
+        const uint8_t clk[] { 0xf8 }, start[] { 0xfa }, qf[] { 0xf1, 0x25 }, spp[] { 0xf2, 0x10, 0x01 };
+        const uint8_t full[] { 0xf0, 0x7f, 0x7f, 0x01, 0x01, 0x21, 0x3b, 0x3b, 0x1d, 0xf7 };
+        const uint8_t badFull[] { 0xf0, 0x7f, 0x7f, 0x01, 0x02, 0x21, 0x3b, 0x3b, 0x1d, 0xf7 }; // wrong sub-id
+        const uint8_t badQf[] { 0xf1, 0x80 }, note[] { 0x90, 60, 100 }, sens[] { 0xfe };
+        check (isSyncMessage (clk, 1) && isSyncMessage (start, 1) && isSyncMessage (qf, 2) && isSyncMessage (spp, 3) && isSyncMessage (full, 10));
+        check (! isSyncMessage (badFull, 10) && ! isSyncMessage (badQf, 2) && ! isSyncMessage (note, 3) && ! isSyncMessage (sens, 1) && ! isSyncMessage (nullptr, 1));
+        rtMemoryGuard = true;
+        check (sync.offer (clk, 1, 5) && ! sync.isEnabled()); // recognised but dropped while the follower is off
+        rtMemoryGuard = false;
+        SyncPacket got;
+        check (! sync.pop (got) && sync.acceptedCount() == 0);
+        sync.setEnabled (true);
+        rtMemoryGuard = true;
+        check (sync.offer (clk, 1, 10) && sync.offer (qf, 2, 20) && sync.offer (spp, 3, 30) && sync.offer (full, 10, 40) && ! sync.offer (note, 3, 50));
+        rtMemoryGuard = false;
+        check (sync.pop (got) && got.size == 1 && got.data[0] == 0xf8 && got.receivedHostNs == 10);
+        check (sync.pop (got) && got.size == 2 && got.data[1] == 0x25 && got.receivedHostNs == 20);
+        check (sync.pop (got) && got.size == 3 && got.data[2] == 0x01);
+        check (sync.pop (got) && got.size == 10 && got.data[9] == 0xf7 && got.receivedHostNs == 40);
+        check (! sync.pop (got) && sync.acceptedCount() == 4 && sync.droppedCount() == 0);
+        rtMemoryGuard = true;
+        for (int i = 0; i < 600; ++i) sync.offer (clk, 1, i); // 512 slots: the rest are counted, the callback never waits
+        rtMemoryGuard = false;
+        check (sync.droppedCount() == 600 - 512);
+    }
     check(rtAllocations.load()==0&&rtDeallocations.load()==0);
+    std::cout << "ST6a sync input: clock/MTC classification, off by default, bounded drop counting, callback allocations=0\n";
     std::cout << "Expected-generation dispatch: exact precheck/snapshot and mid-callback replacement retained; clock/observer/counters pass; 200000-event stress; RT allocations=0 deallocations=0\n";
     std::cout << "MIDI queue: timing, boundaries, no-allocation, whole-batch refusal, overflow and 200000-event SPSC pass\n";
 }

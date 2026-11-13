@@ -300,6 +300,35 @@ test('MIDI output worker: explicit opaque route, exact bytes, cancellation ackno
   } finally { await normal.close() }
 })
 
+test('MIDI sync input (ST6a): off by default, clock/transport/MTC bytes drained with host timestamps, never touches a take', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-input'
+  type Pull = { packets: Array<{ data: number[]; receivedHostNs: number }>; enabled: boolean; accepted: number; dropped: number; nowHostNs: number }
+  const pull = async () => (await s.req({ type: 'midiSyncPull', deviceId })).result as unknown as Pull
+  try {
+    assert.ok((await s.hello(6)).ok)
+    assert.equal((await s.req({ type: 'midiSyncPull', deviceId })).ok, false, 'needs a selected input')
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0xf8], [0xfa]] })).ok)
+    const off = await pull()
+    assert.equal(off.enabled, false); assert.deepEqual(off.packets, []); assert.equal(off.accepted, 0)
+    assert.ok((await s.req({ type: 'midiSyncSet', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0xfa], [0xf8], [0xf1, 0x25], [0xf2, 0x10, 0x01], [0xfc]] })).ok)
+    const st = (await s.req({ type: 'midiInputState' })).result!['streams'] as Array<{ interrupted: boolean; pending: boolean }>
+    assert.equal(st[0]?.interrupted, false, 'transport/MTC bytes never abort a take')
+    assert.equal(st[0]?.pending, false, 'and are never recorded as take events')
+    const on = await pull()
+    assert.equal(on.enabled, true)
+    assert.deepEqual(on.packets.map(p => p.data), [[0xfa], [0xf8], [0xf1, 0x25], [0xf2, 0x10, 0x01], [0xfc]])
+    assert.ok(on.packets.every((p, i, a) => p.receivedHostNs > 0 && (i === 0 || p.receivedHostNs >= a[i - 1]!.receivedHostNs) && p.receivedHostNs <= on.nowHostNs))
+    assert.equal(on.accepted, 5); assert.equal(on.dropped, 0)
+    assert.deepEqual((await pull()).packets, [], 'pull is destructive')
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    assert.equal((await s.req({ type: 'midiSyncSet', deviceId, on: 'yes' as unknown as boolean })).ok, false)
+  } finally { await s.close() }
+})
+
 test('MIDI port input: explicit selection, no auto-record, bounded capture, retained overflow and explicit reconnect', { skip }, async () => {
   const s = await new Raw().start(['--test-hooks'])
   const deviceId = 'mm-test-midi-input'

@@ -110,7 +110,7 @@ int requiredVersion (const juce::String& t)
     if (t == "midiInputLease" || t == "midiInputAck" || t == "instrumentPrepare" || t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return 7;
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
-    if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect") return 6;
+    if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiSyncSet" || t == "midiSyncPull") return 6;
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert", "tunerTap", "tunerRead" };
     for (auto* n : v5)
         if (t == n) return 5;
@@ -1097,7 +1097,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "midiOutputTestHold") return "deviceId,on";
     if (t == "midiInputSelect") return "ids";
     if (t == "midiInputState") return "";
-    if (t == "midiInputPull") return "deviceId";
+    if (t == "midiInputPull" || t == "midiSyncPull") return "deviceId";
+    if (t == "midiSyncSet") return "deviceId,on";
     if (t == "midiInputLease") return "deviceId";
     if (t == "midiInputAck") return "deviceId,leaseId";
     if (t == "midiInputInject") return "deviceId,messages";
@@ -1378,15 +1379,15 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         }
         return true;
     }
-    if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputAck" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold")
+    if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputAck" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold" || t == "midiSyncSet" || t == "midiSyncPull")
     {
         const auto id = obj->getProperty ("deviceId");
         if (! id.isString() || id.toString().isEmpty() || id.toString().length() > 1024) { error = "invalid MIDI device id"; return false; }
         for (auto c : id.toString()) if (c < 32 || c == 127) { error = "invalid MIDI device id"; return false; }
         out.midiDeviceId = id.toString();
         if (t == "midiInputAck") { if (! intIn (obj->getProperty ("leaseId"), 1, int64_t (1) << 40, i)) { error = "invalid MIDI input acknowledgement"; return false; } out.midiLeaseId = (uint64_t) i; return true; }
-        if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect") return true;
-        if (t == "midiInputCapture" || t == "midiOutputTestHold") { if (! obj->getProperty ("on").isBool()) { error = "invalid MIDI capture request"; return false; } out.flag = (bool) obj->getProperty ("on"); return true; }
+        if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiSyncPull") return true;
+        if (t == "midiInputCapture" || t == "midiOutputTestHold" || t == "midiSyncSet") { if (! obj->getProperty ("on").isBool()) { error = "invalid MIDI capture request"; return false; } out.flag = (bool) obj->getProperty ("on"); return true; }
         const auto messages = obj->getProperty ("messages");
         if (! messages.isArray() || messages.size() > 128) { error = "invalid MIDI test input"; return false; }
         for (int n = 0; n < messages.size(); ++n)
@@ -4355,6 +4356,28 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         {
             engine.pollMidiInputs();
             reply = replyOk (req.id, engine.midiInputsJson());
+        }
+        else if (req.type == "midiSyncSet" || req.type == "midiSyncPull")
+        {
+            // ST6a: MIDI clock / MTC bytes for the TS sync follower. Independent of capture; never touches takes or the lease.
+            const auto found = engine.midiInputs.find (req.midiDeviceId);
+            if (found == engine.midiInputs.end()) reply = replyError (req.id, "MIDI input is not selected or has no retained stream");
+            else
+            {
+                auto& sync = found->second->syncInput();
+                if (req.type == "midiSyncSet") sync.setEnabled (req.flag);
+                auto o = makeObject(); juce::Array<juce::var> packets; mmmidi::SyncPacket packet;
+                for (int n = 0; req.type == "midiSyncPull" && n < 256 && sync.pop (packet); ++n)
+                {
+                    auto p = makeObject(); juce::Array<juce::var> bytes;
+                    for (int k = 0; k < packet.size; ++k) bytes.add ((int) packet.data[(size_t) k]);
+                    put (p, "data", bytes); put (p, "receivedHostNs", (juce::int64) packet.receivedHostNs); packets.add (p);
+                }
+                put (o, "packets", packets); put (o, "enabled", sync.isEnabled());
+                put (o, "accepted", (juce::int64) sync.acceptedCount()); put (o, "dropped", (juce::int64) sync.droppedCount());
+                put (o, "nowHostNs", (juce::int64) hostNowNs());
+                reply = replyOk (req.id, o);
+            }
         }
         else if (req.type == "midiInputPull" || req.type == "midiInputLease" || req.type == "midiInputAck" || req.type == "midiInputCapture" || req.type == "midiInputInject" || req.type == "midiInputDisconnect")
         {

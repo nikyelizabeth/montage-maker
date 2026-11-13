@@ -121,6 +121,8 @@ export type AudioRequest =
   | { type: 'midiInputLease'; id: number; deviceId: string }
   | { type: 'midiInputAck'; id: number; deviceId: string; leaseId: number }
   | { type: 'midiInputCapture'; id: number; deviceId: string; on: boolean }
+  | { type: 'midiSyncSet'; id: number; deviceId: string; on: boolean } // ST6a: MIDI clock/MTC bytes on or off for one input
+  | { type: 'midiSyncPull'; id: number; deviceId: string } // ST6a: drain queued clock/MTC packets {data, receivedHostNs}
   | { type: 'midiInputDisconnect'; id: number; deviceId: string }
   | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
   /** DAW-D8c checkpoint 4. Test-hooks services only: no production caller until checkpoint 7 lifts the refusal. */
@@ -480,7 +482,7 @@ export function validWireVoice(v: unknown, sampleRate?: number): v is WireVoice 
     num(o['q'], 0.1, 1) && num(o['lfoHz'], 0, 20) && num(o['lfoDepth'], 0, 1) && num(o['gain'], 0, 0.25)
 }
 export const MAX_OFFLINE_SCORE = 4096
-const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
+const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect', 'midiSyncSet', 'midiSyncPull'])
 for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert', 'tunerTap', 'tunerRead'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
@@ -631,6 +633,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiInputLease: ['deviceId'],
   midiInputAck: ['deviceId', 'leaseId'],
   midiInputCapture: ['deviceId', 'on'],
+  midiSyncSet: ['deviceId', 'on'],
+  midiSyncPull: ['deviceId'],
   midiInputDisconnect: ['deviceId'],
   midiInputInject: ['deviceId', 'messages'],
   midiTestRead: [],
@@ -804,9 +808,9 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
 function validateMidiRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
     case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
-    case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputPull': case 'midiSyncPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
     case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
-    case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiInputCapture': case 'midiSyncSet': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
     case 'midiInputInject': return engineReqMidiInputInject(m)
     case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
     default:
