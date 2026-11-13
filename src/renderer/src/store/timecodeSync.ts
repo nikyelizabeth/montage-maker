@@ -9,6 +9,8 @@ export interface TimecodeSyncStatusView {
   source: 'off' | 'ltc' | 'mtc'; state: 'idle' | 'locking' | 'locked' | 'freewheel'; timecode: string | null; driftPpm: number
   decoded: number; errors: number; dropouts: number; leaderRunning: boolean; leaderTimecode: string | null
   running: boolean; serviceRunning: boolean; loopback: boolean
+  /** MTC sender on a MIDI output (absent from an older main). error = plain reason it cannot send. */
+  mtcSend?: { running: boolean; outputId: string | null; sent: number; refused: number; error: string | null }
 }
 
 const bridge = () => window.api.audio?.timecodeSync
@@ -33,7 +35,7 @@ export async function setTimecodeLoopback(on: boolean): Promise<{ ok: boolean; e
   return r?.ok === true ? { ok: true } : { ok: false, error: r?.error ?? 'The loopback test is not available.' }
 }
 
-/** MIDI inputs for the MTC source picker (read-only device list; never opens a port). */
+/** MIDI inputs / outputs for the MTC pickers (read-only device list; never opens a port). */
 export async function loadMidiInputs(): Promise<MidiDeviceList | null> {
   try { return validateMidiDevices(((await window.api.audio?.midi?.setup()) as { devices?: unknown } | undefined)?.devices) } catch { return null }
 }

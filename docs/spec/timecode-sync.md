@@ -3,8 +3,9 @@
 Status: engine, service protocol and main pump on `develop` (1.6.11, ST6b cp1–cp4). ST6c (1.6.11): per-profile settings
 (`src/shared/timecodeSyncSettings.ts`, app file `timecode-sync`), registration (`src/main/timecodeSyncIpc.ts`: pumps only
 while sync is on and a service already runs), transport follow (`timecodeSync:step` -> `store/timecodeFollow.ts`), the
-Settings > Audio & MIDI > Timecode sync section and help page `docs/help/music/timecode-sync.md`. MTC leader: generator
-`src/shared/music/mtcLeader.ts` only; the native send path is follow-up work and the UI does not offer it.
+Settings > Audio & MIDI > Timecode sync section and help page `docs/help/music/timecode-sync.md`. ST6c2: MTC leader
+(generator `src/shared/music/mtcLeader.ts`, sender `MtcLeaderPump` in `src/main/timecodeSyncPump.ts`, native
+`midiOutputSystem`, protocol 26) and the "Send MTC" card.
 
 ## Parts
 
@@ -38,7 +39,14 @@ groups. Polarity-correction bit: 27 (59 at 25 fps), set so every frame has an ev
   small errors in over about one second. **The native audio engine has no varispeed**, so the music transport always
   resolves by jumping; the ratio is for players that can change rate (video preview). Never claim varispeed for audio.
 - **MTC** follows through the same chase: completed quarter-frame sets from `MidiSyncPump` (ST6a) are observations.
-  MTC leader output (quarter frames on a MIDI output) is follow-up work.
+- **MTC leader** (`mtcLeader` + `mtcOutputId` settings): `MtcLeaderPump` (main timer) converts each transport report
+  into quarter frames due on the service host clock, queued at most 40 ms ahead with `midiOutputSystem {deviceId,
+  cancel, packets:[{bytes, dueNs}]}`. The MIDI output worker (`MidiPortOutput.h`) owns a separate fixed 256-entry
+  system queue (never the RT Event struct, never the audio callback) and sends each message at its due time (1 ms sleep
+  granularity), so IPC timing is not MTC jitter. Play start, a locate (anchor jump > 50 ms), stop, or a stalled main
+  tick (> 250 ms) send `cancel: true` (an epoch bump drops everything still queued) plus one full-frame SysEx. Only
+  bytes `F1 dd` and `F0 7F dev 01 01 hr mn sc fr F7` pass the TS and native validators. Only an output already turned
+  on in MIDI devices is used (the request never opens or substitutes a port). Off, lock, sign-out and quit cancel.
 
 ## Two-computer machine link (picture on machine B follows machine A)
 
@@ -71,6 +79,7 @@ sample-locked long-term sync use a shared **word clock** (or AES/S/PDIF/ADAT clo
 | Audio callback path: zero allocations, leader writes only its channel (`LtcPort` in `mm-ltc-test`) | A one-hour drift measurement between two clocks (see below) |
 | Service: leader follows play/stop + start offset, loopback reader decodes with user bits, TS/native validators agree (`test/native/ltcService.test.ts`) | Real interface input/output latency compensation |
 | Chase: lock time, jitter, freewheel/stop, jump re-lock, varispeed vs jump, 100 ppm drift measured, reverse, park before start, per-source offset, midnight (`test/timecodeChase.test.ts`) | |
+| MTC send: worker sends in order and never before due, cancel drops pending, full frame passes, bad bytes refused (`test/native/audioServiceV2.test.ts`); pump sets decode at 25 / 29.97 DF, one full frame per locate/stop (`test/mtcLeaderPump.test.ts`) | MTC into a real MIDI interface read by another device |
 
 **One-hour drift:** a loopback on one interface (or the in-service loopback) shares one clock, so its drift is zero by
 construction and says nothing about two machines. The meaningful measurement needs two independently clocked devices

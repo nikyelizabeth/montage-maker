@@ -5,7 +5,7 @@
 Two kinds of timecode are supported:
 
 - **LTC** (linear timecode): an audio signal on one channel of your audio interface. This computer can **read** it on an input channel and **send** it on an output channel.
-- **MTC** (MIDI timecode): MIDI messages on a MIDI input. This computer can **read** MTC. Sending MTC is not available yet.
+- **MTC** (MIDI timecode): MIDI messages on a MIDI cable. This computer can **read** MTC on a MIDI input and **send** it on a MIDI output.
 
 ## Use it
 
@@ -13,13 +13,16 @@ Two kinds of timecode are supported:
 2. To follow: choose **Follow: LTC (audio input)** and the input channel the LTC cable arrives on, or **MTC (MIDI input)** and the MIDI input.
 3. Choose the **Frame rate** the other machine uses and the **Start offset**: the timecode that matches the start of your song (often 01:00:00:00).
 4. To lead: tick **Send LTC (leader)** and choose an **LTC output channel** that carries nothing else. LTC *replaces* what plays on that channel; channels 1 and 2 are your main mix, so the window warns when you pick them. **LTC level** sets how loud the signal is (−24 to −6 dBFS); **User bits** are 8 hex digits sent with every frame.
-5. Press Play on the leader. The follower's status line shows **Locking**, then **Locked** with the incoming timecode.
+5. To send MTC: turn on **Send MTC** and choose the **MTC output**. The output must be turned on in **Settings > Audio & MIDI > MIDI devices**; otherwise the status line says so. MTC uses the same frame rate and start offset; 23.976 is sent as 24 and 29.97 non-drop as 30 (the usual MTC practice), with the real frame timing. A full-frame message goes out on play, stop and every jump, quarter frames while playing.
+6. Press Play on the leader. The follower's status line shows **Locking**, then **Locked** with the incoming timecode.
 
 ![Timecode sync in Settings › Audio & MIDI (Mirage theme)](images/timecode-sync.png)
 
 ![The same section in the Light theme](images/timecode-sync-light.png)
 
-**Toggle timecode leader** in Command Search turns sending LTC on or off with the channel you chose.
+![Send LTC and Send MTC cards; the status line says the chosen MIDI output still has to be turned on in MIDI devices](images/timecode-sync-mtc.png)
+
+**Toggle timecode leader** in Command Search turns sending LTC on or off with the channel you chose. Send MTC has its own switch in the section.
 
 ## Settings
 
@@ -52,6 +55,7 @@ Timecode tells the follower *where* the leader is, not its exact sample clock. T
 | Leader follows play, stop and jumps; start offset; user bits | Third-party LTC generators and readers (video decks, lighting desks, other DAWs) |
 | Follower lock time, jitter, freewheel, re-lock after a jump, drift measurement, timecode before the start offset | A one-hour drift measurement between two independent clocks |
 | In the app: Test loopback locks at the start offset and follows the playhead | Interface input/output latency compensation |
-| MTC quarter frames decoded from a MIDI input | Sending MTC |
+| MTC quarter frames decoded from a MIDI input | MTC sent to a real MIDI interface and read by another device |
+| Sending MTC: quarter frames leave the MIDI output in order at their due time, a jump or stop sends one full frame, the sent sets decode at 25 and 29.97 drop-frame | |
 
 Frame rates: 23.976, 24, 25, 29.97 drop-frame, 29.97 non-drop and 30 fps.

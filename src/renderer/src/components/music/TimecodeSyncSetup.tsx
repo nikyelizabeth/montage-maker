@@ -1,9 +1,10 @@
 /**
  * ST6c cp4: Settings › Audio & MIDI › Timecode sync. ONE Sync section (LTC + MTC follow, LTC leader); MIDI clock follow
  * from ST6a joins the "Follow" card when it ships. Two shared Cards (FIX-ST6c-review): "Follow" (reader + chase) and
- * "Send LTC" (leader, Switch in the card header); status chip + Test loopback in the footer row. Shared controls only
- * (Card, Select, Switch, TextField, TimecodeField, Badge, Notice, Button, InfoTip). The music transport resolves by jumping (the native engine has no varispeed): "Varispeed" is labelled as
- * video player only. The MTC leader output is not offered until its native send path exists.
+ * "Send LTC" (leader, Switch in the card header), "Send MTC" (MIDI output, same layout); status chip + Test loopback in the
+ * footer row. Shared controls only (Card, Select, Switch, TextField, TimecodeField, Badge, Notice, Button, InfoTip). The
+ * music transport resolves by jumping (the native engine has no varispeed): "Varispeed" is labelled as video player only.
+ * MTC is sent only to an output turned on in MIDI devices; the status line says so otherwise.
  */
 import { useCallback, useEffect, useId, useState } from 'react'
 import { Badge, Button, Card, Notice, Select, Switch, TextField, TimecodeField, type Tone } from '../../ui'
@@ -48,7 +49,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
     return () => window.removeEventListener(TIMECODE_SYNC_CHANGED, reload)
   }, [reload])
   useEffect(() => { void loadMidiInputs().then(setMidi) }, [])
-  const active = s.source !== 'off' || s.leader
+  const active = s.source !== 'off' || s.leader || s.mtcLeader
   useEffect(() => {
     if (!active) { setStatus(null); return }
     let alive = true
@@ -80,6 +81,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
       status.dropouts ? plural(status.dropouts, 'dropout') : '',
     ] : []),
     s.leader ? `Leader ${status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}`.trim() : 'ready (sends while playing)'}` : '',
+    s.mtcLeader && s.mtcOutputId ? (status.mtcSend?.error ?? (status.mtcSend?.running ? 'MTC sending' : 'MTC ready (sends while playing)')) : '',
   ].filter(Boolean).join(' · ')
 
   const loopback = async (): Promise<void> => {
@@ -179,6 +181,27 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
       {s.leader && s.leaderChannel <= 1 ? (
         <Notice tone="warn" testId="sync-leader-main-warn">Channel {s.leaderChannel + 1} is part of the main mix: LTC replaces what plays there. Pick a spare output channel.</Notice>
       ) : null}
+      </div>
+      </Card>
+      <Card className="mu-sync-card">
+      <div role="group" aria-labelledby={`${ids}-mtc`} data-testid="sync-mtc-leader">
+      <div className="mu-sync-head">
+        <span className="mu-sync-eyebrow" id={`${ids}-mtc`}>Send MTC</span>
+        <Switch label="Send MTC" hideLabel checked={s.mtcLeader} onChange={(mtcLeader) => update({ ...s, mtcLeader })} testId="sync-mtc-leader-on" />
+      </div>
+      <div className="mu-sync-grid is-3">
+        <div className="mu-sync-field">
+          <Select
+            label="MTC output"
+            value={s.mtcOutputId ?? ''}
+            disabled={!s.mtcLeader}
+            options={[{ value: '', label: midi?.outputs.length ? 'Choose a MIDI output' : 'No MIDI outputs found' }, ...(midi?.outputs ?? []).map(d => ({ value: d.id, label: d.name }))]}
+            onChange={(v) => update({ ...s, mtcOutputId: v || null })}
+            testId="sync-mtc-output"
+          />
+          <InfoTip topic="MTC output">Sends MIDI timecode at the frame rate and start offset above. Turn the output on in MIDI devices first. 23.976 is sent as 24 and 29.97 non-drop as 30, as usual for MTC.</InfoTip>
+        </div>
+      </div>
       </div>
       </Card>
       {error ? <Notice tone="warn" testId="sync-error">{error}</Notice> : null}

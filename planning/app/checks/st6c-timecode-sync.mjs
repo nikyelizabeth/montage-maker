@@ -1,3 +1,4 @@
+// check: oneoff owner=st6c-timecode-sync retire-after=never
 // ST6c cp2/cp4: Timecode sync in the real app (isolated data, Music Studio, the system device).
 // 1. Ctrl K "Timecode sync settings" opens Settings at the Timecode sync section.
 // 2. Loopback follow: source LTC + leader at 25 fps, start offset 01:00:00:00, leader on channel index 63 (beyond the
@@ -91,6 +92,32 @@ try {
     const idle = await app.ev(`return await window.api.audio.timecodeSync.status()`)
     check('Off: not running, loopback ended', idle?.running === false && idle.loopback === false, idle)
   }
+
+  // ST6c2: Send MTC to the virtual test output (test hooks) while playing; the worker's sent counter is the evidence.
+  const mtcSendTest = async () => {
+    const sel = await app.ev(`return await window.api.audio.midi.selectOutputs(['mm-test-midi-output'])`)
+    check('virtual MIDI output turned on', sel?.ok === true, sel)
+    const set = await app.ev(`return await window.api.audio.timecodeSync.set(${JSON.stringify({ ...base, mtcLeader: true, mtcOutputId: 'mm-test-midi-output' })})`)
+    check('settings saved (Send MTC on the virtual output, 25 fps)', set?.ok === true, set)
+    // The sent counter comes back with the next request, so while stopped it can lag one request behind.
+    const ready = await poll(app, `const s = await window.api.audio.timecodeSync.status(); return s?.mtcSend?.outputId === 'mm-test-midi-output' ? s.mtcSend : null`, 10000)
+    check('Send MTC ready on the virtual output (no error)', ready && ready.error === null && !ready.running, ready)
+    const playReply = await poll(app, `const r = await window.api.audio.playback.transport({ action: 'play' }); return r?.result?.playing ? r.result : null`, 20000)
+    check('music transport plays', playReply?.playing === true, playReply)
+    await wait(1000)
+    const a = await app.ev(`return (await window.api.audio.timecodeSync.status()).mtcSend`)
+    await wait(2000)
+    const b = await app.ev(`return (await window.api.audio.timecodeSync.status()).mtcSend`)
+    const rate = (b.sent - a.sent) / 2
+    check('while playing the output receives quarter frames at 4 x 25 per second (no refusals, no error)', a?.running && rate >= 90 && rate <= 110 && b.refused === 0 && b.error === null, { a, b, perSecond: rate })
+    await app.ev(`await window.api.audio.playback.transport({ action: 'stop' }); return true`)
+    await wait(500)
+    const c = await app.ev(`return (await window.api.audio.timecodeSync.status()).mtcSend`)
+    await wait(1000)
+    const d = await app.ev(`return (await window.api.audio.timecodeSync.status()).mtcSend`)
+    check('stopped: nothing more is sent', c && d && d.sent === c.sent && !d.running, { c, d })
+    await app.ev(`return await window.api.audio.timecodeSync.set(${JSON.stringify(base)})`)
+  }
   const onlyFirst = () => {}
 
   // Ctrl K "Timecode sync settings" -> Settings at the section.
@@ -108,10 +135,14 @@ try {
   // Settings > Audio opens the device; the engine only runs callbacks (and the LTC port) with an open device.
   await wait(3000)
   if (!onlyShots) await loopbackTest()
+  if (!onlyShots) await mtcSendTest()
   check('Ctrl K "Timecode sync settings" opens the Timecode sync section', opened?.open === true && /Timecode sync settings/.test(opened.first ?? ''), opened)
 
-  // Shots: source LTC + leader on channel 2 (index 1 -> the main-mix warning shows), every field visible.
-  await app.ev(`await window.api.audio.timecodeSync.set(${JSON.stringify({ ...base, source: 'ltc', leader: true, leaderChannel: 1 })}); window.dispatchEvent(new CustomEvent('mm:timecode-sync-changed')); return true`)
+  // Shots: source LTC + leader on channel 2 (index 1 -> the main-mix warning shows), Send MTC on the first real MIDI
+  // output (if the PC has one), every field visible.
+  const firstOut = await app.ev(`const r = await window.api.audio.midi.setup(); return r?.devices?.outputs?.[0]?.id ?? null`)
+  const shotCfg = { ...base, source: 'ltc', leader: true, leaderChannel: 1, mtcLeader: true, mtcOutputId: firstOut }
+  await app.ev(`await window.api.audio.timecodeSync.set(${JSON.stringify(shotCfg)}); window.dispatchEvent(new CustomEvent('mm:timecode-sync-changed')); return true`)
   await wait(800)
   const fields = await app.ev(`const q = (t) => !!document.querySelector('[data-testid="' + t + '"]');
     return { source: q('sync-source'), input: q('sync-ltc-input'), offset: q('sync-start-offset'), resolve: q('sync-resolve'), leader: q('sync-leader-channel'), warn: q('sync-leader-main-warn'), loop: q('sync-loopback'),
@@ -126,11 +157,15 @@ try {
     const tips = [...sec.querySelectorAll('.mu-sync-field')].map((f) => { const i = f.querySelector('.info-tip'); const c = f.querySelector('.ui-input'); return Math.round(R(i).left - R(c).right) });
     const free = R(q('[data-testid="sync-freewheel"]')).width; const rate = R(q('[data-testid="sync-rate"]')).width;
     const foot = q('.mu-sync-foot'); const btn = R(q('[data-testid="sync-loopback"]')); const st = R(q('[data-testid="sync-status"]'));
+    const mtc = q('[data-testid="sync-mtc-leader"]'); const msw = q('[data-testid="sync-mtc-leader-on"]'); const mout = q('[data-testid="sync-mtc-output"]');
     return { cards: cards.length, followInCard: !!follow?.closest('.ui-card'), leaderInCard: !!leader?.closest('.ui-card') && follow?.closest('.ui-card') !== leader?.closest('.ui-card'),
       switchInHead: !!sw?.closest('.mu-sync-head') && sw.getAttribute('role') === 'switch', tips, free: Math.round(free), rate: Math.round(rate),
+      mtcCard: !!mtc?.closest('.ui-card') && mtc.closest('.ui-card') !== leader?.closest('.ui-card'), mtcSwitch: !!msw?.closest('.mu-sync-head') && msw.getAttribute('role') === 'switch' && msw.getAttribute('aria-checked') === 'true',
+      mtcOutput: !!mout && !mout.disabled, mtcOutputWidth: Math.round(R(mout.closest('.mu-sync-field')).width), leaderChannelWidth: Math.round(R(q('[data-testid="sync-leader-channel"]')).width),
       footer: !!foot && Math.abs((btn.top + btn.bottom) / 2 - (st.top + st.bottom) / 2) < 12 && btn.left > st.left }`)
-  check('layout: two cards, switch in leader header, (i) next to field, number fields fill column, footer row', layout && layout.cards === 2 && layout.followInCard && layout.leaderInCard && layout.switchInHead
-    && layout.tips.length === 2 && layout.tips.every((d) => d >= 0 && d <= 16) && Math.abs(layout.free - layout.rate) <= 2 && layout.footer, layout)
+  check('layout: three cards (Follow / Send LTC / Send MTC), switches in headers, (i) next to field, number fields fill column, footer row', layout && layout.cards === 3 && layout.followInCard && layout.leaderInCard && layout.switchInHead
+    && layout.mtcCard && layout.mtcSwitch && layout.mtcOutput && Math.abs(layout.mtcOutputWidth - layout.leaderChannelWidth) <= 2
+    && layout.tips.length === 3 && layout.tips.every((d) => d >= 0 && d <= 16) && Math.abs(layout.free - layout.rate) <= 2 && layout.footer, layout)
   // Keyboard focus on a field inside the section (mirage + hc).
   for (const t of THEMES.filter((x) => x.id === 'mirage' || x.id === 'hc')) {
     await look(app, t)
@@ -149,6 +184,12 @@ try {
     const v = await app.ev(`const e = document.querySelector('[data-testid="sync-source"]'); const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
       return { inView: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1, vis: cs.visibility, color: cs.color, bg: cs.backgroundColor, skin: document.documentElement.dataset.skin }`)
     check(`${t.id}: section visible`, v?.inView && v.vis === 'visible' && v.skin === t.skin && v.color !== v.bg, v)
+    // ST6c2: the Send LTC + Send MTC cards and the footer in view.
+    await app.ev(`document.querySelector('.mu-sync-foot')?.scrollIntoView({ block: 'end' }); await new Promise((r) => setTimeout(r, 700)); return true`)
+    await app.shot(path.join(shotsDir, `st6c2-mtc-${t.id}-${size}.png`))
+    const m = await app.ev(`const e = document.querySelector('[data-testid="sync-mtc-output"]'); const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+      return { inView: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1, vis: cs.visibility, color: cs.color, bg: cs.backgroundColor }`)
+    check(`${t.id}: Send MTC card visible`, m?.inView && m.vis === 'visible' && m.color !== m.bg, m)
   }
   // Follow = Off (chase options hidden, Send LTC card still there) and Follow = MTC (MIDI input select), mirage.
   await look(app, THEMES[0])
