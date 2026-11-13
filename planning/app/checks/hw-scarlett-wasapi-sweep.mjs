@@ -123,6 +123,20 @@ try {
           cell.roundTrip = { found, latencySamples: found ? best : null, latencyMs: found ? +(best / rate * 1000).toFixed(2) : null, confidence: +bestScore.toFixed(3), secondBest: +second.toFixed(3), recordedPeak: +peak.toFixed(4), frames: total, tookMs: Date.now() - t0 }
         }
         await c.req({ type: 'closeDevice' })
+      } else if (open.ok && mode === 'period') {
+        // HW-SCARLETT-2e cp1: real callback cadence from the engine block counter (frames per callback = rate * dt / blocks)
+        cell.openResult = open.result
+        cell.listedBufferSizes = (o.bufferSizes || o.buffers || [])
+        const s0 = await c.req({ type: 'getEngineState' }, 5000)
+        const t0 = Date.now()
+        await sleep(secs * 1000)
+        const s1 = await c.req({ type: 'getEngineState' }, 5000)
+        const dt = (Date.now() - t0) / 1000
+        if (s0.ok && s1.ok) {
+          const blocks = Number(s1.result.blocks) - Number(s0.result.blocks)
+          cell.cadence = { seconds: +dt.toFixed(2), blocks, callbacksPerSec: +(blocks / dt).toFixed(2), framesPerCallback: blocks > 0 ? +((rate * dt) / blocks).toFixed(1) : null, intervalMs: blocks > 0 ? +((dt * 1000) / blocks).toFixed(2) : null, xruns: s1.result.xruns, callbackOverruns: s1.result.callbackOverruns }
+        } else cell.error = s0.ok ? s1.error : s0.error
+        await c.req({ type: 'closeDevice' })
       } else if (open.ok) {
         cell.openResult = open.result
         await c.req({ type: 'testTone', on: true })

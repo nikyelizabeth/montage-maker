@@ -58,10 +58,29 @@ export function parseBackends(v: unknown): BackendInfo[] {
   return out
 }
 
+/**
+ * Smallest WASAPI-exclusive buffer (frames at 44.1 kHz) a device delivers without underruns, measured on hardware.
+ * JUCE lists sizes from the driver's advertised 3 ms minimum, but the Focusrite Solo 3rd gen driver really runs
+ * ~15 ms callbacks below 1152 frames (xruns on almost every callback at 132..512, 88 in 8 s at 1024; 1152+ is clean).
+ * Evidence: planning/hw-results/HW-SCARLETT-2-period-wasapi-exclusive-*.json. Matched by device name (lower case).
+ */
+const EXCLUSIVE_MIN_BUFFER: ReadonlyArray<{ match: string; frames: number }> = [{ match: 'focusrite usb audio', frames: 1152 }]
+
+/** Drops exclusive-mode buffer sizes below the device's measured minimum; never empties the list. */
+export function clampExclusiveBuffers(backend: string, deviceName: string, sizes: number[]): number[] {
+  if (backend !== 'wasapi-exclusive') return sizes
+  const rule = EXCLUSIVE_MIN_BUFFER.find((r) => deviceName.toLowerCase().includes(r.match))
+  if (!rule) return sizes
+  const kept = sizes.filter((n) => n >= rule.frames)
+  return kept.length ? kept : sizes
+}
+
 export function parseDeviceList(v: unknown): DeviceList | null {
   if (!isPlain(v) || !isBackendId(v['backend'])) return null
+  const backend = v['backend']
   const each = (x: unknown): DeviceInfo[] => (Array.isArray(x) ? x.map(parseDevice).filter((d): d is DeviceInfo => d !== null).slice(0, 64) : [])
-  return { backend: v['backend'], outputs: each(v['outputs']), inputs: each(v['inputs']) }
+  const outputs = each(v['outputs']).map((d) => ({ ...d, bufferSizes: clampExclusiveBuffers(backend, d.name, d.bufferSizes) }))
+  return { backend, outputs, inputs: each(v['inputs']) }
 }
 
 /** Shown when the recording holds no clear copy of the impulse (no cable, monitoring feedback, too quiet). */
