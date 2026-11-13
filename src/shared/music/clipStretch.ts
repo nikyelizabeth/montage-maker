@@ -126,6 +126,57 @@ export function settingsOf(clip: MusicClip): StretchSettings {
   return { ratio: st.ratio, semitones: st.semitones, quality: st.quality, ...(st.warp ? { warp: st.warp.map((m) => ({ ...m })) } : {}) }
 }
 
+// ---- warp markers (DAW-E9b) ---------------------------------------------------------------------------------------------
+
+export type WarpEdit = { ok: true; warp: WarpMarker[] } | { ok: false; reason: string }
+
+const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1) + '.'
+
+function checked(s: StretchSettings, baseLength: number, warp: WarpMarker[]): WarpEdit {
+  const bad = settingsProblem({ ...s, warp }, baseLength)
+  return bad ? { ok: false, reason: sentence(bad) } : { ok: true, warp }
+}
+
+/**
+ * Whether markers can be placed on this clip: it must be stretched and play its WHOLE stretched render (markers are stored
+ * against `stretch.base`; a trimmed or split part would re-base on the next Apply and the markers would no longer match).
+ */
+export function warpEditableProblem(clip: MusicClip): string | null {
+  const st = clip.stretch as ClipStretch | undefined
+  if (!st || clipStretchProblem(st)) return 'Apply a stretch first, then add warp markers.'
+  if (clip.sourceStart !== 0 || clip.length !== stretchedLength(st.base.length, st.ratio)) return 'Warp markers need the whole stretched clip (this part was trimmed or split).'
+  return null
+}
+
+/**
+ * A new marker at `dst` samples into the stretched clip. It is placed where that moment of the base audio plays now (so nothing
+ * moves until its target is changed); the list stays sorted.
+ */
+export function addWarpMarker(s: StretchSettings, baseLength: number, dst: number): WarpEdit {
+  const warp = s.warp ?? []
+  if (warp.length >= MAX_WARP_MARKERS) return { ok: false, reason: `Up to ${MAX_WARP_MARKERS} warp markers.` }
+  const end = stretchedLength(baseLength, s.ratio)
+  const d = Math.round(dst)
+  if (!(d > 0 && d < end)) return { ok: false, reason: 'Move the playhead inside the stretched clip to add a marker.' }
+  const src = Math.round(inverseMap(stretchMap(baseLength, s), d))
+  if (warp.some((m) => m.src === src || m.dst === d)) return { ok: false, reason: 'There is already a marker here.' }
+  const next = [...warp.map((m) => ({ ...m })), { src, dst: d }].sort((a, b) => a.src - b.src)
+  return checked(s, baseLength, next)
+}
+
+/** Marker `index` moved so its base moment plays at `dst` samples into the stretched clip. */
+export function setWarpTarget(s: StretchSettings, baseLength: number, index: number, dst: number): WarpEdit {
+  const warp = s.warp ?? []
+  if (!Number.isInteger(index) || index < 0 || index >= warp.length) return { ok: false, reason: 'No such warp marker.' }
+  if (!Number.isFinite(dst)) return { ok: false, reason: 'Enter a time in seconds.' }
+  return checked(s, baseLength, warp.map((m, i) => (i === index ? { src: m.src, dst: Math.round(dst) } : { ...m })))
+}
+
+/** The list without marker `index`. */
+export function removeWarpMarker(s: StretchSettings, index: number): WarpMarker[] {
+  return (s.warp ?? []).filter((_, i) => i !== index).map((m) => ({ ...m }))
+}
+
 export interface StretchPlan {
   op: 'stretch'
   clipId: string

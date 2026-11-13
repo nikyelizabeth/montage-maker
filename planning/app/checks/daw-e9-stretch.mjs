@@ -3,6 +3,8 @@
 // Screenshot: planning/app/shots/daw-e9-stretch.png (Clip inspector with the Stretch & pitch controls and the summary).
 // FIX-DAW-E9-review: asserts the ratio input, Apply and summary are inside the lower panel together (1366x768), the heading and
 // "Remove stretch" label, then shoots all 7 themes (daw-e9-stretch-<theme>-1366x768.png), a focus shot and a 1440x900 shot.
+// DAW-E9b: then adds a warp marker at the playhead (1 s), moves it to 1.5 s, stretches to 2.5x and applies (summary 240000
+// samples, Length 5 s); the theme shots include the marker row. Two undos go back to the 2 s original.
 // Run via planning/hw.ps1 check planning/app/checks/daw-e9-stretch.mjs after `npm run build`.
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
 import { writeFileSync, mkdirSync, readdirSync } from 'node:fs'
@@ -92,17 +94,41 @@ try {
   out.qualityOptions = await app.ev(`return [...(document.querySelector('[data-testid="insp-clip-stretch-quality"]')?.options ?? [])].map((o) => o.textContent)`)
   out.ratioValue = await setNumber('[data-testid="insp-clip-stretch-ratio"]', 2)
   out.applyEnabled = await app.ev(`return document.querySelector('[data-testid="insp-clip-stretch-apply"]')?.disabled === false`)
-  await click('[data-testid="insp-clip-stretch-apply"]', 300)
-  out.summary = await app.ev(`
+  // Waits for a NEW summary or problem text after Apply (the previous summary text is passed in so a stale one is not read).
+  const applyAndRead = async (prev) => {
+    await click('[data-testid="insp-clip-stretch-apply"]', 300)
+    return app.ev(`
     const deadline = Date.now() + 30000
     while (Date.now() < deadline) {
       const s = document.querySelector('[data-testid="insp-clip-stretch-summary"]')?.textContent
       const p = document.querySelector('[data-testid="insp-clip-stretch-problem"]')?.textContent
-      if (s || p) return s ?? ('PROBLEM: ' + p)
+      if (p) return 'PROBLEM: ' + p
+      if (s && s !== ${JSON.stringify(prev ?? '')}) return s
       await new Promise((r) => setTimeout(r, 300))
     }
     return null`)
+  }
+  out.summary = await applyAndRead(null)
+  // UIREVIEW-DAW-E9-fix: the first Apply can run before the audio engine is up ("engine not ready"); retry once after a pause.
+  if (/^PROBLEM: .*not ready/i.test(out.summary ?? '')) { out.firstApplyProblem = out.summary; await wait(4000); out.summary = await applyAndRead(null) }
   out.lengthAfter = await clipText()
+  // DAW-E9b cp3: warp marker. Playhead 2 beats forward (1 s at 120 bpm, inside the 4 s clip), Add marker, move it to 1.5 s and
+  // stretch to 2.5x; Apply re-renders and the summary shows the new length (2 s -> 5 s = 240000 samples).
+  await app.ev(`document.activeElement?.blur(); return true`)
+  for (let i = 0; i < 2; i++) await app.ev(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 500)); return true`)
+  out.warp = { playhead: await app.ev(`return document.querySelector('[data-testid="transport-time"]')?.textContent ?? null`) }
+  out.warp.addEnabled = await app.ev(`return document.querySelector('[data-testid="insp-clip-warp-add"]')?.disabled === false`)
+  await click('[data-testid="insp-clip-warp-add"]', 500)
+  out.warp.note = await app.ev(`return document.querySelector('[data-testid="insp-clip-warp-note"]')?.textContent ?? null`)
+  out.warp.rowBefore = await app.ev(`return (document.querySelector('[data-testid="insp-clip-warp-row-0"]')?.innerText ?? '').replace(/\\s+/g, ' ').trim() || null`)
+  out.warp.target = await setNumber('[data-testid="insp-clip-warp-target-0"]', 1.5)
+  out.warp.ratio = await setNumber('[data-testid="insp-clip-stretch-ratio"]', 2.5)
+  out.warp.problem = await app.ev(`return document.querySelector('[data-testid="insp-clip-warp-problem"]')?.textContent ?? null`)
+  out.warp.applyEnabled = await app.ev(`return document.querySelector('[data-testid="insp-clip-stretch-apply"]')?.disabled === false`)
+  out.warp.summary = await applyAndRead(out.summary)
+  out.warp.lengthAfter = await clipText()
+  out.warp.rowAfter = await app.ev(`return { label: (document.querySelector('[data-testid="insp-clip-warp-row-0"]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(), target: document.querySelector('[data-testid="insp-clip-warp-target-0"]')?.value ?? null }`)
+  out.warp.ok = !!(out.warp.addEnabled && /240000 samples/.test(out.warp.summary ?? '') && out.warp.lengthAfter === 'Length 5 s' && Number(out.warp.rowAfter?.target) === 1.5)
   out.jobs = await jobs()
   out.derivedFiles = (() => { try { return readdirSync(path.join(app.userData ?? '', 'derived-audio')) } catch { return 'unknown userData' } })()
   // FIX-DAW-E9-review M1: scroll the "Stretch & pitch" heading to the top of the lower panel; the ratio input, Apply and the summary
@@ -144,12 +170,16 @@ try {
   await app.ev(`document.activeElement?.blur(); return true`)
   out.big = await shotAtSize(path.join(shotsDir, 'daw-e9-stretch-mirage-1440x900.png'), 1440, 900)
   out.bigOk = out.big?.viewport?.[0] === 1440 && out.big?.viewport?.[1] === 900
+  // Two applies (2x, then 2.5x with the marker) = two undo steps back to the 2 s original.
   await selectClip()
   await key('z', 'ctrlKey: true, code: "KeyZ"', 900)
   await selectClip()
+  out.lengthAfterUndo1 = await clipText()
+  await key('z', 'ctrlKey: true, code: "KeyZ"', 900)
+  await selectClip()
   out.lengthAfterUndo = await clipText()
-  out.undoRestored = out.lengthAfterUndo === out.lengthBefore
-  out.pass = out.lengthBefore === 'Length 2 s' && out.lengthAfter === 'Length 4 s' && /192000 samples/.test(out.summary ?? '') && out.undoRestored && out.inView && out.labelsOk && out.focusOk && out.bigOk && out.themes.length === 7 && out.themes.every((t) => t.applyDisabled)
+  out.undoRestored = out.lengthAfterUndo1 === 'Length 4 s' && out.lengthAfterUndo === out.lengthBefore
+  out.pass = out.lengthBefore === 'Length 2 s' && out.lengthAfter === 'Length 4 s' && /192000 samples/.test(out.summary ?? '') && out.warp.ok && out.undoRestored && out.inView && out.labelsOk && out.focusOk && out.bigOk && out.themes.length === 7 && out.themes.every((t) => t.applyDisabled)
 } catch (e) {
   out.error = String(e)
   out.testids = await app.ev(`return [...new Set([...document.querySelectorAll('[data-testid]')].map((e) => e.dataset.testid))].slice(0, 80)`).catch((x) => String(x))

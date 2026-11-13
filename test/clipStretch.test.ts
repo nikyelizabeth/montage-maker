@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { applyMusicCommand, emptyMusicSection, readMusic, type MusicSection } from '../src/shared/music/model'
-import { baseOf, MAX_STRETCH_INPUT_SECONDS, planStretch, stretchCommand, type StretchSettings } from '../src/shared/music/clipStretch'
+import { addWarpMarker, baseOf, MAX_STRETCH_INPUT_SECONDS, planStretch, removeWarpMarker, setWarpTarget, settingsOf, stretchCommand, warpEditableProblem, type StretchSettings } from '../src/shared/music/clipStretch'
 import { AudioRenderJobs } from '../src/main/audioRender'
 import { deriveAudio, encryptedDest, plainDest } from '../src/main/derivedAudio'
 import { channelsToFloatWav, floatWavChannels, stretchTransform } from '../src/main/stretchAudio'
@@ -218,4 +218,56 @@ test('protected profile: the stretched audio reaches the disk only encrypted (no
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('warp markers (DAW-E9b): add at a clip position, set target, remove; command shapes and validation', () => {
+  const s = section()
+  // Not stretched yet: markers are refused with a reason.
+  assert.match(warpEditableProblem(s.tracks[0]!.clips![0]!)!, /Apply a stretch first/)
+  const p = planStretch(s, 'c1', two)
+  assert.ok(p.ok)
+  const r = applyMusicCommand(s, stretchCommand(p.plan, newSource('n', 2000)) as never)
+  assert.ok(r.ok)
+  const c = r.section.tracks[0]!.clips![0]!
+  assert.equal(warpEditableProblem(c), null)
+  const now = settingsOf(c)
+  // Add at 600 samples into the 2x clip: lands where base sample 300 plays now (nothing moves yet).
+  const add = addWarpMarker(now, 1000, 600)
+  assert.ok(add.ok)
+  assert.deepEqual(add.warp, [{ src: 300, dst: 600 }])
+  assert.equal(addWarpMarker({ ...now, warp: add.warp }, 1000, 600).ok, false, 'no second marker on the same spot')
+  assert.equal(addWarpMarker(now, 1000, 0).ok, false, 'not on the clip edge')
+  assert.equal(addWarpMarker(now, 1000, 2000).ok, false, 'not past the end')
+  // Move its target to 1000: segments 300->1000 (3.33x) and 700->1000 (1.43x), both inside 0.25x..4x.
+  const moved = setWarpTarget({ ...now, warp: add.warp }, 1000, 0, 1000)
+  assert.ok(moved.ok)
+  assert.deepEqual(moved.warp, [{ src: 300, dst: 1000 }])
+  // Validated by settingsProblem: a target that would need more than 4x is refused with the reason.
+  const tooFar = setWarpTarget({ ...now, warp: add.warp }, 1000, 0, 1900)
+  assert.equal(tooFar.ok, false)
+  assert.match((tooFar as { reason: string }).reason, /outside 0.25x to 4x/)
+  assert.equal(setWarpTarget({ ...now, warp: add.warp }, 1000, 0, 2000).ok, false, 'not on or past the end')
+  // Apply: one setClipStretch command carrying the marker; a new key (a new render).
+  const withWarp = planStretch(r.section, 'c1', { ...now, warp: moved.warp })
+  assert.ok(withWarp.ok)
+  assert.notEqual(withWarp.plan.stretch.key, p.plan.stretch.key)
+  assert.deepEqual(withWarp.plan.stretch.base, p.plan.stretch.base, 're-stretched from the same base, never a stretch of a stretch')
+  const cmd = stretchCommand(withWarp.plan, newSource('w', 2000))
+  assert.ok('op' in cmd && cmd.op === 'setClipStretch')
+  assert.deepEqual((cmd.stretch as { warp?: unknown }).warp, [{ src: 300, dst: 1000 }])
+  assert.equal(cmd.length, 2000, 'length still set by the ratio')
+  const r2 = applyMusicCommand(r.section, cmd)
+  assert.ok(r2.ok, JSON.stringify(r2))
+  const c2 = r2.section.tracks[0]!.clips![0]!
+  assert.deepEqual(settingsOf(c2).warp, [{ src: 300, dst: 1000 }])
+  // Remove: the list is empty, the plan has no warp field and the key is the plain 2x key again (cached render reused).
+  const removed = removeWarpMarker(settingsOf(c2), 0)
+  assert.deepEqual(removed, [])
+  const back = planStretch(r2.section, 'c1', { ...settingsOf(c2), warp: removed })
+  assert.ok(back.ok)
+  assert.equal(back.plan.stretch.warp, undefined)
+  assert.equal(back.plan.stretch.key, p.plan.stretch.key)
+  assert.equal(back.plan.cached?.id, 'n')
+  // A trimmed part of a stretched clip cannot take markers (they are stored against the whole base range).
+  assert.match(warpEditableProblem({ ...c2, length: 1500 })!, /whole stretched clip/)
 })
