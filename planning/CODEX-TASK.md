@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: 30703eea SEC-ephemeral-encrypted-scratch cp1 (cp2a commit follows)
-Done: cp1; cp2a thumbs/frameStrip/waveform/photo proxies via runFfmpegBuffer (stdout) — no plaintext file
-Next action: cp3 Cache-Control no-store on mmlib responses; cp4 SECURITY.md; then queue follow-up for cp2b (video/audio proxies, outputStaging in extract.ts/outputs.ts, privateJobDir in jobs.ts/estimate.ts: need seekable FFmpeg output -> design needed).
+Last commit: see git log (final commit after 9791a6f1)
+Done: cp1; cp2a thumbs/frameStrip/waveform/photo proxies via runFfmpegBuffer; cp3 (no-store already present, test added); cp4 SECURITY.md. Task closed partial.
+Next action: none here; remainder is queue/3600s3ca-SEC-scratch-intermediates.md.
 Remaining plaintext (cp2b): video/audio/alpha-motion proxies (stagingTemp), conversion outputs (outputStaging), export intermediates (privateJobDir).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: sonnet
 Id: SEC-ephemeral-encrypted-scratch
 Release: 1.6.11
