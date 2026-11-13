@@ -1,0 +1,13 @@
+{
+  "note": "Insert chains as a LATER build may save them (BUILTIN-FX-FORMAT.md): a new type with an unknown field, a known type with appended parameters (reverb pre-delay, decay), mixed with today's types. Must load, save unchanged and play bypassed.",
+  "tracks": [
+    [
+      { "id": "n-eq", "type": "eq", "bypass": false, "mix": 1, "params": [100, 0, 0.7, 400, 0, 1, 2500, 0, 1, 8000, 0, 0.7] },
+      { "id": "n-sat", "type": "saturation", "bypass": false, "mix": 0.6, "params": [6, 0.4, 2, 0, 1], "future": { "oversample": 4 } },
+      { "id": "n-reverb", "type": "reverb", "bypass": false, "mix": 0.3, "params": [0.5, 0.5, 1, 20, 2.4] }
+    ]
+  ],
+  "master": [
+    { "id": "n-peq", "type": "parametricEq", "bypass": true, "mix": 1, "params": [30, 0, 0.7, 120, -1.5, 1, 800, 0, 1, 3000, 1, 1, 6000, 0, 1, 12000, 1.5, 0.7, 20, 20000, 12, 12] }
+  ]
+}

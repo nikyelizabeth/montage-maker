@@ -100,20 +100,48 @@ export function newInsert(id: string, type: InsertType): MusicInsert {
   return { id, type, bypass: false, mix: DEFAULT_MIX[type], params: defaultParams(type) }
 }
 
-/** Why a stored insert is not acceptable (null: fine). Values out of their range are refused, never clamped silently. */
+// ---- forward-compatible reader (ARCH-builtin-fx-format-v2-g4, planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md) ----------
+// A newer build may save insert types this build does not know, or append parameters to a known type. Such an insert no longer
+// makes the whole project invalid: it is kept verbatim (round-trips unchanged), shown as unavailable, sent to the engine as an
+// empty (bypassed) position, and the mix render refuses (shared/music/availability.ts) so no file is made without it.
+
+/** Most parameters accepted on an insert from a newer build (planned native kParams 32, with headroom). */
+export const MAX_FOREIGN_INSERT_PARAMS = 64
+/** How the UI names an insert this build cannot run. */
+export const UNAVAILABLE_INSERT_LABEL = 'Unavailable effect (made with a newer version)'
+const isForeignType = (v: unknown): boolean => typeof v === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(v)
+
+export const isKnownInsertType = (v: unknown): v is InsertType => (INSERT_TYPES as readonly unknown[]).includes(v)
+
+/** True when this build cannot run the insert: an unknown type, or more parameters than its table (both: made by a newer version). */
+export function insertUnavailable(ins: { type: unknown; params: unknown }): boolean {
+  if (!isKnownInsertType(ins.type)) return true
+  return Array.isArray(ins.params) && ins.params.length > INSERT_PARAMS[ins.type].length
+}
+
+/**
+ * Why a stored insert is not acceptable (null: fine). Values out of their range are refused, never clamped silently. An insert
+ * from a newer build (unknown type, or extra parameters appended to a known type) is accepted when its fields are well formed:
+ * the known parameters still have to be in range; the unknown ones only have to be finite numbers.
+ */
 export function insertProblem(x: unknown): string | null {
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return 'insert is not an object'
   const o = x as Record<string, unknown>
   if (!isId(o['id'])) return 'bad insert id'
-  if (!(INSERT_TYPES as readonly unknown[]).includes(o['type'])) return 'unknown insert type'
-  const spec = INSERT_PARAMS[o['type'] as InsertType]
+  const known = isKnownInsertType(o['type'])
+  if (!known && !isForeignType(o['type'])) return 'unknown insert type'
+  const spec = known ? INSERT_PARAMS[o['type'] as InsertType] : []
   if (typeof o['bypass'] !== 'boolean') return 'bad bypass flag'
   if (typeof o['mix'] !== 'number' || !(o['mix'] >= 0 && o['mix'] <= 1)) return 'dry/wet out of range'
   const p = o['params']
-  if (!Array.isArray(p) || p.length !== spec.length) return 'wrong number of parameters'
+  if (!Array.isArray(p) || p.length < spec.length || (p.length > spec.length && p.length > MAX_FOREIGN_INSERT_PARAMS)) return 'wrong number of parameters'
   for (let i = 0; i < spec.length; i++) {
     const v = p[i]
     if (typeof v !== 'number' || !Number.isFinite(v) || v < spec[i].min || v > spec[i].max) return `parameter ${spec[i].key} out of range`
+  }
+  for (let i = spec.length; i < p.length; i++) {
+    const v = p[i]
+    if (typeof v !== 'number' || !Number.isFinite(v)) return 'parameter out of range'
   }
   return null
 }
@@ -132,9 +160,10 @@ export function chainProblem(list: unknown): string | null {
   return null
 }
 
-/** The native request for one chain position (an empty position sends type 0). */
+/** The native request for one chain position (an empty position sends type 0; an unavailable insert is sent as an empty, bypassed position). */
 export function insertRequest(target: string, pos: number, ins: MusicInsert | null): { type: 'setInsert'; track: string; pos: number; kind: number; bypass: boolean; mix: number; params: number[] } {
   if (ins === null) return { type: 'setInsert', track: target, pos, kind: 0, bypass: false, mix: 1, params: [] }
+  if (insertUnavailable(ins)) return { type: 'setInsert', track: target, pos, kind: 0, bypass: true, mix: 1, params: [] }
   return { type: 'setInsert', track: target, pos, kind: INSERT_TYPE_ID[ins.type], bypass: ins.bypass, mix: ins.mix, params: ins.params.slice() }
 }
 
@@ -171,6 +200,7 @@ export function changeInsert(chain: readonly MusicInsert[], id: string, change: 
   const i = chain.findIndex((x) => x.id === id)
   if (i < 0) return fail('no such insert')
   const cur = chain[i]
+  if (insertUnavailable(cur)) return fail('this effect was made with a newer version and cannot be changed here')
   const params = cur.params.slice()
   for (const [k, v] of Object.entries(change.params ?? {})) {
     const idx = Number(k)

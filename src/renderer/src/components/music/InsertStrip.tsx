@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, MAX_INSERTS, addInsert, applyPreset, changeInsert, moveInsert, newInsert, removeInsert,
+  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, insertUnavailable, moveInsert, newInsert, removeInsert,
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
 import { musicCommand } from '../../store/musicEdits'
@@ -53,24 +53,28 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
   return (
     <div className="ins-strip" data-testid="insert-strip" role="group" aria-label={`Inserts of ${name}`}>
       <ol className="ins-list">
-        {chain.map((ins, i) => (
-          <li key={ins.id} className={`ins-item${ins.bypass ? ' bypassed' : ''}`} data-testid="insert-item" data-insert-type={ins.type}>
-            <Button className="mu-toggle t-solo" selected={!ins.bypass} tone="ok" aria-label={`${ins.bypass ? 'Enable' : 'Bypass'} ${NAMES[ins.type]} on ${name}`} title={ins.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="insert-bypass" onClick={() => send(changeInsert(chain, ins.id, { bypass: !ins.bypass }), ins.bypass ? 'Enable insert' : 'Bypass insert')}>
+        {chain.map((ins, i) => {
+          // An insert made by a newer version is kept as saved and plays bypassed: it can be moved or removed, not changed.
+          const off = insertUnavailable(ins)
+          const label = off ? UNAVAILABLE_INSERT_LABEL : NAMES[ins.type]
+          return (
+          <li key={ins.id} className={`ins-item${ins.bypass || off ? ' bypassed' : ''}`} data-testid="insert-item" data-insert-type={ins.type} data-unavailable={off || undefined}>
+            <Button className="mu-toggle t-solo" selected={!ins.bypass && !off} disabled={off} tone="ok" aria-label={`${ins.bypass ? 'Enable' : 'Bypass'} ${label} on ${name}`} title={off ? label : ins.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="insert-bypass" onClick={() => send(changeInsert(chain, ins.id, { bypass: !ins.bypass }), ins.bypass ? 'Enable insert' : 'Bypass insert')}>
               ●
             </Button>
-            <button type="button" className="ins-name" aria-expanded={open === ins.id} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
-              {NAMES[ins.type]}
+            <button type="button" className="ins-name" aria-expanded={off ? undefined : open === ins.id} disabled={off} title={off ? label : undefined} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
+              {label}
             </button>
-            <button type="button" className="mu-toggle" aria-label={`Move ${NAMES[ins.type]} up`} disabled={i === 0} onClick={() => send(moveInsert(chain, ins.id, i - 1), 'Move insert')}>
+            <button type="button" className="mu-toggle" aria-label={`Move ${label} up`} disabled={i === 0} onClick={() => send(moveInsert(chain, ins.id, i - 1), 'Move insert')}>
               ↑
             </button>
-            <button type="button" className="mu-toggle" aria-label={`Move ${NAMES[ins.type]} down`} disabled={i === chain.length - 1} onClick={() => send(moveInsert(chain, ins.id, i + 1), 'Move insert')}>
+            <button type="button" className="mu-toggle" aria-label={`Move ${label} down`} disabled={i === chain.length - 1} onClick={() => send(moveInsert(chain, ins.id, i + 1), 'Move insert')}>
               ↓
             </button>
-            <button type="button" className="mu-toggle" aria-label={`Remove ${NAMES[ins.type]}`} onClick={() => send(removeInsert(chain, ins.id), 'Remove insert')}>
+            <button type="button" className="mu-toggle" aria-label={`Remove ${label}`} onClick={() => send(removeInsert(chain, ins.id), 'Remove insert')}>
               ×
             </button>
-            {open === ins.id ? (
+            {open === ins.id && !off ? (
               <div className="ins-params">
                 {INSERT_PARAMS[ins.type].map((p, k) => (
                   <Slider key={p.key} label={p.label} unit={p.unit} min={p.min} max={p.max} step={(p.max - p.min) / 200} value={ins.params[k]} onCommit={(v) => send(changeInsert(chain, ins.id, { params: { [k]: v } }), `Change ${NAMES[ins.type]}`)} />
@@ -79,7 +83,8 @@ export function InsertStrip({ target, name, inserts }: { target: string; name: s
               </div>
             ) : null}
           </li>
-        ))}
+          )
+        })}
       </ol>
       {chain.length < MAX_INSERTS ? (
         <select className="ins-add" data-testid="insert-add" aria-label={`Add insert to ${name}`} value="" onChange={(e) => {

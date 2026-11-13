@@ -4,7 +4,7 @@
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
 import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type MusicClipInput } from './audioGraph'
-import { INSERT_TYPES, insertRequest, type MusicInsert } from './audioInserts'
+import { insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
 import { MASTER_OUTPUT, OUTPUT_TRACK_TYPES, mixAncestors, type MusicSection, type MusicTrack } from './music/model'
@@ -93,10 +93,9 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     if (t.output && OUTPUT_TRACK_TYPES.includes(t.type) && JSON.stringify(trackOutput(section, t.id).matrix) !== stereo) return { ok: false, error: 'only the stereo output map is supported by the engine' }
   }
   const ordered = order.map((id) => byId.get(id)).filter((t): t is MusicTrack => t !== undefined)
-  // 3589a: the saved built-in chains play (and export: the offline render mixes this same graph). An unknown processor type
-  // (a newer project) is refused, never silently skipped; musicAudioLimitations names it.
-  const chains = [section.master.inserts, ...ordered.map((t) => t.inserts)]
-  if (chains.some((c) => c?.some((x) => !(INSERT_TYPES as readonly unknown[]).includes(x.type)))) return { ok: false, error: 'unknown insert effect type' }
+  // 3589a: the saved built-in chains play (and export: the offline render mixes this same graph). ARCH-builtin-fx-format-v2-g4:
+  // an insert made by a newer version (unknown type or extra parameters) plays as an empty, bypassed position (insertRequest);
+  // the mix render still refuses such a section (musicAudioLimitations names it), so no file is made without the effect.
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),

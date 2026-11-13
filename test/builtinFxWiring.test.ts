@@ -71,11 +71,13 @@ test('chainProblem and the graph validator still guard the chains', () => {
   const nine = { tracks: Array.from({ length: 9 }, (_, i) => ({ id: `r${i}`, inserts: [{ kind: 8, bypass: false, mix: 0.2, params: [] }] })) }
   assert.match((validateGraphDescription(nine) as { error: string }).error, /more than 8 delay or reverb/)
   assert.match((validateGraphDescription({ tracks: [], masterInserts: [{ kind: 0, bypass: false, mix: 1, params: [], x: 1 }] }) as { error: string }).error, /bad insert/)
-  // an unknown processor type in a (newer) section is refused by sectionToGraph, never played without it
+  // ARCH-builtin-fx-format-v2-g4: an unknown processor type in a (newer) section plays as an empty, bypassed position
+  // (the mix render refuses it: musicAvailability.test.ts)
   const newer = songWithChains()
   ;(newer.tracks[0]!.inserts![0] as { type: string }).type = 'chorus'
   const r = sectionToGraph(newer, handleOf)
-  assert.ok(!r.ok && /unknown insert/.test(r.error))
+  assert.ok(r.ok)
+  if (r.ok) assert.deepEqual(r.value.tracks.find((t) => t.id === newer.tracks[0]!.id)?.inserts?.[0], { kind: 0, bypass: true, mix: 1, params: [] })
 })
 
 test('insertOnlyChanges: a knob move, a reorder and a removal are position updates; anything else needs the whole graph', () => {
