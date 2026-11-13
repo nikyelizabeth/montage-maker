@@ -1,0 +1,64 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  DEFAULT_MONITOR_SECTION,
+  foldMono,
+  pressSolo,
+  resolveMonitorOutput,
+  resolveSolo,
+  type SoloTrack
+} from '../src/shared/monitorSection'
+
+const mk = (id: string, o: Partial<SoloTrack> = {}): SoloTrack => ({ id, solo: false, soloSafe: false, mute: false, ...o })
+
+test('in-place solo mutes others, keeps solo-safe and respects mute', () => {
+  const r = resolveSolo([mk('a', { solo: true }), mk('b'), mk('c', { soloSafe: true }), mk('d', { solo: true, mute: true })], {
+    mode: 'in-place',
+    exclusive: false
+  })
+  assert.deepEqual(r.map((x) => x.audible), [true, false, true, false])
+  assert.ok(r.every((x) => x.soloBus === null))
+})
+
+test('no solo leaves the main mix untouched', () => {
+  const r = resolveSolo([mk('a'), mk('b', { mute: true })], { mode: 'in-place', exclusive: false })
+  assert.deepEqual(r.map((x) => x.audible), [true, false])
+})
+
+test('AFL/PFL never change the main mix, they feed the solo bus', () => {
+  for (const mode of ['afl', 'pfl'] as const) {
+    const r = resolveSolo([mk('a', { solo: true }), mk('b')], { mode, exclusive: false })
+    assert.deepEqual(r.map((x) => x.audible), [true, true])
+    assert.deepEqual(r.map((x) => x.soloBus), [mode, null])
+  }
+})
+
+test('exclusive solo clears the others; latch toggles; momentary holds', () => {
+  let t = [mk('a', { solo: true }), mk('b')]
+  t = pressSolo(t, 'b', { exclusive: true }, 'toggle')
+  assert.deepEqual(t.map((x) => x.solo), [false, true])
+  t = pressSolo(t, 'a', { exclusive: false }, 'toggle')
+  assert.deepEqual(t.map((x) => x.solo), [true, true])
+  t = pressSolo(t, 'a', { exclusive: false }, 'toggle')
+  assert.deepEqual(t.map((x) => x.solo), [false, true])
+  t = pressSolo(t, 'a', { exclusive: false }, 'down')
+  t = pressSolo(t, 'a', { exclusive: false }, 'up')
+  assert.deepEqual(t.map((x) => x.solo), [false, true])
+  assert.deepEqual(pressSolo(t, 'zz', { exclusive: true }, 'toggle').map((x) => x.solo), [false, true])
+})
+
+test('monitor section: trim per set, dim, mute, solo override, mono', () => {
+  const base = { ...DEFAULT_MONITOR_SECTION, trimDb: { main: 0, alt: -6 } }
+  assert.equal(resolveMonitorOutput(base, false).gain, 1)
+  const alt = resolveMonitorOutput({ ...base, speakers: 'alt' }, false)
+  assert.ok(Math.abs(alt.gain - Math.pow(10, -6 / 20)) < 1e-9)
+  const dim = resolveMonitorOutput({ ...base, dim: true }, false)
+  assert.ok(Math.abs(dim.gain - 0.1) < 1e-9)
+  assert.equal(resolveMonitorOutput({ ...base, mute: true, dim: true }, false).gain, 0)
+  assert.equal(resolveMonitorOutput({ ...base, source: 'cue' }, false).source, 'cue')
+  assert.equal(resolveMonitorOutput({ ...base, source: 'cue' }, true).source, 'solo')
+  assert.equal(resolveMonitorOutput({ ...base, monoCheck: true }, false).mono, true)
+  assert.equal(resolveMonitorOutput({ ...base, trimDb: { main: NaN, alt: 0 } }, false).gain, 1)
+  assert.deepEqual(foldMono(1, -1, true), [0, 0])
+  assert.deepEqual(foldMono(1, 0.5, false), [1, 0.5])
+})
