@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this commit) 1.6.11 midi: MU2-mpe-support cp3 piano-roll MPE expression lanes (display)
-Done: cp1 src/shared/music/mpe.ts + test/mpe.test.ts 6/6; cp2 mpeConfigFromEvents + test/mpeCapture.test.ts 2/2; cp3 MpeExpressionLanes.tsx under the piano roll velocity lane (Bend/Pressure/Slide, per-note polylines, only when the clip has an MPE zone; display only, editing stays in the controller event list), mpeLaneY helper; typecheck ok, ui:inventory complete, MAP regenerated. NOT done in cp3: in-app 1280x800 screenshot of the lanes
-Next action: in-app 1280x800 check of the lanes (needs a clip with RPN-6 + member-channel events, copy fixtures to %TEMP%), then cp4 pass MPE to built-in instruments and VST3 (DAW-E3), cp5 project-format/PQ-2 only if lanes need a stored field; direct lane editing is optional follow-up
+Last commit: see git log (cp3 "DAW-E8b cp3 dispatch")
+Done: cp1 (src/shared/midiControlStore.ts, AppFile 'midi-control', test 7/7); cp2 complete (MidiControlPump + registerMidiControlIpc, channels midiControl:get/set and event midiControl:action; tests 10/10); cp3 (preload window.api.audio.midiControl get/set/onAction, src/renderer/src/store/midiControl.ts applyMidiControlAction -> musicCommand setTrack gainDb/pan, play/stop/loop; mounted in MusicWorkspace; test/midiControlDispatch.test.ts 4/4; typecheck ok). Record action is NOT dispatched (its stop path lives in RecordInputs.tsx, outside Owns): list as deferred in cp5/report.
+Next action: cp4 MidiLearnDialog (needs a learn channel: main pump reports the next unmapped packet to the renderer, e.g. midiControl:learn on/off + event midiControl:learned), then cp5 help, cp6 defer note.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,16 +9,38 @@ Files in progress (uncommitted): none
 
 Status: ready
 Model: sonnet
-Id: MU2-mpe-support
+Id: DAW-E8b
+Release: 1.6.11
+Lane: A
+Size: large
+Depends: DAW-E8 (3575, checkpoint 1 pure table done in commit of this task)
+Owns: src/shared/midiControlMap.ts, src/shared/midiControlStore.ts (new), src/main/midiControlIpc.ts (new), src/main/index.ts (registration only), src/renderer/src/components/music/MidiLearnDialog.tsx (new), src/renderer/src/store/midiControl.ts (new), test/midiControl*.test.ts, docs/help/music/controllers.md, docs/MAP.md
+Must-not-touch: native/audio-service (input comes from the existing 1.6.7 lease path, no native change), src/main/midiRecordingCapture.ts, src/main/midiCaptureHost.ts, stable 1.2.0 checkout, real user data, planning/CODEX-TASK.md
 
 ## Goal
-MU-2 from planning/roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt (release 1.6.11): MPE input (per-note pitch bend, pressure, slide; MPE zones), recording and editing per-note expression lanes in the piano roll, and passing MPE to built-in instruments and MPE-capable VST3 plugins (DAW-E3). Non-MPE devices unaffected.
-## Rules
-Real-time safe; deterministic MIDI fixtures for tests; project format change follows PQ-2 (formatVersion, migration with backup). UI check of expression lanes at 1280x800.
-Commit rule: when done, commit on develop ("1.6.11 midi: MU2-mpe-support ...", Codex adds "(Codex)") after the relevant tests pass. Never leave finished work uncommitted.
+Finish DAW-E8 (3575): wire the pure mapping table in `src/shared/midiControlMap.ts` (done in 3575) to live input, per-profile storage, the learn UI and the on-screen transport/track controls.
+
+## Remaining checkpoints
+1. cp1 per-profile storage: mapping table stored in profile settings (not in the project file), read with `validateMidiControlMap`; a hostile or oversized stored table is dropped with a notice, never partially applied. Done when: test proves a project save/reopen contains no mapping and a corrupt stored table yields an empty map.
+2. cp2 live input pump: while the map is non-empty, the main process reads MIDI input from the audio service through the existing 1.6.7 lease path (not the renderer) and calls `midiControlAction` per message. Done when: a unit test with a stub lease feeds packets and dispatches; no new native code.
+3. cp3 single dispatch path: `setTrack` and `transport` actions call the same store functions the on-screen volume/pan/play/stop/record/loop controls call. Done when: test asserts the mapped action and the button produce identical store calls.
+4. cp4 learn dialog: "Learn" button on a track volume/pan control and on each transport button; the next usable message binds; duplicate/conflict messages from `addMidiControlBinding` shown verbatim; unbind and clear-all. Done when: dialog opens, binds one message, and the refusal text appears (in-app check, 1 screenshot, 7 themes only if the dialog is shown in the UI shot set).
+5. cp5 help + limits: docs/help/music/controllers.md section "Controller mapping" lists supported messages (CC, note-on), no SysEx, no pitch bend, no MPE per-note mapping, MIDI Clock/MTC sync not included (planned); plugin-parameter and send-level targets are not yet included (see below).
+6. cp6 plugin-parameter and send-level targets (DAW-E3 dependency): add targets only if the DAW-E3 plugin parameter API exists on develop; otherwise document as deferred in DEFERRED-FEATURES.md.
+
+## Manager decisions (decided by the previous session, DAW-E8)
+- Mapping table is per profile and never project content (decided: storage in profile settings, so a mapping cannot carry project data between profiles).
+- Transport accepts CC or note-on; track volume and pan accept CC only (decided in the pure table).
+- Transport press = note-on or CC value >= 64; volume = value/127; pan = value/127*2-1 (decided in the pure table).
+- Duplicate source, duplicate target and duplicate id are refused with a message; an unbound target can be re-learned.
+- Send-level and plugin-parameter targets are NOT in 3575 (deviation from the task list, recorded in the report). Re-add them only in cp6.
+- MIDI Clock/MTC sync is NOT in scope (planned; record in the traceability matrix).
+
+## Commit rule
+Commit each checkpoint on develop as `1.6.11 control: DAW-E8b cpN ...`; run `npm run typecheck` and the touched test files per checkpoint; full `npm test` + `npm run build` before the last checkpoint commit; `npm run docs:map` after source changes.
 
 
-## Runner 2026-11-12T16:32:29: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+## Runner 2026-11-12T16:24:58: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
 
-## Manager 2026-11-12 16:57 PT
-The runner held this as 'waiting' but there is no unmet dependency: cp1 + cp2 are committed. Continue with cp3 (piano-roll expression lanes UI, 1280x800) and cp4. Do not report 'waiting'; if you stop early report 'partial' with the next checkpoint.
+## Manager 2026-11-12 17:15 PT
+Continue the remainder (index.ts wiring, renderer dispatch, learn dialog, help). No unmet dependency: E8 mapping table + E8b storage/input pump are committed. Report partial with the next checkpoint if you stop; never 'waiting'.

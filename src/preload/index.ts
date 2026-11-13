@@ -809,6 +809,12 @@ const api = {
     },
     /** MIDI take intents (DAW-D3 cp1c). Track ids only; main resolves routes, tempo, project and protection. Editor window only. */
     midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
+    /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
+    midiControl: {
+      get: (): Promise<unknown> => ipcRenderer.invoke('midiControl:get'),
+      set: (map: unknown): Promise<unknown> => ipcRenderer.invoke('midiControl:set', map),
+      onAction: (cb: (action: unknown) => void): (() => void) => listen<unknown>('midiControl:action', cb)
+    },
     /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
     rec: {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),

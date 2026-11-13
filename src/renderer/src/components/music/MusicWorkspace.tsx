@@ -5,6 +5,7 @@ import { INSTRUMENT_HOST_TRACK_TYPES, readMusic, type MusicSection } from '../..
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
+import { startMidiControlDispatch } from '../../store/midiControl'
 import { useEngineSection } from '../../store/automationControl'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
@@ -282,6 +283,7 @@ function MusicBody({ section }: { section: MusicSection }): React.JSX.Element {
 export function MusicWorkspace({ music, view }: { music: unknown; view: WorkspaceView }): React.JSX.Element {
   const status = useEngineStatus()
   useEffect(() => registerMusicShortcuts(), [])
+  useEffect(() => startMidiControlDispatch(), []) // DAW-E8b: mapped controller messages -> the same store calls as the on-screen controls
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
   useTrackCommands(section)
