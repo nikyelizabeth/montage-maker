@@ -73,6 +73,20 @@ public:
     void setSourcePan (int s, float p) { if (validSource (s)) src[s].pan.store (clampPan (p)); }
     void setSourceMainLevel (int s, float g) { if (validSource (s)) src[s].mainLevel.store (clampGain (g)); }
     Mode sourceMode (int s) const { return validSource (s) ? (Mode) src[s].mode.load() : Mode::Off; }
+    bool sourceMonitoring (int s) const { return validSource (s) && isMonitoring (src[s]); }
+    int sourceInputL (int s) const { return validSource (s) ? src[s].inL.load() : -1; }
+    // true while at least one source is monitoring: the callback skips process() entirely otherwise (zero cost when unused)
+    bool anyMonitoring() const
+    {
+        for (int s = 0; s < kMaxSources; ++s) if (isMonitoring (src[s])) return true;
+        return talkbackActive();
+    }
+    // true when a monitoring source feeds the main bus or an assigned cue (the "monitoring to speakers" warning input)
+    bool anyCueOutput() const
+    {
+        for (int c = 0; c < kMaxCues; ++c) if (cue[c].outL.load() >= 0) return true;
+        return false;
+    }
 
     // ---- control thread: cue mixes --------------------------------------------------------------------------------------
     // outL/outR: device output channels of the headphone pair (-1 = the cue has no output and is silent).
@@ -139,6 +153,8 @@ public:
     // ---- audio thread ---------------------------------------------------------------------------------------------------
     // in: device input channels. out: device output channels (cue pairs are ADDED to them). mainL/mainR: the main monitor bus
     // (added to; dimmed while talkback auto-dim is active). No allocation, no lock.
+    // The engine calls it twice per block: first with out == nullptr and the main bus (before the device write), then with
+    // mainL == nullptr and the device outputs (cue pairs are added after the write loop); one call with both also works.
     void process (const float* const* in, int nIn, int n, float* const* out, int nOut, float* mainL, float* mainR)
     {
         const bool tbOn = talkbackActive();
@@ -170,8 +186,11 @@ public:
             for (int c = 0; c < kMaxCues; ++c)
                 sendToCue (c, s, a, b, g, pan, n, out, nOut);
         }
-        dim += std::max (-step * (float) n, std::min (step * (float) n, dimTarget - dim)); // advance once per block (sources share it)
-        if (dim == dimTarget || std::abs (dimTarget - dim) < 1e-6f) dim = dimTarget;
+        if (mainL != nullptr && mainR != nullptr) // the main-bus pass owns the dim ramp: a cue-only pass (mainL == nullptr) leaves it alone
+        {
+            dim += std::max (-step * (float) n, std::min (step * (float) n, dimTarget - dim)); // advance once per block (sources share it)
+            if (dim == dimTarget || std::abs (dimTarget - dim) < 1e-6f) dim = dimTarget;
+        }
         // talkback: mic -> chosen cues; then limiter per cue
         const int tch = tb.input.load (std::memory_order_relaxed);
         const float* mic = (tbOn && tch >= 0) ? chan (in, nIn, tch) : nullptr;

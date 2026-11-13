@@ -19,7 +19,7 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 21) // 21: DAW-G2 multi-output instruments; 20: DAW-E7c setAutomation; 19: DAW-E6b hostGroup; 18: DAW-E6c getPerf; 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+  assert.equal(PROTOCOL_VERSION, 22) // 22: MX-2b monitoring; 21: DAW-G2 multi-output instruments; 20: DAW-E7c setAutomation; 19: DAW-E6b hostGroup; 18: DAW-E6c getPerf; 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
@@ -40,7 +40,8 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(negotiateVersion(19), 19)
   assert.equal(negotiateVersion(20), 20)
   assert.equal(negotiateVersion(21), 21)
-  assert.equal(negotiateVersion(22), 21)
+  assert.equal(negotiateVersion(22), 22)
+  assert.equal(negotiateVersion(23), 22)
   // DAW-E6c (v18): getPerf, no fields
   assert.equal(requiredVersion('getPerf'), 18)
   ok({ type: 'getPerf', id: 1 })
