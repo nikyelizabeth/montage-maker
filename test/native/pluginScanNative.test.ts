@@ -203,6 +203,33 @@ test('trusted scanner: stubs run with user rights, crash/hang/non-plugin verdict
   await assert.rejects(runScanner({ command: exe, args: ['--trusted', root] }, 'C:\\elsewhere\\x.vst3', { timeoutMs: 5000 }), /sandbox could not start/)
 })
 
+// NATIVE-scanner-suppress-plugin-dialogs: the launcher starts the scan child on a private, never-shown desktop, so a
+// plugin's own message box during a scan never reaches the user's screen; one that waits for an answer is cut off by
+// the scan timeout and quarantined like any hang.
+test('scanner child runs on a private desktop (sandboxed and Trusted); a plugin message box is not shown and ends in timeout', { skip: skip || !existsSync(path.join(stubs, 'StubDIALOG.vst3')) ? skip || 'stubs not rebuilt' : false, timeout: 90000 }, async () => {
+  const { runTrustedScan } = await import('../../src/main/pluginScanner')
+  await prepareStagingRoot(sb.stagingRoot)
+  const dir = path.join(root, 'desktop')
+  mkdirSync(dir, { recursive: true })
+  const where = path.join(dir, 'Reports Desktop.vst3')
+  const dlg = path.join(dir, 'Raises Dialog.vst3')
+  copyFileSync(path.join(stubs, 'StubDESKTOP.vst3'), where)
+  copyFileSync(path.join(stubs, 'StubDIALOG.vst3'), dlg)
+  const boxed = await runSandboxedScan(sb, where, { timeoutMs: 20000 })
+  const trusted = await runTrustedScan(sb, where, { timeoutMs: 20000 })
+  console.log('desktop', JSON.stringify({ boxed, trusted }))
+  // 0xDE5C = 56924 (private desktop); 0xDEF0 = 57072 would mean the user's visible Default desktop.
+  assert.deepEqual(boxed, { kind: 'crash', detail: 'exit code 56924' }, 'sandboxed child is on a private desktop (0xDE5C)')
+  assert.deepEqual(trusted, { kind: 'crash', detail: 'exit code 56924' }, 'Trusted child is on a private desktop (0xDE5C)')
+  for (const [label, run] of [['sandboxed', runSandboxedScan], ['trusted', runTrustedScan]] as const) {
+    // The message box is raised on the private desktop (proved above: that is where the child runs), so nothing is
+    // shown to the user and nobody can answer it: the scan ends by timeout (quarantine), never by a visible dialog.
+    const r = await run(sb, dlg, { timeoutMs: 6000 })
+    assert.equal(r.kind, 'timeout', `${label}: ${JSON.stringify(r)}`)
+  }
+  await sweepContainers(sb)
+})
+
 // Installed third-party plugins may open native dialogs: manager/owner opt-in only.
 const common = process.env.CommonProgramFiles ? path.join(process.env.CommonProgramFiles, 'VST3') : ''
 const realPluginSkip = process.env.MM_REAL_PLUGIN_TESTS === '1' ? false : 'real installed plugin tests disabled; enable with MM_REAL_PLUGIN_TESTS=1 (manager scheduled with owner OK)'

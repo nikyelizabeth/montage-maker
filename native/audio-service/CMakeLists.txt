@@ -410,7 +410,7 @@ if(WIN32)
     mm_stub_latency(mm_host_stub_crash "MirageStubCrash" Mgsc 0 0 0 0 24000)
     # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs / tries to read a secret file in the user
     # profile (DAW-E2b sandbox proof). Output: build/Release/scan-stubs/*.vst3
-    foreach(mode CRASH HANG SECRET)
+    foreach(mode CRASH HANG SECRET DESKTOP DIALOG)
         string(TOLOWER ${mode} lower)
         add_library(mm_scan_stub_${lower} SHARED test/scan_stub.cpp)
         target_compile_definitions(mm_scan_stub_${lower} PRIVATE MM_STUB_${mode}=1)

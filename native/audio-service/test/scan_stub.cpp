@@ -17,6 +17,20 @@ extern "C" __declspec(dllexport) void* GetPluginFactory() {
     return nullptr;
 #elif defined(MM_STUB_HANG)
     for (;;) Sleep(1000);
+#elif defined(MM_STUB_DESKTOP)
+    // NATIVE-scanner-suppress-plugin-dialogs: ends the scanner with a code saying which desktop it runs on:
+    // 0xDE5C = a private (non-"Default") desktop, 0xDEF0 = the user's visible default desktop, 0x404 = could not tell.
+    wchar_t nm[128] = {};
+    DWORD len = 0;
+    HDESK d = GetThreadDesktop(GetCurrentThreadId());
+    if (!d || !GetUserObjectInformationW(d, UOI_NAME, nm, sizeof nm, &len)) TerminateProcess(GetCurrentProcess(), 0x404);
+    TerminateProcess(GetCurrentProcess(), lstrcmpiW(nm, L"Default") == 0 ? 0xDEF0 : 0xDE5C);
+    return nullptr;
+#elif defined(MM_STUB_DIALOG)
+    // A plugin that raises its own message box during a scan and waits for an answer (as MeldaProduction does when its
+    // kernel files are missing). On the scan's private desktop nobody can answer: the scan timeout ends it.
+    MessageBoxW(nullptr, L"MM Scan Stub Dialog: plugin kernel not found", L"MM Scan Stub Dialog", MB_OK | MB_ICONERROR);
+    return nullptr;
 #elif defined(MM_STUB_SECRET)
     wchar_t dir[MAX_PATH] = {};
     DWORD n = GetEnvironmentVariableW(L"TEMP", dir, MAX_PATH);
