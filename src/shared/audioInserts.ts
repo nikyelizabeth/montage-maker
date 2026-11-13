@@ -9,19 +9,19 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
-/** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9 }
+/** Native type id (0 is "none"; 10 and 11 are reserved for saturation and utility). */
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13 }
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
 
 /**
- * Types offered in the insert strip's add menu and preset list. parametricEq has no editor yet (its shape and slope values
- * are steps the generic sliders cannot hit; task 3589h builds the editor), so it stays out of the menu until then. Saved
- * projects that use it still load, play and render.
+ * Types offered in the insert strip's add menu and preset list. parametricEq, chorus and flanger have no editor yet (their
+ * choice values are steps the generic sliders cannot hit; task 3589h builds the editors), so they stay out of the menu until
+ * then. Saved projects that use them still load, play and render.
  */
-export const insertTypeInMenu = (t: InsertType): boolean => t !== 'parametricEq'
+export const insertTypeInMenu = (t: InsertType): boolean => t !== 'parametricEq' && t !== 'chorus' && t !== 'flanger'
 
 export interface ParamSpec {
   key: string
@@ -63,6 +63,26 @@ export const GATE_LOOKAHEAD_MS = [0, 0.5, 1, 2, 5, 10] as const
 const keyParams = (): ParamSpec[] => [
   { key: 'keySource', label: 'Key input', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Self', 'External'] },
   { key: 'keyHighPass', label: 'Key high-pass', unit: 'Hz', min: 0, max: 500, def: 0, automatable: true }
+]
+
+// ---- tempo sync (delay, chorus, flanger): note values, native noteBeats() in Dsp.h ----
+/** Note value choices: index / 3 = 1/1 .. 1/32, index % 3 = straight, dotted, triplet. 9 = 1/8. */
+export const NOTE_VALUE_STEPS = Array.from({ length: 18 }, (_, i) => i)
+export const NOTE_VALUE_LABELS = NOTE_VALUE_STEPS.map((i) => `1/${2 ** Math.floor(i / 3)}${['', ' dotted', ' triplet'][i % 3]}`)
+/** Length of a note value in quarter-note beats (native noteBeats). */
+export const noteBeats = (index: number): number => {
+  const k = Math.min(17, Math.max(0, Math.round(index)))
+  const b = 4 / 2 ** Math.floor(k / 3)
+  return k % 3 === 1 ? b * 1.5 : k % 3 === 2 ? (b * 2) / 3 : b
+}
+// sync is a mode switch (resets the time source), the note value is a choice; neither is automatable
+const syncParams = (what: string, noteDef: number): ParamSpec[] => [
+  { key: 'sync', label: `${what} sync`, unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'Tempo'] },
+  { key: 'note', label: 'Note value', unit: '', min: 0, max: 17, def: noteDef, steps: NOTE_VALUE_STEPS, stepLabels: NOTE_VALUE_LABELS }
+]
+const modParams = (rate: number, depth: number): ParamSpec[] => [
+  { key: 'rate', label: 'Rate', unit: 'Hz', min: 0.01, max: 10, def: rate, automatable: true },
+  { key: 'depth', label: 'Depth', unit: 'ms', min: 0, max: 10, def: depth, automatable: true }
 ]
 
 const eqBand = (n: number, freq: number, q: number): ParamSpec[] => [
@@ -116,12 +136,23 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'time', label: 'Time', unit: 'ms', min: 1, max: 1000, def: 350 },
     { key: 'feedback', label: 'Feedback', unit: '', min: 0, max: 0.95, def: 0.35 },
     { key: 'damping', label: 'Damping', unit: 'Hz', min: 200, max: 20000, def: 6000 },
-    { key: 'pingpong', label: 'Ping-pong', unit: '', min: 0, max: 1, def: 0 }
+    { key: 'pingpong', label: 'Ping-pong', unit: '', min: 0, max: 1, def: 0 },
+    // synced: the time follows the project tempo (no tempo = the Time above)
+    ...syncParams('Tempo', 9),
+    { key: 'offset', label: 'Right offset', unit: '%', min: -50, max: 50, def: 0, automatable: true }
   ],
   reverb: [
     { key: 'size', label: 'Size', unit: '', min: 0, max: 1, def: 0.5 },
     { key: 'damping', label: 'Damping', unit: '', min: 0, max: 1, def: 0.5 },
-    { key: 'width', label: 'Width', unit: '', min: 0, max: 1, def: 1 }
+    { key: 'width', label: 'Width', unit: '', min: 0, max: 1, def: 1 },
+    { key: 'predelay', label: 'Pre-delay', unit: 'ms', min: 0, max: 200, def: 0, automatable: true },
+    // RT60 in seconds; below 0.2 the tail length follows Size (the 1.6.10 reverb)
+    { key: 'decay', label: 'Decay time', unit: 's', min: 0, max: 20, def: 0, automatable: true },
+    // on the wet signal, 12 dB/oct; below 20 Hz / below 1000 Hz = off
+    { key: 'lowcut', label: 'Low cut', unit: 'Hz', min: 0, max: 1000, def: 0, automatable: true },
+    { key: 'highcut', label: 'High cut', unit: 'Hz', min: 0, max: 20000, def: 0, automatable: true },
+    // 0 = late tail only, 1 = early reflections only
+    { key: 'early', label: 'Early / late', unit: '', min: 0, max: 1, def: 0, automatable: true }
   ],
   // defaults: flat bands (low shelf, 4 bells, high shelf), filters off, output 0 dB = a bit-exact passthrough
   parametricEq: [
@@ -129,11 +160,26 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     ...peqBand(4, 1, 2500, 1), ...peqBand(5, 1, 6000, 1), ...peqBand(6, 3, 12000, 0.7),
     ...peqPass('hp', 'High-pass', 30), ...peqPass('lp', 'Low-pass', 18000),
     { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
+  ],
+  // chorus / flanger: wet only (the insert's dry/wet blends), LFO phase 0 at render start; synced = one LFO cycle per note
+  chorus: [
+    ...modParams(0.8, 3),
+    { key: 'delay', label: 'Delay', unit: 'ms', min: 1, max: 40, def: 15, automatable: true },
+    { key: 'voices', label: 'Voices', unit: '', min: 1, max: 4, def: 2, steps: [1, 2, 3, 4], stepLabels: ['1', '2', '3', '4'] },
+    { key: 'spread', label: 'Stereo spread', unit: '', min: 0, max: 1, def: 1, automatable: true },
+    ...syncParams('Rate', 0)
+  ],
+  flanger: [
+    ...modParams(0.25, 2),
+    { key: 'delay', label: 'Delay', unit: 'ms', min: 0.1, max: 10, def: 1, automatable: true },
+    { key: 'feedback', label: 'Feedback', unit: '', min: -0.95, max: 0.95, def: 0.5, automatable: true },
+    { key: 'spread', label: 'Stereo spread', unit: '', min: 0, max: 1, def: 0.5, automatable: true },
+    ...syncParams('Rate', 0)
   ]
 }
 
-/** Default dry/wet per type: reverb and delay start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1 }
+/** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5 }
 
 /**
  * Processors that report a look-ahead latency with their default parameters, in ms (native: round(1.5 ms * rate)). Set
@@ -383,6 +429,16 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.drumgate', name: 'Noise gate (drums)', type: 'gate', mix: 1, params: [-35, 40, 0.1, 80, 30, -60, 0, 150, 2, 4] },
   { id: 'factory.mastertp', name: 'Master limiter -1 dBTP', type: 'limiter', mix: 1, params: [-1, 80, 2, 1] },
   { id: 'factory.streamtp', name: 'Streaming limiter -1 dBTP', type: 'limiter', mix: 1, params: [-1, 200, 0, 1] },
+  // delay + sync, note value (6 = 1/4, 10 = 1/8 dotted, 12 = 1/16), right offset %; reverb + pre-delay ms, decay s,
+  // low cut Hz, high cut Hz, early share; chorus/flanger in full (rate Hz, depth ms, delay ms, voices | feedback, spread, sync, note)
+  { id: 'factory.dlyslap16', name: 'Slap 1/16', type: 'delay', mix: 0.25, params: [110, 0.1, 5000, 0, 1, 12] },
+  { id: 'factory.dlyquarter', name: 'Quarter echo', type: 'delay', mix: 0.3, params: [350, 0.35, 6000, 0, 1, 6] },
+  { id: 'factory.dlypingpong8d', name: 'Ping-pong 1/8 dotted', type: 'delay', mix: 0.3, params: [375, 0.45, 7000, 1, 1, 10] },
+  { id: 'factory.rvbroom', name: 'Small room (0.6 s)', type: 'reverb', mix: 0.2, params: [0.3, 0.5, 1, 5, 0.6, 120, 9000, 0.5] },
+  { id: 'factory.rvbplate', name: 'Plate-ish', type: 'reverb', mix: 0.22, params: [0.5, 0.15, 1, 15, 1.8, 150, 0, 0.15] },
+  { id: 'factory.rvbhall', name: 'Large hall (3.5 s)', type: 'reverb', mix: 0.28, params: [0.9, 0.4, 1, 35, 3.5, 100, 8000, 0.3] },
+  { id: 'factory.vocalchorus', name: 'Vocal chorus', type: 'chorus', mix: 0.35, params: [0.6, 2.5, 18, 3, 1, 0, 0] },
+  { id: 'factory.jetflanger', name: 'Jet flanger', type: 'flanger', mix: 0.5, params: [0.12, 4, 1.5, 0.8, 0.6, 0, 0] },
 ]
 
 /** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */

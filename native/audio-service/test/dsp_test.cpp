@@ -987,6 +987,391 @@ static void benchParametricEq()
         }
 }
 
+// ---- delay / reverb / chorus / flanger (NATIVE-builtin-fx-delay-reverb-chorus) ------------------------------------------
+
+// The 1.6.10 delay and reverb, copied verbatim from Dsp.h before this task: the golden reference for the appended defaults.
+struct LegacyDR
+{
+    int dw = 0; double dsm = -1.0; float dampL = 0, dampR = 0;
+    static constexpr int kComb = 8, kAp = 4;
+    int combLen[2][kComb] = {}, apLen[2][kAp] = {};
+    float* comb[2][kComb] = {}; float* ap[2][kAp] = {};
+    int combPos[2][kComb] = {}, apPos[2][kAp] = {};
+    float store[2][kComb] = {};
+    std::vector<float> heavyStore = std::vector<float> ((size_t) kHeavyFrames * 2, 0.0f);
+    float* heavy() { return heavyStore.data(); }
+    void setupReverb (double rate)
+    {
+        static const int ct[kComb] = { 1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617 };
+        static const int at[kAp] = { 556, 441, 341, 225 };
+        const double sc = rate / 44100.0;
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            float* base = heavy() + (size_t) ch * kHeavyFrames;
+            size_t o = 0;
+            for (int i = 0; i < kComb; ++i) { combLen[ch][i] = std::max (8, (int) std::lround ((ct[i] + 23 * ch) * sc)); comb[ch][i] = base + o; o += (size_t) combLen[ch][i]; }
+            for (int i = 0; i < kAp; ++i) { apLen[ch][i] = std::max (8, (int) std::lround ((at[i] + 23 * ch) * sc)); ap[ch][i] = base + o; o += (size_t) apLen[ch][i]; }
+        }
+    }
+    void delay (const float* p, float* L, float* R, int n, double rate)
+    {
+        const int len = std::min (kHeavyFrames, (int) (1.2 * rate) + 8);
+        float* bl = heavy(); float* br = heavy() + kHeavyFrames;
+        const double tgt = clampf (p[0], 1, 1000) * 0.001 * rate;
+        const float fb = clampf (p[1], 0, 0.95f);
+        const float damp = (float) (1.0 - std::exp (-6.283185307179586 * clampf (p[2], 200, 20000) / rate));
+        const bool pp = p[3] >= 0.5f;
+        if (dsm < 0) dsm = tgt;
+        for (int i = 0; i < n; ++i)
+        {
+            dsm += (tgt - dsm) * 0.0005;
+            double rpos = (double) dw - dsm;
+            while (rpos < 0) rpos += len;
+            const int i0 = (int) rpos;
+            const float fr = (float) (rpos - i0);
+            const int i1 = (i0 + 1) % len;
+            const float dl = bl[i0] + (bl[i1] - bl[i0]) * fr, dr = br[i0] + (br[i1] - br[i0]) * fr;
+            dampL += (dl - dampL) * damp; dampR += (dr - dampR) * damp;
+            dampL = flush (dampL); dampR = flush (dampR);
+            if (pp) { bl[dw] = flush (0.5f * (L[i] + R[i]) + fb * dampR); br[dw] = flush (fb * dampL); }
+            else { bl[dw] = flush (L[i] + fb * dampL); br[dw] = flush (R[i] + fb * dampR); }
+            L[i] = dl; R[i] = dr;
+            dw = (dw + 1) % len;
+        }
+    }
+    void reverb (const float* p, float* L, float* R, int n)
+    {
+        const float size = clampf (p[0], 0, 1), width = clampf (p[2], 0, 1);
+        const float feedback = 0.7f + 0.28f * size, d1 = 0.4f * clampf (p[1], 0, 1), d2 = 1.0f - d1;
+        const float w1 = 0.5f * (1.0f + width), w2 = 0.5f * (1.0f - width);
+        for (int i = 0; i < n; ++i)
+        {
+            const float in = (L[i] + R[i]) * 0.015f;
+            float o[2] = { 0, 0 };
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                for (int k = 0; k < kComb; ++k)
+                {
+                    float* b = comb[ch][k]; int& pos = combPos[ch][k];
+                    const float y = b[pos]; float& st = store[ch][k];
+                    st = flush (y * d2 + st * d1);
+                    b[pos] = flush (in + st * feedback);
+                    if (++pos >= combLen[ch][k]) pos = 0;
+                    o[ch] += y;
+                }
+                for (int k = 0; k < kAp; ++k)
+                {
+                    float* b = ap[ch][k]; int& pos = apPos[ch][k];
+                    const float bo = b[pos]; const float x = o[ch];
+                    o[ch] = -x + bo;
+                    b[pos] = flush (x + bo * 0.5f);
+                    if (++pos >= apLen[ch][k]) pos = 0;
+                }
+            }
+            L[i] = 3.0f * (o[0] * w1 + o[1] * w2);
+            R[i] = 3.0f * (o[1] * w1 + o[0] * w2);
+        }
+    }
+};
+
+// Runs a processor with explicit parameters in blocks; `segs` = a tempo map (timeline sample of frame 0 = 0) or empty.
+static void runT (FxType t, const float* p, Buf& b, int block, const std::vector<TempoSeg>& segs = {}, double rate = kRate)
+{
+    static std::vector<float> heavyStore;
+    heavyStore.assign ((size_t) kHeavyFrames * 2, 0.0f);
+    Fx fx; Meter m;
+    const int n = (int) b.l.size();
+    for (int o = 0; o < n; o += block)
+    {
+        const TempoView tv { segs.data(), (int) segs.size(), (int64_t) o };
+        fx.process (t, p, b.l.data() + o, b.r.data() + o, std::min (block, n - o), rate, heavyStore.data(), m, nullptr, nullptr, segs.empty() ? nullptr : &tv);
+    }
+}
+
+static Buf impulseBuf (int n, int at = 0) { Buf b; b.l.assign ((size_t) n, 0.0f); b.r.assign ((size_t) n, 0.0f); b.l[(size_t) at] = 1.0f; return b; }
+static int firstAbove (const std::vector<float>& v, int from, float thr)
+{
+    for (int i = from; i < (int) v.size(); ++i) if (std::fabs (v[(size_t) i]) > thr) return i;
+    return -1;
+}
+static int peakIndex (const std::vector<float>& v, int from, int to)
+{
+    int k = from;
+    for (int i = from; i < to; ++i) if (std::fabs (v[(size_t) i]) > std::fabs (v[(size_t) k])) k = i;
+    return k;
+}
+
+static void testDelayReverbGolden()
+{
+    std::printf ("delay/reverb: appended params at their defaults = the 1.6.10 output, bit for bit\n");
+    struct Case { FxType t; std::vector<std::pair<int, float>> set; };
+    const Case cases[] = {
+        { FxType::Delay, {} }, { FxType::Delay, { { 0, 123 }, { 1, 0.8f }, { 2, 3000 }, { 3, 1 } } },
+        { FxType::Reverb, {} }, { FxType::Reverb, { { 0, 0.9f }, { 1, 0.1f }, { 2, 0.4f } } },
+    };
+    for (auto& cs : cases)
+        for (int block : { 64, 512 })
+        {
+            float p[kParams]; defaultParams (cs.t, p);
+            for (auto& [i, v] : cs.set) p[i] = v;
+            Buf a = noiseBuf (60000); a.l[100] = 1.0f;
+            Buf g = a;
+            runT (cs.t, p, a, block);
+            LegacyDR lg;
+            if (cs.t == FxType::Reverb) lg.setupReverb (kRate);
+            for (int o = 0; o < (int) g.l.size(); o += block)
+            {
+                const int k = std::min (block, (int) g.l.size() - o);
+                if (cs.t == FxType::Delay) lg.delay (p, g.l.data() + o, g.r.data() + o, k, kRate);
+                else lg.reverb (p, g.l.data() + o, g.r.data() + o, k);
+            }
+            CHECK (hashBuf (a) == hashBuf (g), cs.t == FxType::Delay ? "delay = 1.6.10 golden" : "reverb = 1.6.10 golden");
+        }
+}
+
+static void testDelaySync()
+{
+    std::printf ("delay tempo sync\n");
+    float p[kParams]; defaultParams (FxType::Delay, p);
+    p[1] = 0; p[2] = 20000; p[4] = 1; p[5] = 9; // 1/8, no feedback
+    {
+        Buf b = impulseBuf (24000);
+        runT (FxType::Delay, p, b, 512, { { 0, 120.0 } });
+        const int k = peakIndex (b.l, 1, 24000);
+        CHECK (std::abs (k - 12000) <= 1, "1/8 at 120 BPM = 250.0 ms (12000 frames at 48 kHz)");
+        std::printf ("  1/8 @ 120 BPM: echo at %d frames = %.3f ms\n", k, 1000.0 * k / kRate);
+    }
+    // tempo change 120 -> 90 at 1 s; impulse 1 s later (the 45 ms glide has settled)
+    const std::vector<TempoSeg> map { { 0, 120.0 }, { 48000, 90.0 } };
+    {
+        Buf b = impulseBuf (120000, 96000);
+        runT (FxType::Delay, p, b, 512, map);
+        const int k = peakIndex (b.l, 96001, 120000) - 96000;
+        CHECK (std::abs (k - 16000) <= 1, "1/8 at 90 BPM after a tempo change = 333.33 ms (16000 frames)");
+        std::printf ("  1/8 @ 90 BPM after the change: echo at %d frames = %.3f ms\n", k, 1000.0 * k / kRate);
+    }
+    // block-size independence across the change, and no step bigger than the material's at the change (no click)
+    {
+        Buf ref = sineBuf (220, 0.5, 120000);
+        runT (FxType::Delay, p, ref, 480, map);
+        for (int block : { 64, 128, 1000 })
+        {
+            Buf b = sineBuf (220, 0.5, 120000);
+            runT (FxType::Delay, p, b, block, map);
+            CHECK (hashBuf (b) == hashBuf (ref), "synced delay is block-size independent across a tempo change");
+        }
+        CHECK (maxStep (ref.l, 47000, 60000) < 0.06, "tempo change glides (no click)");
+    }
+    // no map: the manual time p0
+    {
+        Buf b = impulseBuf (24000);
+        p[0] = 100;
+        runT (FxType::Delay, p, b, 512);
+        CHECK (peakIndex (b.l, 1, 24000) == 4800, "sync without a tempo map uses the manual time");
+    }
+    // right-channel offset +50 %: left at 250 ms, right at 375 ms
+    {
+        Buf b = impulseBuf (30000); b.r[0] = 1.0f;
+        p[6] = 50;
+        runT (FxType::Delay, p, b, 512, { { 0, 120.0 } });
+        CHECK (std::abs (peakIndex (b.l, 1, 30000) - 12000) <= 1 && std::abs (peakIndex (b.r, 1, 30000) - 18000) <= 1, "right offset +50 %");
+    }
+}
+
+// T60 from the Schroeder backward-integrated energy decay (T30 fit: -5 .. -35 dB, x 2).
+static double rt60 (const std::vector<float>& v, double rate)
+{
+    std::vector<double> e (v.size() + 1, 0.0);
+    for (size_t i = v.size(); i-- > 0;) e[i] = e[i + 1] + (double) v[i] * v[i];
+    const double tot = e[0];
+    int a = -1, b = -1;
+    for (size_t i = 0; i < v.size(); ++i)
+    {
+        const double db = 10.0 * std::log10 (e[i] / tot + 1e-300);
+        if (a < 0 && db <= -5.0) a = (int) i;
+        if (b < 0 && db <= -35.0) { b = (int) i; break; }
+    }
+    return a < 0 || b < 0 ? -1.0 : 2.0 * (b - a) / rate;
+}
+
+static void testReverbExtras()
+{
+    std::printf ("reverb: decay time, pre-delay, early reflections, cuts, silent tail\n");
+    for (float t60 : { 1.0f, 4.0f })
+    {
+        float p[kParams]; defaultParams (FxType::Reverb, p);
+        p[1] = 0; p[4] = t60; // undamped, so the broadband decay is the combs' decay
+        Buf b = impulseBuf ((int) (kRate * (t60 * 2.0 + 1.0)));
+        runT (FxType::Reverb, p, b, 512);
+        const double m = rt60 (b.l, kRate);
+        std::printf ("  decay %.1f s: measured RT60 %.3f s\n", t60, m);
+        CHECK (m > 0.85 * t60 && m < 1.15 * t60, "RT60 within 15 % of the decay setting");
+    }
+    {
+        float p[kParams]; defaultParams (FxType::Reverb, p);
+        Buf a = impulseBuf (24000); runT (FxType::Reverb, p, a, 512);
+        p[3] = 100;
+        Buf b = impulseBuf (24000); runT (FxType::Reverb, p, b, 512);
+        const int fa = firstAbove (a.l, 0, 1e-6f), fb = firstAbove (b.l, 0, 1e-6f);
+        CHECK (fa > 0 && fb - fa == 4800, "pre-delay 100 ms moves the tail by 4800 frames");
+        p[3] = 0; p[7] = 1;
+        Buf c = impulseBuf (24000); runT (FxType::Reverb, p, c, 512);
+        CHECK (firstAbove (c.l, 0, 1e-6f) == (int) std::lround (7.1 * 0.001 * kRate), "first early reflection at 7.1 ms");
+    }
+    {
+        float p[kParams]; defaultParams (FxType::Reverb, p);
+        Buf a = sineBuf (8000, 0.3, 48000); runT (FxType::Reverb, p, a, 512);
+        p[6] = 1000;
+        Buf b = sineBuf (8000, 0.3, 48000); runT (FxType::Reverb, p, b, 512);
+        CHECK (rmsDb (b.l, 24000, 48000) < rmsDb (a.l, 24000, 48000) - 20.0, "high cut 1 kHz removes an 8 kHz tail");
+        p[6] = 0; p[5] = 1000;
+        Buf c = sineBuf (60, 0.3, 48000); Buf d = c;
+        runT (FxType::Reverb, p, c, 512);
+        p[5] = 0; runT (FxType::Reverb, p, d, 512);
+        CHECK (rmsDb (c.l, 24000, 48000) < rmsDb (d.l, 24000, 48000) - 20.0, "low cut 1 kHz removes a 60 Hz tail");
+    }
+    // 30 s of silence after an impulse, without FTZ/DAZ: time per second stays flat (flush() zeroes the tail)
+    {
+        float p[kParams]; defaultParams (FxType::Reverb, p); p[0] = 0.9f; p[4] = 3;
+        std::vector<float> heavyStore ((size_t) kHeavyFrames * 2, 0.0f);
+        Fx fx; Meter m;
+        std::vector<float> l (128), r (128);
+        std::vector<double> sec;
+        for (int s = 0; s < 30; ++s)
+        {
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int o = 0; o < 48000; o += 128)
+            {
+                std::fill (l.begin(), l.end(), 0.0f); std::fill (r.begin(), r.end(), 0.0f);
+                if (s == 0 && o == 0) l[0] = 1.0f;
+                fx.process (FxType::Reverb, p, l.data(), r.data(), 128, kRate, heavyStore.data(), m);
+            }
+            sec.push_back (std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count());
+        }
+        auto med = [] (std::vector<double> v) { std::sort (v.begin(), v.end()); return v[v.size() / 2]; };
+        const double first = med ({ sec.begin(), sec.begin() + 5 }), last = med ({ sec.end() - 5, sec.end() });
+        std::printf ("  silent tail: first 5 s median %.3f ms/s, last 5 s median %.3f ms/s\n", first * 1000, last * 1000);
+        CHECK (last < first * 2.5 + 0.0005, "no denormal slowdown on a 30 s silent tail");
+    }
+}
+
+static void testModulation()
+{
+    std::printf ("chorus / flanger\n");
+    const std::vector<TempoSeg> map { { 0, 120.0 }, { 30000, 97.0 } };
+    for (FxType t : { FxType::Chorus, FxType::Flanger })
+        for (int sync : { 0, 1 })
+        {
+            float p[kParams]; defaultParams (t, p);
+            if (t == FxType::Chorus) p[3] = 4; else p[3] = 0.7f;
+            p[5] = (float) sync; p[6] = 6;
+            Buf ref = noiseBuf (60000);
+            runT (t, p, ref, 480, map);
+            for (int block : { 64, 128, 333 })
+            {
+                Buf b = noiseBuf (60000);
+                runT (t, p, b, block, map);
+                CHECK (hashBuf (b) == hashBuf (ref), "modulation: offline == RT for any block size (bit-identical)");
+            }
+            bool fin = true; for (float v : ref.l) fin = fin && std::isfinite (v);
+            CHECK (fin && rmsDb (ref.l, 10000, 60000) > rmsDb (noiseBuf (60000).l, 10000, 60000) - 10.0, "modulation output finite and audible");
+        }
+    // flanger notches: delay D, no sweep, no feedback, 50/50 with the dry signal -> nulls at (2k+1) / (2D), spacing 1 / D
+    for (float dms : { 1.0f, 2.0f })
+    {
+        float p[kParams]; defaultParams (FxType::Flanger, p);
+        p[1] = 0; p[2] = dms; p[3] = 0;
+        auto gain = [&] (double f) {
+            Buf b = sineBuf (f, 0.5, 24000); const Buf dry = b;
+            runT (FxType::Flanger, p, b, 512);
+            for (size_t i = 0; i < b.l.size(); ++i) b.l[i] = 0.5f * (b.l[i] + dry.l[i]);
+            return rmsDb (b.l, 12000, 24000) - rmsDb (dry.l, 12000, 24000);
+        };
+        const double sp = 1000.0 / dms;
+        const double n1 = gain (0.5 * sp), n2 = gain (1.5 * sp), pk = gain (sp);
+        std::printf ("  flanger %.0f ms: %.0f Hz %.1f dB, %.0f Hz %.1f dB, peak %.0f Hz %.2f dB\n", dms, 0.5 * sp, n1, 1.5 * sp, n2, sp, pk);
+        CHECK (n1 < -30.0 && n2 < -30.0 && std::fabs (pk) < 0.5, "flanger notch spacing = 1 / delay");
+    }
+}
+
+// Engine: a synced delay inside a rendered graph with a tempo map; renders with different block sizes are identical, the
+// echo follows the map, and render allocates nothing.
+static void testTempoEngine()
+{
+    std::printf ("engine: tempo map -> synced delay, block-size independent, no allocation\n");
+    auto render = [] (int block, bool change, int& echoAt) {
+        Engine e; e.setSampleRate (kRate);
+        Controller c (e);
+        GraphSpec g; g.master = 1.0f;
+        g.tempo = change ? std::vector<TempoSeg> { { 0, 120.0 }, { 24000, 90.0 } } : std::vector<TempoSeg> { { 0, 120.0 } };
+        TrackSpec t; t.id = "a"; t.gain = 1.0f;
+        Clip s; s.start = 48000; s.length = 480; s.source = Source::Sine; s.freq = 1000.0f; s.amp = 0.5f; t.clips.push_back (s);
+        g.tracks.push_back (t);
+        CHECK (c.setGraph (g).empty(), "setGraph with a tempo map");
+        InsertSpec d; d.type = (uint8_t) FxType::Delay; defaultParams (FxType::Delay, d.p.data());
+        d.p[1] = 0; d.p[2] = 20000; d.p[4] = 1; d.p[5] = 9; d.mix = 1.0f;
+        CHECK (c.setInsert ("a", 0, d).empty(), "setInsert synced delay");
+        CHECK (c.play (0).empty(), "play");
+        Buf out; out.l.assign (96000, 0.0f); out.r.assign (96000, 0.0f);
+        gAllocs.store (0);
+        for (int f = 0; f < 96000; f += block)
+        {
+            const int k = std::min (block, 96000 - f);
+            gRtGuard = true;
+            e.render (out.l.data() + f, out.r.data() + f, k);
+            gRtGuard = false;
+        }
+        CHECK (gAllocs.load() == 0, "no allocation in render with a synced delay");
+        echoAt = firstAbove (out.l, 0, 1e-4f);
+        return hashBuf (out);
+    };
+    int e480 = 0, e64 = 0, e128 = 0, eC = 0;
+    const uint64_t h480 = render (480, false, e480), h64 = render (64, false, e64), h128 = render (128, false, e128);
+    CHECK (h480 == h64 && h480 == h128, "engine render identical at 64 / 128 / 480 frames");
+    std::printf ("  echo of a clip at 48000: %d (120 BPM), %d (90 BPM from 24000)\n", e480, (render (480, true, eC), eC));
+    CHECK (std::abs (e480 - (48000 + 12000)) <= 2, "engine echo at 250 ms (120 BPM)");
+    CHECK (std::abs (eC - (48000 + 16000)) <= 2, "engine echo at 333.33 ms (90 BPM)");
+    GraphSpec bad; bad.tempo = { { 0, 120.0 }, { 0, 90.0 } };
+    Engine e; e.setSampleRate (kRate); Controller c (e);
+    CHECK (! c.setGraph (bad).empty(), "tempo map must be strictly increasing");
+    bad.tempo = { { 0, 5.0 } };
+    CHECK (! c.setGraph (bad).empty(), "tempo below 20 BPM refused");
+}
+
+// CPU per stereo instance (printed for the report; not a pass/fail figure, timing on a shared PC is noisy).
+static void benchTimeFx()
+{
+    std::printf ("delay / reverb / modulation cpu\n");
+    struct Case { const char* name; FxType t; std::vector<std::pair<int, float>> set; };
+    const Case cases[] = {
+        { "delay (synced, right offset)", FxType::Delay, { { 4, 1 }, { 6, 20 } } },
+        { "reverb (decay 3 s, pre 40 ms, early 0.4, cuts)", FxType::Reverb, { { 3, 40 }, { 4, 3 }, { 5, 120 }, { 6, 9000 }, { 7, 0.4f } } },
+        { "chorus (4 voices)", FxType::Chorus, { { 3, 4 } } },
+        { "flanger", FxType::Flanger, {} },
+    };
+    const std::vector<TempoSeg> map { { 0, 120.0 } };
+    std::vector<float> heavyStore ((size_t) kHeavyFrames * 2, 0.0f);
+    for (auto& cs : cases)
+        for (int block : { 64, 128, 512 })
+        {
+            Fx fx; Meter m; float p[kParams]; defaultParams (cs.t, p);
+            for (auto& [i, v] : cs.set) p[i] = v;
+            const int seconds = 5, total = (int) kRate * seconds;
+            Buf x = noiseBuf (block);
+            const Buf src = x;
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int o = 0; o < total; o += block)
+            {
+                std::memcpy (x.l.data(), src.l.data(), sizeof (float) * (size_t) block);
+                std::memcpy (x.r.data(), src.r.data(), sizeof (float) * (size_t) block);
+                const TempoView tv { map.data(), 1, (int64_t) o };
+                fx.process (cs.t, p, x.l.data(), x.r.data(), block, kRate, heavyStore.data(), m, nullptr, nullptr, &tv);
+            }
+            const double sec = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+            std::printf ("  cpu %s 48000 Hz %d frames: %.3f %% of one core\n", cs.name, block, 100.0 * sec / seconds);
+        }
+}
+
 int main()
 {
     testEq();
@@ -1006,6 +1391,12 @@ int main()
     testGainReduction();
     testDynamicsNoAlloc();
     benchDynamics();
+    testDelayReverbGolden();
+    testDelaySync();
+    testReverbExtras();
+    testModulation();
+    testTempoEngine();
+    benchTimeFx();
     if (gFailed == 0) std::printf ("ALL PASSED\n");
     else std::printf ("%d CHECK(S) FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;

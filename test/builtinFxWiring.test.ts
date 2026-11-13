@@ -36,8 +36,9 @@ test('sectionToGraph carries master + track chains in order with type id, bypass
     { kind: INSERT_TYPE_ID.compressor, bypass: false, mix: 1, params: [-24, 4, 5, 100, 6, 2] }
   ])
   assert.deepEqual(byId.get(s.tracks[1]!.id)!.inserts, [
-    { kind: INSERT_TYPE_ID.delay, bypass: true, mix: 0.3, params: defaultParams('delay') },
-    { kind: INSERT_TYPE_ID.reverb, bypass: false, mix: 0.25, params: defaultParams('reverb') }
+    // the stored (canonical, 1.6.10-length) form; native fills the appended defaults
+    { kind: INSERT_TYPE_ID.delay, bypass: true, mix: 0.3, params: defaultParams('delay').slice(0, 4) },
+    { kind: INSERT_TYPE_ID.reverb, bypass: false, mix: 0.25, params: defaultParams('reverb').slice(0, 3) }
   ])
   assert.deepEqual(g.value.masterInserts?.map((x) => x.kind), [INSERT_TYPE_ID.compressor, INSERT_TYPE_ID.limiter])
   // reordered chain (undoable setInserts command) -> reordered graph positions

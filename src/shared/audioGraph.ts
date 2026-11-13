@@ -53,13 +53,15 @@ export interface GraphInsert { kind: number; bypass: boolean; mix: number; param
 /** Mirrors native mmdsp::kMaxInserts, kParams, kTypeCount - 1 and kHeavyBuffers (delay/reverb buffers per engine). */
 export const MAX_GRAPH_INSERTS = 6
 export const MAX_GRAPH_INSERT_PARAMS = 32
-export const MAX_INSERT_KIND = 9
+export const MAX_INSERT_KIND = 13
+/** Wire ids reserved for types that do not exist yet (saturation 10, utility 11; G4 format note): refused. */
+export const RESERVED_INSERT_KINDS: readonly number[] = [10, 11]
 /** Kinds and parameter counts a protocol 22 service knows; more needs protocol 23 (BUILTIN_FX_V2_PROTOCOL). */
 export const V1_MAX_INSERT_KIND = 8
 export const V1_MAX_INSERT_PARAMS = 16
 export const MAX_HEAVY_INSERTS = 8
-/** Native type ids that need a delay/reverb buffer (delay 7, reverb 8). */
-export const HEAVY_INSERT_KINDS: readonly number[] = [7, 8]
+/** Native type ids that need a delay/reverb buffer (delay 7, reverb 8, chorus 12, flanger 13). */
+export const HEAVY_INSERT_KINDS: readonly number[] = [7, 8, 12, 13]
 /** DAW-CARRY-2b: a send tap; `to` is a later track of the graph, `level` linear. */
 export interface GraphSend { to: string; level: number; post?: boolean }
 export interface GraphTrack {
@@ -131,7 +133,7 @@ function validateChain(list: unknown, heavy: { n: number }): string | null {
   if (!Array.isArray(list) || list.length > MAX_GRAPH_INSERTS) return 'bad or too many inserts'
   for (const x of list as unknown[]) {
     if (!isPlain(x) || !onlyKeys(x, ['kind', 'bypass', 'mix', 'params'])) return 'bad insert'
-    if (!isInt(x['kind'], 0, MAX_INSERT_KIND)) return 'unknown processor type'
+    if (!isInt(x['kind'], 0, MAX_INSERT_KIND) || RESERVED_INSERT_KINDS.includes(x['kind'] as number)) return 'unknown processor type'
     if (typeof x['bypass'] !== 'boolean') return 'bad bypass flag'
     if (!inRange(x['mix'], 0, 1)) return 'dry/wet out of range'
     const p = x['params']

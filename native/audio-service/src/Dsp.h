@@ -21,7 +21,17 @@
 //                latency), p9 hysteresis dB (0..12; 2 = the 1.6.10 gate).
 //   Key input: Chain::process takes an optional key buffer per position (KeyIn); external key source with no buffer = self.
 //   7 Delay      p0 time ms (1..1000), p1 feedback 0..0.95, p2 damping Hz, p3 ping-pong 0/1.
+//                Appended: p4 tempo sync 0/1 (no tempo map in the graph = the manual time p0), p5 note value index 0..17
+//                (noteBeats), p6 right-channel time offset % (-50..50, right = left * (1 + p6/100); 0 = the 1.6.10 delay).
 //   8 Reverb     p0 size 0..1, p1 damping 0..1, p2 width 0..1. Output is the wet signal only (use the insert's dry/wet).
+//                Appended: p3 pre-delay ms (0..200), p4 decay s (RT60 of the combs, 0.2..20; below 0.2 = from size as in
+//                1.6.10), p5 low cut Hz on the wet (below 20 = off, 20..1000), p6 high cut Hz on the wet (below 1000 = off,
+//                1000..20000), p7 early reflections share 0..1 (0 = late tail only, the 1.6.10 sound).
+//  12 Chorus     p0 rate Hz (0.01..10), p1 depth ms (0..10, delay sweep), p2 delay ms (1..40), p3 voices 1..4, p4 stereo
+//                spread 0..1 (right LFO phase offset 0..180 deg), p5 rate sync 0/1, p6 note value index (one LFO cycle). Wet only.
+//  13 Flanger    p0 rate Hz, p1 depth ms (0..10), p2 delay ms (0.1..10), p3 feedback -0.95..0.95, p4 spread, p5 sync, p6 note.
+//                Chorus and flanger: LFO phase 0 at reset (render start), so live and offline renders are identical.
+//  10, 11 are reserved (saturation, utility: G4 format note) and run as an empty position until they exist.
 //   9 ParametricEq 6 bands (shape, freq Hz, gain dB, Q at 4b), HP/LP slope + freq at 24..27, output dB at 28; see BuiltinEq.h.
 //                Its parameter glides run on 16-frame steps counted from its reset, so it stays block-size independent too.
 #pragma once
@@ -81,8 +91,45 @@ constexpr int kMaxBlockDsp = 4096;
 constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per sample (block independent)
 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
-enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9 };
-constexpr int kTypeCount = 10;
+enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
+                               Chorus = 12, Flanger = 13 };
+constexpr int kTypeCount = 14;
+// A wire id this build can run (10 and 11 are reserved for types that do not exist yet).
+inline bool typeKnown (int k) { return k > 0 && k < kTypeCount && k != 10 && k != 11; }
+
+// Tempo map of the graph: `bpm` holds from timeline sample `sample` on (the first segment also covers earlier samples).
+// Immutable with the graph; the audio thread only reads it.
+struct TempoSeg { int64_t sample = 0; double bpm = 120.0; };
+constexpr double kMinBpm = 20.0, kMaxBpm = 999.0;
+constexpr size_t kMaxTempoSegs = 4096;
+inline constexpr TempoSeg kNoTempo {}; // stand-in segment for a cursor that is never asked (unsynced)
+// The tempo for one block: pos0 = the content-aligned timeline sample of the block's first frame. null/empty = no map.
+struct TempoView { const TempoSeg* seg = nullptr; int count = 0; int64_t pos0 = 0; };
+// Audio thread: walks the map sample by sample (one binary search per block), so a tempo change lands on its exact frame
+// whatever the block size.
+struct TempoCursor
+{
+    explicit TempoCursor (const TempoView& v) : seg (v.seg), count (v.count)
+    {
+        const TempoSeg* e = std::upper_bound (seg, seg + count, v.pos0, [] (int64_t s, const TempoSeg& t) { return s < t.sample; });
+        idx = std::max (0, (int) (e - seg) - 1);
+        next = idx + 1 < count ? seg[idx + 1].sample : INT64_MAX;
+    }
+    double bpmAt (int64_t pos)
+    {
+        while (pos >= next) { ++idx; next = idx + 1 < count ? seg[idx + 1].sample : INT64_MAX; }
+        return seg[idx].bpm;
+    }
+    const TempoSeg* seg; int count; int idx = 0; int64_t next = INT64_MAX;
+};
+// Note value index 0..17 -> length in quarter-note beats: index / 3 = 1/1, 1/2, 1/4, 1/8, 1/16, 1/32; index % 3 = straight,
+// dotted (x 1.5), triplet (x 2/3). 9 = 1/8 = 0.5 beats.
+inline double noteBeats (float idx)
+{
+    const int k = std::clamp ((int) std::lround (idx), 0, 17);
+    const double b = 4.0 / (double) (1 << (k / 3));
+    return k % 3 == 1 ? b * 1.5 : (k % 3 == 2 ? b * 2.0 / 3.0 : b);
+}
 
 inline float clampf (float v, float lo, float hi) { return ! (v >= lo) ? lo : (v > hi ? hi : v); }
 inline float flush (float v) { return std::fabs (v) < 1.0e-15f ? 0.0f : v; }
@@ -104,8 +151,10 @@ inline void defaultParams (FxType t, float* p)
         case FxType::Compressor: p[0] = -18; p[1] = 3; p[2] = 10; p[3] = 120; p[4] = 6; p[5] = 0; break;
         case FxType::Limiter: p[0] = -1; p[1] = 80; p[2] = 0; break;
         case FxType::Gate: p[0] = -50; p[1] = 20; p[2] = 1; p[3] = 100; p[4] = 50; p[5] = -80; p[9] = 2; break;
-        case FxType::Delay: p[0] = 350; p[1] = 0.35f; p[2] = 6000; p[3] = 0; break;
+        case FxType::Delay: p[0] = 350; p[1] = 0.35f; p[2] = 6000; p[3] = 0; p[5] = 9; break;
         case FxType::Reverb: p[0] = 0.5f; p[1] = 0.5f; p[2] = 1.0f; break;
+        case FxType::Chorus: p[0] = 0.8f; p[1] = 3; p[2] = 15; p[3] = 2; p[4] = 1; break;
+        case FxType::Flanger: p[0] = 0.25f; p[1] = 2; p[2] = 1; p[3] = 0.5f; p[4] = 0.5f; break;
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
             p[0] = 2; p[1] = 80; p[2] = 0; p[3] = 0.7f;
@@ -120,7 +169,7 @@ inline void defaultParams (FxType t, float* p)
     }
 }
 
-inline bool needsHeavy (FxType t) { return t == FxType::Delay || t == FxType::Reverb; }
+inline bool needsHeavy (FxType t) { return t == FxType::Delay || t == FxType::Reverb || t == FxType::Chorus || t == FxType::Flanger; }
 
 // Look-ahead of the limiter in frames (the latency it reports in sample-peak mode).
 inline int limiterLook (double rate) { return std::clamp ((int) std::lround (0.0015 * rate), 8, kMaxLook); }
@@ -225,9 +274,11 @@ class Fx
 public:
     // Audio thread. `heavy` is null unless the type needs it. Processes n frames in place. keyL/keyR: the external key
     // (sidechain) for this block, n frames each, or null; only the compressor and gate read it (keyR null = keyL on both).
+    // tv: the graph's tempo map at this block, or null (tempo-synced delay and LFOs then use their manual time/rate).
     void process (FxType t, const float* p, float* L, float* R, int n, double rate, float* heavy, Meter& m,
-                  const float* keyL = nullptr, const float* keyR = nullptr)
+                  const float* keyL = nullptr, const float* keyR = nullptr, const TempoView* tv = nullptr)
     {
+        if (tv != nullptr && (tv->seg == nullptr || tv->count <= 0)) tv = nullptr;
         // 3589aa: a delay/reverb position can get a different (reused) pool buffer after a removal: start clean on it, so
         // the reverb's comb pointers never point into a buffer another position now owns.
         // A changed look-ahead (gate p8, limiter mode) is a new delay line: start clean too (the chain re-plans PDC for it).
@@ -248,9 +299,10 @@ public:
             case FxType::Compressor: comp (p, L, R, kl, kr, n, rate, m); break;
             case FxType::Limiter: limit (p, L, R, n, rate, m); break;
             case FxType::Gate: gate (p, L, R, kl, kr, n, rate, m); break;
-            case FxType::Delay: delay (p, L, R, n, rate, heavy); break;
+            case FxType::Delay: delay (p, L, R, n, rate, heavy, tv); break;
             case FxType::Reverb: reverb (p, L, R, n, rate, heavy); break;
             case FxType::ParametricEq: peq.process (p, L, R, n, rate); break;
+            case FxType::Chorus: case FxType::Flanger: modulation (t == FxType::Flanger, p, L, R, n, rate, heavy, tv); break;
             default: break;
         }
         float pk = 0.0f;
@@ -280,7 +332,8 @@ public:
         for (auto& v : mring) v = 1.0f;
         sum = (double) (look + 1); // all-ones m ring
         curRate = rate;
-        dw = 0; dsm = -1.0; dampL = dampR = 0;
+        dw = 0; dsm = -1.0; dsmR = -1.0; dampL = dampR = 0;
+        lfo = 0; cw = 0;
         std::memset (dqIdx, 0, sizeof (dqIdx)); std::memset (dqVal, 0, sizeof (dqVal));
         sampleIdx = 0;
         if (heavy != nullptr && needsHeavy (t))
@@ -325,13 +378,17 @@ private:
     int dqHead = 0, dqTail = 0;       // indices modulo kMaxLook + 2
     int64_t sampleIdx = 0;
 
-    // delay
+    // delay (dsm/dsmR: smoothed read distance in frames, left / right)
     int dw = 0;
-    double dsm = -1.0;
+    double dsm = -1.0, dsmR = -1.0;
     float dampL = 0, dampR = 0;
 
+    // chorus / flanger: LFO phase in cycles (0..1), write position
+    double lfo = 0;
+    int cw = 0;
+
     // reverb
-    static constexpr int kComb = 8, kAp = 4;
+    static constexpr int kComb = 8, kAp = 4, kEarly = 8;
     struct Rv
     {
         int combLen[2][kComb] = {}, apLen[2][kAp] = {};
@@ -339,6 +396,12 @@ private:
         float* ap[2][kAp] = {};
         int combPos[2][kComb] = {}, apPos[2][kAp] = {};
         float store[2][kComb] = {};
+        float fb[2][kComb] = {};   // per-comb feedback for the decay-time mode (fbDecay s, fbRate Hz)
+        float fbDecay = -1.0f;
+        double fbRate = 0;
+        float* pre = nullptr;      // mono input line: pre-delay + early taps (preLen frames)
+        int preLen = 0, preW = 0;
+        int early[2][kEarly] = {}; // early tap distances in frames
     } rv;
 
     void setupReverb (float* heavy, double rate)
@@ -362,7 +425,16 @@ private:
                 rv.ap[ch][i] = base + o; o += (size_t) rv.apLen[ch][i];
                 rv.apPos[ch][i] = 0;
             }
+            if (ch == 0)
+            {
+                // pre-delay (<= 200 ms) plus the latest early tap (< 100 ms); inside the region reset() clears (1.2 s)
+                rv.pre = base + o; rv.preLen = (int) (0.3 * rate) + 2; rv.preW = 0;
+            }
+            // early reflection taps (ms): irregular spacing, the right channel slightly later so the two are decorrelated
+            static const float et[kEarly] = { 7.1f, 11.3f, 17.9f, 23.4f, 31.7f, 41.2f, 53.9f, 67.3f };
+            for (int i = 0; i < kEarly; ++i) rv.early[ch][i] = std::max (1, (int) std::lround ((et[i] + 2.3f * (float) ch * (float) (i % 3)) * 0.001 * rate));
         }
+        rv.fbDecay = -1.0f;
     }
 
     // ---- EQ ----
@@ -548,25 +620,57 @@ private:
     }
 
     // ---- delay ----
-    void delay (const float* p, float* L, float* R, int n, double rate, float* heavy)
+    // Synced: the time follows the tempo map per frame; a tempo change glides the read position (time constant 45 ms at any
+    // rate: a short pitch bend, never a click). Unsynced keeps the 1.6.10 glide coefficient, so old projects are bit-identical.
+    void delay (const float* p, float* L, float* R, int n, double rate, float* heavy, const TempoView* tv)
     {
         if (heavy == nullptr) return;
         const int len = std::min (kHeavyFrames, (int) (1.2 * rate) + 8);
         float* bl = heavy; float* br = heavy + kHeavyFrames;
-        const double tgt = clampf (p[0], 1, 1000) * 0.001 * rate;
+        double tgt = clampf (p[0], 1, 1000) * 0.001 * rate;
         const float fb = clampf (p[1], 0, 0.95f);
         const float damp = (float) (1.0 - std::exp (-6.283185307179586 * clampf (p[2], 200, 20000) / rate));
         const bool pp = p[3] >= 0.5f;
+        const bool sync = p[4] >= 0.5f && tv != nullptr;
+        const double beats = noteBeats (p[5]);
+        const double off = 0.01 * clampf (p[6], -50, 50); // right time = left time * (1 + off)
+        const double maxT = 1.0 * rate;                   // 1000 ms, inside the 1.2 s buffer
+        TempoCursor tc (sync ? *tv : TempoView { &kNoTempo, 1, 0 });
+        double bpm = 0;
+        const double a = sync ? 1.0 - std::exp (-1.0 / (0.045 * rate)) : 0.0005;
+        if (sync) { bpm = tc.bpmAt (tv->pos0); tgt = std::clamp (beats * 60.0 / bpm * rate, 0.001 * rate, maxT); }
         if (dsm < 0) dsm = tgt;
+        if (dsmR < 0) dsmR = std::min (tgt * (1.0 + off), maxT);
         for (int i = 0; i < n; ++i)
         {
-            dsm += (tgt - dsm) * 0.0005;
+            if (sync)
+            {
+                const double b = tc.bpmAt (tv->pos0 + i);
+                if (b != bpm) { bpm = b; tgt = std::clamp (beats * 60.0 / bpm * rate, 0.001 * rate, maxT); }
+            }
+            dsm += (tgt - dsm) * a;
             double rpos = (double) dw - dsm;
             while (rpos < 0) rpos += len;
             const int i0 = (int) rpos;
             const float fr = (float) (rpos - i0);
             const int i1 = (i0 + 1) % len;
-            const float dl = bl[i0] + (bl[i1] - bl[i0]) * fr, dr = br[i0] + (br[i1] - br[i0]) * fr;
+            const float dl = bl[i0] + (bl[i1] - bl[i0]) * fr;
+            float dr;
+            if (off == 0.0)
+            {
+                dsmR = dsm;
+                dr = br[i0] + (br[i1] - br[i0]) * fr;
+            }
+            else
+            {
+                dsmR += (std::min (tgt * (1.0 + off), maxT) - dsmR) * a;
+                double rr = (double) dw - dsmR;
+                while (rr < 0) rr += len;
+                const int j0 = (int) rr;
+                const float fj = (float) (rr - j0);
+                const int j1 = (j0 + 1) % len;
+                dr = br[j0] + (br[j1] - br[j0]) * fj;
+            }
             dampL += (dl - dampL) * damp; dampR += (dr - dampR) * damp;
             dampL = flush (dampL); dampR = flush (dampR);
             if (pp) { bl[dw] = flush (0.5f * (L[i] + R[i]) + fb * dampR); br[dw] = flush (fb * dampL); }
@@ -577,16 +681,42 @@ private:
     }
 
     // ---- reverb (Schroeder/Freeverb topology: 8 damped combs and 4 allpasses per channel) ----
+    // Appended controls: a mono pre-delay line feeds the combs and 8 early-reflection taps; the decay mode sets each comb's
+    // feedback g = 10^(-3 * len / (rate * RT60)) (Schroeder 1962), so the undamped tail falls 60 dB in the set time; low/high
+    // cut are 12 dB/oct Butterworth biquads on the wet output. With every appended control at its default the arithmetic is the
+    // 1.6.10 reverb's, bit for bit.
     void reverb (const float* p, float* L, float* R, int n, double rate, float* heavy)
     {
         if (heavy == nullptr || rv.comb[0][0] == nullptr) return;
-        (void) rate;
         const float size = clampf (p[0], 0, 1), width = clampf (p[2], 0, 1);
         const float feedback = 0.7f + 0.28f * size, d1 = 0.4f * clampf (p[1], 0, 1), d2 = 1.0f - d1;
         const float w1 = 0.5f * (1.0f + width), w2 = 0.5f * (1.0f - width);
+        const int pre = std::clamp ((int) std::lround (clampf (p[3], 0, 200) * 0.001 * rate), 0, rv.preLen - 1);
+        const bool decayMode = p[4] >= 0.2f;
+        const float early = clampf (p[7], 0, 1), late = 1.0f - early;
+        if (decayMode)
+        {
+            const float t60 = clampf (p[4], 0.2f, 20);
+            if (t60 != rv.fbDecay || rate != rv.fbRate)
+            {
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int k = 0; k < kComb; ++k) rv.fb[ch][k] = (float) std::pow (10.0, -3.0 * rv.combLen[ch][k] / (rate * t60));
+                rv.fbDecay = t60; rv.fbRate = rate;
+            }
+        }
+        static const float eg[kEarly] = { 0.84f, 0.71f, -0.62f, 0.55f, -0.44f, 0.36f, -0.29f, 0.22f };
+        constexpr float kEarlyGain = 0.35f / 0.015f; // the line holds the comb input scale (x 0.015)
         for (int i = 0; i < n; ++i)
         {
-            const float in = (L[i] + R[i]) * 0.015f;
+            float in = (L[i] + R[i]) * 0.015f;
+            rv.pre[rv.preW] = in;
+            float er[2] = { 0, 0 };
+            if (pre > 0) in = rv.pre[(rv.preW - pre + rv.preLen) % rv.preLen];
+            if (early > 0.0f)
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int k = 0; k < kEarly; ++k)
+                        er[ch] += eg[k] * rv.pre[(rv.preW - pre - rv.early[ch][k] + 2 * rv.preLen) % rv.preLen];
+            if (++rv.preW >= rv.preLen) rv.preW = 0;
             float o[2] = { 0, 0 };
             for (int ch = 0; ch < 2; ++ch)
             {
@@ -597,7 +727,7 @@ private:
                     const float y = b[pos];
                     float& st = rv.store[ch][k];
                     st = flush (y * d2 + st * d1);
-                    b[pos] = flush (in + st * feedback);
+                    b[pos] = flush (in + st * (decayMode ? rv.fb[ch][k] : feedback));
                     if (++pos >= rv.combLen[ch][k]) pos = 0;
                     o[ch] += y;
                 }
@@ -614,6 +744,80 @@ private:
             }
             L[i] = 3.0f * (o[0] * w1 + o[1] * w2);
             R[i] = 3.0f * (o[1] * w1 + o[0] * w2);
+            if (early > 0.0f)
+            {
+                const float el = kEarlyGain * (er[0] * w1 + er[1] * w2), erR = kEarlyGain * (er[1] * w1 + er[0] * w2);
+                L[i] = late * L[i] + early * el;
+                R[i] = late * R[i] + early * erR;
+            }
+        }
+        if (p[5] >= 20.0f)
+        {
+            bq[0].highPass (clampf (p[5], 20, 1000), 0.7071067811865476, rate);
+            bq[0].run (0, L, n); bq[0].run (1, R, n);
+        }
+        if (p[6] >= 1000.0f)
+        {
+            bq[1].lowPass (clampf (p[6], 1000, 20000), 0.7071067811865476, rate);
+            bq[1].run (0, L, n); bq[1].run (1, R, n);
+        }
+    }
+
+    // ---- chorus / flanger: modulated fractional delay (4-point Hermite read), one LFO, phase 0 at reset ----
+    // Chorus: `voices` taps spread evenly over the LFO cycle, averaged, no feedback. Flanger: one tap with feedback.
+    void modulation (bool flanger, const float* p, float* L, float* R, int n, double rate, float* heavy, const TempoView* tv)
+    {
+        if (heavy == nullptr) return;
+        const int len = std::min (kHeavyFrames, (int) (0.06 * rate) + 8); // 50 ms + margin, inside the region reset() clears
+        float* buf[2] = { heavy, heavy + kHeavyFrames };
+        const double depth = clampf (p[1], 0, 10) * 0.001 * rate;
+        const double base = (flanger ? clampf (p[2], 0.1f, 10) : clampf (p[2], 1, 40)) * 0.001 * rate;
+        const float fb = flanger ? clampf (p[3], -0.95f, 0.95f) : 0.0f;
+        const int voices = flanger ? 1 : std::clamp ((int) std::lround (p[3]), 1, 4);
+        const double spread = 0.5 * clampf (p[4], 0, 1); // cycles
+        const bool sync = p[5] >= 0.5f && tv != nullptr;
+        const double beats = noteBeats (p[6]);
+        TempoCursor tc (sync ? *tv : TempoView { &kNoTempo, 1, 0 });
+        double inc = clampf (p[0], 0.01f, 10) / rate;
+        const float norm = 1.0f / (float) voices;
+        // One sin/cos per frame: every voice and the right channel are fixed phase offsets, applied as rotations.
+        double rc[2][4], rs[2][4];
+        for (int ch = 0; ch < 2; ++ch)
+            for (int v = 0; v < voices; ++v)
+            {
+                const double off = 6.283185307179586 * ((double) v / voices + (ch == 1 ? spread : 0.0));
+                rc[ch][v] = std::cos (off); rs[ch][v] = std::sin (off);
+            }
+        for (int i = 0; i < n; ++i)
+        {
+            if (sync) inc = tc.bpmAt (tv->pos0 + i) / (60.0 * beats) / rate;
+            float* io[2] = { L + i, R + i };
+            const double c0 = std::cos (6.283185307179586 * lfo), s0 = std::sin (6.283185307179586 * lfo);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                float* b = buf[ch];
+                float acc = 0.0f;
+                for (int v = 0; v < voices; ++v)
+                {
+                    const double cv = c0 * rc[ch][v] - s0 * rs[ch][v]; // cos (lfo phase + offset)
+                    const double d = std::max (3.0, base + depth * 0.5 * (1.0 - cv));
+                    double rp = (double) cw - d;
+                    if (rp < 0) rp += len;
+                    const int i1 = (int) rp;
+                    const float t = (float) (rp - i1);
+                    const int i0 = (i1 + len - 1) % len, i2 = (i1 + 1) % len, i3 = (i1 + 2) % len;
+                    const float y0 = b[i0], y1 = b[i1], y2 = b[i2], y3 = b[i3];
+                    // Hermite (Catmull-Rom) interpolation
+                    const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+                    acc += ((c3 * t + c2) * t + c1) * t + y1;
+                }
+                const float y = acc * norm;
+                b[cw] = flush (*io[ch] + fb * y);
+                *io[ch] = y;
+            }
+            if (++cw >= len) cw = 0;
+            lfo += inc;
+            if (lfo >= 1.0) lfo -= std::floor (lfo);
         }
     }
 };
@@ -666,8 +870,8 @@ public:
     // processors (so a NaN in a filter/delay state is gone) and every insert fades back in from dry.
     std::atomic<bool> flush { false };
 
-    // keys: null, or kMaxInserts entries (one per position).
-    void process (float* L, float* R, int n, double rate, const KeyIn* keys = nullptr)
+    // keys: null, or kMaxInserts entries (one per position). tv: the graph's tempo map at this block, or null.
+    void process (float* L, float* R, int n, double rate, const KeyIn* keys = nullptr, const TempoView* tv = nullptr)
     {
         if (flush.exchange (false, std::memory_order_acq_rel))
             for (int k = 0; k < kMaxInserts; ++k)
@@ -681,7 +885,8 @@ public:
         {
             auto& ip = ins[k];
             auto& st = state[k];
-            auto t = (FxType) std::min<int> (ip.type.load (std::memory_order_relaxed), kTypeCount - 1);
+            const int raw = ip.type.load (std::memory_order_relaxed);
+            auto t = typeKnown (raw) ? (FxType) raw : FxType::None;
             // Click-free removal: an insert that was audible keeps running with its last parameters while its wet level
             // glides to 0, and only then is it dropped.
             const bool removing = t == FxType::None && st.type != FxType::None && st.wet > 0.0f;
@@ -720,7 +925,7 @@ public:
                 std::memcpy (dryR, R, sizeof (float) * (size_t) n);
                 if (lat > 0) delayDry (st, dryL, dryR, n, lat);
             }
-            st.fx.process (t, p, L, R, n, rate, heavy, ip.meter, keys != nullptr ? keys[k].l : nullptr, keys != nullptr ? keys[k].r : nullptr);
+            st.fx.process (t, p, L, R, n, rate, heavy, ip.meter, keys != nullptr ? keys[k].l : nullptr, keys != nullptr ? keys[k].r : nullptr, tv);
             if (blend)
             {
                 for (int i = 0; i < n; ++i)

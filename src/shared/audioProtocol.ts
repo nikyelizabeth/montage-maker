@@ -7,7 +7,7 @@ import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from '
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { validMidiBatch, type MidiWireEvent } from './audioMidi'
 import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
-import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, V1_MAX_INSERT_KIND, V1_MAX_INSERT_PARAMS, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
+import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, RESERVED_INSERT_KINDS, V1_MAX_INSERT_KIND, V1_MAX_INSERT_PARAMS, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
 import { automationPartProblem, type AutomationPart } from './music/automationWire'
@@ -747,7 +747,7 @@ function engineReqMidiInputInject(m: Record<string, unknown>): { ok: false; erro
 function engineReqSetInsert(m: Record<string, unknown>): { ok: false; error: string } | null {
   if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
   if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
-  if (!whole(m['kind'], 0, MAX_INSERT_KIND)) return bad('unknown processor type')
+  if (!whole(m['kind'], 0, MAX_INSERT_KIND) || RESERVED_INSERT_KINDS.includes(m['kind'] as number)) return bad('unknown processor type')
   if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
   if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
   const p = m['params']

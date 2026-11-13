@@ -12,7 +12,7 @@ import './insertStrip.css'
  * parameters, move and remove. Every edit is built by the pure helpers in shared/audioInserts.ts and sent as ONE `setInserts`
  * command (one undo step); sliders change locally while dragged and commit when the gesture ends.
  */
-const NAMES: Record<InsertType, string> = { eq: 'EQ', highpass: 'High pass', lowpass: 'Low pass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'Parametric EQ' }
+const NAMES: Record<InsertType, string> = { eq: 'EQ', highpass: 'High pass', lowpass: 'Low pass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'Parametric EQ', chorus: 'Chorus', flanger: 'Flanger' }
 
 function Slider({ label, unit, min, max, value, step, onCommit }: { label: string; unit: string; min: number; max: number; value: number; step: number; onCommit: (v: number) => void }): React.JSX.Element {
   const [local, setLocal] = useState<number | null>(null)

@@ -19,8 +19,8 @@
       }
     },
     "inserts": {
-      "count": 30,
-      "note": "INSERT_TYPES only; preset version 2 presets (parametricEq factory.peq*, and the dynamics presets with appended parameters) are kept out of the strip menu until their editors land (3589h, 3589i)"
+      "count": 38,
+      "note": "INSERT_TYPES only; preset version 2 presets (parametricEq factory.peq*, chorus/flanger, and the dynamics, delay and reverb presets with appended parameters) are kept out of the strip menu until their editors land (3589h, 3589i)"
     },
     "kits": {
       "count": 2,
@@ -308,6 +308,46 @@
       "id": "factory.streamtp",
       "kind": "insert",
       "path": "assets/music/presets/inserts/factory.streamtp.json"
+    },
+    {
+      "id": "factory.dlyslap16",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.dlyslap16.json"
+    },
+    {
+      "id": "factory.dlyquarter",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.dlyquarter.json"
+    },
+    {
+      "id": "factory.dlypingpong8d",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.dlypingpong8d.json"
+    },
+    {
+      "id": "factory.rvbroom",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.rvbroom.json"
+    },
+    {
+      "id": "factory.rvbplate",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.rvbplate.json"
+    },
+    {
+      "id": "factory.rvbhall",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.rvbhall.json"
+    },
+    {
+      "id": "factory.vocalchorus",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.vocalchorus.json"
+    },
+    {
+      "id": "factory.jetflanger",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.jetflanger.json"
     },
     {
       "id": "factory.kit.808",

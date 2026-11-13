@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.rvbroom",
+  "name": "Small room (0.6 s)",
+  "type": "reverb",
+  "mix": 0.2,
+  "params": [0.3, 0.5, 1, 5, 0.6, 120, 9000, 0.5]
+}

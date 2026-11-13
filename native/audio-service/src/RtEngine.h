@@ -320,6 +320,7 @@ struct Graph
     uint32_t gen = 0;
     std::vector<ClickEvt> clicks; // immutable with the graph
     float clickGain = 0.5f;
+    std::vector<mmdsp::TempoSeg> tempo; // tempo map (timeline samples, BPM) for synced inserts; immutable with the graph
     uint8_t panLaw = 1; // MX-4: index into the pan law table (see panGains); immutable with the graph, so live and offline agree
     std::vector<Track> tracks;
     std::atomic<bool> applied { false }; // set by the audio thread after the graph became current
@@ -1229,7 +1230,8 @@ private:
     bool nodeActive (int node) const { return chains[(size_t) node].active() || hasPlugins (node); }
     // DAW-E7c2: where a node's plugin parameter lanes are evaluated (content sample = pos0 + i - lag) and the participant's
     // change buffer (mmph::maxParamsFor (kMaxBlock) entries).
-    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; };
+    // tempo: the tempo map of the graph being mixed (synced inserts read it at pos0 - lag, the same content alignment as lanes).
+    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; const std::vector<mmdsp::TempoSeg>* tempo = nullptr; };
     // `mixc[k]` (DAW-E7c): the automated dry/wet of insert k per sample of this block, or nullptr (its atomic mix).
     // `pc` (DAW-E7c2): parameter lanes, filled per insert just before it runs; nullptr = none.
     void runPlugins (int node, float* l, float* r, int n, const float* const* mixc, const ParamCtx* pc = nullptr)
@@ -1293,7 +1295,10 @@ private:
             if (! master) { std::memset (l, 0, sizeof (float) * (size_t) n); std::memset (r, 0, sizeof (float) * (size_t) n); }
             return ! master;
         }
-        chains[(size_t) node].process (l, r, n, rate);
+        mmdsp::TempoView tv;
+        const bool hasTempo = pc != nullptr && pc->tempo != nullptr && ! pc->tempo->empty();
+        if (hasTempo) tv = { pc->tempo->data(), (int) pc->tempo->size(), pc->pos0 - pc->lag };
+        chains[(size_t) node].process (l, r, n, rate, nullptr, hasTempo ? &tv : nullptr);
         runPlugins (node, l, r, n, mixc, pc);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
@@ -1968,7 +1973,7 @@ private:
             auto panT = [&] (int i) -> float { return lp < 0 ? tgP : (float) std::clamp (au->value (lp, pos0 + i - tr.autoPre), -1.0, 1.0); };
             const float* mixc[kAutoPositions] {};
             const bool hasMix = sc.mix != nullptr && fillMix (au, tr.slot, pos0, tr.autoPre, n, sc.mix, mixc);
-            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm }; // DAW-E7c2: parameter lanes, same content alignment as dry/wet
+            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm, &g->tempo }; // DAW-E7c2: parameter lanes, same content alignment as dry/wet
             // MX-1b2 input trim: the track's own sources (instrument, MIDI, audio clips) are scaled before pan and the insert chain.
             // A trim of exactly 1 (0 dB, the default) skips this block, so untrimmed graphs stay bit-exact. No allocation, no waiting.
             if (s.trim != 1.0f || tg.trim[tr.slot] != 1.0f)
@@ -2297,7 +2302,7 @@ private:
             PerfScope perf (*this, kMaxTracks, -1, n); // DAW-E6c
             const float* mixc[kAutoPositions] {};
             const bool hasMix = fillMix (am, kMaxTracks, mpos0, 0, n, autoMix (0), mixc);
-            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0) };
+            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0), cur != nullptr ? &cur->tempo : nullptr };
             guardedChain (kMaxTracks, outL, outR, n, true, hasMix ? mixc : nullptr, &prmCtx);
         }
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
@@ -2394,6 +2399,9 @@ struct GraphSpec
     uint8_t panLaw = 1; // MX-4: 0 = 0 dB, 1 = -3 dB (default), 2 = -4.5 dB, 3 = -6 dB
     std::vector<ClickEvt> clicks; // MU-7b metronome (sorted by sample, validated by setGraph); empty = none
     float clickGain = 0.5f;
+    // Tempo map for tempo-synced inserts: strictly increasing timeline samples, BPM kMinBpm..kMaxBpm, at most kMaxTempoSegs;
+    // empty = none (synced inserts use their manual time/rate).
+    std::vector<mmdsp::TempoSeg> tempo;
     std::vector<TrackSpec> tracks;
     // 3589a: true = this spec is authoritative for every built-in chain (each track's `inserts` and `masterInserts`, absent
     // positions empty), applied by setGraph. Graphs from the protocol set it (Main parseGraph); a GraphSpec built in C++
@@ -2444,6 +2452,10 @@ public:
         if (! (spec.clickGain >= 0.0f && spec.clickGain <= 1.0f)) return "click gain out of range";
         for (size_t i = 0; i < spec.clicks.size(); ++i)
             if (spec.clicks[i].level > 2 || spec.clicks[i].sample < -kMaxCountIn || (i > 0 && spec.clicks[i].sample < spec.clicks[i - 1].sample)) return "clicks must be sorted, at or after the count-in limit, level 0 to 2";
+        if (spec.tempo.size() > mmdsp::kMaxTempoSegs) return "too many tempo segments";
+        for (size_t i = 0; i < spec.tempo.size(); ++i)
+            if (! (spec.tempo[i].bpm >= mmdsp::kMinBpm && spec.tempo[i].bpm <= mmdsp::kMaxBpm) || (i > 0 && spec.tempo[i].sample <= spec.tempo[i - 1].sample))
+                return "tempo segments must be strictly increasing, 20 to 999 BPM";
         size_t clips = 0;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
@@ -2618,6 +2630,7 @@ public:
         g->pdcLimited = pdc.limited;
         g->clicks = spec.clicks;
         g->clickGain = spec.clickGain;
+        g->tempo = spec.tempo;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
             Track t;

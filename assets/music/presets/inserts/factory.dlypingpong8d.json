@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.dlypingpong8d",
+  "name": "Ping-pong 1/8 dotted",
+  "type": "delay",
+  "mix": 0.3,
+  "params": [375, 0.45, 7000, 1, 1, 10]
+}

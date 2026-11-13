@@ -143,7 +143,7 @@ test('known parameters are still range-checked (never clamped); malformed newer 
   assert.match(insertProblem({ ...comp, params: [-18, 3, 10] })!, /wrong number/, 'fewer parameters than the table')
   assert.match(insertProblem({ ...comp, params: [-18, 3, 10, 120, 6, 0, Number.NaN] })!, /out of range/)
   assert.match(insertProblem({ ...comp, params: [-18, 3, 10, 120, 6, 0, '1'] })!, /out of range/)
-  const foreign = { id: 'f1', type: 'chorus', bypass: false, mix: 0.5, params: [1, 2] }
+  const foreign = { id: 'f1', type: 'ensemble', bypass: false, mix: 0.5, params: [1, 2] }
   assert.equal(insertProblem(foreign), null)
   assert.match(insertProblem({ ...foreign, mix: 2 })!, /dry\/wet/)
   assert.match(insertProblem({ ...foreign, bypass: 'no' })!, /bypass/)
@@ -156,5 +156,5 @@ test('known parameters are still range-checked (never clamped); malformed newer 
   const s = starterMusicSection()
   s.tracks[0]!.inserts = [{ ...foreign, params: ['x'] } as unknown as MusicInsert]
   assert.equal(readMusic(JSON.parse(JSON.stringify(s))).status, 'corrupt')
-  assert.equal(INSERT_PARAMS.reverb.length, 3, 'reverb table unchanged by this task')
+  assert.equal(INSERT_PARAMS.reverb.length, 8, 'reverb table: 3 from 1.6.10 + 5 appended (pre-delay, decay, low/high cut, early)')
 })

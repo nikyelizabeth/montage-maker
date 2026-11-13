@@ -5,9 +5,9 @@ import test from 'node:test'
 import {
   FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
   defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, insertTypeInMenu, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion, presetInMenu,
-  removeInsert, stripParams, type MusicInsert
+  removeInsert, stripParams, NOTE_VALUE_LABELS, noteBeats, type InsertType, type MusicInsert
 } from '../src/shared/audioInserts'
-import { MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
+import { HEAVY_INSERT_KINDS, MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
 import { requiredVersion, validateRequest } from '../src/shared/audioProtocol'
 import { applyMusicCommand, commandLabel, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 
@@ -137,11 +137,53 @@ test('parametricEq stays out of the insert menu until its editor lands (3589h)',
   for (const t of INSERT_TYPES.slice(0, 8)) assert.equal(insertTypeInMenu(t), true, t)
 })
 
+test('delay/reverb appended params, chorus and flanger (12, 13), note values', () => {
+  const keys = (t: InsertType): string => INSERT_PARAMS[t].map((p) => p.key).join()
+  assert.equal(keys('delay'), 'time,feedback,damping,pingpong,sync,note,offset')
+  assert.equal(keys('reverb'), 'size,damping,width,predelay,decay,lowcut,highcut,early')
+  assert.equal(keys('chorus'), 'rate,depth,delay,voices,spread,sync,note')
+  assert.equal(keys('flanger'), 'rate,depth,delay,feedback,spread,sync,note')
+  assert.deepEqual([INSERT_TYPE_ID.chorus, INSERT_TYPE_ID.flanger], [12, 13])
+  // 1/8 = 0.5 beats (250 ms at 120 BPM), 1/8 dotted, 1/4 triplet, 1/1, 1/32 triplet
+  assert.deepEqual([9, 10, 8, 0, 17].map(noteBeats), [0.5, 0.75, 2 / 3, 4, 1 / 12])
+  assert.equal(NOTE_VALUE_LABELS[9], '1/8')
+  assert.equal(NOTE_VALUE_LABELS[10], '1/8 dotted')
+  // the 1.6.10 delay/reverb stay the 1.6.10 form; setting an appended param grows it, back to default shrinks it
+  const d = newInsert('d', 'delay')
+  assert.deepEqual(d.params, [350, 0.35, 6000, 0])
+  const synced = changeInsert([d], 'd', { params: { 4: 1 } })
+  assert.ok(synced.ok && synced.chain[0].params.length === 5 && insertGrowsFormat(synced.chain[0]))
+  assert.ok(!changeInsert([d], 'd', { params: { 5: 9.5 } }).ok, 'note value is a choice')
+  assert.ok(!changeInsert([newInsert('r', 'reverb')], 'r', { params: { 3: 201 } }).ok, 'pre-delay above 200 ms refused')
+  // new types: full table stored, kept out of the menu until their editors (3589h); their requests validate
+  for (const t of ['chorus', 'flanger'] as const) {
+    const ins = newInsert('m', t)
+    assert.equal(ins.params.length, 7)
+    assert.equal(insertGrowsFormat(ins), true)
+    assert.equal(insertTypeInMenu(t), false)
+    const req = { ...insertRequest('t1', 0, ins), id: 1 }
+    assert.ok(validateRequest(req).ok, JSON.stringify(validateRequest(req)))
+  }
+  assert.ok(!changeInsert([newInsert('c', 'chorus')], 'c', { params: { 3: 5 } }).ok, 'chorus voices 1..4')
+  assert.ok(!changeInsert([newInsert('f', 'flanger')], 'f', { params: { 3: 0.96 } }).ok, 'flanger feedback within +-0.95')
+  // reserved wire ids 10 and 11 are refused in requests and graphs
+  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 11 }).ok)
+  assert.equal(HEAVY_INSERT_KINDS.includes(12) && HEAVY_INSERT_KINDS.includes(13), true)
+  // presets of this task: version 2, out of the strip menu, valid
+  for (const id of ['factory.dlyslap16', 'factory.dlyquarter', 'factory.dlypingpong8d', 'factory.rvbroom', 'factory.rvbplate', 'factory.rvbhall', 'factory.vocalchorus', 'factory.jetflanger']) {
+    const p = FACTORY_PRESETS.find((x) => x.id === id)
+    assert.ok(p, id)
+    assert.equal(presetFileVersion(p!), 2, id)
+    assert.equal(presetInMenu(p!), false, id)
+    assert.equal(insertProblem(applyPreset('x', p!)), null, id)
+  }
+})
+
 test('type ids and default parameters match native/audio-service/src/Dsp.h', () => {
   const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
   const enumLine = /enum class FxType[^{]*\{([^}]*)\}/.exec(src)![1]
   for (const t of INSERT_TYPES) {
-    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq' }[t]
+    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger' }[t]
     assert.match(enumLine, new RegExp(`${name} = ${INSERT_TYPE_ID[t]}\\b`), `${t} id`)
     const body = new RegExp(`case FxType::${name}:([^\\n]*(?:\\n(?!\\s*(?:case|default|break)\\b)[^\\n]*)*)`).exec(src)
     assert.ok(body, `${t} defaults found`)
@@ -189,12 +231,13 @@ test('chain edits: add, remove, reorder, change, copy, limits', () => {
 })
 
 test('factory presets are valid inserts', () => {
-  assert.equal(FACTORY_PRESETS.length, 30)
+  assert.equal(FACTORY_PRESETS.length, 38)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'parametricEq').length, 6)
+  assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'chorus' || p.type === 'flanger').length, 2)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   const ids = new Set(FACTORY_PRESETS.map((p) => p.id))
-  assert.equal(names.size, 30)
-  assert.equal(ids.size, 30)
+  assert.equal(names.size, 38)
+  assert.equal(ids.size, 38)
   for (const id of ['factory.vocalleveler', 'factory.drumbusglue', 'factory.basseven', 'factory.drumgate', 'factory.mastertp', 'factory.streamtp']) {
     const p = FACTORY_PRESETS.find((x) => x.id === id)
     assert.ok(p && presetFileVersion(p) === 2, `${id}: version 2 preset (appended parameters)`)
