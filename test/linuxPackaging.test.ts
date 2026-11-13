@@ -18,6 +18,22 @@ test('linux ffmpeg configure flags drop Windows-only flags and keep the montage-
   assert.ok(configureFlagsFor('private', 'win').includes('--enable-d3d11va'), 'windows flags unchanged')
 })
 
+test('mac ffmpeg configure flags: VideoToolbox/AudioToolbox on, Windows and NVIDIA flags off, marker kept', () => {
+  const flags: string[] = configureFlagsFor('private', 'mac')
+  for (const bad of ['d3d11va', 'dxva2', 'amf', 'libvpl', 'schannel', 'mingw', 'ffnvcodec', 'nvenc', 'nvdec', 'cuvid']) {
+    assert.ok(!flags.some((f) => f.includes(bad)), `mac flags must not contain ${bad}`)
+  }
+  assert.ok(flags.includes('--enable-videotoolbox') && flags.includes('--enable-audiotoolbox'))
+  assert.ok(flags.includes('--extra-version=montage-mirage'))
+  assert.ok(flags.indexOf('--enable-videotoolbox') < flags.indexOf('--extra-version=montage-mirage'))
+  assert.ok(flags.includes('--enable-libx264'))
+  assert.ok(!configureFlagsFor('private', 'linux').includes('--enable-videotoolbox'), 'linux unchanged')
+  assert.ok(configureFlagsFor('private', 'win').includes('--enable-nvenc'), 'windows unchanged')
+  const safe: string[] = configureFlagsFor('public-safe', 'mac')
+  assert.ok(safe.includes('--disable-encoders') && !safe.some((f) => f.includes('x264')))
+  assert.match(readFileSync('scripts/ffmpeg/mac-build.sh', 'utf8'), /profiles\.mjs" flags "\$\{PROFILE\}" mac/)
+})
+
 // PQ-5: Linux packaging config, updater install kinds, and the platform-aware packaged-service check.
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
 
