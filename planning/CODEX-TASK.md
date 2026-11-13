@@ -1,25 +1,28 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see git log (SEC-import-remove-original-limitations)
-Done: cp1 (verify-then-remove, failed verify keeps original), cp3 (SECURITY.md limits 1/3), help page, dialog option + warning
-Next action: follow-up 3600s3ia runs the all-themes UI check and screenshots.
+Last commit: see git log (SEC-import-remove-original-ui-check)
+Done: cp1 (7-theme harness check, all pass), cp2 (help screenshots); cp3 optional, skipped
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
-Id: SEC-import-remove-original-limitations
+Id: SEC-import-remove-original-ui-check
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: 3600s3a, 3600s3c
-Owns: Library import code path (original removal), Library UI option, docs/SECURITY.md Limitations, help page, tests
-Must-not-touch: encryption formats
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 6
+Depends: SEC-import-remove-original-limitations
+Owns: Library ImportDialog (src/renderer/src/components/LibraryView.tsx ImportDialog only), docs/help/library/import-and-remove-original.md, planning/app/checks (new check), reports
+Must-not-touch: encryption formats, src/main/library/copy.ts removal logic
 
-Goal: optional "Import and remove the original" (off by default) with the warning that removal is a normal delete; SECURITY.md Limitations stay honest after tasks a-h.
+Goal: finish checkpoint 2 of the parent: real harness UI check of the Originals box in the Import dialog in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast), with screenshots into the help page.
 
 Checkpoints
-1. Option verifies the encrypted copy byte for byte before removing the original (Recycle Bin or delete, user's choice). Done when: test that a failed verify keeps the original.
-2. Warning text and BitLocker recommendation. Done when: UI check in all themes.
-3. SECURITY.md limits 2, 3 and Limitations rewritten to what actually shipped.
+1. Harness check opens Library > Import (copy), ticks the option, screenshots in all themes (isolated MM_DATA, fixtures copied to a temp folder). Done when: readable warning, no clipped controls, in every theme; screenshots under planning/app/shots.
+2. Copy shots into docs/help/library/images via `npm run help:shot` and reference them; remove the "not yet captured" line. Done when: page shows real screenshots.
+3. Optional in-app proof with a temp file: import with trash and with delete, original gone, failed case keeps it.
+
+Manager decisions (already made)
+- Option off by default; applies to copies only; trash or delete is the user's choice; warning text and BitLocker advice as in the parent.
+- Duplicates skipped by the import are never removed.

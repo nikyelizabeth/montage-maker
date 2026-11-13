@@ -10,4 +10,10 @@ When you import files into the Library by copying them (into a normal folder or 
 
 This is a normal delete, not a secure wipe: the original may remain recoverable, especially on SSDs. Turn on BitLocker / device encryption to protect free space. See the Security notes, "Your originals".
 
-Screenshots: not yet captured in the app harness for this page.
+![The Originals box in the Import window, Mirage theme](images/import-remove-original-mirage.png)
+
+![The same box in the Light theme](images/import-remove-original-light.png)
+
+![The same box with high contrast on](images/import-remove-original-high-contrast.png)
+
+The box looks the same in every theme (Mirage, Studio, Hardware, Light, Gray, Pink and high contrast).
