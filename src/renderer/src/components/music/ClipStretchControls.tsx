@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MusicClip } from '../../../../shared/music/model'
 import { addWarpMarker, removeWarpMarker, setWarpTarget, settingsOf, settingsProblem, warpEditableProblem, type ClipStretch, type StretchSettings, type WarpMarker } from '../../../../shared/music/clipStretch'
 import { MAX_RATIO, MAX_SEMITONES, MIN_RATIO, QUALITY_INFO, STRETCH_QUALITIES, type StretchQuality } from '../../../../shared/music/stretchDsp'
@@ -9,24 +9,35 @@ import { Select, TextField } from '../../ui/Fields'
 import { InspectorGroup } from '../InspectorGroup'
 
 const QUALITY_OPTIONS = STRETCH_QUALITIES.map((q) => ({ value: q, label: `${QUALITY_INFO[q].label} · ${QUALITY_INFO[q].cost}` }))
-const sameWarp = (a?: WarpMarker[], b?: WarpMarker[]): boolean => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
+/** Seconds for a marker time: at most 3 decimals, trailing zeros trimmed (the same for Original and Plays at). */
+const secs = (samples: number, rate: number): string => String(Number((samples / rate).toFixed(3)))
+const sameWarp =(a?: WarpMarker[], b?: WarpMarker[]): boolean => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
 
-/** One warp marker: its base moment (read-only), its target time in the stretched clip, Remove. */
-function WarpRow({ index, marker, rate, disabled, onTarget, onRemove }: { index: number; marker: WarpMarker; rate: number; disabled: boolean; onTarget: (seconds: number | null) => string | null; onRemove: () => void }): React.JSX.Element {
+/** One warp marker: its base moment (read-only, in the field's label line), its target time in the stretched clip, Remove marker. */
+function WarpRow({ index, marker, rate, disabled, reveal, edited, onTarget, onRemove }: { index: number; marker: WarpMarker; rate: number; disabled: boolean; reveal: boolean; edited: boolean; onTarget: (seconds: number | null) => string | null; onRemove: () => void }): React.JSX.Element {
   const [text, setText] = useState<string | null>(null)
   const [error, setError] = useState<string | undefined>(undefined)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const n = index + 1
+  // FIX-DAW-E9b-review #4: a just-added row is scrolled into the short lower panel and its field focused.
+  useEffect(() => {
+    if (!reveal) return
+    rowRef.current?.scrollIntoView({ block: 'nearest' })
+    rowRef.current?.querySelector('input')?.focus({ preventScroll: true })
+  }, [reveal])
+  // Once the edit is applied (or dropped) the field shows the stored time again, in the same format as Original.
+  useEffect(() => { if (!edited) { setText(null); setError(undefined) } }, [edited])
+  // FIX-DAW-E9b-review #1/#3/#5/#6: the marker text is the field's own label line (one baseline with the main row), names are
+  // unique per marker, and both times use the same format via secs() (typed text is normalised on blur once it is valid).
   return (
-    <div className="ui-inspector-row" data-testid={`insp-clip-warp-row-${index}`}>
-      <span className="muted small">
-        Marker {index + 1} · source {(marker.src / rate).toFixed(3)} s
-      </span>
+    <div className="ui-inspector-row" data-testid={`insp-clip-warp-row-${index}`} ref={rowRef}>
       <TextField
-        label="Plays at (s)"
+        label={`Marker ${n} · Original ${secs(marker.src, rate)} s · Plays at (s)`}
         type="number"
         step={0.001}
         min={0}
         data-testid={`insp-clip-warp-target-${index}`}
-        value={text ?? (marker.dst / rate).toFixed(3)}
+        value={text ?? secs(marker.dst, rate)}
         disabled={disabled}
         error={error}
         onChange={(t) => {
@@ -34,9 +45,10 @@ function WarpRow({ index, marker, rate, disabled, onTarget, onRemove }: { index:
           const v = Number(t)
           setError(onTarget(t.trim() === '' || !Number.isFinite(v) ? null : v) ?? undefined)
         }}
+        onBlur={() => { if (error === undefined) setText(null) }}
       />
-      <Button data-testid={`insp-clip-warp-remove-${index}`} disabled={disabled} title="Remove this warp marker (Apply stretch renders the change)" onClick={onRemove}>
-        Remove
+      <Button data-testid={`insp-clip-warp-remove-${index}`} aria-label={`Remove marker ${n}`} disabled={disabled} title="Remove this warp marker (Apply stretch renders the change)" onClick={onRemove}>
+        Remove marker
       </Button>
     </div>
   )
@@ -52,6 +64,8 @@ export function ClipStretchControls({ clip }: { clip: MusicClip }): React.JSX.El
   const [quality, setQuality] = useState<StretchQuality | null>(null)
   const [warp, setWarp] = useState<WarpMarker[] | null>(null)
   const [warpNote, setWarpNote] = useState('')
+  // Base sample of the marker Add marker just created (its row is revealed once).
+  const [added, setAdded] = useState<number | null>(null)
   // Marker rows whose typed target is not usable (keyed by the marker's base sample): Apply waits until they are fixed.
   const [badRows, setBadRows] = useState<ReadonlySet<number>>(new Set())
   const markRow = (src: number, bad: boolean): void => setBadRows((s) => { const n = new Set(s); if (bad) n.add(src); else n.delete(src); return n })
@@ -93,6 +107,7 @@ export function ClipStretchControls({ clip }: { clip: MusicClip }): React.JSX.El
     const r = addWarpMarker({ ...want, warp: markers }, baseLength, atPlayhead)
     if (!r.ok) { setWarpNote(r.reason); return }
     setWarpNote('')
+    setAdded(r.warp.find((m) => !markers.some((o) => o.src === m.src))?.src ?? null)
     setWarp(r.warp)
   }
 
@@ -132,6 +147,8 @@ export function ClipStretchControls({ clip }: { clip: MusicClip }): React.JSX.El
                 marker={m}
                 rate={rate}
                 disabled={busy}
+                reveal={m.src === added}
+                edited={warp !== null}
                 onTarget={(seconds) => {
                   const r = seconds === null ? null : setWarpTarget({ ...want, warp: markers }, baseLength, i, seconds * rate)
                   markRow(m.src, !r?.ok)
@@ -140,7 +157,7 @@ export function ClipStretchControls({ clip }: { clip: MusicClip }): React.JSX.El
                   setWarp(r.warp)
                   return null
                 }}
-                onRemove={() => { markRow(m.src, false); setWarp(removeWarpMarker({ ...want, warp: markers }, i)) }}
+                onRemove={() => { markRow(m.src, false); setAdded(null); setWarp(removeWarpMarker({ ...want, warp: markers }, i)) }}
               />
             ))}
           </div>

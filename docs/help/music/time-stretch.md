@@ -32,14 +32,14 @@ Make an audio clip longer or shorter without changing its pitch, or change its p
 
 A warp marker pins one moment of the original audio to a time in the stretched clip, so you can make one part faster and another slower (for example to land a hit on the beat). Each part between markers gets its own speed.
 
-![Stretch & pitch with one warp marker: Marker 1 at source 0.500 s plays at 1.5 s, the clip stretched to 2.5×](images/clip-stretch-warp.png)
+![Stretch & pitch with one warp marker being edited: "Marker 1 · Original 0.5 s · Plays at (s)" set to 1.5 and Stretch to 2.5×, Apply stretch ready](images/clip-stretch-warp.png)
 
 1. Stretch the clip first (**Apply stretch**), so markers have a stretched clip to work on.
-2. Put the playhead on the moment you want to move (it must be inside the clip) and press **Add marker**. The marker is placed where that moment plays now, so nothing moves yet. The row shows the moment in the original audio ("source 0.500 s").
-3. Type when that moment should play in **Plays at (s)**, counted from the start of the clip. You can also change **Stretch** at the same time; the clip's total length still follows Stretch.
+2. Put the playhead on the moment you want to move (it must be inside the clip) and press **Add marker**. The marker is placed where that moment plays now, so nothing moves yet. Its row appears below (scrolled into view, with its time field ready to type in); the field's label shows the moment in the original audio ("Marker 1 · Original 0.5 s · Plays at (s)").
+3. Type when that moment should play in that field, counted from the start of the clip. You can also change **Stretch** at the same time; the clip's total length still follows Stretch.
 4. Press **Apply stretch**. The audio is made again from the original, with each part at its own speed.
 
-**Remove** takes a marker out (press **Apply stretch** to hear it). Markers must stay in order and inside the clip, and no part may be faster or slower than 0.25× to 4×; if a time breaks that, the row says why and Apply stretch waits until it is fixed. Markers work on a whole stretched clip; on a trimmed or split part, Add marker is unavailable (its tooltip says why). Placing markers by dragging in the arrangement and finding beats automatically are not available yet.
+**Remove marker** takes a marker out (press **Apply stretch** to hear it). Markers must stay in order and inside the clip, and no part may be faster or slower than 0.25× to 4×; if a time breaks that, the row says why and Apply stretch waits until it is fixed. Markers work on a whole stretched clip; on a trimmed or split part, Add marker is unavailable (its tooltip says why). Placing markers by dragging in the arrangement and finding beats automatically are not available yet.
 
 ## Quality modes compared
 

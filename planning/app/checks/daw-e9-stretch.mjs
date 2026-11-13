@@ -121,10 +121,34 @@ try {
   await click('[data-testid="insp-clip-warp-add"]', 500)
   out.warp.note = await app.ev(`return document.querySelector('[data-testid="insp-clip-warp-note"]')?.textContent ?? null`)
   out.warp.rowBefore = await app.ev(`return (document.querySelector('[data-testid="insp-clip-warp-row-0"]')?.innerText ?? '').replace(/\\s+/g, ' ').trim() || null`)
-  out.warp.target = await setNumber('[data-testid="insp-clip-warp-target-0"]', 1.5)
+  // FIX-DAW-E9b-review #4: the new row is inside the lower panel's visible rect and its field has focus right after Add marker.
+  const rowInView = () => app.ev(`
+    const row = document.querySelector('[data-testid="insp-clip-warp-row-0"]')
+    let s = row?.parentElement
+    while (s && !(s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement
+    if (!row) return { error: 'no row' }
+    const b = (s ?? document.documentElement).getBoundingClientRect(), r = row.getBoundingClientRect()
+    return { inside: r.height > 0 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5, focused: document.activeElement?.dataset?.testid ?? null }`)
+  out.warp.afterAdd = await rowInView()
+  out.warp.revealOk = !!(out.warp.afterAdd?.inside && out.warp.afterAdd.focused === 'insp-clip-warp-target-0')
+  // #1/#2/#3/#6: wording and unique accessible names for every field and button of the group.
+  out.warp.names = await app.ev(`
+    const g = document.querySelector('[data-testid="clip-stretch"]')
+    const name = (el) => (el.getAttribute('aria-label') || (el.id && document.querySelector('label[for="' + CSS.escape(el.id) + '"]')?.textContent) || el.textContent || '').replace(/\\s+/g, ' ').trim()
+    return [...g.querySelectorAll('input, select, button')].map(name)`)
+  out.warp.namesUnique = new Set(out.warp.names).size === out.warp.names.length
+  out.warp.wordingOk = /Marker 1 · Original 0\.5 s · Plays at \(s\)/.test(out.warp.rowBefore ?? '') && /Remove marker/.test(out.warp.rowBefore ?? '') && !/source/.test(out.warp.rowBefore ?? '')
+  out.warp.target = await setNumber('[data-testid="insp-clip-warp-target-0"]', '1.50')
   out.warp.ratio = await setNumber('[data-testid="insp-clip-stretch-ratio"]', 2.5)
   out.warp.problem = await app.ev(`return document.querySelector('[data-testid="insp-clip-warp-problem"]')?.textContent ?? null`)
   out.warp.applyEnabled = await app.ev(`return document.querySelector('[data-testid="insp-clip-stretch-apply"]')?.disabled === false`)
+  // #5: the typed "1.50" reads "1.5" (same trimmed 3-decimal format as Original) once the field loses focus.
+  // (focusout is dispatched directly: the harness window may not own OS focus, so blur() alone fires no event)
+  await app.ev(`document.querySelector('[data-testid="insp-clip-warp-target-0"]')?.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); return true`)
+  out.warp.targetAfterBlur = await app.ev(`return document.querySelector('[data-testid="insp-clip-warp-target-0"]')?.value ?? null`)
+  // #7: edited-but-not-applied state (Apply stretch enabled), with the marker row scrolled into view.
+  await app.ev(`document.querySelector('[data-testid="insp-clip-warp-row-0"]')?.scrollIntoView({ block: 'nearest' }); await new Promise((r) => setTimeout(r, 300)); return true`)
+  await app.shot(path.join(shotsDir, 'daw-e9-stretch-edited-1366x768.png'))
   out.warp.summary = await applyAndRead(out.summary)
   out.warp.lengthAfter = await clipText()
   out.warp.rowAfter = await app.ev(`return { label: (document.querySelector('[data-testid="insp-clip-warp-row-0"]')?.innerText ?? '').replace(/\\s+/g, ' ').trim(), target: document.querySelector('[data-testid="insp-clip-warp-target-0"]')?.value ?? null }`)
@@ -144,7 +168,7 @@ try {
     return { found: true, disabled, focused: document.activeElement?.dataset?.testid ?? document.activeElement?.tagName ?? null }`)
   out.searchOk = !!(out.search?.found && !out.search.disabled && out.search.focused === 'insp-clip-stretch-ratio')
   await app.ev(`document.activeElement?.blur(); return true`)
-  out.warp.ok = !!(out.warp.addEnabled && /240000 samples/.test(out.warp.summary ?? '') && out.warp.lengthAfter === 'Length 5 s' && Number(out.warp.rowAfter?.target) === 1.5)
+  out.warp.ok = !!(out.warp.addEnabled && out.warp.revealOk && out.warp.namesUnique && out.warp.wordingOk && out.warp.applyEnabled && out.warp.targetAfterBlur === '1.5' && /240000 samples/.test(out.warp.summary ?? '') && out.warp.lengthAfter === 'Length 5 s' && out.warp.rowAfter?.target === '1.5')
   out.jobs = await jobs()
   out.derivedFiles = (() => { try { return readdirSync(path.join(app.userData ?? '', 'derived-audio')) } catch { return 'unknown userData' } })()
   // FIX-DAW-E9-review M1: scroll the "Stretch & pitch" heading to the top of the lower panel; the ratio input, Apply and the summary
