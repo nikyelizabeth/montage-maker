@@ -1,16 +1,11 @@
-# CODEX-REPORT — NATIVE-output-latency-ts-and-master-plugins
+# CODEX-REPORT — NATIVE-builtin-fx-parametric-eq
 Agent: claude-opus
-Result: done
+Result: waiting
 
-Journey: no journey stage changes. Music Studio timing: a master limiter or a master VST3 is now reported as output latency, and the export drops it.
+Journey: no change (no code touched).
 
-Full report: planning/reports/NATIVE-output-latency-ts-and-master-plugins.md
+Depends not met: ARCH-builtin-fx-format-v2-g4 is still queued (planning/queue/3589b-ARCH-builtin-fx-format-v2-g4.md, Status: queued) and planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md with `Approved: yes` does not exist. NATIVE-builtin-fx-live-and-export-wiring is done (a3088a32).
 
-Change:
-- PdcReport gains optional masterSamples/outputSamples. Older services: 0 / totalSamples. audioPdc and pdcDisplay forward and parse them, and a change in outputSamples alone is a change.
-- The service sends pdcChanged whenever the output latency changes: setInsert on @master, a graph swap, or a master plugin.
-- masterLatency() includes the latency of the hosted plugins on the master, so the export drops it from the pre-roll.
+The 8-vs-6-band choice and checkpoint 2's parameter table both follow the approved format note, so no DSP work was started. Runner note: 3589b should run before 3589c.
 
-Tests: typecheck clean; audioPdc/pdcDisplay/protocol 26/26; build:native ok; pluginSlotService 11/11 (2 new); test-rt ALL PASSED; audioRenderNative 16/16; npm test 4304 tests, 4301 pass, 0 fail, 3 skipped; build ok; MAP regenerated.
-
-Follow-ups: none.
+Details: planning/reports/NATIVE-builtin-fx-parametric-eq.md. Tests: none run (nothing changed).
