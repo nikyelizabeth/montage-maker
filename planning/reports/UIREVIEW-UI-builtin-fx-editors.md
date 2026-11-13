@@ -22,4 +22,7 @@ None (not reviewable). No fix task queued (nothing to fix; a fix task would be f
 Re-queue this review after 3589b -> 3589c -> 3589g -> 3589h land and 3499t is merged. Per the rules a 2nd `waiting` moves it to queue-hold.
 
 Tests: none run (no code changed). Commits: report + task STATE + log only.
+
+## 2nd run (2026-11-12, claude-opus)
+Result: waiting (2nd). Re-checked: planning/queue still holds 3589b-ARCH-builtin-fx-format-v2-g4.md, 3589g-FEATURE-builtin-fx-automation-presets.md; CODEX-LOG has no `done` line for UI-builtin-fx-editors (only 2x waiting). Still nothing to review; 3499t not merged either (visual checks deferred). No fix task queued. Per CURRENT-RULES (manager 2026-11-10 12:18) this 2nd waiting moves the task to queue-hold; re-queue after 3589h is done and 3499t is merged.
 Dirty planning files present at session start (runner/manager edits: shots, queue deletions, replan files, RELEASE-MAP, CURRENT-RULES) were not committed.

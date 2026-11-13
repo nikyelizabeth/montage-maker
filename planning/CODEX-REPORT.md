@@ -1,6 +1,6 @@
 # CODEX-REPORT — UIREVIEW-UI-builtin-fx-editors
 Agent: claude-opus
-Result: waiting
+Result: waiting (2nd run, 2026-11-12: 3589b and 3589g still queued, UI-builtin-fx-editors still not done; move to queue-hold per 2x-waiting rule)
 
 Journey: no change (review task; nothing built to review).
 

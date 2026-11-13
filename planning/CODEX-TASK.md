@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-12 by claude-opus)
-Last commit: 98331d5e 1.6.11 ui: UI-builtin-fx-editors 2nd waiting
-Done: none (Result: waiting; Depends UI-builtin-fx-editors not done)
+Last commit: 0758dc99 1.6.11 ui: UIREVIEW-UI-builtin-fx-editors waiting
+Done: none (Result: waiting x2; Depends UI-builtin-fx-editors not done, 3589b/3589g still queued)
 Next action: re-run after 3589b -> 3589c -> 3589g -> 3589h land and 3499t is merged
 Failing: none
 Files in progress (uncommitted): none
