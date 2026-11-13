@@ -78,6 +78,17 @@ import { privateJobDir } from './library/access'
 import { readsProtectedContent } from './privateRender'
 import { decryptChunked, encryptChunked } from './chunked'
 import { keyring } from './keyring'
+import {
+  batchRunLabel,
+  cpuRetryEtaNote,
+  laterScaleFromEta,
+  lockedProtectedInputsMessage,
+  projectMarkingBadOverlays,
+  renderJobWasResumed,
+  spacePauseErrorMessage,
+  spacePauseIsSafe,
+  unexpectedInputsMessage
+} from './jobsComplexityHelpers'
 
 const LOW_DISK_BYTES = 300e6
 
@@ -1588,31 +1599,117 @@ function j2kOf(request: RenderJob['export']): { j2k?: NonNullable<NonNullable<Re
   return request?.j2k ? { j2k: request.j2k } : {}
 }
 
-async function renderJobBatches(job: RenderJob,signal: AbortSignal, privateDir?: string): Promise<void> {
+/** Throws when unexpected inputs are locked or missing (same messages as before extraction). */
+function assertRenderInputsReadable(job: RenderJob, unexpected: string[]): void {
+  const locked = unexpected.filter(isProtectedPath).length
+  if (locked) throw new Error(lockedProtectedInputsMessage(locked))
+  if (unexpected.length) throw new Error(unexpectedInputsMessage(unexpected.length, path.basename(unexpected[0])))
+}
+
+/**
+ * Reconcile a batch before renderBatch: keep finished outputs, re-check parts/versions, or mark done when only naming was left.
+ * Returns skip-done (continue loop), stop-job (return from pump), or the versions-resume fields to run.
+ */
+async function reconcileRenderBatch(
+  b: RenderBatch,
+  job: RenderJob,
+  signal: AbortSignal
+): Promise<'skip-done' | 'stop-job' | { versionsLeft: NonNullable<ReturnType<typeof versionsResume>['left']>; skipMain: boolean }> {
+  if (b.status === 'done' && b.out && batchOutputs(b).every((o) => existsSync(o) || inLibrary(job, o))) return 'skip-done'
+  if (job.status !== 'running') return 'stop-job'
+  // Finished parts are checked again (still there, every frame) before they are kept; any other part is made again.
+  if (b.parts) {
+    for (const p of b.parts) {
+      if (p.status === 'done' && (await videoFrames(p.out, signal)) !== p.f1 - p.f0) p.status = 'pending'
+    }
+  }
+  // A finished main file or version that is gone is made again.
+  if (b.mainDone && b.out && !existsSync(b.out) && !inLibrary(job, b.out)) b.mainDone = false
+  for (const v of b.versions ?? []) if (v.status === 'done' && !existsSync(v.out) && !inLibrary(job, v.out)) v.status = 'pending'
+  /** Versions this run makes (3514nbb): the unfinished ones; a finished main file is not made again. */
+  const { left: versionsLeft, skipMain, finished: versionsFinished } = versionsResume(b)
+  if (versionsFinished) {
+    // Stopped right after its last version was named: nothing is left to make.
+    b.status = 'done'
+    await updateWipeIndex({ addOutputs: batchOutputs(b), outputDir: job.outputDir })
+    changed()
+    return 'skip-done'
+  }
+  return { versionsLeft, skipMain }
+}
+
+/** Project for one batch (panel crop when the batch is a panel). */
+function projectForBatch(project: Project, b: RenderBatch): Project {
+  return b.panel ? panelProject(project, b.panel) : project
+}
+
+/** Optional multi-version hooks for renderBatch (empty object when nothing left). */
+function versionRenderHooks(
+  b: RenderBatch,
+  job: RenderJob,
+  versionsLeft: NonNullable<ReturnType<typeof versionsResume>['left']>,
+  skipMain: boolean
+): {
+  versions?: { out: string; variant: (typeof versionsLeft)[number]['variant'] }[]
+  skipMain?: boolean
+  onMain?: () => Promise<void>
+  onVersion?: (i: number) => Promise<void>
+} {
+  if (!versionsLeft.length) return {}
+  return {
+    versions: versionsLeft.map((v) => ({ out: v.out, variant: v.variant })),
+    skipMain,
+    onMain: async () => {
+      b.mainDone = true
+      await updateWipeIndex({ addOutputs: [b.out!], outputDir: job.outputDir })
+      changed()
+    },
+    onVersion: async (i: number) => {
+      versionsLeft[i].status = 'done'
+      // Recorded at once, like a part: a crash later never loses track of a finished version.
+      await updateWipeIndex({ addOutputs: [versionsLeft[i].out], outputDir: job.outputDir })
+      changed()
+    }
+  }
+}
+
+/** Catch path for one batch: SpaceStop pauses and returns; abort/fail rethrows after updating status. */
+function applyRenderBatchFailure(err: unknown, b: RenderBatch, job: RenderJob, signal: AbortSignal): 'paused-return' | 'rethrow' {
+  if (err instanceof SpaceStop) {
+    b.status = 'pending'
+    job.status = 'paused'
+    job.spacePaused = true
+    job.error = err.message
+    return 'paused-return'
+  }
+  if (signal.aborted) {
+    b.status = 'pending'
+    return 'rethrow'
+  }
+  b.status = 'failed'
+  b.error = (err as Error).message.slice(0, 500)
+  return 'rethrow'
+}
+
+/** Cached segments are plain video: none are kept from encrypted app data or protected Library items. */
+async function finalizeRenderCaches(job: RenderJob): Promise<void> {
+  if (isEncrypted() || readsProtected(job)) await clearRenderCache()
+  else await pruneRenderCache()
+}
+
+async function renderJobBatches(job: RenderJob, signal: AbortSignal, privateDir?: string): Promise<void> {
   const begun = Date.now()
   const check = await checkInputs(job.project, signal)
   const unexpected = [...check.missing, ...check.corrupt].filter((p) => !job.skippedInputs.includes(p))
-  const locked = unexpected.filter(isProtectedPath).length
-  if (locked) {
-    throw new Error(
-      `${locked} protected item${locked > 1 ? 's' : ''} can’t be read: ${locked > 1 ? 'their folder is' : 'its folder is'} locked, or ${locked > 1 ? 'they were' : 'it was'} removed from the Library.`
-    )
-  }
-  if (unexpected.length) {
-    throw new Error(
-      `${unexpected.length} input file${unexpected.length > 1 ? 's are' : ' is'} missing or unreadable (e.g. ${path.basename(unexpected[0])}). Open the render dialog to skip or relink them.`
-    )
-  }
+  assertRenderInputsReadable(job, unexpected)
   const started = Date.now()
   const count = job.batches.length
   // Overlay files the user chose to skip are left out of the picture.
   const bad = new Set([...check.missing, ...check.corrupt])
-  const project = job.project.layerMedia?.some((m) => bad.has(m.path))
-    ? { ...job.project, layerMedia: job.project.layerMedia.map((m) => (bad.has(m.path) ? { ...m, missing: true } : m)) }
-    : job.project
+  const project = projectMarkingBadOverlays(job.project, bad)
   const plan = (): Budget => job.plan ?? legacyPlan()
   // Checking thousands of inputs takes a while; that alone isn't a resume.
-  const resumed = job.batches.some((b) => b.status === 'done') || (job.startedAt !== undefined && job.startedAt < begun - 1000)
+  const resumed = renderJobWasResumed(job.batches, job.startedAt, begun)
   job.spacePaused = undefined
   let pausedMs = 0
   let lastEta: number | null = null
@@ -1621,30 +1718,14 @@ async function renderJobBatches(job: RenderJob,signal: AbortSignal, privateDir?:
   /** Later videos' estimates scale with how an encoder switch changed this one's. */
   let laterScale = 1
   for (const b of job.batches) {
-    if (b.status === 'done' && b.out && batchOutputs(b).every((o) => existsSync(o) || inLibrary(job, o))) continue
-    if (job.status !== 'running') return
-    // Finished parts are checked again (still there, every frame) before they are kept; any other part is made again.
-    if (b.parts) {
-      for (const p of b.parts) {
-        if (p.status === 'done' && (await videoFrames(p.out, signal)) !== p.f1 - p.f0) p.status = 'pending'
-      }
-    }
-    // A finished main file or version that is gone is made again.
-    if (b.mainDone && b.out && !existsSync(b.out) && !inLibrary(job, b.out)) b.mainDone = false
-    for (const v of b.versions ?? []) if (v.status === 'done' && !existsSync(v.out) && !inLibrary(job, v.out)) v.status = 'pending'
-    /** Versions this run makes (3514nbb): the unfinished ones; a finished main file is not made again. */
-    const { left: versionsLeft, skipMain, finished: versionsFinished } = versionsResume(b)
-    if (versionsFinished) {
-      // Stopped right after its last version was named: nothing is left to make.
-      b.status = 'done'
-      await updateWipeIndex({ addOutputs: batchOutputs(b), outputDir: job.outputDir })
-      changed()
-      continue
-    }
+    const prep = await reconcileRenderBatch(b, job, signal)
+    if (prep === 'skip-done') continue
+    if (prep === 'stop-job') return
+    const { versionsLeft, skipMain } = prep
     b.status = 'running'
     b.out ??= path.join(job.outputDir, outputName(b.index, count, new Date(job.createdAt), exportOutputExt(formatOf(job.project.render), job.export)))
     changed()
-    const name = b.panel ? `Panel ${b.panel.panel + 1}` : `Video ${b.index + 1}`
+    const name = batchRunLabel(b)
     const bi = job.batches.indexOf(b)
     let workload: BatchWorkload | null = null
     let stages: { stage: StageId; mid: number }[] | null = job.estimate?.batches[bi]?.stages ?? null
@@ -1668,12 +1749,8 @@ async function renderJobBatches(job: RenderJob,signal: AbortSignal, privateDir?:
       const mb = Math.round(free / 1e6)
       // Clips already being prepared keep writing; below half the threshold they are stopped too.
       // A private run (protected content) always stops: its files are removed and made again on resume.
-      const safe = !privateDir && (phase === undefined || phase === 'prepare') && free >= CRITICAL_FREE / 2
-      job.error = privateDir
-        ? `Stopped safely: ${drive} is almost full (${mb} MB free). Files made from protected content were removed and are made again when you resume. Free up space or choose another output folder, then resume.`
-        : safe
-        ? `Paused: ${drive} is almost full (${mb} MB free). Clips already prepared are kept. Free up space or choose another output folder, then resume.`
-        : `Stopped safely: ${drive} is almost full (${mb} MB free). The unfinished video was removed; prepared clips and finished scenes are kept. Free up space or choose another output folder, then resume.`
+      const safe = spacePauseIsSafe(privateDir, phase, free)
+      job.error = spacePauseErrorMessage({ privateDir, safe, drive, freeMb: mb })
       job.status = 'paused'
       // Preparing clips pauses between clips; composing and encoding can't pause, so that step stops and restarts later from the cache.
       if (!safe && running?.id === job.id) running.abort.abort()
@@ -1696,7 +1773,7 @@ async function renderJobBatches(job: RenderJob,signal: AbortSignal, privateDir?:
     }, MONITOR_MS)
 
     try {
-      await renderBatch(b.panel ? panelProject(project, b.panel) : project, b.index, b.out, {
+      await renderBatch(projectForBatch(project, b), b.index, b.out, {
         signal,
         signatures: check.signatures,
         colors: check.colors,
@@ -1712,23 +1789,7 @@ async function renderJobBatches(job: RenderJob,signal: AbortSignal, privateDir?:
           await updateWipeIndex({ addOutputs: [p.out], outputDir: job.outputDir })
           changed()
         },
-        ...(versionsLeft.length
-          ? {
-              versions: versionsLeft.map((v) => ({ out: v.out, variant: v.variant })),
-              skipMain,
-              onMain: async () => {
-                b.mainDone = true
-                await updateWipeIndex({ addOutputs: [b.out!], outputDir: job.outputDir })
-                changed()
-              },
-              onVersion: async (i: number) => {
-                versionsLeft[i].status = 'done'
-                // Recorded at once, like a part: a crash later never loses track of a finished version.
-                await updateWipeIndex({ addOutputs: [versionsLeft[i].out], outputDir: job.outputDir })
-                changed()
-              }
-            }
-          : {}),
+        ...versionRenderHooks(b, job, versionsLeft, skipMain),
         beforeStart: async (w) => {
           workload = w
           for (const d of await Promise.all(dirs.map((x) => driveOf(x)))) {
@@ -1777,9 +1838,9 @@ async function renderJobBatches(job: RenderJob,signal: AbortSignal, privateDir?:
           void workloadTime(cpu, plan(), sampleRef(project)).then((t) => {
             stages = liveStages(t.stages.map((s) => ({ stage: s.stage, mid: s.mid })), w.multiScene)
             const now = stages.reduce((n, s) => n + s.mid, 0)
-            if (old > 0) laterScale = Math.max(0.5, Math.min(10, now / old))
+            if (old > 0) laterScale = laterScaleFromEta(old, now)
             lastEta = null
-            etaNote = `Estimated again: ${encoderLabel(from)} failed, so the CPU ${stage === 'segments' ? 'prepares the clips' : 'does the final encode'}.`
+            etaNote = cpuRetryEtaNote(stage, encoderLabel(from))
           })
         },
         onWarning: (text) => {
@@ -1844,28 +1905,14 @@ async function renderJobBatches(job: RenderJob,signal: AbortSignal, privateDir?:
       b.status = 'done'
       await updateWipeIndex({ addOutputs: batchOutputs(b), outputDir: job.outputDir })
     } catch (err) {
-      if (err instanceof SpaceStop) {
-        b.status = 'pending'
-        job.status = 'paused'
-        job.spacePaused = true
-        job.error = err.message
-        return
-      }
-      if (signal.aborted) {
-        b.status = 'pending'
-        throw err
-      }
-      b.status = 'failed'
-      b.error = (err as Error).message.slice(0, 500)
+      if (applyRenderBatchFailure(err, b, job, signal) === 'paused-return') return
       throw err
     } finally {
       clearInterval(monitor)
       changed()
     }
   }
-  // Cached segments are plain video: none are kept from encrypted app data or protected Library items.
-  if (isEncrypted() || readsProtected(job)) await clearRenderCache()
-  else await pruneRenderCache()
+  await finalizeRenderCaches(job)
 }
 
 const readsProtected = (job: Job): boolean => job.type === 'render' && readsProtectedContent(job.project, job.protectedBy)

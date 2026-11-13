@@ -10,8 +10,10 @@ import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
 import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
-import { INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
+import { automationPartProblem, type AutomationPart } from './music/automationWire'
+import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
+import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -29,8 +31,47 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version14 (DAW-E3b) adds the instrument slot (`slot: -1` in `pluginSlot*` and the event) and the instrument track field
  * `plugin: true` (`instrumentPrepare`, `renderOffline` instruments): the track's hosted plugin instrument is its source.
  * Version15 (DAW-E4a) adds the plugin state requests `pluginState*` and the `pluginState` event (shared/plugins/pluginStateProtocol.ts).
+ * Version16 (DAW-E5a) adds the plugin editor request `pluginEditor` and the `pluginEditor` event (shared/plugins/pluginEditorProtocol.ts).
+ * Version17 (DAW-E6) adds `getPdc`: the engine's plugin delay compensation report (see PdcReport).
+ * Version18 (DAW-E6c) adds `getPerf`: per-track/bus/master and per-core load for the performance panel
+ * (reply checked by shared/music/perfDiagnostics.ts validPerfReport). A call switches per-node timing on; the service
+ * switches it off 3 s after the last call.
+ * Version19 (DAW-E6b) adds the optional `hostGroup` of `pluginSlotAdd` (hosting modes: plugins with the same token share a
+ * host process), the `shared` flag and the `host-shared` restart reason of the `pluginSlot` event.
+ * Version20 (DAW-E7c) adds `setAutomation`: the automation snapshot in ordered parts (shared/music/automationWire.ts,
+ * design docs/spec/2026-11-12-automation-native-apply.md).
+ * Version21 (DAW-G2) adds multi-output instruments: the optional `outputs` (1..8 stereo buses) of an instrument slot's
+ * `pluginSlotAdd`, the optional `outputs: [{ id, bus }]` of a `plugin: true` instrument track (the graph tracks that play
+ * its extra output buses), the `outputs` field of the `pluginSlot` event and `plugin.linkedOutputs` of instrumentStatus.
  */
-export const PROTOCOL_VERSION = 15
+export const PROTOCOL_VERSION = 21
+/** DAW-G2: first protocol version with multi-output instruments. */
+export const MULTI_OUTPUT_PROTOCOL = 21
+/** DAW-E7c: first protocol version with `setAutomation`. */
+export const AUTOMATION_PROTOCOL = 20
+/** DAW-E6c: first protocol version with `getPerf`. */
+export const PERF_PROTOCOL = 18
+/** DAW-E6: first protocol version with `getPdc`. */
+export const PDC_PROTOCOL = 17
+/** DAW-E6 `getPdc` reply: total = samples the master is late by after compensation (add to the output latency for video
+ *  sync); limited = a compensating delay was clamped (65536 samples); tracks = own latency per graph track id (ids only). */
+export type PdcReport = { totalSamples: number; limited: boolean; replans: number; tracks: Array<{ track: string; latencySamples: number }> }
+/** Checks a `getPdc` reply (extra keys tolerated: newer service). */
+export function validPdcReport(v: unknown): v is PdcReport {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
+  const o = v as Record<string, unknown>
+  const int = (x: unknown): boolean => typeof x === 'number' && Number.isInteger(x) && x >= 0
+  return int(o['totalSamples']) && typeof o['limited'] === 'boolean' && int(o['replans']) && Array.isArray(o['tracks']) &&
+    (o['tracks'] as unknown[]).every((t) => typeof t === 'object' && t !== null && typeof (t as Record<string, unknown>)['track'] === 'string' &&
+      int((t as Record<string, unknown>)['latencySamples']))
+}
+/** DAW-E6-2 `pdcChanged` event (protocol 17 services built from DAW-E6-2 on): sent once per PDC re-plan (a hosted plugin
+ *  changed its latency, a slot came or went, a look-ahead insert). `duringRecording` = a take was being recorded: the UI warns
+ *  that the alignment changed mid-take (3560c). Same ids-and-numbers-only body as PdcReport. */
+export type PdcChangedEvent = PdcReport & { duringRecording: boolean }
+export function validPdcChangedEvent(v: unknown): v is PdcChangedEvent {
+  return validPdcReport(v) && typeof (v as Record<string, unknown>)['duringRecording'] === 'boolean'
+}
 /** DAW-MC2: most graph worker threads the service runs besides the audio thread (native kMaxWorkers). */
 export const MAX_ENGINE_WORKERS = 15
 /** Frames per `measureRoundTrip` reply chunk (32 000 bytes of float32 = 42.7 KiB of base64, inside one JSON frame). */
@@ -94,6 +135,8 @@ export type AudioRequest =
   | { type: 'measureRoundTrip'; id: number; offset?: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
+  /** DAW-E7c (protocol 20): one ordered part of the automation snapshot (see shared/music/automationWire.ts). */
+  | ({ type: 'setAutomation'; id: number } & AutomationPart)
   | ({ type: 'transport'; id: number } & TransportAction)
   | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean }
   | { type: 'setMaster'; id: number; gain: number }
@@ -105,6 +148,8 @@ export type AudioRequest =
   // Protocol v2 (ARCH-1)
   /** Output/input latency in samples plus the sample rate (the same numbers as a transportState event, on demand). */
   | { type: 'getLatency'; id: number }
+  | { type: 'getPdc'; id: number }
+  | { type: 'getPerf'; id: number }
   /** The latest transportState snapshot, on demand. */
   | { type: 'getTransportState'; id: number }
   /** Who is the playback clock: 'audio' = the service (Music/Combined with a working device), 'video' = the preview clock (the service only follows). */
@@ -194,6 +239,8 @@ export type AudioRequest =
   | PluginSlotRequest
   /** DAW-E4a (protocol 15): plugin state get/set (design section 10). */
   | PluginStateRequest
+  /** DAW-E5a (protocol 16): plugin editor window (design section 15). */
+  | PluginEditorRequest
 
 /**
  * DAW-GAP-MT1 loudness reading. LUFS / LU / dB values; `null` = nothing measurable yet (silence, or not enough audio for the
@@ -333,7 +380,13 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
+  if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c
+  if (type === 'getPdc') return PDC_PROTOCOL // DAW-E6
+  if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
   if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, type)) return PLUGIN_STATE_PROTOCOL // DAW-E4a
+  if (msg && usesMultiOutput(type, msg)) return MULTI_OUTPUT_PROTOCOL // DAW-G2: field-level
+  if (type === 'pluginSlotAdd' && msg && msg['hostGroup'] !== undefined) return HOST_GROUP_PROTOCOL // DAW-E6b: field-level
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
@@ -342,6 +395,12 @@ function usesInstrumentPlugin(type: string, msg: Record<string, unknown>): boole
   if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type)) return msg['slot'] === INSTRUMENT_SLOT
   const ins = type === 'renderOffline' ? (msg['instruments'] as Record<string, unknown> | undefined)?.['tracks'] : type === 'instrumentPrepare' ? msg['tracks'] : undefined
   return Array.isArray(ins) && ins.some((t) => isPlain(t) && 'plugin' in t)
+}
+/** DAW-G2: the request asks for a multi-output instrument (slot `outputs` or an instrument track's `outputs`). */
+function usesMultiOutput(type: string, msg: Record<string, unknown>): boolean {
+  if (type === 'pluginSlotAdd') return msg['outputs'] !== undefined
+  const ins = type === 'renderOffline' ? (msg['instruments'] as Record<string, unknown> | undefined)?.['tracks'] : type === 'instrumentPrepare' ? msg['tracks'] : undefined
+  return Array.isArray(ins) && ins.some((t) => isPlain(t) && 'outputs' in t)
 }
 const V11_TYPES = new Set(['loudnessTap', 'loudnessRead', 'loudnessReset'])
 const V8_TYPES = new Set(['bounceArm', 'bounceRead'])
@@ -352,7 +411,11 @@ export const MAX_INSTRUMENT_TRACKS = 8
 /** DAW-D9: synth voice for one instrument track (mirrors `mmsynth::Parameters`; all ten fields required when present). */
 export interface WireVoice { attack: number; decay: number; sustain: number; release: number; filter: boolean; cutoff: number; q: number; lfoHz: number; lfoDepth: number; gain: number }
 /** `plugin: true` (DAW-E3b, protocol 14): the track's hosted plugin instrument (its instrument slot -1) is the source. */
-export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler; plugin?: true }
+export interface WireInstrumentTrack { id: string; track: number; voice?: WireVoice; sampler?: WireSampler; plugin?: true; outputs?: WireInstrumentOutput[] }
+/** DAW-G2 (protocol 21): graph track `id` plays output bus `bus` (1..7) of the plugin instrument (plugin tracks only). */
+export interface WireInstrumentOutput { id: string; bus: number }
+/** DAW-G2: stereo output buses of one hosted instrument (native mmsynth::kPluginMaxOutputs). */
+export const MAX_INSTRUMENT_OUTPUTS = 8
 /** DAW-D10 cp4d: a sampler track. Zones reference already-loaded clip handles (loadClip), never paths or bytes. Mirrors native parseWireSampler. */
 export interface WireSamplerZone {
   clip: number; lowNote?: number; highNote?: number; lowVel?: number; highVel?: number; rrIndex?: number; rootNote?: number
@@ -427,7 +490,7 @@ export type AudioReply =
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget);
  *  DAW-MC2: workers (graph worker threads running), parallelRuns, worstJoinUs (worst level-barrier wait of one run, microseconds). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState' | 'pluginEditor' | 'pdcChanged'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -502,6 +565,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   deviceControlPanel: [],
   measureRoundTrip: ['offset'],
   setGraph: ['graph'],
+  setAutomation: ['gen', 'part', 'parts', 'lanes'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
   setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo'],
   setMaster: ['gain'],
@@ -509,6 +573,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   getEngineState: [],
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
+  getPdc: [],
+  getPerf: [],
   getTransportState: [],
   setClockMaster: ['master'],
   setTransportReports: ['hz'],
@@ -565,8 +631,9 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   setEngineWorkers: ['workers'],
   ...PLUGIN_SLOT_FIELDS,
   ...PLUGIN_STATE_FIELDS,
+  ...PLUGIN_EDITOR_FIELDS,
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor', 'pdcChanged'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
@@ -575,13 +642,27 @@ const whole = (v: unknown, lo: number, hi: number): v is number => num(v, lo, hi
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
+/** DAW-G2: same rules as native parseInstrumentOutputs (1..7 entries, bus 1..7, distinct ids and buses, never the track itself). */
+export function validWireInstrumentOutputs(v: unknown, self: string): boolean {
+  if (!Array.isArray(v) || v.length < 1 || v.length > MAX_INSTRUMENT_OUTPUTS - 1) return false
+  const ids = new Set<string>(), buses = new Set<number>()
+  for (const o of v) {
+    if (!isPlain(o) || Object.keys(o).some((k) => k !== 'id' && k !== 'bus') || !isValidId(o['id']) || !whole(o['bus'], 1, MAX_INSTRUMENT_OUTPUTS - 1)) return false
+    const id = o['id'] as string, bus = o['bus'] as number
+    if (id === self || ids.has(id) || buses.has(bus)) return false
+    ids.add(id); buses.add(bus)
+  }
+  return true
+}
+
 function validateWireInstrumentTrackList(list: unknown, err: string, sampleRate?: number): { ok: false; error: string } | null {
   if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INSTRUMENT_TRACKS) return bad(err)
   const ids = new Set<string>(), numbers = new Set<number>()
   for (const t of list) {
-    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler' && k !== 'plugin') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
+    if (!isPlain(t) || Object.keys(t).some((k) => k !== 'id' && k !== 'track' && k !== 'voice' && k !== 'sampler' && k !== 'plugin' && k !== 'outputs') || !isValidId(t['id']) || !whole(t['track'], 1, 0xffffffff)) return bad(err)
     if ('voice' in t && 'sampler' in t) return bad('an instrument track is a synth or a sampler, not both')
     if ('plugin' in t && (t['plugin'] !== true || 'voice' in t || 'sampler' in t)) return bad('an instrument track is a synth, a sampler or a plugin')
+    if ('outputs' in t && (!('plugin' in t) || !validWireInstrumentOutputs(t['outputs'], t['id'] as string))) return bad('invalid instrument outputs')
     if ('voice' in t && !validWireVoice(t['voice'], sampleRate)) return bad('invalid instrument voice')
     if ('sampler' in t && !validWireSampler(t['sampler'])) return bad('invalid instrument sampler')
     if (ids.has(t['id'] as string) || numbers.has(t['track'] as number)) return bad('duplicate instrument track')
@@ -689,6 +770,10 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       const g = validateGraphDescription(m['graph'])
       return g.ok ? null : bad(g.error)
     }
+    case 'setAutomation': {
+      const e = automationPartProblem(m)
+      return e ? bad(e) : null
+    }
     case 'setMaster':
       return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
     case 'setInsert': return engineReqSetInsert(m)
@@ -771,6 +856,7 @@ function validateClipOrSlotRequest(m: Record<string, unknown>): { ok: false; err
     default:
       if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, m['type'] as string)) return validatePluginSlotRequest(m)
       if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, m['type'] as string)) return validatePluginStateRequest(m)
+      if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, m['type'] as string)) return validatePluginEditorRequest(m)
       return null
   }
 }

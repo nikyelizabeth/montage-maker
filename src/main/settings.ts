@@ -81,6 +81,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(cleanFirstUse(saved?.firstUse) ? { firstUse: cleanFirstUse(saved?.firstUse) } : {}),
     ...(saved?.inspector ? { inspector: normalizeInspector(saved.inspector) } : {}),
     ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
+    ...(saved?.hoverSnippet === 'on' || saved?.hoverSnippet === 'off' ? { hoverSnippet: saved.hoverSnippet } : {}),
     ...(saved?.homeHoverPreview === 'on' || saved?.homeHoverPreview === 'off' ? { homeHoverPreview: saved.homeHoverPreview } : {}),
     ...(saved?.showBrowserPreviewsWhileLocked === true ? { showBrowserPreviewsWhileLocked: true } : {}),
     ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),

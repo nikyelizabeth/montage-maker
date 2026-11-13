@@ -5,6 +5,7 @@ import { INSTRUMENT_HOST_TRACK_TYPES, readMusic, type MusicSection } from '../..
 import { cleanReason, fromDeviceState, STARTING, statusLabel, type EngineStatus } from '../../../../shared/music/engineStatus'
 import type { WorkspaceView } from '../../../../shared/workspaceMode'
 import { registerMusicShortcuts } from '../../store/musicShortcuts'
+import { useEngineSection } from '../../store/automationControl'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
 import { panelsFor, useMusicViewMode } from './musicViewMode'
@@ -17,6 +18,8 @@ import { Mixer } from './Mixer'
 import { LowerPanel } from './LowerPanel'
 import { TransportBar } from './TransportBar'
 import { useTrackCommands } from './useTrackCommands'
+import { PluginEditorsList } from './PluginEditorsList'
+import { useEditorProject, usePluginEditorCommands } from '../../store/plugins'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
 
@@ -267,10 +270,11 @@ function MusicBody({ section }: { section: MusicSection }): React.JSX.Element {
           />
           <div className="music-dock" style={{ width: dockW }} data-testid="music-dock">
             <Mixer section={section} docked />
+            <PluginEditorsList section={section} />
           </div>
         </>
       )}
-      {panels.mixer && !panels.arrangement && (mixerAway ? <Detached id="musicMixer" what="The music mixer" /> : <Mixer section={section} />)}
+      {panels.mixer && !panels.arrangement && (mixerAway ? <Detached id="musicMixer" what="The music mixer" /> : <><Mixer section={section} /><PluginEditorsList section={section} /></>)}
     </div>
   )
 }
@@ -281,6 +285,8 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   const read = readMusic(music)
   const section = read.status === 'ok' ? read.section : null
   useTrackCommands(section)
+  usePluginEditorCommands() // DAW-E5a: Show / Dock / Close plugin editor (Ctrl K)
+  useEditorProject()
   const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (section.midi?.clips.length ?? 0) : 0
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]
@@ -290,7 +296,8 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   // The insert-effects notice can be hidden for this session; a different limitation text (another project or feature) shows again.
   // Mix render keeps refusing on its own (RenderMixDialog / main), so hiding the notice never hides the refusal.
   const { noticeHidden, hideNotice } = useHiddenNotice(limitation)
-  const syncError = useEngineSync(ready, section)
+  // DAW-E7d: the engine plays the section with the strips' automation modes and live gesture overrides applied
+  const syncError = useEngineSync(ready, useEngineSection(section))
   return (
     <div className="music-workspace" data-testid="music-workspace">
       {syncError && (

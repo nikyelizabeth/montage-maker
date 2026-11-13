@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { PANEL_SIZE } from '../src/shared/windowPlacement'
 
 // FIX-mixer-fader-alignment-overflow: static guards for the strip fader layout (real-layout rects need the app harness).
 const css = readFileSync('src/renderer/src/styles.css', 'utf8')
@@ -60,4 +61,23 @@ test('drawer Video audio / Master meters are not a black bar under the last cont
   assert.ok(!/\.mixer-drawer-strip \.meter-track[\s\S]*?background:\s*var\(--bg\)/.test(drawerCss.slice(0, 400)), 'drawer meter track must not use --bg')
   assert.match(css, /\.mixer-drawer-nometer \{[^}]*height:\s*0/)
   assert.match(drawer, /s\.meter \? <Meter id=\{s\.meter\} \/> : <div className="mixer-drawer-nometer" \/>/)
+})
+
+test('the mixer section heading rule only styles the section heading, not the song strip names (h4.mx-name)', () => {
+  // A descendant `.mixer-section h4` made the Music Video song strips read KICK/SNARE, left-aligned.
+  assert.ok(!/(^|[\s,}])\.mixer-section h4\b/m.test(css), '`.mixer-section h4` must be scoped to the section heading (`.mixer-section > h4`)')
+  assert.match(css, /\.mixer-section > h4 \{[^}]*text-transform: uppercase/)
+})
+
+test('strip names stay readable: Light uses a light colour tint, High contrast plain text', () => {
+  assert.match(css, /:root\[data-theme='light'\] \.mixer \.mx-name \{ color: color-mix\(in srgb, var\(--strip-color, var\(--text\)\) 35%, var\(--text\)\); \}/)
+  assert.match(css, /:root\[data-contrast='high'\] \.mixer \.mx-name \{ color: var\(--text\); \}/)
+})
+
+test('pop-out mixer default size fits one full strip; explanations sit behind "?" popovers (help-text rule)', () => {
+  assert.ok(PANEL_SIZE.mixer.w >= 900 && PANEL_SIZE.mixer.h >= 560, JSON.stringify(PANEL_SIZE.mixer))
+  const panel = readFileSync('src/renderer/src/components/MixerPanel.tsx', 'utf8')
+  for (const id of ['mixer-help-listening', 'mixer-help-normalize', 'mixer-help-levels']) assert.match(panel, new RegExp(`testId="${id}"`))
+  assert.ok(!/<p className="hint">\s*(Only how loud|Normalization measures)/.test(panel), 'no always-visible explanation paragraph')
+  assert.ok(!/<span className="muted small">Levels:/.test(panel), 'no header hint line')
 })

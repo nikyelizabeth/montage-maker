@@ -101,6 +101,24 @@ public:
         plugins.push_back ({ track, slot, p });
         return {};
     }
+    // DAW-E6-2 cp1: hosted plugin latency of `track` (the plugin's own reported latency; lockstep adds no handoff latency).
+    // Summed per track; applied before the first pull through the same PDC planner the live engine uses. Control side.
+    void addPluginLatency (const std::string& track, int32_t samples)
+    {
+        if (samples <= 0 || primed) return;
+        for (auto& [t, v] : pluginLatency)
+            if (t == track) { v += samples; return; }
+        pluginLatency.emplace_back (track, samples);
+    }
+    // DAW-E7c: the live automation, copied into the render's own controller right after begin() (re-resolved at every
+    // re-publish, e.g. the PDC plan in prime()). Same engine code as playback, so the lanes play identically. "" on success.
+    std::string setAutomation (const AutomationSpec& s)
+    {
+        if (eng == nullptr || ctl == nullptr) return "no render is running";
+        return ctl->setAutomation (s);
+    }
+    // Samples the master is late by after compensation (rendered and dropped before the first delivered frame).
+    int32_t pdcTotal() const { return ctl != nullptr ? ctl->pdcTotal() : 0; }
     // Why the render failed ("" = no failure, or a feed failure that Main words itself).
     const std::string& failure() const { return failReason; }
 
@@ -119,17 +137,8 @@ public:
         if (eng == nullptr) return 0;
         const int n = (int) std::min<int64_t> ({ maxFrames, (int64_t) kPullFrames, spec.length - rendered });
         if (n < 1 || failed) return 0;
-        if (feed && ! feed->before (n)) { failed = true; return 0; }
-        eng->render (bufL.data(), bufR.data(), n);
-        if (feed && ! feed->after()) { failed = true; return 0; }
-        for (const auto& pl : plugins)
-            if (pl.insert->failed())
-            {
-                // Design section 12: a host crash/hang fails the export visibly; the chunk is discarded (never a dry hole).
-                failed = true;
-                failReason = "plugin failed: " + pl.track + " slot " + std::to_string (pl.slot) + " (no answer)";
-                return 0;
-            }
+        if (! primed && ! prime()) return 0;
+        if (! renderChunk (n)) return 0;
         const size_t base = out.size();
         out.resize (base + (size_t) n * (size_t) bytesPerFrame());
         uint8_t* p = out.data() + base;
@@ -157,7 +166,13 @@ public:
         plugins.clear();
         held.clear(); // plugin runners: the engine that called their inserts is gone
         failReason.clear();
+        pluginLatency.clear();
+        primed = false;
+        droppedFrames = 0;
     }
+
+    // Frames rendered before the first delivered one (the PDC total: the master's latency after compensation).
+    int64_t preRollFrames() const { return droppedFrames; }
 
 private:
     std::unique_ptr<Engine> eng;
@@ -167,7 +182,51 @@ private:
     std::vector<AttachedPlugin> plugins;
     std::vector<std::shared_ptr<void>> held;
     std::string failReason;
+    std::vector<std::pair<std::string, int32_t>> pluginLatency;
+    bool primed = false;
+    int64_t droppedFrames = 0;
     bool failed = false;
+
+    // One engine chunk (<= kPullFrames) into bufL/bufR with the feed and plugin failure checks. false = the render failed.
+    bool renderChunk (int n)
+    {
+        if (feed && ! feed->before (n)) { failed = true; return false; }
+        eng->render (bufL.data(), bufR.data(), n);
+        if (feed && ! feed->after()) { failed = true; return false; }
+        for (const auto& pl : plugins)
+            if (pl.insert->failed())
+            {
+                // Design section 12: a host crash/hang fails the export visibly; the chunk is discarded (never a dry hole).
+                failed = true;
+                failReason = "plugin failed: " + pl.track + " slot " + std::to_string (pl.slot) + " (no answer)";
+                return false;
+            }
+        return true;
+    }
+
+    // DAW-E6-2 cp1: before the first delivered frame, the hosted plugin latency goes into the same PDC plan as live playback
+    // (re-published with a cut: nothing was rendered yet, so no crossfade), then the master's total latency is rendered and
+    // dropped. The export therefore starts exactly at `spec.start` with every path aligned, and equals the live output after
+    // the reported total latency (live keeps the delay and reports it through getPdc for video sync). This replaces the
+    // per-slot "pre-roll the chain" idea of design section 14.
+    bool prime()
+    {
+        primed = true;
+        for (const auto& [track, v] : pluginLatency)
+        {
+            const auto e = ctl->setPluginLatency (track, v, true);
+            if (! e.empty()) { failed = true; failReason = e; return false; }
+        }
+        droppedFrames = ctl->pdcTotal();
+        for (int64_t left = droppedFrames; left > 0;)
+        {
+            const int n = (int) std::min<int64_t> (left, (int64_t) kPullFrames);
+            if (! renderChunk (n)) return false;
+            left -= n;
+            ctl->reclaim();
+        }
+        return true;
+    }
     OfflineSpec spec;
     int64_t rendered = 0;
     uint64_t hash = 0;

@@ -5,6 +5,18 @@ import { createUpdateChecker, type UpdaterLike } from '../src/main/updateCheck'
 import { installKind, updateNoticeOnly } from '../src/shared/updates'
 // @ts-expect-error plain .mjs script without types
 import { checkPackagedService, expectedServiceFiles } from '../scripts/ci/check-packaged-service.mjs'
+// @ts-expect-error plain .mjs build helper without types
+import { configureFlagsFor } from '../scripts/ffmpeg/profiles.mjs'
+
+test('linux ffmpeg configure flags drop Windows-only flags and keep the montage-mirage marker', () => {
+  const flags: string[] = configureFlagsFor('private', 'linux')
+  for (const bad of ['d3d11va', 'dxva2', 'amf', 'libvpl', 'schannel', 'mingw']) {
+    assert.ok(!flags.some((f) => f.includes(bad)), `linux flags must not contain ${bad}`)
+  }
+  assert.ok(flags.includes('--extra-version=montage-mirage'))
+  assert.ok(flags.includes('--enable-libx264'))
+  assert.ok(configureFlagsFor('private', 'win').includes('--enable-d3d11va'), 'windows flags unchanged')
+})
 
 // PQ-5: Linux packaging config, updater install kinds, and the platform-aware packaged-service check.
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -16,7 +28,7 @@ test('linux build config: AppImage + deb x64, ids unchanged, service shipped wit
   assert.deepEqual(targets, ['AppImage:x64', 'deb:x64'])
   assert.ok(pkg.build.linux.mimeTypes.includes('application/x-montage-maker-project'))
   const linuxRes = pkg.build.linux.extraResources.map((r: { to: string }) => r.to)
-  assert.deepEqual(linuxRes, ['audio-service/mm-audio-service'])
+  assert.deepEqual(linuxRes, ['audio-service/mm-audio-service', 'ffmpeg'])
   assert.ok(!JSON.stringify(pkg.build.linux).includes('.exe'))
   assert.ok(pkg.build.deb.fpm[0].endsWith('/usr/share/mime/packages/montage-maker-project.xml'))
   assert.match(readFileSync('build/linux/montage-maker-project.xml', 'utf8'), /\*\.montage\.json/)
@@ -66,24 +78,68 @@ test('checker: a notice-only (deb) install announces the update but never downlo
 })
 
 test('packaged-service check is platform-aware', () => {
-  assert.deepEqual(expectedServiceFiles('linux'), ['audio-service/mm-audio-service'])
+  const linuxFiles = ['audio-service/mm-audio-service', 'ffmpeg/ffmpeg', 'ffmpeg/ffprobe']
+  assert.deepEqual(expectedServiceFiles('linux'), linuxFiles)
   assert.equal(expectedServiceFiles('win32').length, 3)
-  assert.throws(() => expectedServiceFiles('darwin'))
+  assert.deepEqual(expectedServiceFiles('darwin'), linuxFiles)
+  assert.throws(() => expectedServiceFiles('freebsd'))
   const fsOk = { existsSync: () => true, statSync: () => ({ size: 10, mode: 0o755 }) }
   const fsNoExec = { existsSync: () => true, statSync: () => ({ size: 10, mode: 0o644 }) }
   const fsMissing = { existsSync: () => false, statSync: () => ({ size: 0, mode: 0 }) }
-  assert.deepEqual(checkPackagedService('linux', '/r', fsOk), [])
-  assert.deepEqual(checkPackagedService('linux', '/r', fsNoExec), ['not executable audio-service/mm-audio-service'])
-  assert.deepEqual(checkPackagedService('linux', '/r', fsMissing), ['missing audio-service/mm-audio-service'])
+  const mirage = () => 'ffmpeg version N-1-gabc montage-mirage Copyright'
+  assert.deepEqual(checkPackagedService('linux', '/r', fsOk, mirage), [])
+  assert.deepEqual(checkPackagedService('linux', '/r', fsNoExec, mirage), linuxFiles.map((f) => `not executable ${f}`))
+  assert.deepEqual(checkPackagedService('linux', '/r', fsMissing, mirage), linuxFiles.map((f) => `missing ${f}`))
   assert.deepEqual(checkPackagedService('win32', '/r', fsNoExec), [])
+})
+
+test('packaged-service check: FFmpeg missing or not the self-build fails (stub resources)', () => {
+  const present = new Set(['/r/audio-service/mm-audio-service'])
+  const fsNoFfmpeg = { existsSync: (p: string) => present.has(p.replace(/\\/g, '/')), statSync: () => ({ size: 10, mode: 0o755 }) }
+  assert.deepEqual(checkPackagedService('linux', '/r', fsNoFfmpeg, () => 'montage-mirage'), ['missing ffmpeg/ffmpeg', 'missing ffmpeg/ffprobe'])
+  const fsAll = { existsSync: () => true, statSync: () => ({ size: 10, mode: 0o755 }) }
+  const distro = () => 'ffmpeg version 4.4.2-0ubuntu0.22.04.1'
+  const problems = checkPackagedService('linux', '/r', fsAll, distro)
+  assert.equal(problems.length, 2)
+  assert.ok(problems.every((p: string) => p.includes("lacks 'montage-mirage'")))
+  assert.equal(checkPackagedService('linux', '/r', fsAll, () => '').length, 2) // cannot run = fail
+})
+
+test('macOS: unsigned build only notifies; a signed build auto-updates', () => {
+  assert.equal(installKind('darwin', {}), 'mac-unsigned')
+  assert.equal(installKind('darwin', {}, '', true), 'installer')
+  assert.equal(updateNoticeOnly('mac-unsigned'), true)
+  assert.equal(updateNoticeOnly(installKind('darwin', {}, '', true)), false)
+})
+
+test('macOS build config: dmg + zip arm64/x64, hardened runtime, entitlements, mic string, service shipped', () => {
+  const mac = JSON.parse(readFileSync('package.json', 'utf8')).build.mac
+  assert.deepEqual(mac.target.map((t: { target: string }) => t.target), ['dmg', 'zip'])
+  for (const t of mac.target) assert.deepEqual(t.arch, ['arm64', 'x64'])
+  assert.equal(mac.hardenedRuntime, true)
+  assert.ok(mac.extendInfo.NSMicrophoneUsageDescription)
+  assert.match(readFileSync(mac.entitlements, 'utf8'), /device\.audio-input/)
+  assert.ok(mac.extraResources.some((r: { to: string }) => r.to === 'audio-service/mm-audio-service'))
+  assert.ok(!('identity' in mac) && !('notarize' in mac), 'signing stays driven by secrets, not config')
+})
+
+test('release-platforms macos job: off unless MAC_CI_ENABLED, unsigned unless secrets, never publishes', () => {
+  const y = readFileSync('.github/workflows/release-platforms.yml', 'utf8')
+  assert.match(y, /vars\.MAC_CI_ENABLED == 'true'/)
+  assert.match(y, /CSC_IDENTITY_AUTO_DISCOVERY=false/)
+  assert.match(y, /latest-mac\.yml/)
 })
 
 test('release-platforms workflow: uploads only to the same release and is a dry run by default', () => {
   const y = readFileSync('.github/workflows/release-platforms.yml', 'utf8')
-  assert.match(y, /types: \[published\]/)
+  assert.match(y, /workflow_dispatch:/)
+  assert.ok(!/^\s*release:\s*$/m.test(y), 'the source-repo release trigger never fires for release-auto releases')
+  assert.match(y, /RELEASE_REPO: nikyelizabeth\/montage-maker-releases/)
   assert.match(y, /default: false/)
-  assert.match(y, /gh release upload "\$RELEASE_TAG"/)
+  assert.match(y, /gh release upload "\$RELEASE_TAG"[^\n]*--repo "\$RELEASE_REPO"/)
+  assert.ok(!/GITHUB_REPOSITORY/.test(y))
   assert.match(y, /latest-linux\.yml/)
   assert.ok(!/gh release (create|edit|delete)/.test(y))
+  assert.ok(!/--draft=false|--latest|--prerelease=false|draft: false/.test(y), 'never publishes a draft')
   assert.ok(!/gh repo edit|--visibility/.test(y))
 })

@@ -136,6 +136,10 @@ original >3 s overrun was not reproduced natively again; the evidence for the ca
 the measured margin plus the original captured timeout. Fail-then-pass is recorded here:
 locked native run 84/1 fail -> repaired locked native run 88 tests, 86 passed, 0 failed, 2 skipped.
 
+## rtEngine "audio kept running during the flood" under full-suite load (DAW-E7d, 2026-11-12)
+
+Real-time timing check (not security/data). `test/rtEngine.test.ts` (native `rt_test.cpp:283`, queue stress: 20000 transport commands, the audio callback must keep running) failed once inside a full `npm test` at concurrency 8 (slowest callback 1954 us; 4142 tests, 4138 pass, 1 fail, 3 skipped) and passed in the full run just before it and alone right after (1/1, 22.9 s). No native code changed in that task. Cause: CPU contention from the parallel suite delays the headless callback thread; the assertion itself is right and stays. Target: run the native RT suites outside the parallel unit run (they have their own `npm run test:rt`), not a wider limit.
+
 ## qa:ui nightly state-dependent visual rows (3511ya, 2026-11-11)
 
 Not security/data tests. Rows `music-{mirage,light}`, `home-{mirage,light,hc}`, `dialog-command-search-{mirage,light,hc}` and `settings-{mirage,light,hc}` fail by 0.28-0.44% (1366x768) up to 2-6% (1920x1080, hc) between identical runs of the same build. Evidence (Read of baseline and new shot): the Music page shows `Audio: starting...` with dimmed transport in one shot and `Audio: ready, 48 kHz` with a meter in the other; Home shows the f1 card chip `1 gap in coverage` and the TODAY row for f1 in one shot and not in the other. Cause: the harness captures before the audio-service start and the coverage analysis of the f1 fixture settle (timing, not a layout change). These baselines were NOT refreshed (a refresh would pin one of two valid states). Target: the harness waits for audio state `ready` and for the coverage chip before shooting (future task; do not widen the pixel limit).

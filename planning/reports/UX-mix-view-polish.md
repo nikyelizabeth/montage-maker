@@ -41,6 +41,14 @@ Last commits: `d751f13d` pan knob, `9b150b10` master strip + meter groove, `a1e4
 Failing: none. Remaining work (meter gradient at a live level, see Not done) is in `3554gb`.
 Files in progress (uncommitted): `planning/CODEX-TASK.md` (manager file, not mine), unrelated planning/app and planning/queue deletions from the manager session, untracked `Testing/`.
 
+## Follow-up UX-mix-view-polish-shots (2026-11-12, Agent: Claude)
+- Check change only (app unchanged): `ux-music-mix-shot.mjs` forces a 60-96% height on the `.mixer .mx-meters .mu-meter-bar` elements before each shot (fixture has no signal) and logs `strip meter bars carry a forced level` (25 bars).
+- `hw.ps1 check ux-music-mix-shot.mjs` (1440x900): every line PASS, including the new one. Shots re-written: `planning/reports/fidelity/music-mix-{mirage,light,hc}-1440x900.png`; mirage read: green-amber-red gradient visible on all strip meters, master meter lit at its own level.
+- `hw.ps1 check ux-music-mix-shot-1366.mjs` (1366x768): 2 FAIL, rest PASS: `Add group / Add return not clipped by the bar below` (addBottom 684 > limit 676) and `docked faders fill the dock height, Add group still reachable` (slack -9, faderH 90, dockH 455). Layout checks, not meter-related; the forced bar height is absolutely positioned and cannot move layout. Not fixed here (app layout change is outside this task's Owns); 1366x768 shots were written with these two failing. Follow-up needed: Add group/Add return clipped at 1366x768 in the Mix view and docked mixer.
+- `npm run fidelity:compose -- planning/designs/concept/MixerV2.png ... music-mix.png`: `wrote planning/reports/fidelity/music-mix.png (2896x900)`.
+- Master M/S still not built (model has no field), as decided.
+- Result for this follow-up: partial (meter gradient verified; 1366x768 Add-row clipping failing).
+
 ## Deviations
 - CODEX-TASK.md had no `## STATE` block (the prompt asks to read it). Recorded here instead.
 - Harness shots and the fidelity compose need `planning/hw.ps1`; not runnable in this session.

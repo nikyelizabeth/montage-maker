@@ -25,8 +25,14 @@ import { TunerPanel } from './TunerPanel'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
-import { chipTitle, pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, usePluginsDialog } from '../../store/plugins'
+import { chipProblem, chipTitle, pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, useInstalledPlugins, usePluginsDialog, type ChipStatus } from '../../store/plugins'
 import { PluginSlotsDialog } from './PluginSlotsDialog'
+import { Badge } from '../../ui/Display'
+import { sectionHasPluginSlots } from '../../../../shared/plugins/pluginState'
+import { cpuPercent, latencyMs, pdcTotalSpoken, pdcTotalText, stripPerf, stripPerfSpoken, stripPerfText, type PdcNotice, type SlotLoad } from '../../../../shared/music/pdcDisplay'
+import { usePdc } from '../../store/pdc'
+import { laneRelease, laneValue } from '../../store/automationControl'
+import { AutomationModeButton } from './AutomationLane'
 
 /** DAW-E3a2: hosted plugin slots need the editor's plugin bridge (Music Studio; main refuses everything else). */
 const musicPluginsOn = pluginSlotsAvailable()
@@ -288,6 +294,35 @@ function StripSummaryRows({ track, inputLabel, outLabel, panText }: { track: Mix
   )
 }
 
+/**
+ * DAW-E6-3: the strip's plugin latency (ms; samples in the tooltip) and its hosted plugins' CPU share of the audio block. Shown
+ * on every strip (empty when nothing is known) only in projects with plugin slots, so faders keep lining up and other mixes
+ * look as before. Over 90 % of the block the CPU figure takes the shared warning badge.
+ */
+function StripPerfLine({ trackId, name, pdc, loads, sampleRate }: { trackId: string; name: string; pdc: PdcNotice | null; loads: SlotLoad[]; sampleRate: number }): React.JSX.Element {
+  const perf = stripPerf(pdc?.tracks[trackId], loads)
+  const text = stripPerfText(perf, sampleRate)
+  if (!text) return <p className="mx-perf mx-ghost" data-testid="mixer-perf" data-empty="true" aria-hidden="true">{' '}</p>
+  const lat = perf.latencySamples === null ? '– ms' : latencyMs(perf.latencySamples, sampleRate)
+  // FIX-DAW-E6-3: the accessible name is visually hidden text (no aria-label on a <p>); the visible figures are hidden from readers.
+  return (
+    <p className="mx-perf" data-testid="mixer-perf" data-latency={perf.latencySamples ?? ''} data-cpu={perf.cpu ?? ''} data-overload={perf.overload} title={text.title}>
+      <span className="sr-only" data-testid="mixer-perf-name">{stripPerfSpoken(name, perf, sampleRate)}</span>
+      <span aria-hidden="true">{lat}</span>
+      {/* narrow strips keep the latency; the CPU figure is then in the tooltip and the strip menu, unless it is overloaded */}
+      {perf.cpu === null ? null : perf.overload
+        ? <span aria-hidden="true"><Badge tone="warn">! <span className="mx-perf-cpuword">CPU </span>{cpuPercent(perf.cpu)}</Badge></span>
+        : <span className="mx-perf-cpu" aria-hidden="true">· CPU {cpuPercent(perf.cpu)}</span>}
+    </p>
+  )
+}
+
+/** FIX-DAW-E6-3: the same figures as the strip tooltip, inside the strip's ⋯ menu, so keyboard users can read them too. */
+function StripPerfDetail({ trackId, pdc, loads, sampleRate }: { trackId: string; pdc: PdcNotice | null; loads: SlotLoad[]; sampleRate: number }): React.JSX.Element | null {
+  const text = stripPerfText(stripPerf(pdc?.tracks[trackId], loads), sampleRate)
+  return text ? <p className="mx-perf-detail" data-testid="mixer-perf-detail">{text.title}</p> : null
+}
+
 const additiveKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
 
 function StripName({ track, selected }: { track: MixTrack; selected: boolean }): React.JSX.Element {
@@ -403,7 +438,7 @@ function FrozenControl({ section, track, setWhy }: { section: MusicSection; trac
   )
 }
 
-function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
+function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, pdc, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; pdc?: PdcNotice | null; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const faderTop = useFaderTop()
   // DAW-CARRY-5: recording is editor-only (audio:rec:* is closed to pop-outs), so a Mixer in its own window shows no arm/input row.
@@ -413,9 +448,25 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const pluginsOpen = usePluginsDialog() === track.id // DAW-E3a2 (strip click or the "Insert plugin..." command)
   const setPluginsOpen = (open: boolean): void => setPluginsDialog(open ? track.id : null)
   const runtime = useChainRuntime(track.id)
-  const chipSrc: { type: string; bypass: boolean; crashed?: boolean; idle?: boolean }[] = [...(track.inserts ?? []), ...pluginChips(track.pluginSlots, runtime)]
+  const perfLoads = [...runtime.values()].flatMap((r) => (r.metrics ? [r.metrics] : []))
+  const installed = useInstalledPlugins() // UIREVIEW-DAW-E4a M3: slot status (missing / other version) on the chips
+  const chipSrc: { type: string; bypass: boolean; crashed?: boolean; idle?: boolean; status?: ChipStatus }[] = [...(track.inserts ?? []), ...pluginChips(track.pluginSlots, runtime, undefined, installed)]
   const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
-  const [pan, setPan, endPan] = useGesture(track.pan, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) })))
+  // DAW-E7d: in write / touch / latch while playing, a pan move is recorded into the pan lane instead of the pan setting
+  const panRecorded = useRef(false)
+  const [pan, setPanLocal, endPanLocal] = useGesture(track.pan, (v) => {
+    if (panRecorded.current) { panRecorded.current = false; return }
+    setWhy(musicCommand({ op: 'setTrack', id: track.id, pan: Math.max(-1, Math.min(1, v)) }))
+  })
+  const setPan = (v: number): void => {
+    if (!track.locked && laneValue({ target: track.id, prop: 'pan' }, Math.max(-1, Math.min(1, v)))) panRecorded.current = true
+    setPanLocal(v)
+  }
+  const endPan = (): void => {
+    laneRelease({ target: track.id, prop: 'pan' })
+    endPanLocal()
+    panRecorded.current = false
+  }
   const [trim, setTrim, endTrim] = useGesture(track.inputTrimDb ?? 0, (v) => setWhy(musicCommand({ op: 'setTrack', id: track.id, inputTrimDb: v })))
   const faderMove = (v: number, alt: boolean): void => {
     if (track.locked) { setWhy(lockedNote); return }
@@ -444,13 +495,16 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         {...(musicPluginsOn && !isViewWindow() ? { role: 'button', tabIndex: 0, title: `Plugins on ${track.name}...`, 'aria-label': `Plugins on ${track.name}`, 'data-plugins': 'true', onClick: () => setPluginsOpen(true), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPluginsOpen(true) } } } : {})}>
         {stripChips({ inserts: chipSrc }).map((c, i) => c ? (
           // UIREVIEW-DAW-E3a2 M4/L6: a crashed plugin gets the warning cue and its own tooltip; "+n" names folded crashed / idle ones.
-          <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}${(c.more ? chipSrc.slice(i).some((x) => x.crashed) : chipSrc[i]?.crashed) ? ' crashed' : ''}`} data-testid="mixer-chip"
+          // UIREVIEW-DAW-E4a M3: a missing / unreadable plugin gets the problem marker, another-version settings a subtle dot.
+          <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}${(c.more ? chipSrc.slice(i).some((x) => x.crashed) : chipSrc[i]?.crashed) ? ' crashed'
+            : (c.more ? chipSrc.slice(i).some((x) => chipProblem(x)) : chipProblem(chipSrc[i])) ? ' problem' : !c.more && chipSrc[i]?.status === 'version-differs' ? ' differs' : ''}`} data-testid="mixer-chip"
+            data-status={c.more ? undefined : chipSrc[i]?.status}
             title={chipTitle(c, c.more ? undefined : chipSrc[i], c.more ? chipSrc.slice(i) : [])}>{c.label}</li>
         ) : (
           <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
         ))}
       </ul>
-      {pluginsOpen ? <PluginSlotsDialog chain={track.id} name={track.name} raw={track.pluginSlots} instrumentTrack={track.type === 'instrument'} onClose={() => setPluginsOpen(false)} /> : null}
+      {pluginsOpen ? <PluginSlotsDialog chain={track.id} name={track.name} raw={track.pluginSlots} instrumentTrack={track.type === 'instrument'} sampleRate={section.sampleRate} onClose={() => setPluginsOpen(false)} /> : null}
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       {/* The send area is always reserved (SEND_SLOTS rows) so faders, dB and M/S line up across the row; empty slots are invisible. */}
       {sends.length > 0 ? (
@@ -478,6 +532,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; faderMove(clampDb(v), false); onFaderEnd(); return true }}
       />
+      <AutomationModeButton target={track.id} name={track.name} testId="mixer-automation-mode" />
       <div className="mu-toggles" role="group" aria-label={`${track.name} controls`}>
         <Button className="mu-toggle t-mute" selected={!!track.mute} data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
           M
@@ -506,7 +561,9 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} docked={docked} /> : null}
         {/* DAW-D18b: instrument strips have fader, pan, M/S and lock; output and sends stay audio-side for now. */}
         {folded || INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? null : <RoutingControls section={section} track={track} />}
+        {pdc !== undefined ? <StripPerfDetail trackId={track.id} pdc={pdc} loads={perfLoads} sampleRate={section.sampleRate} /> : null}
       </StripTools>
+      {pdc !== undefined ? <StripPerfLine trackId={track.id} name={track.name} pdc={pdc} loads={perfLoads} sampleRate={section.sampleRate} /> : null}
       <p className="mx-out" data-testid="mixer-out-label" title={`Output: ${outLabel}`}>{outTo === MASTER_OUTPUT ? outLabel : `→ ${outLabel}`}</p>
       <div className="mx-band" data-testid="mixer-band" style={track.color ? { background: track.color } : undefined} aria-hidden="true">{ordinal}</div>
     </section>
@@ -532,9 +589,23 @@ function PanLawControl({ panLawDb }: { panLawDb: number }): React.JSX.Element {
   )
 }
 
-function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: number; inserts?: MusicInsert[] }): React.JSX.Element {
+function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: number; panLawDb: number; inserts?: MusicInsert[]; pdc?: PdcNotice | null; sampleRate: number }): React.JSX.Element {
   const faderTop = useFaderTop()
-  const [db, setDb, end] = useGesture(gainDb, (v) => musicCommand({ op: 'setMaster', gainDb: clampDb(v) }))
+  // DAW-E7d: in write / touch / latch while playing, a master fader move is recorded into the master volume lane (dB offset)
+  const recorded = useRef(false)
+  const [db, setDbLocal, endLocal] = useGesture(gainDb, (v) => {
+    if (recorded.current) { recorded.current = false; return }
+    musicCommand({ op: 'setMaster', gainDb: clampDb(v) })
+  })
+  const setDb = (v: number): void => {
+    if (laneValue({ target: 'master', prop: 'volume' }, v - gainDb)) recorded.current = true
+    setDbLocal(v)
+  }
+  const end = (): void => {
+    laneRelease({ target: 'master', prop: 'volume' })
+    endLocal()
+    recorded.current = false
+  }
   return (
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" aria-hidden="true" />
@@ -557,12 +628,34 @@ function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: 
         testId="mixer-master-db" label="Master volume" text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
         onApply={(raw) => { const v = parseDbInput(raw); if (v === null) return false; setDb(clampDb(v)); end(); return true }}
       />
+      <AutomationModeButton target="master" name="Master" testId="mixer-master-automation-mode" />
       {/* The master has no mute / solo in the model: the row is kept as space so dB lines up with the strips. */}
       <GhostToggles />
-      <DetailsMenu className="mx-menu mx-master-menu" data-testid="mixer-master-menu" summaryLabel="Master options" summaryTitle="Master options: pan law">
+      <DetailsMenu className="mx-menu mx-master-menu" data-testid="mixer-master-menu" summaryLabel="Master options" summaryTitle={pdc === undefined ? 'Master options: pan law' : 'Master options: pan law, plugin latency'}>
+        {/* FIX-DAW-E6-3: the options float beside the card (left of it, bottom-aligned with ⋯) instead of covering dB / PDC. */}
+        <div className="mx-master-pop" data-testid="mixer-master-pop">
         <PanLawControl panLawDb={panLawDb} />
+        {/* DAW-E6-3: what the latency / CPU figures mean, behind the "?" (help-text rule: no paragraph on the strip) */}
+        {pdc === undefined ? null : (
+          <p className="mx-pdc-help" data-testid="mixer-pdc-help">
+            <span title="Plugin delay compensation">PDC</span>
+            <InfoTip topic="plugin latency and CPU">Plugins that look ahead delay their track. The mixer delays the other tracks by the same amount (plugin delay compensation, PDC), so the mix stays in time; the PDC total under the master is how late the whole mix plays. Each strip shows its plugins&apos; latency and their CPU share of the audio block; over 90 % risks dropouts.</InfoTip>
+          </p>
+        )}
+        </div>
       </DetailsMenu>
-      <p className="mx-out mx-ghost" aria-hidden="true">{' '}</p>
+      {/* DAW-E6-3: the delay the whole mix gets so every track stays in time (getPdc total). */}
+      {pdc === undefined ? null : pdc === null ? <p className="mx-perf mx-ghost" data-testid="mixer-pdc-total" data-empty="true" aria-hidden="true">{' '}</p> : (
+        <p className="mx-perf" data-testid="mixer-pdc-total" data-total={pdc.totalSamples} data-limited={pdc.limited} title={pdcTotalText(pdc.totalSamples, pdc.limited, sampleRate).title}>
+          <span className="sr-only" data-testid="mixer-pdc-name">{pdcTotalSpoken(pdc.totalSamples, pdc.limited, sampleRate)}</span>
+          {pdc.limited
+            ? <span aria-hidden="true"><Badge tone="warn">! {latencyMs(pdc.totalSamples, sampleRate)}</Badge></span>
+            : <><span className="mx-perf-label" aria-hidden="true">PDC</span><span aria-hidden="true">{latencyMs(pdc.totalSamples, sampleRate)}</span></>}
+        </p>
+      )}
+      {/* FIX-DAW-E6-3: narrow / docked cards have no room for "PDC" beside the figure, so there it is the caption under it (the
+          row where track strips name their output); wide cards keep it inline and leave this caption invisible. */}
+      {pdc ? <p className="mx-out mx-pdc-cap" data-testid="mixer-pdc-cap" aria-hidden="true">PDC</p> : <p className="mx-out mx-ghost" aria-hidden="true">{' '}</p>}
     </section>
   )
 }
@@ -574,6 +667,9 @@ function MasterStrip({ gainDb, panLawDb, inserts }: { gainDb: number; panLawDb: 
  */
 export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
   useEffect(() => { if (musicPluginsOn && !isViewWindow()) startSlotNotices() }, []) // DAW-E3a2: once per editor window
+  // DAW-E6-3: latency / CPU figures only in the editor and only for a project with plugin slots (main polls while this is mounted)
+  const perfOn = musicPluginsOn && !isViewWindow() && sectionHasPluginSlots(section)
+  const pdc = usePdc(perfOn)
   const selection = useMixerSelection()
   const view = useMixerView()
   const pinned = usePinnedStrips()
@@ -626,14 +722,18 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
     const out = groupGains(g.starts, anchorId, clampDb(db), alt, MIN_GAIN_DB, MAX_GAIN_DB)
     g.latest = out
     setLive(out)
+    // DAW-E7d: in write / touch / latch while playing, the move is recorded as a volume lane offset from the fader setting
+    for (const id of Object.keys(out)) laneValue({ target: id, prop: 'volume' }, out[id] - g.starts[id])
   }
   const faderEnd = (): void => {
     const g = gesture.current
     gesture.current = null
     setLive(null)
     if (!g) return
+    // DAW-E7d: strips whose gesture was recorded into their volume lane keep their fader setting (one undo step per gesture)
+    const recorded = new Set(Object.keys(g.latest).filter((id) => laneRelease({ target: id, prop: 'volume' })))
     const cmds = Object.keys(g.latest)
-      .filter((id) => g.latest[id] !== g.starts[id])
+      .filter((id) => !recorded.has(id) && g.latest[id] !== g.starts[id])
       .map((id) => ({ op: 'setTrack' as const, id, gainDb: g.latest[id] }))
     if (cmds.length === 0) return
     musicCommand(cmds.length === 1 ? cmds[0] : { op: 'batch', label: `Move ${cmds.length} faders`, commands: cmds })
@@ -710,6 +810,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             pinIndex={pinned.indexOf(t.id)}
             narrow={!view.wide}
             docked={docked}
+            {...(perfOn ? { pdc } : {})}
             onFader={(db, alt) => faderMove(t.id, db, alt)}
             onFaderEnd={faderEnd}
           />
@@ -726,7 +827,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           </section>
         ))}
       </div>
-      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} />
+      <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
       </div>
       <div className="mx-add" role="group" aria-label="Add routing track">
         <button type="button" className="btn" data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>

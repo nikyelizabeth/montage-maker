@@ -369,6 +369,13 @@ export function PreferencesDialog({
                 </select>
               </label>
               <PrefsBooleanRow
+                testId="hover-snippet-pref"
+                label="Audio hover snippet"
+                title="Whether an audio card plays a few seconds of the file when you rest the pointer on it. Off by default. It never plays while the transport is playing or recording."
+                checked={ui.hoverSnippet === 'on'}
+                onChange={(on) => onChange({ ...ui, hoverSnippet: on ? 'on' : 'off' })}
+              />
+              <PrefsBooleanRow
                 testId="browser-previews-while-locked-pref"
                 label="Show previews while the browser is locked"
                 title="When the Browser is locked, show bookmark and Home tile favicons and custom images. Off (default): a neutral placeholder is shown instead. Locked or hidden profiles never show previews."

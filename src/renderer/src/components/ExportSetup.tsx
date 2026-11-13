@@ -5,14 +5,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { ExportChecks } from './ExportChecks'
 import { ExportEstimateFoot, ExportEstimatePanel, estimateParts } from './ExportEstimate'
-import { cleanAudio, defaultAudio, type AudioQuality } from '../../../shared/audioQuality'
+import { type AudioQuality } from '../../../shared/audioQuality'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
 import { formatTime } from '../../../shared/timeline'
 import { PART_SHORTCUTS, partSpans, partTime, type PartSplit } from '../../../shared/parts'
 import { PartList } from './PartList'
 import { CustomResolutionFields } from './ResolutionPicker'
 import { BatchFields } from './SettingsPanel'
-import { checkOutput, RESOLUTION_PRESETS } from '../../../shared/outputLimits'
+import { checkOutput } from '../../../shared/outputLimits'
 import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
 import { PlainOutputNote } from './ProtectionDialogs'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
@@ -23,7 +23,6 @@ import {
   exportAudio,
   exportFormat,
   formatAvailability,
-  formatTestId,
   hdrOf,
   hdrRefusal,
   advancedExportFormats,
@@ -38,7 +37,7 @@ import {
   type PanelFile,
   type PanelSound
 } from '../../../shared/exportFormats'
-import { QUALITY_LABELS, type EncoderKind, type OutputQuality, type PerfSnapshot } from '../../../shared/perf'
+import { QUALITY_LABELS, type OutputQuality, type PerfSnapshot } from '../../../shared/perf'
 import type { ExportPreset, Project, RenderSettings, Resolution } from '../../../shared/types'
 import { DEFAULT_REF_WHITE, REF_WHITE_MAX, REF_WHITE_MIN } from '../../../shared/color'
 import {
@@ -57,6 +56,22 @@ import { Button, Checkbox, ListRow, SegmentedControl } from '../ui'
 import { InfoTip } from './InfoTip'
 import { cleanJ2k, j2kProblem, type J2kColour, type J2kDepth, type J2kFileType, type J2kMode, type J2kOptions, type J2kWrapper } from '../../../shared/jpeg2000'
 import { ExportHelp, ExportNormal } from './ExportNormal'
+import {
+  EXPORT_CUSTOM,
+  EXPORT_SIZES,
+  EXPORT_ULTRAWIDE,
+  encoderUsedForLimits,
+  exportAttentionFlags,
+  exportFileBase,
+  exportIsBlocked,
+  exportWhyText,
+  findMatchingExportPreset,
+  likelyEncoder,
+  orientationOf,
+  sizeOf,
+  sizesFor,
+  type Orientation
+} from './exportSetupComplexityHelpers'
 
 interface Props {
   project: Project
@@ -93,11 +108,7 @@ interface Props {
   onRelink?: (paths: string[]) => void
 }
 
-type Orientation = 'landscape' | 'ultrawide' | 'vertical' | 'square'
-const SIZES = [720, 1080, 1440, 2160] as const
-const SIZE_LABELS: Record<number, string> = { 720: '720p', 1080: '1080p', 1440: '1440p', 2160: '4K' }
-const ULTRAWIDE = RESOLUTION_PRESETS.filter((p) => p.group === 'ultrawide')
-const CUSTOM = 'custom'
+const CUSTOM = EXPORT_CUSTOM
 const ORIENTATION_TIPS: Record<Orientation, string> = {
   landscape: 'Wide 16:9 frame, e.g. 1920×1080. Changes the export size, not the layout.',
   ultrawide: 'Ultrawide 32:9 or 21:9 frame for ultrawide monitors, e.g. 5120×1440 or 3440×1440. Changes the export size, not the layout.',
@@ -109,31 +120,6 @@ const SOUND_LABELS: Record<PanelSound, string> = {
   music: 'Music only',
   panel: 'Panel sound only',
   none: 'No sound'
-}
-
-function sizeOf(o: Orientation, short: number): Resolution {
-  const long = Math.round((short * 16) / 9)
-  return (o === 'landscape' ? `${long}x${short}` : o === 'vertical' ? `${short}x${long}` : `${short}x${short}`) as Resolution
-}
-
-function orientationOf(res: string): { orientation: Orientation; short: number } {
-  const [w, h] = parseResolution(res)
-  return { orientation: w === h ? 'square' : w / h >= 2.2 ? 'ultrawide' : w > h ? 'landscape' : 'vertical', short: Math.min(w, h) }
-}
-
-/** The preset sizes offered for an orientation. */
-function sizesFor(o: Orientation): { id: Resolution; label: string }[] {
-  if (o === 'ultrawide') return ULTRAWIDE.map((p) => ({ id: p.id, label: p.label }))
-  return SIZES.map((n) => ({ id: sizeOf(o, n), label: `${SIZE_LABELS[n]} (${sizeOf(o, n).replace('x', '×')})` }))
-}
-
-/** The encoder the final encode will most likely use, for the quality detail. */
-function likelyEncoder(f: ExportFormat, perf: PerfSnapshot | null): EncoderKind {
-  const planned = perf?.budget.encoder
-  if (f.video === 'av1') return 'nvenc'
-  if (!planned || planned.kind === 'x264') return 'x264'
-  if (f.video === 'h264') return planned.kind
-  return perf?.hardware.formatTests?.some((t) => t.ok && t.id === formatTestId(f.id, planned.testId)) ? planned.kind : 'x264'
 }
 
 /** The audio section's content: the fixed PCM note for a JPEG 2000 master, else the quality picker. */
@@ -332,10 +318,9 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const lib = useLibrary()
   const hdr = hdrOf(s)
   const hdrProblem = hdr ? hdrRefusal(fmt, hdr) : null
-  const blocked = !!problem || !!hdrProblem || !current.ok || sizeBlocked || !targets || !!targets.error || !!targetProblem(props.target, lib, props.protectedProject)
   const files = targets?.files ?? []
   const fileCount = equal ? (splitProblem ? 0 : split.count) : files.length
-  const base = (f: string): string => f.split(/[\\/]/).pop() ?? f
+  const base = exportFileBase
 
   const audio = exportAudio(s)
   // Presets load the same way in both views (Normal then recognises the goal or shows Custom).
@@ -348,41 +333,50 @@ export function ExportSetup(props: Props): React.JSX.Element {
     setPresetName(null)
   }
   const targetIssue = targetProblem(props.target, lib, props.protectedProject)
-  const exportWhy =
-    space === 'insufficient'
-      ? 'There isn’t enough disk space for this export (see above).'
-      : problem
-        ? problem
-        : !current.ok
-          ? current.checking
-            ? 'The chosen format is still being checked on this computer.'
-            : `The chosen format can’t be made on this computer: ${current.reason}`
-          : sizeBlocked
-            ? limits.sizeProblem!
-            : targets?.error
-              ? targets.error
-              : targetIssue
-                ? targetIssue
-                : !targets
-                  ? 'Working out the file names…'
-                  : 'Checks the files can be read, then adds this export to the Jobs queue'
-  const sameAudio = (q: AudioQuality): boolean => JSON.stringify(cleanAudio(fmt.container, q)) === JSON.stringify(audio)
-  const matching = presets.find(
-    (p) => p.format === fmt.id && p.quality === quality && p.resolution === s.resolution && p.fps === s.fps && sameAudio(p.audio ?? defaultAudio(fmt.container)) && JSON.stringify(p.hdr ?? null) === JSON.stringify(hdr)
-  )
+  const blocked = exportIsBlocked({
+    problem,
+    hdrProblem,
+    formatOk: current.ok,
+    sizeBlocked,
+    hasTargets: !!targets,
+    targetsError: targets?.error,
+    targetIssue
+  })
+  const exportWhy = exportWhyText({
+    space,
+    problem,
+    formatOk: current.ok,
+    formatChecking: !!current.checking,
+    formatReason: current.reason,
+    sizeBlocked,
+    sizeProblem: limits.sizeProblem,
+    targetsError: targets?.error,
+    targetIssue,
+    hasTargets: !!targets
+  })
+  const matching = findMatchingExportPreset(presets, {
+    formatId: fmt.id,
+    quality,
+    resolution: s.resolution,
+    fps: s.fps,
+    audio,
+    hdr,
+    container: fmt.container
+  })
 
   // Advanced view: the controls grouped into sections (spec 3511b §3). Sections whose controls need pipeline work are not listed.
   const sections = advancedSections({ quick: props.quick })
   const [section, setSection] = useState<AdvancedSectionId>('format')
   const cur = sections.some((x) => x.id === section) ? section : sections[0].id
-  const attention: Partial<Record<AdvancedSectionId, boolean>> = {
-    format: !current.ok,
-    video: sizeBlocked,
-    colour: !!hdrProblem,
-    range: !!problem,
-    after: !!targets?.error || !!targetIssue
-  }
-  const encoderUsed = limits.sizeProblem ? 'x264' : likelyEncoder(fmt, perf)
+  const attention = exportAttentionFlags({
+    formatOk: current.ok,
+    sizeBlocked,
+    hdrProblem,
+    problem,
+    targetsError: targets?.error,
+    targetIssue
+  })
+  const encoderUsed = encoderUsedForLimits(limits.sizeProblem, likelyEncoder(fmt, perf))
 
   // Normal | Advanced: two views of the same settings (spec §1). The switch stays in the header in both.
   const studio = props.studio ?? 'video'
@@ -412,14 +406,10 @@ export function ExportSetup(props: Props): React.JSX.Element {
     />
   )
 
-  return (
-    <Dialog
-      title="Export video"
-      width={1240}
-      className="export-window"
-      headExtra={
-        <>
-          <SegmentedControl<ExportView>
+  function exportShellHeadExtra(): React.JSX.Element {
+    return (
+      <>
+<SegmentedControl<ExportView>
             label="Export view"
             className="export-view-switch"
             value={view}
@@ -430,12 +420,14 @@ export function ExportSetup(props: Props): React.JSX.Element {
             ]}
           />
           <ExportHelp />
-        </>
-      }
-      onClose={props.onClose}
-      actions={
-        <>
-          <ExportEstimateFoot expanded={estOpen} onExpanded={setEstOpen} />
+      </>
+    )
+  }
+
+  function exportShellActions(): React.JSX.Element {
+    return (
+      <>
+<ExportEstimateFoot expanded={estOpen} onExpanded={setEstOpen} />
           <button onClick={props.onClose}>Cancel</button>
           <button
             className="primary"
@@ -446,13 +438,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
           >
             {fileCount > 1 ? `Export ${fileCount.toLocaleString()} files` : 'Export'}
           </button>
-        </>
-      }
-    >
-      <div className="export-dialog">
+      </>
+    )
+  }
 
-        {view === 'normal' && (
-          <>
+  function exportShellNormal(): React.JSX.Element {
+    return (
+<>
             <ExportNormal
               studio={studio}
               settings={s}
@@ -509,27 +501,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </section>
             {checks}
           </>
-        )}
+    )
+  }
 
-        {/* Advanced: the section nav and pane start right under the header (board 02); "Before you export" follows them. */}
-        {view === 'advanced' && (
-        <div className="export-adv">
-        <nav className="export-adv-nav" aria-label="Export settings">
-          {sections.map((x) => (
-            <ListRow key={x.id} current={x.id === cur} selected={x.id === cur} className={x.id === cur ? 'active' : ''} onClick={() => setSection(x.id)}>
-              {x.label}
-              {attention[x.id] && (
-                <span className="export-adv-attention" role="img" aria-label="needs attention" title="Something here stops the export">
-                  !
-                </span>
-              )}
-            </ListRow>
-          ))}
-        </nav>
-        <div className="export-adv-pane" role="region" aria-label={sections.find((x) => x.id === cur)!.label}>
-
-        {cur === 'presets' && (
-        <section>
+  function exportShellAdvancedPresets(): React.JSX.Element | null {
+    if (cur !== 'presets') return null
+    return (
+<section>
           <div className="row export-presets">
             <label className="field">
               <span>Preset</span>
@@ -575,10 +553,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
             )}
           </div>
         </section>
-        )}
+    )
+  }
 
-        {cur === 'format' && (
-        <section>
+  function exportShellAdvancedFormat(): React.JSX.Element | null {
+    if (cur !== 'format') return null
+    return (
+<section>
           <h3>Format and encoder</h3>
           <div className="format-list" role="radiogroup" aria-label="Format">
             {shown.map((f) => {
@@ -614,10 +595,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
           </label>
           )}
         </section>
-        )}
+    )
+  }
 
-        {cur === 'video' && (
-        <section className="settings">
+  function exportShellAdvancedVideo(): React.JSX.Element | null {
+    if (cur !== 'video') return null
+    return (
+<section className="settings">
           <h3>Video</h3>
           <div className="row">
             <div className="segmented small" role="group" aria-label="Orientation">
@@ -628,7 +612,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                   className={!showCustom && orientation === o ? 'active' : ''}
                   onClick={() => {
                     setCustomSize(false)
-                    onRender({ resolution: o === 'ultrawide' ? ULTRAWIDE[0].id : sizeOf(o, SIZES.includes(short as (typeof SIZES)[number]) ? short : 1080) })
+                    onRender({ resolution: o === 'ultrawide' ? EXPORT_ULTRAWIDE[0].id : sizeOf(o, EXPORT_SIZES.includes(short as (typeof EXPORT_SIZES)[number]) ? short : 1080) })
                   }}
                 >
                   {o[0].toUpperCase() + o.slice(1)}
@@ -686,10 +670,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </p>
           ))}
         </section>
-        )}
+    )
+  }
 
-        {cur === 'colour' && (
-        <section>
+  function exportShellAdvancedColour(): React.JSX.Element | null {
+    if (cur !== 'colour') return null
+    return (
+<section>
           <h3>Colour and HDR</h3>
             <div className="hdr-export">
               <label className="check" title="Makes the file HDR (10-bit, BT.2020) instead of standard dynamic range. Off by default; the preview stays SDR.">
@@ -735,24 +722,33 @@ export function ExportSetup(props: Props): React.JSX.Element {
               )}
             </div>
         </section>
-        )}
+    )
+  }
 
-        {cur === 'audio' && (
-        <section>
+  function exportShellAdvancedAudio(): React.JSX.Element | null {
+    if (cur !== 'audio') return null
+    return (
+<section>
           <h3>Audio</h3>
           <AudioSection fmt={fmt} wrapper={draft.j2k.wrapper} audio={audio} quick={props.quick} onChange={(q) => onRender({ audioQuality: q })} />
         </section>
-        )}
+    )
+  }
 
-        {cur === 'batch' && (
-        <section>
+  function exportShellAdvancedBatch(): React.JSX.Element | null {
+    if (cur !== 'batch') return null
+    return (
+<section>
           <h3>Several videos</h3>
           <BatchFields settings={s} onChange={onRender} />
         </section>
-        )}
+    )
+  }
 
-        {cur === 'range' && (
-        <section>
+  function exportShellAdvancedRange(): React.JSX.Element | null {
+    if (cur !== 'range') return null
+    return (
+<section>
           <h3>Range and parts</h3>
           <div className="segmented small" role="group" aria-label="What to export">
             <button className={scope === 'full' ? 'active' : ''} title={s.batchCount > 1 ? 'Exports every video in the batch, start to finish' : 'Exports the whole montage, start to finish'} onClick={() => setScope('full')}>
@@ -889,10 +885,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
             </div>
           )}
         </section>
-        )}
+    )
+  }
 
-        {cur === 'after' && (
-        <section>
+  function exportShellAdvancedAfter(): React.JSX.Element | null {
+    if (cur !== 'after') return null
+    return (
+<section>
           <h3>Save to</h3>
           <div className="row">
             <span className="path" title={outputDir}>
@@ -928,9 +927,13 @@ export function ExportSetup(props: Props): React.JSX.Element {
           <h3>When it finishes</h3>
           <AfterExportPicker value={props.after} onChange={props.onAfter} />
         </section>
-        )}
+    )
+  }
 
-        <details className="export-tech">
+  function exportShellAdvancedTech(): React.JSX.Element {
+    return (
+      <>
+<details className="export-tech">
           <summary>Show technical summary</summary>
           <dl>
             {technicalSummary({ fmt, quality, encoder: encoderUsed, resolution: s.resolution, fps: s.fps, audio, hdr, tests }).map(([k, v]) => (
@@ -941,9 +944,54 @@ export function ExportSetup(props: Props): React.JSX.Element {
             ))}
           </dl>
         </details>
+      </>
+    )
+  }
+
+  function exportShellAdvanced(): React.JSX.Element {
+    return (
+<div className="export-adv">
+        <nav className="export-adv-nav" aria-label="Export settings">
+          {sections.map((x) => (
+            <ListRow key={x.id} current={x.id === cur} selected={x.id === cur} className={x.id === cur ? 'active' : ''} onClick={() => setSection(x.id)}>
+              {x.label}
+              {attention[x.id] && (
+                <span className="export-adv-attention" role="img" aria-label="needs attention" title="Something here stops the export">
+                  !
+                </span>
+              )}
+            </ListRow>
+          ))}
+        </nav>
+        <div className="export-adv-pane" role="region" aria-label={sections.find((x) => x.id === cur)!.label}>
+          {exportShellAdvancedPresets()}
+          {exportShellAdvancedFormat()}
+          {exportShellAdvancedVideo()}
+          {exportShellAdvancedColour()}
+          {exportShellAdvancedAudio()}
+          {exportShellAdvancedBatch()}
+          {exportShellAdvancedRange()}
+          {exportShellAdvancedAfter()}
+          {exportShellAdvancedTech()}
         </div>
-        </div>
-        )}
+      </div>
+    )
+  }
+
+  return (
+    <Dialog
+      title="Export video"
+      width={1240}
+      className="export-window"
+      headExtra={exportShellHeadExtra()}
+      onClose={props.onClose}
+      actions={exportShellActions()}
+    >
+      <div className="export-dialog">
+        {view === 'normal' && exportShellNormal()}
+
+        {/* Advanced: the section nav and pane start right under the header (board 02); "Before you export" follows them. */}
+        {view === 'advanced' && exportShellAdvanced()}
 
         {view === 'advanced' && checks}
 

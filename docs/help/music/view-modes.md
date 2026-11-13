@@ -18,7 +18,22 @@ In the piano roll, the **velocity lane** sits under the notes. Each note has a b
 
 ## Automation lane
 
-A track that has automation shows a lane under it, labelled with the property (for example volume or pan). In this version the lane is **read-only**: it displays the curve that playback and export follow, and you cannot draw or edit points in it yet.
+![Volume and pan automation lanes at 1366 x 768, the pan point at full right selected](images/automation-lane.png)
+
+A track that has automation shows a lane under it, labelled with the property (for example volume or pan). The lane works like the [keyframe lane](../video/keyframe-lane.md) under the video timeline:
+
+- **Double-click** the lane to add a point. Click a diamond to select it and move the playhead there; Shift or Ctrl+click adds to the selection; drag on empty space to box-select; **Ctrl+A** selects all.
+- **Drag** a selection to move it in time (it snaps to the playhead and to other points). Points on a musical grid keep their place in the bars when the tempo changes; points in seconds do not.
+- **Right-click** for the easing presets, **Custom curve…**, copy, paste and delete. **Delete** removes the selected points.
+- **Ctrl+C / Ctrl+V** use the same clipboard as the keyframe lane: volume keys copied from a video clip paste onto a volume lane at the playhead, and the other way round. Pan points can be pasted onto a pan lane only; anything the target cannot take is skipped and the note says how many.
+
+Hover a diamond to see its value with the unit (volume in dB, pan as L/C/R percent) and its time. Points at the top or bottom of the range and at the very start of the song are drawn whole inside the lane, so they are as easy to grab as any other point.
+
+Every change is one Undo step. A track that is locked refuses the edit.
+
+To record lanes by moving the fader, pan or a plugin's dry/wet while the song plays, and to switch a strip's lanes off, see [Automation modes, recording and plugin lanes](automation.md).
+
+**What you hear.** Playback and a mixdown export follow the lanes to the exact sample, and both sound the same: a volume lane adds its dB to the strip's fader (a muted strip stays silent), a pan lane replaces the strip's pan, and a plugin's **Dry/wet** lane moves that plugin's dry/wet, and a plugin parameter lane moves that parameter inside the plugin (up to 16 automated parameters per plugin; the value is updated every 32 samples, under a millisecond). Edits reach playback within about a tenth of a second. Master pan lanes are kept and shown, but they do not play yet.
 
 ## The Mix view
 

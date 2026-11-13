@@ -15,6 +15,7 @@ import { useProjectState } from '../store/project'
 import { EqEditor } from './EqEditor'
 import { Mixer } from './music/Mixer'
 import { PopOutButton } from './PopOut'
+import { Popover } from '../ui/Popup'
 
 const dbText = (db: number): string => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
 const meterDb = (v: number): number => (v > 0 ? Math.max(-60, 20 * Math.log10(v)) : -60)
@@ -235,7 +236,12 @@ function MonitorStrip(): React.JSX.Element {
   const m = useSyncExternalStore(onMonitor, getMonitor)
   return (
     <section className="mixer-section">
-      <h4>Listening volume</h4>
+      <h4>
+        Listening volume
+        <Popover label="About listening volume" trigger="?" testId="mixer-help-listening">
+          <p className="small">Only how loud the preview plays on this computer. It is not saved in the project and never changes an export, and the meters show the mix before it.</p>
+        </Popover>
+      </h4>
       <div className="row">
         <input
           type="range"
@@ -251,7 +257,6 @@ function MonitorStrip(): React.JSX.Element {
         <span className="value">{m.db <= MONITOR_MIN_DB ? 'Off' : dbText(m.db)}</span>
         <Toggle on={m.mute} label="M" name="Mute the preview" title="Silence the preview on this computer; the export is unaffected" onClick={() => setMonitor({ ...m, mute: !m.mute })} />
       </div>
-      <p className="hint">Only how loud the preview plays on this computer. It is not saved in the project and never changes an export, and the meters show the mix before it.</p>
     </section>
   )
 }
@@ -302,6 +307,12 @@ function MasterSection({ project: p }: { project: Project }): React.JSX.Element 
     <section className="mixer-section">
       <h4>
         Master <ClipLight />
+        <Popover label="About normalizing loudness" trigger="?" testId="mixer-help-normalize">
+          <p className="small">
+            Normalization measures the loudness of the whole mix (after the master EQ) and applies one gain to reach the target, at most +{MAX_NORMALIZE_BOOST} dB. It never changes your levels;
+            the master level still applies after it. A big boost can clip: use the limiter with it.
+          </p>
+        </Popover>
       </h4>
       <Strip
         label="Master"
@@ -337,10 +348,6 @@ function MasterSection({ project: p }: { project: Project }): React.JSX.Element 
           </select>
         )}
       </label>
-      <p className="hint">
-        Normalization measures the loudness of the whole mix (after the master EQ) and applies one gain to reach the target, at most +{MAX_NORMALIZE_BOOST} dB. It never changes your levels;
-        the master level still applies after it. A big boost can clip: use the limiter with it.
-      </p>
       <NormalizeStatus project={p} />
     </section>
   )
@@ -560,7 +567,10 @@ export function MixerPanel({ windowed = false, combined = false }: { windowed?: 
     >
       <header className="row">
         <strong>Mixer</strong>
-        <span className="muted small">Levels: clip → panel → all panels → master; music piece → track → all music → master.</span>
+        <Popover label="How the mixer levels add up" trigger="?" testId="mixer-help-levels">
+          <p className="small">Levels: clip → panel → all panels → master; music piece → track → all music → master.</p>
+        </Popover>
+        <span className="mixer-header-gap" />
         {!windowed && <PopOutButton id="mixer" label="the Mixer" />}
         {!windowed && (
           <button className="icon" aria-label="Close the mixer" title="Close the mixer (Esc); playback carries on" onClick={() => setMixerOpen(false)}>

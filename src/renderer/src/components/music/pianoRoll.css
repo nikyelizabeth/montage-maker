@@ -41,6 +41,11 @@
 .piano-velocity-label { position: absolute; inset-block-start: 2px; inset-inline-end: 6px; color: var(--muted); font-size: var(--font-xs); pointer-events: none; }
 .piano-vel-bar { position: absolute; inset-block-end: 0; padding: 0; border: 1px solid var(--accent); border-block-end: 0; background: var(--accent); opacity: .6; cursor: ns-resize; touch-action: none; }
 .piano-vel-bar.selected { opacity: 1; }
+.piano-mpe { border: 1px solid var(--border); border-block-start: 0; background: var(--panel); }
+.piano-mpe-lane { display: block; width: 100%; }
+.piano-mpe-zero { stroke: var(--border); stroke-width: 1; }
+.piano-mpe-line { stroke: var(--accent); stroke-width: 1.5; opacity: .6; vector-effect: non-scaling-stroke; }
+.piano-mpe-line.selected { opacity: 1; stroke-width: 2.5; }
 .piano-vel-bar:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
 .piano-roll table { inline-size: 100%; text-align: start; }
 .midi-controllers { border-block-start: 1px solid var(--border); margin-block-start: 8px; }

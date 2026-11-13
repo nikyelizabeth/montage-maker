@@ -28,8 +28,16 @@ export const useMusicPlayhead = (): number => useSyncExternalStore(subscribe, mu
 
 /** Whether the engine reports playing (set by the transport bar from transportState; read by the Space shortcut). */
 let playing = false
+const playingListeners = new Set<(playing: boolean) => void>()
 export const setMusicPlaying = (v: boolean): void => {
+  const changed = v !== playing
   playing = v
+  if (changed) playingListeners.forEach((l) => l(v))
+}
+/** DAW-E7d: told when the transport starts or stops (automation write / latch gestures end on stop). */
+export const onMusicPlaying = (l: (playing: boolean) => void): (() => void) => {
+  playingListeners.add(l)
+  return () => playingListeners.delete(l)
 }
 export const musicPlaying = (): boolean => playing
 

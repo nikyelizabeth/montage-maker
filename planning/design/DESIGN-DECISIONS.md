@@ -3,6 +3,19 @@
 Every meaningful deviation from an approved board, and every Flexible-tier UX change, gets one entry. Newest first. Protected-tier items are never changed here; Approval-required items go to planning/design/OWNER-PROPOSALS.md instead.
 
 Format:
+## 2026-11-12 Music — unapplied automation lane note, menu check mark, lane colour (FIX-DAW-E7d-review)
+- Task: FIX-DAW-E7d-review · Lane A · Agent: claude-opus
+- Change: an unapplied lane (plugin missing / slot gone) shows "⚠ Not played" in its sticky lane header (role=note; the full notice is the tooltip and accessible name) and draws its line grey + dashed; transient lane notes pin just right of the header. Lane header = indented sub-row with a track-colour edge; lane line in the track colour (MainV3). A strip in Off draws its lanes grey. Library `MenuList`: checkable items reserve a check column and the checked one shows ✓ + heavier label; a pure choice menu (every item checkable, exactly one checked) opens on the checked item, every other menu still opens on the first enabled item. Slot menu "Automate …" entries are checkable (checked once the lane exists).
+- Why: the in-lane notice sat at the far end of a timeline-wide lane (off screen); the menu showed no current state and opened on "Off". Header note chosen over a sticky in-lane note: the header is always in view and has room at 176 px. MainV3's "automation" kind word is not added (header width; the tooltip says it). Ctrl K group stays "Edit": every music track command (mute/solo/arm/plugins) is in Edit and there is no mixer/track group.
+- Tier: Flexible (presentation).
+
+## 2026-11-12 Music — automation mode button on the mixer strip and the track header (DAW-E7d)
+- Task: DAW-E7d · Lane A · Agent: claude-opus
+- Change: one library `Menu` button per strip showing the mode word (Read / Touch / Latch / Write / Trim / Off). Mixer: its own compact row between the dB value and M/S (Master too). Arrangement header: on the name row (fixed 48 px, the name ellipsizes), because the M / S / R / dB / height row is full at 176 px; hidden in compact tracks and in the Music Video linked header (the mixer drawer and Ctrl K "Automation mode" still reach it).
+- Why: MixerV1/MixerV2 predate automation modes (no control to match). The word is clearer than a code; record modes (Touch/Latch/Write) carry the accent, Off is muted.
+- Tier: Flexible (placement). Secondary tier in commandOrganisation.
+- Evidence: planning/app/checks/daw-e7d-automation.mjs 19/19; shots planning/app/shots/daw-e7d-automation-*-1366x768.png (7 themes + menu).
+
 ## 2026-11-10 — Login keypad review fixes: "Other profiles", message under the dots, keyboard-only dots ring
 - Task: FIX-UX-login-keypad-iphone-style-review · Lane A · Agent: claude-opus
 - Change: (1) The pad's "Wrong PIN." / other PIN messages sit between the dots and the keypad (line reserved, role="alert"); password forms keep it under Unlock. Shared SecretPad, so the Browser unlock card follows. (2) The focus ring around the PIN dots shows only after Tab (SecretPad `data-kbd-focus`, cleared on pointer press); the always-focused hidden input made `:focus-within` draw it on every pad state. (3) "Choose another profile" → **"Other profiles"** (same action: back to the tiles / picker); "Switch user / Home" unchanged. (4) Keypad hover darkens the disc only (no accent border); ✓ glyph at the digits' size.

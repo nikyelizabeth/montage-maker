@@ -57,7 +57,9 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'audio:state': 'shared',
   // Only the editor holds the project and writes autosaves.
   'project:loaded': 'editor',
-  'project:flush': 'editor'
+  'project:flush': 'editor',
+  // DAW-E5a: which plugin editors are open (keys, state, bounds) goes to the editor alone, never a view or the player.
+  'plugins:editors': 'editor'
 }
 
 export const deliveryOf = (channel: string): Delivery => DELIVERY[channel] ?? 'editor'

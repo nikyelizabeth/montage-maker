@@ -499,6 +499,71 @@
       "Tools"
     ]
   },
+  "music.performance": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "music.pluginRelink": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginSavePreset": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginLoadPreset": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginApplySaved": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginDiscardOld": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginEditorShow": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginEditorDock": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginEditorClose": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.exportWav": {
     "shortcut": null,
     "also": [],
@@ -607,6 +672,13 @@
     "menu": []
   },
   "music.addReturnTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.automationMode": {
     "shortcut": null,
     "also": [],
     "scope": "music",
@@ -1325,6 +1397,41 @@
     "menu": [
       "Edit > Trim"
     ]
+  },
+  "timeline.altNext": {
+    "shortcut": "Alt+]",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.altPrev": {
+    "shortcut": "Alt+[",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.altPickFinal": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.musicAltNext": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.musicAltPrev": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
   },
   "timeline.handoffSend": {
     "shortcut": null,

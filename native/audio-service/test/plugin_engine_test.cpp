@@ -310,10 +310,97 @@ static void offlineCase (const std::wstring& stub)
     }
 }
 
+// ---- DAW-E6-2 cp1: offline render uses the same PDC as live playback -----------------------------------------------------
+// The latency stub delays its input by exactly 512 samples and reports 512. Track "a" (left) runs it, track "b" (right) is
+// direct. Offline: the master is aligned and the export starts on the timeline (the PDC total is rendered and dropped), so
+// both channels equal the no-plugin reference exactly. Live (paced engine, real-time handoff): the master is late by the
+// reported total (slot handoff 2 x blockFrames + 512) and live[k + total] equals offline[k].
+static void pdcParityCase (const std::wstring& latStub)
+{
+    std::printf ("PDC parity: latency stub (512) on track a, track b direct\n");
+    mmrt::OfflineSpec spec; spec.sampleRate = 48000; spec.start = 0; spec.length = kOffLen; spec.bitDepth = 32;
+    const auto g = graph();
+    std::vector<float> refL, refR, l, r;
+    std::string why;
+    {
+        mmrt::OfflineRender o;
+        CHECK (o.begin (g, nullptr, spec).empty() && renderAll (o, refL, refR, why), "reference render");
+    }
+    {
+        mmrt::OfflineRender o;
+        CHECK (o.begin (g, nullptr, spec).empty(), "pdc render begins");
+        auto runner = offlineRunner (latStub, 1.0f);
+        CHECK (runner->readyNow(), "latency stub host ready");
+        if (! runner->readyNow()) return;
+        std::printf ("  offline slot latency %d\n", runner->latencyNow());
+        CHECK (runner->latencyNow() == 512, "lockstep slot latency = the plugin's own 512");
+        CHECK (o.attachPlugin ("a", 0, &runner->insert).empty(), "attached");
+        o.addPluginLatency ("a", runner->latencyNow());
+        o.hold (runner);
+        const bool ok = renderAll (o, l, r, why);
+        CHECK (ok && (int) l.size() == kOffLen, "pdc render complete");
+        if (! ok) { std::printf ("  failed: %s\n", why.c_str()); return; }
+        float maxL = 0.0f, maxR = 0.0f;
+        for (int i = 0; i < kOffLen; ++i)
+        {
+            maxL = std::max (maxL, std::fabs (l[(size_t) i] - refL[(size_t) i]));
+            maxR = std::max (maxR, std::fabs (r[(size_t) i] - refR[(size_t) i]));
+        }
+        std::printf ("  offline: pre-roll %lld, total %d, left max diff %.3g, right max diff %.3g\n", (long long) o.preRollFrames(), o.pdcTotal(), (double) maxL, (double) maxR);
+        CHECK (o.preRollFrames() == 512 && o.pdcTotal() == 512, "offline total = the plugin's 512, rendered and dropped");
+        CHECK (maxL == 0.0f && maxR == 0.0f, "offline: both tracks aligned on the timeline, exact");
+    }
+    // live
+    mmrt::Engine e; e.setSampleRate (48000.0);
+    mmrt::Controller c (e);
+    mmph::HostedSlot slot;
+    mmph::HostConfig hc; hc.channels = 2; hc.blockFrames = kFrames; hc.rate = 48000;
+    mmph::HostLaunch hl; hl.hostExe = exeDir() + L"\\mm-plugin-host.exe"; hl.pluginPath = latStub; hl.sandboxed = false; hl.memoryLimitMb = 1024;
+    CHECK (slot.configure (hc, hl) && slot.start() == mmph::HostState::Ready, "live host ready");
+    if (slot.state != mmph::HostState::Ready) return;
+    mmph::PluginInsert ins;
+    ins.prepare (&slot.client, 2, kFrames);
+    const int32_t live = (int32_t) ins.latencySamples() + slot.latency();
+    CHECK (c.setPluginLatency ("a", live).empty() && c.setGraph (graph()).empty(), "live graph with plugin latency");
+    CHECK (e.setPluginInsert (c.nodeOf ("a"), 0, &ins) == nullptr, "live insert published");
+    const int total = c.pdcTotal();
+    std::printf ("  live: slot latency %d, total %d\n", live, total);
+    CHECK (live == kLat + 512 && total == live, "live total = handoff 2 x blockFrames + 512");
+    c.play (0);
+    Run o;
+    for (int f = 0; f < kOffLen + total;)
+    {
+        const int n = std::min ((int) kFrames, kOffLen + total - f);
+        e.render (o.l.data() + f, o.r.data() + f, n);
+        f += n;
+        Sleep (4);
+    }
+    int blocks = 0, exact = 0;
+    float maxR = 0.0f;
+    for (int k = 0; (k + 1) * (int) kFrames <= kOffLen; ++k)
+    {
+        bool same = true;
+        for (int i = k * (int) kFrames; i < (k + 1) * (int) kFrames; ++i)
+        {
+            if (o.l[(size_t) (i + total)] != l[(size_t) i]) same = false;
+            maxR = std::max (maxR, std::fabs (o.r[(size_t) (i + total)] - r[(size_t) i]));
+        }
+        ++blocks;
+        exact += same ? 1 : 0;
+    }
+    std::printf ("  live vs offline after %d: left blocks exact %d/%d (late host blocks %llu), right max diff %.3g\n", total, exact, blocks,
+                 (unsigned long long) slot.client.counters.hostLate.load(), (double) maxR);
+    CHECK (maxR == 0.0f, "live direct track = offline after the total, exact");
+    CHECK (exact * 100 >= blocks * 95, "live plugin track = offline after the total (>= 95% of blocks exact; late host blocks are dry)");
+    e.setPluginInsert (c.nodeOf ("a"), 0, nullptr);
+    slot.stop();
+}
+
 int wmain (int argc, wchar_t** argv)
 {
-    if (argc != 2) { std::printf ("usage: mm-plugin-engine-test <MirageStubGain.vst3>\n"); return 2; }
+    if (argc != 2 && argc != 3) { std::printf ("usage: mm-plugin-engine-test <MirageStubGain.vst3> [<MirageStubLatency.vst3>]\n"); return 2; }
     timeBeginPeriod (1);
+    if (argc == 3) pdcParityCase (argv[2]);
     offlineCase (argv[1]);
     runCase (argv[1], false);
     gAllocs.store (0);

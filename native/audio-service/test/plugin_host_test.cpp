@@ -226,6 +226,198 @@ static void testState (const std::wstring& stub)
     slot.stop();
 }
 
+// ---- DAW-E5a: plugin editor window through the host (design section 15) ---------------------------------------------
+struct HostWin { HWND h = nullptr; DWORD pid = 0; };
+static BOOL CALLBACK findHostWin (HWND h, LPARAM p)
+{
+    auto* w = reinterpret_cast<HostWin*> (p);
+    DWORD pid = 0; GetWindowThreadProcessId (h, &pid);
+    if (pid != w->pid) return TRUE;
+    wchar_t cls[64] = {}; GetClassNameW (h, cls, 64);
+    if (GetWindowTextLengthW (h) == 0 && std::wstring (cls).find (L"JUCE") == std::wstring::npos) return TRUE;
+    if ((GetWindowLongPtrW (h, GWL_STYLE) & WS_CAPTION) != WS_CAPTION) return TRUE; // JUCE's hidden message window has none
+    wchar_t t[80] = {}; GetWindowTextW (h, t, 80);
+    if (std::wstring (t) == L"JUCEWindow") return TRUE; // JUCE's hidden message window
+    w->h = h; return FALSE;
+}
+static HWND editorWindowOf (DWORD pid) { HostWin w; w.pid = pid; EnumWindows (findHostWin, (LPARAM) &w); return w.h; }
+
+static EditorDesired desired (uint32_t op, uint32_t mode, int32_t x, int32_t y, int32_t w, int32_t h, const wchar_t* title = L"")
+{
+    EditorDesired d; d.op = op; d.mode = mode; d.r = { x, y, w, h };
+    for (const wchar_t* t = title; *t && d.titleLen < kEditorTitleMax; ++t) d.title[d.titleLen++] = (uint16_t) *t;
+    return d;
+}
+// Waits (bounded) until the host acknowledged command `n`; returns its report.
+static bool waitAck (HostedSlot& slot, uint32_t n, EditorClient::Report& r, int ms = 5000)
+{
+    const int64_t until = nowMs() + ms;
+    while (nowMs() < until) { if (slot.editorRead (r) && r.ackSeq >= n) return true; Sleep (10); }
+    return false;
+}
+
+static void testEditor (const std::wstring& stub)
+{
+    std::printf ("plugin editor (DAW-E5a): show, move, hide, close the stub editor; malformed command refused; processing exact\n");
+    HostedSlot slot;
+    slot.configure (cfg(), launchFor (stub, false));
+    CHECK (slot.start() == HostState::Ready, "host ready");
+    if (slot.state != HostState::Ready) return;
+    // Offline lockstep on its own thread the whole time: every block must stay exactly 0.5 x input.
+    std::atomic<bool> stop { false };
+    std::atomic<uint64_t> good { 0 }, bad { 0 };
+    std::thread proc ([&] {
+        Blk b; uint64_t k = 0;
+        while (! stop) { fill (b, k); if (slot.client.processLockstep (b.p, (int) kFrames, [] { Sleep (0); }, 200000) && eq (b, k, 0.5f)) ++good; else ++bad; ++k; }
+    });
+    EditorClient::Report r;
+    // show at (120, 140) with the editor's own size
+    uint32_t n = slot.editorPublish (desired (kEdShow, kModeShown, 120, 140, 0, 0, L"Mirage Stub Gain - Bass\x202E"));
+    CHECK (n > 0, "show published");
+    CHECK (waitAck (slot, n, r) && r.ackStatus == kAckApplied && r.state == kEdStateShown, "host reports the editor shown");
+    Sleep (100); slot.editorRead (r);
+    std::printf ("  shown: rect %d,%d %dx%d flags %u\n", r.r.x, r.r.y, r.r.w, r.r.h, r.flags);
+    CHECK (r.r.x == 120 && r.r.y == 140 && r.r.w > 200 && r.r.h > 100, "editor at the given physical position, own size");
+    CHECK (r.flags == kEdFlagResizable, "resizable editor reported as such");
+    HWND h = editorWindowOf (slot.pid());
+    CHECK (h != nullptr && IsWindowVisible (h), "a visible editor window belongs to the host");
+    if (h)
+    {
+        const LONG_PTR ex = GetWindowLongPtrW (h, GWL_EXSTYLE);
+        CHECK ((ex & WS_EX_TOOLWINDOW) && ! (ex & WS_EX_APPWINDOW), "tool window: not in the taskbar or Alt-Tab");
+        CHECK (GetParent (h) == nullptr && GetWindow (h, GW_OWNER) == nullptr, "top-level, no parent or owner");
+        CHECK (GetForegroundWindow() != h, "shown without taking the focus");
+        wchar_t t[160] = {}; GetWindowTextW (h, t, 160);
+        CHECK (std::wstring (t) == L"Mirage Stub Gain - Bass", "title set, bidi override stripped");
+        CHECK (GetAwarenessFromDpiAwarenessContext (GetWindowDpiAwarenessContext (h)) == DPI_AWARENESS_PER_MONITOR_AWARE, "per-monitor DPI aware window");
+    }
+    // move + resize within the limits, then a size over the limit is constrained
+    n = slot.editorPublish (desired (kEdMove, kModeShown, 300, 200, 500, 300));
+    CHECK (waitAck (slot, n, r), "move acknowledged");
+    Sleep (100); slot.editorRead (r);
+    std::printf ("  moved: rect %d,%d %dx%d\n", r.r.x, r.r.y, r.r.w, r.r.h);
+    CHECK (r.r.x == 300 && r.r.y == 200 && r.r.w == 500 && r.r.h == 300, "moved and resized");
+    n = slot.editorPublish (desired (kEdMove, kModeShown, 300, 200, 4000, 3000));
+    CHECK (waitAck (slot, n, r), "oversize move acknowledged");
+    Sleep (100); slot.editorRead (r);
+    std::printf ("  oversize: rect %dx%d\n", r.r.w, r.r.h);
+    CHECK (r.r.w < 1000 && r.r.h < 800, "size held to the plugin's limits");
+    // hide (park): window hidden, plugin keeps running
+    n = slot.editorPublish (desired (kEdHide, kModeHidden, 300, 200, 0, 0));
+    CHECK (waitAck (slot, n, r) && r.state == kEdStateHidden, "parked");
+    CHECK (h == nullptr || ! IsWindowVisible (h), "parked: window hidden");
+    // malformed commands: refused, counted, nothing changes, host alive
+    const uint32_t ref0 = r.refused;
+    n = slot.editorPublishRaw (99, kModeShown, 0, 0, 0, 0, 0);
+    CHECK (waitAck (slot, n, r) && r.ackStatus == kAckRefused && r.state == kEdStateHidden, "unknown op refused");
+    n = slot.editorPublishRaw (kEdShow, kModeShown, 0, 0, -5, 999999, 0);
+    CHECK (waitAck (slot, n, r) && r.ackStatus == kAckRefused, "negative / huge size refused");
+    n = slot.editorPublishRaw (kEdShow, kModeShown, 0, 0, 0, 0, 5000);
+    CHECK (waitAck (slot, n, r) && r.ackStatus == kAckRefused && r.refused == ref0 + 3, "over-long title refused");
+    CHECK (slot.editorPublish (desired (kEdShow, 7, 0, 0, 0, 0)) == 0, "service refuses an invalid command before writing it");
+    CHECK (slot.poll (2000, false) == HostState::Ready, "host still running after malformed commands");
+    // show again, then close
+    n = slot.editorPublish (desired (kEdShow, kModeShown, 160, 160, 0, 0, L"Mirage Stub Gain"));
+    CHECK (waitAck (slot, n, r) && r.state == kEdStateShown, "shown again");
+    n = slot.editorPublish (desired (kEdClose, kModeClosed, 0, 0, 0, 0));
+    CHECK (waitAck (slot, n, r) && r.state == kEdStateClosed && r.reason == kEdReasonCommand, "closed by command");
+    Sleep (100);
+    CHECK (editorWindowOf (slot.pid()) == nullptr, "no editor window left");
+    // reopen + close-and-wait (the lock path's first step)
+    n = slot.editorPublish (desired (kEdShow, kModeShown, 180, 180, 0, 0));
+    CHECK (waitAck (slot, n, r) && r.state == kEdStateShown, "reopened");
+    CHECK (slot.editorCloseAndWait (2000), "close-and-wait confirmed by the host");
+    CHECK (editorWindowOf (slot.pid()) == nullptr, "closed before returning");
+    stop = true; proc.join();
+    std::printf ("  processing during editor work: %llu exact blocks, %llu wrong\n", (unsigned long long) good.load(), (unsigned long long) bad.load());
+    CHECK (good.load() > 100 && bad.load() == 0, "stub output exact while the editor opened, moved, hid and closed");
+    CHECK (slot.editorFaults == 0, "no editor protocol faults");
+    slot.stop();
+}
+
+// DAW-E5a cp2: the service relay (SlotRunner). Lock/quit destroys the editor window BEFORE the host is killed; a host
+// death is reported as closed/host-ended by the service; the restarted host has no editor.
+static bool waitEditorEvent (SlotRunner& run, const char* kind, const char* reasonOrState, EditorEvent& got, int ms = 5000)
+{
+    const int64_t until = nowMs() + ms;
+    while (nowMs() < until)
+    {
+        for (auto& e : run.takeEditorEvents())
+            if (e.kind == kind && (e.reason == reasonOrState || e.state == reasonOrState)) { got = e; return true; }
+        Sleep (10);
+    }
+    return false;
+}
+static bool waitReady (SlotRunner& run, int ms = 15000)
+{
+    const int64_t until = nowMs() + ms;
+    while (nowMs() < until) { if (run.readyNow()) return true; Sleep (10); }
+    return false;
+}
+
+static void testEditorRelay (const std::wstring& stub)
+{
+    std::printf ("plugin editor relay (DAW-E5a cp2): lock closes the window before the host is killed; host death -> closed/host-ended\n");
+    {
+        SlotRunner run ("t1", 0, 1, launchFor (stub, false), INVALID_HANDLE_VALUE);
+        run.reconfigure (cfg());
+        CHECK (waitReady (run), "slot ready");
+        CHECK (run.editorCommand (kEdShow, { 200, 200, 0, 0 }, u"Stub - t1", false).empty(), "show accepted");
+        EditorEvent ev;
+        CHECK (waitEditorEvent (run, "bounds", "shown", ev), "event bounds/shown");
+        std::printf ("  shown: %d,%d %dx%d resizable %d\n", ev.rect.x, ev.rect.y, ev.rect.w, ev.rect.h, (int) ev.resizable);
+        CHECK (ev.rect.x == 200 && ev.rect.y == 200 && ev.resizable, "bounds event carries the rect");
+        CHECK (! run.editorCommand (kEdMove, { 0, 0, 99999, 0 }, u"", false).empty(), "invalid bounds refused by the relay");
+        CHECK (run.editorCommand (kEdHide, {}, u"", false).empty(), "hide accepted");
+        CHECK (waitEditorEvent (run, "bounds", "hidden", ev), "event bounds/hidden");
+        CHECK (run.editorCommand (kEdShow, { 220, 220, 0, 0 }, u"Stub - t1", false).empty(), "show again");
+        CHECK (waitEditorEvent (run, "bounds", "shown", ev), "shown again");
+        // Lock: watch the window and the process from another thread while the runner quits.
+        const DWORD pid = run.host.pid();
+        HANDLE ph = OpenProcess (SYNCHRONIZE, FALSE, pid);
+        std::atomic<bool> watch { true }, goneWhileAlive { false }, sawWindow { false };
+        std::thread w ([&] {
+            while (watch)
+            {
+                const bool alive = ph && WaitForSingleObject (ph, 0) == WAIT_TIMEOUT;
+                const bool win = editorWindowOf (pid) != nullptr;
+                if (win) sawWindow = true;
+                if (sawWindow && ! win && alive) goneWhileAlive = true;
+                if (! alive) break;
+                Sleep (1);
+            }
+        });
+        Sleep (50);
+        run.quit();
+        const int64_t until = nowMs() + 5000;
+        while (! run.finished() && nowMs() < until) Sleep (5);
+        watch = false; w.join();
+        CHECK (run.finished(), "runner stopped");
+        CHECK (ph && WaitForSingleObject (ph, 2000) == WAIT_OBJECT_0, "host process ended");
+        if (ph) CloseHandle (ph);
+        CHECK (sawWindow && goneWhileAlive, "editor window destroyed while the host was still alive (window first, then kill)");
+        CHECK (waitEditorEvent (run, "closed", "stopped", ev, 500), "event closed/stopped (confirmed by the host)");
+    }
+    {
+        SlotRunner run ("t2", 1, 2, launchFor (stub, false), INVALID_HANDLE_VALUE);
+        run.reconfigure (cfg());
+        CHECK (waitReady (run), "slot ready");
+        EditorEvent ev;
+        CHECK (run.editorCommand (kEdShow, { 240, 240, 0, 0 }, u"Stub - t2", false).empty(), "show accepted");
+        CHECK (waitEditorEvent (run, "bounds", "shown", ev), "shown");
+        const DWORD oldPid = run.host.pid();
+        run.killHost();
+        CHECK (waitEditorEvent (run, "closed", "host-ended", ev, 5000), "host death: closed/host-ended from the service");
+        const int64_t until = nowMs() + 8000;
+        while (run.host.pid() == oldPid && nowMs() < until) Sleep (20);
+        Sleep (300);
+        CHECK (run.host.pid() != oldPid && editorWindowOf (run.host.pid()) == nullptr, "restarted host has no editor window");
+        CHECK (run.editorCommand (kEdShow, { 260, 260, 0, 0 }, u"Stub - t2", false).empty(), "show after restart accepted");
+        CHECK (waitEditorEvent (run, "bounds", "shown", ev), "editor shown again on the restarted host");
+        run.quit();
+    }
+}
+
 static void testRefusals (const std::wstring& stub)
 {
     std::printf ("refusals: 5.1 bus refused by a stereo/mono plugin, missing plugin, bad arguments\n");
@@ -615,6 +807,8 @@ int wmain (int argc, wchar_t** argv)
     testRefusals (stub);
     testLockstep (stub);
     testState (stub);
+    testEditor (stub);
+    testEditorRelay (stub);
     testRealtimeAndCrash (stub, false, exeDir() + L"\\mm-plugin-host.exe");
 
     // Sandboxed (RH-2 LPAC): host exe and plugin bundle staged in a Mirage-owned folder that gets the container ACE.

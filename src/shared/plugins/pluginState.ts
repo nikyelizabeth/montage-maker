@@ -283,7 +283,8 @@ export function slotView(r: SlotRead, installed: readonly PluginDescription[], p
 }
 
 /** Shown when the host could not apply a state: runtime only, the blob stays in the project. */
-export const STATE_NOT_RESTORED_NOTICE = 'The saved settings of this plugin could not be restored. They are kept in the project; the plugin runs with its defaults.'
+// lower-case start: main shows it as "<Name>: the saved settings ..." like the version-differs notice (UIREVIEW-DAW-E4a L2)
+export const STATE_NOT_RESTORED_NOTICE = 'the saved settings of this plugin could not be restored. They are kept in the project; the plugin runs with its defaults.'
 
 // ---- edits (pure; each returns a new slot, unknown keys kept) ----
 
@@ -373,6 +374,51 @@ export function refreshChainStates(raw: unknown, fresh: ReadonlyMap<string, { by
     return withState(r.slot, makeBlob(f.bytes, f.pluginVersion, platform))
   })
   return changed ? next : null
+}
+
+/** Undo-free label of the save refresh (DAW-E4a2). */
+export const SAVE_PLUGIN_SETTINGS = 'Save plugin settings'
+
+const isObj2 = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** True when the section has at least one plugin slot (otherwise a save never asks main for plugin settings). */
+export function sectionHasPluginSlots(section: unknown): boolean {
+  if (!isObj2(section)) return false
+  if (Array.isArray(section.tracks) && section.tracks.some((t) => isObj2(t) && Array.isArray(t.pluginSlots) && t.pluginSlots.length > 0)) return true
+  return isObj2(section.master) && Array.isArray(section.master.pluginSlots) && section.master.pluginSlots.length > 0
+}
+
+/**
+ * DAW-E4a2 save refresh: the `setPluginSlots` payloads (one per changed chain) from main's `plugins:captureStates` reply
+ * (`{ ok, items: { chain, slotId, ok, data(base64) | message, pluginVersion }[] }`). Slots main did not read (failed,
+ * version-differs, restore refused, missing) are not in `items` or have `ok: false`: they keep their blob. Unchanged
+ * bytes give no payload. A malformed reply or item is ignored (the old blobs stay). Chain "@master" = the master.
+ */
+export function saveRefreshCommands(section: unknown, reply: unknown, platform = PLATFORM_DEFAULT): { target: string; slots: unknown[] }[] {
+  if (!isObj2(section) || !isObj2(reply) || reply.ok !== true || !Array.isArray(reply.items)) return []
+  const byChain = new Map<string, Map<string, { bytes: Uint8Array; pluginVersion: string }>>()
+  for (const it of reply.items) {
+    if (!isObj2(it) || it.ok !== true || typeof it.chain !== 'string' || typeof it.slotId !== 'string' || typeof it.data !== 'string' || typeof it.pluginVersion !== 'string') continue
+    if (it.pluginVersion.length > PLUGIN_STATE_CAPS.text) continue
+    let bytes: Uint8Array
+    try { bytes = decodeBase64(it.data) } catch { continue }
+    const m = byChain.get(it.chain) ?? new Map<string, { bytes: Uint8Array; pluginVersion: string }>()
+    m.set(it.slotId, { bytes, pluginVersion: it.pluginVersion })
+    byChain.set(it.chain, m)
+  }
+  const out: { target: string; slots: unknown[] }[] = []
+  for (const [chain, fresh] of byChain) {
+    let raw: unknown
+    if (chain === '@master') raw = isObj2(section.master) ? section.master.pluginSlots : undefined
+    else {
+      const t = Array.isArray(section.tracks) ? section.tracks.find((x) => isObj2(x) && x.id === chain) : undefined
+      if (!isObj2(t)) continue
+      raw = t.pluginSlots
+    }
+    const next = refreshChainStates(raw, fresh, platform)
+    if (next) out.push({ target: chain, slots: next })
+  }
+  return out
 }
 
 /**

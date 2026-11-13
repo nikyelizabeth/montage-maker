@@ -11,8 +11,15 @@ import { CPU_COUNT, mapLimit } from './limits'
 import type { ColorInfo } from './hdr'
 import { metaCodecs, metaColors } from './metaCache'
 import { budgetFor, currentBudget } from './performance'
-import { overlayPaths } from './overlays'
 import { describeBatch, formatEncoderNow, sampleBatch, type BatchStats } from './render'
+import {
+  estimateNotes,
+  mergeDriveRole,
+  peakAndExtra,
+  projectInputPaths,
+  snapshotBatchLabel,
+  sumBatchRanges
+} from './estimateComplexityHelpers'
 import { isEncrypted, isLocked } from './security'
 import { readAppJson, renderCacheDir, writeAppJson } from './storage'
 import { testFree, workRoot } from './work'
@@ -309,6 +316,134 @@ function batchFileSize(w: BatchWorkload, sizeF: ReturnType<typeof factorFor>, re
   return w.video === 'jpeg2000' ? scaleJ2kSize(base, j2kSizeRatio(cleanJ2k(request?.j2k))) : base
 }
 
+export {
+  estimateNotes,
+  mergeDriveRole,
+  peakAndExtra,
+  projectInputPaths,
+  snapshotBatchLabel,
+  sumBatchRanges
+} from './estimateComplexityHelpers'
+
+type DescribeCtx = {
+  signatures: Map<string, string>
+  colors: Map<string, ColorInfo>
+  cacheNames: Set<string>
+  produced: Set<string>
+  codecOf: (file: string) => string | undefined
+}
+
+/** Work out cache files that exports queued ahead will prepare before this one runs. */
+async function describeAheadRenders(
+  aheadRenders: NonNullable<QueueAhead['renders']>,
+  signal: AbortSignal,
+  ctx: DescribeCtx
+): Promise<void> {
+  for (const r of aheadRenders) {
+    const enc = formatEncoderNow(formatOf(r.project.render), r.plan.encoder, r.project.render.resolution, hdrOf(r.project.render)).encoder
+    for (const b of r.batches) {
+      await yieldNow()
+      if (signal.aborted) throw new Error('cancelled')
+      const p = b.panel ? panelProject(r.project, b.panel) : r.project
+      describeBatch(p, b.index, r.range, { label: 'ahead', ...ctx, plan: r.plan, finalEncoder: enc, parts: b.parts?.length })
+    }
+  }
+}
+
+/** Describe each output of this snapshot as a BatchWorkload (cancel-aware). */
+async function describeSnapshotWorkloads(
+  snap: ExportSnapshot,
+  signal: AbortSignal,
+  plan: Budget,
+  finalEncoder: ReturnType<typeof formatEncoderNow>['encoder'],
+  ctx: DescribeCtx
+): Promise<BatchWorkload[]> {
+  const range = exportRange(snap.request)
+  const count = snap.batches.length
+  const workloads: BatchWorkload[] = []
+  for (const b of snap.batches) {
+    await yieldNow()
+    if (signal.aborted) throw new Error('cancelled')
+    const label = snapshotBatchLabel(b, workloads.length, count)
+    const p = b.panel ? panelProject(snap.project, b.panel) : snap.project
+    workloads.push(describeBatch(p, b.index, range, { label, ...ctx, plan, finalEncoder, parts: b.parts?.length }))
+  }
+  return workloads
+}
+
+/** Time, size and disk rows for every described workload. */
+function batchEstimatesFromWorkloads(
+  workloads: BatchWorkload[],
+  machine: MachineInfo,
+  records: PerfRecord[],
+  env: Environment,
+  request: ExportSnapshot['request']
+): { batches: BatchEstimate[]; spaceItems: SpaceItem[][] } {
+  const batches: BatchEstimate[] = []
+  const spaceItems: SpaceItem[][] = []
+  for (const w of workloads) {
+    const { time, stages } = batchTime(w, machine, records, env)
+    const usesGpu = w.finalEncoder !== 'x264'
+    const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), usesGpu)
+    // JPEG 2000 master (3514mb1a): the prior is 12-bit lossless; the request's quality and bit depth scale the picture part.
+    const size = batchFileSize(w, sizeF, request)
+    const segF = factorFor(records, env, segBytesKey(w.segEncoder), freshSegmentBytes(w), w.segEncoder !== 'x264')
+    spaceItems.push(batchSpace(w, size, segF, sizeF))
+    const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)
+    batches.push({
+      label: w.label,
+      time,
+      stages,
+      size,
+      segments: { total: w.segments.total, cached: w.segments.cached, shared: w.segments.shared, fresh },
+      composites: { total: w.compose.composites, cached: w.compose.cached },
+      ...exportStrategy(w)
+    })
+  }
+  return { batches, spaceItems }
+}
+
+/** Versions of the first video (3514nbb): one row each, after it; their files count on the output drive. */
+function applyVersionEstimateRows(
+  batches: BatchEstimate[],
+  spaceItems: SpaceItem[][],
+  versions: RenderVersion[],
+  resolution: string,
+  freeRamMb: number,
+  usesGpu: boolean
+): void {
+  if (!versions.length || !batches[0]) return
+  const [W, H] = parseResolution(resolution)
+  const v = versionRows(batches[0], versions.map((x) => x.variant), W, H, freeRamMb, usesGpu)
+  batches[0] = v.main
+  batches.push(...v.rows)
+  for (const r of v.rows) spaceItems.push([{ role: 'output', label: r.label, bytes: { low: r.size.low, mid: r.size.mid, high: r.size.high } }])
+}
+
+/** Drives for output/work/cache plus reserved bytes from queued-ahead outputs. */
+async function resolveEstimateVolumes(
+  snap: ExportSnapshot,
+  spaceItems: SpaceItem[][],
+  aheadOutputs: QueueAhead['outputs'] | undefined
+): Promise<ReturnType<typeof volumeNeeds>> {
+  const dirs: Record<Role, string> = { output: snap.outputDir, work: workRoot(), cache: renderCacheDir() }
+  const drives = await Promise.all((Object.keys(dirs) as Role[]).map(async (r) => [r, await driveOf(dirs[r])] as const))
+  const volumes: Volume[] = []
+  const roleVolume = {} as Record<Role, string>
+  for (const [role, d] of drives) mergeDriveRole(volumes, roleVolume, role, d)
+  const reserved: Record<string, number> = {}
+  for (const o of aheadOutputs ?? []) {
+    const d = await driveOf(o.dir)
+    reserved[d.id] = (reserved[d.id] ?? 0) + o.bytes
+  }
+  return volumeNeeds(spaceItems, volumes, roleVolume, reserved)
+}
+
+function rememberRecentEstimate(est: ExportEstimate): void {
+  recent.unshift(est)
+  recent.splice(8)
+}
+
 export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal, ahead: QueueAhead | null = null): Promise<ExportEstimate> {
   const t0 = Date.now()
   const { project } = snap
@@ -316,8 +451,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const plan = budgetFor({ units: project.media.length })
   const env = environment()
   const aheadRenders = (ahead?.renders ?? []).slice(0, AHEAD_DESCRIBED)
-  const pathsOf = (p: Project): string[] => [...p.media.map((m) => m.path), ...p.audio.map((a) => a.path), ...overlayPaths(p)]
-  const paths = [...new Set([...pathsOf(project), ...aheadRenders.flatMap((r) => pathsOf(r.project))])]
+  const paths = [...new Set([...projectInputPaths(project), ...aheadRenders.flatMap((r) => projectInputPaths(r.project))])]
   const sigs = await signaturesFor(paths, signal)
   if (signal.aborted) throw new Error('cancelled')
   const [names, codecOf, colorOf, stored, bench] = await Promise.all([
@@ -332,112 +466,33 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
   const cacheNames = new Set(names)
   const finalEnc = formatEncoderNow(fmt, plan.encoder, project.render.resolution, hdrOf(project.render))
   const produced = new Set<string>()
-  for (const r of aheadRenders) {
-    const enc = formatEncoderNow(formatOf(r.project.render), r.plan.encoder, r.project.render.resolution, hdrOf(r.project.render)).encoder
-    for (const b of r.batches) {
-      await yieldNow()
-      if (signal.aborted) throw new Error('cancelled')
-      const p = b.panel ? panelProject(r.project, b.panel) : r.project
-      describeBatch(p, b.index, r.range, { label: 'ahead', signatures: sigs.map, colors, cacheNames, produced, plan: r.plan, finalEncoder: enc, codecOf, parts: b.parts?.length })
-    }
-  }
-  const machine = machineFor(plan)
-  const range = exportRange(snap.request)
-  const count = snap.batches.length
-  const workloads: BatchWorkload[] = []
-  for (const b of snap.batches) {
-    await yieldNow()
-    if (signal.aborted) throw new Error('cancelled')
-    const label = b.panel ? `Panel ${b.panel.panel + 1}` : b.parts ? `${b.parts.length} parts` : count > 1 ? `Video ${workloads.length + 1}` : 'Video'
-    const p = b.panel ? panelProject(project, b.panel) : project
-    workloads.push(describeBatch(p, b.index, range, { label, signatures: sigs.map, colors, cacheNames, produced, plan, finalEncoder: finalEnc.encoder, codecOf, parts: b.parts?.length }))
-  }
+  const ctx: DescribeCtx = { signatures: sigs.map, colors, cacheNames, produced, codecOf }
+  await describeAheadRenders(aheadRenders, signal, ctx)
+  const workloads = await describeSnapshotWorkloads(snap, signal, plan, finalEnc.encoder, ctx)
   await yieldNow()
   if (signal.aborted) throw new Error('cancelled')
 
-  const batches: BatchEstimate[] = []
-  const spaceItems: SpaceItem[][] = []
-  for (const w of workloads) {
-    const { time, stages } = batchTime(w, machine, records, env)
-    const usesGpu = w.finalEncoder !== 'x264'
-    const sizeF = factorFor(records, env, sizeKey(w), priorVideoBytes(w), usesGpu)
-    // JPEG 2000 master (3514mb1a): the prior is 12-bit lossless; the request's quality and bit depth scale the picture part.
-    const size = batchFileSize(w, sizeF, snap.request)
-    const segF = factorFor(records, env, segBytesKey(w.segEncoder), freshSegmentBytes(w), w.segEncoder !== 'x264')
-    spaceItems.push(batchSpace(w, size, segF, sizeF))
-    const fresh = SEG_KINDS.reduce((n, k) => n + w.segments.fresh[k].count, 0)
-    batches.push({
-      label: w.label,
-      time,
-      stages,
-      size,
-      segments: { total: w.segments.total, cached: w.segments.cached, shared: w.segments.shared, fresh },
-      composites: { total: w.compose.composites, cached: w.compose.cached },
-      ...exportStrategy(w)
-    })
-  }
-  // Versions of the first video (3514nbb): one row each, after it; their files count on the output drive.
+  const { batches, spaceItems } = batchEstimatesFromWorkloads(workloads, machineFor(plan), records, env, snap.request)
   const versions = snap.batches[0]?.versions ?? []
-  if (versions.length && batches[0]) {
-    const [W, H] = parseResolution(project.render.resolution)
-    const v = versionRows(batches[0], versions.map((x) => x.variant), W, H, getHardware().freeRamBytes / 1048576, finalEnc.encoder.kind !== 'x264')
-    batches[0] = v.main
-    batches.push(...v.rows)
-    for (const r of v.rows) spaceItems.push([{ role: 'output', label: r.label, bytes: { low: r.size.low, mid: r.size.mid, high: r.size.high } }])
-  }
+  applyVersionEstimateRows(batches, spaceItems, versions, project.render.resolution, getHardware().freeRamBytes / 1048576, finalEnc.encoder.kind !== 'x264')
+  const needs = await resolveEstimateVolumes(snap, spaceItems, ahead?.outputs)
 
-  // Drives: the same volume reached through different paths counts once.
-  const dirs: Record<Role, string> = { output: snap.outputDir, work: workRoot(), cache: renderCacheDir() }
-  const drives = await Promise.all((Object.keys(dirs) as Role[]).map(async (r) => [r, await driveOf(dirs[r])] as const))
-  const volumes: Volume[] = []
-  const roleVolume = {} as Record<Role, string>
-  for (const [role, d] of drives) {
-    roleVolume[role] = d.id
-    const v = volumes.find((x) => x.id === d.id)
-    if (v) v.roles.push(role)
-    else volumes.push({ id: d.id, name: d.name, roles: [role], free: d.free })
-  }
-  const reserved: Record<string, number> = {}
-  for (const o of ahead?.outputs ?? []) {
-    const d = await driveOf(o.dir)
-    reserved[d.id] = (reserved[d.id] ?? 0) + o.bytes
-  }
-  const needs = volumeNeeds(spaceItems, volumes, roleVolume, reserved)
-
-  const sum = (pick: (b: BatchEstimate) => Range): Range =>
-    batches.reduce((t, b) => {
-      const r = pick(b)
-      return { low: t.low + r.low, mid: t.mid + r.mid, high: t.high + r.high }
-    }, { low: 0, mid: 0, high: 0 })
-  const time = sum((b) => b.time)
-  const size = sum((b) => b.size)
-  const peak = needs.reduce((t, n) => ({ low: t.low + n.need.low, mid: t.mid + n.need.mid, high: t.high + n.need.high }), { low: 0, mid: 0, high: 0 })
-  const extra = { low: Math.max(0, peak.low - size.low), mid: Math.max(0, peak.mid - size.mid), high: Math.max(0, peak.high - size.high) }
+  const time = sumBatchRanges(batches, (b) => b.time)
+  const size = sumBatchRanges(batches, (b) => b.size)
+  const { peak, extra } = peakAndExtra(needs, size)
   const basis = dominantBasis(batches.flatMap((b) => b.stages))
-
-  const notes: string[] = []
-  if (sigs.missing) notes.push(`${sigs.missing.toLocaleString('en-US')} file${sigs.missing === 1 ? '' : 's'} couldn't be found; the export will list them first.`)
-  if (finalEnc.provisional) notes.push('The format tests are still running, so the encoder (and the estimate) may still change.')
-  if (finalEnc.error) notes.push(finalEnc.error)
-  if (isEncrypted()) notes.push('Encryption is on: the render cache is emptied after each export, so prepared clips are only reused within one export.')
   const w0 = workloads[0]
-  const compose = batches[0]?.stages.find((s) => s.stage === 'compose')
-  if (w0 && w0.finalEncoder !== 'x264' && compose?.split?.bound === 'filter' && compose.mid > 5) {
-    notes.push(`The graphics card encodes, but laying out ${w0.panels > 1 ? `${w0.panels} panels` : 'the picture'} runs on the CPU and sets the pace.`)
-  }
-  const parts = snap.batches[0]?.parts
-  if (parts && w0) {
-    notes.push(
-      `${parts.length.toLocaleString('en-US')} parts of about ${(w0.outFrames / parts.length / w0.fps).toFixed(1)} s each: the picture is composed once, then each part gets its sound and is checked on its own. Finished parts are kept if the export stops.`
-    )
-  }
-  if (workloads.some((w) => w.segments.shared > 0)) {
-    notes.push(
-      aheadRenders.length
-        ? 'Clips this export shares with its other videos or with exports queued ahead are prepared once, by whichever runs first, and counted once.'
-        : 'Clips shared between the videos of this export are prepared once and counted once.'
-    )
-  }
+  const notes = estimateNotes({
+    missing: sigs.missing,
+    provisional: finalEnc.provisional,
+    encoderError: finalEnc.error,
+    encrypted: isEncrypted(),
+    w0,
+    compose: batches[0]?.stages.find((s) => s.stage === 'compose'),
+    parts: snap.batches[0]?.parts,
+    sharedSegments: workloads.some((w) => w.segments.shared > 0),
+    aheadRenders: aheadRenders.length
+  })
 
   const est: ExportEstimate = {
     snapshot: snap.id,
@@ -464,8 +519,7 @@ export async function estimateSnapshot(snap: ExportSnapshot, signal: AbortSignal
     optional: [],
     tookMs: Date.now() - t0
   }
-  recent.unshift(est)
-  recent.splice(8)
+  rememberRecentEstimate(est)
   return est
 }
 

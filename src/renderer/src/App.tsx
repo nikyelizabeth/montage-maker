@@ -36,6 +36,7 @@ import {
   type SessionData
 } from '../../shared/types'
 import * as store from './store/project'
+import { refreshPluginStatesForSave } from './store/plugins'
 import { createDebouncedSave, type DebouncedSave } from './store/debouncedSave'
 import { autosaveDelayMs, autosaveSecondsFor } from '../../shared/autosavePolicy'
 import { classifyPath } from '../../shared/filter'
@@ -108,6 +109,7 @@ import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { PluginBrowser } from './components/music/PluginBrowser'
+import { PerformancePanel } from './components/music/PerformancePanel'
 import { parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
 import { AudioOriginalsNotice } from './components/AudioOriginalsNotice'
@@ -164,6 +166,7 @@ import type { AssistantStatus } from '../../shared/ai'
 import { TourOverlay, reducedMotion } from './help/TourOverlay'
 import { useAppearance } from './appearance'
 import { setHoverAutoplay, stopHoverPreviews } from './hover/hoverPreview'
+import { setHoverSnippetSetting } from './hover/scrubRuntime'
 import { tourFor, type TourId } from '../../shared/tours'
 import { setExportDefaults } from './store/exportRequest'
 import { installTooltips, setTooltipPrefs } from './help/tooltips'
@@ -334,6 +337,7 @@ export default function App(): React.JSX.Element {
   const [newMusicAsk, setNewMusicAsk] = useState<{ sampleRate?: number } | null>(null)
   const [showAudioSetup, setShowAudioSetup] = useState(false)
   const [showPlugins, setShowPlugins] = useState(false)
+  const [showPerformance, setShowPerformance] = useState(false) // DAW-E6c
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
   const [sendTimeline, setSendTimeline] = useState(false)
@@ -974,6 +978,8 @@ export default function App(): React.JSX.Element {
     mq?.addEventListener('change', apply)
     return () => mq?.removeEventListener('change', apply)
   }, [hoverPref, motion])
+  const snippetPref = settings?.ui.hoverSnippet
+  useEffect(() => setHoverSnippetSetting(snippetPref), [snippetPref])
   useEffect(() => stopHoverPreviews(), [view])
   const tips = settings?.ui.tips
   useEffect(() => installTooltips(), [])
@@ -1399,8 +1405,10 @@ export default function App(): React.JSX.Element {
         saveErrorRef.current = 'This project is locked. Unlock it first.'
         return false
       }
-      const s = store.getState()
       setSaving(true)
+      // DAW-E4a2: the running plugins' current settings go into their slots first (no undo step; failures keep the old ones)
+      await refreshPluginStatesForSave()
+      const s = store.getState()
       try {
         // A read-only file is never saved over: Save asks for a new name.
         const overwrite = how === 'save' && !(s.filePath && readOnlyRef.current?.file === s.filePath)
@@ -2022,6 +2030,7 @@ export default function App(): React.JSX.Element {
     'file.newMusic': { run: newMusicProject },
     'music.deviceSetup': { run: () => setShowAudioSetup(true) },
     'music.pluginBrowser': { run: () => setShowPlugins(true) },
+    'music.performance': { run: () => setShowPerformance(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
@@ -2905,6 +2914,11 @@ export default function App(): React.JSX.Element {
         {showPlugins && (
           <UiDialog title="Plugins" size="L" onClose={() => setShowPlugins(false)} actions={<button onClick={() => setShowPlugins(false)}>Close</button>}>
             <PluginBrowser />
+          </UiDialog>
+        )}
+        {showPerformance && (
+          <UiDialog title="Performance" size="L" onClose={() => setShowPerformance(false)} actions={<button onClick={() => setShowPerformance(false)}>Close</button>}>
+            <PerformancePanel />
           </UiDialog>
         )}
       </>

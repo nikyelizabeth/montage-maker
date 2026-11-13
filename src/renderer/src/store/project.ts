@@ -59,6 +59,11 @@ export interface EditOptions {
   record?: boolean
   /** With `record: false`: doesn't make the project unsaved. */
   silent?: boolean
+  /**
+   * DAW-E4a2: with `record: false`: keep the stored steps instead of dropping them. Only for a change every stored step
+   * stays valid against: the save refresh of plugin settings, whose music steps are whole-section replaces (`musicCommand`).
+   */
+  keepHistory?: boolean
   /** Marks the step as belonging to a section; merging only happens within the same scope. */
   scope?: StepScope
   /** Where this edit happened; when omitted, the registered location provider may fill it. */
@@ -281,7 +286,7 @@ export function edit(label: string, recipe: (d: Draft<Project>) => void, opts: E
   }
   if (opts.record === false) {
     // Stored steps may point into what just changed; keep them valid by dropping them.
-    if (patches.some((p) => p.path[0] !== 'media' && p.path[0] !== 'audio')) clearHistory()
+    if (!opts.keepHistory && patches.some((p) => p.path[0] !== 'media' && p.path[0] !== 'audio')) clearHistory()
     if (!opts.silent) looseDirty = true
     emit({ project: next }, patches)
     return

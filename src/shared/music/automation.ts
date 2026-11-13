@@ -13,10 +13,19 @@ import { MAX_TICKS, TempoMap, defaultSync, secondsToSamples, videoFrameToMusicSa
 import { MAX_SAMPLE, isFiniteNum, isInt, isMusicId, isObj } from './check'
 
 export const AUTOMATION_CAPS = { curves: 256, points: 4096 } as const
-/** Keyframe properties (shared vocabulary; `volume` is the same dB offset as a track's gain) plus audio `pan`. */
-export const AUTOMATION_PROPS = [...KF_PROP_NAMES, 'pan'] as const
+/**
+ * Keyframe properties (shared vocabulary; `volume` is the same dB offset as a track's gain), audio `pan`, and (DAW-E7b) hosted
+ * plugin lanes: `pluginParam` (one plugin parameter, normalised 0..1, addressed by `param.slot` + the plugin's stable
+ * parameter id `param.id`) and `pluginMix` (the slot's dry/wet, 0..1, `param.slot` only).
+ */
+export const AUTOMATION_PROPS = [...KF_PROP_NAMES, 'pan', 'pluginParam', 'pluginMix'] as const
 export type AutomationProp = (typeof AUTOMATION_PROPS)[number]
 export type AutomationAnchor = 'musical' | 'absolute'
+/** Plugin lanes only. `id` is the plugin's own stable parameter id (VST3 ParamID, 0..2^32-1), never a list index. */
+export interface AutomationParamRef { slot: string; id?: number }
+export const PLUGIN_AUTOMATION_PROPS: readonly AutomationProp[] = ['pluginParam', 'pluginMix']
+export const isPluginAutomationProp = (p: AutomationProp): boolean => p === 'pluginParam' || p === 'pluginMix'
+export const MAX_PARAM_ID = 0xffffffff
 
 export interface AutomationPoint { pos: number; v: number; e: Easing }
 export interface AutomationCurve {
@@ -27,13 +36,32 @@ export interface AutomationCurve {
   anchor: AutomationAnchor
   /** Strictly increasing `pos`. */
   points: AutomationPoint[]
+  /** `pluginParam` / `pluginMix` lanes: which slot (and parameter). Absent for every other property. */
+  param?: AutomationParamRef
 }
 
 function fail(m: string): never {
   throw new Error(m)
 }
 
-const range = (p: AutomationProp): { min: number; max: number } => (p === 'pan' ? { min: -1, max: 1 } : KF_PROPS[p as KfProp])
+/** The value range of an automatable property (the keyframe ranges, pan -1..1, plugin lanes 0..1). */
+export const automationRange = (p: AutomationProp): { min: number; max: number } =>
+  p === 'pan' ? { min: -1, max: 1 } : isPluginAutomationProp(p) ? { min: 0, max: 1 } : KF_PROPS[p as KfProp]
+const range = automationRange
+
+function checkParam(c: Record<string, unknown>, where: string): void {
+  const plugin = isPluginAutomationProp(c.prop as AutomationProp)
+  if (!plugin) {
+    if (c.param !== undefined) fail(`${where}: only plugin lanes name a plugin parameter`)
+    return
+  }
+  const p = c.param
+  if (!isObj(p) || !isMusicId(p.slot)) fail(`${where}: the plugin slot is missing or invalid`)
+  if (c.prop === 'pluginParam') {
+    if (!isInt(p.id) || (p.id as number) < 0 || (p.id as number) > MAX_PARAM_ID) fail(`${where}: the plugin parameter id is missing or invalid`)
+  } else if (p.id !== undefined) fail(`${where}: a dry/wet lane has no parameter id`)
+  for (const k of Object.keys(p)) if (k !== 'slot' && k !== 'id') fail(`${where}: unknown plugin parameter field`)
+}
 
 function checkEasing(e: unknown, where: string): void {
   if (!isObj(e) || !(EASING_KINDS as readonly string[]).includes(e.k as string)) fail(`${where}: easing is invalid`)
@@ -55,6 +83,7 @@ export function validateAutomation(raw: unknown): AutomationCurve[] {
     if (!(AUTOMATION_PROPS as readonly string[]).includes(c.prop as string)) fail(`${where}: property is not automatable`)
     if (c.target !== 'master' && !isMusicId(c.target)) fail(`${where}: target is invalid`)
     if (c.anchor !== 'musical' && c.anchor !== 'absolute') fail(`${where}: anchor must be musical or absolute`)
+    checkParam(c, where)
     if (!Array.isArray(c.points) || c.points.length > AUTOMATION_CAPS.points) fail(`${where}: points are missing or there are more than ${AUTOMATION_CAPS.points}`)
     const r = range(c.prop as AutomationProp)
     let prev = -1

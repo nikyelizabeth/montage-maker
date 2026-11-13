@@ -75,6 +75,8 @@ test('every workspace has a tour; steps are complete and only reveal known secti
     assert.ok(t.steps.some((s) => !s.optional) || t.view === 'split' || t.view === 'library', `${t.id} needs a step that always shows`)
     for (const s of t.steps) {
       assert.ok(s.target && s.title && s.body.length > 20, `${t.id}: ${s.title}`)
+      // Show-me callout (NotifyHelpV2): one short sentence per step.
+      assert.ok(s.body.length <= 80 && /^[^.!?]+[.!?]$/.test(s.body), `${t.id}: ${s.title} must be one short sentence`)
       assert.ok(!s.reveal || sections.has(s.reveal), String(s.reveal))
       assert.doesNotThrow(() => s.target.split(',').forEach((x) => assert.ok(x.trim())))
     }

@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 227
-- menuEntries: 177
-- withShortcut: 94
-- localShortcuts: 88
-- commandSearchOnly: 52
+- commands: 242
+- menuEntries: 178
+- withShortcut: 96
+- localShortcuts: 93
+- commandSearchOnly: 66
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -88,7 +88,13 @@ New features must be added to the registry (so they appear here, in menus and in
 | Record-arm selected track | music.armTrack | Ctrl K only |  | music | unlocked, studio:music+combined | music | P | Mixer / Arrangement track strip |
 | Add group track | music.addGroupTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Add return track | music.addReturnTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
+| Automation mode | music.automationMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer / Arrangement track strip |
 | Insert plugin... | music.insertPlugin | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips |
+| Relink plugin... | music.pluginRelink | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Save plugin preset... | music.pluginSavePreset | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Load plugin preset... | music.pluginLoadPreset | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Apply saved plugin settings | music.pluginApplySaved | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
+| Discard old plugin settings | music.pluginDiscardOld | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Delete selected clips | music.deleteClips | Edit > Music clip > Delete selected clips | `Del` (local) | music | unlocked, studio:music+combined | music | P | Arrangement (keyboard) |
 | Split clip at playhead | music.splitClip | Edit > Music clip > Split clip at playhead | `S` (local) | music | unlocked, studio:music+combined, project-writable | music | P | Arrangement (keyboard) |
 | Duplicate clip | music.duplicateClip | Edit > Music clip > Duplicate clip | `Ctrl+D` (local) | music | unlocked, studio:music+combined, project-writable | music | S | Arrangement (keyboard) |
@@ -142,6 +148,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
+| Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… |
+| Show plugin editor | music.pluginEditorShow | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Dock plugin editor | music.pluginEditorDock | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Close plugin editor | music.pluginEditorClose | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Show keyboard | music.showKeyboard | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Lower panel tabs |
 | Toggle computer keys | music.toggleComputerKeys | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
 | Focus preview | view.focusPreview | View > Focus preview |  | global | unlocked, workspace:montage | video | A | Montage toolbar |
@@ -281,6 +291,11 @@ New features must be added to the registry (so they appear here, in menus and in
 |---|---|---|---|---|---|---|---|---|
 | Split at playhead | timeline.split | Edit > Clip > Split at playhead | `S` (local) | global | unlocked, workspace:montage | video | P | Timeline edit toolbar |
 | Blade at playhead (selected clips) | timeline.bladeSelected | Edit > Trim > Blade at playhead (selected clips) | `Ctrl+B` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Next alternate | timeline.altNext | Ctrl K only | `Alt+]` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Previous alternate | timeline.altPrev | Ctrl K only | `Alt+[` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Next music alternate | timeline.musicAltNext | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Previous music alternate | timeline.musicAltPrev | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Pick final alternate | timeline.altPickFinal | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Blade across all panels | timeline.bladeAll | Edit > Trim > Blade across all panels | `Ctrl+Shift+K` (local) | global | unlocked, workspace:montage | video | S | Timeline edit toolbar |
 | Edit audio in Music Studio | timeline.handoffSend | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
 | Use edited audio from Music Studio | timeline.handoffUse | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | A | Timeline soundtrack piece menu |
@@ -307,7 +322,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 52 of 227 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 66 of 242 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -327,7 +342,16 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.armTrack (Record-arm selected track)
   - music.addGroupTrack (Add group track)
   - music.addReturnTrack (Add return track)
+  - music.automationMode (Automation mode)
   - music.insertPlugin (Insert plugin...)
+  - music.pluginRelink (Relink plugin...)
+  - music.pluginSavePreset (Save plugin preset...)
+  - music.pluginLoadPreset (Load plugin preset...)
+  - music.pluginApplySaved (Apply saved plugin settings)
+  - music.pluginDiscardOld (Discard old plugin settings)
+  - music.pluginEditorShow (Show plugin editor)
+  - music.pluginEditorDock (Dock plugin editor)
+  - music.pluginEditorClose (Close plugin editor)
   - music.loopIn (Set loop start at playhead)
   - music.loopOut (Set loop end at playhead)
   - music.metronomeToggle (Metronome on/off)
@@ -354,6 +378,11 @@ New features must be added to the registry (so they appear here, in menus and in
   - section.notes (Project notes)
   - properties.modeMontage (Montage Properties)
   - properties.modeSelection (Selection Properties)
+  - timeline.altNext (Next alternate)
+  - timeline.altPrev (Previous alternate)
+  - timeline.musicAltNext (Next music alternate)
+  - timeline.musicAltPrev (Previous music alternate)
+  - timeline.altPickFinal (Pick final alternate)
   - timeline.handoffSend (Edit audio in Music Studio)
   - timeline.handoffUse (Use edited audio from Music Studio)
   - timeline.handoffRevert (Back to the original audio)
@@ -376,4 +405,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable; DAW-E3b on instrument tracks: Instrument picker of scanned instruments, slot tagged Instrument with Level), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

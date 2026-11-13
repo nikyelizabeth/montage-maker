@@ -1,6 +1,6 @@
 {
   "name": "montage-maker",
-  "version": "1.6.9",
+  "version": "1.6.10",
   "description": "Desktop app for making compilation/montage videos from photos, gifs, videos and music",
   "main": "out/main/index.js",
   "scripts": {
@@ -25,6 +25,11 @@
     "harness:plugins": "node planning/app/checks/daw-e2-plugins.mjs",
     "harness:inserts": "node planning/app/checks/daw-e3a2-inserts.mjs",
     "harness:instrument": "node --import ./test/ts-hooks.mjs planning/app/checks/daw-e3b-instrument.mjs",
+    "harness:outputs": "node --import ./test/ts-hooks.mjs planning/app/checks/daw-g2-outputs.mjs",
+    "harness:pdc": "node planning/app/checks/daw-e6-latency.mjs",
+    "harness:perf": "node planning/app/checks/daw-e6c-performance.mjs",
+    "harness:hosting": "node planning/app/checks/daw-e6b-hosting.mjs",
+    "harness:pluginstate":"node --import ./test/ts-hooks.mjs planning/app/checks/daw-e4a2-plugin-state.mjs",
     "ui:inventory": "node --import ./test/ts-hooks.mjs scripts/ui-audit/inventory.ts",
     "ui:tokens": "node --import ./test/ts-hooks.mjs scripts/ui-tokens.ts",
     "ui:audit": "node --import ./test/ts-hooks.mjs scripts/ui-audit/audit.ts",
@@ -39,8 +44,10 @@
     "ffmpeg:audit": "node scripts/ffmpeg/audit.mjs",
     "compliance:manifest": "node --import ./test/ts-hooks.mjs scripts/ffmpeg/compliance-manifest.ts",
     "test:repeat": "node scripts/repeat-test.mjs",
-    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioDeviceSessionNative.test.ts test/native/audioAsioNative.test.ts test/native/audioRenderNative.test.ts test/native/audioStemsNative.test.ts test/native/audioLoudnessNative.test.ts test/native/pluginSandboxNative.test.ts test/native/pluginHostNative.test.ts test/native/pluginEngineNative.test.ts test/native/pluginSlotService.test.ts test/native/pluginScanNative.test.ts test/native/pluginInstrumentNative.test.ts",
+    "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioDeviceSessionNative.test.ts test/native/audioAsioNative.test.ts test/native/audioRenderNative.test.ts test/native/automationNative.test.ts test/native/audioStemsNative.test.ts test/native/audioLoudnessNative.test.ts test/native/pluginSandboxNative.test.ts test/native/pluginHostNative.test.ts test/native/pluginGroupNative.test.ts test/native/pluginHostingService.test.ts test/native/pluginEngineNative.test.ts test/native/pluginSlotService.test.ts test/native/perfService.test.ts test/native/pluginScanNative.test.ts test/native/pluginInstrumentNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
+    "test:pdc": "native\\audio-service\\build\\Release\\mm-pdc-test.exe",
+    "test:handoff": "native\\audio-service\\build\\Release\\mm-plugin-handoff-test.exe",
     "test:loudness": "native\\audio-service\\build\\Release\\mm-loudness-test.exe",
     "test:mc": "native\\audio-service\\build\\Release\\mm-mc-bench.exe test",
     "bench:mc": "native\\audio-service\\build\\Release\\mm-mc-bench.exe bench",
@@ -148,7 +155,46 @@
     },
     "mac": {
       "icon": "build/icon.png",
-      "category": "public.app-category.video"
+      "category": "public.app-category.video",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Montage-Maker-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/mac/entitlements.mac.plist",
+      "entitlementsInherit": "build/mac/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Montage Mirage uses the microphone to record audio into your projects.",
+        "NSCameraUsageDescription": "Montage Mirage uses the camera for recording and live features."
+      },
+      "extraResources": [
+        {
+          "from": "native/audio-service/build/Release/mm-audio-service",
+          "to": "audio-service/mm-audio-service"
+        },
+        {
+          "from": "vendor/ffmpeg-mac",
+          "to": "ffmpeg",
+          "filter": ["ffmpeg", "ffprobe"]
+        }
+      ]
+    },
+    "dmg": {
+      "artifactName": "Montage-Maker-${version}-mac-${arch}.${ext}"
     },
     "linux": {
       "icon": "build/icon.png",
@@ -186,6 +232,11 @@
         {
           "from": "native/audio-service/build/Release/mm-audio-service",
           "to": "audio-service/mm-audio-service"
+        },
+        {
+          "from": "vendor/ffmpeg-linux",
+          "to": "ffmpeg",
+          "filter": ["ffmpeg", "ffprobe"]
         }
       ]
     },

@@ -8,6 +8,7 @@
 import { INSTRUMENT_SLOT, validatePluginSlotEvent, type PluginSlotState } from '../shared/plugins/pluginSlotProtocol'
 import { STATE_NOT_RESTORED_NOTICE, decodeBase64 } from '../shared/plugins/pluginState'
 import { StateAssembler, stateChunks, validatePluginStateEvent, type PluginStateEvent } from '../shared/plugins/pluginStateProtocol'
+import { validatePluginEditorEvent, type PluginEditorEvent, type PluginEditorOp } from '../shared/plugins/pluginEditorProtocol'
 import { hostedSlots, installedPlugins, planSlot, slotStateText, type HostedSlot, type SlotPlanContext } from '../shared/plugins/slotPlan'
 import type { ScanCache } from '../shared/plugins/scan'
 import type { AudioService } from './audioService'
@@ -32,6 +33,15 @@ export interface PluginSlotNotice {
    * running state: the renderer shows `message` as the slot's settings notice (null clears it) and keeps the slot state.
    */
   stateNotice?: boolean
+  /**
+   * DAW-E6-3: the slot's load figures from the service's 1/s counters (numbers only): `cpu`/`peakCpu` = share of the block
+   * budget (1 = the whole budget), `memoryMb` = host private memory, `underruns` = device xruns since the slot became ready,
+   * `hostLate` = blocks this plugin's host delivered late. Absent from older services.
+   */
+  metrics?: { cpu: number; peakCpu: number; memoryMb: number; underruns: number; hostLate: number }
+  /** DAW-G2: instrument slot: output buses the plugin offers / really enabled (absent from older services). */
+  outputBuses?: number
+  outputs?: number
 }
 
 export interface RelayDeps {
@@ -41,6 +51,20 @@ export interface RelayDeps {
   emit: (n: PluginSlotNotice) => void
   /** DAW-E3d: stages sandboxed slots (host + plugin copy the LPAC can read). Missing = sandboxed slots are refused. */
   stager?: SlotStager
+  /** DAW-E5a: a validated `pluginEditor` event of a slot this relay runs (current epoch only), by project slot id. */
+  editorEvent?: (chain: string, slotId: string, e: PluginEditorEvent) => void
+  /** DAW-E5a: the service restarted: every editor window went with its host. */
+  editorsLost?: () => void
+  /**
+   * DAW-E6b hosting modes: the `hostGroup` token for a slot (hostGroups.ts), or undefined = do not send the field (older
+   * service, protocol < 19). A running slot whose token changes is moved (its live settings read first; kept where it is
+   * when they cannot be read).
+   */
+  hostGroup?: (s: { chain: string; slot: number; uid: string }) => string | undefined
+  /** DAW-G2: the service takes `outputs` on an instrument slot (protocol 21). False/absent = the main bus only is requested. */
+  multiOutput?: () => boolean
+  /** DAW-E6b: a running plugin crashed or hung (blamed by the service): recorded in the profile's history. */
+  pluginFailed?: (uid: string, kind: 'crashed' | 'hung') => void
 }
 
 /**
@@ -107,6 +131,12 @@ interface Running {
   stateCrc: string | null
   keepBlob: boolean
   pluginVersion: string
+  /** DAW-E6b: the hostGroup token it was added with (undefined = field not sent). */
+  hostGroup?: string
+  /** DAW-G2: instrument output buses it was added with (undefined = main only). */
+  outputs?: number
+  /** DAW-E6b: the saved state's CRC when this slot was moved with its live settings (that saved state is not re-sent). */
+  carriedPast?: string
 }
 
 /** DAW-E4a: one slot's state read from the running plugin for a save (bytes are opaque; main never parses them). */
@@ -136,12 +166,55 @@ export class PluginSlotRelay {
       if (!restarted) return
       this.needSweep = true // the old service's stages (its hosts died with its job objects)
       this.running.clear()
+      this.deps.editorsLost?.() // DAW-E5a
       if (this.last) void this.sync(this.last)
     })
     deps.service.addEventListener((e) => {
       if (e.name === 'pluginSlot') this.onEvent(e.data)
       else if (e.name === 'pluginState') this.onStateEvent(e.data)
+      else if (e.name === 'pluginEditor') this.onEditorEvent(e.data)
     })
+  }
+
+  // ---- DAW-E5a plugin editor (protocol 16, design section 15) ----
+  /** The service runs this project slot (an editor can only be shown for a running slot). */
+  hosts(chain: string, slotId: string): boolean {
+    for (const [k, r] of this.running) if (r.slotId === slotId && splitKey(k)[0] === chain) return true
+    return false
+  }
+
+  /** DAW-E7c: service insert position (0..3) of a running EFFECT slot, or null (not running, or the instrument slot). */
+  positionOf(chain: string, slotId: string): number | null {
+    for (const [k, r] of this.running) {
+      if (r.slotId !== slotId || splitKey(k)[0] !== chain) continue
+      const pos = splitKey(k)[1]
+      return pos >= 0 ? pos : null
+    }
+    return null
+  }
+
+  /** Plugin name of a running project slot (editor window title), or null. */
+  pluginName(chain: string, slotId: string): string | null {
+    for (const [k, r] of this.running) if (r.slotId === slotId && splitKey(k)[0] === chain) return r.name
+    return null
+  }
+
+  /** Sends an editor request for a running slot (ids only; bounds in physical pixels). False when not running / refused. */
+  async editor(chain: string, slotId: string, msg: { op: PluginEditorOp; x?: number; y?: number; w?: number; h?: number; title?: string; activate?: boolean }): Promise<boolean> {
+    for (const [k, r] of this.running) {
+      if (r.slotId !== slotId || splitKey(k)[0] !== chain) continue
+      const reply = await this.deps.service.request({ type: 'pluginEditor', track: chain, slot: splitKey(k)[1], epoch: r.epoch, ...msg } as never)
+      return reply.ok
+    }
+    return false
+  }
+
+  private onEditorEvent(data: unknown): void {
+    const v = validatePluginEditorEvent(data)
+    if (!v.ok) return
+    const r = this.running.get(keyOf(v.value.track, v.value.slot))
+    if (!r || v.value.epoch !== r.epoch) return // a replaced or removed slot's late event
+    this.deps.editorEvent?.(v.value.track, r.slotId, v.value)
   }
 
   /**
@@ -177,6 +250,11 @@ export class PluginSlotRelay {
     return run
   }
 
+  /** DAW-E6b: the hosting settings changed: the last section again (slots whose host group changed are moved). */
+  resync(): Promise<void> {
+    return this.last ? this.sync(this.last) : Promise.resolve()
+  }
+
   /** Session end (lock, project close): every slot removed; nothing is re-added until the next sync. */
   async clear(): Promise<void> {
     this.last = null
@@ -193,9 +271,23 @@ export class PluginSlotRelay {
     const host = await this.deps.hostContext()
     const wanted = host ? hostedSlots(section, installedPlugins(host.cache)) : { slots: [], skipped: [] }
     const want = new Map<string, HostedSlot>(wanted.slots.map((s) => [keyOf(s.chain, s.slot), s]))
+    const groupOf = (w: HostedSlot): string | undefined => this.deps.hostGroup?.({ chain: w.chain, slot: w.slot, uid: w.plugin.uid })
+    /** DAW-G2: the outputs to request (only from a protocol 21 service; more than 1 only). */
+    const outputsOf = (w: HostedSlot): number | undefined => (w.outputs !== undefined && w.outputs > 1 && this.deps.multiOutput?.() === true ? w.outputs : undefined)
+    /** DAW-E6b: live settings of slots moving to another host group, re-applied after the re-add. */
+    const carry = new Map<string, Uint8Array>()
     for (const [k, r] of [...this.running]) {
       const w = want.get(k)
-      if (w && w.plugin.uid === r.uid && w.slotId === r.slotId) continue
+      if (w && w.plugin.uid === r.uid && w.slotId === r.slotId) {
+        const g = groupOf(w)
+        // not sent and '' both mean alone; DAW-G2: a changed output count re-adds the instrument (its settings carried)
+        if ((g ?? '') === (r.hostGroup ?? '') && (outputsOf(w) ?? 1) === (r.outputs ?? 1)) continue
+        // a move restarts the plugin: only when its current settings could be read (safest: otherwise it stays put)
+        if (r.keepBlob || this.noRefresh.has(refreshKey(w.chain, r.slotId))) continue
+        const st = await this.readState(k, r)
+        if (!st.ok) continue
+        carry.set(k, st.bytes)
+      }
       this.running.delete(k)
       const [chain, slot] = splitKey(k)
       await this.deps.service.request({ type: 'pluginSlotRemove', track: chain, slot })
@@ -214,7 +306,8 @@ export class PluginSlotRelay {
         r.keepBlob = w.keepBlob
         r.pluginVersion = w.pluginVersion
         // DAW-E4a: a saved state the service does not hold yet ("Apply saved settings", undo of a state change)
-        if (w.restore && w.restore.crc32 !== r.stateCrc) await this.sendState(w, r)
+        // (DAW-E6b: not the saved state a moved slot was running past: its live settings were carried over)
+        if (w.restore && w.restore.crc32 !== r.stateCrc && w.restore.crc32 !== r.carriedPast) await this.sendState(w, r)
         continue
       }
       const plan = planSlot(w.plugin, host.cache, host.ctx)
@@ -232,7 +325,9 @@ export class PluginSlotRelay {
         stage = s.dir
         launch = { ...launch, path: s.plugin }
       }
-      const reply = await this.deps.service.request({ type: 'pluginSlotAdd', track: w.chain, slot: w.slot, ...launch, bypass: w.bypass, mix: w.mix })
+      const hostGroup = groupOf(w)
+      const outputs = outputsOf(w)
+      const reply = await this.deps.service.request({ type: 'pluginSlotAdd', track: w.chain, slot: w.slot, ...launch, bypass: w.bypass, mix: w.mix, ...(hostGroup !== undefined ? { hostGroup } : {}), ...(outputs !== undefined ? { outputs } : {}) })
       if (!reply.ok) {
         // Explicit refusal: the service never took the stage. A timeout or lost connection may have left it with the
         // service (it owns and deletes it); the next sweep removes it otherwise.
@@ -241,11 +336,14 @@ export class PluginSlotRelay {
         continue
       }
       const epoch = typeof reply.result['epoch'] === 'number' ? reply.result['epoch'] : 0
-      const run: Running = { slotId: w.slotId, uid: w.plugin.uid, name: w.plugin.name, trusted: launch.trusted, bypass: w.bypass, mix: w.mix, epoch, stage, stateCrc: null, keepBlob: w.keepBlob, pluginVersion: w.pluginVersion }
+      const run: Running = { slotId: w.slotId, uid: w.plugin.uid, name: w.plugin.name, trusted: launch.trusted, bypass: w.bypass, mix: w.mix, epoch, stage, stateCrc: null, keepBlob: w.keepBlob, pluginVersion: w.pluginVersion, hostGroup, ...(outputs !== undefined ? { outputs } : {}) }
       this.running.set(k, run)
       if (plan.notice) this.deps.emit({ chain: w.chain, slotId: w.slotId, pluginName: w.plugin.name, state: 'starting', message: plan.notice, forcedBypass: false, latency: 0, crashed: false })
       // DAW-E4a: the saved state goes to the service right away; it is applied before the plugin's first audible block.
-      if (w.restore) await this.sendState(w, run)
+      // DAW-E6b: a moved slot gets the settings it had a moment ago instead (unsaved edits are kept).
+      const moved = carry.get(k)
+      if (moved) { run.carriedPast = w.restore?.crc32; await this.sendBytes(w, run, moved) }
+      else if (w.restore) await this.sendState(w, run)
     }
   }
 
@@ -256,6 +354,11 @@ export class PluginSlotRelay {
     let bytes: Uint8Array
     try { bytes = decodeBase64(blob.data) } catch { this.notRestored(w.chain, r); return }
     if (bytes.length === 0) { r.stateCrc = blob.crc32; return }
+    await this.sendBytes(w, r, bytes)
+  }
+
+  private async sendBytes(w: HostedSlot, r: Running, bytes: Uint8Array): Promise<void> {
+    if (bytes.length === 0) return
     const { puts, apply } = stateChunks(bytes)
     for (const p of puts) {
       const reply = await this.deps.service.request({ type: 'pluginStatePut', track: w.chain, slot: w.slot, epoch: r.epoch, ...p })
@@ -306,30 +409,37 @@ export class PluginSlotRelay {
         out.push({ chain, slotId: r.slotId, ok: false, message })
         this.deps.emit({ chain, slotId: r.slotId, pluginName: r.name, state: 'ready', message, forcedBypass: false, latency: 0, crashed: false, stateNotice: true })
       }
-      const ev = await new Promise<PluginStateEvent | null>((resolve) => {
-        const timer = setTimeout(() => { this.getWaiters.delete(k); resolve(null) }, STATE_CAPTURE_TIMEOUT_MS)
-        this.getWaiters.set(k, (e) => { clearTimeout(timer); this.getWaiters.delete(k); resolve(e) })
-        void this.deps.service.request({ type: 'pluginStateGet', track: chain, slot, epoch: r.epoch }).then((reply) => {
-          if (!reply.ok) { clearTimeout(timer); this.getWaiters.delete(k); resolve(null) }
-        })
-      })
-      if (!ev || ev.result !== 'ready' || ev.bytes === undefined || ev.crc32 === undefined) {
-        fail(ev?.result === 'too-large' ? STATE_TOO_LARGE(r.name) : STATE_SAVE_FAILED(r.name))
-        continue
-      }
-      const asm = new StateAssembler(ev.bytes, ev.crc32)
-      let problem: string | null = null
-      while (!asm.done && problem === null) {
-        const p = await this.deps.service.request({ type: 'pluginStatePull', track: chain, slot, epoch: r.epoch, offset: asm.nextOffset })
-        problem = p.ok ? asm.add(p.result) : p.error
-      }
-      await this.deps.service.request({ type: 'pluginStateRelease', track: chain, slot, epoch: r.epoch })
-      const bytes = problem === null ? asm.finish() : null
-      if (!bytes) { fail(STATE_SAVE_FAILED(r.name)); continue }
-      r.stateCrc = ev.crc32
-      out.push({ chain, slotId: r.slotId, ok: true, bytes, pluginVersion: r.pluginVersion })
+      const st = await this.readState(k, r)
+      if (!st.ok) { fail(st.message); continue }
+      out.push({ chain, slotId: r.slotId, ok: true, bytes: st.bytes, pluginVersion: r.pluginVersion })
     }
     return out
+  }
+
+  /** Reads one running slot's current state from its plugin (event wait + pull, bounded). Caller is inside the chain. */
+  private async readState(k: string, r: Running): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; message: string }> {
+    const [chain, slot] = splitKey(k)
+    const ev = await new Promise<PluginStateEvent | null>((resolve) => {
+      const timer = setTimeout(() => { this.getWaiters.delete(k); resolve(null) }, STATE_CAPTURE_TIMEOUT_MS)
+      this.getWaiters.set(k, (e) => { clearTimeout(timer); this.getWaiters.delete(k); resolve(e) })
+      void this.deps.service.request({ type: 'pluginStateGet', track: chain, slot, epoch: r.epoch }).then((reply) => {
+        if (!reply.ok) { clearTimeout(timer); this.getWaiters.delete(k); resolve(null) }
+      })
+    })
+    if (!ev || ev.result !== 'ready' || ev.bytes === undefined || ev.crc32 === undefined) {
+      return { ok: false, message: ev?.result === 'too-large' ? STATE_TOO_LARGE(r.name) : STATE_SAVE_FAILED(r.name) }
+    }
+    const asm = new StateAssembler(ev.bytes, ev.crc32)
+    let problem: string | null = null
+    while (!asm.done && problem === null) {
+      const p = await this.deps.service.request({ type: 'pluginStatePull', track: chain, slot, epoch: r.epoch, offset: asm.nextOffset })
+      problem = p.ok ? asm.add(p.result) : p.error
+    }
+    await this.deps.service.request({ type: 'pluginStateRelease', track: chain, slot, epoch: r.epoch })
+    const bytes = problem === null ? asm.finish() : null
+    if (!bytes) return { ok: false, message: STATE_SAVE_FAILED(r.name) }
+    r.stateCrc = ev.crc32
+    return { ok: true, bytes }
   }
 
   /**
@@ -369,9 +479,13 @@ export class PluginSlotRelay {
     const r = this.running.get(keyOf(e.track, e.slot))
     if (!r || e.epoch !== r.epoch) return // an older slot's late event (replaced or removed): ignored
     if (e.state === 'removed') return
+    // DAW-E6b: the service blames this plugin (a group mate's restart is reason 'host-shared', never 'crashed')
+    if (e.state === 'crashed' && (e.reason === 'crashed' || e.reason === 'hung')) this.deps.pluginFailed?.(r.uid, e.reason)
     this.deps.emit({
       chain: e.track, slotId: r.slotId, pluginName: r.name, state: e.state,
       message: slotStateText(r.name, e.state, e.reason, r.trusted, e.slot === INSTRUMENT_SLOT, e.detail), forcedBypass: e.forcedBypass, latency: e.latency, crashed: e.state === 'crashed',
+      ...(e.cpu !== undefined ? { metrics: { cpu: e.cpu, peakCpu: e.peakCpu ?? e.cpu, memoryMb: e.memoryMb ?? 0, underruns: e.underruns ?? 0, hostLate: e.hostLate } } : {}),
+      ...(e.outputBuses !== undefined ? { outputBuses: e.outputBuses } : {}), ...(e.outputs !== undefined ? { outputs: e.outputs } : {}), // DAW-G2
     })
   }
 }

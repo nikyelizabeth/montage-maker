@@ -19,10 +19,12 @@ import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
 import { validateAnalysisRefs, type AnalysisRef } from './analysis'
 import { validateAutomation, type AutomationCurve } from './automation'
+import { automationCommandLabel, automationCommandTarget, runAutomation, type AutomationCommand } from './automationOps'
 import { addDrumRow, consolidateDrumClipList, createDrumPattern, DRUM_LIMITS, drumPatternFromMidiClip, drumPatternMidiNotes, setDrumStep, validateDrumPattern, validateDrumPatternList, type DrumPattern, type DrumStepPatch } from './drumPattern'
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
+import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretch'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 
 export type { MusicSource }
@@ -111,6 +113,12 @@ export interface MusicTrack {
   instrument?: MusicInstrument
   /** DAW-D16: set while the track is frozen: the audio track and clip that stand in for it. The MIDI, preset and track stay. */
   frozen?: { audioTrackId: string; clipId: string }
+  /**
+   * DAW-G2: on an aux track: this channel plays output bus `bus` (1..7) of the hosted plugin instrument on track `track`
+   * (a multi-output instrument). Absent = an ordinary aux return. A link to a track that no longer exists is kept and
+   * plays nothing (see `instrumentOutputs.ts`).
+   */
+  instrumentOutput?: { track: string; bus: number }
   [unknown: string]: unknown
 }
 /**
@@ -208,6 +216,10 @@ function validateClip(c: unknown, where: string): void {
   if (x.anchor !== 'musical' && x.anchor !== 'absolute') bad(`clip ${String(x.id)}: anchor must be musical or absolute`)
   if (!isDb(x.gainDb)) bad(`clip ${String(x.id)}: gain out of range`)
   if (!isSample(x.fadeIn) || !isSample(x.fadeOut) || (x.fadeIn as number) + (x.fadeOut as number) > (x.length as number)) bad(`clip ${String(x.id)}: fades out of range`)
+  if (x.stretch !== undefined) {
+    const p = clipStretchProblem(x.stretch)
+    if (p) bad(`clip ${String(x.id)}: ${p}`)
+  }
 }
 
 const validRange = (r: unknown): boolean => {
@@ -303,6 +315,10 @@ function validateSectionTracks(tracks: unknown[]): number {
       if (typeof ins.preset !== 'string' || ins.preset.length === 0 || !isName(ins.preset)) bad(`track ${String(tr.id)}: instrument preset must be a name of 1 to ${MUSIC_CAPS.nameLength} characters`)
       if (!INSTRUMENT_HOST_TRACK_TYPES.includes(String(tr.type))) bad(`track ${String(tr.id)}: ${String(tr.type)} tracks cannot have an instrument`)
       if (JSON.stringify(ins).length > MUSIC_CAPS.instrumentBytes) bad(`track ${String(tr.id)}: instrument data is larger than ${MUSIC_CAPS.instrumentBytes} bytes`)
+    }
+    if (tr.instrumentOutput !== undefined) { // DAW-G2: shape only (a link to a removed track is kept and plays nothing)
+      const o = tr.instrumentOutput as Record<string, unknown>
+      if (tr.type !== 'aux' || !isObj(o) || !isMusicId(o.track) || !isInt(o.bus) || (o.bus as number) < 1 || (o.bus as number) > 7) bad(`track ${String(tr.id)}: instrument output is invalid`)
     }
   }
   return clipCount
@@ -554,6 +570,8 @@ export type MusicCommand =
   | { op: 'removeSend'; trackId: string; sendId: string }
   /** DAW-C13: sets a track's output: "master", a group bus or an aux return. `matrix` defaults to the stereo-to-stereo map. Loops are refused. */
   | { op: 'setOutput'; id: string; to: string; matrix?: RoutingMatrix }
+  /** DAW-G2: links an aux track to output bus `bus` of the plugin instrument on `track` (`null` unlinks). One instrument bus feeds one channel. */
+  | { op: 'setInstrumentOutput'; id: string; output: { track: string; bus: number } | null }
   /** DAW-C7: sets the loop or punch range; `null` clears it. */
   | { op: 'setLoop'; range: { start: number; end: number; enabled: boolean } | null }
   | { op: 'setPunch'; range: { start: number; end: number; enabled: boolean } | null }
@@ -597,6 +615,11 @@ export type MusicCommand =
   | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number }
   /** MX-3: sets the clip's gain envelope (points relative to the clip start), or removes it with `points: null`. */
   | { op: 'setClipEnvelope'; id: string; points: Array<{ at: number; db: number }> | null }
+  /**
+   * DAW-E9: points the clip at its stretched (derived) audio with the stretch settings, or back at the original (`stretch: null`).
+   * Start, gain and anchor stay; fades and gain envelope scale to the new length. `source` is added when new (see clipStretch.ts).
+   */
+  | { op: 'setClipStretch'; id: string; media: MediaRef; sourceStart: number; length: number; stretch: ClipStretch | null; source?: MusicSource }
   /** DAW-D12b cp1: adds a drum pattern (its id must be new). Patterns are data until converted to a MIDI clip. */
   | { op: 'addDrumPattern'; id: string; length: number; stepTicks: number }
   /** DAW-D12b cp1: adds a row (kick, snare, ...) with every step off. */
@@ -617,6 +640,8 @@ export type MusicCommand =
   /** DAW-D14d: copies a MIDI clip (notes and drum link fields) under a new id at a tick, optionally on another compatible track. */
   | { op: 'duplicateMidiClip'; id: string; newId: string; startTick: number; trackId?: string }
   /** DAW-C6: several commands as one user action (one undo step). Applied in order; any refusal refuses the whole batch. Batches do not nest. */
+  /** SE-5: automation point add/set/move/remove (see automationOps.ts); one undo step each. */
+  | AutomationCommand
   | { op: 'batch'; label: string; commands: MusicCommand[] }
 
 export type MusicResult = { ok: true; section: MusicSection } | { ok: false; reason: string }
@@ -629,14 +654,19 @@ export function commandLabel(c: MusicCommand): string {
     case 'setPluginSlots': return c.label ?? 'Change plugins'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
+    case 'setClipStretch': return c.stretch === null ? 'Reset stretch and pitch' : 'Stretch and pitch clip'
     case 'setDrumStep': return drumStepLabel(c.patch)
     case 'batch': return c.label
+    case 'automationAddPoint':
+    case 'automationSetPoint':
+    case 'automationMovePoint':
+    case 'automationRemovePoint': return automationCommandLabel(c)
     default: return COMMAND_LABELS[c.op]
   }
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setDrumStep' | 'batch'>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -658,6 +688,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setSend: 'Change send',
   removeSend: 'Remove send',
   setOutput: 'Change output',
+  setInstrumentOutput: 'Link instrument output',
   setLoop: 'Change loop range',
   setPunch: 'Change punch range',
   addTakes: 'Add takes',
@@ -732,6 +763,7 @@ function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
   else if (cmd.op === 'setSend' || cmd.op === 'removeSend') id = cmd.trackId
   else if (cmd.op === 'setOutput') id = cmd.id
   else if (cmd.op === 'setClipEnvelope') id = locate(s, cmd.id)?.track.id // MX-3b: the envelope is a level edit
+  else if (cmd.op === 'automationAddPoint' || cmd.op === 'automationSetPoint' || cmd.op === 'automationMovePoint' || cmd.op === 'automationRemovePoint') id = automationCommandTarget(s, cmd) ?? undefined
   const t = id === undefined ? undefined : findTrack(s, id)
   return t?.locked === true ? no(`${t.name} is locked. Unlock the strip to change it.`) : null
 }
@@ -952,6 +984,24 @@ function runTrackOps(s: MusicSection, cmd: TrackOpsCommand): MusicSection | Refu
     case 'setTrack':
       return runTrackMix(s, cmd)
   }
+}
+
+/** DAW-G2: highest output bus a linked channel may play (the instrument's main bus 0 is its own track). */
+export const MAX_INSTRUMENT_OUTPUT_BUS = 7
+function runInstrumentOutput(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setInstrumentOutput' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (t.type !== 'aux') return no('only an aux channel can play an instrument output')
+  if (cmd.output === null) {
+    const { instrumentOutput: _gone, ...rest } = t
+    return mapTrack(s, cmd.id, () => rest as MusicTrack)
+  }
+  const { track, bus } = cmd.output
+  const inst = findTrack(s, track)
+  if (!inst || !INSTRUMENT_HOST_TRACK_TYPES.includes(inst.type)) return no('choose an instrument track')
+  if (!isInt(bus) || bus < 1 || bus > MAX_INSTRUMENT_OUTPUT_BUS) return no('instrument output out of range')
+  if (s.tracks.some((x) => x.id !== cmd.id && x.instrumentOutput?.track === track && x.instrumentOutput.bus === bus)) return no('this instrument output already has a channel')
+  return mapTrack(s, cmd.id, (x) => ({ ...x, instrumentOutput: { track, bus } }))
 }
 
 type RoutingOpsCommand = Extract<MusicCommand, { op: 'setParent' | 'setSend' | 'removeSend' | 'setOutput' }>
@@ -1237,6 +1287,27 @@ function runClipOps(s: MusicSection, cmd: ClipOpsCommand): MusicSection | Refusa
   }
 }
 
+/** DAW-E9: swaps the clip's audio for its stretched render (or back to the original); the section validation checks the result. */
+function runClipStretch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setClipStretch' }>): MusicSection | Refusal {
+  const at = locate(s, cmd.id)
+  if (!at) return no('no such clip')
+  if (!EDITABLE_TRACK_TYPES.includes(at.track.type)) return no(unsupported(at.track))
+  if (!isSample(cmd.sourceStart) || !isSample(cmd.length) || cmd.length < 1) return no('clip range out of range')
+  if (cmd.stretch !== null) {
+    const p = clipStretchProblem(cmd.stretch)
+    if (p) return no(p)
+  }
+  const known = s.sources ?? []
+  const addSource = cmd.source !== undefined && !known.some((x) => x.id === cmd.source!.id)
+  if (cmd.source !== undefined && cmd.source.id !== cmd.media.id) return no('the new audio does not match the clip')
+  if (cmd.media.kind === 'music' && !known.some((x) => x.id === cmd.media.id) && !addSource) return no('that audio source is not in the project')
+  const withSource: MusicSection = addSource ? { ...s, sources: [...known, cmd.source!] } : s
+  const { stretch: _old, gainEnv: _env, ...plain } = at.clip
+  const shape = scaleClipShape(at.clip, cmd.length)
+  const clip: MusicClip = { ...plain, ...shape, media: { kind: cmd.media.kind, id: cmd.media.id }, sourceStart: cmd.sourceStart, length: cmd.length, ...(cmd.stretch ? { stretch: cmd.stretch } : {}) }
+  return mapTrack(withSource, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? clip : c)) }))
+}
+
 type CompOpsCommand = Extract<MusicCommand, { op: 'addTakes' | 'setComp' | 'clearComp' }>
 function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'addTakes') {
@@ -1303,6 +1374,7 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setSend':
     case 'removeSend':
     case 'setOutput': return runRoutingOps(s, cmd)
+    case 'setInstrumentOutput': return runInstrumentOutput(s, cmd)
     case 'setLoop':
     case 'setPunch':
     case 'setInserts':
@@ -1322,9 +1394,17 @@ function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
     case 'setClipGain':
     case 'setClipFades':
     case 'setClipEnvelope': return runClipOps(s, cmd)
+    case 'setClipStretch': return runClipStretch(s, cmd)
     case 'addTakes':
     case 'setComp':
     case 'clearComp': return runCompOps(s, cmd)
+    case 'automationAddPoint':
+    case 'automationSetPoint':
+    case 'automationMovePoint':
+    case 'automationRemovePoint': {
+      const r = runAutomation(s, cmd)
+      return typeof r === 'string' ? no(r) : r
+    }
     case 'batch': {
       let cur = s
       for (const c of cmd.commands) {

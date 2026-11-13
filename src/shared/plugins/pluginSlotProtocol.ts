@@ -22,6 +22,10 @@ export type PluginSlotRequest =
   | {
       type: 'pluginSlotAdd'; id: number; track: string; slot: number; path: string; uid: string; trusted: boolean; container: string
       memoryLimitMb: number; protectedProfile: boolean; size: number; mtimeMs: number; bypass: boolean; mix: number
+      /** DAW-E6b (protocol 19): hosting group token from hostGroups.ts; '' or absent = alone (own process). */
+      hostGroup?: string
+      /** DAW-G2 (protocol 21): instrument slot only: stereo output buses to enable (1..8; absent = 1, the main bus). */
+      outputs?: number
     }
   | { type: 'pluginSlotRemove'; id: number; track: string; slot: number }
   | { type: 'pluginSlotRemove'; id: number; all: true }
@@ -31,7 +35,7 @@ export type PluginSlotRequest =
   | { type: 'pluginSlotKill'; id: number; track: string; slot: number }
 
 export const PLUGIN_SLOT_FIELDS: Record<PluginSlotRequest['type'], string[]> = {
-  pluginSlotAdd: ['track', 'slot', 'path', 'uid', 'trusted', 'container', 'memoryLimitMb', 'protectedProfile', 'size', 'mtimeMs', 'bypass', 'mix'],
+  pluginSlotAdd: ['track', 'slot', 'path', 'uid', 'trusted', 'container', 'memoryLimitMb', 'protectedProfile', 'size', 'mtimeMs', 'bypass', 'mix', 'hostGroup', 'outputs'],
   pluginSlotRemove: ['track', 'slot', 'all'],
   pluginSlotSet: ['track', 'slot', 'bypass', 'mix'],
   pluginSlotStatus: [],
@@ -55,6 +59,12 @@ export function validPluginPath(p: unknown): p is string {
 }
 
 const validChain = (v: unknown): v is string => v === MASTER_CHAIN || isValidId(v)
+/** DAW-E6b: the service accepts hostGroup only from protocol 19 on (older services refuse the unknown field). */
+export const HOST_GROUP_PROTOCOL = 19
+/** DAW-E6b: '' (alone) or a short opaque token, as the service checks it (never a track id or name). */
+export const validHostGroup = (v: unknown): v is string => typeof v === 'string' && v.length <= 48 && /^[a-z0-9:-]*$/.test(v)
+/** DAW-G2: stereo output buses an instrument slot may enable (native mmsynth::kPluginMaxOutputs); protocol 21 on. */
+export const MAX_SLOT_OUTPUTS = 8
 
 /** Request-specific rules (fields already restricted to PLUGIN_SLOT_FIELDS); null = valid. */
 export function validatePluginSlotRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
@@ -82,6 +92,8 @@ export function validatePluginSlotRequest(m: Record<string, unknown>): { ok: fal
       if (!whole(m['memoryLimitMb'], 64, 8192)) return bad('memory limit out of range')
       if (!whole(m['size'], 1, 2 ** 40)) return bad('bad plugin size')
       if (!whole(m['mtimeMs'], 0, 2 ** 50)) return bad('bad plugin mtime')
+      if (m['hostGroup'] !== undefined && !validHostGroup(m['hostGroup'])) return bad('bad host group')
+      if (m['outputs'] !== undefined && (m['slot'] !== INSTRUMENT_SLOT || !whole(m['outputs'], 1, MAX_SLOT_OUTPUTS))) return bad('bad plugin outputs')
       return bypassOk(true) && mixOk(true) ? null : bad('bad bypass or dry/wet')
     }
     default:
@@ -92,7 +104,7 @@ export function validatePluginSlotRequest(m: Record<string, unknown>): { ok: fal
 export type PluginSlotState = 'pending' | 'starting' | 'ready' | 'refused' | 'crashed' | 'restarted' | 'unavailable' | 'removed'
 export const PLUGIN_SLOT_STATES: readonly PluginSlotState[] = ['pending', 'starting', 'ready', 'refused', 'crashed', 'restarted', 'unavailable', 'removed']
 /** Fixed reason names the service may send (HostState names + "restart limit"); anything else is refused. */
-export const PLUGIN_SLOT_REASONS = ['load-failed', 'layout-refused', 'bad-region', 'bad-args', 'launch-failed', 'timeout', 'crashed', 'hung', 'stopped', 'restart limit'] as const
+export const PLUGIN_SLOT_REASONS = ['load-failed', 'layout-refused', 'bad-region', 'bad-args', 'launch-failed', 'timeout', 'crashed', 'hung', 'stopped', 'restart limit', 'host-shared'] as const
 export type PluginSlotReason = (typeof PLUGIN_SLOT_REASONS)[number]
 /**
  * DAW-E3d: why a host launch failed (reason 'launch-failed' / 'bad-args'), classified by the service from its own error
@@ -118,9 +130,27 @@ export interface PluginSlotEvent {
   hostLate: number
   sanitised: number
   forcedBypass: boolean
+  /** DAW-E6-2: the host's processing time per block as a fraction of the block budget (frames / rate; 1 = the whole
+   *  budget), moving average; `peakCpu` = the highest block since the previous report. Absent from older services. */
+  cpu?: number
+  peakCpu?: number
+  /** DAW-E6-2: the host process's private bytes in MiB (rounded up; 0 = no host running). */
+  memoryMb?: number
+  /** DAW-E6-2: audio device xruns since this slot became ready (shown beside `hostLate`: device vs this plugin late). */
+  underruns?: number
+  /** DAW-E6b: the plugin runs in a shared (group) host process; `memoryMb` is then the whole process's. A `restarted` event
+   *  with reason 'host-shared' = another plugin of that process failed and this one was restarted with its settings. */
+  shared?: boolean
+  /** DAW-G2: instrument slot: output buses the plugin really enabled (1 = main only, e.g. it refused the multi-output layout). */
+  outputs?: number
+  /** DAW-G2: instrument slot: output buses the plugin offers (more than 1 = "Outputs" can activate extra channels). */
+  outputBuses?: number
 }
 
-const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass'])
+/** DAW-E6-2: largest CPU fraction the service reports (the host value is clamped to 1000 x the budget). */
+export const MAX_SLOT_CPU = 1000
+
+const EVENT_KEYS = new Set(['track', 'slot', 'epoch', 'state', 'reason', 'detail', 'latency', 'crashes', 'restarts', 'hostLate', 'sanitised', 'forcedBypass', 'cpu', 'peakCpu', 'memoryMb', 'underruns', 'shared', 'outputs', 'outputBuses'])
 
 /** Strict check of what the service reports (unknown keys, states or reasons refused). */
 export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSlotEvent } | { ok: false; error: string } {
@@ -135,6 +165,15 @@ export function validatePluginSlotEvent(v: unknown): { ok: true; value: PluginSl
   if (!whole(o['latency'], 0, 2 ** 20)) return bad('bad latency')
   for (const k of ['crashes', 'restarts', 'hostLate', 'sanitised']) if (!whole(o[k], 0, Number.MAX_SAFE_INTEGER)) return bad(`bad ${k}`)
   if (typeof o['forcedBypass'] !== 'boolean') return bad('bad bypass flag')
+  if (o['shared'] !== undefined && o['shared'] !== true) return bad('bad shared flag')
+  for (const k of ['outputs', 'outputBuses'])
+    if (o[k] !== undefined && (o['slot'] !== INSTRUMENT_SLOT || !whole(o[k], 1, MAX_SLOT_OUTPUTS))) return bad(`bad ${k}`)
+  for (const k of ['cpu', 'peakCpu']) {
+    const x = o[k]
+    if (x !== undefined && !(typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= MAX_SLOT_CPU)) return bad(`bad ${k}`)
+  }
+  if (o['memoryMb'] !== undefined && !whole(o['memoryMb'], 0, 2 ** 20)) return bad('bad memoryMb')
+  if (o['underruns'] !== undefined && !whole(o['underruns'], 0, Number.MAX_SAFE_INTEGER)) return bad('bad underruns')
   if (o['detail'] !== undefined && (typeof o['detail'] !== 'string' || o['detail'].length > 32)) return bad('bad detail')
   const value = { ...o } as unknown as PluginSlotEvent
   if (value.detail !== undefined && !(PLUGIN_SLOT_DETAILS as readonly string[]).includes(value.detail)) value.detail = 'other'

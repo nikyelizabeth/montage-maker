@@ -398,12 +398,24 @@ inline mmph::MidiEvt toMidiEvt (const mmmidi::Event& e, uint32_t offset) noexcep
 // (not ready yet, killed, being restarted): silence, events consumed (no stale notes later). Forced/user bypass and mix
 // are the client's (dry = silence for an instrument). Offline render: `lockstep` sends each segment and waits for its own
 // answer (zero latency, deterministic; deadline per segment, failure -> failed(), the render fails visibly).
+// DAW-G2 multi-output: the slot carries 2 channels per active output bus (bus 0 = this track, channels 0/1). Each extra bus b
+// is played by a PluginInstrumentBusSource on its own (linked) track. One segment cache holds every bus of the current
+// engine block: whichever of the linked sources the engine renders first produces the block, the others copy their bus from
+// it (the engine renders linked sources serially, MonoSource::linked), so every bus covers exactly the same samples.
+constexpr int kPluginMaxOutputs = 8; // stereo output buses per hosted instrument (16 channels, within mmph::kMaxChannels)
 class PluginInstrumentSource final : public HostedSource
 {
     friend class SourceHost;
+    friend class PluginInstrumentBusSource;
     MailboxCore mailbox;
     std::shared_ptr<PluginInstrumentLink> link;
-    std::array<float, mmrt::kMaxBlock> outL {}, outR {};
+    const int outputs = 1;                // buses this source plays (bus 0 + taps), fixed at construction
+    std::unique_ptr<float[]> blockBuf;     // host answer per channel (2 x outputs) + one discard channel, kMaxBlock each
+    std::unique_ptr<float[]> segBuf;       // current engine segment per channel (2 x outputs), kMaxBlock each
+    int64_t segAt = -1;                    // audio thread: output sample of the cached segment (-1 = none)
+    int segN = 0;
+    bool segOk = false;
+    int taps = 0;                          // control side, before the graph is published
     std::array<mmph::MidiEvt, mmph::kMaxMidi> midi {};
     uint32_t pos = 0, blockLen = 0;
     int64_t nextOutput = 0;
@@ -413,12 +425,19 @@ class PluginInstrumentSource final : public HostedSource
     int64_t deadlineMs = 2000;
     std::atomic<bool> failedFlag { false };
 
-    PluginInstrumentSource (mmrt::Engine& engine, std::shared_ptr<HostShared> s, uint32_t t, std::shared_ptr<PluginInstrumentLink> l)
-        : HostedSource (engine, std::move (s), t), link (std::move (l)) {}
+    PluginInstrumentSource (mmrt::Engine& engine, std::shared_ptr<HostShared> s, uint32_t t, std::shared_ptr<PluginInstrumentLink> l, int outs = 1)
+        : HostedSource (engine, std::move (s), t), link (std::move (l)), outputs (outs < 1 ? 1 : (outs > kPluginMaxOutputs ? kPluginMaxOutputs : outs)),
+          blockBuf (new float[(size_t) (2 * outputs + 1) * mmrt::kMaxBlock]()), segBuf (new float[(size_t) (2 * outputs) * mmrt::kMaxBlock]()) {}
 
-    bool fail (SourceState reason, float* l, float* r, int n) noexcept
+    int channels() const noexcept { return 2 * outputs; }
+    float* blk (int c) noexcept { return blockBuf.get() + (size_t) c * mmrt::kMaxBlock; }
+    float* discard() noexcept { return blk (2 * outputs); }
+    float* seg (int c) noexcept { return segBuf.get() + (size_t) c * mmrt::kMaxBlock; }
+    void zeroSeg (int from, int n) noexcept { for (int c = 0; c < channels(); ++c) std::fill_n (seg (c) + from, n - from, 0.0f); }
+
+    bool fail (SourceState reason, int n) noexcept
     {
-        state = reason; shared->noteFailure (reason); mailbox.clear(); std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); pos = 0; return false;
+        state = reason; shared->noteFailure (reason); mailbox.clear(); zeroSeg (0, n); pos = 0; return false;
     }
     // Collects mailbox events before `end` as MidiEvt with offsets relative to `start` (late ones at 0, counted).
     int collect (int64_t start, int64_t end, int count = 0) noexcept
@@ -434,9 +453,17 @@ class PluginInstrumentSource final : public HostedSource
         }
         return count;
     }
-    void renderLockstep (float* l, float* r, int n, int64_t at) noexcept
+    // Points the client's channels at `own` (this source's channels) and the discard line for any extra channel the slot has.
+    int channelPtrs (const mmph::HandoffClient& c, float** ch, float* const* own) noexcept
     {
-        std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f);
+        const int nc = (int) c.channelCount();
+        for (int i = 0; i < nc && i < mmph::kMaxChannels; ++i) { ch[i] = i < channels() ? own[i] : discard(); }
+        std::fill_n (discard(), mmrt::kMaxBlock, 0.0f);
+        return nc;
+    }
+    void renderLockstep (int n, int64_t at) noexcept
+    {
+        zeroSeg (0, n);
         const int count = collect (at, at + n);
         if (link->bypassed.load (std::memory_order_relaxed)) return; // bypassed at render start: silent, listed by the service
         auto* c = link->client.load (std::memory_order_acquire);
@@ -444,7 +471,10 @@ class PluginInstrumentSource final : public HostedSource
         if (c->userBypass.load (std::memory_order_relaxed) || c->forceBypass.load (std::memory_order_relaxed)) return; // dry = silence
         float m = c->mix.load (std::memory_order_relaxed);
         m = m >= 0.0f && m <= 1.0f ? m : (m > 1.0f ? 1.0f : 0.0f);
-        float* ch[2] = { l, r };
+        float* own[2 * kPluginMaxOutputs];
+        for (int i = 0; i < channels(); ++i) own[i] = seg (i);
+        float* ch[mmph::kMaxChannels];
+        channelPtrs (*c, ch, own);
         const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds (deadlineMs);
         int spins = 0;
         const bool ok = c->processLockstep (ch, n, [&]() -> bool
@@ -453,8 +483,54 @@ class PluginInstrumentSource final : public HostedSource
             else std::this_thread::sleep_for (std::chrono::microseconds (200));
             return std::chrono::steady_clock::now() < until;
         }, 1 << 30, midi.data(), count);
-        if (! ok) { failedFlag.store (true, std::memory_order_release); link->failed.store (true); std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); return; }
-        if (m != 1.0f) for (int i = 0; i < n; ++i) { l[i] *= m; r[i] *= m; }
+        if (! ok) { failedFlag.store (true, std::memory_order_release); link->failed.store (true); zeroSeg (0, n); return; }
+        if (m != 1.0f) for (int c2 = 0; c2 < channels(); ++c2) { float* x = seg (c2); for (int i = 0; i < n; ++i) x[i] *= m; }
+    }
+    // Produces every bus of the engine segment [outputSample, +n) once (the first linked source asking does it).
+    bool ensure (int n, const mmrt::MonoSourceContext& context) noexcept
+    {
+        if (segAt == context.outputSample && segN == n) return segOk;
+        segAt = context.outputSample; segN = n;
+        segOk = produce (n, context);
+        return segOk;
+    }
+    bool produce (int n, const mmrt::MonoSourceContext& context) noexcept
+    {
+        if (state != SourceState::Ready && state != SourceState::Playing) { zeroSeg (0, n); return false; }
+        if (shared->silenced.load (std::memory_order_acquire)) return fail (SourceState::HostMuted, n);
+        if (context.sampleRate != preparedSampleRate) return fail (SourceState::RateChanged, n);
+        if (shared->dormant (seg (0), seg (1), n)) { for (int c = 2; c < channels(); ++c) std::fill_n (seg (c), n, 0.0f); return true; } // DAW-E3e
+        if (context.outputSample < shared->spanStart || context.outputSample > shared->spanEnd - n
+            || (observed && context.outputSample != nextOutput)) return fail (SourceState::ClockMismatch, n);
+        observed = true; nextOutput = context.outputSample + n; state = SourceState::Playing;
+        if (lockstep) { renderLockstep (n, context.outputSample); return true; }
+        int done = 0;
+        while (done < n)
+        {
+            if (pos == 0 && ! startBlock (context.outputSample + done))
+            {   // no host: silence for the rest of this call, events due in it are consumed (never played late)
+                collect (context.outputSample + done, context.outputSample + n);
+                zeroSeg (done, n);
+                link->silentBlocks.fetch_add (1, std::memory_order_relaxed);
+                return true;
+            }
+            const int run = std::min (n - done, int (blockLen - pos));
+            for (int c = 0; c < channels(); ++c) std::copy_n (blk (c) + pos, run, seg (c) + done);
+            done += run;
+            pos += uint32_t (run);
+            if (pos == blockLen) pos = 0;
+        }
+        return true;
+    }
+    // A tap of bus `bus` (>= 1): the bus's samples of the current segment. A failure is reported once, by the main source.
+    bool renderBus (int bus, float* l, float* r, int n, const mmrt::MonoSourceContext& context) noexcept
+    {
+        if (! l || ! r || n <= 0 || n > mmrt::kMaxBlock) return false;
+        ensure (n, context);
+        if (bus < 1 || bus >= outputs) { std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); return true; }
+        std::copy_n (seg (2 * bus), n, l);
+        std::copy_n (seg (2 * bus + 1), n, r);
+        return true;
     }
 public:
     bool supports (const mmmidi::Event& e) const noexcept override { return mmmidi::valid (e); } // the plugin interprets every channel message
@@ -477,39 +553,19 @@ public:
 
     bool renderMono (float* output, int n, const mmrt::MonoSourceContext&) noexcept override { if (output && n > 0) std::fill_n (output, n, 0.0f); return false; }
     bool stereo() const noexcept override { return true; }
+    bool linked() const noexcept override { return taps > 0; } // DAW-G2: rendered serially with its bus taps
+    int outputCount() const noexcept { return outputs; }
     bool renderStereo (float* l, float* r, int n, const mmrt::MonoSourceContext& context) noexcept override
     {
         if (! l || ! r || n <= 0 || n > mmrt::kMaxBlock) return false;
-        if (state != SourceState::Ready && state != SourceState::Playing) { std::fill_n (l, n, 0.0f); std::fill_n (r, n, 0.0f); return false; }
-        if (shared->silenced.load (std::memory_order_acquire)) return fail (SourceState::HostMuted, l, r, n);
-        if (context.sampleRate != preparedSampleRate) return fail (SourceState::RateChanged, l, r, n);
-        if (shared->dormant (l, r, n)) return true; // DAW-E3e: graph published, host not dispatching yet
-        if (context.outputSample < shared->spanStart || context.outputSample > shared->spanEnd - n
-            || (observed && context.outputSample != nextOutput)) return fail (SourceState::ClockMismatch, l, r, n);
-        observed = true; nextOutput = context.outputSample + n; state = SourceState::Playing;
-        if (lockstep) { renderLockstep (l, r, n, context.outputSample); return true; }
-        int done = 0;
-        while (done < n)
-        {
-            if (pos == 0 && ! startBlock (context.outputSample + done))
-            {   // no host: silence for the rest of this call, events due in it are consumed (never played late)
-                collect (context.outputSample + done, context.outputSample + n);
-                std::fill_n (l + done, n - done, 0.0f); std::fill_n (r + done, n - done, 0.0f);
-                link->silentBlocks.fetch_add (1, std::memory_order_relaxed);
-                return true;
-            }
-            const int run = std::min (n - done, int (blockLen - pos));
-            std::copy_n (outL.data() + pos, run, l + done);
-            std::copy_n (outR.data() + pos, run, r + done);
-            done += run;
-            pos += uint32_t (run);
-            if (pos == blockLen) pos = 0;
-        }
-        return true;
+        const bool ok = ensure (n, context);
+        std::copy_n (seg (0), n, l);
+        std::copy_n (seg (1), n, r);
+        return ok;
     }
 private:
     bool allOff = false;
-    // Sends block [t0, t0 + frames) to the host and puts the host's answer for the previous block in outL/outR.
+    // Sends block [t0, t0 + frames) to the host and puts the host's answer for the previous block in the block buffers.
     bool startBlock (int64_t t0) noexcept
     {
         auto* c = link->client.load (std::memory_order_acquire);
@@ -528,13 +584,31 @@ private:
             allOff = false;
         }
         count = collect (t0, t0 + frames, count);
-        std::fill_n (outL.data(), frames, 0.0f);
-        std::fill_n (outR.data(), frames, 0.0f);
-        float* ch[2] = { outL.data(), outR.data() };
+        float* own[2 * kPluginMaxOutputs];
+        for (int i = 0; i < channels(); ++i) { own[i] = blk (i); std::fill_n (own[i], frames, 0.0f); }
+        float* ch[mmph::kMaxChannels];
+        channelPtrs (*c, ch, own);
         c->process (ch, (int) frames, midi.data(), count);
         link->blocks.fetch_add (1, std::memory_order_relaxed);
         return true;
     }
+};
+
+// DAW-G2: output bus `bus` (>= 1) of a multi-output hosted instrument, played on its own linked track (mixer channel). It
+// owns nothing: it copies its bus from the instrument's segment cache (same block, same samples, same latency as bus 0).
+// Takes no MIDI (the instrument track does). Created on the control side before the graph is published.
+class PluginInstrumentBusSource final : public mmrt::MonoSource
+{
+    std::shared_ptr<PluginInstrumentSource> main;
+    const int bus;
+public:
+    PluginInstrumentBusSource (std::shared_ptr<PluginInstrumentSource> m, int b)
+        : MonoSource (m->ownerToken, m->preparedSampleRate), main (std::move (m)), bus (b) {}
+    int outputBus() const noexcept { return bus; }
+    bool linked() const noexcept override { return true; }
+    bool stereo() const noexcept override { return true; }
+    bool renderMono (float* output, int n, const mmrt::MonoSourceContext&) noexcept override { if (output && n > 0) std::fill_n (output, n, 0.0f); return false; }
+    bool renderStereo (float* l, float* r, int n, const mmrt::MonoSourceContext& context) noexcept override { return main->renderBus (bus, l, r, n, context); }
 };
 
 class SourceHost
@@ -585,13 +659,28 @@ public:
         return s;
     }
     // DAW-E3b: a hosted plugin instrument on `track`; `link` is published/cleared by the plugin slot owner (Main PluginSlots).
-    std::shared_ptr<PluginInstrumentSource> addPlugin (uint32_t track, std::shared_ptr<PluginInstrumentLink> link, std::string& error)
+    // DAW-G2: `outputs` = stereo output buses the source plays (1 = main only; the slot must be configured with as many).
+    std::shared_ptr<PluginInstrumentSource> addPlugin (uint32_t track, std::shared_ptr<PluginInstrumentLink> link, std::string& error, int outputs = 1)
     {
         if (! canAdd (track, error)) return {};
         if (! link) { error = "missing plugin instrument link"; return {}; }
-        auto s = std::shared_ptr<PluginInstrumentSource> (new PluginInstrumentSource (engine, shared, track, std::move (link)));
+        if (outputs < 1 || outputs > kPluginMaxOutputs) { error = "invalid plugin instrument outputs"; return {}; }
+        auto s = std::shared_ptr<PluginInstrumentSource> (new PluginInstrumentSource (engine, shared, track, std::move (link), outputs));
         sources[count++] = s;
         return s;
+    }
+    // DAW-G2: the source of the linked track that plays output bus `bus` (1 .. outputs - 1) of `main` (added by this host).
+    // Control thread, before activate() and before the graph holding it is published.
+    std::shared_ptr<PluginInstrumentBusSource> addPluginOutput (const std::shared_ptr<PluginInstrumentSource>& main, int bus, std::string& error)
+    {
+        error.clear();
+        if (active.load() || retired.load()) { error = "host already active"; return {}; }
+        bool mine = false;
+        for (size_t i = 0; i < count; ++i) if (sources[i] == main) mine = true;
+        if (! main || ! mine) { error = "unknown plugin instrument"; return {}; }
+        if (bus < 1 || bus >= main->outputs) { error = "plugin instrument output out of range"; return {}; }
+        ++main->taps;
+        return std::make_shared<PluginInstrumentBusSource> (main, bus);
     }
     bool activate() noexcept { if (count == 0 || retired.load()) return false; active.store (true, std::memory_order_release); return true; }
     // Control thread: the ONLY authorized cancel path (Stop/locate all-off). Bumps the Handoff generation and
@@ -728,7 +817,8 @@ public:
     // DAW-E3b: a set `plugin` makes the track a hosted plugin instrument in lockstep (the render's own host, published on
     // the link by the service before audio is pulled); no answer within the deadline fails the render.
     struct Track { std::string graphId; uint32_t midiTrack; std::optional<Parameters> voice {}; std::optional<std::vector<SamplerZoneSpec>> sampler {}; int samplerVoices = 8;
-                   std::shared_ptr<PluginInstrumentLink> plugin {}; };
+                   std::shared_ptr<PluginInstrumentLink> plugin {};
+                   std::vector<std::pair<std::string, int>> outputs {}; }; // DAW-G2: plugin only: {linked graph track, output bus >= 1}
     OfflineSourceFeed (std::vector<Track> t, std::vector<mmmidi::Event> s, Parameters p = {}) : tracks (std::move (t)), score (std::move (s)), parameters (p) {}
     std::string attach (mmrt::Engine& engine, mmrt::GraphSpec& graph) override
     {
@@ -753,11 +843,12 @@ public:
             }
             else if (t.plugin)
             {
-                auto s = host->addPlugin (t.midiTrack, t.plugin, error);
+                auto s = host->addPlugin (t.midiTrack, t.plugin, error, outputsFor (t));
                 if (! s) return error;
                 s->setLockstep (2000);
                 plugins.push_back (s);
                 spec->instrument = s;
+                if (! attachOutputs (*host, s, t.outputs, graph, error)) return error;
             }
             else spec->instrument = host->addSource (t.midiTrack, t.voice.value_or (parameters), error);
             if (! spec->instrument) return error;
@@ -789,6 +880,27 @@ public:
     }
     const HostShared* stats() const noexcept { return host ? &host->stats() : nullptr; }
     uint64_t consumed() const noexcept { return handoff ? handoff->consumedEvents() : 0; }
+    // DAW-G2: buses a plugin instrument with these linked outputs plays (1 + the highest linked bus).
+    static int outputsFor (const Track& t) noexcept
+    {
+        int n = 1;
+        for (const auto& o : t.outputs) n = std::max (n, o.second + 1);
+        return n;
+    }
+    // DAW-G2 (live instrumentPrepare and offline attach): each linked graph track gets the tap of its bus as its source.
+    static bool attachOutputs (SourceHost& host, const std::shared_ptr<PluginInstrumentSource>& main,
+                               const std::vector<std::pair<std::string, int>>& outputs, mmrt::GraphSpec& graph, std::string& error)
+    {
+        for (const auto& [id, bus] : outputs)
+        {
+            auto spec = std::find_if (graph.tracks.begin(), graph.tracks.end(), [&] (const mmrt::TrackSpec& s) { return s.id == id; });
+            if (spec == graph.tracks.end()) { error = "unknown linked output track"; return false; }
+            if (spec->instrument) { error = "linked output track already has a source"; return false; }
+            spec->instrument = host.addPluginOutput (main, bus, error);
+            if (! spec->instrument) return false;
+        }
+        return true;
+    }
 private:
     std::vector<Track> tracks;
     std::vector<mmmidi::Event> score;

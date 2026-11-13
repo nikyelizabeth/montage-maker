@@ -2,7 +2,7 @@
 
 Getting around: [Switch studios and pages](settings/switch-studios-and-pages.md) (the one pill at the left of the bar).
 
-Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and mixer rows](music/view-modes.md).
+Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and mixer rows](music/view-modes.md). Automation: [modes, recording moves and plugin lanes](music/automation.md). Clips: [time stretch and pitch shift](music/time-stretch.md). Plugins: [multi-output instruments](music/multi-output-instruments.md) (each output on its own mixer channel).
 
 Development MIDI composition: [Piano roll](music/piano-roll.md), [Drum rack](music/drum-rack.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)) or through your own samples ([Sampler](music/sampler.md)); MIDI recording remains unavailable.
 
@@ -10,9 +10,11 @@ MIDI files: [Import and export MIDI files](music/midi-files.md) (Standard MIDI f
 
 Development on-screen keyboard: [On-screen keyboard](music/on-screen-keyboard.md) plays and records notes on an armed MIDI track.
 
+Performance and dropouts: [Performance panel](music/performance.md) (CPU per track, bus, master and plugin, load per core, dropout log with the likely cause and what to try).
+
 Development controller data: [Controller lane and event list](music/controllers.md), including bounded SysEx7 payload editing. No native output, recording, MIDI2 or MPE is claimed.
 
-Video projects: [Version history](video/version-history.md) names a version of the project or restores an earlier one (the current work is kept first). [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy. [Edit audio in Music Studio](video/edit-audio-in-music-studio.md) sends a soundtrack piece to Music Studio and brings the result back. [Media tools](video/media-tools.md) is the shared Convert + Split / Trim window (Files | Cut | Output | Queue). [Timeline for other editors](video/timeline-for-other-editors.md) saves the timeline as OTIO, FCP 7 XML or EDL, or sends it to DaVinci Resolve / Premiere Pro (protected projects refuse). [JPEG 2000 masters](video/jpeg2000-masters.md) exports an archive master (image sequence or MXF, Advanced export view, development builds) and imports .jp2/.j2k/.j2c stills and MXF.
+Video projects: [Version history](video/version-history.md) names a version of the project or restores an earlier one (the current work is kept first). [Restore from backup](video/restore-from-backup.md) recovers an earlier automatic backup as a new copy. [Alternates on a clip](video/clip-alternates.md) stacks other shots or takes on one clip and cycles them with Alt+] / Alt+[. [Keyframe lane](video/keyframe-lane.md) edits keyframes under the timeline and copies them between clips and music with Ctrl+C / Ctrl+V. [Edit audio in Music Studio](video/edit-audio-in-music-studio.md) sends a soundtrack piece to Music Studio and brings the result back. [Media tools](video/media-tools.md) is the shared Convert + Split / Trim window (Files | Cut | Output | Queue). [Timeline for other editors](video/timeline-for-other-editors.md) saves the timeline as OTIO, FCP 7 XML or EDL, or sends it to DaVinci Resolve / Premiere Pro (protected projects refuse). [JPEG 2000 masters](video/jpeg2000-masters.md) exports an archive master (image sequence or MXF, Advanced export view, development builds) and imports .jp2/.j2k/.j2c stills and MXF.
 
 Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [Keyboard shortcuts](settings/keyboard-shortcuts.md) covers presets, the shortcut editor, conflict checks and import/export. [In-app Help](settings/in-app-help.md) covers the Help panel (F1 / ? Help), what's this, first-use tips and HELP results in Ctrl K. [Notification centre](settings/notification-centre.md) covers the top-bar bell, filters, toast linking and Do not disturb. [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
 

@@ -16,15 +16,21 @@ const stub = [
   path.join(build, 'mm_host_stub_gain_artefacts', 'Release', 'VST3', 'MirageStubGain.vst3'),
   path.join(process.cwd(), 'native', 'audio-service', 'build-ninja', 'mm_host_stub_gain_artefacts', 'VST3', 'MirageStubGain.vst3'),
 ].find((p) => fs.existsSync(p))
+// DAW-E6-2: pure 512-sample delay reporting 512 (offline/live PDC parity)
+const latStub = [
+  path.join(build, 'mm_host_stub_latency_artefacts', 'Release', 'VST3', 'MirageStubLatency.vst3'),
+  path.join(process.cwd(), 'native', 'audio-service', 'build-ninja', 'mm_host_stub_latency_artefacts', 'VST3', 'MirageStubLatency.vst3'),
+].find((p) => fs.existsSync(p))
 const skip = process.platform !== 'win32' ? 'Windows only'
   : !fs.existsSync(exe) || !fs.existsSync(host) ? 'plugin engine test not built (npm run build:native)'
   : !stub ? 'test stub VST3 not built (npm run build:native)' : false
 
 test('native plugin insert in the engine: stub gain on a track, crash -> dry line, other track unaffected', { skip, timeout: 120000 }, () => {
-  const r = spawnSync(exe, [stub!], { encoding: 'utf8', timeout: 115000, windowsHide: true })
+  const r = spawnSync(exe, latStub ? [stub!, latStub] : [stub!], { encoding: 'utf8', timeout: 115000, windowsHide: true })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   console.log(out)
   assert.equal(r.status, 0, out)
   assert.match(out, /ALL PASSED/)
   assert.ok(out.includes('callbacks of one handoff block') && out.includes('callbacks split 100/156'), 'both cases ran')
+  assert.ok(!latStub || out.includes('PDC parity'), 'PDC parity case ran')
 })

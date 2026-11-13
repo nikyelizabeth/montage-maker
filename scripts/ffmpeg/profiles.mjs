@@ -22,11 +22,14 @@ export function loadVersions() {
 /** FFmpeg configure component name of an encoder (`--enable-encoder=` takes underscores; libvpx is libvpx_vp8). */
 export const configureEncoderName = (encoder) => (encoder === 'libvpx' ? 'libvpx_vp8' : encoder.replace(/-/g, '_'))
 
+/** versions.json configureFlags are Windows-oriented; these never apply to a Linux build (nvenc via ffnvcodec headers stays). */
+const WINDOWS_ONLY_FLAG = /^--enable-(amf|libvpl|dxva2|d3d11va|schannel|mediafoundation)$|mingw/
+
 /** Configure flags for a profile: private = versions.json unchanged; public-safe drops GPL libs and compiles in only allowed encoders. */
 export function configureFlagsFor(profile, os = 'win', versions = loadVersions(), profiles = loadProfiles()) {
   const p = profiles[profile]
   if (!p) throw new Error(`unknown FFmpeg profile "${profile}" (use ${PROFILES.join(' or ')})`)
-  const base = versions.configureFlags.filter((f) => !p.dropFlags.includes(f))
+  const base = versions.configureFlags.filter((f) => !p.dropFlags.includes(f) && !(os === 'linux' && WINDOWS_ONLY_FLAG.test(f)))
   if (!p.allowedEncoders) return base
   const list = p.allowedEncoders[os]
   if (!list) throw new Error(`profile ${profile} has no allow-list for ${os}`)

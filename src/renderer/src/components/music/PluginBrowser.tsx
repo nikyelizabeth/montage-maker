@@ -1,8 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Badge, Button, ErrorNotice, Notice, ProgressBar, SearchField, SegmentedControl } from '../../ui'
+import { Badge, Button, ErrorNotice, Notice, ProgressBar, SearchField, SegmentedControl, Switch } from '../../ui'
 import type { PluginList, PluginListResult, PluginRow } from '../../../../shared/plugins/scan'
+import { aloneReason, type HostingChange, type HostingMode, type HostingSettings } from '../../../../shared/plugins/hostGroups'
 import { pluginService } from '../../store/plugins'
 import { ConfirmDialog } from '../JobsCleanup'
+import { InfoTip } from '../InfoTip'
+
+// DAW-E6b hosting modes (design section 16): how hosted plugins share processes. Individual is the default.
+const HOSTING: { id: HostingMode; label: string }[] = [
+  { id: 'individual', label: 'Each alone' },
+  { id: 'grouped', label: 'Per track' },
+  { id: 'shared', label: 'Shared' },
+]
+const ALONE_TEXT = { user: 'Runs alone (your choice)', history: 'Isolated after a crash', quarantine: 'Runs alone (was quarantined)' } as const
+/** "1 crash", "2 crashes, a hang", "quarantine": the cause list after "Isolated automatically after". */
+function historyText(h: HostingSettings['history'][string]): string {
+  const part = (n: number, one: string, many: string): string | null => (n ? (n === 1 ? one : `${n} ${many}`) : null)
+  return [part(h.crashes, '1 crash', 'crashes'), part(h.hangs, 'a hang', 'hangs'), part(h.quarantines, 'quarantine', 'quarantines')].filter(Boolean).join(', ')
+}
 
 /**
  * Plugin Browser (DAW-E2). Lists the VST3 plugins found by the out-of-process scanner, searchable, with quarantined files
@@ -16,7 +31,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'instrument', label: 'Instruments' },
   { id: 'effect', label: 'Effects' },
-  { id: 'quarantined', label: 'Quarantined' },
+  { id: 'quarantined', label: 'Problems' },
 ]
 
 function matches(r: PluginRow, q: string, f: Filter): boolean {
@@ -37,8 +52,20 @@ export function PluginBrowser(): React.JSX.Element {
   const [filter, setFilter] = useState<Filter>('all')
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [rebuiltSeen, setRebuiltSeen] = useState(false)
   const [confirm, setConfirm] = useState<{ file: string; title: string; body: string; nonce: string } | null>(null)
+  const [hosting, setHosting] = useState<HostingSettings | null>(null)
+  useEffect(() => {
+    let live = true
+    void pluginService.getHosting().then((h) => { if (live) setHosting(h) })
+    return () => { live = false }
+  }, [])
+  const changeHosting = async (c: HostingChange): Promise<void> => {
+    const next = await pluginService.setHosting(c)
+    if (next) setHosting(next)
+    else setError('The plugin hosting setting could not be changed.')
+  }
 
   const take = useCallback((r: PluginListResult): void => {
     if (r.ok) { setList(r); setError(null) } else setError(r.error)
@@ -72,7 +99,8 @@ export function PluginBrowser(): React.JSX.Element {
   const rows = useMemo(() => (list ? list.rows.filter((r) => matches(r, query, filter)) : []), [list, query, filter])
   const quarantined = list ? list.rows.filter((r) => r.status === 'quarantined').length : 0
   const scanning = busy || !!list?.scanning
-  const userFolders = list?.folders.filter((f) => !f.standard) ?? []
+  const selected = list?.rows.find((r) => r.key === selectedKey) ?? null
+  const userFolders =list?.folders.filter((f) => !f.standard) ?? []
 
   return (
     <div className="mu-audio mu-plugins" data-testid="plugin-browser">
@@ -91,6 +119,29 @@ export function PluginBrowser(): React.JSX.Element {
         value={filter}
         onChange={setFilter}
       />
+      {hosting ? (
+        <div className="mu-plugins-hosting" data-testid="plugin-hosting">
+          <SegmentedControl
+            label="Run plugins"
+            showLabel
+            items={HOSTING.map((h) => ({ ...h, testId: `plugin-hosting-${h.id}` }))}
+            value={hosting.mode}
+            onChange={(mode) => void changeHosting({ kind: 'mode', mode })}
+          />
+          <InfoTip topic="Plugin hosting">
+            <p><b>Each alone</b> (default): every plugin runs in its own process. A crash affects only that plugin.</p>
+            <p><b>Per track</b>: the plugins of one track share a process. <b>Shared</b>: all plugins share as few processes as possible. Both use less memory and start faster; a crash restarts the other plugins of that process with their settings.</p>
+            <p>Plugins that crashed, hung or were quarantined, and plugins set to Always run alone, always run alone. Sandboxed plugins only share with copies of the same plugin.</p>
+          </InfoTip>
+        </div>
+      ) : null}
+      {list && list.rows.length > 0 ? (
+        <p className="mu-note" data-testid="plugin-summary">
+          {list.rows.length - quarantined} plugin{list.rows.length - quarantined === 1 ? '' : 's'}
+          {quarantined ? ` · ${quarantined} problem${quarantined === 1 ? '' : 's'}` : ''}
+          {' · each file is scanned in a separate process; a crash never takes down the app'}
+        </p>
+      ) : null}
       {scanning && progress ? (
         <div data-testid="plugin-scan-progress">
           <ProgressBar label="Scanning plugins" value={progress.total ? progress.done / progress.total : undefined} />
@@ -108,14 +159,17 @@ export function PluginBrowser(): React.JSX.Element {
         <div className="mu-plugins-scroll" data-testid="plugin-list-scroll">
         <table className="mu-audio-table" data-testid="plugin-list">
           <thead>
-            <tr><th scope="col">Name</th><th scope="col">Vendor</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
+            <tr><th scope="col">Name</th><th scope="col">Vendor</th><th scope="col">Type</th><th scope="col">Format</th><th scope="col">Status</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.key} data-testid={r.status === 'quarantined' ? 'plugin-row-quarantined' : 'plugin-row'} title={r.file}>
-                <td>{r.name}</td>
+                <td>
+                  <Button kind="ghost" aria-pressed={selectedKey === r.key} onClick={() => setSelectedKey(selectedKey === r.key ? null : r.key)} data-testid="plugin-select">{r.name}</Button>
+                </td>
                 <td>{r.status === 'quarantined' ? '—' : r.vendor || <span className="mu-note">Unknown</span>}</td>
                 <td>{r.category === 'instrument' ? 'Instrument' : r.category === 'effect' ? 'Effect' : '—'}</td>
+                <td data-testid="plugin-format">{r.format}</td>
                 <td>
                   {r.status === 'quarantined' ? (
                     <>
@@ -127,6 +181,10 @@ export function PluginBrowser(): React.JSX.Element {
                     <>
                       <Badge tone="neutral">Found</Badge>
                       {r.trustedScan ? <span className="mu-note" data-testid="plugin-trusted-scan" title="Read by a Trusted scan, outside the plugin sandbox"> Trusted scan</span> : null}
+                      {(() => {
+                        const why = hosting && r.uid ? aloneReason(hosting, r.uid) : null
+                        return why ? <span className="mu-note" data-testid="plugin-alone-note"> · {ALONE_TEXT[why]}</span> : null
+                      })()}
                     </>
                   )}
                 </td>
@@ -163,6 +221,39 @@ export function PluginBrowser(): React.JSX.Element {
         </div>
       ) : list && list.rows.length > 0 ? (
         <p className="mu-note">No plugin matches.</p>
+      ) : null}
+      {selected ? (
+        <section className="mu-plugins-selected" aria-label={`Selected plugin: ${selected.name}`} data-testid="plugin-selected">
+          <h3>{selected.name}</h3>
+          <dl className="mu-plugins-facts">
+            <dt>Vendor</dt><dd>{selected.status === 'quarantined' ? '—' : selected.vendor || 'Unknown'}</dd>
+            <dt>Version</dt><dd>{selected.version || '—'}</dd>
+            <dt>Type</dt><dd>{selected.category === 'instrument' ? 'Instrument' : selected.category === 'effect' ? 'Effect' : '—'}</dd>
+            <dt>Format</dt><dd>{selected.format}</dd>
+            <dt>Status</dt><dd>{selected.status === 'quarantined' ? `Quarantined${selected.reason ? `: ${selected.reason}` : ''}` : 'Found'}{selected.trustedScan ? ' (Trusted scan)' : ''}</dd>
+            {selected.detail ? <><dt>Detail</dt><dd>{selected.detail}</dd></> : null}
+            <dt>File</dt><dd className="mu-plugins-path">{selected.file}</dd>
+            {hosting && selected.uid ? (
+              <>
+                <dt className="mu-plugins-hosting-dt">Hosting</dt>
+                <dd className="mu-plugins-hosting-row">
+                  <Switch
+                    label="Always run alone"
+                    checked={hosting.alone.includes(selected.uid)}
+                    onChange={(on) => void changeHosting({ kind: 'alone', key: selected.uid!, alone: on })}
+                    testId="plugin-run-alone"
+                  />
+                  {hosting.history[selected.uid] ? (
+                    <>
+                      <span className="mu-note" data-testid="plugin-history">Isolated automatically after {historyText(hosting.history[selected.uid]!)}</span>
+                      <Button kind="ghost" onClick={() => void changeHosting({ kind: 'forget', key: selected.uid! })} data-testid="plugin-forget-history" title="Let this plugin share a process again (the next crash isolates it again)">Forget</Button>
+                    </>
+                  ) : null}
+                </dd>
+              </>
+            ) : null}
+          </dl>
+        </section>
       ) : null}
       <h3>Plugin folders</h3>
       <table className="mu-audio-table mu-plugins-folders" data-testid="plugin-folders">

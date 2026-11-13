@@ -1,0 +1,112 @@
+/**
+ * Pure helpers extracted from timelineViewPointerDown.ts (ARCH-complexity-renderer-src-components-timelineViewPointerDown-ts).
+ * No React/DOM/store — covering tests load this module alone.
+ */
+import type { AudioMix } from '../../../shared/types'
+
+/** Group / section header chrome: add/menu button vs Alt=toggle-all vs plain fold. */
+export type GroupHeaderAction = 'add' | 'toggleAll' | 'toggle'
+
+export function groupHeaderAction(editable: boolean, inHdrBtn: boolean, altKey: boolean): GroupHeaderAction {
+  if (editable && inHdrBtn) return 'add'
+  if (altKey) return 'toggleAll'
+  return 'toggle'
+}
+
+/** Music-row mute (0) / solo (1) label-column buttons. */
+export function musicMixBtnEdit(
+  k: number,
+  mix: Partial<Pick<AudioMix, 'musicMute' | 'musicSolo'>> | undefined | null
+): { label: string; patch: Partial<AudioMix> } | null {
+  if (k === 0) return { label: mix?.musicMute ? 'Unmute the music' : 'Mute the music', patch: { musicMute: !mix?.musicMute } }
+  if (k === 1) return { label: mix?.musicSolo ? 'Unsolo the music' : 'Solo the music', patch: { musicSolo: !mix?.musicSolo } }
+  return null
+}
+
+/** Panel-row mute (0) / solo (≥1) label-column buttons. */
+export function panelSoundBtnEdit(
+  k: number,
+  row: number,
+  cfg: { mute?: boolean; solo?: boolean } | undefined | null
+): { patch: object; label: string } | null {
+  if (k < 0) return null
+  if (k === 0) {
+    return { patch: { mute: !cfg?.mute || undefined }, label: `${cfg?.mute ? 'Unmute' : 'Mute'} panel ${row + 1}` }
+  }
+  return { patch: { solo: !cfg?.solo || undefined }, label: `${cfg?.solo ? 'Unsolo' : 'Solo'} panel ${row + 1}` }
+}
+
+/** Label-column header button index, or -1 when the row has no mute/solo chrome. */
+export function panelLabelBtnIndex(row: number, hasBtns: boolean, headerBtnAt: number): number {
+  return row >= 0 && hasBtns ? headerBtnAt : -1
+}
+
+/**
+ * Ruler / empty-music scrub after texts/overlays/music hits.
+ * Marker only when the press is in the ruler content (not the label) and a marker is under x.
+ */
+export type RulerBandKind = 'marker' | 'scrub' | 'none'
+
+export function rulerBandKind(opts: {
+  y: number
+  rulerH: number
+  x: number
+  labelW: number
+  hasMarker: boolean
+  inMusic: boolean
+}): RulerBandKind {
+  if (opts.y < opts.rulerH && opts.x > opts.labelW && opts.hasMarker) return 'marker'
+  if (opts.y < opts.rulerH || (opts.inMusic && opts.x > opts.labelW)) return 'scrub'
+  return 'none'
+}
+
+/** Bottom-group body: scrub only in the content column (not the label). */
+export function bottomGroupBodyScrubs(inHeader: boolean, x: number, labelW: number): boolean {
+  return !inHeader && x > labelW
+}
+
+/** Add-track row: open the menu only when editable and in the label column. */
+export function addRowOpensMenu(editable: boolean, x: number, labelW: number): boolean {
+  return editable && x <= labelW
+}
+
+/** Panels summary strip: scrub only in the content column. */
+export function panelsSummaryScrubs(inSummary: boolean, x: number, labelW: number): boolean {
+  return inSummary && x > labelW
+}
+
+/**
+ * Clip edge under the pointer for trim: start, end, or neither.
+ * early/cut edges are not trimmable (same guards as the prior inline check).
+ */
+export function clipTrimEdge(opts: {
+  x: number
+  x0: number
+  x1: number
+  edgePx: number
+  early: boolean
+  cut: boolean
+}): 'start' | 'end' | null {
+  const nearStart = Math.abs(opts.x0 - opts.x) <= opts.edgePx && !opts.early
+  const nearEnd = Math.abs(opts.x1 - opts.x) <= opts.edgePx && !opts.cut
+  if (nearEnd) return 'end'
+  if (nearStart) return 'start'
+  return null
+}
+
+/** Alt-only (no ctrl/meta/shift) slip gesture on a clip. */
+export function isSlipModifier(altKey: boolean, ctrlKey: boolean, metaKey: boolean, shiftKey: boolean): boolean {
+  return altKey && !ctrlKey && !metaKey && !shiftKey
+}
+
+/** Additive selection (ctrl/meta/shift). */
+export function isAdditiveSelect(ctrlKey: boolean, metaKey: boolean, shiftKey: boolean): boolean {
+  return ctrlKey || metaKey || shiftKey
+}
+
+/** Next scene-selection id list for a click (toggle in multi, clear when sole selected, else replace). */
+export function nextSceneSelection(selected: readonly string[], id: string, additive: boolean): string[] {
+  const on = selected.includes(id)
+  if (additive) return on ? selected.filter((x) => x !== id) : [...selected, id]
+  return on && selected.length === 1 ? [] : [id]
+}

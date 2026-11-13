@@ -9,6 +9,12 @@ Montage Mirage includes built-in help while you work. Nothing is uploaded; topic
   - **For this screen** — short tasks and shortcuts for the page you are on, plus **Show me** (a guided highlight of the real controls) and the demo project.
   - **Guides** — searchable articles for every workspace.
   - **Shortcuts** — keys for this screen. The full list is still under Help → Keyboard shortcuts.
+- The **Ask or search help** box under the tabs works on every tab: type to list matching guides, press Enter to open the first one, Esc clears the box.
+- Help works offline; the guides ship with the app.
+
+## Show me
+
+**Show me** points at the real controls one at a time with a short sentence for each. Use **Back** and **Next** (or the ← → keys); the **✕** or **Esc** ends the tour. Nothing in your project changes.
 
 ## What's this?
 

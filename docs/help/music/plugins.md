@@ -6,7 +6,7 @@ Music Studio can **find and list** your VST3 plug-ins, **run VST3 effects on a t
 
 1. In Music or Music Video Studio, open **Tools › Plugins…** (or search "Plugins" with Ctrl K).
 2. Press **Scan**. Montage Mirage reads the standard VST3 folders (`C:\Program Files\Common Files\VST3` and your own `AppData\Local\Programs\Common\VST3`) plus any folders you added.
-3. The list shows each plug-in's name, vendor, type (Instrument or Effect) and status: **Found** (scanned and listed) or **Quarantined**. With many plug-ins only the list scrolls; search, the filters, the folder list and Close stay in view. Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Quarantined** to narrow the list.
+3. The list shows each plug-in's name, vendor, type (Instrument or Effect), format (VST3) and status: **Found** (scanned and listed) or **Quarantined**. With many plug-ins only the list scrolls; search, the filters, the folder list and Close stay in view. Type in the search box to filter by name, vendor or file; use **All / Instruments / Effects / Problems** (quarantined files) to narrow the list.
 4. **Add folder…** picks another plug-in folder on a local drive. **Remove** takes it off the list; its plug-ins disappear at the next scan. The standard folders are marked **Standard** (point at it for the full name).
 
 Scanning only happens when you press Scan: never when the app starts, never in Video Studio. Files that did not change since the last scan are not read again, so later scans are quick.
@@ -41,7 +41,7 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 ## Effects on a track
 
 1. In the mixer, click a track's **insert chips** (the list under the track name). **Plugins on <track>** opens. Ctrl K **Insert plugin...** opens it for the selected track, or for the first audio or instrument track when none is selected (with the mixer shown).
-2. Choose a scanned effect under **Add effect** (on an instrument track it is in the **Effects** group, below the **Instrument** group). It runs while the song plays; the slot shows the added delay in samples.
+2. Choose a scanned effect under **Add effect** (on an instrument track it is in the **Effects** group, below the **Instrument** group). It runs while the song plays; the slot shows the added delay in milliseconds and samples (see [Latency and CPU in the mixer](#latency-and-cpu-in-the-mixer)).
 3. On each plug-in: the round button is green with a tick while the plug-in is working; click it to **bypass** the plug-in (the button turns grey and the chip in the mixer is crossed out). **Dry/wet** mixes the original sound back in, **Remove** takes it off. Each change is one undo step.
 
 ![Plugins on Audio 1: a test effect bypassed after a crash, with Re-enable](images/plugins-slot-crash.png)
@@ -50,7 +50,7 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 - **Export:** a mix or stems export runs each plug-in again, block by block, so the file is not delayed by the plug-in. A plug-in that is bypassed (or crashed and was not re-enabled) is left out and the export report says so ("... was bypassed, so this render does not include it."). If a plug-in stops answering during an export, the export fails with its name and nothing is saved.
 - Plug-ins run in the **sandbox** by default (effects and instruments alike): each one runs from its own temporary copy in Montage Mirage's data folder, which only that plug-in can read; the copy is deleted when you remove the plug-in or close the song. You do not need Scan as Trusted for a plug-in the scan found normally. A plug-in that loads but cannot work inside the sandbox says it "cannot run in the plugin sandbox yet"; use [Scan as Trusted](#scan-as-trusted) only for plug-ins you trust.
 - If a sandboxed plug-in cannot start, the slot says why in plain words, for example "too large to copy into the plugin sandbox" (more than 512 MB), "Too many sandboxed plugins are open" (the copies together are limited to 4 GB), or "The plugin host copy did not match the installed one".
-- Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through; their slot says "Not running" with a grey button, and the mixer chip's tooltip counts them as not running). While the song plays, a track with a plug-in sounds slightly late by the delay shown on the slot; exports are not affected.
+- Stereo effects only; up to **4 running plug-ins per track** (more are kept in the project and pass audio through; their slot says "Not running" with a grey button, and the mixer chip's tooltip counts them as not running). While the song plays, the other tracks are delayed by the same amount as a track with a plug-in, so they stay in time; the whole mix then plays late by the **PDC** figure under the master. Exports are not delayed.
 - The picture comes from a test run with Montage Mirage's own test effect (MirageStubGain).
 
 ## Instruments on a track
@@ -68,9 +68,99 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 - While the song plays, the instrument sounds one audio buffer late (the slot shows the delay in samples); exports are exactly on time.
 - Editing the song while it plays (notes, tracks, or a plug-in change) restarts the instruments at the playhead with a very short pause, so they keep playing. Moving a fader or pan does not interrupt them.
 
+## Plug-in settings in your song
+
+- **Saving:** when you save the song, the current settings of every running plug-in are read and saved with it (this is not an undo step). The next time you open the song, each plug-in gets its saved settings back before it plays its first sound, also in exports.
+- **"Settings could not be restored":** if a plug-in refuses its saved settings, it runs with its defaults and its slot says so. The saved settings stay in the song unchanged; Montage Mirage does not overwrite them with the defaults when you save.
+- **"Could not be read" when saving:** if a plug-in does not hand over its current settings in time (or they are larger than 16 MB), the settings saved before are kept and the slot says so.
+- **Other version:** settings saved with another version of the plug-in (or on another system) are kept but not applied; the slot says which version they come from. **Apply saved settings** uses them anyway.
+
+![Plugins on Audio 1: a missing test effect with Relink plugin..., the relink panel open inside its slot](images/plugins-missing-relink.png)
+
+### Missing plug-ins and Relink
+
+- If a plug-in in the song is not installed (or no longer found by the scan), its slot says **Missing plugin: <name>**. The song opens normally, the track's audio **passes through** the slot unchanged, and the slot and its settings are kept exactly as they were, also when you save.
+- The mixer shows it too: the track's insert chip gets a **⚠** marker and is crossed out; its tooltip says **Missing plugin: <name>. Audio passes through.** A chip with a small amber dot holds settings from another plug-in version that are not applied yet.
+- A slot that cannot be read at all (**Damaged plugin slot**, or **Plugin slot from a newer version** when the song was saved by a newer Montage Mirage) is kept exactly as it is and passes audio through; it has no actions, so nothing in it can be lost.
+- **Relink plugin...** (on the slot's notice, its **⋯** menu, a right-click on the slot, or Ctrl K) opens a panel inside that slot and lists the installed plug-ins of the same kind that match by id, name or maker. Choose one with **Relink**. The same plug-in (for example installed in another folder) keeps its settings. A different plug-in starts with its defaults; the old plug-in's settings are kept aside in the slot until you choose **Discard old settings**. While those are kept, relinking to yet another plug-in is refused ("Discard them first").
+- When nothing matches, the panel says so: install the plug-in or add its folder in **Tools › Plugins…** and scan, then try again.
+
+### Presets
+
+- **Save plugin preset...** saves the plug-in's current settings under a name in your profile (not in the song), so you can use them in other songs. A song that is protected with a password can only save presets while your profile's encryption is on (the presets would otherwise be stored unencrypted); the panel says so.
+- **Load plugin preset...** lists your presets for that plug-in; **Load preset** puts the preset's settings into the slot (one undo step) and the plug-in uses them right away.
+
+![Plugins on Audio 1: the test effect running with its saved settings restored](images/plugins-slot-settings-restored.png)
+
+The pictures come from a test run with Montage Mirage's own test effect (MirageStubGain): its saved setting halved the level on reopening, and once removed from its folder the slot showed Missing plugin while the audio passed through.
+
+## Plug-in editor windows
+
+![Plugins on Audio 1: the running test effect with its Editor button](images/plugins-editor-button.png)
+
+1. Open **Plugins on <track>** and press **Editor** on a running plug-in (or use the slot's **⋯** menu / right-click: **Show plugin editor**). The plug-in's own window opens as a separate window titled with the plug-in and track name. The first time, it opens on the same screen as Montage Mirage, a little in from the app window's top-left corner; each further new editor opens slightly lower and to the right of the last one, always inside the screen's free area (never under the taskbar). The **Editor** button is a toggle: it stays pressed while the window is shown, and pressing it again **docks** the window (hidden, the plug-in keeps running); press it once more to show it again at the same place. It is greyed out with the reason while the plug-in is not running (for example before the song has played once: play the song, then try again).
+2. **Plugin editors** in the music dock (under the mixer) lists every open or docked editor: plug-in, track, **Dock** or **Show**, and **Close**. On the **Mix** page the list sits in one row under the mixer strips. Hover a button to see what it does.
+   - **Dock** hides the window and keeps it in the list (marked **Docked**); **Show** brings it back at the same place. **Close** removes it from the list. Docking or closing never stops the plug-in or changes the sound. The window's own close button docks it.
+3. **Saved per song:** when you close the song or quit, the place of each editor (shown or docked) is remembered; the next time you open the song and it plays, the editors come back there. An editor that was on a monitor that is no longer connected comes back on the screen you have. Places are stored in your profile without song names or paths, and are not saved for password-protected songs, while locked, or in a decoy session.
+
+![Plugin editors in the music dock: the test effect on Audio 1 with Dock and Close](images/plugins-editor-list.png)
+
+![Mix page: the Plugin editors list in one row under the mixer strips, the test effect docked, with Show and Close](images/plugins-editor-list-mix.png)
+
+- **Locking** Montage Mirage closes every plug-in window first (they are not saved at that moment) and then stops the plug-ins.
+- **If a plug-in crashes**, its window closes and the editor is docked; press **Show** after it runs again. A plug-in without a window says "This plugin has no editor window."; one whose window fails to open says "The plugin editor could not be opened."
+- **App shortcuts do not work while a plug-in window has the focus** (keys go to the plug-in). Click back into Montage Mirage to use them.
+- The window title shows the plug-in and track names only for a song that is not password-protected; otherwise it shows a generic title.
+- Plug-in windows are hidden while Music Studio is off in this build.
+- The pictures come from a test run with Montage Mirage's own test effect (MirageStubGain), which runs in the plug-in sandbox and has a small test window. Some real plug-ins may not be able to show their window from inside the sandbox; they then say "The plugin editor could not be opened."
+
+## Latency and CPU in the mixer
+
+For every track, bus and plugin side by side, sorted by cost, and a log of dropouts with their likely cause, open **Tools > Performance…** ([Performance panel](performance.md)).
+
+![Mix page: Audio 1 with the latency test effect shows 30.7 ms · CPU <1 %; the master shows PDC 30.7 ms](images/plugins-latency-mix.png)
+
+In a song that has plug-ins, each mixer strip shows one more line above its output, for example **30.7 ms · CPU <1 %**:
+
+- **Latency** in milliseconds: how much the track's plug-ins delay it (hover for the same figure in samples). Tracks without plug-ins stay blank.
+- **CPU**: how much of each audio block the track's plug-ins use together (100 % = the whole time the computer has for one block). Above **90 %** the figure turns into a warning badge (**! CPU 95 %**): the plug-ins are close to causing dropouts. In narrow strips and the docked mixer only the latency is shown; hover it for the CPU figure (an overloaded strip still shows the badge).
+- The strip's **⋯** menu lists the same figures as the tooltip (latency in ms and samples, CPU and peak, memory, underruns), so you can read them with the keyboard too. Screen readers announce each line in full, for example "Audio 1 plugin latency 30.7 ms, CPU under 1 %".
+- **PDC** under the master: plugin delay compensation. Montage Mirage delays every other track by the same amount as the slowest one so the mix stays in time; the PDC figure is how late the whole mix plays while you listen. Exports are not delayed. If a plug-in reports more delay than can be compensated, the figure shows a warning badge. In the docked mixer and narrow strips the word **PDC** is shown under the figure.
+- The **?** in the master's **⋯** menu (**Master options**) explains these figures. Master options open beside the master strip, so the master volume and the PDC figure stay in view.
+
+![Plugins on Audio 1: the latency test effect with 30.7 ms · 1472 samples and its load line](images/plugins-latency-slot.png)
+
+In **Plugins on <track>**, each running plug-in shows its delay in ms and samples, and a load line: **CPU** (average and **peak** since the last update), the plug-in's **memory** (MB) and **underruns** (times the audio device ran short since the plug-in started; these are counted for the whole device, not only this plug-in). Hover the line for the number of blocks this plug-in delivered late. The figures update once a second while the song plays; nothing is shown for a plug-in that is not running.
+
+- **Recording:** if a plug-in changes its delay while you record, a notice says "Plugin latency changed while recording; timing of this take may be off" (once per take). Check the take's timing, or record it again.
+- The figures only exist while Music Studio plays; they are not saved in the song. A longer performance view and a dropout log come later.
+- The pictures come from a test run with Montage Mirage's own latency test effect (MirageStubLatency, 512 samples of delay; the slot adds two audio buffers for the sandbox handoff, 1472 samples at 48 kHz here).
+
+## Plug-in processes (Each alone, Per track, Shared)
+
+Every running plug-in lives in a helper process next to Montage Mirage, so a plug-in that crashes never takes down the app or your song. In **Tools › Plugins…**, **Run plugins** chooses how plug-ins share those processes (this profile; it applies at once to the song that is open):
+
+![Plugins dialog: Run plugins set to Shared; the test effect is marked "Isolated after a crash"; its details show "Always run alone" (off) and "Isolated automatically after 1 crash" with Forget](images/plugins-hosting.png)
+
+- **Each alone** (default): one process per plug-in. A crash affects only that plug-in: it is bypassed and restarted, and you switch it back on with **Re-enable**.
+- **Per track**: the plug-ins of one track share a process.
+- **Shared**: all plug-ins share as few processes as possible.
+
+Per track and Shared use less memory and start faster when a song has many plug-ins; the audio delay is the same in every mode. The price: when one plug-in crashes, the other plug-ins of its process restart too. They come back by themselves with their settings and are not bypassed; changes since you last saved may be lost and their editor windows close (a notice says "… restarted because another plug-in in its host stopped"). The plug-in that crashed is bypassed and from then on runs in a process of its own.
+
+![Plugins on Audio 1 in Shared mode after the first test effect crashed: it is "Bypassed after a crash" with Re-enable; the second one kept running](images/plugins-hosting-crash.png)
+
+Always alone, whatever the mode:
+
+- plug-ins that crashed, hung or were quarantined in this profile (the list shows **Isolated after a crash**, the details "Isolated automatically after 1 crash"; this happens by itself, so the **Always run alone** switch stays off; press **Forget** to let the plug-in share again),
+- plug-ins you set to **Always run alone** (select the plug-in in the list; the switch is under its details; the list shows "Runs alone (your choice)"),
+- sandboxed plug-ins share only with copies of the same plug-in; trusted and sandboxed plug-ins, and plug-ins of a password-protected profile, never share a process with others.
+
+The setting and the crash history are stored per profile (encrypted on a profile with encryption on; plug-in ids and counts only).
+
 ## Shortcuts
 
-None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected).
+None of its own. **Tools › Plugins…** and Ctrl K reach it; **Stop** cancels a running scan. Ctrl K **Insert plugin...** opens the selected track's plug-ins (the first audio or instrument track when none is selected). Ctrl K also has **Relink plugin...**, **Save plugin preset...**, **Load plugin preset...**, **Apply saved plugin settings** and **Discard old plugin settings**: they act on the plug-in slot you used last in a Plugins dialog, otherwise on the first slot of the selected track that offers them. Ctrl K **Show plugin editor**, **Dock plugin editor** and **Close plugin editor** act on the slot you used last in a Plugins dialog (Show: otherwise the first docked editor; Dock / Close: otherwise the last opened editor). When there is nothing to act on they say so (for example "Open a track's Plugins dialog and pick a plugin first."). They have no default keys.
 
 ## Limits and troubleshooting
 

@@ -10,7 +10,9 @@ import path from 'node:path'
 import test from 'node:test'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../../src/main/audioService'
 import type { GraphDescription } from '../../src/shared/audioGraph'
+import { validPdcChangedEvent, validPdcReport, type PdcChangedEvent, type PdcReport } from '../../src/shared/audioProtocol'
 import { validatePluginSlotEvent, type PluginSlotEvent } from '../../src/shared/plugins/pluginSlotProtocol'
+import { validatePluginEditorEvent, type PluginEditorEvent } from '../../src/shared/plugins/pluginEditorProtocol'
 
 const build = path.join(process.cwd(), 'native', 'audio-service', 'build')
 const stub = path.join(build, 'mm_host_stub_gain_artefacts', 'Release', 'VST3', 'MirageStubGain.vst3')
@@ -109,6 +111,178 @@ test('plugin slots in the real service: ready, crash -> restarted + forced bypas
     const empty = await svc.request({ type: 'pluginSlotStatus' })
     assert.ok(empty.ok)
     assert.equal(((empty.ok ? empty.result['slots'] : []) as unknown[]).length, 0)
+  } finally {
+    await svc.stop()
+  }
+})
+
+// DAW-E6 (protocol 17): the slot's latency reaches the engine's PDC. Track a hosts the stub (2 x 256 handoff + 0), so b
+// is delayed by 512 and the graph's total is 512; a bypassed plugin keeps its latency (ME-3); removing it re-plans to 0.
+test('DAW-E6: getPdc reports the hosted slot latency, bypass keeps it, remove clears it', { skip, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const st = fs.statSync(binary)
+  const pdc = async (): Promise<PdcReport> => {
+    const r = await svc.request({ type: 'getPdc' } as never)
+    assert.ok(r.ok, JSON.stringify(r))
+    assert.ok(validPdcReport(r.ok ? r.result : null), JSON.stringify(r))
+    return (r.ok ? r.result : {}) as PdcReport
+  }
+  const until = async (what: string, pred: (p: PdcReport) => boolean): Promise<PdcReport> => {
+    const end = Date.now() + 20000
+    for (;;) {
+      const p = await pdc()
+      if (pred(p)) return p
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${JSON.stringify(p)}`)
+      await new Promise((r) => setTimeout(r, 50))
+    }
+  }
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a', 'b']) })).ok)
+    assert.ok((await svc.request({ type: 'transport', action: 'play' })).ok)
+    const before = await pdc()
+    assert.equal(before.totalSamples, 0)
+    assert.deepEqual(before.tracks.map((t) => t.latencySamples), [0, 0])
+    assert.ok((await svc.request({
+      type: 'pluginSlotAdd', track: 'a', slot: 0, path: stub, uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)).ok)
+    const on = await until('total 512', (p) => p.totalSamples === 512)
+    assert.deepEqual(on.tracks, [{ track: 'a', latencySamples: 512 }, { track: 'b', latencySamples: 0 }])
+    assert.equal(on.limited, false)
+    assert.ok(on.replans >= 1)
+    assert.ok((await svc.request({ type: 'pluginSlotSet', track: 'a', slot: 0, bypass: true })).ok)
+    await new Promise((r) => setTimeout(r, 300))
+    assert.equal((await pdc()).totalSamples, 512, 'bypassed plugin keeps its latency')
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'a', slot: 0 })).ok)
+    await until('total 0 after remove', (p) => p.totalSamples === 0)
+  } finally {
+    await svc.stop()
+  }
+})
+
+// DAW-E6-2 cp2: a plugin that changes its latency while playing. Track a hosts MirageStubLatencySwitch (512, then 256 after
+// one second of audio), track c MirageStubLatency (512), b is direct. Live slot latency = 2 x 256 handoff + the plugin's.
+// The service re-plans when a's latency drops; the total stays 1024 (set by c), so b's compensation does not move; each
+// re-plan is announced as a `pdcChanged` event, which carries duringRecording: true while a take is recorded.
+const latStub = (name: string): string => path.join(build, `mm_host_stub_${name}_artefacts`, 'Release', 'VST3', `${name === 'latency' ? 'MirageStubLatency' : 'MirageStubLatencySwitch'}.vst3`)
+const latBin = (name: string): string => path.join(latStub(name), 'Contents', 'x86_64-win', path.basename(latStub(name)))
+const skipLat = skip || (!fs.existsSync(latBin('latency')) || !fs.existsSync(latBin('latency_switch')) ? 'latency stubs not built (npm run build:native)' : false)
+test('DAW-E6-2: a plugin latency change while playing re-plans PDC, the total holds, pdcChanged (duringRecording while recording)', { skip: skipLat, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const changes: PdcChangedEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name !== 'pdcChanged') return
+    assert.ok(validPdcChangedEvent(e.data), `pdcChanged passes the validator: ${JSON.stringify(e.data)}`)
+    changes.push(e.data as PdcChangedEvent)
+  })
+  const pdc = async (): Promise<PdcReport> => {
+    const r = await svc.request({ type: 'getPdc' } as never)
+    assert.ok(r.ok && validPdcReport(r.result), JSON.stringify(r))
+    return (r.ok ? r.result : {}) as PdcReport
+  }
+  const lat = (p: { tracks: PdcReport['tracks'] }, id: string): number => p.tracks.find((t) => t.track === id)?.latencySamples ?? -1
+  const until = async <T>(what: string, get: () => Promise<T> | T, pred: (v: T) => boolean): Promise<T> => {
+    const end = Date.now() + 20000
+    for (;;) {
+      const v = await get()
+      if (pred(v)) return v
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${JSON.stringify(v)} events ${JSON.stringify(changes)}`)
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+  const add = (track: string, name: string) => {
+    const st = fs.statSync(latBin(name))
+    return svc.request({
+      type: 'pluginSlotAdd', track, slot: 0, path: latStub(name), uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)
+  }
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a', 'b', 'c']) })).ok)
+    assert.ok((await add('c', 'latency')).ok)
+    await until('c at 1024', pdc, (p) => lat(p, 'c') === 1024)
+    assert.ok((await svc.request({ type: 'transport', action: 'play' })).ok)
+    assert.ok((await add('a', 'latency_switch')).ok)
+    const both = await until('a and c at 1024', pdc, (p) => lat(p, 'a') === 1024 && lat(p, 'c') === 1024)
+    assert.equal(both.totalSamples, 1024)
+    assert.equal(lat(both, 'b'), 0)
+    // the switch stub drops to 256 after one second of audio: a = 768, total still 1024 (c), b untouched
+    const switched = await until('a at 768', pdc, (p) => lat(p, 'a') === 768)
+    assert.equal(switched.totalSamples, 1024, 'the total is set by c and holds')
+    assert.equal(lat(switched, 'b'), 0)
+    assert.ok(switched.replans > both.replans, 're-planned on the latency change')
+    const note = await until('pdcChanged for the switch', () => changes, (c) => c.some((e) => lat(e, 'a') === 768))
+    const ev = note.find((e) => lat(e, 'a') === 768)!
+    assert.equal(ev.totalSamples, 1024)
+    assert.equal(ev.duringRecording, false)
+
+    // while recording: removing c re-plans (total 768) and the notice says a take is being recorded
+    assert.ok((await svc.request({ type: 'setNullInput', channels: 2 })).ok)
+    assert.ok((await svc.request({ type: 'recConfigure', tracks: [[0]] })).ok)
+    assert.ok((await svc.request({ type: 'recTrack', track: 0, armed: true })).ok)
+    const rs = await svc.request({ type: 'recStart' })
+    assert.ok(rs.ok && rs.result['recording'] === true, JSON.stringify(rs))
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', track: 'c', slot: 0 })).ok)
+    const rec = await until('pdcChanged while recording', () => changes, (c) => c.some((e) => e.duringRecording && e.totalSamples === 768))
+    assert.ok(rec.length >= 2)
+    assert.ok((await svc.request({ type: 'recStop' })).ok)
+  } finally {
+    await svc.stop()
+  }
+})
+
+// DAW-E6-2 cp3: per-plugin CPU. MirageStubBusy busy-waits 1000 us in every processBlock; at 256 frames / 48 kHz the block
+// budget is 5333 us, so the expected figure is 0.1875 of the budget. Stated tolerance band: 0.15 .. 0.45 (lower bound = the
+// busy-wait itself minus timer granularity; upper bound leaves room for scheduling on a loaded test machine). The figure rides
+// on the 1/s counters event, and peakCpu >= cpu.
+const busyStub = path.join(build, 'mm_host_stub_busy_artefacts', 'Release', 'VST3', 'MirageStubBusy.vst3')
+const busyBin = path.join(busyStub, 'Contents', 'x86_64-win', 'MirageStubBusy.vst3')
+const skipBusy = skip || (!fs.existsSync(busyBin) ? 'busy stub not built (npm run build:native)' : false)
+test('DAW-E6-2: per-plugin CPU of a stub with a known cost per block is reported within the band', { skip: skipBusy, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const events: PluginSlotEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name !== 'pluginSlot') return
+    const v = validatePluginSlotEvent(e.data)
+    assert.ok(v.ok, `event passes the strict schema: ${JSON.stringify(e.data)}`)
+    if (v.ok) events.push(v.value)
+  })
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a', 'b']) })).ok)
+    assert.ok((await svc.request({ type: 'transport', action: 'play' })).ok)
+    const st = fs.statSync(busyBin)
+    const add = await svc.request({
+      type: 'pluginSlotAdd', track: 'a', slot: 0, path: busyStub, uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)
+    assert.ok(add.ok && add.result['accepted'] === true, JSON.stringify(add))
+    const end = Date.now() + 20000
+    let hits: PluginSlotEvent[] = []
+    while (Date.now() < end) {
+      hits = events.filter((e) => e.state === 'ready' && (e.cpu ?? 0) > 0)
+      if (hits.length >= 3) break
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    assert.ok(hits.length >= 3, `CPU reports arrived: ${JSON.stringify(events)}`)
+    const last = hits[hits.length - 1]!
+    console.log(`busy stub: cpu ${last.cpu} peak ${last.peakCpu} (expected 0.1875, band 0.15..0.45), reports ${hits.length}`)
+    assert.ok(last.cpu! >= 0.15 && last.cpu! <= 0.45, `cpu ${last.cpu} within 0.15..0.45`)
+    assert.ok(last.peakCpu! >= last.cpu!, 'peak >= average')
+    // cp4: the live host's private bytes (> 0 while it runs) and device underruns since ready (the null clock has none)
+    console.log(`busy stub: memoryMb ${last.memoryMb}, underruns ${last.underruns}, hostLate ${last.hostLate}`)
+    assert.ok(Number.isInteger(last.memoryMb) && last.memoryMb! > 0 && last.memoryMb! < 2048, `memoryMb ${last.memoryMb}`)
+    assert.equal(last.underruns, 0, 'no device underruns on the null clock')
+    const status = await svc.request({ type: 'pluginSlotStatus' })
+    assert.ok(status.ok)
+    const slot = ((status.ok ? status.result['slots'] : []) as unknown[])[0]
+    const sv = validatePluginSlotEvent(slot)
+    assert.ok(sv.ok && (sv.value.memoryMb ?? 0) > 0 && sv.value.underruns === 0, `status carries the figures: ${JSON.stringify(slot)}`)
   } finally {
     await svc.stop()
   }
@@ -365,6 +539,79 @@ test('DAW-E3d: sandboxed slots run from a staged copy (effect + instrument), has
     await svc.stop()
     await sweepContainers({ launcher: { command: path.join(build, 'Release', 'mm-plugin-scanner.exe'), args: [] }, scannerExe: path.join(build, 'Release', 'mm-plugin-scanner.exe'), stagingRoot: scanRoot }).catch(() => undefined)
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
+})
+
+// DAW-E5a cp2: the editor relay through the real service (protocol 16): show -> bounds/shown, move, hide, strict request
+// rules, host death -> closed/host-ended reported by the service. The lock order itself is proven in mm-plugin-host-test.
+test('plugin editor in the real service: show, move, hide, refusals, host death -> closed/host-ended', { skip, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const slotEvents: PluginSlotEvent[] = []
+  const editorEvents: PluginEditorEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name === 'pluginSlot') { const v = validatePluginSlotEvent(e.data); if (v.ok) slotEvents.push(v.value) }
+    if (e.name === 'pluginEditor') {
+      const v = validatePluginEditorEvent(e.data)
+      assert.ok(v.ok, `editor event passes the strict schema: ${JSON.stringify(e.data)}`)
+      if (v.ok) editorEvents.push(v.value)
+    }
+  })
+  const waitFor = async <T>(list: T[], what: string, pred: (e: T) => boolean, ms = 20000): Promise<T> => {
+    const until = Date.now() + ms
+    for (;;) {
+      const hit = list.find(pred)
+      if (hit) return hit
+      if (Date.now() > until) throw new Error(`timed out waiting for ${what}; events: ${JSON.stringify(list)}`)
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+  const st = fs.statSync(binary)
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a']) })).ok)
+    assert.ok((await svc.request({
+      type: 'pluginSlotAdd', track: 'a', slot: 0, path: stub, uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)).ok)
+    const ready = await waitFor(slotEvents, 'ready', (e) => e.state === 'ready')
+    const ed = (over: Record<string, unknown>) => svc.request({ type: 'pluginEditor', track: 'a', slot: 0, epoch: ready.epoch, ...over } as never)
+
+    // strict request rules (both sides)
+    for (const [over, why] of [
+      [{ op: 'show', title: 'x' }, /editor bounds required/],
+      [{ op: 'hide', x: 1, y: 1, w: 0, h: 0 }, /no bounds for this editor op/],
+      [{ op: 'show', x: 0, y: 0, w: 0, h: 0, title: 'x'.repeat(121) }, /title too long/],
+      [{ op: 'move', x: 0, y: 0, w: 99999, h: 0 }, /bounds out of range/],
+      [{ op: 'spin' }, /bad editor op/],
+      [{ op: 'close', epoch: ready.epoch + 7 }, /stale slot/],
+    ] as const) {
+      const r = await ed(over)
+      assert.ok(!r.ok && why.test(r.error), `${JSON.stringify(over)} -> ${JSON.stringify(r)}`)
+    }
+
+    assert.ok((await ed({ op: 'show', x: 150, y: 160, w: 0, h: 0, title: 'Mirage Stub Gain - a' })).ok)
+    const shown = await waitFor(editorEvents, 'shown', (e) => e.kind === 'bounds' && e.state === 'shown')
+    assert.equal(shown.x, 150)
+    assert.equal(shown.y, 160)
+    assert.equal(shown.resizable, true)
+    assert.ok((await ed({ op: 'move', x: 310, y: 210, w: 480, h: 280 })).ok)
+    const moved = await waitFor(editorEvents, 'moved', (e) => e.kind === 'bounds' && e.x === 310 && e.w === 480)
+    assert.equal(moved.h, 280)
+    assert.ok((await ed({ op: 'hide' })).ok)
+    await waitFor(editorEvents, 'hidden', (e) => e.kind === 'bounds' && e.state === 'hidden')
+    const n0 = editorEvents.length
+    assert.ok((await ed({ op: 'show', x: 310, y: 210, w: 480, h: 280, title: 'Mirage Stub Gain - a' })).ok)
+    await waitFor(editorEvents, 'shown again', (e) => editorEvents.indexOf(e) >= n0 && e.state === 'shown')
+
+    // host death: the service (not the dead host) reports the editor closed; main parks it
+    assert.ok((await svc.request({ type: 'pluginSlotKill', track: 'a', slot: 0 })).ok)
+    const gone = await waitFor(editorEvents, 'closed/host-ended', (e) => e.kind === 'closed')
+    assert.equal(gone.reason, 'host-ended')
+    await waitFor(slotEvents, 'restarted', (e) => e.state === 'restarted')
+    assert.ok((await svc.request({ type: 'pluginSlotRemove', all: true })).ok)
+  } finally {
+    await svc.stop()
   }
 })
 

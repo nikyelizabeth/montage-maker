@@ -87,7 +87,17 @@ export function Tabs<T extends string>({ label, items, value, onChange, trailing
   )
 }
 
-/** Pill group for choosing one mode out of a few. Same keyboard behaviour as Tabs. */
-export function SegmentedControl<T extends string>(p: Omit<Props<T>, 'variant'>): React.JSX.Element {
-  return <Tabs {...p} variant="segmented" />
+/**
+ * Pill group for choosing one mode out of a few. Same keyboard behaviour as Tabs. `showLabel` puts `label` as a small muted
+ * caption before the pills (the accessible name stays the tablist's aria-label; the caption is hidden from screen readers).
+ */
+export function SegmentedControl<T extends string>({ showLabel, ...p }: Omit<Props<T>, 'variant'> & { showLabel?: boolean }): React.JSX.Element {
+  const ctl = <Tabs {...p} variant="segmented" />
+  if (!showLabel) return ctl
+  return (
+    <div className="ui-segmented-field">
+      <span className="ui-segmented-label" aria-hidden="true">{p.label}</span>
+      {ctl}
+    </div>
+  )
 }

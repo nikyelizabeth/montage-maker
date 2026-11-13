@@ -10,7 +10,11 @@ import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
 import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from '../../../shared/montage/speed'
 import type { SpeedChange } from '../../../shared/montage/edit'
-import { applyFields, applySpeed, applyToRefs, applyToSource, freezeAt, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import { displayTitle } from '../../../shared/titles'
+import { Button } from '../ui/Button'
+import { Select } from '../ui/Fields'
+import { alternateCount } from '../../../shared/montage/alternates'
+import { addAlternateToSelected, cycleSelectedAlternates, pickFinalSelected, applyFields, applySpeed, applyToRefs, applyToSource, freezeAt, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
@@ -426,11 +430,48 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         <KenBurnsFields refs={scopeRefs(scope)} />
       </InspectorGroup>
 
+      <InspectorGroup title="Alternates" hint="Other shots or takes stacked on this clip; Alt+] / Alt+[ cycle them" openFor={NONE_OPEN}>
+        <AlternatesFields clips={clips} items={project.media} />
+      </InspectorGroup>
+
       {videos.length > 0 && (
         <InspectorGroup title="Speed" hint="Slow motion, fast forward, reverse and freeze frame" openFor={NONE_OPEN}>
           <SpeedFields scope={scope} videos={videos} playhead={kfNow} />
         </InspectorGroup>
       )}
+    </div>
+  )
+}
+
+/** Alternates (SE-3): stack another media item on the selected clips, cycle between them, pick the final one. */
+function AlternatesFields({ clips, items }: { clips: ClipInstance[]; items: MediaItem[] }): React.JSX.Element {
+  const [pick, setPick] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  const stacked = Math.max(0, ...clips.map((c) => alternateCount(c)))
+  return (
+    <div className="inspector-fieldset">
+      <Select
+        label="Media to add"
+        value={pick}
+        options={[{ value: '', label: 'Choose media…' }, ...items.map((m) => ({ value: m.id, label: displayTitle(m) }))]}
+        onChange={setPick}
+      />
+      <div className="row">
+        <Button disabled={!pick} onClick={() => setNote(addAlternateToSelected(pick) ? null : 'Could not add that (limit reached).')} title="Stacks the chosen media behind the clip; the clip keeps showing its current choice">
+          Add alternate
+        </Button>
+        <Button kind="ghost" disabled={!stacked} onClick={() => cycleSelectedAlternates(-1)} title="Previous alternate" shortcut="Alt+[">
+          ◀
+        </Button>
+        <span className="value">{stacked ? `${stacked} choices` : 'No alternates'}</span>
+        <Button kind="ghost" disabled={!stacked} onClick={() => cycleSelectedAlternates(1)} title="Next alternate" shortcut="Alt+]">
+          ▶
+        </Button>
+        <Button disabled={!stacked} onClick={() => pickFinalSelected()} title="Keep the shown choice and drop the others (undo brings them back)">
+          Pick final
+        </Button>
+      </div>
+      {note && <p className="muted small">{note}</p>}
     </div>
   )
 }

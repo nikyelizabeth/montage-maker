@@ -54,7 +54,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 15; // 11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*
+constexpr int kProtocolVersion = 21; // 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -94,6 +94,10 @@ int64_t hostNowNs() noexcept
 // Lowest protocol version that understands a request (src/shared/audioProtocol.ts requiredVersion()).
 int requiredVersion (const juce::String& t)
 {
+    if (t == "setAutomation") return 20; // DAW-E7c automation snapshot parts
+    if (t == "getPerf") return 18; // DAW-E6c performance panel
+    if (t == "getPdc") return 17; // DAW-E6 plugin delay compensation report
+    if (t == "pluginEditor") return 16; // DAW-E5a plugin editor window
     if (t.startsWith ("pluginState")) return 15; // DAW-E4a plugin state get/set
     if (t.startsWith ("pluginSlot")) return 13; // DAW-E3a2 hosted plugin slots
     if (t == "setEngineWorkers") return 12;
@@ -238,6 +242,25 @@ bool onlyFields (juce::DynamicObject* o, const char* list)
     const auto allowed = juce::StringArray::fromTokens (juce::String (list), ",", "");
     for (auto& nv : o->getProperties())
         if (! allowed.contains (nv.name.toString())) return false;
+    return true;
+}
+
+// DAW-G2 (protocol 21): `outputs: [{ id, bus }]` of a plugin instrument track = the graph tracks that play its extra output
+// buses (bus 1..7; distinct ids and buses; never the instrument track itself). Same rules as src/shared/plugins/multiOut.ts.
+bool parseInstrumentOutputs (const juce::var& v, const std::string& self, std::vector<std::pair<std::string, int>>& out)
+{
+    if (! v.isArray() || v.size() < 1 || v.size() > mmsynth::kPluginMaxOutputs - 1) return false;
+    std::set<std::string> ids;
+    std::set<int> buses;
+    for (int k = 0; k < v.size(); ++k)
+    {
+        auto* o = v[k].getDynamicObject();
+        int64_t b = 0;
+        if (o == nullptr || ! onlyFields (o, "id,bus") || ! validId (o->getProperty ("id")) || ! intIn (o->getProperty ("bus"), 1, mmsynth::kPluginMaxOutputs - 1, b)) return false;
+        const auto id = o->getProperty ("id").toString().toStdString();
+        if (id == self || ! ids.insert (id).second || ! buses.insert ((int) b).second) return false;
+        out.emplace_back (id, (int) b);
+    }
     return true;
 }
 
@@ -471,6 +494,8 @@ struct PluginAddSpec
     uint32_t memoryLimitMb = 2048;
     float mix = 1.0f;
     std::shared_ptr<StageLease> stage; // DAW-E3d: sandboxed only, set by PluginSlots::add
+    std::string hostGroup;             // DAW-E6b (protocol 19): "" = alone, else main's opaque group token (design section 16)
+    int outputs = 1;                   // DAW-G2 (protocol 21): instrument slot only, stereo output buses to enable (1..8)
 };
 
 class PluginSlots
@@ -489,6 +514,9 @@ public:
         return l;
     }
     mmrt::Controller* ctl = nullptr;
+    // DAW-G2: instrument track id -> the graph tracks playing its extra output buses (set by instrumentPrepare, cleared on
+    // retire). Control thread only.
+    std::map<std::string, std::vector<std::string>> outputLinks;
     std::wstring hostExe;
     std::wstring stageRoot; // DAW-E3d: canonical (lower-case) --plugin-stage-root; empty = sandboxed adds refused
     std::wstring hostSha;   // DAW-E3d: SHA-256 of hostExe, every staged copy must match it
@@ -531,6 +559,7 @@ public:
         }
         e.r = std::make_unique<mmph::SlotRunner> (track, slot, ++epochs, launchFor (e.spec), f);
         e.r->keep = e.spec.stage;
+        if (! s.hostGroup.empty()) e.r->host.joinGroup (groupFor (e.spec)); // DAW-E6b: before the runner thread starts
         e.r->host.client.userBypass.store (s.bypass);
         e.r->host.client.mix.store (s.mix);
         e.state = "pending";
@@ -557,6 +586,7 @@ public:
     {
         locked = lock;
         while (! slots.empty()) retire (slots.size() - 1);
+        groups.clear(); // DAW-E6b: a group process is never reused across a lock / logout (members are gone with it)
     }
     void unlock() { locked = false; }
     uint32_t lastEpoch() const { return epochs; }
@@ -587,6 +617,14 @@ public:
     {
         std::vector<mmph::StateEvent> out;
         for (auto& e : slots) for (auto& ev : e.r->takeStateEvents()) out.push_back (std::move (ev));
+        return out;
+    }
+    // DAW-E5a (protocol 16): editor events of the live slots (a removed slot's editor is closed by its runner before the
+    // host is killed; main drops the entry when it removes the slot).
+    std::vector<mmph::EditorEvent> takeEditorEvents()
+    {
+        std::vector<mmph::EditorEvent> out;
+        for (auto& e : slots) for (auto& ev : e.r->takeEditorEvents()) out.push_back (std::move (ev));
         return out;
     }
 
@@ -628,7 +666,7 @@ public:
         r->seedState (s.state); // DAW-E4a: restored before the first rendered block; a failed restore fails the render
         r->host.client.mix.store (s.mix);
         mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) mmph::kMaxBlock; c.slots = 4; c.rate = (uint32_t) rate;
-        if (s.slot == kInstrumentSlot) { c.instrument = true; c.maxMidi = (uint32_t) mmph::kMaxMidi; } // DAW-E3b
+        if (s.slot == kInstrumentSlot) { c.instrument = true; c.maxMidi = (uint32_t) mmph::kMaxMidi; c.channels = 2u * (uint32_t) s.spec.outputs; } // DAW-E3b, DAW-G2
         r->reconfigure (c);
         return r;
     }
@@ -636,7 +674,7 @@ public:
     std::vector<mmph::SlotEvent> status() const
     {
         std::vector<mmph::SlotEvent> out;
-        for (auto& e : slots) out.push_back (e.r->snapshot (e.state.c_str()));
+        for (auto& e : slots) { out.push_back (e.r->snapshot (e.state.c_str())); out.back().underruns = underrunsOf (e); }
         return out;
     }
 
@@ -665,8 +703,10 @@ public:
     }
 
     // Control-thread tick: reaps retired runners, publishes ready ones, collects events (state changes; counters at most 1/s).
-    std::vector<mmph::SlotEvent> tick (bool clockRunning, int64_t nowMs)
+    // `xruns` = the device's xrun count now (0 on the null clock); DAW-E6-2 cp4 reports xruns since each slot became ready.
+    std::vector<mmph::SlotEvent> tick (bool clockRunning, int64_t nowMs, uint64_t xruns = 0)
     {
+        xrunsNow = xruns;
         const uint64_t blocks = rt->blocksRendered();
         for (size_t i = 0; i < retiring.size();)
         {
@@ -679,27 +719,71 @@ public:
         {
             for (auto& ev : e.r->takeEvents())
             {
+                if ((ev.state == "ready" || ev.state == "restarted") && e.state != "ready") e.xrunBase = xruns; // cp4
                 e.state = ev.state == "restarted" ? "ready" : ev.state;
+                ev.underruns = underrunsOf (e);
                 out.push_back (ev);
             }
             if (e.node < 0 && e.r->readyNow() && e.frames > 0 && (! clockRunning || blocks >= e.republishAt)) publish (e);
             const uint64_t late = e.r->host.client.counters.hostLate.load (std::memory_order_relaxed);
             const uint64_t bad = e.r->host.client.counters.sanitised.load (std::memory_order_relaxed);
-            if ((late != e.lastLate || bad != e.lastBad) && nowMs - e.lastCountersAt >= 1000)
+            const uint32_t cpu = e.r->cpuNow(); // DAW-E6-2 cp3: CPU reports ride on the same 1/s counters event
+            const uint32_t mem = e.r->memoryNow(); // cp4: memory and underruns too
+            const uint64_t under = underrunsOf (e);
+            if ((late != e.lastLate || bad != e.lastBad || cpu != e.lastCpu || mem != e.lastMem || under != e.lastUnder) && nowMs - e.lastCountersAt >= 1000)
             {
-                e.lastLate = late; e.lastBad = bad; e.lastCountersAt = nowMs;
-                out.push_back (e.r->snapshot (e.state.c_str()));
+                e.lastLate = late; e.lastBad = bad; e.lastCpu = cpu; e.lastMem = mem; e.lastUnder = under; e.lastCountersAt = nowMs;
+                auto ev = e.r->snapshot (e.state.c_str());
+                ev.underruns = under;
+                out.push_back (std::move (ev));
+                e.r->resetCpuPeak();
             }
         }
+        syncLatency();
         return out;
     }
 
+    // DAW-E6: per-track plugin latency (sum of the published slots) handed to the engine's PDC; the Controller re-plans only
+    // when a track's value changed. Control thread.
+    void syncLatency()
+    {
+        if (ctl == nullptr) return;
+        std::map<std::string, int32_t> now;
+        for (auto& e : slots)
+        {
+            if (e.node < 0) continue;
+            const int32_t v = e.r->latencyNow();
+            now[e.r->track] += v;
+            // DAW-G2: the tracks playing the instrument's extra output buses carry the instrument's latency too (a VST3
+            // plugin reports one latency for all of its buses), so PDC lines every bus up with the others.
+            if (e.r->slot == kInstrumentSlot)
+                if (auto it = outputLinks.find (e.r->track); it != outputLinks.end())
+                    for (const auto& t : it->second) now[t] += v;
+        }
+        for (auto& [track, v] : reported)
+            if (now.find (track) == now.end()) ctl->setPluginLatency (track, 0);
+        for (auto& [track, v] : now)
+        {
+            auto it = reported.find (track);
+            if (it == reported.end() || it->second != v) ctl->setPluginLatency (track, v);
+        }
+        reported.swap (now);
+    }
+
 private:
+    std::map<std::string, int32_t> reported; // DAW-E6: last per-track latency given to the Controller
+    uint64_t xrunsNow = 0;                   // DAW-E6-2 cp4: device xruns at the last tick
+    template <typename E> uint64_t underrunsOf (const E& e) const
+    {
+        return e.state == "ready" && xrunsNow > e.xrunBase ? xrunsNow - e.xrunBase : 0;
+    }
     struct Entry
     {
         std::unique_ptr<mmph::SlotRunner> r;
         int node = -1, rate = 0, frames = 0;
         uint64_t republishAt = 0, lastLate = 0, lastBad = 0;
+        uint32_t lastCpu = 0, lastMem = 0; // DAW-E6-2
+        uint64_t xrunBase = 0, lastUnder = 0; // DAW-E6-2 cp4: device xruns when the slot became ready
         int64_t lastCountersAt = 0;
         std::string state;
         PluginAddSpec spec; // kept for a render session's own host (cp4)
@@ -711,6 +795,29 @@ private:
         l.containerName = s.container; l.memoryLimitMb = s.memoryLimitMb; l.uiLimits = true;
         if (s.stage) { l.hostExe = s.stage->dir + L"\\mm-plugin-host.exe"; l.expectedSha256 = hostSha; } // DAW-E3d: staged copy, hash-checked
         return l;
+    }
+    // DAW-E6b (design section 16): group host processes by main's token + the launch identity (sandbox flag, container,
+    // memory limit, profile protection, host exe), so grouping never mixes containment. Control thread only; the pool keeps
+    // weak references (a process lives while members hold it); at most kGroupMaxUnits members per process.
+    std::map<std::wstring, std::vector<std::weak_ptr<mmph::HostProcess>>> groups;
+    std::shared_ptr<mmph::HostProcess> groupFor (const PluginAddSpec& s)
+    {
+        const auto l = launchFor (s);
+        const std::wstring key = juce::String (s.hostGroup).toWideCharPointer() + std::wstring (L"|") + (s.trusted ? L"t" : L"s:" + s.container)
+            + L"|" + std::to_wstring (s.memoryLimitMb) + L"|" + (s.protectedProfile ? L"p" : L"u") + L"|" + l.hostExe;
+        auto& list = groups[key];
+        for (auto it = list.begin(); it != list.end();)
+        {
+            if (auto p = it->lock())
+            {
+                if (p.use_count() - 1 < (long) mmph::kGroupMaxUnits) return p; // -1: this temporary
+                ++it;
+            }
+            else it = list.erase (it);
+        }
+        auto p = std::make_shared<mmph::HostProcess> (l);
+        list.push_back (p);
+        return p;
     }
     struct Retired { std::unique_ptr<mmph::SlotRunner> r; uint64_t atBlock = 0; };
     std::vector<Entry> slots;
@@ -729,7 +836,7 @@ private:
     {
         e.rate = rate; e.frames = frames;
         mmph::HostConfig c; c.channels = 2; c.blockFrames = (uint32_t) frames; c.slots = 4; c.rate = (uint32_t) rate;
-        if (e.r->slot == kInstrumentSlot) { c.instrument = true; c.maxMidi = (uint32_t) mmph::kMaxMidi; } // DAW-E3b
+        if (e.r->slot == kInstrumentSlot) { c.instrument = true; c.maxMidi = (uint32_t) mmph::kMaxMidi; c.channels = 2u * (uint32_t) e.spec.outputs; } // DAW-E3b, DAW-G2
         e.r->reconfigure (c);
     }
     void publish (Entry& e)
@@ -781,6 +888,31 @@ juce::var slotEventJson (const mmph::SlotEvent& e)
     put (o, "hostLate", (juce::int64) e.hostLate);
     put (o, "sanitised", (juce::int64) e.sanitised);
     put (o, "forcedBypass", e.forcedBypass);
+    // DAW-E6-2 cp3: fraction of the block budget (1 = the whole budget), 3 decimals; peak since the previous report
+    put (o, "cpu", (double) e.cpuMilli / 1000.0);
+    put (o, "peakCpu", (double) e.peakCpuMilli / 1000.0);
+    put (o, "memoryMb", (juce::int64) e.memoryMb);   // cp4: host process private bytes
+    put (o, "underruns", (juce::int64) e.underruns); // cp4: device xruns since the slot became ready (beside hostLate)
+    if (e.shared) put (o, "shared", true);            // DAW-E6b (protocol 19): runs in a group host (memoryMb = the whole process)
+    if (e.outputs > 0) put (o, "outputs", (int) e.outputs); // DAW-G2 (protocol 21): instrument output buses really enabled
+    if (e.outputBuses > 0) put (o, "outputBuses", (int) e.outputBuses); // DAW-G2: output buses the instrument offers
+    return o;
+}
+
+juce::var editorEventJson (const mmph::EditorEvent& e) // DAW-E5a (protocol 16): fixed names + numbers only
+{
+    auto o = makeObject();
+    put (o, "track", juce::String (e.track));
+    put (o, "slot", e.slot);
+    put (o, "epoch", (juce::int64) e.epoch);
+    put (o, "kind", juce::String (e.kind));
+    put (o, "state", juce::String (e.state));
+    if (! e.reason.empty()) put (o, "reason", juce::String (e.reason));
+    if (e.kind == "bounds")
+    {
+        put (o, "x", e.rect.x); put (o, "y", e.rect.y); put (o, "w", e.rect.w); put (o, "h", e.rect.h);
+        put (o, "resizable", e.resizable);
+    }
     return o;
 }
 
@@ -839,6 +971,8 @@ struct Request
     struct WireSampler { int voices = 8; std::vector<std::pair<uint32_t, mmsynth::SamplerZoneSpec>> zones; };
     std::vector<std::optional<WireSampler>> instrumentSamplers;
     std::vector<bool> instrumentPlugins; // DAW-E3b: parallel to instrumentTracks; true = hosted plugin instrument (protocol 14)
+    // DAW-G2 (protocol 21): parallel to instrumentTracks; plugin only: {linked graph track id, output bus 1..7}
+    std::vector<std::vector<std::pair<std::string, int>>> instrumentOutputs;
     bool offlineInstruments = false; // renderOffline carried `instruments` (tracks in instrumentTracks, score in midiEvents)
     juce::String type;
     int64_t id = 0;
@@ -850,6 +984,11 @@ struct Request
     int64_t roundTripOffset = -1; // measureRoundTrip: -1 = measure now, else read the last recording from this frame
     // DAW-B3
     mmrt::GraphSpec graph;
+    // DAW-E7c: one setAutomation part (lane `i` = index in the whole snapshot; a repeated index continues that lane)
+    struct AutoWireLane { int i = 0; mmrt::AutomationSpec::Lane lane; };
+    uint64_t autoGen = 0;
+    int autoPart = 0, autoParts = 1;
+    std::vector<AutoWireLane> autoLanes;
     int64_t atSample = -1;
     juce::String action;
     int64_t position = 0, loopStart = 0, loopEnd = 0;
@@ -880,6 +1019,11 @@ struct Request
     // DAW-E4a (protocol 15)
     uint32_t pluginEpoch = 0, stateOffset = 0, stateTotal = 0, stateBytes = 0, stateCrc = 0;
     std::vector<uint8_t> stateData;
+    // DAW-E5a (protocol 16)
+    uint32_t editorOp = 0;
+    mmph::EditorRect editorRect;
+    std::u16string editorTitle;
+    bool editorActivate = false;
     int64_t recTrack = 0;
     bool hasArmed = false, armed = false, hasRecGain = false, hasMonitor = false, monitorSoftware = false;
     float recGain = 1.0f;
@@ -913,6 +1057,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "testTone") return "on";
     if (t == "debugUnplug") return "plugged";
     if (t == "setGraph") return "graph";
+    if (t == "setAutomation") return "gen,part,parts,lanes";
     if (t == "transport") return "action,position,atSample,start,end,enabled";
     if (t == "setTrack") return "track,gain,pan,trim,mute,solo";
     if (t == "setMaster") return "gain";
@@ -942,7 +1087,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "loudnessRead" || t == "loudnessReset") return "";
     if (t == "setEngineWorkers") return "workers"; // DAW-MC2 (protocol 12)
     // DAW-E3a2 (protocol 13)
-    if (t == "pluginSlotAdd") return "track,slot,path,uid,trusted,container,memoryLimitMb,protectedProfile,size,mtimeMs,bypass,mix";
+    if (t == "pluginSlotAdd") return "track,slot,path,uid,trusted,container,memoryLimitMb,protectedProfile,size,mtimeMs,bypass,mix,hostGroup,outputs";
     if (t == "pluginSlotRemove") return "track,slot,all";
     if (t == "pluginSlotSet") return "track,slot,bypass,mix";
     if (t == "pluginSlotStatus" || t == "pluginSlotUnlock") return "";
@@ -952,10 +1097,12 @@ const char* fieldsFor (const juce::String& t)
     if (t == "pluginStateApply") return "track,slot,epoch,bytes,crc32";
     if (t == "pluginStateGet" || t == "pluginStateRelease") return "track,slot,epoch";
     if (t == "pluginStatePull") return "track,slot,epoch,offset";
+    if (t == "pluginEditor") return "track,slot,epoch,op,x,y,w,h,title,activate"; // DAW-E5a (protocol 16)
     if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
     if (t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
+    if (t == "getPdc" || t == "getPerf") return ""; // DAW-E6 (protocol 17), DAW-E6c (18)
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     if (t == "deviceControlPanel") return ""; // DAW-ASIO2 (protocol 9)
     return nullptr;
@@ -1087,8 +1234,12 @@ bool validateOfflineSpec (juce::DynamicObject* obj, Request& out, juce::String& 
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler,plugin") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler,plugin,outputs") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instruments"; return false; }
+            std::vector<std::pair<std::string, int>> outs; // DAW-G2
+            if (e->hasProperty ("outputs") && (! e->hasProperty ("plugin") || ! parseInstrumentOutputs (e->getProperty ("outputs"), e->getProperty ("id").toString().toStdString(), outs)))
+            { error = "invalid instrument outputs"; return false; }
+            out.instrumentOutputs.push_back (std::move (outs));
             mmsynth::Parameters voice;
             if (e->hasProperty ("voice") && e->hasProperty ("sampler")) { error = "an instrument track is a synth or a sampler, not both"; return false; }
             // DAW-E3b (protocol 14): `plugin: true` = the track's hosted plugin instrument (its instrument slot, slot -1)
@@ -1201,8 +1352,12 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         for (int n = 0; n < list.size(); ++n)
         {
             auto* e = list[n].getDynamicObject();
-            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler,plugin") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
+            if (e == nullptr || ! onlyFields (e, "id,track,voice,sampler,plugin,outputs") || ! validId (e->getProperty ("id")) || ! intIn (e->getProperty ("track"), 1, 0xffffffffLL, i))
             { error = "invalid instrument tracks"; return false; }
+            std::vector<std::pair<std::string, int>> outs; // DAW-G2
+            if (e->hasProperty ("outputs") && (! e->hasProperty ("plugin") || ! parseInstrumentOutputs (e->getProperty ("outputs"), e->getProperty ("id").toString().toStdString(), outs)))
+            { error = "invalid instrument outputs"; return false; }
+            out.instrumentOutputs.push_back (std::move (outs));
             mmsynth::Parameters voice;
             if (e->hasProperty ("voice") && e->hasProperty ("sampler")) { error = "an instrument track is a synth or a sampler, not both"; return false; }
             // DAW-E3b (protocol 14): `plugin: true` = the track's hosted plugin instrument (its instrument slot, slot -1)
@@ -1222,6 +1377,60 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
     }
     if (t == "setGraph")
         return parseGraph (obj->getProperty ("graph"), out.graph, error);
+    if (t == "setAutomation") // DAW-E7c: one part, checked like automationPartProblem (shared/music/automationWire.ts)
+    {
+        if (! intIn (obj->getProperty ("gen"), 0, 9007199254740991LL, i)) { error = "gen is invalid"; return false; }
+        out.autoGen = (uint64_t) i;
+        if (! intIn (obj->getProperty ("parts"), 1, 512, i)) { error = "part is invalid"; return false; }
+        out.autoParts = (int) i;
+        if (! intIn (obj->getProperty ("part"), 0, out.autoParts - 1, i)) { error = "part is invalid"; return false; }
+        out.autoPart = (int) i;
+        const auto list = obj->getProperty ("lanes");
+        if (! list.isArray() || list.size() > mmrt::kMaxAutoLanes) { error = "lanes are missing or too many"; return false; }
+        for (int n = 0; n < list.size(); ++n)
+        {
+            auto* e = list[n].getDynamicObject();
+            if (e == nullptr || ! onlyFields (e, "i,track,kind,pos,param,pts")) { error = "a lane is not an object"; return false; }
+            Request::AutoWireLane w;
+            if (! intIn (e->getProperty ("i"), 0, mmrt::kMaxAutoLanes - 1, i)) { error = "lane index is invalid"; return false; }
+            w.i = (int) i;
+            const auto tv = e->getProperty ("track");
+            if (! validId (tv) || tv.toString().length() > 64) { error = "lane track is invalid"; return false; }
+            w.lane.track = tv.toString().toStdString();
+            const auto kv = e->getProperty ("kind").toString();
+            if (! e->getProperty ("kind").isString()) { error = "lane kind is invalid"; return false; }
+            if (kv == "volume") w.lane.kind = mmrt::AutoKind::Volume;
+            else if (kv == "pan") w.lane.kind = mmrt::AutoKind::Pan;
+            else if (kv == "pluginMix") w.lane.kind = mmrt::AutoKind::PluginMix;
+            else if (kv == "pluginParam") w.lane.kind = mmrt::AutoKind::PluginParam;
+            else { error = "lane kind is invalid"; return false; }
+            const bool plugin = w.lane.kind == mmrt::AutoKind::PluginMix || w.lane.kind == mmrt::AutoKind::PluginParam;
+            if (plugin != e->hasProperty ("pos") || (plugin && ! intIn (e->getProperty ("pos"), 0, mmrt::kAutoPositions - 1, i))) { error = "lane position is invalid"; return false; }
+            w.lane.pos = plugin ? (int) i : -1;
+            const bool param = w.lane.kind == mmrt::AutoKind::PluginParam;
+            if (param != e->hasProperty ("param") || (param && ! intIn (e->getProperty ("param"), 0, 0xffffffffLL, i))) { error = "lane param is invalid"; return false; }
+            w.lane.param = param ? (uint32_t) i : 0u;
+            const auto pts = e->getProperty ("pts");
+            if (! pts.isArray() || pts.size() == 0 || pts.size() % 3 != 0 || pts.size() > 1365 * 3) { error = "lane points are invalid"; return false; }
+            double lo = 0, hi = 0;
+            mmrt::autoRange (w.lane.kind, lo, hi);
+            const int np = pts.size() / 3;
+            w.lane.at.reserve ((size_t) np);
+            w.lane.v.reserve ((size_t) np);
+            w.lane.hold.reserve ((size_t) np);
+            for (int k = 0; k < np; ++k)
+            {
+                if (! intIn (pts[k * 3], 0, 9007199254740991LL, i)) { error = "point samples must be whole and increasing"; return false; }
+                w.lane.at.push_back (i);
+                if (! numIn (pts[k * 3 + 1], lo, hi, d)) { error = "point value is out of range"; return false; }
+                w.lane.v.push_back (d);
+                if (! intIn (pts[k * 3 + 2], 0, 1, i)) { error = "point hold flag is invalid"; return false; }
+                w.lane.hold.push_back ((uint8_t) i);
+            }
+            out.autoLanes.push_back (std::move (w));
+        }
+        return true;
+    }
     if (t == "setMaster")
     {
         if (! numIn (obj->getProperty ("gain"), 0.0, mmrt::kMaxGain, d)) { error = "master gain out of range"; return false; }
@@ -1431,6 +1640,49 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         out.workers = (int) i;
         return true;
     }
+    if (t == "pluginEditor")
+    {
+        // DAW-E5a (protocol 16, design section 15). op show needs x, y, w, h, title; move needs x, y, w, h; hide / close
+        // take none of them (the runner keeps the last bounds and title). Physical pixels; w / h 0 = the editor's own size.
+        const auto tv = obj->getProperty ("track");
+        if (! (tv.isString() && tv.toString() == "@master") && ! validId (tv)) { error = "bad track id"; return false; }
+        out.track = tv.toString();
+        if (! intIn (obj->getProperty ("slot"), -1, mmrt::Engine::kMaxPluginSlots - 1, i)) { error = "plugin slot out of range"; return false; }
+        if (i == -1 && out.track == "@master") { error = "the master has no instrument"; return false; }
+        out.pluginSlot = (int) i;
+        if (! intIn (obj->getProperty ("epoch"), 1, 0x7FFFFFFF, i)) { error = "bad slot epoch"; return false; }
+        out.pluginEpoch = (uint32_t) i;
+        const auto ov = obj->getProperty ("op");
+        const juce::String op = ov.isString() ? ov.toString() : juce::String();
+        out.editorOp = op == "show" ? mmph::kEdShow : op == "move" ? mmph::kEdMove : op == "hide" ? mmph::kEdHide : op == "close" ? mmph::kEdClose : 0u;
+        if (out.editorOp == 0) { error = "bad editor op"; return false; }
+        const bool rect = out.editorOp == mmph::kEdShow || out.editorOp == mmph::kEdMove;
+        for (auto* k : { "x", "y", "w", "h" })
+            if (obj->hasProperty (k) != rect) { error = rect ? "editor bounds required" : "no bounds for this editor op"; return false; }
+        if (out.editorOp != mmph::kEdShow && (obj->hasProperty ("title") || obj->hasProperty ("activate"))) { error = "title / activate only with show"; return false; }
+        if (rect)
+        {
+            int64_t x = 0, y = 0, w = 0, h = 0;
+            if (! intIn (obj->getProperty ("x"), -mmph::kEditorCoordMax, mmph::kEditorCoordMax, x) || ! intIn (obj->getProperty ("y"), -mmph::kEditorCoordMax, mmph::kEditorCoordMax, y)
+                || ! intIn (obj->getProperty ("w"), 0, mmph::kEditorSizeMax, w) || ! intIn (obj->getProperty ("h"), 0, mmph::kEditorSizeMax, h)) { error = "editor bounds out of range"; return false; }
+            out.editorRect = { (int32_t) x, (int32_t) y, (int32_t) w, (int32_t) h };
+        }
+        if (out.editorOp == mmph::kEdShow)
+        {
+            const auto tt = obj->getProperty ("title");
+            if (! tt.isString()) { error = "bad editor title"; return false; }
+            const auto u16 = tt.toString().toUTF16();
+            std::u16string s;
+            for (auto* p = u16.getAddress(); *p; ++p) { if (s.size() >= mmph::kEditorTitleMax) { error = "editor title too long"; return false; } s.push_back ((char16_t) *p); }
+            out.editorTitle = s;
+            if (obj->hasProperty ("activate"))
+            {
+                if (! obj->getProperty ("activate").isBool()) { error = "bad activate flag"; return false; }
+                out.editorActivate = (bool) obj->getProperty ("activate");
+            }
+        }
+        return true;
+    }
     if (t.startsWith ("pluginState"))
     {
         // DAW-E4a (protocol 15, design section 10): opaque state bytes in standard base64 chunks of <= 32 KiB.
@@ -1539,6 +1791,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! optBypass (true) || ! optMix (true)) { error = "bad bypass or dry/wet"; return false; }
         a.bypass = *out.pluginBypass;
         a.mix = *out.pluginMix;
+        if (obj->hasProperty ("hostGroup"))
+        {   // DAW-E6b (protocol 19): opaque token from main's hosting policy; "" = alone
+            const auto gv = obj->getProperty ("hostGroup");
+            if (! gv.isString() || gv.toString().length() > 48 || ! gv.toString().containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789:-")) { error = "bad host group"; return false; }
+            a.hostGroup = gv.toString().toStdString();
+        }
+        if (obj->hasProperty ("outputs"))
+        {   // DAW-G2 (protocol 21): a multi-output instrument's enabled output buses (instrument slot only)
+            if (out.pluginSlot != -1 || ! intIn (obj->getProperty ("outputs"), 1, mmsynth::kPluginMaxOutputs, i)) { error = "bad plugin outputs"; return false; }
+            a.outputs = (int) i;
+        }
         return true;
     }
     if (t == "tunerRead")
@@ -1815,6 +2078,25 @@ juce::var engineStats (mmrt::Engine& rt, int deviceXruns)
     return o;
 }
 
+// DAW-E6 (protocol 17) getPdc reply and DAW-E6-2 pdcChanged event body: graph ids and numbers only, never a path or name.
+juce::var pdcJson (const mmrt::Controller& ctl)
+{
+    auto o = makeObject();
+    put (o, "totalSamples", (int) ctl.pdcTotal());
+    put (o, "limited", ctl.pdcLimited());
+    put (o, "replans", (juce::int64) ctl.pdcReplanCount());
+    juce::Array<juce::var> tracks;
+    for (auto& [id, l] : ctl.trackLatencies())
+    {
+        auto t = makeObject();
+        put (t, "track", juce::String (id));
+        put (t, "latencySamples", (int) l);
+        tracks.add (t);
+    }
+    o.getDynamicObject()->setProperty ("tracks", tracks);
+    return o;
+}
+
 // ---- the device ----
 class Engine : public juce::AudioIODeviceCallback
 {
@@ -1959,6 +2241,8 @@ public:
     bool isDisconnected() const { return disconnected; }
     bool tone() const { return toneOn.load(); }
     int xruns() const { return device != nullptr ? device->getXRunCount() : 0; }
+    int bufferFrames() const { return device != nullptr ? device->getCurrentBufferSizeSamples() : (nullOpen ? nullBuf : 0); }
+    uint32_t perfAskedAt = 0; // DAW-E6c: last getPerf (ms counter); per-node timing switches off 3 s after it
     bool testHooks = false;
     // DAW-D8c 7d-i: product capability for instrument sources, independent of --test-hooks (which also enables virtual MIDI
     // test devices and test recording). Set only by --instruments or --test-hooks.
@@ -1967,6 +2251,7 @@ public:
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
     mmrt::Controller* ctl = nullptr; // control-thread owner of the track model (MX-1 meters); set once at start
+    uint64_t lastPdcReplans = 0;     // DAW-E6-2: re-plans already announced with pdcChanged
     PluginSlots plugins;             // DAW-E3a2 hosted plugin slots (control thread)
     bool clockRunning() const { return device != nullptr || nullOpen; }
     int clockRate() const { return device != nullptr ? lastSr : nullRate; }
@@ -2840,8 +3125,20 @@ public:
         const auto midiNow = juce::Time::getMillisecondCounterHiRes();
         if (midiNow - lastMidiOutputPoll >= 1000) { lastMidiOutputPoll = midiNow; midiOutputs.poll (testHooks); }
         const auto now = juce::Time::getMillisecondCounter();
-        for (auto& ev : plugins.tick (clockRunning(), (int64_t) now)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
+        if (rt != nullptr && rt->perfTiming() && now - perfAskedAt > 3000) rt->setPerfTiming (false); // DAW-E6c: panel closed
+        const uint64_t xr = device != nullptr ? (uint64_t) std::max (0, device->getXRunCount()) : 0; // DAW-E6-2 cp4
+        for (auto& ev : plugins.tick (clockRunning(), (int64_t) now, xr)) sendJson (h, eventMsg ("pluginSlot", slotEventJson (ev))); // DAW-E3a2
+        // DAW-E6-2 cp2: every PDC re-plan (a hosted plugin changed its latency, a slot came or went, an insert with look-ahead)
+        // is announced once; while recording the UI warns that the take's alignment changed (3560c).
+        if (ctl != nullptr && ctl->pdcReplanCount() != lastPdcReplans)
+        {
+            lastPdcReplans = ctl->pdcReplanCount();
+            auto o = pdcJson (*ctl);
+            put (o, "duringRecording", rec.isRecording());
+            sendJson (h, eventMsg ("pdcChanged", o));
+        }
         for (auto& ev : plugins.takeStateEvents()) sendJson (h, eventMsg ("pluginState", stateEventJson (ev))); // DAW-E4a
+        for (auto& ev : plugins.takeEditorEvents()) sendJson (h, eventMsg ("pluginEditor", editorEventJson (ev))); // DAW-E5a
         bool changed = checkAsioReset(); // ASIO only; WASAPI never enters it
         if (device != nullptr)
         {
@@ -3118,6 +3415,47 @@ juce::var engineState (mmrt::Engine& rt, mmrt::Controller& ctl, Engine& dev)
 
 // Renders frames through the engine in blocks of blockSize on the control thread (nothing else touches the engine then).
 // Returns a checksum of the exact float output so tests can compare runs without moving audio over the pipe.
+// DAW-E6c (protocol 18) getPerf reply: per-node and per-core load since the previous getPerf. A getPerf switches the engine's
+// per-node timing on; the event loop switches it off again 3 s after the last one (panel closed). Graph ids and numbers only.
+juce::var perfJson (mmrt::Engine& rt, const mmrt::Controller& ctl, Engine& dev)
+{
+    const auto p = rt.perfRead();
+    const double budget = (double) std::max<uint64_t> (1, p.budgetNs);
+    auto frac = [&] (uint64_t ns) { return std::round ((double) ns / budget * 10000.0) / 10000.0; };
+    auto o = makeObject();
+    put (o, "windowMs", std::round ((double) p.budgetNs / 1.0e5) / 10.0);
+    put (o, "sampleRate", rt.sampleRate());
+    put (o, "bufferFrames", dev.bufferFrames());
+    put (o, "workers", p.workers);
+    put (o, "cpuLoad", frac (p.busyNs));
+    put (o, "xruns", dev.isOpen() ? std::max (0, dev.xruns()) : 0);
+    put (o, "callbackOverruns", (juce::int64) p.overruns);
+    put (o, "lateCommands", (juce::int64) p.lateCommands);
+    put (o, "missingFrames", (juce::int64) p.missingFrames);
+    put (o, "playing", p.playing);
+    put (o, "position", (juce::int64) p.playhead);
+    juce::Array<juce::var> nodes;
+    for (auto& [id, slot] : ctl.trackSlots())
+    {
+        if (slot < 0 || slot >= mmrt::kMaxTracks) continue;
+        auto t = makeObject();
+        put (t, "track", juce::String (id));
+        put (t, "load", frac (p.nodeNs[(size_t) slot]));
+        put (t, "peak", std::round ((double) p.nodePeak[(size_t) slot] * 10000.0) / 10000.0);
+        nodes.add (t);
+    }
+    o.getDynamicObject()->setProperty ("nodes", nodes);
+    auto m = makeObject();
+    put (m, "load", frac (p.nodeNs[(size_t) mmrt::kMaxTracks]));
+    put (m, "peak", std::round ((double) p.nodePeak[(size_t) mmrt::kMaxTracks] * 10000.0) / 10000.0);
+    put (o, "master", m);
+    juce::Array<juce::var> cores; // [0] = the audio thread (whole callback), then one entry per graph worker (its node time)
+    cores.add (frac (p.busyNs));
+    for (int i = 1; i <= std::min (p.workers, mmrt::kMaxWorkers); ++i) cores.add (frac (p.partNs[(size_t) i]));
+    o.getDynamicObject()->setProperty ("cores", cores);
+    return o;
+}
+
 juce::var renderOffline (mmrt::Engine& rt, mmrt::Controller& ctl, int sampleRate, int frames, int blockSize)
 {
     rt.setSampleRate ((double) sampleRate);
@@ -3296,6 +3634,10 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     ctl.store = &clipStore;
     mmrt::GraphSpec lastSpec; // the graph as the real-time engine has it (setGraph / setTrack / setMaster), what an offline render mixes
     bool haveSpec = false;
+    // DAW-E7c setAutomation staging: the parts of one snapshot in order (same rules as AutomationStager in
+    // shared/music/automationWire.ts); dropped on any problem, on another gen, or 5 s after the previous part.
+    struct AutoStage { int64_t gen = -1; int next = 0; mmrt::AutomationSpec spec; size_t points = 0; std::chrono::steady_clock::time_point last {}; };
+    AutoStage autoStage;
     // DAW-D8c checkpoint 4 (test hooks only). The instrument graph is lastSpec plus sources; lastSpec itself never
     // carries sources, so offline renders (own Engine, no sources) stay valid and never claim live parity.
     std::shared_ptr<mmsynth::SourceHost> pendingHost; // prepared, not yet published
@@ -3307,7 +3649,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     struct RenderPluginWait { std::string track; int slot; mmph::SlotRunner* r; std::shared_ptr<mmsynth::PluginInstrumentLink> link {}; };
     std::vector<RenderPluginWait> offlineWaiting;
     std::map<std::string, std::shared_ptr<mmsynth::PluginInstrumentLink>> renderLinks; // DAW-E3b: per plugin instrument track of the render
-    auto endRender = [&]() { offlineWaiting.clear(); offline.end(); renderLinks.clear(); };
+    std::map<std::string, std::vector<std::string>> renderOutputLinks; // DAW-G2: plugin instrument track -> linked output tracks
+    auto endRender = [&]() { offlineWaiting.clear(); offline.end(); renderLinks.clear(); renderOutputLinks.clear(); };
     Engine engine;
     engine.rt = rt;
     engine.ctl = &ctl;
@@ -3357,6 +3700,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         pendingHost.reset();
         releaseSamplerBudget();
         pendingGeneration = 0;
+        engine.plugins.outputLinks.clear(); // DAW-G2: the linked tracks lose their taps with the instrument graph
         if (instrumentGraphLive)
         {
             if (haveSpec) { const auto e = ctl.setGraph (lastSpec); if (! e.empty()) return e; } // flag stays set: retire can be retried
@@ -3391,6 +3735,9 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 put (l, "sources", p.sources); put (l, "connected", p.connected);
                 put (l, "blocks", (juce::int64) p.blocks); put (l, "silentBlocks", (juce::int64) p.silentBlocks);
                 put (l, "lateEvents", (juce::int64) p.lateEvents); put (l, "droppedEvents", (juce::int64) p.droppedEvents);
+                int linked = 0; // DAW-G2: tracks playing extra output buses of the hosted instruments
+                for (const auto& [track, outs] : engine.plugins.outputLinks) linked += (int) outs.size();
+                put (l, "linkedOutputs", linked);
                 put (o, "plugin", l);
             }
         }
@@ -3576,6 +3923,63 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 reply = replyOk (req.id, r);
             }
         }
+        else if (req.type == "setAutomation")
+        {
+            // DAW-E7c: stage the part; on the last one the whole snapshot is validated again and published (Controller).
+            auto& st = autoStage;
+            const auto now = std::chrono::steady_clock::now();
+            std::string e;
+            if (req.autoPart == 0) { st = AutoStage {}; st.gen = (int64_t) req.autoGen; }
+            else if (st.gen != (int64_t) req.autoGen || st.next != req.autoPart || now - st.last > std::chrono::seconds (5)) e = "automation part out of order";
+            for (auto& w : req.autoLanes)
+            {
+                if (! e.empty()) break;
+                auto& lanes = st.spec.lanes;
+                const size_t np = w.lane.at.size();
+                if (! lanes.empty() && w.i == (int) lanes.size() - 1)
+                {
+                    auto& last = lanes.back();
+                    if (last.track != w.lane.track || last.kind != w.lane.kind || last.pos != w.lane.pos || last.param != w.lane.param) { e = "lane header changed between parts"; break; }
+                    if (last.at.size() + np > mmrt::kMaxAutoPoints) { e = "lane points are invalid"; break; }
+                    last.at.insert (last.at.end(), w.lane.at.begin(), w.lane.at.end());
+                    last.v.insert (last.v.end(), w.lane.v.begin(), w.lane.v.end());
+                    last.hold.insert (last.hold.end(), w.lane.hold.begin(), w.lane.hold.end());
+                }
+                else
+                {
+                    if (w.i != (int) lanes.size() || lanes.size() >= (size_t) mmrt::kMaxAutoLanes) { e = "lane index is invalid"; break; }
+                    lanes.push_back (std::move (w.lane));
+                }
+                st.points += np;
+                if (st.points > mmrt::kMaxAutoTotal) e = "too many points";
+            }
+            if (! e.empty()) { st = AutoStage {}; reply = replyError (req.id, juce::String (e)); }
+            else if (++st.next < req.autoParts)
+            {
+                st.last = now;
+                auto r = makeObject();
+                put (r, "more", true);
+                reply = replyOk (req.id, r);
+            }
+            else
+            {
+                mmrt::AutomationSpec spec = std::move (st.spec);
+                spec.gen = req.autoGen;
+                st = AutoStage {};
+                int applied = 0, ignored = 0;
+                const auto ce = ctl.setAutomation (spec, &applied, &ignored);
+                if (! ce.empty()) reply = replyError (req.id, juce::String (ce));
+                else
+                {
+                    auto r = makeObject();
+                    put (r, "gen", (juce::int64) spec.gen);
+                    put (r, "lanes", (int) spec.lanes.size());
+                    put (r, "applied", applied);
+                    put (r, "ignored", ignored);
+                    reply = replyOk (req.id, r);
+                }
+            }
+        }
         else if (req.type == "setTrack" || req.type == "setMaster")
         {
             const auto e = req.type == "setTrack" ? ctl.setTrack (req.track.toStdString(), req.update) : ctl.setMaster (req.gain);
@@ -3593,6 +3997,17 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         }
             }
             reply = e.empty() ? replyOk (req.id, makeObject()) : replyError (req.id, e);
+        }
+        else if (req.type == "pluginEditor") // DAW-E5a (protocol 16), design section 15
+        {
+            std::string e;
+            auto r = makeObject();
+            if (auto* run = engine.plugins.stateRunner (req.track.toStdString(), req.pluginSlot, req.pluginEpoch, e))
+            {
+                e = run->editorCommand (req.editorOp, req.editorRect, req.editorTitle, req.editorActivate);
+                if (e.empty()) put (r, "accepted", true);
+            }
+            reply = e.empty() ? replyOk (req.id, r) : replyError (req.id, e);
         }
         else if (req.type.startsWith ("pluginState")) // DAW-E4a (protocol 15), design section 10
         {
@@ -3833,6 +4248,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 const auto generation = engine.midi.generation(); // captured before create; must still hold after the graph swap
                 auto host = engine.createInstrumentHost (*rt, error);
                 auto live = lastSpec;
+                std::map<std::string, std::vector<std::string>> links; // DAW-G2: instrument track -> linked output tracks
                 for (size_t n = 0; host && n < req.instrumentTracks.size(); ++n)
                 {
                     auto spec = std::find_if (live.tracks.begin(), live.tracks.end(), [&] (const mmrt::TrackSpec& t) { return t.id == req.instrumentTracks[n].first; });
@@ -3861,7 +4277,17 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     else if (n < req.instrumentPlugins.size() && req.instrumentPlugins[n])
                         // DAW-E3b: the hosted instrument plays once the track's instrument slot (pluginSlotAdd slot -1) is ready;
                         // until then (or while its host restarts) the track is silent.
-                        spec->instrument = host->addPlugin (req.instrumentTracks[n].second, engine.plugins.linkFor (req.instrumentTracks[n].first), error);
+                    {
+                        const auto& outs = req.instrumentOutputs[n];
+                        mmsynth::OfflineSourceFeed::Track shape { req.instrumentTracks[n].first, req.instrumentTracks[n].second };
+                        shape.outputs = outs;
+                        auto ps = host->addPlugin (req.instrumentTracks[n].second, engine.plugins.linkFor (req.instrumentTracks[n].first), error,
+                                                   mmsynth::OfflineSourceFeed::outputsFor (shape));
+                        spec->instrument = ps;
+                        // DAW-G2: the linked tracks play the extra output buses (their sources are taps of this one)
+                        if (ps && ! mmsynth::OfflineSourceFeed::attachOutputs (*host, ps, outs, live, error)) { host.reset(); break; }
+                        if (ps && ! outs.empty()) for (const auto& o : outs) links[req.instrumentTracks[n].first].push_back (o.first);
+                    }
                     else spec->instrument = host->addSource (req.instrumentTracks[n].second, req.instrumentVoices[n], error);
                     if (! spec->instrument) { host.reset(); break; }
                 }
@@ -3873,6 +4299,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     else
                     {
                         pendingHost = std::move (host); pendingGeneration = generation; instrumentGraphLive = true;
+                        engine.plugins.outputLinks = std::move (links); // DAW-G2: PDC of the linked tracks (syncLatency)
                         if (engine.midi.generation() != generation) { pendingGeneration = 0; error = "MIDI generation changed during prepare; retire and prepare again"; }
                     }
                 }
@@ -3941,6 +4368,17 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         }
         else if (req.type == "getLatency" || req.type == "getTransportState")
             reply = replyOk (req.id, engine.transportJson());
+        else if (req.type == "getPdc") // DAW-E6 (protocol 17): graph ids and numbers only, never a path or plugin name
+            reply = replyOk (req.id, pdcJson (ctl));
+        else if (req.type == "getPerf") // DAW-E6c (protocol 18): turns per-node timing on (off 3 s after the last call)
+        {
+            engine.perfAskedAt = juce::Time::getMillisecondCounter();
+            const bool wasOn = rt->perfTiming();
+            rt->setPerfTiming (true);
+            auto o = perfJson (*rt, ctl, engine);
+            put (o, "timing", wasOn); // false = first call after a pause: node figures start with the next call
+            reply = replyOk (req.id, o);
+        }
         else if (req.type == "setClockMaster")
         {
             engine.master = req.master;
@@ -4051,6 +4489,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                             // DAW-E3b: the render's own link (never the live one); its host is started below from the slot
                             tr.plugin = std::make_shared<mmsynth::PluginInstrumentLink>();
                             renderLinks[tr.graphId] = tr.plugin;
+                            if (n < req.instrumentOutputs.size()) tr.outputs = req.instrumentOutputs[n]; // DAW-G2: linked output tracks
+                            for (const auto& o : tr.outputs) renderOutputLinks[tr.graphId].push_back (o.first);
                         }
                         tracks.push_back (std::move (tr));
                     }
@@ -4058,6 +4498,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                     else refusal = zoneError;
                 }
                 auto e = refusal.empty() ? offline.begin (lastSpec, &clipStore, req.offline, std::move (feed)) : refusal;
+                if (e.empty())
+                    if (const auto* a = ctl.automation()) e = offline.setAutomation (*a); // DAW-E7c: the live lanes, same engine code
                 // DAW-E3a2 cp4: hosted plugins render through their own lockstep hosts (started now, attached by renderPull
                 // once ready); bypassed / not running slots render dry and are listed.
                 juce::Array<juce::var> bypassedList;
@@ -4122,12 +4564,16 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 if (w.r->readyNow() && w.link)
                 {   // DAW-E3b: the render's plugin instrument source reads its host through the link
                     w.link->client.store (&w.r->host.client, std::memory_order_release);
+                    offline.addPluginLatency (w.track, w.r->latencyNow()); // DAW-E6-2: same PDC as live (own latency only)
+                    if (auto it = renderOutputLinks.find (w.track); it != renderOutputLinks.end()) // DAW-G2: every bus, same latency
+                        for (const auto& t : it->second) offline.addPluginLatency (t, w.r->latencyNow());
                     offlineWaiting.erase (offlineWaiting.begin() + (std::ptrdiff_t) i);
                 }
                 else if (w.r->readyNow())
                 {
                     const auto a = offline.attachPlugin (w.track, w.slot, &w.r->insert);
                     if (! a.empty()) { pluginError = "plugin failed: " + w.track + " slot " + std::to_string (w.slot) + " (" + a + ")"; break; }
+                    offline.addPluginLatency (w.track, w.r->latencyNow()); // DAW-E6-2: lockstep = the plugin's own latency
                     offlineWaiting.erase (offlineWaiting.begin() + (std::ptrdiff_t) i);
                 }
                 else ++i;

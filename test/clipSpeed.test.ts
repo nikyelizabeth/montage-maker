@@ -89,6 +89,15 @@ test('segment cache key: unchanged without speed, different with it', () => {
   assert.notEqual(segmentKey(clipOf({ freeze: true }), 90, 90, s, L, 'sig', ''), k0)
 })
 
+test('clip alternates: the exported clip follows the active choice (source and in), no extra field', () => {
+  const s = { ...DEFAULT_RENDER_SETTINGS, fps: 30 }
+  const k0 = segmentKey(clipOf({}), 90, 90, s, look, 'sig', '')
+  assert.notEqual(segmentKey(clipOf({ item: video(1) }), 90, 90, s, look, 'sig', ''), k0)
+  assert.notEqual(segmentKey(clipOf({ in: 4 } as Partial<Clip>), 90, 90, s, look, 'sig', ''), k0)
+  const picture = segmentPicture({ clip: clipOf({ item: video(1) }), look, play: 90, skip: 0, lead: 0 }, 30, () => '')
+  assert.match(picture, /^\[0:v\]/)
+})
+
 test('ops: speed with ripple changes the length; without it the length stays; reverse and freeze', () => {
   const p = project()
   const ref = allRefs(p.arrangement)[0]

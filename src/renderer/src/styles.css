@@ -828,11 +828,11 @@ h3:first-child {
    Master card follows the last strip in the same row. Only sizes are overridden here. */
 .mixer.docked .mx-board { display: flex; flex: 1 1 100%; min-width: 0; gap: 4px; align-items: stretch; }
 .mixer.docked .mx-strips { gap: 4px; align-items: stretch; padding-bottom: 4px; }
-.mixer.docked .mx-strip, .mixer.docked.narrow .mx-strip { width: 60px; min-width: 60px; padding: 0 3px 6px; gap: 4px; }
+.mixer.docked .mx-strip, .mixer.docked.narrow .mx-strip { width: 60px; min-width: 60px; padding: 0 3px 4px; gap: 3px; }
 .mixer.docked .mx-top { margin: 0 -3px; }
 .mixer.docked .mx-view > .music-section-title { text-transform: none; letter-spacing: 0; }
 .mixer.docked .mx-view > .music-section-title > span { font-weight: 400; }
-.mixer.docked .mx-master { width: 60px; max-width: 60px; padding: 0 3px 6px; --strip-color: var(--text); }
+.mixer.docked .mx-master { width: 60px; max-width: 60px; padding: 0 3px 4px; --strip-color: var(--text); }
 .mixer.docked .mx-name, .mixer.docked .mx-name-edit { font-size: var(--font-xs); max-width: 100%; }
 .mixer.docked .mx-chip { height: 14px; line-height: 14px; padding: 0 3px; }
 .mixer.docked .mx-knob, .mixer.docked .mx-knob-space { width: 24px; height: 24px; }
@@ -862,16 +862,19 @@ h3:first-child {
 .mixer .mx-strip > * { flex-shrink: 0; }
 /* Strips take their content width (shrinking and scrolling only when the row overflows) so the Master card follows the last strip. */
 .mixer:not(.docked) .mx-strips { flex: 0 1 auto; min-width: 0; overflow-x: auto; gap: 6px; align-items: stretch; padding-bottom: 4px; }
-.mixer .mx-strip { position: relative; gap: 6px; padding: 0 6px 8px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.mixer .mx-strip { position: relative; gap: 5px; padding: 0 6px 6px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .mixer:not(.docked) .mx-strip.pinned { position: sticky; }
 .mixer .mx-strip.selected { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 /* Master sits right after the last strip (same gap, no auto margin); it is pinned to the right edge only when the strips overflow and scroll. */
-.mixer:not(.docked) .mx-master { margin-left: 0; max-width: none; width: 92px; padding: 0 6px 8px; position: sticky; right: 0; z-index: 1; flex: none; --strip-color: var(--text); }
+.mixer:not(.docked) .mx-master { margin-left: 0; max-width: none; width: 92px; padding: 0 6px 6px; position: sticky; right: 0; z-index: 1; flex: none; --strip-color: var(--text); }
 .mixer:not(.docked) .mixer-tools { flex: none; }
 .mixer:not(.docked) .mx-add { flex-direction: row; flex: none; }
 .mixer:not(.docked).narrow .mx-master { width: 92px; }
 .mx-top { align-self: stretch; height: 4px; margin: 0 -6px; background: var(--strip-color, var(--border)); flex: none; }
 .mixer .mx-name { align-self: stretch; text-align: center; max-width: 100%; box-sizing: border-box; font-size: var(--font-sm); font-weight: 600; color: color-mix(in srgb, var(--strip-color, var(--text)) 70%, var(--text)); background: none; }
+/* Light: a 70 % track tint on the white card is too pale (Hats/Bass/Snare); keep only a hint of the colour so names stay >= 4.5:1 (D3). High contrast: plain text. */
+:root[data-theme='light'] .mixer .mx-name { color: color-mix(in srgb, var(--strip-color, var(--text)) 35%, var(--text)); }
+:root[data-contrast='high'] .mixer .mx-name { color: var(--text); }
 .mixer .mx-name-edit { width: 100%; box-sizing: border-box; }
 .mixer .mx-rows, .mixer .mx-io { display: none; }
 .mx-chips { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 3px; }
@@ -881,6 +884,11 @@ h3:first-child {
 /* UIREVIEW-DAW-E3a2 M4: a plugin bypassed after a crash is not a user bypass: warning colour + marker (non-colour cue). */
 .mx-chip.crashed { color: var(--warn); box-shadow: inset 2px 0 0 var(--warn); }
 .mx-chip.crashed::before { content: '\26A0'; margin-right: 2px; text-decoration: none; display: inline-block; }
+/* UIREVIEW-DAW-E4a M3: a missing / unreadable plugin slot shows its problem in the strip (PluginsV1 status language:
+   warning marker + colour); a slot whose saved settings come from another version gets a subtle amber dot. */
+.mx-chip.problem { color: var(--warn); box-shadow: inset 2px 0 0 var(--warn); }
+.mx-chip.problem::before { content: '\26A0'; margin-right: var(--space-1); text-decoration: none; display: inline-block; }
+.mx-chip.differs::before { content: '\25CF'; color: var(--warn); margin-right: var(--space-1); font-size: var(--font-xs); text-decoration: none; display: inline-block; }
 /* DAW-E3a2 hosted plugin slots: the chip list opens the track's Plugins dialog */
 .mx-chips[data-plugins] { cursor: pointer; border-radius: 3px; }
 .mx-chips[data-plugins]:hover .mx-chip { background: color-mix(in srgb, var(--strip-color, var(--border)) 34%, var(--panel)); }
@@ -892,8 +900,20 @@ h3:first-child {
 .mu-plugslot.bypassed .mu-plugslot-name { color: var(--muted); }
 .mu-plugslot-head { display: flex; align-items: center; gap: 6px; }
 .mu-plugslot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.mu-plugslot-lat { color: var(--muted); font-size: var(--font-xs); }
+.mu-plugslot-lat { color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* DAW-E6-3: one line of load figures under a running slot */
+.mu-plugslot-load { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .mu-plugslot-crash .ui-notice-text { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1; }
+/* UIREVIEW-DAW-E4a L1 / M2: slot notices stack text, then the action button on its own line; an unreadable slot gets a heading */
+.mu-plugslot-settings { display: flex; flex-direction: column; gap: var(--space-2); }
+.mu-plugslot-settings .ui-notice-text, .mu-plugslot.is-problem .ui-notice-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); flex: 1; }
+.mu-plugslot.is-problem { border-color: var(--warn); }
+.mu-plugslot-problem-head { font-weight: 600; }
+/* UIREVIEW-DAW-E4a M1 / L4: the slot's Relink / preset panel sits in its row; one action row (primary, then Cancel) */
+.mu-plugpanel { border-top: var(--border-thin) solid var(--border); padding-top: var(--space-2); }
+.mu-plugpanel-form { display: flex; flex-direction: column; gap: var(--space-3); }
+.mu-plugpanel .ui-section-body { display: flex; flex-direction: column; gap: var(--space-3); }
+.mu-plugpanel-actions { display: flex; align-items: center; gap: var(--space-3); }
 /* L2: the on/off toggle keeps one width whether or not the tick is shown. */
 .mu-plugslot-power { min-width: 50px; justify-content: center; }
 /* Meter column: the clip latch is a thin bar, the numeric peak/max readouts stay for assistive tech and the meter title but not as clutter */
@@ -930,6 +950,53 @@ h3:first-child {
 .mixer .mx-strip .mu-toggle.is-selected, .mixer .mx-strip .mu-toggle.on { box-shadow: inset 0 0 0 2px var(--accent-fg); }
 .mixer .mx-strip > .mu-slider.h { margin-top: auto; }
 .mixer .mx-out { margin: 0; font-size: var(--font-xs); color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* DAW-E6-3: plugin latency / CPU line (projects with plugin slots only); one fixed-height row on every card so bottom rows line up. */
+.mixer .mx-perf { margin: 0; display: flex; align-items: center; justify-content: safe center; gap: var(--space-2); height: var(--space-6); max-width: 100%; overflow: hidden; white-space: nowrap; font-size: var(--font-xs); font-variant-numeric: tabular-nums; color: var(--muted); }
+.mixer .mx-perf .ui-badge { font-size: var(--font-xs); padding: 0 var(--space-1); }
+/* narrow or docked strips: latency only (CPU in the tooltip unless overloaded); master drops the "PDC" word */
+.mixer.narrow .mx-perf .mx-perf-cpu, .mixer.narrow .mx-perf .mx-perf-label, .mixer.narrow .mx-perf .mx-perf-cpuword, .mixer.docked .mx-perf .mx-perf-cpu, .mixer.docked .mx-perf .mx-perf-label, .mixer.docked .mx-perf .mx-perf-cpuword { display: none; }
+/* FIX-DAW-E6-3: the "PDC" caption under the master figure only where the inline label is hidden (narrow / docked). */
+.mixer .mx-pdc-cap { visibility: hidden; }
+.mixer.narrow .mx-pdc-cap, .mixer.docked .mx-pdc-cap { visibility: visible; }
+.mixer .mx-perf-detail { margin: 0; max-width: 100%; white-space: normal; text-align: left; font-size: var(--font-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+.mx-pdc-help { margin: 0; display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-xs); }
+/* DAW-E6c Performance panel (Tools > Performance...) */
+/* FIX-DAW-E6c-review: the dialog keeps the Dialog L width whatever the figures say, and its body is a flex column so the table
+   and the dropout log (each its own focusable scroll area) shrink before Close or the Dropouts header leave the window. */
+.ui-dialog:has(> .ui-dialog-body > .perf-panel) { width: min(760px, calc(100vw - var(--space-6) * 2)); }
+.ui-dialog:has(> .ui-dialog-body > .perf-panel) > .ui-dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.perf-panel { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; flex: 1 1 auto; min-height: 0; }
+.perf-panel > * { flex: none; }
+.perf-cores-sec { display: flex; flex-direction: column; gap: var(--space-1); }
+.perf-panel .perf-num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.perf-summary { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.perf-summary > div { display: flex; gap: var(--space-2); align-items: baseline; }
+.perf-summary dt { color: var(--muted); font-size: var(--font-xs); }
+.perf-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+.perf-wait, .perf-empty { margin: 0; color: var(--muted); }
+.perf-cores { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-1) var(--space-4); }
+.perf-cores li { display: grid; grid-template-columns: 7em 1fr 4em; align-items: center; gap: var(--space-2); font-size: var(--font-xs); }
+.perf-core-name { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Core bars: ok tone below the busy threshold (BUSY_LOAD), warn at or above; the figure beside the bar carries the value. */
+.perf-cores .ui-progress-fill { background: var(--ok); }
+.perf-cores li.is-busy .ui-progress-fill { background: var(--warn); }
+.perf-sortbar { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); }
+.perf-panel > .perf-table-wrap { flex: 0 1 auto; min-height: 7.5rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.perf-table th.perf-num { width: 5.5em; }
+.perf-table { width: 100%; border-collapse: collapse; font-size: var(--font-sm); }
+.perf-table th, .perf-table td { padding: var(--space-1) var(--space-2); text-align: left; border-bottom: 1px solid var(--border); }
+.perf-table thead th { position: sticky; top: 0; background: var(--surface-overlay); color: var(--muted); font-weight: 600; font-size: var(--font-xs); }
+.perf-table th.perf-num, .perf-table td.perf-num { text-align: right; }
+.perf-table tbody th { font-weight: 400; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perf-parent { color: var(--muted); }
+.perf-log-bar { display: flex; align-items: center; justify-content: space-between; }
+.perf-h { margin: 0; font-size: var(--font-md); }
+.perf-panel > .perf-log-wrap { flex: 0 1 auto; min-height: 5.5rem; overflow: auto; border-radius: var(--radius-sm); }
+.perf-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.perf-log > li { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--space-2); }
+.perf-log-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; font-size: var(--font-xs); color: var(--muted); }
+.perf-log-text { margin: var(--space-1) 0; }
+.perf-tips { margin: 0; padding-left: var(--space-5); font-size: var(--font-sm); color: var(--muted); }
 /* FIX-UX-music-docked-mixer-and-meter-strip-review: strip cards fill the panel height. The fader row grows (never below the user's
    minimum fader height, --mx-fader-h); bottom rows (dB, M/S, menu, output) therefore sit on one line in every card. */
 .mixer .mx-board { flex: 1 1 auto; }
@@ -959,8 +1026,12 @@ h3:first-child {
 .mixer.docked .mx-rowlabel { visibility: visible; display: flex; align-items: center; justify-content: flex-start; padding: 0; background: none; font-size: var(--font-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .02em; text-decoration: none; overflow: visible; }
 .mixer.docked .mx-rowlabels .mx-knob-space { width: auto; }
 .mixer.docked .mx-board > .mx-strips .mx-cap { visibility: hidden; }
-.mixer .mx-master-menu { width: 100%; }
-.mixer .mx-master-menu[open] { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--panel-2); padding: 4px; }
+.mixer .mx-master-menu { width: 100%; position: relative; }
+/* FIX-DAW-E6-3: Master options float LEFT of the master card (bottom-aligned with ⋯), so the dB readout and the PDC row stay
+   visible; the card lets the popover out only while it is open. */
+.mixer .mx-master:has(> .mx-master-menu[open]) { overflow: visible; z-index: 3; }
+.mixer .mx-master-menu[open] > .mx-master-pop { position: absolute; right: calc(100% + var(--space-2)); bottom: 0; z-index: 5; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); width: max-content; min-width: 180px; max-width: 240px; padding: var(--space-2); text-align: left; background: var(--surface-mixer, var(--panel-2)); border: 1px solid var(--border); border-radius: 6px; }
+.mixer .mx-master-pop .mx-panlaw, .mixer .mx-master-pop .mx-panlaw * { max-width: none; }
 .arrangement { display: flex; flex-direction: column; min-height: 0; }
 .arrangement:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .arr-toolbar { display: flex; align-items: center; gap: 12px; padding: 4px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
@@ -1120,7 +1191,19 @@ h3:first-child {
 .arr-auto-row { background: var(--panel-2, transparent); }
 .arr-auto-label { color: var(--muted); font-size: var(--font-xs); padding-left: 10px; }
 .arr-auto-svg { flex: none; display: block; }
-.arr-auto-line { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.arr-auto-line { fill: none; stroke: var(--auto-line, var(--accent)); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+/* FIX-DAW-E7d-review: lane header is an indented sub-row tied to its track by the track-colour edge; the unapplied
+   (plugin missing / slot gone) state is a header note that stays in view (the header is sticky), and the lane line is
+   muted + dashed; a strip in Off draws its lanes muted (they are ignored for playback and Mix as WAV). */
+.arr-auto-head { flex-wrap: wrap; padding-left: 14px; box-shadow: inset 3px 0 0 var(--auto-track, var(--border)); }
+.arr-auto-head > .arr-auto-label { flex: 1 0 100%; min-width: 0; padding-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arr-auto-notice { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--state-warning); font-size: var(--font-xs); font-weight: 600; white-space: nowrap; }
+.arr-auto-lane[data-applied='false'] .arr-auto-line { stroke: var(--muted); stroke-dasharray: 5 4; }
+.arr-auto-lane[data-strip-off='true'] .arr-auto-line { stroke: var(--muted); }
+.arr-auto-lane[data-strip-off='true'] .kf-key,
+.arr-auto-lane[data-applied='false'] .kf-key { opacity: var(--state-disabled-opacity); }
+.arr-auto-notes { position: absolute; inset: 0; pointer-events: none; }
+.arr-auto-notes > .kf-note { position: sticky; top: 2px; display: inline-block; margin-top: 2px; }
 .arr-ruler { position: relative; flex: none; cursor: pointer; background: var(--panel-2, transparent); }
 .arr-mark { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); font-size: var(--font-xs); color: var(--muted); padding-left: 3px; pointer-events: none; }
 .arr-mark.major { border-left-color: var(--muted); }
@@ -7174,7 +7257,8 @@ input.narrow {
   padding: 6px 0 10px;
   border-bottom: 1px solid var(--border);
 }
-.mixer-section h4 {
+/* Only the section's own heading: the song strips' h4.mx-name inside the section keep the Music page look (D1). */
+.mixer-section > h4 {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -7186,6 +7270,18 @@ input.narrow {
 }
 .mixer-section .clip-light {
   text-transform: none;
+}
+/* "?" explanations next to a heading (help-text rule): the popover text reads as body text, not as the heading. */
+.mixer-section > h4 .ui-popover,
+.mixer-panel > header .ui-popover {
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: normal;
+  color: var(--text);
+  max-width: 320px;
+}
+.mixer-panel > header .mixer-header-gap {
+  flex: 1;
 }
 .strip {
   padding: 4px 0;
@@ -8651,6 +8747,30 @@ html:has(.onb-screen) body {
   color: var(--muted);
   font-size: var(--font-sm);
 }
+/* NotifyHelpV1: boxed keycaps, search under the tabs on every tab, offline footer. */
+.help-shortcut-row kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: var(--font-xs);
+  text-align: center;
+  white-space: nowrap;
+}
+.help-panel .help-search {
+  padding: 10px 12px 0;
+}
+.help-footer {
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--font-xs);
+}
 
 /* UQ-8 notification centre (NotifyHelpV1): side panel, taskbar-safe inside the window. */
 .notification-centre {
@@ -8949,7 +9069,7 @@ html:has(.onb-screen) body {
 .tour-card {
   position: fixed;
   z-index: 1050;
-  width: min(340px, calc(100vw - 24px));
+  width: min(300px, calc(100vw - 24px));
   padding: 12px 14px;
   background: var(--panel-2);
   border: 1px solid var(--accent);
@@ -9009,6 +9129,38 @@ html:has(.onb-screen) body {
   object-fit: cover;
   background: #000; /* design-check-allow: legacy literal with no token yet */
   pointer-events: none;
+}
+/* Hover-scrub: a cached filmstrip frame over the still, and a thin position bar along the bottom edge */
+.hover-scrub {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+/* Timeline clip hover: small frame box beside the hover line */
+.tl-clip-scrub {
+  position: absolute;
+  width: 96px;
+  height: 54px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background-color: var(--bg-elevated, var(--bg));
+  background-repeat: no-repeat;
+  box-shadow: var(--shadow-sm, 0 2px 8px rgba(0, 0, 0, 0.4)); /* design-check-allow: fallback only */
+  pointer-events: none;
+  z-index: 5;
+}
+.hover-scrub-bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
+  background: var(--border);
+  pointer-events: none;
+}
+.hover-scrub-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
 }
 .hover-controls {
   /* Centred: the corners hold the type badge, remove/favourite, index and Library chips. */
@@ -10544,6 +10696,16 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-plugins-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-overlay); }
 .mu-plugins-scroll td:last-child { width: 1%; white-space: nowrap; }
 .mu-plugins-detail { display: block; font-size: var(--font-xs); }
+.mu-plugins-selected { padding: var(--space-3) 0; border-bottom: var(--border-thin) solid var(--border); }
+.mu-plugins-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
+.mu-plugins-facts dt { color: var(--text-muted); }
+.mu-plugins-facts dd { margin: 0; }
+.mu-plugins-path { overflow-wrap: anywhere; }
+/* DAW-E6b hosting mode row (Run plugins: Each alone / Per track / Shared + i) and the selected plugin's Run alone line */
+.mu-plugins-hosting { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.mu-plugins-hosting-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+/* "Hosting" dt: centred on the switch row (the row is as tall as the Forget button), like Vendor..File share a line */
+.mu-plugins-facts dt.mu-plugins-hosting-dt { display: flex; align-items: center; }
 .mu-plugins-folders td:first-child { overflow-wrap: anywhere; }
 .mu-plugins-folders td:last-child { width: 1%; white-space: nowrap; }
 .mu-audio-diag { width: 100%; font-family: var(--font-family-counter); font-size: var(--font-sm); background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
@@ -10635,7 +10797,7 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 .kf-rows { position: relative; }
 .kf-labels { position: absolute; left: 0; top: 0; overflow: hidden; }
 .kf-rowlabel { display: flex; align-items: center; padding-left: 8px; color: var(--muted); }
-.kf-track { position: absolute; right: 0; top: 0; bottom: 0; overflow: hidden; background: color-mix(in srgb, var(--bg) 60%, transparent); }
+.kf-track { position: absolute; right: 0; top: 0; bottom: 0; overflow: hidden; background: color-mix(in srgb, var(--bg) 60%, transparent); user-select: none; }
 .kf-track:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
 .kf-row { position: absolute; left: 0; right: 0; }
 .kf-seg { position: absolute; top: 9px; height: 2px; background: var(--muted); opacity: 0.6; }
@@ -11099,3 +11261,28 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
   border-radius: var(--radius-sm);
   object-fit: cover;
 }
+
+/* DAW-E7d: automation mode button (library Menu) on the mixer strip and the arrangement track header. Compact; the mode
+   that records (touch / latch / write) carries the accent, Off is muted. */
+.auto-mode { display: inline-flex; flex: none; min-width: 0; }
+.auto-mode > .ui-tooltip-anchor > .ui-btn {
+  min-height: 0;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  font-size: var(--font-xs);
+  line-height: 1.6;
+  border-radius: var(--radius-sm);
+}
+.mx-strip > .auto-mode { align-self: center; margin-block: var(--space-1); }
+.mx-strip > .auto-mode > .ui-tooltip-anchor > .ui-btn { min-width: 52px; }
+.auto-mode[data-mode='off'] .ui-btn { color: var(--muted); }
+.auto-mode[data-mode='touch'] .ui-btn,
+.auto-mode[data-mode='latch'] .ui-btn,
+.auto-mode[data-mode='write'] .ui-btn { border-color: var(--accent); background: var(--state-selected); }
+/* Track header: the button shares the name row (the name ellipsizes); the M / S / R / dB / height row keeps its room. */
+.arr-head:has(> .auto-mode) > .arr-track-name { flex: 1 1 calc(100% - 52px); min-width: 0; }
+.arr-head > .auto-mode { flex: 0 0 48px; }
+.arr-head > .auto-mode > .ui-tooltip-anchor { display: flex; width: 100%; }
+.arr-head > .auto-mode .ui-btn { flex: 1; min-height: 20px; }
+.music-lane[data-compact='true'] .auto-mode,
+.arrangement[data-linked='true'] .arr-head > .auto-mode { display: none; }

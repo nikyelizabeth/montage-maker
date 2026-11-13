@@ -63,6 +63,8 @@ Select one audio clip in the arrangement; its **Clip** section in the Inspector 
 
 ![Clip section with the Reverse, Consolidate and Bounce to new track buttons](images/clip-derive-buttons.png)
 
+- **Stretch and pitch** change a clip's length and pitch without touching the original file: see [Time stretch and pitch shift](time-stretch.md).
+
 ### Clip gain envelope
 
 A **gain envelope** changes the level of ONE clip over time, for example to duck a loud word or fade a breath. It is different from the track fader (which moves the whole track) and from the single **Clip gain (dB)** number (one value for the whole clip). The envelope is drawn on the clip as a line with points, between −96 and +12 dB; the level is a straight line between points and holds at the first and last point.

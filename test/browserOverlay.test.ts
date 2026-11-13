@@ -84,7 +84,7 @@ describe('browser chrome overlay layer', () => {
 
   test('browser.ts exposes captureStill for page park', () => {
     const page = readFileSync(new URL('../src/main/browser.ts', import.meta.url), 'utf8')
-    assert.match(page, /case 'captureStill'/)
+    assert.match(page, /action === 'captureStill'/)
     assert.match(page, /capturePage\(\)/)
   })
 

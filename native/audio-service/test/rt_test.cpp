@@ -1218,6 +1218,198 @@ static void testRoutingOfflineParity()
     off.end();
 }
 
+// DAW-E7c: automation snapshot applied per sample. Reference = snapshotValueAt (src/shared/music/automationSnapshot.ts) in
+// double, the dB -> gain formula and the engine's own glide, so every output sample must match exactly; offline equals live;
+// a graph re-publish keeps the lanes; stale/invalid snapshots refused; objects reclaimed; no allocation while rendering.
+static double refValue (const std::vector<int64_t>& at, const std::vector<double>& v, const std::vector<uint8_t>& h, int64_t s)
+{
+    const size_t n = at.size();
+    if (s <= at[0]) return v[0];
+    if (s >= at[n - 1]) return v[n - 1];
+    size_t lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const size_t mid = (lo + hi) >> 1; if (at[mid] <= s) lo = mid; else hi = mid; }
+    if (h[lo]) return v[lo];
+    return v[lo] + (v[hi] - v[lo]) * ((double) (s - at[lo]) / (double) (at[hi] - at[lo]));
+}
+
+static void testAutomation()
+{
+    std::printf ("DAW-E7c: automation lanes per sample (volume exact incl. hold + glide, pan, live = offline, re-publish, refusals)\n");
+    GraphSpec g;
+    g.master = 1.0f;
+    g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+    g.tracks.push_back (track ("b", 1.0f, 0.0f, { dc (0, 100000, 0.25f) }));
+    AutomationSpec s;
+    s.gen = 3;
+    AutomationSpec::Lane vol;
+    vol.track = "a"; vol.kind = AutoKind::Volume;
+    vol.at = { 0, 48000, 60000, 70000 }; vol.v = { 0.0, -12.0, -6.0, 0.0 }; vol.hold = { 0, 0, 1, 0 };
+    AutomationSpec::Lane pan;
+    pan.track = "b"; pan.kind = AutoKind::Pan;
+    pan.at = { 0, 30000 }; pan.v = { 0.0, 1.0 }; pan.hold = { 0, 0 };
+    s.lanes = { vol, pan };
+    const int frames = 80000;
+
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "graph accepted");
+    int applied = -1, ignored = -1;
+    CHECK (ctl.setAutomation (s, &applied, &ignored).empty() && applied == 2 && ignored == 0, "snapshot accepted, both lanes applied");
+    ctl.play (0);
+    const long before = gAllocs.load();
+    const Out rt = renderAll (e, frames, 333, [&] (int f) { if (f == 20313) ctl.setGraph (g); }); // re-publish mid-ramp
+    CHECK (gAllocs.load() == before, "no allocation while rendering automation");
+
+    // Exact reference: the engine's glides toward the automated gain (a) and pan (b), multiplied and summed the same way.
+    float pl = 0, pr = 0;
+    panGains (0.0f, pl, pr, 1);
+    const float step = 1.0f / (float) kSlewSamples;
+    float sg = 1.0f;
+    double gv = std::numeric_limits<double>::quiet_NaN();
+    float gk = 1.0f;
+    float sp = 0.0f, bpl = pl, bpr = pr;
+    int bad = 0, firstBad = -1;
+    for (int i = 0; i < frames; ++i)
+    {
+        const double v = refValue (vol.at, vol.v, vol.hold, i);
+        if (! (v == gv)) { gv = v; gk = (float) std::clamp (1.0 * std::pow (10.0, v / 20.0), 0.0, (double) kMaxGain); }
+        const float d = gk - sg;
+        sg = d > step ? sg + step : (d < -step ? sg - step : gk);
+        const float tp = (float) std::clamp (refValue (pan.at, pan.v, pan.hold, i), -1.0, 1.0);
+        const float dp = tp - sp;
+        if (sp != tp) { sp = dp > step ? sp + step : (dp < -step ? sp - step : tp); panGains (sp, bpl, bpr, 1); }
+        const float va = 0.5f * sg, vb = 0.25f;
+        const float wantL = (float) (((double) (va * pl) + (double) (vb * bpl)) * 1.0);
+        const float wantR = (float) (((double) (va * pr) + (double) (vb * bpr)) * 1.0);
+        if (i < 20313 || i >= 20313 + kCrossfadeSamples) // the re-publish crossfade mixes two identical graphs in double: checked below
+            if (rt.l[(size_t) i] != wantL || rt.r[(size_t) i] != wantR) { if (firstBad < 0) firstBad = i; ++bad; }
+    }
+    if (bad) std::printf ("  %d mismatches, first at %d: got %.9g / %.9g\n", bad, firstBad, rt.l[(size_t) firstBad], rt.r[(size_t) firstBad]);
+    CHECK (bad == 0, "every sample equals the reference (volume ramp, hold step with glide, pan ramp)");
+    float jump = 0.0f;
+    for (int i = 20313; i < 20313 + kCrossfadeSamples; ++i) jump = std::max (jump, std::fabs (rt.l[(size_t) i] - rt.l[(size_t) i - 1]));
+    CHECK (jump < 1.0e-4f, "a graph re-publish keeps the lanes (no step)");
+
+    // Offline render of the same graph + lanes equals live, sample for sample (no re-publish in either run).
+    Engine e2; e2.setSampleRate (48000.0); Controller c2 (e2);
+    c2.setGraph (g); c2.setAutomation (s); c2.play (0);
+    const Out live = renderAll (e2, frames, 512);
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off; ClipStore store;
+    CHECK (off.begin (g, &store, o).empty() && off.setAutomation (s).empty(), "offline render with lanes starts");
+    std::vector<uint8_t> bytes;
+    while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+    bool exact = bytes.size() == (size_t) frames * 8;
+    for (int i = 0; exact && i < frames; ++i)
+    {
+        float l, r;
+        std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+        std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+        if (l != live.l[(size_t) i] || r != live.r[(size_t) i]) exact = false;
+    }
+    CHECK (exact, "offline automation equals live automation, sample for sample");
+    off.end();
+
+    // Refusals and reclaim.
+    AutomationSpec older = s; older.gen = 2;
+    CHECK (ctl.setAutomation (older) == "stale automation", "an older gen is refused");
+    AutomationSpec badv = s; badv.gen = 9; badv.lanes[0].v[1] = 30.0;
+    CHECK (ctl.setAutomation (badv) == "point value is out of range", "out-of-range value refused");
+    AutomationSpec dup = s; dup.gen = 9; dup.lanes.push_back (s.lanes[0]);
+    CHECK (ctl.setAutomation (dup) == "duplicate lane", "duplicate lane refused");
+    AutomationSpec masterPan = s; masterPan.gen = 10; masterPan.lanes[1].track = "@master";
+    CHECK (ctl.setAutomation (masterPan, &applied, &ignored).empty() && applied == 1 && ignored == 1, "master pan is ignored (no master pan in the engine)");
+    for (int k = 0; k < 20; ++k) { AutomationSpec x = s; x.gen = 11 + (uint64_t) k; ctl.setAutomation (x); renderAll (e, 512, 512); ctl.reclaim(); }
+    CHECK (ctl.automationObjects() <= 2, "applied automation objects are reclaimed");
+    AutomationSpec none; none.gen = 100;
+    CHECK (ctl.setAutomation (none).empty(), "an empty snapshot clears the lanes");
+}
+
+// DAW-E7c2: plugin parameter lanes through the engine's insert path. The "plugin" is an in-process synchronous host (no child
+// process) applying parameter 7 as a gain from each change's offset on. Output = input x q(content sample) delayed by the insert
+// latency (2 x blockFrames), with q = the lane sampled at the start of its 32-sample grid cell (spec section 8.1); callbacks of 333
+// samples (segments never aligned with the grid or the handoff block); no allocation; >16 parameters on one insert are ignored.
+namespace e7c2
+{
+struct Host
+{
+    mmph::HandoffServer server;
+    float cur = 1.0f;
+    explicit Host (const mmph::RegionView& v) : server (v) {}
+    static void post (void* ctx)
+    {
+        auto* h = static_cast<Host*> (ctx);
+        h->server.pump ([h] (float* const* io, int nch, int n, const mmph::MidiEvt*, int, const mmph::ParamEvt* pe, int pc)
+        {
+            int k = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                for (; k < pc && pe[k].offset == (uint32_t) i; ++k) if (pe[k].id == 7) h->cur = pe[k].value;
+                for (int c = 0; c < nch; ++c) io[c][i] *= h->cur;
+            }
+        });
+    }
+};
+}
+
+static void testPluginParamLanes()
+{
+    std::printf ("DAW-E7c2: plugin parameter lane through the insert path: output = input x q(content) after the insert latency, exact\n");
+    constexpr uint32_t F = 256;
+    GraphSpec g;
+    g.master = 1.0f;
+    g.tracks.push_back (track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) }));
+    AutomationSpec s;
+    s.gen = 1;
+    AutomationSpec::Lane p;
+    p.track = "a"; p.kind = AutoKind::PluginParam; p.pos = 0; p.param = 7;
+    p.at = { 1000, 5096, 9000 }; p.v = { 0.0, 1.0, 0.25 }; p.hold = { 0, 1, 0 }; // ramp up, hold, then a step at 9000 + ramp
+    s.lanes = { p };
+
+    mmph::RegionView v;
+    v.lay.channels = 2; v.lay.blockFrames = F; v.lay.slots = 4; v.lay.generation = 1;
+    CHECK (v.lay.compute(), "region layout");
+    std::vector<uint8_t> mem (v.lay.total + 64, 0);
+    v.base = reinterpret_cast<uint8_t*> ((reinterpret_cast<uintptr_t> (mem.data()) + 63) & ~(uintptr_t) 63);
+    v.initialise();
+    e7c2::Host host (v);
+    mmph::HandoffClient cl; cl.prepare (2, F, false); cl.attach (&v, &e7c2::Host::post, &host);
+    mmph::PluginInsert ins; ins.prepare (&cl, 2, F);
+
+    Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "graph accepted");
+    CHECK (e.setPluginInsert (ctl.nodeOf ("a"), 0, &ins) == nullptr, "insert published");
+    int applied = -1, ignored = -1;
+    CHECK (ctl.setAutomation (s, &applied, &ignored).empty() && applied == 1 && ignored == 0, "parameter lane applied (not ignored)");
+    ctl.play (0);
+    const int frames = 16000;
+    const long before = gAllocs.load();
+    const Out rt = renderAll (e, frames, 333);
+    CHECK (gAllocs.load() == before, "no allocation while rendering parameter lanes");
+
+    float pl = 0, pr = 0;
+    panGains (0.0f, pl, pr, 1);
+    const int lat = 2 * (int) F;
+    int bad = 0, firstBad = -1;
+    for (int i = 4 * (int) F; i < frames; ++i)
+    {
+        const int64_t c = i - lat;
+        const int64_t cell = c - (((c % mmph::kParamGrid) + mmph::kParamGrid) % mmph::kParamGrid);
+        const float q = (float) std::clamp (refValue (p.at, p.v, p.hold, cell), 0.0, 1.0);
+        const float wantL = (0.5f * pl) * q, wantR = (0.5f * pr) * q;
+        if (rt.l[(size_t) i] != wantL || rt.r[(size_t) i] != wantR) { if (firstBad < 0) firstBad = i; ++bad; }
+    }
+    if (bad) std::printf ("  %d mismatches, first at %d: got %.9g\n", bad, firstBad, rt.l[(size_t) firstBad]);
+    CHECK (bad == 0, "every sample = input x q(content - latency), exactly (ramp, hold, step)");
+    CHECK (cl.counters.paramDropped.load() == 0 && host.server.paramsRejected == 0, "nothing dropped or rejected");
+
+    // 17 parameters on one insert: the 17th is ignored and counted; a parameter lane on an unknown track is ignored too
+    AutomationSpec many; many.gen = 2;
+    for (uint32_t k = 0; k < 17; ++k) { AutomationSpec::Lane x = p; x.param = 100 + k; many.lanes.push_back (x); }
+    AutomationSpec::Lane other = p; other.track = "nope"; many.lanes.push_back (other);
+    CHECK (ctl.setAutomation (many, &applied, &ignored).empty() && applied == 16 && ignored == 2, "16 parameters per insert played, the 17th and an unknown track ignored");
+    e.setPluginInsert (ctl.nodeOf ("a"), 0, nullptr);
+}
+
 // DAW-CARRY-3d cp2-3: a comp (two takes, one take change with an equal-power crossfade) as overlapping audio clips, exactly as
 // compToClips (src/shared/audioGraph.ts) builds them. The real-time engine, the offline render (twice: stable hash) and an
 // analytic reference agree; no allocation in the callback.
@@ -1950,7 +2142,10 @@ static void testMulticoreInstruments()
     const int frames = 48000;
     Engine e0 (true); e0.setSampleRate (48000.0);
     const Out ref = mcRenderInstruments (e0, frames);
-    const Out plain = mcRender (e0, frames);
+    // A fresh engine: e0 still points at the graph its (destroyed) Controller freed, so a second Controller on e0 would
+    // crossfade out of freed memory (use-after-free, crashed intermittently once DAW-E6 changed the heap pattern).
+    Engine e1 (true); e1.setSampleRate (48000.0);
+    const Out plain = mcRender (e1, frames);
     CHECK (! same (ref, plain), "instruments are audible in the fixture");
     CHECK (e0.stats().sourceFailures == 0, "no source failures single-thread");
     for (int w : { 1, 3, 7 })
@@ -2074,6 +2269,72 @@ static void testMulticoreLateWorkers()
     CHECK (e.setWorkerHost (nullptr) && e.workerCount() == 0, "pool removed while not driven");
 }
 
+// DAW-E6c: per-node timing for the performance panel. Off = nothing counted; on = every rendered node and the master chain
+// counted, participants' node time adds up, output unchanged, no allocation; overhead measured on the 64-track fixture.
+static void testPerfTiming()
+{
+    std::printf ("perf timing: off counts nothing, on times every node and the master, same output, overhead measured\n");
+    for (int w : { 0, 3 })
+    {
+        const int frames = 48000;
+        Engine e0; e0.setSampleRate (48000.0);
+        if (w > 0) CHECK (e0.setWorkerHost (std::make_unique<GraphWorkers> (e0, w, false)), "pool installed");
+        const Out ref = mcRender (e0, frames);
+        const Engine::PerfRead off = e0.perfRead();
+        uint64_t offSum = 0;
+        for (auto v : off.nodeNs) offSum += v;
+        for (auto v : off.partNs) offSum += v;
+        CHECK (offSum == 0, "timing off: no node or participant time recorded");
+        CHECK (off.budgetNs > 0, "budget still counted while off");
+
+        Engine e; e.setSampleRate (48000.0);
+        if (w > 0) CHECK (e.setWorkerHost (std::make_unique<GraphWorkers> (e, w, false)), "pool installed");
+        e.setPerfTiming (true);
+        const long before = gAllocs.load();
+        gWorkerGuard.store (true);
+        const Out o = mcRender (e, frames);
+        gWorkerGuard.store (false);
+        CHECK (gAllocs.load() == before, "timing on: no allocation on the audio thread or a worker");
+        CHECK (same (o, ref), "timing on: output bit-identical to timing off");
+        const Engine::PerfRead on = e.perfRead();
+        int timed = 0;
+        uint64_t trackNs = 0, partSum = 0;
+        for (int s = 0; s < kMaxTracks; ++s) if (on.nodeNs[(size_t) s] > 0) { ++timed; trackNs += on.nodeNs[(size_t) s]; }
+        for (auto v : on.partNs) partSum += v;
+        CHECK (timed >= 60, "every fixture node was timed");
+        CHECK (on.nodeNs[(size_t) kMaxTracks] > 0, "the master chain was timed");
+        CHECK (partSum == trackNs, "participants' node time equals the tracks' node time");
+        CHECK (on.nodePeak[(size_t) kMaxTracks] > 0.0f, "master peak recorded");
+        if (w == 0) CHECK (trackNs <= on.busyNs, "single thread: node time fits inside the callback busy time");
+        if (w > 0) CHECK (on.workers == w, "worker count reported");
+        const Engine::PerfRead again = e.perfRead();
+        CHECK (again.nodeNs[0] == 0 && again.nodePeak[(size_t) kMaxTracks] == 0.0f, "a read returns deltas and resets peaks");
+
+        // Overhead: minimum busy time over 9 renders per mode, off and on INTERLEAVED so a load burst from other
+        // processes hits both modes alike instead of one block (the min then drops the disturbed runs).
+        uint64_t tOff = UINT64_MAX, tOn = UINT64_MAX;
+        for (int i = 0; i < 9; ++i)
+            for (bool timing : { false, true })
+            {
+                Engine x; x.setSampleRate (48000.0);
+                if (w > 0) x.setWorkerHost (std::make_unique<GraphWorkers> (x, w, false));
+                x.setPerfTiming (timing);
+                (void) x.perfRead();
+                mcRender (x, frames);
+                uint64_t& slot = timing ? tOn : tOff;
+                slot = std::min (slot, x.perfRead().busyNs);
+            }
+        const double pct = tOff > 0 ? ((double) tOn - (double) tOff) * 100.0 / (double) tOff : 0.0;
+        std::printf ("    %d workers: min busy off %.2f ms, on %.2f ms, overhead %+.2f %% (64 tracks + master, 1 s of audio)\n", w,
+                     (double) tOff / 1.0e6, (double) tOn / 1.0e6, pct);
+        // Single thread is deterministic: strict 15 %. With workers the wake-up jitter of the pool adds a few ms even on the
+        // min (31.5 % was seen on a loaded PC with identical output), so 25 % on the min; a real per-node cost regression
+        // (extra clock reads per node = tens of %) still fails, and it also fails the strict w == 0 bound.
+        const double bound = w == 0 ? 15.0 : 25.0;
+        CHECK (pct < bound, "timing overhead under the noise bound (15 % single thread, 25 % with workers; expected ~1-5 %)");
+    }
+}
+
 static Engine::PoolFactory gSuiteFactory (int w)
 {
     static int workers = 0;
@@ -2114,6 +2375,7 @@ int main (int argc, char** argv)
     testMulticoreParity();
     testMulticoreInstruments();
     testMulticoreLateWorkers();
+    testPerfTiming();
     // DAW-MC2: every fixture below runs single-threaded, then with 1 and 3 graph workers in every engine (offline renders too):
     // the bit-exact references must hold at any worker count.
     for (int workers : { 0, 1, 3 })
@@ -2132,6 +2394,8 @@ int main (int argc, char** argv)
     testClockSnap();
     testRouting();
     testRoutingOfflineParity();
+    testAutomation();
+    testPluginParamLanes();
     testCompCrossfade();
     testRoutedInsertUpdates();
     testDoubleSumming();

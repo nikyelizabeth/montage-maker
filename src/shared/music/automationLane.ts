@@ -1,5 +1,5 @@
-import { KF_PROPS, type KfProp } from '../montage/keyframes'
-import { automationAtSample, type AutomationCurve } from './automation'
+import { automationAtSample, automationRange, type AutomationCurve } from './automation'
+import type { AutomationCommand } from './automationOps'
 import type { TempoMap } from './timebase'
 
 /**
@@ -9,18 +9,55 @@ import type { TempoMap } from './timebase'
  */
 export const LANE_STEPS_PER_SEGMENT = 12
 
-const rangeOf = (prop: AutomationCurve['prop']): { min: number; max: number } => (prop === 'pan' ? { min: -1, max: 1 } : KF_PROPS[prop as KfProp])
+const rangeOf = automationRange
 
 /** Curves that target `trackId` and have at least one point. */
 export const curvesForTrack = (curves: readonly AutomationCurve[] | undefined, trackId: string): AutomationCurve[] =>
   (curves ?? []).filter((c) => c.target === trackId && c.points.length > 0)
 
-/** Value -> y in a lane `height` px high (max at the top, min at the bottom, 2 px padding). */
+/** Half a point diamond (14 px): the vertical inset so points at the value limits show whole and keep their full hit area. */
+export const LANE_VALUE_INSET = 7
+/** Inset for a lane `height` px high (smaller in very short lanes so the value range keeps half the height). */
+export const laneInset = (height: number): number => Math.max(0, Math.min(LANE_VALUE_INSET, height / 4))
+
+/** Value -> y in a lane `height` px high (max at the top, min at the bottom, inset by half a diamond). */
 export function valueToY(prop: AutomationCurve['prop'], v: number, height: number): number {
   const { min, max } = rangeOf(prop)
   const t = max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0
-  const pad = 2
+  const pad = laneInset(height)
   return pad + (1 - t) * Math.max(0, height - 2 * pad)
+}
+
+/** Sample of a point on the project timeline (null: a musical curve without a tempo map). */
+export const pointSample = (c: AutomationCurve, pos: number, tempo?: TempoMap): number | null => (c.anchor === 'absolute' ? pos : tempo ? tempo.ticksToSamples(pos) : null)
+/** Point position (whole tick or sample, 0 or more) for a sample of the timeline. */
+export const posAtSample = (c: AutomationCurve, sample: number, tempo?: TempoMap): number | null =>
+  c.anchor === 'absolute' ? Math.max(0, Math.round(sample)) : tempo ? Math.max(0, Math.round(tempo.samplesToTicks(Math.max(0, sample)))) : null
+
+/**
+ * Commands that move the points at `positions` by `deltaSec` seconds (anchoring kept: ticks follow the tempo map). Ordered so a
+ * point never lands on one that has not moved yet: rightmost first when moving later, leftmost first when moving earlier.
+ */
+export function planAutomationMove(c: AutomationCurve, positions: readonly number[], deltaSec: number, sr: number, tempo?: TempoMap): AutomationCommand[] {
+  const want = new Set(positions)
+  const picked = c.points.filter((p) => want.has(p.pos)).sort((a, b) => (deltaSec > 0 ? b.pos - a.pos : a.pos - b.pos))
+  const out: AutomationCommand[] = []
+  for (const p of picked) {
+    const s = pointSample(c, p.pos, tempo)
+    const to = s === null ? null : posAtSample(c, s + deltaSec * sr, tempo)
+    if (to === null || to === p.pos) continue
+    out.push({ op: 'automationMovePoint', curveId: c.id, pos: p.pos, to })
+  }
+  return out
+}
+
+/** y inside a lane `height` px high -> value (the inverse of `valueToY`, clamped to the property range). */
+export function yToValue(prop: AutomationCurve['prop'], y: number, height: number): number {
+  const { min, max } = rangeOf(prop)
+  const pad = laneInset(height)
+  const span = Math.max(1, height - 2 * pad)
+  const t = Math.min(1, Math.max(0, 1 - (y - pad) / span))
+  return min + t * (max - min)
 }
 
 /**
@@ -51,4 +88,15 @@ export function laneLine(c: AutomationCurve, sr: number, pps: number, widthPx: n
   return out
 }
 
-export const propLabel = (p: AutomationCurve['prop']): string => (p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p.charAt(0).toUpperCase() + p.slice(1))
+/** A point value with its unit for tooltips: volume in dB, pan as L/C/R percent, other props plain. */
+export const automationValueText = (p: AutomationCurve['prop'], v: number): string => {
+  if (p === 'volume') return `${v.toFixed(1)} dB`
+  if (p === 'pan') {
+    const pct = Math.round(Math.abs(v) * 100)
+    return pct === 0 ? 'C' : `${v < 0 ? 'L' : 'R'} ${pct}%`
+  }
+  if (p === 'pluginParam' || p === 'pluginMix') return `${Math.round(v * 100)}%`
+  return v.toFixed(2)
+}
+export const propLabel = (p: AutomationCurve['prop']): string =>
+  p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p === 'pluginParam' ? 'Plugin parameter' : p === 'pluginMix' ? 'Dry/wet' : p.charAt(0).toUpperCase() + p.slice(1)

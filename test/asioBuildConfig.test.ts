@@ -54,6 +54,26 @@ test('build-native passes the ASIO args to every configure and keys the fast pat
   assert.match(script, /readFileSync\(stamp, 'utf8'\) === stampText/)
 })
 
+test('build-native can reproduce the release build: separate build dir and forced ASIO off', () => {
+  const script = fs.readFileSync('scripts/build-native.mjs', 'utf8')
+  // Default build dir unchanged; MM_NATIVE_BUILD_DIR / --build-dir only override it.
+  assert.match(script, /--build-dir=/)
+  assert.match(script, /MM_NATIVE_BUILD_DIR/)
+  assert.match(script, /\|\| `\$\{source\}\/build`/)
+  // --asio-off clears MM_ENABLE_ASIO before asioCmakeArgs, which then yields MM_ENABLE_ASIO=OFF.
+  assert.match(script, /'--asio-off'\) \? \{ \.\.\.process\.env, MM_ENABLE_ASIO: '' \}/)
+})
+
+test('build-native retries a compiler out-of-heap failure once with capped parallelism (R-1.6.10 fresh build)', () => {
+  const script = fs.readFileSync('scripts/build-native.mjs', 'utf8')
+  assert.match(script, /C1060/)
+  assert.match(script, /_CL_: `\$\{process\.env\._CL_ \?\? ''\} \/MP\$\{n\}`/)
+  assert.match(script, /capped\(2\)/)
+  // Both the quick and the configured path build through the retrying helper.
+  assert.equal((script.match(/buildRelease\(\)/g) ?? []).length, 2)
+  assert.doesNotMatch(script, /run\(\['--build', build, '--config', 'Release'\]\), 'native build'/)
+})
+
 test('no Steinberg ASIO SDK file is tracked (only JUCE\'s own dual-licensed bundled copy, never compiled)', () => {
   const r = spawnSync('git', ['ls-files', '-z'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true })
   assert.equal(r.status, 0, r.stderr)

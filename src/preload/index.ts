@@ -701,6 +701,9 @@ const api = {
     /** DAW-E2c: without `nonce` main answers the confirmation to show; with the nonce from it, one Trusted scan runs. */
     scanTrusted: (file: string, nonce?: string): Promise<TrustedScanReply> => ipcRenderer.invoke('plugins:scanTrusted', file, nonce ?? ''),
     clearQuarantine: (file: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:clearQuarantine', file),
+    /** DAW-E6b hosting modes: this profile's settings (validated by the caller); a change (mode / run alone / forget). */
+    getHosting: (): Promise<unknown> => ipcRenderer.invoke('plugins:hosting:get'),
+    setHosting: (change: unknown): Promise<unknown> => ipcRenderer.invoke('plugins:hosting:set', change),
     addFolder: (): Promise<PluginListResult> => ipcRenderer.invoke('plugins:addFolder'),
     removeFolder: (folder: string): Promise<PluginListResult> => ipcRenderer.invoke('plugins:removeFolder', folder),
     onProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('plugins:progress', cb),
@@ -709,10 +712,28 @@ const api = {
     onSlot: (cb: (n: unknown) => void): (() => void) => listen('plugins:slot', cb),
     /** DAW-E3a2: "Re-enable" a slot bypassed after a crash. */
     reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:reenable', chain, slotId),
+    /** DAW-E4a2: save refresh: the current settings of every running hosted slot (base64), or why a slot kept its old ones. */
+    captureStates: (): Promise<unknown> => ipcRenderer.invoke('plugins:captureStates'),
+    /** DAW-E4a2: this profile's presets of one plugin (names only), one preset's state, save one (main checks the protected rule). */
+    listPresets: (uid: string): Promise<unknown> => ipcRenderer.invoke('plugins:presets:list', uid),
+    getPreset: (id: string): Promise<unknown> => ipcRenderer.invoke('plugins:presets:get', id),
+    savePreset: (uid: string, name: string, blob: unknown, protectedProject: boolean): Promise<unknown> => ipcRenderer.invoke('plugins:presets:save', uid, name, blob, protectedProject),
     /** DAW-E3a2: test hooks only (main refuses otherwise): kills a slot's plugin host for the in-app crash check. */
     testKillSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:testKill', chain, slotId),
     /** DAW-E3e test hook: live instrument + slot status for the in-app check (refused without test hooks). */
-    testInstrumentStatus: (): Promise<unknown> => ipcRenderer.invoke('plugins:slot:testStatus')
+    testInstrumentStatus: (): Promise<unknown> => ipcRenderer.invoke('plugins:slot:testStatus'),
+    /**
+     * DAW-E5a plugin editor windows (keys `pluginEditor:master:<slot>` / `pluginEditor:t.<track>:<slot>` only; the native
+     * window belongs to the plugin host, the window never gets a handle). open = show (detach), park = dock (hidden).
+     */
+    editorOpen: (key: string): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('plugin:editor:open', key),
+    editorPark: (key: string): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('plugin:editor:park', key),
+    editorClose: (key: string): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('plugin:editor:close', key),
+    editorList: (): Promise<unknown> => ipcRenderer.invoke('plugin:editor:list'),
+    /** The open project file (null = none / unsaved); main only uses files it opened or saved itself. */
+    editorProject: (file: string | null): Promise<unknown> => ipcRenderer.invoke('plugin:editor:project', file),
+    /** What is open now ({ list, notice }): after every change and every host event. */
+    onEditors: (cb: (v: unknown) => void): (() => void) => listen('plugins:editors', cb)
   },
 
   /** Audio device setup (DAW-B2, editor only, refused unless the Music Studio flag or the test hooks are on). Every reply is `{ ok, ... }`. */
@@ -771,7 +792,15 @@ const api = {
       setReports: (hz: number): Promise<unknown> => ipcRenderer.invoke('audio:transportReports', hz),
       onTransportState: (cb: (s: unknown) => void): (() => void) => listen('audio:transportState', cb),
       /** The built-in instrument failed while playing (the transport was stopped): `{ message }`. */
-      onInstrumentNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:instrument:notice', cb)
+      onInstrumentNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:instrument:notice', cb),
+      /** DAW-E6-3: the Mix view is open (main polls plugin delay compensation at most 2 Hz) or closed. */
+      watchPdc: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:pdc:watch', open),
+      /** DAW-E6-3: PDC figures (graph track ids and sample counts only). */
+      onPdc: (cb: (n: unknown) => void): (() => void) => listen('audio:pdc', cb),
+      /** DAW-E6c: the Performance panel is open (main asks the engine for load figures at 2 Hz) or closed. */
+      watchPerf: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:perf:watch', open),
+      /** DAW-E6c: load figures (graph track ids and numbers only). */
+      onPerf: (cb: (n: unknown) => void): (() => void) => listen('audio:perf', cb)
     },
     /** MIDI files (DAW-D15b). The dialog runs in main; replies are `{ ok, ... }`. Editor window only. */
     midiFile: {
@@ -814,7 +843,9 @@ const api = {
       /** DAW-D16b: cancels the bounce being made (nothing is saved). */
       cancel: (): Promise<unknown> => ipcRenderer.invoke('audio:derive:cancel'),
       /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
-      clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs)
+      clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs),
+      /** DAW-E9: stretch / pitch-shift one clip from its original audio. Reply `{ ok, made?, cached?, reset? }` or `{ ok: false, error }`. */
+      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }> }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs)
     }
   },
 

@@ -5,7 +5,11 @@ import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayhe
 import { useTimelineView } from '../../store/timelineView'
 import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
-import { curvesForTrack, laneLine, propLabel } from '../../../../shared/music/automationLane'
+import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
+import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
+import { isPluginAutomationProp } from '../../../../shared/music/automation'
+import { pluginLaneLabel, pluginLaneState } from '../../../../shared/music/automationPlugin'
+import { useInstalledPlugins } from '../../store/plugins'
 import { ContextMenu } from '../ContextMenu'
 import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../../store/musicAddTrack'
 import type { MenuItem } from '../Menu'
@@ -153,6 +157,7 @@ function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boole
 
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const rec = useRecStrips()
+  const installedPlugins = useInstalledPlugins()
   // DAW-CARRY-5b: in its own window record arm and file drops (editor-only audio IPC) are not offered; edits go as music intents.
   const inView = projectStore.isViewWindow()
   const sr = section.sampleRate
@@ -700,6 +705,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}<span className="arr-track-type" data-testid="arr-track-type">{t.type}</span>
                   </button>
+                  {/* DAW-E7d: the strip's automation mode, same state as the mixer strip button (on the name row: the control row is full) */}
+                  {t.type !== 'folder' ? <AutomationModeButton target={t.id} name={t.name} testId="arr-automation-mode" /> : null}
                   {t.type === 'audio' && <><button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
                     M
                   </button>
@@ -810,16 +817,34 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   })}
                 </div>
               </div>
-              {curvesForTrack(section.automation, t.id).map((c) => (
-                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} style={{ height: AUTO_H }}>
-                  <div className="arr-head" style={{ width: HEADER_W }}>
-                    <span className="arr-auto-label" title={`${t.name}: ${propLabel(c.prop)} automation (read-only)`}>{propLabel(c.prop)}</span>
+              {curvesForTrack(section.automation, t.id).map((c) => {
+                const pl = pluginLaneState(section, c, installedPlugins ?? undefined)
+                const laneLabel = isPluginAutomationProp(c.prop) ? pluginLaneLabel(c, pl.slot) : propLabel(c.prop)
+                return (
+                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} data-applied={pl.notice ? 'false' : 'true'} style={{ height: AUTO_H }}>
+                  <div className="arr-head arr-auto-head" style={{ width: HEADER_W, ['--auto-track' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}>
+                    <span className="arr-auto-label" title={`${t.name}: ${laneLabel} automation. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}>{laneLabel}</span>
+                    {pl.notice ? <AutomationLaneNotice notice={pl.notice} /> : null}
                   </div>
-                  <svg className="arr-auto-svg" width={width} height={AUTO_H} aria-label={`${propLabel(c.prop)} automation of ${t.name}, read only`} role="img">
-                    <polyline className="arr-auto-line" data-testid="arr-automation-line" points={laneLine(c, sr, pps, width, AUTO_H, map ?? undefined).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
-                  </svg>
+                  <AutomationLane
+                    notice={pl.notice}
+                    color={t.color ?? `var(${trackSlotVar(ti)})`}
+                    stickyLeft={HEADER_W}
+                    curve={c}
+                    trackName={t.name}
+                    sr={sr}
+                    pps={pps}
+                    width={width}
+                    height={AUTO_H}
+                    tempo={map}
+                    onSeek={(at) => {
+                      void locateMusic(at)
+                      if (linked) musicSeekedLinked(at)
+                    }}
+                  />
                 </div>
-              ))}
+                )
+              })}
               </Fragment>
                         )
                       })

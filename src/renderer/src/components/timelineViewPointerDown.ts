@@ -11,6 +11,20 @@ import type { Marker } from '../../../shared/montage/markers'
 import type { StretchStart } from '../store/scenes'
 import type { JoinMark, TimelineBlock, TimelineDrag, TimelineModel } from './timelineViewTypes'
 import * as store from '../store/project'
+import {
+  addRowOpensMenu,
+  bottomGroupBodyScrubs,
+  clipTrimEdge,
+  groupHeaderAction,
+  isAdditiveSelect,
+  isSlipModifier,
+  musicMixBtnEdit,
+  nextSceneSelection,
+  panelLabelBtnIndex,
+  panelSoundBtnEdit,
+  panelsSummaryScrubs,
+  rulerBandKind
+} from './timelineViewPointerDownHelpers'
 
 const EDGE_PX = 6
 
@@ -89,13 +103,49 @@ function scrubAt(ctx: TimelinePointerDownCtx, el: HTMLDivElement, pid: number, x
   ctx.seek(ctx.timeAt(x))
 }
 
+function applyGroupHeaderAction(
+  action: ReturnType<typeof groupHeaderAction>,
+  onAdd: () => void,
+  onToggle: () => void,
+  onToggleAll: () => void
+): void {
+  if (action === 'add') onAdd()
+  else if (action === 'toggleAll') onToggleAll()
+  else onToggle()
+}
+
+/** Add-track row or bottom music/overlays/text group. Returns true when handled. */
+function pointerDownAddOrBottom(
+  ctx: TimelinePointerDownCtx,
+  el: HTMLDivElement,
+  e: React.PointerEvent<HTMLDivElement>,
+  x: number,
+  y: number
+): boolean {
+  if (ctx.inAddRow(y)) {
+    if (addRowOpensMenu(ctx.editable, x, ctx.LABEL_W)) ctx.addTrackMenu({ x: e.clientX, y: e.clientY - 8 })
+    return true
+  }
+  const bg = ctx.bottomGroupAt(y)
+  if (!bg) return false
+  if (ctx.inBottomHeader(y)) {
+    applyGroupHeaderAction(
+      groupHeaderAction(ctx.editable, ctx.inHdrBtn(x), e.altKey),
+      () => ctx.addToGroup(bg),
+      () => ctx.toggleGroup(bg),
+      () => ctx.toggleAllVideoGroups()
+    )
+  } else if (bottomGroupBodyScrubs(false, x, ctx.LABEL_W)) {
+    scrubAt(ctx, el, e.pointerId, x)
+  }
+  return true
+}
+
 function pointerDownMusic(ctx: TimelinePointerDownCtx, el: HTMLDivElement, e: React.PointerEvent<HTMLDivElement>, x: number, y: number): boolean {
   if (!ctx.inMusic(y)) return false
   if (x < ctx.LABEL_W && ctx.editable && ctx.LABEL_W >= 120) {
-    const k = ctx.headerBtnAt(x)
-    const mix = ctx.project.render.audioMix
-    if (k === 0) ctx.editMix(mix?.musicMute ? 'Unmute the music' : 'Mute the music', { musicMute: !mix?.musicMute })
-    else if (k === 1) ctx.editMix(mix?.musicSolo ? 'Unsolo the music' : 'Solo the music', { musicSolo: !mix?.musicSolo })
+    const edit = musicMixBtnEdit(ctx.headerBtnAt(x), ctx.project.render.audioMix)
+    if (edit) ctx.editMix(edit.label, edit.patch)
     return true
   }
   if (x > ctx.LABEL_W && ctx.editable) {
@@ -124,6 +174,72 @@ function pointerDownMusic(ctx: TimelinePointerDownCtx, el: HTMLDivElement, e: Re
   return false
 }
 
+/** Marker drag or scrub on the ruler / empty music content. */
+function pointerDownRulerBand(
+  ctx: TimelinePointerDownCtx,
+  el: HTMLDivElement,
+  e: React.PointerEvent<HTMLDivElement>,
+  x: number,
+  y: number
+): boolean {
+  const mk = y < ctx.rulerH && x > ctx.LABEL_W ? ctx.markerAt(x) : null
+  const kind = rulerBandKind({
+    y,
+    rulerH: ctx.rulerH,
+    x,
+    labelW: ctx.LABEL_W,
+    hasMarker: !!mk,
+    inMusic: ctx.inMusic(y)
+  })
+  if (kind === 'marker' && mk) {
+    el.setPointerCapture(e.pointerId)
+    ctx.drag.current = { kind: 'marker', id: mk.id, from: mk.t, to: mk.t, x, moved: false }
+    return true
+  }
+  if (kind === 'scrub') {
+    scrubAt(ctx, el, e.pointerId, x)
+    return true
+  }
+  return false
+}
+
+/** Backgrounds band + bg/panels headers + panels summary scrub. */
+function pointerDownVideoChrome(
+  ctx: TimelinePointerDownCtx,
+  el: HTMLDivElement,
+  e: React.PointerEvent<HTMLDivElement>,
+  x: number,
+  y: number
+): boolean {
+  if (ctx.inBg(y)) {
+    ctx.bgPointerDown(e, x, y)
+    return true
+  }
+  if (ctx.inBgHdr(y)) {
+    applyGroupHeaderAction(
+      groupHeaderAction(ctx.editable, ctx.inHdrBtn(x), e.altKey),
+      () => ctx.bgGroupMenu({ x: e.clientX - 150, y: e.clientY + 8 }),
+      () => ctx.toggleBgGroup(),
+      () => ctx.toggleAllVideoGroups()
+    )
+    return true
+  }
+  if (ctx.inPanelsHdr(y)) {
+    applyGroupHeaderAction(
+      groupHeaderAction(ctx.editable, ctx.inHdrBtn(x), e.altKey),
+      () => ctx.addPanelFromTimeline(),
+      () => ctx.togglePanels(),
+      () => ctx.toggleAllVideoGroups()
+    )
+    return true
+  }
+  if (panelsSummaryScrubs(ctx.inPanelsSummary(y), x, ctx.LABEL_W)) {
+    scrubAt(ctx, el, e.pointerId, x)
+    return true
+  }
+  return false
+}
+
 function pointerDownSceneStrip(
   ctx: TimelinePointerDownCtx,
   el: HTMLDivElement,
@@ -139,11 +255,10 @@ function pointerDownSceneStrip(
   const t = ctx.timeAt(x)
   const into = ctx.joinNear(x, y, -1)?.scene
   const s = into ? ctx.a.scenes.find((sc) => sc.id === into) : ctx.a.scenes.find((sc) => t >= sc.start && t < sc.start + sc.duration)
-  const add = e.ctrlKey || e.metaKey || e.shiftKey
+  const add = isAdditiveSelect(e.ctrlKey, e.metaKey, e.shiftKey)
   const click = (): void => {
     if (!s || !ctx.onSelectScenes) return
-    const on = ctx.selectedScenes.includes(s.id)
-    ctx.onSelectScenes(add ? (on ? ctx.selectedScenes.filter((id) => id !== s.id) : [...ctx.selectedScenes, s.id]) : on && ctx.selectedScenes.length === 1 ? [] : [s.id])
+    ctx.onSelectScenes(nextSceneSelection(ctx.selectedScenes, s.id, add))
   }
   const edge = ctx.editable ? ctx.sceneEdgeAt(x) : null
   if (edge && !stretchLocked(edge)) {
@@ -154,6 +269,21 @@ function pointerDownSceneStrip(
     return true
   }
   click()
+  return true
+}
+
+/** Panel label mute/solo. Returns true when the press was in the label column. */
+function pointerDownLabelColumn(
+  ctx: TimelinePointerDownCtx,
+  e: React.PointerEvent<HTMLDivElement>,
+  x: number,
+  y: number
+): boolean {
+  if (x >= ctx.LABEL_W) return false
+  const lr = ctx.rowAt(y)
+  const k = panelLabelBtnIndex(lr, lr >= 0 && ctx.headerCtl(lr).btns, ctx.headerBtnAt(x))
+  const edit = panelSoundBtnEdit(k, lr, ctx.project.panels[lr])
+  if (edit) ctx.editPanelSound(lr, edit.patch, edit.label)
   return true
 }
 
@@ -173,7 +303,7 @@ function pointerDownPanelRow(
     el.setPointerCapture(e.pointerId)
     ctx.clearSelection()
     if (ctx.onSelectScenes) {
-      const add = e.ctrlKey || e.metaKey || e.shiftKey
+      const add = isAdditiveSelect(e.ctrlKey, e.metaKey, e.shiftKey)
       const on = ctx.selectedScenes.includes(hiddenIn.id)
       ctx.onSelectScenes(add ? (on ? ctx.selectedScenes.filter((id) => id !== hiddenIn.id) : [...ctx.selectedScenes, hiddenIn.id]) : [hiddenIn.id])
     }
@@ -189,19 +319,25 @@ function pointerDownPanelRow(
   }
   el.setPointerCapture(e.pointerId)
   if (b && ctx.editable && b.ref) {
-    const nearStart = Math.abs(ctx.xOf(b.x0) - x) <= EDGE_PX && !b.early
-    const nearEnd = Math.abs(ctx.xOf(b.x1) - x) <= EDGE_PX && !b.cut
-    if (nearStart || nearEnd) {
+    const edge = clipTrimEdge({
+      x,
+      x0: ctx.xOf(b.x0),
+      x1: ctx.xOf(b.x1),
+      edgePx: EDGE_PX,
+      early: !!b.early,
+      cut: !!b.cut
+    })
+    if (edge) {
       const original = locate(store.getState().project.arrangement, b.ref)?.clip
       if (original) {
         if (!ctx.getSelection().keys.has(b.key)) ctx.setSelection([b.key], b.key)
         ctx.holdLength.current = ctx.duration
         const join = ctx.joinNear(x, y, r)?.select
-        ctx.drag.current = { kind: 'trim', id: ctx.nextDragId(), block: b, edge: nearEnd ? 'end' : 'start', original: { ...original }, snapAt: null, x, join }
+        ctx.drag.current = { kind: 'trim', id: ctx.nextDragId(), block: b, edge, original: { ...original }, snapAt: null, x, join }
         return
       }
     }
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    if (isSlipModifier(e.altKey, e.ctrlKey, e.metaKey, e.shiftKey)) {
       const original = locate(store.getState().project.arrangement, b.ref)?.clip
       if (original) {
         if (!ctx.getSelection().keys.has(b.key)) ctx.setSelection([b.key], b.key)
@@ -219,7 +355,7 @@ function pointerDownPanelRow(
     return
   }
   if (!ctx.editable) return
-  const add = e.ctrlKey || e.metaKey || e.shiftKey
+  const add = isAdditiveSelect(e.ctrlKey, e.metaKey, e.shiftKey)
   ctx.drag.current = { kind: 'marquee', t0: t, r0: r, t1: t, r1: r, base: add ? new Set(ctx.getSelection().keys) : new Set(), x, y, moved: false }
 }
 
@@ -231,62 +367,14 @@ export function handleTimelinePointerDown(
   x: number,
   y: number
 ): void {
-  if (ctx.inAddRow(y)) {
-    if (ctx.editable && x <= ctx.LABEL_W) ctx.addTrackMenu({ x: e.clientX, y: e.clientY - 8 })
-    return
-  }
-  const bg = ctx.bottomGroupAt(y)
-  if (bg) {
-    if (ctx.inBottomHeader(y)) {
-      if (ctx.editable && ctx.inHdrBtn(x)) ctx.addToGroup(bg)
-      else if (e.altKey) ctx.toggleAllVideoGroups()
-      else ctx.toggleGroup(bg)
-    } else if (x > ctx.LABEL_W) scrubAt(ctx, el, e.pointerId, x)
-    return
-  }
+  if (pointerDownAddOrBottom(ctx, el, e, x, y)) return
   if (ctx.inTexts(y)) return ctx.textPointerDown(e, x, y)
   ctx.textFocus.current = false
   if (ctx.inOverlays(y)) return ctx.ovPointerDown(e, x, y)
   if (pointerDownMusic(ctx, el, e, x, y)) return
-  if (y < ctx.rulerH && x > ctx.LABEL_W) {
-    const mk = ctx.markerAt(x)
-    if (mk) {
-      el.setPointerCapture(e.pointerId)
-      ctx.drag.current = { kind: 'marker', id: mk.id, from: mk.t, to: mk.t, x, moved: false }
-      return
-    }
-  }
-  if (y < ctx.rulerH || (ctx.inMusic(y) && x > ctx.LABEL_W)) {
-    scrubAt(ctx, el, e.pointerId, x)
-    return
-  }
-  if (ctx.inBg(y)) return ctx.bgPointerDown(e, x, y)
-  if (ctx.inBgHdr(y)) {
-    if (ctx.editable && ctx.inHdrBtn(x)) ctx.bgGroupMenu({ x: e.clientX - 150, y: e.clientY + 8 })
-    else if (e.altKey) ctx.toggleAllVideoGroups()
-    else ctx.toggleBgGroup()
-    return
-  }
-  if (ctx.inPanelsHdr(y)) {
-    if (ctx.editable && ctx.inHdrBtn(x)) ctx.addPanelFromTimeline()
-    else if (e.altKey) ctx.toggleAllVideoGroups()
-    else ctx.togglePanels()
-    return
-  }
-  if (ctx.inPanelsSummary(y) && x > ctx.LABEL_W) {
-    scrubAt(ctx, el, e.pointerId, x)
-    return
-  }
+  if (pointerDownRulerBand(ctx, el, e, x, y)) return
+  if (pointerDownVideoChrome(ctx, el, e, x, y)) return
   if (pointerDownSceneStrip(ctx, el, e, x, y)) return
-  if (x < ctx.LABEL_W) {
-    const lr = ctx.rowAt(y)
-    const k = lr >= 0 && ctx.headerCtl(lr).btns ? ctx.headerBtnAt(x) : -1
-    if (k >= 0) {
-      const cfg = ctx.project.panels[lr]
-      if (k === 0) ctx.editPanelSound(lr, { mute: !cfg?.mute || undefined }, `${cfg?.mute ? 'Unmute' : 'Mute'} panel ${lr + 1}`)
-      else ctx.editPanelSound(lr, { solo: !cfg?.solo || undefined }, `${cfg?.solo ? 'Unsolo' : 'Solo'} panel ${lr + 1}`)
-    }
-    return
-  }
+  if (pointerDownLabelColumn(ctx, e, x, y)) return
   pointerDownPanelRow(ctx, el, e, x, y)
 }

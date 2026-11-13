@@ -71,6 +71,7 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
     if (!s.delete(key)) s.add(key)
     patchTimelineView({ sbOpen: [...s] })
   }
+  const durations = useMemo(() => new Map((project?.media ?? []).map((m) => [m.id, m.naturalDuration ?? undefined])), [project?.media])
   const box = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
   const [scroll, setScroll] = useState({ left: 0, w: 800 })
@@ -186,7 +187,7 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
       >
         <div className="sb-pic">
           <SceneShot project={project} scene={s}>
-            {path ? <Thumb file={path} kind={kinds.get(src!) ?? 'image'} preview /> : <span>{s.card ? '▭' : ''}</span>}
+            {path ? <Thumb file={path} kind={kinds.get(src!) ?? 'image'} preview duration={durations.get(src!)} /> : <span>{s.card ? '▭' : ''}</span>}
           </SceneShot>
         </div>
         <div className="sb-cap">
@@ -361,7 +362,7 @@ export function Storyboard({ scenes, labels, paths, kinds, names, selected, time
                 onClick={() => onPickClip?.(sel, c.panel, c.id, sel.start + c.start)}
                 onKeyDown={(e) => e.key === 'Enter' && onPickClip?.(sel, c.panel, c.id, sel.start + c.start)}
               >
-                <div className="sb-pic">{p ? <Thumb file={p} kind={kinds.get(c.src) ?? 'image'} preview /> : null}</div>
+                <div className="sb-pic">{p ? <Thumb file={p} kind={kinds.get(c.src) ?? 'image'} preview duration={durations.get(c.src)} /> : null}</div>
                 <div className="sb-cap">
                   <b>P{c.panelNo}</b> <span className="muted">{fmt(c.duration)}</span>
                 </div>

@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applySlotNotice, chipTitle, pluginChips, resetSlotRuntime, type SlotRuntime } from '../src/renderer/src/store/plugins'
+import { applySlotNotice, chipProblem, chipTitle, pluginChips, resetSlotRuntime, type SlotRuntime } from '../src/renderer/src/store/plugins'
+import { makeBlob, newSlot, withState } from '../src/shared/plugins/pluginState'
+import type { PluginDescription } from '../src/shared/plugins/scan'
 
 const name = (chain: string): string => (chain === '@master' ? 'Master' : chain === 't1' ? 'Vocals' : chain)
 
@@ -52,4 +54,28 @@ test('plugin chips: a crash is told apart from a user bypass; slots beyond the h
   assert.equal(chipTitle({ label: '+3', bypass: false, more: 3 }, undefined, chips.slice(1)), '3 more inserts, 1 not running')
   assert.equal(chipTitle({ label: '+4', bypass: false, more: 4 }, undefined, chips), '4 more inserts, 1 bypassed after a crash, 1 not running')
   assert.equal(chipTitle({ label: '+2', bypass: false, more: 2 }, undefined, chips.slice(1, 3)), '2 more inserts')
+})
+
+test('plugin chips (UIREVIEW-DAW-E4a M3): with the installed list, missing / other version / ok / unreadable status', () => {
+  const STUB: PluginDescription = { uid: 'ABCDEF0123456789ABCDEF0123456789', name: 'Mirage Stub Gain', vendor: 'V', version: '1.0.0', format: 'VST3', category: 'effect', layouts: [] }
+  const REVERB: PluginDescription = { ...STUB, uid: '00112233445566778899AABBCCDDEEFF', name: 'Studio Plate Reverb' }
+  const raw = [
+    newSlot('ok', STUB),
+    withState(newSlot('old', STUB), makeBlob(new TextEncoder().encode('x'), '0.9.0')),
+    newSlot('gone', REVERB),
+    { v: 1, id: 'bad', plugin: 'nope' },
+  ]
+  const none = new Map<string, SlotRuntime>()
+  // installed list not known yet: no status at all (no "missing" flash)
+  assert.ok(pluginChips(raw, none).every((c) => !('status' in c)))
+  const chips = pluginChips(raw, none, 8, [STUB])
+  assert.deepEqual(chips.map((c) => [c.type, c.status, c.bypass]), [
+    ['Mirage Stub Gain', 'ok', false], ['Mirage Stub Gain', 'version-differs', false], ['Studio Plate Reverb', 'missing', true], ['Plugin', 'corrupt', true],
+  ])
+  assert.deepEqual(chips.map((c) => chipProblem(c)), [false, false, true, true])
+  assert.equal(chipTitle({ label: 'Studio ...', bypass: true }, chips[2]), 'Missing plugin: Studio Plate Reverb. Audio passes through.')
+  assert.equal(chipTitle({ label: 'Mirage...', bypass: false }, chips[1]), 'Mirage Stub Gain: saved settings from another version, not applied')
+  assert.equal(chipTitle({ label: 'Mirage...', bypass: false }, chips[0]), 'Mirage...')
+  assert.equal(chipTitle({ label: 'Plugin', bypass: true }, chips[3]), 'Damaged plugin slot (Plugin). Audio passes through.')
+  assert.equal(chipTitle({ label: '+2', bypass: false, more: 2 }, undefined, chips.slice(2)), '2 more inserts, 1 missing, 1 could not be read')
 })

@@ -718,7 +718,7 @@ const ConvertCard = memo(function ConvertCard({
             ♪
           </span>
         ) : (
-          <Thumb file={item.path} kind={item.kind} missing={item.missing} preview />
+          <Thumb file={item.path} kind={item.kind} missing={item.missing} preview duration={item.naturalDuration ?? undefined} />
         )}
       </div>
       <div className="card-body">

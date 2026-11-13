@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { allRefs, laneFit, locate, refKey, type ClipRef, type MoveTarget } from '../../../shared/montage/edit'
 import { recipeHash } from '../../../shared/montage/generate'
 import { speedBadge } from '../../../shared/montage/speed'
+import { alternateCount } from '../../../shared/montage/alternates'
 import { withAlpha } from '../../../shared/appearance'
 import type { Arrangement, ClipInstance, MusicClip, Scene, StretchFill } from '../../../shared/montage/model'
 import { sourcePanel } from '../../../shared/montage/resolve'
@@ -34,7 +35,7 @@ import { clipFillAlpha, kindTrackVar, readableInk, RULER_H, SECTION_H, sectionBa
 import { CUT, FILTER_LABELS, type AudioTrack, type FilterName, type MediaItem, type Project, type RenderSettings, type TransitionKind } from '../../../shared/types'
 import { useActivePreview, usePreviewState } from '../preview/active'
 import { TransportBar } from './TransportBar'
-import { applyToRefs, duplicateSelected, effectFields, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
+import { applyToRefs, cycleSelectedAlternates, cycleSelectedMusicAlternate, pickFinalSelected, duplicateSelected, effectFields, moveSelection, nudgeSelectedEdge, removeSelected, rippleDeleteSelected, selectFromPlayhead, setSelectedLength, slipDrag, splitAt, trimDrag } from '../store/clipEdits'
 import { parseClipLength } from '../../../shared/montage/ripple'
 import { getMusicSelection, placedMusic, removeSelectedMusic, selectMusic, splitMusicAt, trySplitSelectedMusicAt, trimMusicDrag, useMusicSelection } from '../store/music'
 import * as store from '../store/project'
@@ -93,6 +94,7 @@ import { mediaUrl } from '../util'
 import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
 import { Toolbar, Popover, applyToolbarPrefs, moveToolbarItem, parseToolbarPrefs, type ToolbarItem, type ToolbarPrefs } from '../ui'
+import { editKeyDecision, jumpMatchStatus, overviewStorageFlag, timelineHasSelection, timelineMusicOnlyHint } from './timelineViewComplexityHelpers'
 import { commandCompactLabel } from '../../../shared/commands'
 import type { TimelineBlock as Block, TimelineModel as Model, JoinMark, TextPress, TimelineDrag as Drag } from './timelineViewTypes'
 import { computeTimelineBandLayout } from './timelineViewBandLayout'
@@ -107,6 +109,8 @@ import { applyTimelinePointerDrag } from './timelineViewPointerMove'
 const SELECTION_TOOLS = new Set(['duplicate', 'remove', 'ripple', 'select-matching'])
 const TOOLBAR_PREFS_KEY = 'mm.toolbar.timeline.default'
 import { ADD_ROW_H, GROUP_HEADER_H, GROUP_SUMMARY_H, bottomLayout, mergeSpans, clipJumpTime, fillRowHeight, panelSpace, stepRowHeight, ROW_DENSITIES, ROW_H_MAX, ROW_H_MIN, type RowDensity } from '../../../shared/timelineLayout'
+import { hoverController } from '../hover/hoverPreview'
+import { canScrub, clipHoverFrame, scrubBackgroundX } from '../../../shared/hoverScrub'
 import { canvasSize,MAX_TILES_PER_FRAME, planRow, STRIP_FRAMES, stripFrame, ThumbQueue, VISUAL_SIZES, type VisualSize } from '../../../shared/timelineVisual'
 
 interface SceneInfo {
@@ -598,6 +602,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const playhead = useRef(0)
   const phHost = useRef<HTMLDivElement>(null)
   const hoverHost = useRef<HTMLDivElement>(null)
+  const scrubBox = useRef<HTMLDivElement>(null)
   const frame = useRef(0)
 
   const showScenes = a.scenes.length > 1
@@ -1167,12 +1172,38 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
 
   /** Moves the DOM playhead overlay (no React state per frame); hidden while it is outside the clip area. */
-  const placeHover = (x: number | null): void => {
+  const placeHover = (x: number | null, y?: number): void => {
     const host = hoverHost.current
     if (!host) return
     const show = x !== null && x >= LABEL_W
     host.style.display = show ? '' : 'none'
     if (show) host.style.transform = `translateX(${Math.round(x)}px)`
+    placeClipScrub(show ? x : null, y)
+  }
+  /** Hover-scrub over a video clip: the cached filmstrip frame under the pointer in a small box by the hover line (no decoder; follows Preferences > Hover previews). */
+  const placeClipScrub = (x: number | null, y: number | undefined): void => {
+    const box = scrubBox.current
+    if (!box) return
+    let hit: { frame: number; source: number; img: HTMLImageElement } | null = null
+    if (x !== null && y !== undefined && hoverController().autoplay) {
+      const r = rowAt(y)
+      const t = timeAt(x)
+      const b = r >= 0 ? blockAt(model.rows[r], t) : null
+      const item = b?.item
+      if (b && item && !item.missing && item.kind === 'video' && item.naturalDuration && canScrub('video', item.naturalDuration)) {
+        const f = clipHoverFrame(t, b.x0, b.x1, b.clip.in ?? 0, item.naturalDuration)
+        const img = f ? stripFor(item.path, item.naturalDuration, requestDraw) : null
+        if (f && img) hit = { ...f, img }
+      }
+    }
+    box.style.display = hit ? '' : 'none'
+    if (!hit || x === null) return
+    box.style.backgroundImage = `url("${hit.img.src}")`
+    box.style.backgroundSize = `${STRIP_FRAMES * 100}% 100%`
+    box.style.backgroundPosition = `${scrubBackgroundX(hit.frame)}% 0`
+    const w = geo().w
+    box.style.left = x + 8 + 96 > w ? '-104px' : '8px'
+    box.style.top = `${Math.max(0, Math.round((y ?? 0) + 14))}px`
   }
   const placePlayhead = (px: number, w: number): void => {
     if (linkAxis) {
@@ -2659,7 +2690,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>): void => {
     const { x, y } = local(e)
     const d = drag.current
-    placeHover(d ? null : x)
+    placeHover(d ? null : x, y)
     if (!d) return hover(x, y)
     const el = scroller.current!
     applyTimelinePointerDrag(
@@ -2954,36 +2985,80 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   // ---- Keys (while the timeline has focus) ----
   /** The editing keys (split, remove, duplicate, select all), shared by the keyboard and the Edit/Trim/Clip menus. False = nothing done. */
   const editKey = (k: string, ctrl: boolean, shift = false): boolean => {
-    if (!editable) return false
-    if (textFocus.current && textSel && !getSelection().keys.size && (k === 's' || k === 'delete' || k === 'backspace') && !ctrl) {
-      const t = (store.getState().project.arrangement.texts ?? []).find((x) => x.id === textSel)
-      if (!t) return false
-      const f = getTextItem()
-      if (k === 's') splitTextAt(t.id, playhead.current)
-      else if (t.locked) return false
-      else if (f?.text === t.id && f.occ !== undefined) setText(t.id, { schedule: overrideOccurrence(t, f.occ, { skip: true }).schedule }, 'Skip appearance')
-      else removeText(t.id)
-    } else if (ctrl && (k === 'b' || (k === 'k' && shift))) {
-      // Ctrl+B (Ctrl+K before OP-1): blade at the playhead on the selected clips; Ctrl+Shift+K: across all panels.
-      if (shift) splitAt(playhead.current, 'all')
-      else if (getMusicSelection() && !getSelection().keys.size) splitMusicAt(playhead.current)
-      else splitAt(playhead.current)
-    } else if (k === 'c' && !ctrl) setBlade((v) => !v)
-    else if (k === 'm' && !ctrl) {
-      const bad = addMarkerAt(playhead.current)
-      if (bad) setPanelNote(bad)
-    } else if (k === 'k' && !ctrl && (getSelection().keys.size === 1 || getMusicSelection())) {
-      const bad = addKeyForLastEdited(playhead.current)
-      if (bad) setPanelNote(bad)
-    } else if ((k === 'delete' || k === 'backspace') && !ctrl && getMusicSelection() && !getSelection().keys.size) removeSelectedMusic()
-    else if (k === 's' && !ctrl) {
-      // timeline.split: music branch first when only music is selected (registry + S key share this path).
-      if (!trySplitSelectedMusicAt(playhead.current, getSelection().keys.size > 0)) splitAt(playhead.current)
+    const textId = textSel
+    const f = textId ? getTextItem() : null
+    const texts = store.getState().project.arrangement.texts ?? []
+    const textRow = textId ? texts.find((x) => x.id === textId) : undefined
+    const decision = editKeyDecision({
+      editable,
+      k,
+      ctrl,
+      shift,
+      textFocused: !!textFocus.current,
+      hasTextSel: !!textId,
+      hasClipKeys: getSelection().keys.size > 0,
+      clipKeyCount: getSelection().keys.size,
+      hasMusicSelection: !!getMusicSelection(),
+      textExists: !!textRow,
+      textLocked: !!textRow?.locked,
+      focusMatchesTextOcc: !!(f && textId && f.text === textId && f.occ !== undefined)
+    })
+    switch (decision.type) {
+      case 'none':
+      case 'textMissing':
+      case 'textLocked':
+        return false
+      case 'textSplit':
+        splitTextAt(textId!, playhead.current)
+        break
+      case 'textSkip': {
+        if (!textRow || f?.occ === undefined) return false
+        setText(textRow.id, { schedule: overrideOccurrence(textRow, f.occ, { skip: true }).schedule }, 'Skip appearance')
+        break
+      }
+      case 'textRemove':
+        removeText(textId!)
+        break
+      case 'bladeAll':
+        splitAt(playhead.current, 'all')
+        break
+      case 'bladeMusic':
+        splitMusicAt(playhead.current)
+        break
+      case 'bladeSelected':
+        splitAt(playhead.current)
+        break
+      case 'toggleBlade':
+        setBlade((v) => !v)
+        break
+      case 'addMarker': {
+        const bad = addMarkerAt(playhead.current)
+        if (bad) setPanelNote(bad)
+        break
+      }
+      case 'addKey': {
+        const bad = addKeyForLastEdited(playhead.current)
+        if (bad) setPanelNote(bad)
+        break
+      }
+      case 'removeMusic':
+        removeSelectedMusic()
+        break
+      case 'split':
+        if (!trySplitSelectedMusicAt(playhead.current, getSelection().keys.size > 0)) splitAt(playhead.current)
+        break
+      case 'removeSelected':
+        removeSelected()
+        break
+      case 'duplicate':
+        duplicateSelected()
+        break
+      case 'selectAll':
+        setSelection(allRefs(a).map(refKey), getSelection().anchor)
+        break
+      default:
+        return false
     }
-    else if ((k === 'delete' || k === 'backspace') && !ctrl) removeSelected()
-    else if (k === 'd' && ctrl) duplicateSelected()
-    else if (k === 'a' && ctrl) setSelection(allRefs(a).map(refKey), getSelection().anchor)
-    else return false
     return true
   }
   /** Paste Attributes (ED-PA): copy the selected clip's settings / open the paste dialog for the selected clips. */
@@ -3003,6 +3078,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.split': () => void editKey('s', false),
     'timeline.bladeSelected': () => void editKey('b', true),
     'timeline.bladeAll': () => void editKey('k', true, true),
+    // Alt+] / Alt+[ act on the selected music piece when no clip is selected (same rule as S / split)
+    'timeline.altNext': () => { if (editable && !(getSelection().keys.size === 0 && cycleSelectedMusicAlternate(1))) cycleSelectedAlternates(1) },
+    'timeline.altPrev': () => { if (editable && !(getSelection().keys.size === 0 && cycleSelectedMusicAlternate(-1))) cycleSelectedAlternates(-1) },
+    'timeline.musicAltNext': () => { if (editable) cycleSelectedMusicAlternate(1) },
+    'timeline.musicAltPrev': () => { if (editable) cycleSelectedMusicAlternate(-1) },
+    'timeline.altPickFinal': () => { if (editable) pickFinalSelected() },
     'timeline.bladeTool': () => void editKey('c', false),
     'timeline.selectRight': () => void selectFromPlayhead(playhead.current, 1, false),
     'timeline.selectLeft': () => void selectFromPlayhead(playhead.current, -1, false),
@@ -3115,76 +3196,76 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     if (x0 < el.scrollLeft || x0 > el.scrollLeft + el.clientWidth - LABEL_W - 24) el.scrollLeft = Math.max(0, x0 - 12)
   }
   // One edit group on the timeline, all through the registry (audit F5). Labels/keys from the registry; run via commandId → runCommand.
-  const editItems: ToolbarItem[] = [
-    {
-      id: 'split',
-      commandId: 'timeline.split',
-      label: commandCompactLabel('timeline.split') ?? 'Split',
-      shortcut: 'S',
-      group: 'cut',
-      hint: musicSel && !count ? 'split the selected music at the playhead' : 'split the selected clips (or every clip) at the playhead'
-    },
-    {
-      id: 'blade-all',
-      commandId: 'timeline.bladeAll',
-      label: commandCompactLabel('timeline.bladeAll') ?? 'Blade all',
-      shortcut: 'Ctrl+Shift+K',
-      group: 'cut',
-      hint: 'split every clip under the playhead, in all panels'
-    },
-    {
-      id: 'blade',
-      commandId: 'timeline.bladeTool',
-      label: commandCompactLabel('timeline.bladeTool') ?? 'Blade',
-      shortcut: 'C',
-      group: 'cut',
-      pressed: blade,
-      hint: 'click a clip to split it there (Esc leaves)'
-    },
-    {
-      id: 'duplicate',
-      commandId: 'timeline.duplicate',
-      label: commandCompactLabel('timeline.duplicate') ?? 'Duplicate',
-      shortcut: 'Ctrl+D',
-      group: 'clip',
-      hint: 'duplicate the selected clips',
-      disabled: !count
-    },
-    {
-      id: 'remove',
-      commandId: 'timeline.delete',
-      label: commandCompactLabel('timeline.delete') ?? 'Remove',
-      shortcut: 'Delete',
-      group: 'clip',
-      hint: musicSel && !count ? 'remove the selected music clip' : 'remove the selected clips from the timeline; the library keeps them',
-      disabled: !count && !musicSel
-    },
-    {
-      id: 'ripple',
-      commandId: 'timeline.rippleDelete',
-      label: commandCompactLabel('timeline.rippleDelete') ?? 'Ripple',
-      shortcut: 'Shift+Delete',
-      group: 'clip',
-      hint: 'remove the selected clips and close the gap; the library keeps them',
-      disabled: !count
-    },
-    {
-      id: 'select-matching',
-      label: 'Select matching',
-      group: 'select',
-      disabled: !count,
-      hint: 'select every clip like the selected one, anywhere in the montage',
-      menu: [
-        { id: 'source', label: 'Same file', run: () => selectMatching('source') },
-        { id: 'kind', label: 'Same type (photo, GIF, video)', run: () => selectMatching('kind') },
-        { id: 'filter', label: 'Same filter', run: () => selectMatching('filter') }
-      ]
-    }
-  ]
-  const editShown = applyToolbarPrefs(editItems, toolPrefs)
-  const hasSelection = count > 0 || musicSel
-  return (
-    <footer className="timeline tl-editor">
+  function timelineShellToolbar(): React.JSX.Element {
+    const editItems: ToolbarItem[] = [
+      {
+        id: 'split',
+        commandId: 'timeline.split',
+        label: commandCompactLabel('timeline.split') ?? 'Split',
+        shortcut: 'S',
+        group: 'cut',
+        hint: timelineMusicOnlyHint('split', !!musicSel, count) ?? 'split the selected clips (or every clip) at the playhead'
+      },
+      {
+        id: 'blade-all',
+        commandId: 'timeline.bladeAll',
+        label: commandCompactLabel('timeline.bladeAll') ?? 'Blade all',
+        shortcut: 'Ctrl+Shift+K',
+        group: 'cut',
+        hint: 'split every clip under the playhead, in all panels'
+      },
+      {
+        id: 'blade',
+        commandId: 'timeline.bladeTool',
+        label: commandCompactLabel('timeline.bladeTool') ?? 'Blade',
+        shortcut: 'C',
+        group: 'cut',
+        pressed: blade,
+        hint: 'click a clip to split it there (Esc leaves)'
+      },
+      {
+        id: 'duplicate',
+        commandId: 'timeline.duplicate',
+        label: commandCompactLabel('timeline.duplicate') ?? 'Duplicate',
+        shortcut: 'Ctrl+D',
+        group: 'clip',
+        hint: 'duplicate the selected clips',
+        disabled: !count
+      },
+      {
+        id: 'remove',
+        commandId: 'timeline.delete',
+        label: commandCompactLabel('timeline.delete') ?? 'Remove',
+        shortcut: 'Delete',
+        group: 'clip',
+        hint: timelineMusicOnlyHint('remove', !!musicSel, count) ?? 'remove the selected clips from the timeline; the library keeps them',
+        disabled: !count && !musicSel
+      },
+      {
+        id: 'ripple',
+        commandId: 'timeline.rippleDelete',
+        label: commandCompactLabel('timeline.rippleDelete') ?? 'Ripple',
+        shortcut: 'Shift+Delete',
+        group: 'clip',
+        hint: 'remove the selected clips and close the gap; the library keeps them',
+        disabled: !count
+      },
+      {
+        id: 'select-matching',
+        label: 'Select matching',
+        group: 'select',
+        disabled: !count,
+        hint: 'select every clip like the selected one, anywhere in the montage',
+        menu: [
+          { id: 'source', label: 'Same file', run: () => selectMatching('source') },
+          { id: 'kind', label: 'Same type (photo, GIF, video)', run: () => selectMatching('kind') },
+          { id: 'filter', label: 'Same filter', run: () => selectMatching('filter') }
+        ]
+      }
+    ]
+    const editShown = applyToolbarPrefs(editItems, toolPrefs)
+    const hasSelection = timelineHasSelection(count, !!musicSel)
+    return (
       <div className="tl-toolbar" role="toolbar" aria-label="Timeline">
         {!hideTransport && <TransportBar engine={engine} playing={!!preview?.playing} rate={preview?.rate ?? 1} dir={preview?.dir} skipped={preview?.skipped} disabled={!engine || (preview?.duration ?? 0) <= 0} />}
         {editable && (
@@ -3351,7 +3432,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
                       />
                       {jumpFound && (
                         <span className="muted small" role="status">
-                          {jumpFound.matches.length ? `${jumpFound.matches.length >= 500 ? '500+' : jumpFound.matches.length} match${jumpFound.matches.length === 1 ? '' : 'es'}` : 'No match'}
+                          {jumpMatchStatus(jumpFound.matches.length)}
                         </span>
                       )}
                     </div>
@@ -3431,7 +3512,12 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           </button>
         </span>
       </div>
-      {storyboard && (
+    )
+  }
+
+  function timelineShellStoryboard(): React.JSX.Element | null {
+    if (!storyboard) return null
+    return (
         <Storyboard
           project={project}
           scenes={a.scenes}
@@ -3474,41 +3560,52 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             revealTime(at)
           }}
         />
-      )}
-      <div className="tl-overview-row">
-        <button
-          type="button"
-          className="tl-overview-toggle"
-          aria-pressed={overviewOn}
-          title={overviewOn ? 'Hide the whole-edit overview' : 'Show the whole-edit overview'}
-          onClick={() => {
-            const next = !overviewOn
-            setOverviewOn(next)
-            try {
-              localStorage.setItem('mm.timelineOverview', next ? '1' : '0')
-            } catch {
-              /* memory only */
-            }
-          }}
-        >
-          Overview
-        </button>
-        {overviewOn && (
-          <OverviewStrip
-            blocks={model.rows.flatMap((r, i) => r.map((b) => ({ start: b.x0, end: b.x1, row: i })))}
-            rows={model.rows.length}
-            total={duration}
-            scrollSec={scrollX / pps}
-            viewSec={Math.max(0, view.w - LABEL_W) / pps}
-            playheadSec={playhead.current}
-            onZoom={(dir) => zoomTo(pps * (dir === 'in' ? 1.25 : 0.8), (view.w + LABEL_W) / 2)}
-            onScrollTo={(sec) => {
-              if (scroller.current) scroller.current.scrollLeft = Math.max(0, sec * pps)
+    )
+  }
+
+  function timelineShellOverview(): React.JSX.Element {
+    return (
+      <>
+        <div className="tl-overview-row">
+          <button
+            type="button"
+            className="tl-overview-toggle"
+            aria-pressed={overviewOn}
+            title={overviewOn ? 'Hide the whole-edit overview' : 'Show the whole-edit overview'}
+            onClick={() => {
+              const next = !overviewOn
+              setOverviewOn(next)
+              try {
+                localStorage.setItem('mm.timelineOverview', overviewStorageFlag(next))
+              } catch {
+                /* memory only */
+              }
             }}
-          />
-        )}
-      </div>
-      {linkAxis && <div className="combined-ruler-slot" data-testid="combined-ruler-slot" />}
+          >
+            Overview
+          </button>
+          {overviewOn && (
+            <OverviewStrip
+              blocks={model.rows.flatMap((r, i) => r.map((b) => ({ start: b.x0, end: b.x1, row: i })))}
+              rows={model.rows.length}
+              total={duration}
+              scrollSec={scrollX / pps}
+              viewSec={Math.max(0, view.w - LABEL_W) / pps}
+              playheadSec={playhead.current}
+              onZoom={(dir) => zoomTo(pps * (dir === 'in' ? 1.25 : 0.8), (view.w + LABEL_W) / 2)}
+              onScrollTo={(sec) => {
+                if (scroller.current) scroller.current.scrollLeft = Math.max(0, sec * pps)
+              }}
+            />
+          )}
+        </div>
+        {linkAxis && <div className="combined-ruler-slot" data-testid="combined-ruler-slot" />}
+      </>
+    )
+  }
+
+  function timelineShellBody(): React.JSX.Element {
+    return (
       <div className="tl-body">
         {editable && project.media.length === 0 && (
           <div className="tl-empty-overlay">
@@ -3516,7 +3613,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           </div>
         )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
-        <div ref={hoverHost} className="tl-ph-host" style={{ display: 'none' }} aria-hidden><HoverLine left={0} testId="timeline-hover" /></div>
+        <div ref={hoverHost} className="tl-ph-host" style={{ display: 'none' }} aria-hidden><HoverLine left={0} testId="timeline-hover" /><div ref={scrubBox} className="tl-clip-scrub" data-testid="timeline-clip-scrub" style={{ display: 'none' }} /></div>
         {(() => {
           // Shared timeline elements (board TimelineElementsV1) over the canvas: marker pins, the music loop band + In/Out flags, trim grips on the selected clip. Never intercepts the pointer.
           const px = (t: number): number => t * pps - scrollX
@@ -3608,51 +3705,68 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           onKeyDown={(e) => gripKey(e, 'y')}
         />
       </div>
-      {editable && <KeyframeLane pps={pps} scrollX={scrollX} labelW={LABEL_W} />}
-      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
-      {panelMenu.view}
-      {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
-      {pasteOpen && <PasteAttributesDialog onNote={setPanelNote} />}
-      {markersOpen && <MarkersPanel markers={a.markers ?? []} editable={editable} onClose={() => setMarkersOpen(false)} onNote={setPanelNote} />}
-      {removeAsk !== null && (
-        <ConfirmDialog
-          title={`Remove panel ${removeAsk + 1}?`}
-          body={describeRemove(planRemove(project, removeAsk), removeAsk).join(' ')}
-          ok="Remove panel"
-          danger
-          onOk={() => setPanelNote(removePanelNow(removeAsk).message)}
-          onClose={() => setRemoveAsk(null)}
+    )
+  }
+
+  function timelineShellDialogs(): React.JSX.Element {
+    return (
+      <>
+        {editable && <KeyframeLane pps={pps} scrollX={scrollX} labelW={LABEL_W} />}
+        {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+        {panelMenu.view}
+        {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
+        {pasteOpen && <PasteAttributesDialog onNote={setPanelNote} />}
+        {markersOpen && <MarkersPanel markers={a.markers ?? []} editable={editable} onClose={() => setMarkersOpen(false)} onNote={setPanelNote} />}
+        {removeAsk !== null && (
+          <ConfirmDialog
+            title={`Remove panel ${removeAsk + 1}?`}
+            body={describeRemove(planRemove(project, removeAsk), removeAsk).join(' ')}
+            ok="Remove panel"
+            danger
+            onOk={() => setPanelNote(removePanelNow(removeAsk).message)}
+            onClose={() => setRemoveAsk(null)}
+          />
+        )}
+        {bgAsk?.kind === 'delete' && (
+          <ConfirmDialog
+            title="Delete this background layer?"
+            body={`“${layerName(bgStackOf(bgAsk.scope)[bgAsk.k], bgAsk.k)}” is removed from the background. Undo brings it back.`}
+            ok="Delete layer"
+            danger
+            onOk={() => layerCall('Delete background layer', { op: 'background.removeLayer', args: { scope: bgAsk.scope, index: bgAsk.k } })}
+            onClose={() => setBgAsk(null)}
+          />
+        )}
+        {bgAsk?.kind === 'reset' && (
+          <ConfirmDialog
+            title="Reset the backgrounds?"
+            body={bgAsk.scope === 'project' ? 'Every background layer of the montage is removed and the base colour shows again. Undo brings them back.' : 'This scene follows the montage background again. Undo brings its own layers back.'}
+            ok="Reset"
+            danger
+            onOk={() => bgReset(bgAsk.scope)}
+            onClose={() => setBgAsk(null)}
+          />
+        )}
+        {/* The colour picker of "Use a colour here…" in the Backgrounds band. */}
+        <input
+          ref={colourInput}
+          type="color"
+          aria-label="Background colour here"
+          tabIndex={-1}
+          style={{ position: 'fixed', left: 0, bottom: 0, width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+          onChange={(e) => colourApply.current?.(e.target.value)}
         />
-      )}
-      {bgAsk?.kind === 'delete' && (
-        <ConfirmDialog
-          title="Delete this background layer?"
-          body={`“${layerName(bgStackOf(bgAsk.scope)[bgAsk.k], bgAsk.k)}” is removed from the background. Undo brings it back.`}
-          ok="Delete layer"
-          danger
-          onOk={() => layerCall('Delete background layer', { op: 'background.removeLayer', args: { scope: bgAsk.scope, index: bgAsk.k } })}
-          onClose={() => setBgAsk(null)}
-        />
-      )}
-      {bgAsk?.kind === 'reset' && (
-        <ConfirmDialog
-          title="Reset the backgrounds?"
-          body={bgAsk.scope === 'project' ? 'Every background layer of the montage is removed and the base colour shows again. Undo brings them back.' : 'This scene follows the montage background again. Undo brings its own layers back.'}
-          ok="Reset"
-          danger
-          onOk={() => bgReset(bgAsk.scope)}
-          onClose={() => setBgAsk(null)}
-        />
-      )}
-      {/* The colour picker of "Use a colour here…" in the Backgrounds band. */}
-      <input
-        ref={colourInput}
-        type="color"
-        aria-label="Background colour here"
-        tabIndex={-1}
-        style={{ position: 'fixed', left: 0, bottom: 0, width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
-        onChange={(e) => colourApply.current?.(e.target.value)}
-      />
+      </>
+    )
+  }
+
+  return (
+    <footer className="timeline tl-editor">
+      {timelineShellToolbar()}
+      {timelineShellStoryboard()}
+      {timelineShellOverview()}
+      {timelineShellBody()}
+      {timelineShellDialogs()}
     </footer>
   )
 }
@@ -3699,11 +3813,13 @@ function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number]
       c.fillStyle = b.item ? readableInk(kinds[b.item.kind]) : '#fff' // design-check-allow: label ink on clip colour
       const badge = speedBadge(b.clip)
       const marks = `${badge ? `[${badge}] ` : ''}${b.clip.flip ? '⇋ ' : ''}${b.clip.crop ? '⛶ ' : ''}`
+      // the [n▤] alternates chip is drawn later by drawTimelineRowAltBadges (above thumbnails); leave room for it
+      const chipW = alternateCount(b.clip) > 0 ? altChipWidth(c, alternateCount(b.clip)) + 3 : 0
       c.save()
       c.beginPath()
-      c.rect(x + 3, y, w - 6, rowH)
+      c.rect(x + 3, y, w - 6 - ALT_EDGE_RESERVE * (alternateCount(b.clip) > 0 ? 1 : 0), rowH)
       c.clip()
-      c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4, y + rowH / 2)
+      c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4 + chipW, y + rowH / 2)
       c.restore()
     }
   }
@@ -3743,6 +3859,56 @@ function drawTimelineRowThumbs(
       c.strokeStyle = '#fff' // design-check-allow: selection outline on clip colour
       c.lineWidth = 2
       c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
+    }
+  }
+}
+
+/** Width kept free at a clip's right end for the stacked edges (also clear of the selected clip's trim grip). */
+const ALT_EDGE_RESERVE = 16
+
+function altChipWidth(c: CanvasRenderingContext2D, n: number): number {
+  return Math.ceil(c.measureText(`${n}▤`).width) + 6
+}
+
+/**
+ * Alternates signal, drawn after clip bars AND thumbnails so frames never cover it:
+ * up to 2 stacked edges near the clip's right end (3 px, full alpha, 1 px contrast outline, any row height >= 8)
+ * and an `[n▤]` chip with its own backing at the clip's left (rows >= 14 px), independent of the title label.
+ */
+function drawTimelineRowAltBadges(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number): void {
+  const { c, kinds, rowH, t0, t1, X, pps } = d
+  if (rowH < 8) return
+  for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
+    const b = row[i]
+    const n = alternateCount(b.clip)
+    if (n <= 0) continue
+    const x = X(b.x0)
+    const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
+    if (w <= 14) continue
+    const fill = b.item ? kinds[b.item.kind] : '#000000' // design-check-allow: missing-media clip body
+    const ink = readableInk(fill)
+    const edge = ink === '#ffffff' ? '#000000' : '#ffffff' // design-check-allow: contrast outline opposite the readable ink
+    c.lineWidth = 1
+    for (let k = 0; k < Math.min(2, n); k++) {
+      const ex = Math.round(x + w - 7 - k * 5)
+      const ey = y + 3 + k
+      const eh = Math.max(2, rowH - 6 - k * 2)
+      c.fillStyle = ink
+      c.fillRect(ex, ey, 3, eh)
+      c.strokeStyle = edge
+      c.strokeRect(ex - 0.5, ey - 0.5, 4, eh + 1)
+    }
+    const cw = altChipWidth(c, n)
+    if (rowH >= 14 && w > cw + ALT_EDGE_RESERVE + 6) {
+      const ch = Math.min(14, rowH - 6)
+      const cx = Math.round(x + 3)
+      const cy = Math.round(y + (rowH - ch) / 2)
+      c.fillStyle = fill
+      c.fillRect(cx, cy, cw, ch)
+      c.strokeStyle = ink
+      c.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1)
+      c.fillStyle = ink
+      c.fillText(`${n}▤`, cx + 3, y + rowH / 2)
     }
   }
 }
@@ -3931,6 +4097,7 @@ function drawTimelinePanelRows(c: CanvasRenderingContext2D,
     const merged = row.length * 2 > (t1 - t0) * pps
     drawTimelineRowClipBars(rowCtx, row, y, merged)
     if (visual) drawTimelineRowThumbs(rowCtx, row, y, visual, tileBudget, requestDraw)
+    drawTimelineRowAltBadges(rowCtx, row, y)
     drawTimelineRowDecor(rowCtx, row, y, r, model, hatch)
   }
   drawTimelinePanelRowOverlays(c, g, col, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowH, t0, t1, X, pps, d, posOf, spans, panelsOpen, shownRows, selectedScenes, a, scenes, model)
@@ -4528,3 +4695,4 @@ function ruleText(t: TextScript, row: TrackRow): string {
   const n = row.items.length - skipped
   return `${rule}${sc.duration && sc.mode !== 'continuous' && sc.mode !== 'whole' ? ` for ${sc.duration} s` : ''} · ${n.toLocaleString()} appearance${n === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}${changed ? ` · ${changed} changed` : ''}${t.target === 'panel' ? `\nHidden in scenes without panel ${(t.panel ?? 0) + 1}` : ''}`
 }
+

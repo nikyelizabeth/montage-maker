@@ -68,6 +68,14 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(mm_audio_service PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 endif()
 
+# macOS (PQ-5): JUCE's CoreAudio/CoreMIDI back ends are on by default; link the system frameworks they need.
+# Not yet built or run on a Mac from this repo (CI job `macos` in release-platforms.yml is the first run).
+if(APPLE)
+    target_compile_definitions(mm_audio_service PRIVATE JUCE_COREAUDIO=1 JUCE_COREMIDI=1)
+    find_package(Threads REQUIRED)
+    target_link_libraries(mm_audio_service PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
 # Real-time core tests: plain C++17, no JUCE, no device (fixed clock). Run: build/Release/mm-rt-test.exe [soak <seconds>]
 add_executable(mm_rt_test test/rt_test.cpp)
 target_include_directories(mm_rt_test PRIVATE src)
@@ -138,6 +146,16 @@ set_target_properties(mm_plugin_handoff_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-plugin-handoff-test")
+
+# DAW-E6 plugin delay compensation (src/Pdc.h + RtEngine PDC): plain C++17, built-in limiter as the latency source.
+# Run: build/Release/mm-pdc-test.exe
+add_executable(mm_pdc_test test/pdc_test.cpp)
+target_include_directories(mm_pdc_test PRIVATE src)
+target_link_libraries(mm_pdc_test PRIVATE Threads::Threads)
+set_target_properties(mm_pdc_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-pdc-test")
 
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
@@ -216,13 +234,15 @@ if(WIN32)
         JUCE_PLUGINHOST_LADSPA=0
         JUCE_PLUGINHOST_LV2=0
         JUCE_PLUGINHOST_AU=0)
+    # DAW-E5a: GUI modules for the plugin's editor window (design section 15); the scanner stays headless.
     target_link_libraries(mm_plugin_host PRIVATE
         juce::juce_core
         juce::juce_events
         juce::juce_audio_basics
-        juce::juce_audio_processors_headless
+        juce::juce_audio_processors
+        juce::juce_gui_basics
         juce::juce_recommended_config_flags
-        shell32)
+        shell32 user32)
     set_target_properties(mm_plugin_host PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
@@ -238,6 +258,17 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-host-test")
+
+    # DAW-E6b: hosting modes (group host processes: shared / grouped / individual, crash isolation and blame).
+    add_executable(mm_plugin_group_test test/plugin_group_test.cpp)
+    target_compile_definitions(mm_plugin_group_test PRIVATE UNICODE _UNICODE)
+    target_include_directories(mm_plugin_group_test PRIVATE src)
+    target_link_libraries(mm_plugin_group_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 winmm)
+    add_dependencies(mm_plugin_group_test mm_plugin_host)
+    set_target_properties(mm_plugin_group_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-group-test")
 
     # DAW-E3a2: hosted plugin insert in the real-time engine (stub gain through the real host, paced render, crash).
     add_executable(mm_plugin_engine_test test/plugin_engine_test.cpp)
@@ -279,6 +310,23 @@ if(WIN32)
     target_sources(mm_host_stub_gain PRIVATE test/host_stub_gain.cpp)
     target_compile_definitions(mm_host_stub_gain PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(mm_host_stub_gain PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-E7c2 test-only VST3 effect (never shipped): one automatable "gain" parameter (legacy ParamID 0) applied per block.
+    # Bundle under build/mm_host_stub_param_artefacts/.
+    juce_add_plugin(mm_host_stub_param
+        PRODUCT_NAME "MirageStubParam"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubparam"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsp
+        FORMATS VST3
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_param PRIVATE test/host_stub_param.cpp)
+    target_compile_definitions(mm_host_stub_param PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_FORCE_USE_LEGACY_PARAM_IDS=1)
+    target_link_libraries(mm_host_stub_param PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
     # DAW-E3b test-only VST3 instrument (never shipped): 0.25 on every channel while a note is held, sample-exact at the
     # MIDI offsets, no input bus. Bundle under build/mm_host_stub_inst_artefacts/.
     juce_add_plugin(mm_host_stub_inst
@@ -295,6 +343,63 @@ if(WIN32)
     target_sources(mm_host_stub_inst PRIVATE test/host_stub_inst.cpp)
     target_compile_definitions(mm_host_stub_inst PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
     target_link_libraries(mm_host_stub_inst PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-G2 test-only VST3 instrument (never shipped): stereo output buses Main/Kick/Snare (aux off by default) playing
+    # 0.125 / 0.25 / 0.5 while a note is held. Bundle under build/mm_host_stub_multi_artefacts/.
+    juce_add_plugin(mm_host_stub_multi
+        PRODUCT_NAME "MirageStubMultiOut"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubmulti"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsm
+        FORMATS VST3
+        IS_SYNTH TRUE
+        NEEDS_MIDI_INPUT TRUE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_multi PRIVATE test/host_stub_multi.cpp)
+    target_compile_definitions(mm_host_stub_multi PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(mm_host_stub_multi PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # DAW-G2: multi-output instrument -> one track per output bus (stub through the real host, engine render, workers, lockstep).
+    juce_add_console_app(mm_plugin_multiout_test PRODUCT_NAME "mm-plugin-multiout-test")
+    target_sources(mm_plugin_multiout_test PRIVATE test/plugin_multiout_test.cpp)
+    target_include_directories(mm_plugin_multiout_test PRIVATE src)
+    target_compile_definitions(mm_plugin_multiout_test PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 UNICODE _UNICODE)
+    target_link_libraries(mm_plugin_multiout_test PRIVATE juce::juce_core juce::juce_audio_basics juce::juce_recommended_config_flags
+        userenv advapi32 ws2_32 ole32 oleaut32 winmm avrt)
+    add_dependencies(mm_plugin_multiout_test mm_plugin_host mm_host_stub_multi mm_host_stub_inst mm_host_stub_latency)
+    set_target_properties(mm_plugin_multiout_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-plugin-multiout-test")
+    # DAW-E6-2 test-only VST3 effects (never shipped): a pure delay reporting exactly its delay as latency (PDC proofs), one
+    # source, compile-time variants: fixed 512; 512 switching to 256 after 1 s of audio; no delay + a 1000 us busy-wait per
+    # block (per-plugin CPU). Bundles under build/mm_host_stub_<name>_artefacts/.
+    function(mm_stub_latency target product code lat at to busy)
+        set(crash 0)
+        if(ARGC GREATER 7)
+            set(crash ${ARGV7})
+        endif()
+        juce_add_plugin(${target}
+            PRODUCT_NAME "${product}"
+            COMPANY_NAME "Montage Mirage Test"
+            BUNDLE_ID "com.montagemirage.test.${code}"
+            PLUGIN_MANUFACTURER_CODE Mmts
+            PLUGIN_CODE ${code}
+            FORMATS VST3
+            IS_SYNTH FALSE
+            NEEDS_MIDI_INPUT FALSE
+            VST3_AUTO_MANIFEST FALSE
+            COPY_PLUGIN_AFTER_BUILD FALSE)
+        target_sources(${target} PRIVATE test/host_stub_latency.cpp)
+        target_compile_definitions(${target} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+            MM_STUB_LATENCY=${lat} MM_STUB_SWITCH_AT=${at} MM_STUB_SWITCH_TO=${to} MM_STUB_BUSY_US=${busy} MM_STUB_CRASH_AT=${crash})
+        target_link_libraries(${target} PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    endfunction()
+    mm_stub_latency(mm_host_stub_latency "MirageStubLatency" Mgsl 512 0 0 0)
+    mm_stub_latency(mm_host_stub_latency_switch "MirageStubLatencySwitch" Mgss 512 48000 256 0)
+    mm_stub_latency(mm_host_stub_busy "MirageStubBusy" Mgsb 0 0 0 1000)
+    # DAW-E6b: pass-through that crashes (null write in processBlock) after 0.5 s of audio at 48 kHz (crash isolation).
+    mm_stub_latency(mm_host_stub_crash "MirageStubCrash" Mgsc 0 0 0 0 24000)
     # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs / tries to read a secret file in the user
     # profile (DAW-E2b sandbox proof). Output: build/Release/scan-stubs/*.vst3
     foreach(mode CRASH HANG SECRET)

@@ -14,9 +14,9 @@ import {
   withProjectEditors,
   type SavedEditor
 } from '../src/shared/plugins/editorWindows'
-import { PluginEditorBroker, UNAVAILABLE_SURFACE, type EditorSession, type EditorSurface } from '../src/main/pluginEditors'
+import { PluginEditorBroker, UNAVAILABLE_SURFACE, createEditorController, firstEditorPlacement, type EditorRelay, type EditorSession, type EditorSurface } from '../src/main/pluginEditors'
 import { PLAYER_INVOKE, VIEW_INVOKE, VIEW_PANEL_INVOKE, mayInvoke } from '../src/main/windows'
-import { parseLayout, type Area } from '../src/shared/workspace'
+import { parseLayout, type Area, type Rect } from '../src/shared/workspace'
 
 const A1: Area = { id: 1, workArea: { x: 0, y: 0, width: 1920, height: 1040 } }
 const A2: Area = { id: 2, workArea: { x: 1920, y: 0, width: 1920, height: 1040 } }
@@ -217,11 +217,215 @@ test('broker: display change moves shown editors; removed slots close their edit
   assert.equal(r.broker.list().length, 0)
 })
 
+test('FIX-DAW-E5a M1: a new editor opens on the app window display near the app; new ones cascade inside the workArea; saved place wins', () => {
+  const calls: string[] = []
+  const surf: EditorSurface = { show: (k) => (calls.push(`show ${k}`), { ok: true }), move: () => {}, hide: () => {}, close: () => {} }
+  const s: EditorSession = { decoy: false, locked: false, projectId: 'projA', protectedProject: false }
+  let anchor: Rect | null = { x: 2100, y: 60, width: 1500, height: 900 } // app window on the second display
+  const broker = new PluginEditorBroker({ surface: surf, session: () => s, areas: () => [A1, A2], anchor: () => anchor, readFile: async () => null, writeFile: async () => {} })
+  const a = broker.show(K, names)
+  assert.ok(a.ok)
+  if (!a.ok) return
+  // (a) second display, at the app window's content top-left + 80,80
+  assert.deepEqual({ x: a.editor.bounds.x, y: a.editor.bounds.y, d: a.editor.displayId }, { x: 2180, y: 140, d: 2 })
+  // (b) the next new editor cascades +32,+32 and stays inside the workArea
+  const b = broker.show(KM, names)
+  assert.ok(b.ok)
+  if (!b.ok) return
+  assert.deepEqual({ x: b.editor.bounds.x, y: b.editor.bounds.y, d: b.editor.displayId }, { x: 2212, y: 172, d: 2 })
+  // showing an already open editor again keeps its place (no cascade step)
+  broker.park(K)
+  const again = broker.show(K, names)
+  assert.ok(again.ok && again.editor.bounds.x === 2180 && again.editor.bounds.y === 140)
+  // the cascade wraps back before it would leave the workArea
+  let prev = { bounds: b.ok ? b.editor.bounds : a.editor.bounds, displayId: 2 as number | null }
+  for (let i = 0; i < 40; i++) {
+    const p = firstEditorPlacement(anchor, [A1, A2], prev)
+    const w = A2.workArea
+    assert.ok(p.displayId === 2 && p.bounds.x >= w.x && p.bounds.y >= w.y && p.bounds.x + p.bounds.width <= w.x + w.width && p.bounds.y + p.bounds.height <= w.y + w.height, `step ${i} inside`)
+    prev = p
+  }
+  // an app window near the bottom-right corner: start place clamped into the workArea, cascade still differs
+  anchor = { x: 3600, y: 900, width: 300, height: 120 }
+  const c1 = firstEditorPlacement(anchor, [A1, A2], null)
+  assert.deepEqual(c1.bounds, { x: 3840 - 640, y: 1040 - 420, width: 640, height: 420 })
+  const c2 = firstEditorPlacement(anchor, [A1, A2], c1)
+  assert.notDeepEqual(c2.bounds, c1.bounds)
+  // no anchor (window minimized): first display + 80,80
+  assert.deepEqual(firstEditorPlacement(null, [A1, A2], null), { bounds: { x: 80, y: 80, width: 640, height: 420 }, displayId: 1 })
+  // (c) a saved place still wins over the anchor
+  const KX = editorKey({ kind: 'track', trackId: 'trk9' }, 'slot9')!
+  const saved = broker.show(KX, names, { x: 300, y: 200, width: 500, height: 300 }, 1)
+  assert.ok(saved.ok && saved.editor.bounds.x === 300 && saved.editor.bounds.y === 200 && saved.editor.displayId === 1)
+})
+
 test('IPC: no plugin:editor channel is reachable from a view, monitor or player window', () => {
-  const chans = ['plugin:editor:open', 'plugin:editor:park', 'plugin:editor:close', 'plugin:editor:list']
+  const chans = ['plugin:editor:open', 'plugin:editor:park', 'plugin:editor:close', 'plugin:editor:list', 'plugin:editor:project']
   for (const c of chans) {
     assert.ok(!VIEW_INVOKE.has(c) && !PLAYER_INVOKE.has(c) && !Object.hasOwn(VIEW_PANEL_INVOKE, c), c)
     for (const role of ['workspace', 'monitor', 'player', 'worker', undefined] as const) assert.equal(mayInvoke(role, c, 'pluginEditor'), false, `${role} ${c}`)
   }
   for (const c of [...VIEW_INVOKE, ...PLAYER_INVOKE, ...Object.keys(VIEW_PANEL_INVOKE)]) assert.ok(!c.startsWith('plugin:'), `no plugin channel in a view allowlist: ${c}`)
+})
+
+// ---- DAW-E5a: controller (IPC rules, relay surface, host events, project switch, restore) ----------------------------------
+type Sent = { chain: string; slotId: string; msg: Record<string, unknown> }
+function ctl(o: { music?: boolean; hosts?: boolean; session?: Partial<EditorSession>; file?: string | null } = {}) {
+  const sent: Sent[] = []
+  const told: { list: SavedEditor[]; notice: unknown }[] = []
+  let file: string | null = o.file ?? null
+  const writes: string[] = []
+  const session: EditorSession = { decoy: false, locked: false, projectId: 'p1', protectedProject: false, ...o.session }
+  const relay: EditorRelay = {
+    hosts: () => o.hosts !== false,
+    pluginName: () => 'Mirage Stub Gain',
+    editor: async (chain, slotId, msg) => { sent.push({ chain, slotId, msg }); return true }
+  }
+  const c = createEditorController({
+    relay: () => relay,
+    px: { toPhysical: (r) => ({ x: r.x * 2, y: r.y * 2, width: r.width * 2, height: r.height * 2 }), toDip: (r) => ({ x: r.x / 2, y: r.y / 2, width: r.width / 2, height: r.height / 2 }), displayOf: () => 1 },
+    session: () => session,
+    areas: () => [A1],
+    readFile: async () => file,
+    writeFile: async (t) => { writes.push(t); file = t },
+    musicStudio: () => o.music !== false,
+    changed: (list, notice) => told.push({ list, notice })
+  })
+  return { c, sent, told, writes, session, file: () => file }
+}
+
+test('DAW-E5a controller: IPC rules (Music Studio, key, not running) and the show request sent in physical pixels', () => {
+  assert.deepEqual(ctl({ music: false }).c.open(K), { ok: false, reason: 'music-studio-off' })
+  const r = ctl()
+  for (const bad of ['pluginEditor:t.a', 'x'.repeat(300), 5, null, '../etc']) assert.deepEqual(r.c.open(bad), { ok: false, reason: 'bad-key' })
+  assert.deepEqual(ctl({ hosts: false }).c.open(K), { ok: false, reason: 'not-running' })
+  assert.deepEqual(r.c.open(K), { ok: true })
+  assert.equal(r.sent.length, 1)
+  const s = r.sent[0]!
+  assert.equal(s.chain, 'trk1')
+  assert.equal(s.slotId, 'slot1')
+  assert.equal(s.msg['op'], 'show')
+  assert.equal(s.msg['activate'], true)
+  const e = r.c.list()[0]!
+  assert.equal(s.msg['x'], e.bounds.x * 2, 'DIP -> physical')
+  assert.equal(s.msg['w'], e.bounds.width * 2)
+  assert.ok(String(s.msg['title']).startsWith('Mirage Stub Gain'), 'title from the relay plugin name (known unprotected project)')
+  // master chain maps to "@master"
+  r.c.open(KM)
+  assert.equal(r.sent[1]!.chain, '@master')
+  // park / close go to the relay; list empty without Music Studio
+  assert.deepEqual(r.c.park(K), { ok: true })
+  assert.equal(r.sent[2]!.msg['op'], 'hide')
+  assert.deepEqual(r.c.close(K), { ok: true })
+  assert.equal(r.sent[3]!.msg['op'], 'close')
+  assert.deepEqual(r.c.close(K), { ok: false, reason: 'not-open' })
+  assert.equal(ctl({ music: false }).c.list().length, 0)
+})
+
+test('DAW-E5a controller: a protected or not-yet-known project gets the generic title', () => {
+  for (const p of [true, null]) {
+    const r = ctl({ session: { protectedProject: p } })
+    r.c.open(K)
+    assert.equal(r.sent[0]!.msg['title'], 'Plugin editor', String(p))
+  }
+})
+
+test('DAW-E5a controller: host events (untrusted, physical) update the list in DIP; user close parks; no-editor notice', () => {
+  const r = ctl()
+  r.c.open(K)
+  r.c.hooks.event('trk1', 'slot1', { kind: 'bounds', state: 'shown', x: 400, y: 300, w: 1000, h: 600 })
+  const e = r.c.list()[0]!
+  assert.deepEqual({ x: e.bounds.x, y: e.bounds.y, w: e.bounds.width, h: e.bounds.height }, { x: 200, y: 150, w: 500, h: 300 })
+  r.c.hooks.event('trk1', 'slot1', { kind: 'closed', state: 'closed', reason: 'command' })
+  assert.equal(r.c.list()[0]!.state, 'detached', 'our own close is not a park')
+  r.c.hooks.event('trk1', 'slot1', { kind: 'closed', state: 'closed', reason: 'user' })
+  assert.equal(r.c.list()[0]!.state, 'parked', 'the window close button parks the editor (plugin keeps running)')
+  r.c.open(K)
+  r.c.hooks.event('trk1', 'slot1', { kind: 'unavailable', state: 'unavailable', reason: 'no-editor' })
+  assert.equal(r.c.list()[0]!.state, 'parked')
+  assert.deepEqual(r.told.at(-1)!.notice, { key: K, message: 'This plugin has no editor window.' })
+  // events for keys that are not open, or with bad ids, change nothing
+  r.c.hooks.event('other', 'x', { kind: 'closed', state: 'closed', reason: 'user' })
+  r.c.hooks.event('../bad', 'x', { kind: 'closed', state: 'closed', reason: 'user' })
+  assert.equal(r.c.list().length, 1)
+  // host death -> host-ended parks; service lost parks everything
+  r.c.open(K)
+  r.c.hooks.event('trk1', 'slot1', { kind: 'closed', state: 'closed', reason: 'host-ended' })
+  assert.equal(r.c.list()[0]!.state, 'parked')
+  r.c.open(K)
+  r.c.hooks.lost()
+  assert.equal(r.c.list()[0]!.state, 'parked')
+})
+
+test('DAW-E5a controller: project switch saves BEFORE closing; lock (closeAll) writes nothing; restore on the next sync', async () => {
+  const r = ctl()
+  r.c.open(K)
+  await r.c.leaveProject()
+  assert.equal(r.writes.length, 1, 'saved once')
+  assert.equal(parseEditorLayout(r.file()).get('p1')?.length, 1, 'the open editor was in the snapshot')
+  assert.equal(r.sent.at(-1)!.msg['op'], 'close', 'then closed')
+  assert.equal(r.c.list().length, 0)
+  // lock path: closeAll never writes
+  r.c.open(K)
+  r.c.closeAll()
+  assert.equal(r.writes.length, 1)
+  // relaunch: restored on the first sync after enterProject, only slots in the section that the relay runs
+  const before = r.sent.length
+  r.c.enterProject()
+  r.c.hooks.synced({ tracks: [{ id: 'trk1', name: 'Bass', pluginSlots: [{ id: 'slot1' }] }] })
+  await new Promise((res) => setTimeout(res, 10))
+  assert.equal(r.c.list().length, 1)
+  assert.equal(r.sent.length, before + 1)
+  assert.equal(r.sent.at(-1)!.msg['op'], 'show')
+  assert.equal(r.sent.at(-1)!.msg['title'], 'Mirage Stub Gain - Bass', 'track name from the synced section (known unprotected)')
+  // a sync without the slot closes its editor
+  r.c.hooks.synced({ tracks: [{ id: 'trk1', pluginSlots: [] }] })
+  assert.equal(r.c.list().length, 0)
+  assert.equal(r.sent.at(-1)!.msg['op'], 'close')
+})
+
+test('DAW-E5a controller: restore works when the slot sync came before the project was named, and waits for a running slot', async () => {
+  const tick = () => new Promise((res) => setTimeout(res, 10))
+  const sec = { tracks: [{ id: 'trk1', name: 'Bass', pluginSlots: [{ id: 'slot1' }] }] }
+  // save a layout for p1
+  const r = ctl()
+  r.c.open(K)
+  await r.c.leaveProject()
+  // sync first, then the window names the project: restored at once, without another sync
+  r.c.hooks.synced(sec)
+  r.c.enterProject()
+  await tick()
+  assert.equal(r.c.list().length, 1)
+  assert.equal(r.sent.at(-1)!.msg['op'], 'show')
+  // the slot is not running yet when the project is named: nothing restored, still pending; the next sync restores it
+  let running = false
+  const r2 = ctl()
+  r2.c.open(K)
+  await r2.c.leaveProject()
+  const c2 = createEditorController({
+    relay: () => ({ hosts: () => running, pluginName: () => 'Mirage Stub Gain', editor: async () => true }),
+    px: { toPhysical: (x) => x, toDip: (x) => x, displayOf: () => 1 },
+    session: () => ({ decoy: false, locked: false, projectId: 'p1', protectedProject: false }),
+    areas: () => [A1],
+    readFile: async () => r2.file(),
+    writeFile: async () => undefined,
+    musicStudio: () => true,
+    changed: () => undefined
+  })
+  c2.enterProject()
+  await tick()
+  assert.equal(c2.list().length, 0, 'not running: nothing restored')
+  running = true
+  c2.hooks.synced(sec)
+  await tick()
+  assert.equal(c2.list().length, 1, 'restored on the sync after the slot runs')
+})
+
+test('DAW-E5a controller: shutdown save snapshots synchronously (closeViews right after cannot empty it)', async () => {
+  const r = ctl()
+  r.c.open(K)
+  const saving = r.c.broker.save()
+  r.c.closeAll() // what closeViews() -> onViewsClosed does right after shutDown's save()
+  assert.equal(await saving, true)
+  assert.equal(parseEditorLayout(r.file()).get('p1')?.length, 1)
 })

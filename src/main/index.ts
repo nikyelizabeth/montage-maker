@@ -53,7 +53,7 @@ import { cleanBrowserDownload, extractOptionsFromDownloadPrefs, resolvedBrowserD
 import { closeBrowserViews, flushBrowser, forgetBrowser, freezeBrowserWindows, initBrowser, rehostBrowser, shutBrowser, wakeBrowser } from './browser'
 import { arrangeWindows, resetPositions, editorStartup, trackEditor, detachedPanels, dock, focusWindow, panelWindow, dockAll, initWorkspaceWindows, popOut, projectLoaded, resetWorkspace, saveLayout, ensurePresets, listPresets, savePreset, renamePresetById, deletePresetById, applyPreset, type PresetSaveInput } from './workspaceWindows'
 import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } from '../shared/chrome'
-import { broadcast, closeOtherWindows, closeSplashWindow, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onWindowGone } from './ipcGuard'
+import { broadcast, closeOtherWindows, closeSplashWindow, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onViewsClosed, onWindowGone } from './ipcGuard'
 import { appendFileSync, existsSync, readdirSync } from 'node:fs'
 import { testWindowPlacement } from './windows'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry, type FeedbackInput } from './diagnosticsBundle'
@@ -150,6 +150,7 @@ import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
 import { bumpProjectGeneration } from './projectGeneration'
 import { registerMidiCaptureIpc } from './midiCaptureIpc'
 import { MidiCaptureHost } from './midiCaptureHost'
+import { registerMidiControlIpc } from './midiControlIpc'
 import { planMidiTake, sectionHasMidiTrack } from './midiCapturePlan'
 import { createHash, randomUUID } from 'node:crypto'
 import { projectGeneration } from './projectGeneration'
@@ -162,7 +163,7 @@ import { createLiveLoopFinder } from './library/loopFindLive'
 import { registerMidiFileIpc } from './midiFileIpc'
 import { registerInterchangeIpc } from './interchange/ipc'
 import { checkShellPath } from './shellOpen'
-import { cancelRenders, midiCaptureSources, registerAudioPlaybackIpc, resetPlayback } from './audioPlaybackIpc'
+import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks } from './audioPlaybackIpc'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -373,8 +374,11 @@ import {
   renderCacheDir,
   thumbsDir,
   updateWipeIndex,
-  writeProjectFile
+  writeProjectFile,
+  readAppJson,
+  writeAppJson
 } from './storage'
+import { createEditorController, type EditorController } from './pluginEditors'
 import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession, withRequires } from '../shared/montage/migrate'
 import { withDerivedKinds } from '../shared/projectKind'
@@ -540,7 +544,7 @@ const liveJobs = (): boolean => listJobs().some((j) => j.status === 'running' ||
 const runningWork = (): RunningWork => (!liveJobs() ? 'none' : protectedJobsActive() ? 'protected' : 'unprotected')
 async function beginLinger(): Promise<void> {
   lingering = true
-  void saveLayout() // reads the open windows before they go
+  void saveLayout(); void pluginEditors?.broker.save().catch(() => false) // read the open windows before they go (DAW-E5a: plugin editors too)
   closeViews()
   await shutBrowser().catch(() => {})
   for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.destroy()
@@ -644,6 +648,21 @@ let midiTokenFromOpen: string | null = null
 /** Protected project files that asked for their password; only these can be unlocked by path. */
 const lockedFiles = new Set<string>()
 
+// DAW-E5a: plugin editor placement identity. Project files main itself opened or saved this session, with the protection main
+// saw for them (never taken from the window); the placement id is a hash of the path (no name or path in plugineditors.json).
+let pluginEditors: EditorController | null = null
+const editorProjectFiles = new Map<string, boolean>()
+let editorProject: { id: string; protectedProject: boolean | null } | null = null
+function noteEditorProject(file: string, protectedProject: boolean): void {
+  if (editorProjectFiles.size > 256) editorProjectFiles.clear()
+  editorProjectFiles.set(path.resolve(file).toLowerCase(), protectedProject)
+}
+function editorProjectOf(file: string): { id: string; protectedProject: boolean | null } {
+  const k = path.resolve(file).toLowerCase()
+  const p = editorProjectFiles.get(k)
+  return p === undefined ? { id: 'unsaved', protectedProject: null } : { id: createHash('sha256').update(k).digest('hex').slice(0, 32), protectedProject: p }
+}
+
 async function openProjectFile(file: string): Promise<OpenedProject | LockedProjectFile> {
   bumpProjectGeneration() // a take started on the previous project must fail closed (DAW-D3)
   midiProjectToken = createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 32)
@@ -667,6 +686,7 @@ async function openedProject(file: string, read: ReadProject): Promise<OpenedPro
   setRecordingProjectDomain(read.protection?.id ?? null)
   if (isEncrypted()) void queueProfileAudioProtection().catch(() => {})
   lockedFiles.delete(file)
+  noteEditorProject(file, !!read.protection) // DAW-E5a
   const readOnly = newerFileReason(read.value)
   return { project, filePath: file, protection: read.protection, ...(readOnly ? { readOnly } : {}) }
 }
@@ -699,6 +719,7 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
   else if (!plain && isEncrypted()) await queueMusicAudio(project, APP_DOMAIN, (next) => writeProjectFile(file, next, false), true, `file:${file}`)
   else await serializeAudioProtection(() => writeProjectFile(file, project, plain))
   await updateWipeIndex({ addProjects: [file], media: project.media.map((m) => m.path) })
+  if (!plain) noteEditorProject(file, !!protection) // DAW-E5a
 }
 
 /** The window writes its latest autosave now (before a project key is dropped). */
@@ -2143,6 +2164,41 @@ function registerIpc(): void {
   })
   registerPluginScanIpc(handle)
   registerAudioPlaybackIpc(handle)
+  // DAW-E5a: plugin editor windows (design section 15). Editor window only (default `mayInvoke`), refused while locked or in a
+  // decoy session by `handle`; Music Studio gate and key validation in the controller. The native window belongs to the plugin
+  // host; nothing here gives the window a handle, pid or path.
+  pluginEditors = createEditorController({
+    relay: pluginEditorRelay,
+    px: {
+      toPhysical: (r) => (process.platform === 'win32' ? screen.dipToScreenRect(null, r) : r),
+      toDip: (r) => (process.platform === 'win32' ? screen.screenToDipRect(null, r) : r),
+      displayOf: (r) => screen.getDisplayMatching(r)?.id ?? null
+    },
+    session: () => ({ decoy: inDecoy(), locked: isLocked(), projectId: editorProject?.id ?? null, protectedProject: editorProject ? editorProject.protectedProject : null }),
+    areas: () => screen.getAllDisplays().map((d) => ({ id: d.id, workArea: d.workArea })),
+    anchor: () => (win && !win.isDestroyed() && !win.isMinimized() ? win.getContentBounds() : null),
+    readFile: async () => { try { const v = await readAppJson<unknown>('plugineditors'); return v === null ? null : JSON.stringify(v) } catch { return null } },
+    writeFile: (text) => writeAppJson('plugineditors', JSON.parse(text)),
+    musicStudio: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged),
+    changed: (list, notice) => broadcast('plugins:editors', { list, notice })
+  })
+  setPluginEditorHooks(pluginEditors.hooks)
+  onViewsClosed(() => pluginEditors?.closeAll()) // every lock / logout / shutdown path goes through closeViews()
+  handle('plugin:editor:open', (_e, key) => pluginEditors!.open(key))
+  handle('plugin:editor:park', (_e, key) => pluginEditors!.park(key))
+  handle('plugin:editor:close', (_e, key) => pluginEditors!.close(key))
+  handle('plugin:editor:list', () => pluginEditors!.list())
+  // The window names which project file is open (null = none / unsaved). Only files main itself opened or saved this session
+  // count, with the protection main recorded for them; anything else gets a session-only id (no writes, generic titles).
+  handle('plugin:editor:project', async (_e, fileRaw) => {
+    const file = typeof fileRaw === 'string' && fileRaw.length <= 4096 ? fileRaw : null
+    const next = file === null ? null : editorProjectOf(file)
+    if (next?.id === editorProject?.id && next?.protectedProject === editorProject?.protectedProject) return { ok: true }
+    await pluginEditors!.leaveProject()
+    editorProject = next
+    if (next) pluginEditors!.enterProject()
+    return { ok: true }
+  })
   registerMidiFileIpc(handle)
   registerInterchangeIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
@@ -2177,6 +2233,18 @@ function registerIpc(): void {
       midiTokenFromOpen = null
     }
   })
+  // DAW-E8b cp2: MIDI controller mapping (per profile, never in a project). The pump reads the selected inputs through the
+  // existing audio-service lease commands; it never starts the service. Actions go to the windows (cp3 consumes them).
+  const stopMidiControl = registerMidiControlIpc(handle, {
+    enabled: () => FLAGS.musicStudio === true,
+    unlocked: () => !isLocked() && !inDecoy(),
+    storage: { read: () => readAppJson<unknown>('midi-control'), write: v => writeAppJson('midi-control', v) },
+    request: async (m) => { const s = midiCaptureSources.service(); return s ? s.request(m as Parameters<typeof s.request>[0]) : { ok: false } },
+    inputs: () => selectedMidiInputs(),
+    recordingActive: () => (midiHost?.state.capture.phase ?? 'idle') !== 'idle',
+    dispatch: (action) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:action', action) }
+  })
+  app.on('before-quit', stopMidiControl)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
@@ -3570,6 +3638,8 @@ app.whenReady().then(async () => {
     savedDownloadOptions: () => extractOptionsFromDownloadPrefs(resolvedBrowserDownload(settings?.ui.browserDownload))
   })
   initWorkspaceWindows({ browserMoved: rehostBrowser, closing: freezeBrowserWindows, editor: () => win ?? null, isLocked, isDecoy: inDecoy, remember: () => settings?.ui.rememberPopouts !== false, autoPlace: () => settings?.ui.window?.autoPlace !== false })
+  // DAW-E5a: plugin editors follow the same display changes as workspace windows (parked ones are fitted too).
+  for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(ev as 'display-added', () => pluginEditors?.displaysChanged())
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   initPlayerWindow({ editor: () => win ?? null, isLocked, persist: () => !isGuestRole() && !inDecoy() })
   // Started by the picker: its placement normally arrived long ago (the pipe opens first thing); never wait more than a moment for it.
@@ -3606,7 +3676,7 @@ function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
     await flushed
     await stopRecordingSafely(reason)
     setHomePreviewBlocked(false)
-    void saveLayout() // reads the open windows before closeViews() destroys them
+    void saveLayout(); void pluginEditors?.broker.save().catch(() => false) // both read the open windows before closeViews() destroys them (DAW-E5a: editor snapshot taken synchronously)
     markExit()
     closeViews()
     await shutBrowser().catch(() => {})

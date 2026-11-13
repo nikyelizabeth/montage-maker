@@ -14,7 +14,9 @@
 import { app, BrowserWindow, dialog } from 'electron'
 import { mkdir, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { deriveAudio, encryptedDest, plainDest } from './derivedAudio'
+import { deriveAudio, encryptedDest, plainDest, type DerivablePlan, type DeriveTransform } from './derivedAudio'
+import { stretchTransform } from './stretchAudio'
+import { planStretch, type StretchSettings } from '../shared/music/clipStretch'
 import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
 import { BOUNCE_MODES, bounceLatency, chooseBounceMode, type BounceMode } from '../shared/music/realtimeBounce'
@@ -29,7 +31,8 @@ import { FLAGS } from '../shared/startup'
 import { AudioRenderJobs, encryptedSink, plainSink, type RenderJobParams, type RenderSink } from './audioRender'
 import { notifyJobs, registerExternalJobs } from './jobs'
 import { freeBytes } from './work'
-import { validateTransportState, type TransportState } from '../shared/audioProtocol'
+import { MULTI_OUTPUT_PROTOCOL, validateTransportState, type TransportState } from '../shared/audioProtocol'
+import { wireOutputs } from '../shared/music/instrumentOutputs'
 import { isProtectedPath } from '../shared/library'
 import { readMusic, type MusicSection } from '../shared/music/model'
 import { musicRenderRefusal } from '../shared/music/availability'
@@ -42,7 +45,10 @@ import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, plug
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
-import { pluginHostContext } from './pluginScanIpc'
+import { PdcPoller } from './audioPdc'
+import { PerfPoller } from './audioPerf'
+import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
+import { hostGroupForSlot, onHostingChange, pluginHostContext, recordPluginFailure } from './pluginScanIpc'
 import type { DecodeInput } from './audioDecode'
 import { ClipPump, PlaybackSession, type MediaResolver } from './audioPump'
 import { readableFromEncrypted } from './audioProtected'
@@ -116,6 +122,12 @@ const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== nul
 const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
 let pluginSlots: PluginSlotRelay | null = null
+let pdcPoller: PdcPoller | null = null
+/** DAW-E6-3: the editor's Mix view is open (kept across sessions; never creates one). */
+let pdcWatch = false
+/** DAW-E6c: the Performance panel is open (kept across sessions; never creates one). */
+let perfPoller: PerfPoller | null = null
+let perfWatch = false
 let gate: RateGate<TransportState> | null = null
 let hz = 30
 
@@ -136,7 +148,26 @@ function playback(): { s: PlaybackSession } | { error: string } {
     session = new PlaybackSession(svc, new AudioEngineSession(svc), new ClipPump(svc, { bin: FFMPEG, srcQuality: getLiveSrcQuality }), resolveMedia)
     // DAW-E3a2: hosted plugin slots follow each synced section; notices (ids, plugin names, fixed texts) go to the editor only.
     const staging = pluginSlotStaging() // DAW-E3d: sandboxed slots run from a staged copy
-    pluginSlots = new PluginSlotRelay({ service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n), ...(staging ? { stager: fileSlotStager(staging.root, staging.hostExe) } : {}) })
+    pluginSlots = new PluginSlotRelay({
+      service: svc, hostContext: pluginHostContext, emit: (n) => broadcast('plugins:slot', n), ...(staging ? { stager: fileSlotStager(staging.root, staging.hostExe) } : {}),
+      editorEvent: (chain, slotId, e) => editorHooks?.event(chain, slotId, e), // DAW-E5a
+      editorsLost: () => editorHooks?.lost(),
+      // DAW-E6b hosting modes: group token per slot (protocol 19 services only) and the crash/hang history
+      hostGroup: (s) => hostGroupForSlot(svc.protocolVersion, s),
+      multiOutput: () => svc.protocolVersion >= MULTI_OUTPUT_PROTOCOL, // DAW-G2
+      pluginFailed: recordPluginFailure,
+    })
+    const relay = pluginSlots
+    session.automationPos = (chain, slotId) => relay.positionOf(chain, slotId) // DAW-E7c: plugin automation lanes
+    onHostingChange(() => { void relay.resync() })
+    // DAW-E6-3: PDC figures for the Mix view (ids and numbers only); polls only while the Mix view says it is open.
+    pdcPoller?.dispose()
+    pdcPoller = new PdcPoller({ service: svc, emit: (n) => broadcast('audio:pdc', n) })
+    pdcPoller.watch(pdcWatch)
+    // DAW-E6c: performance figures (ids and numbers only); getPerf only while the Performance panel is open.
+    perfPoller?.dispose()
+    perfPoller = new PerfPoller({ service: svc, emit: (r) => broadcast('audio:perf', r) })
+    perfPoller.watch(perfWatch)
     void live?.stop()
     const eng = session.engine
     // #8: a host that fails while playing is already retired; stop the transport too and tell the window (never silent playback).
@@ -149,7 +180,8 @@ function playback(): { s: PlaybackSession } | { error: string } {
         return samplerFromInstrument(t?.instrument as { [k: string]: unknown } | undefined)
       },
       loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] }),
-      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b: the hosted instrument is the track's source
+      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b: the hosted instrument is the track's source
+      outputs: (trackId) => (svc.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(liveSection, trackId) : undefined), // DAW-G2
     }
     live = new LiveInstruments({ request: (r) => svc.request(r as never) as Promise<LiveReply> }, (message) => {
       void eng.transport({ action: 'stop' }).catch(() => undefined)
@@ -181,8 +213,22 @@ export const midiCaptureSources = {
   section: (): MusicSection | null => lastSyncedSection
 }
 
+/** DAW-E5a: plugin editor hooks (index.ts wires the PluginEditorBroker). Ids and validated events only. */
+export interface PluginEditorHooks {
+  event(chain: string, slotId: string, e: PluginEditorEvent): void
+  /** The service or the session went: every editor window went with its host. */
+  lost(): void
+  /** The section's plugin slots were synced to the service (restore / dropped slots). */
+  synced(section: MusicSection): void
+}
+let editorHooks: PluginEditorHooks | null = null
+export const setPluginEditorHooks = (h: PluginEditorHooks): void => { editorHooks = h }
+/** The current session's slot relay, or null (never creates the session or starts the service). */
+export const pluginEditorRelay = (): PluginSlotRelay | null => pluginSlots
+
 /** Lock, logout, quit: drop the session (the service itself is stopped by `stopAudioService`). */
 export function resetPlayback(): void {
+  if (pluginSlots) editorHooks?.lost() // DAW-E5a
   void live?.stop()
   live = null
   liveSection = null
@@ -195,6 +241,10 @@ export function resetPlayback(): void {
   gate?.dispose()
   session = null
   pluginSlots = null // the service (and with it every plugin host, job kill-on-close) is stopped by stopAudioService
+  pdcPoller?.dispose() // DAW-E6-3: nothing more is sent after a lock or close
+  pdcPoller = null
+  perfPoller?.dispose() // DAW-E6c
+  perfPoller = null
   gate = null
 }
 
@@ -318,7 +368,8 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
   const samplers: SamplerSources = {
     plan: (trackId) => samplerFromInstrument(sec.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
     loader: createSampleLoader({ pump: c.s.pump, resolve: resolveMedia, sampleRate: () => sec.sampleRate, ref: (media) => refs[media] }),
-    plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b hosted instrument
+    plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b hosted instrument
+    outputs: (trackId) => (c.s.service.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(sec, trackId) : undefined), // DAW-G2
   }
   return {
     job: {
@@ -441,7 +492,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const renderSamplers: SamplerSources = {
       plan: (trackId) => samplerFromInstrument(section.tracks.find((x) => x.id === trackId)?.instrument as { [k: string]: unknown } | undefined),
       loader: createSampleLoader({ pump: k.s.pump, resolve: resolveMedia, sampleRate: () => section.sampleRate, ref: (media) => refs[media] }),
-      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false // DAW-E3b hosted instrument
+      plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b hosted instrument
+      outputs: (trackId) => (k.s.service.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(section, trackId) : undefined), // DAW-G2
     }
     const r = renderJobs(k.s.service).add({
       ...(instruments ? { instruments, samples: {
@@ -519,7 +571,27 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return deriveFromPlan(planned.plan, refs)
   })
 
-  async function deriveFromPlan(plan: DerivedPlan, refs: Record<string, string>, rt?: { latency: number }): Promise<unknown> {
+  /**
+   * DAW-E9: stretch / pitch-shift one audio clip into NEW audio rendered from its ORIGINAL range (reply `{ ok, made?, cached?, reset? }`;
+   * the window applies `stretchCommand` as one undo step). Neutral settings or a source already made for the same stretch key
+   * reply without rendering. Same protected-media rules as Reverse: encrypted destination, in-memory work only.
+   */
+  handle('audio:derive:stretch', async (_e, raw: unknown, idRaw: unknown, settingsRaw: unknown, refsRaw: unknown) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (typeof idRaw !== 'string' || idRaw.length < 1 || idRaw.length > 200) return { ok: false, error: 'Select a clip first.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const planned = planStretch(m.section, idRaw, settingsRaw as StretchSettings)
+    if (!planned.ok) return { ok: false, error: planned.reason }
+    if (planned.plan.reset) return { ok: true, reset: true }
+    if (planned.plan.cached) return { ok: true, cached: planned.plan.cached.id }
+    const tooBig = wavSizeProblem(planned.plan.outputLength, RENDER_CHANNELS, 32)
+    if (tooBig) return { ok: false, error: tooBig }
+    return deriveFromPlan(planned.plan, refs, undefined, stretchTransform(planned.plan))
+  })
+
+  async function deriveFromPlan(plan: DerivablePlan, refs: Record<string, string>, rt?: { latency: number }, transform?: DeriveTransform): Promise<unknown> {
     const k = playback()
     if ('error' in k) return { ok: false, error: k.error }
     if (rt && k.s.engine.state.loop?.enabled) return { ok: false, error: 'Turn looping off before a real-time bounce.' }
@@ -541,6 +613,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       : plainDest(dir)
     const r = await deriveAudio({
       plan,
+      ...(transform ? { transform } : {}),
       jobs: renderJobs(k.s.service),
       dest,
       newId: () => randomUUID(),
@@ -613,6 +686,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const res = await s.sync(m.section, refs, metronome)
     // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
     if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
+    if (res.ok && pluginSlots) editorHooks?.synced(m.section) // DAW-E5a: restore saved editors / close removed slots' editors
+    if (res.ok) pdcPoller?.poke() // DAW-E6-3: graph or slots changed
     if (res.ok && resumeAt !== null && live && liveSection && instrumentsOn()) {
       const resumed = await locateWithInstruments(s, { live, section: liveSection }, { action: 'locate', position: resumeAt } as TransportAction & { action: 'locate' })
       if (!resumed.ok) broadcast('audio:instrument:notice', { message: resumed.error })
@@ -620,11 +695,41 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return res
   }))
 
+  // DAW-E6-3: the Mix view opened/closed. Never creates the session or starts the service (a video-only project never
+  // syncs, so it has no poller); with a session the poller polls getPdc at most 2 Hz while open.
+  handle('audio:pdc:watch', (_e, openRaw) => {
+    if (typeof openRaw !== 'boolean') return { ok: false, error: 'Bad value.' }
+    pdcWatch = openRaw
+    pdcPoller?.watch(openRaw)
+    return { ok: true }
+  })
+
+  // DAW-E6c: the Performance panel opened/closed. Never creates the session or starts the service; with a session the
+  // poller asks getPerf at 2 Hz while open and not at all while closed (the service then switches node timing off).
+  handle('audio:perf:watch', (_e, openRaw) => {
+    if (typeof openRaw !== 'boolean') return { ok: false, error: 'Bad value.' }
+    perfWatch = openRaw
+    perfPoller?.watch(openRaw)
+    return { ok: true, session: perfPoller !== null }
+  })
+
   // DAW-E3a2: the user's "Re-enable" of a slot bypassed after a crash. Ids only (validated); Music Studio gate as the sync.
   handle('plugins:slot:reenable', wrap(async (_s, chainRaw, slotIdRaw) => {
     if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
     return { ok: (await pluginSlots?.reenable(chainRaw, slotIdRaw)) ?? false }
   }))
+  // DAW-E4a2: save refresh. Reads the current settings of every running hosted slot (relay.captureStates: one slot after the
+  // other, bounded, failures keep the old blob and emit a notice). Never starts the audio service: without a relay nothing runs,
+  // so there is nothing to read. Music Studio gate as the sync; refused while locked by the handle wrapper; editor window only.
+  handle('plugins:captureStates', async () => {
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (!pluginSlots) return { ok: true, items: [] }
+    const got = await pluginSlots.captureStates()
+    return { ok: true, items: got.map((c) => c.ok
+      ? { chain: c.chain, slotId: c.slotId, ok: true, data: Buffer.from(c.bytes.buffer, c.bytes.byteOffset, c.bytes.byteLength).toString('base64'), pluginVersion: c.pluginVersion }
+      : { chain: c.chain, slotId: c.slotId, ok: false, message: c.message }) }
+  })
   // DAW-E3a2 cp5: test hooks only (in-app crash check); the service refuses pluginSlotKill without its own --test-hooks too.
   handle('plugins:slot:testKill', wrap(async (_s, chainRaw, slotIdRaw) => {
     if (!isTestHooks()) return { ok: false, error: 'Not available.' }

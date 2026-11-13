@@ -349,6 +349,17 @@ export interface PluginRow {
   trustedScan: boolean
   /** DAW-E2c: "Scan as Trusted…" is offered (quarantined because of a sandbox limit). */
   canScanTrusted: boolean
+  /** DAW-E6b: the plugin class id (hosting settings key: "Run alone", crash history); absent for a quarantined file row. */
+  uid?: string
+  /** DAW-G2: an instrument with several output buses: how many (largest scanned layout, at most 8); absent = one. */
+  outputBuses?: number
+}
+
+/** DAW-G2: output buses of a scanned plugin (largest layout), capped at 8; 1 = single output. */
+export function scannedOutputBuses(layouts: readonly BusLayout[]): number {
+  let n = 1
+  for (const l of layouts) n = Math.max(n, l.outputs.length)
+  return Math.min(n, 8)
 }
 
 function baseName(p: string): string {
@@ -364,7 +375,10 @@ export function pluginRows(cache: ScanCache, query = '', filter: 'all' | 'instru
       rows.push({ key: `q:${e.path}`, name: baseName(e.displayPath), vendor: '', version: '', category: null, format: 'VST3', file: e.displayPath, status: 'quarantined', reason: QUARANTINE_TEXT[e.quarantine.reason], detail: e.quarantine.detail || null, trustedScan: !!e.trustedScan, canScanTrusted: canScanTrusted(e) })
       continue
     }
-    for (const p of e.plugins) rows.push({ key: `p:${e.path}:${p.uid}`, name: p.name, vendor: p.vendor, version: p.version, category: p.category, format: p.format, file: e.displayPath, status: 'ok', reason: null, detail: null, trustedScan: !!e.trustedScan, canScanTrusted: false })
+    for (const p of e.plugins) {
+      const outs = p.category === 'instrument' ? scannedOutputBuses(p.layouts) : 1 // DAW-G2
+      rows.push({ key: `p:${e.path}:${p.uid}`, name: p.name, vendor: p.vendor, version: p.version, category: p.category, format: p.format, file: e.displayPath, status: 'ok', reason: null, detail: null, trustedScan: !!e.trustedScan, canScanTrusted: false, uid: p.uid, ...(outs > 1 ? { outputBuses: outs } : {}) })
+    }
   }
   const q = query.trim().toLowerCase()
   return rows

@@ -1,6 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import { hoverController, hoverSource, type HoverSource, type HoverTarget } from '../hover/hoverPreview'
+import { HOVER_DELAY_MS, hoverController, hoverSource, type HoverSource, type HoverTarget } from '../hover/hoverPreview'
+import { canScrub, scrubBackgroundX, scrubFrame, scrubStep } from '../../../shared/hoverScrub'
+import { STRIP_FRAMES } from '../../../shared/timelineVisual'
+import { forgetScrubStrips, playSnippet, scrubStrip, stopSnippet } from '../hover/scrubRuntime'
 import { isProtectedPath, type AssetKind } from '../../../shared/library'
 import type { MediaKind } from '../../../shared/types'
 import { mediaUrl } from '../util'
@@ -50,6 +53,7 @@ setThumbRefreshHandler(refreshThumb)
 
 /** Protected folders locked: their thumbnails are dropped and asked for again (refused while locked). */
 export function forgetProtectedThumbs(): void {
+  forgetScrubStrips()
   for (const k of [...cache.keys()]) if (isProtectedPath(k)) cache.delete(k)
   for (const k of [...waveCache.keys()]) if (isProtectedPath(k)) waveCache.delete(k)
   lockGeneration++
@@ -59,11 +63,49 @@ export function forgetProtectedThumbs(): void {
 const ICONS: Record<AssetKind, string> = { image: '🖼', gif: '🎞', video: '🎬', audio: '🎵' }
 
 /** A small cached preview; requested only after the card has stayed on screen briefly. */
-export const Thumb = memo(function Thumb({ file, kind, missing, preview, hdr }: { file: string; kind: AssetKind; missing?: boolean; preview?: boolean; hdr?: boolean }) {
-  if (kind === 'audio') return <AudioWaveThumb file={file} missing={missing} />
+export const Thumb = memo(function Thumb({ file, kind, missing, preview, hdr, duration }: { file: string; kind: AssetKind; missing?: boolean; preview?: boolean; hdr?: boolean; duration?: number }) {
+  if (kind === 'audio') {
+    const wave = <AudioWaveThumb file={file} missing={missing} />
+    return preview && !missing && duration ? <SnippetHover file={file} duration={duration}>{wave}</SnippetHover> : wave
+  }
   const still = <ThumbImage file={file} kind={kind} missing={missing} hdr={hdr} />
-  return preview && !missing && (kind === 'video' || kind === 'gif') ? <HoverPreview file={file} kind={kind} hdr={hdr}>{still}</HoverPreview> : still
+  return preview && !missing && (kind === 'video' || kind === 'gif') ? <HoverPreview file={file} kind={kind} hdr={hdr} duration={duration}>{still}</HoverPreview> : still
 })
+
+/** Audio card: after a short rest a few seconds of the file play (setting, never while the transport plays); the button works by keyboard. */
+function SnippetHover({ file, duration, children }: { file: string; duration: number; children: React.ReactNode }): React.JSX.Element {
+  const [on, setOn] = useState(false)
+  const timer = useRef(0)
+  const stop = (): void => {
+    window.clearTimeout(timer.current)
+    stopSnippet()
+    setOn(false)
+  }
+  useEffect(() => stop, [])
+  return (
+    <div
+      className="hover-thumb"
+      onPointerEnter={() => {
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(() => setOn(playSnippet(file, duration)), HOVER_DELAY_MS)
+      }}
+      onPointerLeave={stop}>
+      {children}
+      <div className="hover-controls" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+        <button
+          className={`hover-play ${on ? 'playing' : ''}`}
+          aria-label={on ? 'Stop snippet' : 'Play snippet'}
+          title={on ? 'Stop the snippet' : 'Play a few seconds of this sound (the Audio hover snippet setting turns pointer playback on; this button always works unless the transport is playing)'}
+          onClick={() => {
+            if (on) return stop()
+            setOn(playSnippet(file, duration, true))
+          }}>
+          {on ? '■' : '▶'}
+        </button>
+      </div>
+    </div>
+  )
+}
 
 /** Loudness outline for a Library / Media card; uses the same preview:waveform path as Split/timeline. */
 const AudioWaveThumb = memo(function AudioWaveThumb({ file, missing }: { file: string; missing?: boolean }) {
@@ -196,8 +238,13 @@ function release(v: HTMLVideoElement | null): void {
  * Plays a muted, looping preview over the thumbnail after a short hover, or from the ▶ button.
  * Never touches selection, edits or the project's sound; only existing preview copies are used (none is made).
  */
-function HoverPreview({ file, kind, hdr, children }: { file: string; kind: MediaKind; hdr?: boolean; children: React.ReactNode }): React.JSX.Element {
+function HoverPreview({ file, kind, hdr, duration, children }: { file: string; kind: MediaKind; hdr?: boolean; duration?: number; children: React.ReactNode }): React.JSX.Element {
   const [phase, setPhase] = useState<Phase>('idle')
+  // Hover-scrub: the pointer (or ←/→ on the focused ▶ button) picks a cached filmstrip frame; no decoding while it moves.
+  const [frame, setFrame] = useState<number | null>(null)
+  const [, bump] = useState(0)
+  const scrubbable = canScrub(kind, duration, false)
+  const stripUrl = scrubbable && frame !== null ? scrubStrip(file, duration!, () => bump((n) => n + 1)) : null
   const [source, setSource] = useState<HoverSource>(null)
   const [full, setFull] = useState<HoverSource>(null)
   const video = useRef<HTMLVideoElement | null>(null)
@@ -240,8 +287,30 @@ function HoverPreview({ file, kind, hdr, children }: { file: string; kind: Media
       className="hover-thumb"
       // The Full preview is a portal: its pointer events bubble here through React and must not restart the hover.
       onPointerEnter={(e) => !full && e.currentTarget.contains(e.target as Node) && c.enter(target)}
-      onPointerLeave={() => c.stop(target)}>
+      onPointerMove={(e) => {
+        // Moving across a card scrubs it (unless it is already playing or hover previews are off); it replaces rest-to-play.
+        if (!scrubbable || !c.autoplay || showing || full) return
+        c.stop(target)
+        const r = e.currentTarget.getBoundingClientRect()
+        setFrame(scrubFrame(e.clientX, r.left, r.width))
+      }}
+      onPointerLeave={() => {
+        c.stop(target)
+        setFrame(null)
+      }}>
       {children}
+      {frame !== null && !showing && stripUrl && (
+        <div
+          className="hover-scrub"
+          aria-hidden
+          style={{ backgroundImage: `url("${stripUrl}")`, backgroundSize: `${STRIP_FRAMES * 100}% 100%`, backgroundPosition: `${scrubBackgroundX(frame)}% 0` }}
+        />
+      )}
+      {frame !== null && !showing && (
+        <div className="hover-scrub-bar" aria-hidden>
+          <span style={{ width: `${((frame + 1) / STRIP_FRAMES) * 100}%` }} />
+        </div>
+      )}
       {showing &&
         (source.as === 'video' ? (
           <video ref={video} className="hover-media" src={source.url} muted loop autoPlay playsInline disablePictureInPicture onPlaying={() => setPhase('playing')} onError={failed} />
@@ -251,6 +320,12 @@ function HoverPreview({ file, kind, hdr, children }: { file: string; kind: Media
       <div className="hover-controls" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <button
           className={`hover-play ${phase}`}
+          onKeyDown={(e) => {
+            if (!scrubbable || showing || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+            e.preventDefault()
+            setFrame((f) => scrubStep(f ?? 0, e.key === 'ArrowLeft' ? -1 : 1))
+          }}
+          onBlur={() => setFrame(null)}
           aria-label={showing ? 'Stop preview' : 'Play preview'}
           title={showing ? 'Stop the preview' : 'Play a short muted preview here (it also starts when you rest the pointer on the card)'}
           onClick={() => {

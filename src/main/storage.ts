@@ -12,12 +12,14 @@ import { getDataKey, isEncrypted } from './security'
 import { isProtectedEnvelope } from './projectFile'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'audioroundtrips' | 'midi-devices' | 'plugincache' | 'pluginpresets' | 'audioengine'
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'audioroundtrips' | 'midi-devices' | 'plugincache' | 'pluginpresets' | 'audioengine' | 'plugineditors' | 'pluginhosting' | 'midi-control'
+// 'pluginhosting' (DAW-E6b): plugin hosting mode, "Run alone" list and crash/hang history (shared/plugins/hostGroups.ts).
+// 'plugineditors' (DAW-E5a): plugin editor placement per project record id (shared/plugins/editorWindows.ts; main/pluginEditors.ts).
 // 'audioroundtrips' (DAW-ASIO2c §5): measured round trips of this profile, per backend + driver + buffer + rate.
 // 'audioengine' (DAW-MC2): engine options of this profile ({ workers: 'auto' | 0..15 }).
 // 'plugincache' (DAW-E2) is read/written by pluginScanner.ts, 'pluginpresets' (DAW-E4) by pluginPresets.ts, with the
 // same .json/.enc naming; listed so encryption on/off converts them and removing app data deletes them.
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'audioroundtrips', 'midi-devices', 'plugincache', 'pluginpresets', 'audioengine']
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'audioroundtrips', 'midi-devices', 'plugincache', 'pluginpresets', 'audioengine', 'plugineditors', 'pluginhosting', 'midi-control']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')

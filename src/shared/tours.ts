@@ -1,6 +1,7 @@
 /**
  * Page tours: short guided walks over the real controls of each workspace. A tour only points at things
  * (it may open a collapsed section, and closes it again afterwards); it never changes the project.
+ * Each step body is one short sentence (NotifyHelpV2 callout); the Help guides carry the detail.
  */
 
 export type TourId = 'quick' | 'advanced' | 'library' | 'convert' | 'split' | 'jobs' | 'browser'
@@ -37,59 +38,59 @@ export const TOURS: Tour[] = [
       {
         target: '.studio-pill',
         title: 'Pages',
-        body: 'The pill at the left of the bar names the studio or page you are on and opens the list of studios and pages. Video Studio builds montages. Library keeps media for reuse, Convert and Split / Trim work on single files, and Jobs shows everything running in the background. Switching pages never stops a job.'
+        body: 'Click the pill to switch studio or page; running jobs keep going.'
       },
       {
         target: '.mode-switch',
         title: 'Quick or Advanced',
-        body: 'Quick Mode walks through the essentials step by step. Advanced Mode adds the timeline, scenes, effects, overlays and text. Both edit the same project, so you can switch at any time.'
+        body: 'Advanced adds the timeline and effects; both edit the same project.'
       },
       {
         target: '.quick nav.steps',
         title: 'The five steps',
-        body: 'Media, Layout and timing, Music, Preview and Export. Each step has its own screen: click a step or use Back and Next. A ✓ marks a finished step and a ⚠ one that needs attention.'
+        body: 'Click a step to open it; ✓ means done and ⚠ needs attention.'
       },
       {
         target: '[data-section=media] .panel-header .row',
         title: 'Add media',
-        body: 'Add files or a whole folder, or pick items From Library…. You can also drop files and folders onto this area. Your original files are never changed.',
+        body: 'Add or drop files and folders here; originals are never changed.',
         reveal: 'media'
       },
       {
         target: '.layout-panel .layout-gallery',
         title: 'Choose a layout',
-        body: 'Pick how many panels share the screen. Automatic changes the layout as the montage plays; Design… lets you draw your own.',
+        body: 'Pick how many panels share the screen, or draw your own.',
         reveal: 'layout'
       },
       {
         target: '[data-section=music] .panel-header .row',
         title: 'Music',
-        body: 'Add music, then choose how the montage and the music fit together: match the media, fit to the music, or loop the media.',
+        body: 'Add music and choose how it fits the montage.',
         reveal: 'music',
         optional: true
       },
       {
         target: '[data-section=text] .texts > .row',
         title: 'Titles, intro and outro',
-        body: 'Add a title over the montage, or an intro at the start and an outro at the end: short scenes of their own with a text, over the montage background. Add scene… offers breaks, title cards and empty scenes too.',
+        body: 'Add a title over the montage, or an intro and outro scene.',
         reveal: 'text',
         optional: true
       },
       {
         target: '.toolbar-estimate',
         title: 'Estimate',
-        body: 'How long exporting should take and how big the file will be with the current settings. Click it for the details.',
+        body: 'Expected export time and file size; click for details.',
         optional: true
       },
       {
         target: '.export-btn',
         title: 'Export',
-        body: 'Opens the Export dialog: format, quality, where the file goes and equal parts. Exports run as jobs, so you can keep editing meanwhile.'
+        body: 'Choose format and destination; exports run as jobs while you edit.'
       },
       {
         target: '.tutorial-btn',
         title: 'Help is always here',
-        body: 'The Tutorial button opens topics for every part of the app and these tours. Point at a control, or reach it with Tab, for a short explanation; the ⓘ buttons explain more.'
+        body: 'Open guides and tours here, or press F1 on any control.'
       }
     ]
   },
@@ -102,39 +103,39 @@ export const TOURS: Tour[] = [
       {
         target: '.advanced .region.left',
         title: 'Media and music',
-        body: 'Everything this project uses. Add files, folders or Library items here. The ⇤ button hides the column to make room.'
+        body: 'Everything this project uses; ⇤ hides the column.'
       },
       {
         target: '.advanced .region.center',
         title: 'Preview',
-        body: 'Plays the montage with its effects, overlays and sound. The size menu (Full, 1/2, 1/4) only changes the preview, never the export.'
+        body: 'Plays the montage; its size menu never changes the export.'
       },
       {
         target: '.advanced .region.right',
         title: 'Properties',
-        body: 'Settings for what you have selected and for the whole montage: clips, overlays, titles and text, layout and panels, effects and sound. Each section has an ⓘ with more detail.'
+        body: 'Settings for the selection and the whole montage.'
       },
       {
         target: '.tl-toolbar',
         title: 'Timeline tools',
-        body: 'Split, Duplicate, Remove and Select matching work on the selected clips. Click selects a clip, Ctrl+click adds one, Shift+click selects a range, and dragging selects an area.',
+        body: 'Split, Duplicate and Remove work on the selected clips.',
         optional: true
       },
       {
         target: '.tl-body',
         title: 'Timeline',
-        body: 'One lane for each panel, plus the music. The zoom buttons above it change the scale; right-click a clip for more actions.',
+        body: 'One lane per panel plus music; right-click a clip for more.',
         optional: true
       },
       {
         target: '.mixer-btn',
         title: 'Mixer',
-        body: 'Levels, mute and solo, EQ and loudness for the panels and the music. Playback keeps going while it is open. The listening volume only changes what you hear, not the export.'
+        body: 'Levels, mute, solo and EQ for the panels and the music.'
       },
       {
         target: '.undo-redo',
         title: 'Undo and redo',
-        body: 'Every edit can be undone (Ctrl+Z) and redone (Ctrl+Y). Pointing at the button says what it will undo.',
+        body: 'Undo with Ctrl+Z and redo with Ctrl+Y.',
         optional: true
       }
     ]
@@ -147,49 +148,49 @@ export const TOURS: Tour[] = [
       {
         target: '.lib-side',
         title: 'Places and folders',
-        body: 'All media, Favourites, Recently used and Finished exports, then your folders and collections. A locked protected folder shows only a neutral name.',
+        body: 'Smart places first, then your folders and collections.',
         optional: true
       },
       {
         target: '.lib-head .row',
         title: 'Import',
-        body: 'Import files or folders. You choose whether the Library just remembers where they are or keeps its own copy. Protected folders always keep an encrypted copy.',
+        body: 'Import files or folders, linked or copied into the Library.',
         optional: true
       },
       {
         target: '.lib-protect',
         title: 'Protected folders',
-        body: 'Folders with a password (and a recovery key) keep encrypted copies. The files you imported from stay where they were, unencrypted.',
+        body: 'Password folders keep encrypted copies; your source files stay as they were.',
         optional: true
       },
       {
         target: '.lib-toolbar',
         title: 'Find things',
-        body: 'Search by title, name or tag, filter by type and preparation state, sort, and switch between grid, list and details.',
+        body: 'Search, filter, sort and switch between grid, list and details.',
         optional: true
       },
       {
         target: '.library-bar',
         title: 'Use the selection',
-        body: 'Add the selected items to the open project, look for duplicates, or use the Selected menu to move, copy, title, tag or remove them.',
+        body: 'Add the selection to the project or manage it from Selected.',
         optional: true
       },
       {
         target: '.lib-prep',
         title: 'Background preparation',
-        body: 'How much the Library prepares while the computer is free: Basic, Balanced or Prepare for editing. Playback and exports always come first.',
+        body: 'How much the Library prepares while the computer is idle.',
         optional: true
       },
       {
         target: '.lib-storage',
         title: 'Storage',
-        body: 'Where the Library is kept, with move…, back up… and restore…. Each copies the Library file by file and checks it; nothing is decrypted.',
+        body: 'Move, back up or restore the Library; nothing is decrypted.',
         optional: true
       },
       {
         target: '.library-empty .library-intro',
         title: 'No Library yet',
-        body: 'Create a Library here when you want one. It is optional: projects can use files from anywhere without it.',
+        body: 'Create a Library if you want one; it is optional.',
         optional: true
       }
     ]
@@ -202,23 +203,23 @@ export const TOURS: Tour[] = [
       {
         target: '.panel-header .row',
         title: 'Add files',
-        body: 'Add the files or folders to convert. The originals are not changed; converted files are new files.'
+        body: 'Add files to convert; the originals are not changed.'
       },
       {
         target: '.filter-bar',
         title: 'Choose which files',
-        body: 'Filter by name and type, then select the files to convert. "select all matching" selects every file the filter shows.',
+        body: 'Filter by name and type, then select the files to convert.',
         optional: true
       },
       {
         target: '.convert-side',
         title: 'What to make',
-        body: 'Choose the conversion and its settings, where the results go (a folder, the Library, or both), and save the settings as a preset.'
+        body: 'Choose the conversion, its settings and where results go.'
       },
       {
         target: '.convert-summary',
         title: 'Try, then convert',
-        body: 'Try a sample converts a short part first so you can check it. Convert queues a job; you can follow it on the Jobs tab.'
+        body: 'Try a short sample first, then Convert queues a job.'
       }
     ]
   },
@@ -230,26 +231,26 @@ export const TOURS: Tour[] = [
       {
         target: '.split-empty .row',
         title: 'Open a file',
-        body: 'Open a video or sound file, or pick one From Library…. The original is never changed; the pieces are new files.',
+        body: 'Open a video or sound file; the original is never changed.',
         optional: true
       },
-      { target: '.split-modes', title: 'How to cut', body: 'Equal parts, every N seconds, at markers, or From/To extracts.', optional: true },
+      { target: '.split-modes', title: 'How to cut', body: 'Equal parts, every N seconds, at markers, or From/To.', optional: true },
       {
         target: '[aria-label=Method]',
         title: 'Fast or Precise',
-        body: 'Fast copies the original without re-encoding, so cuts move to the nearest keyframe. Precise re-encodes for exact cuts and takes longer.',
+        body: 'Fast cuts at keyframes; Precise re-encodes for exact cuts.',
         optional: true
       },
       {
         target: '.split-plan',
         title: 'Planned files',
-        body: 'Every piece with its start, end and length, including any cut that Fast had to move.',
+        body: 'Every piece with its start, end and length.',
         optional: true
       },
       {
         target: '.split-side',
         title: 'Save the pieces',
-        body: 'Name and destination for the pieces, then queue the job. The toolbar shows Est. split (Fast) or Est. process (Precise).',
+        body: 'Name the pieces, choose where they go, then queue the job.',
         optional: true
       }
     ]
@@ -262,12 +263,12 @@ export const TOURS: Tour[] = [
       {
         target: '.jobs-toolbar',
         title: 'How much the computer may use',
-        body: 'Auto, Balanced or Maximum performance for running jobs. Details… shows the hardware, the encoders and an optional benchmark.'
+        body: 'How much of the computer running jobs may use.'
       },
       {
         target: '.jobs-list',
         title: 'Your jobs',
-        body: 'Exports, conversions and splits with their progress and time left. Pause, Resume and Cancel are on each job; finished ones offer Play, Open folder, Add to project, Archive and Delete output files… (to the Recycle Bin). Tick several to clean up at once.',
+        body: 'Every job with its progress; pause, resume or cancel each one.',
         optional: true
       }
     ]
@@ -280,12 +281,12 @@ export const TOURS: Tour[] = [
       {
         target: '.browser-bar',
         title: 'Browse safely',
-        body: 'Type an address or a search. The Browser is walled off: its pages cannot see your projects, media, Library or this app. Bookmark (star), Settings (homepage, popups, history, sign-ins) and Lock Browser are on this bar.'
+        body: 'Type an address; pages cannot see your projects or media.'
       },
       {
         target: '.browser-page',
         title: 'The page',
-        body: 'Some sites will not let you sign in inside an embedded browser; use Open externally for those. Popups are blocked unless you click a link; a strip above the page lets you allow one.',
+        body: 'If a site will not sign you in here, use Open externally.',
         optional: true
       }
     ]

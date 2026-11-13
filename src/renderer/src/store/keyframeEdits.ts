@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { locate, parseRef, type ClipRef } from '../../../shared/montage/edit'
 import type { KbMode } from '../../../shared/montage/kenBurns'
 import { cleanEasing, KEY_EPS, keyIndex, sampleKeys, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../../../shared/montage/keyframes'
+import { copyKeys, planPaste, type KeyClip } from '../../../shared/montage/keyClipboard'
 import { opByName } from '../../../shared/oplayer/defs'
 import { applyProjectBatch } from '../../../shared/oplayer/plan'
 import type { Batch } from '../../../shared/oplayer/types'
@@ -238,6 +239,37 @@ export function moveKeys(s: KfSubject, keys: { prop: KfProp; t: number }[], delt
     keys.length === 1 ? 'Move keyframe' : `Move ${keys.length} keyframes`,
     ordered.map((k) => ({ op: 'keyframe.move' as const, args: at(s, k.prop, { t: k.t, to: lim(k.t + delta) }) }))
   )
+}
+
+let keyClip: KeyClip | null = null
+export const hasKeyClip = (): boolean => keyClip !== null
+/** The shared key clipboard, also read and written by the arrangement automation lanes (SE-5 cp4). */
+export const getKeyClip = (): KeyClip | null => keyClip
+export const setKeyClip = (c: KeyClip | null): void => {
+  keyClip = c
+}
+
+/** Copies keys of the subject into the shared key clipboard (works between clips and music). Returns a short note. */
+export function copyKeysOf(s: KfSubject, keys: { prop: KfProp; t: number }[]): string | null {
+  const found = allKeys(s).filter((k) => keys.some((x) => x.prop === k.prop && Math.abs(x.t - k.key.t) < KEY_EPS))
+  const clip = copyKeys(found)
+  if (!clip) return null
+  keyClip = clip
+  return `Copied ${found.length} keyframe${found.length === 1 ? '' : 's'}`
+}
+
+/** Pastes the key clipboard on the subject at the playhead (one undo step). Returns a note or an error text. */
+export function pasteKeysOn(s: KfSubject, now = playheadNow()): string | null {
+  if (!keyClip) return 'Nothing copied yet.'
+  const local = localAt(s, now) ?? 0
+  const plan = planPaste(keyClip, s.kind, s.duration, s.kf, local)
+  if (!plan.calls.length) return plan.skipped ? 'None of the copied properties can be animated here.' : 'Nothing to paste.'
+  const err = kfRun(
+    plan.calls.length === 1 ? 'Paste keyframe' : `Paste ${plan.calls.length} keyframes`,
+    plan.calls.map((c) => ({ op: c.op, args: at(s, c.prop, { t: c.t, value: c.value, ...easingArgs(cleanEasing(c.e)) }) }))
+  )
+  if (err) return err
+  return `Pasted ${plan.calls.length} keyframe${plan.calls.length === 1 ? '' : 's'}${plan.skipped ? `, skipped ${plan.skipped}` : ''}`
 }
 
 /** The keys of a subject as a flat list for drawing. */

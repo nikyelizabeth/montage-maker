@@ -13,6 +13,7 @@ import { encodeClipChunk, CreditWindow } from '../shared/audioStream'
 import { mediaKey, sectionToGraph } from '../shared/audioPlayback'
 import type { GraphClick } from '../shared/audioGraph'
 import type { MusicSection } from '../shared/music/model'
+import { sectionAutomationWire } from '../shared/music/automationWire'
 import { decodeToStereo, type DecodeInput } from './audioDecode'
 import type { SrcQuality } from '../shared/srcQuality'
 import type { AudioEngineSession } from './audioEngine'
@@ -198,6 +199,9 @@ export class PlaybackSession {
     pump.onRestreamed = () => { void engine.rebuild() }
   }
 
+  /** DAW-E7c: service insert position of a running hosted plugin slot (set by the IPC layer from the plugin slot relay). */
+  automationPos: (chain: string, slotId: string) => number | null = () => null
+
   /** Loaded media keys and their handles (tests and diagnostics). */
   get loadedKeys(): string[] {
     return [...this.handles.keys()]
@@ -227,6 +231,11 @@ export class PlaybackSession {
       const g = sectionToGraph(section, (k) => this.handles.get(k)?.handle, metronome)
       if (!g.ok) return g.error
       const r = await this.engine.setGraph(g.value)
+      if (r.ok) {
+        // DAW-E7c: the section's automation follows every graph (throttled and deduplicated by the engine session).
+        const w = sectionAutomationWire(section, this.automationPos)
+        if ('lanes' in w) this.engine.queueAutomation(w.lanes)
+      }
       return r.ok ? null : r.error
     }
     // Clips that are already loaded play at once; new ones join as they finish.
