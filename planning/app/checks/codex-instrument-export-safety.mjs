@@ -84,7 +84,7 @@ try {
   assert.equal(fs.existsSync(r.file), false)
   assert.equal(fs.existsSync(r.file + '.part'), false)
   // Scan once the app has stopped, when Chromium profile databases can be read.
-  await app.stop()
+  await app.stop({ keep: true }) // scanned below; the finally block's stop() removes the folders
   assert.deepEqual([...scan(app.data, needles), ...scan(app.work, needles), ...scan(scratch, needles)], [])
   console.log('PASS plaintext scan: isolated profile, work and child TEMP contain neither project marker nor rendered PCM')
   console.log('PASS mid-instrument cancellation: encrypted PCM had been written; cancelled job leaves no final or partial output and no plaintext')

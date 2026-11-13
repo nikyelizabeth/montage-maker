@@ -11,13 +11,26 @@
 //   npm run qa:ui -- --populated-only    populated matrix only (skips static + empty-state harness)
 // Output: planning/reports/qa-ui-<version>.md. Exit 1 when any critical/high check fails or is untested.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { cpus, tmpdir } from 'node:os'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { scanRenderer, findExcess } from '../design-check.mjs'
 import { renderReport, summarize } from './report.mjs'
+
+// Every temp dir this gate creates (result folders, focus logs) is removed when the process ends, also after a failure.
+// MM_KEEP_TEMP=1 keeps them for debugging. Weekly `npm run maint:check` prunes anything a killed run left behind.
+const createdTemps = []
+function makeTemp(prefix) {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix))
+  createdTemps.push(dir)
+  return dir
+}
+process.on('exit', () => {
+  if (process.env.MM_KEEP_TEMP === '1') return
+  for (const d of createdTemps) { try { rmSync(d, { recursive: true, force: true }) } catch { /* best effort */ } }
+})
 import { parseShard } from './shard.mjs'
 export { parseShard, plannedShardCheckCount, plannedAllShardsCheckCount, PR_CHECK_TOTAL, prComboCheckCount } from './shard.mjs'
 
@@ -130,7 +143,7 @@ async function populatedStage(argv) {
   const only = argv.find((a) => a.startsWith('--only='))
   if (only) args.push(only)
   const minutes = Number((argv.find((a) => a.startsWith('--harness-timeout=')) ?? '').slice(18)) || HARNESS_MINUTES.populated
-  const resultFile = path.join(mkdtempSync(path.join(tmpdir(), 'mm-qa-populated-')), 'results.json')
+  const resultFile = path.join(makeTemp('mm-qa-populated-'), 'results.json')
   args.push(`--result-file=${resultFile}`)
   console.log('qa:ui: populated harness (demo projects)')
   const r = await runHarness(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'planning/hw.ps1', 'check', ...args],
@@ -156,7 +169,7 @@ export function runHarness(args, { timeoutMs, heartbeatMs = 60000, shotsDir = 'p
     // desktop = background + moved to another virtual desktop when one exists (docs/TESTING-WINDOWS.md).
     if (!harnessEnv.MM_TEST_WINDOW_MODE) harnessEnv.MM_TEST_WINDOW_MODE = 'desktop'
     if (!harnessEnv.MM_TEST_FOCUS_LOG) {
-      const dir = mkdtempSync(path.join(tmpdir(), 'mm-qa-focus-'))
+      const dir = makeTemp('mm-qa-focus-')
       harnessEnv.MM_TEST_FOCUS_LOG = path.join(dir, 'focus.log')
     }
     const child = spawn(node, args, { env: harnessEnv, stdio: ['ignore', 'inherit', 'pipe'], windowsHide: true })
@@ -268,7 +281,7 @@ async function harnessStage(argv) {
   const { groups, shardIndex, skipCommon } = resolveShardGroups(argv, matrix)
   // Single CI shard: run one group; skip common rows on K>1 (shard 1 owns them). Multi-shard / default: coordinator as before.
   if (shardIndex != null) {
-    const resultFile = path.join(mkdtempSync(path.join(tmpdir(), 'mm-qa-shard-')), 'results.json')
+    const resultFile = path.join(makeTemp('mm-qa-shard-'), 'results.json')
     const shardArgs = [...args, `--repo=${process.cwd()}`, `--combos=${groups[0].join(',')}`, `--result-file=${resultFile}`, ...(skipCommon ? ['--skip-common'] : [])]
     console.log(`qa:ui: shard ${shardIndex} combos=${groups[0].join(',')} common=${skipCommon ? 'skip' : 'run'}`)
     const r = await runHarness(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'planning/hw.ps1', 'check', ...shardArgs],
@@ -280,7 +293,7 @@ async function harnessStage(argv) {
   }
   // Take one hardware lock around all children, rather than serializing them on separate locks.
   // The coordinator is this harness file's --coordinator mode, reached through hw.ps1.
-  const resultDir = mkdtempSync(path.join(tmpdir(), 'mm-qa-results-'))
+  const resultDir = makeTemp('mm-qa-results-')
   const merged = path.join(resultDir, 'results.json')
   const r = await runHarness(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'planning/hw.ps1', 'check', HARNESS,
     '--coordinator', `--results-dir=${resultDir}`, `--repo=${process.cwd()}`, `--groups=${groups.map((g) => g.join(',')).join('/')}`, ...args.slice(1)],
@@ -321,7 +334,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
   if (!process.env.MM_TEST_WINDOW_MODE) process.env.MM_TEST_WINDOW_MODE = 'desktop'
   if (!process.env.MM_TEST_FOCUS_LOG) {
-    const dir = mkdtempSync(path.join(tmpdir(), 'mm-qa-focus-'))
+    const dir = makeTemp('mm-qa-focus-')
     process.env.MM_TEST_FOCUS_LOG = path.join(dir, 'focus.log')
   }
   const windowMode = process.env.MM_TEST_WINDOW_MODE

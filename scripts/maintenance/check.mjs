@@ -1,11 +1,13 @@
-// npm run maint:check  ->  planning/reports/MAINT-<date>.md (read-only: changes nothing but the report + queue task files)
-// Options: --no-tasks (skip queue files), --out=<dir> reports dir, --queue=<dir> task dir. Network failures are reported, never fatal.
+// npm run maint:check  ->  planning/reports/MAINT-<date>.md (changes nothing but the report, queue task files and our own stale %TEMP% folders)
+// Options: --no-tasks (skip queue files), --out=<dir> reports dir, --queue=<dir> task dir, --no-prune (skip the temp prune), --prune-dry (list only).
+// Temp prune: only folders with our exact prefixes (lib.mjs OWN_TEMP_PREFIXES), older than 48 h, no live owner.pid. Network failures are reported, never fatal.
 import { spawnSync } from 'node:child_process'
 import https from 'node:https'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseOutdated, parseAudit, groupOutdated, latestTag, parseJuceVersion, pinnedLibs, pinStatus, compareVersions, bestUpdate, taskFileText, slug, renderReport } from './lib.mjs'
+import { isOwnTempName, planTempPrune, parseOutdated, parseAudit, groupOutdated, latestTag, parseJuceVersion, pinnedLibs, pinStatus, compareVersions, bestUpdate, taskFileText, slug, renderReport } from './lib.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? true] : [a, true] }))
@@ -37,6 +39,61 @@ async function tags(repo) {
     ? `https://api.github.com/repos/${repo.path}/tags?per_page=100`
     : `https://gitlab.com/api/v4/projects/${encodeURIComponent(repo.path)}/repository/tags?per_page=100`
   return (await getJson(url)).map((t) => t.name)
+}
+
+/** Newest mtime and total size of a folder tree (newest looked at to depth 3, capped; size counted fully, capped). */
+function scanTree(dir, depth = 0, acc = { newest: 0, bytes: 0, n: 0 }) {
+  let st
+  try { st = fs.lstatSync(dir) } catch { return acc }
+  acc.newest = Math.max(acc.newest, st.mtimeMs)
+  if (!st.isDirectory() || st.isSymbolicLink() || acc.n > 200000) return acc
+  let names = []
+  try { names = fs.readdirSync(dir) } catch { return acc }
+  for (const n of names) {
+    const p = path.join(dir, n)
+    let s
+    try { s = fs.lstatSync(p) } catch { continue }
+    acc.n++
+    if (s.isDirectory() && !s.isSymbolicLink()) scanTree(p, depth + 1, acc)
+    else { acc.bytes += s.size; if (depth < 3) acc.newest = Math.max(acc.newest, s.mtimeMs) }
+  }
+  return acc
+}
+
+/** A run folder is live while the process id in its `owner.pid` still exists. */
+function ownerAlive(dir) {
+  try {
+    const pid = Number(fs.readFileSync(path.join(dir, 'owner.pid'), 'utf8').split(/\r?\n/)[0])
+    if (!Number.isInteger(pid) || pid <= 0) return false
+    process.kill(pid, 0)
+    return true
+  } catch (e) { return e?.code === 'EPERM' }
+}
+
+/** Removes only our own temp folders (exact prefixes, lib.mjs) older than 48 h with no live owner. Never touches anything else in %TEMP%. */
+function pruneTemp(dry) {
+  const tmp = os.tmpdir()
+  const entries = []
+  let names = []
+  try { names = fs.readdirSync(tmp, { withFileTypes: true }) } catch (e) { errors.push(`temp prune: ${e.message}`); return { removed: 0, bytes: 0, kept: 0, dry } }
+  const add = (name, full, isDir) => { const t = scanTree(full); entries.push({ name, isDir, newestMs: t.newest, bytes: t.bytes, full }) }
+  for (const d of names) {
+    if (!d.isDirectory() || d.isSymbolicLink()) continue
+    if (d.name === 'mm-h1') {
+      try { for (const c of fs.readdirSync(path.join(tmp, d.name), { withFileTypes: true })) if (c.isDirectory()) add(`mm-h1/${c.name}`, path.join(tmp, d.name, c.name), true) } catch { /* gone */ }
+    } else if (isOwnTempName(d.name)) add(d.name, path.join(tmp, d.name), true)
+  }
+  const plan = planTempPrune(entries, { isLive: (n) => ownerAlive(entries.find((e) => e.name === n).full) })
+  let removed = 0
+  let bytes = 0
+  for (const n of plan.prune) {
+    const e = entries.find((x) => x.name === n)
+    if (!path.resolve(e.full).toLowerCase().startsWith(path.resolve(tmp).toLowerCase() + path.sep)) continue
+    if (!dry) { try { fs.rmSync(e.full, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }) } catch (err) { errors.push(`temp prune ${n}: ${err.message}`); continue } }
+    removed++
+    bytes += e.bytes
+  }
+  return { removed, bytes, kept: plan.kept.length, dry }
 }
 
 async function main() {
@@ -102,10 +159,13 @@ async function main() {
     }
   }
 
+  const prune = args['no-prune'] ? null : pruneTemp(Boolean(args['prune-dry']))
+  if (prune) console.log(`Temp prune: ${prune.dry ? 'would remove' : 'removed'} ${prune.removed} folder(s), ${(prune.bytes / 1048576).toFixed(1)} MB; kept ${prune.kept}`)
+
   const dir = path.resolve(args.out || path.join(root, 'planning', 'reports'))
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `MAINT-${date}.md`)
-  fs.writeFileSync(file, renderReport({ date, outdated, audit, electron, pins, tasks, errors }))
+  fs.writeFileSync(file, renderReport({ date, outdated, audit, electron, pins, tasks, errors, prune }))
   console.log(`Wrote ${file} (${outdated.length} outdated, ${audit.length} advisories, ${tasks.length} task files, ${errors.length} errors)`)
 }
 

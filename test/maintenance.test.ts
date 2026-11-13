@@ -89,3 +89,21 @@ test('renderReport and taskFileText produce the expected sections and headers', 
   assert.match(t, /Lane: A/)
   assert.match(t, /Release: next/)
 })
+
+test('temp prune: only our exact prefixes, older than 48 h, never a live owner', () => {
+  const now = Date.parse('2026-11-12T12:00:00Z')
+  const H = 3600 * 1000
+  const e = (name: string, ageH: number, isDir = true) => ({ name, isDir, newestMs: now - ageH * H })
+  assert.ok(m.isOwnTempName('mm-qa-results-AbC123'))
+  assert.ok(m.isOwnTempName('mm-h1/fresh-20261110010101'))
+  assert.ok(!m.isOwnTempName('mm-h1'), 'the mm-h1 root itself is never deleted')
+  assert.ok(!m.isOwnTempName('mm-qa-'), 'a bare prefix is not a match')
+  assert.ok(!m.isOwnTempName('mm-h1/a/b'))
+  assert.ok(!m.isOwnTempName('mmx-qa-1') && !m.isOwnTempName('chrome_url_fetcher_1') && !m.isOwnTempName('npm-1234-abcd') && !m.isOwnTempName('electron-builder-1'))
+  const plan = m.planTempPrune([
+    e('mm-qa-results-old', 72), e('mm-qa-results-new', 1), e('mm-h1/fresh-old', 100), e('mm-h1/fresh-live', 100),
+    e('mm-coldstart-x', 49), e('mm-eb-y', 47.9), e('not-ours-old', 500), e('mm-drill-file', 500, false), e('npm-cache-old', 900),
+  ], { now, isLive: (n: string) => n === 'mm-h1/fresh-live' })
+  assert.deepEqual([...plan.prune].sort(), ['mm-coldstart-x', 'mm-h1/fresh-old', 'mm-qa-results-old'])
+  assert.deepEqual(plan.kept.map((k: { name: string; reason: string }) => `${k.name}:${k.reason}`).sort(), ['mm-eb-y:recent', 'mm-h1/fresh-live:live owner', 'mm-qa-results-new:recent'])
+})

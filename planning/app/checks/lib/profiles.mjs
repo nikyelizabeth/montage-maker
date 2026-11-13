@@ -10,7 +10,7 @@
 //   await fam.pickerClick('Bea')                         // clicks that card
 //   await fam.stop()
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
@@ -182,7 +182,18 @@ export async function startFamily(opts = {}) {
   const fam = {
     data, reg, procs, window, picker, ev, shot, waitFor, pickerCards, pickerClick, pickerType, pickerKey, closeAll,
     async relaunch() { await closeAll(); await wait(2000); launch() },
-    async stop() { await closeAll() }
+    /** Closes every process, then removes the isolated data + registry folders this run created under %TEMP%\mm-h1 (never a caller-supplied data folder). MM_KEEP_TEMP=1 keeps them for debugging. */
+    async stop() {
+      await closeAll()
+      if (opts.data || process.env.MM_KEEP_TEMP === '1') return
+      await wait(2000) // processes must exit before their folders can go
+      const root = path.resolve(tmpdir(), 'mm-h1').toLowerCase() + path.sep
+      for (const dir of [data, reg]) {
+        if (path.resolve(dir).toLowerCase().startsWith(root)) {
+          try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }) } catch { /* best effort; weekly prune catches leftovers */ }
+        }
+      }
+    }
   }
   launch()
   await waitFor(() => window(), 90000, 'the first editor window')

@@ -279,7 +279,17 @@ return { imported: n, keys: Object.keys(s).slice(0, 12), total: (s.assets ?? s.i
     },
     /** Fixed paths for this run: work folder for projects and exports. */
     path: (...p) => path.join(work, ...p),
-    async stop() { kill() },
+    /** Kills the app and removes the isolated data + work folders this run created under %TEMP%\mm-h1 (never a caller-supplied data folder). `keep: true` leaves them for a post-run scan; MM_KEEP_TEMP=1 keeps them for debugging. */
+    async stop(o = {}) {
+      kill()
+      if (o.keep || process.env.MM_KEEP_TEMP === '1') return
+      await wait(300) // let Windows release file handles after taskkill
+      for (const dir of [work, opts.data ? null : data]) {
+        if (dir && path.resolve(dir).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep)) {
+          try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* best effort; weekly prune catches leftovers */ }
+        }
+      }
+    },
     /** Closes the app (as the user quitting) and starts it again on the same data folder, no project; waits until it answers and clears start-up screens. */
     async restart(opts = {}) {
       if (opts.graceful && child?.pid) {

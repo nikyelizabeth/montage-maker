@@ -3,7 +3,7 @@
 Two commands, both in `scripts/maintenance/` (logic in `lib.mjs`, tested offline by `test/maintenance.test.ts`).
 
 ## `npm run maint:check`
-Read-only. Writes `planning/reports/MAINT-<date>.md` with:
+Changes nothing except the report, the queue task files below and our own stale temp folders (see **Temp prune**). Writes `planning/reports/MAINT-<date>.md` with:
 - **Security**: `npm audit --omit=dev`, sorted by severity, with the available fix.
 - **Patch / Minor / Major**: `npm outdated`, split by how far `latest` is from what is installed.
 - **Electron**: installed, latest in the same major, latest stable overall.
@@ -11,6 +11,9 @@ Read-only. Writes `planning/reports/MAINT-<date>.md` with:
 - **Errors**: network or tool failures are listed there and never abort the run.
 
 It also writes one queue task per major npm update and per outdated FFmpeg/JUCE/pinned library to `planning/queue/3600mu-MAINT-<name>-<version>.md` (Lane A, Release next; existing files are not overwritten). Use `--no-tasks` to skip them, `--out=<dir>` / `--queue=<dir>` to redirect.
+
+### Temp prune
+Test harnesses and tools leave folders in `%TEMP%` when a run is killed. `maint:check` removes only folders with our exact names: children of `mm-h1\` (harness data/work), `mm-qa-*`, `mm-coldstart-*`, `mm-eb-*`, `mm-ci-smoke-*`, `mm-drill-*`, `mm-health-*` (list: `OWN_TEMP_PREFIXES` in `lib.mjs`). A folder is removed only when nothing in it changed for 48 h and no live process id in its `owner.pid` exists. Nothing else in `%TEMP%`, no profiles, keys or user data is touched. `--prune-dry` lists without deleting, `--no-prune` skips. The report has a "Temp prune" line with counts and MB freed. Harnesses (`lib/fresh.mjs`, `lib/profiles.mjs`, `qa:ui`) also delete their own folders at the end of a run; set `MM_KEEP_TEMP=1` to keep them while debugging.
 
 ## `npm run maint:apply -- --level=patch|minor`
 Applies only patch (default) or minor updates within the **same major**, Electron included. Never majors, never FFmpeg/JUCE. Steps: edit versions in `package.json` (keeps `^`/`~`), `npm install`, then `npm run typecheck`, `npm test`, `npm run build`.
