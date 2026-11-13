@@ -1,9 +1,10 @@
-# CODEX-REPORT: UI-builtin-fx-editors-dynamics-time
+# CODEX-REPORT: MX5c-strip-insert-send-slots-ui
 Agent: claude-opus
-Result: partial (full report: planning/reports/UI-builtin-fx-editors-dynamics-time.md)
+Result: done (full report: planning/reports/MX5c-strip-insert-send-slots-ui.md)
 
-Journey status: no stage changed; the insert strip that hosts the editors is still not mounted (MX5c queued).
+Journey status: Music mix journey gains built-in effects and send levels from the mixer strip (InsertStrip is now mounted). No stage regressed.
 
-- cp1 dynamics transfer curve (shared/music/dynamicsCurve.ts = Dsp.h gain computer, native fixture within 0.1 dB) + GR meter with honest empty state (no grDb path to the renderer), cp2 synced delay/chorus/flanger readout + reverb decay envelope, cp3 segmented controls / switches for modes and toggles: done (88eb4e77).
-- cp4 (shots in 7 themes, help + tutorial, DAW matrix row E): follow-up planning/queue/3499uib-UI-builtin-fx-editors-dynamics-time-cp4.md (Depends MX5c, UI-builtin-fx-editors-cp3).
-- Checks: typecheck clean; editor tests 18/18; npm test `tests 4650 pass 4644 fail 0 skipped 6`; build ok; MAP regenerated.
+- Chips are buttons: a built-in chip opens "Effects on <track>" (InsertStrip with the clicked insert open), and the empty row and "+n" add. A plugin chip shows its editor through the DAW-E5 broker; one that cannot run opens Plugins with the reason.
+- Sends: a send bar, the "Sends" caption or ⋯ › Sends… open the same dialog. Level is one undo step per gesture; Pre/Post, Remove and Add send are there too. Ctrl K: "Effects and sends…" (`music.editEffects`).
+- Checks: typecheck ok; stripSlots 3/3; registry/mixer tests 52/52; full suite exit 0 with no failures; build ok; harness mx5c-strip-slots all pass at 1280x800 and 1366x768 (strip width and fader row unchanged); MAP regenerated.
+- Follow-up: planning/queue/MX5c1-UIREVIEW-MX5c-strip-insert-send-slots-ui.md.

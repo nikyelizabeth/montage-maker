@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 255,
+    "commands": 256,
     "menuEntries": 183,
     "withShortcut": 96,
     "localShortcuts": 93,
-    "commandSearchOnly": 74,
+    "commandSearchOnly": 75,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -3961,6 +3961,51 @@
           "kind": "panel",
           "where": "Mixer / Arrangement track strip",
           "label": "Automation mode",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.editEffects",
+      "label": "Effects and sends…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.openStripSlots",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer track strip insert chips, send bars and ⋯ › Sends",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Effects on <track>"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer track strip insert chips, send bars and ⋯ › Sends",
+          "label": "Effects on <track>",
           "via": "direct"
         }
       ],

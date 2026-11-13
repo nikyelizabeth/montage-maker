@@ -12,7 +12,7 @@ import { isViewWindow } from '../../store/project'
 import { onAudioMeters } from '../../store/viewUi'
 import { dbLabel, panLabel, parseDbInput, parsePanInput, trackPalette, TRACK_ICONS, trackIconGlyph } from '../../../../shared/musicUi'
 import { groupGains } from '../../../../shared/mixerFeel'
-import { sendBars, sendSlots, stripChips, stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
+import { sendBars, sendSlots, stripHiddenReason, stripSummary } from '../../../../shared/mixerView'
 import { FADER_HEIGHT_MAX, FADER_HEIGHT_MIN, FADER_HEIGHT_STEP, wholeStripsWidth } from '../../../../shared/mixerView'
 import { pruneMixerView, setMixerFaderHeight, setMixerWide, showAllStrips, toggleFolderCollapsed, toggleStripFolded, toggleStripHidden, toggleStripPinned, setFaderTop, useFaderTop, useMixerView, usePinnedStrips } from '../../store/mixerView'
 import { musicCommand } from '../../store/musicEdits'
@@ -27,8 +27,10 @@ import { MonitorPanel } from './MonitorPanel'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
-import { chipProblem, chipTitle, pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, useInstalledPlugins, usePluginsDialog, type ChipStatus } from '../../store/plugins'
+import { pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, useInstalledPlugins, usePluginsDialog, type ChipStatus } from '../../store/plugins'
 import { PluginSlotsDialog } from './PluginSlotsDialog'
+import { openStripSlots, StripChips, StripSlotsDialog, useStripSlots } from './InsertStrip'
+import { pluginTarget } from '../../store/musicTrackCommands'
 import { Badge } from '../../ui/Display'
 import { sectionHasPluginSlots } from '../../../../shared/plugins/pluginState'
 import { cpuPercent, latencyMs, pdcTotalSpoken, pdcTotalText, stripPerf, stripPerfSpoken, stripPerfText, type PdcNotice, type SlotLoad } from '../../../../shared/music/pdcDisplay'
@@ -165,8 +167,6 @@ const TYPE_LABEL: Record<string, string> = { folder: 'Folder', bus: 'Group', aux
 /** Tracks that get a full fader strip. DAW-D18b: MIDI/instrument/drum tracks too (no record arm, no trim, no routing). */
 const FADER_STRIP_TYPES: readonly string[] = ['audio', 'bus', 'aux', ...INSTRUMENT_HOST_TRACK_TYPES]
 
-const SEND_DEFAULT_DB = -12
-
 /**
  * DAW-CARRY-2b: routing of one strip: where it plays to (master, a group or a return), polarity, and sends to returns.
  * Each change is one `setOutput` / `setTrack` / `setSend` / `removeSend` command (one undo step); a refusal (a loop) is shown.
@@ -194,29 +194,11 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
       <Button className="mu-toggle" selected={track.invert === true} data-testid="mixer-invert" aria-label={`Invert polarity of ${track.name}`} title="Invert polarity" onClick={() => run({ op: 'setTrack', id: track.id, invert: !track.invert })}>
         Ø
       </Button>
-      {canSend
-        ? sends.map((s) => (
-            <div key={s.id} className="mx-send" data-testid="mixer-send">
-              <span className="small">{section.tracks.find((x) => x.id === s.to)?.name ?? 'Return'}</span>
-              <input type="range" min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.5} value={s.level} aria-label={`Send level of ${track.name} to ${section.tracks.find((x) => x.id === s.to)?.name ?? 'return'}`} onChange={(e) => run({ op: 'setSend', trackId: track.id, send: { ...s, level: clampDb(Number(e.target.value)) } })} />
-              <Button className="mu-toggle" selected={s.post} title={s.post ? 'Post-fader (follows the fader)' : 'Pre-fader'} onClick={() => run({ op: 'setSend', trackId: track.id, send: { ...s, post: !s.post } })}>
-                {s.post ? 'Post' : 'Pre'}
-              </Button>
-              <button type="button" className="mu-toggle" aria-label={`Remove send to ${section.tracks.find((x) => x.id === s.to)?.name ?? 'return'}`} onClick={() => run({ op: 'removeSend', trackId: track.id, sendId: s.id })}>
-                ×
-              </button>
-            </div>
-          ))
-        : null}
-      {canSend && returns.some((r) => !sends.some((s) => s.to === r.id)) ? (
-        <select data-testid="mixer-add-send" value="" aria-label={`Add a send from ${track.name}`} onChange={(e) => e.target.value && run({ op: 'setSend', trackId: track.id, send: { id: crypto.randomUUID(), to: e.target.value, level: SEND_DEFAULT_DB, post: true } })}>
-          <option value="">Add send…</option>
-          {returns.filter((r) => !sends.some((s) => s.to === r.id)).map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
+      {/* MX-5: send levels, pre/post and adding a send live in the strip's effects dialog (one editor for sends). */}
+      {canSend ? (
+        <Button data-testid="mixer-open-sends" title={returns.length ? `Send levels of ${track.name}` : 'Add a return first (Add return under the mixer)'} onClick={() => openStripSlots(track.id, sends[0] ? { send: sends[0].id } : null)}>
+          {sends.length ? `Sends (${sends.length})…` : 'Sends…'}
+        </Button>
       ) : null}
       {why ? (
         <p className="muted small" role="status" data-testid="mixer-routing-refused">
@@ -486,43 +468,39 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const color = track.color ?? `var(${trackSlotVar(slot)})`
   const nameOf = (id: string): string => section.tracks.find((x) => x.id === id)?.name ?? id
   const sends = sendBars(track, nameOf)
+  // the "Sends" caption opens the strip's sends (the first send's level, or the list to add one) where the track can send
+  const canSendHere = SEND_TRACK_TYPES.includes(track.type)
+  const sendsCap = canSendHere ? (
+    <button type="button" className="mx-cap mx-cap-hit" data-testid="mixer-sends-open" aria-label={sends.length ? `Sends of ${track.name}` : `Add a send to ${track.name}`}
+      title={sends.length ? `Sends of ${track.name}…` : `${track.name} has no sends: click to add one`} onClick={() => openStripSlots(track.id, sends[0] ? { send: sends[0].key } : null)}>Sends</button>
+  ) : <span className="mx-cap">Sends</span>
   const stripStyle = { '--strip-color': color, ...(pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : {}) } as React.CSSProperties
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
       <StripName track={track} selected={selected} />
-      {/* DAW-E3a2: hosted plugins follow the built-in inserts in the same chips; the list opens the track's Plugins dialog
-          (editor window only: plugin hosting is not reachable from pop-outs). */}
-      <ul className="mx-chips" data-testid="mixer-chips" aria-label={`${track.name} inserts`}
-        {...(musicPluginsOn && !isViewWindow() ? { role: 'button', tabIndex: 0, title: `Plugins on ${track.name}...`, 'aria-label': `Plugins on ${track.name}`, 'data-plugins': 'true', onClick: () => setPluginsOpen(true), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setPluginsOpen(true) } } } : {})}>
-        {stripChips({ inserts: chipSrc }).map((c, i) => c ? (
-          // UIREVIEW-DAW-E3a2 M4/L6: a crashed plugin gets the warning cue and its own tooltip; "+n" names folded crashed / idle ones.
-          // UIREVIEW-DAW-E4a M3: a missing / unreadable plugin gets the problem marker, another-version settings a subtle dot.
-          <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}${(c.more ? chipSrc.slice(i).some((x) => x.crashed) : chipSrc[i]?.crashed) ? ' crashed'
-            : (c.more ? chipSrc.slice(i).some((x) => chipProblem(x)) : chipProblem(chipSrc[i])) ? ' problem' : !c.more && chipSrc[i]?.status === 'version-differs' ? ' differs' : ''}`} data-testid="mixer-chip"
-            data-status={c.more ? undefined : chipSrc[i]?.status}
-            title={chipTitle(c, c.more ? undefined : chipSrc[i], c.more ? chipSrc.slice(i) : [])}>{c.label}</li>
-        ) : (
-          <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
-        ))}
-      </ul>
+      {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor
+          window (editor window only: plugin hosting is not reachable from pop-outs). */}
+      <StripChips chain={track.id} name={track.name} inserts={track.inserts} pluginSlots={track.pluginSlots} chips={chipSrc}
+        pluginsOn={musicPluginsOn && !isViewWindow()} onPlugins={() => setPluginsOpen(true)} onWhy={setWhy} />
       {pluginsOpen ? <PluginSlotsDialog chain={track.id} name={track.name} raw={track.pluginSlots} instrumentTrack={track.type === 'instrument'} sampleRate={section.sampleRate} onClose={() => setPluginsOpen(false)} /> : null}
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       {/* The send area is always reserved (SEND_SLOTS rows) so faders, dB and M/S line up across the row; empty slots are invisible. */}
+      {/* MX-5: a send bar opens that send's level in the effects dialog; "Sends" opens the list (add a send there). */}
       {sends.length > 0 ? (
         <div className="mx-sendbars" data-testid="mixer-sendbars" role="group" aria-label={`${track.name} sends`}>
-          <span className="mx-cap">Sends</span>
+          {sendsCap}
           {sendSlots(sends).map((b, i) => !b ? (
             <span key={`empty${i}`} className="mx-sendbar mx-slot-empty" aria-hidden="true" />
           ) : 'more' in b ? (
-            <span key={b.key} className="mx-sendmore" data-testid="mixer-sendmore" title={`Sends to ${b.names.join(', ')}`}>+{b.more}</span>
+            <button type="button" key={b.key} className="mx-sendmore mx-cap-hit" data-testid="mixer-sendmore" aria-label={`${b.more} more sends of ${track.name}`} title={`Sends to ${b.names.join(', ')}`} onClick={() => openStripSlots(track.id, null)}>+{b.more}</button>
           ) : (
-            <span key={b.key} className="mx-sendbar" data-testid="mixer-sendbar" role="img" aria-label={`Send to ${b.name}`} title={`Send to ${b.name}`}><i style={{ width: `${Math.round(b.fill * 100)}%` }} /></span>
+            <button type="button" key={b.key} className="mx-sendbar mx-sendbar-hit" data-testid="mixer-sendbar" aria-label={`Send level to ${b.name}`} title={`Send to ${b.name}: click for its level`} onClick={() => openStripSlots(track.id, { send: b.key })}><i style={{ width: `${Math.round(b.fill * 100)}%` }} /></button>
           ))}
         </div>
       ) : (
-        <div className="mx-sendbars" data-testid="mixer-sendbars-empty" title={`${track.name} has no sends`}>
-          <span className="mx-cap">Sends</span>
+        <div className="mx-sendbars" data-testid="mixer-sendbars-empty" title={canSendHere ? undefined : `${track.name} has no sends`}>
+          {sendsCap}
         </div>
       )}
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
@@ -612,13 +590,7 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
     <section className="mx-strip mx-master" data-testid="mixer-master" aria-label="Channel Master" onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" aria-hidden="true" />
       <h4 className="mx-name">Master</h4>
-      <ul className="mx-chips" data-testid="mixer-master-chips" aria-label="Master inserts">
-        {stripChips({ inserts }).map((c, i) => c ? (
-          <li key={i} className={`mx-chip${c.bypass ? ' off' : ''}`} data-testid="mixer-chip" title={c.more ? `${c.more} more inserts` : `${c.label}${c.bypass ? ' (bypassed)' : ''}`}>{c.label}</li>
-        ) : (
-          <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
-        ))}
-      </ul>
+      <StripChips chain="@master" name="Master" inserts={inserts} chips={inserts ?? []} pluginsOn={false} testId="mixer-master-chips" />
       {/* Same section heights as the track strips (send area + pan knob row) so the Master fader lines up with theirs. */}
       <div className="mx-sendbars mx-master-space" aria-hidden="true" />
       <div className="mx-knob-space" aria-hidden="true" />
@@ -671,6 +643,11 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
   const [midiMapOpen, setMidiMapOpen] = useState(false)
   // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
   useEffect(() => isViewWindow() ? undefined : registerCommands({ 'music.controllerMapping': { run: () => setMidiMapOpen(true) } }), [])
+  // MX-5: Ctrl K "Effects and sends…" opens the selected track's effects dialog (the same one its chips and send bars open)
+  const sectionRef = useRef(section)
+  sectionRef.current = section
+  useEffect(() => registerCommands({ 'music.editEffects': { run: () => { const t = pluginTarget(sectionRef.current); if (t) openStripSlots(t.id) } } }), [])
+  const slots = useStripSlots()
   useEffect(() => { if (musicPluginsOn && !isViewWindow()) startSlotNotices() }, []) // DAW-E3a2: once per editor window
   // DAW-E6-3: latency / CPU figures only in the editor and only for a project with plugin slots (main polls while this is mounted)
   const perfOn = musicPluginsOn && !isViewWindow() && sectionHasPluginSlots(section)
@@ -845,6 +822,21 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       {/* The recorder, metronome and tuner drive the audio service from the main window only (DAW-CARRY-5). */}
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
+      {(() => {
+        if (!slots) return null
+        const owner = slots.chain === '@master' ? null : section.tracks.find((x) => x.id === slots.chain)
+        if (owner === undefined) return null // the track was removed while the dialog was open
+        return (
+          <StripSlotsDialog
+            key={`${slots.chain}:${JSON.stringify(slots.focus)}`}
+            chain={slots.chain} name={owner?.name ?? 'Master'} inserts={owner ? owner.inserts : section.master.inserts} sends={owner?.sends}
+            returns={section.tracks.filter((x) => x.type === 'aux' && x.id !== slots.chain).map((x) => ({ id: x.id, name: x.name }))}
+            canSend={!!owner && SEND_TRACK_TYPES.includes(owner.type)} sampleRate={section.sampleRate} focus={slots.focus}
+            onPlugins={owner && musicPluginsOn && !isViewWindow() ? () => { openStripSlots(null); setPluginsDialog(owner.id) } : undefined}
+            onClose={() => openStripSlots(null)}
+          />
+        )
+      })()}
       {!isViewWindow() && (
         <details className="mixer-tools" data-testid="mixer-tools">
           <summary className="mixer-tools-sum">Tools: recorder, monitoring, metronome, tuner</summary>

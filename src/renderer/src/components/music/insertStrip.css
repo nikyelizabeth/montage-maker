@@ -11,6 +11,25 @@
 .ins-param output { opacity: 0.8; }
 .ins-add { width: 100%; font-size: var(--font-xs); }
 
+/* Mixer strip chips and send bars as buttons (MX-5): the button fills its row, so the strip keeps its size and rows. */
+.mx-chip-hit { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; line-height: inherit; text-align: left; text-decoration: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.mx-chip:has(> .mx-chip-hit:hover) { background: color-mix(in srgb, var(--strip-color, var(--border)) 34%, var(--panel)); }
+.mx-chip-hit:focus-visible, .mx-cap-hit:focus-visible, .mx-sendbar-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.mx-cap-hit { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; align-self: flex-start; }
+.mx-cap-hit:hover { color: var(--text); }
+/* 4 px bars: the pseudo-element widens the click target over the gaps without changing the layout */
+.mx-sendbar-hit { position: relative; width: 100%; margin: 0; padding: 0; border: 0; cursor: pointer; overflow: visible; }
+.mx-sendbar-hit::after { content: ''; position: absolute; inset: -3px 0; }
+.mx-sendbar-hit i { border-radius: 2px; }
+.mx-sendbar-hit:hover { background: color-mix(in srgb, var(--accent) 25%, var(--border)); }
+
+/* Effects dialog of a strip: inserts then sends */
+.strip-slots { display: flex; flex-direction: column; gap: var(--space-3); }
+.ins-sends { display: flex; flex-direction: column; gap: var(--space-2); }
+.ins-send { display: flex; align-items: center; gap: var(--space-2); }
+.ins-send-level { flex: 1; min-width: 0; }
+.ins-empty, .ins-why { margin: 0; font-size: var(--font-xs); color: var(--muted); }
+
 /* Docked built-in effect editor (fx/InsertEditor): header (presets, A/B, reset), optional curve, parameter grid. */
 .fx-editor { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); }
 .fx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

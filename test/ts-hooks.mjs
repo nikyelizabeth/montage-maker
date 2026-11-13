@@ -23,6 +23,8 @@ registerHooks({
     return next(specifier, context)
   },
   load(url, context, next) {
+    // component stylesheets (Vite imports them) have no meaning under node: an empty module
+    if (url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true }
     if (url.endsWith('.tsx')) {
       // TypeScript 7 has no JS transpile API; the oxc transformer that ships with rolldown/vite does.
       tsc ??= require('rolldown/utils')

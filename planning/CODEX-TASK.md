@@ -1,41 +1,38 @@
 ﻿## STATE (updated 2026-11-13 by claude-opus)
-Last commit: 88eb4e77 UI-builtin-fx-editors-dynamics-time cp1-cp3 (Claude)
-Done: cp1, cp2, cp3; report + follow-up queue/3499uib (cp4)
-Next action: none in this task; cp4 runs as 3499uib after MX5c + UI-builtin-fx-editors-cp3
+Last commit: (this commit) MX5c-strip-insert-send-slots-ui: chips + send bars open the strip effects dialog
+Done: 1, 2, 3, 4, 5, 6
+Next action: none (task done); MX5c1 UIREVIEW queued
 Failing: none
-Files in progress (uncommitted): none of mine (test/j2kProbe.scratch.test.ts is not this task's)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
+Output: see git log (MX5c-strip-insert-send-slots-ui commit)
 Model: opus
 Agents: claude-opus
-Id: UI-builtin-fx-editors-dynamics-time
+Id: MX5c-strip-insert-send-slots-ui
 Release: 1.6.11
 Lane: A
 Size: medium
-Depends: UI-builtin-fx-editors, NATIVE-builtin-fx-dynamics-truepeak-sidechain, NATIVE-builtin-fx-delay-reverb-chorus, NATIVE-builtin-fx-saturation-utility
-Owns: src/renderer/src/components/music/fx/ (dynamics, time, modulation, saturation, utility editors), src/renderer/src/components/music/insertStrip.css, src/shared/music/dynamicsCurve.ts (new pure helper), src/main/ (status read of grDb only, reuse the MX5a path if landed), test/, docs/help/ (music effects page + images), test/fixtures/ui-feature-inventory.json (regenerated)
-Must-not-touch: native/, src/shared/audioInserts.ts parameter tables, Mixer strip layout, the 3589h generic/EQ editors except shared fixes
-Tests: typecheck; editor render tests + dynamicsCurve test; harness check; full npm test + build before the last commit (CSS change: full npm test is mandatory)
+Depends: MX5-strip-inserts-sends-gr
+Owns: src/renderer/src/components/music/Mixer.tsx, src/renderer/src/components/music/Strip.tsx, src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/components/music/insertStrip.css
+Must-not-touch: src/shared/audioInserts.ts (chain rules, C8), src/shared/music/model.ts, native/
 
 ## Goal
-Part 2 of the built-in effect editors (same Platform fit as 3589h): visual editors for compressor/gate/limiter, delay/reverb/modulation, saturation and utility.
-
-## Platform fit
-Same as planning/queue/3589h-UI-builtin-fx-editors.md (reuse InsertStrip, design-system controls, commands registry, no new window type). New shared pattern?: no.
+MX-5 part 1 (UI): make the insert and send slots on each mixer strip real. Today the strip shows read-only insert chips (`stripChips`) and disabled placeholder slots (`SlotList`, "arrives with the audio engine"). `InsertStrip` (DAW-C8: add, bypass, reorder, remove, parameter editor, presets) exists and is NOT mounted anywhere.
 
 ## Checkpoints
-1. Dynamics: transfer curve from `dynamicsCurve.ts` (threshold/ratio/knee; test against native static-curve values Â±0.1 dB), live gain-reduction meter from `grDb` (no meter when the engine is not running: honest empty state), key source + key filter, gate look-ahead, limiter mode sample/true-peak with ceiling in dBTP.
-2. Time/modulation: delay sync toggle + note-value picker (1/1â€¦1/32, dotted, triplet) showing the resulting ms at the current tempo; reverb pre-delay/decay with a simple decay envelope drawing; chorus/flanger mode, rate (Hz or synced), depth.
-3. Saturation/utility: mode segmented control, drive, oversampling; utility width/polarity L/R/mono/swap toggles with the same labels as the strip (MX5b) where they exist.
-4. Harness shots (compressor, limiter, delay, reverb, utility) in all 7 themes at 1366x768 and 1440x900, keyboard walk. Help page extended with real shots and a truthful tutorial step "Glue a drum bus and limit the master". DAW-FEATURE-MATRIX row E "Built-in effects" updated to what is now usable. Report with self-check table (no board: MixerV2.png styling). The review 3589i1 is already queued. Status: done.
+1. Mount the existing `InsertStrip` from the strip's own editor area (one place only: no second selector, no duplicate on-screen control). Chip click opens the editor. Done when: the editor opens from a chip and its add/bypass/move/remove edits go through `musicCommand` (one undo step each), tested by the existing insert tests plus one new render test.
+2. Sends: replace the disabled placeholder slots with the real send list (`sendBars`) and open a send's level on click. Done when: send level edit is one undo step and sends to returns remain as today.
+3. Layout: the strip keeps its width and reserved rows at 1280x800 and 1366x768. Done when: harness screenshots at 1280x800 are committed (git add -f) and compared to the board in planning/designs/concept/ (fidelity table in the report).
+4. Shared components and tokens only (docs/design-system/); register new commands through src/shared/commands.ts; Ctrl K shows them.
+5. Plugin slot editor: a plugin insert slot opens its editor through the DAW-E5 broker (Depends 3550a for this checkpoint only; skip with a note in the report if 3550a is not done). Done when: a harness check (or a render test with a stub broker) shows the slot's open action calls the broker, or the report records the skip.
+6. Help: update the mixer help page with a truthful description of inserts and sends (docs/help/).
 
 ## Rules
-Help text stays out of the way. Honest UI. All-themes gate.
+Model opus (mockup-matching UI). After this task, queue the review MX5c1-UIREVIEW-MX5c-strip-insert-send-slots-ui.md (template planning/templates/UIREVIEW-TEMPLATE.md). Full `npm test` and `npm run build` before the last commit. Taskbar-safe: menus and popovers stay inside the work area.
 
-## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- Split from 3589h to keep each UI task within 1â€“3 hours and each review small.
-
-## Manager 03:58
-BUILTIN-FX-FORMAT.md is now Approved: yes (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, read the manager notes). Dependencies run in this order: 3499uc EQ -> ud dynamics -> ue delay/reverb/chorus -> uf saturation/utility -> ug automation+presets -> uh editors -> uh1 review -> ui editors 2 -> ui1 review -> uj QA. Proceed.
+## Manager decisions
+- The insert editor opens from the chip, not as a new panel: reuses the existing inspector surface. Builder decides the exact placement; record it in planning/design/DESIGN-DECISIONS.md.
+- Gain reduction, width and polarity controls are out of scope here (MX5a, MX5b).

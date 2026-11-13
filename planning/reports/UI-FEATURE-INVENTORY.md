@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 252
-- menuEntries: 180
+- commands: 256
+- menuEntries: 183
 - withShortcut: 96
 - localShortcuts: 93
-- commandSearchOnly: 74
+- commandSearchOnly: 75
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -90,6 +90,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Add group track | music.addGroupTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Add return track | music.addReturnTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Automation mode | music.automationMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer / Arrangement track strip |
+| Effects and sends… | music.editEffects | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips, send bars and ⋯ › Sends |
 | Insert plugin... | music.insertPlugin | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips |
 | Relink plugin... | music.pluginRelink | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save plugin preset... | music.pluginSavePreset | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -251,6 +252,9 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music mixer in its own window | window.popOutMusicMixer | Window > Music mixer in its own window |  | global | unlocked, studio:music+combined | shared | A | Menu: Window > Music mixer in its own window |
 | Piano roll in its own window | window.popOutPianoRoll | Window > Piano roll in its own window |  | global | unlocked, studio:music+combined | shared | A | Menu: Window > Piano roll in its own window |
 | Arrangement in its own window | window.popOutArrangement | Window > Arrangement in its own window |  | global | unlocked, studio:music+combined | shared | A | Menu: Window > Arrangement in its own window |
+| Output picture… | output.pictureOpen | Window > Output picture… |  | global | unlocked, studio:music+combined, music-studio | shared | P | Menu: Window > Output picture… |
+| Stop picture output | output.pictureStop | Window > Stop picture output |  | global | unlocked, music-studio | shared | P | Menu: Window > Stop picture output |
+| Calibrate picture output | output.pictureCalibrate | Window > Calibrate picture output |  | global | unlocked, music-studio | shared | A | Menu: Window > Calibrate picture output |
 | Remember pop-outs | window.rememberPopouts | Window > Remember pop-outs |  | global | unlocked | shared | R | Menu: Window > Remember pop-outs |
 
 ### Media
@@ -332,7 +336,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 74 of 252 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 75 of 256 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -354,6 +358,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.addGroupTrack (Add group track)
   - music.addReturnTrack (Add return track)
   - music.automationMode (Automation mode)
+  - music.editEffects (Effects and sends…)
   - music.insertPlugin (Insert plugin...)
   - music.pluginRelink (Relink plugin...)
   - music.pluginSavePreset (Save plugin preset...)

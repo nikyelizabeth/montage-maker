@@ -121,6 +121,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   const MUSIC_TRANSPORT_TRACK = ['music.toStart', 'music.record', 'music.loopIn', 'music.loopOut', 'music.muteTrack', 'music.soloTrack', 'music.armTrack', 'music.addGroupTrack', 'music.addReturnTrack',
     // DAW-E3a2: hosted effect inserts work (service slots + strip dialog).
     'music.insertPlugin',
+    // MX-5c: the strip's effects dialog (built-in inserts + sends) works; chips, send bars and Ctrl K open it.
+    'music.editEffects',
     // DAW-E4a2: plugin slot settings (save refresh, relink, presets, apply/discard) work in the Plugins dialog.
     'music.pluginRelink', 'music.pluginSavePreset', 'music.pluginLoadPreset', 'music.pluginApplySaved', 'music.pluginDiscardOld',
     // DAW-E5a: plugin editor windows (show / dock / close) work through the host.

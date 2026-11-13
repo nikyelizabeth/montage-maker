@@ -211,13 +211,16 @@ export function StripButtons(p: { state: StripState; label: string; onChange: (s
   )
 }
 
-/** Insert / send slots: a labelled slot list. Empty slots are honest placeholders ("Empty"), not fake plugins. */
+/**
+ * Insert / send slots of the component gallery's sample strip (display only). The real mixer strip edits its slots through
+ * InsertStrip.tsx (StripChips, StripSlotsDialog).
+ */
 export function SlotList(p: { kind: 'Insert' | 'Send'; slots: (string | null)[]; label: string }): React.JSX.Element {
   return (
     <ul className="mu-slots" aria-label={`${p.label} ${p.kind.toLowerCase()}s`}>
       {p.slots.map((s, i) => (
         <li key={i}>
-          <button type="button" className={`mu-slot${s ? ' used' : ''}`} disabled title={s ? `${p.kind} ${i + 1}: ${s}` : `${p.kind} ${i + 1}: empty (arrives with the audio engine)`}>
+          <button type="button" className={`mu-slot${s ? ' used' : ''}`} disabled title={s ? `${p.kind} ${i + 1}: ${s}` : `${p.kind} ${i + 1}: empty`}>
             {s ?? 'Empty'}
           </button>
         </li>

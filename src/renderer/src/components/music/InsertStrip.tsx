@@ -1,10 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import {
   FACTORY_PRESETS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, fullParams, insertUnavailable, moveInsert, newInsert, removeInsert,
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
+import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicCommand, type MusicSend } from '../../../../shared/music/model'
+import { stripChips } from '../../../../shared/mixerView'
+import { dbLabel } from '../../../../shared/musicUi'
 import { musicCommand } from '../../store/musicEdits'
-import { Button } from '../../ui'
+import { chipProblem, chipTitle, editorsAvailable, showEditor, type ChipStatus } from '../../store/plugins'
+import { Button, Dialog, Section, Select, Slider } from '../../ui'
 import { EqCurve } from './fx/EqCurve'
 import { InsertEditor } from './fx/InsertEditor'
 import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
@@ -17,9 +22,9 @@ import './insertStrip.css'
  * remove; the open one docks its editor (fx/InsertEditor) below it. Every edit is built by the pure helpers in
  * shared/audioInserts.ts and sent as ONE `setInserts` command (one undo step).
  */
-export function InsertStrip({ target, name, inserts, sampleRate = 48000 }: { target: string; name: string; inserts: MusicInsert[] | undefined; /** Project rate in Hz (EQ curve near Nyquist). */ sampleRate?: number }): React.JSX.Element {
+export function InsertStrip({ target, name, inserts, sampleRate = 48000, initialOpen = null }: { target: string; name: string; inserts: MusicInsert[] | undefined; /** Project rate in Hz (EQ curve near Nyquist). */ sampleRate?: number; /** Insert id whose editor starts open (the chip that was clicked). */ initialOpen?: string | null }): React.JSX.Element {
   const chain = inserts ?? []
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(initialOpen)
   const [notice, setNotice] = useState('')
   const send = (r: ReturnType<typeof removeInsert>, label: string): void => {
     if (!r.ok) {
@@ -105,5 +110,175 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000 }: { tar
       ) : null}
       {notice ? <output role="status">{notice}</output> : null}
     </div>
+  )
+}
+
+/** Where the strip's effects dialog opens: an insert's editor, a send's level, or the top (null). */
+export type SlotsFocus = { insert: string } | { send: string } | null
+
+// View state only (not music data): which chain's effects dialog is open. One dialog for the whole mixer, so a strip chip,
+// a send bar, the routing menu and Ctrl K all open the same surface.
+let slotsOpen: { chain: string; focus: SlotsFocus } | null = null
+const slotsListeners = new Set<() => void>()
+/** Opens the effects dialog of `chain` (track id or "@master"); null closes it. */
+export function openStripSlots(chain: string | null, focus: SlotsFocus = null): void {
+  slotsOpen = chain ? { chain, focus } : null
+  slotsListeners.forEach((l) => l())
+}
+export function useStripSlots(): { chain: string; focus: SlotsFocus } | null {
+  return useSyncExternalStore((l) => { slotsListeners.add(l); return () => slotsListeners.delete(l) }, () => slotsOpen)
+}
+
+/** One chip source: a built-in insert or a hosted plugin slot (store/plugins pluginChips). */
+export interface ChipSource { type: string; bypass: boolean; crashed?: boolean; idle?: boolean; status?: ChipStatus }
+/** What a chip click does: open the effects dialog (at an insert), show a plugin's own editor, open Plugins, or nothing. */
+export type ChipAction = { kind: 'slots'; insertId?: string } | { kind: 'editor'; slotId: string } | { kind: 'plugins' } | { kind: 'none' }
+
+/**
+ * Action of chip `i` of a strip whose chip list is the built-in inserts followed by the plugin slots. A plugin that cannot
+ * run (crashed, over the hosted limit, missing or unreadable) has no editor to show, so its chip opens the Plugins dialog,
+ * which says why. `pluginsOn` is false where plugin hosting is unreachable (pop-out windows).
+ */
+export function chipAction(i: number, more: boolean, builtIns: readonly { id: string }[], pluginIds: readonly (string | undefined)[], src: ChipSource | undefined, opts: { pluginsOn: boolean; editors: boolean }): ChipAction {
+  if (more) return { kind: 'slots' }
+  const b = builtIns[i]
+  if (b) return { kind: 'slots', insertId: b.id }
+  if (!opts.pluginsOn) return { kind: 'none' }
+  const id = pluginIds[i - builtIns.length]
+  if (opts.editors && id && !src?.crashed && !src?.idle && !chipProblem(src)) return { kind: 'editor', slotId: id }
+  return { kind: 'plugins' }
+}
+
+const slotIds = (raw: unknown): (string | undefined)[] =>
+  Array.isArray(raw) ? raw.filter((x) => typeof x === 'object' && x !== null).map((x) => { const id = (x as { id?: unknown }).id; return typeof id === 'string' ? id : undefined }) : []
+
+/**
+ * Insert chips of a mixer strip (signal order: built-in inserts, then hosted plugins). Each chip is a button: a built-in
+ * insert opens its editor in the effects dialog, a running plugin shows its own editor window through the editor broker
+ * (store/plugins showEditor), "+n" and the first empty row open the dialog to add one. A refused editor shows its reason
+ * and opens the Plugins dialog instead.
+ */
+export function StripChips({ chain, name, inserts, pluginSlots, chips, pluginsOn, onPlugins, onWhy, testId = 'mixer-chips' }: {
+  chain: string; name: string; inserts: readonly MusicInsert[] | undefined; pluginSlots?: unknown; chips: readonly ChipSource[]; pluginsOn: boolean
+  onPlugins?: () => void; onWhy?: (why: string) => void; testId?: string
+}): React.JSX.Element {
+  const builtIns = inserts ?? []
+  const ids = slotIds(pluginSlots)
+  const shown = stripChips({ inserts: chips })
+  const firstEmpty = shown.findIndex((c) => !c)
+  const run = (a: ChipAction): void => {
+    if (a.kind === 'slots') openStripSlots(chain, a.insertId ? { insert: a.insertId } : null)
+    else if (a.kind === 'plugins') onPlugins?.()
+    else if (a.kind === 'editor') void showEditor(chain, a.slotId).then((why) => { if (why) { onWhy?.(why); onPlugins?.() } })
+  }
+  // one chip-sized hit area for every clickable row (the chip keeps its own size, colours and markers)
+  const hit = (a: ChipAction, label: string, title: string, text: string, testIdHit: string): React.JSX.Element => (
+    <button type="button" className="mx-chip-hit" data-testid={testIdHit} aria-label={label} title={title} onClick={() => run(a)}>{text}</button>
+  )
+  return (
+    <ul className="mx-chips" data-testid={testId} aria-label={`${name} inserts`}>
+      {shown.map((c, i) => {
+        if (!c) {
+          return i === firstEmpty ? (
+            <li key={i} className="mx-chip mx-chip-none">{hit({ kind: 'slots' }, `Add an effect to ${name}`, `Add an effect to ${name}…`, '–', 'mixer-chip-add')}</li>
+          ) : <li key={i} className="mx-chip mx-chip-none" aria-hidden="true">–</li>
+        }
+        const src = c.more ? undefined : chips[i]
+        const folded = c.more ? chips.slice(i) : []
+        const a = chipAction(i, !!c.more, builtIns, ids, src, { pluginsOn, editors: editorsAvailable() })
+        // a crashed plugin gets the warning cue; a missing / unreadable one the problem marker; another-version settings a dot
+        const cls = `mx-chip${c.bypass ? ' off' : ''}${(c.more ? folded.some((x) => x.crashed) : src?.crashed) ? ' crashed'
+          : (c.more ? folded.some((x) => chipProblem(x)) : chipProblem(src)) ? ' problem' : !c.more && src?.status === 'version-differs' ? ' differs' : ''}`
+        const title = chipTitle(c, src, folded)
+        const verb = a.kind === 'editor' ? `Show the ${c.label} editor` : a.kind === 'plugins' ? `Plugins on ${name}` : c.more ? `${c.more} more effects on ${name}` : `Edit ${c.label} on ${name}`
+        return (
+          <li key={i} className={cls} data-testid="mixer-chip" data-status={src?.status} data-action={a.kind}>
+            {a.kind === 'none' ? <span title={title}>{c.label}</span> : hit(a, verb, `${title} — ${verb}`, c.label, 'mixer-chip-open')}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const SEND_DEFAULT_DB = -12
+
+/**
+ * The level of one send. The value follows the slider while it moves and is committed once when the gesture ends (pointer
+ * up, key up, blur, double-click reset), so one move is one `setSend` command = one undo step.
+ */
+function SendRow({ trackId, owner, send, toName, autoFocus, run }: { trackId: string; owner: string; send: MusicSend; toName: string; autoFocus: boolean; run: (cmd: MusicCommand) => void }): React.JSX.Element {
+  const [local, setLocal] = useState<number | null>(null)
+  const pending = useRef<number | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (autoFocus) box.current?.querySelector<HTMLInputElement>('input')?.focus() }, [autoFocus])
+  const commit = (): void => {
+    const v = pending.current
+    pending.current = null
+    setLocal(null)
+    if (v !== null && v !== send.level) run({ op: 'setSend', trackId, send: { ...send, level: v } })
+  }
+  return (
+    <li className="ins-send" data-testid="send-row" data-send-id={send.id}>
+      <div ref={box} className="ins-send-level" onPointerUp={commit} onKeyUp={commit} onBlur={commit} onDoubleClick={commit}>
+        <Slider label={`Send to ${toName}`} value={local ?? send.level} min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.5} reset={SEND_DEFAULT_DB}
+          format={(v) => `${dbLabel(v)} dB`} onChange={(v) => { const c = Math.max(MIN_GAIN_DB, Math.min(MAX_GAIN_DB, v)); pending.current = c; setLocal(c) }} />
+      </div>
+      <Button selected={send.post} data-testid="send-post" aria-label={`${send.post ? 'Post' : 'Pre'}-fader send from ${owner} to ${toName}`} title={send.post ? 'Post-fader (follows the fader): click for pre-fader' : 'Pre-fader: click for post-fader'} onClick={() => run({ op: 'setSend', trackId, send: { ...send, post: !send.post } })}>
+        {send.post ? 'Post' : 'Pre'}
+      </Button>
+      <Button data-testid="send-remove" aria-label={`Remove send from ${owner} to ${toName}`} onClick={() => run({ op: 'removeSend', trackId, sendId: send.id })}>Remove</Button>
+    </li>
+  )
+}
+
+/** Sends of one track to the effects returns: level (one undo step per move), pre/post, remove, and add a send. */
+export function SendList({ trackId, name, sends, returns, focus, onWhy }: { trackId: string; name: string; sends: readonly MusicSend[] | undefined; returns: readonly { id: string; name: string }[]; focus?: string | null; onWhy: (why: string | null) => void }): React.JSX.Element {
+  const list = sends ?? []
+  const run = (cmd: MusicCommand): void => onWhy(musicCommand(cmd))
+  const nameOf = (id: string): string => returns.find((r) => r.id === id)?.name ?? 'Return'
+  const free = returns.filter((r) => !list.some((s) => s.to === r.id))
+  return (
+    <div className="ins-sends" data-testid="send-list" role="group" aria-label={`Sends of ${name}`}>
+      {list.length ? (
+        <ul className="ins-list">
+          {list.map((s) => <SendRow key={s.id} trackId={trackId} owner={name} send={s} toName={nameOf(s.to)} autoFocus={focus === s.id} run={run} />)}
+        </ul>
+      ) : <p className="ins-empty">{returns.length ? `${name} has no sends.` : 'No effects returns yet: add one with Add return under the mixer.'}</p>}
+      {free.length ? (
+        <Select label="Add send" testId="send-add" value="" options={[{ value: '', label: 'Choose a return' }, ...free.map((r) => ({ value: r.id, label: r.name }))]}
+          onChange={(v) => { if (v) run({ op: 'setSend', trackId, send: { id: crypto.randomUUID(), to: v, level: SEND_DEFAULT_DB, post: true } }) }} />
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * Effects dialog of one mixer strip (or the master): its built-in inserts (InsertStrip, with the clicked one open) and its
+ * sends. Same modal surface as the strip's Plugins dialog; portalled so the mixer's stacking context cannot cover it.
+ */
+export function StripSlotsDialog({ chain, name, inserts, sends, returns, canSend, sampleRate, focus, onPlugins, onClose }: {
+  chain: string; name: string; inserts: MusicInsert[] | undefined; sends?: readonly MusicSend[]; returns: readonly { id: string; name: string }[]
+  canSend: boolean; sampleRate: number; focus: SlotsFocus; onPlugins?: () => void; onClose: () => void
+}): React.JSX.Element {
+  const [why, setWhy] = useState<string | null>(null)
+  const insertFocus = focus && 'insert' in focus ? focus.insert : null
+  const sendFocus = focus && 'send' in focus ? focus.send : null
+  return createPortal(
+    <Dialog title={`Effects on ${name}`} onClose={onClose} size="M"
+      actions={<>{onPlugins ? <Button data-testid="strip-slots-plugins" onClick={onPlugins}>Plugins…</Button> : null}<Button onClick={onClose}>Close</Button></>}>
+      <div className="strip-slots" data-testid="strip-slots" data-chain={chain}>
+        <Section title="Inserts">
+          <InsertStrip target={chain} name={name} inserts={inserts} sampleRate={sampleRate} initialOpen={insertFocus} />
+        </Section>
+        {canSend ? (
+          <Section title="Sends">
+            <SendList trackId={chain} name={name} sends={sends} returns={returns} focus={sendFocus} onWhy={setWhy} />
+          </Section>
+        ) : null}
+        {why ? <p className="ins-why small" role="status" data-testid="strip-slots-refused">{why}</p> : null}
+      </div>
+    </Dialog>,
+    document.body
   )
 }
