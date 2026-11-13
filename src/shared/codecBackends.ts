@@ -1,5 +1,6 @@
 export type HwEncoderKind = 'nvenc' | 'qsv' | 'amf'
-export type EncoderKind = 'x264' | HwEncoderKind
+/** `mf` = the operating system's own encoder (Windows Media Foundation: h264_mf / hevc_mf). */
+export type EncoderKind = 'x264' | 'mf' | HwEncoderKind
 
 /** Build-time distribution profile (re-exported by exportFormats). `private` = internal, `public-safe` = public. */
 export type BuildProfileId = 'private' | 'public-safe'

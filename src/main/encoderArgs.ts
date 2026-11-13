@@ -1,4 +1,5 @@
 import { CPU_ENCODER, X264_CRF, type EncoderRef, type OutputQuality } from '../shared/perf'
+import { mfVideoArgs } from '../shared/osEncoders'
 import type { HdrSettings } from '../shared/color'
 import { hdrKeyPart, hdrMetaFor, hdrOutTags, x265OutParams } from './hdr'
 import {
@@ -77,6 +78,8 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
         filterSuffix: e.device >= 0 ? QSV_UPLOAD : '',
         codec: inject(e, ['-c:v', 'h264_qsv', '-preset', 'medium', '-global_quality', String(QSV_GLOBAL_QUALITY[o.quality]), ...(e.device >= 0 ? [] : ['-pix_fmt', 'nv12'])])
       }
+    case 'mf':
+      return { pre: decodeThreads, filterSuffix: '', codec: inject(e, mfVideoArgs('h264', o.quality)) }
     case 'amf': {
       const qp = String(AMF_QP[o.quality])
       return {
@@ -141,6 +144,7 @@ export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOption
     case 'h264':
       return videoEncodeArgs(e, o, injectFailures)
     case 'hevc':
+      if (e.kind === 'mf') return { pre: ['-threads', threads], filterSuffix: '', codec: inject(e, mfVideoArgs('hevc', q)) }
       if (e.kind === 'nvenc') {
         return {
           pre: ['-threads', threads],
