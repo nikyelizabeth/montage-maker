@@ -11,6 +11,27 @@ import {
 
 const mk = (id: string, o: Partial<SoloTrack> = {}): SoloTrack => ({ id, solo: false, soloSafe: false, mute: false, ...o })
 
+// Parity with native/audio-service/test/monitor_mix_test.cpp testMonitorSection: same input (L 0.5, R 0.1), same expected main-bus values.
+test('parity with the C++ monitor section cases (dim -20 dB, mono fold, mute)', () => {
+  const apply = (o: ReturnType<typeof resolveMonitorOutput>): [number, number] => {
+    const [l, r] = foldMono(0.5, 0.1, o.mono)
+    return [l * o.gain, r * o.gain]
+  }
+  const near = (a: number, b: number): void => assert.ok(Math.abs(a - b) < 1e-4, `${a} vs ${b}`)
+  const base = DEFAULT_MONITOR_SECTION
+  const cases: Array<[Partial<typeof base>, number, number]> = [
+    [{}, 0.5, 0.1],
+    [{ dim: true }, 0.05, 0.01],
+    [{ monoCheck: true }, 0.3, 0.3],
+    [{ mute: true }, 0, 0]
+  ]
+  for (const [o, el, er] of cases) {
+    const [l, r] = apply(resolveMonitorOutput({ ...base, ...o }, false))
+    near(l, el)
+    near(r, er)
+  }
+})
+
 test('in-place solo mutes others, keeps solo-safe and respects mute', () => {
   const r = resolveSolo([mk('a', { solo: true }), mk('b'), mk('c', { soloSafe: true }), mk('d', { solo: true, mute: true })], {
     mode: 'in-place',

@@ -28,6 +28,15 @@ test('monitorSource: ranges, mono/stereo inputs, modes', () => {
   assert.equal(err({ type: 'monitorSource', source: 0, bogus: 1 }), 'unexpected field')
 })
 
+test('monitorSection (MX-2g): gain and mono, protocol 22', () => {
+  assert.equal(requiredVersion('monitorSection'), 22)
+  assert.ok(ok({ type: 'monitorSection', gain: 0.1, mono: true }))
+  assert.ok(ok({ type: 'monitorSection' }))
+  assert.equal(err({ type: 'monitorSection', gain: -1 }), 'level out of range')
+  assert.equal(err({ type: 'monitorSection', mono: 1 }), 'bad flag')
+  assert.equal(err({ type: 'monitorSection', bogus: 1 }), 'unexpected field')
+})
+
 test('monitorCue: a cue needs both output channels or none', () => {
   assert.ok(ok({ type: 'monitorCue', cue: 3, outL: 2, outR: 3, level: 0.5, limiter: true, ceilingDb: -6 }))
   assert.ok(ok({ type: 'monitorCue', cue: 0, outL: -1, outR: -1 }))

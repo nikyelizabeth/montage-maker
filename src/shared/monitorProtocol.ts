@@ -13,6 +13,7 @@ export const MONITOR_FIELDS: Record<string, string[]> = {
   monitorCue: ['cue', 'outL', 'outR', 'level', 'mute', 'limiter', 'ceilingDb'],
   monitorSend: ['cue', 'source', 'level', 'post', 'mute', 'followPan', 'pan'],
   monitorTalkback: ['action', 'input', 'level', 'latch', 'autoDim', 'dimDb', 'cues'],
+  monitorSection: ['gain', 'mono'],
   monitorStatus: [],
 }
 
@@ -21,6 +22,7 @@ export type MonitorRequest =
   | { type: 'monitorCue'; id: number; cue: number; outL?: number; outR?: number; level?: number; mute?: boolean; limiter?: boolean; ceilingDb?: number }
   | { type: 'monitorSend'; id: number; cue: number; source: number; level: number; post?: boolean; mute?: boolean; followPan?: boolean; pan?: number }
   | { type: 'monitorTalkback'; id: number; action: (typeof TALKBACK_ACTIONS)[number]; input?: number; level?: number; latch?: boolean; autoDim?: boolean; dimDb?: number; cues?: number[] }
+  | { type: 'monitorSection'; id: number; gain?: number; mono?: boolean }
   | { type: 'monitorStatus'; id: number }
 
 type Bad = { ok: false; error: string }
@@ -56,6 +58,9 @@ export function validateMonitorRequest(m: Record<string, unknown>): Bad | null {
       if (!num(m['level'], 0, 1e6)) return bad('level out of range')
       if (!flag(m['post']) || !flag(m['mute']) || !flag(m['followPan'])) return bad('bad flag')
       return opt(m, 'pan', -1, 1) ? null : bad('pan out of range')
+    case 'monitorSection':
+      if (!opt(m, 'gain', 0, 1e6)) return bad('level out of range') // the service clamps to 0..4
+      return flag(m['mono']) ? null : bad('bad flag')
     case 'monitorTalkback': {
       if (!TALKBACK_ACTIONS.includes(m['action'] as never)) return bad('bad talkback action')
       if (m['action'] !== 'config') return ['input', 'level', 'latch', 'autoDim', 'dimDb', 'cues'].some((k) => m[k] !== undefined) ? bad('settings only with config') : null

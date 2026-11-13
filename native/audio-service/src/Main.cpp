@@ -1080,7 +1080,7 @@ struct Request
     int64_t monIndex = 0, monIndex2 = 0, monIn[2] = { -1, -1 }, monOut[2] = { -1, -1 }, monInput = -1, monExtra = 0;
     bool monHasInputs = false, monHasOutputs = false, monHasInput = false, monHasExtra = false;
     std::optional<mmmon::Mode> monMode;
-    std::optional<bool> monArmed, monMute, monLimiter, monPost, monFollowPan, monLatch, monAutoDim;
+    std::optional<bool> monArmed, monMute, monLimiter, monPost, monFollowPan, monLatch, monAutoDim, monMono; // monMono: monitorSection (MX-2g)
     std::optional<float> monGain, monPan, monMainLevel, monLevel, monCeilingDb, monDimDb;
     std::string monAction;
     std::optional<uint32_t> monCueMask;
@@ -1163,6 +1163,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "monitorCue") return "cue,outL,outR,level,mute,limiter,ceilingDb";
     if (t == "monitorSend") return "cue,source,level,post,mute,followPan,pan";
     if (t == "monitorTalkback") return "action,input,level,latch,autoDim,dimDb,cues";
+    if (t == "monitorSection") return "gain,mono"; // MX-2g: speaker gain (trim x dim, 0 = mute) + mono check, resolved by src/shared/monitorSection.ts
     if (t == "monitorStatus") return "";
     if (t == "ping" || t == "getState" || t == "shutdown" || t == "selfTest" || t == "listBackends" || t == "closeDevice" || t == "getDeviceState" || t == "getEngineState") return "";
     if (t == "deviceControlPanel") return ""; // DAW-ASIO2 (protocol 9)
@@ -1948,6 +1949,8 @@ bool parseMonitorRequest (juce::DynamicObject* obj, const juce::String& t, Reque
         return optNum (obj, "level", 0, 1e6, out.monLevel, error) && optFlag (obj, "post", out.monPost, error) && optFlag (obj, "mute", out.monMute, error)
             && optFlag (obj, "followPan", out.monFollowPan, error) && optNum (obj, "pan", -1, 1, out.monPan, error);
     }
+    if (t == "monitorSection")
+        return optNum (obj, "gain", 0, 1e6, out.monGain, error) && optFlag (obj, "mono", out.monMono, error); // the engine clamps gain to 0..4
     if (t == "monitorTalkback")
     {
         const auto a = obj->getProperty ("action");
@@ -4610,6 +4613,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             else if (req.type == "monitorSend")
                 mon.setSend ((int) req.monIndex, (int) req.monIndex2, *req.monLevel, req.monPost.value_or (true), req.monMute.value_or (false),
                              req.monFollowPan.value_or (true), req.monPan.value_or (0.0f));
+            else if (req.type == "monitorSection") // MX-2g: absent fields keep unity gain / stereo
+                mon.setMonitorSection (req.monGain.value_or (1.0f), req.monMono.value_or (false));
             else if (req.type == "monitorTalkback")
             {
                 if (req.monAction == "config")
