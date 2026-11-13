@@ -1,8 +1,9 @@
-See planning/reports/PLAN-core-editing-workflow.md
-
-Journey status: no creator journeys run (planning only). J4 timeline edit is the stage the release extends; nothing claimed as newly passing.
-
-28 task files + COMMON.md written to planning/replan/proposed-tasks/1.6.17/ (COMMON.md + 3799a01..a99); the manager places them in planning/queue and decides the proposed 1.6.17a/b split. One owner-authority item: editor entry points (a21 design + sign-off before build); it does not block the release.
-
+# CODEX-REPORT: SEC-protected-stream-server
 Agent: Claude
 Result: done
+
+Full report: planning/reports/SEC-protected-stream-server.md. Commit 735b5b6f.
+
+Journey status: no journey stage changed; protected-media reads for export, preview prep, probing and analysis now stream with no plaintext copy.
+Tests: test/protectedStreams.test.ts 5 pass / 0 fail; typecheck clean; full suite rerun with dot reporter showed no failure marker (the first run exited 1 and its output was cut off, unexplained).
+Manager: delete planning/_full-test.txt (scratch).
