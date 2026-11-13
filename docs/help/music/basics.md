@@ -85,7 +85,7 @@ With Music Studio focused: **Space** play/stop, **Left/Right** move one beat, **
 
 ## Limits and troubleshooting
 
-This is an audio workflow. MIDI port setup exists in development, MIDI tracks play and export through the built-in instrument ([details](instruments.md)), but durable MIDI recording is unfinished. Insert effects, comp selection, reverse/consolidate/bounce of audio clips (instrument tracks can be frozen or bounced, see [details](instruments.md#freeze-track-and-bounce-to-audio)), protected-take arrangement placement and complete Music Video export remain unavailable. Saved unsupported settings are kept and can block export instead of being silently ignored.
+This is an audio workflow. MIDI port setup exists in development, MIDI tracks play and export through the built-in instrument ([details](instruments.md)), but durable MIDI recording is unfinished. The built-in insert effects play and export ([details](view-modes.md#built-in-insert-effects-play-and-export)). Comp selection, reverse/consolidate/bounce of audio clips (instrument tracks can be frozen or bounced, see [details](instruments.md#freeze-track-and-bounce-to-audio)), protected-take arrangement placement and complete Music Video export remain unavailable. Saved unsupported settings are kept and can block export instead of being silently ignored.
 
 No sound: check output device setup, clip/source availability, mute/solo and Master gain. A missing source should be relinked or restored; do not delete the project. Unsupported/newer music data stays read-only/preserved. Windows has the recorded checks; other platforms and physical hardware combinations are not implied tested.
 

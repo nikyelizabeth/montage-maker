@@ -51,6 +51,10 @@ Each card, top to bottom:
 - **M** (mute), **S** (solo, amber when on), **R** (record arm, red when on; audio tracks only) and the lock;
 - the **output** at the bottom ("Master" or the group or return it feeds).
 
+### Built-in insert effects play and export
+
+The built-in insert effects (**EQ**, **High pass**, **Low pass**, **Compressor**, **Limiter**, **Gate**, **Delay** and **Reverb**) on tracks, groups, returns and the Master are heard when you press Play and are in the mix you export with **Render mix**, in the order of the chain. Playback and export use the same processing, so the exported file sounds like what you heard. A bypassed insert stays in the chain without effect. A **Limiter** on a track delays that track slightly; the other tracks are delayed by the same amount, so everything stays in time and the export starts exactly at the song start. Up to 8 **Delay** and **Reverb** inserts can be used in one project; with more, export is refused with a message (nothing is removed). Changing an effect setting while playing does not interrupt playback. VST3 effects on a track run after the built-in inserts ([details](plugins.md)).
+
 The top row has the **All / Tracks / Buses** filter (Buses appears only when the project has groups or returns), **Narrow / wide**, and a **⋯** menu with the fader height and **Fader top** (+6 or +12 dB). The pan law is in the **⋯** menu of the Master card. The recorder, metronome and tuner are under **Tools** below the strips. A strip's own **⋯** menu keeps its style, notes, routing and hide/pin.
 
 Not in this version: VCAs, gain-reduction / width / phase meters, snapshots A/B, a reference track and a loudness readout. Planned platform loudness numbers (sources only): [Loudness targets](loudness-targets.md). Details are in [Start an audio song](basics.md).

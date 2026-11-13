@@ -264,11 +264,53 @@ bool parseInstrumentOutputs (const juce::var& v, const std::string& self, std::v
     return true;
 }
 
+// One built-in insert (DAW-C8 setInsert fields kind/bypass/mix/params; also the entries of a graph's chains, 3589a).
+// Parameters not sent keep the type's defaults. Range rules match src/shared/audioInserts.ts insertRequest + audioProtocol.
+bool parseInsertFields (juce::DynamicObject* obj, mmrt::InsertSpec& out, juce::String& error)
+{
+    int64_t i = 0;
+    double d = 0;
+    if (! intIn (obj->getProperty ("kind"), 0, mmdsp::kTypeCount - 1, i)) { error = "unknown processor type"; return false; }
+    out.type = (uint8_t) i;
+    if (! obj->getProperty ("bypass").isBool()) { error = "bad bypass flag"; return false; }
+    out.bypass = (bool) obj->getProperty ("bypass");
+    if (! numIn (obj->getProperty ("mix"), 0.0, 1.0, d)) { error = "dry/wet out of range"; return false; }
+    out.mix = (float) d;
+    const auto pv = obj->getProperty ("params");
+    if (! pv.isArray() || pv.size() > mmdsp::kParams) { error = "parameter out of range"; return false; }
+    mmdsp::defaultParams ((mmdsp::FxType) out.type, out.p.data());
+    for (int k = 0; k < pv.size(); ++k)
+    {
+        if (! numIn (pv[k], -1.0e6, 1.0e6, d)) { error = "parameter out of range"; return false; }
+        out.p[(size_t) k] = (float) d;
+    }
+    return true;
+}
+
+// 3589a: a chain in a graph = up to kMaxInserts entries { kind, bypass, mix, params }, array index = position (kind 0 = empty).
+bool parseChain (const juce::var& v, std::vector<mmrt::InsertSpec>& out, juce::String& error)
+{
+    if (! v.isArray() || v.size() > mmdsp::kMaxInserts) { error = "bad or too many inserts"; return false; }
+    for (int k = 0; k < v.size(); ++k)
+    {
+        auto* o = v[k].getDynamicObject();
+        if (o == nullptr || ! onlyFields (o, "kind,bypass,mix,params")) { error = "bad insert"; return false; }
+        mmrt::InsertSpec s;
+        if (! parseInsertFields (o, s, error)) return false;
+        out.push_back (s);
+    }
+    return true;
+}
+
 // Graph description (src/shared/audioGraph.ts has the same rules). The whole description is rejected on the first problem.
+// 3589a: a graph from the protocol is authoritative for every built-in chain (`chains`): a track without `inserts` (or a graph
+// without `masterInserts`) has an empty chain.
 bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
 {
     auto* g = v.getDynamicObject();
-    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain")) { error = "bad graph"; return false; }
+    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain,masterInserts")) { error = "bad graph"; return false; }
+    out.chains = true;
+    if (g->hasProperty ("masterInserts") && ! parseChain (g->getProperty ("masterInserts"), out.masterInserts, error)) return false;
     if (g->hasProperty ("clickGain")) // MU-7b metronome: gain 0..1 and clicks as [[timelineSample, level 0|1|2], ...] sorted by sample
     {
         double cg = 0.0;
@@ -305,7 +347,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
     for (int i = 0; i < tracks.size(); ++i)
     {
         auto* t = tracks[i].getDynamicObject();
-        if (t == nullptr || ! onlyFields (t, "id,gain,pan,trim,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends")) { error = "bad track"; return false; }
+        if (t == nullptr || ! onlyFields (t, "id,gain,pan,trim,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends,inserts")) { error = "bad track"; return false; }
         mmrt::TrackSpec ts;
         if (! validId (t->getProperty ("id"))) { error = "bad track id"; return false; }
         ts.id = t->getProperty ("id").toString().toStdString();
@@ -402,6 +444,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
             if (s->hasProperty ("amp")) { if (! numIn (s->getProperty ("amp"), 0.0, 1.0, d)) { error = "amplitude out of range"; return false; } cl.amp = (float) d; }
             ts.clips.push_back (cl);
         }
+        if (t->hasProperty ("inserts") && ! parseChain (t->getProperty ("inserts"), ts.inserts, error)) return false;
         out.tracks.push_back (std::move (ts));
     }
     return true;
@@ -1444,21 +1487,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         out.track = tv.toString();
         if (! intIn (obj->getProperty ("pos"), 0, mmdsp::kMaxInserts - 1, i)) { error = "insert position out of range"; return false; }
         out.insertPos = (int) i;
-        if (! intIn (obj->getProperty ("kind"), 0, mmdsp::kTypeCount - 1, i)) { error = "unknown processor type"; return false; }
-        out.insert.type = (uint8_t) i;
-        if (! obj->getProperty ("bypass").isBool()) { error = "bad bypass flag"; return false; }
-        out.insert.bypass = (bool) obj->getProperty ("bypass");
-        if (! numIn (obj->getProperty ("mix"), 0.0, 1.0, d)) { error = "dry/wet out of range"; return false; }
-        out.insert.mix = (float) d;
-        const auto pv = obj->getProperty ("params");
-        if (! pv.isArray() || pv.size() > mmdsp::kParams) { error = "parameter out of range"; return false; }
-        mmdsp::defaultParams ((mmdsp::FxType) out.insert.type, out.insert.p.data());
-        for (int k = 0; k < pv.size(); ++k)
-        {
-            if (! numIn (pv[k], -1.0e6, 1.0e6, d)) { error = "parameter out of range"; return false; }
-            out.insert.p[(size_t) k] = (float) d;
-        }
-        return true;
+        return parseInsertFields (obj, out.insert, error);
     }
     if (t == "setTrack")
     {
@@ -4065,6 +4094,8 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             const auto e = ctl.setInsert (req.track.toStdString(), req.insertPos, req.insert);
             if (e.empty())
             {
+                // 3589a: the graph an offline render mixes follows the live chain (only when the graph is chain-authoritative)
+                if (haveSpec) mmrt::patchSpecInsert (lastSpec, req.track.toStdString(), req.insertPos, req.insert);
                 auto r = makeObject();
                 put (r, "latencySamples", ctl.chainLatency (req.track.toStdString(), rt->sampleRate()));
                 reply = replyOk (req.id, r);

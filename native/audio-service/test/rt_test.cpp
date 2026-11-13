@@ -1218,6 +1218,182 @@ static void testRoutingOfflineParity()
     off.end();
 }
 
+// 3589a: built-in chains carried by the graph (GraphSpec::chains, what Main's parseGraph sets for every protocol graph).
+static InsertSpec chainFx (mmdsp::FxType t, float mix = 1.0f)
+{
+    InsertSpec s; s.type = (uint8_t) t; s.mix = mix; mmdsp::defaultParams (t, s.p.data()); return s;
+}
+static int firstNonZero (const std::vector<float>& v)
+{
+    for (size_t i = 0; i < v.size(); ++i) if (v[i] != 0.0f) return (int) i;
+    return -1;
+}
+static std::vector<float> offlineFloats (const GraphSpec& g, int frames, int64_t* preRoll = nullptr)
+{
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off;
+    ClipStore store;
+    std::vector<float> lr;
+    if (! off.begin (g, &store, o).empty()) return lr;
+    std::vector<uint8_t> bytes;
+    while (! off.done()) if (off.pull (frames, bytes) <= 0) break;
+    if (preRoll != nullptr) *preRoll = off.preRollFrames();
+    lr.resize (bytes.size() / 4);
+    if (! bytes.empty()) std::memcpy (lr.data(), bytes.data(), bytes.size());
+    off.end();
+    return lr; // interleaved L R
+}
+
+// A 3-track song with EQ, compressor, limiter, delay and reverb on tracks and master. The offline render equals the real-time
+// engine sample for sample (after the PDC pre-roll the export drops) at 64/128/512-frame callbacks; the chains are audible.
+static void testGraphChainsNull()
+{
+    std::printf ("graph chains: 3-track song with EQ/compressor/limiter/delay/reverb, offline == real-time at 64/128/512\n");
+    using mmdsp::FxType;
+    GraphSpec g;
+    g.chains = true;
+    g.master = 0.9f;
+    auto a = track ("a", 0.8f, -0.4f, { sine (0, 40000, 220.0f, 0.5f), click (9000, 0.8f) });
+    a.inserts = { chainFx (FxType::Eq), chainFx (FxType::Compressor) };
+    a.inserts[0].p[1] = 6.0f;                                 // band 1 +6 dB
+    a.inserts[1].p[0] = -30.0f; a.inserts[1].p[1] = 4.0f;     // clearly non-linear
+    auto b = track ("b", 0.7f, 0.3f, { sine (2000, 36000, 440.0f, 0.4f) });
+    b.inserts = { chainFx (FxType::Delay, 0.4f), chainFx (FxType::Limiter) };
+    b.inserts[1].p[0] = -12.0f;                               // ceiling -12 dBFS: limits
+    auto c = track ("c", 1.0f, 0.0f, { click (500, 0.9f), sine (10000, 20000, 880.0f, 0.3f) });
+    c.inserts = { InsertSpec {}, chainFx (FxType::Reverb, 0.35f) }; // an empty position before the reverb
+    g.tracks = { a, b, c };
+    g.masterInserts = { chainFx (FxType::Eq), chainFx (FxType::Compressor), chainFx (FxType::Limiter) };
+    const int frames = 48000;
+    const int lat = mmdsp::limiterLook (48000.0);
+
+    int64_t pre = -1;
+    const auto off = offlineFloats (g, frames, &pre);
+    CHECK (off.size() == (size_t) frames * 2, "offline render of the chain fixture");
+    CHECK (pre == lat, "offline pre-roll = the limited track's look-ahead (PDC total)");
+    GraphSpec dry = g;
+    for (auto& t : dry.tracks) t.inserts.clear();
+    dry.masterInserts.clear();
+    const auto plain = offlineFloats (dry, frames);
+    double chainEffect = 0.0;
+    for (size_t i = 0; i < off.size() && i < plain.size(); ++i) chainEffect = std::max (chainEffect, (double) std::fabs (off[i] - plain[i]));
+    CHECK (chainEffect > 0.01, "the chains are audible in the export (differs from the same graph without inserts)");
+
+    for (int block : { 64, 128, 512 })
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (g).empty(), "chain graph accepted");
+        CHECK (ctl.pdcTotal() == lat, "PDC planned from the graph's own chain");
+        ctl.play (0);
+        gAllocs.store (0);
+        gWorkerGuard.store (true);
+        const Out rt = renderAll (e, frames + lat, block);
+        gWorkerGuard.store (false);
+        CHECK (gAllocs.load() == 0, "no allocation while rendering graph chains");
+        double maxd = 0.0;
+        bool exact = off.size() == (size_t) frames * 2;
+        for (int i = 0; exact && i < frames; ++i)
+        {
+            const float l = rt.l[(size_t) (i + lat)], r = rt.r[(size_t) (i + lat)];
+            maxd = std::max ({ maxd, (double) std::fabs (l - off[(size_t) i * 2]), (double) std::fabs (r - off[(size_t) i * 2 + 1]) });
+        }
+        exact = exact && maxd == 0.0;
+        std::printf ("    block %d: offline vs real-time max |diff| %.3g\n", block, maxd);
+        CHECK (exact, "offline 32-bit samples equal the real-time engine (after the PDC pre-roll)");
+    }
+}
+
+// Checkpoint 4: an impulse on a limited track lands on the same sample as the same impulse on a dry track (live: both late
+// by the look-ahead; export: both at the timeline position).
+static void testGraphChainsAlignment()
+{
+    std::printf ("graph chains: limited and dry track aligned, live and offline\n");
+    using mmdsp::FxType;
+    const int lat = mmdsp::limiterLook (48000.0);
+    for (int which = 0; which < 2; ++which)
+    {
+        GraphSpec g; g.chains = true;
+        auto lim = track ("lim", 1.0f, 0.0f, { click (1000, 0.1f) }, which == 1);
+        lim.inserts = { chainFx (FxType::Limiter) };
+        auto dry = track ("dry", 1.0f, 0.0f, { click (1000, 0.05f) }, which == 0);
+        g.tracks = { lim, dry };
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (g).empty(), "alignment graph");
+        ctl.play (0);
+        const Out rt = renderAll (e, 4800, 256);
+        CHECK (firstNonZero (rt.l) == 1000 + lat, which == 0 ? "live: limited impulse at 1000 + look-ahead" : "live: dry impulse at 1000 + look-ahead");
+        const auto off = offlineFloats (g, 4800);
+        std::vector<float> l;
+        for (size_t i = 0; i < off.size(); i += 2) l.push_back (off[i]);
+        CHECK (firstNonZero (l) == 1000, which == 0 ? "export: limited impulse at 1000" : "export: dry impulse at 1000");
+    }
+}
+
+// Checkpoint 6 + review notes: chain edits through a new graph allocate nothing on the audio thread; re-publishing an
+// unchanged graph neither re-fades nor flushes a chain (after the 128-sample swap crossfade the output is bit-identical);
+// an empty chain in an authoritative graph removes the processors; a C++ spec without `chains` leaves chains alone.
+static void testGraphChainsUpdates()
+{
+    std::printf ("graph chains: re-publish keeps state, chain edits allocate nothing, absent = empty\n");
+    using mmdsp::FxType;
+    GraphSpec g; g.chains = true;
+    auto t = track ("t", 0.9f, 0.0f, { sine (0, 30000, 330.0f, 0.4f), click (3000, 0.9f) });
+    t.inserts = { chainFx (FxType::Reverb, 0.5f), chainFx (FxType::Eq) };
+    g.tracks = { t };
+    const int N = 24000, half = 9600;
+    Engine re; re.setSampleRate (48000.0); Controller rc (re);
+    CHECK (rc.setGraph (g).empty(), "reference graph");
+    rc.play (0);
+    const Out ref = renderAll (re, N, 128);
+
+    Engine e; e.setSampleRate (48000.0); Controller c (e);
+    CHECK (c.setGraph (g).empty(), "graph");
+    c.play (0);
+    Out o; o.l.resize ((size_t) N); o.r.resize ((size_t) N);
+    for (int f = 0; f < N; f += 128)
+    {
+        if (f == half) CHECK (c.setGraph (g).empty(), "same graph re-published");
+        RtGuard guard; e.render (o.l.data() + f, o.r.data() + f, std::min (128, N - f));
+    }
+    bool equal = true;
+    for (int i = half + kCrossfadeSamples; i < N; ++i) if (o.l[(size_t) i] != ref.l[(size_t) i] || o.r[(size_t) i] != ref.r[(size_t) i]) equal = false;
+    CHECK (equal,"after the swap crossfade the re-published graph's output is bit-identical (no flush, no re-fade)");
+
+    // Edits: replace the reverb by a delay (new heavy buffer, claimed on the control thread), bypass the EQ, then remove all.
+    GraphSpec g2 = g;
+    g2.tracks[0].inserts = { chainFx (FxType::Delay, 0.5f), chainFx (FxType::Eq) };
+    g2.tracks[0].inserts[1].bypass = true;
+    GraphSpec g3 = g; g3.tracks[0].inserts.clear();
+    gAllocs.store (0);
+    for (int f = 0; f < N; f += 128)
+    {
+        if (f == 2560) CHECK (c.setGraph (g2).empty(), "chain edited by a new graph");
+        if (f == 12800) CHECK (c.setGraph (g3).empty(), "chain emptied by a new graph");
+        RtGuard guard; e.render (o.l.data() + f, o.r.data() + f, std::min (128, N - f));
+    }
+    CHECK (gAllocs.load() == 0, "no allocation on the audio thread while chains change");
+    CHECK (! e.chain (0).active(), "absent inserts in an authoritative graph = every position empty");
+
+    // A C++ spec without `chains` keeps what setInsert put there (all existing callers).
+    GraphSpec legacy; legacy.tracks = { track ("t", 0.9f, 0.0f, {}) };
+    CHECK (c.setInsert ("t", 0, chainFx (FxType::Eq)).empty(), "setInsert");
+    CHECK (c.setGraph (legacy).empty(), "legacy graph");
+    CHECK (e.chain (0).ins[0].type.load() == (uint8_t) FxType::Eq, "legacy graph leaves the chain alone");
+    // Too many delay/reverb positions for the pool: refused whole, the running graph untouched.
+    GraphSpec heavy; heavy.chains = true;
+    for (int k = 0; k < 9; ++k)
+    {
+        char id[8]; std::snprintf (id, sizeof id, "h%d", k);
+        auto h = track (id, 1.0f, 0.0f, {});
+        h.inserts = { chainFx (FxType::Reverb) };
+        heavy.tracks.push_back (h);
+    }
+    Engine he; he.setSampleRate (48000.0); Controller hc (he);
+    CHECK (hc.setGraph (g).empty(), "graph before the refused one");
+    CHECK (! hc.setGraph (heavy).empty(), "9 reverbs refused (pool of 8)");
+    CHECK (hc.trackCount() == 1, "refused graph left the running graph in place");
+}
+
 // DAW-E7c: automation snapshot applied per sample. Reference = snapshotValueAt (src/shared/music/automationSnapshot.ts) in
 // double, the dB -> gain formula and the engine's own glide, so every output sample must match exactly; offline equals live;
 // a graph re-publish keeps the lanes; stale/invalid snapshots refused; objects reclaimed; no allocation while rendering.
@@ -2394,6 +2570,9 @@ int main (int argc, char** argv)
     testClockSnap();
     testRouting();
     testRoutingOfflineParity();
+    testGraphChainsNull();
+    testGraphChainsAlignment();
+    testGraphChainsUpdates();
     testAutomation();
     testPluginParamLanes();
     testCompCrossfade();

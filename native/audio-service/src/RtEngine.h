@@ -712,6 +712,7 @@ public:
     uint64_t blocksRendered() const { return blocksDone.load (std::memory_order_relaxed); }
     // Control thread: a zeroed delay/reverb buffer (2 x kHeavyFrames floats), allocated on first use and kept for the engine's
     // life; nullptr when the pool is used up. The audio thread only sees it after the insert's `heavy` pointer is published.
+    int heavyFree() const { return mmdsp::kHeavyBuffers - heavyUsed; } // 3589a: setGraph checks a whole graph's need first
     float* claimHeavy()
     {
         if (heavyUsed >= mmdsp::kHeavyBuffers) return nullptr;
@@ -2239,8 +2240,17 @@ struct SendSpec
     bool post = false;
 };
 
+struct InsertSpec
+{
+    uint8_t type = 0;
+    bool bypass = false;
+    float mix = 1.0f;
+    std::array<float, mmdsp::kParams> p {};
+};
+
 struct TrackSpec
 {
+    std::vector<InsertSpec> inserts; // 3589a: built-in chain, index = position (type 0 = empty); used when GraphSpec::chains
     // DAW-CARRY-2b routing. The tracks of a GraphSpec must be in mix order (a track after every track that feeds it).
     std::string outTo;      // "" = master, otherwise the id of a later track (group bus / aux return)
     bool noOutput = false;  // folder: renders nothing to the mix itself
@@ -2261,20 +2271,34 @@ struct GraphSpec
     std::vector<ClickEvt> clicks; // MU-7b metronome (sorted by sample, validated by setGraph); empty = none
     float clickGain = 0.5f;
     std::vector<TrackSpec> tracks;
+    // 3589a: true = this spec is authoritative for every built-in chain (each track's `inserts` and `masterInserts`, absent
+    // positions empty), applied by setGraph. Graphs from the protocol set it (Main parseGraph); a GraphSpec built in C++
+    // without it leaves the chains as they are (setInsert only).
+    bool chains = false;
+    std::vector<InsertSpec> masterInserts;
 };
+
+// 3589a: writes one position into an authoritative spec (`@master` or a track id), so a re-publish of the spec (PDC re-plan,
+// offline render) carries the live chain. Trailing empty positions are dropped. false = not authoritative or no such track.
+inline bool patchSpecInsert (GraphSpec& g, const std::string& id, int pos, const InsertSpec& s)
+{
+    if (! g.chains || pos < 0 || pos >= mmdsp::kMaxInserts) return false;
+    std::vector<InsertSpec>* v = nullptr;
+    if (id == "@master") v = &g.masterInserts;
+    else
+        for (auto& t : g.tracks)
+            if (t.id == id) { v = &t.inserts; break; }
+    if (v == nullptr) return false;
+    if ((int) v->size() <= pos) v->resize ((size_t) pos + 1);
+    (*v)[(size_t) pos] = s;
+    while (! v->empty() && v->back().type == 0) v->pop_back();
+    return true;
+}
 
 struct ParamUpdate
 {
     std::optional<float> gain, pan, trim;
     std::optional<bool> mute, solo;
-};
-
-struct InsertSpec
-{
-    uint8_t type = 0;
-    bool bypass = false;
-    float mix = 1.0f;
-    std::array<float, mmdsp::kParams> p {};
 };
 
 class Controller
@@ -2336,6 +2360,19 @@ public:
         }
         if (clips > (size_t) kMaxClipsTotal) return "too many clips";
         if (atSample > kMaxSample) return "sample position out of range";
+        // 3589a: the built-in chains of an authoritative spec, checked before anything is touched (same rules as setInsert).
+        if (spec.chains)
+        {
+            if (spec.masterInserts.size() > (size_t) mmdsp::kMaxInserts) return "too many inserts";
+            for (auto& s : spec.masterInserts)
+                if (auto e = insertProblem (s); ! e.empty()) return e;
+            for (auto& t : spec.tracks)
+            {
+                if (t.inserts.size() > (size_t) mmdsp::kMaxInserts) return "too many inserts";
+                for (auto& s : t.inserts)
+                    if (auto e = insertProblem (s); ! e.empty()) return e;
+            }
+        }
 
         // Routing: every target exists and comes LATER in the list, so the graph is acyclic by construction and one pass
         // renders sources before the buses they feed. A cycle never reaches the audio thread.
@@ -2408,13 +2445,22 @@ public:
                 next[i].second = s;
                 fresh[i] = true;
             }
+        // 3589a: every delay/reverb position without a buffer needs one from the session pool (claimed below, after validation).
+        if (spec.chains)
+        {
+            int need = heavyNeeded (kMaxTracks, spec.masterInserts);
+            for (size_t i = 0; i < spec.tracks.size(); ++i) need += heavyNeeded (next[i].second, spec.tracks[i].inserts);
+            if (need > engine.heavyFree()) return "no delay/reverb buffer left (limit 8 per session)";
+        }
 
         // DAW-E6 PDC: own latency per track (built-in look-ahead on its slot + hosted plugins), then the per-edge delays.
+        // 3589a: an authoritative spec gives the built-in latency from its own chain (bypassed processors keep their latency).
         std::vector<int32_t> latencies (spec.tracks.size(), 0);
         std::vector<mmpdc::TrackIn> pin (spec.tracks.size());
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
-            latencies[i] = mmpdc::clampLatency ((int64_t) builtinLatency (next[i].second) + pluginLatencyOf (spec.tracks[i].id));
+            const int32_t own = spec.chains ? specLatency (spec.tracks[i].inserts) : builtinLatency (next[i].second);
+            latencies[i] = mmpdc::clampLatency ((int64_t) own + pluginLatencyOf (spec.tracks[i].id));
             pin[i].latency = latencies[i];
             pin[i].outTo = routing[i].outTo;
             for (auto& sd : routing[i].sends) pin[i].sends.push_back ({ sd.to, sd.post });
@@ -2472,6 +2518,8 @@ public:
             std::stable_sort (t.clips.begin(), t.clips.end(), [] (const Clip& a, const Clip& b) { return a.start < b.start; });
             g->tracks.push_back (std::move (t));
             if (fresh[i]) writeParams (next[i].second, spec.tracks[i], true); // not audible until the swap
+            // 3589a: a fresh slot no running graph uses gets its chain now (clean state); every other chain after the swap.
+            if (spec.chains && fresh[i] && ! live[(size_t) next[i].second]) applyChain (next[i].second, spec.tracks[i].inserts, true);
         }
         buildSchedule (*g); // DAW-MC2: pull lists + levels, built here so the audio thread never allocates or sorts
         Graph* raw = g.get();
@@ -2488,6 +2536,14 @@ public:
         owned.push_back (std::move (g));
         lastSwapAt = atSample;
         if (au) autos.push_back (std::move (au));
+        if (spec.chains)
+        {
+            // Same writes as setInsert (parameters, mix, bypass, then type): the chain's click-free add/remove/replace glide
+            // applies; an unchanged chain is rewritten with equal values (no glide, no flush).
+            for (size_t i = 0; i < spec.tracks.size(); ++i)
+                if (! fresh[i] || live[(size_t) next[i].second]) applyChain (next[i].second, spec.tracks[i].inserts, fresh[i]);
+            applyChain (kMaxTracks, spec.masterInserts, false);
+        }
         model = std::move (next);
         // DAW-E6: keep what a latency change needs to re-plan (the spec is re-published as is), drop rings of removed tracks
         // (a graph still referencing one keeps it alive until reclaimed).
@@ -2530,10 +2586,7 @@ public:
     std::string setInsert (const std::string& id, int pos, const InsertSpec& s)
     {
         if (pos < 0 || pos >= mmdsp::kMaxInserts) return "insert position out of range";
-        if (s.type >= mmdsp::kTypeCount) return "unknown processor type";
-        if (! (s.mix >= 0.0f && s.mix <= 1.0f)) return "dry/wet out of range";
-        for (float v : s.p)
-            if (! std::isfinite (v) || std::fabs (v) > 1.0e6f) return "parameter out of range";
+        if (auto e = insertProblem (s); ! e.empty()) return e;
         int ci = -1;
         if (id == "@master") ci = kMaxTracks;
         else
@@ -2552,6 +2605,8 @@ public:
         ip.bypass.store (s.bypass);
         const uint8_t wasType = ip.type.exchange (s.type);
         if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
+        // 3589a: an authoritative spec follows the live chain, so a re-publish (PDC re-plan below) never reverts this edit.
+        if (hasLastSpec) patchSpecInsert (lastSpec, id, pos, s);
         // DAW-E6: a processor with look-ahead came or went on a track: re-plan PDC (no-op when the latency is unchanged).
         if (ci < kMaxTracks && wasType != s.type) return refreshPdc();
         return {};
@@ -2798,6 +2853,61 @@ private:
         for (auto& [tid, l] : pluginLatency) if (tid == id) return l;
         return 0;
     }
+    // ---- 3589a built-in chains carried by the graph ----
+    static std::string insertProblem (const InsertSpec& s)
+    {
+        if (s.type >= mmdsp::kTypeCount) return "unknown processor type";
+        if (! (s.mix >= 0.0f && s.mix <= 1.0f)) return "dry/wet out of range";
+        for (float v : s.p)
+            if (! std::isfinite (v) || std::fabs (v) > 1.0e6f) return "parameter out of range";
+        return {};
+    }
+    // Look-ahead of a spec chain: the same sum builtinLatency makes over a slot's live types (bypass keeps the latency).
+    int32_t specLatency (const std::vector<InsertSpec>& ins) const
+    {
+        int32_t sum = 0;
+        for (auto& s : ins) sum += mmdsp::latencyFor ((mmdsp::FxType) s.type, engine.sampleRate());
+        return sum;
+    }
+    // Delay/reverb positions of `ins` on chain `ci` that have no buffer attached yet.
+    int heavyNeeded (int ci, const std::vector<InsertSpec>& ins)
+    {
+        int n = 0;
+        for (size_t k = 0; k < ins.size() && k < (size_t) mmdsp::kMaxInserts; ++k)
+            if (mmdsp::needsHeavy ((mmdsp::FxType) ins[k].type) && engine.chain (ci).ins[k].heavy.load() == nullptr) ++n;
+        return n;
+    }
+    // Writes one position like setInsert (parameters, mix, bypass, then type). true = a value differed.
+    static bool writeInsert (mmdsp::InsertParams& ip, const InsertSpec& s)
+    {
+        bool changed = ip.type.load() != s.type || ip.mix.load() != s.mix || ip.bypass.load() != s.bypass;
+        for (int i = 0; i < mmdsp::kParams; ++i)
+        {
+            if (ip.p[i].load (std::memory_order_relaxed) != s.p[(size_t) i]) changed = true;
+            ip.p[i].store (s.p[(size_t) i], std::memory_order_relaxed);
+        }
+        ip.mix.store (s.mix);
+        ip.bypass.store (s.bypass);
+        ip.type.store (s.type);
+        return changed;
+    }
+    // Writes all kMaxInserts positions of chain `ci` (empty past the list). A fresh slot starts clean (flush, fault cleared);
+    // a faulted chain that changed is retried from a clean state, as with setInsert. Heavy buffers were counted by setGraph.
+    void applyChain (int ci, const std::vector<InsertSpec>& ins, bool fresh)
+    {
+        static const InsertSpec none {};
+        bool changed = false;
+        for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+        {
+            const InsertSpec& s = k < (int) ins.size() ? ins[(size_t) k] : none;
+            auto& ip = engine.chain (ci).ins[k];
+            if (mmdsp::needsHeavy ((mmdsp::FxType) s.type) && ip.heavy.load() == nullptr)
+                if (float* h = engine.claimHeavy()) ip.heavy.store (h, std::memory_order_release);
+            changed = writeInsert (ip, s) || changed;
+        }
+        if (fresh || (changed && engine.nodeFaulted (ci))) engine.clearNodeFault (ci);
+    }
+
     int32_t builtinLatency (int slot) const
     {
         if (slot < 0 || slot >= kMaxTracks) return 0;

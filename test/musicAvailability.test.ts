@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { newInsert } from '../src/shared/audioInserts'
+import { INSERT_TYPES, newInsert } from '../src/shared/audioInserts'
 import { musicAudioLimitations, musicRenderRefusal } from '../src/shared/music/availability'
 import { starterMusicSection } from '../src/shared/music/starter'
 import { VIEW_READY, isOpenableKind } from '../src/shared/workspace'
@@ -12,7 +12,7 @@ test('finished direct audio projects remain renderable and archived recording pa
   assert.deepEqual(musicAudioLimitations(section), [])
 })
 
-test('saved effects, routing, non-audio tracks and comps get an explicit render refusal without losing data', () => {
+test('non-audio tracks get an explicit render refusal without losing data; built-in effects, routing and comps do not', () => {
   const section = starterMusicSection()
   section.master.inserts = [newInsert('master-eq', 'eq')]
   section.tracks[0]!.inserts = [newInsert('track-eq', 'eq')]
@@ -20,7 +20,7 @@ test('saved effects, routing, non-audio tracks and comps get an explicit render 
   section.comps = [{ id: 'comp', trackId: section.tracks[0]!.id, regions: [], fadeLength: 0, fadeCurve: 'linear' }]
   const before = JSON.stringify(section)
   const reason = musicRenderRefusal(section)!
-  assert.match(reason, /Saved insert effects/)
+  assert.doesNotMatch(reason, /insert/i) // 3589a: built-in inserts play and export
   assert.doesNotMatch(reason, /routing/)
   assert.match(reason, /Non-audio/)
   assert.doesNotMatch(reason, /comping/) // 3436e: comps play and render
@@ -28,14 +28,26 @@ test('saved effects, routing, non-audio tracks and comps get an explicit render 
   assert.equal(JSON.stringify(section), before)
 })
 
-test('routing (groups, returns, sends, polarity, outputs) is renderable; saved inserts are still refused', () => {
+test('routing and the 8 built-in insert types are renderable; an unknown future type and too many delay/reverb still refuse', () => {
   const routed = starterMusicSection()
   routed.tracks[1]!.type = 'bus'
   Object.assign(routed.tracks[0]!, { invert: true, parent: routed.tracks[1]!.id, sends: [{ id: 'send', to: 'aux', level: -6, post: true }], output: { to: routed.tracks[1]!.id } })
   assert.equal(musicRenderRefusal(routed), null)
   const section = starterMusicSection()
-  section.tracks[0]!.inserts = [newInsert('eq', 'eq')]
-  assert.match(musicRenderRefusal(section)!, /insert/)
+  section.tracks[0]!.inserts = INSERT_TYPES.slice(0, 6).map((t) => newInsert(`a-${t}`, t))
+  section.tracks[1]!.inserts = [newInsert('b-delay', 'delay'), newInsert('b-reverb', 'reverb')]
+  section.master.inserts = [newInsert('m-limiter', 'limiter')]
+  assert.equal(musicRenderRefusal(section), null)
+  assert.deepEqual(musicAudioLimitations(section), [])
+  const future = structuredClone(section)
+  ;(future.tracks[0]!.inserts![0] as { type: string }).type = 'chorus'
+  const before = JSON.stringify(future)
+  assert.match(musicRenderRefusal(future)!, /Unknown insert effects/)
+  assert.equal(JSON.stringify(future), before, 'saved data is kept')
+  const heavy = starterMusicSection()
+  heavy.master.inserts = Array.from({ length: 5 }, (_, i) => newInsert(`m${i}`, 'reverb'))
+  heavy.tracks[0]!.inserts = Array.from({ length: 4 }, (_, i) => newInsert(`d${i}`, 'delay'))
+  assert.match(musicRenderRefusal(heavy)!, /More than 8 delay or reverb inserts/)
 })
 
 test('plugin hosting and unfinished detached music panels remain unavailable', () => {

@@ -3,7 +3,8 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type MusicClipInput } from './audioGraph'
+import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type MusicClipInput } from './audioGraph'
+import { INSERT_TYPES, insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
 import { MASTER_OUTPUT, OUTPUT_TRACK_TYPES, mixAncestors, type MusicSection, type MusicTrack } from './music/model'
@@ -91,9 +92,14 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     if (t.output && OUTPUT_TRACK_TYPES.includes(t.type) && JSON.stringify(trackOutput(section, t.id).matrix) !== stereo) return { ok: false, error: 'only the stereo output map is supported by the engine' }
   }
   const ordered = order.map((id) => byId.get(id)).filter((t): t is MusicTrack => t !== undefined)
+  // 3589a: the saved built-in chains play (and export: the offline render mixes this same graph). An unknown processor type
+  // (a newer project) is refused, never silently skipped; musicAudioLimitations names it.
+  const chains = [section.master.inserts, ...ordered.map((t) => t.inserts)]
+  if (chains.some((c) => c?.some((x) => !(INSERT_TYPES as readonly unknown[]).includes(x.type)))) return { ok: false, error: 'unknown insert effect type' }
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
+    ...(section.master.inserts && section.master.inserts.length > 0 ? { masterInserts: graphChain(section.master.inserts) } : {}),
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
     tracks: ordered.map((t) => {
@@ -115,6 +121,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       ...(t.invert === true ? { invert: true } : {}),
       ...(folderGain !== 1 ? { folderGain } : {}),
       ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
+      ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts) } : {}),
       clips: t.type !== 'audio'
         ? []
         : trackComp(section, t.id) !== undefined
@@ -141,6 +148,14 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
           })
       }
     })
+  })
+}
+
+/** 3589a: a saved chain as graph positions (the same fields `setInsert` sends: native type id, bypass, dry/wet, parameters). */
+export function graphChain(list: readonly MusicInsert[]): GraphInsert[] {
+  return list.map((x) => {
+    const r = insertRequest('', 0, x)
+    return { kind: r.kind, bypass: r.bypass, mix: r.mix, params: r.params }
   })
 }
 

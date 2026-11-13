@@ -1,3 +1,5 @@
+import { INSERT_TYPES } from '../audioInserts'
+import { MAX_HEAVY_INSERTS } from '../audioGraph'
 import type { MusicSection } from './model'
 
 /** Preserve saved data without claiming to render features not wired into sectionToGraph. */
@@ -6,7 +8,11 @@ export function musicAudioLimitations(section: MusicSection): string[] {
   if (section.midi?.clips.length) limitations.push('MIDI playback and instruments')
   // DAW-CARRY-2b: groups, returns, folders, sends, polarity and outputs are in the engine graph (sectionToGraph) and the offline render.
   if (section.tracks.some((track) => !['audio', 'bus', 'aux', 'folder'].includes(track.type))) limitations.push('Non-audio tracks')
-  if (section.master.inserts?.length || section.tracks.some((track) => track.inserts?.length)) limitations.push('Saved insert effects')
+  // 3589a: the 8 built-in processors play and export (sectionToGraph carries the chains; the offline render mixes that graph).
+  // A type this version does not know, or more delay/reverb inserts than the engine has buffers for, is still refused.
+  const chains = [section.master.inserts ?? [], ...section.tracks.map((track) => track.inserts ?? [])]
+  if (chains.some((c) => c.some((x) => !(INSERT_TYPES as readonly unknown[]).includes(x.type)))) limitations.push('Unknown insert effects')
+  else if (chains.flat().filter((x) => x.type === 'delay' || x.type === 'reverb').length > MAX_HEAVY_INSERTS) limitations.push(`More than ${MAX_HEAVY_INSERTS} delay or reverb inserts`)
   // 3436e: comps play and render through compToClips (sectionToGraph), so they are no longer a limitation.
   return limitations
 }

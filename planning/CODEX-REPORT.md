@@ -1,11 +1,11 @@
-# CODEX-REPORT — TEST-windows-background-and-desktop2
+# CODEX-REPORT — NATIVE-builtin-fx-live-and-export-wiring (3589a)
 Agent: claude-opus
 Result: done
 
-Journey status: no creator journey changed (test infrastructure only, behind test hooks).
+Journey: Music Studio mix without plugins — saved built-in inserts (EQ, HP, LP, compressor, limiter, gate, delay, reverb) on tracks, buses, returns and master now play live and render in the mix export, bit-identical (offline == real time). Projects without inserts: byte-identical graphs.
 
-Full report: planning/reports/TEST-windows-background-and-desktop2.md
+Full report (design, senior-engineer review, tests with real output, residual risks): planning/reports/NATIVE-builtin-fx-live-and-export-wiring.md
 
-Summary: quiet test modes no longer activate windows via maximize() (work-area bounds + showInactive) or first-run fullscreen; Page.bringToFront in checks only in foreground mode; new default MM_TEST_WINDOW_MODE=desktop moves each test window to another virtual desktop (lane A→2, B→3, other→4, MM_TEST_DESKTOP override, never the owner's current one, else background + Win+Ctrl+D hint) with the documented IVirtualDesktopManager in the main process (koffi, MIT, devDependency). Proof: test-window-desktop check pass (moved to Desktop 2, steal 0, 181 KB shot), qa:ui --only=1366x768@100 PASS 202/0 (moved 3, steal 0), unit 7/7, typecheck + build ok. Full npm test 4295/4299 pass, 1 fail = native rtEngine flood timing check (pre-existing, timer-resolution dependent, untouched code; follow-up for the manager in the report).
+Tests: typecheck clean; build + build:native ok; builtinFxWiring + related 38/38; mm-rt-test new fixtures pass at 0/1/3 workers (null test max |diff| 0 at 64/128/512, limiter alignment, 0 allocations); test:pdc pass; dspEngine 1/1; audioRenderNative 16/16 incl. new real-service insert test; full npm test 4299/4303, 1 fail = pre-existing rt_test "queue stress and flood" thread-timing check (also in 3ad3d7cd).
 
-Manager: copy into CURRENT-RULES: "Never set MM_TEST_WINDOW_MODE=foreground by hand; only the real-input checks listed in docs/TESTING-WINDOWS.md (browser-real-clicks.mjs) use it. Default is `desktop` (lane A → Desktop 2, B → 3, other → 4; MM_TEST_DESKTOP=<n> overrides)."
+Follow-up: planning/queue/3589aa-NATIVE-builtin-fx-master-latency-and-heavy-pool.md (master limiter look-ahead in the export, delay/reverb buffer reuse). Handoff to 3589b: unknown insert types are currently refused (sectionToGraph + availability); 3589b's reader should map them to bypassed positions.
