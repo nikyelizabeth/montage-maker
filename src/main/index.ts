@@ -226,6 +226,7 @@ import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
+import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { ProjectLockedError } from './projectFile'
 import {
@@ -3639,8 +3640,11 @@ app.whenReady().then(async () => {
   // Protected areas unlock without a security event; re-check cheaply while that option is on.
   // The same poll keeps the crash-dump scrub marker (crashSetup.ts): present while any protected area is unlocked.
   const dumpGuard = createProtectedDumpGuard(app.getPath('userData'))
+  const recentsCleaner = createRecentsCleaner(() => app.clearRecentDocuments()) // cp4: no Recent/jump-list entry outlives the last protected area
   setInterval(() => {
-    dumpGuard(keyring.unlockedIds().length > 0)
+    const anyUnlocked = keyring.unlockedIds().length > 0
+    dumpGuard(anyUnlocked)
+    recentsCleaner(anyUnlocked)
     if (getSecurityState().hideProtectedFromCapture) refreshCaptureProtection()
   }, 1500).unref()
   {

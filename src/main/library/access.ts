@@ -7,6 +7,7 @@ import path from 'node:path'
 import { protectedId, type Asset } from '../../shared/library'
 import { EncryptedReader, decryptChunked, decryptFile, encryptChunked } from '../chunked'
 import { keyring } from '../keyring'
+import { markNotIndexed } from '../winTraces'
 import { StrictModeError, registerProtectedAccess, type LocalFile, type LocalOptions } from '../protectedPaths'
 import { ProtectedStreamRegistry, type StreamLease } from '../protectedStreams'
 import { destroyScratch, resetScratch, setScratchRoot } from '../scratch'
@@ -155,6 +156,7 @@ export const stagedCount = (): number => staged.size
 function restrict(dir: string): Promise<void> {
   if (restricted.has(dir) || process.platform !== 'win32') return Promise.resolve()
   restricted.add(dir)
+  markNotIndexed(dir)
   const user = process.env['USERDOMAIN'] ? `${process.env['USERDOMAIN']}\\${os.userInfo().username}` : os.userInfo().username
   return new Promise((resolve) => {
     execFile('icacls', [dir, '/inheritance:r', '/grant:r', `${user}:(OI)(CI)F`], { windowsHide: true }, () => resolve())

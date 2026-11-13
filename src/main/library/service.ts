@@ -28,6 +28,7 @@ import {
 } from '../../shared/library'
 import type { AudioTrack, MediaItem } from '../../shared/types'
 import { analysisTerms } from '../../shared/mediaIndex'
+import { markNotIndexed } from '../winTraces'
 import { MAX_SMART, cleanSmart, cleanSmartList, type SmartCollection } from '../../shared/smart'
 import { CHANNEL } from '../channel'
 import { keyring } from '../keyring'
@@ -78,6 +79,7 @@ export async function currentLibrary(): Promise<LibraryStore | null> {
     store = null
     if (!LibraryStore.exists(dir)) return null
     const s = await LibraryStore.open(dir)
+    markNotIndexed(s.root)
     await removeStaleParts(s.root)
     store = s
     return s
@@ -100,6 +102,7 @@ export async function createLibrary(): Promise<LibraryStore> {
   const existing = await currentLibrary()
   if (existing) return existing
   store = await LibraryStore.create(libraryDir(), 'plain')
+  markNotIndexed(store.root)
   notify()
   return store
 }

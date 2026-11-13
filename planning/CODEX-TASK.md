@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: df433b06 SEC-hardening-c cp1+cp2 (cp3 committed after)
-Done: cp1 sec:updates, cp2 capture protection, cp3 crash dumps (protected-open marker + scrub at next start)
-Next action: cp4 Windows traces (recent-list/jump-list, NOT_CONTENT_INDEXED on Library + protected staging, helper + test + SECURITY.md)
+Last commit: c1bdec87 SEC-hardening-c cp3 (cp4 committed after)
+Done: cp1 sec:updates, cp2 capture protection, cp3 crash dumps, cp4 Windows traces (winTraces.ts)
+Next action: cp5 FFmpeg reduced privileges: write design note in report (senior-engineer once), measure; native helper => DEFERRED. Then cp6 (packaged check, needs dist: record as untested), report, follow-up file.
 Failing: none
 Files in progress (uncommitted): none
 
