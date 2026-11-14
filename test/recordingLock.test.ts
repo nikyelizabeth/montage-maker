@@ -82,7 +82,7 @@ test('writer-only lock fallback cannot pin another domain or keep its copy after
     assert.equal(handle.domainId, DOMAIN)
     assert.equal(cryptoBackend.isLive(handle), true)
     // The lease must be a private copy of the key bytes, not the caller's buffer.
-    const slot = (cryptoBackend as unknown as { slots: Map<number, { key: Buffer }> }).slots.get(handle.h)
+    const slot = (cryptoBackend as unknown as { cur: { slots: Map<number, { key: Buffer }> } }).cur.slots.get(handle.h)
     assert.ok(slot); const copy = slot.key
     assert.notEqual(copy, key); assert.ok(copy.equals(key))
     await writer.write(0, 0, new Float32Array([0.125]))

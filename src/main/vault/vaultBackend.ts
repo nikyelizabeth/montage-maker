@@ -29,6 +29,11 @@ export class VaultCryptoBackend implements CryptoBackend {
     this.client = client
   }
 
+  /** Number of live handles (domain keys and leases). */
+  liveCount(): number {
+    return this.slots.size
+  }
+
   adopt(domainId: string, key: Buffer): KeyHandle {
     const existing = this.byDomain.get(domainId)
     if (existing !== undefined) {

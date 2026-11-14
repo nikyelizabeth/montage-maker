@@ -66,6 +66,8 @@ export interface CryptoBackend {
   leaseCopy(domainId: string, key: Buffer): KeyHandle
   /** Wipes the leased key (idempotent). */
   release(lease: KeyHandle): void
+  /** Number of live handles (domain keys and leases); a backend may only be swapped out at zero. */
+  liveCount(): number
 }
 
 const TAG = 16
@@ -86,6 +88,11 @@ export class JsCryptoBackend implements CryptoBackend {
   private byDomain = new Map<string, number>()
   private epochs = new Map<string, number>()
   private next = 1
+
+  /** Number of live handles (domain keys and leases). */
+  liveCount(): number {
+    return this.slots.size
+  }
 
   adopt(domainId: string, key: Buffer): KeyHandle {
     const existing = this.byDomain.get(domainId)
@@ -201,5 +208,43 @@ export class JsCryptoBackend implements CryptoBackend {
   }
 }
 
-/** The backend in use. Only the JS backend exists until the vault process ships. */
-export const cryptoBackend: CryptoBackend = new JsCryptoBackend()
+/**
+ * The backend in use: a stable facade so callers keep importing `cryptoBackend` while the implementation is chosen
+ * at runtime (JS by default; mm-vault after `installCryptoBackend`). Handles never cross backends, so a swap is only
+ * allowed while no handle is live (before the first unlock, or after everything was revoked); otherwise it throws
+ * and nothing changes. Every swap is reported through the optional logger so a downgrade is never silent.
+ */
+class SwitchableCryptoBackend implements CryptoBackend {
+  private cur: CryptoBackend = new JsCryptoBackend()
+  get name(): 'js' | 'vault' {
+    return this.cur.name
+  }
+  /** Replaces the implementation. Throws (no change) when any handle of the current backend is still live. */
+  install(next: CryptoBackend, log?: (line: string) => void): void {
+    if (next === this.cur) return
+    const live = this.cur.liveCount()
+    if (live > 0) throw new Error(`cannot switch crypto backend: ${live} key handle(s) still live`)
+    log?.(`crypto backend ${this.cur.name} -> ${next.name}`)
+    this.cur = next
+  }
+  adopt(d: string, k: Buffer): KeyHandle { return this.cur.adopt(d, k) }
+  revoke(d: string): void { this.cur.revoke(d) }
+  isLive(h: KeyHandle): boolean { return this.cur.isLive(h) }
+  derive(h: KeyHandle, s: Buffer, i: string, l: number): Buffer { return this.cur.derive(h, s, i, l) }
+  sealChunk(h: KeyHandle, f: Buffer, hr: Buffer, n: Buffer, p: Buffer): Buffer { return this.cur.sealChunk(h, f, hr, n, p) }
+  openChunk(h: KeyHandle, f: Buffer, hr: Buffer, n: Buffer, s: Buffer): Buffer { return this.cur.openChunk(h, f, hr, n, s) }
+  sealDirect(h: KeyHandle, iv: Buffer, p: Buffer): Buffer { return this.cur.sealDirect(h, iv, p) }
+  openDirect(h: KeyHandle, iv: Buffer, s: Buffer): Buffer { return this.cur.openDirect(h, iv, s) }
+  lease(h: KeyHandle): KeyHandle { return this.cur.lease(h) }
+  leaseCopy(d: string, k: Buffer): KeyHandle { return this.cur.leaseCopy(d, k) }
+  release(l: KeyHandle): void { this.cur.release(l) }
+  liveCount(): number { return this.cur.liveCount() }
+}
+
+const switchable = new SwitchableCryptoBackend()
+export const cryptoBackend: CryptoBackend = switchable
+
+/** Installs a backend (see SwitchableCryptoBackend). Only the vault selection code and tests call this. */
+export function installCryptoBackend(next: CryptoBackend, log?: (line: string) => void): void {
+  switchable.install(next, log)
+}
