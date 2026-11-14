@@ -73,3 +73,35 @@ test('keyring.handleFor follows lock and the scope rules of keyFor', async () =>
   assert.equal(cryptoBackend.isLive(hd), false)
   assert.equal(k.handleFor(record.id), null)
 })
+
+test('chunked.ts accepts a handle: whole-buffer, writer and reader interoperate with raw-key files and fail after revoke', async () => {
+  const { cryptoBackend } = await import('../src/main/vault/cryptoBackend')
+  const { ChunkedWriter, EncryptedReader } = await import('../src/main/chunked')
+  const { mkdtemp, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dom = randomBytes(16)
+  const key = randomBytes(32)
+  const hd = cryptoBackend.adopt(dom.toString('hex'), key)
+  const plain = randomBytes(200_000)
+  // handle-sealed buffer opens with the raw key, and raw-sealed opens with the handle
+  assert.deepEqual(decryptChunked(key, encryptChunked(hd, dom, plain)), plain)
+  assert.deepEqual(decryptChunked(hd, encryptChunked(key, dom, plain)), plain)
+  const dir = await mkdtemp(join(tmpdir(), 'mm-cb-'))
+  try {
+    const f = join(dir, 'a.enc')
+    const w = await ChunkedWriter.create(hd, dom, f)
+    await w.write(plain)
+    await w.finish()
+    const r = await EncryptedReader.open(f, () => key)
+    assert.deepEqual(await r.read(0, plain.length - 1), plain)
+    await r.close()
+    const r2 = await EncryptedReader.open(f, () => hd)
+    assert.deepEqual(await r2.read(70_000, 70_009), plain.subarray(70_000, 70_010))
+    cryptoBackend.revoke(dom.toString('hex'))
+    await assert.rejects(r2.read(0, 5), RevokedError)
+    await r2.close()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

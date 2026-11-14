@@ -1,31 +1,39 @@
-﻿## STATE (updated 2026-11-14 by claude)
-Last commit: (PREP-1.6.11 commit, see git log: "1.6.11 release: PREP-1.6.11 ...")
-Done: PREP-1.6.11 (version 1.6.11, HANDOFF/CHECKLIST, report planning/reports/PREP-1.6.11.md)
-Next action: none for this task; owner dismisses the Bitdefender toast and re-runs browser real-click check before any public build.
-Failing: none (typecheck ok; npm test tests 4921 pass 4914 fail 0 skipped 7; build ok)
-Files in progress (uncommitted): planning/CODEX-LOG.md (log line; file had other pre-existing changes, not committed)
+﻿## STATE (updated 2026-11-14 by Claude)
+Last commit: see git log (cp2a part 2a: chunked.ts accepts DomainKey = Buffer | KeyHandle)
+Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts); cp2a part 2a (chunked.ts encryptChunked/decryptChunked/encryptFile/reencryptFile/ChunkedWriter/EncryptedReader/decryptFile take a handle or raw key; keyFor callbacks may return a handle; interop test)
+Next action: cp2a part 2b: switch callers from keyring.keyFor to keyring.handleFor module by module (library/service.ts, transfer.ts, protect.ts, outputs.ts, access.ts, store.ts; then jobs, proxies, projects, audio*; ~45 sites), make appKey a handle (blocker 2), then lint-ban keyFor outside keyring + JS backend. Then cp2b: vault skeleton + pipe + benchmark (native/vault/).
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
+Status: ready
+Model: opus
+Id: SEC-key-vault-process-cp2
+Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
+Lane: A
+Overlap-ok: yes
+Size: large
+Depends: 3600s3a, 3600s3d
+Owns: new native/vault/, src/main/vaultClient.ts, keyring.ts, chunked.ts, kdf.ts, tests, docs
+Must-not-touch: MMENC2 format, wrap formats, stable data
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
+Gate: NEW PROCESS KIND. First step is a written senior-engineer review of the design; manager approves before code (CURRENT-RULES platform gates).
 
-Status: done
-Depends: QA-1.6.11b (done 2026-11-14 09:14, PASS for draft/private)
-Model: haiku
-Id: PREP-1.6.11
+Goal: `mm-vault.exe`, minimal process (no plugins/FFmpeg/web/UI) holding DEKs and doing MMENC2/AES-GCM/KDF; JS holds opaque handles.
 
-## Goal
-Release preparation for 1.6.11 after the QA gate passes.
-
-## Scope
-- Version 1.6.11 in the package metadata (only what the release process needs).
-- `docs/HANDOFF.md` ("Exact next step", verification log) and `docs/CHECKLIST.md` (DAW-E status, honest partial labels) updated to match what was actually built and tested.
-- One full check run: `npm run typecheck`, `npm test`, `npm run build`.
-- Feature matrix and "Unresolved issues" updated with the deferred items: CLAP/AU/LV2 staged only; MIDI Clock/MTC sync; de-esser, noise reduction, de-click, transient tools, harmonies, dialogue cleanup, breath detection, note-level vocal editing; macOS and Linux unverified.
-
-## Rules
-- Do not change product behaviour in this task.
-- Never touch the stable 1.2.0 checkout or real user data.
-- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.11 prep: PREP-1.6.11 ..."), after the checks pass. Never leave finished work uncommitted.
+Checkpoints
+1. Written design review (senior-engineer, sonnet) recorded in planning/reports. Done when: verdict and blockers listed.
+2. Skeleton: authenticated named pipe (user SID DACL, client check), handle API, throughput benchmark vs JS (budget: not slower than 300 MB/s chunk open).
+3. Move unwrap/wrap/KDF and chunk open/seal behind it with the existing tests green; fallback never silently weakens.
+4. Process DACL (no VM_READ/WRITE/DUP_HANDLE for ordinary callers); documented residual risk.
 
 
-## Runner 2026-11-12T22:22:43: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+## Runner 2026-11-14T05:24:12: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
 
+
+
+## Runner 2026-11-14T05:35:02: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+## Manager 2026-11-14 05:55
+Not waiting: cp2a part 1 landed (CryptoBackend + handleFor, test/cryptoBackend.test.ts). Continue cp2a: migrate the 45 keyFor call sites module by module, app key as handle, lint-ban keyFor; then cp2b vault skeleton. Report Result: partial (not waiting) while work remains. Model: opus.

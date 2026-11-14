@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
+import { cryptoBackend, RevokedError, type KeyHandle } from './vault/cryptoBackend'
 
 /**
  * MMENC2: chunked authenticated encryption for large files (media, caches).
@@ -67,6 +68,46 @@ function nonce(h: Header, index: number, last: boolean): Buffer {
   return n
 }
 
+/**
+ * A held domain key: raw bytes (legacy, still accepted) or an opaque handle into `cryptoBackend`
+ * (SEC-key-vault-process). New callers pass handles from `keyring.handleFor`.
+ */
+export type DomainKey = Buffer | KeyHandle
+
+const isHandle = (k: DomainKey): k is KeyHandle => !Buffer.isBuffer(k)
+
+/** Per-file sealing/opening bound to one header; `wipe` clears any per-file key held here. */
+interface ChunkCipher {
+  seal(h: Header, index: number, last: boolean, plain: Buffer): Buffer
+  open(h: Header, index: number, last: boolean, sealed: Buffer): Buffer
+  wipe(): void
+}
+
+function cipherFor(domainKey: DomainKey, h: Header): ChunkCipher {
+  if (isHandle(domainKey)) {
+    return {
+      seal: (hd, i, last, plain) => cryptoBackend.sealChunk(domainKey, hd.fileId, hd.raw, nonce(hd, i, last), plain),
+      open: (hd, i, last, sealed) => {
+        try {
+          return cryptoBackend.openChunk(domainKey, hd.fileId, hd.raw, nonce(hd, i, last), sealed)
+        } catch (err) {
+          if (err instanceof RevokedError) throw err
+          throw new IntegrityError()
+        }
+      },
+      wipe: () => {}
+    }
+  }
+  const key = fileKey(domainKey, h.fileId)
+  return {
+    seal: (hd, i, last, plain) => sealChunk(key, hd, i, last, plain),
+    open: (hd, i, last, sealed) => openChunk(key, hd, i, last, sealed),
+    wipe: () => {
+      key.fill(0)
+    }
+  }
+}
+
 function sealChunk(key: Buffer, h: Header, index: number, last: boolean, plain: Buffer): Buffer {
   const c = createCipheriv('aes-256-gcm', key, nonce(h, index, last))
   c.setAAD(h.raw)
@@ -97,30 +138,33 @@ export function layout(encSize: number, chunkSize: number): { chunks: number; si
 }
 
 /** Whole-buffer forms (small files, tests). */
-export function encryptChunked(domainKey: Buffer, domain: Buffer, plain: Buffer, chunkLog2 = DEFAULT_CHUNK_LOG2): Buffer {
+export function encryptChunked(domainKey: DomainKey, domain: Buffer, plain: Buffer, chunkLog2 = DEFAULT_CHUNK_LOG2): Buffer {
   const h = makeHeader(domain, chunkLog2)
-  const key = fileKey(domainKey, h.fileId)
+  const cipher = cipherFor(domainKey, h)
   const parts = [h.raw]
   const n = Math.max(1, Math.ceil(plain.length / h.chunkSize))
-  for (let i = 0; i < n; i++) parts.push(sealChunk(key, h, i, i === n - 1, plain.subarray(i * h.chunkSize, (i + 1) * h.chunkSize)))
-  key.fill(0)
+  try {
+    for (let i = 0; i < n; i++) parts.push(cipher.seal(h, i, i === n - 1, plain.subarray(i * h.chunkSize, (i + 1) * h.chunkSize)))
+  } finally {
+    cipher.wipe()
+  }
   return Buffer.concat(parts)
 }
 
-export function decryptChunked(domainKey: Buffer, buf: Buffer): Buffer {
+export function decryptChunked(domainKey: DomainKey, buf: Buffer): Buffer {
   const h = parseHeader(buf)
   const l = layout(buf.length, h.chunkSize)
   if (!l) throw new IntegrityError()
-  const key = fileKey(domainKey, h.fileId)
+  const cipher = cipherFor(domainKey, h)
   const per = h.chunkSize + TAG
   const out: Buffer[] = []
   try {
     for (let i = 0; i < l.chunks; i++) {
       const at = HEADER_LEN + i * per
-      out.push(openChunk(key, h, i, i === l.chunks - 1, buf.subarray(at, Math.min(at + per, buf.length))))
+      out.push(cipher.open(h, i, i === l.chunks - 1, buf.subarray(at, Math.min(at + per, buf.length))))
     }
   } finally {
-    key.fill(0)
+    cipher.wipe()
   }
   return Buffer.concat(out)
 }
@@ -146,7 +190,7 @@ export interface EncryptProgress {
  * renaming when complete. Returns the plaintext size.
  */
 export async function encryptFile(
-  domainKey: Buffer,
+  domainKey: DomainKey,
   domain: Buffer,
   src: string,
   dst: string,
@@ -167,8 +211,8 @@ export async function encryptFile(
  */
 export async function reencryptFile(
   src: string,
-  keyFor: (domain: Buffer) => Buffer | null,
-  domainKey: Buffer,
+  keyFor: (domain: Buffer) => DomainKey | null,
+  domainKey: DomainKey,
   domain: Buffer,
   dst: string,
   opts: EncryptOptions = {}
@@ -203,7 +247,7 @@ export interface EncryptOptions {
 }
 
 async function encryptFrom(
-  domainKey: Buffer,
+  domainKey: DomainKey,
   domain: Buffer,
   size: number,
   read: (buf: Buffer, pos: number) => Promise<number>,
@@ -211,7 +255,7 @@ async function encryptFrom(
   opts: EncryptOptions
 ): Promise<number> {
   const h = makeHeader(domain, opts.chunkLog2)
-  const key = fileKey(domainKey, h.fileId)
+  const cipher = cipherFor(domainKey, h)
   const tmp = `${dst}.part`
   const n = Math.max(1, Math.ceil(size / h.chunkSize))
   let output: FileHandle | null = null
@@ -224,7 +268,7 @@ async function encryptFrom(
       if (opts.signal?.aborted) throw new Error('Cancelled.')
       const bytesRead = await read(buf, i * h.chunkSize)
       opts.onPlain?.(buf.subarray(0, bytesRead))
-      const sealed = sealChunk(key, h, i, i === n - 1, buf.subarray(0, bytesRead))
+      const sealed = cipher.seal(h, i, i === n - 1, buf.subarray(0, bytesRead))
       await output.write(sealed, 0, sealed.length, pos)
       pos += sealed.length
       opts.onProgress?.((i + 1) * h.chunkSize > size ? size : (i + 1) * h.chunkSize)
@@ -241,7 +285,7 @@ async function encryptFrom(
     await rm(tmp, { force: true }).catch(() => {})
     throw err
   } finally {
-    key.fill(0)
+    cipher.wipe()
   }
 }
 
@@ -259,25 +303,25 @@ export class ChunkedWriter {
   private done = false
   private readonly out: FileHandle
   private readonly h: Header
-  private readonly key: Buffer
+  private readonly key: ChunkCipher
   private readonly dst: string
-  private constructor(out: FileHandle, h: Header, key: Buffer, dst: string) {
+  private constructor(out: FileHandle, h: Header, key: ChunkCipher, dst: string) {
     this.out = out
     this.h = h
     this.key = key
     this.dst = dst
   }
 
-  static async create(domainKey: Buffer, domain: Buffer, dst: string, chunkLog2 = DEFAULT_CHUNK_LOG2): Promise<ChunkedWriter> {
+  static async create(domainKey: DomainKey, domain: Buffer, dst: string, chunkLog2 = DEFAULT_CHUNK_LOG2): Promise<ChunkedWriter> {
     const h = makeHeader(domain, chunkLog2)
-    const key = fileKey(domainKey, h.fileId)
+    const key = cipherFor(domainKey, h)
     const out = await open(`${dst}.part`, 'w')
     try {
       await out.write(h.raw, 0, HEADER_LEN, 0)
     } catch (err) {
       await out.close().catch(() => {})
       await rm(`${dst}.part`, { force: true }).catch(() => {})
-      key.fill(0)
+      key.wipe()
       throw err
     }
     return new ChunkedWriter(out, h, key, dst)
@@ -299,7 +343,7 @@ export class ChunkedWriter {
   }
 
   private async seal(plain: Buffer, last: boolean): Promise<void> {
-    const sealed = sealChunk(this.key, this.h, this.index++, last, plain)
+    const sealed = this.key.seal(this.h, this.index++, last, plain)
     await this.out.write(sealed, 0, sealed.length, this.pos)
     this.pos += sealed.length
   }
@@ -319,7 +363,7 @@ export class ChunkedWriter {
       await this.discard()
       throw err
     } finally {
-      this.key.fill(0)
+      this.key.wipe()
     }
   }
 
@@ -327,7 +371,7 @@ export class ChunkedWriter {
   async abort(): Promise<void> {
     this.done = true
     await this.discard()
-    this.key.fill(0)
+    this.key.wipe()
   }
 
   private async discard(): Promise<void> {
@@ -346,11 +390,11 @@ export class ChunkedWriter {
 export class EncryptedReader {
   private fh: FileHandle
   private h: Header
-  private key: Buffer
+  private key: ChunkCipher
   readonly size: number
   private chunks: number
 
-  private constructor(fh: FileHandle, h: Header, key: Buffer, size: number, chunks: number) {
+  private constructor(fh: FileHandle, h: Header, key: ChunkCipher, size: number, chunks: number) {
     this.fh = fh
     this.h = h
     this.key = key
@@ -358,7 +402,7 @@ export class EncryptedReader {
     this.chunks = chunks
   }
 
-  static async open(file: string, keyFor: (domain: Buffer) => Buffer | null): Promise<EncryptedReader> {
+  static async open(file: string, keyFor: (domain: Buffer) => DomainKey | null): Promise<EncryptedReader> {
     const fh = await open(file, 'r')
     try {
       const raw = Buffer.alloc(HEADER_LEN)
@@ -368,7 +412,7 @@ export class EncryptedReader {
       if (!domainKey) throw new Error('This file is in a locked area.')
       const l = layout((await fh.stat()).size, h.chunkSize)
       if (!l) throw new IntegrityError()
-      const r = new EncryptedReader(fh, h, fileKey(domainKey, h.fileId), l.size, l.chunks)
+      const r = new EncryptedReader(fh, h, cipherFor(domainKey, h), l.size, l.chunks)
       await r.chunk(l.chunks - 1)
       return r
     } catch (err) {
@@ -387,7 +431,7 @@ export class EncryptedReader {
     const sealed = Buffer.alloc(len)
     const { bytesRead } = await this.fh.read(sealed, 0, len, HEADER_LEN + index * per)
     if (bytesRead !== len) throw new IntegrityError()
-    const data = openChunk(this.key, this.h, index, last, sealed)
+    const data = this.key.open(this.h, index, last, sealed)
     this.cache?.data.fill(0)
     this.cache = { index, data }
     return data
@@ -411,7 +455,7 @@ export class EncryptedReader {
   }
 
   async close(): Promise<void> {
-    this.key.fill(0)
+    this.key.wipe()
     this.cache?.data.fill(0)
     this.cache = null
     await this.fh.close().catch(() => {})
@@ -419,7 +463,7 @@ export class EncryptedReader {
 }
 
 /** Decrypts a whole file to `dst` (staging), chunk by chunk; `dst.part` until complete. */
-export async function decryptFile(file: string, dst: string, keyFor: (domain: Buffer) => Buffer | null, signal?: AbortSignal): Promise<number> {
+export async function decryptFile(file: string, dst: string, keyFor: (domain: Buffer) => DomainKey | null, signal?: AbortSignal): Promise<number> {
   const r = await EncryptedReader.open(file, keyFor)
   const tmp = `${dst}.part`
   let out: FileHandle | null = null
