@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.convcathedral",
+  "name": "Cathedral (long)",
+  "type": "convReverb",
+  "mix": 0.3,
+  "params": [3, 40, 100, 130, 120, 8000, -2, 0]
+}

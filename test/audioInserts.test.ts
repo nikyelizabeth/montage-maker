@@ -224,6 +224,13 @@ test('convolution reverb: kind 14 needs protocol 27, latency mirrors native kLat
   assert.ok(insertGrowsFormat(ins), 'a convolution reverb grows the 1.6.10 format (backup before the first save)')
   assert.ok(!changeInsert([ins], 'c', { params: { 0: 6 } }).ok, 'six built-in IRs')
   assert.ok(!changeInsert([ins], 'c', { params: { 2: 5 } }).ok, 'decay trim keeps at least 10 %')
+  const convPresets = FACTORY_PRESETS.filter((p) => p.type === 'convReverb')
+  assert.ok(convPresets.length >= 6, 'factory presets for every built-in IR')
+  assert.deepEqual([...new Set(convPresets.map((p) => p.params[0]))].sort(), [0, 1, 2, 3, 4, 5])
+  for (const p of convPresets) {
+    assert.equal(presetFileVersion(p), 2, p.name)
+    assert.equal(insertProblem(applyPreset('x', p)), null, p.name)
+  }
 })
 
 test('type ids and default parameters match native/audio-service/src/Dsp.h', () => {
@@ -278,14 +285,15 @@ test('chain edits: add, remove, reorder, change, copy, limits', () => {
 })
 
 test('factory presets are valid inserts', () => {
-  assert.equal(FACTORY_PRESETS.length, 43)
+  assert.equal(FACTORY_PRESETS.length, 49)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'parametricEq').length, 6)
+  assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'convReverb').length, 6)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'chorus' || p.type === 'flanger').length, 2)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'saturation' || p.type === 'utility').length, 5)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   const ids = new Set(FACTORY_PRESETS.map((p) => p.id))
-  assert.equal(names.size, 43)
-  assert.equal(ids.size, 43)
+  assert.equal(names.size, 49)
+  assert.equal(ids.size, 49)
   for (const id of ['factory.vocalleveler', 'factory.drumbusglue', 'factory.basseven', 'factory.drumgate', 'factory.mastertp', 'factory.streamtp']) {
     const p = FACTORY_PRESETS.find((x) => x.id === id)
     assert.ok(p && presetFileVersion(p) === 2, `${id}: version 2 preset (appended parameters)`)

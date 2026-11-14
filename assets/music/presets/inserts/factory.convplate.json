@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.convplate",
+  "name": "Vocal plate",
+  "type": "convReverb",
+  "mix": 0.22,
+  "params": [4, 20, 80, 100, 200, 0, 0, 0]
+}

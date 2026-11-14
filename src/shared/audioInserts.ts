@@ -488,6 +488,14 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.satguitar', name: 'Drive guitar', type: 'saturation', mix: 1, params: [2, 24, 2, -6, 0, 4] },
   { id: 'factory.utilmonocheck', name: 'Mono check', type: 'utility', mix: 1, params: [0, 0, 100, 0, 0, 1, 0, 0] },
   { id: 'factory.utilwide150', name: 'Wide 150%', type: 'utility', mix: 1, params: [0, 0, 150, 0, 0, 0, 0, 0] },
+  // convolution reverb: IR (0 small room, 1 studio room, 2 concert hall, 3 cathedral, 4 plate, 5 spring), pre-delay ms, decay
+  // trim %, width %, low cut Hz, high cut Hz, output dB, IR source (0 built-in)
+  { id: 'factory.convvocalroom', name: 'Vocal room', type: 'convReverb', mix: 0.18, params: [1, 10, 100, 100, 150, 10000, 0, 0] },
+  { id: 'factory.convdrumroom', name: 'Drum room', type: 'convReverb', mix: 0.25, params: [0, 0, 100, 120, 80, 12000, 0, 0] },
+  { id: 'factory.convhall', name: 'Concert hall', type: 'convReverb', mix: 0.25, params: [2, 25, 100, 100, 100, 9000, 0, 0] },
+  { id: 'factory.convplate', name: 'Vocal plate', type: 'convReverb', mix: 0.22, params: [4, 20, 80, 100, 200, 0, 0, 0] },
+  { id: 'factory.convcathedral', name: 'Cathedral (long)', type: 'convReverb', mix: 0.3, params: [3, 40, 100, 130, 120, 8000, -2, 0] },
+  { id: 'factory.convspring', name: 'Guitar spring', type: 'convReverb', mix: 0.3, params: [5, 0, 100, 60, 150, 0, 0, 0] },
 ]
 
 /** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */
