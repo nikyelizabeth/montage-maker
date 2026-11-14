@@ -44,7 +44,13 @@ for (const file of files) {
   const area = areaOf(file)?.id
   const layer = rendererLayerOf(file)
   if (layer === 'unclassified') layerHit(file, LAYER_RULES.unclassified)
-  const source = parse(readFileSync(path.join(root, file), 'utf8'), { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'], createImportExpressions: true })
+  let source
+  try {
+    source = parse(readFileSync(path.join(root, file), 'utf8'), { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'], createImportExpressions: true })
+  } catch (e) {
+    // Babel's message has no file name; name it so a parse failure is actionable.
+    throw new Error(`${file}: ${e.message}`, { cause: e })
+  }
   const specs = []
   function visit(node) {
     if (layer && node.type === 'MemberExpression' && node.object?.type === 'Identifier' && node.object.name === 'window' && !node.computed && node.property?.name === 'api') {

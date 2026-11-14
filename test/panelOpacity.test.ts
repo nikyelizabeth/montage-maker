@@ -36,7 +36,7 @@ function scenes(n = 12): Project {
   return { version: 4, ...r, arrangement: generateArrangement(r) }
 }
 
-const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 
 const panelText = (scene: string, panel: number, id: string): TextScript =>
   ({ id, name: id, kind: 'title', target: 'panel', scene, panel, start: 0, x: 0.1, y: 0.1, w: 0.5, h: 0.2, blocks: [{ id: `${id}b`, text: 'Hi' }], perBlock: 2, gap: 0, style: { font: 'sans-serif', weight: 400, size: 40, color: '#ffffff', align: 'center', valign: 'middle', lineHeight: 1.2 } }) as TextScript

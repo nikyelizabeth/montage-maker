@@ -14,7 +14,7 @@ import { decideAuthority, deviceHealthFrom, NOTICE_DEVICE_LOST } from '../src/sh
 import { emptyProject } from '../src/renderer/src/store/project'
 import { DEFAULT_RENDER_SETTINGS, type Project } from '../src/shared/types'
 
-const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 
 function projectWith(music: unknown): Project {
   return { ...emptyProject(DEFAULT_RENDER_SETTINGS), music: music as Project['music'] }

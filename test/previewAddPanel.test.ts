@@ -13,7 +13,7 @@ import { DEFAULT_RENDER_SETTINGS, MAX_PANELS, type MediaItem, type Project } fro
 
 const ctx: OpsContext = { allowProtected: true, mediaItem: () => null, lib: () => null, folderExists: () => false, folderProtected: () => false, collection: () => null }
 const item = (i: number, panels: number[]): MediaItem => ({ id: `m${i}`, path: `C:/lib/${i}.jpg`, name: `${i}`, kind: 'image', naturalDuration: null, width: 1000, height: 800, durationOverride: 2, filter: 'inherit', panels })
-const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 
 function project(layout = 4): Project {
   const render = { ...DEFAULT_RENDER_SETTINGS, fps: 30, layout }

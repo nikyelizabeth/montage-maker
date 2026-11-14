@@ -513,7 +513,7 @@ export async function runPiece(src: SplitSource, s: SplitSettings, piece: Planne
       await runSealedTo(seal, args, { signal })
     } else await runFfmpeg(args, { signal })
     // A sealed piece is read back through a loopback stream, never decrypted to a file.
-    const readable = <T>(fn: (file: string) => Promise<T>): Promise<T> => (seal ? seal.readable(tmp, fn) : fn(tmp))
+    const readable = <T,>(fn: (file: string) => Promise<T>): Promise<T> => (seal ? seal.readable(tmp, fn) : fn(tmp))
     const info = await readable((f) => probeMedia(f, signal))
     if (wantVideo && !info.hasVideo) throw new Error('The piece came out without its picture.')
     if (kept.some((x) => x.type === 'audio') && !info.hasAudio) throw new Error('The piece came out without its sound.')

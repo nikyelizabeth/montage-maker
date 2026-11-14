@@ -1,26 +1,35 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see git log (SEC-suspend-wipe-harness-and-theme-check)
-Done: checkpoints 1, 2, 3
-Next action: none; task done (owner-attended real-hibernate run pending)
-Failing: none
+Last commit: see Output below (MAINT-babel-parser-8.1.2-b)
+Done: 1, 2, 3
+Next action: none (task done)
+Failing: none (health:check had 18 pre-existing baseline failures, identical on 7.29.14)
 Files in progress (uncommitted): none
 
 # Task
+
 Status: done
+Output: see git log subject "MAINT-babel-parser-8.1.2-b"
 Model: sonnet
-Id: SEC-suspend-wipe-harness-and-theme-check
-Release: 1.6.11
+Agents: claude
+Id: MAINT-babel-parser-8.1.2-b
+Release: next
 Lane: A
 Size: small
-Depends: SEC-suspend-wipe-bitlocker-status
-Owns: test/, planning/app/checks/, docs/SECURITY.md, docs/help/settings/sleep-and-drive-encryption.md, src/renderer/src/components/SecurityExtras.tsx (disk-encryption row only)
-Must-not-touch: keyring semantics, lock hook order, key formats; never change Windows settings
+Depends: none
+Owns: package.json, package-lock.json, docs/DEPENDENCIES.md, scripts/check-boundaries.mjs, the .tsx file(s) containing bare `>` in JSX text (find via check)
+Must-not-touch: stable 1.2.0 paths, release scripts
 
-Remainder of SEC-suspend-wipe-bitlocker-status (report planning/reports/SEC-suspend-wipe-bitlocker-status.md).
+## Goal
+Upgrade @babel/parser 7.29.14 -> 8.1.2 (dev dependency used only by scripts/check-boundaries.mjs, scripts/health/metrics.mjs).
 
-Checkpoints
-1. In-app harness check (one) that opens Settings > Privacy & security > Overview in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) and screenshots the "Windows drive encryption" row; row readable, button focus ring visible. Done when: screenshots reviewed (Read the PNGs) and a difference table is in the report. Copy one into docs/help/settings/images/ with `npm run help:shot` and reference it from the help page.
-2. Opt-in real-hibernate harness `MM_REAL_HIBERNATE_TESTS=1` (owner-attended, skipped by default): in the packaged dev app, trigger suspend, after resume assert the app is locked and held keys are gone. Done when: the check is skipped without the env var and documented in SECURITY.md.
-3. Full `npm test` and `npm run build` once before the last commit.
+## Context (from MAINT-babel-parser-8.1.2, 2026-11-13)
+- engines `^22.18.0 || >=24.11.0` OK (Node 24.17.0); typecheck passed after the bump.
+- `npm run lint:boundaries` crashed: `SyntaxError: Unexpected token '>'. Did you mean '&gt;' or '{'>'}'? (2409:45)` in plugin jsx. Babel 8 rejects a bare `>` in JSX text; some .tsx file has it at line 2409, col 45 (the script prints no file name).
 
-Manager decisions already made: lock-screen keeps orderly lock only; suspend wipes everything regardless of the folder sleep setting.
+## Checkpoints
+1. Make check-boundaries.mjs (and health/metrics.mjs) print the file name on parse errors. Done when a deliberate parse error names the file.
+2. Bump to 8.1.2, find every failing .tsx, replace bare `>` in JSX text with `{'>'}` (no behaviour change). Done when `npm run lint:boundaries` and health metrics run clean.
+3. Checks: typecheck, npm test, build, audit:release. Record licence (MIT) in docs/DEPENDENCIES.md.
+
+## Manager decisions
+- Source JSX fix is in scope (text-only, no visual change); revert package files on failure.

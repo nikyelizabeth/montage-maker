@@ -116,7 +116,7 @@ export function sealedRouting(t: SealedTarget, outDir: string, work: string, pla
     }
   }
   /** Runs `fn` on a file; a sealed one is read through a loopback stream and never decrypted to disk. */
-  const read = <T>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (isSealedDst(file) ? t.readable(file, fn) : fn(file))
+  const read = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (isSealedDst(file) ? t.readable(file, fn) : fn(file))
   return { isSealedDst, run, read }
 }
 type RunOpts = { signal?: AbortSignal; onTime?: (s: number) => void }

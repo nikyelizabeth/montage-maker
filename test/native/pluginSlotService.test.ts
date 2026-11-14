@@ -183,7 +183,7 @@ test('DAW-E6-2: a plugin latency change while playing re-plans PDC, the total ho
     return (r.ok ? r.result : {}) as PdcReport
   }
   const lat = (p: { tracks: PdcReport['tracks'] }, id: string): number => p.tracks.find((t) => t.track === id)?.latencySamples ?? -1
-  const until = async <T>(what: string, get: () => Promise<T> | T, pred: (v: T) => boolean): Promise<T> => {
+  const until = async <T,>(what: string, get: () => Promise<T> | T, pred: (v: T) => boolean): Promise<T> => {
     const end = Date.now() + 20000
     for (;;) {
       const v = await get()
@@ -676,7 +676,7 @@ test('plugin editor in the real service: show, move, hide, refusals, host death 
       if (v.ok) editorEvents.push(v.value)
     }
   })
-  const waitFor = async <T>(list: T[], what: string, pred: (e: T) => boolean, ms = 20000): Promise<T> => {
+  const waitFor = async <T,>(list: T[], what: string, pred: (e: T) => boolean, ms = 20000): Promise<T> => {
     const until = Date.now() + ms
     for (;;) {
       const hit = list.find(pred)

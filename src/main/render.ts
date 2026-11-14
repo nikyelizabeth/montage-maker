@@ -2114,7 +2114,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const route = sealing ? sealedRouting(sealing, path.dirname(outFile), work, (a: string[], o: RunOptions) => runFfmpeg(a, o)) : null
   /** `runFfmpeg`, except that a file made next to the output is written sealed. */
   const ff = (args: string[], opts: RunOptions = {}): Promise<void> => (route ? route.run(args, opts) : runFfmpeg(args, opts))
-  const readFile = <T>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
+  const readFile = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
   let finished = false
   try {
     t0 = Date.now()

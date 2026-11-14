@@ -2406,7 +2406,7 @@ function registerIpc(): void {
   })
   // Chats (this profile's data folder; encrypted when encryption is on). Neutral failures while locked or in a decoy.
   const chatsOk = (): boolean => !inDecoy() && !isLocked() && modelCapabilities().assistant
-  const chatGuard = <T>(fallback: T, fn: () => Promise<T>) => async (): Promise<T> => {
+  const chatGuard = <T,>(fallback: T, fn: () => Promise<T>) => async (): Promise<T> => {
     if (!chatsOk()) return fallback
     try {
       return await fn()
@@ -2685,7 +2685,7 @@ function registerIpc(): void {
     return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
   }
   /** Runs a whole-Library copy with nothing else changing the Library meanwhile. */
-  const exclusiveCopy = async <T>(why: string, needBytes: number, parent: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const exclusiveCopy = async <T,>(why: string, needBytes: number, parent: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     if (copying) throw new Error('A Library backup, restore or move is already running.')
     if (libraryBusy()) throw new Error('Wait for the Library’s imports and moves to finish first.')
     const free = await freeBytes(parent)

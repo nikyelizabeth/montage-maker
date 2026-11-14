@@ -174,7 +174,7 @@ export const exportFileName = (name: string): string => `${name.replace(/[<>:"/\
  */
 export function registerInsertPresetIpc(handle: Handle, deps: InsertPresetIpcDeps): void {
   let queue: Promise<unknown> = Promise.resolve()
-  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+  const serial = <T,>(fn: () => Promise<T>): Promise<T> => {
     const run = queue.then(fn, fn)
     queue = run.catch(() => undefined)
     return run
