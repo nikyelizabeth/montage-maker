@@ -12,5 +12,8 @@ Unchanged (no work done).
 ## Work done
 None. No code, tests or commits. The only change is the STATE block in CODEX-TASK.md.
 
+## Session 2 (2026-11-14, claude-opus)
+Re-checked: `planning/queue-hold/3500e-R12a-contract-audit.md` and `3500d-R12a-PQ8-refresh.md` are still `Status: queued`; no CODEX-LOG line or report for either. Still waiting, no work done. This is the second `waiting` result for this task.
+
 ## Follow-ups
 - Manager: re-queue R12a-contract-audit (after R12a-PQ8-refresh), or drop the dependency if PQ-2 verification may run without it. Checkpoints 1–2 (corpus open/migrate, backup-before-migrate, newer-format refusal) do not technically need the audit output, so dropping the Depends line would let this task run.
