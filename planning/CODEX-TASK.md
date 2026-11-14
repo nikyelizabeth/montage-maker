@@ -1,32 +1,28 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (FIX-QA-1.6.11-ui-gate)
-Done: cp1 design tokens, cp3 baselines (24 music/settings rows), cp4 pictureOutput cycle, cp5 tests+report
-Next action: owner dismisses the Bitdefender toast and re-runs browser-real-clicks; then 3600os2f (health) and QA-1.6.11b run from the queue
-Failing: browser real OS clicks (bookmarkMenus.onBar false: Bitdefender toast covers the context menu)
-Files in progress (uncommitted): none of mine (planning/app/shots PNG noise only)
+Last commit: f7494b263 FIX-QA-1.6.11-health cp3h (docs/report commit follows)
+Done: cp1 cycles, cp2 duplication (inventory skips build-as; native remainder out of Owns), cp3 complexity (all 19), cp4 typecheck + full suite + lint:boundaries + health:check + build
+Next action: none (task done); manager may queue a native-tests duplication helper task
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
-
 Status: done
-Depends: none
 Model: sonnet
-Id: FIX-QA-1.6.11-ui-gate
+Agents: claude
+Id: FIX-QA-1.6.11-health
 Release: 1.6.11
 Lane: A
+Overlap-ok: yes
 Size: medium
-Owns: src/renderer/src/components/music/beatMapPanel.css, src/renderer/src/components/music/insertStrip.css, src/renderer/src/PictureOutputApp.tsx, src/shared/pictureOutput.ts, src/shared/pictureOutputOverlays.ts, test/ui/baselines (only deliberate rows), planning/reports/FIX-QA-1.6.11-ui-gate.md
-Must-not-touch: stable 1.2.0, encryption/recording code
+Depends: QA-1.6.11 (done, FAIL)
+Owns: src/shared/pictureOutput.ts, src/shared/pictureOutputOverlays.ts, src/shared/ (cycle files only), files named by health:check for the NEW complexity>40 functions, planning/reports/
+Must-not-touch: native/, behaviour changes
 
 ## Goal
-Clear the blockers found by QA-1.6.11 (see planning/reports/QA-1.6.11.md) so QA can be re-run as QA-1.6.11b.
+npm run health:check must pass with no NEW serious regression vs baseline (planning/reports/QA-1.6.11.md: 8 cycles vs 7, new src/shared cycle group, pictureOutput.ts <-> pictureOutputOverlays.ts, 17 functions above complexity 40, duplication 1.44% vs 0.46%).
 
 ## Checkpoints
-1. Design tokens: replace raw colours/font sizes in beatMapPanel.css (1 colour), insertStrip.css (2 fontSize), PictureOutputApp.tsx (6 colours, 2 fontSize) with tokens. Done when `npm run qa:ui` lint design-tokens row passes.
-2. `browser real OS clicks` driver check: run it alone via hw.ps1, find the failing flag (the QA report cut it off), fix the cause (or the check if it is a harness problem, never weakening it). Done when the check exits 0.
-3. Visual diffs: for settings (1920x1080 @100/@150, 3 themes, 2.04-2.26% vs 2%) and music/settings medium rows, look at both shots; if the change is a deliberate recent UX change, update only those baselines then run `node planning/app/restore-baselines.mjs` for the rest; if it is a defect, fix it. Done when the visual rows pass or are explained row by row in the report.
-4. Health: remove the new `pictureOutput.ts` <-> `pictureOutputOverlays.ts` cycle (move shared types into one file); list the 17 new high-complexity functions in the report and queue a refactor follow-up for those in music components rather than re-baselining.
-5. Full `npm test` once, then commit; write the report; queue QA-1.6.11b (re-run of QA-1.6.11) after this task.
-
-## Manager decisions
-- Do not run `health:check --update` to hide regressions; a baseline update needs a manager decision.
-- No baseline refresh to make an unexplained diff pass.
+1. Break the new import cycles (move shared types to a leaf module; no behaviour change). Done when cycles <= baseline 7.
+2. Duplication: find what jumped 0.46% -> 1.44% (likely copied blocks in new music/strip code); extract shared helpers. Done when <= baseline + 0.1%.
+3. Complexity: for each NEW function > 40, split into named helpers with no behaviour change (pure refactor, tests unchanged and green). If a function cannot be split safely in this task, list it and stop: the manager decides; do NOT edit the health baseline yourself.
+4. npm run typecheck && npm test && npm run lint:boundaries && npm run health:check. Commit per checkpoint.
