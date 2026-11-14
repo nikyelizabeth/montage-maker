@@ -37,6 +37,7 @@ import { cpuPercent, latencyMs, pdcTotalSpoken, pdcTotalText, stripPerf, stripPe
 import { usePdc } from '../../store/pdc'
 import { laneRelease, laneValue } from '../../store/automationControl'
 import { AutomationModeButton } from './AutomationLane'
+import { MemoryLocationsPanel } from './MemoryLocationsPanel'
 
 /** DAW-E3a2: hosted plugin slots need the editor's plugin bridge (Music Studio; main refuses everything else). */
 const musicPluginsOn = pluginSlotsAvailable()
@@ -523,7 +524,27 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         <Button className="mu-toggle t-mute" selected={!!track.mute} data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
           M
         </Button>
-        <Button className="mu-toggle t-solo" selected={!!track.solo} tone="warn" data-testid="mixer-solo" aria-label={`Solo ${track.name}`} title="Solo" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))}>
+        <Button
+          className="mu-toggle t-solo"
+          selected={!!track.solo}
+          tone="warn"
+          data-testid="mixer-solo"
+          data-solo-safe={track.type === 'aux' ? (track.soloSafe !== false ? 'true' : 'false') : undefined}
+          aria-label={track.type === 'aux' ? `Solo ${track.name}${track.soloSafe !== false ? ' (solo safe on)' : ' (solo safe off)'}` : `Solo ${track.name}`}
+          title={track.type === 'aux'
+            ? (track.soloSafe !== false
+              ? 'Solo. Solo safe is on: this return stays audible when other strips are soloed. Ctrl+click to turn solo safe off.'
+              : 'Solo. Solo safe is off: this return mutes when other strips are soloed. Ctrl+click to turn solo safe on.')
+            : 'Solo'}
+          onClick={(e) => {
+            if (track.type === 'aux' && (e.ctrlKey || e.metaKey)) {
+              const on = track.soloSafe !== false
+              setWhy(musicCommand({ op: 'setTrack', id: track.id, soloSafe: !on }))
+              return
+            }
+            setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))
+          }}
+        >
           S
         </Button>
         {arm ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
@@ -647,8 +668,12 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
  */
 export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
   const [midiMapOpen, setMidiMapOpen] = useState(false)
+  const [memoryOpen, setMemoryOpen] = useState(false)
   // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
-  useEffect(() => isViewWindow() ? undefined : registerCommands({ 'music.controllerMapping': { run: () => setMidiMapOpen(true) } }), [])
+  useEffect(() => isViewWindow() ? undefined : registerCommands({
+    'music.controllerMapping': { run: () => setMidiMapOpen(true) },
+    'music.memoryLocations': { run: () => setMemoryOpen(true) },
+  }), [])
   // MX-5: Ctrl K "Effects and sends…" opens the selected track's effects dialog (the same one its chips and send bars open)
   const sectionRef = useRef(section)
   sectionRef.current = section
@@ -828,6 +853,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       {/* The recorder, metronome and tuner drive the audio service from the main window only (DAW-CARRY-5). */}
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
+      {!isViewWindow() && memoryOpen ? <MemoryLocationsPanel section={section} onClose={() => setMemoryOpen(false)} /> : null}
       {(() => {
         if (!slots) return null
         const owner = slots.chain === '@master' ? null : section.tracks.find((x) => x.id === slots.chain)
@@ -845,11 +871,12 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       })()}
       {!isViewWindow() && (
         <details className="mixer-tools" data-testid="mixer-tools">
-          <summary className="mixer-tools-sum">Tools: recorder, monitoring, metronome, tuner</summary>
+          <summary className="mixer-tools-sum">Tools: recorder, monitoring, metronome, tuner, memory</summary>
           <div className="mixer-tools-body">
             <RecordInputs />
             <MonitorPanel />
             <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
+            <Button data-testid="mixer-memory-locations" title="Add, rename and recall memory locations and markers" onClick={() => setMemoryOpen(true)}>Memory locations…</Button>
             <MetronomePanel />
             <TunerPanel />
           </div>

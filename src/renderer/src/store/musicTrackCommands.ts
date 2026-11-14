@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { MusicSection } from '../../../shared/music/model'
+import { addMemoryLocationCommand, nextMemoryName } from '../../../shared/music/memoryLocations'
 import { stripArm } from '../../../shared/music/recording'
 import { registerCommands } from './commands'
 import { musicCommand } from './musicEdits'
@@ -12,6 +13,7 @@ import { focusedSlot, pluginSlotsAvailable, requestSlotAction, setPluginsDialog 
 import { SLOT_ACTIONS, SLOT_ACTION_COMMAND } from '../../../shared/plugins/slotActions'
 import { runDawAddTrack } from './musicAddTrack'
 import { requestRemoveTrack } from './musicRemoveTrack'
+import { musicPlayhead } from './musicTransport'
 
 /**
  * Registry bindings for the track toggles (UX audit F15): music.muteTrack / soloTrack / armTrack act on the selected track
@@ -58,6 +60,14 @@ export function useTrackCommands(section: MusicSection | null): void {
     },
     // DAW-E7d: the same per-strip mode the mixer strip and the arrangement header show (view state, not music data)
     'music.automationMode': { run: () => { const s = ref.current; const t = s && targetTrack(s); if (t) cycleAutomationMode(t.id) } },
+    'music.addMemoryLocation': {
+      run: () => {
+        const s = ref.current
+        if (!s || isViewWindow()) return
+        const name = nextMemoryName(s.markers ?? [])
+        musicCommand(addMemoryLocationCommand(crypto.randomUUID(), musicPlayhead(), name))
+      }
+    },
     'music.addAudioTrack': { run: () => { if (ref.current) runDawAddTrack(ref.current, 'audio') } },
     'music.addInstrumentTrack': { run: () => { if (ref.current) runDawAddTrack(ref.current, 'midiInstrument') } },
     'music.removeTrack': {

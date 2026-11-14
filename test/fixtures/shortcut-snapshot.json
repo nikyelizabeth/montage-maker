@@ -706,6 +706,20 @@
     "local": false,
     "menu": []
   },
+  "music.memoryLocations": {
+    "shortcut": "Mod+Shift+M",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addMemoryLocation": {
+    "shortcut": "Mod+Enter",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.editEffects": {
     "shortcut": null,
     "also": [],

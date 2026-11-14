@@ -13,7 +13,7 @@ import type { Comp } from './music/comping'
 import { envelopeToGraph, readEnvelope } from './music/clipEnvelope'
 import { defaultLayout, defaultRouting } from './music/channelLayout'
 import { samplerFromInstrument } from './music/instrumentSampler'
-import { isAudibleInMix, isMutedInMix, mixOrder, trackOutput } from './music/mixer'
+import { isAudibleInMix, isMutedInMix, isTrackSoloSafe, mixOrder, trackOutput } from './music/mixer'
 import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
 
 export const MAX_IMPORT_ITEMS = 64
@@ -114,9 +114,12 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)
       const to = OUTPUT_TRACK_TYPES.includes(t.type) ? trackOutput(section, t.id).to : MASTER_OUTPUT
-      // Solo/mute are resolved here with the mixer rule (a soloed folder keeps its members audible), so the engine's own solo stays off.
-      // Only audio tracks follow solo; buses and returns follow mute (otherwise soloing a track would silence its own send returns).
-      const audible = t.type === 'audio' ? isAudibleInMix(section, t.id) : !isMutedInMix(section, t.id)
+      // Solo/mute are resolved here with the mixer rule (a soloed folder keeps its members audible; solo-safe returns stay up),
+      // so the engine's own solo stays off. Audio, buses and returns use isAudibleInMix; instrument hosts still follow mute only
+      // (their solo is applied in the instrument score path).
+      const audible = (t.type === 'audio' || t.type === 'bus' || t.type === 'aux' || t.type === 'folder')
+        ? isAudibleInMix(section, t.id)
+        : !isMutedInMix(section, t.id)
       return {
       id: t.id,
       gain: dbToGain(t.gainDb),
@@ -169,7 +172,7 @@ export function playbackSoloPlan(section: MusicSection, mode: SoloMode): { secti
   if (mode === 'in-place') return { section, taps: new Map() }
   const byId = new Map(section.tracks.map((t) => [t.id, t]))
   const soloed = (t: MusicTrack): boolean => t.type !== 'folder' && (t.solo || mixAncestors(section, t.id).some((a) => byId.get(a)?.type === 'folder' && byId.get(a)?.solo === true))
-  const routing = resolveSolo(section.tracks.map((t) => ({ id: t.id, solo: soloed(t), soloSafe: false, mute: t.mute })), { mode, exclusive: false })
+  const routing = resolveSolo(section.tracks.map((t) => ({ id: t.id, solo: soloed(t), soloSafe: isTrackSoloSafe(t), mute: t.mute })), { mode, exclusive: false })
   const taps = new Map<string, 1 | 2>()
   for (const r of routing) { const tap = soloTapMode(r.soloBus); if (tap !== 0) taps.set(r.id, tap) }
   return { section: section.tracks.some((t) => t.solo) ? { ...section, tracks: section.tracks.map((t) => (t.solo ? { ...t, solo: false } : t)) } : section, taps }

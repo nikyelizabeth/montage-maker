@@ -99,6 +99,11 @@ export interface MusicTrack {
   pan: number
   mute: boolean
   solo: boolean
+  /**
+   * Solo-safe: when any other strip is soloed, this strip stays audible on the mix (returns stay in the send path).
+   * On aux/return strips the default is on (absent = on for aux; absent = off for other types). Explicit `false` opts out.
+   */
+  soloSafe?: boolean
   clips?: MusicClip[]
   /** DAW-C7: the folder or group bus this track belongs to (null or absent: top level). */
   parent?: string | null
@@ -106,7 +111,7 @@ export interface MusicTrack {
   invert?: boolean
   /** MX-1b2: input trim in dB before the inserts, -24..+24 (absent = 0). */
   inputTrimDb?: number
-  /** MX-1b2: strip lock. A locked strip refuses fader, pan, mute, solo, polarity, trim, output and send edits (absent = unlocked). */
+  /** MX-1b2: strip lock. A locked strip refuses fader, pan, mute, solo, polarity, trim, solo-safe, output and send edits (absent = unlocked). */
   locked?: boolean
   /** MX-1b2: strip note, plain text up to `NOTE_MAX` characters. Lives inside the sealed project like every other field; never put its text in errors, labels or logs. */
   note?: string
@@ -322,6 +327,7 @@ function validateSectionTracks(tracks: unknown[]): number {
     if (!isDb(tr.gainDb)) bad(`track ${String(tr.id)}: gain out of range`)
     if (typeof tr.pan !== 'number' || !(tr.pan >= -1 && tr.pan <= 1)) bad(`track ${String(tr.id)}: pan out of range`)
     if (typeof tr.mute !== 'boolean' || typeof tr.solo !== 'boolean') bad(`track ${String(tr.id)}: mute/solo must be true or false`)
+    if (tr.soloSafe !== undefined && typeof tr.soloSafe !== 'boolean') bad(`track ${String(tr.id)}: soloSafe must be true or false`)
     if (tr.locked !== undefined && typeof tr.locked !== 'boolean') bad(`track ${String(tr.id)}: locked must be true or false`)
     if (tr.inputTrimDb !== undefined && !isTrimDb(tr.inputTrimDb)) bad(`track ${String(tr.id)}: input trim out of range`)
     if (tr.clips !== undefined) {
@@ -579,7 +585,7 @@ export type MusicCommand =
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
-  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; note?: string | null; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; note?: string | null; mute?: boolean; solo?: boolean; soloSafe?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
   | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
   /** DAW-D16: marks an instrument-playing track frozen (its stand-in audio track and clip) or clears the mark with `null`. */
@@ -619,6 +625,10 @@ export type MusicCommand =
   | { op: 'setTempo'; tick: number; bpm: number }
   | { op: 'setTimeSig'; bar: number; num: number; den: number }
   | { op: 'addMarker'; id: string; sample: number; name: string; kind?: MarkerKind }
+  /** Rename a marker or memory location (one undo step). */
+  | { op: 'renameMarker'; id: string; name: string }
+  /** Remove a marker or memory location (one undo step). */
+  | { op: 'removeMarker'; id: string }
   /** DAW-C4: adds takes to a take lane (the lane is created when `laneId` is new). Each take's source must be in `sources`. */
   | { op: 'addTakes'; trackId: string; laneId: string; takes: NewTake[] }
   /** DAW-C4: sets a comp from picks (newest pick wins where picks overlap); replaces the comp with this id. */
@@ -677,6 +687,8 @@ export function commandLabel(c: MusicCommand): string {
     case 'setInserts': return c.label ?? 'Change inserts'
     case 'setPluginSlots': return c.label ?? 'Change plugins'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
+    case 'renameMarker': return 'Rename location'
+    case 'removeMarker': return 'Remove location'
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
     case 'setClipStretch': return c.stretch === null ? 'Reset stretch and pitch' : 'Stretch and pitch clip'
     case 'setDrumStep': return drumStepLabel(c.patch)
@@ -690,7 +702,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -778,7 +790,7 @@ const unsupported = (t: { type: string }): string => `${t.type} tracks are not s
 const mapTrack = (s: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack): MusicSection => ({ ...s, tracks: s.tracks.map((t) => (t.id === id ? f(t) : t)) })
 
 /** MX-1b2: the setTrack fields a locked strip refuses (colour, icon and the lock itself stay editable). */
-const LOCKED_REFUSES = ['gainDb', 'pan', 'mute', 'solo', 'invert', 'inputTrimDb'] as const
+const LOCKED_REFUSES = ['gainDb', 'pan', 'mute', 'solo', 'soloSafe', 'invert', 'inputTrimDb'] as const
 
 /** The refusal for a command that would change the mix of a locked strip, or null when the command may proceed. */
 function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
@@ -895,7 +907,7 @@ function runTrackStructure(s: MusicSection, cmd: Extract<TrackOpsCommand, { op: 
     if (!MIX_TRACK_TYPES.includes(type)) return no(unsupported({ type }))
     if (findTrack(s, cmd.id)) return no('a track with this id exists')
     if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
-    const base = { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }
+    const base = { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false, ...(type === 'aux' ? { soloSafe: true as const } : {}) }
     return { ...s, tracks: [...s.tracks, type === 'audio' ? { ...base, clips: [] } : base] }
   }
   if (cmd.op === 'removeTrack') {
@@ -973,7 +985,7 @@ function runTrackMix(s: MusicSection, cmd: Extract<TrackOpsCommand, { op: 'setTr
   if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
   if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
   if (cmd.inputTrimDb !== undefined && !isTrimDb(cmd.inputTrimDb)) return no('input trim out of range (-24 to +24 dB)')
-  const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, note: _nt, ...plain } = defined
+  const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, note: _nt, soloSafe: _ss, ...plain } = defined
   return mapTrack(s, cmd.id, (x) => {
     const out: MusicTrack = { ...x, ...plain }
     // A note is cleaned and capped here; empty removes it. The refusal text never repeats the note.
@@ -985,6 +997,8 @@ function runTrackMix(s: MusicSection, cmd: Extract<TrackOpsCommand, { op: 'setTr
     // `locked` is stored only while true.
     if (cmd.locked === false) delete out.locked
     else if (cmd.locked === true) out.locked = true
+    // Solo-safe: store the boolean; returns default on (see isTrackSoloSafe) so false is the meaningful opt-out.
+    if (cmd.soloSafe !== undefined) out.soloSafe = cmd.soloSafe
     // 0 dB is the default and is not stored.
     if (cmd.inputTrimDb === 0) delete out.inputTrimDb
     else if (cmd.inputTrimDb !== undefined) out.inputTrimDb = cmd.inputTrimDb
@@ -1104,7 +1118,7 @@ function runPluginSlots(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPl
   return next
 }
 
-type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' }>
+type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' | 'renameMarker' | 'removeMarker' }>
 function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'setLoop') {
     if (cmd.range === null) {
@@ -1147,8 +1161,23 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     const timeSigMap = s.timeSigMap.filter((e) => e.bar !== cmd.bar).concat({ bar: cmd.bar, num: cmd.num, den: cmd.den }).sort((a, b) => a.bar - b.bar)
     return { ...s, timeSigMap }
   }
-  if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
-  return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name, ...(cmd.kind ? { kind: cmd.kind } : {}) }] }
+  if (cmd.op === 'addMarker') {
+    if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
+    if (!isSample(cmd.sample) || !isName(cmd.name)) return no('a marker is invalid')
+    if (cmd.kind !== undefined && cmd.kind !== 'marker' && cmd.kind !== 'memory') return no('marker kind must be marker or memory')
+    if (s.markers.length >= MUSIC_CAPS.markers) return no(`a project holds at most ${MUSIC_CAPS.markers} markers`)
+    return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name, ...(cmd.kind ? { kind: cmd.kind } : {}) }] }
+  }
+  if (cmd.op === 'renameMarker') {
+    if (!s.markers.some((m) => m.id === cmd.id)) return no('no such marker')
+    if (!isName(cmd.name)) return no('a marker name is invalid')
+    return { ...s, markers: s.markers.map((m) => (m.id === cmd.id ? { ...m, name: cmd.name } : m)) }
+  }
+  if (cmd.op === 'removeMarker') {
+    if (!s.markers.some((m) => m.id === cmd.id)) return no('no such marker')
+    return { ...s, markers: s.markers.filter((m) => m.id !== cmd.id) }
+  }
+  return no(`unsupported transport op: ${String((cmd as { op?: unknown }).op)}`)
 }
 
 type ClipOpsCommand = Extract<MusicCommand, { op: 'addClip' | 'moveClip' | 'trimClip' | 'removeClip' | 'splitClip' | 'slipClip' | 'duplicateClip' | 'setClipGain' | 'setClipFades' | 'setClipEnvelope' }>

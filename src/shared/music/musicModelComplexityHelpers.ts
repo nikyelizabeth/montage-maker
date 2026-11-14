@@ -42,6 +42,8 @@ export const MUSIC_OP_TRANSPORT = [
   'setTempo',
   'setTimeSig',
   'addMarker',
+  'renameMarker',
+  'removeMarker',
 ] as const
 
 export const MUSIC_OP_CLIP = [

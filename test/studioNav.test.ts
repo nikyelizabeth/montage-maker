@@ -131,6 +131,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.pluginEditorShow', 'music.pluginEditorDock', 'music.pluginEditorClose',
     // DAW-E7d: per-strip automation mode (mixer strip + track header buttons, recording works).
     'music.automationMode',
+    // PARITY-DAW-mix-pro: memory locations panel + add-at-playhead.
+    'music.memoryLocations', 'music.addMemoryLocation',
     // FIX-DAW-E8b: Controller mapping dialog (DAW-E8b learn/unbind works; the Mixer registers it).
     'music.controllerMapping',
     // MX-2i cp3b: monitoring (speakers dim/mono/mute, talkback) works through the Monitoring panel and main's monitor control.

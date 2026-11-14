@@ -8,11 +8,11 @@ The **Arrange / Mix / Editor** switch sits above the arrangement. It only change
 | **Mix** | The mixer only, with the strips, Master, metronome and tuner (see [The Mix view](#the-mix-view)). |
 | **Editor** | The arrangement with the piano roll, drum rack and clip editor under it (labelled Editor so it is not confused with the Edit menu). |
 
-**Toggle Editor ↔ Mix.** Press **Ctrl+=** (Command Search: *Toggle Editor and Mix views*) to switch between Editor and Mix in one step — the same idea as Pro Tools Ctrl+=. From Arrange, the toggle goes to Mix. You can also click the Mix or Editor tab, or run **Arrange view** / **Mix view** / **Editor view** from Command Search.
+**Toggle Editor ↔ Mix.** Press **Ctrl+=** (Command Search: *Toggle Editor and Mix views*) to switch between Editor and Mix in one step — the same Ctrl+= Edit ↔ Mix convention used in many DAWs. From Arrange, the toggle goes to Mix. You can also click the Mix or Editor tab, or run **Arrange view** / **Mix view** / **Editor view** from Command Search.
 
-## Switching from Pro Tools
+## Coming from another DAW
 
-| Pro Tools | Mirage |
+| Other DAW | Mirage |
 | --- | --- |
 | **Edit** window (tracks and clips) | **Editor** tab (arrangement + lower editor). **Arrange** is the full workspace with the mixer still visible. |
 | **Mix** window (faders) | **Mix** tab (mixer only), or **Window › Music mixer in its own window** for a second monitor. |

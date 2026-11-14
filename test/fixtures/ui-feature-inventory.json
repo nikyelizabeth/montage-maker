@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 274,
+    "commands": 276,
     "menuEntries": 190,
-    "withShortcut": 97,
+    "withShortcut": 99,
     "localShortcuts": 93,
-    "commandSearchOnly": 86,
+    "commandSearchOnly": 88,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -4318,6 +4318,97 @@
           "kind": "panel",
           "where": "Mixer / Arrangement track strip",
           "label": "Automation mode",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.memoryLocations",
+      "label": "Memory locations…",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": "Mod+Shift+M",
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.memoryLocations",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Memory locations…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools",
+          "label": "Memory locations…",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.addMemoryLocation",
+      "label": "Add memory location",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Mod+Enter",
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.addMemoryLocation",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Memory locations dialog",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Add at playhead"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Memory locations dialog",
+          "label": "Add at playhead",
           "via": "direct"
         }
       ],

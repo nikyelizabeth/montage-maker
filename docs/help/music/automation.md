@@ -26,7 +26,9 @@ The mode is a view setting of this project on this computer (like the track heig
 3. Move the fader, the pan knob, or a plugin's **Dry/wet** slider in the Plugins dialog.
 4. Let go (Touch) or stop the song (Latch, Write).
 
-Each move becomes **one Undo step** (for example "Record volume automation (touch)"). A recorded move replaces the lane's points inside the time it covered; points before and after it stay. If the track had no lane for that control yet, the move creates it.
+Each move becomes **one Undo step** (for example "Record volume automation (touch)"). A recorded move replaces the lane's points inside the time it covered; points before and after it stay. If the track had no lane for that control yet, the move creates it. Jump back with a [memory location](memory-locations.md) (Recall) to compare before and after a write pass.
+
+![Mixer strip automation mode set to Write](images/automation-write-mode.png)
 
 What you should know:
 
