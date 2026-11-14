@@ -7,7 +7,7 @@ import { closeSync, openSync, readSync, writeSync } from 'node:fs'
  * ever sees opaque bigint handles. Calls are synchronous (blocking pipe I/O) so a vault backend can implement the
  * synchronous CryptoBackend interface. Protocol: native/vault/src/main.cpp header comment.
  */
-export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6, derive: 7, sealDirect: 8, openDirect: 9, dup: 10, kdf: 11 } as const
+export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6, derive: 7, sealDirect: 8, openDirect: 9, dup: 10, kdf: 11, wrap: 12 } as const
 export const VAULT_STATUS = { ok: 0, badRequest: 1, authFail: 2, noHandle: 3, notAuthenticated: 4, internal: 5 } as const
 
 export class VaultError extends Error {
@@ -190,6 +190,33 @@ export class VaultClient {
   /** scrypt (32-byte output) computed in the vault; the key stays there, only its handle returns. */
   scrypt(password: Buffer, salt: Buffer, N: number, r: number, p: number): bigint {
     return this.kdf(1, N, r, p, password, salt, Buffer.alloc(0))
+  }
+
+  private wrapCall(mode: 0 | 1, kek: bigint, iv: Buffer, aad: Buffer, data: Buffer): Buffer {
+    if (iv.length !== 12 || aad.length > 0xffff) throw new RangeError('bad wrap request')
+    const p = Buffer.alloc(1 + 8 + 12 + 2 + aad.length + data.length)
+    p.writeUInt8(mode, 0)
+    p.writeBigUInt64LE(kek, 1)
+    iv.copy(p, 9)
+    p.writeUInt16LE(aad.length, 21)
+    aad.copy(p, 23)
+    data.copy(p, 23 + aad.length)
+    return Buffer.from(this.call(VAULT_OP.wrap, p))
+  }
+
+  /**
+   * Opens a wrapped 32-byte key (AES-256-GCM, `aad`) under the KEK handle; the key is adopted inside the vault and only
+   * its handle returns. Throws VaultError(authFail) when the secret or AAD is wrong.
+   */
+  unwrapKey(kek: bigint, iv: Buffer, aad: Buffer, sealed: Buffer): bigint {
+    return this.wrapCall(0, kek, iv, aad, sealed).readBigUInt64LE(0)
+  }
+
+  /** Seals the key behind `key` under the KEK handle (ciphertext + 16-byte tag); the key is never exported. */
+  wrapKey(kek: bigint, iv: Buffer, aad: Buffer, key: bigint): Buffer {
+    const h = Buffer.alloc(8)
+    h.writeBigUInt64LE(key)
+    return this.wrapCall(1, kek, iv, aad, h)
   }
 
   /** A new handle holding a copy of the key (survives revoke of the original; revoke it separately). */

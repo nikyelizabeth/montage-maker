@@ -26,7 +26,7 @@ constexpr size_t kTagBytes = 16;
 constexpr size_t kNonceBytes = 12;
 constexpr size_t kMaxKeys = 1024;
 
-enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10, OP_KDF = 11 };
+enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10, OP_KDF = 11, OP_WRAP = 12 };
 enum Status : uint8_t { ST_OK = 0, ST_BAD_REQUEST = 1, ST_AUTH_FAIL = 2, ST_NO_HANDLE = 3, ST_NOT_AUTHENTICATED = 4, ST_INTERNAL = 5 };
 
 struct Bytes {
@@ -669,6 +669,56 @@ uint8_t kdfOp(const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
   return status;
 }
 
+// WRAP payload: u8 mode (0 unwrap, 1 wrap) | u64 kekHandle | iv(12) | u16 aadLen | aad | data.
+// unwrap: data = ciphertext||tag of a 32-byte key; the opened key is adopted into the slab and only its handle returns.
+// wrap: data = u64 handle of the key to wrap; reply = ciphertext||tag. The wrapped key never crosses the pipe in the clear.
+uint8_t wrapOp(const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
+  if (n < 1 + 8 + kNonceBytes + 2) return ST_BAD_REQUEST;
+  const uint8_t mode = p[0];
+  if (mode > 1) return ST_BAD_REQUEST;
+  auto kek = gHandles.find(rd64(p + 1));
+  if (kek == gHandles.end()) return ST_NO_HANDLE;
+  const uint8_t* iv = p + 9;
+  const size_t aadLen = rd16(p + 9 + kNonceBytes);
+  size_t at = 9 + kNonceBytes + 2;
+  if (at + aadLen > n) return ST_BAD_REQUEST;
+  const uint8_t* aad = p + at;
+  at += aadLen;
+  const uint8_t* data = p + at;
+  const size_t dataLen = n - at;
+  uint8_t plain[kKeyBytes];
+  const uint8_t* in = data;
+  size_t inLen = dataLen;
+  if (mode == 1) {
+    if (dataLen != 8) return ST_BAD_REQUEST;
+    auto src = gHandles.find(rd64(data));
+    if (src == gHandles.end()) return ST_NO_HANDLE;
+    std::memcpy(plain, gSlab + src->second * kKeyBytes, kKeyBytes);
+    in = plain;
+    inLen = kKeyBytes;
+  } else if (dataLen != kKeyBytes + kTagBytes) {
+    return ST_BAD_REQUEST;
+  }
+  BCRYPT_KEY_HANDLE k = nullptr;
+  if (BCryptGenerateSymmetricKey(gAes, &k, nullptr, 0, gSlab + kek->second * kKeyBytes, kKeyBytes, 0) < 0) {
+    SecureZeroMemory(plain, sizeof(plain));
+    return ST_INTERNAL;
+  }
+  std::vector<uint8_t> res;
+  bool authFail = false;
+  bool ok = gcm(mode == 1, k, iv, aad, aadLen, in, inLen, res, authFail);
+  BCryptDestroyKey(k);
+  SecureZeroMemory(plain, sizeof(plain));
+  if (!ok) return authFail ? ST_AUTH_FAIL : ST_BAD_REQUEST;
+  if (mode == 1) {
+    out = res;
+    return ST_OK;
+  }
+  uint8_t status = res.size() == kKeyBytes ? adoptKey(res.data(), out) : ST_BAD_REQUEST;
+  SecureZeroMemory(res.data(), res.size());
+  return status;
+}
+
 bool serve(HANDLE pipe) {
   for (;;) {
     uint8_t head[9];
@@ -717,6 +767,9 @@ bool serve(HANDLE pipe) {
         break;
       case OP_KDF:
         status = kdfOp(p, n, out);
+        break;
+      case OP_WRAP:
+        status = wrapOp(p, n, out);
         break;
       case OP_SEAL_DIRECT:
         status = directOp(true, p, n, out);
