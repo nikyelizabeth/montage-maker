@@ -1,10 +1,10 @@
-﻿## STATE (updated 2026-11-13T19:00 by claude-opus)
-Last commit: (cp2 commit, see git log)
-Done: cp2 (AAC -> aac_mf in public-safe: audioEncodeArgs/aacArgs/codecInfo, MP3 refused+hidden helpers, registry aac_mf implemented; resolveBuildProfile moved to codecBackends, re-exported by exportFormats); cp3 (proxies VP9-in-mp4, home previews VP9, hardware sample h264_mf, split keep-format helpers publicSafeKeepVideo/Audio, splitVideo HDR tone-map for h264_mf, audioEncode MP3 refused; test/publicSafeMainCallSites.test.ts)
+﻿## STATE (updated 2026-11-14 by claude-opus)
+Last commit: (cp1 commit, see git log)
+Done: cp1 (public-safe FFmpeg rebuilt with Media Foundation: audit PASS 22 encoders incl. h264_mf+aac_mf; hashes + buildconf in CODEC-LICENSING.md; audit --details prints them; real H.264+AAC encode via vendor/ffmpeg-public-safe 27/27); cp2 (AAC -> aac_mf in public-safe: audioEncodeArgs/aacArgs/codecInfo, MP3 refused+hidden helpers, registry aac_mf implemented; resolveBuildProfile moved to codecBackends, re-exported by exportFormats); cp3 (proxies VP9-in-mp4, home previews VP9, hardware sample h264_mf, split keep-format helpers publicSafeKeepVideo/Audio, splitVideo HDR tone-map for h264_mf, audioEncode MP3 refused; test/publicSafeMainCallSites.test.ts)
 ; cp5 code (scripts/ffmpeg/notices.mjs stages LGPL/GPL texts + NOTICE next to ffmpeg.exe, build.mjs calls it, release gate requires them, About shows LGPL text via LegalNotices.tsx + noticesFor(profile))
-Next action: cp1 build running (npm run build:ffmpeg -- --profile public-safe); then audit + hashes into CODEC-LICENSING.md, cp5 About screenshot, cp4 badge, cp6 full checks
+Next action: cp4 commit (badge + help; shot needs the packaged dist:release app because dev runs use the private vendor/ffmpeg without MF), cp5 About shot taken (planning/app/shots/3600os2b-about-*.png), cp6 sbom:legal --ffmpeg-dir, full checks, dist:release + release gate
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): src/renderer/src/components/OsEncoderBadge.tsx, ExportSetup.tsx, docs/help/video/export-normal-advanced.md, scripts/ffmpeg/build-app-profile.mjs, scripts/legal/sbom.mjs, package.json (build:public-safe, sbom:legal)
 
 # Task
 

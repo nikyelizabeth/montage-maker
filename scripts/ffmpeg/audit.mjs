@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * Packaging audit (ARCH-codec-backends-and-build-profiles).
- * Usage: npm run ffmpeg:audit -- --profile public-safe [--os win] [paths to ffmpeg.exe or folders…] [--optional <path>]
+ * Usage: npm run ffmpeg:audit -- --profile public-safe [--os win] [--details] [paths to ffmpeg.exe or folders…] [--optional <path>]
  * Lists the encoders inside the binary (`ffmpeg -encoders`, `-buildconf`) and exits 1 when the profile
  * contains a disallowed encoder or a forbidden configure flag. Default path: vendor/ffmpeg/ffmpeg.exe.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { auditEncoders, parseEncoderList } from './profiles.mjs'
@@ -22,6 +23,9 @@ const opt = (name, dflt) => {
 }
 const profile = opt('--profile', 'public-safe')
 const os = opt('--os', 'win')
+// --details: also print sha256 of ffmpeg/ffprobe and the full -buildconf.
+const details = args.includes('--details')
+if (details) args.splice(args.indexOf('--details'), 1)
 // --optional <path>: audited when it exists (e.g. node_modules/ffmpeg-static), skipped otherwise.
 const optional = []
 for (let i = args.indexOf('--optional'); i >= 0; i = args.indexOf('--optional')) optional.push(...args.splice(i, 2).slice(1))
@@ -46,8 +50,18 @@ for (const bin of bins) {
     continue
   }
   const encoders = parseEncoderList(enc.stdout)
-  const r = auditEncoders(encoders, run(['-buildconf']).stdout ?? '', profile, os)
+  const buildconf = run(['-buildconf']).stdout ?? ''
+  const r = auditEncoders(encoders, buildconf, profile, os)
   console.log(`  profile ${profile} (${os}): ${encoders.length} encoders`)
+  console.log(`  encoders: ${encoders.join(', ')}`)
+  if (details) {
+    // Release records (CODEC-LICENSING.md) need the exact binaries' hashes and configure line.
+    const probe = join(dirname(bin), process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe')
+    for (const f of [bin, probe].filter((p) => existsSync(p))) {
+      console.log(`  sha256 ${createHash('sha256').update(readFileSync(f)).digest('hex')}  ${f}`)
+    }
+    console.log(buildconf.replace(/^/gm, '  | '))
+  }
   if (r.ok) {
     console.log('  PASS: every encoder is allowed in this profile')
     continue
