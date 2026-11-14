@@ -1,5 +1,9 @@
 import { INSERT_PARAMS, NOTE_VALUE_LABELS, convDecayEnvelope, fullParams, type MusicInsert } from '../../../../../shared/audioInserts'
+import { convIrState } from '../../../../../shared/music/convIr'
 import { isDynamics, noteMs, reverbEnvelope, transferCurve, transferDb, type DynamicsType } from '../../../../../shared/music/dynamicsCurve'
+import { readMusic } from '../../../../../shared/music/model'
+import type { MusicSource } from '../../../../../shared/music/sources'
+import { getState as getProjectState } from '../../../store/project'
 
 /**
  * Read-only drawings above a built-in effect's controls: the transfer curve and gain-reduction meter of compressor, gate and
@@ -95,9 +99,52 @@ function Decay({ ins }: { ins: MusicInsert }): React.JSX.Element {
   )
 }
 
-/** Convolution reverb: the built-in IR's decay (pre-delay, RT60, cut where the decay trim ends the IR). */
-function ConvDecay({ ins }: { ins: MusicInsert }): React.JSX.Element {
+/** Project sources for the decay label when the caller did not pass them (the strip's editor). */
+function projectSources(): MusicSource[] {
+  const r = readMusic(getProjectState().project.music)
+  return r.status === 'ok' ? r.section.sources ?? [] : []
+}
+
+/**
+ * Plain decay for a usable own-file IR: silent through pre-delay, then a straight fall to -60 dB at the file length.
+ * The renderer never reads the file; length comes from the project source metadata.
+ */
+function userIrDecay(predelayMs: number, fileSeconds: number): { points: { t: number; db: number }[]; seconds: number } {
+  const pre = Math.min(200, Math.max(0, predelayMs)) / 1000
+  const seconds = Math.max(0.01, fileSeconds)
+  return {
+    points: [
+      { t: 0, db: -60 },
+      { t: pre, db: -60 },
+      { t: pre, db: 0 },
+      { t: pre + seconds, db: -60 }
+    ],
+    seconds
+  }
+}
+
+/**
+ * Convolution reverb decay: when a usable own file plays, label and draw that file's length; otherwise the built-in space
+ * (also when Own file is chosen but falls back).
+ */
+function ConvDecay({ ins, sources }: { ins: MusicInsert; sources: readonly MusicSource[] }): React.JSX.Element {
   const pre = at(ins, 'predelay')
+  const st = convIrState(ins, { sources: [...sources] })
+  if (st.kind === 'user') {
+    const { points, seconds } = userIrDecay(pre, st.source.duration)
+    const span = Math.max(0.5, points[points.length - 1]!.t * 1.1)
+    const x = (t: number): number => (t / span) * W
+    const y = (db: number): number => (-db / 60) * (H / 2 - 8) + 4
+    const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.db).toFixed(1)}`).join(' ')
+    const name = st.source.name
+    return (
+      <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-conv-decay" data-ir-kind="user" aria-label={`${name}: ${pre.toFixed(0)} ms pre-delay, impulse response ${seconds.toFixed(2)} s long`}>
+        <line className="fx-eq-grid" x1={0} x2={W} y1={y(-60)} y2={y(-60)} />
+        <path className="fx-eq-line" d={path} />
+        <text className="fx-eq-axis" data-testid="fx-conv-label" x={W - 4} y={12} textAnchor="end">{name} · {seconds.toFixed(1)} s</text>
+      </svg>
+    )
+  }
   const irIndex = at(ins, 'ir')
   const { points, rt60, seconds } = convDecayEnvelope(pre, irIndex, at(ins, 'trim'))
   const irName = INSERT_PARAMS.convReverb[0]!.stepLabels?.[Math.round(irIndex)] ?? ''
@@ -106,7 +153,7 @@ function ConvDecay({ ins }: { ins: MusicInsert }): React.JSX.Element {
   const y = (db: number): number => (-db / 60) * (H / 2 - 8) + 4
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.db).toFixed(1)}`).join(' ')
   return (
-    <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-conv-decay" aria-label={`${irName}: ${pre.toFixed(0)} ms pre-delay, 60 dB down after ${rt60.toFixed(2)} s, impulse response ${seconds.toFixed(2)} s long`}>
+    <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-conv-decay" data-ir-kind={st.kind} aria-label={`${irName}: ${pre.toFixed(0)} ms pre-delay, 60 dB down after ${rt60.toFixed(2)} s, impulse response ${seconds.toFixed(2)} s long`}>
       <line className="fx-eq-grid" x1={0} x2={W} y1={y(-60)} y2={y(-60)} />
       <path className="fx-eq-line" d={path} />
       <text className="fx-eq-axis" data-testid="fx-conv-label" x={W - 4} y={12} textAnchor="end">{irName} · {seconds.toFixed(1)} s</text>
@@ -114,10 +161,18 @@ function ConvDecay({ ins }: { ins: MusicInsert }): React.JSX.Element {
   )
 }
 
-export function FxVisual({ ins, bpm, grDb }: { ins: MusicInsert; /** Project tempo at the playhead (null = none). */ bpm?: number | null; /** Live gain reduction in dB (<= 0); absent = no reading. */ grDb?: number | null }): React.JSX.Element | null {
+export function FxVisual({ ins, bpm, grDb, sources }: {
+  ins: MusicInsert
+  /** Project tempo at the playhead (null = none). */
+  bpm?: number | null
+  /** Live gain reduction in dB (<= 0); absent = no reading. */
+  grDb?: number | null
+  /** Section sources (for the convolution IR label); defaults to the open project's. */
+  sources?: readonly MusicSource[]
+}): React.JSX.Element | null {
   if (isDynamics(ins.type)) return <Transfer ins={ins as MusicInsert & { type: DynamicsType }} grDb={grDb} />
   if (ins.type === 'reverb') return <Decay ins={ins} />
-  if (ins.type === 'convReverb') return <ConvDecay ins={ins} />
+  if (ins.type === 'convReverb') return <ConvDecay ins={ins} sources={sources ?? projectSources()} />
   const sync = syncReadout(ins, bpm)
   return sync ? <p className="fx-readout" data-testid="fx-sync">{sync}</p> : null
 }

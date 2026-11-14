@@ -1,9 +1,10 @@
 /**
  * Settings → Maintenance body (R14). Mounted from PreferencesDialog (section id "maintenance").
  * Read-only health + repairs behind confirm. Callers inject `api` (never window.api here).
+ * Layout: status summary, Repair (primary actions), then collapsed Developer details.
  */
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   MAINT_REPAIR_ACTIONS,
   MAINTENANCE_CENTRE_MOUNTED,
@@ -13,7 +14,7 @@ import {
   buildMaintHealthSnapshot
 } from '../../../shared/maint'
 import type { StorageInfo } from '../../../shared/types'
-import { Button, Card, ErrorNotice, Notice } from '../ui'
+import { Button, Card, ErrorNotice, Notice, Section } from '../ui'
 
 export interface MaintenancePanelApi {
   /** Optional maint:health IPC once wired; otherwise compose from storage + diagnostics. */
@@ -38,6 +39,16 @@ function formatBytes(n: number): string {
   return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`
 }
 
+/** Plain-language dependency / security counts for the status card (no CLI jargon). */
+export function formatMaintReportCounts(report: {
+  patchRows: number
+  minorRows: number
+  majorRows: number
+  securityRows: number
+}): string {
+  return `Dependency updates: ${report.patchRows} patch, ${report.minorRows} minor, ${report.majorRows} major; security issues: ${report.securityRows}`
+}
+
 /**
  * Read-only health panels + confirm-gated repairs.
  * Prefer injected `api` from PreferencesDialog / tests.
@@ -47,7 +58,13 @@ export function MaintenancePanel({ api }: { api?: MaintenancePanelApi } = {}): R
   const [busy, setBusy] = useState<MaintRepairId | null>(null)
   const [confirmId, setConfirmId] = useState<MaintRepairId | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [messageForId, setMessageForId] = useState<MaintRepairId | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const triggerRefs = useRef<Partial<Record<MaintRepairId, HTMLButtonElement | null>>>({})
+  const feedbackEl = useRef<HTMLElement | null>(null)
+  const setFeedbackEl = (el: HTMLElement | null): void => {
+    feedbackEl.current = el
+  }
 
   const refresh = useCallback(async (): Promise<void> => {
     setError(null)
@@ -94,8 +111,27 @@ export function MaintenancePanel({ api }: { api?: MaintenancePanelApi } = {}): R
     void refresh()
   }, [refresh])
 
+  useEffect(() => {
+    if (!confirmId && !message) return
+    feedbackEl.current?.scrollIntoView({ block: 'nearest' })
+  }, [confirmId, message])
+
+  useEffect(() => {
+    if (!confirmId) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      const id = confirmId
+      setConfirmId(null)
+      queueMicrotask(() => triggerRefs.current[id]?.focus())
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [confirmId])
+
   const requestRepair = (id: MaintRepairId): void => {
     setMessage(null)
+    setMessageForId(null)
     setError(null)
     const gate = authorizeRepair(id, false)
     if (!gate.ok && gate.error.includes('Confirm')) {
@@ -107,6 +143,12 @@ export function MaintenancePanel({ api }: { api?: MaintenancePanelApi } = {}): R
       return
     }
     setConfirmId(id)
+  }
+
+  const cancelConfirm = (): void => {
+    const id = confirmId
+    setConfirmId(null)
+    if (id) queueMicrotask(() => triggerRefs.current[id]?.focus())
   }
 
   const runConfirmed = async (): Promise<void> => {
@@ -125,6 +167,7 @@ export function MaintenancePanel({ api }: { api?: MaintenancePanelApi } = {}): R
       setConfirmId(null)
       if (!res.ok) setError(res.error ?? 'Repair failed.')
       else {
+        setMessageForId(id)
         setMessage(
           res.pruned?.length
             ? `Removed ${res.pruned.length} stale temp folder${res.pruned.length === 1 ? '' : 's'}.`
@@ -141,7 +184,10 @@ export function MaintenancePanel({ api }: { api?: MaintenancePanelApi } = {}): R
       setBusy(null)
       setConfirmId(null)
       if (!res.ok) setError(res.error ?? 'Could not clear.')
-      else setMessage('Cleared.')
+      else {
+        setMessageForId(id)
+        setMessage('Cleared.')
+      }
       void refresh()
       return
     }
@@ -161,59 +207,37 @@ export function MaintenancePanel({ api }: { api?: MaintenancePanelApi } = {}): R
       ) : null}
 
       <Card>
-        <h3 className="settings-subhead">Health</h3>
-        <p className="hint">
-          Read-only view of the latest developer maintenance report (`npm run maint:check`), disk caches, and whether
-          the previous run quit cleanly. Nothing here changes your projects.
+        <h3 className="settings-subhead" data-testid="maintenance-status">
+          Status
+        </h3>
+        <p className="hint" data-testid="maintenance-status-intro">
+          Read-only: last run, cache sizes, and a short report summary. Nothing here changes your projects.
         </p>
         {!health ? (
           <p className="muted">Loading…</p>
         ) : (
           <>
-            <div className="row" style={{ gap: 8, marginBottom: 8 }}>
+            <div className="row" style={{ gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <Button kind="ghost" onClick={() => void refresh()} disabled={busy !== null}>
                 Refresh
               </Button>
+              {health.previousRunUnclean ? (
+                <span className="hint" role="status" data-testid="maintenance-unclean-run">
+                  Previous run did not quit cleanly
+                  {health.previousRunStartedAt ? ` (started ${health.previousRunStartedAt})` : ''}.
+                </span>
+              ) : (
+                <span className="hint muted">Previous run quit cleanly.</span>
+              )}
             </div>
-            {health.previousRunUnclean ? (
-              <p className="hint" role="status" data-testid="maintenance-unclean-run">
-                Previous run did not quit cleanly
-                {health.previousRunStartedAt ? ` (started ${health.previousRunStartedAt})` : ''}. Use Help → Report a
-                problem if you need a diagnostics zip.
+            {health.report?.recognized ? (
+              <p className="hint" data-testid="maintenance-report-summary">
+                <strong>Latest report</strong>
+                {health.report.date ? ` (${health.report.date})` : ''}: {formatMaintReportCounts(health.report)}
               </p>
             ) : (
-              <p className="hint muted">Previous run quit cleanly (or no prior unclean mark).</p>
-            )}
-            {health.report?.recognized ? (
-              <div data-testid="maintenance-report-summary">
-                <p>
-                  <strong>Latest maint report</strong>
-                  {health.report.date ? `: ${health.report.date}` : ''}
-                </p>
-                <p className="hint">
-                  Security rows: {health.report.securityRows}; patch: {health.report.patchRows}; minor:{' '}
-                  {health.report.minorRows}; major: {health.report.majorRows}
-                  {health.report.metricWarnings ? `; WARN mentions: ${health.report.metricWarnings}` : ''}
-                </p>
-                {health.report.path && api?.openReport ? (
-                  <Button
-                    kind="ghost"
-                    title="Open the report file in the system viewer"
-                    onClick={() => void api.openReport?.(health.report!.path!)}
-                  >
-                    Open report
-                  </Button>
-                ) : (
-                  <p className="hint muted">Report path: {health.report.path ?? health.reportsHint}</p>
-                )}
-                <pre className="hint" style={{ whiteSpace: 'pre-wrap', maxHeight: 160, overflow: 'auto' }}>
-                  {health.report.excerpt}
-                </pre>
-              </div>
-            ) : (
               <p className="hint muted" data-testid="maintenance-no-report">
-                No MAINT report found. Developers run <code>npm run maint:check</code> to write{' '}
-                {health.reportsHint}.
+                No maintenance report found yet.
               </p>
             )}
             {health.storage ? (
@@ -234,77 +258,117 @@ export function MaintenancePanel({ api }: { api?: MaintenancePanelApi } = {}): R
                       </td>
                       <td className="num">
                         {formatBytes(u.bytes)}
-                        <div className="hint">
-                          {u.files.toLocaleString()} file{u.files === 1 ? '' : 's'}
-                        </div>
+                        <span className="hint"> · {u.files.toLocaleString()} file{u.files === 1 ? '' : 's'}</span>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             ) : null}
-            {health.tempPrunePlan ? (
-              <p className="hint" data-testid="maintenance-temp-plan">
-                Stale harness temp folders ready to remove: {health.tempPrunePlan.prune.length}; kept:{' '}
-                {health.tempPrunePlan.kept.length}.
-              </p>
-            ) : null}
           </>
         )}
       </Card>
 
       <Card>
-        <h3 className="settings-subhead">Repair</h3>
-        <p className="hint">
+        <h3 className="settings-subhead" data-testid="maintenance-repair">
+          Repair
+        </h3>
+        <p className="hint" data-testid="maintenance-repair-intro">
           Safe cleanup only. Every action asks for confirmation. Project backups, originals, protected media and keys
-          are never cleared here. Dependency apply stays on the developer CLI (`npm run maint:apply`).
+          are never cleared here.
         </p>
         <ul className="settings-list" style={{ listStyle: 'none', padding: 0 }}>
           {MAINT_REPAIR_ACTIONS.map((a) => (
-            <li key={a.id} style={{ marginBottom: 12 }}>
+            <li key={a.id} style={{ marginBottom: 12 }} data-testid={`maintenance-repair-row-${a.id}`}>
               <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
                 <Button
                   kind="secondary"
                   data-testid={`maintenance-repair-${a.id}`}
                   disabled={busy !== null}
                   title={a.summary}
+                  ref={(el) => {
+                    triggerRefs.current[a.id] = el
+                  }}
                   onClick={() => requestRepair(a.id)}
                 >
                   {busy === a.id ? 'Working…' : a.label}
                 </Button>
                 <span className="hint">{a.summary}</span>
               </div>
+              {confirmId === a.id && action ? (
+                <div
+                  className="danger-box"
+                  role="alertdialog"
+                  aria-label="Confirm repair"
+                  data-testid="maintenance-confirm"
+                  ref={setFeedbackEl}
+                  style={{ marginTop: 8 }}
+                >
+                  <strong>{action.label}</strong>
+                  <p>{action.summary}</p>
+                  <p className="hint">This cannot be undone for the files it removes. Your projects and originals stay.</p>
+                  <div className="row" style={{ marginTop: 8, gap: 8 }}>
+                    <Button kind="danger" data-testid="maintenance-confirm-ok" onClick={() => void runConfirmed()} autoFocus>
+                      Confirm
+                    </Button>
+                    <Button data-testid="maintenance-confirm-cancel" onClick={cancelConfirm} disabled={busy !== null}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+              {message && messageForId === a.id && !confirmId ? (
+                <p className="hint" role="status" data-testid="maintenance-message" ref={setFeedbackEl} style={{ marginTop: 8 }}>
+                  {message}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>
+        {error ? <ErrorNotice>{error}</ErrorNotice> : null}
       </Card>
 
-      {confirmId && action ? (
-        <div className="danger-box" role="alertdialog" aria-label="Confirm repair" data-testid="maintenance-confirm">
-          <strong>{action.label}</strong>
-          <p>{action.summary}</p>
-          <p className="hint">This cannot be undone for the files it removes. Your projects and originals stay.</p>
-          <div className="row" style={{ marginTop: 8, gap: 8 }}>
-            <Button kind="danger" data-testid="maintenance-confirm-ok" onClick={() => void runConfirmed()} autoFocus>
-              Confirm
-            </Button>
-            <Button
-              data-testid="maintenance-confirm-cancel"
-              onClick={() => setConfirmId(null)}
-              disabled={busy !== null}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {message ? (
-        <p className="hint" role="status" data-testid="maintenance-message">
-          {message}
-        </p>
-      ) : null}
-      {error ? <ErrorNotice>{error}</ErrorNotice> : null}
+      <div data-testid="maintenance-developer-details">
+        <Section title="Developer details" defaultOpen={false}>
+          <p className="hint">
+            Latest developer maintenance report (`npm run maint:check`). Dependency apply stays on the CLI (`npm run
+            maint:apply`).
+          </p>
+          {health?.tempPrunePlan ? (
+            <p className="hint" data-testid="maintenance-temp-plan">
+              Stale harness temp folders ready to remove: {health.tempPrunePlan.prune.length}; kept:{' '}
+              {health.tempPrunePlan.kept.length}.
+            </p>
+          ) : null}
+          {health?.report?.recognized ? (
+            <>
+              {health.report.path && api?.openReport ? (
+                <Button
+                  kind="ghost"
+                  title="Open the report file in the system viewer"
+                  onClick={() => void api.openReport?.(health.report!.path!)}
+                >
+                  Open report
+                </Button>
+              ) : (
+                <p className="hint muted">Report path: {health.report.path ?? health.reportsHint}</p>
+              )}
+              {health.report.path ? <p className="hint muted">{health.report.path}</p> : null}
+              <pre
+                className="hint"
+                data-testid="maintenance-report-excerpt"
+                style={{ whiteSpace: 'pre-wrap', maxHeight: 160, overflow: 'auto' }}
+              >
+                {health.report.excerpt}
+              </pre>
+            </>
+          ) : (
+            <p className="hint muted">
+              No MAINT report found. Developers run <code>npm run maint:check</code> to write {health?.reportsHint}.
+            </p>
+          )}
+        </Section>
+      </div>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { INSERT_PARAMS, fullParams, type InsertPreset, type MusicInsert, type ParamSpec, type UserInsertPreset } from '../../../../../shared/audioInserts'
+import { convWantsUserIr } from '../../../../../shared/music/convIr'
 import { Button, ContextMenu, Knob, Menu, SegmentedControl, Select, Switch, TextField, type MenuEntry } from '../../../ui'
 import {
   AB_START, INSERT_NAMES, KNOB_STEP, MIX_UNIT, abSwitch, changeTo, choiceKind, defaultSettings, formatParam, isChoice, knobOf, laneOffered, presetSettings,
@@ -52,7 +53,10 @@ function bridge(): PresetBridge | null {
  * that changes locally while dragged or keyed and commits once when the pointer or key is released (one undo step).
  * Right-click or Shift+F10 opens the parameter menu.
  */
-function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSpec; value: number; onCommit: (v: number) => void; onMenu: (at: { x: number; y: number }) => void; testId: string }): React.JSX.Element {
+/** Tooltip on the Impulse response choice while IR source is Own file (it is the fallback space). */
+const FALLBACK_SPACE_TIP = 'Plays when your own file cannot be used'
+
+function ParamControl({ spec, value, onCommit, onMenu, testId, title }: { spec: ParamSpec; value: number; onCommit: (v: number) => void; onMenu: (at: { x: number; y: number }) => void; testId: string; /** Optional tooltip on the control (e.g. Fallback space). */ title?: string }): React.JSX.Element {
   const [local, setLocalState] = useState<number | null>(null)
   const localRef = useRef<number | null>(null)
   const setLocal = (n: number | null): void => {
@@ -78,6 +82,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
     className: 'fx-param',
     'data-testid': testId,
     'data-key': spec.key,
+    title,
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault()
       onMenu({ x: e.clientX, y: e.clientY })
@@ -91,7 +96,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
       // Switch title names what "on" means (e.g. sync "Tempo") when it is not just "On".
       return (
         <div {...common}>
-          <Switch label={spec.label} checked={value === 1} title={formatParam(spec, 1)} onChange={(on) => onCommit(on ? 1 : 0)} />
+          <Switch label={spec.label} checked={value === 1} title={title ?? formatParam(spec, 1)} onChange={(on) => onCommit(on ? 1 : 0)} />
         </div>
       )
     }
@@ -107,7 +112,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
     }
     return (
       <div {...common}>
-        <Select label={spec.label} value={String(value)} options={steps.map((s) => ({ value: String(s), label: formatParam(spec, s) }))} onChange={(v) => {
+        <Select label={spec.label} value={String(value)} title={title} options={steps.map((s) => ({ value: String(s), label: formatParam(spec, s) }))} onChange={(v) => {
           const n = Number(v)
           if (n !== value) onCommit(n)
         }} />
@@ -272,9 +277,23 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
       ) : null}
       {children}
       <div className="fx-params">
-        {specs.map((s, k) => (s.hidden ? null : (
-          <ParamControl key={s.key} spec={s} value={values[k]} testId="fx-param" onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${s.label}`)} onMenu={(at) => setMenu({ at, key: s.key, index: k })} />
-        )))}
+        {specs.map((s, k) => {
+          if (s.hidden) return null
+          // Own file: the built-in space picker is the fallback; keep it enabled and rename it so that is clear.
+          const fallbackSpace = s.key === 'ir' && convWantsUserIr(ins)
+          const spec = fallbackSpace ? { ...s, label: 'Fallback space' } : s
+          return (
+            <ParamControl
+              key={s.key}
+              spec={spec}
+              value={values[k]}
+              testId="fx-param"
+              title={fallbackSpace ? FALLBACK_SPACE_TIP : undefined}
+              onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${spec.label}`)}
+              onMenu={(at) => setMenu({ at, key: s.key, index: k })}
+            />
+          )
+        })}
         <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />
       </div>
       {notice ? <output role="status" className="fx-notice">{notice}</output> : null}
