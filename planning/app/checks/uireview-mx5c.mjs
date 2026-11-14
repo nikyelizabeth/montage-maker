@@ -40,7 +40,8 @@ const pick = (sel, value) => app.ev(`const s = document.querySelector('${sel}');
   Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(value)});
   s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 500)); return true`)
 const geom = `const d = document.querySelector('[data-testid="strip-slots"]')?.closest('[role="dialog"]'); if (!d) return null; const r = d.getBoundingClientRect();
-  const z = parseFloat(document.documentElement.style.zoom || '1'); const vw = innerWidth / z, vh = innerHeight / z;
+  // rects of a zoomed root are already in viewport px (the dialog width grows with zoom), so compare with innerWidth/Height
+  const vw = innerWidth, vh = innerHeight;
   const btn = (t) => { const b = [...d.querySelectorAll('button')].find((x) => x.textContent.trim() === t); if (!b) return null; const q = b.getBoundingClientRect(); return { y: Math.round(q.y), bottom: Math.round(q.bottom), visible: q.bottom <= r.bottom + 1 && q.bottom <= vh + 1 } };
   const sc = [...d.querySelectorAll('*')].filter((x) => x.scrollHeight > x.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(x).overflowY)).map((x) => (x.className || x.tagName).toString().slice(0, 40) + ':' + x.scrollHeight + '/' + x.clientHeight);
   return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), vw: Math.round(vw), vh: Math.round(vh), inside: r.x >= 0 && r.y >= 0 && r.right <= vw + 1 && r.bottom <= vh + 1, close: btn('Close'), plugins: btn('Plugins…') ?? btn('Plugins...'), scrollers: sc }`
@@ -58,6 +59,8 @@ try {
   await click('[data-testid="music-add-audio"], [data-testid="music-empty-add-audio"]')
   await wait(3500)
   out.returnAdded = await click('[data-testid="mixer-add-return"]')
+  // a second return keeps "Add send" in the dialog after the first send, so the refusal can be injected through it
+  out.return2Added = await click('[data-testid="mixer-add-return"]')
   out.stripBefore = await app.ev(stripGeom)
   out.opened = await click('[data-testid="mixer-strip"] [data-testid="mixer-chip-add"]')
   out.focusOnOpen = await app.ev(`const a = document.activeElement; return a ? (a.getAttribute('data-testid') || a.getAttribute('aria-label') || a.textContent.slice(0, 40)) : null`)
@@ -65,14 +68,17 @@ try {
   out.addedSend = await pick('[data-testid="strip-slots"] [data-testid="send-add"]', await app.ev(`return document.querySelector('[data-testid="send-add"] option:nth-child(2)')?.value ?? null`))
   out.postLabel = await app.ev(`const r = document.querySelector('[data-testid="send-row"]'); if (!r) return null; return [...r.querySelectorAll('button')].map((b) => ({ t: b.textContent.trim(), pressed: b.getAttribute('aria-pressed'), title: b.title || b.getAttribute('aria-label') }))`)
   out.dialog100 = await app.ev(geom)
-  // refusal with the compressor editor open: a send to a return that does not exist (an option added for the check)
+  // refusal with the compressor editor open and the body scrolled to the bottom (where Sends is): a send to a return that
+  // does not exist (an option added for the check)
   out.refusal = await app.ev(`const s = document.querySelector('[data-testid="strip-slots"] [data-testid="send-add"] select, [data-testid="strip-slots"] select[data-testid="send-add"]'); if (!s) return 'no send-add';
+    const body = s.closest('.ui-dialog-body'); body.scrollTop = body.scrollHeight; await new Promise((r) => setTimeout(r, 200));
+    const scrolledTo = Math.round(body.scrollTop);
     const o = document.createElement('option'); o.value = 'missing-return'; o.textContent = 'x'; s.appendChild(o);
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'missing-return'); s.dispatchEvent(new Event('change', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 500)); o.remove();
     const p = document.querySelector('[data-testid="strip-slots-refused"]'); if (!p) return 'no refusal';
     const b = p.closest('.ui-dialog-body').getBoundingClientRect(), q = p.getBoundingClientRect();
-    return { text: p.textContent.slice(0, 80), onScreen: q.top >= b.top - 1 && q.bottom <= b.bottom + 1 }`)
+    return { text: p.textContent.slice(0, 80), scrolledTo, scrollTopAfter: Math.round(body.scrollTop), onScreen: q.top >= b.top - 1 && q.bottom <= b.bottom + 1 }`)
   await app.shot(path.join(shotsDir, `${tag}-dialog-refusal-mirage-1366x768.png`))
   for (const t of THEMES) {
     await app.ev(look(t))
