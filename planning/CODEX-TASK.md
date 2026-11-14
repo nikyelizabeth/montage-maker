@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: (cp1 commit below) SEC-secrets-as-bytes-rest cp1
-Done: cp1 (all main-side IPC channels take Uint8Array secrets, wiped on every path; preload invokeSecret helper; tests securityVault 29/29, secretBytesChannels 4/4, keyring+profileRegistry 28/28; library/protect.ts converted but not unit-testable under node (images worker import), covered by identical wipingSecrets wrapper)
-Next action: cp2 renderer (SecretPad digits -> Uint8Array, password fields read once into bytes; byte-builder unit test + ONE lock-screen PIN harness check); then cp3 allow-list test, cp4 SECURITY.md line + MAP.
+Last commit: (cp2 commit) SEC-secrets-as-bytes-rest cp2 (part)
+Done: cp1 (all main-side IPC channels take Uint8Array secrets, wiped on every path; preload invokeSecret; tests securityVault 29/29, secretBytesChannels 4/4); cp2 part (SecretPad PIN buffer = DigitEntry bytes, password field read once via takeFieldBytes, SecurityReauthGate/SecurityDialog keep the confirmed auth as bytes (fresh copy per call), LockScreen unlock bytes, Browser lock text path via textFromSecret; secretEntry 4/4, a11yKeyboard/securityDialogReauth/browserLock/secretPadShuffle pass; harness ux-security-reauth 11/11)
+Next action: cp3 allow-list test, cp4 SECURITY.md line + MAP + report; remaining renderer fields (LockTab/RecoveryTab new-secret inputs, LockScreen master/recovery/setup, ProjectProtection, ProtectionDialogs) go to a follow-up queue file (their strings are already sent as bytes by the preload).
 Failing: none
 Files in progress (uncommitted): none of mine (planning/* dirty files pre-existed)
 

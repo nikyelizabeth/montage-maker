@@ -7,7 +7,8 @@ import { Button } from '../ui/Button'
 /** The tabs added in D10: Overview, Access (timers and section locks), Decoy and Activity. */
 export interface ExtraProps {
   state: SecurityState
-  auth: string
+  /** A fresh copy of the confirmed PIN/password as bytes on every call (see SecurityDialog TabProps). */
+  auth: () => Uint8Array
   run: (fn: () => Promise<SecurityResult>, success: string) => Promise<SecurityResult>
   setMessage: (m: { ok: boolean; text: string } | null) => void
 }
@@ -119,7 +120,7 @@ export function AccessTab({ state, auth, run }: ExtraProps): React.JSX.Element {
   const save = (): void => {
     const passwordAfter = after === 'always' || after === 'never' ? after : Number(after)
     void run(
-      () => window.api.security.setAccess(auth, { passwordAfter, projectClose: { mode: closeMode, minutes: closeMin }, sections: { library, jobs } }),
+      () => window.api.security.setAccess(auth(), { passwordAfter, projectClose: { mode: closeMode, minutes: closeMin }, sections: { library, jobs } }),
       'Saved.'
     )
   }
@@ -202,7 +203,7 @@ export function DecoyTab({ state, auth, run, setMessage }: ExtraProps): React.JS
   const [pw, setPw] = useState('')
   const isPin = state.mode === 'pin'
   const set = async (which: 'primary' | 'password', value: string | null): Promise<void> => {
-    const res = await run(() => window.api.security.setDecoy(auth, which, value), value === null ? 'Decoy removed.' : 'Decoy saved.')
+    const res = await run(() => window.api.security.setDecoy(auth(), which, value), value === null ? 'Decoy removed.' : 'Decoy saved.')
     if (res.ok) {
       setPin('')
       setPw('')
@@ -292,7 +293,7 @@ export function ActivityTab({ state, auth, run }: ExtraProps): React.JSX.Element
   const [entries, setEntries] = useState<SecurityLogEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const load = (): void => {
-    void window.api.security.log(auth).then((r) => {
+    void window.api.security.log(auth()).then((r) => {
       if (r.ok) setEntries(r.entries ?? [])
       else setError(r.error ?? 'Could not read the list.')
     })
@@ -322,7 +323,7 @@ export function ActivityTab({ state, auth, run }: ExtraProps): React.JSX.Element
         </ul>
       )}
       <div className="row">
-        <button onClick={() => void run(() => window.api.security.clearLog(auth), 'Activity list cleared.').then(load)} title="Clearing is itself recorded">
+        <button onClick={() => void run(() => window.api.security.clearLog(auth()), 'Activity list cleared.').then(load)} title="Clearing is itself recorded">
           Clear list
         </button>
       </div>

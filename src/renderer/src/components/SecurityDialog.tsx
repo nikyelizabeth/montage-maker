@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportSecuritySurface } from '../store/securitySurface'
 import { Dialog } from '../ui/Dialog'
 import { Switch } from '../ui/Toggle'
@@ -103,7 +103,21 @@ export function SecurityPanel({
   // Full Security page: re-auth first (no tab bar). Setup omits overview and keeps the inline confirm field.
   const gated = tabs.includes('overview')
   const [open, setOpen] = useState(false)
-  const [auth, setAuth] = useState('')
+  // The confirmed PIN/password for settings saves is kept as bytes, never as React state text: the re-auth gate leaves its
+  // bytes in `authRef`; the setup layout's inline field is read at the moment of each save.
+  const authRef = useRef<Uint8Array | null>(null)
+  const inlineRef = useRef<HTMLInputElement>(null)
+  /** A fresh copy per call: the IPC layer zeroes whatever array it is given. */
+  const getAuth = useCallback((): Uint8Array => {
+    if (inlineRef.current) return new TextEncoder().encode(inlineRef.current.value)
+    return authRef.current ? authRef.current.slice() : new Uint8Array(0)
+  }, [])
+  const dropAuth = useCallback((): void => {
+    authRef.current?.fill(0)
+    authRef.current = null
+    if (inlineRef.current) inlineRef.current.value = ''
+  }, [])
+  useEffect(() => dropAuth, [dropAuth])
   const [message, setMessage] = useState<Message>(null)
   const hasLock = state.mode !== 'off'
   const masterOnly = state.policy.requireMasterForSettings && state.hasMaster
@@ -121,15 +135,18 @@ export function SecurityPanel({
     return res
   }
 
-  const ctx: TabProps = { state, auth, run, setMessage, setTab, clearAuth: () => setAuth('') }
+  const ctx: TabProps = { state, auth: getAuth, run, setMessage, setTab, clearAuth: dropAuth }
   const locked = gated && hasLock && !open
-  // Existing unlockSettings path (counted attempts / lockout unchanged); keep the verified secret for later tab saves.
-  const unlockSettings = useCallback(async (secret: string) => {
+  // Existing unlockSettings path (counted attempts / lockout unchanged); keep a copy of the verified secret for later tab
+  // saves (the call below zeroes the array it is given).
+  const unlockSettings = useCallback(async (secret: Uint8Array) => {
+    const keep = secret.slice()
     const res = await window.api.security.unlockSettings(secret)
     if (res.ok) {
-      setAuth(secret)
+      authRef.current?.fill(0)
+      authRef.current = keep
       setOpen(true)
-    }
+    } else keep.fill(0)
     return res
   }, [])
 
@@ -163,7 +180,7 @@ export function SecurityPanel({
                 className="link"
                 onClick={() => {
                   setOpen(false)
-                  setAuth('')
+                  dropAuth()
                 }}
               >
                 Lock settings
@@ -174,15 +191,15 @@ export function SecurityPanel({
             <label className="field auth-field">
               <span>{masterOnly ? 'Master password' : `Current ${state.mode === 'pin' ? 'PIN' : 'password'} or master password`}</span>
               <input
+                ref={inlineRef}
                 type="password"
-                value={auth}
+                autoComplete="off"
                 placeholder="Required to change security settings"
                 title={
                   masterOnly
                     ? 'Security settings are set to need the master password. It is only used to confirm changes here'
                     : 'Confirms it is you before a change on these tabs is saved'
                 }
-                onChange={(e) => setAuth(e.target.value)}
               />
             </label>
           )}
@@ -223,7 +240,8 @@ export function SecurityDialog({ state, onClose, tabs, note, initialTab }: Props
 
 export interface TabProps {
   state: SecurityState
-  auth: string
+  /** A fresh copy of the confirmed PIN/password as raw UTF-8 bytes on every call (the IPC layer zeroes the copy it sends). */
+  auth: () => Uint8Array
   run: (fn: () => Promise<SecurityResult>, success: string) => Promise<SecurityResult>
   setMessage: (m: Message) => void
   setTab: (t: Tab) => void
@@ -247,7 +265,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
   const save = async (): Promise<void> => {
     if (mode !== 'off' && secret !== confirm) return setMessage({ ok: false, text: "The two entries don't match." })
     const res = await run(
-      () => window.api.security.setPrimary(auth, mode, secret),
+      () => window.api.security.setPrimary(auth(), mode, secret),
       mode === 'off'
         ? 'Lock turned off. Recovery options, retry limits and encryption were removed.'
         : `${MODE_LABELS[mode]} saved. Use the Lock button or Ctrl+L to lock.`
@@ -435,7 +453,7 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
 
   const createKey = async (): Promise<void> => {
     const res = await run(
-      () => window.api.security.newRecoveryKey(auth),
+      () => window.api.security.newRecoveryKey(auth()),
       'New recovery key created. Any older key no longer works.'
     )
     if (res.ok && res.key) setNewKey(res.key)
@@ -443,7 +461,7 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
 
   const saveMaster = async (): Promise<void> => {
     if (master !== masterConfirm) return setMessage({ ok: false, text: "The two entries don't match." })
-    const res = await run(() => window.api.security.setMaster(auth, master), 'Master password saved.')
+    const res = await run(() => window.api.security.setMaster(auth(), master), 'Master password saved.')
     if (res.ok) {
       setMaster('')
       setMasterConfirm('')
@@ -452,7 +470,7 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
   }
 
   const saveQuestions = async (): Promise<void> => {
-    const res = await run(() => window.api.security.setQuestions(auth, prompts, answers), 'Security questions saved.')
+    const res = await run(() => window.api.security.setQuestions(auth(), prompts, answers), 'Security questions saved.')
     if (res.ok) setAnswers(['', '', ''])
   }
 
@@ -502,7 +520,7 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
           <button
             title="Stops the current app recovery key from working. Any saved copy of it becomes useless"
             onClick={async () => {
-              const res = await run(() => window.api.security.removeRecoveryKey(auth), 'Recovery key removed.')
+              const res = await run(() => window.api.security.removeRecoveryKey(auth()), 'Recovery key removed.')
               if (res.ok) setNewKey(null)
             }}
           >
@@ -552,7 +570,7 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
             <button
               type="button"
               title="Removes the master password. It will no longer unlock the app or lift a lockout"
-              onClick={() => void run(() => window.api.security.setMaster(auth, null), 'Master password removed.')}
+              onClick={() => void run(() => window.api.security.setMaster(auth(), null), 'Master password removed.')}
             >
               Remove
             </button>
@@ -624,7 +642,7 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
             <button
               type="button"
               title="Removes the security questions so they can no longer unlock the app"
-              onClick={() => void run(() => window.api.security.setQuestions(auth, null, []), 'Security questions removed.')}
+              onClick={() => void run(() => window.api.security.setQuestions(auth(), null, []), 'Security questions removed.')}
             >
               Remove
             </button>
@@ -647,7 +665,7 @@ function ProtectionTab({ state, auth, run }: TabProps): React.JSX.Element {
       className="security-form"
       onSubmit={(e) => {
         e.preventDefault()
-        void run(() => window.api.security.setPolicy(auth, policy, confirm), 'Protection settings saved.').then(
+        void run(() => window.api.security.setPolicy(auth(), policy, confirm), 'Protection settings saved.').then(
           (r) => r.ok && setConfirm('')
         )
       }}
@@ -761,7 +779,7 @@ function EncryptionTab({ state, auth, run, setTab }: TabProps): React.JSX.Elemen
   const toggle = async (on: boolean): Promise<void> => {
     setBusy(true)
     await run(
-      () => window.api.security.setEncrypted(auth, on),
+      () => window.api.security.setEncrypted(auth(), on),
       on ? 'Encryption is on. Your app files are now encrypted.' : 'Encryption is off. Your app files are decrypted.'
     )
     setBusy(false)

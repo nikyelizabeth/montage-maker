@@ -284,7 +284,7 @@ function PrimaryUnlock({ state }: Props): React.JSX.Element {
     left !== null && left <= 2 && left < (state.policy.maxAttempts || 99)
       ? `${left} ${left === 1 ? 'try' : 'tries'} left, then ${consequence(state.policy)}.`
       : null
-  const submit = useCallback((secret: string) => window.api.security.unlock('primary', secret), [])
+  const submit = useCallback((secret: Uint8Array) => window.api.security.unlock('primary', secret), [])
   // The PIN pad / password entry is shared with the in-app locks (SecretPad.tsx); the status (PIN length, auto-unlock
   // setting) reaches it through PadSecurityContext.
   return (

@@ -9,6 +9,7 @@ import { Menu, type MenuItem } from './Menu'
 import { Badge, Button, IconButton, Toolbar } from '../ui'
 import { Icon } from './icons'
 import { SecretPad, type PadSecurity } from './SecretPad'
+import { textFromSecret } from './secretEntry'
 import { InfoTip } from './InfoTip'
 
 /** Opens Settings > Security on the Browser tab (App listens; from the Browser's own settings box). */
@@ -106,7 +107,8 @@ export function BrowserUnlock({ onUnlock }: { onUnlock: (secret: string) => Prom
       live = false
     }
   }, [])
-  const submit = useCallback((secret: string) => onUnlock(secret), [onUnlock])
+  // The Browser lock's IPC action still takes text (a deliberate text path); the pad's bytes are turned into text only here and wiped.
+  const submit = useCallback((secret: Uint8Array) => onUnlock(textFromSecret(secret)), [onUnlock])
   return (
     <div className="browser-locked" data-testid="browser-locked">
       <div className="lock-box login-card">
