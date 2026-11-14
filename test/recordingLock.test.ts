@@ -13,6 +13,7 @@ import type { AudioService } from '../src/main/audioService'
 import { RecordingStore, type Protection } from '../src/main/recordingStore'
 import { encryptedPeakStore, getContentPeaks, plainPeakStore } from '../src/main/audioPeaks'
 import { APP_DOMAIN } from '../src/main/keyring'
+import { cryptoBackend, RevokedError, type KeyHandle } from '../src/main/vault/cryptoBackend'
 import { setDataDir, setSealer } from '../src/main/platform'
 import { __resetForTests, __settled, getDataKey, initSecurity, isLocked, lock as lockSecurity, setPrimary, setEncrypted, unlock } from '../src/main/security'
 
@@ -68,16 +69,28 @@ test('writer-only lock fallback cannot pin another domain or keep its copy after
   const writer = await store.begin({ sampleRate: 48000, channels: [1], startPosition: 0 })
   try {
     available = false
+    const lease = () => (writer as unknown as { pinned: KeyHandle | null }).pinned
     writer.pinKey({ domain: APP_DOMAIN, key })
+    assert.equal(lease(), null, 'a flush key for another domain must not be pinned')
     await assert.rejects(writer.write(0, 0, new Float32Array([0.125])), /locked/)
     writer.pinKey({ domain: DOMAIN, key: Buffer.alloc(3) })
+    assert.equal(lease(), null, 'a malformed flush key must not be pinned')
     await assert.rejects(writer.write(0, 0, new Float32Array([0.125])), /locked/)
     writer.pinKey({ domain: DOMAIN, key })
-    const copy = (writer as unknown as { pinned: Buffer }).pinned
-    assert.notEqual(copy, key)
+    const handle = lease()
+    assert.ok(handle, 'the matching domain flush key is leased')
+    assert.equal(handle.domainId, DOMAIN)
+    assert.equal(cryptoBackend.isLive(handle), true)
+    // The lease must be a private copy of the key bytes, not the caller's buffer.
+    const slot = (cryptoBackend as unknown as { slots: Map<number, { key: Buffer }> }).slots.get(handle.h)
+    assert.ok(slot); const copy = slot.key
+    assert.notEqual(copy, key); assert.ok(copy.equals(key))
     await writer.write(0, 0, new Float32Array([0.125]))
     await writer.abandon()
-    assert.ok(copy.every(byte => byte === 0)); assert.ok(key.some(byte => byte !== 0))
+    assert.equal(lease(), null, 'the writer drops its lease on close')
+    assert.equal(cryptoBackend.isLive(handle), false, 'the backend released the lease')
+    assert.throws(() => cryptoBackend.sealDirect(handle, Buffer.alloc(12), Buffer.from('x')), RevokedError)
+    assert.ok(copy.every(byte => byte === 0), 'the leased key copy is wiped on release'); assert.ok(key.some(byte => byte !== 0), 'the caller key is untouched')
   } finally {
     await writer.abandon(); key.fill(0)
     const resolved = path.resolve(root)

@@ -1,4 +1,8 @@
-# CODEX-REPORT: FEATURE-convolution-reverb-user-ir
+# CODEX-REPORT: FIX-vault-lease-recordingLock-test
+
+Agent: claude-opus | Result: done | No journey affected (test only). test/recordingLock.test.ts "writer-only lock fallback..." now checks the lease through the CryptoBackend: wrong-domain and malformed flush keys are not pinned; the right one is leased as a private copy; after abandon the lease is released (isLive false, sealDirect throws RevokedError), its bytes are zeroed and the caller's key is untouched. No src change (the wipe was correct). Only other failure was polySynthNative "stale binary" (native changed by convolution reverb), fixed by npm run build:native. Full npm test twice: 4979 tests, 4972 pass, 0 fail, 7 skipped. Details: planning/reports/FIX-vault-lease-recordingLock-test.md.
+
+# (previous) CODEX-REPORT: FEATURE-convolution-reverb-user-ir
 
 Agent: claude-opus | Result: partial | Journey status: Music Studio convolution reverb can now play the user's own WAV/AIFF impulse response (mono/stereo/4-ch, ≤ 12 s; protected projects decrypt in memory); live == export (test:rt ALL PASSED, 0 diff at 64/128/512 x 0/1/3 workers); unusable files fall back to the built-in space with a message. Done: cp1 data model, cp2 main loading + refusals, cp3 protocol 28 `ir` field + native build, cp4 editor panel code + jsdom. Remaining (Ctrl K command, harness shots all themes, help, test:native, full npm test, build): planning/queue/3591a0b-FEATURE-convolution-reverb-user-ir-finish.md. Full npm test showed 2 failures outside this change (polySynthNative stale binary after incremental native build; recordingLock.test.ts "copy.every is not a function"). Commits 98292a288, 14e32b76a, + final. Details: planning/reports/FEATURE-convolution-reverb-user-ir.md.
 
