@@ -24,7 +24,7 @@ import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderOutput, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
@@ -527,7 +527,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const container = containerOf(rq.value)
     const span = renderSpan(m.section, rq.value.range)
     if (!span.ok) return { ok: false, error: span.error }
-    const tooBig = wavSizeProblem(span.value.lengthSamples, RENDER_CHANNELS, rq.value.bitDepth)
+    const out = renderOutput(rq.value, m.section.sampleRate, span.value.lengthSamples)
+    const tooBig = wavSizeProblem(out.frames, out.channels, rq.value.bitDepth)
     if (tooBig) return { ok: false, error: tooBig }
     // DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan.
     if (rq.value.stems) return startStemRender({ sender: (e as { sender: Electron.WebContents }).sender, section: m.section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container })

@@ -50,6 +50,23 @@ export interface RenderRequest {
   title?: string
   /** DAW-D17b: export stems (one file per track or group, in a folder chosen by the dialog) instead of one mix file. */
   stems?: { mode: StemMode; master?: boolean }
+  /** File sample rate in Hz; absent = the project rate. Another rate is converted after the mix, before dither (R12b). */
+  sampleRate?: ExportSampleRate
+  /** 'mono' folds the mix to one channel (channel average); absent = the render's channels (stereo). */
+  channels?: 'mono'
+}
+
+/** Sample rates a render can be written at. MP3 is limited to 48 kHz and below (the format has no higher rates). */
+export const EXPORT_SAMPLE_RATES = [44100, 48000, 88200, 96000, 176400, 192000] as const
+export type ExportSampleRate = (typeof EXPORT_SAMPLE_RATES)[number]
+export const MP3_MAX_RATE = 48000
+
+/** What the file will hold: its rate, channel count and frame count, and whether the app converts the engine's float output. */
+export function renderOutput(r: Pick<RenderRequest, 'sampleRate' | 'channels'>, projectRate: number, frames: number): { rate: number; channels: number; frames: number; convert: boolean } {
+  const rate = r.sampleRate ?? projectRate
+  const mono = r.channels === 'mono'
+  const out = rate === projectRate ? frames : Math.ceil((frames * rate) / projectRate)
+  return { rate, channels: mono ? 1 : RENDER_CHANNELS, frames: out, convert: mono || rate !== projectRate }
 }
 
 /** The container of a request (older callers never set it). */
@@ -94,7 +111,7 @@ function formatProblem(depth: unknown, dither: unknown, container: unknown, kbps
 }
 
 export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
-  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'stems'].includes(k))) return bad('bad render request')
+  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'stems', 'sampleRate', 'channels'].includes(k))) return bad('bad render request')
   const checkedRange = validateRange(v['range'])
   if (!checkedRange.ok) return checkedRange
   const range = checkedRange.value
@@ -108,7 +125,14 @@ export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
   if (title !== undefined && (typeof title !== 'string' || title.length > MAX_RENDER_TITLE || /[\u0000-\u001f\u007f]/.test(title))) return bad('bad title')
   const st = v['stems']
   if (st !== undefined && !stemsValid(st)) return bad('bad stems choice')
+  const rate = v['sampleRate']
+  if (rate !== undefined && !EXPORT_SAMPLE_RATES.includes(rate as ExportSampleRate)) return bad('unsupported sample rate')
+  if (container === 'mp3' && typeof rate === 'number' && rate > MP3_MAX_RATE) return bad('MP3 is written at 48 kHz or lower.')
+  const ch = v['channels']
+  if (ch !== undefined && ch !== 'stereo' && ch !== 'mono') return bad('unsupported channels')
   const value: RenderRequest = { range, bitDepth: depth as RenderBitDepth, dither: dither as RenderDither }
+  if (rate !== undefined) value.sampleRate = rate as ExportSampleRate
+  if (ch === 'mono') value.channels = 'mono'
   if (st !== undefined) value.stems = { mode: (st as { mode: StemMode }).mode, ...((st as { master?: boolean }).master ? { master: true } : {}) }
   if (container !== 'wav') value.container = container as RenderContainer
   if (kbps !== undefined) value.kbps = kbps as number

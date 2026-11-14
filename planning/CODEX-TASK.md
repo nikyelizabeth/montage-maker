@@ -1,39 +1,40 @@
-﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (cp2a part 2b-1: src/main/library/* uses handleFor)
-Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts); cp2a part 2a (chunked.ts encryptChunked/decryptChunked/encryptFile/reencryptFile/ChunkedWriter/EncryptedReader/decryptFile take a handle or raw key; keyFor callbacks may return a handle; interop test); cp2a part 2b-1 (all src/main/library/* keyFor sites -> handleFor; journal, copy, store, sealedOutput types take DomainKey; CryptoBackend.derive for the vector sub-key; typecheck clean; library/vectors/protect/streams tests 60/60)
-Next action: cp2a part 2b-2: remaining keyring.keyFor sites (audioPeaks.ts 2, audioIpc.ts 2, audioSources.ts 1, index.ts 1, jobs.ts 2, projects.ts 1, proxies.ts 3, protectedAudioStore.ts 1), make appKey a handle (blocker 2), then lint-ban keyFor outside keyring + JS backend. Then cp2b: vault skeleton + pipe + benchmark (native/vault/).
+﻿## STATE (updated 2026-11-14 by claude-opus)
+Last commit: (this commit) R12b-dither-src cp1
+Done: cp1 (own SRC + mono fold-down + final-stage TPDF in src/main/exportResample.ts; request sampleRate/channels; render job converts engine float; DEPENDENCIES/CODEC-LICENSING rows)
+Next action: cp2 — export rate/channels controls in RenderMixDialog + help page, then full npm test + build, report.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: ready
 Model: opus
-Id: SEC-key-vault-process-cp2
-Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
+Agents: claude-opus
+Id: R12b-dither-src
+Release: 1.6.12
 Lane: A
-Overlap-ok: yes
-Size: large
-Depends: 3600s3a, 3600s3d
-Owns: new native/vault/, src/main/vaultClient.ts, keyring.ts, chunked.ts, kdf.ts, tests, docs
-Must-not-touch: MMENC2 format, wrap formats, stable data
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
-Gate: NEW PROCESS KIND. First step is a written senior-engineer review of the design; manager approves before code (CURRENT-RULES platform gates).
+Size: medium
+Depends: DAW-GAP-MT1-meter-engine
+Owns: native/audio-service/**/src*, native/audio-service/**/dither*, src/main/**/export* (SR/bit-depth path), test/**/dither*, test/**/src*, docs/CODEC-LICENSING.md (rows only), docs/DEPENDENCIES.md (rows only), planning/reports/R12b-dither-src.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; GPL SRC libraries; changing export defaults without owner
+Patent: none known
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; deterministic fixture vectors
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
-Goal: `mm-vault.exe`, minimal process (no plugins/FFmpeg/web/UI) holding DEKs and doing MMENC2/AES-GCM/KDF; JS holds opaque handles.
+# Goal
+Licence-clean deterministic sample-rate conversion + final-stage dither; export SR/bit-depth/mono-stereo controls.
 
-Checkpoints
-1. Written design review (senior-engineer, sonnet) recorded in planning/reports. Done when: verdict and blockers listed.
-2. Skeleton: authenticated named pipe (user SID DACL, client check), handle API, throughput benchmark vs JS (budget: not slower than 300 MB/s chunk open).
-3. Move unwrap/wrap/KDF and chunk open/seal behind it with the existing tests green; fallback never silently weakens.
-4. Process DACL (no VM_READ/WRITE/DUP_HANDLE for ordinary callers); documented residual risk.
-
-
-## Runner 2026-11-14T05:24:12: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+## Checkpoints
+1. Choose/implement SRC+dither with DEPENDENCIES row. Done when licence ok and offline fixtures match tolerances.
+2. Export controls + help. Done when WAV bit-depth/SR matrix tests PASS.
 
 
-
-## Runner 2026-11-14T05:35:02: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-
-## Manager 2026-11-14 05:55
-Not waiting: cp2a part 1 landed (CryptoBackend + handleFor, test/cryptoBackend.test.ts). Continue cp2a: migrate the 45 keyFor call sites module by module, app key as handle, lint-ban keyFor; then cp2b vault skeleton. Report Result: partial (not waiting) while work remains. Model: opus.
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.
