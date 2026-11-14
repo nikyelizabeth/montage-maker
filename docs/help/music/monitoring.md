@@ -22,7 +22,9 @@ AFL and PFL only change what the speakers play. Headphone cue mixes, the mix its
 
 ## Solo safe on returns
 
-**Returns** (aux strips) stay **solo safe** by default: when you solo a track that sends into a return, the return keeps playing so you still hear the effect. Soloing the return itself never mutes that return. On a return strip, **Ctrl+click** (or Cmd+click) the **S** button to turn solo safe off or on. With solo safe off, the return follows ordinary solo and mutes when another strip is soloed. The setting is saved with the project and is one Undo step.
+**Returns** (aux strips) stay **solo safe** by default: when you solo a track that sends into a return, the return keeps playing so you still hear the effect. Soloing the return itself never mutes that return. A return whose solo safe is on shows a small green dot and outline on its **S** button; with solo safe off the button looks like any other strip's. To change it, open the strip's **⋯** menu and choose **Solo safe**, or **Ctrl+click** (Cmd+click) the **S** button. With solo safe off, the return follows ordinary solo and mutes when another strip is soloed. The setting is saved with the project and is one Undo step.
+
+![Return 1 has solo safe on (green dot and outline on S); Return 2 has it off](images/solo-safe.png)
 
 ## Feedback guard
 

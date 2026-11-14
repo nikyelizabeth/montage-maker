@@ -12,7 +12,7 @@ The window opens in **Normal** (pick *Audio only*, *Stems* or *Mix*, then Where,
 4. Under **Sample rate**, keep the project rate (for example "48 kHz (project)") or pick 44.1, 48, 88.2, 96, 176.4 or 192 kHz. Under **Channels**, choose *Stereo* or *Mono (left and right averaged)*. See [Sample rate, mono and dither](#sample-rate-mono-and-dither).
 5. Choose the whole arrangement or a valid loop. For the whole arrangement, choose the tail after the last clip.
 6. An optional title tag is written to the file; no project name, date or software string is added. Optional TPDF dither applies to 16-bit output.
-7. Press **Choose file and render…** (or **Choose folder and render…** for stems). Follow progress/results in Jobs; closing the dialog does not cancel an already running job.
+7. Press **Choose file and render…** (or **Choose folder and render…** for stems). Progress and **Cancel** are in the Music Studio [Activity](activity-centre.md) strip (same jobs as the Jobs workspace); closing the dialog does not cancel an already running job.
 8. Verify the output and keep your saved editable project as well as the mix.
 
 ## Sample rate, mono and dither

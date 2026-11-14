@@ -60,7 +60,7 @@ export function DerivedAudioActions({ clipIds, onError }: { clipIds: string[]; o
           {WHAT[op].label}
         </Button>
       ))}
-      {busy && <span role="status" className="muted small">Making audio… (Jobs shows progress and Cancel)</span>}
+      {busy && <span role="status" className="muted small">Making audio… (Activity shows progress and Cancel)</span>}
     </div>
   )
 }

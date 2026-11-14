@@ -8,6 +8,7 @@ import { addMemoryLocationCommand, filterLocations, nextMemoryName, type Locatio
 import { musicCommand } from '../../store/musicEdits'
 import { locateMusic, musicPlayhead } from '../../store/musicTransport'
 import { Button, Dialog, ListRow, SegmentedControl, TextField } from '../../ui'
+import './memoryLocations.css'
 
 export function MemoryLocationsPanel({ section, onClose }: { section: MusicSection; onClose: () => void }): React.JSX.Element {
   const [filter, setFilter] = useState<LocationFilter>('all')

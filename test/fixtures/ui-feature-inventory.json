@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 281,
+    "commands": 285,
     "menuEntries": 190,
     "withShortcut": 99,
     "localShortcuts": 93,
-    "commandSearchOnly": 93,
+    "commandSearchOnly": 97,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -4457,6 +4457,183 @@
           "kind": "panel",
           "where": "Mixer track strip insert chips, send bars and ⋯ › Sends",
           "label": "Effects on <track>",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.masteringPanel",
+      "label": "Mastering panel",
+      "shortLabel": "Mastering",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MasteringPanel.focus",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools › Mastering",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Mastering"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools › Mastering",
+          "label": "Mastering",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.editMasterEffects",
+      "label": "Effects on Master…",
+      "shortLabel": "Master FX",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MasteringPanel.openStripSlots(@master)",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools › Mastering",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Effects on Master…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools › Mastering",
+          "label": "Effects on Master…",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.masteringReferenceAB",
+      "label": "Mastering: Mix / Reference",
+      "shortLabel": "Mix/Ref",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MasteringPanel.toggleListenSide",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools › Mastering › Reference A/B",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Mix / Reference"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools › Mastering › Reference A/B",
+          "label": "Mix / Reference",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.masteringLoudnessMatch",
+      "label": "Mastering: match loudness",
+      "shortLabel": "Match LUFS",
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MasteringPanel.toggleMatchLoudness",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools › Mastering › Reference A/B",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Match loudness"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools › Mastering › Reference A/B",
+          "label": "Match loudness",
           "via": "direct"
         }
       ],

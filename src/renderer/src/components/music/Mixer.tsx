@@ -3,6 +3,7 @@ import type { MusicSection } from '../../../../shared/music/model'
 import type { MusicInsert } from '../../../../shared/audioInserts'
 import { INSTRUMENT_HOST_TRACK_TYPES, MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { Button, Select } from '../../ui'
+import './mixer.css'
 import { DetailsMenu } from '../../ui/DetailsMenu'
 import { TrackPresetDialog } from './TrackPresetDialog'
 import { InfoTip } from '../InfoTip'
@@ -25,6 +26,7 @@ import { RecordInputs } from './RecordInputs'
 import { MidiLearnDialog } from './MidiLearnDialog'
 import { TunerPanel } from './TunerPanel'
 import { MonitorPanel } from './MonitorPanel'
+import { MasteringPanel } from './MasteringPanel'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -404,6 +406,11 @@ function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixT
         </details>
       )}
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
+      {track.type === 'aux' ? (
+        <Button className="mx-pin" selected={track.soloSafe !== false} data-testid="mixer-solo-safe" aria-label={`Solo safe for ${track.name}`} title="Solo safe: this return stays audible when other strips are soloed (same as Ctrl+click on S)" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, soloSafe: track.soloSafe === false }))}>
+          {track.soloSafe !== false ? 'Solo safe ✓' : 'Solo safe'}
+        </Button>
+      ) : null}
       <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
       <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
       {track.type === 'folder' ? null : (
@@ -896,10 +903,11 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       })()}
       {!isViewWindow() && (
         <details className="mixer-tools" data-testid="mixer-tools">
-          <summary className="mixer-tools-sum">Tools: recorder, monitoring, metronome, tuner, memory</summary>
+          <summary className="mixer-tools-sum">Tools: recorder, monitoring, mastering, metronome, tuner, memory</summary>
           <div className="mixer-tools-body">
             <RecordInputs />
             <MonitorPanel />
+            <MasteringPanel section={section} />
             <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
             <Button data-testid="mixer-memory-locations" title="Add, rename and recall memory locations and markers" onClick={() => setMemoryOpen(true)}>Memory locations…</Button>
             <MetronomePanel />

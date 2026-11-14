@@ -729,6 +729,34 @@
       "Edit > Mixer"
     ]
   },
+  "music.masteringPanel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.editMasterEffects": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.masteringReferenceAB": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.masteringLoudnessMatch": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.fxOpenEditor": {
     "shortcut": null,
     "also": [],
