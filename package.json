@@ -158,6 +158,10 @@
           "to": "audio-service/mm-plugin-host.exe"
         },
         {
+          "from": "native/vault/build/Release/mm-vault.exe",
+          "to": "vault/mm-vault.exe"
+        },
+        {
           "from": "vendor/ffmpeg",
           "to": "ffmpeg",
           "filter": [

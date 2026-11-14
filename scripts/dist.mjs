@@ -70,6 +70,15 @@ try {
 if (!existsSync('native/audio-service/build/Release/mm-audio-service.exe')) {
   console.warn('WARNING: mm-audio-service.exe is missing; this package will NOT contain the audio service (music features unavailable).')
 }
+// Key vault process (resources/vault/mm-vault.exe). Ships dark: the app only starts it when MM_KEY_VAULT=1.
+try {
+  run('node scripts/build-vault.mjs')
+} catch {
+  console.warn('WARNING: mm-vault build failed; packaging without it (the key vault stays unavailable; JS crypto is used).')
+}
+if (!existsSync('native/vault/build/Release/mm-vault.exe')) {
+  console.warn('WARNING: mm-vault.exe is missing; this package will NOT contain the key vault.')
+}
 run('npx electron-vite build')
 
 // Embed build info for About (private-dev); milestone builds may omit sha.
