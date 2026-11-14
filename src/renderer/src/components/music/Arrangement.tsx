@@ -191,6 +191,70 @@ function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boole
   )
 }
 
+const clipsWord = (n: number): string => (n === 1 ? 'clip' : 'clips')
+
+/** Samples in one beat at the first tempo of the section (120 BPM when it has none). */
+const firstTempoSamplesPerBeat = (section: MusicSection, sr: number): number => Math.round((60 / (section.tempoMap?.[0]?.bpm ?? 120)) * sr)
+
+/** The "Music" section header row; collapsed, it shows every clip of the section as a small summary block and accepts drops (which expand it). */
+function MusicSectionRow({ musicSectionOpen, tracks, headerW, width, sr, pps, onContextMenu, onDragOverClosed, onToggle, onAltToggleGroups }: {
+  musicSectionOpen: boolean; tracks: MusicSection['tracks']; headerW: number; width: number; sr: number; pps: number
+  onContextMenu: (e: ReactMouseEvent) => void; onDragOverClosed: (e: Parameters<typeof arrangementDragOver>[0]) => void; onToggle: () => void; onAltToggleGroups: () => void
+}): React.JSX.Element {
+  return (
+    <div
+      className={`arr-row track-group-row${musicSectionOpen ? '' : ' is-collapsed'}`}
+      data-testid="music-section-row"
+      data-collapsed={musicSectionOpen ? 'false' : 'true'}
+      style={{ height: 'auto' }}
+      onContextMenu={onContextMenu}
+      onDragOver={musicSectionOpen ? undefined : onDragOverClosed}
+    >
+      <div className="arr-head track-group-sticky" style={{ width: headerW }}>
+        <TrackGroupHeader level="section" title="Music" count={tracks.length} expanded={musicSectionOpen} onToggle={onToggle} onAltToggleGroups={onAltToggleGroups} />
+      </div>
+      <div className="arr-lane track-group-lane-pad" style={{ width }} data-testid={musicSectionOpen ? undefined : 'music-section-summary'}>
+        {!musicSectionOpen
+          ? tracks.flatMap((t, ti) =>
+              (t.clips ?? []).map((c) => (
+                <div
+                  key={c.id}
+                  className="arr-clip track-group-summary-clip"
+                  style={{ left: sampleToPx(c.start, sr, pps), width: Math.max(2, sampleToPx(c.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
+                  title={t.name}
+                />
+              ))
+            )
+          : null}
+      </div>
+    </div>
+  )
+}
+
+/** The loop range and the punch range on the ruler, each with its in / out flags (only a valid range is drawn). */
+function RulerRangeOverlays({ loop, punch, m, sr, pps }: { loop: ReturnType<typeof useMusicLoop>; punch: MusicSection['punch']; m: Parameters<typeof barBeatLabel>[1] | null; sr: number; pps: number }): React.JSX.Element {
+  const showLoop = loop.start !== null && loop.end !== null && loop.end > loop.start
+  const showPunch = !!punch && punch.end > punch.start
+  return (
+    <>
+      {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} label={m ? `Loop ${barBeatLabel(loop.start!, m)}–${barBeatLabel(loop.end!, m)}` : 'Loop'} />}
+      {showLoop && <InOutFlag kind="in" testId="arr-flag-in" left={sampleToPx(loop.start!, sr, pps)} />}
+      {showLoop && <InOutFlag kind="out" testId="arr-flag-out" left={sampleToPx(loop.end!, sr, pps)} />}
+      {showPunch && punch && (
+        <LoopRange
+          testId="arr-punch"
+          enabled={punch.enabled}
+          left={sampleToPx(punch.start, sr, pps)}
+          width={sampleToPx(punch.end - punch.start, sr, pps)}
+          label={m ? `Punch ${barBeatLabel(punch.start, m)}–${barBeatLabel(punch.end, m)}` : 'Punch'}
+        />
+      )}
+      {showPunch && punch && <InOutFlag kind="in" testId="arr-punch-flag-in" left={sampleToPx(punch.start, sr, pps)} />}
+      {showPunch && punch && <InOutFlag kind="out" testId="arr-punch-flag-out" left={sampleToPx(punch.end, sr, pps)} />}
+    </>
+  )
+}
+
 export function Arrangement({ section }: { section: MusicSection }): React.JSX.Element {
   const rec = useRecStrips()
   const installedPlugins = useInstalledPlugins()
@@ -914,20 +978,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       {(section.markers ?? []).map((mk, i) => (
         <MarkerPin key={mk.id} testId="arr-marker-pin" left={sampleToPx(mk.sample, sr, pps)} color={`var(${trackSlotVar(i)})`} />
       ))}
-      {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} label={m ? `Loop ${barBeatLabel(loop.start!, m)}–${barBeatLabel(loop.end!, m)}` : 'Loop'} />}
-      {showLoop && <InOutFlag kind="in" testId="arr-flag-in" left={sampleToPx(loop.start!, sr, pps)} />}
-      {showLoop && <InOutFlag kind="out" testId="arr-flag-out" left={sampleToPx(loop.end!, sr, pps)} />}
-      {showPunch && punch && (
-        <LoopRange
-          testId="arr-punch"
-          enabled={punch.enabled}
-          left={sampleToPx(punch.start, sr, pps)}
-          width={sampleToPx(punch.end - punch.start, sr, pps)}
-          label={m ? `Punch ${barBeatLabel(punch.start, m)}–${barBeatLabel(punch.end, m)}` : 'Punch'}
-        />
-      )}
-      {showPunch && punch && <InOutFlag kind="in" testId="arr-punch-flag-in" left={sampleToPx(punch.start, sr, pps)} />}
-      {showPunch && punch && <InOutFlag kind="out" testId="arr-punch-flag-out" left={sampleToPx(punch.end, sr, pps)} />}
+      <RulerRangeOverlays loop={loop} punch={punch} m={m} sr={sr} pps={pps} />
       {inSlot && hoverPx !== null && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}
     </div>
   )
@@ -972,48 +1023,21 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
               openAddTrackContext(e, null)
             }}
           >
-            <div
-              className={`arr-row track-group-row${musicSectionOpen ? '' : ' is-collapsed'}`}
-              data-testid="music-section-row"
-              data-collapsed={musicSectionOpen ? 'false' : 'true'}
-              style={{ height: 'auto' }}
+            <MusicSectionRow
+              musicSectionOpen={musicSectionOpen}
+              tracks={section.tracks}
+              headerW={HEADER_W}
+              width={width}
+              sr={sr}
+              pps={pps}
               onContextMenu={(e) => openAddTrackContext(e, null)}
-              onDragOver={
-                musicSectionOpen
-                  ? undefined
-                  : (e) => {
-                      arrangementDragOver(e, inView, setOver)
-                      editGroups({ collapsed: groupsView.collapsed.filter((k) => k !== sectionKey('music')) })
-                    }
-              }
-            >
-              <div className="arr-head track-group-sticky" style={{ width: HEADER_W }}>
-                <TrackGroupHeader
-                  level="section"
-                  title="Music"
-                  count={section.tracks.length}
-                  expanded={musicSectionOpen}
-                  onToggle={() => editGroups(toggleCollapsed(groupsView, sectionKey('music')))}
-                  onAltToggleGroups={() =>
-                    editGroups(toggleSectionGroups(groupsView, 'music', trackGroups.map((g) => g.id)))
-                  }
-                />
-              </div>
-              <div className="arr-lane track-group-lane-pad" style={{ width }} data-testid={musicSectionOpen ? undefined : 'music-section-summary'}>
-                {!musicSectionOpen
-                  ? section.tracks.flatMap((t, ti) =>
-                      (t.clips ?? []).map((c) => (
-                        <div
-                          key={c.id}
-                          className="arr-clip track-group-summary-clip"
-                          style={{ left: sampleToPx(c.start, sr, pps), width: Math.max(2, sampleToPx(c.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
-                          title={t.name}
-                        />
-                      ))
-                    )
-                  : null}
-              </div>
-            </div>
+              onDragOverClosed={(e) => {
+                arrangementDragOver(e, inView, setOver)
+                editGroups({ collapsed: groupsView.collapsed.filter((k) => k !== sectionKey('music')) })
+              }}
+              onToggle={() => editGroups(toggleCollapsed(groupsView, sectionKey('music')))}
+              onAltToggleGroups={() => editGroups(toggleSectionGroups(groupsView, 'music', trackGroups.map((g) => g.id)))}
+            />
             {!musicSectionOpen ? null : section.tracks.length === 0 ? (
               <div
                 className="arr-add-track-hint"
@@ -1310,7 +1334,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         <ArrangementSpotDialog
           clipId={spotClipId}
           sampleRate={sr}
-          samplesPerBeat={map ? Math.round((60 / (section.tempoMap?.[0]?.bpm ?? 120)) * sr) : undefined}
+          samplesPerBeat={map ? firstTempoSamplesPerBeat(section, sr) : undefined}
           initialSample={musicPlayhead()}
           onClose={() => setSpotClipId(null)}
         />
@@ -1388,7 +1412,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           }
         >
           <p data-testid="arr-delete-track-msg">
-            This track has {pendingRemove.clips} clip{pendingRemove.clips === 1 ? '' : 's'}. Delete removes the track and its clips from the arrangement (the audio files stay). Undo brings the track back.
+            This track has {pendingRemove.clips} {clipsWord(pendingRemove.clips)}. Delete removes the track and its clips from the arrangement (the audio files stay). Undo brings the track back.
           </p>
         </Dialog>
       )}
