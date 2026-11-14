@@ -1,3 +1,4 @@
+// check: oneoff owner=u4b-feed retire-after=never
 // Static update feed for the installed-update test:  node planning/app/checks/u4b-feed.mjs [port]
 // Serves %TEMP%\mm-u4b\dist-<X>\ on 127.0.0.1 only, where X is the first letter in %TEMP%\mm-u4b\feed-mode.txt
 // (B = the 1.5.99-preview.1 build, C = the 1.5.99-beta.1 build, anything else / missing = nothing published, 404).

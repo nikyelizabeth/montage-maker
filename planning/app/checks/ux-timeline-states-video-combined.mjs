@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-timeline-states-video-combined retire-after=never
 // UX-timeline-states-video-combined: shared timeline elements (marker pins, trim grips, music loop band + In/Out flags) on the Video and Combined timelines, REAL mouse input (CDP).
 // PNG: planning/app/shots/ux-tl-vc-<state>.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-timeline-states-video-combined.mjs

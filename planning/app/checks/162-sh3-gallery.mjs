@@ -1,3 +1,4 @@
+// check: oneoff owner=162-sh3-gallery retire-after=1.6.2
 // SH3 gallery screenshots + keyboard check. Run after `npm run build`: node planning/app/checks/162-sh3-gallery.mjs
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'

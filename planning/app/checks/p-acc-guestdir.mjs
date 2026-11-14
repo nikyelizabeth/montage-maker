@@ -1,3 +1,4 @@
+// check: oneoff owner=p-acc-guestdir retire-after=never
 // Usage: node planning/app/checks/p-acc-guestdir.mjs <folder>  — does the folder exist, and how many files does it hold?
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'

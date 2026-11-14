@@ -1,3 +1,4 @@
+// check: oneoff owner=u4b-run retire-after=never
 // Installed-build update test (U4b):  node planning/app/checks/u4b-run.mjs
 // Needs the builds from u4b-build.mjs. Everything lives under %TEMP%\mm-u4b\ : the silent install (inst\), the data
 // folder (data\), the project copy (proj\), the feed mode file. The product is "Montage Maker U4b" with its own app id, so

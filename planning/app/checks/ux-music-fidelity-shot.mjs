@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-fidelity-shot retire-after=never
 // UX-fidelity-music-c cp0: Music Studio at 1440x900 (mixer open, a track selected) + side-by-side with Main.png.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-fidelity-shot.mjs
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs'

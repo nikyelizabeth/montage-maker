@@ -1,3 +1,4 @@
+// check: smoke owner=test-window-desktop retire-after=never
 // TEST-windows-background-and-desktop2: the default test window mode (desktop) moves the editor to another virtual desktop
 // without activating it, and CDP screenshots of the cloaked window are not blank.
 // Run: node planning/app/checks/test-window-desktop.mjs   (MM_TEST_WINDOW_MODE unset = desktop; MM_TEST_DESKTOP=<n> optional)

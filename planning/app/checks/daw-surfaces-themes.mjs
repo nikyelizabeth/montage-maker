@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-surfaces-themes retire-after=never
 // DAW-UI-polish cp3 in-app check: music surfaces in dark and light themes, section headers present, surface colours differ.
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/daw-surfaces-themes.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

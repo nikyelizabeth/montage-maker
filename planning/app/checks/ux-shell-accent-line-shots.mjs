@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-shell-accent-line-shots retire-after=never
 // UX-shell-accent-line CP2: studio accent line + wash on Home, Video, Music and Combined at 1280x800 (V4 boards).
 // Run: node planning/app/checks/ux-shell-accent-line-shots.mjs   (after npm run build)
 import path from 'node:path'

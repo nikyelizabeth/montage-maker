@@ -1,3 +1,4 @@
+// check: oneoff owner=ui13-run retire-after=never
 // UI-13 (1.6.2): docked vs detached Properties / Timeline / Library. Run after npm run build:
 //   node planning/app/checks/ui13-run.mjs [1280|1920]
 import { writeFileSync } from 'node:fs'

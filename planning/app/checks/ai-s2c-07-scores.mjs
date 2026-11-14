@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-s2c-07-scores retire-after=never
 // S2c: print the dumped mean-centred cosine scores (unfiled item vs each folder centroid), sorted by best score, with the margin.
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

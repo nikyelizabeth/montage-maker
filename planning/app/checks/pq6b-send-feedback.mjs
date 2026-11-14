@@ -1,3 +1,4 @@
+// check: oneoff owner=pq6b-send-feedback retire-after=never
 // PQ-6b: in-app evidence for "Send feedback". Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/pq6b-send-feedback.mjs
 // Isolated data under %TEMP%; the zip is saved through the MM_TEST_BUNDLE_PATH hook (src/shared/testHooks.ts). Nothing leaves the machine.
 import fs from 'node:fs'

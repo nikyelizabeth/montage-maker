@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-carry-2b-routing-ui retire-after=never
 // DAW-CARRY-2b cp4 in-app check: mixer routing UI (group, return, output, send, polarity), then play with the routed graph.
 // Run via planning/hw.ps1 check planning/app/checks/daw-carry-2b-routing-ui.mjs after `npm run build`.
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

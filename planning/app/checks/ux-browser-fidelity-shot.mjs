@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-browser-fidelity-shot retire-after=never
 // UX-browser-fidelity: Browser page at 1440x900 for the BrowserV3 side-by-side.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-browser-fidelity-shot.mjs
 import fs from 'node:fs'

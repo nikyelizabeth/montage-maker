@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa2-run retire-after=1.6.2
 // QA2-inapp-matrix: DPI 100/150/200 sweep, export identity on an old fixture, workspace switch during export.
 // Run (after npm run build): node planning/app/checks/162-qa2-run.mjs
 import { writeFileSync } from 'node:fs'

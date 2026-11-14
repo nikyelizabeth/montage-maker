@@ -1,3 +1,4 @@
+// check: oneoff owner=wx2-run retire-after=never
 // WX2: lossy / lossless / alpha / animated WebP in Preview vs export, CPU x264 and auto (GPU if present).
 // Run: node planning/app/checks/wx2-run.mjs   (after npm run build)
 import { mkdirSync, writeFileSync } from 'node:fs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ui6b-library retire-after=never
 // UI-6b in-app checks: folder tree fold/keys, toolbar rows, selection action bar, details, empty states.
 //   node planning/app/checks/ui6b-library.mjs   (after npm run build)
 import path from 'node:path'

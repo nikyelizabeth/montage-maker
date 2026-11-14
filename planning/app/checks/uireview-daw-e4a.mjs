@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e4a retire-after=never
 // UIREVIEW-DAW-E4a (review tooling only, no product code): shots of every plugin slot settings state added by DAW-E4a/E4a2,
 // in all 7 themes at 1366x768 and 1920x1080. Isolated test instance (startFresh = temp MM_DATA), project only in the run's
 // temp work folder, test-only Mirage Stub Gain VST3 copied to a test folder. One audio track gets a chain of five slots

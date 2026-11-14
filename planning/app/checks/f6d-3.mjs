@@ -1,3 +1,4 @@
+// check: oneoff owner=f6d-3 retire-after=never
 // F6d check 3 (workspace preset save/restore) and timeline zoom/scroll across undock. node planning/app/checks/f6d-3.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

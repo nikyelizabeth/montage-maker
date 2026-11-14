@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-sampler-render retire-after=never
 // DAW-D10 cp6. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/claude-sampler-render.mjs
 // Real app, Music Studio on: an instrument track whose stored `instrument.sampler` points at a generated sine WAV (project media id -> absolute path ref).
 // The project is saved, reopened, rendered with Mix as WAV through the real native service (sampler path), then rendered again without the sampler key;

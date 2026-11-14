@@ -1,3 +1,4 @@
+// check: oneoff owner=t34-11-picker retire-after=never
 // T34-11 in-app check: the real picker process with a hidden profile, an unlisted profile and a listed one.
 // Run: node planning/app/checks/t34-11-picker.mjs   (after npm run build). Isolated folders under %TEMP%\mm-p11 only.
 import '../../../test/ts-hooks.mjs'

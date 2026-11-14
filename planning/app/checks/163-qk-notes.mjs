@@ -1,3 +1,4 @@
+// check: oneoff owner=163-qk-notes retire-after=1.6.3
 // QK part 1: Project Notes (write, save, reopen) and a protected project with notes + markers + keyframes.
 // Run (after npm run build): node planning/app/checks/163-qk-notes.mjs
 import { readFileSync, writeFileSync } from 'node:fs'

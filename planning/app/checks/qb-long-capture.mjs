@@ -1,3 +1,4 @@
+// check: regression owner=qb-long-capture retire-after=never
 // QB-music-pro-readiness-1 cp1: long two-input capture through the SHIPPED disk writer (recPull -> main process -> encrypted/plain
 // take files), not the 64 MiB test sink. The service is started with --stream-test-recording (MM_TEST_STREAM_RECORDING=1, test hooks
 // only) so pulled frames leave the service queue as in production. Real-time null clock, 48 kHz, 2 armed inputs, light UI poll.

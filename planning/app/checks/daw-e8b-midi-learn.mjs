@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e8b-midi-learn retire-after=never
 // DAW-E8b in-app check: Mixer > Controller mapping... opens the learn dialog (no MIDI hardware: empty/no-input state).
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-e8b-midi-learn.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

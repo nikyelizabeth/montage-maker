@@ -1,3 +1,4 @@
+// check: oneoff owner=ui0-inventory retire-after=never
 // UI-0: static inventory of every Properties/Inspector control (source scan) -> docs/spec/2026-11-04-ui-inventory.json
 // Run: node planning/app/checks/ui0-inventory.mjs   (merges the DOM harvest planning/app/shots/162-ui0-1920-props-harvest.json as "domSeen")
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'

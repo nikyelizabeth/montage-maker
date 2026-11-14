@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-music-visibility retire-after=never
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e4a2-plugin-state retire-after=never
 // DAW-E4a2 cp3 in-app check (isolated test instance, startFresh = temp MM_DATA; project files only in the run's temp work folder).
 // The test-only Mirage Stub Gain VST3 (state "MMGAIN=x.xxxx", default 0.5) is scanned from a user folder and inserted on an
 // audio track. 1) Save: the save refresh writes the running plugin's state into the slot (MMGAIN=0.5000). 2) The saved blob is

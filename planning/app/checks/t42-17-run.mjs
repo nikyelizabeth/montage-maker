@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-17-run retire-after=never
 // UI plan task 17 (H10, stage end): header widths, every menu, Alt access, Command Search, Quick/Advanced, zoom 150%.
 // Run: node planning/app/checks/t42-17-run.mjs  (after npm run build)
 import path from 'node:path'

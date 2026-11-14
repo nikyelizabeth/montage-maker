@@ -1,3 +1,4 @@
+// check: oneoff owner=f7-04-frames retire-after=never
 // F7: one frame from the still GIF's part (1.5 s) and one from the animated GIF's part (4 s) of the export.
 import { spawnSync } from 'node:child_process'
 import os from 'node:os'

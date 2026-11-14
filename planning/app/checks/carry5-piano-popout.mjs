@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5-piano-popout retire-after=never
 // DAW-CARRY-5: the Piano roll in its own window. Opens it from the Window menu, adds a note there (one intent, one music step),
 // checks main/editor refuse a non-music intent from that window but accept a music one, undoes from the editor, docks back.
 // Isolated data (startFresh).

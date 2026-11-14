@@ -1,3 +1,4 @@
+// check: oneoff owner=codec-interop-alpha retire-after=never
 // Alpha-proxy colour matrix check (RESEARCH-codec-sources-noprop-dll-headroom, 3514ec2 CP4).
 // Question: Chromium draws the app's VP9 yuva420p alpha proxy with BT.601 while opaque HD files are drawn as BT.709.
 // Does the preview of an alpha clip over a background differ from the exported frame of the same composite?

@@ -1,3 +1,4 @@
+// check: oneoff owner=ui4-toolbar retire-after=never
 // UI-4 in-app checks: Media toolbar groups and empty state.
 //   node planning/app/checks/ui4-toolbar.mjs   (after npm run build)
 import path from 'node:path'

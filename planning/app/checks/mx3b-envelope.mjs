@@ -1,3 +1,4 @@
+// check: oneoff owner=mx3b-envelope retire-after=never
 // MX-3b in-app check: Alt+click on an audio clip creates a gain envelope (line + 2 points), the Inspector shows
 // "Gain envelope" with Remove, Remove clears it, Undo (Ctrl+Z) brings it back. Screenshot: planning/app/shots/mx3b-envelope.png.
 // Run via planning/hw.ps1 check planning/app/checks/mx3b-envelope.mjs after `npm run build`.

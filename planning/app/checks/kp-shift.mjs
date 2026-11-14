@@ -1,3 +1,4 @@
+// check: oneoff owner=kp-shift retire-after=never
 // KP: which export frame matches the Preview frame for a Ken Burns photo? Run: node planning/app/checks/kp-shift.mjs
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

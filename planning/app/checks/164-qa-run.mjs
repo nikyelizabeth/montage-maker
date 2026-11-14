@@ -1,3 +1,4 @@
+// check: oneoff owner=164-qa-run retire-after=1.6.4
 // QA-1.6.4: player does not change playhead / Preview / export. Run: node planning/app/checks/164-qa-run.mjs (after npm run build)
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

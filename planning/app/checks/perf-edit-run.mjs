@@ -1,3 +1,4 @@
+// check: oneoff owner=perf-edit-run retire-after=never
 // PERF-editing-performance: editing latency on a heavy project (100 scenes x 12 panels, 8 keyframed clips, 3 texts).
 // Run: node planning/app/checks/perf-edit-run.mjs [label]   (after npm run build). Targets are soft warnings only.
 // Writes planning/app/shots/perf-<label>.json and prints the numbers.

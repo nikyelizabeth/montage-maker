@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-speed-budgets retire-after=never
 // Owns hardware lock through planning/hw.ps1; implementation belongs to perf tools.
 import { measureUx } from '../../../scripts/perf/ux-startup.mjs'
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'

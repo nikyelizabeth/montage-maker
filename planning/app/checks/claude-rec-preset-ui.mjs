@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-rec-preset-ui retire-after=never
 // AUDIO-recording-preset-wiring cp2: the "Use low-latency buffer while recording" setting in Audio Device Setup (null audio engine).
 import path from 'node:path'
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'

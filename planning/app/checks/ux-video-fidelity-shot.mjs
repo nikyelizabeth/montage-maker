@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-video-fidelity-shot retire-after=never
 // UX-fidelity-video-evidence: Video Studio Advanced shots (Mirage 1440x900, Light, High contrast, 1366x768, 150%) from the demo fixture.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-video-fidelity-shot.mjs   (after npm run build)
 import { spawnSync } from 'node:child_process'

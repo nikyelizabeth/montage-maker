@@ -1,3 +1,4 @@
+// check: oneoff owner=ui7d-discover retire-after=never
 // UI-7d discovery: which elements can be driven to select a clip / panel / scene.
 import { startFresh, wait } from './lib/fresh.mjs'
 let app

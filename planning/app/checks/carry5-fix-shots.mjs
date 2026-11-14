@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5-fix-shots retire-after=never
 // FIX-UX-DAW-CARRY-5-review CP7: evidence shots of the Music mixer and Piano roll pop-outs and their docked placeholders in
 // Mirage (dark), Light and High contrast, at 125 % and 150 % UI scale (the app's own uiScale = root zoom) and at a larger
 // window size. Real windows are resized with window.resizeTo (no viewport emulation, so the caption-button inset stays true).

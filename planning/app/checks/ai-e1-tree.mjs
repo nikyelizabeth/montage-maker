@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-e1-tree retire-after=never
 // AI-E1: list the files of the CLIP repo at the pinned commit with their LFS flag / sha, to see what can be pinned.
 const repo = 'Xenova/clip-vit-base-patch32'
 const commit = '6b7c523703ae26e39be4b03774966f8571c7f523'

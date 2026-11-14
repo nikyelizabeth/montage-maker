@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-instrument-protected-reopen retire-after=never
 // DAW-D8c 7c harness part. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-instrument-protected-reopen.mjs
 // (or: node --import ./test/ts-hooks.mjs planning/app/checks/codex-instrument-protected-reopen.mjs)
 // A real app + real protected project holding an instrument track and a MIDI clip: unlock, reopen, identical score, no plaintext on disk.

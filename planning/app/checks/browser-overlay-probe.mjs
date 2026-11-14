@@ -1,3 +1,4 @@
+// check: oneoff owner=browser-overlay-probe retire-after=never
 import fs from 'node:fs'
 import http from 'node:http'
 import { startFresh, wait } from './lib/fresh.mjs'

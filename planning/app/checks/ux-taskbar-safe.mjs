@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-taskbar-safe retire-after=never
 // UX-taskbar-safe-b cp1: with a simulated bottom taskbar and a left taskbar (viewport shrunk the way a smaller workArea would),
 // toasts, a context menu opened at the bottom-right and the bottom-docked area stay fully visible.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-taskbar-safe.mjs

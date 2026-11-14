@@ -1,3 +1,4 @@
+// check: oneoff owner=perf-prof retire-after=never
 // CPU profile of (a) the nudge edit on all clips and (b) scrubbing, on the heavy project. Run: node planning/app/checks/perf-prof.mjs
 import { startFresh } from './lib/fresh.mjs'
 import { buildHeavy } from './lib/heavy.mjs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=bx-20-popout retire-after=never
 // BX: the same dialog in the pop-out Browser window: pop out, open Extract & Convert, check it is in front/focused, Esc, then run one conversion.
 // Run: node planning/app/checks/bx-20-popout.mjs   (test instance with -Hooks, test server on 9355, Library created)
 import { mkdirSync, writeFileSync } from 'node:fs'

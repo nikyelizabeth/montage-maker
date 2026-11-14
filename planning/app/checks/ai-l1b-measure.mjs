@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-l1b-measure retire-after=never
 // AI-L1b measurement with the PRODUCTION LlamaServer + createPrepare (hash re-verify, safe unzip, args/env builder, watchdog).
 // Files come from %TEMP%\mm-l1b\models (ai-l1b-fetch.mjs). Usage:
 //   node ai-l1b-measure.mjs <vulkan|cpu>          start, 50 tokens x2, memory, stop, check the pid is gone

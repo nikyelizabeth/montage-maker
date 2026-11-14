@@ -1,3 +1,4 @@
+// check: oneoff owner=g5-run retire-after=never
 // G5: background areas. Run: node planning/app/checks/g5-run.mjs  (after npm run build)
 //  A  Split background -> 2 side by side (video left, image right) + Preview vs export
 //  B  resize the split by dragging the area corner in the Preview (real mouse events)

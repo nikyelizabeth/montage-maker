@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-audit-responsive retire-after=never
 // UX audit cp4: for each size/scale, visit every top-level view and report clipped text, off-window and tiny (<24 px) controls + a screenshot.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-audit-responsive.mjs
 // Env UXA_CONFIGS="1280x800@1,1024x640@1.5" overrides the default matrix.

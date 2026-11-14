@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3d-run retire-after=1.6.2
 // QA3d: decoy empty states (Library, Browser) and QF1 private-window checks. node planning/app/checks/162-qa3d-run.mjs (after npm run build)
 import { createServer } from 'node:http'
 import { readFileSync, existsSync, writeFileSync, readdirSync } from 'node:fs'

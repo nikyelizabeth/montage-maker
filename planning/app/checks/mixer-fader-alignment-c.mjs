@@ -1,3 +1,4 @@
+// check: oneoff owner=mixer-fader-alignment-c retire-after=never
 // FIX-mixer-fader-alignment-overflow-c: real-app rect test of the strip faders in the Music page mixer and the Music Video
 // "Full mixer…" panel (+ its bottom drawer strips and the popped-out mixer), at 1366x768, 1920x1080, 1366x620, UI scale
 // 100/125/150 % (root zoom, as the app's uiScale), Mirage + Light, mute off/on.

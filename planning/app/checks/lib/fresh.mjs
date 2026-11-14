@@ -29,6 +29,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { ensureCheckStats } from './check-stats.mjs'
+ensureCheckStats()
 
 const repo = process.cwd()
 const tm = path.join(repo, 'planning', 'spikes', 'tm')

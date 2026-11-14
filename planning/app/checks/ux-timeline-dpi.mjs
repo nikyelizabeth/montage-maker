@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-timeline-dpi retire-after=never
 // UX-shared-timeline-visuals-d cp1: timeline text sizes and minimum clip/track heights at 100/125/150/200 % display scaling.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-timeline-dpi.mjs
 // Scaling is emulated like Windows does it: a 2560x1440 physical screen at S % has a (2560/S x 1440/S) CSS viewport and devicePixelRatio S.

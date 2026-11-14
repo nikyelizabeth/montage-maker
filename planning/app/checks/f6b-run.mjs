@@ -1,3 +1,4 @@
+// check: oneoff owner=f6b-run retire-after=never
 // F6b: in-app checks part 1 at 1280x720. Run: node planning/app/checks/f6b-run.mjs (after npm run build)
 //  Z  bring forward / send backward by right-click: undo, redo, save, reopen, Preview vs export
 //  I  right-click presets and inspector (panel card) fields click and change the project

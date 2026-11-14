@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5c-review-shots retire-after=never
 // UIREVIEW-DAW-CARRY-5c: evidence for the Music mixer pop-out meters (review only, no product change).
 // Docked mixer playing vs the pop-out playing for the same audio window (scale, colours, peak hold), the pop-out in
 // Mirage/Light/High contrast, at 125 % / 150 % UI scale and 1280x800 while playing, the clip latch, flat after stop,

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-combined-scales retire-after=never
 // UX-fidelity-combined cp3: Combined Studio at Light, High contrast, 150%, 1366x768, 2560x1440 with overflow check.
 // PNG: planning/reports/fidelity/combined-<variant>.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-combined-scales.mjs

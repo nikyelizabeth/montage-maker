@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-combined-diag retire-after=never
 // temp diagnostic: rects inside the Combined music band
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'

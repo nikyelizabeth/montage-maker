@@ -1,3 +1,4 @@
+// check: oneoff owner=fix-unattributed-apply retire-after=never
 // FIX-qa-ui-unattributed-baseline-rows: copy ONLY this task's decided rows from the latest qa:ui shots into test/ui/baselines.
 // Rows: the 12 video-* and 12 player-* pr rows (+ music-mirage-1366x768@100 with --music). Any other row is never touched.
 // Usage (repo root): node planning/app/checks/fix-unattributed-apply.mjs [--music]

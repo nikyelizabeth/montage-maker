@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-views-shot retire-after=never
 // UX-fidelity-music-m cp1: screenshot each Music Studio view mode (Arrange / Mix / Edit) in a seeded project.
 // PNG: planning/reports/fidelity/music-view-<mode>.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-views-shot.mjs

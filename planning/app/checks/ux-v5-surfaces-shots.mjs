@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-v5-surfaces-shots retire-after=never
 // UX-visual-polish-v5-surfaces-shots: Home, Player (queue stripes + stage glow), Browser Private tab
 // in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 1440x900.
  // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-v5-surfaces-shots.mjs

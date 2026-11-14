@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-login-onboarding-shot retire-after=never
 // UX-fidelity-home-b CP5: shots of the profile chooser (Login.png), lock screen, and first-run onboarding (Onboarding.png).
 // Run after `npm run build`: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-login-onboarding-shot.mjs
 import { spawn, spawnSync } from 'node:child_process'

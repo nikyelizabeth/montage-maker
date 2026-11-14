@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-combined-one-axis retire-after=never
 // UX-combined-one-axis: ONE ruler stack on top; bar origin identical for video lanes and music lanes at 3 zoom levels.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-combined-one-axis.mjs
 import { spawnSync } from 'node:child_process'

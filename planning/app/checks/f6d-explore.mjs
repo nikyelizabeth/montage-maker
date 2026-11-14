@@ -1,3 +1,4 @@
+// check: oneoff owner=f6d-explore retire-after=never
 // F6d exploration: open a 3-panel project, list menus and header text. node planning/app/checks/f6d-explore.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

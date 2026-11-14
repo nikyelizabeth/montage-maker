@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-estimate-ai-shots retire-after=never
 // UX-export-estimate-visible-and-ai-button: studio bar shots with an exportable Video project (photos, 2 panels) in
 // Video advanced and Combined, mirage/light/hc at 1440x900. Checks that the export-estimate chip sits before Export and that the
 // AI button is shown when the assistant is available. The Music bar (no exportable project) is shot too, for reference.

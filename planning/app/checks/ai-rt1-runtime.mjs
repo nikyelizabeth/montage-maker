@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-rt1-runtime retire-after=never
 // AI-RT1 check (plain node, same route as ai-d1a-pin.mjs: no worker/IPC exists yet).
 // 1. Pins the onnxruntime-web@1.22.0 dist files from cdn.jsdelivr.net through the production downloader (pin mode).
 // 2. Pins the CLIP ViT-B/32 quantized vision + text ONNX files from Hugging Face (commit-pinned, etag cross-check).

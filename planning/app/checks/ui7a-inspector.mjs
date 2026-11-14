@@ -1,3 +1,4 @@
+// check: oneoff owner=ui7a-inspector retire-after=never
 // UI-7a in-app checks: Inspector categories, search, pin, reveal of another category's section, state kept. After `npm run build`:
 //   node planning/app/checks/ui7a-inspector.mjs
 import path from 'node:path'

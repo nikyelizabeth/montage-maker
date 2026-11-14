@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e3a2-themes retire-after=never
 // UIREVIEW-DAW-E3a2 (review only, no product change): the track plugin slot UI from 3530a in every theme at 1366x768 and
 // 1920x1080: Plugins on <track> dialog with a running slot, the strip chips, bypassed-after-crash + Re-enable, user bypass,
 // the "Not running: up to 4" overflow note, Ctrl K "Insert plugin", plus layout measurements. Copy of daw-e3a2-inserts.mjs.

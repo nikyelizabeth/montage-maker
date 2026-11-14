@@ -1,3 +1,4 @@
+// check: oneoff owner=k1d-align retire-after=never
 // K1d diagnosis: which export frame (offset in frames) best matches the Preview frame? Run: node planning/app/checks/k1d-align.mjs
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'

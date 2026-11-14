@@ -1,3 +1,4 @@
+// check: oneoff owner=probe-video-transport retire-after=never
 // FIX-qa-ui-unattributed-baseline-rows CP1 probe: why is the Video Quick transport disabled in qa:ui shots?
 // Replays the qa-ui-harness.mjs steps before the first video shot one at a time and reads the transport state after each.
 import path from 'node:path'

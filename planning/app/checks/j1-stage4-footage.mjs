@@ -1,3 +1,4 @@
+// check: oneoff owner=j1-stage4-footage retire-after=never
 // WJ-journey-harness: J1 Musician stage 4 "Import camera footage": a Music project with one recorded MIDI clip gets owned footage
 // imported into the SAME project; save, graceful quit, relaunch twice. Checks: music section hash unchanged by the import and by both
 // reopens, footage still in the project with the same source path, footage file byte hash unchanged, no crash, no lost data.

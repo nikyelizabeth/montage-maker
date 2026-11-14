@@ -1,3 +1,4 @@
+// check: oneoff owner=mx4b-pan-law-ui retire-after=never
 // MX-4b cp1 in-app check: the Pan law choice on the Mixer master strip (default -3, set -6, undo, redo) + screenshot.
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/mx4b-pan-law-ui.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

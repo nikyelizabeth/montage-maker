@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-customize-shot retire-after=never
 // UX-fidelity-home-b CP2: shot of Home with the Customize panel open, then after hiding a section and reordering.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-customize-shot.mjs   (after npm run build)
 import { spawnSync } from 'node:child_process'

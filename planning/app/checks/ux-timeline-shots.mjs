@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-timeline-shots retire-after=never
 // UX-shared-timeline-visuals-b cp1: Video and Music timelines, dark + light. Run: node planning/app/checks/ux-timeline-shots.mjs
 import { writeFileSync, mkdirSync, readFileSync } from 'node:fs'
 import os from 'node:os'

@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-instrument-export-safety retire-after=never
 // DAW-D8c-F1 item 3: real app protected MIDI export and mid-render cancellation.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-combined-playhead retire-after=never
 // UX-combined-unified-timeline-d cp2: ONE playhead in Combined, label widths match, scrub on the music ruler moves it.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-combined-playhead.mjs
 import { spawnSync } from 'node:child_process'

@@ -1,3 +1,4 @@
+// check: oneoff owner=codec-interop retire-after=never
 // Codec interop check (RESEARCH-codec-alternatives-sources-and-interop, 3514ec CP2 + CP3).
 // Tests every media file under --dir (e.g. the output of `npm run codec:bench -- --set pro1080 --keep <dir>`)
 // in: (1) the shipped self-built ffprobe, (2) VLC (dummy interface, scene-filter snapshot of the first frames),

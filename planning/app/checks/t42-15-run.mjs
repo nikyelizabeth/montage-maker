@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-15-run retire-after=never
 // UI plan task 15 (H8): contextual toolbar + Preferences. Run: node planning/app/checks/t42-15-run.mjs  (after npm run build)
 import path from 'node:path'
 import { shotsDir, startFresh } from './lib/fresh.mjs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e5a-plugin-editor retire-after=never
 // DAW-E5a cp5 in-app check (isolated test instance: startFresh = temp MM_DATA; project files only in the run's temp work folder).
 // The test-only Mirage Stub Gain VST3 (now with a minimal editor) is scanned from a user folder and inserted on an audio track.
 // (a) Editor button -> the host's native editor window opens (main lists it detached; the mm-plugin-host process owns a window

@@ -1,3 +1,4 @@
+// check: oneoff owner=d34-view-edit retire-after=never
 const t = await (await fetch('http://127.0.0.1:9333/json')).json()
 async function conn(p){const ws=new WebSocket(p.webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);let i=0;const pend=new Map();ws.onmessage=e=>{const m=JSON.parse(e.data);pend.get(m.id)?.(m)};return async(expr)=>new Promise(res=>{const k=++i;pend.set(k,res);ws.send(JSON.stringify({id:k,method:'Runtime.evaluate',params:{expression:expr,awaitPromise:true,returnByValue:true}}))}).then(m=>m.result?.result?.value)}
 const view=await conn(t.find(x=>x.url.includes('view=timeline')))

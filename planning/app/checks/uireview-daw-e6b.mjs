@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e6b retire-after=never
 // UIREVIEW-DAW-E6b extra evidence (copy of daw-e6b-hosting.mjs, review only; isolated temp MM_DATA). Scans the test-only
 // Mirage Stub Gain, opens Tools > Plugins..., selects it, turns "Run alone" on (list note "(your choice)"), then:
 // real keyboard Tab walk to the "Run plugins" row + the Run alone switch (focus shots), axe on the dialog, layout facts.

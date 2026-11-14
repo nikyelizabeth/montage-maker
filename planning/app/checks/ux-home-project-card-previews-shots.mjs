@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-project-card-previews-shots retire-after=never
 // UX-home-project-card-previews-shots: Home cards for Music / Video / Music Video
 // in light + mirage (1440x900), plus a short GIF of Music Video hover play (~700 ms delay).
 // Run (after npm run build):

@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5-music-layouts retire-after=never
 // DAW-CARRY-5b CP4: music pop-outs in saved layouts and at the next start. Save a layout with the Music mixer and Piano roll
 // detached, dock all, apply it -> both reopen at their bounds; the Music built-ins apply (the two-monitor one opens the mixer,
 // placed automatically on one display); Remember pop-outs brings both back after a clean restart. Isolated data (startFresh).

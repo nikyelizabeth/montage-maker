@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e10 retire-after=never
 // UIREVIEW-DAW-E10 evidence check (review only, no product change). Based on daw-e10-comp.mjs.
 // 1. New Music Project dialog with the "Vocal recording (3 tracks)" template selected (shot) and the project created from it.
 // 2. One audio clip, saved and seeded with one take lane / three takes; Use tk1, Use tk2 -> two comp regions -> Takes panel

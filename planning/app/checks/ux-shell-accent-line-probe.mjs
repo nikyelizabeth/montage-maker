@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-shell-accent-line-probe retire-after=never
 // Temporary probe for the studio switch (UX-shell-accent-line CP2).
 import { startFresh, wait } from './lib/fresh.mjs'
 const app = await startFresh({ port: 9389, env: { MM_TEST_WINDOW_SIZE: '1280x800', MM_FLAG_MUSIC_STUDIO: '1' } })

@@ -13,6 +13,8 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { ensureCheckStats } from './check-stats.mjs'
+ensureCheckStats()
 
 const repo = process.cwd()
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms))

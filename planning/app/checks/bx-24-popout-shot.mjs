@@ -1,3 +1,4 @@
+// check: oneoff owner=bx-24-popout-shot retire-after=never
 // BX: in the open pop-out Browser window: accept the first-use notice if shown, then screenshot the format dialog (clipping check).
 import { writeFileSync } from 'node:fs'
 const t = await (await fetch('http://127.0.0.1:9333/json')).json()

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-jobs-shot retire-after=never
 // UX-home-jobs-progress CP2: Home Jobs card with one real running picture-convert job (name, %, bar).
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-jobs-shot.mjs   (after npm run build)
 import { mkdirSync, readdirSync } from 'node:fs'

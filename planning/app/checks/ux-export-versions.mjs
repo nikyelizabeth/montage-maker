@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-export-versions retire-after=never
 // UX-export-several-versions (3514nbb) cp3, real app, isolated data (lib/fresh.mjs; the project is a temp copy):
 // a 1080p 1-panel photo project with music; the Export window shows "Also make" (Smaller 720p copy, Vertical 9:16 crop)
 // for the whole montage and keeps it disabled (ticks kept, reason in its "i") for a Part (3514nbb1a); with both ticked the estimate says "Made together" for each file; the export

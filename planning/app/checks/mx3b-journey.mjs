@@ -1,3 +1,4 @@
+// check: oneoff owner=mx3b-journey retire-after=never
 // MX-3b cp4 journey proof (unprotected path): new music project + 6 s tone clip, Alt+click draws a gain envelope, Play moves the
 // playhead, Ctrl+S saves, File > Export > Mix as WAV renders (MM_TEST_SAVE_WAV) -> sha A; the app reopens the saved file: envelope
 // points identical, render again -> sha B must equal sha A (and the WAV peak must differ from the 0.5 unity peak: the envelope is

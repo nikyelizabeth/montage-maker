@@ -1,3 +1,4 @@
+// check: oneoff owner=165-soak retire-after=1.6.5
 // QA-1.6.5b: 10-minute playback soak with the real audio service. Run after `npm run build`:  node planning/app/checks/165-soak.mjs [minutes]
 // Samples every 30 s: playhead, device-setup xruns, working set of mm-audio-service.exe and of all electron.exe (tasklist).
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=mx1c-strip-entry retire-after=never
 // MX-1c in-app check: typed exact dB/pan, hide/show strip, narrow/wide, arm button state (real audio service).
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/mx1c-strip-entry.mjs
 // Sizes: MX_SIZE=1280x800 (default) or 3840x2160 with MX_DPR=1 / 1.5.

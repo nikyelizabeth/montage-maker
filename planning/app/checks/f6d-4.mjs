@@ -1,3 +1,4 @@
+// check: oneoff owner=f6d-4 retire-after=never
 // F6d checks 4 (per-profile window state, two isolated data folders) and 5 (menus/tooltips/labels at 1280 and 1920). node planning/app/checks/f6d-4.mjs
 import path from 'node:path'
 import { tmpdir } from 'node:os'

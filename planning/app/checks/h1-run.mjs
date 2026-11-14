@@ -1,3 +1,4 @@
+// check: oneoff owner=h1-run retire-after=never
 // H1: Preview vs export with the shared helper. Run: node planning/app/checks/h1-run.mjs
 //  A  empty panel over two photos (background colour set)   B  two overlapping photos: before/after Bring forward / Send backward
 //  C  duplicate of a panel with media + filter + opacity

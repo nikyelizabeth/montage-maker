@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-daw-soak retire-after=never
 // Real native service benchmark; node --import ./test/ts-hooks.mjs planning/app/checks/codex-daw-soak.mjs
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'

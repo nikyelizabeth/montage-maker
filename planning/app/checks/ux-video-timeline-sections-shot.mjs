@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-video-timeline-sections-shot retire-after=never
 // UX-video-timeline-tracks-c CP4: section strip (Intro/Road/Coast range markers) above the time ruler.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-video-timeline-sections-shot.mjs   (after npm run build)
 import { spawnSync } from 'node:child_process'

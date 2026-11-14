@@ -1,3 +1,4 @@
+// check: oneoff owner=b6-off retire-after=never
 // DAW-B6 in-app check, default flags (off): Home has no music tile and the File menu has no New submenu.
 // Run after `npm run build`:  node planning/app/checks/b6-off.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

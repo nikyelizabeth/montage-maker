@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5-music-lock retire-after=never
 // DAW-CARRY-5b CP5: music pop-outs and the lock. With the lock enabled (isolated data): the Arrangement, Music mixer and Piano roll
 // pop-outs carry no path in their titles or headers; locking closes all three; a decoy unlock brings none back (and shows no
 // remembered layout); unlocking the real PIN again leaves the app usable. Isolated data (startFresh).

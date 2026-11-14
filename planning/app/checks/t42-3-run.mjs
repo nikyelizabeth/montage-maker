@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-3-run retire-after=never
 // T42-3 (P3 stage end): banners, two/all panels detached, 5 cycles with counters. Run: node planning/app/checks/t42-3-run.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

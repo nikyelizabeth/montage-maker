@@ -1,3 +1,4 @@
+// check: oneoff owner=k2-run retire-after=never
 // K2: keyframe diamond / lane / easing on one clip. Run: node planning/app/checks/k2-run.mjs [step]
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

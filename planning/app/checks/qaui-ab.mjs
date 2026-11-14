@@ -1,3 +1,4 @@
+// check: regression owner=qaui-ab retire-after=never
 // A/B proof for pure refactors (ARCH-navigation-store): are the qa:ui shots of two builds the same?
 // node planning/app/checks/qaui-ab.mjs save <dir>     copies planning/app/shots/qa-ui/*.png + results.json to <dir>
 // node planning/app/checks/qaui-ab.mjs compare <dir>  pixel-diffs the current shots against <dir> (qa:ui tolerance) and

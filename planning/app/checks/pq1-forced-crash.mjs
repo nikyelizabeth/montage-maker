@@ -1,3 +1,4 @@
+// check: oneoff owner=pq1-forced-crash retire-after=never
 // PQ-1: forced crash in the real app. Usage: node planning/app/checks/pq1-forced-crash.mjs <main|renderer>
 // Launches the unpackaged app on isolated data under %TEMP% with MM_TEST_HOOKS=1 MM_TEST_CRASH=<target>, waits for it to crash,
 // then lists <data>\logs and <data>\crashDumps and prints the process-gone / forced-crash log lines.

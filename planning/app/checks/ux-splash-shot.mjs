@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-splash-shot retire-after=never
 // UX-first-run-dialogs-and-splash cp4 evidence: a REAL (non-test-hooks) start with isolated data; captures the splash window and times start-up.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-splash-shot.mjs
 import { spawn, spawnSync } from 'node:child_process'

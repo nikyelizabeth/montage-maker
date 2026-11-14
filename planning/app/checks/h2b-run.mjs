@@ -1,3 +1,4 @@
+// check: oneoff owner=h2b-run retire-after=never
 // H2b: the Project / View / Settings dropdowns render from the command registry. Run: node planning/app/checks/h2b-run.mjs
 import { shotsDir, startFresh } from './lib/fresh.mjs'
 import path from 'node:path'

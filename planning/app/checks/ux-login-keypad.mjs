@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-login-keypad retire-after=never
 // UX-login-keypad-iphone-style: real picker process + real profile process (PIN lock), isolated data under %TEMP%\mm-lkp-*.
 // Shots: picker (dark + light), username form, keypad after the pick (mirage + light, 1366x768 + 1920x1080), wrong PIN,
 // in-session lock (tiles only) and the keypad after clicking the own tile. Run after `npm run build`:

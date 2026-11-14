@@ -1,3 +1,4 @@
+// check: oneoff owner=arch-audit-perf-baseline retire-after=never
 // ARCH-AUDIT-studio-infrastructure: perf baseline for the studio framework vertical slice (B2 must re-run this and compare).
 // Measures, on the built app with isolated data under %TEMP%: renderer start-up (navigation timing / FCP), studio switch time
 // (pill click -> bar shows the studio + 2 frames), timeline scroll smoothness per studio (programmatic scrollLeft per frame,

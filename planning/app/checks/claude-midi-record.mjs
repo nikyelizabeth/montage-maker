@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-midi-record retire-after=never
 // DAW-D3 cp4: Record MIDI in the real app (deterministic test MIDI input + null audio engine).
 // Part 1 (plain profile): record a take, stop, one clip placed, undo removes it. Part 2 (PIN profile): lock with a live take,
 // take is journaled encrypted (no plaintext note data on disk), unlock does not resume recording.

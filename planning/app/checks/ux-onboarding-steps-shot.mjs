@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-onboarding-steps-shot retire-after=never
 // UX-onboarding-6-steps-b CP1: walks the 6 onboarding steps, one shot each; on Look picks Light then High contrast and checks the saved appearance.
 // Run after `npm run build`: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-onboarding-steps-shot.mjs
 import { spawn, spawnSync } from 'node:child_process'

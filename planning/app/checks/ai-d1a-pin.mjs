@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-d1a-pin retire-after=never
 // AI-D1a real-CDN check: pins one small file (a few KB) from Hugging Face through the production downloader,
 // proving redirect handling (huggingface.co -> *.hf.co / cas-bridge) and the x-linked-etag cross-check.
 // Run: node planning/app/checks/ai-d1a-pin.mjs   (uses a temp models folder; writes planning/app/pins/ai-d1a-probe.json)

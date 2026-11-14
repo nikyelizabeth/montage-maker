@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-sample-slices-editor retire-after=never
 // DAW-D13b2 cp1. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-sample-slices-editor.mjs
 // Real app, Music Studio on: a sampler zone is made from a deterministic 1 s sine WAV, the slice panel makes 4 equal slices, one marker is
 // dragged (one undoable edit), Ctrl+Z restores the equal slices exactly, the onset control is disabled with its reason, and the project

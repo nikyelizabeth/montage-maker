@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3e-seek retire-after=1.6.2
 // QA3e: audio Seek slider with real mouse input (CDP Input.dispatchMouseEvent). node planning/app/checks/162-qa3e-seek.mjs
 import { tmpdir } from 'node:os'
 import path from 'node:path'

@@ -1,3 +1,4 @@
+// check: oneoff owner=h11-run retire-after=never
 // H11: header never overflows. Run: node planning/app/checks/h11-run.mjs (after npm run build)
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

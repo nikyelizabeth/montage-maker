@@ -1,3 +1,4 @@
+// check: oneoff owner=perf-probe retire-after=never
 // PERF probe: build the heavy project, open it, report load facts and the timeline DOM. Run: node planning/app/checks/perf-probe.mjs
 import path from 'node:path'
 import { shotsDir, startFresh } from './lib/fresh.mjs'

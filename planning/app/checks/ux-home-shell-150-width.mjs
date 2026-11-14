@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-shell-150-width retire-after=never
 // UX-home-shell-150-width CP1: Home must not scroll horizontally at 100% and 150% interface scale in a 1366x768 window.
 // Run after `npm run build`: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-shell-150-width.mjs
 import { startFresh, wait } from './lib/fresh.mjs'

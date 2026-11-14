@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-drum-clip-drag retire-after=never
 // DAW-D14c cp2 in-app check: a drum MIDI clip is dragged in the arrangement; reports the start tick before/after and the undo label.
 // Synthetic pointer events (no OS mouse). Run via planning/hw.ps1 check after `npm run build`.
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-timeline-states retire-after=never
 // UX-timeline-states-real: six timeline states in the seeded Music project (section markers, audio clip) with REAL mouse input (CDP Input.dispatchMouseEvent).
 // PNG: planning/app/shots/ux-tl-real-<state>.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-timeline-states.mjs

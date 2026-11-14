@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-carry-3b1-save-reopen retire-after=never
 // DAW-CARRY-3b1 in-app check (save and reopen): new music project, add audio (toolbar test id), select the clip, S at the
 // playhead (arrangement key), Ctrl+S saves to a file (MM_TEST_SAVEAS_PATH answers the Save As dialog), then the app is restarted on
 // that file (Project > Open, answered by MM_TEST_OPEN_PATH) and the clip count must be 2. Screenshot after reopen with the Clip fields.

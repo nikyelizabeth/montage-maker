@@ -1,3 +1,4 @@
+// check: oneoff owner=scrub-latency retire-after=never
 // In-app scrub latency: <video> proxy vs MMFC frame cache (RESEARCH-in-app-scrub-latency-frame-cache, 3514kb).
 // Run: npm run cache:bench -- --part scrub [--mode video|mmfc|both] [--sizes 540,1080] [--rounds 3] [--seconds 8] [--port 9385] [--tag t]
 // HARNESS ONLY, no product code: the isolated app (lib/fresh.mjs: MONTAGE_USER_DATA under %TEMP%\mm-h1, MM_TEST_HOOKS=1) gets a

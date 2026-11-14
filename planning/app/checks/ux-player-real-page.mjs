@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-player-real-page retire-after=never
 // UX-player-real-page (OP-2): the Player is a page; the floating player is only for queue actions and never follows.
 // FIX-UX-player-real-page-review: also checks the review's D1-D5 (small float under toasts, no title row, same bar empty and
 // playing, Player status line, one placement per command) and shoots every state in Mirage, Light and High contrast.

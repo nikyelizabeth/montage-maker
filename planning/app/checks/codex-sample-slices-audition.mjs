@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-sample-slices-audition retire-after=never
 // DAW-D13b3 cp1. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-sample-slices-audition.mjs
 // Real app, Music Studio on, a sampler zone from a deterministic 1 s sine WAV cut into 4 equal slices. Audition of slice 2 (0.25 s to 0.5 s)
 // plays the audio element from the slice start, stops by itself at the slice end, and leaves the session project (and the undo state) identical.

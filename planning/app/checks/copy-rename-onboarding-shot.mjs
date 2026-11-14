@@ -1,3 +1,4 @@
+// check: oneoff owner=copy-rename-onboarding-shot retire-after=never
 // UX-rename-baseline-signoff-b CP4: copy the onboarding step 2 shot into the fidelity reports folder.
 // Run from the repo root: node planning/app/checks/copy-rename-onboarding-shot.mjs
 import { copyFileSync, mkdirSync } from 'node:fs'

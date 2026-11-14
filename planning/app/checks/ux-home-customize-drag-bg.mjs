@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-customize-drag-bg retire-after=never
 // UX-home-customize-shots: light + mirage Customize at 1440 (± custom bg) + short drag-reorder GIF.
 // Run (after npm run build):
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-customize-drag-bg.mjs

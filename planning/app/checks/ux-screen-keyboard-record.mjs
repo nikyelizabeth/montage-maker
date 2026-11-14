@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-screen-keyboard-record retire-after=never
 // UX-onscreen-midi-keyboard-engine cp2b: a note sent through audio:midi:screenNote is recorded on an armed MIDI track.
 // Also: the debugInput test hook is not used; blur of the on-screen keyboard leaves no lit/stuck key.
 // Run via planning/hw.ps1 check planning/app/checks/ux-screen-keyboard-record.mjs (needs `npm run build` for the renderer).

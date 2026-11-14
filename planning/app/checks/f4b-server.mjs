@@ -1,3 +1,4 @@
+// check: oneoff owner=f4b-server retire-after=never
 // Tiny local web server for the Browser right-click checks (F4b). Run: node planning/app/checks/f4b-server.mjs
 // Serves 127.0.0.1:9355 : / (page with a link, a still GIF, an animated GIF, a video), /still.gif, /animated.gif, /clip.mp4, /next.
 // Stop it with Ctrl+C or by calling /quit. Needs the test app started with start.ps1 -Hooks (download code refuses local addresses otherwise).

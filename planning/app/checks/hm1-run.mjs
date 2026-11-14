@@ -1,3 +1,4 @@
+// check: oneoff owner=hm1-run retire-after=never
 // HM-1: Home -> Media Player tile -> player start panel -> close -> still on Home, no project. Run: node planning/app/checks/hm1-run.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-g2-outputs retire-after=never
 // DAW-G2 cp4 in-app check (isolated test instance, startFresh = temp MM_DATA): the test-only Mirage Stub MultiOut VST3
 // (3 stereo buses Main/Kick/Snare) is scanned from a user folder (Trusted), chosen as the INSTRUMENT of the MIDI track
 // "Lead"; while it plays, the plugin dialog shows an "Outputs" section (Output 1 = this track, Output 2/3 checkboxes).

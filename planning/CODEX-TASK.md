@@ -1,40 +1,26 @@
 ﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (this commit) R12b-dither-src cp2 (after c56355b92 cp1)
-Done: cp1, cp2 (Sample rate/Channels controls, help + screenshot, harness check, full test + build); task done
-Next action: none — UIREVIEW 3711c1 queued
-Failing: none
-Files in progress (uncommitted): none
+Last commit: (this commit) check tags committed
+Done: fix1 (check registry tags: lane B's tag edits + lib/check-stats.mjs were only in the working tree, planning/ is gitignored, so the clean release checkout had untagged files)
+Next action: fix2 MTC full-frame test (test alone 20x), then fix3/4 qaUi file-level failures
+Failing: test/qaUiHarnessTimeout.test.ts, test/ui/qaUi.test.ts, MTC registration test (per release log)
+Files in progress (uncommitted): none of mine (runner/manager planning edits left alone)
 
 # Task
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: R12b-dither-src
-Release: 1.6.12
+Id: FIX-R-1.6.11-release-tests
+Release: 1.6.11
 Lane: A
+Overlap-ok: yes
 Size: medium
-Depends: DAW-GAP-MT1-meter-engine
-Owns: native/audio-service/**/src*, native/audio-service/**/dither*, src/main/**/export* (SR/bit-depth path), test/**/dither*, test/**/src*, docs/CODEC-LICENSING.md (rows only), docs/DEPENDENCIES.md (rows only), planning/reports/R12b-dither-src.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; GPL SRC libraries; changing export defaults without owner
-Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; deterministic fixture vectors
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
-Cursor-suitable: no
+Depends: QA-1.6.11b (done)
+Owns: test/, planning/app/checks/ (tags only), src/main/** only where a test proves a real bug, planning/reports/
+Must-not-touch: release scripts (planning/release-auto.ps1), master branch, native/ unless a test proves a native bug
 
-# Goal
-Licence-clean deterministic sample-rate conversion + final-stage dither; export SR/bit-depth/mono-stereo controls.
-
-## Checkpoints
-1. Choose/implement SRC+dither with DEPENDENCIES row. Done when licence ok and offline fixtures match tolerances.
-2. Export controls + help. Done when WAV bit-depth/SR matrix tests PASS.
-
-
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
-- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
-- Unfinished controls stay dark/labelled; never mark mocks done.
+## Goal
+release-auto.ps1 for 1.6.11 stopped at npm test (log planning/logs/npm-test-1.6.11-20261114-094002.log; transcript planning/logs/release-1.6.11-20261114-093524.log). Nothing was pushed; master was restored. 4 failures (4907 tests, 4894 pass):
+1. "every planning/app/checks/*.mjs has a // check: registry tag": untagged 162-qa-run.mjs, 162-qa2-run.mjs, 162-qa3-*.mjs ... These files exist on the merged tree; find why (present on develop? created after QA-1.6.11b?). Add the correct // check: tags (do not delete files).
+2. "registration: Send MTC queues a full frame on the chosen output; lock cancels it" (stopped transport: one full frame, actual 0): reproduce on develop with the test alone 20x; fix the timing/race in the test or the code (planning/reports/FLAKY-CANDIDATES.md if timing-only, but the test must be made deterministic, not skipped).
+3. test/qaUiHarnessTimeout.test.ts and 4. test/ui/qaUi.test.ts file-level failures: find the real error in the log (file-level âœ– = crash/timeout/port). Fix.
+Then run the FULL npm test on develop twice in a row: 0 fail both times. Commit per fix. Result: done only then; the manager re-queues R-1.6.11.

@@ -1,3 +1,4 @@
+// check: oneoff owner=codec-headroom retire-after=never
 // Item 39: audio-engine headroom while previewing (RESEARCH-codec-sources-noprop-dll-headroom, 3514ec2 CP3).
 // Run: npm run codec:interop -- --headroom [--seconds 60] [--port 9381] [--tag <name>]
 // Isolated app (lib/fresh.mjs: MONTAGE_USER_DATA under %TEMP%\mm-h1, MM_TEST_HOOKS=1), audio engine on the realtime null

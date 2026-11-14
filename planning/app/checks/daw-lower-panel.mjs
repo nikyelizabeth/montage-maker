@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-lower-panel retire-after=never
 // DAW-UI-polish cp4 in-app check: double-click a clip -> Clip editor tab opens; collapse -> arrangement/timeline area is taller.
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/daw-lower-panel.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

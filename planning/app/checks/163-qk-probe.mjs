@@ -1,3 +1,4 @@
+// check: oneoff owner=163-qk-probe retire-after=1.6.3
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'
 import path from 'node:path'
 let app

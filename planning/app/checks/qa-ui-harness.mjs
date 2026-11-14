@@ -1,3 +1,4 @@
+// check: regression owner=qa-ui retire-after=never
 // qa:ui harness stage (UX-ui-qa-gate). Started by `npm run qa:ui` (scripts/qa-ui/run.mjs) or directly:
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/qa-ui-harness.mjs [--matrix=pr|nightly] [--update-baselines]
 // Per size x scale it starts an isolated app (MM_TEST_WINDOW_SIZE / MM_TEST_DPR), opens a fixture project, then for each theme walks the

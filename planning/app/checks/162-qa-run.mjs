@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa-run retire-after=1.6.2
 // QA-1.6.2: re-shoot the UI-0 audit views with the current build, same names, tag 162-qa-<W>.
 // Run (after npm run build): node planning/app/checks/162-qa-run.mjs [1280|1920]
 import { writeFileSync } from 'node:fs'

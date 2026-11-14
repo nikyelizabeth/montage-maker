@@ -1,3 +1,4 @@
+// check: oneoff owner=ui3-cards retire-after=never
 // UI-3 in-app checks: Media cards (views, size slider, no filter dropdown on the card, filter via menu and Inspector).
 //   node planning/app/checks/ui3-cards.mjs   (after npm run build)
 import path from 'node:path'

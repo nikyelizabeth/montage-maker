@@ -1,3 +1,4 @@
+// check: oneoff owner=b7d3-debug retire-after=never
 // DAW-B7d3 diagnostic: why a second ruler click does not move the playhead. Run: node planning/app/checks/b7d3-debug.mjs
 import { startFresh, wait } from './lib/fresh.mjs'
 

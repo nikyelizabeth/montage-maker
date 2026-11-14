@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-bottom-editor-shot retire-after=never
 // UX-music-bottom-editor-shot cp1: Music > Edit with a MIDI clip and notes at 1440x900.
 // PNG: planning/reports/fidelity/music-bottom-editor.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-bottom-editor-shot.mjs

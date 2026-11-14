@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-handoff-piece-menu retire-after=never
 // UX-cross-app-handoff-b cp1: the soundtrack-piece context menu (Edit audio in Music Studio / linked actions).
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-handoff-piece-menu.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'

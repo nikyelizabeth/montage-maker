@@ -1,3 +1,4 @@
+// check: oneoff owner=codec-bench retire-after=never
 // Codec alternatives benchmark (RESEARCH-codec-alternatives-feasibility, CP3).
 // Encodes one synthetic reference (testsrc2 + temporal noise, so it is not trivially compressible)
 // with each candidate encoder in the SHIPPED self-built ffmpeg, then measures encode wall time,

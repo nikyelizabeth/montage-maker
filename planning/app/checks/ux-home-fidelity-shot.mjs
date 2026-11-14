@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-fidelity-shot retire-after=never
 // UX-home-fidelity-rebuild CP4: Home shots (Mirage 1440x900, Light, High contrast) with fixture data.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-fidelity-shot.mjs   (after npm run build)
 import { spawnSync } from 'node:child_process'

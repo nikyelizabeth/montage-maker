@@ -1,3 +1,4 @@
+// check: oneoff owner=f7-ff-image-input retire-after=never
 // F7: does ffmpeg read a GIF through an image2-style still input?
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ui1-css-tokens retire-after=never
 // UI-1 one-off: mechanical colour -> token replacement in styles.css (run once: node planning/app/checks/ui1-css-tokens.mjs).
 import { readFileSync, writeFileSync } from 'node:fs'
 const f = 'src/renderer/src/styles.css'

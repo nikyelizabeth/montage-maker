@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e6-latency retire-after=never
 // DAW-E6-3 cp4 in-app check (isolated test instance, startFresh = temp MM_DATA): the test-only MirageStubLatency VST3
 // (512-sample delay, reports 512) is scanned from a user folder, inserted on an audio track from the mixer strip's Plugins
 // dialog and played -> the strip shows the plugin latency (ms, samples in the tooltip) and the track CPU figure, the master

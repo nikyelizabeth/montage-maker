@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-combined-shot retire-after=never
 // UX-fidelity-combined cp3: screenshot Combined Studio (video timeline + music lanes, shared axis) in a seeded project.
 // PNG: planning/reports/fidelity/combined-app.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-combined-shot.mjs

@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-frozen-mixer retire-after=never
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import { mkdtempSync } from 'node:fs'
 import os from 'node:os'

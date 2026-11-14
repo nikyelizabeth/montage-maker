@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5-music-selection retire-after=never
 // DAW-CARRY-5b CP3: one Music Studio selection across windows (uiSync `musicSelection`). Selecting a note in the Piano roll
 // pop-out makes the editor's Inspector show that note; selecting a track in the editor clears the pop-out's note selection.
 // Isolated data (startFresh).

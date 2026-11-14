@@ -1,3 +1,4 @@
+// check: oneoff owner=k1b-volume-ffmpeg retire-after=never
 // K1b: runs the real FFmpeg `volume` envelope built by src/shared/montage/kfExpr.ts on a steady tone and compares the
 // measured level per 0.5 s window with the dB curve the Preview uses (sampleKeys). Run: node planning/app/checks/k1b-volume-ffmpeg.mjs
 import { spawnSync } from 'node:child_process'

@@ -1,3 +1,4 @@
+// check: oneoff owner=b6-run retire-after=never
 // DAW-B6 in-app check, flag ON via the dev override: Home tile -> sheet -> workspace with device status -> restart restores Music Studio.
 // Run after `npm run build`:  node planning/app/checks/b6-run.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

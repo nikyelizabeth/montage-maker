@@ -1,3 +1,4 @@
+// check: oneoff owner=g4-debug retire-after=never
 // G4 debug: what the Preview's panelBgPaint returns for the picture and video panels.
 import path from 'node:path'
 import { startFresh } from './lib/fresh.mjs'

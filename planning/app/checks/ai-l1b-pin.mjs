@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-l1b-pin retire-after=never
 // AI-L1b pin run: downloads the llama.cpp Windows zips (GitHub release tag) and the Qwen3 GGUF (Hugging Face, commit-pinned)
 // with the production downloader in pin mode, writes planning/app/pins/ai-l1b-*.json and lists the zip contents.
 // Files stay in %TEMP%\mm-l1b\models for the measurement script (ai-l1b-measure.mjs).

@@ -1,3 +1,4 @@
+// check: oneoff owner=g3-ui retire-after=never
 // G3 UI: the right-click menu has Border & corners (presets work, one undo step) and the panel card shows the fields.
 // Run: node planning/app/checks/g3-ui.mjs (after npm run build)
 import { writeFileSync } from 'node:fs'

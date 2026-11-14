@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-drum-editor retire-after=never
 // DAW-D12b cp3 in-app check: Drum rack tab. New music project, add a drum track and a pattern, add a kick row, Space switches
 // step 1 on, R twice sets ratchet 3 on step 1; Ctrl+S saves; the app reopens the file and the step still reads on, ratchet 3.
 // Also takes a screenshot of the drum rack into planning/app/shots/. Run via planning/hw.ps1 check after `npm run build`.

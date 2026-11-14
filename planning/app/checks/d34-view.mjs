@@ -1,3 +1,4 @@
+// check: oneoff owner=d34-view retire-after=never
 const t = await (await fetch('http://127.0.0.1:9333/json')).json()
 console.log(t.map(x=>x.type+' '+x.url.slice(-40)).join('\n'))
 const page = t.find(x=>x.url.includes('view=timeline'))

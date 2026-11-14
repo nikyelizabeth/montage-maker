@@ -1,3 +1,4 @@
+// check: oneoff owner=f6c-win retire-after=never
 // F6c part 2: several Browser windows. "Open in new window" from the right-click menu, workspace (tab) switch time, restore after restart,
 // neutral titles while locked. Run: node planning/app/checks/f6c-win.mjs (after npm run build)
 import http from 'node:http'

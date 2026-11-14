@@ -1,3 +1,4 @@
+// check: oneoff owner=rename-pairs retire-after=never
 // UX-rename-baseline-signoff-b CP1: HEAD baseline vs current qa:ui shot pairs for the 1366x768@100 rows.
 // Writes planning/reports/fidelity/rename-pairs/<row>-before.png (git HEAD blob) and <row>-after.png (current shot),
 // and prints the changed-pixel bounding box per row. Run from the repo root: node planning/app/checks/rename-pairs.mjs

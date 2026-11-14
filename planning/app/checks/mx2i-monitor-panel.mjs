@@ -1,3 +1,4 @@
+// check: oneoff owner=mx2i-monitor-panel retire-after=never
 // MX2i cp3b + FIX-MX2i: Monitoring panel in the mixer Tools area. Checks: Tools title names monitoring, panel shown with the
 // musicStudio flag, box headings, Dim round-trips through main, a cue gets an output pair and keeps the hearing limiter on, an
 // unrouted cue shows "Not sent anywhere", a fresh project shows the "Add record inputs" line, tooltips, Talkback collapsed by

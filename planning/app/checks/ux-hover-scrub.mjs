@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-hover-scrub retire-after=never
 // UX-hover-scrub-previews-c: hover-scrub on media cards + timeline clips, play-button arrow keys, audio snippet gating.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-hover-scrub.mjs
 // Requires a current `npm run build`. Isolated data under %TEMP% (startFresh).

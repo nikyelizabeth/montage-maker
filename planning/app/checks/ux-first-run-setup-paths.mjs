@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-first-run-setup-paths retire-after=never
 // UX-first-run-harness-and-shots cp1: fresh isolated data folder (under %TEMP%), Setup "skip" path.
 // Launches the built app with MONTAGE_USER_DATA + MM_TEST_HOOKS, drives the first-run Setup like a user
 // (Next once, then "Skip setup"), and reports whether the Home screen (.home-box) is reached.

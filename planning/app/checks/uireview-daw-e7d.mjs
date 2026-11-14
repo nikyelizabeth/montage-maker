@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e7d retire-after=never
 // UIREVIEW-DAW-E7d extra evidence (review only; isolated temp MM_DATA via startFresh). Setup copied from daw-e7d-automation.mjs:
 // scan the test-only Mirage Stub Gain, insert it on an audio track, then: slot menu open (shot), Automate dry/wet, mode Off and
 // Write states (shots), compact track height, keyboard Tab to the strip mode button + Enter (where focus lands in the menu),

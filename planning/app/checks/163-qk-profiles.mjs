@@ -1,3 +1,4 @@
+// check: oneoff owner=163-qk-profiles retire-after=1.6.3
 // QK part 2: notes, markers and keyframes stay inside their profile (Alex / Bea / hidden Ghost).
 // Run (after npm run build): node planning/app/checks/163-qk-profiles.mjs
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'

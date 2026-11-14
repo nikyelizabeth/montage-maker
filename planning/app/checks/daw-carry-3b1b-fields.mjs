@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-carry-3b1b-fields retire-after=never
 // DAW-CARRY-3b1b in-app check: at 1920x1080, a music project with one audio clip selected shows the Clip fields (Start, Source offset,
 // Clip gain, Fade in, Fade out) and the Split / Duplicate buttons inside the window WITHOUT any scrolling.
 // Run via planning/hw.ps1 check planning/app/checks/daw-carry-3b1b-fields.mjs after `npm run build`.

@@ -1,3 +1,4 @@
+// check: oneoff owner=mc2b-processing-threads retire-after=never
 // DAW-MC2b cp2: Settings > Audio "Processing threads". Real app, isolated data, Music Studio, the system WASAPI device.
 // 1. Command Search finds "Processing threads" (settings catalog) and opens Audio device setup.
 // 2. The control is a shared Select: Auto (recommended), 1 (single), 2..(logical cores - 1).

@@ -1,3 +1,4 @@
+// check: oneoff owner=picture-stream-remux retire-after=never
 // PERF-export-picture-stream-cache-remux (3514na) cp2/cp3, real app (run after `npm run build`):
 //   node planning/app/checks/picture-stream-remux.mjs
 // Isolated data under %TEMP% (lib/fresh.mjs; the shared fixture is copied, never written). One project (2 photo panels, 3 s, 1280x720),

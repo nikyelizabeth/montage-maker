@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-instrument-packaged retire-after=never
 // Package locally with development identity, no publication; exercise the shipped service without test hooks.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

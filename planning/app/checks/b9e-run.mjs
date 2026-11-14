@@ -1,3 +1,4 @@
+// check: oneoff owner=b9e-run retire-after=never
 // DAW-B9e in-app checks: Music Studio responsive at 1280x720, 1920x1080 and DPR 1.5 (docked), plays, workspace switch keeps work.
 // Run after `npm run build`:  node planning/app/checks/b9e-run.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

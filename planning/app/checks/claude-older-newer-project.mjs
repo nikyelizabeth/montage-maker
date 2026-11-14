@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-older-newer-project retire-after=never
 // QA-1.6.7 section 7: an older project file opens and saves without loss; a newer-version file opens read-only and is never saved over.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/claude-older-newer-project.mjs
 import { startFresh } from './lib/fresh.mjs'

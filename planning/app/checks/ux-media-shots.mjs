@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-media-shots retire-after=never
 // UX-app-wide-design-standard-c2 cp1: Library (grid), Browser (nav bar + Private badge), Jobs (progress + Pause/Cancel)
 // and Media Player (transport + queue) in Mirage and Light at 1280x800. 8 PNGs under planning/app/shots/ux-media-<surface>-<theme>.png.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-media-shots.mjs

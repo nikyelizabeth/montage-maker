@@ -1,3 +1,4 @@
+// check: oneoff owner=fix-browser-boxes-shot retire-after=never
 // FIX-browser-bar-panels-lock-previews CP4 + 3451yi1a CP9: Browser in mirage/light/hc with the bookmarks bar, the Media
 // box with previews, the Bookmarks / History / Browser settings boxes, and the locked Browser (unlock card).
 // Size: first argument or MM_SHOT_SIZE (default 1440x900). 1440 shots keep their old names; other sizes get a -<w> suffix.

@@ -1,3 +1,4 @@
+// check: oneoff owner=f2-shot retire-after=never
 // Screenshot variant of ../cdp.mjs: node planning/app/checks/f2-shot.mjs <out.png> [check.js]
 // Forces a repaint (focus emulation, fromSurface:false) in case the window is occluded and serves a stale frame.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'

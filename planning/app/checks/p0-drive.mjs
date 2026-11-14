@@ -1,3 +1,4 @@
+// check: oneoff owner=p0-drive retire-after=never
 // P0 spike driver. Run: node planning/app/checks/p0-drive.mjs
 // Uses only throwaway folders under %TEMP%\mm-p0. Never touches real app data.
 import { spawn, execFileSync } from 'node:child_process'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-export-estimate-strategy retire-after=never
 // UX-export-estimate-why-this-strategy (3514nab) cp2/cp3, real app, isolated data (lib/fresh.mjs):
 // a 1-panel photo project with music (mix A) is exported once through the Export window (estimate "Rendered");
 // then only the music is changed (mix B), the project reopened and the Export window shows "How it's made: Reused picture"

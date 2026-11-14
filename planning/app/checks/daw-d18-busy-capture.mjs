@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-d18-busy-capture retire-after=never
 // DAW-D18 busy-UI capture soak: a two-input audio take on the service's REAL-TIME null clock (test hooks: debugNull(2, { realtime: true }))
 // while the window is kept busy: Music Studio page switches every second and a 150 ms main-thread block every 500 ms.
 // Pass = no lost or dropped frames, the take length matches what was captured, each placed clip has that length, and the

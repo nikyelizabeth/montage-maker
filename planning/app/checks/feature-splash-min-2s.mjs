@@ -1,3 +1,4 @@
+// check: oneoff owner=feature-splash-min-2s retire-after=never
 // FEATURE-splash-on-every-launch-min-2s: real picker process started WITHOUT test hooks (a real launch).
 // Samples every top-level window of this run's electron processes every ~15 ms (Win32 EnumWindows, sampler text reused from
 // fix-seamless-handoff.mjs) and PASSES only if:

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-dialog-fidelity-shots retire-after=never
 // FIX-shared-dialog-fidelity-evidence2 cp1: shared Dialog in 3 themes (mirage, light, high contrast):
 // Discard (UnsavedDialog), New project protection (ProjectProtection 'protect'), and the nearest real Dialog for "Export failed" (About).
 // JobsPanel shows export errors inline (ErrorNotice), there is no Dialog for them, so none is invented.

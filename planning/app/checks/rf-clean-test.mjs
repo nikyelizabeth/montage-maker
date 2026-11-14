@@ -1,3 +1,4 @@
+// check: oneoff owner=rf-clean-test retire-after=never
 // Reproduce the release test run in a clean clone of develop.
 // Usage: node planning/app/checks/rf-clean-test.mjs [--keep]   (--keep reuses an existing clone, re-pulling develop)
 import { spawnSync } from 'node:child_process'

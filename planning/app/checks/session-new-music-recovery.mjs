@@ -1,3 +1,4 @@
+// check: oneoff owner=session-new-music-recovery retire-after=never
 // INVESTIGATE-session-null-for-new-music-project cp1/cp2: does crash recovery restore an unsaved NEW music project?
 // Built app, isolated data. Home › New music (BPM 137) › Create, then a hard kill (no graceful quit) and a restart.
 // Session autosave interval is the default (60 s, src/shared/autosavePolicy.ts). Writes planning/app/shots/session-new-music-recovery.json.

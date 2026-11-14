@@ -1,3 +1,4 @@
+// check: oneoff owner=p-acc-click retire-after=never
 // Usage: node planning/app/checks/p-acc-click.mjs <port> <css selector> [out.png]
 // Clicks the centre of an element in a script-free page (the picker) with real mouse events, then optionally saves a screenshot.
 import { writeFileSync, mkdirSync } from 'node:fs'

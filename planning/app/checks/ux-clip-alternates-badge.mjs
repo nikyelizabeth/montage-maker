@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-clip-alternates-badge retire-after=never
 // UIREVIEW-UX-clip-alternates-b: stacked-edge badge on a Video timeline clip with 3 choices, all 7 themes, and Alt+] while the transport plays.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-clip-alternates-badge.mjs
 // PNG: planning/app/shots/ux-clip-alternates-<theme>-1366x768.png. Isolated data under %TEMP% (startFresh).

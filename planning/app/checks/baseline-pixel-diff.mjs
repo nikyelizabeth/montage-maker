@@ -1,3 +1,4 @@
+// check: oneoff owner=baseline-pixel-diff retire-after=never
 // Pixel diff of every uncommitted test/ui/baselines/*.png against its HEAD version (qa:ui tolerance 8).
 // Tells which rewritten baselines really changed after `npm run qa:ui -- --update-baselines` (byte changes alone are not changes).
 // Run: node planning/app/checks/baseline-pixel-diff.mjs   Prints one line per file: changed|same, differing pixels, bbox.

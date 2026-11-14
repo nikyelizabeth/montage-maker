@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-1-run retire-after=never
 // T42-1 (P1): detach / dock the Timeline and Library in Advanced view; measure the regions. Run: node planning/app/checks/t42-1-run.mjs
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-today-round4 retire-after=never
 // UX-home-today-round4: week chip, resume-at, health badges, pinned tools; modes stay hidden.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-today-round4.mjs
 import { existsSync, mkdirSync } from 'node:fs'

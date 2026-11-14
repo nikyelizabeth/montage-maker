@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-menu-row-everywhere retire-after=never
 // FIX-menu-row-always-visible: the File/Edit/... menu row must be visible in every app state except Login and first-run Onboarding.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-menu-row-everywhere.mjs
 // For each window size it visits Home, Video (Quick, Advanced), Music (Arrange/Mix/Edit), Music Video, page switches and F11 fullscreen, and

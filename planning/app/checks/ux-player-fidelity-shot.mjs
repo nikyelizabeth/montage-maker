@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-player-fidelity-shot retire-after=never
 // UX-player-fidelity-shots: Player shots (Mirage + Light + High-contrast) at several sizes/scales with a 4-item playlist.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-player-fidelity-shot.mjs [WxH[@dpr] ...]   (after npm run build)
 // No arguments = 1366x768, 2560x1440, 3440x1440 and 1920x1080@1.5 (150 %). PLAYER_SIZE env is still accepted as one size.

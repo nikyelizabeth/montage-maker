@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5c-video-allowlist retire-after=never
 // DAW-CARRY-5c CP2: the D3 video pop-outs (Timeline, Properties, Library, Mixer, Jobs) still edit what their own components edit,
 // and a patch outside their allowlist (shared/viewIntentPolicy VIDEO_PANEL_ROOTS) is refused through main's real panel registry.
 // Real UI edit: typing in the Notes section pop-out reaches the editor; the Timeline pop-out's Undo takes it back.

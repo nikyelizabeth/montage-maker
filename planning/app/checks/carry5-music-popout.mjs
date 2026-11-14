@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5-music-popout retire-after=never
 // DAW-CARRY-5: the Music mixer in its own window. Opens it from the Window menu, edits there (one intent, one music step),
 // undoes from the pop-out's own Undo and from the editor, checks editor-only controls are absent, then docks it back.
 // FIX-UX-DAW-CARRY-5-review: header (one title, Unsaved mark, Dock back flush right), Undo/Redo in the pop-out, strips + Master

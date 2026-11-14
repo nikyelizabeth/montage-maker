@@ -1,3 +1,4 @@
+// check: oneoff owner=j2k-result retire-after=never
 // FIX-UX-jpeg2000-master-export-review (3514mb1a) cp3: evidence the review asked for —
 //  - Audio section of the Advanced view with the fixed PCM 24-bit line (sequence: WAV next to the pictures; MXF: inside),
 //  - keyboard walk: Tab from the JPEG 2000 format radio through both segmented controls, the selects, "Show technical

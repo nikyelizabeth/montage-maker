@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-screen-keyboard-shot retire-after=never
 // UX-onscreen-midi-keyboard-engine cp5: screenshots of the Keys tab and the transport pop-up keyboard.
 // Run via planning/hw.ps1 check planning/app/checks/ux-screen-keyboard-shot.mjs (needs `npm run build`).
 import path from 'node:path'

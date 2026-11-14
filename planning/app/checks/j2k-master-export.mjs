@@ -1,3 +1,4 @@
+// check: oneoff owner=j2k-master-export retire-after=never
 // FEATURE-jpeg2000-master-export (3514mb) cp2: Export video › Advanced › Format "JPEG 2000 master" with its options, in every
 // theme, the X′Y′Z′ reason line, then one real sequence export and one MXF export (files checked with ffprobe).
 // Shots: planning/app/shots/j2k-master-<theme>-<size>.png, j2k-master-xyz-<size>.png (READ them).

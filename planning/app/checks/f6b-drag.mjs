@@ -1,3 +1,4 @@
+// check: oneoff owner=f6b-drag retire-after=never
 // F6b: why did dragging a background area corner change nothing? Run: node planning/app/checks/f6b-drag.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

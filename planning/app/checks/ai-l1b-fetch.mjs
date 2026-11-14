@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-l1b-fetch retire-after=never
 // AI-L1b: downloads the pinned llama.cpp zips / GGUF with the production downloader (retries, hash check against the
 // manifest pin) into %TEMP%\mm-l1b\models and lists the zip contents. Usage: node ai-l1b-fetch.mjs [vulkan|cpu|qwen3]
 import '../../../test/ts-hooks.mjs'

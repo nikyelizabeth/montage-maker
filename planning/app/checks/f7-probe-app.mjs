@@ -1,3 +1,4 @@
+// check: oneoff owner=f7-probe-app retire-after=never
 // F7: what the app's own probe returns for the GIF test media. Run: node --import ./test/ts-hooks.mjs planning/app/checks/f7-probe-app.mjs
 import { probeMedia } from '../../../src/main/ffmpeg.ts'
 

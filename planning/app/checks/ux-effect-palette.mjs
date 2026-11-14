@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-effect-palette retire-after=never
 // UX-video-efficiency-c cp2: screenshot of the draggable effects/transitions palette in Video Studio (Advanced).
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-effect-palette.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-video-inspector-tabs-shot retire-after=never
 // UX-video-inspector-tabs: Advanced video editor with clips selected -> Inspector tabs + label/value rows.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-video-inspector-tabs-shot.mjs   (after npm run build)
 import { spawnSync } from 'node:child_process'

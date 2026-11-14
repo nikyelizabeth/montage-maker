@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e9-stretch retire-after=never
 // DAW-E9 in-app check: add a 2 s tone in a new Music project, select the clip, set Stretch 2 in the Clip inspector, Apply, and read
 // the render summary (output length in samples) + the clip length; then Undo (one step) restores the 2 s clip.
 // Screenshot: planning/app/shots/daw-e9-stretch.png (Clip inspector with the Stretch & pitch controls and the summary).

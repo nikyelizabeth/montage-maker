@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3d-profiles retire-after=1.6.2
 // QA3d part 2: two profiles + hidden profile. node planning/app/checks/162-qa3d-profiles.mjs (after npm run build)
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'

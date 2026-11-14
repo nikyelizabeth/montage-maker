@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-card-menu-password retire-after=never
 // UX-home-card-menu-password: ⋯ menu on Home cards (unprotected + protected) and the Add password dialog.
 // FIX-UX-home-card-menu-password-final: real pointer/keyboard input (CDP Input.*), the recovery-key dialog is dismissed by its
 // own "I've saved it" button and must be gone before the protected menu opens, a stacking probe (⋯ click / Tab while the

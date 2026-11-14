@@ -1,3 +1,4 @@
+// check: oneoff owner=suite-loop retire-after=never
 // Runs the full test suite N times (default 8). Kills a run after STALL_MS without output
 // and prints the last lines so the stalled test is visible. Usage: node planning/app/checks/suite-loop.mjs [runs]
 import { spawn } from 'node:child_process'

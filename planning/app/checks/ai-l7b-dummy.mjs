@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-l7b-dummy retire-after=never
 // Loopback dummy OpenAI-compatible endpoint for the L7b in-app check. Logs every request it receives to hits.txt next to this file.
 import http from 'node:http'
 import { appendFileSync } from 'node:fs'

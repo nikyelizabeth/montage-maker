@@ -1,3 +1,4 @@
+// check: oneoff owner=sh2-nav retire-after=never
 // SH-2 in-app checks: studio switcher, nav follows the studio, notices, shortcuts, per-studio layout. After `npm run build`:
 //   node planning/app/checks/sh2-nav.mjs
 import path from 'node:path'

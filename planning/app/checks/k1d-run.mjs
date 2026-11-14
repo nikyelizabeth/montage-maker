@@ -1,3 +1,4 @@
+// check: oneoff owner=k1d-run retire-after=never
 // K1d: Preview vs export with picture keyframes (x, y, scale, rotation, opacity, crop). Run: node planning/app/checks/k1d-run.mjs
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

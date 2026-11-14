@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3-startup retire-after=1.6.2
 // QA3a: startup preference matrix after restart. node planning/app/checks/162-qa3-startup.mjs (after npm run build)
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

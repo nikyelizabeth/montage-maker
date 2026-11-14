@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e10-comp retire-after=never
 // DAW-E10 in-app check (comping regions): new music project + one audio clip saved to a file, seeded with one take lane and three
 // takes (tk1 0-2 s, tk2 1-3 s, tk3 0-3 s; recording needs a device, so the saved section is seeded as a recording would store it).
 // Use tk1, Use tk2 -> two comp regions (tk1 0-1 s, tk2 1-3 s); Next take on region 1 -> tk3 (the only other take that covers it);

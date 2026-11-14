@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-qa-recording-lock retire-after=never
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import path from 'node:path'
 const port = 9388

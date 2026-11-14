@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-combined-bar-fit retire-after=never
 // UX-combined-bar-fit-one-export (F2+F3): at 1366x768 Music Video with a loaded project shows full
 // "Export video" + AI; one primary export per studio (no Export page tab); Music "Export mix".
 // Themes: mirage / light / hc. Run after `npm run build`:

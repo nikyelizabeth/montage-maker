@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e2-plugins retire-after=never
 // DAW-E2 in-app check (isolated test instance): Music Studio -> Tools > Plugins..., Scan a test folder holding a stub
 // plugin that crashes on scan, a file that is not a plugin and (when installed and MM_REAL_PLUGIN_TESTS=1) one real free plugin. The crashing stub
 // must be listed as Quarantined with its reason, and the app must stay responsive during and after the scan.

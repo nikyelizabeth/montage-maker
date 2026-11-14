@@ -1,3 +1,4 @@
+// check: oneoff owner=pe retire-after=never
 // Usage: node planning/app/checks/pe.mjs <port|folder-substring> <url-substring|first> <file.js> [out.png]
 // Runs an async function body (file.js) in a page of one -Profiles test process, prints the JSON result and,
 // when out.png is given, saves a screenshot of that page. <who> is a port number or a substring of the path of the

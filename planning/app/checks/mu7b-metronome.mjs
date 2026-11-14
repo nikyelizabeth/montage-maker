@@ -1,3 +1,4 @@
+// check: oneoff owner=mu7b-metronome retire-after=never
 // MU-7b cp4b in-app check: the Metronome panel is in the Mixer, the C key and the switch turn it on, the sync accepts the clicks.
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/mu7b-metronome.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

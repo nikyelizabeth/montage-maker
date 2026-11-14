@@ -1,3 +1,4 @@
+// check: oneoff owner=timeline-interchange retire-after=never
 // FEATURE-timeline-interchange-roundtrip-and-shots cp1/cp2: real app, isolated data (%TEMP%), a COPY of the tm fixtures.
 // Builds a two-panel project (video clip + photo, split screen), then:
 //  - File › Export submenu lists "Timeline for other editors…" and "Send timeline to…";

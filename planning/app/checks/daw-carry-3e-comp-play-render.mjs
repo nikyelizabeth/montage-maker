@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-carry-3e-comp-play-render retire-after=never
 // DAW-CARRY-3e in-app check: a comped track plays and renders its comp. New music project + one 4 s audio clip, saved; the file gets
 // one take lane with two takes (tk1 0..1 s, tk2 1..2 s of the same source, as a recording would store them); the app reopens it,
 // "Use" picks tk2 (comp = 1..2 s), Play moves the playhead, File > Export > Mix as WAV renders it (MM_TEST_SAVE_WAV). The WAV must

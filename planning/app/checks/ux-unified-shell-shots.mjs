@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-unified-shell-shots retire-after=never
 // UX-unified-shell CP3: shared top bar + status strip on Home and the video studio (Quick, Advanced) at 1280x800.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-unified-shell-shots.mjs
 import path from 'node:path'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ui7d-detached retire-after=never
 // UI-7d: the detached (pop-out) Inspector follows the selection kind. After `npm run build`:  node planning/app/checks/ui7d-detached.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

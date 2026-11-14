@@ -1,3 +1,4 @@
+// check: oneoff owner=arch-b2-slice retire-after=never
 // ARCH-B2 vertical slice (ADR-001 §6, audit §6): the Music Video bar and its docking now read the framework contracts
 // (studioRegistry descriptor + advanced-grid template). Checks, in the built app:
 //  - bar at 1024x768 / 1366x768 / 1440x900 / 1920x1080: page pill, studio tabs, centre transport slot, estimate, one

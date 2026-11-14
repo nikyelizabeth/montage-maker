@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-audit-shots retire-after=never
 // UX-AUDIT-organisation-map-and-usability step 2: real-screen usability pass.
 // Drives the built app (isolated data under %TEMP%, dark Mirage theme = default) through the beginner / intermediate / pro
 // journeys of every studio and page at one window size, saves a screenshot per stop and records DOM facts the audit needs

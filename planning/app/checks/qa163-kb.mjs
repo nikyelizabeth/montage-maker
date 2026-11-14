@@ -1,3 +1,4 @@
+// check: regression owner=qa163-kb retire-after=never
 // QA-1.6.3: Ken Burns photo, Preview vs export. Run: node planning/app/checks/qa163-kb.mjs
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

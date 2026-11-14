@@ -1,3 +1,4 @@
+// check: oneoff owner=f7-make-gifs retire-after=never
 // F7: makes the GIF test media in planning/spikes/tm/gif/ with the project's ffmpeg.
 // Run: node planning/app/checks/f7-make-gifs.mjs
 import { spawnSync } from 'node:child_process'

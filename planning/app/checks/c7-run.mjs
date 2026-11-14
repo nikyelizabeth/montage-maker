@@ -1,3 +1,4 @@
+// check: oneoff owner=c7-run retire-after=never
 // DAW-C7 in-app check: the mixer shows a folder track and an aux return (added from the mixer) at 1280x720 and 1920x1080.
 // Run after `npm run build`:  node planning/app/checks/c7-run.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

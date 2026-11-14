@@ -1,3 +1,4 @@
+// check: oneoff owner=pq9-startup-idle retire-after=never
 // PQ-9 cp2: startup, idle RAM/CPU and process list of the built app (isolated data under %TEMP%). Run via planning/hw.ps1 check.
 // Output: planning/app/shots/pq9-startup-idle.json. Needs `npm run build` first.
 import { spawn, spawnSync } from 'node:child_process'

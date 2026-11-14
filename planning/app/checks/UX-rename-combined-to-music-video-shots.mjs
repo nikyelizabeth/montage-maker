@@ -1,3 +1,4 @@
+// check: oneoff owner=UX-rename-combined-to-music-video-shots retire-after=never
 // UX-rename-combined-to-music-video: the studio bar, Home Create cards and tab fit after Combined -> Music Video.
 // PNGs: planning/reports/fidelity/UX-rename-*.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/UX-rename-combined-to-music-video-shots.mjs

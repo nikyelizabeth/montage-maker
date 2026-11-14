@@ -1,3 +1,4 @@
+// check: oneoff owner=g7-run retire-after=never
 // G7: several Browser windows. Run: node planning/app/checks/g7-run.mjs  (after npm run build)
 //  1 two extra windows   2 move a tab main -> window 2 -> back (id + history kept)   3 tear-out by (synthetic) drag, drop on another strip
 //  4 open link in new window / move tab to new window (F3 menu actions)   5 merge all   6 window cap message

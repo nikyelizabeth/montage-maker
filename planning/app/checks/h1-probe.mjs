@@ -1,3 +1,4 @@
+// check: oneoff owner=h1-probe retire-after=never
 import { startFresh } from './lib/fresh.mjs'
 const app = await startFresh({ port: 9371 })
 try {

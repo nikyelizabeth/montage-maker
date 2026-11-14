@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3-browser retire-after=1.6.2
 // QA3a: Browser/player windows vs lock, private-window history clear (QF1). node planning/app/checks/162-qa3-browser.mjs
 import { createServer } from 'node:http'
 import { writeFileSync } from 'node:fs'

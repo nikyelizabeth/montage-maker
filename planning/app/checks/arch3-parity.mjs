@@ -1,3 +1,4 @@
+// check: oneoff owner=arch3-parity retire-after=never
 // ARCH-3 Preview/Export parity (in-app). Run after `npm run build`:  node planning/app/checks/arch3-parity.mjs
 // Uses the H1 helper (checks/lib/fresh.mjs): Preview frame at t vs the exported file's frame at t, on the isolated test instance.
 // Criterion (H1, unchanged): meanAbsDiff < 3 (0..255) over the compared region. maxDiff and pixelsOver8 are recorded, not gated.

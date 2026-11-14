@@ -1,3 +1,4 @@
+// check: oneoff owner=u2-12-verify-file retire-after=never
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'

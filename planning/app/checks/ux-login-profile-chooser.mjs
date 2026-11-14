@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-login-profile-chooser retire-after=never
 // UX-login-profile-chooser: the lock screen in a real PROFILE process with 4 visible profiles + 1 hidden one.
 // Run after `npm run build`: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-login-profile-chooser.mjs
 // Isolated folders under %TEMP%\mm-lpc only.

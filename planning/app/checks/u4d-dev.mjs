@@ -1,3 +1,4 @@
+// check: oneoff owner=u4d-dev retire-after=never
 // U4d dev-app update checks:  node planning/app/checks/u4d-dev.mjs
 //  S1  never-saved project + unsaved change -> Download -> Save Project & Update -> Save As (test hook answers with a path)
 //      -> file exists and reads back -> install proceeds ("Restarting…").

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-commands-studio-scope retire-after=never
 // UX-music-commands-studio-scope (F8): Video Ctrl K hides Clip gain / Pan law / Mix as audio;
 // Music keeps them; Music View has no Montage; Media has Add audio + Import MIDI without video imports.
 // After `npm run build` in lane B:

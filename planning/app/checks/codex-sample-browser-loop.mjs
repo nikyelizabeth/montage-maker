@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-sample-browser-loop retire-after=never
 // DAW-D13c3 cp2. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-sample-browser-loop.mjs
 // Real app, Music Studio on, one plain Library audio sample (1 s of a 480 Hz tone, which repeats). The loop control is hidden in the
 // sampler zone until "Find loop" has run on the browser row; Apply sets the zone loop points in one edit; Undo clears, Redo restores.

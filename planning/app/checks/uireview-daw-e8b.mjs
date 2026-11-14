@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e8b retire-after=never
 // UIREVIEW-DAW-E8b + FIX-DAW-E8b: Controller mapping dialog in every theme, with a seeded profile table (Play bound, a
 // hidden-Record binding, an orphan volume binding), the open Tools panel (opener height), column alignment, the armed state
 // (highlight, focus on Cancel, polite live region), focus back on Learn after Cancel, Clear all confirmation (cancel keeps the

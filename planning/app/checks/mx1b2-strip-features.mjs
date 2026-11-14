@@ -1,3 +1,4 @@
+// check: oneoff owner=mx1b2-strip-features retire-after=never
 // MX-1b2 in-app check: input trim knob, strip lock (a nudge on a locked strip changes nothing and says why), strip note, pinned strip
 // stays visible when the strips scroll, +12 dB fader top readout. Keyboard path only.
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/mx1b2-strip-features.mjs

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-in-app-help-fix retire-after=never
 // FIX-UX-in-app-help-review: search under the tabs on every Help tab, compact Show-me callout,
 // offline footer, boxed keycaps; Home and Music Arrange at 1366x768.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-in-app-help-fix.mjs

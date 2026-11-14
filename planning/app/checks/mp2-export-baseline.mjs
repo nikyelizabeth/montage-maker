@@ -1,3 +1,4 @@
+// check: oneoff owner=mp2-export-baseline retire-after=never
 // Is an export of a project with a video clip working in this environment at all (no player, no Library involved)?
 //   node planning/app/checks/mp2-export-baseline.mjs
 import { startFresh, wait } from './lib/fresh.mjs'

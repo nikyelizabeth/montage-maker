@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-combined-lane-names retire-after=never
 // UX-combined-lane-names-shot: label column 200 px, M/S/R on one row at Height S/M/L, group tooltip keeps the real name.
 // PNG: planning/reports/fidelity/combined-lanes-{small,normal,large}.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-combined-lane-names.mjs   (after npm run build)

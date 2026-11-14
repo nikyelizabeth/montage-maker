@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-skeleton-shots retire-after=never
 // FIX-UIREVIEW-UX-speed-budgets-b cp3: transient Home Recent cover skeleton in every theme + the loaded blank tile.
 // Isolated TEMP profile only (startFresh refuses data outside %TEMP%). The covers of a one-photo fixture are read in a few ms,
 // so the loading state is forced through CDP (test hook, never product behaviour): the blank tile gets `hub-recent-loading`,

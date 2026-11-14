@@ -1,3 +1,4 @@
+// check: oneoff owner=u4b-build retire-after=never
 // Builds three throwaway installers for the installed-update test (U4b):  node planning/app/checks/u4b-build.mjs [port]
 //   A = 1.5.98-preview.1, B = 1.5.99-preview.1, C = 1.5.99-beta.1   (the dev build follows only x.y.z-preview.N, so the
 //   "preview" suffix stands in for the plain 1.5.98/1.5.99 of the task; beta is the version the channel must not offer).

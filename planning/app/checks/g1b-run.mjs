@@ -1,3 +1,4 @@
+// check: oneoff owner=g1b-run retire-after=never
 // G1b: duplicate a panel that has media, filter, opacity, a text and an overlay. Run: node planning/app/checks/g1b-run.mjs (after npm run build)
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

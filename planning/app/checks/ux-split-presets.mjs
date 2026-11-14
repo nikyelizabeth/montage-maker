@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-split-presets retire-after=never
 // UX-shared-timeline-visuals-b cp4: Video preview/timeline split presets (viewer-large vs timeline-large). Run via planning/hw.ps1 check.
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
