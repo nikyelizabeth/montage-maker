@@ -72,12 +72,22 @@ export function trackPresetProblem(p: unknown): string | null {
   if (typeof p.savedAt !== 'string' || p.savedAt.length > 40) return 'preset date is invalid'
   const b = p.body
   if (!isObj(b)) return 'preset settings are missing'
+  return stripFieldsProblem(b) ?? bodyListsProblem(b)
+}
+
+/** The fader, pan, polarity, solo-safe, trim, colour and icon of a preset body. */
+function stripFieldsProblem(b: Record<string, unknown>): string | null {
   if (!num(b.gainDb, -96, 24) || !num(b.pan, -1, 1)) return 'fader or pan is out of range'
   if (b.invert !== undefined && typeof b.invert !== 'boolean') return 'polarity is invalid'
   if (b.soloSafe !== undefined && typeof b.soloSafe !== 'boolean') return 'solo-safe is invalid'
   if (b.inputTrimDb !== undefined && !num(b.inputTrimDb, -24, 24)) return 'input trim is out of range'
   if (b.color !== undefined && (typeof b.color !== 'string' || !COLOR_RE.test(b.color))) return 'colour is invalid'
   if (b.icon !== undefined && (typeof b.icon !== 'string' || b.icon.length > 32)) return 'icon is invalid'
+  return null
+}
+
+/** The effects, plugin slots, instrument, sends and output of a preset body. */
+function bodyListsProblem(b: Record<string, unknown>): string | null {
   if (b.inserts !== undefined) {
     if (!Array.isArray(b.inserts) || b.inserts.length > TRACK_PRESET_CAPS.inserts) return 'too many effects'
     for (const i of b.inserts) {
@@ -203,6 +213,47 @@ export type TrackPresetTarget = { kind: 'new'; trackId: string; name: string } |
 
 export type PresetApplyResult = { ok: true; command: MusicCommand; skipped: string[] } | { ok: false; reason: string }
 
+/** The track a preset is applied to: the commands that create it (new target) and its id and type, or why it cannot be used. */
+function presetTarget(section: MusicSection, preset: TrackPreset, target: TrackPresetTarget): { ok: true; type: string; id: string; cmds: MusicCommand[] } | { ok: false; reason: string } {
+  const cmds: MusicCommand[] = []
+  if (target.kind === 'existing') {
+    const t: MusicTrack | undefined = section.tracks.find((x) => x.id === target.trackId)
+    if (!t) return { ok: false, reason: 'That track is not there.' }
+    if (t.locked) return { ok: false, reason: `${t.name} is locked. Unlock the strip to apply a preset.` }
+    return { ok: true, type: t.type, id: t.id, cmds }
+  }
+  const type = preset.kind === 'track' ? preset.trackType : 'audio'
+  const id = target.trackId
+  if (section.tracks.some((t) => t.id === id)) return { ok: false, reason: 'A track with this id exists.' }
+  const name = presetName(target.name)
+  if (!name) return { ok: false, reason: 'The track name is not valid.' }
+  if (type === 'midi' || type === 'instrument') cmds.push({ op: 'addMidiTrack', id, name })
+  else if (type === 'drum') cmds.push({ op: 'addDrumTrack', id, name })
+  else if (MIX_TRACK_TYPES.includes(type) && type !== 'folder') cmds.push({ op: 'addTrack', id, name, type })
+  else return { ok: false, reason: `A ${type} track cannot be created from a preset.` }
+  return { ok: true, type, id, cmds }
+}
+
+/** Sends and output of a preset, matched by name to the buses and returns of this project (what has no match is listed in `skipped`). */
+function routingCommands(section: MusicSection, b: TrackPresetBody, target: TrackPresetTarget, type: string, id: string, newId: () => string, cmds: MusicCommand[], skipped: string[]): void {
+  const byName = (name: string, types: readonly string[]): MusicTrack | undefined => section.tracks.find((x) => x.id !== id && x.name === name && types.includes(x.type))
+  if (target.kind === 'existing') for (const s of section.tracks.find((x) => x.id === id)?.sends ?? []) cmds.push({ op: 'removeSend', trackId: id, sendId: s.id })
+  if (b.sends?.length) {
+    if (type === 'audio' || type === 'bus') {
+      for (const s of b.sends) {
+        const to = byName(s.to, ['aux'])
+        if (to) cmds.push({ op: 'setSend', trackId: id, send: { id: newId(), to: to.id, level: s.level, post: s.post } })
+        else skipped.push(`send to "${s.to}" (no such return)`)
+      }
+    } else skipped.push('sends (not on this track type)')
+  }
+  if (b.output !== undefined && (type === 'audio' || type === 'bus' || type === 'aux')) {
+    const to = b.output === MASTER_OUTPUT ? { id: MASTER_OUTPUT } : byName(b.output, ['bus', 'aux'])
+    if (to) cmds.push({ op: 'setOutput', id, to: to.id })
+    else skipped.push(`output to "${b.output}" (no such bus or return)`)
+  }
+}
+
 /**
  * The single `batch` command that applies `preset` to a new track or to an existing one. `newId` makes fresh ids for inserts,
  * plugin slots and sends (ids are unique inside a project, so a preset never reuses the saved ones). Settings a target type
@@ -211,27 +262,10 @@ export type PresetApplyResult = { ok: true; command: MusicCommand; skipped: stri
  */
 export function trackPresetCommand(section: MusicSection, preset: TrackPreset, target: TrackPresetTarget, newId: () => string): PresetApplyResult {
   if (trackPresetProblem(preset) !== null) return { ok: false, reason: 'This preset is damaged and was not applied.' }
-  const cmds: MusicCommand[] = []
   const skipped: string[] = []
-  let type: string
-  let id: string
-  if (target.kind === 'new') {
-    type = preset.kind === 'track' ? preset.trackType : 'audio'
-    id = target.trackId
-    if (section.tracks.some((t) => t.id === id)) return { ok: false, reason: 'A track with this id exists.' }
-    const name = presetName(target.name)
-    if (!name) return { ok: false, reason: 'The track name is not valid.' }
-    if (type === 'midi' || type === 'instrument') cmds.push({ op: 'addMidiTrack', id, name })
-    else if (type === 'drum') cmds.push({ op: 'addDrumTrack', id, name })
-    else if (MIX_TRACK_TYPES.includes(type) && type !== 'folder') cmds.push({ op: 'addTrack', id, name, type })
-    else return { ok: false, reason: `A ${type} track cannot be created from a preset.` }
-  } else {
-    const t: MusicTrack | undefined = section.tracks.find((x) => x.id === target.trackId)
-    if (!t) return { ok: false, reason: 'That track is not there.' }
-    if (t.locked) return { ok: false, reason: `${t.name} is locked. Unlock the strip to apply a preset.` }
-    type = t.type
-    id = t.id
-  }
+  const resolved = presetTarget(section, preset, target)
+  if (!resolved.ok) return resolved
+  const { type, id, cmds } = resolved
   const mix = MIX_TRACK_TYPES.includes(type) && type !== 'folder'
   const host = INSTRUMENT_HOST_TRACK_TYPES.includes(type)
   if (!mix && !host) return { ok: false, reason: `A ${type} track takes no preset.` }
@@ -268,21 +302,6 @@ export function trackPresetCommand(section: MusicSection, preset: TrackPreset, t
   else if (!host && b.instrument) skipped.push('instrument (not on this track type)')
 
   // Routing by name; sends and output only exist on audio / bus / aux tracks.
-  const byName = (name: string, types: readonly string[]): MusicTrack | undefined => section.tracks.find((x) => x.id !== id && x.name === name && types.includes(x.type))
-  if (target.kind === 'existing') for (const s of section.tracks.find((x) => x.id === id)?.sends ?? []) cmds.push({ op: 'removeSend', trackId: id, sendId: s.id })
-  if (b.sends?.length) {
-    if (type === 'audio' || type === 'bus') {
-      for (const s of b.sends) {
-        const to = byName(s.to, ['aux'])
-        if (to) cmds.push({ op: 'setSend', trackId: id, send: { id: newId(), to: to.id, level: s.level, post: s.post } })
-        else skipped.push(`send to "${s.to}" (no such return)`)
-      }
-    } else skipped.push('sends (not on this track type)')
-  }
-  if (b.output !== undefined && (type === 'audio' || type === 'bus' || type === 'aux')) {
-    const to = b.output === MASTER_OUTPUT ? { id: MASTER_OUTPUT } : byName(b.output, ['bus', 'aux'])
-    if (to) cmds.push({ op: 'setOutput', id, to: to.id })
-    else skipped.push(`output to "${b.output}" (no such bus or return)`)
-  }
+  routingCommands(section, b, target, type, id, newId, cmds, skipped)
   return { ok: true, command: { op: 'batch', label: target.kind === 'new' ? `Add track from preset "${preset.name}"` : `Apply preset "${preset.name}"`, commands: cmds }, skipped }
 }

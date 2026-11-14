@@ -176,6 +176,36 @@ const RANGE: Record<SnapshotKind, { min: number; max: number }> = {
 /** Value range of a snapshot / wire lane kind. */
 export const snapshotKindRange = (k: SnapshotKind): { min: number; max: number } => RANGE[k]
 
+/** The lane's track, kind, slot, position and param fields (not its points). */
+function laneHeaderProblem(lane: Record<string, unknown>): string | null {
+  if (!isId(lane.track)) return 'lane track is invalid'
+  if (!(SNAPSHOT_KINDS as readonly unknown[]).includes(lane.kind)) return 'lane kind is invalid'
+  const kind = lane.kind as SnapshotKind
+  const plugin = kind === 'pluginMix' || kind === 'pluginParam'
+  if (plugin !== (lane.slot !== undefined) || (lane.slot !== undefined && !isId(lane.slot))) return 'lane slot is invalid'
+  const insert = isInsertKind(kind)
+  if (insert !== (lane.pos !== undefined) || (insert && (!Number.isInteger(lane.pos) || (lane.pos as number) < 0 || (lane.pos as number) >= MAX_INSERTS))) return 'lane position is invalid'
+  if ((kind === 'pluginParam' || kind === 'insertParam') !== (lane.param !== undefined)) return 'lane param is invalid'
+  const maxParam = kind === 'insertParam' ? MAX_INSERT_PARAMS - 1 : 0xffffffff
+  if (lane.param !== undefined && (!Number.isSafeInteger(lane.param) || (lane.param as number) < 0 || (lane.param as number) > maxParam)) return 'lane param is invalid'
+  return null
+}
+
+/** The (sample, value, hold) triples of one lane: increasing whole samples, values in the kind's range, hold flags 0 or 1. */
+function lanePointsProblem(pts: unknown[], r: { min: number; max: number }): string | null {
+  let prev = -1
+  for (let i = 0; i < pts.length; i += 3) {
+    const s = pts[i]
+    const v = pts[i + 1]
+    const h = pts[i + 2]
+    if (!Number.isSafeInteger(s) || (s as number) < 0 || (s as number) <= prev) return 'point samples must be whole and increasing'
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < r.min || v > r.max) return 'point value is out of range'
+    if (h !== 0 && h !== 1) return 'point hold flag is invalid'
+    prev = s as number
+  }
+  return null
+}
+
 /** Protocol-side check (main, before sending; the service checks again). Returns the problem or null. */
 export function snapshotProblem(raw: unknown): string | null {
   if (typeof raw !== 'object' || raw === null) return 'snapshot is not an object'
@@ -186,31 +216,14 @@ export function snapshotProblem(raw: unknown): string | null {
   for (const l of x.lanes as unknown[]) {
     if (typeof l !== 'object' || l === null) return 'a lane is not an object'
     const lane = l as Record<string, unknown>
-    if (!isId(lane.track)) return 'lane track is invalid'
-    if (!(SNAPSHOT_KINDS as readonly unknown[]).includes(lane.kind)) return 'lane kind is invalid'
-    const kind = lane.kind as SnapshotKind
-    const plugin = kind === 'pluginMix' || kind === 'pluginParam'
-    if (plugin !== (lane.slot !== undefined) || (lane.slot !== undefined && !isId(lane.slot))) return 'lane slot is invalid'
-    const insert = isInsertKind(kind)
-    if (insert !== (lane.pos !== undefined) || (insert && (!Number.isInteger(lane.pos) || (lane.pos as number) < 0 || (lane.pos as number) >= MAX_INSERTS))) return 'lane position is invalid'
-    if ((kind === 'pluginParam' || kind === 'insertParam') !== (lane.param !== undefined)) return 'lane param is invalid'
-    const maxParam = kind === 'insertParam' ? MAX_INSERT_PARAMS - 1 : 0xffffffff
-    if (lane.param !== undefined && (!Number.isSafeInteger(lane.param) || (lane.param as number) < 0 || (lane.param as number) > maxParam)) return 'lane param is invalid'
+    const header = laneHeaderProblem(lane)
+    if (header) return header
     const pts = lane.pts
     if (!Array.isArray(pts) || pts.length === 0 || pts.length % 3 !== 0 || pts.length / 3 > SNAPSHOT_CAPS.pointsPerLane) return 'lane points are invalid'
     total += pts.length / 3
     if (total > SNAPSHOT_CAPS.totalPoints) return 'too many points'
-    const r = RANGE[kind]
-    let prev = -1
-    for (let i = 0; i < pts.length; i += 3) {
-      const s = pts[i]
-      const v = pts[i + 1]
-      const h = pts[i + 2]
-      if (!Number.isSafeInteger(s) || s < 0 || s <= prev) return 'point samples must be whole and increasing'
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < r.min || v > r.max) return 'point value is out of range'
-      if (h !== 0 && h !== 1) return 'point hold flag is invalid'
-      prev = s
-    }
+    const bad = lanePointsProblem(pts, RANGE[lane.kind as SnapshotKind])
+    if (bad) return bad
   }
   return null
 }

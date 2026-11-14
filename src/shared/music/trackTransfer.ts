@@ -576,6 +576,104 @@ function stripCommandsForTrack(track: MusicTrack, warnings: string[]): MusicComm
   return cmds
 }
 
+/** Parent, output and send commands of an import, in that order (parents and aux returns exist before they are used). */
+function routingImportCommands(order: readonly MusicTrack[], all: readonly MusicTrack[], commands: MusicCommand[], warnings: string[]): void {
+  for (const t of order) {
+    if (t.parent) {
+      if (!MIX_PARENT_TYPES.includes(all.find((x) => x.id === t.parent)?.type ?? '')) {
+        warnings.push(`Parent of “${t.name}” is not a folder/bus; placing at top level`)
+      } else {
+        commands.push({ op: 'setParent', id: t.id, parent: t.parent })
+      }
+    }
+  }
+
+  for (const t of order) {
+    // MIDI/instrument/drum hosts have no setOutput; mix tracks do.
+    if (t.output && OUTPUT_TRACK_TYPES.includes(t.type)) {
+      commands.push({ op: 'setOutput', id: t.id, to: t.output.to, matrix: t.output.matrix })
+    }
+  }
+
+  for (const t of order) {
+    if (t.sends?.length && SEND_TRACK_TYPES.includes(t.type)) {
+      for (const s of t.sends) {
+        const destAux = all.find((x) => x.id === s.to)
+        if (!destAux || destAux.type !== 'aux') {
+          warnings.push(`Send on “${t.name}” dropped (target aux missing)`)
+          continue
+        }
+        commands.push({ op: 'setSend', trackId: t.id, send: { id: s.id, to: s.to, level: s.level, post: s.post } })
+      }
+    }
+  }
+}
+
+/** Built-in insert and plugin slot commands of an import; a damaged chain is skipped with a warning. */
+function effectImportCommands(order: readonly MusicTrack[], pluginSlotsByTrack: TrackTransferBundle['pluginSlotsByTrack'], commands: MusicCommand[], warnings: string[]): void {
+  for (const t of order) {
+    if (t.inserts?.length) {
+      const bad = chainProblem(t.inserts)
+      if (bad) {
+        warnings.push(`Inserts on “${t.name}” skipped (${bad})`)
+      } else if (MIX_TRACK_TYPES.includes(t.type) || t.type === 'audio') {
+        commands.push({ op: 'setInserts', target: t.id, inserts: cloneJson(t.inserts), label: 'Import inserts' })
+      }
+    }
+    const slots = pluginSlotsByTrack[t.id]
+    if (slots?.length) {
+      const chain = readChain(slots)
+      if (chain.status !== 'ok') {
+        warnings.push(`Plugins on “${t.name}” skipped (${chain.reason})`)
+      } else {
+        commands.push({ op: 'setPluginSlots', target: t.id, slots: cloneJson(slots), label: 'Import plugins' })
+      }
+    }
+  }
+}
+
+/** Clip commands of an import (clip, fades, envelope). Sources are attached via addClip.source when first referenced. */
+function clipImportCommands(order: readonly MusicTrack[], sources: readonly MusicSource[], commands: MusicCommand[]): void {
+  const sourceById = new Map(sources.map((s) => [s.id, s]))
+  const addedSources = new Set<string>()
+
+  for (const t of order) {
+    if (!EDITABLE_TRACK_TYPES.includes(t.type)) continue
+    for (const c of t.clips ?? []) {
+      const newClip: NewClip = {
+        id: c.id,
+        media: { kind: c.media.kind, id: c.media.id },
+        sourceStart: c.sourceStart,
+        length: c.length,
+        start: c.start,
+        anchor: c.anchor,
+        gainDb: c.gainDb,
+        fadeIn: c.fadeIn,
+        fadeOut: c.fadeOut
+      }
+      let source: MusicSource | undefined
+      if (c.media.kind === 'music' && !addedSources.has(c.media.id)) {
+        source = sourceById.get(c.media.id)
+        if (source) addedSources.add(c.media.id)
+      }
+      commands.push(source ? { op: 'addClip', trackId: t.id, clip: newClip, source } : { op: 'addClip', trackId: t.id, clip: newClip })
+      if (c.fadeInShape || c.fadeOutShape || c.fadeIn || c.fadeOut) {
+        commands.push({
+          op: 'setClipFades',
+          id: c.id,
+          fadeIn: c.fadeIn,
+          fadeOut: c.fadeOut,
+          ...(c.fadeInShape ? { fadeInShape: c.fadeInShape } : {}),
+          ...(c.fadeOutShape ? { fadeOutShape: c.fadeOutShape } : {})
+        })
+      }
+      if (c.gainEnv?.length) {
+        commands.push({ op: 'setClipEnvelope', id: c.id, points: c.gainEnv.map((p) => ({ at: p.at, db: p.db })) })
+      }
+    }
+  }
+}
+
 /**
  * Plan a single undoable import into `dest`. Bundle track/source ids are remapped
  * with `newId` unless `alreadyRemapped` is true (caller already ran remapTrackBundle).
@@ -618,55 +716,8 @@ export function planTrackImport(
     commands.push(...stripCommandsForTrack(t, warnings))
   }
 
-  for (const t of order) {
-    if (t.parent) {
-      if (!MIX_PARENT_TYPES.includes(remapped.tracks.find((x) => x.id === t.parent)?.type ?? '')) {
-        warnings.push(`Parent of “${t.name}” is not a folder/bus; placing at top level`)
-      } else {
-        commands.push({ op: 'setParent', id: t.id, parent: t.parent })
-      }
-    }
-  }
-
-  for (const t of order) {
-    // MIDI/instrument/drum hosts have no setOutput; mix tracks do.
-    if (t.output && OUTPUT_TRACK_TYPES.includes(t.type)) {
-      commands.push({ op: 'setOutput', id: t.id, to: t.output.to, matrix: t.output.matrix })
-    }
-  }
-
-  for (const t of order) {
-    if (t.sends?.length && SEND_TRACK_TYPES.includes(t.type)) {
-      for (const s of t.sends) {
-        const destAux = remapped.tracks.find((x) => x.id === s.to)
-        if (!destAux || destAux.type !== 'aux') {
-          warnings.push(`Send on “${t.name}” dropped (target aux missing)`)
-          continue
-        }
-        commands.push({ op: 'setSend', trackId: t.id, send: { id: s.id, to: s.to, level: s.level, post: s.post } })
-      }
-    }
-  }
-
-  for (const t of order) {
-    if (t.inserts?.length) {
-      const bad = chainProblem(t.inserts)
-      if (bad) {
-        warnings.push(`Inserts on “${t.name}” skipped (${bad})`)
-      } else if (MIX_TRACK_TYPES.includes(t.type) || t.type === 'audio') {
-        commands.push({ op: 'setInserts', target: t.id, inserts: cloneJson(t.inserts), label: 'Import inserts' })
-      }
-    }
-    const slots = remapped.pluginSlotsByTrack[t.id]
-    if (slots?.length) {
-      const chain = readChain(slots)
-      if (chain.status !== 'ok') {
-        warnings.push(`Plugins on “${t.name}” skipped (${chain.reason})`)
-      } else {
-        commands.push({ op: 'setPluginSlots', target: t.id, slots: cloneJson(slots), label: 'Import plugins' })
-      }
-    }
-  }
+  routingImportCommands(order, remapped.tracks, commands, warnings)
+  effectImportCommands(order, remapped.pluginSlotsByTrack, commands, warnings)
 
   for (const t of order) {
     if (t.instrumentOutput && t.type === 'aux') {
@@ -674,45 +725,7 @@ export function planTrackImport(
     }
   }
 
-  // Sources are attached via addClip.source when first referenced.
-  const sourceById = new Map(remapped.sources.map((s) => [s.id, s]))
-  const addedSources = new Set<string>()
-
-  for (const t of order) {
-    if (!EDITABLE_TRACK_TYPES.includes(t.type)) continue
-    for (const c of t.clips ?? []) {
-      const newClip: NewClip = {
-        id: c.id,
-        media: { kind: c.media.kind, id: c.media.id },
-        sourceStart: c.sourceStart,
-        length: c.length,
-        start: c.start,
-        anchor: c.anchor,
-        gainDb: c.gainDb,
-        fadeIn: c.fadeIn,
-        fadeOut: c.fadeOut
-      }
-      let source: MusicSource | undefined
-      if (c.media.kind === 'music' && !addedSources.has(c.media.id)) {
-        source = sourceById.get(c.media.id)
-        if (source) addedSources.add(c.media.id)
-      }
-      commands.push(source ? { op: 'addClip', trackId: t.id, clip: newClip, source } : { op: 'addClip', trackId: t.id, clip: newClip })
-      if (c.fadeInShape || c.fadeOutShape || c.fadeIn || c.fadeOut) {
-        commands.push({
-          op: 'setClipFades',
-          id: c.id,
-          fadeIn: c.fadeIn,
-          fadeOut: c.fadeOut,
-          ...(c.fadeInShape ? { fadeInShape: c.fadeInShape } : {}),
-          ...(c.fadeOutShape ? { fadeOutShape: c.fadeOutShape } : {})
-        })
-      }
-      if (c.gainEnv?.length) {
-        commands.push({ op: 'setClipEnvelope', id: c.id, points: c.gainEnv.map((p) => ({ at: p.at, db: p.db })) })
-      }
-    }
-  }
+  clipImportCommands(order, remapped.sources, commands)
 
   for (const clip of remapped.midiClips) {
     commands.push({ op: 'midi', command: { op: 'putClip', clip } })
