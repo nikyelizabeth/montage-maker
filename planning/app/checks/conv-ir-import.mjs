@@ -1,4 +1,4 @@
-// check: regression owner=FEATURE-convolution-reverb-user-ir-finish
+// check: regression owner=FEATURE-convolution-reverb-user-ir-finish retire-after=never
 // Convolution reverb with the user's own impulse response, in "Effects on <track>": choose Own file (no file yet: the
 // fallback reason shows), Import impulse response… with a generated 1.5 s stereo WAV IR (readout name · length · layout),
 // then in a second fresh run a 3-channel WAV that is refused inline. Shots: Mirage + Light at the given size, every other

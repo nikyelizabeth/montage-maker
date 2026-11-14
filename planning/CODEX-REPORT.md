@@ -1,4 +1,8 @@
-# CODEX-REPORT: FIX-vault-lease-recordingLock-test
+# CODEX-REPORT: FEATURE-convolution-reverb-user-ir-finish
+
+Agent: claude-opus | Result: done | Journey status: Music Studio convolution reverb with the user's own impulse response is now complete and verified in the real app. Choose Own file, then Import impulse response… (editor button or Ctrl K); the editor reads "Hall IR stereo.wav · 1.50 s · stereo"; a 3-channel file is refused with its reason. No journey regressed. cp1: command `music.fxImportIr` + jsdom test. cp2: harness check conv-ir-import.mjs passes at 1366x768 and 1440x900, every theme shot; fixed a panel layout defect (messages ran together). cp3: help steps + 2 real shots, DAW-FEATURE-MATRIX, THIRD-PARTY-AUDIO. cp4: full npm test 4979 pass/0 fail/7 skip, test:native 118/0/2, test:rt ALL PASSED (user IR 0 diff), typecheck, build. The manager's checkRegistry note (missing retire-after tag) is fixed. Follow-up planning/queue/3705a0c (drawing + fallback-space label, outside Owns). Commits aef8b572c, 1902545f8, b0af0eba7, + final. Details: planning/reports/FEATURE-convolution-reverb-user-ir-finish.md.
+
+# (previous) CODEX-REPORT: FIX-vault-lease-recordingLock-test
 
 Agent: claude-opus | Result: done | No journey affected (test only). test/recordingLock.test.ts "writer-only lock fallback..." now checks the lease through the CryptoBackend: wrong-domain and malformed flush keys are not pinned; the right one is leased as a private copy; after abandon the lease is released (isLive false, sealDirect throws RevokedError), its bytes are zeroed and the caller's key is untouched. No src change (the wipe was correct). Only other failure was polySynthNative "stale binary" (native changed by convolution reverb), fixed by npm run build:native. Full npm test twice: 4979 tests, 4972 pass, 0 fail, 7 skipped. Details: planning/reports/FIX-vault-lease-recordingLock-test.md.
 

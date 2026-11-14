@@ -1,13 +1,14 @@
 ﻿# Task
 
 ## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (cp3, this commit) help + matrix + third-party note; cp1 = aef8b572c, cp2 = 1902545f8
-Done: cp1, cp2, cp3
-Next action: cp4 full checks (build:native full, test:native, test:rt, npm test, build, typecheck) + report planning/reports/FEATURE-convolution-reverb-user-ir-finish.md.
-Failing: none in the touched tests (commands, studioNav, shortcutSnapshot, convIrCommand, convIrPanel, stripSlots, musicUxLevels); typecheck clean
+Last commit: (cp4, this commit) check tag fix + report; cp1 aef8b572c, cp2 1902545f8, cp3 b0af0eba7
+Done: cp1, cp2, cp3, cp4 (task done)
+Next action: none; follow-up planning/queue/3705a0c-UX-convolution-reverb-own-ir-editor-hints.md; UIREVIEW (queue-hold) can be re-queued by the manager.
+Failing: none (full npm test 4979 pass / 0 fail / 7 skipped; test:native 118/0/2; test:rt ALL PASSED; typecheck, build ok)
 Files in progress (uncommitted): none (test/j2kProbe.scratch.test.ts is not this task's; left untracked)
 
-Status: ready
+Status: done
+Output: aef8b572c, 1902545f8, b0af0eba7, + cp4 commit
 Model: opus
 Agents: claude-opus
 Id: FEATURE-convolution-reverb-user-ir-finish
@@ -36,3 +37,6 @@ Finish the convolution reverb user-IR feature: the engine, main-side loading, da
 
 ## Commit rule
 One commit per checkpoint, subject ends with (Claude); STATE updated before every commit.
+
+## Manager 2026-11-14 12:45
+develop npm test is red: "every planning/app/checks/*.mjs has a // check: registry tag" fails on planning/app/checks/conv-ir-import.mjs (added by this task). Add its // check: tag (see other check files) in your next commit and run the FULL npm test before committing.
