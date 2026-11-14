@@ -901,6 +901,15 @@ const api = {
       import: (): Promise<unknown> => ipcRenderer.invoke('music:midi:import'),
       export: (section: unknown): Promise<unknown> => ipcRenderer.invoke('music:midi:export', section)
     },
+    /**
+     * Labs track import/export (1.6.13). Open/save dialogs run in main.
+     * `copyMedia` never decrypts sealed sources (ciphertext byte copy only).
+     */
+    trackTransfer: {
+      readSource: (): Promise<unknown> => ipcRenderer.invoke('music:track:readSource'),
+      copyMedia: (plan: unknown): Promise<unknown> => ipcRenderer.invoke('music:track:copyMedia', plan),
+      exportPackage: (bundle: unknown): Promise<unknown> => ipcRenderer.invoke('music:track:exportPackage', bundle)
+    },
     /** MIDI take intents (DAW-D3 cp1c). Track ids only; main resolves routes, tempo, project and protection. Editor window only. */
     midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
     /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */

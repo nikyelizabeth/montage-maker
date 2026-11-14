@@ -11,9 +11,8 @@
  * Curve between envelope points is linear in *linear* gain (MX-3 / native). No
  * other segment shapes until a native hook lands — report that for lane A.
  *
- * Labs `labs.clipGainLane` gates the dedicated Clip Gain Lane UI. The existing
- * waveform overlay editor (MX-3b) stays always-on. LABS_FLAGS registration and
- * Arrangement mount are a later wire task.
+ * Labs `labs.clipGainLane` gates the dedicated Clip Gain Lane UI (registered in
+ * LABS_FLAGS). The existing waveform overlay editor (MX-3b) stays always-on.
  */
 import {
   ENV_MAX_DB,
@@ -27,7 +26,7 @@ import {
 } from './clipEnvelope'
 import type { MusicClip, MusicCommand } from './model'
 
-/** Labs gate id (must match a future LABS_FLAGS row; default off). */
+/** Labs gate id (LABS_FLAGS row; default off). */
 export const CLIP_GAIN_LANE_LABS_ID = 'labs.clipGainLane' as const
 
 /** Envelope segment shape that matches the native mixer today. */

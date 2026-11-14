@@ -737,6 +737,9 @@ h3:first-child {
 .transport-meterline .transport-ruler { flex: 1; min-width: 80px; height: 20px; border: 0; border-radius: var(--radius-sm); background: linear-gradient(var(--border), var(--border)) center / 100% 2px no-repeat; }
 .transport-meterline .transport-ruler:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .transport-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.35; }
+.transport-punch { position: absolute; top: 0; bottom: 0; background: var(--danger); opacity: 0.35; }
+.transport-punch.off { opacity: 0.18; outline: 1px dashed var(--danger); outline-offset: -1px; }
+.music-transport .transport-keys .transport-punch-btn[aria-pressed="true"] { color: var(--danger); border-color: var(--danger); }
 .transport-error { color: var(--muted); font-size: var(--font-sm); }
 .transport-notice { display: flex; gap: 8px; align-items: center; font-size: var(--font-sm); }
 .music-lanes { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; }
@@ -1272,6 +1275,8 @@ summary.monitor-box-head { cursor: pointer; }
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   width: max-content;
   max-width: 100%;
   min-height: 48px;
@@ -1281,6 +1286,7 @@ summary.monitor-box-head { cursor: pointer; }
   font-size: var(--font-sm, 12px);
   user-select: none;
 }
+.arr-empty-add { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* UX-music-add-audio-visible (F6): empty audio lane shell (CTA removed; right-click adds tracks). */
 .arr-lane-empty { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .arr-lane-empty .ui-btn { pointer-events: auto; }

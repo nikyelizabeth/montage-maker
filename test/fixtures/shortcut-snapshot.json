@@ -615,6 +615,55 @@
     "local": false,
     "menu": []
   },
+  "music.viewArrange": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.viewMix": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.viewEdit": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.toggleEditMix": {
+    "shortcut": "Mod+=",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addAudioTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addInstrumentTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.removeTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.addGroupTrack": {
     "shortcut": null,
     "also": [],
@@ -623,6 +672,27 @@
     "menu": []
   },
   "music.addReturnTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.punchIn": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.punchOut": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.punchToggle": {
     "shortcut": null,
     "also": [],
     "scope": "music",
@@ -922,6 +992,24 @@
     "scope": "global",
     "local": false,
     "menu": []
+  },
+  "labs.trackTransfer": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Import"
+    ]
+  },
+  "labs.trackTransferExport": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
+    ]
   },
   "music.showKeyboard": {
     "shortcut": null,

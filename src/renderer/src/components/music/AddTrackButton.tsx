@@ -4,10 +4,11 @@ import { Button } from '../../ui/Button'
 import { ContextMenu } from '../ContextMenu'
 import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../../store/musicAddTrack'
 import { isViewWindow } from '../../store/project'
+import { runCommand } from '../../store/commands'
 
 /**
  * Green (primary/accent) "+ Add track" control shared by Music and Music Video.
- * Opens Audio / MIDI / Drum / Bus / Return and runs existing musicCommand ops.
+ * Opens Audio / MIDI / Drum / Bus / Return; Audio / Instrument also run the registry commands.
  */
 export function AddTrackButton({
   section,
@@ -43,11 +44,28 @@ export function AddTrackButton({
             label: c.label,
             title: c.title,
             onSelect: () => {
-              runDawAddTrack(section, c.id)
+              if (c.id === 'audio') void runCommand('music.addAudioTrack')
+              else if (c.id === 'midiInstrument') void runCommand('music.addInstrumentTrack')
+              else runDawAddTrack(section, c.id)
             }
           }))}
         />
       )}
     </>
+  )
+}
+
+/** Empty-arrangement primary pair (registry commands). */
+export function EmptyAddTrackPrimaries(): React.JSX.Element | null {
+  if (isViewWindow()) return null
+  return (
+    <span className="arr-empty-add" data-testid="arr-empty-add">
+      <Button kind="primary" data-testid="arr-add-audio-track" onClick={() => void runCommand('music.addAudioTrack')}>
+        Add audio track
+      </Button>
+      <Button kind="primary" data-testid="arr-add-instrument-track" onClick={() => void runCommand('music.addInstrumentTrack')}>
+        Add instrument track
+      </Button>
+    </span>
   )
 }

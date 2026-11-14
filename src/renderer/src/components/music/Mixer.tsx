@@ -251,10 +251,9 @@ function ArmButton({ track, ordinal, arm }: { track: MixTrack; ordinal: number; 
   )
 }
 
-function StripRecord({ track, ordinal, arm, docked }: { track: MixTrack; ordinal: number; arm: MixArm; docked: boolean }): React.JSX.Element {
+function StripRecord({ track, arm }: { track: MixTrack; arm: MixArm }): React.JSX.Element {
   return (
     <div className="mx-rec" data-testid="mixer-rec" role="group" aria-label={`${track.name} recording`}>
-      {docked ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
       <select data-testid="mixer-input" disabled aria-label={`Input of ${track.name}`} title={arm.reason ?? 'Inputs follow the audio track order'} value="cur">
         <option value="cur">{arm.inputLabel ?? 'No input'}</option>
       </select>
@@ -426,8 +425,14 @@ function FrozenControl({ section, track, setWhy }: { section: MusicSection; trac
 function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, pdc, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; pdc?: PdcNotice | null; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const faderTop = useFaderTop()
-  // DAW-CARRY-5: recording is editor-only (audio:rec:* is closed to pop-outs), so a Mixer in its own window shows no arm/input row.
-  const arm = track.type === 'audio' && !isViewWindow() ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null) : null
+  // PARITY-DAW-track-punch: always show R on audio strips. Live arm IPC is editor-only (audio:rec:*);
+  // pop-out shows a disabled R until lane A opens rec invoke for the musicMixer panel.
+  const liveArm = track.type === 'audio' && !isViewWindow()
+    ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
+    : null
+  const arm = track.type === 'audio'
+    ? (liveArm ?? { inputLabel: null, armed: false, enabled: false, reason: isViewWindow() ? 'Record arm works in the main Music window (pop-out cannot reach the recorder yet).' : 'No audio input is open. Choose an input in device setup.' })
+    : null
   // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
   const [why, setWhy] = useState<string | null>(null)
   const pluginsOpen = usePluginsDialog() === track.id // DAW-E3a2 (strip click or the "Insert plugin..." command)
@@ -521,7 +526,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         <Button className="mu-toggle t-solo" selected={!!track.solo} tone="warn" data-testid="mixer-solo" aria-label={`Solo ${track.name}`} title="Solo" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))}>
           S
         </Button>
-        {arm && !docked ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
+        {arm ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
         <Button className="mu-toggle t-lock" selected={track.locked === true} data-testid="mixer-lock" aria-label={`Lock ${track.name}`} title={track.locked ? (INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? 'Locked: fader, pan, mute and solo cannot change. Click to unlock.' : 'Locked: fader, pan, mute, solo, trim, record arm, output and sends cannot change. Click to unlock.') : 'Lock this strip against accidental changes'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, locked: !track.locked }))}>
           <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />{track.locked ? <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /> : <path d="M5 7V5a3 3 0 0 1 5.6-1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />}</svg>
         </Button>
@@ -539,7 +544,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           testId="mixer-pan" label={`${track.name} pan`} text={panLabel(pan)} hint="C, L40, R12 or a percent from -100 to 100"
           onApply={(raw) => { const v = parsePanInput(raw); if (v === null) return false; setPan(v); endPan(); return true }}
         />
-        {arm && !folded ? <StripRecord track={track} ordinal={ordinal} arm={arm} docked={docked} /> : null}
+        {arm && !folded && !isViewWindow() ? <StripRecord track={track} arm={arm} /> : null}
         {/* DAW-D18b: instrument strips have fader, pan, M/S and lock; output and sends stay audio-side for now. */}
         {folded || INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? null : <RoutingControls section={section} track={track} />}
         {pdc !== undefined ? <StripPerfDetail trackId={track.id} pdc={pdc} loads={perfLoads} sampleRate={section.sampleRate} /> : null}

@@ -5,12 +5,12 @@ Bring selected tracks from another Mirage project into the one you have open, or
 ## Use it
 
 1. Enable **Track import/export** in Settings → Labs.
-2. In Music Studio, choose **Import tracks…** (File → Import, or Ctrl K) and pick a Mirage project file.
+2. In Music Studio, choose **File → Import → Import tracks…** (or search **Import tracks…** in Ctrl K) and pick a Mirage project file.
 3. If that project has its own password, unlock it first. Protected media is never written as plaintext.
 4. Tick the tracks to bring in. Routing dependencies (folders, buses, aux returns a send needs) are included so the mix still makes sense.
 5. **Import tracks** adds them as **one undo step**, with clips, built-in inserts, hosted plugins (with state), sends/routing and automation remapped into this project.
 
-Export selected tracks writes the same package so you can reuse a stem group later. Media files referenced as music sources are copied: sealed (encrypted) files stay sealed; Library items stay references.
+To export: select a track (or clips on the tracks you want), then **File → Export → Export tracks…** (or Ctrl K). Mirage writes a `.mmtracks.json` package and a sibling media folder. Sealed (encrypted) files stay sealed; Library items stay references.
 
 In-app Help (Ctrl K → HELP) covers it under **Music, mixer and EQ** (search “track import”).
 

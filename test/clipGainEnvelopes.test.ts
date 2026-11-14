@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { LABS_FLAGS, labsFlagById } from '../src/shared/flags'
 import {
   CLIP_GAIN_CURVES,
   CLIP_GAIN_LANE_LABS_ID,
@@ -48,6 +49,12 @@ test('Labs id and curve allowlist are stable', () => {
   assert.deepEqual([...CLIP_GAIN_CURVES], ['linear'])
   assert.equal(isClipGainCurve('linear'), true)
   assert.equal(isClipGainCurve('bezier'), false)
+  const flag = labsFlagById('labs.clipGainLane')
+  assert.ok(flag, 'labs.clipGainLane must be in LABS_FLAGS')
+  assert.equal(flag.defaultEnabled, false)
+  assert.equal(flag.risk, 'low')
+  assert.match(flag.description, /dedicated Clip Gain Lane under the selected audio clip/i)
+  assert.ok(LABS_FLAGS.some((f) => f.id === 'labs.clipGainLane'))
 })
 
 test('pre-insert gain = scalar × envelope × fade (matches RtEngine rule)', () => {
