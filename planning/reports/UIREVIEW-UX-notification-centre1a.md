@@ -23,5 +23,11 @@ Restore the Electron binary in lane A (see FIX-UX-notification-centre-review-sho
 - I didn't try another install, because it was already refused in two sessions.
 This is the second `waiting` result on this task, so the runner should move it to queue-hold (CURRENT-RULES, 2026-11-10 12:18). Re-queue it unchanged after the shots task has run.
 
+## Session 3 (2026-11-13): still waiting, runner hold already applied
+- The runner already marked this task held (17:07) but promoted it again.
+- I ran `npm install --no-audit --no-fund` (allowed form, CURRENT-RULES s9). Output: `up to date in 4s`. Afterwards Glob `node_modules/electron/dist/*.exe` still found nothing. `node_modules/electron/` has install.js, checksums.json and so on, but no `dist/`.
+- No new shots exist, so no difference table was written.
+- Needs manager: run `node node_modules/electron/install.js` (or delete `node_modules/electron` and then run `npm install`) in lane A. The agent harness refuses both. Then run FIX-UX-notification-centre-review-shots, and after it this review. Keep this task in queue-hold until then.
+
 ## Commits
 Report and STATE only, in the commit that adds this file.
