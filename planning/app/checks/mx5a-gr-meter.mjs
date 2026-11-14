@@ -43,5 +43,5 @@ try {
   await app.shot(path.join(shotsDir, `mx5a-gr-meter-${size}.png`))
 } finally {
   console.log(JSON.stringify(out, null, 1))
-  await app.close()
+  await app.stop()
 }
