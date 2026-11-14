@@ -83,6 +83,27 @@ export const FPS = {
   '59.94': { num: 60000, den: 1001 }, '60': { num: 60, den: 1 },
 } as const satisfies Record<string, Fps>
 
+const NTSC_RATES: readonly Fps[] = [FPS['23.976'], FPS['29.97'], FPS['59.94']]
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
+
+/**
+ * Exact rational for a project's legacy float `fps` (migration of files that stored 29.97 etc. as
+ * a float). The NTSC rates (23.976/29.97/59.94, also their exact floats) map to n*1000/1001;
+ * integer rates to n/1; any other rate to its milli-fps value reduced. Null when not a usable rate.
+ */
+export function fpsToRational(fps: number): Fps | null {
+  if (typeof fps !== 'number' || !Number.isFinite(fps) || fps <= 0 || fps > 1000) return null
+  const ntsc = NTSC_RATES.find((r) => Math.abs(fps - r.num / r.den) < 5e-4)
+  if (ntsc) return { num: ntsc.num, den: ntsc.den }
+  const milli = Math.round(fps * 1000)
+  if (milli < 1) return null
+  const g = gcd(milli, 1000)
+  return { num: milli / g, den: 1000 / g }
+}
+
+/** Float value of a rational fps (display and legacy fields only; use frame math with the rational). */
+export const fpsToNumber = (f: Fps): number => f.num / f.den
+
 export class TimebaseError extends Error {}
 const fail = (m: string): never => { throw new TimebaseError(m) }
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n)

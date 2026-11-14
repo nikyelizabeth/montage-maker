@@ -49,6 +49,8 @@ The video model is **not** migrated now (owner constraint: no renderer rewrite).
 | `src/main/bgSegments.ts` | `p.from / fps`, `p.count / fps` | Low. |
 | `src/shared/exportFormats.ts`, `outputLimits.ts`, `estimate.ts`, `animatedWebp.ts` | `W * H * fps` rates, estimates, GIF/WebP delays | None for timing (estimates). Listed so nobody migrates them by mistake. |
 
+**Adopted (1.8.1, 4844-TL-frame-model):** `RenderSettings.fpsRational` (`{num, den}`) is derived by `normalizeRender` from the legacy float `fps` via `fpsToRational` (timebase.ts): 23.976/29.97/59.94 become 24000/1001, 30000/1001, 60000/1001, integers become n/1, other rates their reduced milli-fps. `fps` stays authoritative and unchanged on disk (older builds read it; unknown fields are kept), and the rational is always re-derived on load so it can't go stale. Converting `edit.ts`/`preview/engine.ts` to integer frames is still open and stays on this list.
+
 Order for 1.6.17: introduce `Fps` into the project model (migration from the float, mapping 23.976/29.97/59.94 to their rational forms); convert `preview/engine.ts` and `edit.ts` to integer frames; leave estimates and GIF/WebP alone.
 
 ## 2. Transport authority

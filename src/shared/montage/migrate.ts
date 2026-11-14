@@ -12,6 +12,7 @@ import {
   type SessionData
 } from '../types'
 import { deriveKinds, musicSection } from '../projectKind'
+import { fpsToRational } from '../music/timebase'
 import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
@@ -129,6 +130,10 @@ export function normalizeRender(raw: Partial<RenderSettings> | undefined): Rende
     }
   }
   if (!['contain', 'cover', 'adaptive'].includes(render.fitMode)) render.fitMode = 'contain'
+  // `fps` stays authoritative (older builds read it); the rational is always re-derived so it can't go stale.
+  const rational = fpsToRational(render.fps)
+  if (rational) render.fpsRational = rational
+  else delete render.fpsRational
   return render
 }
 

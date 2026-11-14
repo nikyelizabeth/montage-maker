@@ -311,7 +311,10 @@ export interface RenderSettings {
   filterMode: FilterMode
   alternateFilters: FilterName[]
   resolution: Resolution
+  /** Legacy float rate; stays authoritative for existing code and older builds. */
   fps: number
+  /** Exact rational form of `fps` (e.g. 30000/1001 for 29.97), derived on load; never edited alone. */
+  fpsRational?: { num: number; den: number }
   fitMode: FitMode
   /** Bars around fitted pictures: the background colour, or a blurred copy of the picture. */
   letterbox?: Letterbox

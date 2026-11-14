@@ -524,6 +524,7 @@ export interface Recipe {
 export const OUTPUT_KEYS = [
   'resolution',
   'fps',
+  'fpsRational',
   'fitMode',
   'letterbox',
   'background',
