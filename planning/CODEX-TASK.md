@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (cp1 commit) UX-public-safe-gif-convert cp1
-Done: cp1 (shared gifConvertAvailable/convertOpUnavailable/convertSettingsForBuild; extract formatsFor/opFor; mediaTools alsoMake + applyRecipeConvert; test/publicSafeGifConvert.test.ts)
-Next action: cp2 ConvertView disables GIF op in public-safe (disabled option + reason) and shows fallback notice; renderer test.
+Last commit: (cp2 commit) UX-public-safe-gif-convert cp2 (cp1 = 5ba441707)
+Done: cp1 (shared helpers + test/publicSafeGifConvert.test.ts); cp2 (ConvertOpPicker: GIF disabled "(not in this build)" + reason title, fallback notice; MediaToolsView GIF chip disabled via shared alsoMake reason; test/publicSafeGifConvertView.test.tsx)
+Next action: cp3 help line in docs/help (Convert / Media tools page), public-safe harness screenshot, full npm test + build, report + log.
 Failing: none
 Files in progress (uncommitted): none
 
