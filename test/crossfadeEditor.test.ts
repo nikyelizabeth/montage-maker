@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { commandById } from '../src/shared/commands'
 import { LABS_FLAGS } from '../src/shared/flags'
 import { clipSourceFadeFields } from '../src/shared/audioGraph'
+import { sectionToGraph } from '../src/shared/audioPlayback'
 import { applyMusicCommand, emptyMusicSection } from '../src/shared/music/model'
 import {
   CLICK_FREE_ABS,
@@ -302,4 +303,71 @@ test('planCrossfadeCommand persists equalPower shapes through clip → graph fad
   assert.equal(inSrc.fadeInShape, 'equalPower')
   assert.equal(outSrc.fadeOut, 200)
   assert.equal(inSrc.fadeIn, 200)
+})
+
+test('sectionToGraph spreads equalPower edge fade shapes onto ClipSource', () => {
+  let section = emptyMusicSection(48000)
+  section = {
+    ...section,
+    tracks: [
+      {
+        id: 't1',
+        name: 'A',
+        type: 'audio' as const,
+        gainDb: 0,
+        pan: 0,
+        mute: false,
+        solo: false,
+        clips: [
+          {
+            id: 'c1',
+            media: { kind: 'project' as const, id: 'm1' },
+            sourceStart: 0,
+            length: 1000,
+            start: 0,
+            anchor: 'absolute' as const,
+            gainDb: 0,
+            fadeIn: 0,
+            fadeOut: 0
+          },
+          {
+            id: 'c2',
+            media: { kind: 'project' as const, id: 'm1' },
+            sourceStart: 0,
+            length: 1000,
+            start: 800,
+            anchor: 'absolute' as const,
+            gainDb: 0,
+            fadeIn: 0,
+            fadeOut: 0
+          }
+        ]
+      }
+    ],
+    sources: [{ id: 'm1', ref: 'C:/a.wav', name: 'a', duration: 60, channels: 2, sampleRate: 48000 }]
+  }
+  const pair = resolveCrossfadePair(section, 'c1', 'c2')
+  assert.ok(pair)
+  const cmd = planCrossfadeCommand(pair!, {
+    shape: 'equalPower',
+    symmetry: 'symmetric',
+    lengthSamples: 200,
+    snapToZeroCrossing: false
+  })
+  assert.ok(cmd)
+  const next = applyMusicCommand(section, cmd!)
+  assert.equal(next.ok, true, !next.ok ? next.reason : '')
+  if (!next.ok) return
+  const g = sectionToGraph(next.section, () => 1)
+  assert.ok(g.ok, g.ok ? '' : g.error)
+  if (!g.ok) return
+  const clips = g.value.tracks[0]!.clips ?? []
+  const outClip = clips.find((c) => c.id === 'c1')!
+  const inClip = clips.find((c) => c.id === 'c2')!
+  assert.equal(outClip.source.fadeOutShape, 'equalPower')
+  assert.equal(inClip.source.fadeInShape, 'equalPower')
+  assert.equal(outClip.source.fadeOut, 200)
+  assert.equal(inClip.source.fadeIn, 200)
+  assert.equal(outClip.source.fadeInShape, 'linear')
+  assert.equal(inClip.source.fadeOutShape, 'linear')
 })

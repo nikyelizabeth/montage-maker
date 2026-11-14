@@ -3,7 +3,7 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import { buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
 import { graphTempoMap } from './music/graphTempo'
 import { insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
@@ -147,8 +147,8 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
                 handle,
                 offset: c.sourceStart,
                 gain: dbToGain(c.gainDb),
-                fadeIn: Math.min(c.fadeIn, c.length),
-                fadeOut: Math.min(c.fadeOut, c.length),
+                // Labs crossfade shapes (equalPower) reach live/export via clipSourceFadeFields.
+                ...clipSourceFadeFields(c),
                 // MX-3: only a readable envelope is played; a hand-edited bad one is ignored (and kept in the file).
                 ...envOf(c)
               }
