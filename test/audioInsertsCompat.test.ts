@@ -36,7 +36,7 @@ function loadSave(stored: MusicSection): { text: string; section: MusicSection }
 
 const chainsText = (s: MusicSection): string => JSON.stringify({ tracks: s.tracks.map((t) => t.inserts ?? null), master: s.master.inserts ?? null })
 
-for (const name of ['chains-1.6.10.json', 'chains-newer.json', 'chains-1.6.11-peq.json', 'chains-1.6.12-conv.json']) {
+for (const name of ['chains-1.6.10.json', 'chains-newer.json', 'chains-1.6.11-peq.json', 'chains-1.6.12-conv.json', 'chains-1.6.12-conv-user.json']) {
   test(`${name}: loads and saves the chains byte-identical`, () => {
     const stored = sectionWith(fixture(name))
     const { text, section } = loadSave(stored)

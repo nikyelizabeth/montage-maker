@@ -610,7 +610,8 @@ export type MusicCommand =
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
    * and applied as one command, so each is one undo step. `label` names the step ("Change EQ", "Bypass insert", ...).
    */
-  | { op: 'setInserts'; target: string; inserts: MusicInsert[]; label?: string }
+  /** `sources`: audio sources an insert names (a convolution reverb's own impulse response), added in the same undo step. */
+  | { op: 'setInserts'; target: string; inserts: MusicInsert[]; label?: string; sources?: MusicSource[] }
   /**
    * DAW-E4: replaces the hosted-plugin slots of a track (`target` = track id) or the master ("@master"). Built with the
    * pure helpers in `plugins/pluginState.ts` (add, remove, bypass, relink, discard previous, store host state); one
@@ -1138,11 +1139,14 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     const p = chainProblem(cmd.inserts)
     if (p) return no(p)
     const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
-    if (cmd.target === '@master') return { ...s, master: { ...s.master, inserts: list } }
-    const t = findTrack(s, cmd.target)
+    const known = s.sources ?? []
+    const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+    const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+    if (cmd.target === '@master') return { ...base, master: { ...base.master, inserts: list } }
+    const t = findTrack(base, cmd.target)
     if (!t) return no('no such track')
     if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-    return mapTrack(s, t.id, (x) => ({ ...x, inserts: list }))
+    return mapTrack(base, t.id, (x) => ({ ...x, inserts: list }))
   }
   if (cmd.op === 'setMaster') {
     if (!isDb(cmd.gainDb)) return no('master gain out of range')

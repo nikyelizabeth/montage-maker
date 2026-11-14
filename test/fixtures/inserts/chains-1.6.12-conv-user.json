@@ -1,0 +1,11 @@
+{
+  "note": "Insert chains as this build (1.6.12, FEATURE-convolution-reverb-user-ir) saves them: a track convolution reverb playing its own impulse response file (params[7] = 1, `ir` names a project source by id), and a master convolution reverb that keeps a file reference while the built-in IR is chosen. A build that does not know `ir` keeps it unchanged.",
+  "tracks": [
+    [
+      { "id": "u-conv", "type": "convReverb", "bypass": false, "mix": 0.35, "params": [1, 10, 100, 100, 0, 0, 0, 1], "ir": { "source": "src-ir-hall" } }
+    ]
+  ],
+  "master": [
+    { "id": "u-mconv", "type": "convReverb", "bypass": false, "mix": 0.2, "params": [2, 0, 100, 100, 0, 0, 0, 0], "ir": { "source": "src-ir-plate", "laterField": 7 } }
+  ]
+}

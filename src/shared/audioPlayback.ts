@@ -13,6 +13,7 @@ import type { Comp } from './music/comping'
 import { envelopeToGraph, readEnvelope } from './music/clipEnvelope'
 import { defaultLayout, defaultRouting } from './music/channelLayout'
 import { samplerFromInstrument } from './music/instrumentSampler'
+import { sectionIrSources } from './music/convIr'
 import { isAudibleInMix, isMutedInMix, isTrackSoloSafe, mixOrder, trackOutput } from './music/mixer'
 import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
 
@@ -44,6 +45,11 @@ const trackComp = (section: MusicSection, trackId: string): Comp | undefined => 
 export function sectionRefs(section: MusicSection, other: (m: { kind: string; id: string }) => string | undefined = () => undefined): Record<string, string> {
   const byId = new Map((section.sources ?? []).map((s) => [s.id, s.ref]))
   const out: Record<string, string> = {}
+  // Convolution reverb impulse responses also name a project source by its bare id (shared/music/convIr.ts).
+  for (const id of sectionIrSources(section)) {
+    const ref = byId.get(id)
+    if (ref !== undefined) out[id] = ref
+  }
   for (const t of section.tracks) {
     // DAW-D10b: sampler zones name a project source by its bare id (not a mediaKey); the sample loader looks them up that way.
     for (const z of samplerFromInstrument(t.instrument as { [k: string]: unknown } | undefined)?.zones ?? []) {
