@@ -1,7 +1,7 @@
 import type { AiSettings, IndexLevel } from './ai'
 import type { BackgroundSettings } from './background'
 import type { ConvertPreset, ConvertSettings } from './convert'
-import type { Arrangement, Layer, LayoutRef, OverlayPreset, TextStyle } from './montage/model'
+import type { Arrangement, Layer, LayoutRef, OverlayPreset, Sequence, TextStyle } from './montage/model'
 import type { EffectScopes } from './montage/effects'
 import type { OutputQuality, PerformanceSettings } from './perf'
 import type { ExportFormatId } from './exportFormats'
@@ -743,6 +743,10 @@ export interface Project {
   /** Seeds per-panel shuffles and random stagger so the preview matches the render. */
   seed: number
   arrangement: Arrangement
+  /** Additional independent sequences (4846); `arrangement` is the primary one. Absent for projects with one timeline. */
+  sequences?: Sequence[]
+  /** Display name of the primary sequence (absent: "Sequence 1"). */
+  mainSequenceName?: string
   /** Extra media: files used by overlay layers and backgrounds (not part of the montage's clips). */
   layerMedia?: MediaItem[]
   /**

@@ -42,6 +42,11 @@ export interface ClipInstance {
   /** Seconds from the start of the panel's lane (resolved display / absolute default). */
   start: number
   /**
+   * Id of another sequence this clip plays (a nested/compound clip, 4848). Reserved: a sequence that is
+   * referenced here cannot be removed.
+   */
+  sequenceRef?: string
+  /**
    * FC3 / TIME-ANCHORING: how `start` is anchored. Absent = `absolute` (legacy projects).
    * `beat` follows tempo via `anchorTick`; `frame` / `sample` keep their indices; `absolute` ignores tempo.
    */
@@ -256,6 +261,21 @@ export interface Arrangement {
   /** Timeline markers (K10). Kept when the arrangement is regenerated. */
   markers?: Marker[]
 }
+
+/**
+ * An additional, independent timeline of the project (4846). The project's own `arrangement` is the
+ * primary sequence (id `MAIN_SEQUENCE_ID`, never stored here), so a project without extra sequences is
+ * byte-identical to an older one. Unknown fields (source timecode, reel, hash, interchange data) are kept.
+ */
+export interface Sequence {
+  /** Stable id (`seq<n>`); never reused within a project while the sequence exists. */
+  id: string
+  name: string
+  arrangement: Arrangement
+  [extra: string]: unknown
+}
+
+export const MAIN_SEQUENCE_ID = 'main'
 
 /** Stretched scenes: more media from the panel's sources, its own clips again, its last picture held, or the background. */
 export type StretchFill = 'more' | 'loop' | 'hold' | 'black'

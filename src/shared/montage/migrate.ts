@@ -17,7 +17,7 @@ import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
 import { clampPanels, gridForCount, panelCount } from './layouts'
-import type { Arrangement, ClipInstance, Scene } from './model'
+import { MAIN_SEQUENCE_ID, type Arrangement, type ClipInstance, type Scene, type Sequence } from './model'
 import { normalizeOpacities } from './panelOpacity'
 import { normalizeStacking } from './panelLook'
 import { normalizeEdges } from './panelEdges'
@@ -35,7 +35,7 @@ export const PROJECT_VERSION = 4
  * optional fields that older builds ignore safely; a feature goes here only when a file that uses
  * it must not be saved over by a build that doesn't know it.
  */
-export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed', 'alternates', GAME_METADATA_FEATURE]
+export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed', 'alternates', 'sequences', GAME_METADATA_FEATURE]
 
 /**
  * The features a project actually uses (stamped into `requires` on every save). A 1.6.2 build doesn't know these, so it
@@ -45,6 +45,7 @@ export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes
 export function deriveRequires(p: {
   notes?: string
   arrangement: Arrangement
+  sequences?: unknown[]
   gameAudio?: unknown
   media?: Array<{ game?: unknown }>
   audio?: Array<{ game?: unknown }>
@@ -59,6 +60,7 @@ export function deriveRequires(p: {
   if (a.scenes.some((s) => s.panels.some(hasKf)) || clips.some(hasKf) || [a.layers, a.texts, a.music].some((l) => l?.some(hasKf))) out.push('keyframes')
   if (clips.some((c) => (c.speed !== undefined && c.speed !== 1) || c.reverse || c.freeze || c.muteAudio)) out.push('speed')
   if (clips.some((c) => c.alts?.length) || a.music?.some((m) => m.alts?.length)) out.push('alternates')
+  if (p.sequences?.length) out.push('sequences')
   if (projectUsesGameMetadata(p)) out.push(GAME_METADATA_FEATURE)
   return out
 }
@@ -150,6 +152,25 @@ export function normalizeSpeeds(a: Arrangement): Arrangement {
   return { ...a, scenes: a.scenes.map((s) => ({ ...s, panels: s.panels.map((p) => ({ ...p, clips: p.clips.map(fix) })) })) }
 }
 
+/**
+ * Extra sequences from a file (4846): entries with a string id and an object body are kept whole (unknown fields
+ * included, never rewritten, so an entry this build cannot fully read is not lost); duplicates of an id or of the
+ * primary id are dropped; junk that is not an object is dropped. Absent/empty: undefined.
+ */
+export function cleanSequences(raw: unknown): Sequence[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const seen = new Set<string>([MAIN_SEQUENCE_ID])
+  const out: Sequence[] = []
+  for (const e of raw) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) continue
+    const s = e as Sequence
+    if (typeof s.id !== 'string' || !s.id || seen.has(s.id)) continue
+    seen.add(s.id)
+    out.push({ ...s, name: typeof s.name === 'string' && s.name.trim() ? s.name : s.id })
+  }
+  return out.length ? out : undefined
+}
+
 export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | LegacyProject) & { version?: number }): Project {
   const render = normalizeRender(raw.render)
   const media: MediaItem[] = (raw.media ?? []).map((m) => ({ ...m, panels: m.panels ?? [] }))
@@ -181,6 +202,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   const musicRaw = musicSection((raw as Partial<Project>).music)
   const music = musicRaw && Object.keys(musicRaw).length ? (JSON.parse(JSON.stringify(musicRaw)) as Record<string, unknown>) : undefined
   const notes = cleanNotes((raw as Partial<Project>).notes)
+  const sequences = cleanSequences((raw as Partial<Project>).sequences)
+  const mainSeqName = (raw as Partial<Project>).mainSequenceName
   const gameAudio = cleanGameAudioProject((raw as Partial<Project>).gameAudio)
   const kinds = deriveKinds({ ...base, layerMedia: Array.isArray(layerMedia) ? layerMedia : undefined, arrangement, music })
   return {
@@ -188,6 +211,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     ...base,
     render: fixed.render,
     arrangement,
+    ...(sequences ? { sequences } : {}),
+    ...(typeof mainSeqName === 'string' && mainSeqName.trim() ? { mainSequenceName: mainSeqName } : {}),
     ...(Array.isArray(requires) && requires.length ? { requires: requires.filter((f) => typeof f === 'string') } : {}),
     ...(kinds ? { kinds } : {}),
     ...(music ? { music } : {}),

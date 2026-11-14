@@ -26,6 +26,7 @@ import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, set
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
 import type { FilterName, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
+import { cleanSequenceName, createSequence, duplicateSequence, MAX_SEQUENCES, removeSequence, removeSequenceRefusal, renameSequence, SEQUENCE_NAME_MAX, sequenceArrangement } from './sequences'
 
 const FILTERS: readonly FilterName[] = ['none', 'contrastSharpen', 'colorBoost', 'sepia', 'invert', 'vignette', 'bwContrast', 'warm', 'cool', 'chromatic']
 const TRANSITIONS: readonly TransitionKind[] = ['cut', 'dissolve', 'fade', 'spiral', 'pulseZoom', 'radialWipe', 'breathe', 'tunnel', 'lumaWipe', 'lumaWipeInverse']
@@ -1288,6 +1289,62 @@ function group<T>(ids: string[], ctx: OpsContext, pick: (f: Facts) => T): [T, st
   return [...m.values()]
 }
 
+const seqName = { t: 'str', max: SEQUENCE_NAME_MAX } as const
+const seqDefs: OpDef[] = [
+  {
+    name: 'sequence.create',
+    destructive: false,
+    description: 'Create a new empty sequence (an independent timeline) with a name.',
+    target: 'project',
+    params: { name: seqName },
+    risk: () => 'safe',
+    check: (p, a) => (cleanSequenceName(a.name) ? ((p.sequences?.length ?? 0) + 1 >= MAX_SEQUENCES ? `A project can have at most ${MAX_SEQUENCES} sequences.` : null) : 'Give the sequence a name.'),
+    apply: (d, a) => {
+      createSequence(d, a.name as string)
+      return fx(1, 0, 0, 'Adds 1 sequence')
+    }
+  },
+  {
+    name: 'sequence.rename',
+    destructive: false,
+    description: 'Rename a sequence.',
+    target: 'project',
+    params: { id: ID, name: seqName },
+    risk: () => 'safe',
+    check: (p, a) => (sequenceArrangement(p, a.id as string) ? (cleanSequenceName(a.name) ? null : 'Give the sequence a name.') : 'That sequence is not in the project.'),
+    apply: (d, a) => {
+      renameSequence(d, a.id as string, a.name as string)
+      return fx(0, 0, 1, 'Renames a sequence')
+    }
+  },
+  {
+    name: 'sequence.duplicate',
+    destructive: false,
+    description: 'Copy a sequence with all its contents into a new, independent sequence.',
+    target: 'project',
+    params: { id: ID },
+    risk: () => 'safe',
+    check: (p, a) => (sequenceArrangement(p, a.id as string) ? ((p.sequences?.length ?? 0) + 1 >= MAX_SEQUENCES ? `A project can have at most ${MAX_SEQUENCES} sequences.` : null) : 'That sequence is not in the project.'),
+    apply: (d, a) => {
+      duplicateSequence(d, a.id as string)
+      return fx(1, 0, 0, 'Copies 1 sequence')
+    }
+  },
+  {
+    name: 'sequence.remove',
+    destructive: true,
+    description: 'Remove a sequence and its contents. Refused while another sequence uses it; the primary sequence cannot be removed.',
+    target: 'project',
+    params: { id: ID },
+    risk: () => 'review',
+    check: (p, a) => removeSequenceRefusal(p, a.id as string),
+    apply: (d, a) => {
+      removeSequence(d, a.id as string)
+      return fx(0, 1, 0, 'Removes 1 sequence')
+    }
+  }
+]
+
 const libDefs: OpDef[] = [
   {
     name: 'library.setTitle',
@@ -1392,7 +1449,7 @@ const libDefs: OpDef[] = [
   }
 ]
 
-export const OPS: readonly OpDef[] = [...defs, ...libDefs]
+export const OPS: readonly OpDef[] = [...defs, ...seqDefs, ...libDefs]
 export const opByName = (n: string): OpDef | undefined => OPS.find((o) => o.name === n)
 
 /** Things that are deliberately not operations (tested): files, removal from the Library, jobs, security, paths. */
