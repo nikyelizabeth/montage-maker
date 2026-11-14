@@ -3,6 +3,8 @@
 // Fixtures are deterministic (sines, impulses, a fixed xorshift noise). Tolerances are stated at each check.
 // A counting global operator new proves that render() with insert chains active allocates nothing.
 #include "../src/RtEngine.h"
+#include "../src/ConvIr.h"
+#include "../src/Convolver.h"
 
 #include <chrono>
 #include <cstdio>
@@ -1667,8 +1669,188 @@ static void benchTimeFx()
         }
 }
 
+// ---- convolution reverb engine (src/Convolver.h, src/ConvIr.h) -----------------------------------------------------------
+static std::vector<float> xorNoise (uint32_t seed, int n, float amp)
+{
+    std::vector<float> v ((size_t) n);
+    uint32_t s = seed;
+    for (auto& x : v) { s ^= s << 13; s ^= s >> 17; s ^= s << 5; x = amp * (float) ((double) s / 2147483648.0 - 1.0); }
+    return v;
+}
+
+// Runs a convolver over L/R in blocks of `block` (pre-delay `pre`), returns the output.
+static Buf convRun (mmconv::Convolver& c, const Buf& in, int block, int pre = 0)
+{
+    Buf b = in;
+    c.reset();
+    const int n = (int) b.l.size();
+    for (int o = 0; o < n; o += block) c.process (b.l.data() + o, b.r.data() + o, std::min (block, n - o), pre);
+    return b;
+}
+
+// Direct convolution reference (double): output sample i of channel `out` (latency kLat included).
+static double directAt (const std::vector<const std::vector<float>*>& ir, int irCh, const Buf& in, int out, int i)
+{
+    const int at = i - mmconv::kLat;
+    if (at < 0) return 0.0;
+    double y = 0;
+    auto add = [&] (const std::vector<float>& h, const std::vector<float>& x) {
+        const int kmax = std::min ((int) h.size() - 1, at);
+        for (int k = 0; k <= kmax; ++k) y += (double) h[(size_t) k] * x[(size_t) (at - k)];
+    };
+    if (irCh == 1) add (*ir[0], out == 0 ? in.l : in.r);
+    else if (irCh == 2) add (*ir[(size_t) out], out == 0 ? in.l : in.r);
+    else { add (*ir[(size_t) out], in.l); add (*ir[(size_t) (2 + out)], in.r); } // L->out, R->out
+    return y;
+}
+
+static void testConvolver()
+{
+    std::printf ("convolution engine\n");
+    const int n = 40000;
+    Buf in; in.l = xorNoise (11, n, 0.5f); in.r = xorNoise (12, n, 0.5f);
+    struct Case { int ch, len; };
+    for (const Case cs : { Case { 1, 3000 }, Case { 2, 20000 }, Case { 4, 18000 } }) // 3 stages for the longer ones
+    {
+        std::vector<std::vector<float>> h;
+        for (int c = 0; c < cs.ch; ++c)
+        {
+            h.push_back (xorNoise (100 + (uint32_t) c, cs.len, 0.02f));
+            for (int i = 0; i < cs.len; ++i) h.back()[(size_t) i] *= (float) std::exp (-3.0 * i / cs.len);
+        }
+        std::vector<const float*> ptr; std::vector<const std::vector<float>*> ref;
+        for (auto& v : h) { ptr.push_back (v.data()); ref.push_back (&v); }
+        auto conv = mmconv::Convolver::build (ptr.data(), cs.ch, cs.len, kRate);
+        CHECK (conv != nullptr, "convolver builds");
+        if (conv == nullptr) continue;
+        const Buf a = convRun (*conv, in, 512);
+        double maxErr = 0, peak = 0;
+        for (int i = 0; i < n; i += 7)
+            for (int o = 0; o < 2; ++o)
+            {
+                const double want = directAt (ref, cs.ch, in, o, i);
+                const double got = o == 0 ? a.l[(size_t) i] : a.r[(size_t) i];
+                maxErr = std::max (maxErr, std::fabs (got - want));
+                peak = std::max (peak, std::fabs (want));
+            }
+        std::printf ("  %d ch, %d frames: max error %.2e (peak %.3f)\n", cs.ch, cs.len, maxErr, peak);
+        CHECK (peak > 0.05 && maxErr < 1e-4 * std::max (1.0, peak), "partitioned convolution equals direct convolution (kLat late)");
+        // block-size / segment independence: bit-identical
+        bool same = true;
+        for (int block : { 64, 100, 1, 4096 })
+        {
+            const Buf b = convRun (*conv, in, block);
+            same = same && b.l == a.l && b.r == a.r;
+        }
+        CHECK (same, "bit-identical at 1 / 64 / 100 / 512 / 4096 frame blocks");
+        // pre-delay shifts the wet signal by that many frames (the FFT frames then cut the input elsewhere, so equal to
+        // float rounding, not bit for bit)
+        const Buf d = convRun (*conv, in, 256, 500);
+        double preErr = 0;
+        for (int i = 500; i < n; ++i)
+            preErr = std::max (preErr, (double) std::max (std::fabs (d.l[(size_t) i] - a.l[(size_t) (i - 500)]), std::fabs (d.r[(size_t) i] - a.r[(size_t) (i - 500)])));
+        bool silentHead = true;
+        int firstSound = -1;
+        for (int i = 0; i < 500 + mmconv::kLat; ++i)
+            if (std::fabs (d.l[(size_t) i]) > 1e-6f || std::fabs (d.r[(size_t) i]) > 1e-6f) { silentHead = false; if (firstSound < 0) firstSound = i; }
+        std::printf ("  pre-delay 500: max error %.2e, silent head %d (first sound %d: %g)\n", preErr, (int) silentHead, firstSound,
+                     firstSound >= 0 ? (double) d.l[(size_t) firstSound] : 0.0);
+        CHECK (preErr < 1e-5 && silentHead,"pre-delay 500 frames = the same output 500 frames later");
+        // no allocation on the audio path
+        Buf x = in;
+        gAllocs = 0; gRtGuard = true;
+        for (int o = 0; o + 128 <= n; o += 128) conv->process (x.l.data() + o, x.r.data() + o, 128, 10);
+        gRtGuard = false;
+        CHECK (gAllocs.load() == 0, "process() does not allocate");
+    }
+    // refused inputs
+    std::vector<float> longIr ((size_t) (12.0 * kRate) + 2, 0.0f); const float* lp = longIr.data();
+    CHECK (mmconv::Convolver::build (&lp, 1, (int) longIr.size(), kRate) == nullptr, "an IR over 12 s is refused");
+    CHECK (mmconv::Convolver::build (&lp, 3, 100, kRate) == nullptr, "3 channels are refused");
+    CHECK (mmconv::Convolver::build (&lp, 1, 0, kRate) == nullptr, "an empty IR is refused");
+    // impulse in -> the IR out (single sample IR = a pure kLat delay)
+    {
+        const float one = 1.0f; const float* op = &one;
+        auto c = mmconv::Convolver::build (&op, 1, 1, kRate);
+        Buf imp; imp.l.assign (1000, 0.0f); imp.r.assign (1000, 0.0f); imp.l[10] = 0.75f; imp.r[20] = -0.5f;
+        const Buf o = convRun (*c, imp, 64);
+        CHECK_NEAR (o.l[(size_t) (10 + mmconv::kLat)], 0.75, 1e-6, "unit IR: left impulse kLat frames later");
+        CHECK_NEAR (o.r[(size_t) (20 + mmconv::kLat)], -0.5, 1e-6, "unit IR: right impulse kLat frames later");
+    }
+}
+
+static void testBuiltinIrs()
+{
+    std::printf ("built-in impulse responses\n");
+    for (int k = 0; k < mmconv::kBuiltinIrCount; ++k)
+        for (double rate : { 44100.0, 48000.0, 96000.0 })
+        {
+            const auto a = mmconv::builtinIr (k, rate);
+            const auto b = mmconv::builtinIr (k, rate);
+            bool finite = a.channels == 2 && a.length() > 0 && a.length() <= (int) (12.0 * rate);
+            double e0 = 0, e1 = 0;
+            for (int i = 0; finite && i < a.length(); ++i)
+            {
+                finite = std::isfinite (a.ch[0][(size_t) i]) && std::isfinite (a.ch[1][(size_t) i]);
+                e0 += (double) a.ch[0][(size_t) i] * a.ch[0][(size_t) i];
+                e1 += (double) a.ch[1][(size_t) i] * a.ch[1][(size_t) i];
+            }
+            CHECK (finite, "built-in IR is finite stereo within 12 s");
+            CHECK (std::fabs (e0 - 0.5) < 1e-3 && std::fabs (e1 - 0.5) < 1e-3, "built-in IR channel energy 0.5");
+            CHECK (a.ch[0] == b.ch[0] && a.ch[1] == b.ch[1], "built-in IR is deterministic");
+            CHECK (a.ch[0] != a.ch[1], "built-in IR sides differ (stereo)");
+            if (rate == 48000.0) std::printf ("  IR %d: %.2f s\n", k, a.length() / rate);
+        }
+    auto ir = mmconv::builtinIr (2, kRate);
+    const int full = ir.length();
+    mmconv::trimIr (ir, 50);
+    CHECK (std::abs (ir.length() - full / 2) <= 1, "decay trim 50 % keeps half");
+    CHECK (std::fabs (ir.ch[0].back()) < 1e-9 && std::fabs (ir.ch[1].back()) < 1e-9, "decay trim fades to zero");
+}
+
+// CPU per stereo instance (printed for the report; not pass/fail, timing on a shared PC is noisy).
+static void benchConvolver()
+{
+    std::printf ("convolution reverb cpu\n");
+    struct Case { const char* name; int ch; double seconds; };
+    for (const Case cs : { Case { "stereo 2 s", 2, 2.0 }, Case { "stereo 6 s", 2, 6.0 }, Case { "stereo 12 s", 2, 12.0 }, Case { "true stereo 12 s", 4, 12.0 } })
+    {
+        const int len = (int) (cs.seconds * kRate);
+        std::vector<std::vector<float>> h;
+        for (int c = 0; c < cs.ch; ++c) h.push_back (xorNoise (300 + (uint32_t) c, len, 0.01f));
+        std::vector<const float*> ptr; for (auto& v : h) ptr.push_back (v.data());
+        auto conv = mmconv::Convolver::build (ptr.data(), cs.ch, len, kRate);
+        for (int block : { 64, 128, 512 })
+        {
+            const int seconds = 2, total = (int) kRate * seconds;
+            Buf x; x.l = xorNoise (5, block, 0.3f); x.r = xorNoise (6, block, 0.3f);
+            const Buf src = x;
+            conv->reset();
+            std::vector<double> times;
+            times.reserve ((size_t) (total / block + 1));
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int o = 0; o < total; o += block)
+            {
+                std::memcpy (x.l.data(), src.l.data(), sizeof (float) * (size_t) block);
+                std::memcpy (x.r.data(), src.r.data(), sizeof (float) * (size_t) block);
+                const auto b0 = std::chrono::steady_clock::now();
+                conv->process (x.l.data(), x.r.data(), block);
+                times.push_back (std::chrono::duration<double> (std::chrono::steady_clock::now() - b0).count());
+            }
+            const double sec = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+            std::sort (times.begin(), times.end());
+            const double p999 = times[(size_t) ((double) (times.size() - 1) * 0.999)], period = block / kRate;
+            std::printf ("  cpu %s 48000 Hz %d frames: %.3f %% of one core, block p99.9 %.1f %% / max %.1f %% of its period, %.1f MB\n", cs.name, block,
+                         100.0 * sec / seconds, 100.0 * p999 / period, 100.0 * times.back() / period, conv->bytes() / 1048576.0);
+        }
+    }
+}
+
 int main()
 {
+    testConvolver();
+    testBuiltinIrs();
+    benchConvolver();
     testEq();
     testPass();
     testCompressor();
