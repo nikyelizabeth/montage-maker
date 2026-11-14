@@ -19,7 +19,7 @@ The **Arrange / Mix / Editor** switch sits above the arrangement. It only change
 | **Ctrl+=** Edit ↔ Mix | **Ctrl+=** (*Toggle Editor and Mix views*). |
 | Mute / Solo / Record | Same track, one command each (`music.muteTrack` / `music.soloTrack` / `music.armTrack`) in Arrange, Mix, Editor and a detached mixer. |
 
-Short stub with more mapping notes: [Switching from Pro Tools](switching-from-pro-tools.md).
+Short stub with more mapping notes: [Coming from another DAW](switching-from-another-daw.md).
 
 ![The Arrange view at 1366 x 768](images/view-arrange.png)
 
