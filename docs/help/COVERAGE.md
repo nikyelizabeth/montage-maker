@@ -14,6 +14,13 @@ Regenerate by scanning the declared source lines using the same conservative rul
 |---|---|---|---|
 | R14-maintenance-center-mount | Settings → Maintenance (health + confirm-gated repairs) | present: [settings/maintenance-centre.md](settings/maintenance-centre.md) | partial / harness shot + manual review |
 
+## 1.6.15 Combined lifecycle (R13) — manual coverage
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| R13-combined-actions | Add video / sync music video / attach music session / use song in Montage / open arrangement | present: [music-video/combined-actions.md](music-video/combined-actions.md) | partial / unit tests; Ctrl K registry; App host mount + harness shots follow |
+| R13-send-to | Send-to foundation (song↔Video, clip→Music, live vs copy; Ctrl K) | present: [music-video/send-to.md](music-video/send-to.md) | partial / unit tests + Ctrl K; App host mount may follow; Live/teleprompter refuse until those studios |
+
 ## 1.6.15 Music-video tools + polish (R14) — manual coverage
 
 Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, lyrics, transpose, loop browser/downloads, stem exchange, accessibility, budgets, help/demo/tutorials/what's new. Structure pages are present; feature UI is not shipped — coverage stays **partial** (stub) or **missing** until each feature task lands with screenshots.

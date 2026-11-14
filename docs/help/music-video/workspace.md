@@ -14,6 +14,7 @@ The Music Video studio (internal id `combined`) is the place to work with song a
 ## Limits and troubleshooting
 - R14 polish (beat tools, lyrics, loop browser, stem exchange, and so on) is not shipped yet; see the other pages in this folder.
 - Music features remain behind Music Studio availability; video-only projects do not start the audio service.
+- To attach music to a video project or add picture to a song without losing work, use the lifecycle commands in [Music and video in one project](combined-actions.md).
 
 ## Interface levels
 Quick / Standard / Pro follow the shared mode rules; unfinished R14 tools stay dark or absent until built.
