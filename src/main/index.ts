@@ -314,6 +314,7 @@ import {
   closeSection,
   dismissAlert,
   getDataKey,
+  getDataKeyHandle,
   getSecurityLog,
   getSecurityState,
   inDecoy,
@@ -556,7 +557,7 @@ const documentLifetime = new ProjectLifetime({
   editorCurrent: owner => registry.editorId() === owner && !!win && !win.isDestroyed(),
   profileAvailable: () => !lifetimeEnding && !lingering && !isLocked() && !inDecoy() && getRole().kind !== 'picker',
   profileEncrypted: isEncrypted,
-  appKeyAvailable: () => getDataKey()?.length === 32,
+  appKeyAvailable: () => getDataKeyHandle() !== null,
   projectKeyAvailable: id => openProjectIds().includes(id) && keyring.isUnlocked(id, 'project'),
   drain: () => withStoppedRecording(async () => {})
 })
@@ -1186,7 +1187,7 @@ const assistant = new Assistant({
  */
 const chatFile = (): string => path.join(app.getPath('userData'), 'assistant-chats.bin')
 const chats = new ChatStore({
-  io: () => (isGuestRole() || inDecoy() ? null : fileIo({ file: chatFile(), key: getDataKey, encrypted: isEncrypted }))
+  io: () => (isGuestRole() || inDecoy() ? null : fileIo({ file: chatFile(), key: getDataKeyHandle, encrypted: isEncrypted }))
 })
 
 /** Optional online assistant (plan L7): off by default, own key, exact text shown and confirmed for every request, never protected text. */
@@ -1927,7 +1928,7 @@ function registerIpc(): void {
     const refusal = await privacyRefusal({ kind: 'lock', mode })
     if (refusal) return refusal
     const change = async () => {
-      if (mode === 'off' && getDataKey() && await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
+      if (mode === 'off' && getDataKeyHandle() &&await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
       return setPrimary(secretArg(auth), mode, secretArg(secret))
     }
     if (mode !== 'off') return change()
@@ -2339,7 +2340,7 @@ function registerIpc(): void {
   })
   registerMidiFileIpc(handle)
   registerTrackTransferIpc(handle)
-  registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKey } })
+  registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })
   registerInterchangeIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.

@@ -75,7 +75,10 @@ export async function unwrapKey(secret: SecretInput, w: WrappedKey, method: stri
 }
 
 /** A purpose-bound subkey of the data key (escrow, security log), so the raw key is never used for them directly. */
-export const subKey = (dataKey: Buffer, purpose: string): Buffer => Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), `mm:subkey:${purpose}`, 32))
+export const subKey = (dataKey: Buffer | KeyHandle, purpose: string): Buffer =>
+  Buffer.isBuffer(dataKey)
+    ? Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), `mm:subkey:${purpose}`, 32))
+    : cryptoBackend.derive(dataKey, Buffer.alloc(0), `mm:subkey:${purpose}`, 32)
 
 export const isEncryptedBuffer = (buf: Buffer): boolean =>
   buf.length > MAGIC.length + 28 && buf.subarray(0, MAGIC.length).equals(MAGIC)

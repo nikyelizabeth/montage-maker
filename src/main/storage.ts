@@ -8,7 +8,8 @@ import { writeAtomic } from './atomic'
 import { createSnapshot, hourlyDue, listSnapshots, pruneSnapshots, restoreSnapshot, sealPlainCopy, sealPlainSnapshots, type SealPlainOps, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
 import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
-import { getDataKey, isEncrypted } from './security'
+import { getDataKeyHandle, isEncrypted } from './security'
+import type { KeyHandle } from './vault/cryptoBackend'
 import { isProtectedEnvelope } from './projectFile'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
@@ -40,8 +41,8 @@ export class LockedError extends Error {
   }
 }
 
-function requireKey(): Buffer {
-  const key = getDataKey()
+function requireKey(): KeyHandle {
+  const key = getDataKeyHandle()
   if (!key) throw new LockedError()
   return key
 }
@@ -49,7 +50,7 @@ function requireKey(): Buffer {
 /** Returns null when the file doesn't exist, or is encrypted and the app is locked. */
 export async function readAppJson<T>(name: AppFile): Promise<T | null> {
   if (existsSync(encPath(name))) {
-    const key = getDataKey()
+    const key = getDataKeyHandle()
     if (!key) return null
     return JSON.parse(decryptBuffer(key, await readFile(encPath(name))).toString('utf8')) as T
   }
@@ -75,7 +76,7 @@ export async function writeAppJson(name: AppFile, value: unknown, compact = fals
  * with the app key too when it's available, written as is while the app is locked.
  */
 export async function writeSealedAppJson(name: AppFile, value: unknown): Promise<void> {
-  if (!isEncrypted() || getDataKey()) return writeAppJson(name, value, true)
+  if (!isEncrypted() || getDataKeyHandle()) return writeAppJson(name, value, true)
   await writeAtomic(plainPath(name), JSON.stringify(value))
   await rm(encPath(name), { force: true })
 }
@@ -90,7 +91,7 @@ export async function writeProjectFile(file: string, value: unknown, plain: bool
 export async function readProjectFile(file: string): Promise<unknown> {
   const buf = await readFile(file)
   if (!isEncryptedBuffer(buf)) return JSON.parse(buf.toString('utf8'))
-  const key = getDataKey()
+  const key = getDataKeyHandle()
   if (!key) throw new Error('This project is encrypted. Turn on encryption and unlock to open it.')
   try {
     return JSON.parse(decryptBuffer(key, buf).toString('utf8'))

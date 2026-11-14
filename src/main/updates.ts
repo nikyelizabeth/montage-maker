@@ -5,7 +5,7 @@ import { app } from 'electron'
 import electronUpdater from 'electron-updater'
 const { autoUpdater, CancellationToken } = electronUpdater
 import { CHANNEL } from './channel'
-import { getDataKey, isEncrypted } from './security'
+import { getDataKeyHandle, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import {
   createUpdateChecker,
@@ -232,7 +232,7 @@ export function initUpdates(h: UpdateHooks): UpdateChecker {
     packaged: app.isPackaged,
     noticeOnly: app.isPackaged && updateNoticeOnly(installKind(process.platform, process.env, process.execPath, macBuildSigned())),
     updater: ensureUpdater,
-    loadPrefs: async () => (isEncrypted() && !getDataKey() ? null : cleanPrefs(await readAppJson('updates').catch(() => null))),
+    loadPrefs: async () => (isEncrypted() && !getDataKeyHandle() ? null : cleanPrefs(await readAppJson('updates').catch(() => null))),
     savePrefs: (p) => writeAppJson('updates', p),
     now: () => Date.now(),
     onChange: h.onChange,

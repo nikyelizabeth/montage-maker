@@ -4,7 +4,7 @@ import path from 'node:path'
 import { OUTPUT_FOLDER } from './channel'
 import { CPU_COUNT } from './limits'
 import { currentBudget, setPerformance } from './performance'
-import { getDataKey, isEncrypted } from './security'
+import { getDataKeyHandle, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_CONVERT, type ConvertSettings } from '../shared/convert'
 import { exportFormat, resolveExportFormatId } from '../shared/exportFormats'
@@ -165,7 +165,7 @@ function normalizePerformance(saved: Partial<AppSettings>): PerformanceSettings 
 
 /** Returns null while the settings are encrypted and the app is locked. */
 export async function loadSettings(): Promise<AppSettings | null> {
-  if (isEncrypted() && !getDataKey()) return null
+  if (isEncrypted() && !getDataKeyHandle()) return null
   const base = defaultSettings()
   const saved = await readAppJson<Partial<AppSettings>>('settings').catch(() => null)
   if (!saved) {

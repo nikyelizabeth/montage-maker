@@ -16,7 +16,7 @@ import {
   type FileStamp, type ScanCache, type ScanOutcome,
 } from '../shared/plugins/scan'
 import { writeAtomic } from './atomic'
-import { decryptBuffer, encryptBuffer } from './crypto'
+import { decryptBuffer, encryptBuffer, type BufferKey } from './crypto'
 
 export const SCAN_TIMEOUT_MS = 30_000
 export const SCAN_CONCURRENCY = 2
@@ -564,7 +564,7 @@ export const CACHE_NAME = 'plugincache'
 export interface CacheCrypto {
   encrypted(): boolean
   /** The profile's data key, only while unlocked. */
-  key(): Buffer | null
+  key(): BufferKey | null
 }
 
 export type CacheLoad = { cache: ScanCache; state: 'ok' | 'new' | 'rebuilt' | 'locked' }

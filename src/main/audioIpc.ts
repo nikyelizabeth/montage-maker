@@ -31,7 +31,7 @@ import { registerInsertPresetIpc } from './insertPresets'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
-import { getDataKey, getDataKeyHandle, inDecoy, isEncrypted } from './security'
+import { getDataKeyHandle, inDecoy, isEncrypted } from './security'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
 import { protectedAudioPaths } from './protectedAudioStore'
@@ -708,7 +708,7 @@ export function registerAudioIpc(handle: Handle): void {
     enabled,
     decoy: inDecoy,
     dir: userDir,
-    crypto: { encrypted: isEncrypted, key: getDataKey },
+    crypto: { encrypted: isEncrypted, key: getDataKeyHandle },
     newId: () => `u-${randomUUID()}`,
     pickImport: async (e) => {
       const win = owner(e)
