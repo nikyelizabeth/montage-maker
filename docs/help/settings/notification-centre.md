@@ -9,6 +9,8 @@ Finished exports, job failures, updates and warnings gather in one place so a to
 
 The panel opens on the right, just below the top bar, so the bell and **Help** stay visible: click the bell again to close it, or press **Esc**. With Help open as well, Help sits to the left of the notifications. The panel stays inside the window, so it is not hidden behind the Windows taskbar.
 
+![Help and the notification centre open side by side below the top bar](images/notification-centre-help.png)
+
 ## What you see
 
 Filter tabs:

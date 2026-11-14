@@ -8859,6 +8859,8 @@ html:has(.onb-screen) body {
 [data-notifications-open] .assistant-panel {
   top: var(--notification-top, 48px);
   right: min(380px, 100vw);
+  /* Same bottom as the centre so the status strip stays readable beside both panels. */
+  bottom: 26px;
 }
 .notification-centre-head {
   display: flex;
