@@ -1,24 +1,31 @@
-﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (this commit) UIREVIEW-PARITY-DAW-mix-pro: FAIL (3 medium), fix queued to queue-b 3613g1a
-Done: review report, harness re-run 5/5, unit tests 30/30, fix task queued
-Next action: none (task done)
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-14 by claude)
+Last commit: (PREP-1.6.11 commit, see git log: "1.6.11 release: PREP-1.6.11 ...")
+Done: PREP-1.6.11 (version 1.6.11, HANDOFF/CHECKLIST, report planning/reports/PREP-1.6.11.md)
+Next action: none for this task; owner dismisses the Bitdefender toast and re-runs browser real-click check before any public build.
+Failing: none (typecheck ok; npm test tests 4921 pass 4914 fail 0 skipped 7; build ok)
+Files in progress (uncommitted): planning/CODEX-LOG.md (log line; file had other pre-existing changes, not committed)
 
 # Task
+
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-PARITY-DAW-mix-pro
-Release: 1.6.13
-Lane: A
-Overlap-ok: yes
-Size: small
-Depends: PARITY-DAW-mix-pro (done, merged 06:06)
-Owns: planning/reports, planning/app/shots
-Must-not-touch: native/
+Depends: QA-1.6.11b (done 2026-11-14 09:14, PASS for draft/private)
+Model: haiku
+Id: PREP-1.6.11
 
 ## Goal
-Independent UI review of lane B's PARITY-DAW-mix-pro (solo-safe on returns, automation mode menu, memory locations panel). Follow planning/templates/UIREVIEW-TEMPLATE.md. Harness runs in the background / off the owner's screen.
-Check: menus fully visible (no clipping, see 3600fx1), shared UI components only, approved Mixer mockup intent kept, help page has no third-party product names, one undo step per action. Verify the report's checkpoint claims against the code (automation Touch/Latch/Write capture unit test exists and passes).
-Verdict PASS/FAIL; FAIL items become FIX tasks in planning/queue-b (lane B) with narrow Owns.
+Release preparation for 1.6.11 after the QA gate passes.
+
+## Scope
+- Version 1.6.11 in the package metadata (only what the release process needs).
+- `docs/HANDOFF.md` ("Exact next step", verification log) and `docs/CHECKLIST.md` (DAW-E status, honest partial labels) updated to match what was actually built and tested.
+- One full check run: `npm run typecheck`, `npm test`, `npm run build`.
+- Feature matrix and "Unresolved issues" updated with the deferred items: CLAP/AU/LV2 staged only; MIDI Clock/MTC sync; de-esser, noise reduction, de-click, transient tools, harmonies, dialogue cleanup, breath detection, note-level vocal editing; macOS and Linux unverified.
+
+## Rules
+- Do not change product behaviour in this task.
+- Never touch the stable 1.2.0 checkout or real user data.
+- Commit rule: when the task is done, commit your work on develop with a message in the style of git log ("1.6.11 prep: PREP-1.6.11 ..."), after the checks pass. Never leave finished work uncommitted.
+
+
+## Runner 2026-11-12T22:22:43: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+

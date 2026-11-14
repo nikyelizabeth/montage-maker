@@ -1,34 +1,37 @@
-# PREP-1.6.11 (waiting)
+# PREP-1.6.11 (release preparation, private draft)
 
 Agent: claude
-Result: waiting
-Date: 2026-11-12
+Date: 2026-11-14
+Result: **done** (draft/private prep; not a public release)
 
-## Why waiting
-PREP-1.6.11 is "release preparation after the QA gate passes". The QA gate has not run:
-- `planning/reports/QA-1.6.11.md` is `Result: waiting` (2nd time). `planning/queue-hold/QA-1.6.11-waiting.md` exists.
-- CURRENT-RULES section 6: a prep-* task requires the latest QA for that release to be `Result: done` with no critical/high open. That is not met.
-- Release 1.6.11 tasks are still queued in `planning/queue/`, including 3575b, 3575c, 3586b, 3587ba, 3587c, 3589b (and its chain), 3590j2-j6, 3591, 3599x, 3600s1/s2, 3600os.
+## What changed
+- `package.json` and `package-lock.json` (two version fields) set to 1.6.11. Nothing else in the lockfile changed.
+- `docs/HANDOFF.md`: new "1.6.11 release preparation, private draft" checkpoint at the top; new 1.6.11 entry in "Unresolved issues" (env-blocked browser click check, senior-engineer blockers for any shared/public build, unrun native/hardware/macOS/Linux checks, deferred formats and sync items).
+- `docs/CHECKLIST.md`: new "1.6.11 release checkpoint" section at the top with honest partial labels for DAW-E9, DAW-E10, DAW-3589a, DAW-G2, ST6b/c, built-in effects, and the not-in-1.6.11 list.
 
-Per the task's own goal, the QA gate must pass first. Nothing was built, tested, or committed for the release. No version numbers, HANDOFF, or CHECKLIST were changed.
+## Gate basis
+[QA-1.6.11b](QA-1.6.11b.md) `Result: done` (draft/private only), with the one blocking check (`browser real OS clicks`) environment-blocked by a Bitdefender toast. No critical or high open for a private draft.
 
-## Not done (remaining PREP scope, unchanged)
-- Version 1.6.11 in package metadata.
-- docs/HANDOFF.md and docs/CHECKLIST.md updated to what was built and tested.
-- `npm run typecheck`, `npm test`, `npm run build` once.
-- Feature matrix / Unresolved issues: CLAP/AU/LV2 staged only; MIDI Clock/MTC; de-esser, noise reduction, de-click, transient tools, harmonies, dialogue cleanup, breath detection, note-level vocal editing; macOS and Linux unverified.
+## Checks run for this commit
+| Check | Result |
+|---|---|
+| `npm run typecheck` | `tsc --noEmit` completed, no errors |
+| `npm test` | tests 4921, pass 4914, fail 0, cancelled 0, skipped 7, todo 0, exit code 0 (duration ~280 s) |
+| `npm run build` | `electron-vite build` built all three bundles (main, preload, renderer); `built in 4.01s` for renderer |
 
-## Checks run
-None. No code changed, so no typecheck or test run was needed.
+Only build notes are `INEFFECTIVE_DYNAMIC_IMPORT` warnings from existing main-process modules. They are not new and not errors.
 
-## Working tree on entry (not committed by this task)
-`git status` was not clean on entry. Dirty paths include `planning/CODEX-LOG.md`, `planning/CODEX-TASK.md`, `planning/CURRENT-RULES.md`, `planning/design/UX-ORGANISATION-MAP.md`, many `planning/app/shots/*.png`, and deleted `planning/queue/*` files (runner promotion). Only this report was committed, by path, so the dirty files were not swept in.
+Not run in this task: `qa:ui`, native tests, hardware checks, packaged-app checks, the browser real-click check (the QA gate already holds those results).
 
-## Re-check (same day, second session)
-- `planning/reports/QA-1.6.11.md` is still `Result: waiting`; `planning/ALERT-WAITING-A.md` records QA-1.6.11 held (Depends unmet).
-- `planning/queue/` still holds 23 files with `Release: 1.6.11` (3575b/c, 3586b, 3587ba/c, 3589b, 3590j2-j6, 3591, 3599x, 3600s1/s2, 3600os, MX5a/c, UX UIREVIEW/FIX files). Result: still waiting.
-- Per CURRENT-RULES section 1 / 2026-11-10 12:18, this is a repeated waiting: the runner moves the task to queue-hold; the manager re-queues it when the 1.6.11 blockers are done or moved to hold.
-- No code, version, docs or checks changed in this session. Nothing committed (the working tree has pre-existing dirty planning files; not swept in).
+## Commits
+See the commit that carries this report (subject `1.6.11 release: PREP-1.6.11 ...`).
 
-## Next
-Once the 1.6.11 queue is done or the manager moves the blockers to hold and QA-1.6.11 is `done`, rerun PREP-1.6.11 in full. Manager decision needed: whether QA-1.6.11 should run with the queued tasks still pending.
+## Deviations
+- The task text asks for DAW-E status in CHECKLIST. The checklist had no DAW-E section, so a new 1.6.11 section was added, with statuses taken from `docs/DAW-FEATURE-MATRIX.md` rows A, C, E, F, G.
+- Scope excludes product behaviour changes. None were made.
+
+## Follow-ups
+- Owner: dismiss the Bitdefender toast, re-run `browser real OS clicks`, before any public build.
+- Queue: `queue-b/3613g1a` (UIREVIEW-PARITY-DAW-mix-pro fix: memory dialog spacing, stale help images, invisible solo-safe). Not applied in this build.
+- Senior-engineer blockers for any shared/public build (recorded in HANDOFF): FFmpeg public-safe profile gate must fail closed; ASIO stays off; re-run sec:fuses/helpers/cookie on the packaged artifact; packaged lock-screen capture check open; no plugin-host IPC may ship.
+- Do not publish or run `dist:stable` by hand.
