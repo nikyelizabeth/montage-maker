@@ -70,6 +70,11 @@ function rig(opts: { stored?: unknown; service?: boolean; envelope?: boolean } =
   return { call, requests, state, reg }
 }
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms))
+/** Waits until `cond` holds (5 s cap); the assertion that follows reports the failure if it never does. */
+async function until(cond: () => boolean, capMs = 5000): Promise<void> {
+  const end = Date.now() + capMs
+  while (!cond() && Date.now() < end) await wait(5)
+}
 
 test('registration: Off (the default) sends nothing to the service; no service = nothing started', async () => {
   const r = rig()
@@ -143,13 +148,17 @@ test('loopback self-test: only with source LTC + leader; sends ltcSet loopback:t
 test('registration: Send MTC queues a full frame on the chosen output; lock cancels it and sends nothing more', async () => {
   const r = rig({ stored: { ...D, chase: { ...D.chase }, mtcLeader: true, mtcOutputId: 'out-1' }, envelope: true })
   try {
-    await wait(60)
     const mtc = () => r.requests.filter(m => m['type'] === 'midiOutputSystem')
+    const fullFrames = () => mtc().flatMap(m => m['packets'] as Array<{ bytes: number[] }>).filter(p => p.bytes.length === 10).length
+    // Poll instead of a fixed sleep: under a loaded full-suite run the 5 ms pump timer can fire late (release run saw 0 after 60 ms).
+    await until(() => fullFrames() > 0)
+    await wait(40)
     assert.ok(mtc().every(m => m['deviceId'] === 'out-1'))
-    assert.equal(mtc().flatMap(m => m['packets'] as Array<{ bytes: number[] }>).filter(p => p.bytes.length === 10).length, 1, 'stopped transport: one full frame')
+    assert.equal(fullFrames(), 1, 'stopped transport: one full frame')
     assert.equal((await r.call('timecodeSync:status')).mtcSend.outputId, 'out-1')
     r.state.unlocked = false
-    await wait(40)
+    // The full frame itself goes out with cancel:true; the lock's cancel is the one with no packets.
+    await until(() => { const l = mtc().at(-1); return l?.['cancel'] === true && (l['packets'] as unknown[]).length === 0 })
     const last = mtc().at(-1)!
     assert.deepEqual([last['cancel'], (last['packets'] as unknown[]).length], [true, 0])
     const n = mtc().length
