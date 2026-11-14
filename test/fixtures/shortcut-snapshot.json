@@ -495,35 +495,45 @@
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Music Video"
+    ]
   },
   "combined.createSynced": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Music Video"
+    ]
   },
   "combined.attachMusic": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Music Video"
+    ]
   },
   "combined.useSongInMontage": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Music Video"
+    ]
   },
   "combined.openMusicArrangement": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Music Video"
+    ]
   },
   "sendTo.songToVideoLive": {
     "shortcut": null,

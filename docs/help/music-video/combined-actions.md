@@ -2,7 +2,7 @@
 
 These Command Search actions keep **one project** with optional music and picture. They never convert a song into a new file or wipe the other side. Undo reverses each change that writes to the project.
 
-## Actions (Ctrl K)
+## Actions (Ctrl K or Edit › Music Video)
 
 | Command | When to use | What it does |
 |---|---|---|
@@ -12,8 +12,11 @@ These Command Search actions keep **one project** with optional music and pictur
 | **Use this song in Montage** | Song should be available on the video side | Marks the song for Montage use without deleting the Music Studio arrangement. |
 | **Open associated music arrangement** | Jump to the song | Switches to Music Studio Arrange. Does not change the project. |
 
+![Command Search listing Music Video lifecycle commands](images/combined-actions-ctrlk.png)
+
 ## Shortcuts
 - Open Command Search: Ctrl+K (or Ctrl+Shift+P).
+- Menu: **Edit › Music Video** lists the same five commands when Music Studio is available.
 - Studio pill: Video | Music | Music Video — switching studios does not stop exports, recordings or plugins.
 
 ## Limits and troubleshooting
@@ -25,4 +28,4 @@ These Command Search actions keep **one project** with optional music and pictur
 Quick / Standard / Pro share the same commands; unfinished Music Video polish tools stay dark elsewhere.
 
 ## Evidence
-Unit tests: `test/combinedActions.test.ts`. See also [Workspace](workspace.md).
+Unit tests: `test/combinedActions.test.ts`. Harness: `planning/app/checks/r13-combined-actions.mjs` (Ctrl K lists all five; shot above). See also [Workspace](workspace.md).

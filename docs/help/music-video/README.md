@@ -15,7 +15,7 @@ These pages are the offline Markdown map for Music-video tools and polish (relea
 | Loop browser | [Loop browser](loop-browser.md) | Not available yet |
 | Stem exchange | [Stem exchange](stem-exchange.md) | Not available yet |
 | Music Video workspace polish | [Workspace](workspace.md) | Partial — Music Video studio exists; R14 polish not shipped |
-| Combined lifecycle actions (R13) | [Music and video in one project](combined-actions.md) | Commands registered; host mount may follow |
+| Combined lifecycle actions (R13) | [Music and video in one project](combined-actions.md) | Ctrl K + Edit › Music Video; App host mounted |
 | Send-to (R13 / CX-5) | [Send to another studio](send-to.md) | Ctrl K commands + live/copy; Live/teleprompter refuse until those studios |
 
 Related: [Accessibility](../accessibility.md), [In-app Help](../settings/in-app-help.md), [Offline catalog](../OFFLINE-INDEX.md).

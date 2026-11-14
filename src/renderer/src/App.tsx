@@ -160,7 +160,8 @@ import { NOTIFICATION_STRIP_HINT } from '../../shared/statusStrip'
 import { dismissTip } from '../../shared/firstUseTips'
 import { helpScreenOf } from '../../shared/screenHelp'
 import { appFirstUseWhere, appStripSaveStatus, appStudioStripLine } from './store/appComplexityHelpers'
-import { getMusicViewMode } from './components/music/musicViewMode'
+import { getMusicViewMode, setMusicViewMode } from './components/music/musicViewMode'
+import { registerCombinedActions } from './store/combined'
 import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
 import { clearChat } from './store/assistant'
@@ -486,6 +487,18 @@ export default function App(): React.JSX.Element {
           ])
         )
       ),
+    []
+  )
+  // R13-combined-actions: Music Video lifecycle handlers (navigate uses openStudioRef set later each render).
+  useEffect(
+    () =>
+      registerCombinedActions({
+        onNavigateMusic: () => {
+          openStudioRef.current('music')
+          setMusicViewMode('arrange')
+        },
+        onRefuse: (reason) => setNotice(reason)
+      }),
     []
   )
 

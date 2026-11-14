@@ -94,6 +94,18 @@ export const MENU_MODEL: readonly TopMenu[] = [
       { submenu: 'Arrangement', items: [c('music.panLaw')] },
       // The built-in effect commands (same studio scope as the other music rows).
       { submenu: 'Mixer', items: [c('music.editEffects'), SEP, c('music.fxOpenEditor'), c('music.fxBypass'), c('music.fxSavePreset'), c('music.fxCompareAB')] },
+      // R13-combined-actions: Music Video lifecycle (hidden while musicStudio is off; handlers from App registerCombinedActions).
+      {
+        submenu: 'Music Video',
+        items: [
+          c('combined.addVideo'),
+          c('combined.createSynced'),
+          c('combined.attachMusic'),
+          c('combined.useSongInMontage'),
+          SEP,
+          c('combined.openMusicArrangement')
+        ]
+      },
       SEP,
       c('prefs.open'),
       // Security lives under Preferences (was the top-level Security menu; same ids and shortcuts).
