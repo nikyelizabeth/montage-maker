@@ -58,6 +58,8 @@ A pan law decides how loud a mono sound stays when you pan it, so a sound moved 
 
 ## Edit audio clips
 
+Arrangement **Edit** modes (**Grid**, **Slip**, **Shuffle**, **Spot**) change drag, trim, drop and delete — see [Arrangement edit modes](edit-modes.md).
+
 Select one audio clip in the arrangement; its **Clip** section in the Inspector holds these controls. Each change is one Undo step with the name shown in Edit (for example "Split clip"):
 
 - **Split at playhead** (key **S**) cuts the clip where the playhead is. It is available only when the playhead is strictly inside the clip; the two parts keep the same source, and the fade-in stays on the left part and the fade-out on the right part.

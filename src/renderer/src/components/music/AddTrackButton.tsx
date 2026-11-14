@@ -5,6 +5,7 @@ import { ContextMenu } from '../ContextMenu'
 import { DAW_ADD_TRACK_CHOICES, runDawAddTrack } from '../../store/musicAddTrack'
 import { isViewWindow } from '../../store/project'
 import { runCommand } from '../../store/commands'
+import { TrackPresetDialog } from './TrackPresetDialog'
 
 /**
  * Green (primary/accent) "+ Add track" control shared by Music and Music Video.
@@ -19,6 +20,7 @@ export function AddTrackButton({
   compact?: boolean
 }): React.JSX.Element | null {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [presets, setPresets] = useState(false)
   if (isViewWindow()) return null
   return (
     <>
@@ -40,17 +42,21 @@ export function AddTrackButton({
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
-          items={DAW_ADD_TRACK_CHOICES.map((c) => ({
-            label: c.label,
-            title: c.title,
-            onSelect: () => {
-              if (c.id === 'audio') void runCommand('music.addAudioTrack')
-              else if (c.id === 'midiInstrument') void runCommand('music.addInstrumentTrack')
-              else runDawAddTrack(section, c.id)
-            }
-          }))}
+          items={[
+            ...DAW_ADD_TRACK_CHOICES.map((c) => ({
+              label: c.label,
+              title: c.title,
+              onSelect: () => {
+                if (c.id === 'audio') void runCommand('music.addAudioTrack')
+                else if (c.id === 'midiInstrument') void runCommand('music.addInstrumentTrack')
+                else runDawAddTrack(section, c.id)
+              }
+            })),
+            { label: 'From preset…', title: 'Add a track from a saved track or strip preset', onSelect: () => setPresets(true) }
+          ]}
         />
       )}
+      {presets && <TrackPresetDialog mode="apply" onClose={() => setPresets(false)} />}
     </>
   )
 }

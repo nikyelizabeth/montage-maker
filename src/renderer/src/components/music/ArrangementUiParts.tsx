@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import type { SnapGrid } from '../../../../shared/music/snap'
 import { isSnapGrid, visibleSnapGrids } from '../../../../shared/music/snap'
@@ -10,6 +10,14 @@ import {
   listEditGroups,
   trackIdsForClips
 } from '../../../../shared/music/editGroups'
+import {
+  EDIT_MODES,
+  EDIT_MODE_HINTS,
+  EDIT_MODE_LABELS,
+  getEditMode,
+  setEditMode,
+  subscribeEditMode
+} from '../../../../shared/music/editMode'
 import { barBeatLabel, clampPps, sampleToPx } from '../../../../shared/music/arrangementView'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import type { TrackHeights } from '../../../../shared/music/trackHeights'
@@ -95,6 +103,7 @@ export function ArrangementToolbarControls({
 }): React.JSX.Element {
   const transientsLabs = useSnapToTransientsLabs()
   const editGroupsLabs = useEditGroupsLabs()
+  const editMode = useSyncExternalStore(subscribeEditMode, getEditMode)
   const [, setGroupTick] = useState(0)
   const grids = visibleSnapGrids(transientsLabs)
   useEffect(() => {
@@ -117,6 +126,21 @@ export function ArrangementToolbarControls({
           >
             {p === 'compact' ? 'S' : p === 'normal' ? 'M' : 'L'}
           </button>
+        ))}
+      </div>
+      <span className="arr-height-label">Edit</span>
+      <div role="radiogroup" aria-label="Edit mode" data-testid="arr-edit-mode">
+        {EDIT_MODES.map((m) => (
+          <Button
+            key={m}
+            kind="ghost"
+            data-testid={`arr-edit-mode-${m}`}
+            selected={editMode === m}
+            title={EDIT_MODE_HINTS[m]}
+            onClick={() => setEditMode(m)}
+          >
+            {EDIT_MODE_LABELS[m]}
+          </Button>
         ))}
       </div>
       <Popover label="Arrangement options" trigger="More ▾">
@@ -200,7 +224,9 @@ export function ArrangementToolbarControls({
               +
             </button>
           </div>
-          <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
+          <span className="arr-hint">
+            Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim · Edit mode: {EDIT_MODE_HINTS[editMode]}
+          </span>
         </div>
       </Popover>
     </>

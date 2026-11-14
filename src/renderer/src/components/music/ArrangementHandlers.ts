@@ -19,6 +19,12 @@ import {
   planGroupSplit,
   planGroupTrim
 } from '../../../../shared/music/editGroups'
+import {
+  getEditMode,
+  planShuffleMove,
+  planShuffleRemove,
+  planSpotMove
+} from '../../../../shared/music/editMode'
 import type { AnalysisData } from '../../../../shared/music/analysis'
 import { readMusic } from '../../../../shared/music/model'
 import { clipEditKeyAction, musicCommand, newClipId, playheadInsideClip, runClipEdit } from '../../store/musicEdits'
@@ -122,18 +128,47 @@ export function arrangementPrimeSnapTransients(
 }
 
 export function arrangementClipUp(
-  d: { id: string; mode: DragMode; trackIndex: number; origin: ClipGeom; moved: boolean } | null,
+  d: { id: string; mode: DragMode | 'slip'; trackIndex: number; origin: ClipGeom; moved: boolean } | null,
   p: { id: string; trackIndex: number; start: number; length: number; sourceStart: number } | null,
   section: MusicSection,
-  setNote: (msg: string) => void
+  setNote: (msg: string) => void,
+  opts?: { spotSample?: number | null; openSpot?: (clipId: string) => void }
 ): void {
   if (!d || !p || !d.moved || p.id !== d.id) return
   const same = p.start === d.origin.start && p.length === d.origin.length && p.sourceStart === d.origin.sourceStart
   const grouped = editGroupsEnabled()
+  const editMode = getEditMode()
+
+  if (d.mode === 'slip') {
+    if (p.sourceStart === d.origin.sourceStart) return
+    const err = musicCommand({ op: 'slipClip', id: d.id, sourceStart: p.sourceStart })
+    if (err) setNote(err)
+    return
+  }
+
+  if (d.mode === 'move' && editMode === 'spot') {
+    if (opts?.openSpot) {
+      opts.openSpot(d.id)
+      return
+    }
+    if (opts?.spotSample != null) {
+      const target = section.tracks[p.trackIndex]
+      const trackId = p.trackIndex !== d.trackIndex && target ? target.id : undefined
+      const err = musicCommand(planSpotMove(d.id, opts.spotSample, trackId))
+      if (err) setNote(err)
+      return
+    }
+  }
+
   if (d.mode === 'move') {
     if (same && p.trackIndex === d.trackIndex) return
     const target = section.tracks[p.trackIndex]
     const trackId = p.trackIndex !== d.trackIndex && target ? target.id : undefined
+    if (editMode === 'shuffle' && !trackId) {
+      const err = musicCommand(planShuffleMove(section, d.id, p.start))
+      if (err) setNote(err)
+      return
+    }
     const err = musicCommand(planGroupMove(section, d.id, p.start, { trackId, enabled: grouped }))
     if (err) setNote(err)
   } else if (!same) {
@@ -186,7 +221,11 @@ export function arrangementKeyDown(
     e.preventDefault()
     const gone = ctx.selected
     ctx.setSelected([])
-    const err = musicCommand(planGroupRemove(ctx.section, gone, editGroupsEnabled()))
+    const cmd =
+      getEditMode() === 'shuffle'
+        ? planShuffleRemove(ctx.section, gone)
+        : planGroupRemove(ctx.section, gone, editGroupsEnabled())
+    const err = musicCommand(cmd)
     if (err) ctx.setNote(err)
   } else if (e.key === 'Escape') ctx.setSelected([])
   else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
