@@ -17,5 +17,11 @@ Reviewing the old shots would only repeat the first UIREVIEW, and that would was
 ## Needs manager
 Restore the Electron binary in lane A (see FIX-UX-notification-centre-review-shots.md, "Needs manager"). Then re-queue FIX-UX-notification-centre-review-shots, and after it this review, both unchanged.
 
+## Session 2 (2026-11-13): still waiting
+- Glob `node_modules/electron/dist/electron.exe`: still no match.
+- Glob `planning/app/shots/*notif*`: the same 6 old shots, nothing new.
+- I didn't try another install, because it was already refused in two sessions.
+This is the second `waiting` result on this task, so the runner should move it to queue-hold (CURRENT-RULES, 2026-11-10 12:18). Re-queue it unchanged after the shots task has run.
+
 ## Commits
 Report and STATE only, in the commit that adds this file.
