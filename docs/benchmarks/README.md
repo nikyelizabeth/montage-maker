@@ -1,5 +1,7 @@
 # Render and parity benchmarks (ARCH-3)
 
+Pro readiness (1.6.12 gate): `pro-readiness-1.6.12.md` (status matrix R1–R10 + evidence). Prior: `pro-readiness-1.6.9.md`. Do not claim “professional” until R1–R7 pass.
+
 Files in this folder:
 - `loudness-targets-sources.md`: MX-9 dated primary-source loudness presets (Spotify / YouTube / Apple Music / podcast / EBU R 128 / ATSC A/85) with predicted normalization notes for builders.
 - `daw-1.6.6-soak.md` / `daw-1.6.6-results.json`: real-service ten-minute eight-track DSP and four-input encrypted recording CPU/memory measurements, with hardware and null-clock limits stated separately.
