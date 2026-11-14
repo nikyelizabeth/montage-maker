@@ -11,6 +11,7 @@ import {
   normalizeRecoveryKey,
   subKey,
   unwrapKey,
+  unwrapKeyLease,
   wrapKey,
   wrapKeyWith,
   type BufferKey,
@@ -60,7 +61,9 @@ import {
   readLogFile,
   readPendingFile,
   removeFile,
+  sealLog,
   writeLogFile,
+  writeSealedLog,
   writePendingFile,
   type LogEntry,
   type LogKind,
@@ -183,25 +186,39 @@ async function wrapLive(secret: SecretInput, seal: boolean, method: string): Pro
   if (dataHandle) return wrapKeyWith(secret, dataHandle, seal, method)
   throw new Error('Unlock the app first.')
 }
+/**
+ * Opens a wrap into the live-key representation: a lease handle under the app domain when the vault backend is selected
+ * (KDF and unwrap inside mm-vault, no raw key here), else the raw key. Null on a wrong secret.
+ */
+const unwrapLive = (secret: SecretInput, w: WrappedKey, method: string): Promise<BufferKey | null> =>
+  cryptoBackend.name === 'vault' ? unwrapKeyLease(secret, w, method, APP_KEY_DOMAIN) : unwrapKey(secret, w, method)
+/** Drops a key from `unwrapLive` that is not (or no longer) the live key. */
+function discard(k: BufferKey | null): void {
+  if (!k) return
+  if (Buffer.isBuffer(k)) k.fill(0)
+  else cryptoBackend.release(k)
+}
 const SAME_SALT = Buffer.alloc(32)
 /**
  * True when `raw` (a freshly unwrapped key) equals the live data key. Raw path: constant-time compare. Handle path: the
  * live key never leaves the backend, so both sides are compared as HKDF fingerprints ('mm-keyring-same-v1', same as keyring.ts).
  */
-function sameAsLive(raw: Buffer): boolean {
-  if (dataKey) return raw.length === dataKey.length && timingSafeEqual(raw, dataKey)
+function sameAsLive(raw: BufferKey): boolean {
+  if (dataKey && Buffer.isBuffer(raw)) return raw.length === dataKey.length && timingSafeEqual(raw, dataKey)
   if (!dataHandle) return false
   let fp: Buffer | null = null
+  let mine: Buffer | null = null
   try {
     fp = cryptoBackend.derive(dataHandle, SAME_SALT, 'mm-keyring-same-v1', 32)
-    const mine = Buffer.from(hkdfSync('sha256', raw, SAME_SALT, 'mm-keyring-same-v1', 32))
-    const ok = timingSafeEqual(fp, mine)
-    mine.fill(0)
-    return ok
+    mine = Buffer.isBuffer(raw)
+      ? Buffer.from(hkdfSync('sha256', raw, SAME_SALT, 'mm-keyring-same-v1', 32))
+      : cryptoBackend.derive(raw, SAME_SALT, 'mm-keyring-same-v1', 32)
+    return timingSafeEqual(fp, mine)
   } catch {
     return false
   } finally {
     fp?.fill(0)
+    mine?.fill(0)
   }
 }
 let locked = false
@@ -496,18 +513,24 @@ export function logSecurityEvent(kind: LogKind, method?: LogMethod, detail?: str
 function logEvent(kind: LogKind, method?: LogMethod, detail?: string): void {
   const e = cleanEntry({ t: now(), kind, method, detail })
   if (!e) return
-  if (dataKey && !locked) {
+  if (keyLive() && !locked) {
     log = append(log, e, e.t)
-    // A copy: the live key is zeroed when the app locks, possibly before this write runs.
-    const key = Buffer.from(dataKey)
-    void serial(() => writeLogFile(logFile(), key, log)).finally(() => key.fill(0)).catch(() => {})
+    if (dataKey) {
+      // A copy: the live key is zeroed when the app locks, possibly before this write runs.
+      const key = Buffer.from(dataKey)
+      void serial(() => writeLogFile(logFile(), key, log)).finally(() => key.fill(0)).catch(() => {})
+    } else {
+      // Handle: sealed now, while the handle is live (it is revoked on lock); only the ciphertext is written later.
+      const sealed = sealLog(dataHandle!, log)
+      void serial(() => writeSealedLog(logFile(), sealed)).catch(() => {})
+    }
   } else {
     void serial(async () => writePendingFile(pendingFile(), addPending(await readPendingFile(pendingFile()), e))).catch(() => {})
   }
 }
 
 /** Pending events (made while locked) join the log at a real unlock. */
-async function loadLog(key: Buffer): Promise<void> {
+async function loadLog(key: BufferKey): Promise<void> {
   try {
     const stored = await readLogFile(logFile(), key)
     const pending = await readPendingFile(pendingFile())
@@ -607,15 +630,15 @@ const keepFileBefore = (): Promise<void> => copyFile(vaultFile(), preFile(), con
  */
 async function upgradeWrap(method: UnlockMethod, secret: SecretInput): Promise<void> {
   const old = vault.wraps[method]
-  // Handle path (vault): rewrap needs wrapWith, cp2f (a) cp3; until then a vault session leaves legacy wraps as they are.
-  if (!old || !isLegacyWrap(old) || !dataKey || damaged) return
+  if (!old || !isLegacyWrap(old) || !keyLive() || damaged) return
   try {
     const seal = (method === 'primary' && vault.mode === 'pin') || method === 'questions'
-    const fresh = await wrapKey(secret, dataKey, seal, method)
+    const fresh = await wrapLive(secret, seal, method)
     const copy = JSON.parse(JSON.stringify(fresh)) as WrappedKey
-    const check = await unwrapKey(secret, copy, method)
-    if (!check || !sameAsLive(check)) return
-    check.fill(0)
+    const check = await unwrapLive(secret, copy, method)
+    const same = !!check && sameAsLive(check)
+    discard(check)
+    if (!same) return
     await keepFileBefore()
     if (method === 'primary') installPrimary(copy)
     else vault.wraps[method] = copy
@@ -703,12 +726,13 @@ function isPinSecret(secret: SecretInput): boolean {
 }
 
 /** Common tail of a real unlock. */
-async function completeUnlock(key: Buffer, method: UnlockMethod, secret: SecretInput, wasLegacy: boolean): Promise<void> {
+async function completeUnlock(key: BufferKey, method: UnlockMethod, secret: SecretInput, wasLegacy: boolean): Promise<void> {
   const t = now()
   const viaBackup = method === 'master' || method === 'recovery'
   if (wasLegacy) await keepFileBefore()
   closeNow = closeDue(vault.projectClose, vault.access.lockedAt, t)
-  dataKey = key
+  if (Buffer.isBuffer(key)) dataKey = key
+  else dataHandle = key
   locked = false
   unlockSeq++
   needsNewSecret = method === 'recovery' || method === 'questions'
@@ -765,7 +789,7 @@ function unlockDamagedOrSealerRefusal(): UnlockResult | null {
 }
 
 async function commitSuccessfulUnlock(
-  key: Buffer,
+  key: BufferKey,
   method: UnlockMethod,
   secret: SecretInput,
   wasLegacy: boolean,
@@ -788,7 +812,7 @@ async function unlockViaBackup(
   // A master password may arrive as bytes (already NFKC); a recovery key is normalised as text.
   const text: SecretInput = method === 'recovery' ? (normalizeRecoveryKey(String(secret)) ?? '') : typeof secret === 'string' || secret instanceof Uint8Array ? secret : String(secret)
   const present = text.length > 0
-  const key = wrap && present ? await unwrapKey(text, wrap, method) : null
+  const key = wrap && present ? await unwrapLive(text, wrap, method) : null
   // A decoy password is checked in the same step so a match costs the same time as a miss.
   const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(text, 'decoy-password', vault.decoy.password) : false
   if (key && present) return commitSuccessfulUnlock(key, method, text, !!wrap && isLegacyWrap(wrap), seq)
@@ -799,11 +823,21 @@ async function unlockViaBackup(
 /** `raw` is what was typed, un-normalised (the pre-D10 hash never normalised); `text0` is the NFKC form every newer wrap uses. */
 async function unlockViaLegacyPrimary(text0: SecretInput, seq: number, raw: SecretInput = text0): Promise<UnlockResult> {
   if (!legacyMatches(raw)) return primaryFailure('primary')
-  const key = generateDataKey()
+  // Under the vault the new key is born inside it (a lease handle); the JS path keeps the raw key.
+  const key: BufferKey = cryptoBackend.name === 'vault' ? cryptoBackend.generateLease(APP_KEY_DOMAIN) : generateDataKey()
   vault.mode = legacy!.mode
-  dataKey = key
-  installPrimary(await wrapKey(text0, key, legacy!.mode === 'pin', 'primary'))
-  dataKey = null
+  // The key is live only while the new primary wrap (and its escrow, sealed under the live key) is installed.
+  if (Buffer.isBuffer(key)) dataKey = key
+  else dataHandle = key
+  try {
+    installPrimary(Buffer.isBuffer(key) ? await wrapKey(text0, key, legacy!.mode === 'pin', 'primary') : await wrapKeyWith(text0, key, legacy!.mode === 'pin', 'primary'))
+  } catch (err) {
+    discard(key)
+    throw err
+  } finally {
+    dataKey = null
+    dataHandle = null
+  }
   vault.failures = 0
   legacy = null
   await persist()
@@ -813,7 +847,7 @@ async function unlockViaLegacyPrimary(text0: SecretInput, seq: number, raw: Secr
 
 async function unlockViaPrimaryWrap(method: UnlockMethod, text0: SecretInput, seq: number): Promise<UnlockResult> {
   const wrap = vault.wraps[method]
-  const key = wrap ? await unwrapKey(text0, wrap, method) : null
+  const key = wrap ? await unwrapLive(text0, wrap, method) : null
   const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
   if (key) return commitSuccessfulUnlock(key, method, text0, !!wrap && isLegacyWrap(wrap), seq)
   if (decoyHit) {
@@ -905,9 +939,9 @@ async function authorizeWith(auth: SecretInput): Promise<AuthResult> {
   if (t < authBlockedUntil) return { ok: false, retryIn: Math.ceil((authBlockedUntil - t) / 1000) }
   const tryWrap = async (m: UnlockMethod): Promise<boolean> => {
     const w = vault.wraps[m]
-    const key = w ? await unwrapKey(auth, w, m) : null
+    const key = w ? await unwrapLive(auth, w, m) : null
     const ok = !!key && keyLive() && sameAsLive(key)
-    key?.fill(0)
+    discard(key)
     return ok
   }
   let method: UnlockMethod | null = null
@@ -1239,9 +1273,9 @@ function setDecoyWith(auth: SecretInput, which: 'primary' | 'password', secret: 
       if (problem) return { ok: false, error: problem }
       for (const m of ['primary', 'master'] as const) {
         const w = vault.wraps[m]
-        const k = w ? await unwrapKey(secret, w, m) : null
+        const k = w ? await unwrapLive(secret, w, m) : null
         if (k) {
-          k.fill(0)
+          discard(k)
           return { ok: false, error: 'A decoy must be different from your real PIN and passwords.' }
         }
       }

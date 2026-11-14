@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { writeAtomic } from './atomic'
-import { sealJson, subKey, unsealJson } from './crypto'
+import { sealJson, subKey, unsealJson, type BufferKey } from './crypto'
 
 /**
  * The security log: what happened to the app lock, in time order. Entries come from a fixed vocabulary and hold
@@ -107,7 +107,7 @@ export const countFailures = (list: LogEntry[]): number => list.reduce((n, e) =>
 
 const AAD = Buffer.from('mm:seclog:v1')
 
-export function sealLog(dataKey: Buffer, list: LogEntry[]): Buffer {
+export function sealLog(dataKey: BufferKey, list: LogEntry[]): Buffer {
   const key = subKey(dataKey, 'seclog')
   const iv = randomBytes(12)
   const c = createCipheriv('aes-256-gcm', key, iv)
@@ -117,7 +117,7 @@ export function sealLog(dataKey: Buffer, list: LogEntry[]): Buffer {
   return Buffer.concat([iv, c.getAuthTag(), body])
 }
 
-export function openLog(dataKey: Buffer, buf: Buffer): LogEntry[] | null {
+export function openLog(dataKey: BufferKey, buf: Buffer): LogEntry[] | null {
   try {
     const key = subKey(dataKey, 'seclog')
     const d = createDecipheriv('aes-256-gcm', key, buf.subarray(0, 12))
@@ -131,12 +131,15 @@ export function openLog(dataKey: Buffer, buf: Buffer): LogEntry[] | null {
   }
 }
 
-export async function readLogFile(file: string, dataKey: Buffer): Promise<LogEntry[]> {
+export async function readLogFile(file: string, dataKey: BufferKey): Promise<LogEntry[]> {
   const buf = await readFile(file).catch(() => null)
   return (buf && openLog(dataKey, buf)) || []
 }
 
-export const writeLogFile = (file: string, dataKey: Buffer, list: LogEntry[]): Promise<void> => writeAtomic(file, sealLog(dataKey, list))
+export const writeLogFile = (file: string, dataKey: BufferKey, list: LogEntry[]): Promise<void> => writeAtomic(file, sealLog(dataKey, list))
+
+/** Writes a log already sealed by `sealLog` (sealed synchronously while a handle was still live). */
+export const writeSealedLog = (file: string, sealed: Buffer): Promise<void> => writeAtomic(file, sealed)
 
 export async function readPendingFile(file: string): Promise<LogEntry[]> {
   const buf = await readFile(file).catch(() => null)

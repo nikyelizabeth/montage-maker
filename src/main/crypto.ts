@@ -97,6 +97,31 @@ export async function unwrapKey(secret: SecretInput, w: WrappedKey, method: stri
   }
 }
 
+/**
+ * Same record as `unwrapKey`, but the KDF and AES-GCM unwrap run in the CryptoBackend (mm-vault when selected) and only a
+ * lease handle under `domainId` comes back: the data key never exists as a Buffer in this process. Null on a wrong secret
+ * or invalid record. Legacy (pre-D10) scrypt wraps are accepted: N=2^15, r=8, p=1, no associated data.
+ */
+export async function unwrapKeyLease(secret: SecretInput, w: WrappedKey, method: string, domainId: string): Promise<KeyHandle | null> {
+  try {
+    if (w.kdf !== undefined && !isAcceptedArgon2(w.kdf)) return null
+    let data = Buffer.from(w.data, 'base64')
+    if (w.sealed) data = Buffer.from(unsealText(data), 'base64')
+    const sealed = Buffer.concat([data, Buffer.from(w.tag, 'base64')])
+    const kdf = w.kdf ? { ...w.kdf } : { N: 2 ** 15, r: 8, p: 1 }
+    const aad = w.kdf ? aadFor(method, w.kdf) : Buffer.alloc(0)
+    const own = typeof secret === 'string'
+    const bytes = secretBytesOf(secret)
+    try {
+      return await cryptoBackend.unwrapLease(domainId, bytes, kdf, Buffer.from(w.salt, 'base64'), Buffer.from(w.iv, 'base64'), aad, sealed)
+    } finally {
+      if (own) wipeSecret(bytes)
+    }
+  } catch {
+    return null
+  }
+}
+
 /** A purpose-bound subkey of the data key (escrow, security log), so the raw key is never used for them directly. */
 export const subKey = (dataKey: Buffer | KeyHandle, purpose: string): Buffer =>
   Buffer.isBuffer(dataKey)
