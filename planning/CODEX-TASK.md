@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (this commit) R12b-dither-src cp1
-Done: cp1 (own SRC + mono fold-down + final-stage TPDF in src/main/exportResample.ts; request sampleRate/channels; render job converts engine float; DEPENDENCIES/CODEC-LICENSING rows)
-Next action: cp2 — export rate/channels controls in RenderMixDialog + help page, then full npm test + build, report.
+Last commit: (this commit) R12b-dither-src cp2 (after c56355b92 cp1)
+Done: cp1, cp2 (Sample rate/Channels controls, help + screenshot, harness check, full test + build); task done
+Next action: none — UIREVIEW 3711c1 queued
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R12b-dither-src

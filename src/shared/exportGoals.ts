@@ -13,7 +13,7 @@
  * verified = this PC's test encode passed. Swapping a backend never changes a goal or a saved setting.
  */
 import type { ResolveContext } from './codecBackends'
-import { DEFAULT_MP3_KBPS as MP3_DEFAULT, MP3_KBPS, type RenderBitDepth, type RenderContainer, type RenderRange, type StemMode } from './audioRender'
+import { DEFAULT_MP3_KBPS as MP3_DEFAULT, MP3_KBPS, type ExportSampleRate, type RenderBitDepth, type RenderContainer, type RenderRange, type StemMode } from './audioRender'
 import { audioSummary as audioQualitySummary, cleanAudio, defaultAudio, type AudioQuality } from './audioQuality'
 import {
   DEFAULT_FORMAT,
@@ -620,11 +620,15 @@ export interface MixChoices {
   range: 'all' | 'loop'
   /** Seconds after the last clip, as typed. */
   tail: string
+  /** File sample rate: 'project' keeps the project rate (no conversion). */
+  rate: 'project' | ExportSampleRate
+  /** Fold the mix to one channel. */
+  mono: boolean
 }
 
-export const DEFAULT_MIX_CHOICES: MixChoices = { stems: 'mix', container: 'wav', bits: 24, dither: false, kbps: MP3_DEFAULT, title: '', withMaster: false, range: 'all', tail: '0' }
+export const DEFAULT_MIX_CHOICES: MixChoices = { stems: 'mix', container: 'wav', bits: 24, dither: false, kbps: MP3_DEFAULT, title: '', withMaster: false, range: 'all', tail: '0', rate: 'project', mono: false }
 
-/** The audio RenderRequest for the choices: exactly what RenderMixDialog sent before 3511c (no new wire fields). */
+/** The audio RenderRequest for the choices. Project rate + stereo add no fields, so default choices send the same request as before. */
 export function mixRenderRequest(c: MixChoices): {
   range: RenderRange
   bitDepth: RenderBitDepth
@@ -633,6 +637,8 @@ export function mixRenderRequest(c: MixChoices): {
   kbps?: number
   title?: string
   stems?: { mode: StemMode; master?: true }
+  sampleRate?: ExportSampleRate
+  channels?: 'mono'
 } {
   const range: RenderRange = c.range === 'loop' ? { kind: 'loop' } : { kind: 'all', tailSeconds: Number(c.tail) }
   return {
@@ -642,7 +648,9 @@ export function mixRenderRequest(c: MixChoices): {
     ...(c.container !== 'wav' ? { container: c.container } : {}),
     ...(c.container === 'mp3' ? { kbps: c.kbps } : {}),
     ...(c.title.trim() ? { title: c.title.trim() } : {}),
-    ...(c.stems !== 'mix' ? { stems: { mode: c.stems === 'groups' ? ('groups' as const) : ('tracks' as const), ...(c.withMaster ? { master: true as const } : {}) } } : {})
+    ...(c.stems !== 'mix' ? { stems: { mode: c.stems === 'groups' ? ('groups' as const) : ('tracks' as const), ...(c.withMaster ? { master: true as const } : {}) } } : {}),
+    ...(c.rate !== 'project' ? { sampleRate: c.rate } : {}),
+    ...(c.mono ? { channels: 'mono' as const } : {})
   }
 }
 
@@ -651,7 +659,8 @@ export function mixRenderRequest(c: MixChoices): {
  * produces the same request as picking the same options by hand. Length, title and "also save the mix" stay as they are.
  */
 export function audioRecipeChoices(r: AudioRecipe, c: MixChoices): MixChoices {
-  return { ...c, container: r.container, bits: r.container === 'mp3' ? 24 : r.bitDepth, dither: r.dither === 'tpdf', kbps: r.kbps ?? c.kbps, stems: r.stems ?? 'mix' }
+  // Goals write at the project rate in stereo, so a converted rate or mono reads as "custom", never as a goal.
+  return { ...c, container: r.container, bits: r.container === 'mp3' ? 24 : r.bitDepth, dither: r.dither === 'tpdf', kbps: r.kbps ?? c.kbps, stems: r.stems ?? 'mix', rate: 'project', mono: false }
 }
 
 export interface AudioSelection {
@@ -661,7 +670,7 @@ export interface AudioSelection {
 }
 
 const sameMix = (a: MixChoices, b: MixChoices): boolean =>
-  a.container === b.container && a.bits === b.bits && a.stems === b.stems && (a.container === 'mp3' ? a.kbps === b.kbps : a.bits !== 16 || a.dither === b.dither)
+  a.container === b.container && a.bits === b.bits && a.stems === b.stems && a.rate === b.rate && a.mono === b.mono && (a.container === 'mp3' ? a.kbps === b.kbps : a.bits !== 16 || a.dither === b.dither)
 
 /** Which Music goal the choices are, or null = custom (Advanced changed something no goal makes). The hint wins ties. */
 export function recognizeAudioGoal(c: MixChoices, studio: ExportStudio, caps: GoalCapabilities, hint?: AudioSelection | null): AudioSelection | null {
@@ -684,7 +693,8 @@ export function mixSummary(c: MixChoices): string {
   const files = c.stems === 'mix' ? '' : c.stems === 'tracks' ? ' · one file per track' : ' · one file per group'
   const tail = Number(c.tail)
   const length = c.range === 'loop' ? 'loop range' : tail > 0 ? `whole song + ${tail} s tail` : 'whole song'
-  return `${what}${files} · ${length}`
+  const conv = [c.rate !== 'project' ? `${c.rate / 1000} kHz` : '', c.mono ? 'mono' : ''].filter(Boolean).join(' ')
+  return `${what}${conv ? ` ${conv}` : ''}${files} · ${length}`
 }
 
 // ---------- Advanced view ----------

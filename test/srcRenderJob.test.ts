@@ -9,6 +9,7 @@ import test from 'node:test'
 import { AudioRenderJobs, plainSink } from '../src/main/audioRender'
 import type { AudioService } from '../src/main/audioService'
 import { renderOutput, validateRenderRequest, type RenderRequest } from '../src/shared/audioRender'
+import { DEFAULT_MIX_CHOICES, goalCapabilities, mixRenderRequest, mixSummary, recognizeAudioGoal } from '../src/shared/exportGoals'
 
 function svc(seen: Record<string, unknown>[]): AudioService {
   let total = 0
@@ -58,7 +59,19 @@ test('request validation: export rates, mono, MP3 rate limit', () => {
   assert.deepEqual(renderOutput({ sampleRate: 44100, channels: 'mono' }, 48000, 4800), { rate: 44100, channels: 1, frames: 4410, convert: true })
 })
 
-const wavInfo = (b: Buffer): { channels: number; rate: number; bits: number; data: number } => ({ channels: b.readUInt16LE(22), rate: b.readUInt32LE(24), bits: b.readUInt16LE(34), data: b.readUInt32LE(40) })
+test('dialog choices: default sends no new fields; rate/mono are sent, summarised, and never read as a goal', () => {
+  assert.deepEqual(mixRenderRequest(DEFAULT_MIX_CHOICES), { range, bitDepth: 24, dither: 'none' })
+  const c = { ...DEFAULT_MIX_CHOICES, rate: 44100 as const, mono: true }
+  const rq = mixRenderRequest(c)
+  assert.deepEqual(rq, { range, bitDepth: 24, dither: 'none', sampleRate: 44100, channels: 'mono' })
+  assert.ok(validateRenderRequest(rq).ok)
+  assert.match(mixSummary(c), /^WAV 24-bit 44\.1 kHz mono · /)
+  const caps = goalCapabilities([], false, { audioRender: true })
+  assert.ok(recognizeAudioGoal(DEFAULT_MIX_CHOICES, 'music', caps))
+  assert.equal(recognizeAudioGoal(c, 'music', caps), null)
+})
+
+const wavInfo =(b: Buffer): { channels: number; rate: number; bits: number; data: number } => ({ channels: b.readUInt16LE(22), rate: b.readUInt32LE(24), bits: b.readUInt16LE(34), data: b.readUInt32LE(40) })
 
 test('WAV bit-depth x sample-rate x channels matrix: header and length match, engine asked for float without dither', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-srcjob-'))

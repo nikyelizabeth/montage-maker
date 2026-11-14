@@ -1,4 +1,8 @@
-# CODEX-REPORT: UIREVIEW-PARITY-DAW-mix-pro
+# CODEX-REPORT: R12b-dither-src
+
+Agent: claude-opus | Result: done | Journey: Mix as audio file intact (default request unchanged) and now writes another rate/mono; real in-app render produced a 44.1 kHz mono s16 WAV from a 48 kHz project. Own polyphase sinc SRC + mono fold-down + final TPDF identical to the service quantiser (src/main/exportResample.ts), Sample rate/Channels controls, help + screenshot. srcExport 10/10, render tests 32/32, full npm test 4935 (4928 pass, 0 fail, 7 skipped), build ok, harness passAll. UIREVIEW queued 3711c1. Details: planning/reports/R12b-dither-src.md.
+
+# (previous) CODEX-REPORT: UIREVIEW-PARITY-DAW-mix-pro
 
 Agent: claude-opus | Result: done | Verdict FAIL (3 medium: memory locations dialog spacing, stale/wrong help images, solo-safe state invisible on return S button; 3 low evidence gaps). Lane B claims verified: unit tests 30/30 pass, harness re-run 5/5 pass. Fix queued: planning/queue-b/3613g1a-FIX-PARITY-DAW-mix-pro-review.md. Details: planning/reports/UIREVIEW-PARITY-DAW-mix-pro.md.
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { MAX_RENDER_TITLE, MAX_TAIL_SECONDS, MP3_KBPS, planStems, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
+import { EXPORT_SAMPLE_RATES, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, MP3_KBPS, MP3_MAX_RATE, planStems, type ExportSampleRate, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
@@ -56,7 +56,9 @@ export function RenderMixDialog({
   const pick = (v: string): void => {
     const m = /^(wav|aiff|flac|mp3)_?(\d+)$/.exec(v)
     if (!m) return
-    set({ container: m[1] as RenderContainer, bits: Number(m[2]) as RenderBitDepth })
+    const next = m[1] as RenderContainer
+    // MP3 has no rate above 48 kHz: fall back to the project rate rather than leave an invalid choice selected.
+    set({ container: next, bits: Number(m[2]) as RenderBitDepth, ...(next === 'mp3' && c.rate !== 'project' && c.rate > MP3_MAX_RATE ? { rate: 'project' as const } : {}) })
   }
   const [view, setViewState] = useState<ExportView>(() => exportViewOf(exportView, quick))
   const setView = (v: ExportView): void => {
@@ -168,13 +170,37 @@ export function RenderMixDialog({
                   {bits === 16 && container !== 'mp3' && (
                     <Checkbox label="Add dither (TPDF, ±1 step) when reducing to 16-bit" checked={dither} onChange={(v) => set({ dither: v })} testId="render-dither" />
                   )}
+                  <Select
+                    label="Sample rate"
+                    value={String(c.rate)}
+                    onChange={(v) => set({ rate: v === 'project' ? 'project' : (Number(v) as ExportSampleRate) })}
+                    testId="render-sample-rate"
+                    options={[
+                      { value: 'project', label: music ? `${music.sampleRate / 1000} kHz (project)` : 'Project rate' },
+                      ...EXPORT_SAMPLE_RATES.filter((r) => r !== music?.sampleRate).map((r) => ({
+                        value: String(r),
+                        label: `${r / 1000} kHz`,
+                        disabled: container === 'mp3' && r > MP3_MAX_RATE
+                      }))
+                    ]}
+                  />
+                  <Select
+                    label="Channels"
+                    value={c.mono ? 'mono' : 'stereo'}
+                    onChange={(v) => set({ mono: v === 'mono' })}
+                    testId="render-channels"
+                    options={[
+                      { value: 'stereo', label: 'Stereo' },
+                      { value: 'mono', label: 'Mono (left and right averaged)' }
+                    ]}
+                  />
                   <div className="render-mix-rate-row">
-                    <span className="ui-hint" data-testid="render-rate">Sample rate: {music ? `${music.sampleRate / 1000} kHz (project)` : '—'}</span>
                     <Popover label="About Mix as audio file" trigger={<span aria-hidden="true">?</span>}>
                       <div className="render-mix-help" data-testid="render-help">
                         <p>The mix is made by the audio engine, the same way it plays. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
                         <p>Protected projects and encrypted profiles save the file encrypted (.mmenc). No unencrypted audio copy is written.</p>
-                        <p>Stems keep each track’s sends and effects. Muted, empty and (when some tracks are soloed) unsoloed tracks are skipped. The project’s sample rate is always used.</p>
+                        <p>Stems keep each track’s sends and effects. Muted, empty and (when some tracks are soloed) unsoloed tracks are skipped.</p>
+                        <p>Another sample rate or mono is converted after the mix (high-quality resampling), then dither is added last. MP3 goes up to 48 kHz.</p>
                       </div>
                     </Popover>
                   </div>
