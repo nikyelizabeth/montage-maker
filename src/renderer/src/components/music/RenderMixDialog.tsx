@@ -91,7 +91,7 @@ export function RenderMixDialog({
     setBusy(false)
     if (reply?.cancelled) return
     if (!reply || reply.ok === false) return setError(reply?.error ?? 'The audio engine did not answer.')
-    onNotice(stems === 'mix' ? 'Rendering the mix. Follow it in the Jobs list; you can keep working.' : 'Rendering the stems one after the other. Follow them in the Jobs list; you can keep working.')
+    onNotice(stems === 'mix' ? 'Rendering the mix. Follow it in Activity (or Jobs); you can keep working.' : 'Rendering the stems one after the other. Follow them in Activity (or Jobs); you can keep working.')
     onClose()
   }
 

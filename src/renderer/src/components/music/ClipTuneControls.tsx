@@ -65,7 +65,7 @@ export function ClipTuneControls({ clip }: { clip: MusicClip }): React.JSX.Eleme
             </Button>
           </div>
         </div>
-        {busy && <span role="status" className="muted small">Correcting… (Jobs shows progress and Cancel)</span>}
+        {busy && <span role="status" className="muted small">Correcting… (Activity shows progress and Cancel)</span>}
         {message && <span role="status" className="muted small" data-testid="insp-clip-tune-summary">{message}</span>}
         {problem && <p role="alert" className="ui-hint ui-tone-error" data-testid="insp-clip-tune-problem">{problem}</p>}      </div>
     </InspectorGroup>

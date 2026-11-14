@@ -133,7 +133,7 @@ export function ClipStretchControls({ clip }: { clip: MusicClip }): React.JSX.El
           </div>
         </div>
         {/* Status lines right under the row (FIX-DAW-E9-review: input, Apply and summary visible together), markers below them. */}
-        {busy && <span role="status" className="muted small">Stretching… (Jobs shows progress and Cancel)</span>}
+        {busy && <span role="status" className="muted small">Stretching… (Activity shows progress and Cancel)</span>}
         {message && <span role="status" className="muted small" data-testid="insp-clip-stretch-summary">{message}</span>}
         {problem && <p role="alert" className="ui-hint ui-tone-error" data-testid="insp-clip-stretch-problem">{problem}</p>}
         {warpNote && <span role="status" className="muted small" data-testid="insp-clip-warp-note">{warpNote}</span>}

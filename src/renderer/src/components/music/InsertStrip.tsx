@@ -20,6 +20,9 @@ import { registerCommands } from '../../store/commands'
 import { pluginTarget } from '../../store/musicTrackCommands'
 import * as store from '../../store/project'
 import { readMusic } from '../../../../shared/music/model'
+import { MusicUxLevelSwitch } from './MusicUxLevelSwitch'
+import { insertUsesProSettings, showModifiedIndicator } from './musicUxLevels'
+import { useMusicUxLevel } from './musicUxLevelStore'
 import './insertStrip.css'
 
 /**
@@ -29,6 +32,7 @@ import './insertStrip.css'
  */
 export function InsertStrip({ target, name, inserts, sampleRate = 48000, initialOpen = null }: { target: string; name: string; inserts: MusicInsert[] | undefined; /** Project rate in Hz (EQ curve near Nyquist). */ sampleRate?: number; /** Insert id whose editor starts open (the chip that was clicked). */ initialOpen?: string | null }): React.JSX.Element {
   const chain = inserts ?? []
+  const level = useMusicUxLevel()
   const [open, setOpen] = useState<string | null>(initialOpen)
   const [notice, setNotice] = useState('')
   useEffect(() => { setOpenFx(target, open); return () => setOpenFx(target, null) }, [target, open])
@@ -55,13 +59,15 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
           // An insert made by a newer version is kept as saved and plays bypassed: it can be moved or removed, not changed.
           const off = insertUnavailable(ins)
           const label = off ? UNAVAILABLE_INSERT_LABEL : NAMES[ins.type]
+          const modified = !off && insertUsesProSettings(ins)
+          const showDot = showModifiedIndicator(level, modified)
           return (
-          <li key={ins.id} className={`ins-item${ins.bypass || off ? ' bypassed' : ''}`} data-testid="insert-item" data-insert-type={ins.type} data-insert-id={ins.id} data-unavailable={off || undefined}>
+          <li key={ins.id} className={`ins-item${ins.bypass || off ? ' bypassed' : ''}`} data-testid="insert-item" data-insert-type={ins.type} data-insert-id={ins.id} data-unavailable={off || undefined} data-modified={modified || undefined}>
             <Button className="mu-toggle t-solo" selected={!ins.bypass && !off} disabled={off} tone="ok" aria-label={`${ins.bypass ? 'Enable' : 'Bypass'} ${label} on ${name}`} title={off ? label : ins.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="insert-bypass" onClick={() => send(changeInsert(chain, ins.id, { bypass: !ins.bypass }), ins.bypass ? 'Enable insert' : 'Bypass insert')}>
               ●
             </Button>
-            <button type="button" className="ins-name" data-testid="insert-open" aria-expanded={off ? undefined : open === ins.id} disabled={off} title={off ? label : `Edit ${label}`} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
-              {label}
+            <button type="button" className="ins-name" data-testid="insert-open" aria-expanded={off ? undefined : open === ins.id} disabled={off} title={off ? label : showDot ? `${label}: custom settings (still saved)` : `Edit ${label}`} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
+              {label}{showDot ? ' ●' : ''}
             </button>
             <button type="button" className="mu-toggle" aria-label={`Move ${label} up`} disabled={i === 0} onClick={() => send(moveInsert(chain, ins.id, i - 1), 'Move insert')}>
               ↑
@@ -215,6 +221,7 @@ export function StripChips({ chain, name, inserts, pluginSlots, chips, pluginsOn
   onPlugins?: () => void; onWhy?: (why: string) => void; testId?: string
 }): React.JSX.Element {
   useFxCommands()
+  const level = useMusicUxLevel()
   const builtIns = inserts ?? []
   const ids = slotIds(pluginSlots)
   const shown = stripChips({ inserts: chips })
@@ -244,9 +251,13 @@ export function StripChips({ chain, name, inserts, pluginSlots, chips, pluginsOn
           : (c.more ? folded.some((x) => chipProblem(x)) : chipProblem(src)) ? ' problem' : !c.more && src?.status === 'version-differs' ? ' differs' : ''}`
         const title = chipTitle(c, src, folded)
         const verb = a.kind === 'editor' ? `Show the ${c.label} editor` : a.kind === 'plugins' ? `Plugins on ${name}` : c.more ? `${c.more} more effects on ${name}` : `Edit ${c.label} on ${name}`
+        const builtIn = !c.more ? builtIns[i] : undefined
+        const modified = !!builtIn && insertUsesProSettings(builtIn)
+        const showDot = showModifiedIndicator(level, modified)
+        const chipText = showDot ? `${c.label} ●` : c.label
         return (
-          <li key={i} className={cls} data-testid="mixer-chip" data-status={src?.status} data-action={a.kind}>
-            {a.kind === 'none' ? <span title={title}>{c.label}</span> : hit(a, verb, `${title} — ${verb}`, c.label, 'mixer-chip-open')}
+          <li key={i} className={cls} data-testid="mixer-chip" data-status={src?.status} data-action={a.kind} data-modified={modified || undefined}>
+            {a.kind === 'none' ? <span title={title}>{chipText}</span> : hit(a, verb, `${title}${showDot ? ' — custom settings' : ''} — ${verb}`, chipText, 'mixer-chip-open')}
           </li>
         )
       })}
@@ -345,6 +356,7 @@ export function StripSlotsDialog({ chain, name, inserts, sends, returns, canSend
       <div ref={body} className="strip-slots" data-testid="strip-slots" data-chain={chain}>
         {/* first in the body: with an editor open the end of the body is out of view */}
         {why ? <p ref={whyLine} className="ins-why small" role="status" data-testid="strip-slots-refused">{why}</p> : null}
+        <MusicUxLevelSwitch />
         <Section title="Inserts">
           <InsertStrip target={chain} name={name} inserts={inserts} sampleRate={sampleRate} initialOpen={insertFocus} />
         </Section>

@@ -10,6 +10,10 @@ Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, 
 - In the dialog, click an effect's name to open or close its editor. **+ Insert** adds an effect and opens its editor; a factory preset from the same list is added with its editor closed, so click its name to open it.
 - Ctrl K **Open effect editor** (also **Edit › Mixer**) opens the editor of the effect you are editing, or else of the first built-in effect on the selected track. **Edit › Mixer** also has **Effects and sends…**, **Bypass effect**, **Save effect preset…** and **Compare A/B**.
 
+## Quick / Standard / Pro detail
+
+The **Detail** control at the top of **Effects on <track>** chooses Quick, Standard or Pro presentation for Music effect surfaces. It never changes the song. When settings differ from an effect’s defaults, Quick and Standard still show them and mark the effect with **●** (see [Quick, Standard and Pro detail](ux-levels.md)). Every effect command stays findable in Ctrl K.
+
 ## Change settings
 
 - **Knobs**: drag up/down (hold Shift for fine moves), or focus a knob and press the arrow keys (Page Up/Down for bigger steps, Home/End for the lowest/highest value, Enter for the default). Frequencies and times move on a log scale, the same way their automation lane does. Double-click a knob to reset it.

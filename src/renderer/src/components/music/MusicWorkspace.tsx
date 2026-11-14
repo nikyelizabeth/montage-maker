@@ -17,6 +17,7 @@ import { Detached } from '../PopOut'
 import { useDetached } from '../../store/workspace'
 import { Arrangement } from './Arrangement'
 import { Mixer } from './Mixer'
+import { MusicActivityCentre } from './MusicActivityCentre'
 import { LowerPanel } from './LowerPanel'
 import { TransportBar } from './TransportBar'
 import { useTrackCommands } from './useTrackCommands'
@@ -332,6 +333,8 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
         </div>
       )}
       <TransportBar tempoMap={tempoMap} bpm={tempo} midiTrackIds={section ? section.tracks.filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id) : []} engineReady={status.kind === 'ready'} sampleRate={status.kind === 'ready' ? status.sampleRate : (section?.sampleRate ?? 48000)} />
+      {/* UX-8: music Activity centre on the existing jobs queue (mix/stems/bounce/stretch); hidden when empty. */}
+      <MusicActivityCentre />
       {limitation && !noticeHidden && <Notice testId="music-feature-notice" onDismiss={hideNotice}>{limitation}</Notice>}
       {!!section?.takeLanes?.length && !!section.takes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
       {section && <MusicBody section={section} />}

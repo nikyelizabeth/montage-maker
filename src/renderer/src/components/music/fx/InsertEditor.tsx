@@ -6,6 +6,9 @@ import {
   presetsOfType, settingsOf, valueOfKnob, type AbState, type InsertSettings
 } from './insertEditorModel'
 import { registerFxEditor, takeFxAction, type FxEditorAction } from './fxFocus'
+import { ProModifiedHint } from '../ProModifiedHint'
+import { insertUsesProSettings, type MusicUxLevel } from '../musicUxLevels'
+import { useMusicUxLevel } from '../musicUxLevelStore'
 
 /** One change of the insert (sent as ONE setInserts command by the caller = one undo step). */
 export type InsertChange = { bypass?: boolean; mix?: number; params?: Record<number, number> }
@@ -35,6 +38,8 @@ export interface InsertEditorProps {
   presets?: PresetBridge | null
   /** Shown above the parameters (the EQ curve). */
   children?: React.ReactNode
+  /** UX-3 level; defaults to the Music Studio session preference. */
+  uxLevel?: MusicUxLevel
 }
 
 function bridge(): PresetBridge | null {
@@ -123,10 +128,13 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
  * Generic editor of one built-in effect, built from its parameter table (labels, units, ranges, choices): every parameter,
  * dry/wet, the preset menu (factory + this profile's presets), A/B compare and reset. Docked under the insert in the strip.
  */
-export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children }: InsertEditorProps): React.JSX.Element {
+export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel }: InsertEditorProps): React.JSX.Element {
+  const sessionLevel = useMusicUxLevel()
+  const level = uxLevel ?? sessionLevel
   const name = INSERT_NAMES[ins.type]
   const specs = INSERT_PARAMS[ins.type]
   const values = fullParams(ins.type, ins.params)
+  const modified = insertUsesProSettings(ins)
   const api = presets === undefined ? bridge() : presets
   const [user, setUser] = useState<UserInsertPreset[]>([])
   const [ab, setAb] = useState<AbState>(AB_START)
@@ -229,7 +237,8 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
     return off
   }, [ins.id])
   return (
-    <div className="fx-editor" role="group" aria-label={`${name} on ${owner}`} data-testid="fx-editor" data-insert-type={ins.type}>
+    <div className="fx-editor" role="group" aria-label={`${name} on ${owner}`} data-testid="fx-editor" data-insert-type={ins.type} data-ux-level={level} data-modified={modified || undefined}>
+      <ProModifiedHint level={level} modified={modified} effectName={name} />
       <div className="fx-head">
         <Menu label={`${name} presets`} trigger={<span>Presets ▾</span>} entries={presetEntries} />
         <Button kind="secondary" selected={ab.side === 'B'} aria-label={abLabel} title={abLabel} data-testid="fx-ab" onClick={switchAb}>
