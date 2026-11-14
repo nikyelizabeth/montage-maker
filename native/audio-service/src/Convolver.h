@@ -210,6 +210,8 @@ public:
 
     int channels() const { return irCh; }
     int length() const { return irLen; }
+    // Control thread only: which IR settings this convolver was built from (the engine compares it to skip rebuilds).
+    uint64_t tag = 0;
     // Bytes held (diagnostics / memory budget).
     size_t bytes() const
     {
@@ -218,14 +220,12 @@ public:
         return b;
     }
 
-    // Control or audio thread (allocation-free): silence, history cleared, sample counter back to 0.
+    // Control or audio thread (allocation-free): silence, history forgotten, sample counter back to 0. Cheap enough for the
+    // audio thread (a flush / an insert going idle): only the output ring (512 KB) and the spectra being summed are cleared;
+    // input before the reset reads as silence and delay-line slots older than the reset are skipped (Stage::filled).
     void reset()
     {
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            std::fill (inRing[ch].begin(), inRing[ch].end(), 0.0f);
-            std::fill (outRing[ch].begin(), outRing[ch].end(), 0.0f);
-        }
+        for (int ch = 0; ch < 2; ++ch) std::fill (outRing[ch].begin(), outRing[ch].end(), 0.0f);
         for (auto& s : stages) s->clear();
         pos = 0;
     }
@@ -279,6 +279,7 @@ private:
         std::vector<Cpx> z;                   // FFT scratch (P)
         std::vector<float> t;                 // time-domain frame (2P)
         int newest = 0;                       // FDL slot of the newest input spectrum
+        int filled = 0;                       // FDL slots written since the last reset (older ones are stale, never read)
         int64_t jobEnd = -1;                  // absolute sample count where the block being worked on ended (-1 = idle)
         int unit = 0;                         // next work unit of that job
         int jobPre = 0;
@@ -341,9 +342,8 @@ private:
         }
         void clear()
         {
-            for (auto& x : X) std::fill (x.begin(), x.end(), Cpx { 0, 0 });
             for (auto& a : acc) std::fill (a.begin(), a.end(), Cpx { 0, 0 });
-            newest = 0; jobEnd = -1; unit = 0; jobPre = 0;
+            newest = 0; filled = 0; jobEnd = -1; unit = 0; jobPre = 0;
         }
     };
 
@@ -363,9 +363,11 @@ private:
             case Op::Pack:
             {
                 // the 2P input frame of channel ch ending at `end` (minus the pre-delay); the first channel opens a new FDL slot
-                if (it.ch == 0) s.newest = (s.newest + 1) % s.parts;
+                if (it.ch == 0) { s.newest = (s.newest + 1) % s.parts; s.filled = std::min (s.filled + 1, s.parts); }
                 const int64_t from = end - pre - 2 * s.P;
-                for (int j = 0; j < 2 * s.P; ++j) s.t[(size_t) j] = inRing[it.ch][(size_t) ((from + j) & kRingMask)];
+                const int silent = (int) std::clamp<int64_t> (-from, 0, 2 * s.P); // before the reset = silence
+                for (int j = 0; j < silent; ++j) s.t[(size_t) j] = 0.0f;
+                for (int j = silent; j < 2 * s.P; ++j) s.t[(size_t) j] = inRing[it.ch][(size_t) ((from + j) & kRingMask)];
                 s.fft.forwardPack (s.t.data(), s.z.data());
                 break;
             }
@@ -391,6 +393,7 @@ private:
     {
         const int bins = s.P + 1;
         Cpx* a = s.acc[out].data();
+        k1 = std::min (k1, s.filled);
         for (int k = k0; k < k1; ++k)
         {
             const int slot = (s.newest - k + s.parts) % s.parts;

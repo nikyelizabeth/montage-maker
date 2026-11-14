@@ -263,9 +263,9 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
       ) : null}
       {children}
       <div className="fx-params">
-        {specs.map((s, k) => (
+        {specs.map((s, k) => (s.hidden ? null : (
           <ParamControl key={s.key} spec={s} value={values[k]} testId="fx-param" onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${s.label}`)} onMenu={(at) => setMenu({ at, key: s.key, index: k })} />
-        ))}
+        )))}
         <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />
       </div>
       {notice ? <output role="status" className="fx-notice">{notice}</output> : null}

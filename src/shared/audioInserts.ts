@@ -9,10 +9,10 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11 }
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14 }
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
 
@@ -29,6 +29,8 @@ export interface ParamSpec {
   stepLabels?: readonly string[]
   /** The value may be automated (built-in parameter automation, task 3589g, addresses it by `key`). */
   automatable?: boolean
+  /** Stored and sent like any parameter but not offered in editors yet (the feature behind it is not finished). */
+  hidden?: boolean
 }
 
 // ---- parametricEq (3589c): 6 bands + high-/low-pass + output; native layout in native/audio-service/src/BuiltinEq.h ----
@@ -193,14 +195,32 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'swap', label: 'Swap left / right', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] },
     // 5 Hz first-order high-pass on both channels
     { key: 'dcFilter', label: 'DC filter', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] }
+  ],
+  // convolution reverb (native Convolver.h / ConvIr.h): wet only, CONV_REVERB_LATENCY_FRAMES latency. The IR choice, decay trim
+  // and source build a new convolver on the engine's control thread (an IR change crossfades), so they are not automatable.
+  convReverb: [
+    { key: 'ir', label: 'Impulse response', unit: '', min: 0, max: 5, def: 1, steps: [0, 1, 2, 3, 4, 5], stepLabels: ['Small room', 'Studio room', 'Concert hall', 'Cathedral', 'Plate', 'Spring'] },
+    { key: 'predelay', label: 'Pre-delay', unit: 'ms', min: 0, max: 200, def: 0, automatable: true },
+    // share of the IR kept (the end fades out)
+    { key: 'trim', label: 'Decay trim', unit: '%', min: 10, max: 100, def: 100 },
+    { key: 'width', label: 'Width', unit: '%', min: 0, max: 200, def: 100, automatable: true },
+    // on the wet signal, 12 dB/oct; below 20 Hz / below 1000 Hz = off
+    { key: 'lowcut', label: 'Low cut', unit: 'Hz', min: 0, max: 1000, def: 0, automatable: true },
+    { key: 'highcut', label: 'High cut', unit: 'Hz', min: 0, max: 20000, def: 0, automatable: true },
+    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    // 1 = the user's own IR file attached to the insert (none attached = the built-in IR above). Hidden until user IRs can be
+    // attached; the slot exists now so the saved format does not change again then.
+    { key: 'source', label: 'IR source', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Built-in', 'Own file'], hidden: true }
   ]
 }
 
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25 }
 
 /** Saturation latency in frames per oversampling factor (native saturationLatency; independent of the sample rate). */
 export const SATURATION_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50 }
+/** Convolution reverb latency in frames at any sample rate (native mmconv::kLat, the head partition). */
+export const CONV_REVERB_LATENCY_FRAMES = 128
 
 /**
  * Processors that report a look-ahead latency with their default parameters, in ms (native: round(1.5 ms * rate)). Set

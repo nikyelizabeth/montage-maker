@@ -53,8 +53,12 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * flanger insert kinds 12 / 13. Field-level like 23.
  * Version25 adds the saturation / utility insert kinds 10 / 11. Field-level like 23.
  * Version26 adds `midiOutputSystem` (MTC leader: quarter frames and full frames sent by the MIDI output worker).
+ * Version27 adds the convolution reverb insert kind 14. Field-level like 23.
  */
-export const PROTOCOL_VERSION = 26
+export const PROTOCOL_VERSION = 27
+/** First protocol version with insert kind 14 (convolution reverb). */
+export const CONV_REVERB_PROTOCOL = 27
+const CONV_REVERB_KIND = 14
 /** First protocol version with `midiOutputSystem`. */
 export const MTC_SEND_PROTOCOL = 26
 /** Most system messages in one `midiOutputSystem` request. */
@@ -449,6 +453,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && anyInsert(type, msg, (x) => x['kind'] === CONV_REVERB_KIND)) return CONV_REVERB_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level

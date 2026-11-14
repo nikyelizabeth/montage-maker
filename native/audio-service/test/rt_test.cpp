@@ -1316,6 +1316,61 @@ static void testGraphChainsNull()
     }
 }
 
+// FEATURE-convolution-reverb: a convolution reverb on a track (its 128-frame latency compensated by PDC) and a longer IR on the
+// master. The offline render equals the real-time engine sample for sample at 64/128/512-frame callbacks and any worker count.
+static void testConvReverbNull()
+{
+    std::printf ("graph chains: convolution reverb on a track and the master, offline == real-time at 64/128/512\n");
+    using mmdsp::FxType;
+    GraphSpec g;
+    g.chains = true;
+    g.master = 0.9f;
+    auto a = track ("a", 0.8f, -0.3f, { sine (0, 30000, 330.0f, 0.4f), click (4000, 0.8f) });
+    a.inserts = { chainFx (FxType::ConvReverb, 0.4f) };
+    a.inserts[0].p[0] = 4; a.inserts[0].p[1] = 20; a.inserts[0].p[3] = 140; a.inserts[0].p[4] = 120; // plate, pre-delay, width, low cut
+    auto b = track ("b", 0.7f, 0.4f, { click (700, 0.9f), sine (8000, 20000, 550.0f, 0.3f) });
+    g.tracks = { a, b };
+    g.masterInserts = { chainFx (FxType::ConvReverb, 0.2f) };
+    g.masterInserts[0].p[0] = 2; g.masterInserts[0].p[2] = 40; // concert hall trimmed to 40 %
+    const int frames = 40000;
+    const int lat = mmconv::kLat;
+
+    int64_t pre = -1;
+    const auto off = offlineFloats (g, frames, &pre);
+    CHECK (off.size() == (size_t) frames * 2, "offline render of the convolution fixture");
+    CHECK (pre == 2 * lat, "offline pre-roll = the track's convolution latency (PDC) + the master's");
+    GraphSpec dry = g;
+    for (auto& t : dry.tracks) t.inserts.clear();
+    dry.masterInserts.clear();
+    const auto plain = offlineFloats (dry, frames);
+    double effect = 0.0;
+    for (size_t i = 0; i < off.size() && i < plain.size(); ++i) effect = std::max (effect, (double) std::fabs (off[i] - plain[i]));
+    CHECK (effect > 0.01, "the convolution reverb is audible in the export");
+
+    for (int block : { 64, 128, 512 })
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (g).empty(), "convolution graph accepted");
+        CHECK (ctl.pdcTotal() == lat && ctl.outputLatency() == pre, "live PDC + master latency = the export's pre-roll");
+        ctl.play (0);
+        gAllocs.store (0);
+        gWorkerGuard.store (true);
+        const Out rt = renderAll (e, frames + (int) pre, block);
+        gWorkerGuard.store (false);
+        CHECK (gAllocs.load() == 0, "no allocation while rendering convolution reverbs");
+        double maxd = 0.0;
+        bool exact = off.size() == (size_t) frames * 2;
+        for (int i = 0; exact && i < frames; ++i)
+        {
+            const float l = rt.l[(size_t) (i + pre)], r = rt.r[(size_t) (i + pre)];
+            maxd = std::max ({ maxd, (double) std::fabs (l - off[(size_t) i * 2]), (double) std::fabs (r - off[(size_t) i * 2 + 1]) });
+        }
+        exact = exact && maxd == 0.0;
+        std::printf ("    block %d: offline vs real-time max |diff| %.3g\n", block, maxd);
+        CHECK (exact, "convolution reverb: offline 32-bit samples equal the real-time engine (after the PDC pre-roll)");
+    }
+}
+
 // Checkpoint 4: an impulse on a limited track lands on the same sample as the same impulse on a dry track (live: both late
 // by the look-ahead; export: both at the timeline position).
 static void testGraphChainsAlignment()
@@ -2483,6 +2538,7 @@ static void mcInserts (Controller& c)
     }
     c.setInsert ("busA", 0, fx (FxType::Compressor));
     c.setInsert ("aux1", 0, fx (FxType::Reverb));
+    c.setInsert ("aux2", 0, fx (FxType::ConvReverb)); // FEATURE-convolution-reverb: bit-exact at every worker count too
     c.setInsert ("busD", 0, fx (FxType::Eq));
     c.setInsert ("@master", 0, fx (FxType::Compressor));
 }
@@ -2825,6 +2881,7 @@ int main (int argc, char** argv)
     testRouting();
     testRoutingOfflineParity();
     testGraphChainsNull();
+    testConvReverbNull();
     testGraphChainsAlignment();
     testMasterLatency();
     testHeavyReuse();

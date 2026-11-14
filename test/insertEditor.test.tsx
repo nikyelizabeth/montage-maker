@@ -59,11 +59,13 @@ test('every built-in type: one control per parameter, one knob gesture = one val
     const ins = newInsert('i1', type)
     const hns = mount(ins)
     const params = q('[data-testid="fx-param"]')
-    assert.equal(params.length, INSERT_PARAMS[type].length, `${type}: one control per parameter`)
+    // hidden parameters (an unfinished feature's slot, e.g. the convolution reverb's IR source) get no control
+    const shown = INSERT_PARAMS[type].filter((s) => !s.hidden)
+    assert.equal(params.length, shown.length, `${type}: one control per parameter`)
     assert.equal(q('[data-testid="fx-mix"]').length, 1, `${type}: dry/wet`)
-    params.forEach((p, k) => assert.match(p.textContent ?? '', new RegExp(INSERT_PARAMS[type][k].label.replace(/[()/]/g, '.')), `${type}: label ${k}`))
-    const k = INSERT_PARAMS[type].findIndex((s) => !s.steps)
-    const dial = q('[role="slider"]', params[k])[0]
+    params.forEach((p, k) => assert.match(p.textContent ?? '', new RegExp(shown[k].label.replace(/[()/]/g, '.')), `${type}: label ${k}`))
+    const k = INSERT_PARAMS[type].indexOf(shown.find((s) => !s.steps)!)
+    const dial = q('[role="slider"]', params[shown.indexOf(INSERT_PARAMS[type][k])])[0]
     assert.ok(dial, `${type}: knob for ${INSERT_PARAMS[type][k].key}`)
     // a held key repeats keydown; the release ends the gesture
     key(dial, 'keydown', 'ArrowUp'); key(dial, 'keydown', 'ArrowUp'); key(dial, 'keydown', 'PageUp')

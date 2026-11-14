@@ -10,7 +10,7 @@ import {
 } from '../src/shared/audioInserts'
 import { validateGraphDescription } from '../src/shared/audioGraph'
 import { sectionToGraph } from '../src/shared/audioPlayback'
-import { BUILTIN_FX_V2_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
+import { BUILTIN_FX_V2_PROTOCOL, CONV_REVERB_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
 import { musicRenderRefusal } from '../src/shared/music/availability'
 import { applyMusicCommand, readMusic, type MusicSection } from '../src/shared/music/model'
 import { starterMusicSection } from '../src/shared/music/starter'
@@ -36,7 +36,7 @@ function loadSave(stored: MusicSection): { text: string; section: MusicSection }
 
 const chainsText = (s: MusicSection): string => JSON.stringify({ tracks: s.tracks.map((t) => t.inserts ?? null), master: s.master.inserts ?? null })
 
-for (const name of ['chains-1.6.10.json', 'chains-newer.json', 'chains-1.6.11-peq.json']) {
+for (const name of ['chains-1.6.10.json', 'chains-newer.json', 'chains-1.6.11-peq.json', 'chains-1.6.12-conv.json']) {
   test(`${name}: loads and saves the chains byte-identical`, () => {
     const stored = sectionWith(fixture(name))
     const { text, section } = loadSave(stored)
@@ -86,6 +86,21 @@ test('3589c parametricEq chains: playable here (kind 9, 29 params, needs protoco
   assert.equal(insertProblem(later), null)
   assert.equal(insertUnavailable(later), true)
   assert.equal(insertRequest('t', 1, later).kind, 0)
+})
+
+test('convolution reverb chains: playable here (kind 14, 8 params, needs protocol 27)', () => {
+  const s = sectionWith(fixture('chains-1.6.12-conv.json'))
+  assert.equal([...s.tracks.flatMap((t) => t.inserts ?? []), ...(s.master.inserts ?? [])].some(insertUnavailable), false)
+  assert.equal(musicRenderRefusal(s), null)
+  const g = sectionToGraph(s, () => 1)
+  assert.ok(g.ok, g.ok ? '' : g.error)
+  if (!g.ok) return
+  assert.ok(validateGraphDescription(g.value).ok)
+  const chain = g.value.tracks.find((t) => t.id === s.tracks[0]!.id)!.inserts!
+  assert.deepEqual(chain.map((x) => x.kind), [1, 14])
+  assert.deepEqual(chain[1]!.params, [3, 20, 60, 120, 150, 9000, -2, 0])
+  assert.deepEqual(g.value.masterInserts?.[0], { kind: 14, bypass: true, mix: 0.25, params: s.master.inserts![0]!.params })
+  assert.equal(requiredVersion('setGraph', { type: 'setGraph', id: 1, graph: g.value }), CONV_REVERB_PROTOCOL)
 })
 
 test('newer chains: unavailable inserts are bypassed in the graph, the render refuses, saved data is untouched', () => {

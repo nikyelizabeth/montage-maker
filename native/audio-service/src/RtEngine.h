@@ -33,6 +33,7 @@
 #include <thread>
 #include <vector>
 
+#include "ConvIr.h"
 #include "Dsp.h"
 #include "MeterTap.h"
 #include "Pdc.h"
@@ -705,7 +706,7 @@ public:
     using PoolFactory = std::unique_ptr<WorkerHost> (*) (Engine&);
     inline static std::atomic<PoolFactory> poolFactory { nullptr };
     // DAW-MC2: the worker threads call back into this engine, so the pool is joined before any member goes away.
-    ~Engine() { workerHost = nullptr; workerOwner.reset(); }
+    ~Engine() { workerHost = nullptr; workerOwner.reset(); freeConvolvers(); }
 
     // ---------- control thread ----------
     uint64_t monoSourceOwner() const noexcept { return sourceOwner; } // 0 means unsupported; immutable after construction
@@ -779,6 +780,74 @@ public:
                     heavySpare[(size_t) heavySpareCount++] = b;
                 }
             heavyRetire[(size_t) i] = heavyRetire[(size_t) --heavyRetireCount];
+        }
+    }
+
+    // ---- convolution reverb IRs (control thread) ----
+    // Publishes a fully built convolver on position `pos` of chain `ci` (the engine owns it from now on). The one it replaces
+    // moves to convOld, so the audio thread crossfades from it (mmdsp::convFadeFrames); collectConv detaches and frees it
+    // once the audio thread can no longer read it. An older IR still fading out is cut short (freed 2 blocks later).
+    void attachConv (int ci, int pos, std::unique_ptr<mmconv::Convolver> c)
+    {
+        if (ci < 0 || ci > kMaxTracks || pos < 0 || pos >= mmdsp::kMaxInserts || ! c) return;
+        collectConv();
+        auto& ip = chains[(size_t) ci].ins[pos];
+        if (mmconv::Convolver* was = ip.conv.load (std::memory_order_relaxed))
+        {
+            if (mmconv::Convolver* older = ip.convOld.exchange (was, std::memory_order_acq_rel)) retireConv (older, ci, pos, true, true);
+            retireConv (was, ci, pos, true, false);
+        }
+        ip.conv.store (c.release(), std::memory_order_release); // after convOld: see mmdsp::Chain::bindConv
+    }
+    // Position `pos` of chain `ci` no longer runs a convolution reverb: its convolvers are detached and freed once the removal
+    // glide is over (a removed insert keeps running while its wet level glides to 0), unless it becomes one again before.
+    void detachConv (int ci, int pos)
+    {
+        if (ci < 0 || ci > kMaxTracks || pos < 0 || pos >= mmdsp::kMaxInserts) return;
+        auto& ip = chains[(size_t) ci].ins[pos];
+        if (mmconv::Convolver* c = ip.conv.load (std::memory_order_relaxed)) retireConv (c, ci, pos, false, false);
+        collectConv();
+    }
+    int convRetiring() const { return (int) convRetire.size(); } // diagnostics / tests
+    size_t convBytes() const // memory held by attached and retiring convolvers (diagnostics / tests)
+    {
+        size_t b = 0;
+        for (int ci = 0; ci <= kMaxTracks; ++ci)
+            for (auto& ip : chains[(size_t) ci].ins)
+            {
+                if (auto* c = ip.conv.load (std::memory_order_relaxed)) b += c->bytes();
+                if (auto* c = ip.convOld.load (std::memory_order_relaxed)) b += c->bytes();
+            }
+        for (auto& r : convRetire) if (r.detached) b += r.c->bytes();
+        return b;
+    }
+    // Control thread: detaches convolvers the audio thread is done with (2 blocks AND the in-flight block plus the glide /
+    // crossfade in frames), then frees them 2 blocks after they were detached.
+    void collectConv()
+    {
+        const uint64_t blocks = blocksRendered();
+        const uint64_t frames = framesDone.load (std::memory_order_acquire);
+        const uint64_t fade = (uint64_t) std::max (kSlewSamples, mmdsp::convFadeFrames (sampleRate()));
+        for (size_t i = 0; i < convRetire.size();)
+        {
+            auto& r = convRetire[i];
+            if (r.detached)
+            {
+                if (blocks >= r.block + 2) { delete r.c; convRetire[i] = convRetire.back(); convRetire.pop_back(); continue; }
+                ++i; continue;
+            }
+            if (! (blocks >= r.block + 2 && frames >= r.frame + (uint64_t) kMaxBlock + fade)) { ++i; continue; }
+            auto& ip = chains[(size_t) r.chain].ins[r.pos];
+            auto& slot = r.old ? ip.convOld : ip.conv;
+            if (! r.old && mmdsp::needsConv ((mmdsp::FxType) ip.type.load (std::memory_order_relaxed)) && slot.load() == r.c)
+            {
+                convRetire[i] = convRetire.back(); convRetire.pop_back(); // wanted again: stays attached
+                continue;
+            }
+            mmconv::Convolver* expected = r.c;
+            slot.compare_exchange_strong (expected, nullptr, std::memory_order_acq_rel);
+            r.detached = true; r.block = blocks;
+            ++i;
         }
     }
 
@@ -1224,6 +1293,34 @@ private:
     struct HeavyRetire { int chain = -1, pos = -1; uint64_t block = 0, frame = 0; };
     std::array<HeavyRetire, mmdsp::kHeavyBuffers> heavyRetire {};
     int heavyRetireCount = 0;
+    // Convolution reverb convolvers waiting to be detached (old = the convOld slot, else conv) or, once detached, freed.
+    // At most one entry per convolver (retireConv updates an existing one).
+    struct ConvRetire { mmconv::Convolver* c = nullptr; int chain = -1, pos = -1; bool old = false, detached = false; uint64_t block = 0, frame = 0; };
+    std::vector<ConvRetire> convRetire;
+    void retireConv (mmconv::Convolver* c, int ci, int pos, bool old, bool detached)
+    {
+        const uint64_t blocks = blocksRendered(), frames = framesDone.load (std::memory_order_acquire);
+        for (auto& r : convRetire)
+            if (r.c == c)
+            {
+                if (detached && ! r.detached) { r.detached = true; r.block = blocks; }
+                else if (! r.detached && old != r.old) { r.old = old; r.block = blocks; r.frame = frames; }
+                return;
+            }
+        convRetire.push_back ({ c, ci, pos, old, detached, blocks, frames });
+    }
+    void freeConvolvers()
+    {
+        for (auto& r : convRetire) if (r.detached) delete r.c;
+        convRetire.clear();
+        if (! chains) return;
+        for (int ci = 0; ci <= kMaxTracks; ++ci)
+            for (auto& ip : chains[(size_t) ci].ins)
+            {
+                delete ip.conv.exchange (nullptr);
+                delete ip.convOld.exchange (nullptr);
+            }
+    }
     std::atomic<uint64_t> framesDone { 0 }; // frames rendered (all blocks, playing or not): the heavy pool's time base
     MemoryHook memoryHook = nullptr; // control thread only (lockRealtimeRegions)
     std::atomic<uint64_t> missing { 0 };
@@ -2797,6 +2894,7 @@ public:
             ip.heavy.store (h, std::memory_order_release);
         }
         const int wasLat = mmdsp::insertLatency (ip, engine.sampleRate());
+        syncConv (ci, pos, s); // the IR is ready before the type says convolution reverb
         for (int i = 0; i < mmdsp::kParams; ++i) ip.p[(size_t) i].store (s.p[(size_t) i], std::memory_order_relaxed);
         ip.mix.store (s.mix);
         ip.bypass.store (s.bypass);
@@ -3124,10 +3222,49 @@ private:
                 for (int k = 0; k < mmdsp::kMaxInserts; ++k)
                 {
                     auto& ip = engine.chain (s).ins[k];
+                    if (ip.conv.load() != nullptr && mmdsp::needsConv ((mmdsp::FxType) ip.type.load()))
+                    {
+                        ip.type.store (0);
+                        engine.detachConv (s, k); // the IR's memory goes too
+                        continue;
+                    }
                     if (ip.heavy.load() == nullptr || ! mmdsp::needsHeavy ((mmdsp::FxType) ip.type.load())) continue;
                     ip.type.store (0);
                     engine.retireHeavy (s, k);
                 }
+    }
+    // FEATURE-convolution-reverb. Control thread. Position `pos` of chain `ci` is about to be written with `s`: a convolution
+    // reverb gets a convolver for its IR settings (built here when they changed: IR generation + partition FFTs, tens of ms
+    // for a long IR); any other type gives an attached convolver back (Engine::detachConv).
+    void syncConv (int ci, int pos, const InsertSpec& s)
+    {
+        auto& ip = engine.chain (ci).ins[pos];
+        if (! mmdsp::needsConv ((mmdsp::FxType) s.type))
+        {
+            if (ip.conv.load() != nullptr) engine.detachConv (ci, pos);
+            return;
+        }
+        const double rate = engine.sampleRate();
+        const uint64_t tag = convTag (s, rate);
+        if (auto* have = ip.conv.load(); have != nullptr && have->tag == tag) return;
+        if (auto c = buildConv (s, rate)) { c->tag = tag; engine.attachConv (ci, pos, std::move (c)); }
+    }
+    static int convIrIndex (const InsertSpec& s) { return std::clamp ((int) std::lround (s.p[0]), 0, mmconv::kBuiltinIrCount - 1); }
+    static int convTrimPermille (const InsertSpec& s) { return (int) std::lround (10.0 * mmdsp::clampf (s.p[2], 10, 100)); }
+    // Identity of the IR an insert asks for (0 is never a tag). The user-IR source (p7 = 1) falls back to the built-in IR until
+    // a user IR can be attached.
+    static uint64_t convTag (const InsertSpec& s, double rate)
+    {
+        return 1u + (uint64_t) convIrIndex (s) + ((uint64_t) convTrimPermille (s) << 8) + ((uint64_t) std::llround (rate) << 20);
+    }
+    static std::unique_ptr<mmconv::Convolver> buildConv (const InsertSpec& s, double rate)
+    {
+        if (! (rate > 0)) return nullptr;
+        mmconv::IrData ir = mmconv::builtinIr (convIrIndex (s), rate);
+        mmconv::trimIr (ir, convTrimPermille (s) / 10.0);
+        const float* ch[mmconv::kMaxIrChannels] = {};
+        for (int c = 0; c < ir.channels; ++c) ch[c] = ir.ch[c].data();
+        return mmconv::Convolver::build (ch, ir.channels, ir.length(), rate);
     }
     // Delay/reverb positions of `ins` on chain `ci` that have no buffer attached yet.
     int heavyNeeded (int ci, const std::vector<InsertSpec>& ins)
@@ -3163,6 +3300,7 @@ private:
             auto& ip = engine.chain (ci).ins[k];
             if (mmdsp::needsHeavy ((mmdsp::FxType) s.type) && ip.heavy.load() == nullptr)
                 if (float* h = engine.claimHeavy()) ip.heavy.store (h, std::memory_order_release);
+            syncConv (ci, k, s);
             changed = writeInsert (ip, s) || changed;
             if (! mmdsp::needsHeavy ((mmdsp::FxType) s.type)) engine.retireHeavy (ci, k); // 3589aa: no-op without a buffer
         }

@@ -42,6 +42,12 @@
 //                Order: polarity, swap, DC filter, mono or width, balance + gain. Gain, balance and width glide over ~5 ms.
 //   9 ParametricEq 6 bands (shape, freq Hz, gain dB, Q at 4b), HP/LP slope + freq at 24..27, output dB at 28; see BuiltinEq.h.
 //                Its parameter glides run on 16-frame steps counted from its reset, so it stays block-size independent too.
+//  14 ConvReverb Convolution reverb (Convolver.h). p0 built-in IR index 0..5 (ConvIr.h BuiltinIr), p1 pre-delay ms (0..200),
+//                p2 decay trim % (10..100 of the IR kept, faded out), p3 stereo width % (0..200, mid/side on the wet), p4 low cut Hz
+//                on the wet (below 20 = off, 20..1000), p5 high cut Hz on the wet (below 1000 = off, 1000..20000), p6 output dB
+//                (-24..24), p7 IR source 0 built-in / 1 the user IR attached to the insert (none attached = the built-in p0).
+//                p0, p2 and p7 choose the IR: the control thread builds the convolver (InsertParams::conv), so automation of
+//                those three has no effect on the audio thread. Wet only, latency mmconv::kLat frames; an IR change crossfades.
 #pragma once
 
 #include <algorithm>
@@ -51,6 +57,7 @@
 #include <cstring>
 
 #include "Loudness.h" // mmloud::TruePeak (true-peak limiter detector)
+#include "Convolver.h" // mmconv::Convolver (convolution reverb)
 
 #if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
 #include <xmmintrin.h>
@@ -100,8 +107,8 @@ constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per 
 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
 enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
-                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13 };
-constexpr int kTypeCount = 14;
+                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14 };
+constexpr int kTypeCount = 15;
 // A wire id this build can run.
 inline bool typeKnown (int k) { return k > 0 && k < kTypeCount; }
 
@@ -166,6 +173,7 @@ inline void defaultParams (FxType t, float* p)
         case FxType::Flanger: p[0] = 0.25f; p[1] = 2; p[2] = 1; p[3] = 0.5f; p[4] = 0.5f; break;
         case FxType::Saturation: p[0] = 0; p[1] = 6; p[2] = 0; p[3] = 0; p[4] = 1; p[5] = 2; break;
         case FxType::Utility: p[0] = 0; p[1] = 0; p[2] = 100; break;
+        case FxType::ConvReverb: p[0] = 1; p[1] = 0; p[2] = 100; p[3] = 100; break; // studio room, whole IR, width as recorded
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
             p[0] = 2; p[1] = 80; p[2] = 0; p[3] = 0.7f;
@@ -181,6 +189,12 @@ inline void defaultParams (FxType t, float* p)
 }
 
 inline bool needsHeavy (FxType t) { return t == FxType::Delay || t == FxType::Reverb || t == FxType::Chorus || t == FxType::Flanger; }
+// Types that run on a control-thread-built convolver (InsertParams::conv) instead of a pool buffer.
+inline bool needsConv (FxType t) { return t == FxType::ConvReverb; }
+// Convolution reverb: frames of the crossfade from the previous IR to a new one (~50 ms).
+inline int convFadeFrames (double rate) { return std::max (64, (int) std::lround (0.05 * rate)); }
+// Convolution reverb pre-delay in frames (p1 ms, 0..200).
+inline int convPreFrames (const float* p, double rate) { return std::min (mmconv::kMaxPreFrames, (int) std::lround (clampf (p[1], 0, 200) * 0.001 * rate)); }
 
 // Look-ahead of the limiter in frames (the latency it reports in sample-peak mode).
 inline int limiterLook (double rate) { return std::clamp ((int) std::lround (0.0015 * rate), 8, kMaxLook); }
@@ -208,6 +222,7 @@ inline int latencyFor (FxType t, const float* p, double rate)
     if (t == FxType::Limiter) return limiterLook (rate) + (limiterTruePeak (p) ? truePeakDelay (rate) : 0);
     if (t == FxType::Gate) return gateLook (p, rate);
     if (t == FxType::Saturation) return saturationLatency (p);
+    if (t == FxType::ConvReverb) return mmconv::kLat;
     return 0;
 }
 // With the type's default parameters (tests).
@@ -412,6 +427,7 @@ public:
             case FxType::Chorus: case FxType::Flanger: modulation (t == FxType::Flanger, p, L, R, n, rate, heavy, tv); break;
             case FxType::Saturation: saturate (p, L, R, n, rate); break;
             case FxType::Utility: utility (p, L, R, n, rate); break;
+            case FxType::ConvReverb: convReverb (p, L, R, n, rate); break;
             default: break;
         }
         float pk = 0.0f;
@@ -419,9 +435,20 @@ public:
         m.peak.store (pk, std::memory_order_relaxed);
     }
 
+    // Audio thread, before process()/reset() of a convolution reverb: the convolvers the insert's atomics hold for this
+    // call (cur may be null while the control thread builds the first one: the wet signal is then silent). Only pointers
+    // loaded for this call are ever dereferenced.
+    void bindConv (mmconv::Convolver* c, mmconv::Convolver* old) { convIn = c; convOldIn = old; }
+
     // Clears the tail/state (also called on a type change, and when an insert has been bypassed for good).
     void reset (FxType t, double rate, float* heavy)
     {
+        if (t == FxType::ConvReverb)
+        {
+            if (convIn != nullptr) convIn->reset(); // allocation-free, ~0.5 MB cleared
+            convSeen = convIn;
+            convFadePos = INT32_MAX; // no crossfade: the previous tail is gone anyway
+        }
         cur = t;
         curHeavy = heavy;
         for (auto& b : bq) b.reset();
@@ -504,6 +531,67 @@ private:
     float hold2x[2] = { 0, 0 };
     double dcX[2] = { 0, 0 }, dcY[2] = { 0, 0 };
     Glide gDrive, gPost, gWidth, gLeft, gRight;
+
+    // convolution reverb (bindConv): this call's convolvers, the one processed last (identity only, never dereferenced: it
+    // may be gone), crossfade position from the old IR
+    mmconv::Convolver* convIn = nullptr;
+    mmconv::Convolver* convOldIn = nullptr;
+    const mmconv::Convolver* convSeen = nullptr;
+    int convFadePos = INT32_MAX;
+
+    // ---- convolution reverb: wet = IR (crossfaded from the previous IR after a change), then width, cuts, output gain ----
+    void convReverb (const float* p, float* L, float* R, int n, double rate)
+    {
+        if (convIn != convSeen) { convSeen = convIn; convFadePos = 0; }
+        const int pre = convPreFrames (p, rate), fadeLen = convFadeFrames (rate);
+        mmconv::Convolver* now = convIn;
+        mmconv::Convolver* old = convOldIn;
+        constexpr int kChunk = 256;
+        float tl[kChunk], tr[kChunk];
+        for (int o = 0; o < n; o += kChunk)
+        {
+            const int m = std::min (kChunk, n - o);
+            float* l = L + o;
+            float* r = R + o;
+            const bool fading = convFadePos < fadeLen && old != nullptr && old != now;
+            if (! fading) convFadePos = INT32_MAX;
+            if (fading) { std::memcpy (tl, l, sizeof (float) * (size_t) m); std::memcpy (tr, r, sizeof (float) * (size_t) m); }
+            if (now != nullptr) now->process (l, r, m, pre);
+            else { std::memset (l, 0, sizeof (float) * (size_t) m); std::memset (r, 0, sizeof (float) * (size_t) m); }
+            if (fading)
+            {
+                old->process (tl, tr, m, pre);
+                for (int i = 0; i < m; ++i)
+                {
+                    // equal power: the two tails are uncorrelated
+                    const double x = std::min (1.0, (double) (convFadePos + i) / fadeLen) * 1.5707963267948966;
+                    const float gn = (float) std::sin (x), go = (float) std::cos (x);
+                    l[i] = l[i] * gn + tl[i] * go;
+                    r[i] = r[i] * gn + tr[i] * go;
+                }
+                convFadePos += m;
+            }
+        }
+        const double k = glideCoef (rate);
+        const double w = 0.01 * clampf (p[3], 0, 200), gain = dbToLin (clampf (p[6], -24, 24));
+        for (int i = 0; i < n; ++i)
+        {
+            const double ws = gWidth.next (w, k), g = gPost.next (gain, k);
+            const double mid = 0.5 * ((double) L[i] + R[i]), side = 0.5 * ((double) L[i] - R[i]) * ws;
+            L[i] = (float) ((mid + side) * g);
+            R[i] = (float) ((mid - side) * g);
+        }
+        if (p[4] >= 20.0f)
+        {
+            bq[0].highPass (clampf (p[4], 20, 1000), 0.7071067811865476, rate);
+            bq[0].run (0, L, n); bq[0].run (1, R, n);
+        }
+        if (p[5] >= 1000.0f)
+        {
+            bq[1].lowPass (clampf (p[5], 1000, 20000), 0.7071067811865476, rate);
+            bq[1].run (0, L, n); bq[1].run (1, R, n);
+        }
+    }
 
     // reverb
     static constexpr int kComb = 8, kAp = 4, kEarly = 8;
@@ -1047,6 +1135,11 @@ struct InsertParams
     std::atomic<float> mix { 1.0f };
     std::atomic<float> p[kParams];
     std::atomic<float*> heavy { nullptr };
+    // Convolution reverb (control thread owns both, see Engine::attachConv): the convolver for the current IR, the previous
+    // one while the audio thread crossfades away from it.
+    // A new `conv` pointer is what starts the crossfade (identity only; the control thread stores convOld before conv).
+    std::atomic<mmconv::Convolver*> conv { nullptr };
+    std::atomic<mmconv::Convolver*> convOld { nullptr };
     Meter meter;
     InsertParams() { for (auto& v : p) v.store (0.0f); }
 };
@@ -1064,7 +1157,7 @@ inline float insertGrDb (const InsertParams& ip)
 inline int insertLatency (const InsertParams& ip, double rate)
 {
     const auto t = (FxType) ip.type.load();
-    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation) return 0;
+    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation && t != FxType::ConvReverb) return 0;
     float p[kParams];
     for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
     return latencyFor (t, p, rate);
@@ -1114,6 +1207,7 @@ public:
             for (int k = 0; k < kMaxInserts; ++k)
             {
                 auto& st = state[k];
+                bindConv (st, ins[k]);
                 if (st.type != FxType::None) st.fx.reset (st.type, rate, ins[k].heavy.load (std::memory_order_acquire));
                 st.type = FxType::None; st.wet = 0; st.idle = false; st.dryW = 0;
                 std::memset (st.dry, 0, sizeof (st.dry));
@@ -1144,6 +1238,7 @@ public:
                 for (int j = 0; j < kParams; ++j) st.lastP[j] = p[j];
             }
             if (needsHeavy (t) && heavy == nullptr) continue; // no buffer attached: pass through
+            if (needsConv (t)) bindConv (st, ip);
             const bool autoMix = au != nullptr && ((au->mixOn >> k) & 1u) != 0;
             const float mix = clampf (autoMix ? au->mix[k] : ip.mix.load (std::memory_order_relaxed), 0, 1);
             const float target = removing ? 0.0f : (ip.bypass.load (std::memory_order_relaxed) ? 0.0f : mix);
@@ -1200,6 +1295,14 @@ private:
     };
     St state[kMaxInserts];
     float dryL[kMaxBlockDsp], dryR[kMaxBlockDsp];
+
+    static void bindConv (St& st, InsertParams& ip)
+    {
+        // conv first: a new conv (stored last by the control thread) guarantees convOld is already the IR it replaced
+        mmconv::Convolver* c = ip.conv.load (std::memory_order_acquire);
+        mmconv::Convolver* old = ip.convOld.load (std::memory_order_acquire);
+        st.fx.bindConv (c, old);
+    }
 
     static void delayDry (St& st, float* L, float* R, int n, int lat)
     {

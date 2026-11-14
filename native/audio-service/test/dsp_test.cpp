@@ -1604,6 +1604,95 @@ static void testSatUtilityEngine()
     CHECK (h480 == h64 && h480 == h128, "engine render identical at 64 / 128 / 480 frames");
 }
 
+// Convolution reverb in the engine: latency, block-size independence, no allocation, IR swap during playback (crossfade, no
+// click, no allocation on the audio thread), retiring the previous IR, removal frees the memory, unchanged IR = no rebuild.
+static void testConvEngine()
+{
+    std::printf ("engine: convolution reverb\n");
+    const int total = 96000;
+    auto setup = [] (Engine& e, Controller& c) {
+        e.setSampleRate (kRate);
+        GraphSpec g; g.master = 1.0f;
+        TrackSpec t; t.id = "a"; t.gain = 1.0f;
+        Clip s; s.start = 0; s.length = 96000; s.source = Source::Sine; s.freq = 440.0f; s.amp = 0.5f; t.clips.push_back (s);
+        g.tracks.push_back (t);
+        CHECK (c.setGraph (g).empty(), "setGraph");
+    };
+    auto convSpec = [] (int ir) {
+        InsertSpec s; s.type = (uint8_t) FxType::ConvReverb; defaultParams (FxType::ConvReverb, s.p.data()); s.p[0] = (float) ir; s.p[1] = 12; s.mix = 0.5f;
+        return s;
+    };
+    // swapAt < 0: one IR all along; else the IR changes to the concert hall before frame swapAt
+    auto render = [&] (int block, int swapAt, int& latency, Buf& out, bool& allocFree) {
+        Engine e; Controller c (e); setup (e, c);
+        CHECK (c.setInsert ("a", 0, convSpec (1)).empty(), "setInsert convolution reverb");
+        latency = c.chainLatency ("a", kRate);
+        CHECK (c.play (0).empty(), "play");
+        out.l.assign ((size_t) total, 0.0f); out.r.assign ((size_t) total, 0.0f);
+        gAllocs.store (0);
+        for (int f = 0; f < total; f += block)
+        {
+            if (swapAt >= 0 && f <= swapAt && swapAt < f + block) CHECK (c.setInsert ("a", 0, convSpec (2)).empty(), "IR change while playing");
+            const int k = std::min (block, total - f);
+            gRtGuard = true;
+            e.render (out.l.data() + f, out.r.data() + f, k);
+            gRtGuard = false;
+        }
+        allocFree = gAllocs.load() == 0;
+        if (swapAt >= 0)
+        {
+            // detached once the crossfade is over, freed 2 rendered blocks later
+            float scratch[2][128];
+            for (int k = 0; k < 4; ++k) { e.collectConv(); e.render (scratch[0], scratch[1], 128); }
+            e.collectConv();
+            CHECK (e.convRetiring() == 0, "the previous IR is detached and freed after the crossfade");
+        }
+        return hashBuf (out);
+    };
+    int l480 = 0, l64 = 0, l128 = 0;
+    Buf o480, o64, o128;
+    bool a480 = false, a64 = false, a128 = false;
+    const uint64_t h480 = render (480, -1, l480, o480, a480), h64 = render (64, -1, l64, o64, a64), h128 = render (128, -1, l128, o128, a128);
+    CHECK (a480 && a64 && a128, "no allocation in render with a convolution reverb");
+    CHECK (l480 == mmconv::kLat, "chain reports the convolution latency (128 frames)");
+    CHECK (h480 == h64 && h480 == h128, "engine render identical at 64 / 128 / 480 frames");
+    double peak = 0;
+    bool finite = true;
+    for (int i = 0; i < total; ++i) { peak = std::max (peak, (double) std::fabs (o128.l[(size_t) i])); finite = finite && std::isfinite (o128.l[(size_t) i]); }
+    CHECK (finite && peak > 0.1, "wet + dry output is finite and audible");
+
+    // IR swap during playback: same allocation-free render, and no step larger than the steady signal makes
+    Buf sw; int ls = 0; bool as = false;
+    render (128, 48000, ls, sw, as);
+    CHECK (as, "IR change: no allocation on the audio thread");
+    auto maxStep = [&] (int from, int to) {
+        double m = 0;
+        for (int i = from + 1; i < to; ++i) m = std::max (m, (double) std::fabs (sw.l[(size_t) i] - sw.l[(size_t) i - 1]));
+        return m;
+    };
+    const double steady = maxStep (30000, 47000), around = maxStep (47900, 52000);
+    std::printf ("  IR change: largest step %.4f around the change, %.4f before\n", around, steady);
+    CHECK (around < 1.5 * steady, "IR change crossfades without a click");
+
+    // unchanged IR settings keep the convolver; removal gives its memory back
+    {
+        Engine e; Controller c (e); setup (e, c);
+        CHECK (c.setInsert ("a", 0, convSpec (3)).empty(), "setInsert cathedral");
+        const int ci = c.nodeOf ("a");
+        mmconv::Convolver* first = e.chain (ci).ins[0].conv.load();
+        InsertSpec more = convSpec (3); more.p[6] = -3; more.p[3] = 150;
+        CHECK (c.setInsert ("a", 0, more).empty(), "setInsert output / width");
+        CHECK (e.chain (ci).ins[0].conv.load() == first && first != nullptr, "same IR: no rebuild");
+        CHECK (e.convBytes() > 1000000, "cathedral IR held");
+        CHECK (c.play (0).empty(), "play");
+        Buf b; b.l.assign (4800, 0.0f); b.r.assign (4800, 0.0f);
+        e.render (b.l.data(), b.r.data(), 4800);
+        CHECK (c.setInsert ("a", 0, InsertSpec {}).empty(), "remove");
+        for (int k = 0; k < 8; ++k) { e.render (b.l.data(), b.r.data(), 4800); e.collectConv(); }
+        CHECK (e.chain (ci).ins[0].conv.load() == nullptr && e.convRetiring() == 0 && e.convBytes() == 0, "removed: convolver detached and freed");
+    }
+}
+
 static void benchSatUtility()
 {
     std::printf ("saturation / utility cpu\n");
@@ -1851,6 +1940,7 @@ int main()
     testConvolver();
     testBuiltinIrs();
     benchConvolver();
+    testConvEngine();
     testEq();
     testPass();
     testCompressor();

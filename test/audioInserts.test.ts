@@ -5,10 +5,10 @@ import test from 'node:test'
 import {
   FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
   defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion,
-  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, type InsertType, type MusicInsert
+  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, CONV_REVERB_LATENCY_FRAMES, type InsertType, type MusicInsert
 } from '../src/shared/audioInserts'
 import { HEAVY_INSERT_KINDS, MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
-import { SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
+import { CONV_REVERB_PROTOCOL, SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
 import { applyMusicCommand, commandLabel, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 
 test('defaults are valid and every type fits the native parameter count', () => {
@@ -110,7 +110,7 @@ test('parametricEq: 29 automatable params, choices refused off their steps, out 
   assert.equal(req.params.length, 29)
   assert.equal(requiredVersion('setInsert', req as unknown as Record<string, unknown>), 23)
   assert.equal(requiredVersion('setInsert', { ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1 } as unknown as Record<string, unknown>), 5, 'old kinds keep protocol 5')
-  assert.ok(!validateRequest({ ...req, kind: 14 }).ok)
+  assert.ok(!validateRequest({ ...req, kind: 15 }).ok)
   assert.ok(!validateRequest({ ...req, params: new Array(33).fill(0) }).ok)
 })
 
@@ -162,7 +162,7 @@ test('delay/reverb appended params, chorus and flanger (12, 13), note values', (
   assert.ok(!changeInsert([newInsert('c', 'chorus')], 'c', { params: { 3: 5 } }).ok, 'chorus voices 1..4')
   assert.ok(!changeInsert([newInsert('f', 'flanger')], 'f', { params: { 3: 0.96 } }).ok, 'flanger feedback within +-0.95')
   // wire ids above the table are refused in requests
-  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 14 }).ok)
+  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 15 }).ok)
   assert.equal(HEAVY_INSERT_KINDS.includes(12) && HEAVY_INSERT_KINDS.includes(13), true)
   // presets of this task: version 2, valid
   for (const id of ['factory.dlyslap16', 'factory.dlyquarter', 'factory.dlypingpong8d', 'factory.rvbroom', 'factory.rvbplate', 'factory.rvbhall', 'factory.vocalchorus', 'factory.jetflanger']) {
@@ -208,11 +208,29 @@ test('saturation (10) and utility (11): tables, protocol 25, latency, presets', 
   }
 })
 
+test('convolution reverb: kind 14 needs protocol 27, latency mirrors native kLat, IR-building params are not automatable', () => {
+  assert.equal(INSERT_TYPE_ID.convReverb, 14)
+  const conv = fs.readFileSync('native/audio-service/src/Convolver.h', 'utf8')
+  assert.equal(Number(/constexpr int kLat = (\d+);/.exec(conv)![1]), CONV_REVERB_LATENCY_FRAMES)
+  const main = fs.readFileSync('native/audio-service/src/Main.cpp', 'utf8')
+  assert.equal(Number(/constexpr int kProtocolVersion = (\d+);/.exec(main)![1]), CONV_REVERB_PROTOCOL, 'native protocol has kind 14')
+  const ins = newInsert('c', 'convReverb')
+  assert.equal(requiredVersion('setInsert', insertRequest('t', 0, ins) as unknown as Record<string, unknown>), CONV_REVERB_PROTOCOL)
+  const r = validateRequest({ ...insertRequest('t', 0, ins), id: 1 })
+  assert.ok(r.ok, JSON.stringify(r))
+  const auto = new Map(INSERT_PARAMS.convReverb.map((p) => [p.key, !!p.automatable]))
+  for (const k of ['ir', 'trim', 'source']) assert.equal(auto.get(k), false, `${k} builds the IR: not automatable`)
+  for (const k of ['predelay', 'width', 'lowcut', 'highcut', 'output']) assert.equal(auto.get(k), true, `${k} automatable`)
+  assert.ok(insertGrowsFormat(ins), 'a convolution reverb grows the 1.6.10 format (backup before the first save)')
+  assert.ok(!changeInsert([ins], 'c', { params: { 0: 6 } }).ok, 'six built-in IRs')
+  assert.ok(!changeInsert([ins], 'c', { params: { 2: 5 } }).ok, 'decay trim keeps at least 10 %')
+})
+
 test('type ids and default parameters match native/audio-service/src/Dsp.h', () => {
   const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
   const enumLine = /enum class FxType[^{]*\{([^}]*)\}/.exec(src)![1]
   for (const t of INSERT_TYPES) {
-    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility' }[t]
+    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'ConvReverb' }[t]
     assert.match(enumLine, new RegExp(`${name} = ${INSERT_TYPE_ID[t]}\\b`), `${t} id`)
     const body = new RegExp(`case FxType::${name}:([^\\n]*(?:\\n(?!\\s*(?:case|default|break)\\b)[^\\n]*)*)`).exec(src)
     assert.ok(body, `${t} defaults found`)
