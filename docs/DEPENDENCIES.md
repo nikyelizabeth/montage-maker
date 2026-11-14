@@ -7,7 +7,7 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 ## Bundled engines (checked 2026-11-06 by `npm run audit:release`)
 | Component | Version | Source |
 |---|---|---|
-| Electron | 45.2.3 | npm devDependency `^45.2.3`; Chromium 156.0.8078.80, Node 24.22.2 |
+| Electron | 45.3.2 | npm devDependency `^45.3.2` (was 45.2.3; Chromium/Node versions to be re-read from the packaged build); Chromium 156.0.8078.80, Node 24.22.2 |
 | FFmpeg binary | release tag b6.1.1 | npm `ffmpeg-static` 5.3.0 |
 | sharp | 0.35.5 | npm dependency |
 | libvips | 8.18.7 (`sharp.versions.vips`) | bundled in `@img/sharp-win32-x64` |
@@ -15,7 +15,7 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 | Fonts: Inter, Space Grotesk, Share Tech Mono, Courier Prime | npm `@fontsource/*` | SIL OFL 1.1 (LICENSE checked in each package); woff2 bundled offline via `src/renderer/src/fonts/fonts.css` |
 
 ## Production npm dependencies
-electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.12.0 (pinned), heic-decode ^2.1.0, immer ^11.2.9, sharp ^0.35.5.
+electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.13.0 (pinned), heic-decode ^2.1.0, immer ^11.2.9, sharp ^0.35.5.
 
 ## Checked advisories
 | Date | Scope | Result |
@@ -33,6 +33,7 @@ Add a row each time the gate is run for a release. Advisories for Electron/FFmpe
 |---|---|
 | 2026-11-06 | Baseline recorded; no dependency was upgraded in this step (refresh within current majors still to do: `npm outdated` was not runnable in the unattended session). |
 | 2026-11-06 | Agent: Codex. Public npm registry refresh: Electron 45.1.0 -> 45.2.3, Vite 8.3.5 -> 8.3.6, @vitejs/plugin-react 6.1.2 -> 6.2.1. All three remain MIT in both old/new lockfile metadata and registry responses; no licence changes or new packages. Integrity hashes committed in package-lock.json. |
+| 2026-11-14 | Agent: Claude (4842-PQ8-refresh). `npm run maint:apply -- --level=minor`: electron 45.2.3 -> 45.3.2 (MIT), @vitejs/plugin-react 6.2.1 -> 6.3.0 (MIT), hash-wasm 4.12.0 -> 4.13.0 (MIT), playwright-core 1.65.0 -> 1.65.1 (Apache-2.0); licences re-checked via `npm view`, unchanged, no new packages. `npm audit --omit=dev`: 0 vulnerabilities. Typecheck + full npm test + build passed inside maint:apply. Electron 45 is still the latest major (45.3.2 = latest stable); no advisory review of upstream Electron 45.3.x notes was possible here, owed to release QA. Pinned natives (not changed): ffmpeg 6.1.1 (latest 9.0.2, major), svt-av1 1.8.0 (latest 4.3.0, major), libvpx 1.14.1 (1.17.0), zimg 3.0.5 (3.0.6); JUCE 9.0.5 current. Majors deferred to separate bounded tasks: @babel/parser 7 -> 8.1.2, FFmpeg, SVT-AV1 (FFmpeg rebuild needs owner tarballs in artifacts/ffmpeg/src). |
 | 2026-11-06 | `deps:outdated` after refresh reports only @babel/parser 7.29.12 -> 8.1.0; major upgrade deferred to a separate planned upgrade. FFmpeg/sharp and other direct npm packages have no wanted update. JUCE stays 9.0.5. |
 | 2026-11-07 | Agent: Claude. Added devDependencies for accessibility tests (test-only, not packaged): `axe-core` (licence **MPL-2.0**, not MIT as the task assumed; unmodified, file-level copyleft, never bundled into the app, so no obligation on product code) and `jsdom` (MIT). `npm audit --omit=dev`: 0 vulnerabilities. |
 | 2026-11-10 | Agent: Claude. Self-built FFmpeg gains **SVT-AV1 1.8.0** (`--enable-libsvtav1`; licence **BSD-3-Clause-Clear + AOMedia Patent License 1.0**, GPL-compatible; static, encoder only) for the CPU AV1 export option (owner decision 2026-11-10). **libaom 3.8.2** (BSD-2-Clause + AOM patent licence) stays as the last fallback. Pinned in `scripts/ffmpeg/versions.json`. No npm package added; no purchase. |
@@ -97,7 +98,7 @@ Status: NOT SHIPPED until manager accepts planning/legal/VIDEO-IO-SDK.md go/no-g
 
 | Package | Version | Licence | Use | Shipped in desktop? |
 |---|---|---|---|---|
-| playwright-core | 1.65.0 | Apache-2.0 | Headless browser test driver; no browser download (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, uses installed Edge/Chrome channel) | No (dev only) |
+| playwright-core | 1.65.1 | Apache-2.0 | Headless browser test driver; no browser download (`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`, uses installed Edge/Chrome channel) | No (dev only) |
 | mp4-muxer | 5.2.2 | MIT | MP4 muxing for WebCodecs export in `web/` (deprecated upstream in favour of Mediabunny; revisit) | No (web prototype only) |
 
 No ffmpeg.wasm: FFmpeg stays GPL, so it is not put in a hosted page without legal review.
