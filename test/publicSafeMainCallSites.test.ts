@@ -3,16 +3,27 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { allowedEncoders, parseEncoderList } from '../src/shared/codecBackends'
+import { INTERNAL_ENCODER_USES, allowedEncoders, parseEncoderList } from '../src/shared/codecBackends'
 import { MP3_NOT_IN_BUILD } from '../src/shared/audioQuality'
-import { hardwareSampleArgs, homePreviewVideoArgs, publicSafeKeepAudio, publicSafeKeepVideo } from '../src/main/encoderArgs'
+import {
+  GIF_NOT_IN_BUILD,
+  assertGifEncoder,
+  benchStillArgs,
+  hardwareSampleArgs,
+  homePreviewVideoArgs,
+  jpegQualityFor,
+  jpegStillArgs,
+  publicSafeKeepAudio,
+  publicSafeKeepVideo
+} from '../src/main/encoderArgs'
 import { encodeArgs } from '../src/main/audioEncode'
 
 process.env.MM_STUB_USERDATA = mkdtempSync(path.join(tmpdir(), 'mm-ps-main-'))
 const { videoProxyEncodeArgs } = await import('../src/main/proxies')
+const { frameArgs } = await import('../src/main/library/embedder')
 
 const PUBLIC = new Set(allowedEncoders('public-safe', 'win'))
 const encodersIn = (args: string[]): string[] => args.flatMap((a, i) => (a === '-c:v' || a === '-c:a' ? [args[i + 1]] : []))
@@ -74,6 +85,98 @@ test('real encode: public-safe proxy (VP9 in .mp4) and decode-test sample (h264_
     }
     assert.match(run(videoProxyEncodeArgs({ gif: false }, 'public-safe'), path.join(dir, 'p.mp4')), /Video: vp9/)
     assert.match(run(hardwareSampleArgs('public-safe'), path.join(dir, 's.mp4')), /Video: h264/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// ---------- JPEG stills and GIF (public-safe FFmpeg has no mjpeg / gif encoder) ----------
+
+test('JPEG stills: private mjpeg args unchanged; public-safe = PNG on stdout (allow-listed)', () => {
+  assert.deepEqual(jpegStillArgs(5, 'x.part.jpg', 'private'), { args: ['-q:v', '5', '-threads', '1', '-update', '1', 'x.part.jpg'], png: false })
+  assert.deepEqual(jpegStillArgs(5, 'pipe:1', 'private'), { args: ['-q:v', '5', '-threads', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], png: false })
+  assert.deepEqual(jpegStillArgs(2, 'c.jpg', 'private').args, ['-q:v', '2', '-threads', '1', '-update', '1', 'c.jpg'])
+  for (const out of ['x.part.jpg', 'pipe:1']) {
+    const p = jpegStillArgs(5, out, 'public-safe')
+    assert.equal(p.png, true)
+    assert.equal(p.args.at(-1), 'pipe:1')
+    assertPublic(p.args, `still ${out}`)
+  }
+  assert.deepEqual(frameArgs('a.mp4', 'video', 3.5, 'private'), [
+    '-nostdin', '-hide_banner', '-loglevel', 'error', '-ss', '3.50', '-i', 'a.mp4',
+    '-an', '-frames:v', '1', '-vf', "scale='if(gt(iw,ih),-2,448)':'if(gt(iw,ih),448,-2)'", '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', 'pipe:1'
+  ])
+  assertPublic(frameArgs('a.mp4', 'video', 3.5, 'public-safe'), 'library frame')
+  assert.deepEqual(benchStillArgs('private'), { codec: ['-q:v', '3'], ext: '.jpg' })
+  assertPublic(benchStillArgs('public-safe').codec, 'benchmark photos')
+  assert.equal(benchStillArgs('public-safe').ext, '.png')
+  assert.throws(() => assertGifEncoder('public-safe'), { message: GIF_NOT_IN_BUILD })
+  assert.doesNotThrow(() => assertGifEncoder('private'))
+  assert.equal(jpegQualityFor(2), 90)
+  assert.equal(jpegQualityFor(5), 75)
+})
+
+/** Source lines that make FFmpeg encode JPEG (an mjpeg -q:v or -c:v mjpeg output) or GIF (palette + implicit gif). */
+const mainFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? mainFiles(path.join(dir, e.name)) : e.name.endsWith('.ts') ? [path.join(dir, e.name)] : []))
+test('every FFmpeg JPEG/GIF output site is routed (stillFrame / profile branch) or refused in public-safe', () => {
+  // file -> how its JPEG/GIF encoder use behaves in public-safe (grep-backed: a new site fails this test until listed).
+  const SITES: Record<string, string> = {
+    'src/main/encoderArgs.ts': 'jpegStillArgs / benchStillArgs private branches; public-safe png',
+    'src/main/library/embedder.ts': 'frameArgs private branch; public-safe png',
+    'src/main/homeBackground.ts': 'private branch; public-safe ffmpegJpegFile (png + sharp)',
+    'src/main/split.ts': 'keep-format MPEG-4 / Motion JPEG video: refused (publicSafeKeepVideo)',
+    'src/main/convert.ts': 'videoToGif: refused (assertGifEncoder)',
+    'src/main/bgSegments.ts': 'mjpeg DECODER input (-c:v mjpeg before -i pipe:0), not an encoder',
+    'src/main/images.ts': 'mjpeg DECODER input args for sharp-made JPEG, not an encoder'
+  }
+  const found = new Set<string>()
+  for (const f of mainFiles(path.join(root, 'src/main'))) {
+    const text = readFileSync(f, 'utf8')
+    if (/'-q:v'|'-c:v',\s*'mjpeg'|palettegen/.test(text)) found.add(path.relative(root, f).replace(/\\/g, '/'))
+  }
+  assert.deepEqual([...found].sort(), Object.keys(SITES).sort())
+  const convert = readFileSync(path.join(root, 'src/main/convert.ts'), 'utf8')
+  assert.ok(convert.indexOf('assertGifEncoder()') > convert.indexOf("case 'videoToGif'"), 'GIF conversion checks the build first')
+  // The routed still sites go through stillFrame.ts (no literal mjpeg arguments left there).
+  for (const f of ['thumbs.ts', 'frameStrip.ts', 'customThumb.ts', 'projectPreviews.ts']) assert.match(readFileSync(path.join(root, 'src/main', f), 'utf8'), /ffmpegJpeg(File|Buffer)\(/, f)
+  for (const u of INTERNAL_ENCODER_USES.filter((x) => x.encoder === 'mjpeg' || x.encoder === 'gif')) {
+    assert.ok(existsSync(path.join(root, u.file)), u.file)
+    assert.ok(u.publicRoute && (u.publicRoute.startsWith('png') || u.publicRoute.startsWith('refused')), `${u.file}: ${u.publicRoute}`)
+  }
+})
+
+const PS_BIN = path.join(root, 'vendor/ffmpeg-public-safe/ffmpeg.exe')
+test('real public-safe encode of each still path (vendor/ffmpeg-public-safe): PNG out, sharp JPEG; no mjpeg/gif encoder', { skip: !existsSync(PS_BIN) && 'no vendor/ffmpeg-public-safe' }, async () => {
+  const sharp = (await import('sharp')).default
+  const encs = parseEncoderList(spawnSync(PS_BIN, ['-hide_banner', '-encoders'], { encoding: 'utf8', windowsHide: true }).stdout ?? '')
+  assert.ok(!encs.includes('mjpeg') && !encs.includes('gif') && encs.includes('png'), 'public-safe binary: png yes, mjpeg/gif no')
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-ps-stills-'))
+  try {
+    const clip = path.join(dir, 'c.webm')
+    const mk = spawnSync(PS_BIN, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=30', '-t', '2', '-c:v', 'libvpx-vp9', '-deadline', 'realtime', clip], { encoding: 'utf8', windowsHide: true })
+    assert.equal(mk.status, 0, mk.stderr)
+    const isPng = (b: Buffer): boolean => b.subarray(0, 4).toString('hex') === '89504e47'
+    const still = async (input: string[], what: string): Promise<void> => {
+      const r = spawnSync(PS_BIN, ['-v', 'error', ...input, ...jpegStillArgs(5, 'pipe:1', 'public-safe').args], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
+      assert.equal(r.status, 0, `${what}: ${r.stderr?.toString().slice(-300)}`)
+      assert.ok(isPng(r.stdout), `${what}: PNG on stdout`)
+      const jpeg = await sharp(r.stdout).jpeg({ quality: jpegQualityFor(5) }).toBuffer()
+      assert.equal(jpeg.subarray(0, 3).toString('hex'), 'ffd8ff', `${what}: sharp JPEG`)
+    }
+    await still(['-ss', '1', '-i', clip, '-frames:v', '1', '-vf', 'scale=320:-2'], 'thumbnail')
+    await still(['-ss', '0.500', '-i', clip, '-frames:v', '1', '-vf', 'scale=-2:72'], 'frame strip tile')
+    await still(['-ss', '0', '-i', clip, '-frames:v', '1'], 'custom thumbnail')
+    await still(['-y', '-ss', '1', '-i', clip, '-frames:v', '1', '-vf', 'scale=480:-2'], 'home preview frame')
+    await still(['-y', '-ss', '1', '-i', clip, '-frames:v', '1', '-vf', "scale='min(2560,iw)':'min(2560,ih)':force_original_aspect_ratio=decrease"], 'home background')
+    const lib = spawnSync(PS_BIN, frameArgs(clip, 'video', 1, 'public-safe'), { windowsHide: true, maxBuffer: 64 * 1024 * 1024 })
+    assert.equal(lib.status, 0, lib.stderr?.toString())
+    assert.ok(isPng(lib.stdout), 'library frame: PNG')
+    assert.equal((await sharp(lib.stdout).metadata()).height, 448)
+    const b = benchStillArgs('public-safe')
+    const bench = spawnSync(PS_BIN, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=1', '-frames:v', '3', ...b.codec, path.join(dir, `photo_%03d${b.ext}`)], { encoding: 'utf8', windowsHide: true })
+    assert.equal(bench.status, 0, bench.stderr)
+    for (const n of ['photo_001.png', 'photo_003.png']) assert.ok(isPng(readFileSync(path.join(dir, n))), n)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

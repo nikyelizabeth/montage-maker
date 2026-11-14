@@ -6,7 +6,7 @@ import sharp from 'sharp'
 import { isProtectedPath } from '../shared/library'
 import { STRIP_FRAMES, STRIP_TILE_H, STRIP_TILE_W, stripTimes } from '../shared/timelineVisual'
 import { GIF_EXTS, VIDEO_EXTS } from '../shared/types'
-import { runFfmpeg, runFfmpegBuffer } from './ffmpeg'
+import { ffmpegJpegBuffer, ffmpegJpegFile } from './stillFrame'
 import { cacheDir, resolveProtected, writeEncrypted } from './library/access'
 import { COLOR_VERSION, needsConversion, toSdr } from './hdr'
 import { scheduler } from './scheduler'
@@ -64,7 +64,7 @@ async function makeProtected(file: string, duration: number): Promise<string | n
       const times = stripTimes(duration)
       for (let k = 0; k < times.length; k++) {
         // The frame comes back on stdout: no plaintext file exists for a protected item.
-        const frame = await runFfmpegBuffer(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-threads', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], { maxBytes: 8 * 1024 * 1024 }).catch(() => null)
+        const frame = await ffmpegJpegBuffer(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf], 5, { maxBytes: 8 * 1024 * 1024 }).catch(() => null)
         if (frame?.length) tiles.push({ input: frame, left: k * STRIP_TILE_W, top: 0 })
       }
       if (!tiles.length) return null
@@ -95,7 +95,7 @@ async function make(file: string, duration: number): Promise<string | null> {
         const part = tmp(k)
         const vf = tileFilter
         try {
-          await runFfmpeg(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf, '-q:v', '5', '-threads', '1', '-update', '1', part])
+          await ffmpegJpegFile(['-ss', times[k].toFixed(3), '-i', file, '-frames:v', '1', '-vf', vf], 5, part)
         } catch {
           // A seek past the end gives no frame; the tile is left dark.
         }

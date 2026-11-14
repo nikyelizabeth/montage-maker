@@ -11,16 +11,23 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const packagedResources = path.join(root, 'dist', 'win-unpacked', 'resources')
+// MM_TEST_RESOURCES=vendor runs the same checks against the private vendor/ffmpeg binary (resources/ffmpeg layout).
+const packagedResources = process.env.MM_TEST_RESOURCES ? path.resolve(root, process.env.MM_TEST_RESOURCES) : path.join(root, 'dist', 'win-unpacked', 'resources')
 const packagedFf = path.join(packagedResources, 'ffmpeg', 'ffmpeg.exe')
 
 const stub = mkdtempSync(path.join(tmpdir(), 'mm-media-previews-'))
 process.env.MM_STUB_USERDATA = stub
 Object.defineProperty(process, 'resourcesPath', { value: packagedResources, configurable: true })
 
-const { resolveTool, FFMPEG, FFPROBE, runFfmpeg } = await import('../src/main/ffmpeg')
+const { resolveTool, FFMPEG, FFPROBE } = await import('../src/main/ffmpeg')
+const { parseEncoderList } = await import('../src/shared/codecBackends')
+// A public-safe package bakes its profile in; here the binary tells which one it is (no mjpeg = public-safe).
+const publicSafeBinary = !parseEncoderList(spawnSync(FFMPEG, ['-hide_banner', '-encoders'], { encoding: 'utf8', windowsHide: true }).stdout ?? '').includes('mjpeg')
+if (publicSafeBinary) process.env.MM_BUILD_PROFILE = 'public-safe'
 const { thumbnail } = await import('../src/main/thumbs')
 const { waveform } = await import('../src/main/proxies')
+const { ffmpegJpegFile } = await import('../src/main/stillFrame')
+const isJpeg = (b: Buffer): boolean => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff
 
 let mediaDir = ''
 let video = ''
@@ -49,7 +56,8 @@ after(() => {
   rmSync(stub, { recursive: true, force: true })
 })
 
-test('resolveTool prefers packaged resources/ffmpeg when present', () => {
+test('resolveTool prefers packaged resources/ffmpeg when present', (t) => {
+  t.diagnostic(`ffmpeg ${FFMPEG} profile ${publicSafeBinary ? 'public-safe' : 'private'}`)
   if (!existsSync(packagedFf)) {
     // Clone without a packaged build: still assert vendor/artifacts preference when present.
     const resolved = resolveTool('ffmpeg')
@@ -58,11 +66,12 @@ test('resolveTool prefers packaged resources/ffmpeg when present', () => {
   }
   const ff = resolveTool('ffmpeg')
   const fp = resolveTool('ffprobe')
-  assert.match(ff.replace(/\\/g, '/'), /\/resources\/ffmpeg\/ffmpeg\.exe$/i)
-  assert.match(fp.replace(/\\/g, '/'), /\/resources\/ffmpeg\/ffprobe\.exe$/i)
+  const dir = path.join(packagedResources, 'ffmpeg')
+  assert.equal(ff, path.join(dir, 'ffmpeg.exe'))
+  assert.equal(fp, path.join(dir, 'ffprobe.exe'))
   assert.ok(existsSync(ff))
   assert.ok(existsSync(fp))
-  assert.match(FFMPEG.replace(/\\/g, '/'), /\/resources\/ffmpeg\//i)
+  assert.equal(FFMPEG, ff)
 })
 
 test('image and video stills are produced with packaged-layout ffmpeg', async () => {
@@ -75,6 +84,8 @@ test('image and video stills are produced with packaged-layout ffmpeg', async ()
   assert.ok(readFileSync(vidThumb).length > 50)
   assert.match(path.basename(imgThumb), /\.jpg(\.enc)?$/)
   assert.match(path.basename(vidThumb), /\.jpg(\.enc)?$/)
+  // Real JPEG bytes in every profile (public-safe: FFmpeg PNG re-encoded by sharp), unless sealed (.enc).
+  if (!vidThumb.endsWith('.enc')) assert.ok(isJpeg(readFileSync(vidThumb)), `video thumb is not a JPEG (public-safe=${publicSafeBinary})`)
 })
 
 test('audio waveform peaks are produced (Media tab audio preview)', async () => {
@@ -82,8 +93,9 @@ test('audio waveform peaks are produced (Media tab audio preview)', async () => 
   assert.ok(peaks && peaks.length > 10, `waveform missing/short: ${peaks?.length}`)
 })
 
-test('single-frame still write accepts -update 1 (FFmpeg 6 image2)', async () => {
+test('single-frame still write (private: mjpeg with -update 1 for FFmpeg 6 image2; public-safe: PNG via sharp)', async () => {
   const out = path.join(stub, 'still-update.part.jpg')
-  await runFfmpeg(['-ss', '0', '-i', video, '-frames:v', '1', '-q:v', '5', '-threads', '1', '-update', '1', out])
+  await ffmpegJpegFile(['-ss', '0', '-i', video, '-frames:v', '1'], 5, out)
   assert.ok(existsSync(out) && readFileSync(out).length > 50)
+  assert.ok(isJpeg(readFileSync(out)))
 })

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { convertOne } from './convert'
-import { benchSourceArgs } from './encoderArgs'
+import { benchSourceArgs, benchStillArgs } from './encoderArgs'
 import { isBlocked } from './encoders'
 import { FFMPEG, probeMedia, runFfmpeg } from './ffmpeg'
 import { hardwareReady } from './hardware'
@@ -104,8 +104,9 @@ async function generate(dir: string, signal: AbortSignal): Promise<{ media: Medi
     { signal }
   )
   report('Generating test photos', 0.04)
+  const still = benchStillArgs()
   await runFfmpeg(
-    ['-f', 'lavfi', '-i', `testsrc2=size=1920x1080:rate=1,hue=h=t*37,${grain}`, '-frames:v', String(STILLS), '-q:v', '3', path.join(dir, 'photo_%03d.jpg')],
+    ['-f', 'lavfi', '-i', `testsrc2=size=1920x1080:rate=1,hue=h=t*37,${grain}`, '-frames:v', String(STILLS), ...still.codec, path.join(dir, `photo_%03d${still.ext}`)],
     { signal }
   )
   report('Generating the conversion source', 0.06)

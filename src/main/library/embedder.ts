@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process'
 import type { Asset, DomainIndex } from '../../shared/library'
 import type { SemanticInfo } from '../../shared/mediaIndex'
 import { VOCABULARY, promptFor } from '../../shared/vocabulary'
+import { resolveBuildProfile, type BuildProfileId } from '../../shared/exportFormats'
+import { STILL_PNG_PIPE } from '../encoderArgs'
 import { FFMPEG } from '../ffmpeg'
 import { EmbedServiceError } from '../index/embedService'
 import { MAX_FRAMES, QueryCache, frameTimes, meanUnit, modelKey, needsEmbedding, normaliseQuery, orphanVectorIds, rankByMeaning, usableVectors, zeroShotTags, type VocabVec } from '../index/semantic'
@@ -39,13 +41,17 @@ export interface EmbedderDeps {
   isUnlocked: (domain: string) => boolean
   /** The area key, or null when locked. */
   keyFor: (domain: string) => Buffer | null
-  /** Cuts one JPEG frame; replaced in tests. */
+  /** Cuts one frame (JPEG, or PNG in public-safe builds); replaced in tests. */
   frame?: (file: string, kind: Asset['kind'], at: number | null, signal: AbortSignal) => Promise<Uint8Array>
 }
 
-/** FFmpeg arguments for one frame as a JPEG on stdout, shortest side about 448 px (exported for tests). */
-export function frameArgs(file: string, kind: Asset['kind'], at: number | null): string[] {
-  const out = ['-an', '-frames:v', '1', '-vf', "scale='if(gt(iw,ih),-2,448)':'if(gt(iw,ih),448,-2)'", '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', 'pipe:1']
+/**
+ * FFmpeg arguments for one frame on stdout, shortest side about 448 px (exported for tests): JPEG in private builds,
+ * PNG in public-safe ones (no mjpeg encoder there; the embedding service decodes either with sharp).
+ */
+export function frameArgs(file: string, kind: Asset['kind'], at: number | null, profile: BuildProfileId = resolveBuildProfile()): string[] {
+  const scale = ['-an', '-frames:v', '1', '-vf', "scale='if(gt(iw,ih),-2,448)':'if(gt(iw,ih),448,-2)'"]
+  const out = profile === 'public-safe' ? [...scale, ...STILL_PNG_PIPE] : [...scale, '-f', 'image2pipe', '-c:v', 'mjpeg', '-q:v', '3', 'pipe:1']
   const seek = kind !== 'image' && at !== null && at > 0 ? ['-ss', at.toFixed(2)] : []
   return ['-nostdin', '-hide_banner', '-loglevel', 'error', ...seek, '-i', file, ...out]
 }

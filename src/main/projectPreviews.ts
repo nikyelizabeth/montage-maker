@@ -32,6 +32,7 @@ import {
 import type { WorkspaceMode } from '../shared/workspaceMode'
 import { decryptBuffer, encryptBuffer } from './crypto'
 import { probeMedia, runFfmpeg } from './ffmpeg'
+import { ffmpegJpegFile } from './stillFrame'
 import { homePreviewVideoArgs } from './encoderArgs'
 import { aacArgs } from '../shared/audioQuality'
 import { projectCoverKey, readProject } from './projects'
@@ -337,24 +338,7 @@ async function extractFrameJpeg(file: string, atSec: number): Promise<Buffer | n
   await mkdir(dir, { recursive: true })
   const part = path.join(dir, `home-frame-${createHash('sha1').update(`${file}|${atSec}`).digest('hex')}.part.jpg`)
   try {
-    await runFfmpeg([
-      '-y',
-      '-ss',
-      String(Math.max(0, atSec)),
-      '-i',
-      file,
-      '-frames:v',
-      '1',
-      '-vf',
-      `scale=${HOME_PREVIEW_STILL_SIDE}:-2`,
-      '-q:v',
-      '5',
-      '-threads',
-      '1',
-      '-update',
-      '1',
-      part
-    ])
+    await ffmpegJpegFile(['-y', '-ss', String(Math.max(0, atSec)), '-i', file, '-frames:v', '1', '-vf', `scale=${HOME_PREVIEW_STILL_SIDE}:-2`], 5, part)
     if (!existsSync(part)) return null
     return await readFile(part)
   } catch {

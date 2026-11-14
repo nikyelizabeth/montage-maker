@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
-import { runFfmpeg, runFfmpegBuffer } from './ffmpeg'
+import { ffmpegJpegBuffer, ffmpegJpegFile } from './stillFrame'
 import { cacheDir, resolveProtected, writeEncrypted } from './library/access'
 import { openImage } from './images'
 import { scheduler, type Priority } from './scheduler'
@@ -80,7 +80,7 @@ async function make(file: string, priority: Priority): Promise<string | null> {
         for (const seek of ['1', '0']) {
           try {
             // FFmpeg 6 image2 needs -update for a fixed .jpg name (self-built 6.1.1-montage-mirage).
-            await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', '-update', '1', part])
+            await ffmpegJpegFile(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color)], 5, part)
             if (existsSync(part)) break
           } catch {
             // Clips shorter than the seek point produce no frame; retry from the start.
@@ -131,7 +131,7 @@ async function makeProtected(file: string, priority: Priority): Promise<string |
     } else {
       // The frame comes back on stdout: no plaintext file exists for a protected item.
       for (const seek of ['1', '0']) {
-        jpeg = await runFfmpegBuffer(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], { maxBytes: 8 * 1024 * 1024 }).catch(() => null)
+        jpeg = await ffmpegJpegBuffer(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color)], 5, { maxBytes: 8 * 1024 * 1024 }).catch(() => null)
         if (jpeg?.length) break
       }
     }

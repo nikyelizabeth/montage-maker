@@ -295,9 +295,16 @@ export const INTERNAL_ENCODER_USES: readonly InternalEncoderUse[] = [
   { file: 'src/main/encoderArgs.ts', encoder: 'libx264', purpose: 'CPU H.264 export', publicRoute: 'h264_mf' },
   { file: 'src/main/split.ts', encoder: 'mpeg4', purpose: 'split tool keep-format re-encode', publicRoute: 'refused: pending legal review' },
   { file: 'src/main/split.ts', encoder: 'alac', purpose: 'split tool keep-format audio', publicRoute: 'refused (choose FLAC)' },
-  { file: 'src/main/bgSegments.ts', encoder: 'mjpeg', purpose: 'background frame cache', publicRoute: 'png' },
-  { file: 'src/main/images.ts', encoder: 'mjpeg', purpose: 'still thumbnails', publicRoute: 'png' },
-  { file: 'src/main/library/embedder.ts', encoder: 'mjpeg', purpose: 'library analysis frames', publicRoute: 'png' },
+  // JPEG stills: public-safe has no mjpeg encoder; FFmpeg writes PNG and sharp re-encodes JPEG (stillFrame.ts).
+  // (bgSegments.ts / images.ts pipe sharp-made JPEGs INTO FFmpeg: the mjpeg decoder, not an encoder use.)
+  { file: 'src/main/thumbs.ts', encoder: 'mjpeg', purpose: 'video thumbnails (file + protected stdout)', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/frameStrip.ts', encoder: 'mjpeg', purpose: 'timeline frame strips (file + protected stdout)', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/customThumb.ts', encoder: 'mjpeg', purpose: 'custom thumbnail from a video frame', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/projectPreviews.ts', encoder: 'mjpeg', purpose: 'Home preview still frame', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/homeBackground.ts', encoder: 'mjpeg', purpose: 'Home background from a video frame', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/library/embedder.ts', encoder: 'mjpeg', purpose: 'library embedding frames', publicRoute: 'png' },
+  { file: 'src/main/benchmark.ts', encoder: 'mjpeg', purpose: 'benchmark test photos', publicRoute: 'png' },
+  { file: 'src/main/convert.ts', encoder: 'gif', purpose: 'Convert → animated GIF', publicRoute: 'refused: not in the public-safe build' },
   { file: 'src/main/ffmpeg.ts', encoder: 'libvpx-vp9', purpose: 'browser-playable previews (VP8 fallback)', publicRoute: null }
 ]
 

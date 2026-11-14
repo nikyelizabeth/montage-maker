@@ -118,6 +118,11 @@ export function benchSourceArgs(crf: number, profile: BuildProfileId = resolveBu
   return profile === 'public-safe' ? { codec: vp9Fast(crf + 14), ext: '.mkv' } : { codec: ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', String(crf), '-pix_fmt', 'yuv420p'], ext: '.mp4' }
 }
 
+/** Benchmark test photos (several frames, `photo_%03d<ext>`): mjpeg JPEGs in private, PNGs in public-safe (no mjpeg). */
+export function benchStillArgs(profile: BuildProfileId = resolveBuildProfile()): { codec: string[]; ext: '.jpg' | '.png' } {
+  return profile === 'public-safe' ? { codec: ['-c:v', 'png', '-pix_fmt', 'rgb24'], ext: '.png' } : { codec: ['-q:v', '3'], ext: '.jpg' }
+}
+
 /** Demo-media clip and music encoders with their file extensions (the demo folder is regenerated when names change). */
 export function demoMediaArgs(profile: BuildProfileId = resolveBuildProfile()): { video: string[]; videoExt: '.mp4' | '.webm'; music: string[]; musicExt: '.m4a' | '.opus' } {
   return profile === 'public-safe'
@@ -155,6 +160,36 @@ export function homePreviewVideoArgs(profile: BuildProfileId = resolveBuildProfi
 export function hardwareSampleArgs(profile: BuildProfileId = resolveBuildProfile()): string[] {
   return profile === 'public-safe' ? ['-c:v', 'h264_mf', '-pix_fmt', 'nv12'] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p']
 }
+
+// ---------- JPEG stills (thumbnails, frame strips, home frames, library frames) ----------
+
+/**
+ * Public-safe has no mjpeg encoder (not on its allow-list), so a still comes out as one 8-bit PNG on stdout and the
+ * caller re-encodes it with sharp (stillFrame.ts) or uses the PNG bytes as they are.
+ */
+export const STILL_PNG_PIPE: readonly string[] = ['-pix_fmt', 'rgb24', '-threads', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1']
+
+/**
+ * Output options for one JPEG still, placed after the input and filter options. `q` = FFmpeg mjpeg quality (2 best ..
+ * 31); `out` = a `.jpg` file or 'pipe:1' (stdout). Private keeps its mjpeg arguments; public-safe returns the PNG pipe
+ * (`png: true`) whatever `out` is, so the caller writes the file itself.
+ */
+export function jpegStillArgs(q: number, out: string, profile: BuildProfileId = resolveBuildProfile()): { args: string[]; png: boolean } {
+  if (profile === 'public-safe') return { args: [...STILL_PNG_PIPE], png: true }
+  const enc = out === 'pipe:1' ? ['-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'] : ['-update', '1', out]
+  return { args: ['-q:v', String(q), '-threads', '1', ...enc], png: false }
+}
+
+/** FFmpeg's gif encoder is not on the public-safe allow-list, so Convert → GIF is refused there with this reason. */
+export const GIF_NOT_IN_BUILD = "GIF conversion isn't available in this build. Convert to MP4 or WebM instead."
+
+/** Throws GIF_NOT_IN_BUILD in public-safe; private keeps its implicit gif encoder (output named .gif). */
+export function assertGifEncoder(profile: BuildProfileId = resolveBuildProfile()): void {
+  if (profile === 'public-safe') throw new Error(GIF_NOT_IN_BUILD)
+}
+
+/** sharp JPEG quality (0..100) close to an FFmpeg mjpeg `-q:v` (2 → 90, 3 → 85, 5 → 75). */
+export const jpegQualityFor = (q: number): number => Math.min(95, Math.max(60, Math.round(100 - 5 * q)))
 
 // ---------- Split / Trim keep-format re-encode in public-safe builds ----------
 

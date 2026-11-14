@@ -1,6 +1,7 @@
 import { copyFile, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { videoEncodeArgs } from './encoders'
+import { assertGifEncoder } from './encoderArgs'
 import { probeMedia, runFfmpeg } from './ffmpeg'
 import { canSeal, runSealedTo, sealBuffer, type SealedTarget } from './sealedOutput'
 import { toSdrPrefix } from './hdr'
@@ -147,6 +148,7 @@ async function convertAv(item: ConvertSource, part: string, s: ConvertSettings, 
       return undefined
     }
     case 'videoToGif': {
+      assertGifEncoder()
       const plan = planUnit(item, s)
       const length = plan.ok ? plan.length : undefined
       const trim = [...(s.trimStart > 0 ? ['-ss', String(s.trimStart)] : []), ...(length ? ['-t', length.toFixed(3)] : [])]
