@@ -7,7 +7,7 @@ import { closeSync, openSync, readSync, writeSync } from 'node:fs'
  * ever sees opaque bigint handles. Calls are synchronous (blocking pipe I/O) so a vault backend can implement the
  * synchronous CryptoBackend interface. Protocol: native/vault/src/main.cpp header comment.
  */
-export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6, derive: 7, sealDirect: 8, openDirect: 9, dup: 10 } as const
+export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6, derive: 7, sealDirect: 8, openDirect: 9, dup: 10, kdf: 11 } as const
 export const VAULT_STATUS = { ok: 0, badRequest: 1, authFail: 2, noHandle: 3, notAuthenticated: 4, internal: 5 } as const
 
 export class VaultError extends Error {
@@ -161,6 +161,35 @@ export class VaultClient {
 
   openDirect(handle: bigint, iv: Buffer, sealed: Buffer): Buffer {
     return this.direct(VAULT_OP.openDirect, handle, iv, sealed)
+  }
+
+  private kdf(alg: number, a: number, b: number, c: number, password: Buffer, salt: Buffer, context: Buffer): bigint {
+    if (password.length > 0xffff || salt.length > 0xffff) throw new RangeError('bad kdf request')
+    const p = Buffer.alloc(13 + 2 + password.length + 2 + salt.length + context.length)
+    p.writeUInt8(alg, 0)
+    p.writeUInt32LE(a, 1)
+    p.writeUInt32LE(b, 5)
+    p.writeUInt32LE(c, 9)
+    p.writeUInt16LE(password.length, 13)
+    password.copy(p, 15)
+    p.writeUInt16LE(salt.length, 15 + password.length)
+    salt.copy(p, 17 + password.length)
+    context.copy(p, 17 + password.length + salt.length)
+    try {
+      return this.call(VAULT_OP.kdf, p).readBigUInt64LE(0)
+    } finally {
+      p.fill(0)
+    }
+  }
+
+  /** Argon2id v1.3 (32-byte tag; `context` = secret K) computed in the vault; the key stays there, only its handle returns. Blocks while it runs. */
+  argon2id(password: Buffer, salt: Buffer, m: number, t: number, p: number, context: Buffer = Buffer.alloc(0)): bigint {
+    return this.kdf(2, m, t, p, password, salt, context)
+  }
+
+  /** scrypt (32-byte output) computed in the vault; the key stays there, only its handle returns. */
+  scrypt(password: Buffer, salt: Buffer, N: number, r: number, p: number): bigint {
+    return this.kdf(1, N, r, p, password, salt, Buffer.alloc(0))
   }
 
   /** A new handle holding a copy of the key (survives revoke of the original; revoke it separately). */

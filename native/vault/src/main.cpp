@@ -26,7 +26,7 @@ constexpr size_t kTagBytes = 16;
 constexpr size_t kNonceBytes = 12;
 constexpr size_t kMaxKeys = 1024;
 
-enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10 };
+enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10, OP_KDF = 11 };
 enum Status : uint8_t { ST_OK = 0, ST_BAD_REQUEST = 1, ST_AUTH_FAIL = 2, ST_NO_HANDLE = 3, ST_NOT_AUTHENTICATED = 4, ST_INTERNAL = 5 };
 
 struct Bytes {
@@ -272,6 +272,403 @@ uint8_t directOp(bool seal, const uint8_t* p, size_t n, std::vector<uint8_t>& ou
   return ok ? ST_OK : authFail ? ST_AUTH_FAIL : ST_BAD_REQUEST;
 }
 
+// ---- Password KDFs (own implementations of RFC 9106 Argon2id and RFC 7914 scrypt; no third-party code) ----
+// Both run on the control thread of this process only. Scratch memory holds password-derived material and is wiped
+// before return; it is not VirtualLock'd (tens of MiB exceed the default working-set quota), a documented residual risk.
+
+inline uint64_t rotr64(uint64_t x, int n) { return (x >> n) | (x << (64 - n)); }
+inline uint32_t rotl32(uint32_t x, int n) { return (x << n) | (x >> (32 - n)); }
+
+const uint64_t kB2Iv[8] = {0x6a09e667f3bcc908ULL, 0xbb67ae8584caa73bULL, 0x3c6ef372fe94f82bULL, 0xa54ff53a5f1d36f1ULL,
+                           0x510e527fade682d1ULL, 0x9b05688c2b3e6c1fULL, 0x1f83d9abfb41bd6bULL, 0x5be0cd19137e2179ULL};
+const uint8_t kB2Sigma[12][16] = {
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, {14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3},
+    {11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4}, {7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8},
+    {9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13}, {2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9},
+    {12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11}, {13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10},
+    {6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5}, {10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0},
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, {14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3}};
+
+void b2Compress(uint64_t h[8], const uint8_t block[128], uint64_t t, bool last) {
+  uint64_t m[16], v[16];
+  std::memcpy(m, block, 128);
+  for (int i = 0; i < 8; i++) {
+    v[i] = h[i];
+    v[i + 8] = kB2Iv[i];
+  }
+  v[12] ^= t;
+  if (last) v[14] = ~v[14];
+  auto g = [&](int a, int b, int c, int d, uint64_t x, uint64_t y) {
+    v[a] = v[a] + v[b] + x;
+    v[d] = rotr64(v[d] ^ v[a], 32);
+    v[c] = v[c] + v[d];
+    v[b] = rotr64(v[b] ^ v[c], 24);
+    v[a] = v[a] + v[b] + y;
+    v[d] = rotr64(v[d] ^ v[a], 16);
+    v[c] = v[c] + v[d];
+    v[b] = rotr64(v[b] ^ v[c], 63);
+  };
+  for (int r = 0; r < 12; r++) {
+    const uint8_t* s = kB2Sigma[r];
+    g(0, 4, 8, 12, m[s[0]], m[s[1]]);
+    g(1, 5, 9, 13, m[s[2]], m[s[3]]);
+    g(2, 6, 10, 14, m[s[4]], m[s[5]]);
+    g(3, 7, 11, 15, m[s[6]], m[s[7]]);
+    g(0, 5, 10, 15, m[s[8]], m[s[9]]);
+    g(1, 6, 11, 12, m[s[10]], m[s[11]]);
+    g(2, 7, 8, 13, m[s[12]], m[s[13]]);
+    g(3, 4, 9, 14, m[s[14]], m[s[15]]);
+  }
+  for (int i = 0; i < 8; i++) h[i] ^= v[i] ^ v[i + 8];
+  SecureZeroMemory(m, sizeof(m));
+  SecureZeroMemory(v, sizeof(v));
+}
+
+// Unkeyed BLAKE2b, 1 <= outLen <= 64. `out` may alias `in`: the input is consumed before the digest is written.
+void blake2b(uint8_t* out, size_t outLen, const uint8_t* in, size_t inLen) {
+  uint64_t h[8];
+  std::memcpy(h, kB2Iv, sizeof(h));
+  h[0] ^= 0x01010000ULL ^ outLen;
+  size_t off = 0;
+  while (inLen - off > 128) {
+    b2Compress(h, in + off, off + 128, false);
+    off += 128;
+  }
+  uint8_t last[128] = {0};
+  if (inLen - off) std::memcpy(last, in + off, inLen - off);
+  b2Compress(h, last, inLen, true);
+  uint8_t full[64];
+  std::memcpy(full, h, 64);
+  std::memcpy(out, full, outLen);
+  SecureZeroMemory(full, sizeof(full));
+  SecureZeroMemory(last, sizeof(last));
+  SecureZeroMemory(h, sizeof(h));
+}
+
+void putLe32(std::vector<uint8_t>& v, uint32_t x) {
+  for (int i = 0; i < 4; i++) v.push_back(static_cast<uint8_t>(x >> (8 * i)));
+}
+
+// Argon2 H': variable-length hash (RFC 9106 section 3.3).
+void blake2bLong(uint8_t* out, size_t outLen, const uint8_t* in, size_t inLen) {
+  std::vector<uint8_t> msg;
+  putLe32(msg, static_cast<uint32_t>(outLen));
+  msg.insert(msg.end(), in, in + inLen);
+  if (outLen <= 64) {
+    blake2b(out, outLen, msg.data(), msg.size());
+  } else {
+    uint8_t v[64];
+    blake2b(v, 64, msg.data(), msg.size());
+    std::memcpy(out, v, 32);
+    size_t pos = 32, remaining = outLen - 32;
+    while (remaining > 64) {
+      blake2b(v, 64, v, 64);
+      std::memcpy(out + pos, v, 32);
+      pos += 32;
+      remaining -= 32;
+    }
+    blake2b(v, remaining, v, 64);
+    std::memcpy(out + pos, v, remaining);
+    SecureZeroMemory(v, sizeof(v));
+  }
+  SecureZeroMemory(msg.data(), msg.size());
+}
+
+inline uint64_t fBlaMka(uint64_t x, uint64_t y) { return x + y + 2 * (static_cast<uint64_t>(static_cast<uint32_t>(x)) * static_cast<uint32_t>(y)); }
+
+inline void argonG(uint64_t& a, uint64_t& b, uint64_t& c, uint64_t& d) {
+  a = fBlaMka(a, b);
+  d = rotr64(d ^ a, 32);
+  c = fBlaMka(c, d);
+  b = rotr64(b ^ c, 24);
+  a = fBlaMka(a, b);
+  d = rotr64(d ^ a, 16);
+  c = fBlaMka(c, d);
+  b = rotr64(b ^ c, 63);
+}
+
+inline void argonRound(uint64_t* v0, uint64_t* v1, uint64_t* v2, uint64_t* v3, uint64_t* v4, uint64_t* v5, uint64_t* v6, uint64_t* v7,
+                       uint64_t* v8, uint64_t* v9, uint64_t* v10, uint64_t* v11, uint64_t* v12, uint64_t* v13, uint64_t* v14, uint64_t* v15) {
+  argonG(*v0, *v4, *v8, *v12);
+  argonG(*v1, *v5, *v9, *v13);
+  argonG(*v2, *v6, *v10, *v14);
+  argonG(*v3, *v7, *v11, *v15);
+  argonG(*v0, *v5, *v10, *v15);
+  argonG(*v1, *v6, *v11, *v12);
+  argonG(*v2, *v7, *v8, *v13);
+  argonG(*v3, *v4, *v9, *v14);
+}
+
+// Argon2 compression G(X, Y); with xorInto the result is XORed into `out` (passes after the first, version 0x13).
+void argonFill(const uint64_t* x, const uint64_t* y, uint64_t* out, bool xorInto) {
+  uint64_t r[128], z[128];
+  for (int i = 0; i < 128; i++) z[i] = r[i] = x[i] ^ y[i];
+  for (int i = 0; i < 8; i++) {
+    uint64_t* q = z + 16 * i;
+    argonRound(q, q + 1, q + 2, q + 3, q + 4, q + 5, q + 6, q + 7, q + 8, q + 9, q + 10, q + 11, q + 12, q + 13, q + 14, q + 15);
+  }
+  for (int i = 0; i < 8; i++) {
+    uint64_t* q = z + 2 * i;
+    argonRound(q, q + 1, q + 16, q + 17, q + 32, q + 33, q + 48, q + 49, q + 64, q + 65, q + 80, q + 81, q + 96, q + 97, q + 112, q + 113);
+  }
+  for (int i = 0; i < 128; i++) out[i] = (xorInto ? out[i] : 0) ^ z[i] ^ r[i];
+  SecureZeroMemory(r, sizeof(r));
+  SecureZeroMemory(z, sizeof(z));
+}
+
+// Argon2id v1.3, 32-byte tag. `key` is the optional secret value K (hash-wasm's `secret`); no associated data.
+bool argon2id(const uint8_t* pw, size_t pwLen, const uint8_t* salt, size_t saltLen, const uint8_t* key, size_t keyLen, uint32_t m, uint32_t t,
+              uint32_t p, uint8_t out[32]) {
+  const uint32_t mPrime = 4 * p * (m / (4 * p));
+  const uint32_t laneLen = mPrime / p;
+  const uint32_t segLen = laneLen / 4;
+  std::vector<uint64_t> mem;
+  try {
+    mem.assign(static_cast<size_t>(mPrime) * 128, 0);
+  } catch (...) {
+    return false;
+  }
+  std::vector<uint8_t> in;
+  putLe32(in, p);
+  putLe32(in, 32);
+  putLe32(in, m);
+  putLe32(in, t);
+  putLe32(in, 0x13);
+  putLe32(in, 2);
+  putLe32(in, static_cast<uint32_t>(pwLen));
+  in.insert(in.end(), pw, pw + pwLen);
+  putLe32(in, static_cast<uint32_t>(saltLen));
+  in.insert(in.end(), salt, salt + saltLen);
+  putLe32(in, static_cast<uint32_t>(keyLen));
+  in.insert(in.end(), key, key + keyLen);
+  putLe32(in, 0);
+  uint8_t h0[72];
+  blake2b(h0, 64, in.data(), in.size());
+  SecureZeroMemory(in.data(), in.size());
+  auto blk = [&](uint32_t lane, uint32_t col) { return mem.data() + (static_cast<size_t>(lane) * laneLen + col) * 128; };
+  for (uint32_t l = 0; l < p; l++) {
+    for (uint32_t i = 0; i < 2; i++) {
+      std::memcpy(h0 + 64, &i, 4);
+      std::memcpy(h0 + 68, &l, 4);
+      blake2bLong(reinterpret_cast<uint8_t*>(blk(l, i)), 1024, h0, 72);
+    }
+  }
+  for (uint32_t pass = 0; pass < t; pass++) {
+    for (uint32_t slice = 0; slice < 4; slice++) {
+      for (uint32_t lane = 0; lane < p; lane++) {
+        const bool independent = pass == 0 && slice < 2;
+        uint64_t zin[128] = {0}, addr[128] = {0}, zero[128] = {0};
+        if (independent) {
+          zin[0] = pass;
+          zin[1] = lane;
+          zin[2] = slice;
+          zin[3] = mPrime;
+          zin[4] = t;
+          zin[5] = 2;
+        }
+        auto nextAddresses = [&]() {
+          zin[6]++;
+          uint64_t tmp[128];
+          argonFill(zero, zin, tmp, false);
+          argonFill(zero, tmp, addr, false);
+        };
+        uint32_t start = 0;
+        if (pass == 0 && slice == 0) {
+          start = 2;
+          if (independent) nextAddresses();
+        }
+        for (uint32_t idx = start; idx < segLen; idx++) {
+          const uint32_t col = slice * segLen + idx;
+          const uint32_t prevCol = col == 0 ? laneLen - 1 : col - 1;
+          const uint64_t* prev = blk(lane, prevCol);
+          uint64_t rnd;
+          if (independent) {
+            if (idx % 128 == 0) nextAddresses();
+            rnd = addr[idx % 128];
+          } else {
+            rnd = prev[0];
+          }
+          const uint32_t j1 = static_cast<uint32_t>(rnd), j2 = static_cast<uint32_t>(rnd >> 32);
+          const uint32_t refLane = (pass == 0 && slice == 0) ? lane : j2 % p;
+          const bool same = refLane == lane;
+          int64_t area;
+          if (pass == 0) {
+            if (slice == 0) area = static_cast<int64_t>(idx) - 1;
+            else if (same) area = static_cast<int64_t>(slice) * segLen + idx - 1;
+            else area = static_cast<int64_t>(slice) * segLen + (idx == 0 ? -1 : 0);
+          } else {
+            if (same) area = static_cast<int64_t>(laneLen) - segLen + idx - 1;
+            else area = static_cast<int64_t>(laneLen) - segLen + (idx == 0 ? -1 : 0);
+          }
+          uint64_t rel = j1;
+          rel = (rel * rel) >> 32;
+          rel = static_cast<uint64_t>(area) - 1 - ((static_cast<uint64_t>(area) * rel) >> 32);
+          const uint64_t startPos = pass != 0 ? (slice == 3 ? 0 : static_cast<uint64_t>(slice + 1) * segLen) : 0;
+          const uint32_t refCol = static_cast<uint32_t>((startPos + rel) % laneLen);
+          argonFill(prev, blk(refLane, refCol), blk(lane, col), pass != 0);
+        }
+        SecureZeroMemory(zin, sizeof(zin));
+        SecureZeroMemory(addr, sizeof(addr));
+      }
+    }
+  }
+  uint64_t fin[128];
+  std::memcpy(fin, blk(0, laneLen - 1), sizeof(fin));
+  for (uint32_t l = 1; l < p; l++) {
+    const uint64_t* b = blk(l, laneLen - 1);
+    for (int i = 0; i < 128; i++) fin[i] ^= b[i];
+  }
+  blake2bLong(out, 32, reinterpret_cast<uint8_t*>(fin), 1024);
+  SecureZeroMemory(fin, sizeof(fin));
+  SecureZeroMemory(h0, sizeof(h0));
+  SecureZeroMemory(mem.data(), mem.size() * sizeof(uint64_t));
+  return true;
+}
+
+// PBKDF2-HMAC-SHA256 with a single iteration (all scrypt needs), built on the existing CNG HMAC.
+bool pbkdf2One(const uint8_t* pw, size_t pwLen, const uint8_t* salt, size_t saltLen, uint8_t* out, size_t outLen) {
+  std::vector<uint8_t> msg(saltLen + 4);
+  if (saltLen) std::memcpy(msg.data(), salt, saltLen);
+  for (uint32_t i = 1; (i - 1) * 32 < outLen; i++) {
+    msg[saltLen] = static_cast<uint8_t>(i >> 24);
+    msg[saltLen + 1] = static_cast<uint8_t>(i >> 16);
+    msg[saltLen + 2] = static_cast<uint8_t>(i >> 8);
+    msg[saltLen + 3] = static_cast<uint8_t>(i);
+    uint8_t t[32];
+    if (!hmac(pw, pwLen, msg.data(), msg.size(), t)) return false;
+    size_t take = outLen - (i - 1) * 32 < 32 ? outLen - (i - 1) * 32 : 32;
+    std::memcpy(out + (i - 1) * 32, t, take);
+  }
+  return true;
+}
+
+void salsa8(uint32_t b[16]) {
+  uint32_t x[16];
+  std::memcpy(x, b, 64);
+  for (int i = 0; i < 8; i += 2) {
+    x[4] ^= rotl32(x[0] + x[12], 7);   x[8] ^= rotl32(x[4] + x[0], 9);
+    x[12] ^= rotl32(x[8] + x[4], 13);  x[0] ^= rotl32(x[12] + x[8], 18);
+    x[9] ^= rotl32(x[5] + x[1], 7);    x[13] ^= rotl32(x[9] + x[5], 9);
+    x[1] ^= rotl32(x[13] + x[9], 13);  x[5] ^= rotl32(x[1] + x[13], 18);
+    x[14] ^= rotl32(x[10] + x[6], 7);  x[2] ^= rotl32(x[14] + x[10], 9);
+    x[6] ^= rotl32(x[2] + x[14], 13);  x[10] ^= rotl32(x[6] + x[2], 18);
+    x[3] ^= rotl32(x[15] + x[11], 7);  x[7] ^= rotl32(x[3] + x[15], 9);
+    x[11] ^= rotl32(x[7] + x[3], 13);  x[15] ^= rotl32(x[11] + x[7], 18);
+    x[1] ^= rotl32(x[0] + x[3], 7);    x[2] ^= rotl32(x[1] + x[0], 9);
+    x[3] ^= rotl32(x[2] + x[1], 13);   x[0] ^= rotl32(x[3] + x[2], 18);
+    x[6] ^= rotl32(x[5] + x[4], 7);    x[7] ^= rotl32(x[6] + x[5], 9);
+    x[4] ^= rotl32(x[7] + x[6], 13);   x[5] ^= rotl32(x[4] + x[7], 18);
+    x[11] ^= rotl32(x[10] + x[9], 7);  x[8] ^= rotl32(x[11] + x[10], 9);
+    x[9] ^= rotl32(x[8] + x[11], 13);  x[10] ^= rotl32(x[9] + x[8], 18);
+    x[12] ^= rotl32(x[15] + x[14], 7); x[13] ^= rotl32(x[12] + x[15], 9);
+    x[14] ^= rotl32(x[13] + x[12], 13); x[15] ^= rotl32(x[14] + x[13], 18);
+  }
+  for (int i = 0; i < 16; i++) b[i] += x[i];
+  SecureZeroMemory(x, sizeof(x));
+}
+
+void scryptBlockMix(uint32_t* b, uint32_t* y, uint32_t r) {
+  uint32_t x[16];
+  std::memcpy(x, b + (2 * r - 1) * 16, 64);
+  for (uint32_t i = 0; i < 2 * r; i++) {
+    for (int k = 0; k < 16; k++) x[k] ^= b[i * 16 + k];
+    salsa8(x);
+    std::memcpy(y + ((i & 1) ? (r + i / 2) : (i / 2)) * 16, x, 64);
+  }
+  std::memcpy(b, y, 128 * r);
+  SecureZeroMemory(x, sizeof(x));
+}
+
+// scrypt (RFC 7914) -> 32 bytes. N a power of two; the caller bounds N, r, p.
+bool scrypt32(const uint8_t* pw, size_t pwLen, const uint8_t* salt, size_t saltLen, uint32_t N, uint32_t r, uint32_t p, uint8_t out[32]) {
+  const size_t blockBytes = 128 * static_cast<size_t>(r);
+  std::vector<uint8_t> b(blockBytes * p);
+  std::vector<uint32_t> v, y(32 * r), x;
+  try {
+    v.assign(static_cast<size_t>(N) * 32 * r, 0);
+  } catch (...) {
+    return false;
+  }
+  bool ok = pbkdf2One(pw, pwLen, salt, saltLen, b.data(), b.size());
+  for (uint32_t blockIdx = 0; ok && blockIdx < p; blockIdx++) {
+    x.assign(32 * r, 0);
+    std::memcpy(x.data(), b.data() + blockIdx * blockBytes, blockBytes);
+    for (uint32_t i = 0; i < N; i++) {
+      std::memcpy(v.data() + static_cast<size_t>(i) * 32 * r, x.data(), blockBytes);
+      scryptBlockMix(x.data(), y.data(), r);
+    }
+    for (uint32_t i = 0; i < N; i++) {
+      uint32_t j = x[(2 * r - 1) * 16] & (N - 1);
+      const uint32_t* vj = v.data() + static_cast<size_t>(j) * 32 * r;
+      for (uint32_t k = 0; k < 32 * r; k++) x[k] ^= vj[k];
+      scryptBlockMix(x.data(), y.data(), r);
+    }
+    std::memcpy(b.data() + blockIdx * blockBytes, x.data(), blockBytes);
+  }
+  if (ok) ok = pbkdf2One(pw, pwLen, b.data(), b.size(), out, 32);
+  SecureZeroMemory(b.data(), b.size());
+  if (!v.empty()) SecureZeroMemory(v.data(), v.size() * 4);
+  SecureZeroMemory(y.data(), y.size() * 4);
+  if (!x.empty()) SecureZeroMemory(x.data(), x.size() * 4);
+  return ok;
+}
+
+// Moves a 32-byte key into a fresh slab slot; reply = u64 handle.
+uint8_t adoptKey(const uint8_t* key, std::vector<uint8_t>& out) {
+  if (gFree.empty()) return ST_INTERNAL;
+  uint64_t h = 0;
+  do {
+    if (!randomBytes(&h, sizeof(h))) return ST_INTERNAL;
+  } while (h == 0 || gHandles.count(h));
+  size_t slot = gFree.back();
+  gFree.pop_back();
+  std::memcpy(gSlab + slot * kKeyBytes, key, kKeyBytes);
+  gHandles[h] = slot;
+  out.resize(8);
+  wr64(out.data(), h);
+  return ST_OK;
+}
+
+// KDF payload: u8 alg (1 scrypt, 2 argon2id) | u32 a | u32 b | u32 c | u16 pwLen | pw | u16 saltLen | salt | context.
+// scrypt: a=N b=r c=p (context must be empty). argon2id: a=m KiB b=t c=p, context = secret K. The derived 32-byte key
+// is stored in the vault and only its handle is returned. Limits mirror kdf.ts isAcceptedArgon2 / LEGACY_SCRYPT.
+uint8_t kdfOp(const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
+  if (n < 1 + 12 + 2) return ST_BAD_REQUEST;
+  const uint8_t alg = p[0];
+  const uint32_t a = rd32(p + 1), b = rd32(p + 5), c = rd32(p + 9);
+  size_t at = 13;
+  auto field = [&](const uint8_t*& ptr, size_t& len) {
+    if (at + 2 > n) return false;
+    len = rd16(p + at);
+    at += 2;
+    if (at + len > n) return false;
+    ptr = p + at;
+    at += len;
+    return true;
+  };
+  const uint8_t *pw, *salt;
+  size_t pwLen, saltLen;
+  if (!field(pw, pwLen) || !field(salt, saltLen)) return ST_BAD_REQUEST;
+  const uint8_t* ctx = p + at;
+  const size_t ctxLen = n - at;
+  uint8_t key[kKeyBytes];
+  bool ok = false;
+  if (alg == 2) {
+    const uint32_t m = a, t = b, par = c;
+    if (par < 1 || par > 4 || t < 1 || t > 10 || m < 8 * par || m > 262144 || static_cast<uint64_t>(m) * t * par > 1048576 || saltLen < 8) return ST_BAD_REQUEST;
+    ok = argon2id(pw, pwLen, salt, saltLen, ctx, ctxLen, m, t, par, key);
+  } else if (alg == 1) {
+    const uint32_t N = a, r = b, par = c;
+    if (ctxLen || N < 2 || (N & (N - 1)) || r < 1 || r > 32 || par < 1 || par > 4 || 128ull * N * r > 64ull * 1024 * 1024) return ST_BAD_REQUEST;
+    ok = scrypt32(pw, pwLen, salt, saltLen, N, r, par, key);
+  } else {
+    return ST_BAD_REQUEST;
+  }
+  uint8_t status = ok ? adoptKey(key, out) : ST_INTERNAL;
+  SecureZeroMemory(key, sizeof(key));
+  return status;
+}
+
 bool serve(HANDLE pipe) {
   for (;;) {
     uint8_t head[9];
@@ -317,6 +714,9 @@ bool serve(HANDLE pipe) {
         break;
       case OP_DERIVE:
         status = deriveOp(p, n, out);
+        break;
+      case OP_KDF:
+        status = kdfOp(p, n, out);
         break;
       case OP_SEAL_DIRECT:
         status = directOp(true, p, n, out);
