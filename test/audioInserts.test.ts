@@ -5,7 +5,7 @@ import test from 'node:test'
 import {
   FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
   defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion,
-  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, CONV_REVERB_LATENCY_FRAMES, type InsertType, type MusicInsert
+  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, CONV_REVERB_LATENCY_FRAMES, CONV_BUILTIN_IRS, convDecayEnvelope, convIrSeconds, type InsertType, type MusicInsert
 } from '../src/shared/audioInserts'
 import { HEAVY_INSERT_KINDS, MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
 import { CONV_REVERB_PROTOCOL, SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
@@ -224,6 +224,22 @@ test('convolution reverb: kind 14 needs protocol 27, latency mirrors native kLat
   assert.ok(insertGrowsFormat(ins), 'a convolution reverb grows the 1.6.10 format (backup before the first save)')
   assert.ok(!changeInsert([ins], 'c', { params: { 0: 6 } }).ok, 'six built-in IRs')
   assert.ok(!changeInsert([ins], 'c', { params: { 2: 5 } }).ok, 'decay trim keeps at least 10 %')
+  // the editor's decay drawing mirrors the native built-in IR recipes
+  const irSrc = fs.readFileSync('native/audio-service/src/ConvIr.h', 'utf8')
+  const names = ['SmallRoom', 'StudioRoom', 'ConcertHall', 'Cathedral', 'Plate', 'Spring']
+  assert.equal(CONV_BUILTIN_IRS.length, names.length)
+  assert.equal(Number(/kBuiltinIrCount = (\d+);/.exec(irSrc)![1]), names.length)
+  names.forEach((n, i) => {
+    const m = new RegExp(`case BuiltinIr::${n}:\\s*return \\{ ([\\d.]+), [\\d.]+, \\d+, ([\\d.]+),`).exec(irSrc)
+    assert.ok(m, n)
+    assert.equal(Number(m![1]), CONV_BUILTIN_IRS[i]!.rt60, `${n} rt60`)
+    assert.equal(Number(m![2]), CONV_BUILTIN_IRS[i]!.earlyEnd, `${n} early reflections`)
+  })
+  assert.ok(/std::min \(12\.0, r\.rt60 \* 1\.15 \+ r\.earlyEnd \+ 0\.05\)/.test(irSrc), 'IR length formula unchanged')
+  const env = convDecayEnvelope(20, 2, 50)
+  assert.ok(Math.abs(env.seconds - convIrSeconds(2) / 2) < 1e-9 && env.rt60 === 2.6)
+  assert.deepEqual(env.points.slice(0, 3), [{ t: 0, db: -60 }, { t: 0.02, db: -60 }, { t: 0.02, db: 0 }])
+  assert.equal(env.points[env.points.length - 1]!.db, -60)
   const convPresets = FACTORY_PRESETS.filter((p) => p.type === 'convReverb')
   assert.ok(convPresets.length >= 6, 'factory presets for every built-in IR')
   assert.deepEqual([...new Set(convPresets.map((p) => p.params[0]))].sort(), [0, 1, 2, 3, 4, 5])

@@ -158,6 +158,13 @@ test('FxVisual: transfer curve + empty GR meter, synced time readout, reverb dec
   show(rv)
   assert.match(q('[data-testid="fx-decay"]')[0].getAttribute('aria-label') ?? '', /20 ms pre-delay, then 60 dB down after 2.00 s/)
   assert.equal(q('[data-testid="fx-decay-label"]')[0].textContent, 'RT60 2.00 s', 'label matches the Decay time knob (pre-delay not added)')
+
+  const cv = newInsert('i1', 'convReverb') // studio room, whole IR
+  show(cv)
+  assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Studio room · 1.1 s')
+  cv.params = fullParams('convReverb', cv.params).map((v, i) => (INSERT_PARAMS.convReverb[i].key === 'ir' ? 2 : INSERT_PARAMS.convReverb[i].key === 'trim' ? 50 : INSERT_PARAMS.convReverb[i].key === 'predelay' ? 15 : v))
+  show(cv)
+  assert.match(q('[data-testid="fx-conv-decay"]')[0].getAttribute('aria-label') ?? '', /^Concert hall: 15 ms pre-delay, 60 dB down after 2.60 s, impulse response 1.56 s long$/)
 })
 
 test('frequency knobs read in Hz/kHz and move on a log scale (like their lanes)', () => {

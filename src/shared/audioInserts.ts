@@ -223,6 +223,32 @@ export const SATURATION_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 
 export const CONV_REVERB_LATENCY_FRAMES = 128
 
 /**
+ * The built-in convolution IRs as native ConvIr.h makes them (index = the `ir` parameter): low-band RT60 in seconds and the
+ * end of the early reflections in seconds (test/audioInserts.test.ts checks both against the native recipes).
+ */
+export const CONV_BUILTIN_IRS: readonly { rt60: number; earlyEnd: number }[] = [
+  { rt60: 0.45, earlyEnd: 0.025 }, { rt60: 0.9, earlyEnd: 0.045 }, { rt60: 2.6, earlyEnd: 0.09 },
+  { rt60: 6.0, earlyEnd: 0.14 }, { rt60: 2.0, earlyEnd: 0 }, { rt60: 1.8, earlyEnd: 0 }
+]
+/** Length of built-in IR `i` in seconds (native builtinIr: RT60 x 1.15 + early reflections + 50 ms, at most 12 s). */
+export const convIrSeconds = (i: number): number => {
+  const ir = CONV_BUILTIN_IRS[Math.min(CONV_BUILTIN_IRS.length - 1, Math.max(0, Math.round(i)))]!
+  return Math.min(12, ir.rt60 * 1.15 + ir.earlyEnd + 0.05)
+}
+/**
+ * Decay drawing of a convolution reverb with a built-in IR: level (dB, 0 = start of the tail) over seconds. Silent for the
+ * pre-delay, then falling 60 dB over the IR's RT60 until the decay trim ends the IR (its last 20 % fade out).
+ */
+export function convDecayEnvelope(predelayMs: number, irIndex: number, trimPct: number): { points: { t: number; db: number }[]; rt60: number; seconds: number } {
+  const pre = Math.min(200, Math.max(0, predelayMs)) / 1000
+  const rt60 = CONV_BUILTIN_IRS[Math.min(CONV_BUILTIN_IRS.length - 1, Math.max(0, Math.round(irIndex)))]!.rt60
+  const seconds = convIrSeconds(irIndex) * (Math.min(100, Math.max(10, trimPct)) / 100)
+  const db = (t: number): number => Math.max(-60, (-60 * t) / rt60)
+  const fadeAt = seconds * 0.8
+  return { points: [{ t: 0, db: -60 }, { t: pre, db: -60 }, { t: pre, db: 0 }, { t: pre + fadeAt, db: db(fadeAt) }, { t: pre + seconds, db: -60 }], rt60, seconds }
+}
+
+/**
  * Processors that report a look-ahead latency with their default parameters, in ms (native: round(1.5 ms * rate)). Set
  * parameters add to it: the limiter's true-peak mode adds 24 frames, the gate reports its look-ahead, saturation its
  * oversampling filters (SATURATION_LATENCY_FRAMES; native latencyFor).

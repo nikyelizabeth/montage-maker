@@ -1,4 +1,4 @@
-import { INSERT_PARAMS, NOTE_VALUE_LABELS, fullParams, type MusicInsert } from '../../../../../shared/audioInserts'
+import { INSERT_PARAMS, NOTE_VALUE_LABELS, convDecayEnvelope, fullParams, type MusicInsert } from '../../../../../shared/audioInserts'
 import { isDynamics, noteMs, reverbEnvelope, transferCurve, transferDb, type DynamicsType } from '../../../../../shared/music/dynamicsCurve'
 
 /**
@@ -95,9 +95,29 @@ function Decay({ ins }: { ins: MusicInsert }): React.JSX.Element {
   )
 }
 
+/** Convolution reverb: the built-in IR's decay (pre-delay, RT60, cut where the decay trim ends the IR). */
+function ConvDecay({ ins }: { ins: MusicInsert }): React.JSX.Element {
+  const pre = at(ins, 'predelay')
+  const irIndex = at(ins, 'ir')
+  const { points, rt60, seconds } = convDecayEnvelope(pre, irIndex, at(ins, 'trim'))
+  const irName = INSERT_PARAMS.convReverb[0]!.stepLabels?.[Math.round(irIndex)] ?? ''
+  const span = Math.max(0.5, points[points.length - 1]!.t * 1.1)
+  const x = (t: number): number => (t / span) * W
+  const y = (db: number): number => (-db / 60) * (H / 2 - 8) + 4
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.db).toFixed(1)}`).join(' ')
+  return (
+    <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-conv-decay" aria-label={`${irName}: ${pre.toFixed(0)} ms pre-delay, 60 dB down after ${rt60.toFixed(2)} s, impulse response ${seconds.toFixed(2)} s long`}>
+      <line className="fx-eq-grid" x1={0} x2={W} y1={y(-60)} y2={y(-60)} />
+      <path className="fx-eq-line" d={path} />
+      <text className="fx-eq-axis" data-testid="fx-conv-label" x={W - 4} y={12} textAnchor="end">{irName} · {seconds.toFixed(1)} s</text>
+    </svg>
+  )
+}
+
 export function FxVisual({ ins, bpm, grDb }: { ins: MusicInsert; /** Project tempo at the playhead (null = none). */ bpm?: number | null; /** Live gain reduction in dB (<= 0); absent = no reading. */ grDb?: number | null }): React.JSX.Element | null {
   if (isDynamics(ins.type)) return <Transfer ins={ins as MusicInsert & { type: DynamicsType }} grDb={grDb} />
   if (ins.type === 'reverb') return <Decay ins={ins} />
+  if (ins.type === 'convReverb') return <ConvDecay ins={ins} />
   const sync = syncReadout(ins, bpm)
   return sync ? <p className="fx-readout" data-testid="fx-sync">{sync}</p> : null
 }
