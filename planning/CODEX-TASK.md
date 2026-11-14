@@ -1,30 +1,32 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (final commit "SEC-secrets-as-bytes-rest cp3-4")
-Done (final): cp1, cp2 core, cp3 allow-list test, cp4 SECURITY.md + MAP; full npm test 4823 tests / 4816 pass / 0 fail / 7 skipped; remainder in queue/3600s3db
-Earlier detail: cp1 (all main-side IPC channels take Uint8Array secrets, wiped on every path; preload invokeSecret; tests securityVault 29/29, secretBytesChannels 4/4); cp2 part (SecretPad PIN buffer = DigitEntry bytes, password field read once via takeFieldBytes, SecurityReauthGate/SecurityDialog keep the confirmed auth as bytes (fresh copy per call), LockScreen unlock bytes, Browser lock text path via textFromSecret; secretEntry 4/4, a11yKeyboard/securityDialogReauth/browserLock/secretPadShuffle pass; harness ux-security-reauth 11/11)
-Next action: none for this task (follow-up planning/queue/3600s3db-SEC-secrets-as-bytes-renderer-fields.md covers the remaining renderer fields).
+Last commit: see git log (cp2a: CryptoBackend interface + JsCryptoBackend + keyring.handleFor, tests green)
+Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts)
+Next action: cp2a part 2: migrate keyFor callers to handleFor/cryptoBackend module by module (45 sites in 16 files: chunked.ts EncryptedReader/ChunkedWriter/reencryptFile first, then library/*, jobs, proxies, audio*), make appKey a handle (blocker 2), then lint-ban keyFor outside keyring + JS backend. Then cp2b: vault skeleton + pipe + benchmark (native/vault/).
 Failing: none
-Files in progress (uncommitted): none of mine (planning/* dirty files pre-existed)
+Files in progress (uncommitted): none
 
 # Task
-Status: done
-Model: sonnet
-Id: SEC-secrets-as-bytes-rest
-Release: 1.6.11
+Status: ready
+Model: opus
+Id: SEC-key-vault-process
+Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
 Lane: A
 Overlap-ok: yes
-Size: medium
-Depends: none
-Owns: src/shared/secretBytes.ts, src/main/keyring.ts, kdf.ts, security.ts, projects.ts, library/protect.ts, profileRegistry.ts, src/main/index.ts (secret IPC handlers only), src/preload/index.ts (secret channels only), renderer LockScreen/SecretPad/ProjectProtection/ProtectionDialogs/SecurityDialog/SecurityReauthGate, tests
-Must-not-touch: wrap formats, KDF parameters, wrap/vault file formats
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 4
+Size: large
+Depends: 3600s3a, 3600s3d
+Owns: new native/vault/, src/main/vaultClient.ts, keyring.ts, chunked.ts, kdf.ts, tests, docs
+Must-not-touch: MMENC2 format, wrap formats, stable data
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
+Gate: NEW PROCESS KIND. First step is a written senior-engineer review of the design; manager approves before code (CURRENT-RULES platform gates).
 
-Goal: finish SEC-secrets-as-bytes (parent 3600s3d). Done so far (commits 3682b1b38, c64bba96a): `src/shared/secretBytes.ts` (SecretInput, secretFromText/Raw/Digits, nfkcBytes, wipeSecret, withSecretBytes); KDF/wrap/unwrap/verifier accept string|Uint8Array and hash-wasm gets bytes; `security:unlock` (primary + master) sends/receives Uint8Array and wipes in preload and main. Pattern to reuse: preload converts string -> raw UTF-8 bytes for the secret channels and wipes after invoke; handler passes bytes; callee applies `nfkcBytes` and wipes in `finally`; legacy (scrypt, un-normalised) checks use the raw bytes; strings stay accepted.
+Goal: `mm-vault.exe`, minimal process (no plugins/FFmpeg/web/UI) holding DEKs and doing MMENC2/AES-GCM/KDF; JS holds opaque handles.
 
 Checkpoints
-1. Remaining IPC channels as bytes: `session:unlock`/`recoverSession` (projects.ts unlockSession), `project:unlockFile/recoverFile/protect/unprotect/changePassword`, `library:protectSetup/Unlock/Recover/ChangePassword/newSeparateFolder`, `profiles:createHidden/makeHidden/makeVisible/deleteHiddenSelf`, `security:setPrimary/setMaster/setDecoy` and the `auth` string of the `security:*` settings calls, `unlockSettings`. Done when: tests (one per module family: projects, library protect, profileRegistry, security setters) show the received Uint8Array is all zero after success AND failure.
-2. Renderer: `SecretPad` keypad accumulates digits into a Uint8Array (no string; dots/length from a counter), password fields read once into bytes on submit and clear field + React state immediately; same for ProjectProtection, ProtectionDialogs, SecurityDialog, SecurityReauthGate, LockScreen master/recovery. Done when: a unit test for the pad's byte builder + ONE harness check of a lock-screen PIN unlock (desktop window mode, isolated MONTAGE_USER_DATA).
-3. Lint/test (cheap, structure not source hash): a test greps the audited modules and fails on a NEW `secret|pin|password|recoveryKey: string` field/param outside an allow-list of the remaining deliberate text paths (recovery-key text, security questions, display text), allow-list committed with a reason per entry.
-4. docs: SECURITY.md one line (strings cannot be wiped, V8 copies remain); MAP check.
+1. Written design review (senior-engineer, sonnet) recorded in planning/reports. Done when: verdict and blockers listed.
+2. Skeleton: authenticated named pipe (user SID DACL, client check), handle API, throughput benchmark vs JS (budget: not slower than 300 MB/s chunk open).
+3. Move unwrap/wrap/KDF and chunk open/seal behind it with the existing tests green; fallback never silently weakens.
+4. Process DACL (no VM_READ/WRITE/DUP_HANDLE for ordinary callers); documented residual risk.
 
-Manager decisions: renderer sends RAW UTF-8 (not NFKC) so legacy pre-D10 scrypt vaults still match what was typed; main applies NFKC for every newer wrap. Text stays accepted on every channel (tests/other callers) so nothing breaks.
+
+## Runner 2026-11-14T05:24:12: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+

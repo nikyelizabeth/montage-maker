@@ -1,0 +1,75 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { JsCryptoBackend, RevokedError } from '../src/main/vault/cryptoBackend'
+import { Keyring } from '../src/main/keyring'
+import { HEADER_LEN, decryptChunked, encryptChunked, makeHeader } from '../src/main/chunked'
+
+const nonceOf = (prefix: Buffer, index: number, last: boolean): Buffer => {
+  const n = Buffer.alloc(12)
+  prefix.copy(n, 0)
+  n.writeUInt32BE(index, 7)
+  n[11] = last ? 1 : 0
+  return n
+}
+
+test('backend seal is the existing MMENC2 chunk format (readable by decryptChunked) and opens it back', () => {
+  const b = new JsCryptoBackend()
+  const dom = randomBytes(16)
+  const key = randomBytes(32)
+  const hd = b.adopt(dom.toString('hex'), key)
+  const h = makeHeader(dom)
+  const plain = randomBytes(1234)
+  const sealed = b.sealChunk(hd, h.fileId, h.raw, nonceOf(h.prefix, 0, true), plain)
+  assert.equal(h.raw.length, HEADER_LEN)
+  assert.deepEqual(decryptChunked(key, Buffer.concat([h.raw, sealed])), plain)
+  // and the reverse: a file written by chunked.ts opens through the backend
+  const file = encryptChunked(key, dom, plain)
+  const hh = file.subarray(0, HEADER_LEN)
+  const back = b.openChunk(hd, hh.subarray(24, 40), hh, nonceOf(hh.subarray(40, 47), 0, true), file.subarray(HEADER_LEN))
+  assert.deepEqual(back, plain)
+})
+
+test('tampered chunk or wrong last flag fails authentication and never returns plaintext', () => {
+  const b = new JsCryptoBackend()
+  const dom = randomBytes(16)
+  const hd = b.adopt(dom.toString('hex'), randomBytes(32))
+  const h = makeHeader(dom)
+  const sealed = b.sealChunk(hd, h.fileId, h.raw, nonceOf(h.prefix, 0, true), Buffer.from('secret'))
+  const bad = Buffer.from(sealed)
+  bad[0] ^= 1
+  assert.throws(() => b.openChunk(hd, h.fileId, h.raw, nonceOf(h.prefix, 0, true), bad), /auth/)
+  assert.throws(() => b.openChunk(hd, h.fileId, h.raw, nonceOf(h.prefix, 0, false), sealed), /auth/)
+  assert.throws(() => b.openChunk(hd, h.fileId, h.raw, nonceOf(h.prefix, 0, true), Buffer.alloc(3)), /auth/)
+})
+
+test('revoke makes old handles fail and a re-adopted key gets a new epoch', () => {
+  const b = new JsCryptoBackend()
+  const id = randomBytes(16).toString('hex')
+  const k1 = randomBytes(32)
+  const h1 = b.adopt(id, k1)
+  assert.deepEqual(b.adopt(id, k1), h1)
+  assert.equal(b.isLive(h1), true)
+  b.revoke(id)
+  assert.equal(b.isLive(h1), false)
+  const hd = makeHeader(Buffer.from(id, 'hex'))
+  assert.throws(() => b.sealChunk(h1, hd.fileId, hd.raw, nonceOf(hd.prefix, 0, true), Buffer.alloc(1)), RevokedError)
+  const h2 = b.adopt(id, randomBytes(32))
+  assert.ok(h2.epoch > h1.epoch && h2.h !== h1.h)
+  assert.equal(b.isLive(h1), false)
+  assert.equal(b.isLive(h2), true)
+})
+
+test('keyring.handleFor follows lock and the scope rules of keyFor', async () => {
+  const k = new Keyring()
+  k.setKdf({ N: 1024, r: 8, p: 1 })
+  const { record } = await k.create('folder', 'pw')
+  assert.equal(k.handleFor(record.id, 'project'), null)
+  const { cryptoBackend } = await import('../src/main/vault/cryptoBackend')
+  const hd = k.handleFor(record.id, 'area')
+  assert.ok(hd)
+  assert.equal(cryptoBackend.isLive(hd), true)
+  k.lock([record.id])
+  assert.equal(cryptoBackend.isLive(hd), false)
+  assert.equal(k.handleFor(record.id), null)
+})

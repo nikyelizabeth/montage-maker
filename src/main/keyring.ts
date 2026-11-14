@@ -3,6 +3,7 @@ import type { DomainKind, DomainRecord, DomainWrap, KdfParams, ScryptParams } fr
 import { nfkcBytes, secretFromText, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { ARGON2_DEFAULT, deriveArgon2, isAcceptedArgon2 } from './kdf'
 import { generateRecoveryKey, normalizeRecoveryKey } from './recoverykey'
+import { cryptoBackend, type KeyHandle } from './vault/cryptoBackend'
 
 export type { DomainKind, DomainRecord, DomainWrap, KdfParams }
 
@@ -177,6 +178,16 @@ export class Keyring {
     return h && Keyring.fits(h, scope) ? h.key : null
   }
 
+  /**
+   * Opaque handle for a held domain key (same scope rules as keyFor), or null while locked. New code uses
+   * this with `cryptoBackend`; keyFor stays only for modules not yet migrated (SEC-key-vault-process).
+   */
+  handleFor(id: string | Buffer, scope?: KeyScope): KeyHandle | null {
+    const hex = typeof id === 'string' ? id : id.toString('hex')
+    const key = this.keyFor(hex, scope)
+    return key ? cryptoBackend.adopt(hex, key) : null
+  }
+
   /** The held entry for a record: present only when the key held under its id is of the record's kind. */
   private heldFor(rec: DomainRecord): Held | null {
     if (!ownId(rec)) return null
@@ -292,6 +303,7 @@ export class Keyring {
       }
     }
     for (const id of held) {
+      cryptoBackend.revoke(id)
       this.keys.get(id)?.key.fill(0)
       this.keys.delete(id)
     }
