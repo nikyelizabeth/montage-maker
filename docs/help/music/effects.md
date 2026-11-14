@@ -65,6 +65,24 @@ The compressor, limiter and gate editors start with a **transfer curve**: input 
 - Pre-delay, Width, Low cut, High cut, Output gain and Dry/wet can be automated. The space and Decay trim cannot: changing them rebuilds the reverb.
 - The effect delays its track by 128 samples (under 3 ms at 48 kHz); the mixer lines every other track up with it automatically, and exports drop that delay, so the export lines up with your timeline.
 
+### Your own impulse response
+
+You can use an impulse-response file of your own instead of a built-in space:
+
+1. Open the convolution reverb's editor and set **IR source** to **Own file**. Until a file is chosen the editor says *No impulse response file is chosen yet; the built-in space plays.*
+2. Press **Import impulse response…** under the decay drawing and pick the file. Ctrl K **Import impulse response…** does the same for the convolution reverb you are editing (else the first one on the selected track), opening its editor first when needed.
+3. The editor shows what plays: the file name, its length and its layout, for example *Hall IR stereo.wav · 1.50 s · stereo*. The import is one Undo step.
+
+![The convolution reverb editor with IR source set to Own file and the imported file shown as Hall IR stereo.wav · 1.50 s · stereo](images/fx-conv-ir-own-file.png)
+
+- Files: **WAV** or **AIFF**, **mono**, **stereo** or **4-channel true stereo** (left to left, left to right, right to left, right to right), at most **12 seconds**. Any other file is refused with the reason under the button, and the reverb keeps what it had.
+- The file becomes part of the project like an imported audio clip. In a protected project it is stored as protected project media and only decrypted in memory, never written to disk unencrypted.
+- If the file cannot be used later (missing from the project, or no longer one of the layouts above), the reverb never goes silent: the built-in space chosen in **Impulse response** plays and the editor says why.
+- What you hear while playing and what **Export mix** writes are the same.
+- The decay drawing and the **Impulse response** choice still describe the built-in space; they do not draw your file.
+
+![A 3-channel file refused in the Light theme: Impulse responses must be mono, stereo or 4-channel true stereo; this file has 3 channels](images/fx-conv-ir-refused.png)
+
 ## Utility
 
 **Utility** has Gain, Balance and Width knobs and switches for **Invert left**, **Invert right**, **Mono**, **Swap left / right** and **DC filter**. Its invert switches flip one channel inside the effect; the mixer strip's own **Invert polarity** button is a separate, track-level control.
@@ -108,5 +126,4 @@ You need no plugins. A worked example (checked end to end in the app): a vocal t
 - The limiter holds its ceiling at 100% dry/wet, even against a large overload: with four hot tracks about 11 dB over a -1 dBTP ceiling the exported file measured -1.06 dBTP. Below 100% dry/wet the unlimited dry signal is mixed back in, so peaks can go above the ceiling; keep a master limiter at 100%.
 - The compressor, limiter and gate meters show no live gain reduction yet: the engine measures it but does not send that reading to the screen. The GR meter reads **–** rather than a made-up value.
 - With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
-- The convolution reverb uses its built-in spaces only; loading your own impulse-response files is planned.
 - Music Studio is behind the development `musicStudio` flag.

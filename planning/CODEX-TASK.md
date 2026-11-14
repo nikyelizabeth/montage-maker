@@ -1,9 +1,9 @@
 ﻿# Task
 
 ## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (cp2, this commit) harness check conv-ir-import.mjs pass at 1366x768 + 1440x900, panel layout CSS fix; cp1 = aef8b572c
-Done: cp1, cp2
-Next action: cp3 help page (docs/help/music/effects.md own-file steps + help:shot images), DAW-FEATURE-MATRIX, THIRD-PARTY-AUDIO; then cp4 full checks + report.
+Last commit: (cp3, this commit) help + matrix + third-party note; cp1 = aef8b572c, cp2 = 1902545f8
+Done: cp1, cp2, cp3
+Next action: cp4 full checks (build:native full, test:native, test:rt, npm test, build, typecheck) + report planning/reports/FEATURE-convolution-reverb-user-ir-finish.md.
 Failing: none in the touched tests (commands, studioNav, shortcutSnapshot, convIrCommand, convIrPanel, stripSlots, musicUxLevels); typecheck clean
 Files in progress (uncommitted): none (test/j2kProbe.scratch.test.ts is not this task's; left untracked)
 
