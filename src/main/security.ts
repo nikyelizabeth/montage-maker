@@ -12,6 +12,7 @@ import {
   subKey,
   unwrapKey,
   wrapKey,
+  wrapKeyWith,
   type BufferKey,
   type WrappedKey
 } from './crypto'
@@ -176,6 +177,12 @@ let dataHandle: KeyHandle | null = null
 const keyLive = (): boolean => dataKey !== null || dataHandle !== null
 /** The live data key in whichever form exists (raw Buffer on the JS path, opaque handle under the vault). */
 const liveKey = (): BufferKey | null => dataKey ?? dataHandle
+/** A fresh wrap of the live data key under `secret`: raw key on the JS path, KDF + seal inside the backend for a handle. */
+async function wrapLive(secret: SecretInput, seal: boolean, method: string): Promise<WrappedKey> {
+  if (dataKey) return wrapKey(secret, dataKey, seal, method)
+  if (dataHandle) return wrapKeyWith(secret, dataHandle, seal, method)
+  throw new Error('Unlock the app first.')
+}
 const SAME_SALT = Buffer.alloc(32)
 /**
  * True when `raw` (a freshly unwrapped key) equals the live data key. Raw path: constant-time compare. Handle path: the
@@ -1019,7 +1026,7 @@ function setPrimaryWith(auth: SecretInput, mode: LockMode, secret: SecretInput):
       const first = vault.mode === 'off'
       if (!dataKey) dataKey = generateDataKey()
       vault.mode = mode
-      installPrimary(await wrapKey(secret, dataKey, mode === 'pin', 'primary'))
+      installPrimary(await wrapLive(secret, mode === 'pin', 'primary'))
       if (mode === 'pin') vault.pinLength = secret.length
       else delete vault.pinLength
       vault.lockedOut = false
@@ -1056,7 +1063,7 @@ function setMasterWith(auth: SecretInput, value: SecretInput | null): Promise<Se
     } else {
       const p = passwordProblem(policyText(value), MASTER_MIN)
       if (p) return { ok: false, error: p }
-      vault.wraps.master = await wrapKey(value, dataKey!, false, 'master')
+      vault.wraps.master = await wrapLive(value, false, 'master')
       if (await dropCollidingDecoys(null, value)) logEvent('credential-changed', undefined, 'decoy-removed')
     }
     logEvent('credential-changed', 'master')
@@ -1074,7 +1081,7 @@ export function newRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
     if (!a.ok) return denied(a)
     if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     const key = generateRecoveryKey()
-    vault.wraps.recovery = await wrapKey(key, dataKey!, false, 'recovery')
+    vault.wraps.recovery = await wrapLive(key, false, 'recovery')
     logEvent('credential-changed', 'recovery')
     await persist()
     emit()
@@ -1117,7 +1124,7 @@ export function setQuestions(auth: SecretInput, prompts: string[] | null, answer
         return { ok: false, error: 'Each answer needs at least 2 characters.' }
       }
       vault.questions = cleaned
-      vault.wraps.questions = await wrapKey(normalizeAnswers(answers), dataKey!, true, 'questions')
+      vault.wraps.questions = await wrapLive(normalizeAnswers(answers), true, 'questions')
     }
     logEvent('credential-changed', 'questions')
     await persist()

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { ARGON2_DEFAULT, deriveArgon2, deriveScrypt, isAcceptedArgon2, type Argon2Spec } from './kdf'
-import type { SecretInput } from '../shared/secretBytes'
+import { secretBytesOf, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { sealerAvailable, sealText, unsealText } from './platform'
 import { cryptoBackend, RevokedError, type KeyHandle } from './vault/cryptoBackend'
 
@@ -46,6 +46,29 @@ export async function wrapKey(secret: SecretInput, dataKey: Buffer, seal: boolea
   cipher.setAAD(aadFor(method, spec))
   kek.fill(0)
   return finish(cipher, dataKey, salt, iv, seal, { ...spec })
+}
+
+/**
+ * Same record as `wrapKey`, for a key that lives behind the CryptoBackend: the KDF and the AES-GCM seal run in the backend
+ * (mm-vault when selected), so the data key never exists as a Buffer in this process. Byte-identical format to `wrapKey`.
+ */
+export async function wrapKeyWith(secret: SecretInput, handle: KeyHandle, seal: boolean, method: string, spec: Argon2Spec = ARGON2_DEFAULT): Promise<WrappedKey> {
+  if (!isAcceptedArgon2(spec)) throw new Error('Unsupported key derivation settings in this file.')
+  const salt = randomBytes(16)
+  const iv = randomBytes(12)
+  const own = typeof secret === 'string'
+  const bytes = secretBytesOf(secret)
+  let out: Buffer
+  try {
+    out = await cryptoBackend.wrapWith(bytes, { ...spec }, salt, iv, aadFor(method, spec), handle)
+  } finally {
+    if (own) wipeSecret(bytes)
+  }
+  const n = out.length - 16
+  let data: Buffer = out.subarray(0, n)
+  const sealed = seal && sealerAvailable()
+  if (sealed) data = sealText(data.toString('base64'))
+  return { kdf: { ...spec }, salt: salt.toString('base64'), iv: iv.toString('base64'), tag: out.subarray(n).toString('base64'), data: data.toString('base64'), sealed }
 }
 
 /** The pre-D10 form. Kept for migration tests and nothing else. */
