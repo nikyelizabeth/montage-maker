@@ -3,6 +3,7 @@ import { isProtectedPath, type CollectResult, type DomainRecord, type LibrarySna
 import type { AudioTrack, MediaItem, Project } from '../../../shared/types'
 import { Dialog } from '../ui'
 import { errText, MIN, RecoveryKeyShown } from './ProtectionDialogs'
+import { useSecretFields } from './useSecretFields'
 
 /** An error to show, or null when it worked. */
 type Outcome = string | null
@@ -23,33 +24,32 @@ export function ProjectUnlockDialog({
 }: {
   name: string
   recovery: boolean
-  unlock: (password: string) => Promise<Outcome>
-  recover: (recoveryKey: string, next: string) => Promise<Outcome>
+  unlock: (password: Uint8Array) => Promise<Outcome>
+  recover: (recoveryKey: string, next: Uint8Array) => Promise<Outcome>
   onCancel: () => void
 }): React.JSX.Element {
   const [mode, setMode] = useState<'password' | 'recover'>('password')
-  const [pw, setPw] = useState('')
   const [rk, setRk] = useState('')
-  const [next, setNext] = useState('')
-  const [again, setAgain] = useState('')
+  const f = useSecretFields(['next', 'again'])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const recoverProblem = !rk.trim() ? 'Enter the recovery key.' : next.length < MIN ? `Use at least ${MIN} characters for the new password.` : next !== again ? 'The two new passwords are different.' : null
+  const recoverProblem = !rk.trim() ? 'Enter the recovery key.' : f.len('next') < MIN ? `Use at least ${MIN} characters for the new password.` : !f.same ? 'The two new passwords are different.' : null
   const submit = async (): Promise<void> => {
+    const bytes = mode === 'password' ? f.take('pw') : f.takeMatching('next', 'again')
+    if (!bytes) return setError('The two new passwords are different.')
     setBusy(true)
     setError(null)
     try {
-      const err = mode === 'password' ? await unlock(pw) : await recover(rk, next)
+      const err = mode === 'password' ? await unlock(bytes) : await recover(rk, bytes)
       if (err) setError(err)
       else {
-        setPw('')
+        f.clear()
         setRk('')
-        setNext('')
-        setAgain('')
       }
     } catch (err) {
       setError(errText(err))
     } finally {
+      bytes.fill(0)
       setBusy(false)
     }
   }
@@ -64,12 +64,12 @@ export function ProjectUnlockDialog({
             type="submit"
             form="proj-unlock-form"
             className="primary"
-            disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}
+            disabled={busy || (mode === 'password' ? !f.len('pw') : !!recoverProblem)}
             title={
               busy
                 ? 'Checking…'
                 : mode === 'password'
-                  ? !pw
+                  ? !f.len('pw')
                     ? 'Type the project password first'
                     : 'Opens the project until it is locked again'
                   : recoverProblem ?? 'Sets the new password on the saved file and autosave, then opens the project'
@@ -97,7 +97,7 @@ export function ProjectUnlockDialog({
         id="proj-unlock-form"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!busy && (mode === 'password' ? pw : !recoverProblem)) void submit()
+          if (!busy && (mode === 'password' ? f.len('pw') : !recoverProblem)) void submit()
         }}
       >
         {mode === 'password' ? (
@@ -109,8 +109,7 @@ export function ProjectUnlockDialog({
                 type="password"
                 autoComplete="current-password"
                 title="This project's own password. App and folder passwords don't open it"
-                value={pw}
-                onChange={(e) => setPw(e.target.value)}
+                {...f.bind('pw')}
                 autoFocus
               />
             </label>
@@ -134,13 +133,12 @@ export function ProjectUnlockDialog({
                 type="password"
                 autoComplete="new-password"
                 title={`At least ${MIN} characters. Replaces the forgotten password for this project`}
-                value={next}
-                onChange={(e) => setNext(e.target.value)}
+                {...f.bind('next')}
               />
             </label>
             <label className="field">
               <span>The same new password again</span>
-              <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
+              <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" {...f.bind('again')} />
             </label>
             <p className="muted small">
               The project file and its autosave take the new password at once. Copies saved elsewhere keep the old one. The recovery key keeps working.
@@ -165,15 +163,14 @@ export function ProtectProjectDialog({
   onProtected: (record: DomainRecord) => Promise<void>
   onClose: () => void
 }): React.JSX.Element {
-  const [pw, setPw] = useState('')
-  const [again, setAgain] = useState('')
+  const f = useSecretFields(['pw', 'again'])
   const [recovery, setRecovery] = useState(true)
   const [understood, setUnderstood] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [key, setKey] = useState<string | null>(null)
   const pwHintId = useId()
-  const problem = pw.length < MIN ? `Use at least ${MIN} characters.` : pw !== again ? 'The two passwords are different.' : !recovery && !understood ? 'Confirm that you understand there is no way back without the password.' : null
+  const problem = f.len('pw') < MIN ? `Use at least ${MIN} characters.` : !f.same ? 'The two passwords are different.' : !recovery && !understood ? 'Confirm that you understand there is no way back without the password.' : null
 
   if (key) return <RecoveryKeyShown title="Save the recovery key for this project" value={key} onDone={onClose} />
 
@@ -193,18 +190,19 @@ export function ProtectProjectDialog({
                 : problem ?? 'Encrypts the project file and its autosave with this password. Files the project uses are not encrypted'
             }
             onClick={async () => {
+              const bytes = f.takeMatching('pw', 'again')
+              if (!bytes) return setError('The two passwords are different.')
               setBusy(true)
               setError(null)
               try {
-                const r = await window.api.project.protect(pw, recovery, filePath)
-                setPw('')
-                setAgain('')
+                const r = await window.api.project.protect(bytes, recovery, filePath)
                 await onProtected(r.record)
                 if (r.recoveryKey) setKey(r.recoveryKey)
                 else onClose()
               } catch (err) {
                 setError(errText(err))
               } finally {
+                bytes.fill(0)
                 setBusy(false)
               }
             }}
@@ -243,8 +241,7 @@ export function ProtectProjectDialog({
               type="password"
               autoComplete="new-password"
               aria-describedby={pwHintId}
-              value={pw}
-              onChange={(e) => setPw(e.target.value)}
+              {...f.bind('pw')}
               autoFocus
             />
             <span id={pwHintId} className="ui-hint" data-testid="protect-password-hint">
@@ -254,7 +251,7 @@ export function ProtectProjectDialog({
         </label>
         <label className="field">
           <span>The same password again</span>
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" {...f.bind('again')} />
         </label>
         <label className="check">
           <input
@@ -280,7 +277,7 @@ export function ProtectProjectDialog({
           </div>
         )}
         {error && <p className="warn">{error}</p>}
-        {(pw || again) && problem && <p className="muted small">{problem}</p>}
+        {(f.len('pw') > 0 || f.len('again') > 0) && problem && <p className="muted small">{problem}</p>}
       </>
     </Dialog>
   )
@@ -298,12 +295,10 @@ export function ProjectPasswordDialog({
   onChanged: (record: DomainRecord) => void
   onCancel: () => void
 }): React.JSX.Element {
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [again, setAgain] = useState('')
+  const f = useSecretFields(['next', 'again'])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const problem = !current ? 'Enter the current password.' : next.length < MIN ? `Use at least ${MIN} characters for the new password.` : next !== again ? 'The two new passwords are different.' : null
+  const problem = !f.len('current') ? 'Enter the current password.' : f.len('next') < MIN ? `Use at least ${MIN} characters for the new password.` : !f.same ? 'The two new passwords are different.' : null
   return (
     <Dialog
       title="Change the project's password"
@@ -331,20 +326,23 @@ export function ProjectPasswordDialog({
         onSubmit={async (e) => {
           e.preventDefault()
           if (busy || problem) return
+          const current = f.take('current')
+          const next = f.takeMatching('next', 'again')
+          if (!next) {
+            current.fill(0)
+            return setError('The two new passwords are different.')
+          }
           setBusy(true)
           setError(null)
           try {
             const r = await window.api.project.changePassword(record, current, next, filePath)
             if ('error' in r) setError('The current password is not right.')
-            else {
-              setCurrent('')
-              setNext('')
-              setAgain('')
-              onChanged(r.record)
-            }
+            else onChanged(r.record)
           } catch (err) {
             setError(errText(err))
           } finally {
+            current.fill(0)
+            next.fill(0)
             setBusy(false)
           }
         }}
@@ -359,21 +357,20 @@ export function ProjectPasswordDialog({
             type="password"
             autoComplete="current-password"
             title="The password that opens this project now"
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
+            {...f.bind('current')}
             autoFocus
           />
         </label>
         <label className="field">
           <span>New password</span>
-          <input type="password" autoComplete="new-password" title={`At least ${MIN} characters`} value={next} onChange={(e) => setNext(e.target.value)} />
+          <input type="password" autoComplete="new-password" title={`At least ${MIN} characters`} {...f.bind('next')} />
         </label>
         <label className="field">
           <span>The same new password again</span>
-          <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" {...f.bind('again')} />
         </label>
         {error && <p className="warn">{error}</p>}
-        {(next || again) && problem && <p className="muted small">{problem}</p>}
+        {(f.len('next') > 0 || f.len('again') > 0) && problem && <p className="muted small">{problem}</p>}
       </form>
     </Dialog>
   )
@@ -393,7 +390,8 @@ export function RemoveProjectPasswordDialog({
   onRemoved: () => Promise<void>
   onCancel: () => void
 }): React.JSX.Element {
-  const [pw, setPw] = useState('')
+  const f = useSecretFields()
+  const hasPw = f.len('pw') > 0
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return (
@@ -407,11 +405,11 @@ export function RemoveProjectPasswordDialog({
             type="submit"
             form="proj-remove-form"
             className="danger"
-            disabled={busy || !pw}
+            disabled={busy || !hasPw}
             title={
               busy
                 ? 'Removing…'
-                : !pw
+                : !hasPw
                   ? 'Type the project password first'
                   : appEncrypted
                     ? "Re-saves the project with only the app's own encryption"
@@ -430,19 +428,18 @@ export function RemoveProjectPasswordDialog({
         id="proj-remove-form"
         onSubmit={async (e) => {
           e.preventDefault()
-          if (busy || !pw) return
+          if (busy || !hasPw) return
+          const bytes = f.take('pw')
           setBusy(true)
           setError(null)
           try {
-            const r = await window.api.project.unprotect(record, pw, filePath)
+            const r = await window.api.project.unprotect(record, bytes, filePath)
             if ('error' in r) setError(r.error)
-            else {
-              setPw('')
-              await onRemoved()
-            }
+            else await onRemoved()
           } catch (err) {
             setError(errText(err))
           } finally {
+            bytes.fill(0)
             setBusy(false)
           }
         }}
@@ -460,8 +457,7 @@ export function RemoveProjectPasswordDialog({
             type="password"
             autoComplete="current-password"
             title="Enter the current project password to confirm removing it"
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
+            {...f.bind('pw')}
             autoFocus
           />
         </label>

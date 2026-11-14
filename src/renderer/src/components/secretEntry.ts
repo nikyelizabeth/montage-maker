@@ -61,6 +61,14 @@ export function takeFieldBytes(field: { value: string }): Uint8Array {
   return bytes
 }
 
+/** True when both byte strings are equal. The caller still owns (and wipes) both. */
+export function secretsEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i]
+  return diff === 0
+}
+
 /** Bytes to text, only for the few callers whose channel still takes text (the Browser lock); wipes the bytes. */
 export function textFromSecret(bytes: Uint8Array): string {
   const s = new TextDecoder().decode(bytes)

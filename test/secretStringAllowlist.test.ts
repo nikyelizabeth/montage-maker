@@ -60,8 +60,7 @@ const ALLOWED: Allowed[] = [
   { file: 'src/main/profileRegistry.ts', line: 'private readonly next: string', reason: 'not a secret (a chain pointer)' },
   // Renderer paths still on text; their values already cross IPC as bytes (preload), the renderer copy is the remaining gap.
   { file: 'src/renderer/src/components/LockScreen.tsx', line: 'secret: string | string[]', reason: 'backup unlock: recovery key text, master text and security answers (follow-up: master as bytes)' },
-  { file: 'src/renderer/src/components/ProjectProtection.tsx', line: 'unlock: (password: string)', reason: 'follow-up: read the field once into bytes' },
-  { file: 'src/renderer/src/components/ProjectProtection.tsx', line: 'recover: (recoveryKey: string, next: string)', reason: 'follow-up: new password as bytes; recovery key text stays' },
+  { file: 'src/renderer/src/components/ProjectProtection.tsx', line: 'recover: (recoveryKey: string, next: Uint8Array)', reason: 'recovery key text stays; the new password is bytes' },
   { file: 'src/renderer/src/components/ProtectionDialogs.tsx', line: 'recoveryKey: string', reason: 'generated recovery key text shown once' }
 ]
 
