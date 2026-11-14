@@ -22,6 +22,7 @@ import { installAppPermissionPolicy } from './sessionPermissions'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
 import { resolveLocale, SOURCE_LOCALE } from '../shared/i18n'
+import { secretArg, secretArgOrNull, wipingSecrets } from '../shared/secretBytes'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
 import {
   app,
@@ -1600,14 +1601,14 @@ function registerIpc(): void {
     return session && { ...session, protection: read.protection }
   }
   handle('session:get', async () => sessionFrom(await readSession()))
-  handle('session:unlock', async (_e, password: string) => {
-    const read = await unlockSession(str(password))
+  handle('session:unlock', (_e, password: unknown) => wipingSecrets([password], async () => {
+    const read = await unlockSession(secretArg(password))
     return read && !('locked' in read) ? sessionFrom(read) : { error: 'That password isn’t right.' }
-  })
-  handle('session:recover', async (_e, recoveryKey: string, next: string) => {
-    const read = await recoverSession(str(recoveryKey), str(next))
+  }))
+  handle('session:recover', (_e, recoveryKey: string, next: unknown) => wipingSecrets([next], async () => {
+    const read = await recoverSession(str(recoveryKey), secretArg(next))
     return read ? sessionFrom(read) : { error: 'That recovery key isn’t right.' }
-  })
+  }))
   handle('session:set', async (_e, data: SessionData) => {
     await writeSession(data)
     setRecordingProjectDomain(data.protection?.id ?? null)
@@ -1661,8 +1662,10 @@ function registerIpc(): void {
     return { me: r.folderId, m: new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: path.join(profilesRoot, 'profiles'), isLive: (id) => isAlive(guardName(id)) }) }
   }
   const confirmed = async (auth: unknown, needLock: boolean): Promise<string | null> => {
-    if (getSecurityState().mode === 'off') return needLock ? 'Set a PIN or password first (Security): there is nothing to confirm with.' : null
-    return (await verifyAuth(str(auth))) ? null : 'That PIN or password isn’t right.'
+    return wipingSecrets([auth], async () => {
+      if (getSecurityState().mode === 'off') return needLock ? 'Set a PIN or password first (Security): there is nothing to confirm with.' : null
+      return (await verifyAuth(secretArg(auth))) ? null : 'That PIN or password isn’t right.'
+    })
   }
   const noManager = { ok: false as const, error: 'Profiles are not set up.' }
   handle('profiles:list', async () => {
@@ -1803,18 +1806,20 @@ function registerIpc(): void {
     const x = manager()
     return x ? x.m.setVisibility(x.me, visibility, days) : noManager
   })
-  handle('profiles:createHidden', async (_e, input: unknown, auth: unknown) => {
-    const x = manager()
-    if (!x) return noManager
-    const bad = await confirmed(auth, true)
-    if (bad) return { ok: false, error: bad }
+  handle('profiles:createHidden', (_e, input: unknown, auth: unknown) => {
     const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
-    const r = await x.m.createHidden(x.me, { displayName: i['displayName'], username: i['username'], password: i['password'] }, getSecurityState().mode !== 'off')
-    // The picker must from now on keep its window available to type a username.
-    if (r.ok) await markHiddenPossible()
-    return r
+    return wipingSecrets([i['password'], auth], async () => {
+      const x = manager()
+      if (!x) return noManager
+      const bad = await confirmed(auth, true)
+      if (bad) return { ok: false, error: bad }
+      const r = await x.m.createHidden(x.me, { displayName: i['displayName'], username: i['username'], password: i['password'] }, getSecurityState().mode !== 'off')
+      // The picker must from now on keep its window available to type a username.
+      if (r.ok) await markHiddenPossible()
+      return r
+    })
   })
-  handle('profiles:makeHidden', async (_e, username: unknown, password: unknown, auth: unknown) => {
+  handle('profiles:makeHidden', (_e, username: unknown, password: unknown, auth: unknown) => wipingSecrets([password, auth], async () => {
     const x = manager()
     if (!x) return noManager
     const bad = await confirmed(auth, true)
@@ -1829,15 +1834,15 @@ function registerIpc(): void {
       await applyPrivacy()
     }
     return r
-  })
-  handle('profiles:makeVisible', async (_e, username: unknown, password: unknown) => {
+  }))
+  handle('profiles:makeVisible', (_e, username: unknown, password: unknown) => wipingSecrets([password], async () => {
     const x = manager()
     if (!x) return noManager
     const r = await x.m.makeVisible(x.me, username, password)
     if (r.ok) await applyPrivacy()
     return r
-  })
-  handle('profiles:deleteHiddenSelf', async (_e, username: unknown, password: unknown) => {
+  }))
+  handle('profiles:deleteHiddenSelf', (_e, username: unknown, password: unknown) => wipingSecrets([password], async () => {
     const x = manager()
     if (!x) return noManager
     const r = await x.m.deleteHiddenSelf(x.me, username, password)
@@ -1847,7 +1852,7 @@ function registerIpc(): void {
       app.quit()
     }
     return r
-  })
+  }))
   if (getRole().kind === 'profile') void applyPrivacy()
   handle('profiles:deleteSelf', async (_e, auth: unknown) => {
     const x = manager()
@@ -1905,21 +1910,23 @@ function registerIpc(): void {
     const bad = securityRefusal(await readPrivacy(app.getPath('userData')), change)
     return bad ? { ok: false, error: bad } : null
   }
-  handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => {
+  // Every `auth`/new secret below arrives as bytes (or text from older callers) and is zeroed on every path.
+  handle('security:setPrimary', (_e, auth: unknown, mode: LockMode, secret: unknown) => wipingSecrets([auth, secret], async () => {
     const refusal = await privacyRefusal({ kind: 'lock', mode })
     if (refusal) return refusal
     const change = async () => {
       if (mode === 'off' && getDataKey() && await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
-      return setPrimary(str(auth), mode, str(secret))
+      return setPrimary(secretArg(auth), mode, secretArg(secret))
     }
     if (mode !== 'off') return change()
     const transition = documentLifetime.beginProtectionChange()
     try { return await serializeAudioProtection(() => withIdleRecording(change)) }
     finally { documentLifetime.finishProtectionChange(transition, { ok: false }) }
-  }, true)
-  handle('security:setMaster', (_e, auth: string, value: string | null) => (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(str(auth), value === null ? null : str(value)))
-  handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
-  handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
+  }), true)
+  handle('security:setMaster', (_e, auth: unknown, value: unknown) => wipingSecrets([auth, value], async () =>
+    (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(secretArg(auth), secretArgOrNull(value))))
+  handle('security:newRecoveryKey', (_e, auth: unknown) => wipingSecrets([auth], () => newRecoveryKey(secretArg(auth))))
+  handle('security:removeRecoveryKey', (_e, auth: unknown) => wipingSecrets([auth], () => removeRecoveryKey(secretArg(auth))))
   handle('security:saveRecoveryKey', async (_e, key: string) => {
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save recovery key',
@@ -1939,8 +1946,8 @@ function registerIpc(): void {
     await writeFile(res.filePath, body, 'utf8')
     return res.filePath
   })
-  handle('security:setQuestions', (_e, auth: string, prompts: string[] | null, answers: string[]) =>
-    setQuestions(str(auth), prompts, (answers ?? []).map(str))
+  handle('security:setQuestions', (_e, auth: unknown, prompts: string[] | null, answers: string[]) =>
+    wipingSecrets([auth], () => setQuestions(secretArg(auth), prompts, (answers ?? []).map(str)))
   )
   // The editor reports whether the Security settings are showing (they are hidden from screen capture while open).
   handle('security:captureSurface', (_e, open: unknown) => {
@@ -1955,30 +1962,30 @@ function registerIpc(): void {
       blockCopy: !!opts.blockProtectedCopy
     })
   })
-  handle('security:setPolicy', (_e, auth: string, policy: RetryPolicy, confirm: string) =>
-    setPolicy(str(auth), policy, str(confirm))
+  handle('security:setPolicy', (_e, auth: unknown, policy: RetryPolicy, confirm: string) =>
+    wipingSecrets([auth], () => setPolicy(secretArg(auth), policy, str(confirm)))
   )
-  handle('security:unlockSettings', (_e, auth: string) => unlockSettings(str(auth)))
-  handle('security:setAccess', (_e, auth: string, next: AccessSettings) => setAccess(str(auth), next))
-  handle('security:setDecoy', (_e, auth: string, which: 'primary' | 'password', secret: string | null) =>
-    setDecoy(str(auth), which === 'password' ? 'password' : 'primary', secret === null ? null : str(secret))
+  handle('security:unlockSettings', (_e, auth: unknown) => wipingSecrets([auth], () => unlockSettings(secretArg(auth))))
+  handle('security:setAccess', (_e, auth: unknown, next: AccessSettings) => wipingSecrets([auth], () => setAccess(secretArg(auth), next)))
+  handle('security:setDecoy', (_e, auth: unknown, which: 'primary' | 'password', secret: unknown) =>
+    wipingSecrets([auth, secret], () => setDecoy(secretArg(auth), which === 'password' ? 'password' : 'primary', secretArgOrNull(secret)))
   )
-  handle('security:openSection', (_e, name: SectionName, auth: string) => openSection(name === 'jobs' ? 'jobs' : 'library', str(auth)))
+  handle('security:openSection', (_e, name: SectionName, auth: unknown) => wipingSecrets([auth], () => openSection(name === 'jobs' ? 'jobs' : 'library', secretArg(auth))))
   handle('security:closeSection', (_e, name: SectionName) => closeSection(name === 'jobs' ? 'jobs' : 'library'))
-  handle('security:log', (_e, auth: string) => getSecurityLog(str(auth)))
-  handle('security:clearLog', (_e, auth: string) => clearSecurityLog(str(auth)))
+  handle('security:log', (_e, auth: unknown) => wipingSecrets([auth], () => getSecurityLog(secretArg(auth))))
+  handle('security:clearLog', (_e, auth: unknown) => wipingSecrets([auth], () => clearSecurityLog(secretArg(auth))))
   handle('security:dismissAlert', () => dismissAlert())
   handle('security:ackClose', () => ackCloseProject())
-  handle('security:setEncrypted', async (_e, auth: string, on: boolean) => {
+  handle('security:setEncrypted', (_e, auth: unknown, on: boolean) => wipingSecrets([auth], async () => {
     const refusal = await privacyRefusal({ kind: 'encrypt', on: !!on })
     if (refusal) return refusal
     const transition = documentLifetime.beginProtectionChange()
     try {
-      const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(str(auth), !!on)))
+      const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(secretArg(auth), !!on)))
       if (result.ok && on) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
       return result
     } finally { documentLifetime.finishProtectionChange(transition, { ok: false }) } // Effective app scope is rederived, never implicitly restored.
-  })
+  }))
 
   handle('fonts:pick', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -2903,15 +2910,15 @@ function registerIpc(): void {
     return { ...r, from }
   })
   // Passwords pass through here to the key derivation only; they are never stored or logged.
-  handle('library:protectSetup', (_e, password: string, recovery: boolean) => setupShared(str(password), !!recovery))
+  handle('library:protectSetup', (_e, password: unknown, recovery: boolean) => wipingSecrets([password], () => setupShared(secretArg(password), !!recovery)))
   // `domain` null is the shared protected area; otherwise a folder with its own password.
   const area = (d: unknown): string | null => (d ? str(d) : null)
-  handle('library:protectUnlock', (_e, password: string, domain: string | null) => unlockArea(area(domain), str(password)))
-  handle('library:protectRecover', (_e, recoveryKey: string, next: string, domain: string | null) =>
-    recoverArea(area(domain), str(recoveryKey), str(next))
+  handle('library:protectUnlock', (_e, password: unknown, domain: string | null) => wipingSecrets([password], () => unlockArea(area(domain), secretArg(password))))
+  handle('library:protectRecover', (_e, recoveryKey: string, next: unknown, domain: string | null) =>
+    wipingSecrets([next], () => recoverArea(area(domain), str(recoveryKey), secretArg(next)))
   )
-  handle('library:protectChangePassword', (_e, current: string, next: string, domain: string | null) =>
-    changeAreaPassword(area(domain), str(current), str(next))
+  handle('library:protectChangePassword', (_e, current: unknown, next: unknown, domain: string | null) =>
+    wipingSecrets([current, next], () => changeAreaPassword(area(domain), secretArg(current), secretArg(next)))
   )
   handle('library:protectNewRecoveryKey', (_e, domain: string | null) => newAreaRecoveryKey(area(domain)))
   handle('library:protectLock', (_e, domains: string[]) => lockAreas(Array.isArray(domains) ? domains.map(str) : []))
@@ -2920,8 +2927,8 @@ function registerIpc(): void {
     setAutoLock({ idleMinutes: Number(a?.idleMinutes) || 0, onSleep: !!a?.onSleep })
   )
   handle('library:newProtectedFolder', (_e, name: string, parent: string | null) => createProtectedFolder(str(name), parent ? str(parent) : null))
-  handle('library:newSeparateFolder', (_e, name: string, parent: string | null, password: string, recovery: boolean) =>
-    createSeparateFolder(str(name), parent ? str(parent) : null, str(password), !!recovery)
+  handle('library:newSeparateFolder', (_e, name: string, parent: string | null, password: unknown, recovery: boolean) =>
+    wipingSecrets([password], () => createSeparateFolder(str(name), parent ? str(parent) : null, secretArg(password), !!recovery))
   )
   handle('library:setStrict', async (_e, on: boolean) => {
     await setStrict(!!on)
@@ -3089,31 +3096,32 @@ function registerIpc(): void {
 
   // ---------- projects with their own password ----------
   const wrongPassword = { error: 'That password isn’t right.' }
-  handle('project:unlockFile', async (_e, file: string, password: string) => {
+  // Secrets arrive as bytes (or text from older callers); `wipingSecrets` zeroes them even on an early return or a throw.
+  handle('project:unlockFile', (_e, file: string, password: unknown) => wipingSecrets([password], async () => {
     const target = str(file)
     if (!lockedFiles.has(target)) return { error: 'Open the project again.' }
-    const read = await unlockProjectFile(target, str(password))
+    const read = await unlockProjectFile(target, secretArg(password))
     return read ? openedProject(target, read) : wrongPassword
-  })
-  handle('project:recoverFile', async (_e, file: string, recoveryKey: string, next: string) => {
+  }))
+  handle('project:recoverFile', (_e, file: string, recoveryKey: string, next: unknown) => wipingSecrets([next], async () => {
     const target = str(file)
     if (!lockedFiles.has(target)) return { error: 'Open the project again.' }
-    const read = await recoverProjectFile(target, str(recoveryKey), str(next))
+    const read = await recoverProjectFile(target, str(recoveryKey), secretArg(next))
     return read ? openedProject(target, read) : { error: 'That recovery key isn’t right.' }
-  })
-  handle('project:protect', async (_e, password: string, recovery: boolean, filePath: string | null) => {
+  }))
+  handle('project:protect', (_e, password: unknown, recovery: boolean, filePath: string | null) => wipingSecrets([password], async () => {
     const file = filePath ? str(filePath) : null
     const transition = documentLifetime.beginProtectionChange()
     let changedDomain: string | undefined
     try {
-      const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(str(password), !!recovery, file)))
+      const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(secretArg(password), !!recovery, file)))
       changedDomain = made.record.id
       setRecordingProjectDomain(made.record.id)
       await protectProjectJobs(made.record.id, file)
       if (file) await readProject(file)
       return made
     } finally { documentLifetime.finishProtectionChange(transition, { ok: changedDomain !== undefined, protectionId: changedDomain }) }
-  })
+  }))
   const audioDomain = (raw: unknown): string => {
     if (raw === null) return APP_DOMAIN
     if (typeof raw !== 'string' || !/^[0-9a-f]{32}$/.test(raw) || raw === APP_DOMAIN) throw new Error('Invalid project audio domain.')
@@ -3139,18 +3147,18 @@ function registerIpc(): void {
     })
     return result.response === 1 ? removeAudioOriginals(id, true) : { removed: [], retained: [] }
   })
-  handle('project:unprotect', async (_e, record: unknown, password: string, filePath: string | null) => {
+  handle('project:unprotect', (_e, record: unknown, password: unknown, filePath: string | null) => wipingSecrets([password], async () => {
     const r = projectRecord(record)
     const transition = documentLifetime.beginProtectionChange()
     let changed = false
     try {
-      if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, str(password), filePath ? str(filePath) : null))))) return wrongPassword
+      if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, secretArg(password), filePath ? str(filePath) : null))))) return wrongPassword
       changed = true
       unprotectProjectJobs(r.id)
       setRecordingProjectDomain(null)
       return { ok: true }
     } finally { documentLifetime.finishProtectionChange(transition, { ok: changed, protectionId: null }) }
-  })
+  }))
   /**
    * The window moved on from a protected project (another project, or its password was removed):
    * its key is dropped, unless exports of it are still to finish (they hold it until the app locks).
@@ -3166,10 +3174,10 @@ function registerIpc(): void {
       keyring.lock([target])
     })
   })
-  handle('project:changePassword', async (_e, record: unknown, current: string, next: string, filePath: string | null) => {
-    const updated = await serializeAudioProtection(() => changeProjectPassword(projectRecord(record), str(current), str(next), filePath ? str(filePath) : null))
+  handle('project:changePassword', (_e, record: unknown, current: unknown, next: unknown, filePath: string | null) => wipingSecrets([current, next], async () => {
+    const updated = await serializeAudioProtection(() => changeProjectPassword(projectRecord(record), secretArg(current), secretArg(next), filePath ? str(filePath) : null))
     return updated ? { record: updated } : wrongPassword
-  })
+  }))
   handle('project:newRecoveryKey', (_e, record: unknown, filePath: string | null) => serializeAudioProtection(() => newProjectRecoveryKey(projectRecord(record), filePath ? str(filePath) : null)))
   handle('project:lock', (_e, id: string) => lockProjects(openProjectIds().filter((x) => x === str(id))))
   /** The window's answer to `project:flush`; works while the app is locking, for protected autosaves only. */

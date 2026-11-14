@@ -4,7 +4,9 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ProfileRegistry } from './profileRegistry'
-import { HIDDEN_PASSWORD_MIN, RegistryError, USERNAME_MAX, USERNAME_MIN, cleanDisplayName, cleanLocation, isHiddenPasswordOk, isProfileId, normalizeUsername, normalizeVisibility, type VisibleEntry } from '../shared/profiles'
+import { hiddenPasswordOk } from './profileRegistry'
+import type { SecretInput } from '../shared/secretBytes'
+import { HIDDEN_PASSWORD_MIN, RegistryError, USERNAME_MAX, USERNAME_MIN, cleanDisplayName, cleanLocation, isProfileId, normalizeUsername, normalizeVisibility, type VisibleEntry } from '../shared/profiles'
 import { canBecomeHidden, hiddenPrivacy, type HiddenCheckInput } from '../shared/privacy'
 import { readPrivacy, writePrivacy } from './profilePrivacy'
 import { checkAdminAction, adminLockRequired, confirmMatches, type AdminAction, type ProfileOp, type ProfileRow } from '../shared/profileAdmin'
@@ -261,13 +263,13 @@ export class ProfileManager {
     const name = cleanDisplayName(input.displayName)
     if (!name) return fail('Enter a name of 1 to 40 characters.')
     if (normalizeUsername(input.username) === null) return fail(`The username needs ${USERNAME_MIN} to ${USERNAME_MAX} characters.`)
-    if (!isHiddenPasswordOk(input.password)) return fail(`A hidden profile needs a password of at least ${HIDDEN_PASSWORD_MIN} characters.`)
+    if (!hiddenPasswordOk(input.password)) return fail(`A hidden profile needs a password of at least ${HIDDEN_PASSWORD_MIN} characters.`)
     const id = randomBytes(8).toString('hex')
     const location = this.hiddenFolder(id)
     try {
       await mkdir(location, { recursive: true })
       await writePrivacy(location, { ...hiddenPrivacy(), hidden: true })
-      const h = await this.d.registry.createHidden(input.username as string, input.password as string, { displayName: name, location, id })
+      const h = await this.d.registry.createHidden(input.username as string, input.password as SecretInput, { displayName: name, location, id })
       h.zero()
       return { ok: true, id }
     } catch (e) {
@@ -289,10 +291,10 @@ export class ProfileManager {
     })
     if (!verdict.ok) return fail(verdict.reason)
     if (normalizeUsername(username) === null) return fail(`The username needs ${USERNAME_MIN} to ${USERNAME_MAX} characters.`)
-    if (!isHiddenPasswordOk(password)) return fail(`A hidden profile needs a password of at least ${HIDDEN_PASSWORD_MIN} characters.`)
+    if (!hiddenPasswordOk(password)) return fail(`A hidden profile needs a password of at least ${HIDDEN_PASSWORD_MIN} characters.`)
     try {
       await writePrivacy(me.location, { ...hiddenPrivacy(), hidden: true })
-      const h = await this.d.registry.makeHidden(actorId, username as string, password as string)
+      const h = await this.d.registry.makeHidden(actorId, username as string, password)
       h.zero()
       return { ok: true }
     } catch (e) {
@@ -303,7 +305,7 @@ export class ProfileManager {
 
   /** Back to an ordinary listed profile; the options stay on but can now be changed. Needs the slot credentials. */
   async makeVisible(actorId: string, username: unknown, password: unknown): Promise<OpResult> {
-    const h = typeof username === 'string' && typeof password === 'string' ? await this.d.registry.openHidden(username, password) : null
+    const h = typeof username === 'string' && (typeof password === 'string' || password instanceof Uint8Array) ? await this.d.registry.openHidden(username, password) : null
     if (!h) return fail('Those credentials do not match this profile.')
     try {
       if (h.entry.id !== actorId) return fail('Those credentials do not match this profile.')
@@ -320,7 +322,7 @@ export class ProfileManager {
 
   /** A hidden profile deletes itself with its own username + password. Its folder is queued like any self-delete. */
   async deleteHiddenSelf(actorId: string, username: unknown, password: unknown): Promise<OpResult<{ folderKept: boolean }>> {
-    const h = typeof username === 'string' && typeof password === 'string' ? await this.d.registry.openHidden(username, password) : null
+    const h = typeof username === 'string' && (typeof password === 'string' || password instanceof Uint8Array) ? await this.d.registry.openHidden(username, password) : null
     if (!h) return fail('Those credentials do not match this profile.')
     try {
       if (h.entry.id !== actorId) return fail('Those credentials do not match this profile.')

@@ -1,5 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { areasInside, AUTO_LOCK_MINUTES, contentDomain, isObjectName, nextProtectedLabel, type AutoLock, type DomainStub, type ImportProgress } from '../../shared/library'
+import { secretLength, wipingSecrets, type SecretInput } from '../../shared/secretBytes'
 import { keyring } from '../keyring'
 import { clearStaging, closeReaders, isClosing, setClosing, stagedCount } from './access'
 import { indexGuard } from './commit'
@@ -57,14 +58,18 @@ function area(s: LibraryStore, domain: string | null): DomainStub {
 
 export const MIN_PASSWORD = 8
 
-function checkPassword(pw: string): void {
-  if (pw.length < MIN_PASSWORD) throw new Error(`Use at least ${MIN_PASSWORD} characters.`)
+function checkPassword(pw: SecretInput): void {
+  if (secretLength(pw) < MIN_PASSWORD) throw new Error(`Use at least ${MIN_PASSWORD} characters.`)
 }
 
 const cleanName = (name: string): string => name.replace(/\s+/g, ' ').trim().slice(0, 120)
 
 /** Sets the shared password (once). The recovery key, when asked for, is returned only here. */
-export async function setupShared(password: string, recovery: boolean): Promise<{ recoveryKey?: string }> {
+export function setupShared(password: SecretInput, recovery: boolean): Promise<{ recoveryKey?: string }> {
+  return wipingSecrets([password], () => setupSharedWith(password, recovery))
+}
+
+async function setupSharedWith(password: SecretInput, recovery: boolean): Promise<{ recoveryKey?: string }> {
   const s = await library()
   if (s.manifest.sharedDomain) throw new Error('Protected folders already have a password.')
   checkPassword(password)
@@ -87,7 +92,11 @@ function needsParent(s: LibraryStore, d: DomainStub): void {
 }
 
 /** Opens an area (the shared password when `domain` is null). Returns false for a wrong password. */
-export async function unlockArea(domain: string | null, password: string): Promise<boolean> {
+export function unlockArea(domain: string | null, password: SecretInput): Promise<boolean> {
+  return wipingSecrets([password], () => unlockAreaWith(domain, password))
+}
+
+async function unlockAreaWith(domain: string | null, password: SecretInput): Promise<boolean> {
   const s = await library()
   const d = area(s, domain)
   needsParent(s, d)
@@ -97,7 +106,11 @@ export async function unlockArea(domain: string | null, password: string): Promi
 }
 
 /** Opens with the recovery key and sets a new password (the recovery key stays valid). */
-export async function recoverArea(domain: string | null, recoveryKey: string, next: string): Promise<boolean> {
+export function recoverArea(domain: string | null, recoveryKey: string, next: SecretInput): Promise<boolean> {
+  return wipingSecrets([next], () => recoverAreaWith(domain, recoveryKey, next))
+}
+
+async function recoverAreaWith(domain: string | null, recoveryKey: string, next: SecretInput): Promise<boolean> {
   const s = await library()
   const d = area(s, domain)
   checkPassword(next)
@@ -111,7 +124,11 @@ export async function recoverArea(domain: string | null, recoveryKey: string, ne
 }
 
 /** A new password for an area; its files are not re-encrypted (the same key is wrapped again). */
-export async function changeAreaPassword(domain: string | null, current: string, next: string): Promise<boolean> {
+export function changeAreaPassword(domain: string | null, current: SecretInput, next: SecretInput): Promise<boolean> {
+  return wipingSecrets([current, next], () => changeAreaPasswordWith(domain, current, next))
+}
+
+async function changeAreaPasswordWith(domain: string | null, current: SecretInput, next: SecretInput): Promise<boolean> {
   const s = await library()
   const d = area(s, domain)
   checkPassword(next)
@@ -256,7 +273,11 @@ function usedLabels(s: LibraryStore): string[] {
  * weaker than its parent: this is the strongest choice anywhere). Its key is separate; unlocking the
  * folder around it never opens it. The folder around it lists it only under a neutral label.
  */
-export async function createSeparateFolder(name: string, parent: string | null, password: string, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> {
+export function createSeparateFolder(name: string, parent: string | null, password: SecretInput, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> {
+  return wipingSecrets([password], () => createSeparateFolderWith(name, parent, password, recovery))
+}
+
+async function createSeparateFolderWith(name: string, parent: string | null, password: SecretInput, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> {
   const s = await library()
   checkPassword(password)
   const clean = cleanName(name)

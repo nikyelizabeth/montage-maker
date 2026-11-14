@@ -469,7 +469,7 @@ async function loadLog(key: Buffer): Promise<void> {
   }
 }
 
-export function getSecurityLog(auth: string): Promise<{ ok: boolean; entries?: LogEntry[]; error?: string }> {
+export function getSecurityLog(auth: SecretInput): Promise<{ ok: boolean; entries?: LogEntry[]; error?: string }> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
@@ -479,7 +479,7 @@ export function getSecurityLog(auth: string): Promise<{ ok: boolean; entries?: L
   })
 }
 
-export function clearSecurityLog(auth: string): Promise<SecurityResult> {
+export function clearSecurityLog(auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
@@ -834,7 +834,18 @@ type AuthResult = { ok: true } | { ok: false; retryIn?: number }
  * Settings changes need the current PIN/password or the master password (only the master password when the policy
  * says so). Wrong tries here have their own growing wait; they never disable the PIN or erase data (only the lock screen does).
  */
-async function authorize(auth: string): Promise<AuthResult> {
+async function authorize(auth: SecretInput): Promise<AuthResult> {
+  // A byte secret is NFKC-normalised for the KDF (ASCII returns the same array) and every byte copy is wiped afterwards.
+  const norm = typeof auth === 'string' ? auth : nfkcBytes(auth)
+  try {
+    return await authorizeWith(norm)
+  } finally {
+    if (norm !== auth) wipeSecret(norm)
+    wipeSecret(auth)
+  }
+}
+
+async function authorizeWith(auth: SecretInput): Promise<AuthResult> {
   if (!hasLock()) return { ok: true }
   if (!dataKey || decoy) return { ok: false }
   const t = now()
@@ -873,7 +884,7 @@ const denied = (a?: { retryIn?: number }): SecurityResult => ({
 })
 
 /** Checks the current secret for a section lock or a Security page unlock; counted and logged like any other try. */
-export function verifyAuth(auth: string): Promise<boolean> {
+export function verifyAuth(auth: SecretInput): Promise<boolean> {
   return serial(async () => {
     if (locked) return false
     const a = await authorize(auth)
@@ -882,7 +893,7 @@ export function verifyAuth(auth: string): Promise<boolean> {
 }
 
 /** Like verifyAuth, for the Security page (logged as a Security-page unlock). */
-export function unlockSettings(auth: string): Promise<SecurityResult> {
+export function unlockSettings(auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
@@ -894,13 +905,13 @@ export function unlockSettings(auth: string): Promise<SecurityResult> {
 // --- credentials -------------------------------------------------------------------------------------------------
 
 /** After a real credential changes, a decoy credential that now equals it is removed (it must never open real data). */
-async function dropCollidingDecoys(primarySecret: string | null, masterSecret: string | null): Promise<boolean> {
+async function dropCollidingDecoys(primarySecret: SecretInput | null, masterSecret: SecretInput | null): Promise<boolean> {
   let dropped = false
   for (const [k, purpose] of [['primary', 'decoy-primary'], ['password', 'decoy-password']] as const) {
     const v = vault.decoy[k]
     if (!v) continue
     for (const s of [primarySecret, masterSecret]) {
-      if (s && (await checkVerifier(s, purpose, v))) {
+      if (s && s.length > 0 && (await checkVerifier(s, purpose, v))) {
         delete vault.decoy[k]
         if (k === 'primary') delete vault.decoyPinLength
         dropped = true
@@ -910,7 +921,28 @@ async function dropCollidingDecoys(primarySecret: string | null, masterSecret: s
   return dropped
 }
 
-export function setPrimary(auth: string, mode: LockMode, secret: string): Promise<SecurityResult> {
+/**
+ * Runs `fn` with the NFKC form of a NEW credential (a PIN/password being set) and wipes every byte copy afterwards,
+ * the caller's array included, whatever happens. Text passes through (the KDF normalises it).
+ */
+async function withNewSecret<T>(secret: SecretInput | null, fn: (s: SecretInput | null) => Promise<T>): Promise<T> {
+  const norm = secret === null || typeof secret === 'string' ? secret : nfkcBytes(secret)
+  try {
+    return await fn(norm)
+  } finally {
+    if (norm !== secret) wipeSecret(norm)
+    wipeSecret(secret)
+  }
+}
+
+/** Text for the strength rules only (length and common-password list); a transient copy that cannot be wiped (docs/SECURITY.md). */
+const policyText = (s: SecretInput): string => (typeof s === 'string' ? s : new TextDecoder().decode(s))
+
+export function setPrimary(auth: SecretInput, mode: LockMode, secret: SecretInput): Promise<SecurityResult> {
+  return withNewSecret(secret, (s) => setPrimaryWith(auth, mode, s as SecretInput))
+}
+
+function setPrimaryWith(auth: SecretInput, mode: LockMode, secret: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (locked) return { ok: false, error: 'Unlock the app first.' }
     if (mode !== 'off') {
@@ -923,11 +955,11 @@ export function setPrimary(auth: string, mode: LockMode, secret: string): Promis
       if (!a.ok) return denied(a)
     }
     if (mode === 'pin') {
-      const p = pinProblem(secret)
+      const p = pinProblem(policyText(secret))
       if (p) return { ok: false, error: p }
     }
     if (mode === 'password') {
-      const p = passwordProblem(secret)
+      const p = passwordProblem(policyText(secret))
       if (p) return { ok: false, error: p }
     }
 
@@ -961,7 +993,11 @@ export function setPrimary(auth: string, mode: LockMode, secret: string): Promis
   })
 }
 
-export function setMaster(auth: string, value: string | null): Promise<SecurityResult> {
+export function setMaster(auth: SecretInput, value: SecretInput | null): Promise<SecurityResult> {
+  return withNewSecret(value, (v) => setMasterWith(auth, v))
+}
+
+function setMasterWith(auth: SecretInput, value: SecretInput | null): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -974,7 +1010,7 @@ export function setMaster(auth: string, value: string | null): Promise<SecurityR
       }
       delete vault.wraps.master
     } else {
-      const p = passwordProblem(value, MASTER_MIN)
+      const p = passwordProblem(policyText(value), MASTER_MIN)
       if (p) return { ok: false, error: p }
       vault.wraps.master = await wrapKey(value, dataKey!, false, 'master')
       if (await dropCollidingDecoys(null, value)) logEvent('credential-changed', undefined, 'decoy-removed')
@@ -986,7 +1022,7 @@ export function setMaster(auth: string, value: string | null): Promise<SecurityR
   })
 }
 
-export function newRecoveryKey(auth: string): Promise<SecurityResult> {
+export function newRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -1002,7 +1038,7 @@ export function newRecoveryKey(auth: string): Promise<SecurityResult> {
   })
 }
 
-export function removeRecoveryKey(auth: string): Promise<SecurityResult> {
+export function removeRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
@@ -1019,7 +1055,7 @@ export function removeRecoveryKey(auth: string): Promise<SecurityResult> {
   })
 }
 
-export function setQuestions(auth: string, prompts: string[] | null, answers: string[]): Promise<SecurityResult> {
+export function setQuestions(auth: SecretInput, prompts: string[] | null, answers: string[]): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -1067,7 +1103,7 @@ export function setOptions(opts: SecurityOptions): Promise<void> {
   })
 }
 
-export function setPolicy(auth: string, policy: RetryPolicy, confirm: string): Promise<SecurityResult> {
+export function setPolicy(auth: SecretInput, policy: RetryPolicy, confirm: string): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -1107,7 +1143,7 @@ export interface AccessSettings {
 }
 
 /** Password-after-lock, project auto-close and section locks (needs authentication). */
-export function setAccess(auth: string, next: AccessSettings): Promise<SecurityResult> {
+export function setAccess(auth: SecretInput, next: AccessSettings): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -1126,7 +1162,11 @@ export function setAccess(auth: string, next: AccessSettings): Promise<SecurityR
 }
 
 /** Optional decoy credentials: stored as check values only; they open nothing and are refused if they equal a real credential. */
-export function setDecoy(auth: string, which: 'primary' | 'password', secret: string | null): Promise<SecurityResult> {
+export function setDecoy(auth: SecretInput, which: 'primary' | 'password', secret: SecretInput | null): Promise<SecurityResult> {
+  return withNewSecret(secret, (s) => setDecoyWith(auth, which, s))
+}
+
+function setDecoyWith(auth: SecretInput, which: 'primary' | 'password', secret: SecretInput | null): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -1138,7 +1178,7 @@ export function setDecoy(auth: string, which: 'primary' | 'password', secret: st
       if (which === 'primary') delete vault.decoyPinLength
     } else {
       if (which === 'password' && vault.mode !== 'pin') return { ok: false, error: 'A separate decoy password is for PIN setups. Use the decoy PIN field instead.' }
-      const problem = which === 'primary' && vault.mode === 'pin' ? pinProblem(secret) : passwordProblem(secret, which === 'password' ? MASTER_MIN : undefined)
+      const problem = which === 'primary' && vault.mode === 'pin' ? pinProblem(policyText(secret)) : passwordProblem(policyText(secret), which === 'password' ? MASTER_MIN : undefined)
       if (problem) return { ok: false, error: problem }
       for (const m of ['primary', 'master'] as const) {
         const w = vault.wraps[m]
@@ -1170,7 +1210,7 @@ export function setDecoy(auth: string, which: 'primary' | 'password', secret: st
 export const sectionLocked = (name: SectionName): boolean => hasLock() && !decoy && vault.sections[name] && !sectionOpen.has(name)
 
 /** Opens a locked section after a PIN/password check (counted, logged). */
-export function openSection(name: SectionName, auth: string): Promise<SecurityResult> {
+export function openSection(name: SectionName, auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (!vault.sections[name]) return { ok: true }
@@ -1191,7 +1231,7 @@ export function closeSection(name: SectionName): void {
 
 // --- encryption, wipe --------------------------------------------------------------------------------------------
 
-export function setEncrypted(auth: string, on: boolean): Promise<SecurityResult> {
+export function setEncrypted(auth: SecretInput, on: boolean): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }

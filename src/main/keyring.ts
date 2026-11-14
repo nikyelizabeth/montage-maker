@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import type { DomainKind, DomainRecord, DomainWrap, KdfParams, ScryptParams } from '../shared/library'
-import { secretBytesOf, wipeSecret, type SecretInput } from '../shared/secretBytes'
+import { nfkcBytes, secretFromText, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { ARGON2_DEFAULT, deriveArgon2, isAcceptedArgon2 } from './kdf'
 import { generateRecoveryKey, normalizeRecoveryKey } from './recoverykey'
 
@@ -49,13 +49,16 @@ const scrypt = (secret: Uint8Array, salt: Buffer, p: KdfParams): Promise<Buffer>
 const aadOf = (domainId: string, p: KdfParams): Buffer =>
   Buffer.from('alg' in p ? `${domainId}|argon2id|${p.v}|${p.m}|${p.t}|${p.p}` : domainId, 'utf8')
 
-/** Runs a KDF on a secret's bytes; an array made here from text is wiped afterwards, a caller's array stays the caller's to wipe. */
+/**
+ * Runs a KDF on a secret's bytes. Text and non-ASCII bytes are NFKC-normalised into a new array that is wiped afterwards
+ * (NFKC is idempotent, so already-normalised bytes are unchanged); a caller's own array stays the caller's to wipe.
+ */
 async function withBytes<T>(secret: SecretInput, fn: (b: Uint8Array) => Promise<T>): Promise<T> {
-  const bytes = secretBytesOf(secret)
+  const bytes = typeof secret === 'string' ? secretFromText(secret) : nfkcBytes(secret)
   try {
     return await fn(bytes)
   } finally {
-    if (typeof secret === 'string') wipeSecret(bytes)
+    if (bytes !== secret) wipeSecret(bytes)
   }
 }
 
@@ -181,8 +184,8 @@ export class Keyring {
     return h && h.kind === rec.kind ? h : null
   }
 
-  async create(kind: DomainKind, password: string, o: CreateOptions = {}): Promise<{ record: DomainRecord; recoveryKey?: string }> {
-    if (!password) throw new Error('A password is required.')
+  async create(kind: DomainKind, password: SecretInput, o: CreateOptions = {}): Promise<{ record: DomainRecord; recoveryKey?: string }> {
+    if (!password.length) throw new Error('A password is required.')
     if (o.parent && !this.isUnlocked(o.parent)) throw new Error('Unlock the containing area first.')
     const id = newDomainId()
     const key = randomBytes(KEY_LEN)
@@ -202,7 +205,7 @@ export class Keyring {
    * Opens a domain with its password. The password is always checked against the record's wrap, also
    * when the id is already open: then it counts only if it opens the very key held, of the same kind.
    */
-  async unlock(rec: DomainRecord, password: string): Promise<boolean> {
+  async unlock(rec: DomainRecord, password: SecretInput): Promise<boolean> {
     if (!ownId(rec)) return false
     const held = this.keys.get(rec.id)
     if (!held && rec.parent && !this.isUnlocked(rec.parent)) return false
@@ -218,7 +221,7 @@ export class Keyring {
   }
 
   /** Checks a password without changing the lock state. */
-  async verify(rec: DomainRecord, password: string): Promise<boolean> {
+  async verify(rec: DomainRecord, password: SecretInput): Promise<boolean> {
     if (!ownId(rec)) return false
     const key = await unwrapDomainKey(password, rec.wrap, rec.id)
     if (!key) return false
@@ -229,8 +232,8 @@ export class Keyring {
   }
 
   /** Rewraps the same key under a new password; files need no re-encryption. */
-  async changePassword(rec: DomainRecord, current: string, next: string): Promise<DomainRecord | null> {
-    if (!next) throw new Error('A password is required.')
+  async changePassword(rec: DomainRecord, current: SecretInput, next: SecretInput): Promise<DomainRecord | null> {
+    if (!next.length) throw new Error('A password is required.')
     if (!ownId(rec)) return null
     const key = await unwrapDomainKey(current, rec.wrap, rec.id)
     if (!key) return null
@@ -245,9 +248,9 @@ export class Keyring {
   }
 
   /** Opens the domain with its recovery key and sets a new password. The recovery key stays valid. */
-  async recover(rec: DomainRecord, recoveryKey: string, next: string): Promise<DomainRecord | null> {
+  async recover(rec: DomainRecord, recoveryKey: string, next: SecretInput): Promise<DomainRecord | null> {
     const norm = normalizeRecoveryKey(recoveryKey)
-    if (!ownId(rec) || !rec.recovery || !norm || !next) return null
+    if (!ownId(rec) || !rec.recovery || !norm || !next.length) return null
     const key = await unwrapDomainKey(norm, rec.recovery, rec.id)
     if (!key) return null
     const held = this.keys.get(rec.id)

@@ -1,28 +1,29 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: (this commit) SEC-secrets-as-bytes cp1
-Done: cp2 PARTIAL = security:unlock (primary PIN/password + master) crosses IPC as raw UTF-8 Uint8Array; preload wipes its copy, main unlock() wipes the received copy and the NFKC copy (nfkcBytes in main; legacy scrypt vaults still checked against raw bytes); text still accepted; test/securityUnlockBytes.test.ts 3/3, securityVault 29/29 unchanged. NOT yet bytes: session:unlock, project:unlockFile/recoverFile/protect/unprotect/changePassword, library:protect*/newSeparateFolder, profiles:*Hidden*, security:setPrimary/setMaster/setDecoy/authorize (auth strings), recovery key, questions; strings in projects.ts/profileRegistry.ts/library/protect.ts
-Done: cp1 (SecretBytes in src/shared/secretBytes.ts; deriveArgon2/deriveScrypt/makeVerifier/checkVerifier/wrapKey/unwrapKey/wrapDomainKey/unwrapDomainKey accept string|Uint8Array; hash-wasm gets bytes; callee wipes only arrays it created; test/secretBytes.test.ts 5/5; keyring+securityVault+migration 74/74)
-Next action: finish cp2 for the remaining channels listed above (same pattern: preload converts, handler passes bytes, callee wipes in finally; keep string accepted), then cp3 (SecretPad keypad builds bytes; LockScreen/ProjectProtection/ProtectionDialogs/SecurityDialog/SecurityReauthGate fields cleared; unit test + one lock-screen harness check), then cp4 (lint/test forbidding new `secret: string` in audited modules)
+Last commit: (cp1 commit below) SEC-secrets-as-bytes-rest cp1
+Done: cp1 (all main-side IPC channels take Uint8Array secrets, wiped on every path; preload invokeSecret helper; tests securityVault 29/29, secretBytesChannels 4/4, keyring+profileRegistry 28/28; library/protect.ts converted but not unit-testable under node (images worker import), covered by identical wipingSecrets wrapper)
+Next action: cp2 renderer (SecretPad digits -> Uint8Array, password fields read once into bytes; byte-builder unit test + ONE lock-screen PIN harness check); then cp3 allow-list test, cp4 SECURITY.md line + MAP.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (planning/* dirty files pre-existed)
 
 # Task
-Status: done
+Status: ready
 Model: sonnet
-Id: SEC-secrets-as-bytes
+Id: SEC-secrets-as-bytes-rest
 Release: 1.6.11
 Lane: A
 Overlap-ok: yes
 Size: medium
 Depends: none
-Owns: src/shared (new SecretBytes), src/main/keyring.ts, kdf.ts, security.ts, projects.ts, library/protect.ts, profileRegistry.ts, src/preload/index.ts, renderer LockScreen/SecretPad/ProjectProtection/ProtectionDialogs/SecurityDialog/SecurityReauthGate, tests
+Owns: src/shared/secretBytes.ts, src/main/keyring.ts, kdf.ts, security.ts, projects.ts, library/protect.ts, profileRegistry.ts, src/main/index.ts (secret IPC handlers only), src/preload/index.ts (secret channels only), renderer LockScreen/SecretPad/ProjectProtection/ProtectionDialogs/SecurityDialog/SecurityReauthGate, tests
 Must-not-touch: wrap formats, KDF parameters, wrap/vault file formats
 Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 4
 
-Goal: PIN/password/recovery-key values travel as Uint8Array, wiped (.fill(0)) on both sides right after KDF/unwrap; input fields and state cleared.
+Goal: finish SEC-secrets-as-bytes (parent 3600s3d). Done so far (commits 3682b1b38, c64bba96a): `src/shared/secretBytes.ts` (SecretInput, secretFromText/Raw/Digits, nfkcBytes, wipeSecret, withSecretBytes); KDF/wrap/unwrap/verifier accept string|Uint8Array and hash-wasm gets bytes; `security:unlock` (primary + master) sends/receives Uint8Array and wipes in preload and main. Pattern to reuse: preload converts string -> raw UTF-8 bytes for the secret channels and wipes after invoke; handler passes bytes; callee applies `nfkcBytes` and wipes in `finally`; legacy (scrypt, un-normalised) checks use the raw bytes; strings stay accepted.
 
 Checkpoints
-1. `SecretBytes` helper + hash-wasm called with bytes (no toString round trip). Done when: Argon2 vectors and existing keyring/kdf tests pass.
-2. IPC channels and handlers use bytes. Done when: tests show buffers zeroed after unlock/wrap/change-password/recovery.
-3. Renderer: keypad builds bytes directly; fields cleared. Done when: unit test and one harness check of lock screen unlock.
-4. Lint/test forbids new `secret: string` in audited modules.
+1. Remaining IPC channels as bytes: `session:unlock`/`recoverSession` (projects.ts unlockSession), `project:unlockFile/recoverFile/protect/unprotect/changePassword`, `library:protectSetup/Unlock/Recover/ChangePassword/newSeparateFolder`, `profiles:createHidden/makeHidden/makeVisible/deleteHiddenSelf`, `security:setPrimary/setMaster/setDecoy` and the `auth` string of the `security:*` settings calls, `unlockSettings`. Done when: tests (one per module family: projects, library protect, profileRegistry, security setters) show the received Uint8Array is all zero after success AND failure.
+2. Renderer: `SecretPad` keypad accumulates digits into a Uint8Array (no string; dots/length from a counter), password fields read once into bytes on submit and clear field + React state immediately; same for ProjectProtection, ProtectionDialogs, SecurityDialog, SecurityReauthGate, LockScreen master/recovery. Done when: a unit test for the pad's byte builder + ONE harness check of a lock-screen PIN unlock (desktop window mode, isolated MONTAGE_USER_DATA).
+3. Lint/test (cheap, structure not source hash): a test greps the audited modules and fails on a NEW `secret|pin|password|recoveryKey: string` field/param outside an allow-list of the remaining deliberate text paths (recovery-key text, security questions, display text), allow-list committed with a reason per entry.
+4. docs: SECURITY.md one line (strings cannot be wiped, V8 copies remain); MAP check.
+
+Manager decisions: renderer sends RAW UTF-8 (not NFKC) so legacy pre-D10 scrypt vaults still match what was typed; main applies NFKC for every newer wrap. Text stays accepted on every channel (tests/other callers) so nothing breaks.

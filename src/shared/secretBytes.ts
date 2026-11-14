@@ -72,6 +72,43 @@ export async function withSecretBytes<T>(s: SecretInput, fn: (bytes: Uint8Array)
   }
 }
 
+/** Length in UTF-16 code units, equal to `string.length` of the same text, counted on UTF-8 bytes without making a string. */
+export function secretLength(s: SecretInput): number {
+  if (typeof s === 'string') return s.length
+  let n = 0
+  for (let i = 0; i < s.length; i++) {
+    const b = s[i]
+    if ((b & 0xc0) === 0x80) continue // continuation byte
+    n += b >= 0xf0 ? 2 : 1 // a 4-byte sequence is a surrogate pair
+  }
+  return n
+}
+
+/** Longest secret accepted over IPC, in bytes or UTF-16 units. A bound against a flooding renderer, far above any real password. */
+export const MAX_SECRET_LENGTH = 4096
+
+/** Validates a secret argument received over IPC (text or bytes). */
+export function secretArg(v: unknown): SecretInput {
+  if (typeof v === 'string' || v instanceof Uint8Array) {
+    if (v.length <= MAX_SECRET_LENGTH) return v
+  }
+  throw new Error('Invalid secret.')
+}
+
+/** Like `secretArg` but null passes through (settings that remove a secret). */
+export function secretArgOrNull(v: unknown): SecretInput | null {
+  return v === null || v === undefined ? null : secretArg(v)
+}
+
+/** Runs `fn`, then zeroes every byte-array secret given, whether `fn` succeeded or threw. Text is ignored. */
+export async function wipingSecrets<T>(secrets: ReadonlyArray<unknown>, fn: () => Promise<T> | T): Promise<T> {
+  try {
+    return await fn()
+  } finally {
+    for (const s of secrets) if (s instanceof Uint8Array) s.fill(0)
+  }
+}
+
 /** Constant-time-ish equality for two secrets' bytes (lengths are not secret here). */
 export function secretsEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false

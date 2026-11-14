@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import type { DomainRecord } from '../shared/library'
 import type { SessionData } from '../shared/types'
+import { wipingSecrets, type SecretInput } from '../shared/secretBytes'
 import { writeAtomic } from './atomic'
 import { APP_DOMAIN, keyring } from './keyring'
 import { isEncrypted } from './security'
@@ -99,8 +100,12 @@ export async function writeProtectedProject(file: string, value: unknown, record
   await queueMusicAudio(value, record.id, (next) => writeEnvelope(file, sealUnlockedProject(record, next)), true, `file:${file}`)
 }
 
-/** Null when the password is wrong. */
-export async function unlockProjectFile(file: string, password: string): Promise<ReadProject | null> {
+/** Null when the password is wrong. A byte-array password is zeroed before this settles (success or failure). */
+export function unlockProjectFile(file: string, password: SecretInput): Promise<ReadProject | null> {
+  return wipingSecrets([password], () => unlockProjectFileWith(file, password))
+}
+
+async function unlockProjectFileWith(file: string, password: SecretInput): Promise<ReadProject | null> {
   const raw = await readProjectFile(file)
   if (!isProtectedEnvelope(raw)) return { value: raw, protection: null }
   if (!(await keyring.unlock(raw.record, password))) return null
@@ -113,7 +118,11 @@ export async function unlockProjectFile(file: string, password: string): Promise
 }
 
 /** Opens with the recovery key and sets a new password, which the file (and autosave) take at once. */
-export async function recoverProjectFile(file: string, recoveryKey: string, next: string): Promise<ReadProject | null> {
+export function recoverProjectFile(file: string, recoveryKey: string, next: SecretInput): Promise<ReadProject | null> {
+  return wipingSecrets([next], () => recoverProjectFileWith(file, recoveryKey, next))
+}
+
+async function recoverProjectFileWith(file: string, recoveryKey: string, next: SecretInput): Promise<ReadProject | null> {
   const raw = await readProjectFile(file)
   if (!isProtectedEnvelope(raw)) return null
   const record = await keyring.recover(raw.record, recoveryKey, next)
@@ -142,7 +151,11 @@ async function rewrapSession(record: DomainRecord): Promise<void> {
  * Gives the open project its own password. A saved file is rewritten encrypted right away with
  * what it already held (unsaved changes stay unsaved); the caller then autosaves sealed.
  */
-export async function protectProject(password: string, recovery: boolean, file: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> {
+export function protectProject(password: SecretInput, recovery: boolean, file: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> {
+  return wipingSecrets([password], () => protectProjectWith(password, recovery, file))
+}
+
+async function protectProjectWith(password: SecretInput, recovery: boolean, file: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> {
   const raw = file && existsSync(file) ? await readProjectFile(file) : null
   const current = raw === null ? null : isProtectedEnvelope(raw) ? { value: raw, protection: raw.record } : { value: raw, protection: null }
   if (current?.protection) throw new Error('That project file already has its own password.')
@@ -157,7 +170,11 @@ export async function protectProject(password: string, recovery: boolean, file: 
 }
 
 /** Removes the password after checking it; a saved file is rewritten as a normal project file. */
-export async function unprotectProject(record: DomainRecord, password: string, file: string | null): Promise<boolean> {
+export function unprotectProject(record: DomainRecord, password: SecretInput, file: string | null): Promise<boolean> {
+  return wipingSecrets([password], () => unprotectProjectWith(record, password, file))
+}
+
+async function unprotectProjectWith(record: DomainRecord, password: SecretInput, file: string | null): Promise<boolean> {
   requireOpen(record)
   if (!(await keyring.verify(record, password))) return false
   if (await domainOwnsAudio(record.id)) throw new Error('This password still protects encrypted recordings or mixes. Keep the password so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.')
@@ -170,7 +187,11 @@ export async function unprotectProject(record: DomainRecord, password: string, f
   return true
 }
 
-export async function changeProjectPassword(record: DomainRecord, current: string, next: string, file: string | null): Promise<DomainRecord | null> {
+export function changeProjectPassword(record: DomainRecord, current: SecretInput, next: SecretInput, file: string | null): Promise<DomainRecord | null> {
+  return wipingSecrets([current, next], () => changeProjectPasswordWith(record, current, next, file))
+}
+
+async function changeProjectPasswordWith(record: DomainRecord, current: SecretInput, next: SecretInput, file: string | null): Promise<DomainRecord | null> {
   requireOpen(record)
   const updated = await keyring.changePassword(record, current, next)
   if (!updated) return null
@@ -247,7 +268,11 @@ function queueSessionAudio(domain: string, record: DomainRecord | null): void {
 }
 
 /** Null when the password is wrong. */
-export async function unlockSession(password: string): Promise<SessionRead | null> {
+export function unlockSession(password: SecretInput): Promise<SessionRead | null> {
+  return wipingSecrets([password], () => unlockSessionWith(password))
+}
+
+async function unlockSessionWith(password: SecretInput): Promise<SessionRead | null> {
   const raw = await readAppJson<unknown>('session')
   if (isSealedSession(raw)) {
     if (!(await keyring.unlock(raw.sealed.record, password)) || !projectKey(raw.sealed.record.id)) return null
@@ -256,7 +281,11 @@ export async function unlockSession(password: string): Promise<SessionRead | nul
   return readSession()
 }
 
-export async function recoverSession(recoveryKey: string, next: string): Promise<SessionRead | null> {
+export function recoverSession(recoveryKey: string, next: SecretInput): Promise<SessionRead | null> {
+  return wipingSecrets([next], () => recoverSessionWith(recoveryKey, next))
+}
+
+async function recoverSessionWith(recoveryKey: string, next: SecretInput): Promise<SessionRead | null> {
   const raw = await readAppJson<unknown>('session')
   if (!isSealedSession(raw)) return null
   const record = await keyring.recover(raw.sealed.record, recoveryKey, next)

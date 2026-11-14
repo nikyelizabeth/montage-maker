@@ -96,6 +96,32 @@ import type {
   PerfStatus
 } from '../shared/perf'
 
+/** A PIN/password as typed text or as bytes (a keypad or field that already reads bytes). */
+type Secret = string | Uint8Array
+
+/**
+ * Invokes a channel whose arguments at `secretAt` are secrets. Text is sent as raw UTF-8 bytes (NOT NFKC: main
+ * normalises, so a pre-D10 vault still matches what was typed); null stays null. Every byte array sent, the
+ * caller's own included, is zeroed once the call settles. Inlined here: this sandboxed preload imports no runtime code from shared.
+ */
+async function invokeSecret<T>(channel: string, args: unknown[], secretAt: number[]): Promise<T> {
+  const wire = args.slice()
+  const sent: Uint8Array[] = []
+  for (const i of secretAt) {
+    const v = wire[i]
+    if (typeof v === 'string') {
+      const b = new TextEncoder().encode(v)
+      wire[i] = b
+      sent.push(b)
+    } else if (v instanceof Uint8Array) sent.push(v)
+  }
+  try {
+    return (await ipcRenderer.invoke(channel, ...wire)) as T
+  } finally {
+    for (const b of sent) b.fill(0)
+  }
+}
+
 function listen<T>(channel: string, cb: (v: T) => void): () => void {
   const listener = (_e: unknown, v: T): void => cb(v)
   ipcRenderer.on(channel, listener)
@@ -153,9 +179,9 @@ const api = {
   getSession: (): Promise<SessionData | LockedSession | null> => ipcRenderer.invoke('session:get'),
   setSession: (s: SessionData): Promise<void> => ipcRenderer.invoke('session:set', s),
   /** The autosaved project has its own password. */
-  unlockSession: (password: string): Promise<SessionData | LockedSession | { error: string } | null> => ipcRenderer.invoke('session:unlock', password),
-  recoverSession: (recoveryKey: string, next: string): Promise<SessionData | LockedSession | { error: string } | null> =>
-    ipcRenderer.invoke('session:recover', recoveryKey, next),
+  unlockSession: (password: Secret): Promise<SessionData | LockedSession | { error: string } | null> => invokeSecret('session:unlock', [password], [0]),
+  recoverSession: (recoveryKey: string, next: Secret): Promise<SessionData | LockedSession | { error: string } | null> =>
+    invokeSecret('session:recover', [recoveryKey, next], [1]),
 
   pickFiles: (kind: 'media' | 'audio' | 'sampleRelink'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
@@ -225,16 +251,16 @@ const api = {
     pendingAudioProjects: (domain: string | null): Promise<number> => ipcRenderer.invoke('audio:protection:pending', domain),
     showAudioOriginal: (domain: string | null, index: number): Promise<void> => ipcRenderer.invoke('audio:protection:showOriginal', domain, index),
     removeAudioOriginals: (domain: string | null): Promise<{ removed: string[]; retained: string[] }> => ipcRenderer.invoke('audio:protection:removeOriginals', domain),
-    unlockFile: (file: string, password: string): Promise<OpenedProject | { error: string }> => ipcRenderer.invoke('project:unlockFile', file, password),
-    recoverFile: (file: string, recoveryKey: string, next: string): Promise<OpenedProject | { error: string }> =>
-      ipcRenderer.invoke('project:recoverFile', file, recoveryKey, next),
-    protect: (password: string, recovery: boolean, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> =>
-      ipcRenderer.invoke('project:protect', password, recovery, filePath),
-    unprotect: (record: DomainRecord, password: string, filePath: string | null): Promise<{ ok: true } | { error: string }> =>
-      ipcRenderer.invoke('project:unprotect', record, password, filePath),
+    unlockFile: (file: string, password: Secret): Promise<OpenedProject | { error: string }> => invokeSecret('project:unlockFile', [file, password], [1]),
+    recoverFile: (file: string, recoveryKey: string, next: Secret): Promise<OpenedProject | { error: string }> =>
+      invokeSecret('project:recoverFile', [file, recoveryKey, next], [2]),
+    protect: (password: Secret, recovery: boolean, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> =>
+      invokeSecret('project:protect', [password, recovery, filePath], [0]),
+    unprotect: (record: DomainRecord, password: Secret, filePath: string | null): Promise<{ ok: true } | { error: string }> =>
+      invokeSecret('project:unprotect', [record, password, filePath], [1]),
     forget: (id: string): Promise<void> => ipcRenderer.invoke('project:forget', id),
-    changePassword: (record: DomainRecord, current: string, next: string, filePath: string | null): Promise<{ record: DomainRecord } | { error: string }> =>
-      ipcRenderer.invoke('project:changePassword', record, current, next, filePath),
+    changePassword: (record: DomainRecord, current: Secret, next: Secret, filePath: string | null): Promise<{ record: DomainRecord } | { error: string }> =>
+      invokeSecret('project:changePassword', [record, current, next, filePath], [1, 2]),
     newRecoveryKey: (record: DomainRecord, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey: string }> =>
       ipcRenderer.invoke('project:newRecoveryKey', record, filePath),
     lock: (id: string): Promise<void> => ipcRenderer.invoke('project:lock', id),
@@ -463,10 +489,18 @@ const api = {
     privacyGet: (): Promise<ProfilePrivacyInfo> => ipcRenderer.invoke('profiles:privacyGet'),
     privacySet: (key: string, on: boolean): Promise<ProfileOp> => ipcRenderer.invoke('profiles:privacySet', key, on),
     setVisibility: (visibility: 'always' | 'for-a-while' | 'unlisted', days?: number): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setVisibility', visibility, days),
-    createHidden: (input: { displayName: string; username: string; password: string }, auth: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:createHidden', input, auth),
-    makeHidden: (username: string, password: string, auth: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:makeHidden', username, password, auth),
-    makeVisible: (username: string, password: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:makeVisible', username, password),
-    deleteHiddenSelf: (username: string, password: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteHiddenSelf', username, password)
+    createHidden: async (input: { displayName: string; username: string; password: Secret }, auth: Secret): Promise<ProfileOp<{ id: string }>> => {
+      // The password sits inside the object, so its bytes are made here and zeroed with the rest once the call settles.
+      const pw = typeof input.password === 'string' ? new TextEncoder().encode(input.password) : input.password
+      try {
+        return await invokeSecret('profiles:createHidden', [{ ...input, password: pw }, auth], [1])
+      } finally {
+        pw.fill(0)
+      }
+    },
+    makeHidden: (username: string, password: Secret, auth: Secret): Promise<ProfileOp> => invokeSecret('profiles:makeHidden', [username, password, auth], [1, 2]),
+    makeVisible: (username: string, password: Secret): Promise<ProfileOp> => invokeSecret('profiles:makeVisible', [username, password], [1]),
+    deleteHiddenSelf: (username: string, password: Secret): Promise<ProfileOp<{ folderKept: boolean }>> => invokeSecret('profiles:deleteHiddenSelf', [username, password], [1])
   },
 
   clipboard: {
@@ -492,29 +526,30 @@ const api = {
     lock: (): Promise<void> => ipcRenderer.invoke('security:lock'),
     activity: (): Promise<void> => ipcRenderer.invoke('security:activity'),
     loadRecoveryKeyFile: (): Promise<string | null> => ipcRenderer.invoke('security:loadRecoveryKeyFile'),
-    setPrimary: (auth: string, mode: LockMode, secret: string): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setPrimary', auth, mode, secret),
-    setMaster: (auth: string, value: string | null): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setMaster', auth, value),
-    newRecoveryKey: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:newRecoveryKey', auth),
-    removeRecoveryKey: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:removeRecoveryKey', auth),
+    // `auth` (the current PIN/password) and any new PIN/password cross IPC as bytes; this side zeroes its copies once the call settles.
+    setPrimary: (auth: Secret, mode: LockMode, secret: Secret): Promise<SecurityResult> =>
+      invokeSecret('security:setPrimary', [auth, mode, secret], [0, 2]),
+    setMaster: (auth: Secret, value: Secret | null): Promise<SecurityResult> =>
+      invokeSecret('security:setMaster', [auth, value], [0, 1]),
+    newRecoveryKey: (auth: Secret): Promise<SecurityResult> => invokeSecret('security:newRecoveryKey', [auth], [0]),
+    removeRecoveryKey: (auth: Secret): Promise<SecurityResult> => invokeSecret('security:removeRecoveryKey', [auth], [0]),
     saveRecoveryKey: (key: string): Promise<string | null> => ipcRenderer.invoke('security:saveRecoveryKey', key),
-    setQuestions: (auth: string, prompts: string[] | null, answers: string[]): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setQuestions', auth, prompts, answers),
+    setQuestions: (auth: Secret, prompts: string[] | null, answers: string[]): Promise<SecurityResult> =>
+      invokeSecret('security:setQuestions', [auth, prompts, answers], [0]),
     setOptions: (opts: SecurityOptions): Promise<void> => ipcRenderer.invoke('security:setOptions', opts),
     captureSurface: (open: boolean): Promise<void> => ipcRenderer.invoke('security:captureSurface', open),
-    setPolicy: (auth: string, policy: RetryPolicy, confirm: string): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setPolicy', auth, policy, confirm),
-    setEncrypted: (auth: string, on: boolean): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setEncrypted', auth, on),
-    unlockSettings: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:unlockSettings', auth),
-    setAccess: (auth: string, next: AccessSettingsInput): Promise<SecurityResult> => ipcRenderer.invoke('security:setAccess', auth, next),
-    setDecoy: (auth: string, which: 'primary' | 'password', secret: string | null): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setDecoy', auth, which, secret),
-    openSection: (name: SectionName, auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:openSection', name, auth),
+    setPolicy: (auth: Secret, policy: RetryPolicy, confirm: string): Promise<SecurityResult> =>
+      invokeSecret('security:setPolicy', [auth, policy, confirm], [0]),
+    setEncrypted: (auth: Secret, on: boolean): Promise<SecurityResult> =>
+      invokeSecret('security:setEncrypted', [auth, on], [0]),
+    unlockSettings: (auth: Secret): Promise<SecurityResult> => invokeSecret('security:unlockSettings', [auth], [0]),
+    setAccess: (auth: Secret, next: AccessSettingsInput): Promise<SecurityResult> => invokeSecret('security:setAccess', [auth, next], [0]),
+    setDecoy: (auth: Secret, which: 'primary' | 'password', secret: Secret | null): Promise<SecurityResult> =>
+      invokeSecret('security:setDecoy', [auth, which, secret], [0, 2]),
+    openSection: (name: SectionName, auth: Secret): Promise<SecurityResult> => invokeSecret('security:openSection', [name, auth], [1]),
     closeSection: (name: SectionName): Promise<void> => ipcRenderer.invoke('security:closeSection', name),
-    log: (auth: string): Promise<{ ok: boolean; entries?: SecurityLogEntry[]; error?: string }> => ipcRenderer.invoke('security:log', auth),
-    clearLog: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:clearLog', auth),
+    log: (auth: Secret): Promise<{ ok: boolean; entries?: SecurityLogEntry[]; error?: string }> => invokeSecret('security:log', [auth], [0]),
+    clearLog: (auth: Secret): Promise<SecurityResult> => invokeSecret('security:clearLog', [auth], [0]),
     dismissAlert: (): Promise<void> => ipcRenderer.invoke('security:dismissAlert'),
     ackClose: (): Promise<void> => ipcRenderer.invoke('security:ackClose'),
     onChanged: (cb: (s: SecurityState) => void): (() => void) => {
@@ -616,20 +651,20 @@ const api = {
     combineRemoveAdded: (id: string): Promise<{ removed: number; error?: string }> => ipcRenderer.invoke('library:combineRemoveAdded', id),
     cancelCopy: (): Promise<void> => ipcRenderer.invoke('library:cancelCopy'),
     onCopyProgress: (cb: (p: CopyProgress) => void): (() => void) => listen('library:copyProgress', cb),
-    protectSetup: (password: string, recovery: boolean): Promise<{ recoveryKey?: string }> => ipcRenderer.invoke('library:protectSetup', password, recovery),
+    protectSetup: (password: Secret, recovery: boolean): Promise<{ recoveryKey?: string }> => invokeSecret('library:protectSetup', [password, recovery], [0]),
     // `domain` null means the shared password's area.
-    protectUnlock: (password: string, domain: string | null = null): Promise<boolean> => ipcRenderer.invoke('library:protectUnlock', password, domain),
-    protectRecover: (recoveryKey: string, next: string, domain: string | null = null): Promise<boolean> =>
-      ipcRenderer.invoke('library:protectRecover', recoveryKey, next, domain),
-    protectChangePassword: (current: string, next: string, domain: string | null = null): Promise<boolean> =>
-      ipcRenderer.invoke('library:protectChangePassword', current, next, domain),
+    protectUnlock: (password: Secret, domain: string | null = null): Promise<boolean> => invokeSecret('library:protectUnlock', [password, domain], [0]),
+    protectRecover: (recoveryKey: string, next: Secret, domain: string | null = null): Promise<boolean> =>
+      invokeSecret('library:protectRecover', [recoveryKey, next, domain], [1]),
+    protectChangePassword: (current: Secret, next: Secret, domain: string | null = null): Promise<boolean> =>
+      invokeSecret('library:protectChangePassword', [current, next, domain], [0, 1]),
     protectNewRecoveryKey: (domain: string | null = null): Promise<string> => ipcRenderer.invoke('library:protectNewRecoveryKey', domain),
     protectLock: (domains: string[]): Promise<void> => ipcRenderer.invoke('library:protectLock', domains),
     protectLockAll: (): Promise<void> => ipcRenderer.invoke('library:protectLockAll'),
     setAutoLock: (a: AutoLock): Promise<void> => ipcRenderer.invoke('library:setAutoLock', a),
     newProtectedFolder: (name: string, parent: string | null): Promise<string> => ipcRenderer.invoke('library:newProtectedFolder', name, parent),
-    newSeparateFolder: (name: string, parent: string | null, password: string, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> =>
-      ipcRenderer.invoke('library:newSeparateFolder', name, parent, password, recovery),
+    newSeparateFolder: (name: string, parent: string | null, password: Secret, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> =>
+      invokeSecret('library:newSeparateFolder', [name, parent, password, recovery], [2]),
     /** Protected areas about to lock: drop their pictures, previews and playback now. */
     onLocked: (cb: (domains: string[]) => void): (() => void) => listen('library:locked', cb),
     setStrict: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setStrict', on),
