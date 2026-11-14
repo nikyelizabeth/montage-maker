@@ -1,9 +1,6 @@
 /**
- * Settings → Maintenance body (R14). Mount from PreferencesDialog when settingsSections
- * gains id "maintenance" (outside this task's Owns). Read-only health + repairs behind confirm.
- *
- * Callers inject `api` (storage/diagnostics/maint IPC). This file never touches window.api so the
- * UI-layer ratchet stays clean until prefs wiring lands with an allowlist update if needed.
+ * Settings → Maintenance body (R14). Mounted from PreferencesDialog (section id "maintenance").
+ * Read-only health + repairs behind confirm. Callers inject `api` (never window.api here).
  */
 
 import { useCallback, useEffect, useState } from 'react'

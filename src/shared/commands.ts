@@ -119,6 +119,14 @@ export const COMMANDS: readonly CommandDef[] = [
   def('edit.redo', 'Redo', 'Edit', 'store.redo', 'Redo the change that was undone', { shortcut: 'Mod+Y', also: ['Mod+Shift+Z'], needs: ['unlocked'] }),
   def('edit.history', 'Undo history…', 'Edit', 'App.setHistoryOpen', 'Show the History panel: named undo and redo steps for this session; click one to jump', { needs: ['unlocked'] }),
   def('prefs.open', 'Preferences…', 'Edit', 'App.setShowPrefs', 'Start-up mode and workspace', { needs: ['unlocked'] }),
+  def(
+    'prefs.maintenance',
+    'Maintenance centre…',
+    'Edit',
+    'App.openPrefsAt(maintenance)',
+    'Open Settings at Maintenance: health summary and confirm-gated cache cleanup',
+    { needs: ['unlocked'] }
+  ),
   // Account menu (UX-username-account-menu): Save and exit composes the existing dirty-project guard + window close.
   def('account.saveAndExit', 'Save and exit', 'File', 'App.guard(window.close)', 'Save open work (with the usual unsaved prompt), then quit', { needs: ['unlocked'] }),
   // Workspaces (App.tsx setView)

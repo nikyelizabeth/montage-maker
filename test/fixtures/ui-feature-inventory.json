@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 285,
+    "commands": 286,
     "menuEntries": 190,
     "withShortcut": 99,
     "localShortcuts": 93,
-    "commandSearchOnly": 97,
+    "commandSearchOnly": 98,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -2518,6 +2518,50 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "prefs.maintenance",
+      "label": "Maintenance centre…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.openPrefsAt(maintenance)",
+      "owner": "settings",
+      "tiers": {
+        "video": "rare",
+        "music": "rare",
+        "combined": "rare",
+        "home": "rare",
+        "library": "rare",
+        "browser": "rare",
+        "player": "rare"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

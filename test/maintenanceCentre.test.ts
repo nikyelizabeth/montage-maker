@@ -16,8 +16,14 @@ import {
   executeMaintRepair,
   findLatestMaintReportFile,
   gatherMaintHealth,
-  readMaintReportSummary
+  readMaintReportSummary,
+  resolveMaintReportToOpen
 } from '../src/main/maintHealth'
+import { MAINTENANCE_CENTRE_MOUNTED } from '../src/shared/maint'
+
+test('Maintenance centre is mounted in Preferences', () => {
+  assert.equal(MAINTENANCE_CENTRE_MOUNTED, true)
+})
 
 test('every catalogue repair requires confirm; authorizeRepair refuses without it', () => {
   assert.ok(MAINT_REPAIR_ACTIONS.length >= 4)
@@ -182,6 +188,23 @@ test('findLatestMaintReportFile + gatherMaintHealth read the newest MAINT report
     assert.equal(health.report?.date, '2026-11-14')
     assert.equal(health.storage?.renderCache.files, 1)
     assert.equal(health.previousRunUnclean, false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('resolveMaintReportToOpen refuses escape and non-MAINT names', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-maint-open-'))
+  try {
+    const good = path.join(dir, 'MAINT-2026-11-14.md')
+    await writeFile(good, '# MAINT report 2026-11-14\n')
+    await writeFile(path.join(dir, 'notes.md'), 'x')
+    const ok = await resolveMaintReportToOpen(dir, good)
+    assert.equal(ok.ok, true)
+    const badName = await resolveMaintReportToOpen(dir, path.join(dir, 'notes.md'))
+    assert.equal(badName.ok, false)
+    const escape = await resolveMaintReportToOpen(dir, path.join(dir, '..', 'outside.md'))
+    assert.equal(escape.ok, false)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

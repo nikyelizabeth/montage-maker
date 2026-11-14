@@ -394,6 +394,13 @@
       "Edit"
     ]
   },
+  "prefs.maintenance": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "account.saveAndExit": {
     "shortcut": null,
     "also": [],

@@ -27,6 +27,7 @@ test('empty search shows every visible section in SettingsV1 board order', () =>
     'video-gpu',
     'cameras',
     'storage',
+    'maintenance',
     'shortcuts',
     'privacy-security',
     'profiles',
@@ -60,6 +61,8 @@ test('search finds settings by title, keyword and several words (board order amo
   assert.ok(matchSettingsSections('online').includes('advanced'))
   assert.ok(matchSettingsSections('midi').includes('audio-midi'))
   assert.ok(matchSettingsSections('camera').includes('cameras'))
+  assert.ok(matchSettingsSections('maintenance').includes('maintenance'))
+  assert.ok(matchSettingsSections('repair').includes('maintenance'))
 })
 
 test('legacy section ids resolve to SettingsV1 sections', () => {
@@ -72,9 +75,10 @@ test('legacy section ids resolve to SettingsV1 sections', () => {
 test('every catalog control is stamped in the Settings window source', () => {
   const cameras = readFileSync(join(process.cwd(), 'src/renderer/src/components/SettingsCamerasPanel.tsx'), 'utf8')
   const storage = readFileSync(join(process.cwd(), 'src/renderer/src/components/StorageDialog.tsx'), 'utf8')
+  const maintenance = readFileSync(join(process.cwd(), 'src/renderer/src/components/MaintenancePanel.tsx'), 'utf8')
   const wizard = readFileSync(join(process.cwd(), 'src/renderer/src/components/HardwareSetupWizard.tsx'), 'utf8')
   const audio = readFileSync(join(process.cwd(), 'src/renderer/src/components/music/AudioDeviceSetup.tsx'), 'utf8')
-  const hay = `${dialog}\n${cameras}\n${storage}\n${wizard}\n${audio}`
+  const hay = `${dialog}\n${cameras}\n${storage}\n${maintenance}\n${wizard}\n${audio}`
   for (const c of SETTINGS_CONTROLS) {
     const stamped =
       hay.includes(`data-setting="${c.dataSetting}"`) ||

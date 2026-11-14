@@ -10,7 +10,7 @@ import { arrangementApplyGroupFades } from './ArrangementHandlers'
 import { useMusicPlayhead } from '../../store/musicTransport'
 import { useMusicSelection } from '../../store/musicSelection'
 import { uiCmd, useUi } from '../../store/viewUi'
-import { Button } from '../../ui/Button'
+import { Button, Switch, TextField as UiTextField } from '../../ui'
 import { InspectorShell } from '../InspectorShell'
 import { DerivedAudioActions } from './DerivedAudioActions'
 import { ClipStretchControls } from './ClipStretchControls'
@@ -43,27 +43,25 @@ function NumberField({ label, value, min, max, step = 1, onCommit, testId }: { l
     if (t.trim() !== '' && Number.isFinite(v) && v !== value && (min === undefined || v >= min) && (max === undefined || v <= max)) onCommit(v)
   }
   return (
-    <label className="field">
-      <span>{label}</span>
-      <input
-        type="number"
-        data-testid={testId}
-        value={text ?? String(value)}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={done}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') done()
-          else if (e.key === 'Escape') setText(null)
-        }}
-      />
-    </label>
+    <UiTextField
+      label={label}
+      type="number"
+      data-testid={testId}
+      value={text ?? String(value)}
+      min={min}
+      max={max}
+      step={step}
+      onChange={setText}
+      onBlur={done}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') done()
+        else if (e.key === 'Escape') setText(null)
+      }}
+    />
   )
 }
 
-function TextField({ label, value, onCommit, testId }: { label: string; value: string; onCommit: (v: string) => void; testId?: string }): React.JSX.Element {
+function NameField({ label, value, onCommit, testId }: { label: string; value: string; onCommit: (v: string) => void; testId?: string }): React.JSX.Element {
   const [text, setText] = useState<string | null>(null)
   const done = (): void => {
     const t = text?.trim()
@@ -71,21 +69,18 @@ function TextField({ label, value, onCommit, testId }: { label: string; value: s
     if (t && t !== value) onCommit(t)
   }
   return (
-    <label className="field">
-      <span>{label}</span>
-      <input
-        type="text"
-        data-testid={testId}
-        value={text ?? value}
-        maxLength={80}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={done}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') done()
-          else if (e.key === 'Escape') setText(null)
-        }}
-      />
-    </label>
+    <UiTextField
+      label={label}
+      data-testid={testId}
+      value={text ?? value}
+      maxLength={80}
+      onChange={setText}
+      onBlur={done}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') done()
+        else if (e.key === 'Escape') setText(null)
+      }}
+    />
   )
 }
 
@@ -117,15 +112,11 @@ function TrackBody({ track }: { track: MusicTrack }): React.JSX.Element {
   if (track.type !== 'audio') return <p className="muted">Saved track data is kept. Playback and editing for this track type are unavailable in this version.</p>
   return (
     <div className="inspector-fields" data-testid="inspector-track">
-      <TextField label="Name" value={track.name} testId="insp-track-name" onCommit={(name) => note(musicCommand({ op: 'renameTrack', id: track.id, name }))} />
+      <NameField label="Name" value={track.name} testId="insp-track-name" onCommit={(name) => note(musicCommand({ op: 'renameTrack', id: track.id, name }))} />
       <NumberField label="Gain (dB)" value={track.gainDb} min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.1} testId="insp-track-gain" onCommit={(gainDb) => note(musicCommand({ op: 'setTrack', id: track.id, gainDb }))} />
       <NumberField label="Pan (-1 left … 1 right)" value={track.pan} min={-1} max={1} step={0.05} testId="insp-track-pan" onCommit={(pan) => note(musicCommand({ op: 'setTrack', id: track.id, pan }))} />
-      <label className="field">
-        <input type="checkbox" checked={track.mute} onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))} /> <span>Mute</span>
-      </label>
-      <label className="field">
-        <input type="checkbox" checked={track.solo} onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))} /> <span>Solo</span>
-      </label>
+      <Switch label="Mute" checked={track.mute} testId="insp-track-mute" onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))} />
+      <Switch label="Solo" checked={track.solo} testId="insp-track-solo" onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))} />
     </div>
   )
 }

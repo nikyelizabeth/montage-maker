@@ -8,6 +8,12 @@ Page present means only a related page file exists. Coverage remains **partial /
 
 Regenerate by scanning the declared source lines using the same conservative rule; do not remove rows to improve the number. This documentation-only checkpoint uses a planning helper rather than adding product code.
 
+## 1.6.12 / Maintenance centre — manual coverage
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| R14-maintenance-center-mount | Settings → Maintenance (health + confirm-gated repairs) | present: [settings/maintenance-centre.md](settings/maintenance-centre.md) | partial / harness shot + manual review |
+
 ## 1.6.15 Music-video tools + polish (R14) — manual coverage
 
 Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, lyrics, transpose, loop browser/downloads, stem exchange, accessibility, budgets, help/demo/tutorials/what's new. Structure pages are present; feature UI is not shipped — coverage stays **partial** (stub) or **missing** until each feature task lands with screenshots.

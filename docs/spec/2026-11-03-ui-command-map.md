@@ -78,7 +78,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | File / Account menu | Save and exit | `account.saveAndExit` | `App.guard('before exiting', window.close)` — dirty-project prompt first; on save failure stays open |
 | Edit | Undo / Redo | `edit.undo`, `edit.redo` | `store.undo` / `store.redo` (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z) |
 | Edit | Undo history… (E7; opens the History panel; Edit also has Undo ▸ / Redo ▸ dynamic lists of the last ~15 named steps) | `edit.history` | `setHistoryOpen(true)`; jump via `store.jumpTo` / `jumpHistory` |
-| Edit | Preferences… | `prefs.open` | `setShowPrefs` |
+| Edit | Preferences…, Maintenance centre… | `prefs.open`, `prefs.maintenance` | `setShowPrefs`, `openPrefsAt(maintenance)` |
 | View | Video / Music / Combined Studio (SH-2, Ctrl+Alt+1/2/3; also the header switcher) | `studio.video`, `studio.music`, `studio.combined` | `App.switchStudio`: a view change plus the per-studio saved layout; Music/Combined show the "arrives in 1.6.5" notice while the `musicStudio` flag is off |
 | View | Montage / Library | `workspace.montage`, `workspace.library` | `setView` |
 | View | Focus mode | `view.focusMode` | `App.toggleFocusMode` (key F in the video scope; hides left/right/bottom regions and the mixer, second press restores the saved layout; SE-7) |

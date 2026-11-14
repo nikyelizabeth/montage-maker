@@ -144,9 +144,9 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
         trailing={
           <>
           {st.tab === 'piano' && context && <span className="piano-context" data-testid="piano-context">{context}</span>}
-          <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(autoCollapsed ? { ...st, open: true } : toggleOpen(st))}>
+          <Button kind="ghost" className="lower-collapse" data-testid="lower-collapse" aria-expanded={open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(autoCollapsed ? { ...st, open: true } : toggleOpen(st))}>
             {open ? 'Collapse ▾' : 'Expand ▴'}
-          </button>
+          </Button>
           </>
         }
       />

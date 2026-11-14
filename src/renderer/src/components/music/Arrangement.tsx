@@ -185,9 +185,9 @@ function arrangementArm(rec: ReturnType<typeof useRecStrips>, section: MusicSect
 
 function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boolean; arm: ArrArm; ordinal: number }): React.JSX.Element {
   return (
-    <button type="button" className={`arr-arm${arm.armed ? ' on' : ''}`} data-testid="arr-arm" aria-pressed={!!arm.armed} aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+    <Button kind="ghost" className={`arr-arm${arm.armed ? ' on' : ''}`} selected={!!arm.armed} tone="danger" data-testid="arr-arm" aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
       R
-    </button>
+    </Button>
   )
 }
 
@@ -1110,22 +1110,22 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 onContextMenu={(e) => openAddTrackContext(e, t.id)}
               >
                 <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
-                  <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
+                  <Button kind="ghost" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} selected={selectedTrack === t.id} data-testid="arr-track-select" style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}<span className="arr-track-type" data-testid="arr-track-type">{t.type}</span>
-                  </button>
+                  </Button>
                   {/* DAW-E7d: the strip's automation mode, same state as the mixer strip button (on the name row: the control row is full) */}
                   {t.type !== 'folder' ? <AutomationModeButton target={t.id} name={t.name} testId="arr-automation-mode" /> : null}
-                  {t.type === 'audio' && <><button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
+                  {t.type === 'audio' && <><Button kind="ghost" className="mu-toggle t-mute" selected={!!t.mute} tone="warn" data-testid="arr-mute" aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
                     M
-                  </button>
-                  <button type="button" data-testid="arr-solo" aria-pressed={t.solo} aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
+                  </Button>
+                  <Button kind="ghost" className="mu-toggle t-solo" selected={!!t.solo} tone="ok" data-testid="arr-solo" aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
                     S
-                  </button>
+                  </Button>
                   {!inView && arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
-                  <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
+                  <Button kind="ghost" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕
-                  </button>
+                  </Button>
                   <div
                     className="arr-resize"
                     data-testid="arr-resize"

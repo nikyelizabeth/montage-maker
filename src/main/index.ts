@@ -173,6 +173,7 @@ import { registerTrackTransferIpc } from './trackTransfer'
 import { registerTrackPresetIpc } from './trackPresetStore'
 import { registerInterchangeIpc } from './interchange/ipc'
 import { checkShellPath } from './shellOpen'
+import { registerMaintIpc } from './maintHealth'
 import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
 import { registerTimecodeSyncIpc } from './timecodeSyncIpc'
 import type { ChaseTransportView } from '../shared/pictureOutputChase'
@@ -3231,6 +3232,48 @@ function registerIpc(): void {
     } else if (kind === 'backups') await clearBackups()
     else return { ok: false, error: 'Unknown item.' }
     return { ok: true }
+  })
+
+  // Maintenance centre (R14): health snapshot + confirm-gated repairs; decoy refused by guardedHandle.
+  registerMaintIpc(handle, {
+    reportsDir: path.join(app.getAppPath(), 'planning', 'reports'),
+    tempRoot: os.tmpdir(),
+    storageInfo: async () => {
+      const [renderCache, proxies, thumbnails, backups, work] = await Promise.all([
+        dirUsage(renderCacheDir()),
+        dirUsage(proxiesDir()),
+        dirUsage(thumbsDir()),
+        dirUsage(backupsDir()),
+        dirUsage(workRoot())
+      ])
+      return { usage: { renderCache, proxies, thumbnails, backups, work }, encrypted: isEncrypted() }
+    },
+    previousRun: () =>
+      previousRun.previousCrashAt
+        ? { endedUncleanly: true as const, startedAt: previousRun.previousCrashAt }
+        : null,
+    clearStorage: async (kind) => {
+      if (kind === 'renderCache') {
+        if (renderActive()) {
+          return {
+            ok: false,
+            error:
+              'An export that is rendering or paused still uses these clips. Let it finish, or remove it in Jobs, first.'
+          }
+        }
+        await clearRenderCache()
+      } else if (kind === 'proxies') {
+        await clearProxies()
+        await forgetSteps(['proxy', 'wave'])
+      } else if (kind === 'thumbnails') {
+        await clearThumbnails()
+        await forgetSteps(['thumb'])
+      } else {
+        return { ok: false, error: 'That storage kind is not cleared from Maintenance.' }
+      }
+      return { ok: true }
+    },
+    openPath: (file) => shell.openPath(file)
   })
 
   handle('preview:proxies', async (e, reqs: ProxyRequest[], priority: ProxyPriority) => {

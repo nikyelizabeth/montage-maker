@@ -1,7 +1,8 @@
 /**
  * Maintenance centre main helpers: read last maint:check report, plan/apply own-temp prune.
- * Wire with ipc handle('maint:…') from index in a follow-up (preload + prefs outside Owns).
+ * IPC channels in MAINT_IPC; register via registerMaintIpc from main/index.
  * Never deletes outside the allowlisted temp names; never runs without authorizeRepair confirm.
+ * Decoy/locked sessions are refused by guardedHandle before these handlers run (no-op).
  */
 
 import { existsSync, readFileSync, promises as fs } from 'node:fs'
@@ -77,10 +78,24 @@ export async function readMaintReportSummary(reportsDir: string): Promise<MaintR
   return parseMaintReportMarkdown(md, file)
 }
 
+/** Directory mtime only — avoid deep walks of %TEMP% (health IPC must stay snappy). */
+async function folderMtimeMs(root: string): Promise<number> {
+  try {
+    return (await fs.stat(root)).mtimeMs
+  } catch {
+    return 0
+  }
+}
+
 async function defaultListTempEntries(tempRoot: string): Promise<MaintTempEntry[]> {
   const out: MaintTempEntry[] = []
   if (!(await pathExists(tempRoot))) return out
-  const top = await fs.readdir(tempRoot, { withFileTypes: true })
+  let top: import('node:fs').Dirent[]
+  try {
+    top = await fs.readdir(tempRoot, { withFileTypes: true })
+  } catch {
+    return out
+  }
   for (const ent of top) {
     if (!ent.isDirectory()) continue
     const name = ent.name
@@ -97,46 +112,15 @@ async function defaultListTempEntries(tempRoot: string): Promise<MaintTempEntry[
         const rel = `mm-h1/${child}`
         if (!isOwnTempName(rel)) continue
         const full = path.join(childDir, child)
-        const newestMs = await newestMtime(full)
-        out.push({ name: rel, isDir: true, newestMs })
+        out.push({ name: rel, isDir: true, newestMs: await folderMtimeMs(full) })
       }
       continue
     }
     if (!isOwnTempName(name)) continue
     const full = path.join(tempRoot, name)
-    out.push({ name, isDir: true, newestMs: await newestMtime(full) })
+    out.push({ name, isDir: true, newestMs: await folderMtimeMs(full) })
   }
   return out
-}
-
-async function newestMtime(root: string): Promise<number> {
-  let newest = 0
-  const walk = async (dir: string, depth: number): Promise<void> => {
-    let entries: import('node:fs').Dirent[]
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const e of entries) {
-      const p = path.join(dir, e.name)
-      try {
-        const st = await fs.stat(p)
-        if (st.mtimeMs > newest) newest = st.mtimeMs
-        if (e.isDirectory() && depth < 3) await walk(p, depth + 1)
-      } catch {
-        /* skip */
-      }
-    }
-  }
-  try {
-    const st = await fs.stat(root)
-    newest = st.mtimeMs
-  } catch {
-    return 0
-  }
-  await walk(root, 0)
-  return newest
 }
 
 function ownerAlive(folder: string): boolean {
@@ -226,14 +210,7 @@ export async function executeMaintRepair(
     const remove =
       deps.removeTempEntry ??
       (async (rel: string): Promise<void> => {
-        if (!isOwnTempName(rel)) throw new Error('Refused: name is not an allowlisted temp folder.')
-        const full = path.join(deps.tempRoot, ...rel.split('/'))
-        const resolved = path.resolve(full)
-        const root = path.resolve(deps.tempRoot)
-        if (resolved !== root && !resolved.startsWith(root + path.sep)) {
-          throw new Error('Refused: path escapes temp root.')
-        }
-        await fs.rm(resolved, { recursive: true, force: true })
+        await removeOwnTempEntry(deps.tempRoot, rel)
       })
     const pruned: string[] = []
     for (const name of prune) {
@@ -247,9 +224,88 @@ export async function executeMaintRepair(
   return { ok: false, error: 'Unhandled repair action.' }
 }
 
-/** IPC channel names for the follow-up wiring task. */
+/**
+ * Delete one allowlisted relative temp path under tempRoot.
+ * Resolve + contain under root; refuse symlinks/junctions (lstat) so deletes cannot escape.
+ */
+export async function removeOwnTempEntry(tempRoot: string, rel: string): Promise<void> {
+  if (!isOwnTempName(rel)) throw new Error('Refused: name is not an allowlisted temp folder.')
+  const full = path.join(tempRoot, ...rel.split('/'))
+  const resolved = path.resolve(full)
+  const root = path.resolve(tempRoot)
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    throw new Error('Refused: path escapes temp root.')
+  }
+  let st: import('node:fs').Stats
+  try {
+    st = await fs.lstat(resolved)
+  } catch {
+    return
+  }
+  if (st.isSymbolicLink()) throw new Error('Refused: symlink temp path.')
+  await fs.rm(resolved, { recursive: true, force: true })
+}
+
+const MAINT_REPORT_NAME = /^MAINT-\d{4}-\d{2}-\d{2}\.md$/i
+
+/**
+ * Open only a MAINT-*.md file that already lives under reportsDir (resolve + contain + lstat, no symlink).
+ */
+export async function resolveMaintReportToOpen(
+  reportsDir: string,
+  filePath: unknown
+): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+  if (typeof filePath !== 'string' || filePath.length < 8 || filePath.length > 4096) {
+    return { ok: false, error: 'Invalid report path.' }
+  }
+  const root = path.resolve(reportsDir)
+  const resolved = path.resolve(filePath)
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    return { ok: false, error: 'Report path is outside the reports folder.' }
+  }
+  if (!MAINT_REPORT_NAME.test(path.basename(resolved))) {
+    return { ok: false, error: 'Not a maintenance report file.' }
+  }
+  try {
+    const st = await fs.lstat(resolved)
+    if (st.isSymbolicLink()) return { ok: false, error: 'Refused: symlink report path.' }
+    if (!st.isFile()) return { ok: false, error: 'Report is not a file.' }
+  } catch {
+    return { ok: false, error: 'Report not found.' }
+  }
+  return { ok: true, path: resolved }
+}
+
+/** IPC channel names. */
 export const MAINT_IPC = {
   health: 'maint:health',
   repair: 'maint:repair',
   openReport: 'maint:openReport'
 } as const
+
+export type MaintIpcHandle = (
+  channel: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  fn: (e: unknown, ...args: any[]) => unknown,
+  allowWhenLocked?: boolean
+) => void
+
+export interface MaintIpcDeps extends MaintHealthDeps {
+  /** Open a validated local path in the OS file viewer (shell.openPath). */
+  openPath: (file: string) => Promise<string>
+}
+
+/** Register maint:* handlers. Call from registerIpc only. */
+export function registerMaintIpc(handle: MaintIpcHandle, deps: MaintIpcDeps): void {
+  handle(MAINT_IPC.health, async () => gatherMaintHealth(deps))
+  handle(MAINT_IPC.repair, async (_e, id: unknown, confirmed: unknown) => {
+    const repairId = typeof id === 'string' ? id : ''
+    const okConfirm = confirmed === true
+    return executeMaintRepair(deps, repairId, okConfirm)
+  })
+  handle(MAINT_IPC.openReport, async (_e, filePath: unknown) => {
+    const c = await resolveMaintReportToOpen(deps.reportsDir, filePath)
+    if (!c.ok) return c.error
+    return deps.openPath(c.path)
+  })
+}
