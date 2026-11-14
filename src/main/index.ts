@@ -1249,7 +1249,7 @@ const embedder = new Embedder({
   api: embedService,
   src: assetSrc,
   isUnlocked: (d) => keyring.isUnlocked(d, 'area'),
-  keyFor: (d) => keyring.keyFor(d, 'area'),
+  keyFor: (d) => keyring.handleFor(d, 'area'),
   model: () => MODELS.find((m) => m.id === CLIP_MODEL_ID) ?? null,
   enabled: () => settings?.indexing === 'smart' && modelCapabilities().aiModels && !inDecoy() && !isLocked()
 })

@@ -51,7 +51,7 @@ export async function peaksFor(r: PeakRequest): Promise<PeakData> {
     const reader = await openEncrypted(p.file)
     const input = { stream: readableFromEncrypted(reader, r.signal) }
     const dir = cacheDir(p.s, p.domain, 'waves')
-    const store = encryptedPeakStore(dir, p.domain, () => keyring.keyFor(p.domain, 'area'))
+    const store = encryptedPeakStore(dir, p.domain, () => keyring.handleFor(p.domain, 'area'))
     return getPeaks({
       bin: FFMPEG, input, mediaId: r.mediaId, fingerprint: { size: st.size, mtimeMs: st.mtimeMs },
       sampleRate: r.sampleRate, sourceChannels: r.sourceChannels, store, createWorker: () => createPeaksWorker({}), signal: r.signal

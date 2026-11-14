@@ -11,7 +11,7 @@ import type { Worker } from 'node:worker_threads'
 import { DEFAULT_PEAK_BLOCK_FRAMES, PeakBuilder, decodePeaks, encodePeaks, type PeakData } from '../shared/audioPeaks'
 import { peakCacheKey, type SourceFingerprint } from '../shared/audioStream'
 import { decodeToStereo, type DecodeInput } from './audioDecode'
-import { decryptChunked, encryptChunked } from './chunked'
+import { decryptChunked, encryptChunked, type DomainKey } from './chunked'
 import type { PeakWorkerRequest, PeakWorkerResponse } from './workers/peaks-worker'
 
 export interface PeakStore {
@@ -51,7 +51,7 @@ export function plainPeakStore(dir: string): PeakStore {
 }
 
 /** Encrypted store for a protected area; `keyFor` returns the area key or null while the area is locked. */
-export function encryptedPeakStore(dir: string, domainHex: string, keyFor: () => Buffer | null): PeakStore {
+export function encryptedPeakStore(dir: string, domainHex: string, keyFor: () => DomainKey | null): PeakStore {
   return {
     get: async (key) => {
       const k = keyFor()

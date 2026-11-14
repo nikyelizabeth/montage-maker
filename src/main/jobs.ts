@@ -175,7 +175,7 @@ function forDisk(j: Job): Job {
   const { projectFile, ...rest } = j
   let sealed = sealedCopies.get(j.project)
   if (!sealed) {
-    const key = keyring.keyFor(j.protectedBy, 'project')
+    const key = keyring.handleFor(j.protectedBy, 'project')
     if (!key) return { ...rest, project: standIn(j.project), skippedInputs: [] }
     const plain = Buffer.from(JSON.stringify({ project: j.project, skippedInputs: j.skippedInputs, projectFile }), 'utf8')
     sealed = encryptChunked(key, Buffer.from(j.protectedBy, 'hex'), plain).toString('base64')
@@ -187,7 +187,7 @@ function forDisk(j: Job): Job {
 /** Gives a sealed job its project back once that project's password was entered. */
 function openSealed(j: RenderJob): boolean {
   if (!j.sealed || !j.protectedBy) return true
-  const key = keyring.keyFor(j.protectedBy, 'project')
+  const key = keyring.handleFor(j.protectedBy, 'project')
   if (!key) return false
   try {
     const v = JSON.parse(decryptChunked(key, Buffer.from(j.sealed, 'base64')).toString('utf8')) as { project: Project; skippedInputs?: string[]; projectFile?: string }

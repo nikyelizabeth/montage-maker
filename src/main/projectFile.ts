@@ -1,5 +1,5 @@
 import type { DomainRecord } from '../shared/library'
-import { decryptChunked, encryptChunked, IntegrityError, parseHeader } from './chunked'
+import { decryptChunked, encryptChunked, IntegrityError, parseHeader, type DomainKey } from './chunked'
 
 /**
  * A project with its own password. The file names only the format and the project's wrapped key
@@ -40,13 +40,13 @@ export function isProtectedEnvelope(v: unknown): v is ProtectedEnvelope {
   )
 }
 
-export function sealProject(key: Buffer, record: DomainRecord, value: unknown): ProtectedEnvelope {
+export function sealProject(key: DomainKey, record: DomainRecord, value: unknown): ProtectedEnvelope {
   const data = encryptChunked(key, Buffer.from(record.id, 'hex'), Buffer.from(JSON.stringify(value), 'utf8'))
   return { format: PROTECTED_FORMAT, version: 1, record, data: data.toString('base64') }
 }
 
 /** The project inside; throws IntegrityError when the blob belongs to another key or was changed. */
-export function openEnvelope(key: Buffer, env: ProtectedEnvelope): unknown {
+export function openEnvelope(key: DomainKey, env: ProtectedEnvelope): unknown {
   const buf = Buffer.from(env.data, 'base64')
   if (!parseHeader(buf).domain.equals(Buffer.from(env.record.id, 'hex'))) throw new IntegrityError('This protected project is damaged.')
   return JSON.parse(decryptChunked(key, buf).toString('utf8'))

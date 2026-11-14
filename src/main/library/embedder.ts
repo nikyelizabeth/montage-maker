@@ -3,6 +3,7 @@ import type { Asset, DomainIndex } from '../../shared/library'
 import type { SemanticInfo } from '../../shared/mediaIndex'
 import { VOCABULARY, promptFor } from '../../shared/vocabulary'
 import { resolveBuildProfile, type BuildProfileId } from '../../shared/exportFormats'
+import type { DomainKey } from '../chunked'
 import { STILL_PNG_PIPE } from '../encoderArgs'
 import { FFMPEG } from '../ffmpeg'
 import { EmbedServiceError } from '../index/embedService'
@@ -40,7 +41,7 @@ export interface EmbedderDeps {
   /** Whether a protected area is unlocked now. */
   isUnlocked: (domain: string) => boolean
   /** The area key, or null when locked. */
-  keyFor: (domain: string) => Buffer | null
+  keyFor: (domain: string) => DomainKey | null
   /** Cuts one frame (JPEG, or PNG in public-safe builds); replaced in tests. */
   frame?: (file: string, kind: Asset['kind'], at: number | null, signal: AbortSignal) => Promise<Uint8Array>
 }

@@ -3,6 +3,7 @@ import type { DomainRecord } from '../shared/library'
 import type { SessionData } from '../shared/types'
 import { wipingSecrets, type SecretInput } from '../shared/secretBytes'
 import { writeAtomic } from './atomic'
+import type { DomainKey } from './chunked'
 import { APP_DOMAIN, keyring } from './keyring'
 import { isEncrypted } from './security'
 import { domainOwnsAudio, migrateMusicAudio, migrateProfileRawAudio, pendingAudioProjects, queueMusicAudio, queueMusicAudioRead, recordAudioMigrationFailure, savePendingAudioProjects, serializeAudioProtection } from './audioProtectionMigration'
@@ -22,7 +23,7 @@ keyring.onLock((ids) => {
 export const openProjectIds = (): string[] => [...entered].filter((id) => keyring.isUnlocked(id, 'project'))
 
 /** A project's key, only when the key held under its id is a project's (never a Library area's or the app's). */
-const projectKey = (id: string): Buffer | null => keyring.keyFor(id, 'project')
+const projectKey = (id: string): DomainKey | null => keyring.handleFor(id, 'project')
 
 /** Operations on the open project's password need that project open here, as a project. */
 function requireOpen(record: DomainRecord): void {
@@ -306,5 +307,5 @@ async function recoverSessionWith(recoveryKey: string, next: SecretInput): Promi
 export async function projectCoverKey(file: string): Promise<{ protected: boolean; id: string | null; key: Buffer | null }> {
   const raw = await readProjectFile(file).catch(() => null)
   if (!isProtectedEnvelope(raw)) return { protected: false, id: null, key: null }
-  return { protected: true, id: raw.record.id, key: entered.has(raw.record.id) ? projectKey(raw.record.id) : null }
+  return { protected: true, id: raw.record.id, key: entered.has(raw.record.id) ? keyring.keyFor(raw.record.id, 'project') : null } // raw key: the cover store seals with encryptBuffer (cp3 moves it behind the backend)
 }

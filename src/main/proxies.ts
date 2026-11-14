@@ -341,11 +341,11 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
     await scheduler.run(
       { lane: 'thumb', priority: priority === 'interactive' ? 'interactive' : 'background', threads: 2, memMB: 200 },
       async () => {
-        const key = keyring.keyFor(prot.domain, 'area')
+        const key = keyring.handleFor(prot.domain, 'area')
         if (!key) throw new Error('The protected folder was locked.')
         await mkdir(path.dirname(out), { recursive: true })
         const sink = (args: string[]): Promise<void> =>
-          runFfmpegSealed({ args: withoutFaststart(args), dst: out, ext: proxyExt(r).slice(1), domainKey: key, domain: Buffer.from(prot.domain, 'hex'), signal, locked: () => !keyring.keyFor(prot.domain, 'area') })
+          runFfmpegSealed({ args: withoutFaststart(args), dst: out, ext: proxyExt(r).slice(1), domainKey: key, domain: Buffer.from(prot.domain, 'hex'), signal, locked: () => !keyring.isUnlocked(prot.domain, 'area') })
         await makeMotionProxy(r, color, signal, sink)
         const info = await stat(out)
         if (!info.size) {
@@ -377,7 +377,7 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
         const info = await stat(part)
         if (!info.size) throw new Error('empty proxy')
         if (prot) {
-          const key = keyring.keyFor(prot.domain, 'area')
+          const key = keyring.handleFor(prot.domain, 'area')
           if (!key) throw new Error('The protected folder was locked.')
           await mkdir(path.dirname(out), { recursive: true })
           await encryptFile(key, Buffer.from(prot.domain, 'hex'), part, out, { signal })
