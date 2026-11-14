@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (cp2 commit) UX-public-safe-gif-convert cp2 (cp1 = 5ba441707)
-Done: cp1 (shared helpers + test/publicSafeGifConvert.test.ts); cp2 (ConvertOpPicker: GIF disabled "(not in this build)" + reason title, fallback notice; MediaToolsView GIF chip disabled via shared alsoMake reason; test/publicSafeGifConvertView.test.tsx)
-Next action: cp3 help line in docs/help (Convert / Media tools page), public-safe harness screenshot, full npm test + build, report + log.
+Last commit: cp3 UX-public-safe-gif-convert (cp1 5ba441707, cp2 553a4ba19)
+Done: cp1, cp2, cp3 (help line + public-safe shot, harness 5/5 PASS, build ok, full npm test 4866 pass / 1 unrelated flaky fail (timecodeSyncSettings, passes alone)). Report planning/reports/UX-public-safe-gif-convert.md
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14: only Convert/Media tools help pages; lane B is on docs/help/music)
 Model: opus
 Agents: claude-opus
