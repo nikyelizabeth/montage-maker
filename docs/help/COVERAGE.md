@@ -35,7 +35,7 @@ Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, ly
 | RELEASE-MAP 1.6.15 / R14-transpose | Transpose for picture | present: [music-video/transpose.md](music-video/transpose.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-loop-browser | Loop browser / downloads | present: [music-video/loop-browser.md](music-video/loop-browser.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-exchange | Stem exchange | present: [music-video/stem-exchange.md](music-video/stem-exchange.md) | partial / stub (not in app) |
-| RELEASE-MAP 1.6.15 / R14-workspace | Music Video workspace polish | present: [music-video/workspace.md](music-video/workspace.md) | partial / manual review (studio exists; R14 polish later) |
+| RELEASE-MAP 1.6.15 / R14-workspace | Music Video workspace polish | present: [music-video/workspace.md](music-video/workspace.md) | present / tested (R14-workspace-preset: Music Video Production built-in + save/load; other R14 polish pages separate) |
 | RELEASE-MAP 1.6.15 / R14-help | Offline searchable Help (HD-3) | present: [settings/in-app-help.md](settings/in-app-help.md), [OFFLINE-INDEX.md](OFFLINE-INDEX.md) | partial / manual review (F1 panel shipped; Markdown catalog added) |
 | RELEASE-MAP 1.6.15 / accessibility | Accessibility | present: [accessibility.md](accessibility.md), [settings/accessibility.md](settings/accessibility.md) | partial / manual review |
 | RELEASE-MAP 1.6.15 / budgets | Performance budgets (user-facing) | missing | missing (no user help page yet) |
