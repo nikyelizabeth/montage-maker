@@ -15,7 +15,7 @@ import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, 
 import { ExportConverter } from './exportResample'
 import { MAX_RENDER_PULL_FRAMES } from '../shared/audioProtocol'
 import type { JobStatus, JobSummary } from '../shared/jobs'
-import { ChunkedWriter } from './chunked'
+import { ChunkedWriter, type DomainKey } from './chunked'
 import { renameRetrying } from './atomic'
 import type { AudioService } from './audioService'
 import type { InstrumentScore } from '../shared/music/instrumentScore'
@@ -62,7 +62,7 @@ export async function plainSink(file: string): Promise<RenderSink> {
 }
 
 /** A protected destination: `domainKey`/`domain` are the area's key and 16-byte id (from the keyring); the file is MMENC2. */
-export async function encryptedSink(file: string, domainKey: Buffer, domain: Buffer): Promise<RenderSink> {
+export async function encryptedSink(file: string, domainKey: DomainKey, domain: Buffer): Promise<RenderSink> {
   const w = await ChunkedWriter.create(domainKey, domain, file)
   return { write: (d) => w.write(d), commit: () => w.finish(), abort: () => w.abort() }
 }

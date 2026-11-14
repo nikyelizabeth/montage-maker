@@ -8,6 +8,7 @@ import { dataDir } from './platform'
 import { decryptChunked, encryptChunked, parseHeader } from './chunked'
 import { writeAtomic } from './atomic'
 import { protectAudioSource, protectedAudioKey, protectedAudioPaths } from './protectedAudioStore'
+import type { KeyHandle } from './vault/cryptoBackend'
 import { hashEncrypted, hashFile } from './library/copy'
 import { APP_DOMAIN } from './keyring'
 import { copyProtectedTake, hashProtectedRecording, protectedRecordingPath, recordingCopySwitched, type RecordingOriginal } from './recordingProtectionCopy'
@@ -19,7 +20,7 @@ const manifestFile = (domain: string): string => {
   if (!/^[0-9a-f]{32}$/.test(domain)) throw new Error('Invalid audio protection domain.')
   return path.join(dataDir(), 'protected-audio', domain, 'originals.mmenc')
 }
-function requireKey(domain: string): Buffer {
+function requireKey(domain: string): KeyHandle {
   const key = protectedAudioKey(domain)
   if (!key) throw new Error('Unlock this audio protection domain first.')
   return key

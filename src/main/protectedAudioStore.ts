@@ -5,6 +5,7 @@ import { parseProtectedAudioRef } from '../shared/protectedAudio'
 import { dataDir } from './platform'
 import { APP_DOMAIN, keyring } from './keyring'
 import { EncryptedReader, decryptChunked, encryptChunked, parseHeader } from './chunked'
+import type { KeyHandle } from './vault/cryptoBackend'
 import { writeAtomic } from './atomic'
 import { copyAndSwitchAudio } from './audioProtectionCopy'
 import { readableFromEncrypted } from './audioProtected'
@@ -12,8 +13,8 @@ import type { DecodeInput } from './audioDecode'
 
 export interface AudioMetadata { duration: number; channels: number; sampleRate: number }
 /** Profiles use only the app vault; every other supported audio domain must be a project key. */
-export const protectedAudioKey = (domain: string): Buffer | null =>
-  domain === APP_DOMAIN ? keyring.keyFor(domain, 'area') : keyring.keyFor(domain, 'project')
+export const protectedAudioKey = (domain: string): KeyHandle | null =>
+  domain === APP_DOMAIN ? keyring.handleFor(domain, 'area') : keyring.handleFor(domain, 'project')
 
 export function protectedAudioPaths(ref: string): { file: string; metadata: string; peaks: string; domain: string } {
   const parsed = parseProtectedAudioRef(ref)
@@ -22,7 +23,7 @@ export function protectedAudioPaths(ref: string): { file: string; metadata: stri
   return { file: path.join(dir, parsed.id + '.mmenc'), metadata: path.join(dir, parsed.id + '.meta.mmenc'), peaks: path.join(dir, 'waves'), domain: parsed.domain }
 }
 
-function requireKey(domain: string): Buffer {
+function requireKey(domain: string): KeyHandle {
   const key = protectedAudioKey(domain)
   if (!key) throw new Error('Unlock this audio protection domain first.')
   return key

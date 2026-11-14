@@ -1,26 +1,45 @@
-﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (this commit) report + Status done
-Done: fix1 (c68d32ea5 tags + check-stats.mjs; also fixes 3/4: qa-ui run.mjs import), fix2 (MTC test polls, 20/20), full npm test x2 green (4928 pass/0 fail/7 skip)
-Next action: none; manager re-queues R-1.6.11
+﻿## STATE (updated 2026-11-14 by Claude)
+Last commit: see git log (cp2a part 2b-1: src/main/library/* uses handleFor)
+Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts); cp2a part 2a (chunked.ts encryptChunked/decryptChunked/encryptFile/reencryptFile/ChunkedWriter/EncryptedReader/decryptFile take a handle or raw key; keyFor callbacks may return a handle; interop test); cp2a part 2b-1 (all src/main/library/* keyFor sites -> handleFor; journal, copy, store, sealedOutput types take DomainKey; CryptoBackend.derive for the vector sub-key; typecheck clean; library/vectors/protect/streams tests 60/60)
+Also done: cp2a part 2b-2 (proxies, jobs, projects+projectFile, audioPeaks, audioSources, embedder, index.ts -> handleFor; 64 tests pass).
+Also done: cp2a part 2b-3a (protectedAudioKey returns a handle; audioProtectionCopy, recordingProtectionCopy, derivedAudio.encryptedDest, audioRender.encryptedSink take DomainKey; CryptoBackend.sealDirect/openDirect; crypto.ts encryptBuffer/decryptBuffer accept a handle (BufferKey); typecheck clean; 34 audio-protection tests + cryptoBackend 6/6 pass).
+Next action: cp2a part 2b-3b: remaining raw keyring.keyFor sites: audioIpc.ts 309/313 (recordingStore/midiRecordingStore Protection.key + domainKey callbacks, audioRecording flushKey) and projects.ts projectCoverKey (cover store can now use encryptBuffer with a handle). Make getDataKey/appKey a handle (security.ts dataKey, ~15 callers: storage, settings, updates, projectPreviews, pluginScan, workspaceWindows, trackPreset, chat io; crypto.ts encryptBuffer/decryptBuffer need a handle variant). Then lint-ban keyFor outside keyring + JS backend. Then cp2b: vault skeleton + pipe + benchmark (native/vault/).
 Failing: none
-Files in progress (uncommitted): none of mine (runner/manager planning edits left alone)
+Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Model: opus
-Agents: claude-opus
-Id: FIX-R-1.6.11-release-tests
-Release: 1.6.11
+Id: SEC-key-vault-process-cp2c
+Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
 Lane: A
 Overlap-ok: yes
-Size: medium
-Depends: QA-1.6.11b (done)
-Owns: test/, planning/app/checks/ (tags only), src/main/** only where a test proves a real bug, planning/reports/
-Must-not-touch: release scripts (planning/release-auto.ps1), master branch, native/ unless a test proves a native bug
+Size: large
+Depends: 3600s3a, 3600s3d
+Owns: new native/vault/, src/main/vaultClient.ts, keyring.ts, chunked.ts, kdf.ts, tests, docs
+Must-not-touch: MMENC2 format, wrap formats, stable data
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
+Gate: NEW PROCESS KIND. First step is a written senior-engineer review of the design; manager approves before code (CURRENT-RULES platform gates).
 
-## Goal
-release-auto.ps1 for 1.6.11 stopped at npm test (log planning/logs/npm-test-1.6.11-20261114-094002.log; transcript planning/logs/release-1.6.11-20261114-093524.log). Nothing was pushed; master was restored. 4 failures (4907 tests, 4894 pass):
-1. "every planning/app/checks/*.mjs has a // check: registry tag": untagged 162-qa-run.mjs, 162-qa2-run.mjs, 162-qa3-*.mjs ... These files exist on the merged tree; find why (present on develop? created after QA-1.6.11b?). Add the correct // check: tags (do not delete files).
-2. "registration: Send MTC queues a full frame on the chosen output; lock cancels it" (stopped transport: one full frame, actual 0): reproduce on develop with the test alone 20x; fix the timing/race in the test or the code (planning/reports/FLAKY-CANDIDATES.md if timing-only, but the test must be made deterministic, not skipped).
-3. test/qaUiHarnessTimeout.test.ts and 4. test/ui/qaUi.test.ts file-level failures: find the real error in the log (file-level âœ– = crash/timeout/port). Fix.
-Then run the FULL npm test on develop twice in a row: 0 fail both times. Commit per fix. Result: done only then; the manager re-queues R-1.6.11.
+Goal: `mm-vault.exe`, minimal process (no plugins/FFmpeg/web/UI) holding DEKs and doing MMENC2/AES-GCM/KDF; JS holds opaque handles.
+
+Checkpoints
+1. Written design review (senior-engineer, sonnet) recorded in planning/reports. Done when: verdict and blockers listed.
+2. Skeleton: authenticated named pipe (user SID DACL, client check), handle API, throughput benchmark vs JS (budget: not slower than 300 MB/s chunk open).
+3. Move unwrap/wrap/KDF and chunk open/seal behind it with the existing tests green; fallback never silently weakens.
+4. Process DACL (no VM_READ/WRITE/DUP_HANDLE for ordinary callers); documented residual risk.
+
+
+## Runner 2026-11-14T05:24:12: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+
+## Runner 2026-11-14T05:35:02: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+## Manager 2026-11-14 05:55
+Not waiting: cp2a part 1 landed (CryptoBackend + handleFor, test/cryptoBackend.test.ts). Continue cp2a: migrate the 45 keyFor call sites module by module, app key as handle, lint-ban keyFor; then cp2b vault skeleton. Report Result: partial (not waiting) while work remains. Model: opus.
+
+
+## Runner 2026-11-14T09:50:33: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+

@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 import { ARGON2_DEFAULT, deriveArgon2, deriveScrypt, isAcceptedArgon2, type Argon2Spec } from './kdf'
 import type { SecretInput } from '../shared/secretBytes'
 import { sealerAvailable, sealText, unsealText } from './platform'
+import { cryptoBackend, RevokedError, type KeyHandle } from './vault/cryptoBackend'
 
 /** File container: MAGIC | iv (12) | tag (16) | ciphertext */
 const MAGIC = Buffer.from('MMENC1')
@@ -79,20 +80,34 @@ export const subKey = (dataKey: Buffer, purpose: string): Buffer => Buffer.from(
 export const isEncryptedBuffer = (buf: Buffer): boolean =>
   buf.length > MAGIC.length + 28 && buf.subarray(0, MAGIC.length).equals(MAGIC)
 
-export function encryptBuffer(key: Buffer, plain: Buffer): Buffer {
+/** A raw 32-byte key, or an opaque handle whose key stays behind the CryptoBackend. */
+export type BufferKey = Buffer | KeyHandle
+
+export function encryptBuffer(key: BufferKey, plain: Buffer): Buffer {
   const iv = randomBytes(12)
-  const cipher = createCipheriv(ALGO, key, iv)
-  const body = Buffer.concat([cipher.update(plain), cipher.final()])
-  return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), body])
+  if (Buffer.isBuffer(key)) {
+    const cipher = createCipheriv(ALGO, key, iv)
+    const body = Buffer.concat([cipher.update(plain), cipher.final()])
+    return Buffer.concat([MAGIC, iv, cipher.getAuthTag(), body])
+  }
+  const sealed = cryptoBackend.sealDirect(key, iv, plain)
+  return Buffer.concat([MAGIC, iv, sealed.subarray(sealed.length - 16), sealed.subarray(0, sealed.length - 16)])
 }
 
-export function decryptBuffer(key: Buffer, buf: Buffer): Buffer {
+export function decryptBuffer(key: BufferKey, buf: Buffer): Buffer {
   if (!isEncryptedBuffer(buf)) throw new Error('Not an encrypted Montage Maker file.')
   const iv = buf.subarray(MAGIC.length, MAGIC.length + 12)
   const tag = buf.subarray(MAGIC.length + 12, MAGIC.length + 28)
+  const body = buf.subarray(MAGIC.length + 28)
+  if (!Buffer.isBuffer(key)) {
+    try { return cryptoBackend.openDirect(key, iv, Buffer.concat([body, tag])) } catch (err) {
+      if (err instanceof RevokedError) throw err
+      throw new Error('Unsupported state or unable to authenticate data')
+    }
+  }
   const decipher = createDecipheriv(ALGO, key, iv)
   decipher.setAuthTag(tag)
-  return Buffer.concat([decipher.update(buf.subarray(MAGIC.length + 28)), decipher.final()])
+  return Buffer.concat([decipher.update(body), decipher.final()])
 }
 
 /** Answers ignore case, surrounding spaces and repeated spaces. */

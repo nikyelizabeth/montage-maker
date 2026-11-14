@@ -30,6 +30,25 @@ test('backend seal is the existing MMENC2 chunk format (readable by decryptChunk
   assert.deepEqual(back, plain)
 })
 
+test('encryptBuffer/decryptBuffer: a handle and the raw key produce interoperable MMENC1 buffers; revoke and tamper fail', async () => {
+  const { encryptBuffer, decryptBuffer } = await import('../src/main/crypto')
+  const b = new JsCryptoBackend()
+  const key = randomBytes(32)
+  const h = b.adopt('a'.repeat(32), key)
+  const plain = randomBytes(1000)
+  // Handle-based calls go through the global backend, so adopt there for the crypto.ts helpers.
+  const { cryptoBackend } = await import('../src/main/vault/cryptoBackend')
+  const gh = cryptoBackend.adopt('b'.repeat(32), key)
+  assert.deepEqual(decryptBuffer(key, encryptBuffer(gh, plain)), plain)
+  assert.deepEqual(decryptBuffer(gh, encryptBuffer(key, plain)), plain)
+  const sealed = encryptBuffer(gh, plain)
+  sealed[sealed.length - 1] ^= 1
+  assert.throws(() => decryptBuffer(gh, sealed))
+  cryptoBackend.revoke('b'.repeat(32))
+  assert.throws(() => encryptBuffer(gh, plain), RevokedError)
+  assert.ok(h)
+})
+
 test('tampered chunk or wrong last flag fails authentication and never returns plaintext', () => {
   const b = new JsCryptoBackend()
   const dom = randomBytes(16)

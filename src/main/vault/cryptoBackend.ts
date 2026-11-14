@@ -50,6 +50,13 @@ export interface CryptoBackend {
   sealChunk(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, nonce: Buffer, plain: Buffer): Buffer
   /** Inverse of sealChunk; throws Error('auth') (never partial plaintext) when the tag does not verify. */
   openChunk(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, nonce: Buffer, sealed: Buffer): Buffer
+  /**
+   * Legacy whole-buffer format (MMENC1, crypto.ts): AES-256-GCM directly under the domain key, 12-byte `iv`,
+   * no AAD. Output is ciphertext followed by the 16-byte tag. The caller owns the framing (magic | iv | tag | body).
+   */
+  sealDirect(handle: KeyHandle, iv: Buffer, plain: Buffer): Buffer
+  /** Inverse of sealDirect; throws Error('auth') when the tag does not verify. */
+  openDirect(handle: KeyHandle, iv: Buffer, sealed: Buffer): Buffer
 }
 
 const TAG = 16
@@ -135,6 +142,28 @@ export class JsCryptoBackend implements CryptoBackend {
     if (sealed.length < TAG) throw new Error('auth')
     const d = createDecipheriv('aes-256-gcm', this.fileKey(handle, fileId), nonce)
     d.setAAD(headerRaw)
+    d.setAuthTag(sealed.subarray(sealed.length - TAG))
+    try {
+      return Buffer.concat([d.update(sealed.subarray(0, sealed.length - TAG)), d.final()])
+    } catch {
+      throw new Error('auth')
+    }
+  }
+
+  private slotKey(handle: KeyHandle): Buffer {
+    const s = this.slots.get(handle.h)
+    if (!s || s.epoch !== handle.epoch || s.domainId !== handle.domainId) throw new RevokedError()
+    return s.key
+  }
+
+  sealDirect(handle: KeyHandle, iv: Buffer, plain: Buffer): Buffer {
+    const c = createCipheriv('aes-256-gcm', this.slotKey(handle), iv)
+    return Buffer.concat([c.update(plain), c.final(), c.getAuthTag()])
+  }
+
+  openDirect(handle: KeyHandle, iv: Buffer, sealed: Buffer): Buffer {
+    if (sealed.length < TAG) throw new Error('auth')
+    const d = createDecipheriv('aes-256-gcm', this.slotKey(handle), iv)
     d.setAuthTag(sealed.subarray(sealed.length - TAG))
     try {
       return Buffer.concat([d.update(sealed.subarray(0, sealed.length - TAG)), d.final()])
