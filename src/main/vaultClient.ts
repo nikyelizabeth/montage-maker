@@ -1,0 +1,214 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { closeSync, openSync, readSync, writeSync } from 'node:fs'
+
+/**
+ * Client for `mm-vault.exe` (native/vault). Control/main thread only. The vault holds the keys; this module only
+ * ever sees opaque bigint handles. Calls are synchronous (blocking pipe I/O) so a vault backend can implement the
+ * synchronous CryptoBackend interface. Protocol: native/vault/src/main.cpp header comment.
+ */
+export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6 } as const
+export const VAULT_STATUS = { ok: 0, badRequest: 1, authFail: 2, noHandle: 3, notAuthenticated: 4, internal: 5 } as const
+
+export class VaultError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+const MAX_FRAME = 16 * 1024 * 1024
+
+export class VaultClient {
+  private reqId = 1
+  private closed = false
+  private readonly fd: number
+  private readonly child: ChildProcess
+  private constructor(fd: number, child: ChildProcess) {
+    this.fd = fd
+    this.child = child
+  }
+
+  /**
+   * Starts the vault and authenticates both directions. `exePath` = mm-vault.exe. The 32-byte launch secret goes to the
+   * child's stdin (argv is readable by other same-user processes); the pipe name is random per launch. Rejects when the
+   * vault does not become ready, the pipe cannot be opened, or the server fails the HMAC proof (a squatter).
+   */
+  static async launch(exePath: string, timeoutMs = 10_000): Promise<VaultClient> {
+    const name = randomBytes(16).toString('hex')
+    const secret = randomBytes(32)
+    const child = spawn(exePath, ['--pipe', name, '--parent', String(process.pid)], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('mm-vault did not become ready')), timeoutMs)
+        let out = ''
+        child.stdout!.on('data', (d: Buffer) => {
+          out += d.toString('utf8')
+          if (out.includes('ready')) {
+            clearTimeout(timer)
+            resolve()
+          }
+        })
+        child.once('error', (e) => { clearTimeout(timer); reject(e) })
+        child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`mm-vault exited with code ${code}`)) })
+        child.stdin!.write(secret)
+      })
+      child.removeAllListeners('exit')
+      const fd = openSync(`\\\\.\\pipe\\mm-vault-${name}`, 'r+')
+      const client = new VaultClient(fd, child)
+      try {
+        client.hello(secret)
+      } catch (e) {
+        client.close()
+        throw e
+      }
+      child.unref()
+      return client
+    } catch (e) {
+      child.kill()
+      throw e
+    }
+  }
+
+  private hello(secret: Buffer): void {
+    const nonce = randomBytes(16)
+    const proof = createHmac('sha256', secret).update(Buffer.concat([Buffer.from('c'), nonce])).digest()
+    const reply = this.call(VAULT_OP.hello, Buffer.concat([nonce, proof]))
+    const expect = createHmac('sha256', secret).update(Buffer.concat([Buffer.from('s'), nonce])).digest()
+    if (reply.length !== 32 || !timingSafeEqual(reply, expect)) throw new VaultError(VAULT_STATUS.notAuthenticated, 'vault failed authentication')
+  }
+
+  private call(op: number, payload: Buffer): Buffer {
+    if (this.closed) throw new Error('vault closed')
+    const id = this.reqId++ >>> 0
+    const frame = Buffer.alloc(9 + payload.length)
+    frame.writeUInt32LE(5 + payload.length, 0)
+    frame[4] = op
+    frame.writeUInt32LE(id, 5)
+    payload.copy(frame, 9)
+    this.writeAll(frame)
+    const head = this.readExact(4)
+    const len = head.readUInt32LE(0)
+    if (len < 5 || len > MAX_FRAME) throw new VaultError(VAULT_STATUS.internal, 'bad vault frame')
+    const body = this.readExact(len)
+    if (body.readUInt32LE(1) !== id) throw new VaultError(VAULT_STATUS.internal, 'vault reply out of order')
+    if (body[0] !== VAULT_STATUS.ok) throw new VaultError(body[0], body[0] === VAULT_STATUS.authFail ? 'auth' : `vault status ${body[0]}`)
+    return body.subarray(5)
+  }
+
+  private writeAll(buf: Buffer): void {
+    let at = 0
+    while (at < buf.length) at += writeSync(this.fd, buf, at, buf.length - at)
+  }
+
+  private readExact(n: number): Buffer {
+    const out = Buffer.allocUnsafe(n)
+    let at = 0
+    while (at < n) {
+      const got = readSync(this.fd, out, at, n - at, null)
+      if (got === 0) throw new VaultError(VAULT_STATUS.internal, 'vault closed the pipe')
+      at += got
+    }
+    return out
+  }
+
+  /** Protocol version and whether the key pages are VirtualLock'ed (false = lock quota refused; surfaced, never silent). */
+  ping(): { protocol: number; keysLocked: boolean } {
+    const r = this.call(VAULT_OP.ping, Buffer.alloc(0))
+    return { protocol: r[0], keysLocked: r[1] === 1 }
+  }
+
+  /** Copies a 32-byte key into the vault and returns its handle. The caller wipes its own copy. */
+  importKey(key: Buffer): bigint {
+    if (key.length !== 32) throw new RangeError('key must be 32 bytes')
+    return this.call(VAULT_OP.importKey, key).readBigUInt64LE(0)
+  }
+
+  /** Wipes the key behind the handle (idempotent). */
+  revoke(handle: bigint): void {
+    const p = Buffer.alloc(8)
+    p.writeBigUInt64LE(handle)
+    this.call(VAULT_OP.revoke, p)
+  }
+
+  private chunkPayload(handle: bigint, fileId: Buffer, headerRaw: Buffer, nonce: Buffer, data: Buffer): Buffer {
+    const p = Buffer.alloc(8 + 2 + fileId.length + 2 + headerRaw.length + 2 + nonce.length + data.length)
+    let at = p.writeBigUInt64LE(handle, 0)
+    for (const part of [fileId, headerRaw, nonce]) {
+      at = p.writeUInt16LE(part.length, at)
+      at += part.copy(p, at)
+    }
+    data.copy(p, at)
+    return p
+  }
+
+  private chunk(op: number, handle: bigint, fileId: Buffer, headerRaw: Buffer, nonce: Buffer, data: Buffer): Buffer {
+    return Buffer.from(this.call(op, this.chunkPayload(handle, fileId, headerRaw, nonce, data)))
+  }
+
+  /**
+   * Pipelined multi-chunk call: all requests are written before the first reply is read, so the vault encrypts while
+   * this side is still writing and the per-call latency is paid once per window. `window` x chunk size must stay
+   * below the 1 MiB pipe buffer in each direction (default 8 x 64 KiB). All-or-nothing: if any chunk fails (e.g. auth)
+   * the call throws and returns no plaintext for any chunk.
+   */
+  private chunks(op: number, handle: bigint, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; data: Buffer }[], window = 8): Buffer[] {
+    const out: Buffer[] = []
+    let failure: VaultError | undefined
+    for (let i = 0; i < items.length; i += window) {
+      const group = items.slice(i, i + window)
+      const ids: number[] = []
+      for (const it of group) {
+        const payload = this.chunkPayload(handle, fileId, headerRaw, it.nonce, it.data)
+        const id = this.reqId++ >>> 0
+        ids.push(id)
+        const frame = Buffer.alloc(9 + payload.length)
+        frame.writeUInt32LE(5 + payload.length, 0)
+        frame[4] = op
+        frame.writeUInt32LE(id, 5)
+        payload.copy(frame, 9)
+        this.writeAll(frame)
+      }
+      for (const id of ids) {
+        const len = this.readExact(4).readUInt32LE(0)
+        if (len < 5 || len > MAX_FRAME) throw new VaultError(VAULT_STATUS.internal, 'bad vault frame')
+        const body = this.readExact(len)
+        if (body.readUInt32LE(1) !== id) throw new VaultError(VAULT_STATUS.internal, 'vault reply out of order')
+        if (body[0] !== VAULT_STATUS.ok) failure ??= new VaultError(body[0], body[0] === VAULT_STATUS.authFail ? 'auth' : `vault status ${body[0]}`)
+        else out.push(body.subarray(5))
+      }
+      if (failure) break
+    }
+    if (failure) throw failure
+    return out
+  }
+
+  /** Seals several chunks of one file in one pipelined call (see `chunks`). */
+  sealChunks(handle: bigint, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; plain: Buffer }[]): Buffer[] {
+    return this.chunks(VAULT_OP.seal, handle, fileId, headerRaw, items.map((i) => ({ nonce: i.nonce, data: i.plain })))
+  }
+
+  /** Opens several chunks of one file in one pipelined call; throws on the first bad tag and returns nothing. */
+  openChunks(handle: bigint, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; sealed: Buffer }[]): Buffer[] {
+    return this.chunks(VAULT_OP.open, handle, fileId, headerRaw, items.map((i) => ({ nonce: i.nonce, data: i.sealed })))
+  }
+
+  /** HKDF(file key) + AES-256-GCM seal: ciphertext followed by the 16-byte tag (same bytes as the JS backend). */
+  sealChunk(handle: bigint, fileId: Buffer, headerRaw: Buffer, nonce: Buffer, plain: Buffer): Buffer {
+    return this.chunk(VAULT_OP.seal, handle, fileId, headerRaw, nonce, plain)
+  }
+
+  /** Throws VaultError(authFail, 'auth') and returns no plaintext when the tag does not verify. */
+  openChunk(handle: bigint, fileId: Buffer, headerRaw: Buffer, nonce: Buffer, sealed: Buffer): Buffer {
+    return this.chunk(VAULT_OP.open, handle, fileId, headerRaw, nonce, sealed)
+  }
+
+  /** Closes the pipe; the vault wipes all keys and exits when its client disconnects. */
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    try { closeSync(this.fd) } catch { /* already closed */ }
+    this.child.kill()
+  }
+}
