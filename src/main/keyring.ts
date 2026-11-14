@@ -122,12 +122,70 @@ export type LockListener = (ids: string[]) => void
 export type KeyScope = DomainKind | 'area'
 
 interface Held {
-  key: Buffer
+  /** The raw key: held only with the in-process JS backend; null when the key lives in mm-vault (then `handle` is set). */
+  key: Buffer | null
+  /** Vault backend only: lease-kind handle for the domain key (the key never exists in this process). */
+  handle?: KeyHandle
   kind: DomainKind
   parent: string | null
 }
 
 const sameKey = (a: Buffer, b: Buffer): boolean => a.length === b.length && timingSafeEqual(a, b)
+
+const useVault = (): boolean => cryptoBackend.name === 'vault'
+
+/** A freshly opened domain key: raw bytes (JS backend) or a vault handle (vault backend), never both. */
+interface Opened {
+  key: Buffer | null
+  handle?: KeyHandle
+}
+
+const FP_SALT = Buffer.alloc(32)
+/** Key-equality check that needs no raw key: compares purpose-bound HKDF fingerprints inside the backend. */
+const fingerprint = (h: KeyHandle): Buffer => cryptoBackend.derive(h, FP_SALT, 'mm-keyring-same-v1', 32)
+
+function sameOpened(held: Held, o: Opened): boolean {
+  if (held.key && o.key) return sameKey(held.key, o.key)
+  if (held.handle && o.handle) {
+    const a = fingerprint(held.handle)
+    const b = fingerprint(o.handle)
+    const ok = sameKey(a, b)
+    a.fill(0)
+    b.fill(0)
+    return ok
+  }
+  return false
+}
+
+function discardOpened(o: Opened): void {
+  if (o.key) o.key.fill(0)
+  if (o.handle) cryptoBackend.release(o.handle)
+}
+
+/** Opens a wrap: with the vault backend the KDF, unwrap and key all stay in mm-vault. */
+async function openWrap(secret: SecretInput, w: DomainWrap, domainId: string): Promise<Opened | null> {
+  if (!useVault()) {
+    const key = await unwrapDomainKey(secret, w, domainId)
+    return key ? { key } : null
+  }
+  if (!w || !isAcceptedKdf(w.kdf)) return null
+  const sealed = Buffer.concat([Buffer.from(w.data, 'base64'), Buffer.from(w.tag, 'base64')])
+  const handle = await withBytes(secret, (b) =>
+    cryptoBackend.unwrapLease(domainId, b, w.kdf, Buffer.from(w.salt, 'base64'), Buffer.from(w.iv, 'base64'), aadOf(domainId, w.kdf), sealed)
+  )
+  return handle ? { key: null, handle } : null
+}
+
+/** Wraps an opened or held key under a new secret (same format as wrapDomainKey). */
+async function wrapOpened(secret: SecretInput, k: Opened, domainId: string, kdf: KdfParams): Promise<DomainWrap> {
+  if (k.key) return wrapDomainKey(secret, k.key, domainId, kdf)
+  if (!isAcceptedKdf(kdf)) throw new Error('Unsupported password cost in this file.')
+  const salt = randomBytes(16)
+  const iv = randomBytes(12)
+  const out = await withBytes(secret, (b) => cryptoBackend.wrapWith(b, kdf, salt, iv, aadOf(domainId, kdf), k.handle!))
+  const n = out.length - 16
+  return { kdf: { ...kdf }, salt: salt.toString('base64'), iv: iv.toString('base64'), tag: out.subarray(n).toString('base64'), data: out.subarray(0, n).toString('base64') }
+}
 
 /** A record's id may name a domain held here (never the app domain, which has its own lock). */
 const ownId = (rec: DomainRecord | null | undefined): boolean => !!rec && typeof rec.id === 'string' && ID_RE.test(rec.id) && rec.id !== APP_DOMAIN
@@ -163,7 +221,9 @@ export class Keyring {
 
   /** With a scope, only a key of that kind counts (the app domain counts for 'area' only). */
   isUnlocked(id: string, scope?: KeyScope): boolean {
-    return this.keyFor(id, scope) !== null
+    if (id === APP_DOMAIN) return this.keyFor(id, scope) !== null
+    const h = this.keys.get(id)
+    return !!h && Keyring.fits(h, scope)
   }
 
   unlockedIds(): string[] {
@@ -175,7 +235,7 @@ export class Keyring {
     const hex = typeof id === 'string' ? id : id.toString('hex')
     if (hex === APP_DOMAIN) return scope && scope !== 'area' ? null : this.appKey()
     const h = this.keys.get(hex)
-    return h && Keyring.fits(h, scope) ? h.key : null
+    return h && Keyring.fits(h, scope) ? h.key : null // null too when the key lives in mm-vault: use handleFor
   }
 
   /**
@@ -184,6 +244,10 @@ export class Keyring {
    */
   handleFor(id: string | Buffer, scope?: KeyScope): KeyHandle | null {
     const hex = typeof id === 'string' ? id : id.toString('hex')
+    if (hex !== APP_DOMAIN) {
+      const h = this.keys.get(hex)
+      if (h?.handle) return Keyring.fits(h, scope) ? h.handle : null
+    }
     const key = this.keyFor(hex, scope)
     return key ? cryptoBackend.adopt(hex, key) : null
   }
@@ -199,17 +263,25 @@ export class Keyring {
     if (!password.length) throw new Error('A password is required.')
     if (o.parent && !this.isUnlocked(o.parent)) throw new Error('Unlock the containing area first.')
     const id = newDomainId()
-    const key = randomBytes(KEY_LEN)
-    const kdf = await this.kdf(o)
-    const now = new Date().toISOString()
-    const record: DomainRecord = { id, kind, parent: o.parent ?? null, wrap: await wrapDomainKey(password, key, id, kdf), createdAt: now, changedAt: now }
-    let recoveryKey: string | undefined
-    if (o.recovery) {
-      recoveryKey = generateRecoveryKey()
-      record.recovery = await wrapDomainKey(recoveryKey, key, id, kdf)
+    const raw = randomBytes(KEY_LEN)
+    // Vault backend: the new key moves into mm-vault at once and the raw bytes are wiped (the only time it exists here).
+    const k: Opened = useVault() ? { key: null, handle: cryptoBackend.leaseCopy(id, raw) } : { key: raw }
+    if (k.handle) raw.fill(0)
+    try {
+      const kdf = await this.kdf(o)
+      const now = new Date().toISOString()
+      const record: DomainRecord = { id, kind, parent: o.parent ?? null, wrap: await wrapOpened(password, k, id, kdf), createdAt: now, changedAt: now }
+      let recoveryKey: string | undefined
+      if (o.recovery) {
+        recoveryKey = generateRecoveryKey()
+        record.recovery = await wrapOpened(recoveryKey, k, id, kdf)
+      }
+      this.keys.set(id, { key: k.key, handle: k.handle, kind, parent: record.parent })
+      return { record, recoveryKey }
+    } catch (e) {
+      discardOpened(k)
+      throw e
     }
-    this.keys.set(id, { key, kind, parent: record.parent })
-    return { record, recoveryKey }
   }
 
   /**
@@ -220,25 +292,25 @@ export class Keyring {
     if (!ownId(rec)) return false
     const held = this.keys.get(rec.id)
     if (!held && rec.parent && !this.isUnlocked(rec.parent)) return false
-    const key = await unwrapDomainKey(password, rec.wrap, rec.id)
+    const key = await openWrap(password, rec.wrap, rec.id)
     if (!key) return false
     if (held) {
-      const ok = held.kind === rec.kind && sameKey(held.key, key)
-      key.fill(0)
+      const ok = held.kind === rec.kind && sameOpened(held, key)
+      discardOpened(key)
       return ok
     }
-    this.keys.set(rec.id, { key, kind: rec.kind, parent: rec.parent ?? null })
+    this.keys.set(rec.id, { key: key.key, handle: key.handle, kind: rec.kind, parent: rec.parent ?? null })
     return true
   }
 
   /** Checks a password without changing the lock state. */
   async verify(rec: DomainRecord, password: SecretInput): Promise<boolean> {
     if (!ownId(rec)) return false
-    const key = await unwrapDomainKey(password, rec.wrap, rec.id)
+    const key = await openWrap(password, rec.wrap, rec.id)
     if (!key) return false
     const held = this.keys.get(rec.id)
-    const same = !held || (held.kind === rec.kind && sameKey(held.key, key))
-    key.fill(0)
+    const same = !held || (held.kind === rec.kind && sameOpened(held, key))
+    discardOpened(key)
     return same
   }
 
@@ -246,15 +318,15 @@ export class Keyring {
   async changePassword(rec: DomainRecord, current: SecretInput, next: SecretInput): Promise<DomainRecord | null> {
     if (!next.length) throw new Error('A password is required.')
     if (!ownId(rec)) return null
-    const key = await unwrapDomainKey(current, rec.wrap, rec.id)
+    const key = await openWrap(current, rec.wrap, rec.id)
     if (!key) return null
     try {
       const held = this.keys.get(rec.id)
-      if (held && !(held.kind === rec.kind && sameKey(held.key, key))) return null
+      if (held && !(held.kind === rec.kind && sameOpened(held, key))) return null
       const kdf = await this.kdf()
-      return { ...rec, wrap: await wrapDomainKey(next, key, rec.id, kdf), changedAt: new Date().toISOString() }
+      return { ...rec, wrap: await wrapOpened(next, key, rec.id, kdf), changedAt: new Date().toISOString() }
     } finally {
-      key.fill(0)
+      discardOpened(key)
     }
   }
 
@@ -262,28 +334,33 @@ export class Keyring {
   async recover(rec: DomainRecord, recoveryKey: string, next: SecretInput): Promise<DomainRecord | null> {
     const norm = normalizeRecoveryKey(recoveryKey)
     if (!ownId(rec) || !rec.recovery || !norm || !next.length) return null
-    const key = await unwrapDomainKey(norm, rec.recovery, rec.id)
+    const key = await openWrap(norm, rec.recovery, rec.id)
     if (!key) return null
     const held = this.keys.get(rec.id)
     // An open domain keeps its key: a recovery wrap of some other key (or of another kind) under its id is refused.
-    if (held && !(held.kind === rec.kind && sameKey(held.key, key))) {
-      key.fill(0)
+    if (held && !(held.kind === rec.kind && sameOpened(held, key))) {
+      discardOpened(key)
       return null
     }
-    const kdf = await this.kdf()
-    const updated = { ...rec, wrap: await wrapDomainKey(next, key, rec.id, kdf), changedAt: new Date().toISOString() }
-    if (held) key.fill(0)
-    else this.keys.set(rec.id, { key, kind: rec.kind, parent: rec.parent ?? null })
-    return updated
+    try {
+      const kdf = await this.kdf()
+      const updated = { ...rec, wrap: await wrapOpened(next, key, rec.id, kdf), changedAt: new Date().toISOString() }
+      if (held) discardOpened(key)
+      else this.keys.set(rec.id, { key: key.key, handle: key.handle, kind: rec.kind, parent: rec.parent ?? null })
+      return updated
+    } catch (e) {
+      discardOpened(key)
+      throw e
+    }
   }
 
   /** Creates (or replaces) the domain's recovery key; the domain must be unlocked. */
   async setRecovery(rec: DomainRecord): Promise<{ record: DomainRecord; recoveryKey: string }> {
-    const key = this.heldFor(rec)?.key
-    if (!key) throw new Error('Unlock this area first.')
+    const held = this.heldFor(rec)
+    if (!held) throw new Error('Unlock this area first.')
     const recoveryKey = generateRecoveryKey()
     const kdf = await this.kdf()
-    return { record: { ...rec, recovery: await wrapDomainKey(recoveryKey, key, rec.id, kdf), changedAt: new Date().toISOString() }, recoveryKey }
+    return { record: { ...rec, recovery: await wrapOpened(recoveryKey, held, rec.id, kdf), changedAt: new Date().toISOString() }, recoveryKey }
   }
 
   removeRecovery(rec: DomainRecord): DomainRecord {
@@ -304,7 +381,9 @@ export class Keyring {
     }
     for (const id of held) {
       cryptoBackend.revoke(id)
-      this.keys.get(id)?.key.fill(0)
+      const h = this.keys.get(id)
+      h?.key?.fill(0)
+      if (h?.handle) cryptoBackend.release(h.handle)
       this.keys.delete(id)
     }
   }
