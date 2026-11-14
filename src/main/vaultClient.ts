@@ -46,7 +46,7 @@ parentPort.on('message', ({ id, frame }) => {
  * ever sees opaque bigint handles. Calls are synchronous (blocking pipe I/O) so a vault backend can implement the
  * synchronous CryptoBackend interface. Protocol: native/vault/src/main.cpp header comment.
  */
-export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6, derive: 7, sealDirect: 8, openDirect: 9, dup: 10, kdf: 11, wrap: 12 } as const
+export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6, derive: 7, sealDirect: 8, openDirect: 9, dup: 10, kdf: 11, wrap: 12, generate: 13 } as const
 export const VAULT_STATUS = { ok: 0, badRequest: 1, authFail: 2, noHandle: 3, notAuthenticated: 4, internal: 5 } as const
 
 export class VaultError extends Error {
@@ -229,6 +229,11 @@ export class VaultClient {
   importKey(key: Buffer): bigint {
     if (key.length !== 32) throw new RangeError('key must be 32 bytes')
     return this.call(VAULT_OP.importKey, key).readBigUInt64LE(0)
+  }
+
+  /** Makes a fresh random 32-byte key inside the vault and returns its handle; the bytes never reach this process. */
+  generateKey(): bigint {
+    return this.call(VAULT_OP.generate, Buffer.alloc(0)).readBigUInt64LE(0)
   }
 
   /** Wipes the key behind the handle (idempotent). */

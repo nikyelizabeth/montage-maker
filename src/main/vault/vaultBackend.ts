@@ -122,6 +122,10 @@ export class VaultCryptoBackend implements CryptoBackend {
     return this.registerLease(domainId, this.client.importKey(key))
   }
 
+  generateLease(domainId: string): KeyHandle {
+    return this.registerLease(domainId, this.client.generateKey())
+  }
+
   /** KDF in the vault; returns the KEK's vault handle (caller revokes it). The secret copy is wiped here. */
   private async kek(secret: Uint8Array, kdf: KdfParams, salt: Buffer): Promise<bigint> {
     const pw = Buffer.from(secret)

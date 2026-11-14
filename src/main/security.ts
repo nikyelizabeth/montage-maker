@@ -344,6 +344,7 @@ async function withKeyCopy(key: Buffer, fn: (k: Buffer) => Promise<void> | undef
 
 function forgetKey(): void {
   cryptoBackend.revoke(APP_KEY_DOMAIN)
+  if (dataHandle) cryptoBackend.release(dataHandle)
   dataKey?.fill(0)
   dataKey = null
   dataHandle = null
@@ -418,6 +419,7 @@ export const getDataKey = (): Buffer | null => (vault.encrypted && !locked ? dat
 
 /** Opaque handle for the data key (same availability as getDataKey); revoked when the key is forgotten. */
 export const getDataKeyHandle = (): KeyHandle | null => {
+  if (dataHandle) return vault.encrypted && !locked ? dataHandle : null
   const k = getDataKey()
   return k ? cryptoBackend.adopt(APP_KEY_DOMAIN, k) : null
 }
@@ -1024,7 +1026,11 @@ function setPrimaryWith(auth: SecretInput, mode: LockMode, secret: SecretInput):
       await Promise.all([removeFile(logFile()), removeFile(pendingFile()), removeFile(preFile())]).catch(() => {})
     } else {
       const first = vault.mode === 'off'
-      if (!dataKey) dataKey = generateDataKey()
+      if (!keyLive()) {
+        // Vault backend: the new data key is born inside the vault and never exists in this process.
+        if (cryptoBackend.name === 'vault') dataHandle = cryptoBackend.generateLease(APP_KEY_DOMAIN)
+        else dataKey = generateDataKey()
+      }
       vault.mode = mode
       installPrimary(await wrapLive(secret, mode === 'pin', 'primary'))
       if (mode === 'pin') vault.pinLength = secret.length

@@ -26,7 +26,7 @@ constexpr size_t kTagBytes = 16;
 constexpr size_t kNonceBytes = 12;
 constexpr size_t kMaxKeys = 1024;
 
-enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10, OP_KDF = 11, OP_WRAP = 12 };
+enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10, OP_KDF = 11, OP_WRAP = 12, OP_GENERATE = 13 };
 enum Status : uint8_t { ST_OK = 0, ST_BAD_REQUEST = 1, ST_AUTH_FAIL = 2, ST_NO_HANDLE = 3, ST_NOT_AUTHENTICATED = 4, ST_INTERNAL = 5 };
 
 struct Bytes {
@@ -778,9 +778,19 @@ bool serve(HANDLE pipe) {
         status = directOp(false, p, n, out);
         break;
       case OP_DUP:
-      case OP_IMPORT_KEY: {
+      case OP_IMPORT_KEY:
+      case OP_GENERATE: {
         uint8_t dupKey[kKeyBytes];
-        if (op == OP_DUP) {
+        if (op == OP_GENERATE) {
+          // A fresh random domain key made inside the vault: it never exists in the control process.
+          if (n != 0) break;
+          if (!randomBytes(dupKey, kKeyBytes)) {
+            status = ST_INTERNAL;
+            break;
+          }
+          p = dupKey;
+          n = kKeyBytes;
+        } else if (op == OP_DUP) {
           // Lease: a second slot holding a copy of an existing key, so it outlives a revoke of the original.
           if (n != 8) break;
           auto src = gHandles.find(rd64(p));
