@@ -3,7 +3,7 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import { buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
 import { graphTempoMap } from './music/graphTempo'
 import { insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
@@ -13,7 +13,7 @@ import type { Comp } from './music/comping'
 import { envelopeToGraph, readEnvelope } from './music/clipEnvelope'
 import { defaultLayout, defaultRouting } from './music/channelLayout'
 import { samplerFromInstrument } from './music/instrumentSampler'
-import { sectionIrSources } from './music/convIr'
+import { convIrState, sectionIrSources } from './music/convIr'
 import { isAudibleInMix, isMutedInMix, isTrackSoloSafe, mixOrder, trackOutput } from './music/mixer'
 import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
 
@@ -109,10 +109,11 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
   // 3589a: the saved built-in chains play (and export: the offline render mixes this same graph). ARCH-builtin-fx-format-v2-g4:
   // an insert made by a newer version (unknown type or extra parameters) plays as an empty, bypassed position (insertRequest);
   // the mix render still refuses such a section (musicAudioLimitations names it), so no file is made without the effect.
+  const irOf = (ins: MusicInsert): GraphIr | undefined => graphIrFor(section, ins, handleOf)
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
-    ...(section.master.inserts && section.master.inserts.length > 0 ? { masterInserts: graphChain(section.master.inserts) } : {}),
+    ...(section.master.inserts && section.master.inserts.length > 0 ? { masterInserts: graphChain(section.master.inserts, irOf) } : {}),
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
     ...withTempo(section),
@@ -138,7 +139,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       ...(t.invert === true ? { invert: true } : {}),
       ...(folderGain !== 1 ? { folderGain } : {}),
       ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
-      ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts) } : {}),
+      ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf) } : {}),
       clips: t.type !== 'audio'
         ? []
         : trackComp(section, t.id) !== undefined
@@ -185,11 +186,29 @@ export function playbackSoloPlan(section: MusicSection, mode: SoloMode): { secti
 }
 
 /** 3589a: a saved chain as graph positions (the same fields `setInsert` sends: native type id, bypass, dry/wet, parameters). */
-export function graphChain(list: readonly MusicInsert[]): GraphInsert[] {
+export function graphChain(list: readonly MusicInsert[], irOf: (ins: MusicInsert) => GraphIr | undefined = () => undefined): GraphInsert[] {
   return list.map((x) => {
     const r = insertRequest('', 0, x)
-    return { kind: r.kind, bypass: r.bypass, mix: r.mix, params: r.params }
+    const ir = r.kind !== 0 ? irOf(x) : undefined
+    return { kind: r.kind, bypass: r.bypass, mix: r.mix, params: r.params, ...(ir ? { ir } : {}) }
   })
+}
+
+/** Handle keys of a user impulse response's clips (the second clip carries R->L / R->R of a 4-channel IR). */
+export const irClipKey = (source: string, second = false): string => `${second ? 'ir2' : 'ir'}:${source}`
+
+/**
+ * The graph `ir` field of a convolution reverb that plays its own file, when its clips are loaded (`handleOf(irClipKey(..))`);
+ * undefined otherwise (the built-in IR plays; convIrState gives the editor the reason).
+ */
+export function graphIrFor(section: Pick<MusicSection, 'sources'>, ins: MusicInsert, handleOf: (key: string) => number | undefined): GraphIr | undefined {
+  const st = convIrState(ins, section)
+  if (st.kind !== 'user') return undefined
+  const channels = st.source.channels as 1 | 2 | 4
+  const clip = handleOf(irClipKey(st.source.id))
+  const clip2 = channels === 4 ? handleOf(irClipKey(st.source.id, true)) : undefined
+  if (clip === undefined || (channels === 4 && clip2 === undefined)) return undefined
+  return { clip, ...(clip2 !== undefined ? { clip2 } : {}), channels }
 }
 
 const envOf = (c: { gainEnv?: unknown; length: number }): { env?: Array<[number, number]> } => {

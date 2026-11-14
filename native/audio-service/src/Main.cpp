@@ -57,7 +57,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 27; // 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 28; // 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -290,6 +290,20 @@ bool parseInsertFields (juce::DynamicObject* obj, mmrt::InsertSpec& out, juce::S
         if (! numIn (pv[k], -1.0e6, 1.0e6, d)) { error = "parameter out of range"; return false; }
         out.p[(size_t) k] = (float) d;
     }
+    // Protocol 28: optional user impulse response { clip, channels, clip2 (channels 4 only) } for a convolution reverb.
+    const auto irv = obj->getProperty ("ir");
+    if (! irv.isVoid())
+    {
+        auto* io = irv.getDynamicObject();
+        if (io == nullptr || out.type != (uint8_t) mmdsp::FxType::ConvReverb || ! onlyFields (io, "clip,clip2,channels")) { error = "bad impulse response"; return false; }
+        int64_t c = 0, ch = 0, c2 = 0;
+        if (! intIn (io->getProperty ("clip"), 1, 0xFFFFFFFFll, c) || ! intIn (io->getProperty ("channels"), 1, 4, ch) || ch == 3) { error = "bad impulse response"; return false; }
+        const bool has2 = ! io->getProperty ("clip2").isVoid();
+        if (has2 != (ch == 4) || (has2 && ! intIn (io->getProperty ("clip2"), 1, 0xFFFFFFFFll, c2))) { error = "bad impulse response"; return false; }
+        out.irClip = (uint32_t) c;
+        out.irClip2 = (uint32_t) c2;
+        out.irCh = (uint8_t) ch;
+    }
     return true;
 }
 
@@ -300,7 +314,7 @@ bool parseChain (const juce::var& v, std::vector<mmrt::InsertSpec>& out, juce::S
     for (int k = 0; k < v.size(); ++k)
     {
         auto* o = v[k].getDynamicObject();
-        if (o == nullptr || ! onlyFields (o, "kind,bypass,mix,params")) { error = "bad insert"; return false; }
+        if (o == nullptr || ! onlyFields (o, "kind,bypass,mix,params,ir")) { error = "bad insert"; return false; }
         mmrt::InsertSpec s;
         if (! parseInsertFields (o, s, error)) return false;
         out.push_back (s);
@@ -1149,7 +1163,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "transport") return "action,position,atSample,start,end,enabled";
     if (t == "setTrack") return "track,gain,pan,trim,mute,solo,tap";
     if (t == "setMaster") return "gain";
-    if (t == "setInsert") return "track,pos,kind,bypass,mix,params";
+    if (t == "setInsert") return "track,pos,kind,bypass,mix,params,ir";
     if (t == "renderBlocks") return "sampleRate,frames,blockSize";
     if (t == "setClockMaster") return "master";
     if (t == "setTransportReports") return "hz";

@@ -7,7 +7,7 @@ import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from '
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { validMidiBatch, type MidiWireEvent } from './audioMidi'
 import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
-import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, RESERVED_INSERT_KINDS, V1_MAX_INSERT_KIND, V1_MAX_INSERT_PARAMS, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
+import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, RESERVED_INSERT_KINDS, V1_MAX_INSERT_KIND, V1_MAX_INSERT_PARAMS, graphIrProblem, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
 import { automationPartProblem, type AutomationPart } from './music/automationWire'
@@ -54,8 +54,12 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version25 adds the saturation / utility insert kinds 10 / 11. Field-level like 23.
  * Version26 adds `midiOutputSystem` (MTC leader: quarter frames and full frames sent by the MIDI output worker).
  * Version27 adds the convolution reverb insert kind 14. Field-level like 23.
+ * Version28 adds the optional `ir` field on a convolution reverb position (setInsert and graph chains): the user impulse
+ * response as loaded clip handles { clip, clip2?, channels }. Field-level like 23.
  */
-export const PROTOCOL_VERSION = 27
+export const PROTOCOL_VERSION = 28
+/** First protocol version with the `ir` insert field (user impulse responses). */
+export const CONV_USER_IR_PROTOCOL = 28
 /** First protocol version with insert kind 14 (convolution reverb). */
 export const CONV_REVERB_PROTOCOL = 27
 const CONV_REVERB_KIND = 14
@@ -453,6 +457,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && anyInsert(type, msg, (x) => x['ir'] !== undefined)) return CONV_USER_IR_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === CONV_REVERB_KIND)) return CONV_REVERB_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
@@ -679,7 +684,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
   setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo', 'tap'],
   setMaster: ['gain'],
-  setInsert: ['track', 'pos', 'kind', 'bypass', 'mix', 'params'],
+  setInsert: ['track', 'pos', 'kind', 'bypass', 'mix', 'params', 'ir'],
   getEngineState: [],
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
@@ -825,6 +830,7 @@ function engineReqSetInsert(m: Record<string, unknown>): { ok: false; error: str
   if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
   const p = m['params']
   if (!Array.isArray(p) || p.length > MAX_INSERT_PARAMS || !p.every((x) => num(x, -1e6, 1e6))) return bad('parameter out of range')
+  if (m['ir'] !== undefined && graphIrProblem(m['ir'], m['kind'] as number)) return bad('bad impulse response')
   return null
 }
 

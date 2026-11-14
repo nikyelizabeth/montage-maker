@@ -10,7 +10,8 @@
 import type { AudioEvent } from '../shared/audioProtocol'
 import { MAX_BINARY_BYTES } from '../shared/audioProtocol'
 import { encodeClipChunk, CreditWindow } from '../shared/audioStream'
-import { mediaKey, sectionToGraph } from '../shared/audioPlayback'
+import { irClipKey, mediaKey, sectionToGraph } from '../shared/audioPlayback'
+import { convIrRefusal, sectionIrSources } from '../shared/music/convIr'
 import type { GraphClick } from '../shared/audioGraph'
 import type { MusicSection } from '../shared/music/model'
 import { sectionAutomationWire } from '../shared/music/automationWire'
@@ -27,6 +28,8 @@ export interface ClipSpec {
   sourceChannels: number
   /** Expected length in project frames (an upper bound is fine; the real length ends the stream). */
   frames: number
+  /** Two source channels (0-based) to stream as L/R instead of the stereo downmix (a 4-channel true-stereo IR). */
+  pick?: [number, number]
 }
 
 export interface PumpOptions {
@@ -120,7 +123,7 @@ export class ClipPump {
       const a = await this.service.request({ type: 'loadClip', handle: spec.handle, sampleRate: spec.sampleRate, frames: spec.frames + ANNOUNCE_MARGIN })
       if (!a.ok) return { ok: false, error: a.error }
       const input = await spec.input()
-      gen = this.decode({ bin: this.o.bin, input, sampleRate: spec.sampleRate, sourceChannels: spec.sourceChannels, chunkFrames: this.o.chunkFrames, signal: ac.signal, quality: typeof this.o.srcQuality === 'function' ? this.o.srcQuality() : this.o.srcQuality })
+      gen = this.decode({ bin: this.o.bin, input, sampleRate: spec.sampleRate, sourceChannels: spec.sourceChannels, chunkFrames: this.o.chunkFrames, signal: ac.signal, quality: typeof this.o.srcQuality === 'function' ? this.o.srcQuality() : this.o.srcQuality, ...(spec.pick ? { pick: spec.pick } : {}) })
       let total = 0
       for (;;) {
         const n = await gen.next()
@@ -219,10 +222,25 @@ export class PlaybackSession {
     if (!(await this.service.ensureStarted())) return { ...res, ok: false, error: 'The audio engine is not available.' }
     const used = new Set<string>()
     for (const t of section.tracks) if (t.type === 'audio') for (const c of t.clips ?? []) used.add(mediaKey(c.media))
+    // Convolution reverb impulse responses (FEATURE-convolution-reverb-user-ir): same pump and resolver as clips (protected media
+    // decrypts in memory). A 4-channel true-stereo IR streams as two stereo clips (channels 0/1 and 2/3).
+    const irLoads = new Map<string, { ref: string; pick?: [number, number]; source: string }>()
+    for (const id of sectionIrSources(section)) {
+      const st = section.sources?.find((x) => x.id === id)
+      if (!st || convIrRefusal({ channels: st.channels, seconds: st.duration })) continue
+      const ref = refs[id]
+      if (ref === undefined) { res.missing.push(id); continue }
+      if (st.channels === 4) {
+        irLoads.set(irClipKey(id), { ref, pick: [0, 1], source: id })
+        irLoads.set(irClipKey(id, true), { ref, pick: [2, 3], source: id })
+      } else irLoads.set(irClipKey(id), { ref, source: id })
+    }
+    for (const key of irLoads.keys()) used.add(key)
 
     // Free what the section no longer uses, or whose reference changed.
     for (const [key, h] of [...this.handles]) {
-      if (!used.has(key) || (refs[key] !== undefined && refs[key] !== h.ref) || h.sampleRate !== section.sampleRate) {
+      const want = irLoads.get(key)?.ref ?? refs[key]
+      if (!used.has(key) || (want !== undefined && want !== h.ref) || h.sampleRate !== section.sampleRate) {
         this.handles.delete(key)
         await this.pump.unload(h.handle)
       }
@@ -243,12 +261,18 @@ export class PlaybackSession {
     let changed = false
     for (const key of used) {
       if (this.handles.has(key)) { res.loaded.push(key); continue }
-      const ref = refs[key]
+      const ir = irLoads.get(key)
+      const ref = ir ? ir.ref : refs[key]
       if (ref === undefined) { res.missing.push(key); continue }
       const media = await this.resolve(ref, section.sampleRate)
-      if (!media.ok) { res.failed.push({ key, error: media.error }); continue }
+      if (!media.ok) { res.failed.push({ key: ir?.source ?? key, error: media.error }); continue }
+      if (ir) {
+        // The file itself decides (the stored source entry may be stale): refuse before streaming anything.
+        const refused = convIrRefusal({ channels: media.sourceChannels, seconds: media.frames / section.sampleRate })
+        if (refused) { res.failed.push({ key: ir.source, error: refused }); continue }
+      }
       const handle = this.next++
-      const r = await this.pump.load({ handle, input: media.input, sampleRate: section.sampleRate, sourceChannels: media.sourceChannels, frames: media.frames })
+      const r = await this.pump.load({ handle, input: media.input, sampleRate: section.sampleRate, sourceChannels: media.sourceChannels, frames: media.frames, ...(ir?.pick ? { pick: ir.pick } : {}) })
       if (!r.ok) { res.failed.push({ key, error: r.error }); continue }
       this.handles.set(key, { handle, ref, sampleRate: section.sampleRate })
       res.loaded.push(key)

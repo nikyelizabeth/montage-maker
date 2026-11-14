@@ -49,7 +49,9 @@ export interface GraphClip { id?: string; start: number; length: number; source:
  * 3589a: one built-in insert position of a chain (the `setInsert` fields). `kind` = native type id (audioInserts.ts
  * INSERT_TYPE_ID, 0 = empty position); `params` in the native order (missing ones keep the type's defaults).
  */
-export interface GraphInsert { kind: number; bypass: boolean; mix: number; params: number[] }
+/** `ir` (protocol 28): a convolution reverb's user impulse response as loaded clip handles (see graphIrProblem). */
+export interface GraphIr { clip: number; clip2?: number; channels: 1 | 2 | 4 }
+export interface GraphInsert { kind: number; bypass: boolean; mix: number; params: number[]; ir?: GraphIr }
 /** Mirrors native mmdsp::kMaxInserts, kParams, kTypeCount - 1 and kHeavyBuffers (delay/reverb buffers per engine). */
 export const MAX_GRAPH_INSERTS = 6
 export const MAX_GRAPH_INSERT_PARAMS = 32
@@ -152,16 +154,29 @@ function validateSends(sends: unknown): string | null {
   return null
 }
 
+/**
+ * The `ir` field of a convolution reverb position (protocol 28, native parseInsertFields): loaded clip handles of the user
+ * impulse response and its layout; `clip2` (R->L, R->R) only and always for 4-channel true stereo. Error or null.
+ */
+export function graphIrProblem(ir: unknown, kind: number): string | null {
+  if (kind !== CONV_REVERB_GRAPH_KIND || !isPlain(ir) || !onlyKeys(ir, ['clip', 'clip2', 'channels'])) return 'bad impulse response'
+  if (!isInt(ir['clip'], 1, 0xffffffff) || !isInt(ir['channels'], 1, 4) || ir['channels'] === 3) return 'bad impulse response'
+  if ((ir['clip2'] !== undefined) !== (ir['channels'] === 4) || (ir['clip2'] !== undefined && !isInt(ir['clip2'], 1, 0xffffffff))) return 'bad impulse response'
+  return null
+}
+const CONV_REVERB_GRAPH_KIND = 14
+
 /** A built-in chain (same rules as native parseChain / setInsert). Adds its delay/reverb positions to `heavy`. Error or null. */
 function validateChain(list: unknown, heavy: { n: number }): string | null {
   if (!Array.isArray(list) || list.length > MAX_GRAPH_INSERTS) return 'bad or too many inserts'
   for (const x of list as unknown[]) {
-    if (!isPlain(x) || !onlyKeys(x, ['kind', 'bypass', 'mix', 'params'])) return 'bad insert'
+    if (!isPlain(x) || !onlyKeys(x, ['kind', 'bypass', 'mix', 'params', 'ir'])) return 'bad insert'
     if (!isInt(x['kind'], 0, MAX_INSERT_KIND) || RESERVED_INSERT_KINDS.includes(x['kind'] as number)) return 'unknown processor type'
     if (typeof x['bypass'] !== 'boolean') return 'bad bypass flag'
     if (!inRange(x['mix'], 0, 1)) return 'dry/wet out of range'
     const p = x['params']
     if (!Array.isArray(p) || p.length > MAX_GRAPH_INSERT_PARAMS || !p.every((v) => inRange(v, -1e6, 1e6))) return 'parameter out of range'
+    if (x['ir'] !== undefined && graphIrProblem(x['ir'], x['kind'] as number)) return 'bad impulse response'
     if (HEAVY_INSERT_KINDS.includes(x['kind'] as number)) heavy.n++
   }
   return null
@@ -309,7 +324,7 @@ export interface MusicSectionInput {
   tempo?: GraphTempoSeg[]
 }
 
-const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice() }))
+const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice(), ...(x.ir ? { ir: { ...x.ir } } : {}) }))
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6
 
@@ -383,7 +398,7 @@ export function insertOnlyChanges(prev: GraphDescription, next: GraphDescription
     for (let pos = 0; pos < Math.max(a.length, b.length); pos++) {
       const x = a[pos] && a[pos].kind !== 0 ? a[pos] : null
       const y = b[pos] && b[pos].kind !== 0 ? b[pos] : null
-      if (JSON.stringify(x) !== JSON.stringify(y)) out.push({ track, pos, insert: y ? { kind: y.kind, bypass: y.bypass, mix: y.mix, params: y.params.slice() } : null })
+      if (JSON.stringify(x) !== JSON.stringify(y)) out.push({ track, pos, insert: y ? { kind: y.kind, bypass: y.bypass, mix: y.mix, params: y.params.slice(), ...(y.ir ? { ir: { ...y.ir } } : {}) } : null })
     }
   }
   diff('@master', prev.masterInserts, next.masterInserts)
@@ -409,7 +424,10 @@ export function serializeGraph(g: GraphDescription): string {
     ...(t.sends !== undefined ? { sends: t.sends.map((x) => ({ to: x.to, level: x.level, post: x.post })) } : {}),
     ...(t.inserts !== undefined && t.inserts.length > 0 ? { inserts: t.inserts.map(ins) } : {})
   })
-  const ins = (x: GraphInsert): Record<string, unknown> => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params })
+  const ins = (x: GraphInsert): Record<string, unknown> => ({
+    kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params,
+    ...(x.ir ? { ir: { clip: x.ir.clip, ...(x.ir.clip2 !== undefined ? { clip2: x.ir.clip2 } : {}), channels: x.ir.channels } } : {})
+  })
   return JSON.stringify({
     master: g.master, ...(g.panLaw !== undefined ? { panLaw: g.panLaw } : {}),
     ...(g.clicks !== undefined && g.clicks.length > 0 ? { clicks: g.clicks, ...(g.clickGain !== undefined ? { clickGain: g.clickGain } : {}) } : {}),

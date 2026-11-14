@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (this commit) cp1 data model
-Done: cp1 (MusicInsert.ir = { source } naming a MusicSource; shared/music/convIr.ts; setInserts `sources`; sectionRefs includes IR sources; fixture chains-1.6.12-conv-user.json; test/convIr.test.ts)
-Next action: cp2 main side: IR loader over ClipPump/resolveMedia in PlaybackSession.doSync (4-ch true stereo = two stereo clips via a channel pick in decodeToStereo), refusals via convIrRefusal; then cp3 graph insert field `ir { clip, clip2?, channels }` (protocol 28, field-level) instead of a separate setInsertIr message (survives graph swaps/rebuilds; Codex decision).
-Failing: none
+Last commit: (this commit) cp2+cp3 IR load + protocol 28 `ir` field (98292a288 = cp1)
+Done: cp1 (MusicInsert.ir = { source } naming a MusicSource; shared/music/convIr.ts; setInserts `sources`; sectionRefs includes IR sources; fixture chains-1.6.12-conv-user.json; test/convIr.test.ts). cp2 (PlaybackSession.doSync loads user IR clips via resolver+ClipPump, keys ir:/ir2:<source>; 4-ch = two picked stereo clips (decodeToStereo `pick`); refusals at load via convIrRefusal; test/convIrLoad.test.ts). cp3 (graph/setInsert `ir { clip, clip2?, channels }` protocol 28 field-level instead of a setInsertIr message; native parseInsertFields, InsertSpec irClip/irClip2/irCh, Controller userIrReady/buildUserConv/userConvTag, fallback to built-in under the same tag; rt_test testConvUserIrNull ALL PASSED at workers 0/1/3 x 64/128/512).
+Next action: cp4 editor: show IR source (remove hidden on p7), "Import impulse response…" button in the conv reverb editor (registered command), readout name/length/layout, fallback reason from convIrState; jsdom test; harness shots. Then cp5 help, cp6 full checks + report.
+Failing: none (test:native not yet re-run after protocol 28; run it in cp6)
 Files in progress (uncommitted): none
 
 # Task

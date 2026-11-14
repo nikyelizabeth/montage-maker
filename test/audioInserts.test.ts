@@ -8,7 +8,7 @@ import {
   removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, CONV_REVERB_LATENCY_FRAMES, CONV_BUILTIN_IRS, convDecayEnvelope, convIrSeconds, type InsertType, type MusicInsert
 } from '../src/shared/audioInserts'
 import { HEAVY_INSERT_KINDS, MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
-import { CONV_REVERB_PROTOCOL, SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
+import { CONV_REVERB_PROTOCOL, PROTOCOL_VERSION, SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
 import { applyMusicCommand, commandLabel, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 
 test('defaults are valid and every type fits the native parameter count', () => {
@@ -213,7 +213,8 @@ test('convolution reverb: kind 14 needs protocol 27, latency mirrors native kLat
   const conv = fs.readFileSync('native/audio-service/src/Convolver.h', 'utf8')
   assert.equal(Number(/constexpr int kLat = (\d+);/.exec(conv)![1]), CONV_REVERB_LATENCY_FRAMES)
   const main = fs.readFileSync('native/audio-service/src/Main.cpp', 'utf8')
-  assert.equal(Number(/constexpr int kProtocolVersion = (\d+);/.exec(main)![1]), CONV_REVERB_PROTOCOL, 'native protocol has kind 14')
+  assert.ok(Number(/constexpr int kProtocolVersion = (\d+);/.exec(main)![1]) >= CONV_REVERB_PROTOCOL, 'native protocol has kind 14')
+  assert.equal(Number(/constexpr int kProtocolVersion = (\d+);/.exec(main)![1]), PROTOCOL_VERSION, 'native and shared protocol versions agree')
   const ins = newInsert('c', 'convReverb')
   assert.equal(requiredVersion('setInsert', insertRequest('t', 0, ins) as unknown as Record<string, unknown>), CONV_REVERB_PROTOCOL)
   const r = validateRequest({ ...insertRequest('t', 0, ins), id: 1 })

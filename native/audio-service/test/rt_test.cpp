@@ -1371,6 +1371,95 @@ static void testConvReverbNull()
     }
 }
 
+// FEATURE-convolution-reverb-user-ir: a user impulse response streamed into the clip store (protocol 28 `ir` field). The built-in
+// studio room IR loaded as a stereo clip must sound exactly like the built-in IR (same convolver input, so the clip -> IR channel
+// mapping is proven against the already direct-convolution-tested built-in path); offline == real time at 64/128/512 with the
+// user IR; source 0 ignores the clip; a clip that is not in the store falls back to the built-in IR (never silence).
+static void testConvUserIrNull()
+{
+    std::printf ("graph chains: convolution reverb with a user IR clip, offline == real-time at 64/128/512, == built-in from the same data\n");
+    using mmdsp::FxType;
+    const auto ir = mmconv::builtinIr (1, 48000.0);
+    CHECK (ir.channels == 2, "studio room is a stereo IR");
+    const int64_t len = ir.length();
+    std::vector<float> inter ((size_t) len * 2);
+    for (int64_t i = 0; i < len; ++i) { inter[(size_t) (2 * i)] = ir.ch[0][(size_t) i]; inter[(size_t) (2 * i + 1)] = ir.ch[1][(size_t) i]; }
+    ClipStore store;
+    CHECK (store.load (77, len).empty(), "IR clip announced");
+    for (int64_t off = 0; off < len; off += 8 * kPageFrames)
+        CHECK (store.write (77, off, std::min<int64_t> (8 * kPageFrames, len - off), inter.data() + off * 2).empty(), "IR chunk written");
+    CHECK (store.end (77, len).empty(), "IR clip ended");
+
+    auto graphWith = [] (bool user, uint32_t clip)
+    {
+        GraphSpec g;
+        g.chains = true;
+        g.master = 0.9f;
+        auto a = track ("a", 0.8f, -0.3f, { sine (0, 30000, 330.0f, 0.4f), click (4000, 0.8f) });
+        a.inserts = { chainFx (FxType::ConvReverb, 0.5f) };
+        a.inserts[0].p[0] = 1; // the built-in studio room (what a fallback plays)
+        a.inserts[0].p[2] = 70; // decay trim applies to user IRs too
+        if (user) { a.inserts[0].p[7] = 1; a.inserts[0].irClip = clip; a.inserts[0].irCh = 2; }
+        g.tracks = { a, track ("b", 0.7f, 0.4f, { click (700, 0.9f) }) };
+        return g;
+    };
+    const int frames = 30000;
+    auto offline = [&] (const GraphSpec& g)
+    {
+        OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+        OfflineRender off;
+        std::vector<float> lr;
+        if (! off.begin (g, &store, o).empty()) return lr;
+        std::vector<uint8_t> bytes;
+        while (! off.done()) if (off.pull (frames, bytes) <= 0) break;
+        lr.resize (bytes.size() / 4);
+        if (! bytes.empty()) std::memcpy (lr.data(), bytes.data(), bytes.size());
+        off.end();
+        return lr;
+    };
+    const auto user = offline (graphWith (true, 77));
+    const auto builtin = offline (graphWith (false, 0));
+    CHECK (user.size() == (size_t) frames * 2 && user == builtin, "user IR clip holding the built-in IR == the built-in IR, sample for sample");
+    const auto missing = offline (graphWith (true, 999));
+    CHECK (missing == builtin, "a user IR whose clip is not loaded falls back to the built-in IR");
+    GraphSpec src0 = graphWith (true, 77); src0.tracks[0].inserts[0].p[7] = 0;
+    CHECK (offline (src0) == builtin, "source = built-in ignores the clip");
+
+    // a different user IR (the clip's L/R swapped) sounds different: the clip is really what plays
+    std::vector<float> swapped (inter.size());
+    for (int64_t i = 0; i < len; ++i) { swapped[(size_t) (2 * i)] = inter[(size_t) (2 * i + 1)]; swapped[(size_t) (2 * i + 1)] = inter[(size_t) (2 * i)]; }
+    CHECK (store.load (78, len).empty() && store.write (78, 0, len, swapped.data()).empty() && store.end (78, len).empty(), "second IR clip");
+    const auto other = offline (graphWith (true, 78));
+    double d = 0.0;
+    for (size_t i = 0; i < other.size() && i < builtin.size(); ++i) d = std::max (d, (double) std::fabs (other[i] - builtin[i]));
+    CHECK (d > 1e-4, "another user IR changes the sound");
+
+    const int64_t pre = mmconv::kLat;
+    const GraphSpec g = graphWith (true, 78);
+    const auto off = offline (g);
+    for (int block : { 64, 128, 512 })
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e); ctl.store = &store;
+        CHECK (ctl.setGraph (g).empty(), "user IR graph accepted");
+        ctl.play (0);
+        gAllocs.store (0);
+        gWorkerGuard.store (true);
+        const Out rt = renderAll (e, frames + (int) pre, block);
+        gWorkerGuard.store (false);
+        CHECK (gAllocs.load() == 0, "no allocation while rendering a user IR");
+        double maxd = 0.0;
+        bool exact = off.size() == (size_t) frames * 2;
+        for (int i = 0; exact && i < frames; ++i)
+        {
+            const float l = rt.l[(size_t) (i + pre)], r = rt.r[(size_t) (i + pre)];
+            maxd = std::max ({ maxd, (double) std::fabs (l - off[(size_t) i * 2]), (double) std::fabs (r - off[(size_t) i * 2 + 1]) });
+        }
+        std::printf ("    block %d: user IR offline vs real-time max |diff| %.3g\n", block, maxd);
+        CHECK (exact && maxd == 0.0, "user IR: offline 32-bit samples equal the real-time engine (after the PDC pre-roll)");
+    }
+    CHECK (store.unload (77).empty() && store.unload (78).empty(), "IR clips unloaded");
+}
+
 // Checkpoint 4: an impulse on a limited track lands on the same sample as the same impulse on a dry track (live: both late
 // by the look-ahead; export: both at the timeline position).
 static void testGraphChainsAlignment()
@@ -2882,6 +2971,7 @@ int main (int argc, char** argv)
     testRoutingOfflineParity();
     testGraphChainsNull();
     testConvReverbNull();
+    testConvUserIrNull();
     testGraphChainsAlignment();
     testMasterLatency();
     testHeavyReuse();

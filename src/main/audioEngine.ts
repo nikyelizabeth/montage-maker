@@ -96,7 +96,7 @@ export class AudioEngineSession {
     if (changes && changes.length > 0) {
       let r: AudioReply = fail('nothing sent')
       for (const c of changes) {
-        r = await this.service.request({ type: 'setInsert', track: c.track, pos: c.pos, ...(c.insert ? { kind: c.insert.kind, bypass: c.insert.bypass, mix: c.insert.mix, params: c.insert.params } : { kind: 0, bypass: false, mix: 1, params: [] }) })
+        r = await this.service.request({ type: 'setInsert', track: c.track, pos: c.pos, ...(c.insert ? { kind: c.insert.kind, bypass: c.insert.bypass, mix: c.insert.mix, params: c.insert.params, ...(c.insert.ir ? { ir: c.insert.ir } : {}) } : { kind: 0, bypass: false, mix: 1, params: [] }) })
         if (!r.ok) break
       }
       if (r.ok) {

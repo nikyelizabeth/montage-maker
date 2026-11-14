@@ -2527,6 +2527,11 @@ struct InsertSpec
     bool bypass = false;
     float mix = 1.0f;
     std::array<float, mmdsp::kParams> p {};
+    // Convolution reverb user impulse response (protocol 28, `ir` field): loaded clip handles (ClipStore, interleaved stereo at
+    // the engine rate) and the IR layout. irCh 1 = clip channel 0 is the mono IR; 2 = the clip's L/R are the L->L / R->R IRs;
+    // 4 = true stereo, clip = L->L, L->R and irClip2 = R->L, R->R. irCh 0 = no user IR (the built-in IR plays).
+    uint32_t irClip = 0, irClip2 = 0;
+    uint8_t irCh = 0;
 };
 
 struct TrackSpec
@@ -3245,14 +3250,67 @@ private:
             return;
         }
         const double rate = engine.sampleRate();
-        const uint64_t tag = convTag (s, rate);
+        const bool user = userIrReady (s);
+        const uint64_t tag = user ? userConvTag (s, rate) : convTag (s, rate);
         if (auto* have = ip.conv.load(); have != nullptr && have->tag == tag) return;
-        if (auto c = buildConv (s, rate)) { c->tag = tag; engine.attachConv (ci, pos, std::move (c)); }
+        auto c = user ? buildUserConv (s, rate) : nullptr;
+        // A user IR that cannot be built: the built-in IR plays under the same tag (no rebuild on every write; main tells the editor).
+        if (c == nullptr) c = buildConv (s, rate);
+        if (c != nullptr) { c->tag = tag; engine.attachConv (ci, pos, std::move (c)); }
+    }
+    // Control thread. The user IR is used when source = own file (p7 = 1), the `ir` field named clips and every page of them
+    // is in the store (main sends the field only after endClip; a clip dropped meanwhile falls back to the built-in IR).
+    bool userIrReady (const InsertSpec& s) const
+    {
+        if (s.irCh == 0 || std::lround (s.p[7]) != 1 || store == nullptr) return false;
+        auto whole = [this] (uint32_t h)
+        {
+            auto b = store->find (h);
+            if (b == nullptr) return false;
+            const int64_t len = b->length.load();
+            if (len <= 0) return false;
+            for (int64_t pg = 0, n = (len + kPageFrames - 1) / kPageFrames; pg < n; ++pg)
+                if (! b->pageReady (pg)) return false;
+            return true;
+        };
+        return whole (s.irClip) && (s.irCh != 4 || whole (s.irClip2));
+    }
+    // Identity of a user IR: clip handles (main gives a new handle to every load), layout, trim and rate. Bit 63 keeps it
+    // apart from built-in tags.
+    static uint64_t userConvTag (const InsertSpec& s, double rate)
+    {
+        uint64_t h = 0xcbf29ce484222325ull;
+        for (uint64_t v : { (uint64_t) s.irClip, (uint64_t) s.irClip2, (uint64_t) s.irCh, (uint64_t) convTrimPermille (s), (uint64_t) std::llround (rate) })
+            h = (h ^ v) * 0x100000001b3ull;
+        return h | (1ull << 63);
+    }
+    std::unique_ptr<mmconv::Convolver> buildUserConv (const InsertSpec& s, double rate) const
+    {
+        if (! (rate > 0)) return nullptr;
+        auto a = store->find (s.irClip);
+        auto b = s.irCh == 4 ? store->find (s.irClip2) : nullptr;
+        if (a == nullptr || (s.irCh == 4 && b == nullptr)) return nullptr;
+        int64_t len = a->length.load();
+        if (b != nullptr) len = std::min (len, b->length.load());
+        if (len <= 0 || (double) len > mmconv::kMaxIrSeconds * rate) return nullptr;
+        mmconv::IrData ir;
+        ir.channels = s.irCh;
+        for (int c = 0; c < ir.channels; ++c) ir.ch[c].assign ((size_t) len, 0.0f);
+        // clip data is interleaved stereo; channel c of the IR = (clip, side) below
+        for (int c = 0; c < ir.channels; ++c)
+        {
+            const ClipBuf& src = (c >= 2) ? *b : *a;
+            const int side = ir.channels == 1 ? 0 : (c & 1);
+            for (int64_t i = 0; i < len; ++i) ir.ch[c][(size_t) i] = src.data[(size_t) (2 * i + side)];
+        }
+        mmconv::trimIr (ir, convTrimPermille (s) / 10.0);
+        const float* ch[mmconv::kMaxIrChannels] = {};
+        for (int c = 0; c < ir.channels; ++c) ch[c] = ir.ch[c].data();
+        return mmconv::Convolver::build (ch, ir.channels, ir.length(), rate);
     }
     static int convIrIndex (const InsertSpec& s) { return std::clamp ((int) std::lround (s.p[0]), 0, mmconv::kBuiltinIrCount - 1); }
     static int convTrimPermille (const InsertSpec& s) { return (int) std::lround (10.0 * mmdsp::clampf (s.p[2], 10, 100)); }
-    // Identity of the IR an insert asks for (0 is never a tag). The user-IR source (p7 = 1) falls back to the built-in IR until
-    // a user IR can be attached.
+    // Identity of the built-in IR an insert asks for (0 is never a tag; user IRs use userConvTag).
     static uint64_t convTag (const InsertSpec& s, double rate)
     {
         return 1u + (uint64_t) convIrIndex (s) + ((uint64_t) convTrimPermille (s) << 8) + ((uint64_t) std::llround (rate) << 20);
