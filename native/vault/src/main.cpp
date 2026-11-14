@@ -871,6 +871,36 @@ std::wstring currentUserSddl() {
   return result;
 }
 
+// Restrict who can open THIS process. Same-user processes (a compromised plugin host, FFmpeg, a renderer exploit)
+// could otherwise ReadProcessMemory the key slab or DuplicateHandle our pipe. We keep only: query-limited,
+// terminate (the launcher's kill path) and synchronize. Existing handles (the launcher's, from CreateProcess)
+// keep the access they were granted. Residual risk: administrators/SeDebugPrivilege holders and kernel code can
+// still bypass a DACL; that is outside this process boundary and documented in NO-PLAINTEXT-ON-DISK.md.
+bool lockdownProcessAccess() {
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+  DWORD need = 0;
+  GetTokenInformation(token, TokenUser, nullptr, 0, &need);
+  std::vector<uint8_t> buf(need);
+  bool ok = false;
+  if (GetTokenInformation(token, TokenUser, buf.data(), need, &need)) {
+    LPWSTR sid = nullptr;
+    if (ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(buf.data())->User.Sid, &sid)) {
+      // 0x00101001 = SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE. No VM_READ/VM_WRITE/
+      // VM_OPERATION/DUP_HANDLE/CREATE_THREAD/SET_INFORMATION/WRITE_DAC for anyone, so the DACL cannot be reopened.
+      std::wstring sddl = std::wstring(L"D:P(A;;0x00101001;;;") + sid + L")";
+      LocalFree(sid);
+      PSECURITY_DESCRIPTOR sd = nullptr;
+      if (ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &sd, nullptr)) {
+        ok = SetKernelObjectSecurity(GetCurrentProcess(), DACL_SECURITY_INFORMATION, sd) != FALSE;
+        LocalFree(sd);
+      }
+    }
+  }
+  CloseHandle(token);
+  return ok;
+}
+
 bool validName(const std::string& s) {
   if (s.size() < 16 || s.size() > 64) return false;
   for (char c : s)
@@ -894,6 +924,11 @@ int wmain(int argc, wchar_t** argv) {
   if (!validName(name) || !parentPid) {
     std::fprintf(stderr, "usage: mm-vault --pipe <16-64 hex> --parent <pid>\n");
     return 2;
+  }
+  // Fail closed: never hold keys in a process other same-user code can read.
+  if (!lockdownProcessAccess()) {
+    std::fprintf(stderr, "process lockdown failed\n");
+    return 11;
   }
   if (BCryptOpenAlgorithmProvider(&gAes, BCRYPT_AES_ALGORITHM, nullptr, 0) < 0 ||
       BCryptSetProperty(gAes, BCRYPT_CHAINING_MODE, reinterpret_cast<PUCHAR>(const_cast<wchar_t*>(BCRYPT_CHAIN_MODE_GCM)), sizeof(BCRYPT_CHAIN_MODE_GCM), 0) < 0 ||

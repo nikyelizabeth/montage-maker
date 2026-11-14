@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { JsCryptoBackend } from '../src/main/vault/cryptoBackend'
 import { HEADER_LEN, decryptChunked, encryptChunked, makeHeader } from '../src/main/chunked'
@@ -109,6 +109,31 @@ test('vault exits when the client closes (no orphaned key holder)', opts, async 
   v.close()
   await new Promise((r) => setTimeout(r, 500))
   assert.throws(() => process.kill(pid, 0))
+})
+
+test('vault process DACL: same-user callers cannot read memory, duplicate handles or inject; query/terminate still work', opts, async () => {
+  const v = await VaultClient.launch(EXE)
+  const pid = (v as unknown as { child: { pid: number } }).child.pid
+  try {
+    const ps = `
+Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32.dll", SetLastError=true)] public static extern System.IntPtr OpenProcess(uint a, bool i, uint p); [DllImport("kernel32.dll")] public static extern bool CloseHandle(System.IntPtr h);'
+$r = @{}
+foreach ($m in @(@('vmread',0x10),@('vmwrite',0x20),@('vmop',0x8),@('dup',0x40),@('thread',0x2),@('setinfo',0x200),@('query',0x1000),@('terminate',0x1),@('sync',0x100000))) {
+  $h = [W.K]::OpenProcess($m[1], $false, ${pid})
+  $r[$m[0]] = ($h -ne [System.IntPtr]::Zero)
+  if ($h -ne [System.IntPtr]::Zero) { [void][W.K]::CloseHandle($h) }
+}
+($r.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ','`
+    const out = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: 60000 })
+    const got = Object.fromEntries(out.stdout.trim().split(',').map((kv) => kv.split('=')))
+    for (const denied of ['vmread', 'vmwrite', 'vmop', 'dup', 'thread', 'setinfo']) assert.equal(got[denied], 'False', `${denied} must be denied: ${out.stdout}${out.stderr}`)
+    for (const allowed of ['query', 'terminate', 'sync']) assert.equal(got[allowed], 'True', `${allowed} must be allowed: ${out.stdout}${out.stderr}`)
+    // the launcher's own handle still works after the lockdown
+    const key = v.importKey(randomBytes(32))
+    assert.ok(key !== undefined)
+  } finally {
+    v.close()
+  }
 })
 
 test('vault pipelined openChunks round-trips correctly (correctness only, no timing)', opts, async () => {
