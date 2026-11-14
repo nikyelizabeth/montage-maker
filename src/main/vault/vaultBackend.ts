@@ -123,17 +123,18 @@ export class VaultCryptoBackend implements CryptoBackend {
   }
 
   /** KDF in the vault; returns the KEK's vault handle (caller revokes it). The secret copy is wiped here. */
-  private kek(secret: Uint8Array, kdf: KdfParams, salt: Buffer): bigint {
+  private async kek(secret: Uint8Array, kdf: KdfParams, salt: Buffer): Promise<bigint> {
     const pw = Buffer.from(secret)
     try {
-      return 'alg' in kdf ? this.client.argon2id(pw, salt, kdf.m, kdf.t, kdf.p) : this.client.scrypt(pw, salt, kdf.N, kdf.r, kdf.p)
+      // On the vault client's worker thread: the control thread's event loop stays free while the KDF runs.
+      return await ('alg' in kdf ? this.client.argon2idAsync(pw, salt, kdf.m, kdf.t, kdf.p) : this.client.scryptAsync(pw, salt, kdf.N, kdf.r, kdf.p))
     } finally {
       pw.fill(0)
     }
   }
 
   async unwrapLease(domainId: string, secret: Uint8Array, kdf: KdfParams, salt: Buffer, iv: Buffer, aad: Buffer, sealed: Buffer): Promise<KeyHandle | null> {
-    const kek = this.kek(secret, kdf, salt)
+    const kek = await this.kek(secret, kdf, salt)
     try {
       return this.registerLease(domainId, this.client.unwrapKey(kek, iv, aad, sealed))
     } catch (e) {
@@ -147,7 +148,7 @@ export class VaultCryptoBackend implements CryptoBackend {
 
   async wrapWith(secret: Uint8Array, kdf: KdfParams, salt: Buffer, iv: Buffer, aad: Buffer, handle: KeyHandle): Promise<Buffer> {
     const vh = this.vh(handle)
-    const kek = this.kek(secret, kdf, salt)
+    const kek = await this.kek(secret, kdf, salt)
     try {
       return this.map(() => this.client.wrapKey(kek, iv, aad, vh))
     } finally {

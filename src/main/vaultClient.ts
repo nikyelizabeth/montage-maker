@@ -1,6 +1,45 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { closeSync, openSync, readSync, writeSync } from 'node:fs'
+import { Worker } from 'node:worker_threads'
+
+/** Worker-thread side of `callAsync` (plain JS, eval'd so it needs no separate bundled file). Takes the shared pipe lock per exchange. */
+const WORKER_SOURCE = `
+const { parentPort, workerData } = require('node:worker_threads')
+const { readSync, writeSync } = require('node:fs')
+const { fd, maxFrame } = workerData
+const lock = new Int32Array(workerData.lock)
+function readExact(n) {
+  const out = Buffer.allocUnsafe(n)
+  let at = 0
+  while (at < n) {
+    const got = readSync(fd, out, at, n - at, null)
+    if (got === 0) throw new Error('vault closed the pipe')
+    at += got
+  }
+  return out
+}
+parentPort.on('message', ({ id, frame }) => {
+  const buf = Buffer.from(frame)
+  while (Atomics.compareExchange(lock, 0, 0, 1) !== 0) Atomics.wait(lock, 0, 1)
+  try {
+    let at = 0
+    while (at < buf.length) at += writeSync(fd, buf, at, buf.length - at)
+    buf.fill(0)
+    const len = readExact(4).readUInt32LE(0)
+    if (len < 5 || len > maxFrame) throw new Error('bad vault frame')
+    const body = readExact(len)
+    if (body.readUInt32LE(1) !== id) throw new Error('vault reply out of order')
+    parentPort.postMessage({ id, status: body[0], body: Uint8Array.from(body.subarray(5)) })
+  } catch (e) {
+    buf.fill(0)
+    parentPort.postMessage({ id, error: String(e && e.message || e) })
+  } finally {
+    Atomics.store(lock, 0, 0)
+    Atomics.notify(lock, 0, 1)
+  }
+})
+`
 
 /**
  * Client for `mm-vault.exe` (native/vault). Control/main thread only. The vault holds the keys; this module only
@@ -79,6 +118,23 @@ export class VaultClient {
     if (reply.length !== 32 || !timingSafeEqual(reply, expect)) throw new VaultError(VAULT_STATUS.notAuthenticated, 'vault failed authentication')
   }
 
+  /**
+   * Pipe lock shared with the KDF worker thread: one request/response exchange at a time on the single pipe. Control
+   * thread and worker both take it; whoever finds it held blocks (Atomics.wait) until the exchange completes.
+   */
+  private readonly lock = new Int32Array(new SharedArrayBuffer(4))
+  private worker: Worker | null = null
+  private pending = new Map<number, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
+
+  private acquire(): void {
+    while (Atomics.compareExchange(this.lock, 0, 0, 1) !== 0) Atomics.wait(this.lock, 0, 1)
+  }
+
+  private releaseLock(): void {
+    Atomics.store(this.lock, 0, 0)
+    Atomics.notify(this.lock, 0, 1)
+  }
+
   private call(op: number, payload: Buffer): Buffer {
     if (this.closed) throw new Error('vault closed')
     const id = this.reqId++ >>> 0
@@ -87,14 +143,64 @@ export class VaultClient {
     frame[4] = op
     frame.writeUInt32LE(id, 5)
     payload.copy(frame, 9)
-    this.writeAll(frame)
-    const head = this.readExact(4)
-    const len = head.readUInt32LE(0)
-    if (len < 5 || len > MAX_FRAME) throw new VaultError(VAULT_STATUS.internal, 'bad vault frame')
-    const body = this.readExact(len)
-    if (body.readUInt32LE(1) !== id) throw new VaultError(VAULT_STATUS.internal, 'vault reply out of order')
-    if (body[0] !== VAULT_STATUS.ok) throw new VaultError(body[0], body[0] === VAULT_STATUS.authFail ? 'auth' : `vault status ${body[0]}`)
-    return body.subarray(5)
+    this.acquire()
+    try {
+      this.writeAll(frame)
+      const head = this.readExact(4)
+      const len = head.readUInt32LE(0)
+      if (len < 5 || len > MAX_FRAME) throw new VaultError(VAULT_STATUS.internal, 'bad vault frame')
+      const body = this.readExact(len)
+      if (body.readUInt32LE(1) !== id) throw new VaultError(VAULT_STATUS.internal, 'vault reply out of order')
+      if (body[0] !== VAULT_STATUS.ok) throw new VaultError(body[0], body[0] === VAULT_STATUS.authFail ? 'auth' : `vault status ${body[0]}`)
+      return body.subarray(5)
+    } finally {
+      this.releaseLock()
+    }
+  }
+
+  /**
+   * Same exchange as `call`, run on a worker thread so a long op (Argon2id/scrypt) does not stall the control thread's
+   * event loop. The frame (which carries the password) is transferred, not copied, and the worker zeroes it after the
+   * write. A control-thread vault call made meanwhile waits on the pipe lock; it is never interleaved.
+   */
+  private callAsync(op: number, payload: Buffer): Promise<Buffer> {
+    if (this.closed) return Promise.reject(new Error('vault closed'))
+    const id = this.reqId++ >>> 0
+    const frame = Buffer.alloc(9 + payload.length)
+    frame.writeUInt32LE(5 + payload.length, 0)
+    frame[4] = op
+    frame.writeUInt32LE(id, 5)
+    payload.copy(frame, 9)
+    const w = this.ensureWorker()
+    return new Promise<Buffer>((resolve, reject) => {
+      this.pending.set(id, { resolve, reject })
+      const ab = frame.buffer.slice(frame.byteOffset, frame.byteOffset + frame.length) as ArrayBuffer
+      frame.fill(0)
+      w.postMessage({ id, frame: ab }, [ab])
+    })
+  }
+
+  private ensureWorker(): Worker {
+    if (this.worker) return this.worker
+    const w = new Worker(WORKER_SOURCE, { eval: true, workerData: { fd: this.fd, lock: this.lock.buffer, maxFrame: MAX_FRAME } })
+    w.on('message', (m: { id: number; status: number; body?: Uint8Array; error?: string }) => {
+      const p = this.pending.get(m.id)
+      if (!p) return
+      this.pending.delete(m.id)
+      if (m.error) p.reject(new VaultError(VAULT_STATUS.internal, m.error))
+      else if (m.status !== VAULT_STATUS.ok) p.reject(new VaultError(m.status, m.status === VAULT_STATUS.authFail ? 'auth' : `vault status ${m.status}`))
+      else p.resolve(Buffer.from(m.body!))
+    })
+    const failAll = (e: Error): void => {
+      for (const p of this.pending.values()) p.reject(e)
+      this.pending.clear()
+      this.worker = null
+    }
+    w.on('error', failAll)
+    w.on('exit', () => failAll(new VaultError(VAULT_STATUS.internal, 'vault worker exited')))
+    w.unref()
+    this.worker = w
+    return w
   }
 
   private writeAll(buf: Buffer): void {
@@ -163,7 +269,7 @@ export class VaultClient {
     return this.direct(VAULT_OP.openDirect, handle, iv, sealed)
   }
 
-  private kdf(alg: number, a: number, b: number, c: number, password: Buffer, salt: Buffer, context: Buffer): bigint {
+  private kdfPayload(alg: number, a: number, b: number, c: number, password: Buffer, salt: Buffer, context: Buffer): Buffer {
     if (password.length > 0xffff || salt.length > 0xffff) throw new RangeError('bad kdf request')
     const p = Buffer.alloc(13 + 2 + password.length + 2 + salt.length + context.length)
     p.writeUInt8(alg, 0)
@@ -175,11 +281,34 @@ export class VaultClient {
     p.writeUInt16LE(salt.length, 15 + password.length)
     salt.copy(p, 17 + password.length)
     context.copy(p, 17 + password.length + salt.length)
+    return p
+  }
+
+  private kdf(alg: number, a: number, b: number, c: number, password: Buffer, salt: Buffer, context: Buffer): bigint {
+    const p = this.kdfPayload(alg, a, b, c, password, salt, context)
     try {
       return this.call(VAULT_OP.kdf, p).readBigUInt64LE(0)
     } finally {
       p.fill(0)
     }
+  }
+
+  private async kdfAsync(alg: number, a: number, b: number, c: number, password: Buffer, salt: Buffer, context: Buffer): Promise<bigint> {
+    const p = this.kdfPayload(alg, a, b, c, password, salt, context)
+    try {
+      return (await this.callAsync(VAULT_OP.kdf, p)).readBigUInt64LE(0)
+    } finally {
+      p.fill(0)
+    }
+  }
+
+  /** `argon2id` on the worker thread: the control thread's event loop keeps running while the vault computes. */
+  argon2idAsync(password: Buffer, salt: Buffer, m: number, t: number, p: number, context: Buffer = Buffer.alloc(0)): Promise<bigint> {
+    return this.kdfAsync(2, m, t, p, password, salt, context)
+  }
+
+  scryptAsync(password: Buffer, salt: Buffer, N: number, r: number, p: number): Promise<bigint> {
+    return this.kdfAsync(1, N, r, p, password, salt, Buffer.alloc(0))
   }
 
   /** Argon2id v1.3 (32-byte tag; `context` = secret K) computed in the vault; the key stays there, only its handle returns. Blocks while it runs. */
@@ -248,6 +377,15 @@ export class VaultClient {
    * the call throws and returns no plaintext for any chunk.
    */
   private chunks(op: number, handle: bigint, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; data: Buffer }[], window = 8): Buffer[] {
+    this.acquire()
+    try {
+      return this.chunksLocked(op, handle, fileId, headerRaw, items, window)
+    } finally {
+      this.releaseLock()
+    }
+  }
+
+  private chunksLocked(op: number, handle: bigint, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; data: Buffer }[], window: number): Buffer[] {
     const out: Buffer[] = []
     let failure: VaultError | undefined
     for (let i = 0; i < items.length; i += window) {
@@ -302,6 +440,8 @@ export class VaultClient {
   close(): void {
     if (this.closed) return
     this.closed = true
+    void this.worker?.terminate()
+    this.worker = null
     try { closeSync(this.fd) } catch { /* already closed */ }
     this.child.kill()
   }
