@@ -14,6 +14,78 @@ import { CPU_OVERLOAD, cpuPercent, latencyMs, latencySamplesText } from '../../.
 import { SlotActionPanel, SlotMenu, SlotSettingsNotices, slotMenuEntries, type SlotPanel } from './PluginSlotSettings'
 import { InstrumentOutputs } from './InstrumentOutputs'
 
+type SlotRuntime = NonNullable<ReturnType<ReturnType<typeof useChainRuntime>['get']>>
+
+/**
+ * What a slot's row shows about its state.
+ * UIREVIEW-DAW-E3a2 M1/M2: the toggle shows what the engine does. A crashed or not-running slot is not processing:
+ * shown off, and (unless the user bypassed it) not clickable, so a click cannot turn a crash into a user bypass.
+ * DAW-E3b: a slot the service refused (could not start) or gave up on is not processing either.
+ * DAW-E4a2: a missing plugin never starts a host (audio passes through): not processing either.
+ */
+function slotState(s: PluginSlot, rt: SlotRuntime | undefined, view: ReturnType<typeof slotView> | null, over: boolean, inst: boolean, instrumentTrack: boolean): { overText: string; crashed: boolean; down: boolean; idle: boolean; processing: boolean; tip: string } {
+  const overText = inst ? (instrumentTrack ? 'Not running: a track plays one instrument plugin (the first one).' : 'Not running: an instrument plugin needs an instrument track.')
+    : `Not running: up to ${MAX_HOSTED_SLOTS} hosted plugins per track for now.`
+  const crashed = rt?.forcedBypass === true && !s.bypass
+  const down = rt?.state === 'refused' || rt?.state === 'unavailable' || view?.engine === 'pass-through'
+  const idle = (over || down) && !s.bypass
+  const processing = !s.bypass && !crashed && !over && !down
+  const tip = crashed ? 'Bypassed after a crash: use Re-enable' : idle ? (down ? 'Not running: see the note below' : overText) : s.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'
+  return { overText, crashed, down, idle, processing, tip }
+}
+
+/** The slot's load line: added latency, then CPU share, peak, host memory and underruns (when the service reports them). */
+function SlotLoad({ rt, sampleRate }: { rt: SlotRuntime; sampleRate: number }): React.JSX.Element {
+  return (
+    <p className="mu-plugslot-load" data-testid={rt.metrics ? 'plugin-slot-load' : 'plugin-slot-stats'} data-cpu={rt.metrics?.cpu} data-overload={rt.metrics ? rt.metrics.cpu > CPU_OVERLOAD : undefined}
+      title={rt.metrics ? `CPU ${cpuPercent(rt.metrics.cpu)} of the audio block (peak ${cpuPercent(rt.metrics.peakCpu)}). Memory ${rt.metrics.memoryMb} MB. Underruns ${rt.metrics.underruns} (audio device). Late blocks ${rt.metrics.hostLate} (this plugin).` : undefined}>
+      {rt.latency > 0 ? <span className="mu-plugslot-lat" data-testid="plugin-slot-latency" title={`Added latency ${latencyMs(rt.latency, sampleRate)} (${latencySamplesText(rt.latency)})`}>{latencyMs(rt.latency, sampleRate)} · {latencySamplesText(rt.latency)}</span> : null}
+      {rt.metrics ? (<>
+        {rt.metrics.cpu > CPU_OVERLOAD ? <Badge tone="warn">! CPU {cpuPercent(rt.metrics.cpu)}</Badge> : <span>CPU {cpuPercent(rt.metrics.cpu)}</span>}
+        <span>peak {cpuPercent(rt.metrics.peakCpu)}</span>
+        <span>{rt.metrics.memoryMb} MB</span>
+        <span>{rt.metrics.underruns} underruns</span>
+      </>) : null}
+    </p>
+  )
+}
+
+/**
+ * DAW-E5a: the plugin's own editor window (host-owned); refused truthfully when the plugin does not run.
+ * FIX-DAW-E5a M2: a real toggle, shown (pressed) -> dock, docked/closed -> show.
+ */
+function SlotEditorButton({ chain, slot, trackName, blocked }: { chain: string; slot: PluginSlot; trackName: string; blocked: boolean }): React.JSX.Element {
+  const ed = editorOf(chain, slot.id)
+  const tg = editorToggle(ed?.state, slot.plugin.name, trackName)
+  return (
+    <Button data-testid="plugin-slot-editor" selected={tg.pressed} disabled={blocked}
+      aria-label={tg.label} title={blocked ? 'The plugin is not running, so its editor cannot open' : tg.title}
+      onClick={() => { setFocusedSlot(chain, slot.id); if (tg.action === 'dock' && ed) void dockEditor(ed.key); else void showEditor(chain, slot.id) }}>Editor</Button>
+  )
+}
+
+/** The slot's level (instrument) or dry/wet (effect) slider; dimmed, still operable, while the slot is not processing. */
+function SlotMixControl({ slot: s, inst, processing, lane, change }: { slot: PluginSlot; inst: boolean; processing: boolean; lane: LaneRef; change: (id: string, patch: Partial<PluginSlot>, label: string) => void }): React.JSX.Element {
+  // UIREVIEW-DAW-E3b L1: not processing -> dimmed (still operable, the value is stored)
+  if (inst) {
+    return (
+      <div data-testid="plugin-slot-level" data-processing={processing ? 'yes' : 'no'} title={processing ? undefined : 'The instrument is not running; the level applies when it runs.'}
+        style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}>
+        <Slider label="Level" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change instrument level')} />
+      </div>
+    )
+  }
+  // UIREVIEW-DAW-E4a L5: same rule for an effect that is not processing (missing, crashed, not running)
+  // DAW-E7d: in write / touch / latch while playing, the move is recorded into the slot's dry/wet lane instead
+  return (
+    <div data-testid="plugin-slot-mix" data-processing={processing ? 'yes' : 'no'} title={processing || s.bypass ? undefined : 'The plugin is not running; dry/wet applies when it runs.'}
+      style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}
+      onPointerUp={() => laneRelease(lane)} onKeyUp={() => laneRelease(lane)} onBlur={() => laneRelease(lane)}>
+      <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => { if (!laneValue(lane, v / 100)) change(s.id, { mix: v / 100 }, 'Change plugin dry/wet') }} />
+    </div>
+  )
+}
+
 /**
  * DAW-E3a2: the hosted plugins of one track (or the master): insert a scanned effect, bypass, dry/wet, re-enable after a
  * crash, remove. Every edit is ONE `setPluginSlots` command (one undo step); main starts/stops the hosts on the next sync.
@@ -104,18 +176,8 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, s
             const inst = s.plugin.category === 'instrument'
             // DAW-E3b: instruments do not count toward the effect limit; only the first one plays (on an instrument track)
             const over = inst ? (instruments++ > 0 || !instrumentTrack) : hosted++ >= MAX_HOSTED_SLOTS
-            const overText = inst ? (instrumentTrack ? 'Not running: a track plays one instrument plugin (the first one).' : 'Not running: an instrument plugin needs an instrument track.')
-              : `Not running: up to ${MAX_HOSTED_SLOTS} hosted plugins per track for now.`
-            const crashed = rt?.forcedBypass === true && !s.bypass
-            // UIREVIEW-DAW-E3a2 M1/M2: the toggle shows what the engine does. A crashed or not-running slot is not processing:
-            // shown off, and (unless the user bypassed it) not clickable, so a click cannot turn a crash into a user bypass.
-            // DAW-E3b: a slot the service refused (could not start) or gave up on is not processing either
-            // DAW-E4a2: a missing plugin never starts a host (audio passes through): not processing either
             const view = installed ? slotView(r, installed) : null
-            const down = rt?.state === 'refused' || rt?.state === 'unavailable' || view?.engine === 'pass-through'
-            const idle = (over || down) && !s.bypass
-            const processing = !s.bypass && !crashed && !over && !down
-            const tip = crashed ? 'Bypassed after a crash: use Re-enable' : idle ? (down ? 'Not running: see the note below' : overText) : s.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'
+            const { overText, crashed, down, idle, processing, tip } = slotState(s, rt, view, over, inst, instrumentTrack)
             return (
               <li key={s.id} className={`mu-plugslot${!processing ? ' bypassed' : ''}`} data-testid="plugin-slot" data-state={rt?.state ?? 'none'} data-chain={chain} data-slot-id={s.id} data-kind={inst ? 'instrument' : 'effect'}
                 data-status={view?.status ?? 'loading'} onFocus={() => setFocusedSlot(chain, s.id)}
@@ -128,45 +190,14 @@ export function PluginSlotsDialog({ chain, name, raw, instrumentTrack = false, s
                   {inst ? <span data-testid="plugin-slot-kind"><Badge tone="accent">Instrument</Badge></span> : null}
                   {/* DAW-E5a: the plugin's own editor window (host-owned); refused truthfully when the plugin does not run */}
                   {/* FIX-DAW-E5a M2: a real toggle, shown (pressed) -> dock, docked/closed -> show */}
-                  {view?.engine === 'host' && editorsAvailable() ? (() => {
-                    const ed = editorOf(chain, s.id)
-                    const tg = editorToggle(ed?.state, s.plugin.name, name)
-                    return (
-                      <Button data-testid="plugin-slot-editor" selected={tg.pressed} disabled={over || down}
-                        aria-label={tg.label} title={over || down ? 'The plugin is not running, so its editor cannot open' : tg.title}
-                        onClick={() => { setFocusedSlot(chain, s.id); if (tg.action === 'dock' && ed) void dockEditor(ed.key); else void showEditor(chain, s.id) }}>Editor</Button>
-                    )
-                  })() : null}
+                  {view?.engine === 'host' && editorsAvailable() ? <SlotEditorButton chain={chain} slot={s} trackName={name} blocked={over || down} /> : null}
                   {view ? <SlotMenu chain={chain} slot={s} view={view} track={name} /> : null}
                   <Button aria-label={`Remove ${s.plugin.name}`} data-testid="plugin-slot-remove" onClick={() => send(list.filter((x) => (x as PluginSlot)?.id !== s.id), `Remove ${s.plugin.name}`)}>Remove</Button>
                 </div>
-                {inst
-                  // UIREVIEW-DAW-E3b L1: not processing -> dimmed (still operable, the value is stored)
-                  ? <div data-testid="plugin-slot-level" data-processing={processing ? 'yes' : 'no'} title={processing ? undefined : 'The instrument is not running; the level applies when it runs.'}
-                      style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}>
-                      <Slider label="Level" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change instrument level')} />
-                    </div>
-                  // UIREVIEW-DAW-E4a L5: same rule for an effect that is not processing (missing, crashed, not running)
-                  // DAW-E7d: in write / touch / latch while playing, the move is recorded into the slot's dry/wet lane instead
-                  : <div data-testid="plugin-slot-mix" data-processing={processing ? 'yes' : 'no'} title={processing || s.bypass ? undefined : 'The plugin is not running; dry/wet applies when it runs.'}
-                      style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}
-                      onPointerUp={() => laneRelease(mixLane(s.id))} onKeyUp={() => laneRelease(mixLane(s.id))} onBlur={() => laneRelease(mixLane(s.id))}>
-                      <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => { if (!laneValue(mixLane(s.id), v / 100)) change(s.id, { mix: v / 100 }, 'Change plugin dry/wet') }} />
-                    </div>}
+                <SlotMixControl slot={s} inst={inst} processing={processing} lane={mixLane(s.id)} change={change} />
                 {/* DAW-E6-3: the slot's load (service counters, 1/s): CPU share of the audio block, peak, host memory, underruns.
                     FIX-DAW-G2-review #2: the added latency leads this line (it no longer squeezes the plugin name in the header). */}
-                {processing && rt && (rt.metrics || rt.latency > 0) ? (
-                  <p className="mu-plugslot-load" data-testid={rt.metrics ? 'plugin-slot-load' : 'plugin-slot-stats'} data-cpu={rt.metrics?.cpu} data-overload={rt.metrics ? rt.metrics.cpu > CPU_OVERLOAD : undefined}
-                    title={rt.metrics ? `CPU ${cpuPercent(rt.metrics.cpu)} of the audio block (peak ${cpuPercent(rt.metrics.peakCpu)}). Memory ${rt.metrics.memoryMb} MB. Underruns ${rt.metrics.underruns} (audio device). Late blocks ${rt.metrics.hostLate} (this plugin).` : undefined}>
-                    {rt.latency > 0 ? <span className="mu-plugslot-lat" data-testid="plugin-slot-latency" title={`Added latency ${latencyMs(rt.latency, sampleRate)} (${latencySamplesText(rt.latency)})`}>{latencyMs(rt.latency, sampleRate)} · {latencySamplesText(rt.latency)}</span> : null}
-                    {rt.metrics ? (<>
-                      {rt.metrics.cpu > CPU_OVERLOAD ? <Badge tone="warn">! CPU {cpuPercent(rt.metrics.cpu)}</Badge> : <span>CPU {cpuPercent(rt.metrics.cpu)}</span>}
-                      <span>peak {cpuPercent(rt.metrics.peakCpu)}</span>
-                      <span>{rt.metrics.memoryMb} MB</span>
-                      <span>{rt.metrics.underruns} underruns</span>
-                    </>) : null}
-                  </p>
-                ) : null}
+                {processing && rt && (rt.metrics || rt.latency > 0) ? <SlotLoad rt={rt} sampleRate={sampleRate} /> : null}
                 {crashed ? (
                   <div className="mu-plugslot-crash" data-testid="plugin-slot-crashed">
                     <Notice tone="warn">

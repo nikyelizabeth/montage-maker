@@ -945,6 +945,19 @@ let handoffWindow: { placement: WindowPlacement; shownPipe: string | null } | nu
 /** True while the hand-off editor window is being created (read by the test-window hook at browser-window-created). */
 let handoffRevealPending = false
 
+/** The picker window's place and state replace the startup plan (not under a fixed test size, which never maximizes or goes fullscreen). */
+function applyStartOverrides(plan: ReturnType<typeof editorStartup>, fromPicker: ReturnType<typeof profileWindowStart> | null, testSize: ReturnType<typeof testWindowSize>): void {
+  if (fromPicker && !testSize) {
+    plan.bounds = { x: fromPicker.x, y: fromPicker.y, width: fromPicker.width, height: fromPicker.height }
+    plan.maximize = fromPicker.maximize
+    plan.fullscreen = fromPicker.fullscreen
+  }
+  if (testSize) {
+    plan.fullscreen = false
+    plan.maximize = false
+  }
+}
+
 /** Where a test-mode window of `size` is placed, from the current displays. */
 function quietWindowPlacement(size: { width: number; height: number }): ReturnType<typeof testWindowPlacement> {
   return testWindowPlacement(
@@ -978,15 +991,7 @@ function createWindow(): void {
   const handoff = handoffWindow
   handoffWindow = null
   const fromPicker = handoff ? profileWindowStart(handoff.placement, screen.getAllDisplays().map((d) => d.workArea)) : null
-  if (fromPicker && !testSize) {
-    plan.bounds = { x: fromPicker.x, y: fromPicker.y, width: fromPicker.width, height: fromPicker.height }
-    plan.maximize = fromPicker.maximize
-    plan.fullscreen = fromPicker.fullscreen
-  }
-  if (testSize) {
-    plan.fullscreen = false
-    plan.maximize = false
-  }
+  applyStartOverrides(plan, fromPicker, testSize)
   // Splash (UX first run): only for real starts, never under test hooks or the fixed test size. The editor stays hidden
   // until its first paint (or 10 s), then the splash fades out (~150 ms) and is destroyed; editor show never waits on the fade.
   const bg = windowBackground()
