@@ -4,6 +4,7 @@ import type { AfterExport } from '../store/afterExport'
 import { useEffect, useMemo, useState } from 'react'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { ExportChecks } from './ExportChecks'
+import { OsEncoderBadge } from './OsEncoderBadge'
 import { ExportEstimateFoot, ExportEstimatePanel, estimateParts } from './ExportEstimate'
 import { type AudioQuality } from '../../../shared/audioQuality'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
@@ -568,7 +569,11 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 <label key={f.id} className={`format-row${av.ok ? '' : ' unavailable'}`} title={f.note}>
                   <input type="radio" name="format" checked={f.id === fmt.id} disabled={!av.ok} onChange={() => onRender({ format: f.id })} />
                   <span>{f.label}</span>
-                  <span className="muted small">{av.ok ? f.note : av.checking ? 'Checking…' : av.reason}</span>
+                  {/* .format-row is a 3-column grid: the badge shares the note's cell. */}
+                  <span className="row">
+                    {av.ok ? <OsEncoderBadge video={f.video} /> : null}
+                    <span className="muted small">{av.ok ? f.note : av.checking ? 'Checking…' : av.reason}</span>
+                  </span>
                 </label>
               )
             })}

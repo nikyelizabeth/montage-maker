@@ -26,6 +26,15 @@ Good to know:
 
 Sections: Format and encoder, Video, Audio, Colour and HDR, Range and parts, Several videos, After export, Presets. A **!** next to a section means something there stops the export. **Show technical summary** lists the resolved settings (container, codec, size, frame rate, encoder quality, audio, colour, which test export passed). It is read-only. **Before you export** (the project checks) is below the sections. For a quick YouTube, phone or TV setup, use Normal's cards and **Where**.
 
+### Uses Windows encoder (release builds)
+
+![H.264 with the Uses Windows encoder badge](images/export-os-encoder-badge.png)
+
+In release builds, **MP4 · H.264** shows **Uses Windows encoder**: its picture and its AAC sound are made by the encoders built into Windows (Media Foundation), not by encoders inside Montage Mirage. The **i** next to it lists the pros (the operating system handles the patent licence, it is usually hardware-accelerated, the files play everywhere) and the cons (fewer quality controls, quality varies by PC and graphics driver, not available on Linux). Good to know in release builds:
+- AAC sound is 96, 128, 160 or 192 kbps (the Windows encoder's choices), at 44.1 or 48 kHz, stereo. A 5.1 source is mixed down to stereo.
+- H.265 (HEVC) and the Edit master (MOV) are not offered; MP3 files can't be made (choose M4A, WAV or FLAC). Split / Trim says so when it would have to re-encode one of these in its own format.
+- Development and tester builds keep their other encoders and show no badge.
+
 Settings that need more work in the export engine (for example rate control, bitrate, keyframes, captions, chapters, video metadata) are not shown until they work.
 
 ## Music: Mix as audio file

@@ -73,8 +73,9 @@ export async function startFresh(opts = {}) {
     if (project) env.MM_TEST_OPEN_PATH = project
     Object.assign(env, opts.env ?? {}) // e.g. { MM_ENABLE_LOCK: '1' } to test the lock in an isolated run
     // opts.app: another build's app folder or app.asar run by this repo's Electron (the old-flow baseline of the click counter); default = this repo.
-    const args = [opts.app ?? '.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
-    child = spawn(electronExe(), args, { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    // opts.cwd: run from another folder (the app looks for vendor/ffmpeg relative to its working folder; an empty folder = npm ffmpeg-static).
+    const args = [opts.app ?? (opts.cwd ? repo : '.'), `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
+    child = spawn(electronExe(), args, { cwd: opts.cwd ?? repo, env, stdio: ['ignore', 'pipe', 'pipe'] })
     const launched = child
     const capture = (bytes) => { if (child === launched) launchOutput = (launchOutput + String(bytes)).slice(-12000) }
     child.stdout.on('data', capture)

@@ -1,4 +1,4 @@
-// check: oneoff
+// check: regression owner=agents retire-after=never
 // Waits (foreground, max ~9 min) until a file contains a regex, so an agent can wait for a background build.
 // Run: node planning/app/checks/wait-for-text.mjs <file> <regex>   exit 0 = found (prints the matching lines), 2 = still waiting
 import { existsSync, readFileSync } from 'node:fs'
