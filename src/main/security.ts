@@ -43,6 +43,10 @@ import {
   PROJECT_CLOSE_DEFAULT
 } from '../shared/securityPolicy'
 import { checkVerifier, makeVerifier, type Verifier } from './kdf'
+import { cryptoBackend, type KeyHandle } from './vault/cryptoBackend'
+
+/** Same id as keyring.APP_DOMAIN (not imported: keyring is a heavier module); keyring.handleFor(APP_DOMAIN) shares the slot. */
+const APP_KEY_DOMAIN = '0'.repeat(32)
 import { nfkcBytes, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { dataDir, now, sealerRefusal } from './platform'
 import { flushMidiBeforeRevocation, hasMidiFlusher, revokeMidiNow } from './midiLockFlush'
@@ -303,6 +307,7 @@ async function withKeyCopy(key: Buffer, fn: (k: Buffer) => Promise<void> | undef
 }
 
 function forgetKey(): void {
+  cryptoBackend.revoke(APP_KEY_DOMAIN)
   dataKey?.fill(0)
   dataKey = null
 }
@@ -373,6 +378,12 @@ export const isEncrypted = (): boolean => vault.encrypted
 
 /** The data key, only while unlocked and only when encryption is on. */
 export const getDataKey = (): Buffer | null => (vault.encrypted && !locked ? dataKey : null)
+
+/** Opaque handle for the data key (same availability as getDataKey); revoked when the key is forgotten. */
+export const getDataKeyHandle = (): KeyHandle | null => {
+  const k = getDataKey()
+  return k ? cryptoBackend.adopt(APP_KEY_DOMAIN, k) : null
+}
 
 /** The app lock's key for things bound to it (saved passwords): only while a lock exists, is open and has a real secret. */
 export const getVaultKey = (): Buffer | null => (hasLock() && !locked && !needsNewSecret ? dataKey : null)

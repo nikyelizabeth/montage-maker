@@ -31,7 +31,7 @@ import { registerInsertPresetIpc } from './insertPresets'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
-import { getDataKey, inDecoy, isEncrypted } from './security'
+import { getDataKey, getDataKeyHandle, inDecoy, isEncrypted } from './security'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
 import { protectedAudioPaths } from './protectedAudioStore'
@@ -307,10 +307,10 @@ export const selectedMidiInputs = (): readonly string[] => selectedInputs
 export function currentRecordingProtection(): Protection {
   const domain = recordingProjectDomain
   return domain ? { protected: true, domain, key: () => keyring.handleFor(domain, 'project') }
-    : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
+    : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKeyHandle() } : { protected: false }
 }
 function recordingStore(): RecordingStore {
-  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.handleFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
+  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKeyHandle() : keyring.handleFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
     const ref = `mmaudio:${domain}:${id}`
     const p = protectedAudioPaths(ref)
     return { ref, file: p.file, metadata: p.metadata }
