@@ -8,7 +8,7 @@ import { secretsEqual, takeFieldBytes } from './secretEntry'
  */
 export interface SecretFields {
   /** Spread onto a password `<input>` (no `value`/`onChange`). */
-  bind: (name: string) => { ref: (el: HTMLInputElement | null) => void; onInput: () => void }
+  bind: (name: string, opts?: { digits?: number }) => { ref: (el: HTMLInputElement | null) => void; onInput: () => void }
   /** Characters typed in a field (0 when it is not shown). */
   len: (name: string) => number
   /** The confirm pair is equal (true while both are empty). */
@@ -44,7 +44,7 @@ export function useSecretFields(pair?: readonly [string, string]): SecretFields 
   }, [pair])
 
   const bind = useCallback(
-    (name: string) => {
+    (name: string, opts?: { digits?: number }) => {
       let cb = refCbs.current.get(name)
       if (!cb) {
         cb = (el) => {
@@ -53,7 +53,20 @@ export function useSecretFields(pair?: readonly [string, string]): SecretFields 
         }
         refCbs.current.set(name, cb)
       }
-      return { ref: cb, onInput: refresh }
+      if (opts?.digits === undefined) return { ref: cb, onInput: refresh }
+      // A PIN field: anything but digits is dropped as it is typed, and at most `digits` are kept.
+      const max = opts.digits
+      return {
+        ref: cb,
+        onInput: () => {
+          const el = els.current.get(name)
+          if (el) {
+            const kept = el.value.replace(/\D/g, '').slice(0, max)
+            if (kept !== el.value) el.value = kept
+          }
+          refresh()
+        }
+      }
     },
     [refresh]
   )

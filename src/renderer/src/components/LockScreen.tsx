@@ -11,6 +11,7 @@ import { BrandLockup } from './BrandMark'
 import { Icon } from './icons'
 import { LoginFooter, LoginWatermark } from './LoginParts'
 import { PadSecurityContext, SecretPad, useCountdown } from './SecretPad'
+import { useSecretFields } from './useSecretFields'
 
 /** Count + last time only — never PIN digits or guesses (owner UX-shuffled-pinpad-and-failed-unlock-alert). */
 export type FailedUnlockAlertInfo = { count: number; lastAt: number }
@@ -301,11 +302,17 @@ function useBackupUnlock(method: BackupMethod, wrong: string) {
   const [error, setError] = useState<string | null>(null)
   const [retryIn, setRetryIn] = useCountdown()
   const [busy, setBusy] = useState(false)
-  const submit = async (secret: string | string[]): Promise<void> => {
+  // Text only for the recovery key and the security answers; the master password goes as bytes (wiped here after the call).
+  const submit = async (secret: string | string[] | Uint8Array): Promise<void> => {
     if (busy || retryIn > 0) return
     setBusy(true)
-    const res: UnlockResult = await window.api.security.unlock(method, secret)
-    setBusy(false)
+    let res: UnlockResult
+    try {
+      res = await window.api.security.unlock(method, secret)
+    } finally {
+      if (secret instanceof Uint8Array) secret.fill(0)
+      setBusy(false)
+    }
     if (res.ok) return
     if (res.retryIn) setRetryIn(res.retryIn)
     setError(res.error ?? (res.retryIn ? 'Too many attempts.' : wrong))
@@ -367,7 +374,9 @@ function RecoveryForm(): React.JSX.Element {
 }
 
 function MasterForm(): React.JSX.Element {
-  const [value, setValue] = useState('')
+  const f = useSecretFields()
+  const field = f.bind('master')
+  const has = f.len('master') > 0
   const { submit, message, disabled, clear } = useBackupUnlock('master', 'Wrong master password.')
   return (
     <div>
@@ -377,7 +386,7 @@ function MasterForm(): React.JSX.Element {
       className="password-row"
       onSubmit={(e) => {
         e.preventDefault()
-        void submit(value)
+        if (has) void submit(f.take('master'))
       }}
     >
       <input
@@ -386,17 +395,17 @@ function MasterForm(): React.JSX.Element {
         placeholder="Master password"
         aria-label="Master password"
         title="The master password from Security > Recovery. It also lifts a lockout"
-        value={value}
-        onChange={(e) => {
-          setValue(e.target.value)
+        ref={field.ref}
+        onInput={() => {
+          field.onInput()
           clear()
         }}
       />
       <Button
         type="submit"
         kind="primary"
-        disabled={disabled || !value}
-        title={disabled ? 'Checking, or waiting before the next try' : !value ? 'Type your master password first' : undefined}
+        disabled={disabled || !has}
+        title={disabled ? 'Checking, or waiting before the next try' : !has ? 'Type your master password first' : undefined}
       >
         Unlock
       </Button>
@@ -452,16 +461,21 @@ function QuestionsForm({ prompts }: { prompts: string[] }): React.JSX.Element {
 /** After a backup unlock, the user must choose a new PIN or password before using the app. */
 function ResetScreen({ state }: Props): React.JSX.Element {
   const [mode, setMode] = useState<Exclude<LockMode, 'off'>>(state.mode === 'password' ? 'password' : 'pin')
-  const [secret, setSecret] = useState('')
-  const [confirm, setConfirm] = useState('')
+  const f = useSecretFields(['secret', 'confirm'])
   const [error, setError] = useState<string | null>(null)
   const isPin = mode === 'pin'
-  const clean = (v: string): string => (isPin ? v.replace(/\D/g, '').slice(0, 8) : v)
+  const bindField = (name: string): ReturnType<typeof f.bind> => f.bind(name, isPin ? { digits: 8 } : undefined)
+  const filled = f.len('secret') > 0 && f.len('confirm') > 0
 
   const save = async (): Promise<void> => {
-    if (secret !== confirm) return setError("The two entries don't match.")
-    const res = await window.api.security.setPrimary('', mode, secret)
-    if (!res.ok) setError(res.error ?? 'Could not save.')
+    const secret = f.takeMatching('secret', 'confirm')
+    if (!secret) return setError("The two entries don't match.")
+    try {
+      const res = await window.api.security.setPrimary('', mode, secret)
+      if (!res.ok) setError(res.error ?? 'Could not save.')
+    } finally {
+      secret.fill(0)
+    }
   }
 
   return (
@@ -478,8 +492,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
               title={m === 'pin' ? 'Unlock with a 4 to 8 digit number from now on' : 'Unlock with a password of at least 8 characters from now on'}
               onClick={() => {
                 setMode(m)
-                setSecret('')
-                setConfirm('')
+                f.clear()
                 setError(null)
               }}
             >
@@ -500,8 +513,7 @@ function ResetScreen({ state }: Props): React.JSX.Element {
             inputMode={isPin ? 'numeric' : undefined}
             placeholder={isPin ? 'New PIN (4-8 digits)' : 'New password (at least 8 characters)'}
             aria-label={isPin ? 'New PIN' : 'New password'}
-            value={secret}
-            onChange={(e) => setSecret(clean(e.target.value))}
+            {...bindField('secret')}
           />
           <input
             type="password"
@@ -509,14 +521,13 @@ function ResetScreen({ state }: Props): React.JSX.Element {
             placeholder="Confirm"
             aria-label={isPin ? 'Confirm new PIN' : 'Confirm new password'}
             title={`Type the new ${isPin ? 'PIN' : 'password'} again to check for typos`}
-            value={confirm}
-            onChange={(e) => setConfirm(clean(e.target.value))}
+            {...bindField('confirm')}
           />
           <button
             type="submit"
             className="primary"
-            disabled={!secret || !confirm}
-            title={!secret || !confirm ? 'Fill in both boxes first' : 'Saves the new lock and opens the app'}
+            disabled={!filled}
+            title={!filled ?'Fill in both boxes first' : 'Saves the new lock and opens the app'}
           >
             Save and continue
           </button>

@@ -6,6 +6,7 @@ import { Tooltip } from '../ui/Popup'
 import { ActivityTab, AccessTab, DecoyTab, OverviewTab } from './SecurityExtras'
 import { BrowserSecurityTab } from './BrowserSecurity'
 import { SecurityReauthGate } from './SecurityReauthGate'
+import { useSecretFields } from './useSecretFields'
 import type { LockMode, RetryAction, RetryPolicy, SecurityResult, SecurityState, WipeScope } from '../../../shared/types'
 
 interface Props {
@@ -250,11 +251,11 @@ export interface TabProps {
 
 function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element {
   const [mode, setMode] = useState<LockMode>(state.mode)
-  const [secret, setSecret] = useState('')
-  const [confirm, setConfirm] = useState('')
+  const f = useSecretFields(['secret', 'confirm'])
   const hasLock = state.mode !== 'off'
   const isPin = mode === 'pin'
-  const pinInput = (v: string): string => v.replace(/\D/g, '').slice(0, 8)
+  // A PIN field drops non-digits as it is typed (at most 8); a password field takes anything.
+  const bindField = (name: string): ReturnType<typeof f.bind> => f.bind(name, isPin ? { digits: 8 } : undefined)
   /** On/off options (no PIN needed, refused by main while locked). */
   const setToggle = (
     patch: Partial<
@@ -263,16 +264,18 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
   ): Promise<void> => window.api.security.setOptions({ ...state, ...patch })
 
   const save = async (): Promise<void> => {
-    if (mode !== 'off' && secret !== confirm) return setMessage({ ok: false, text: "The two entries don't match." })
-    const res = await run(
-      () => window.api.security.setPrimary(auth(), mode, secret),
-      mode === 'off'
-        ? 'Lock turned off. Recovery options, retry limits and encryption were removed.'
-        : `${MODE_LABELS[mode]} saved. Use the Lock button or Ctrl+L to lock.`
-    )
-    if (res.ok) {
-      setSecret('')
-      setConfirm('')
+    // Read once as bytes (cleared from the fields); a fresh copy of the PIN/password per call, wiped when done.
+    const secret = mode === 'off' ? new Uint8Array(0) : f.takeMatching('secret', 'confirm')
+    if (!secret) return setMessage({ ok: false, text: "The two entries don't match." })
+    try {
+      await run(
+        () => window.api.security.setPrimary(auth(), mode, secret),
+        mode === 'off'
+          ? 'Lock turned off. Recovery options, retry limits and encryption were removed.'
+          : `${MODE_LABELS[mode]} saved. Use the Lock button or Ctrl+L to lock.`
+      )
+    } finally {
+      secret.fill(0)
     }
   }
 
@@ -289,8 +292,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
             title={MODE_TIPS[m]}
             onClick={() => {
               setMode(m)
-              setSecret('')
-              setConfirm('')
+              f.clear()
               setMessage(null)
             }}
           >
@@ -316,8 +318,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
                 inputMode={isPin ? 'numeric' : undefined}
                 placeholder={isPin ? '4-8 digits (6 recommended)' : 'at least 8 characters'}
                 title={isPin ? '4 to 8 digits; no repeats like 1111, no runs like 1234. Anything else typed is ignored' : 'At least 8 characters'}
-                value={secret}
-                onChange={(e) => setSecret(isPin ? pinInput(e.target.value) : e.target.value)}
+                {...bindField('secret')}
               />
             </label>
             <label className="field">
@@ -325,9 +326,8 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
               <input
                 type="password"
                 inputMode={isPin ? 'numeric' : undefined}
-                value={confirm}
                 title={`Type the new ${isPin ? 'PIN' : 'password'} again to check for typos`}
-                onChange={(e) => setConfirm(isPin ? pinInput(e.target.value) : e.target.value)}
+                {...bindField('confirm')}
               />
             </label>
           </>
@@ -437,8 +437,7 @@ function LockTab({ state, auth, run, setMessage }: TabProps): React.JSX.Element 
 
 function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): React.JSX.Element {
   const [newKey, setNewKey] = useState<string | null>(null)
-  const [master, setMaster] = useState('')
-  const [masterConfirm, setMasterConfirm] = useState('')
+  const f = useSecretFields(['master', 'masterConfirm'])
   const [choices, setChoices] = useState<string[]>(() =>
     [0, 1, 2].map((i) => {
       const q = state.questions[i] ?? PRESET_QUESTIONS[i]
@@ -460,12 +459,13 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
   }
 
   const saveMaster = async (): Promise<void> => {
-    if (master !== masterConfirm) return setMessage({ ok: false, text: "The two entries don't match." })
-    const res = await run(() => window.api.security.setMaster(auth(), master), 'Master password saved.')
-    if (res.ok) {
-      setMaster('')
-      setMasterConfirm('')
-      clearAuth()
+    const master = f.takeMatching('master', 'masterConfirm')
+    if (!master) return setMessage({ ok: false, text: "The two entries don't match." })
+    try {
+      const res = await run(() => window.api.security.setMaster(auth(), master), 'Master password saved.')
+      if (res.ok) clearAuth()
+    } finally {
+      master.fill(0)
     }
   }
 
@@ -546,23 +546,21 @@ function RecoveryTab({ state, auth, run, setMessage, clearAuth }: TabProps): Rea
           aria-label="New master password"
           title="At least 8 characters. Unlocks the app even after a lockout; choose something long you won't forget"
           placeholder="New master password (at least 8 characters)"
-          value={master}
-          onChange={(e) => setMaster(e.target.value)}
+          {...f.bind('master')}
         />
         <input
           type="password"
           aria-label="Confirm master password"
           title="Type the new master password again to check for typos"
           placeholder="Confirm"
-          value={masterConfirm}
-          onChange={(e) => setMasterConfirm(e.target.value)}
+          {...f.bind('masterConfirm')}
         />
         <div className="row">
           <button
             type="submit"
             className="primary"
-            disabled={!master}
-            title={!master ? 'Type a new master password first' : 'Saves the master password. It unlocks the app even after a lockout'}
+            disabled={!f.len('master')}
+            title={!f.len('master') ? 'Type a new master password first' : 'Saves the master password. It unlocks the app even after a lockout'}
           >
             {state.hasMaster ? 'Change master password' : 'Set master password'}
           </button>
