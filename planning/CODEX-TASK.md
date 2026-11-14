@@ -7,7 +7,7 @@ Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: sonnet
 Id: SEC-secrets-as-bytes
 Release: 1.6.11
