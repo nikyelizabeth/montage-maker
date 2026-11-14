@@ -330,6 +330,9 @@ export function StripSlotsDialog({ chain, name, inserts, sends, returns, canSend
   const insertFocus = focus && 'insert' in focus ? focus.insert : null
   const sendFocus = focus && 'send' in focus ? focus.send : null
   const body = useRef<HTMLDivElement>(null)
+  const whyLine = useRef<HTMLParagraphElement>(null)
+  // Refusals come from Sends, below an open editor: with the body scrolled down the line at the top would be out of view.
+  useEffect(() => { if (why) whyLine.current?.scrollIntoView?.({ block: 'nearest' }) }, [why])
   // Runs after the Dialog's own first-focus effect (parent effects run after child ones), so it replaces the default
   // (the Inserts section toggle) with what the user opened the dialog for. A send's slider focuses itself (SendRow).
   useEffect(() => {
@@ -341,7 +344,7 @@ export function StripSlotsDialog({ chain, name, inserts, sends, returns, canSend
       actions={<>{onPlugins ? <Button data-testid="strip-slots-plugins" onClick={onPlugins}>Plugins…</Button> : null}<Button onClick={onClose}>Close</Button></>}>
       <div ref={body} className="strip-slots" data-testid="strip-slots" data-chain={chain}>
         {/* first in the body: with an editor open the end of the body is out of view */}
-        {why ? <p className="ins-why small" role="status" data-testid="strip-slots-refused">{why}</p> : null}
+        {why ? <p ref={whyLine} className="ins-why small" role="status" data-testid="strip-slots-refused">{why}</p> : null}
         <Section title="Inserts">
           <InsertStrip target={chain} name={name} inserts={inserts} sampleRate={sampleRate} initialOpen={insertFocus} />
         </Section>

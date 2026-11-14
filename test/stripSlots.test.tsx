@@ -220,6 +220,9 @@ test('focus on open: the clicked insert from a chip, "+ Insert" from the empty r
 
 test('a refused send shows its reason at the top of the body, before the Inserts section', () => {
   fresh()
+  // jsdom has no scrollIntoView: record calls
+  const scrolled: { id: string | null; opts: unknown }[] = []
+  ;(dom.window.HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView = function (this: HTMLElement, opts: unknown) { scrolled.push({ id: this.getAttribute('data-testid'), opts }) }
   const box = doc.createElement('div')
   doc.body.appendChild(box)
   const r2 = createRoot(box)
@@ -235,6 +238,8 @@ test('a refused send shows its reason at the top of the body, before the Inserts
   assert.ok(refused, 'refusal shown')
   const inserts = q('[data-testid="strip-slots"] [data-testid="insert-strip"]')[0]!
   assert.ok(refused.compareDocumentPosition(inserts) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'refusal comes before the Inserts')
+  assert.deepEqual(scrolled, [{ id: 'strip-slots-refused', opts: { block: 'nearest' } }], 'the refusal scrolls itself into view (body may be scrolled down to Sends)')
+  delete (dom.window.HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
   act(() => r2.unmount())
   box.remove()
 })
