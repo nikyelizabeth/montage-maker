@@ -89,69 +89,77 @@ const ch = (v: unknown): number | undefined => (typeof v === 'number' && Number.
 const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined)
 const gain = (dB: number): number => Math.pow(10, dB / 20)
 
+function cleanSectionPatch(s: Record<string, unknown>): NonNullable<MonitorPatch['section']> {
+  const sec: NonNullable<MonitorPatch['section']> = {}
+  if (s['speakers'] === 'main' || s['speakers'] === 'alt') sec.speakers = s['speakers']
+  if (isObj(s['trimDb'])) {
+    const t: Partial<MonitorSection['trimDb']> = {}
+    const m = db(s['trimDb']['main'], -24, 12), a = db(s['trimDb']['alt'], -24, 12)
+    if (m !== undefined) t.main = m
+    if (a !== undefined) t.alt = a
+    sec.trimDb = t
+  }
+  for (const k of ['dim', 'monoCheck', 'mute'] as const) { const b = bool(s[k]); if (b !== undefined) sec[k] = b }
+  const dimDb = db(s['dimDb'], -60, 0)
+  if (dimDb !== undefined) sec.dimDb = dimDb
+  if (s['source'] === 'main' || s['source'] === 'cue' || s['source'] === 'solo') sec.source = s['source']
+  if (s['referenceDb'] === null) sec.referenceDb = null
+  else { const r = db(s['referenceDb'], -60, 0); if (r !== undefined) sec.referenceDb = r }
+  return sec
+}
+
+/** A cue patch, or null when its cue index or its send's source is out of range (the whole patch is then refused). */
+function cleanCuePatch(c: Record<string, unknown>): NonNullable<MonitorPatch['cue']> | null {
+  const index = c['index']
+  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MONITOR_MAX_CUES) return null
+  const cue: NonNullable<MonitorPatch['cue']> = { index }
+  const oL = ch(c['outL']), oR = ch(c['outR'])
+  if (oL !== undefined && oR !== undefined && (oL < 0) === (oR < 0)) { cue.outL = oL; cue.outR = oR }
+  const lv = db(c['levelDb'], -60, 12), ce = db(c['ceilingDb'], -60, 0)
+  if (lv !== undefined) cue.levelDb = lv
+  if (ce !== undefined) cue.ceilingDb = ce
+  for (const k of ['mute', 'limiter'] as const) { const b = bool(c[k]); if (b !== undefined) cue[k] = b }
+  if (isObj(c['send'])) {
+    const sd = c['send']
+    const source = sd['source']
+    if (typeof source !== 'number' || !Number.isInteger(source) || source < 0 || source >= MONITOR_MAX_SOURCES) return null
+    const send: NonNullable<NonNullable<MonitorPatch['cue']>['send']> = { source }
+    const sl = db(sd['levelDb'], SEND_OFF_DB, 12)
+    if (sl !== undefined) send.levelDb = sl
+    for (const k of ['mute', 'pre'] as const) { const b = bool(sd[k]); if (b !== undefined) send[k] = b }
+    cue.send = send
+  }
+  return cue
+}
+
+function cleanTalkbackPatch(t: Record<string, unknown>): NonNullable<MonitorPatch['talkback']> {
+  const tb: NonNullable<MonitorPatch['talkback']> = {}
+  const inp = ch(t['input'])
+  if (inp !== undefined) tb.input = inp
+  const lv = db(t['levelDb'], -60, 12), dd = db(t['dimDb'], -60, 0)
+  if (lv !== undefined) tb.levelDb = lv
+  if (dd !== undefined) tb.dimDb = dd
+  for (const k of ['latch', 'autoDim'] as const) { const b = bool(t[k]); if (b !== undefined) tb[k] = b }
+  if (Array.isArray(t['cues'])) tb.cues = [...new Set(t['cues'].filter((c): c is number => typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < MONITOR_MAX_CUES))].sort()
+  return tb
+}
+
 /** Validates a renderer patch into the allowed fields; unknown or out-of-type fields are dropped, numbers clamped. */
 export function cleanMonitorPatch(raw: unknown): MonitorPatch | null {
   if (!isObj(raw)) return null
   const out: MonitorPatch = {}
-  if (isObj(raw['section'])) {
-    const s = raw['section']
-    const sec: NonNullable<MonitorPatch['section']> = {}
-    if (s['speakers'] === 'main' || s['speakers'] === 'alt') sec.speakers = s['speakers']
-    if (isObj(s['trimDb'])) {
-      const t: Partial<MonitorSection['trimDb']> = {}
-      const m = db(s['trimDb']['main'], -24, 12), a = db(s['trimDb']['alt'], -24, 12)
-      if (m !== undefined) t.main = m
-      if (a !== undefined) t.alt = a
-      sec.trimDb = t
-    }
-    for (const k of ['dim', 'monoCheck', 'mute'] as const) { const b = bool(s[k]); if (b !== undefined) sec[k] = b }
-    const dimDb = db(s['dimDb'], -60, 0)
-    if (dimDb !== undefined) sec.dimDb = dimDb
-    if (s['source'] === 'main' || s['source'] === 'cue' || s['source'] === 'solo') sec.source = s['source']
-    if (s['referenceDb'] === null) sec.referenceDb = null
-    else { const r = db(s['referenceDb'], -60, 0); if (r !== undefined) sec.referenceDb = r }
-    out.section = sec
-  }
+  if (isObj(raw['section'])) out.section = cleanSectionPatch(raw['section'])
   const fb = bool(raw['feedbackAutoMute'])
   if (fb !== undefined) out.feedbackAutoMute = fb
   if (raw['soloMode'] === 'in-place' || raw['soloMode'] === 'afl' || raw['soloMode'] === 'pfl') out.soloMode = raw['soloMode']
   const ex = bool(raw['soloExclusive'])
   if (ex !== undefined) out.soloExclusive = ex
   if (isObj(raw['cue'])) {
-    const c = raw['cue']
-    const index = c['index']
-    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MONITOR_MAX_CUES) return null
-    const cue: NonNullable<MonitorPatch['cue']> = { index }
-    const oL = ch(c['outL']), oR = ch(c['outR'])
-    if (oL !== undefined && oR !== undefined && (oL < 0) === (oR < 0)) { cue.outL = oL; cue.outR = oR }
-    const lv = db(c['levelDb'], -60, 12), ce = db(c['ceilingDb'], -60, 0)
-    if (lv !== undefined) cue.levelDb = lv
-    if (ce !== undefined) cue.ceilingDb = ce
-    for (const k of ['mute', 'limiter'] as const) { const b = bool(c[k]); if (b !== undefined) cue[k] = b }
-    if (isObj(c['send'])) {
-      const sd = c['send']
-      const source = sd['source']
-      if (typeof source !== 'number' || !Number.isInteger(source) || source < 0 || source >= MONITOR_MAX_SOURCES) return null
-      const send: NonNullable<NonNullable<MonitorPatch['cue']>['send']> = { source }
-      const sl = db(sd['levelDb'], SEND_OFF_DB, 12)
-      if (sl !== undefined) send.levelDb = sl
-      for (const k of ['mute', 'pre'] as const) { const b = bool(sd[k]); if (b !== undefined) send[k] = b }
-      cue.send = send
-    }
+    const cue = cleanCuePatch(raw['cue'])
+    if (!cue) return null
     out.cue = cue
   }
-  if (isObj(raw['talkback'])) {
-    const t = raw['talkback']
-    const tb: NonNullable<MonitorPatch['talkback']> = {}
-    const inp = ch(t['input'])
-    if (inp !== undefined) tb.input = inp
-    const lv = db(t['levelDb'], -60, 12), dd = db(t['dimDb'], -60, 0)
-    if (lv !== undefined) tb.levelDb = lv
-    if (dd !== undefined) tb.dimDb = dd
-    for (const k of ['latch', 'autoDim'] as const) { const b = bool(t[k]); if (b !== undefined) tb[k] = b }
-    if (Array.isArray(t['cues'])) tb.cues = [...new Set(t['cues'].filter((c): c is number => typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < MONITOR_MAX_CUES))].sort()
-    out.talkback = tb
-  }
+  if (isObj(raw['talkback'])) out.talkback = cleanTalkbackPatch(raw['talkback'])
   return out
 }
 

@@ -54,6 +54,28 @@ export function defaultSettings(): AppSettings {
   }
 }
 
+/** The saved hover-preview switches that are exactly 'on' or 'off' (anything else is omitted). */
+function normalizeHoverPrefs(saved: Partial<UiPrefs> | undefined): Pick<Partial<UiPrefs>, 'hoverPreview' | 'hoverSnippet' | 'homeHoverPreview'> {
+  return {
+    ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
+    ...(saved?.hoverSnippet === 'on' || saved?.hoverSnippet === 'off' ? { hoverSnippet: saved.hoverSnippet } : {}),
+    ...(saved?.homeHoverPreview === 'on' || saved?.homeHoverPreview === 'off' ? { homeHoverPreview: saved.homeHoverPreview } : {})
+  }
+}
+
+/** The saved window preferences (startup mode and the restore switches), or nothing when absent. */
+function normalizeWindowPrefs(w: UiPrefs['window']): Pick<Partial<UiPrefs>, 'window'> {
+  if (!w || typeof w !== 'object') return {}
+  return {
+    window: {
+      startup: parseStartup(w.startup),
+      ...(typeof w.autoPlace === 'boolean' ? { autoPlace: w.autoPlace } : {}),
+      ...(typeof w.restoreHidden === 'boolean' ? { restoreHidden: w.restoreHidden } : {}),
+      ...(typeof w.restoreFullscreen === 'boolean' ? { restoreFullscreen: w.restoreFullscreen } : {})
+    }
+  }
+}
+
 export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
   const startMode = saved?.startMode === 'quick' || saved?.startMode === 'advanced' ? saved.startMode : 'last'
   const last = saved?.mode === 'advanced' ? 'advanced' : 'quick'
@@ -80,9 +102,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(cleanTooltips(saved?.tips) ? { tips: cleanTooltips(saved?.tips) } : {}),
     ...(cleanFirstUse(saved?.firstUse) ? { firstUse: cleanFirstUse(saved?.firstUse) } : {}),
     ...(saved?.inspector ? { inspector: normalizeInspector(saved.inspector) } : {}),
-    ...(saved?.hoverPreview === 'on' || saved?.hoverPreview === 'off' ? { hoverPreview: saved.hoverPreview } : {}),
-    ...(saved?.hoverSnippet === 'on' || saved?.hoverSnippet === 'off' ? { hoverSnippet: saved.hoverSnippet } : {}),
-    ...(saved?.homeHoverPreview === 'on' || saved?.homeHoverPreview === 'off' ? { homeHoverPreview: saved.homeHoverPreview } : {}),
+    ...normalizeHoverPrefs(saved),
     ...(saved?.showBrowserPreviewsWhileLocked === true ? { showBrowserPreviewsWhileLocked: true } : {}),
     ...(typeof saved?.rememberPopouts === 'boolean' ? { rememberPopouts: saved.rememberPopouts } : {}),
     ...(typeof saved?.maxMonitors === 'number' ? { maxMonitors: clampMaxMonitors(saved.maxMonitors) } : {}),
@@ -90,16 +110,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
     ...(parseStartupPref(saved?.launch) ? { launch: parseStartupPref(saved?.launch) } : {}),
     ...(parseWorkspaceMode(saved?.workspaceMode) !== DEFAULT_WORKSPACE_MODE ? { workspaceMode: parseWorkspaceMode(saved?.workspaceMode) } : {}),
     ...(normalizeStudios(saved?.studios) ? { studios: normalizeStudios(saved?.studios) } : {}),
-    ...(saved?.window && typeof saved.window === 'object'
-      ? {
-          window: {
-            startup: parseStartup(saved.window.startup),
-            ...(typeof saved.window.autoPlace === 'boolean' ? { autoPlace: saved.window.autoPlace } : {}),
-            ...(typeof saved.window.restoreHidden === 'boolean' ? { restoreHidden: saved.window.restoreHidden } : {}),
-            ...(typeof saved.window.restoreFullscreen === 'boolean' ? { restoreFullscreen: saved.window.restoreFullscreen } : {})
-          }
-        }
-      : {}),
+    ...normalizeWindowPrefs(saved?.window),
     // Corrupt / wrong-version maps are refused (omitted); default Mirage applies.
     ...(keymap ? { keymap } : {}),
     ...(browserDownload ? { browserDownload } : {})

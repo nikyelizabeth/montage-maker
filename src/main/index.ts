@@ -945,6 +945,18 @@ let handoffWindow: { placement: WindowPlacement; shownPipe: string | null } | nu
 /** True while the hand-off editor window is being created (read by the test-window hook at browser-window-created). */
 let handoffRevealPending = false
 
+/** What the startup splash shows: version, channel, the default status text and the reduced-motion preference. */
+function startupSplashOptions(): { version: string; channelLabel: string; status: string; reducedMotion: boolean } {
+  const anim = systemPreferences.getAnimationSettings()
+  return {
+    version: app.getVersion(),
+    channelLabel: CHANNEL === 'dev' ? 'Development build' : '',
+    // Default until a truthful allowlisted phase is known — never imply the audio engine on video-only starts.
+    status: 'Starting…',
+    reducedMotion: anim.prefersReducedMotion || !anim.shouldRenderRichAnimation
+  }
+}
+
 function createWindow(): void {
   // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
   const plan = editorStartup(settings?.ui.window?.startup, settings ? settings.ui.window?.restoreFullscreen === true : undefined)
@@ -966,16 +978,7 @@ function createWindow(): void {
   // Splash (UX first run): only for real starts, never under test hooks or the fixed test size. The editor stays hidden
   // until its first paint (or 10 s), then the splash fades out (~150 ms) and is destroyed; editor show never waits on the fade.
   const bg = windowBackground()
-  const splashOpts = (() => {
-    const anim = systemPreferences.getAnimationSettings()
-    return {
-      version: app.getVersion(),
-      channelLabel: CHANNEL === 'dev' ? 'Development build' : '',
-      // Default until a truthful allowlisted phase is known — never imply the audio engine on video-only starts.
-      status: 'Starting…',
-      reducedMotion: anim.prefersReducedMotion || !anim.shouldRenderRichAnimation
-    }
-  })()
+  const splashOpts = startupSplashOptions()
   // No splash after the picker: the picker window itself stays up until this window is painted over it.
   const splash =
     handoff || testSize || testHooksOn(process.env, app.isPackaged)
