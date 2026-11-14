@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import type { DomainKind, DomainRecord, DomainWrap, KdfParams, ScryptParams } from '../shared/library'
+import { secretBytesOf, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { ARGON2_DEFAULT, deriveArgon2, isAcceptedArgon2 } from './kdf'
 import { generateRecoveryKey, normalizeRecoveryKey } from './recoverykey'
 
@@ -37,10 +38,10 @@ export function isAcceptedKdf(p: unknown): p is KdfParams {
   return typeof N === 'number' && Number.isInteger(N) && N >= 2 ** ACCEPT_MIN_LOG2 && N <= 2 ** ACCEPT_MAX_LOG2 && (N & (N - 1)) === 0
 }
 
-const scrypt = (secret: Buffer, salt: Buffer, p: KdfParams): Promise<Buffer> =>
+const scrypt = (secret: Uint8Array, salt: Buffer, p: KdfParams): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     if (!isAcceptedKdf(p)) return reject(new Error('Unsupported password cost in this file.'))
-    if ('alg' in p) return deriveArgon2(secret.toString('utf8'), salt, p).then(resolve, reject)
+    if ('alg' in p) return deriveArgon2(secret, salt, p).then(resolve, reject)
     scryptCb(secret, salt, KEY_LEN, { N: p.N, r: p.r, p: p.p, maxmem: 256 * p.N * p.r + 1024 * 1024 }, (err, key) => (err ? reject(err) : resolve(key)))
   })
 
@@ -48,7 +49,15 @@ const scrypt = (secret: Buffer, salt: Buffer, p: KdfParams): Promise<Buffer> =>
 const aadOf = (domainId: string, p: KdfParams): Buffer =>
   Buffer.from('alg' in p ? `${domainId}|argon2id|${p.v}|${p.m}|${p.t}|${p.p}` : domainId, 'utf8')
 
-const secretBytes = (s: string): Buffer => Buffer.from(s.normalize('NFKC'), 'utf8')
+/** Runs a KDF on a secret's bytes; an array made here from text is wiped afterwards, a caller's array stays the caller's to wipe. */
+async function withBytes<T>(secret: SecretInput, fn: (b: Uint8Array) => Promise<T>): Promise<T> {
+  const bytes = secretBytesOf(secret)
+  try {
+    return await fn(bytes)
+  } finally {
+    if (typeof secret === 'string') wipeSecret(bytes)
+  }
+}
 
 let calibrated: ScryptParams | null = null
 
@@ -64,10 +73,10 @@ export async function calibrateKdf(targetMs = 700): Promise<ScryptParams> {
   return calibrated
 }
 
-export async function wrapDomainKey(secret: string, key: Buffer, domainId: string, kdf: KdfParams): Promise<DomainWrap> {
+export async function wrapDomainKey(secret: SecretInput, key: Buffer, domainId: string, kdf: KdfParams): Promise<DomainWrap> {
   const salt = randomBytes(16)
   const iv = randomBytes(12)
-  const kek = await scrypt(secretBytes(secret), salt, kdf)
+  const kek = await withBytes(secret, (b) => scrypt(b, salt, kdf))
   const c = createCipheriv('aes-256-gcm', kek, iv)
   c.setAAD(aadOf(domainId, kdf))
   const data = Buffer.concat([c.update(key), c.final()])
@@ -76,9 +85,9 @@ export async function wrapDomainKey(secret: string, key: Buffer, domainId: strin
 }
 
 /** The domain key, or null when the secret is wrong or the wrap belongs to another domain. */
-export async function unwrapDomainKey(secret: string, w: DomainWrap, domainId: string): Promise<Buffer | null> {
+export async function unwrapDomainKey(secret: SecretInput, w: DomainWrap, domainId: string): Promise<Buffer | null> {
   if (!w || !isAcceptedKdf(w.kdf)) return null
-  const kek = await scrypt(secretBytes(secret), Buffer.from(w.salt, 'base64'), w.kdf)
+  const kek = await withBytes(secret, (b) => scrypt(b, Buffer.from(w.salt, 'base64'), w.kdf))
   try {
     const d = createDecipheriv('aes-256-gcm', kek, Buffer.from(w.iv, 'base64'))
     d.setAAD(aadOf(domainId, w.kdf))

@@ -1,5 +1,6 @@
 import { argon2id } from 'hash-wasm'
 import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
+import { secretBytesOf, wipeSecret, type SecretInput } from '../shared/secretBytes'
 
 /**
  * Password-to-key derivation for the app lock. New records use Argon2id (hash-wasm, a WebAssembly build of the reference
@@ -39,11 +40,14 @@ export function isAcceptedArgon2(s: unknown): s is Argon2Spec {
 const queue = { tail: Promise.resolve() as Promise<unknown> }
 
 /** Argon2id derivations run one at a time: concurrent attempts never allocate several large blocks at once. */
-export function deriveArgon2(secret: string, salt: Buffer, spec: Argon2Spec, context = Buffer.alloc(0)): Promise<Buffer> {
+export function deriveArgon2(secret: SecretInput, salt: Buffer, spec: Argon2Spec, context = Buffer.alloc(0)): Promise<Buffer> {
   if (!isAcceptedArgon2(spec)) return Promise.reject(new Error('Unsupported key derivation settings in this file.'))
+  // Text is encoded here (NFKC + UTF-8) into an array this call owns and wipes; byte secrets stay the caller's to wipe.
+  const own = typeof secret === 'string'
+  const bytes = secretBytesOf(secret)
   const run = (): Promise<Buffer> =>
     argon2id({
-      password: Buffer.from(secret.normalize('NFKC'), 'utf8'),
+      password: bytes,
       salt,
       secret: context.length ? context : undefined,
       parallelism: spec.p,
@@ -52,14 +56,21 @@ export function deriveArgon2(secret: string, salt: Buffer, spec: Argon2Spec, con
       hashLength: 32,
       outputType: 'binary'
     }).then((k) => Buffer.from(k))
-  const next = queue.tail.then(run, run)
+  const next = queue.tail.then(run, run).finally(() => {
+    if (own) wipeSecret(bytes)
+  })
   queue.tail = next.catch(() => {})
   return next
 }
 
-export function deriveScrypt(secret: string, salt: Buffer): Promise<Buffer> {
-  return new Promise((resolve, reject) =>
-    scryptCb(secret.normalize('NFKC'), salt, 32, LEGACY_SCRYPT, (err, key) => (err ? reject(err) : resolve(key)))
+export function deriveScrypt(secret: SecretInput, salt: Buffer): Promise<Buffer> {
+  const own = typeof secret === 'string'
+  const bytes = secretBytesOf(secret)
+  return new Promise<Buffer>((resolve, reject) =>
+    scryptCb(bytes, salt, 32, LEGACY_SCRYPT, (err, key) => {
+      if (own) wipeSecret(bytes)
+      return err ? reject(err) : resolve(key)
+    })
   )
 }
 
@@ -70,7 +81,7 @@ export interface Verifier {
   hash: string
 }
 
-export async function makeVerifier(secret: string, purpose: string, spec: Argon2Spec = ARGON2_DEFAULT): Promise<Verifier> {
+export async function makeVerifier(secret: SecretInput, purpose: string, spec: Argon2Spec = ARGON2_DEFAULT): Promise<Verifier> {
   const salt = randomBytes(16)
   const key = await deriveArgon2(secret, salt, spec, Buffer.from(`mm:verifier:${purpose}`))
   const hash = createHmac('sha256', key).update(`mm:verifier:${purpose}`).digest()
@@ -78,7 +89,7 @@ export async function makeVerifier(secret: string, purpose: string, spec: Argon2
   return { kdf: { ...spec }, salt: salt.toString('base64'), hash: hash.toString('base64') }
 }
 
-export async function checkVerifier(secret: string, purpose: string, v: Verifier | undefined | null): Promise<boolean> {
+export async function checkVerifier(secret: SecretInput, purpose: string, v: Verifier | undefined | null): Promise<boolean> {
   if (!v || !isAcceptedArgon2(v.kdf)) return false
   try {
     const key = await deriveArgon2(secret, Buffer.from(v.salt, 'base64'), v.kdf, Buffer.from(`mm:verifier:${purpose}`))

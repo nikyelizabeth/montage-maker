@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { ARGON2_DEFAULT, deriveArgon2, deriveScrypt, isAcceptedArgon2, type Argon2Spec } from './kdf'
+import type { SecretInput } from '../shared/secretBytes'
 import { sealerAvailable, sealText, unsealText } from './platform'
 
 /** File container: MAGIC | iv (12) | tag (16) | ciphertext */
@@ -36,7 +37,7 @@ function finish(cipher: ReturnType<typeof createCipheriv>, dataKey: Buffer, salt
 }
 
 /** A fresh wrap (new random salt and iv) of `dataKey` under `secret`. */
-export async function wrapKey(secret: string, dataKey: Buffer, seal: boolean, method: string, spec: Argon2Spec = ARGON2_DEFAULT): Promise<WrappedKey> {
+export async function wrapKey(secret: SecretInput, dataKey: Buffer, seal: boolean, method: string, spec: Argon2Spec = ARGON2_DEFAULT): Promise<WrappedKey> {
   const salt = randomBytes(16)
   const iv = randomBytes(12)
   const kek = await deriveArgon2(secret, salt, spec)
@@ -47,7 +48,7 @@ export async function wrapKey(secret: string, dataKey: Buffer, seal: boolean, me
 }
 
 /** The pre-D10 form. Kept for migration tests and nothing else. */
-export async function wrapKeyLegacy(secret: string, dataKey: Buffer, seal: boolean): Promise<WrappedKey> {
+export async function wrapKeyLegacy(secret: SecretInput, dataKey: Buffer, seal: boolean): Promise<WrappedKey> {
   const salt = randomBytes(16)
   const iv = randomBytes(12)
   const kek = await deriveScrypt(secret, salt)
@@ -55,7 +56,7 @@ export async function wrapKeyLegacy(secret: string, dataKey: Buffer, seal: boole
 }
 
 /** Returns the data key, or null if the secret is wrong or the record is invalid. The format follows the `kdf` field, never the outcome. */
-export async function unwrapKey(secret: string, w: WrappedKey, method: string): Promise<Buffer | null> {
+export async function unwrapKey(secret: SecretInput, w: WrappedKey, method: string): Promise<Buffer | null> {
   try {
     if (w.kdf !== undefined && !isAcceptedArgon2(w.kdf)) return null
     let data = Buffer.from(w.data, 'base64')
