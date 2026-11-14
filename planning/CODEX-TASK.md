@@ -1,32 +1,36 @@
-﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (cp2a: CryptoBackend interface + JsCryptoBackend + keyring.handleFor, tests green)
-Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts)
-Next action: cp2a part 2: migrate keyFor callers to handleFor/cryptoBackend module by module (45 sites in 16 files: chunked.ts EncryptedReader/ChunkedWriter/reencryptFile first, then library/*, jobs, proxies, audio*), make appKey a handle (blocker 2), then lint-ban keyFor outside keyring + JS backend. Then cp2b: vault skeleton + pipe + benchmark (native/vault/).
+﻿## STATE (updated 2026-11-14 by claude-opus)
+Last commit: (cp1 commit) UX-public-safe-gif-convert cp1
+Done: cp1 (shared gifConvertAvailable/convertOpUnavailable/convertSettingsForBuild; extract formatsFor/opFor; mediaTools alsoMake + applyRecipeConvert; test/publicSafeGifConvert.test.ts)
+Next action: cp2 ConvertView disables GIF op in public-safe (disabled option + reason) and shows fallback notice; renderer test.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
+
 Status: ready
+Overlap-ok: yes (manager 2026-11-14: only Convert/Media tools help pages; lane B is on docs/help/music)
 Model: opus
-Id: SEC-key-vault-process
-Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
+Agents: claude-opus
+Id: UX-public-safe-gif-convert
+Release: 1.6.11
 Lane: A
-Overlap-ok: yes
-Size: large
-Depends: 3600s3a, 3600s3d
-Owns: new native/vault/, src/main/vaultClient.ts, keyring.ts, chunked.ts, kdf.ts, tests, docs
-Must-not-touch: MMENC2 format, wrap formats, stable data
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
-Gate: NEW PROCESS KIND. First step is a written senior-engineer review of the design; manager approves before code (CURRENT-RULES platform gates).
+Size: small
+Depends: LEGAL-public-safe-stills-without-mjpeg (done)
+Owns: src/shared/extract.ts, src/shared/convert.ts, src/shared/mediaTools.ts, src/renderer/src/components/ConvertView.tsx, src/renderer/src/components/MediaToolsView.tsx, docs/help/, test/
+Must-not-touch: scripts/ffmpeg/profiles.json allow-list (owner/legal decision), src/main/encoderArgs.ts GIF_NOT_IN_BUILD semantics, planning/release-auto.ps1, native/
+Patent: none known
 
-Goal: `mm-vault.exe`, minimal process (no plugins/FFmpeg/web/UI) holding DEKs and doing MMENC2/AES-GCM/KDF; JS holds opaque handles.
+## Why
+LEGAL-public-safe-stills-without-mjpeg (report planning/reports/LEGAL-public-safe-stills-without-mjpeg.md) refuses Convert â†’ animated GIF in public-safe builds at run time (`assertGifEncoder` in src/main/convert.ts; FFmpeg's `gif` encoder is not on the public-safe allow-list). The UI (Convert view, Media tools "to GIF", extract planner `target === 'gif'`) still offers GIF there, so a public-safe user picks it and gets an error only when the job runs.
 
-Checkpoints
-1. Written design review (senior-engineer, sonnet) recorded in planning/reports. Done when: verdict and blockers listed.
-2. Skeleton: authenticated named pipe (user SID DACL, client check), handle API, throughput benchmark vs JS (budget: not slower than 300 MB/s chunk open).
-3. Move unwrap/wrap/KDF and chunk open/seal behind it with the existing tests green; fallback never silently weakens.
-4. Process DACL (no VM_READ/WRITE/DUP_HANDLE for ordinary callers); documented residual risk.
+## Manager decisions (already made)
+- Hide-over-expose: in public-safe builds (`resolveBuildProfile()`), the GIF target is hidden or shown disabled with the reason `GIF_NOT_IN_BUILD` (same pattern as HEVC / Edit master hidden in public-safe). Private builds unchanged.
+- Do not add `gif` to the allow-list. A sharp/libvips animated-GIF route is a separate idea (needs review of quality/size); not in this task.
+- Saved Convert presets that name GIF fall back with a notice, never crash.
 
+## Checkpoints
+1. Shared: a pure `gifConvertAvailable(profile)` (or reuse of the existing per-format availability helper) used by extract.ts/convert.ts/mediaTools.ts planners. Done when a unit test shows private offers GIF and public-safe does not (or marks it unavailable with GIF_NOT_IN_BUILD).
+2. UI: ConvertView/MediaToolsView hide or disable GIF in public-safe with the reason in a tooltip/InfoTip (shared components only). Done when a renderer test (MM_BUILD_PROFILE=public-safe) shows no enabled GIF choice, private unchanged.
+3. Help page line + one harness screenshot (desktop mode, public-safe build via `npm run build:public-safe`); typecheck, relevant tests; full npm test + build before the last commit; report + log.
 
-## Runner 2026-11-14T05:24:12: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
+Commit rule: one commit per checkpoint, subject ends with `(Claude)`.

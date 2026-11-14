@@ -1,4 +1,5 @@
 import { audioBitrate, cleanAudio, type AudioFileFormat, type AudioQuality, type AudioSource } from './audioQuality'
+import { resolveBuildProfile, type BuildProfileId } from './codecBackends'
 import { extOf } from './filter'
 import type { OutputQuality } from './perf'
 import type { MediaItem, MediaKind } from './types'
@@ -172,6 +173,31 @@ export const OPS: Record<ConvertOp, OpInfo> = {
     accepts: (m) => m.kind === 'image',
     acceptsLabel: 'photos'
   }
+}
+
+/**
+ * Shown wherever GIF output is offered but the build has no GIF encoder. Must equal main/encoderArgs GIF_NOT_IN_BUILD
+ * (the run-time refusal), so the UI reason and the job error read the same; a test pins that.
+ */
+export const GIF_NOT_IN_BUILD = "GIF conversion isn't available in this build. Convert to MP4 or WebM instead."
+
+/** Public-safe builds ship no GIF encoder (not on the public allow-list); private builds make GIFs as before. */
+export const gifConvertAvailable = (profile: BuildProfileId = resolveBuildProfile()): boolean => profile !== 'public-safe'
+
+/** Null when this op can run in the build, otherwise the reason to show next to it. */
+export const convertOpUnavailable = (op: ConvertOp, profile: BuildProfileId = resolveBuildProfile()): string | null =>
+  op === 'videoToGif' && !gifConvertAvailable(profile) ? GIF_NOT_IN_BUILD : null
+
+/** Op used instead of one the build can't run: WebM (VP9) takes every video and is allowed in every profile. */
+const FALLBACK_OP: ConvertOp = 'videoToWebm'
+
+/**
+ * Settings the build can actually run. Saved settings or presets naming GIF in a public-safe build switch to WebM and
+ * return the notice to show; everything else is returned unchanged with `notice: null`.
+ */
+export function convertSettingsForBuild(s: ConvertSettings, profile: BuildProfileId = resolveBuildProfile()): { settings: ConvertSettings; notice: string | null } {
+  const reason = convertOpUnavailable(s.op, profile)
+  return reason ? { settings: { ...s, op: FALLBACK_OP }, notice: `${reason} Switched to ${OPS[FALLBACK_OP].label}.` } : { settings: s, notice: null }
 }
 
 /** The audio settings Convert will use: valid for the chosen file format. */
